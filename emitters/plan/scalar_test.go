@@ -490,6 +490,46 @@ func TestBuild_OwnsOnlyTheEncodingsItMerges(t *testing.T) {
 	assert.Equal(t, before, irtest.Encoded(t, doc))
 }
 
+// TestBuild_JoinsTwoScalarsSharingAStruct plans x over y over z over a
+// string, x and y sharing one Constraints and one Encoding, and holds the
+// chains of x and y to that struct joined with z's, of the plan's own: two
+// scalars stating one struct are one statement, and z's is a second. Without
+// z, the chain of x is the shared struct itself.
+func TestBuild_JoinsTwoScalarsSharingAStruct(t *testing.T) {
+	t.Parallel()
+	shared := &ir.Constraints{Pattern: "^a"}
+	encoding := &ir.Encoding{Name: "base64"}
+	x := irtest.ScalarOf("type/x", "type/y")
+	y := irtest.ScalarOf("type/y", "type/z")
+	x.Constraints, x.Encoding = shared, encoding
+	y.Constraints, y.Encoding = shared, encoding
+	z := irtest.ScalarOf("type/z", "type/string")
+	z.Constraints, z.Encoding = &ir.Constraints{Pattern: "^b"}, &ir.Encoding{MediaType: "text/plain"}
+	doc := irtest.DocOf(x, y, z, &ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString})
+
+	built := build(t, doc, plan.Policy{})
+
+	want := &plan.ScalarChain{
+		Encoding:    &ir.Encoding{Name: "base64", MediaType: "text/plain"},
+		Root:        "type/string",
+		Constraints: []*ir.Constraints{{Pattern: "^a"}, {Pattern: "^b"}},
+	}
+	for _, id := range []ir.TypeID{"type/x", "type/y"} {
+		chain := scalarChain(t, built, id)
+		assert.Empty(t, cmp.Diff(want, chain), "the chain of %s (-want +got)", id)
+		assert.NotSame(t, encoding, chain.Encoding, "the chain of %s", id)
+		require.NotEmpty(t, chain.Constraints, "the chain of %s", id)
+		assert.NotSame(t, shared, chain.Constraints[0], "the chain of %s", id)
+	}
+
+	y.Base = &ir.TypeRef{Target: "type/string"}
+	delete(doc.Types, z.ID)
+	alone := scalarChain(t, build(t, doc, plan.Policy{}), "type/x")
+	assert.Same(t, encoding, alone.Encoding, "one struct is the document's own")
+	require.Len(t, alone.Constraints, 1, "one struct is one entry")
+	assert.Same(t, shared, alone.Constraints[0], "one struct is the document's own")
+}
+
 // TestBuild_PlansADecoratorScalarsChainBesideItsAlias holds the two walks of
 // one decorator scalar apart: its Alias ends at the first type that is no
 // decorator, a named scalar, and its Scalar at the first that is no scalar.

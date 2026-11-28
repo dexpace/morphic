@@ -189,7 +189,7 @@ square of a chain's length wherever a fixed share of it states one, as a model's
 (GitHub #2206). Bounds that admit no value together are `pass.Validate`'s to report, as far along
 the chain as it follows alias scalars (`maxAliasHops` in `pass/validate_bounds.go`)
 ([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's own, alone,
-where one scalar states any, and entries of the plan's own where several do.
+where the chain's scalars state one struct, and entries of the plan's own where they state several.
 [T-21](../testing/mandatory-tests.md) holds a target to checking every entry.
 
 A list was weighed against `Constraints *ir.Constraints` kept as it was, with two further fields
@@ -206,8 +206,9 @@ over a `base64` one keeps `base64` and its wire type. Where no scalar declares o
 `Root`'s applies. `Root`'s own encoding stays on `Root`, as its constraints do, and the plan joins
 no field of it with the chain's. Of the types a chain ends at, only a `List` declares one, its
 container's ([containers](../../ir/containers.md)), and how a scalar's encoding over it combines
-with it is the IR's to decide (GitHub #2317). It is the document's own where one scalar declares
-one, and the plan's own where several do. A property's own encoding overrides it in turn.
+with it is the IR's to decide (GitHub #2317). It is the document's own where the chain's scalars
+declare one struct, and the plan's own where they declare several. A property's own encoding
+overrides it in turn.
 
 ## A model narrowing a union
 

@@ -33,7 +33,8 @@ type ScalarChain struct {
 	// Encoding is those the chain's scalars declare, merged field by field,
 	// each field the nearest scalar's to set it. nil = none declares one.
 	// Root's own stays on Root (GitHub #2317). It is the document's own where
-	// exactly one scalar declares one, and the plan's own where several do.
+	// the chain's scalars declare one struct, and the plan's own where they
+	// declare several.
 	Encoding *ir.Encoding `json:"encoding,omitzero"`
 	// Root is the first type along the chain that is not a scalar, as the IR
 	// names it: a primitive, or what an alias stands over. "" = the chain ends
@@ -47,7 +48,8 @@ type ScalarChain struct {
 	// holds one further Pattern, with its PatternMessage, or one further
 	// MultipleOf, alone.
 	// nil = no scalar on the chain states any. It is the document's own where
-	// exactly one scalar states them, and the plan's own where several do.
+	// the chain's scalars state one struct, and the plan's own where they
+	// state several.
 	Constraints []*ir.Constraints `json:"constraints,omitempty"`
 }
 
@@ -66,7 +68,8 @@ type encodingFold struct {
 	// the chain declares one.
 	declared *ir.Encoding
 	merged   ir.Encoding
-	// several is whether a scalar other than declared's declares an Encoding.
+	// several is whether a struct other than declared is declared along the
+	// chain: two scalars sharing one struct declare it once.
 	several bool
 }
 
@@ -90,7 +93,8 @@ type constraintsFold struct {
 	// min, exclusiveMin, max and exclusiveMax are the joined numeric bounds,
 	// each parsed once, when its scalar's own constraints were read.
 	min, exclusiveMin, max, exclusiveMax parsedBound
-	// several is whether a scalar other than stated's states Constraints.
+	// several is whether a struct other than stated is stated along the
+	// chain: two scalars sharing one struct state it once.
 	several bool
 }
 
