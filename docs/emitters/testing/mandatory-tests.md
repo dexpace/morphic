@@ -1178,7 +1178,7 @@ throughout these documents.
     `plan.Shown` fills, one whose member's set lists another variant's tag first among them
     included, carries one of that variant's own tags and decodes as the variant it was made from
     unless a variant that tag also routes to admits it first in recognition order, and a declared
-    example that no variant its tag routes to admits is `emitters/plan/example-refused`
+    example whose tag routes to variants none of which admits it is `emitters/plan/example-refused`
     ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
 57. **T-57 · What a mock accepts** — the mock accepts every example the plan holds for a request,
     shown in the shape its operation sends, and refuses a body narrowing a discriminated union that
@@ -1641,3 +1641,14 @@ throughout these documents.
     `engine/target-experimental` and `engine/target-sunset`, naming the successor, are each
     reported once in a run over three snapshots ([target options](../contract/options.md), [the
     project](../contract/project.md), [the registry](../contract/registry.md)).
+78. **T-78 · Every node is data** — read through `internal/decls`, every field of every node kind of
+    each target AST has a type that is data: a basic type, an IR stable ID, `ir.Provenance`, a
+    struct or a pointer to one, a slice, array or map of data, or one of the AST's own sum
+    interfaces; a planted `func` field, a `chan`, an `any` and a pointer to an `ir` entity each fail
+    it, and a walk of the AST each golden is printed from reaches no node twice ([the target
+    AST](../refine/target-ast.md#every-node-is-data)).
+79. **T-79 · The printer reads the AST alone** — each target's printer entry point takes the AST
+    and returns what it prints, and the printer's package, apart from the runtime templates', is
+    ruled in `internal/archtest` with none of `emitters/plan`, `ir/irfacts`, `emitters/options`,
+    `emitters/policy` and `emitters/hints` allowed; a planted import of any of them into it fails
+    ([printing](../emit/printing.md#the-printer-reads-the-ast-alone)).

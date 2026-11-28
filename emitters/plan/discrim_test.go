@@ -236,8 +236,8 @@ func discriminated(id ir.TypeID, key string) *ir.Model {
 // TestBuild_RoutesAValueFromTheDiscriminatorItIsATagOf holds a subtype below
 // several discriminated bases: its DiscriminatorValue routes from the base
 // whose Mapping keys it to the subtype, by that entry, and otherwise, a
-// union's Mapping keying it too, from the nearest, level by level, Base
-// before Implements, and from no other
+// union's Mapping keying it too, from the nearest but itself, level by level,
+// Base before Implements, and from no other
 // (docs/emitters/plan/types.md#a-discriminators-routes). want holds each
 // holder's Mapping.
 func TestBuild_RoutesAValueFromTheDiscriminatorItIsATagOf(t *testing.T) {
@@ -303,11 +303,17 @@ func TestBuild_RoutesAValueFromTheDiscriminatorItIsATagOf(t *testing.T) {
 			return irtest.DocOf(discriminated("type/x", "x"),
 				subtypeModel("type/y", "Y", "type/z", "type/x"), subtypeModel("type/z", "Z", "type/y"))
 		}, map[ir.TypeID]map[string][]ir.TypeID{"type/x": {"Y": {"type/y"}, "Z": {"type/z"}}}},
-		{"a cycle of bases through the base, its own nearest", func() *ir.Document {
+		{"a cycle of bases through the base, never its own nearest", func() *ir.Document {
 			base := subtypeModel("type/a", "A", "type/b")
 			base.Discriminator = &ir.Discriminator{PropertyName: "a"}
-			return irtest.DocOf(base, subtypeModel("type/b", "", "type/a"))
-		}, map[ir.TypeID]map[string][]ir.TypeID{"type/a": {"A": {"type/a"}}}},
+			unrelated := &ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString}
+			return irtest.DocOf(base, subtypeModel("type/b", "", "type/a"), unrelated)
+		}, map[ir.TypeID]map[string][]ir.TypeID{"type/a": nil}},
+		{"a chain discriminated at both ends, which takes every turn", func() *ir.Document {
+			last := subtypeModel("type/c", "C", "type/b")
+			last.Discriminator = &ir.Discriminator{PropertyName: "c"}
+			return irtest.DocOf(discriminated("type/a", "a"), subtypeModel("type/b", "", "type/a"), last)
+		}, map[ir.TypeID]map[string][]ir.TypeID{"type/a": {"C": {"type/c"}}, "type/c": nil}},
 		{"a base named through an alias", func() *ir.Document {
 			alias := &ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/a"}}
 			return irtest.DocOf(discriminated("type/a", "a"), alias, subtypeModel("type/leaf", "Leaf", "type/alias"))
@@ -343,6 +349,8 @@ func TestBuild_ReadsAHierarchysTagKey(t *testing.T) {
 		{"a declaration the flattening overrides",
 			ir.Discriminator{Property: "type/shelter/kind"}, "kennel_kind", "kennel_kind"},
 		{"a declaration naming no wire name", ir.Discriminator{Property: "type/kennel/kind"}, "", "kind"},
+		{"an overridden declaration naming no wire name, nor the one taken",
+			ir.Discriminator{Property: "type/shelter/kind"}, "", "kind"},
 		{"a declaration no member has", ir.Discriminator{Property: "type/kennel/missing"}, "kennel_kind", ""},
 		{"a wire name", ir.Discriminator{PropertyName: "tag"}, "kennel_kind", "tag"},
 	}
@@ -460,6 +468,7 @@ func TestBuild_ReportsADiscriminatorNoLocatorPlaces(t *testing.T) {
 			built, diags := plan.Build(doc, irfacts.New(doc), plan.Policy{})
 
 			require.Len(t, diags, 1)
+			require.NotNil(t, built, "an unlocated discriminator still leaves a plan")
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
 			assert.Equal(t, "emitters/plan/discriminator-unlocated", diags[0].Code)
 			assert.Equal(t, holderProvenance(), diags[0].Provenance)
@@ -468,6 +477,32 @@ func TestBuild_ReportsADiscriminatorNoLocatorPlaces(t *testing.T) {
 			assert.Nil(t, built.Types["type/holder"].Discrim)
 		})
 	}
+}
+
+// TestBuild_TakesAnUnlocatedHolderAsTheNearest holds a subtype whose nearest
+// discriminated ancestor sets no locator: the subtype's value is a tag of that
+// discriminator, located or not, so the farther base routes none of it, and
+// the plan reports the unlocated discriminator alone.
+func TestBuild_TakesAnUnlocatedHolderAsTheNearest(t *testing.T) {
+	t.Parallel()
+	doc := petHierarchy()
+	dog := doc.Types["type/dog"].(*ir.Model)
+	dog.Discriminator = &ir.Discriminator{}
+	dog.Provenance = holderProvenance()
+
+	built, diags := plan.Build(doc, irfacts.New(doc), plan.Policy{})
+
+	require.Len(t, diags, 1)
+	require.NotNil(t, built, "an unlocated discriminator still leaves a plan")
+	assert.Equal(t, "emitters/plan/discriminator-unlocated", diags[0].Code)
+	assert.Equal(t, holderProvenance(), diags[0].Provenance)
+	assert.Nil(t, built.Types["type/dog"].Discrim)
+	require.NotNil(t, built.Types["type/pet"].Discrim)
+	want := map[string][]ir.TypeID{
+		"cat": {"type/cat"}, "zulu": {"type/whale"}, "alpha": {"type/whale"},
+		"Dog": {"type/dog"}, "Bird": {"type/bird"},
+	}
+	assert.Empty(t, cmp.Diff(want, built.Types["type/pet"].Discrim.Mapping), "(-want +got)")
 }
 
 // TestBuild_ReportsInTypeOrder holds the plan's findings to one order, by the
