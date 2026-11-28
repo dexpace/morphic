@@ -263,12 +263,10 @@ func (c *baseChains) ownConstraints(own *ir.Constraints) constraintsFold {
 		return constraintsFold{}
 	}
 	fold := constraintsFold{
-		stated: own, bounds: *own,
+		stated: own, bounds: joinCounts(*own, ir.Constraints{}),
 		min: c.parse(own.Min), exclusiveMin: c.parse(own.ExclusiveMin),
 		max: c.parse(own.Max), exclusiveMax: c.parse(own.ExclusiveMax),
 	}
-	fold.bounds.Min, fold.bounds.ExclusiveMin, fold.bounds.Max, fold.bounds.ExclusiveMax = nil, nil, nil, nil
-	fold.bounds.MultipleOf, fold.bounds.Pattern = nil, ""
 	if modulus := c.parse(own.MultipleOf); modulus.parsed {
 		fold.conjuncts = append(fold.conjuncts, conjunct{
 			entry: &ir.Constraints{MultipleOf: copyOf(own.MultipleOf)}, key: c.keyOf(conjunctKey{modulus: modulus.value}),
