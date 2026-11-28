@@ -32,9 +32,8 @@ const (
 type ScalarChain struct {
 	// Encoding is those the chain's scalars declare, merged field by field,
 	// each field the nearest scalar's to set it. nil = none declares one.
-	// Root's own stays on Root and applies to each field this leaves unset. It
-	// is the document's own where exactly one scalar declares one, and the
-	// plan's own where several do.
+	// Root's own stays on Root (GitHub #2317). It is the document's own where
+	// exactly one scalar declares one, and the plan's own where several do.
 	Encoding *ir.Encoding `json:"encoding,omitzero"`
 	// Root is the first type along the chain that is not a scalar, as the IR
 	// names it: a primitive, or what an alias stands over. "" = the chain ends
