@@ -203,6 +203,8 @@ func TestBuild_MergesAScalarChainsConstraints(t *testing.T) {
 			ir.Constraints{MultipleOf: new(ir.BigVal("3"))}, ir.Constraints{MultipleOf: new(ir.BigVal("3"))}},
 		{"a modulus at the base that does not parse", ir.Constraints{MultipleOf: new(ir.BigVal("3"))},
 			ir.Constraints{MultipleOf: new(ir.BigVal("two"))}, ir.Constraints{MultipleOf: new(ir.BigVal("3"))}},
+		{"moduli at both that do not parse", ir.Constraints{MultipleOf: new(ir.BigVal("two"))},
+			ir.Constraints{MultipleOf: new(ir.BigVal("three"))}, ir.Constraints{MultipleOf: new(ir.BigVal("two"))}},
 		{"one pattern at both", ir.Constraints{Pattern: "^a", PatternMessage: "starts with a"},
 			ir.Constraints{Pattern: "^a", PatternMessage: "begins with a"},
 			ir.Constraints{Pattern: "^a", PatternMessage: "starts with a"}},
@@ -218,6 +220,11 @@ func TestBuild_MergesAScalarChainsConstraints(t *testing.T) {
 		{"a message with no pattern at either", ir.Constraints{MinLength: new(int64(1))},
 			ir.Constraints{PatternMessage: "a note"},
 			ir.Constraints{MinLength: new(int64(1)), PatternMessage: "a note"}},
+		{"a message with no pattern at both", ir.Constraints{PatternMessage: "a note"},
+			ir.Constraints{PatternMessage: "another note"}, ir.Constraints{PatternMessage: "a note"}},
+		{"a message with no pattern over a pattern", ir.Constraints{PatternMessage: "a note"},
+			ir.Constraints{Pattern: "^a", PatternMessage: "starts with a"},
+			ir.Constraints{Pattern: "^a", PatternMessage: "starts with a"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -293,6 +300,34 @@ func TestBuild_OwnsOnlyTheConstraintsItMerges(t *testing.T) {
 		}
 	}
 	assert.Equal(t, before, irtest.Encoded(t, doc))
+}
+
+// TestBuild_OwnsNothingACycleMeetsTwice plans a cycle of two scalars, one of
+// them stating constraints and an encoding, and holds both chains to the
+// document's own: a walk around the cycle meets that scalar again, and
+// meeting one scalar twice is one stating them.
+func TestBuild_OwnsNothingACycleMeetsTwice(t *testing.T) {
+	t.Parallel()
+	for _, stating := range []ir.TypeID{"type/loop-a", "type/loop-b"} {
+		t.Run(string(stating), func(t *testing.T) {
+			t.Parallel()
+			constraints := &ir.Constraints{MinLength: new(int64(1)), Pattern: "^a"}
+			encoding := &ir.Encoding{Name: "base64"}
+			doc := irtest.DocOf(irtest.ScalarOf("type/loop-a", "type/loop-b"), irtest.ScalarOf("type/loop-b", "type/loop-a"))
+			declared, ok := doc.Types[stating].(*ir.Scalar)
+			require.True(t, ok)
+			declared.Constraints, declared.Encoding = constraints, encoding
+
+			built := build(t, doc, plan.Policy{})
+
+			for _, id := range []ir.TypeID{"type/loop-a", "type/loop-b"} {
+				chain := scalarChain(t, built, id)
+				require.Len(t, chain.Constraints, 1, "the chain of %s", id)
+				assert.Same(t, constraints, chain.Constraints[0], "the chain of %s", id)
+				assert.Same(t, encoding, chain.Encoding, "the chain of %s", id)
+			}
+		})
+	}
 }
 
 // TestBuild_HoldsEveryPatternAndModulusOfAChain plans a chain of three
@@ -421,15 +456,15 @@ func TestBuild_MergesAScalarChainsEncodings(t *testing.T) {
 	}
 }
 
-// TestBuild_OwnsOnlyTheEncodingsItMerges merges two encodings setting every
-// field, and holds the merge to a struct of the plan's own, aliasing no field
-// of the document and leaving it as it was.
+// TestBuild_OwnsOnlyTheEncodingsItMerges merges an encoding over one setting
+// every field, and holds the merge to a struct of the plan's own, aliasing no
+// field of the document and leaving it as it was.
 func TestBuild_OwnsOnlyTheEncodingsItMerges(t *testing.T) {
 	t.Parallel()
 	var near, far ir.Encoding
 	irtest.Fill(t, &near)
 	irtest.Fill(t, &far)
-	near.Name, near.MediaType = "near", "text/near"
+	near.Name, near.Schema = "near", nil
 	far.Name, far.MediaType = "far", "text/far"
 	far.WireType.Target, far.Schema.Target = "type/far-wire", "type/far-schema"
 	doc := encodedChain(&near, &far)
@@ -438,7 +473,8 @@ func TestBuild_OwnsOnlyTheEncodingsItMerges(t *testing.T) {
 	merged := scalarChain(t, build(t, doc, plan.Policy{}), "type/near").Encoding
 
 	require.NotNil(t, merged)
-	assert.Empty(t, cmp.Diff(&near, merged), "every field the scalar's")
+	want := &ir.Encoding{Name: "near", WireType: near.WireType, MediaType: "text/far", Schema: far.Schema}
+	assert.Empty(t, cmp.Diff(want, merged), "each field the nearest's to set it")
 	for _, document := range []*ir.Encoding{&near, &far} {
 		assert.NotSame(t, document, merged)
 		assert.NotSame(t, document.WireType, merged.WireType)
