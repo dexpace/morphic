@@ -556,6 +556,30 @@ func TestWritesUnknownKeyword_AsksWhatTheCensusWouldKeep(t *testing.T) {
 	assert.False(t, WritesUnknownKeyword(nil), "a position with no schema object writes none")
 }
 
+// TestWritesUnknownKeyword_LeavesWhatIsTaken pins the question's taken keys to
+// UnknownKeywordsIn's: a keyword another reader takes is none it keeps, so a
+// position writing only that one needs no node for it, and one writing another
+// beside it still does.
+func TestWritesUnknownKeyword_LeavesWhatIsTaken(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, schema string
+		want         bool
+	}{
+		{"only a taken keyword", "{type: string, k: 1}\n", false},
+		{"another beside it", "{type: string, k: 1, j: 2}\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := standaloneSchema(schemaFromYAML(t, tc.schema))
+			assert.Equal(t, tc.want, WritesUnknownKeyword(s, "k"))
+			var kept ir.Unmodeled
+			_, _ = UnknownKeywordsIn(&kept, s, "/s", sourced(0), "k")
+			assert.Equal(t, tc.want, len(kept) > 0, "UnknownKeywordsIn keeps alike")
+		})
+	}
+}
+
 // TestWritesKeywordLeftOut_TellsANullThatStatesNothing pins what a reader
 // listing a schema's keys asks of each: a null for a keyword of the dialect is
 // the keyword left out, while one that is a value stays written, as an

@@ -107,11 +107,11 @@ func UnknownKeywordsIn(unmodeled *ir.Unmodeled, schema *statement.Schema, pointe
 }
 
 // WritesUnknownKeyword reports whether schema writes a keyword
-// UnknownKeywordsIn would consider keeping, so a position can tell whether it
+// UnknownKeywordsIn keeps when handed taken, so a position can tell whether it
 // needs a node of its own for one to land on.
-func WritesUnknownKeyword(schema *statement.Schema) bool {
+func WritesUnknownKeyword(schema *statement.Schema, taken ...string) bool {
 	keys, _ := unknownSchemaKeys(schema)
-	return len(keys) > 0
+	return slices.ContainsFunc(keys, func(key string) bool { return !slices.Contains(taken, key) })
 }
 
 // UnknownKeyword reports whether key, a key schema writes, is one

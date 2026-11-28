@@ -1287,3 +1287,6 @@ it sees. Changes made together in one bump are listed together under it.
   nil) holds the bounds an enum's schema writes of the kinds of value its `ValueType` holds, closed
   or open ([enums](./enums.md#bounds)), and `ir/bound-of-another-kind` holds an enum to them. No
   compiler writes either yet. A consumer pinned to 0.73.0 refuses a document carrying either member.
+  The OpenAPI compiler lowers an expanded dynamic reference written alone at a position no carrier
+  holds to that position's type, as a `$ref` there is, where an alias holding only its `Base` stood
+  ([`dynamic-ref`](../compilers/openapi.md#dynamic-ref)).

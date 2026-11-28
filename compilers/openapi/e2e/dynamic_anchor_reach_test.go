@@ -21,8 +21,10 @@ import (
 const dynListOther = "List:\n  $id: https://example.com/list\n  type: array\n  items: {$dynamicRef: '#items'}\n" +
 	"  $defs:\n    items:\n      $dynamicAnchor: items\n      type: integer\n"
 
-// dynListItems is where that reference is, and the anchor it expands to.
+// dynList is that List, dynListItems where its reference is, and the anchor it
+// expands to.
 const (
+	dynList       = ir.TypeID("type/anonymous@other.yaml/List")
 	dynListItems  = ir.TypeID("type/anonymous@other.yaml/List/items")
 	dynListAnchor = ir.TypeID("type/anonymous@other.yaml/List/$defs/items")
 	dynListPoint  = "/List/items/$dynamicRef"
@@ -92,11 +94,11 @@ func TestCompile_ADynamicRefNoOtherDocumentDeclaresTheNameExpands(t *testing.T) 
 		require.NotNil(t, doc, name)
 		require.Empty(t, byCode(diags, "openapi/unresolved-ref"), "%s: %+v", name, diags)
 
-		items, ok := doc.Types[dynListItems].(*ir.Scalar)
+		_, hoisted := doc.Types[dynListItems]
+		assert.False(t, hoisted, "%s: the expansion is the items' type, as a $ref's would be", name)
+		list, ok := doc.Types[dynList].(*ir.List)
 		require.True(t, ok, name)
-		require.NotNil(t, items.Base, name)
-		assert.Equal(t, dynListAnchor, items.Base.Target, name)
-		assert.Empty(t, items.Unmodeled, name)
+		assert.Equal(t, dynListAnchor, list.ElementType.Target, name)
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAtSource(diags, "openapi/dynamic-ref-expanded", dynListPoint, 1), name)
 		assert.Empty(t, dynKeptIn(diags, 1), name)
 	}

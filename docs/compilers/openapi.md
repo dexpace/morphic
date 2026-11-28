@@ -6019,7 +6019,9 @@ An expanded reference lowers to a `TypeRef` whose `Target` is the ID of the type
 names, the one a `$ref` to that position resolves to: a named source component's, or the type that
 position's pointer gives in its document's namespace ([identity](../ir/identity.md#across-documents)),
 built once, from the declaration there, whichever reference asks for it first. No node is minted or
-copied per use, so which reference or declaration lowers first decides nothing. Its `Nullable` is
+copied per use, so which reference or declaration lowers first decides nothing, and one written alone
+at a position no carrier holds is that position's type, as a `$ref` there would be, with no alias
+hoisted between. Its `Nullable` is
 what the keywords beside the reference admit, as beside a `$ref`; what its target admits is not read
 yet.
 
@@ -6062,6 +6064,7 @@ written beside a reference that expands is read as one beside a `$ref` is
 - Codes: `openapi/dynamic-ref-expanded`, `openapi/degraded-construct`, `openapi/unresolved-ref`,
   `openapi/cyclic-ref`
 - Tests: `schema.TestDynamicRef_IrreducibleIsKeptAndSaysWhy`,
+  `schema.TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias`,
   `schema.TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells`,
   `schema.TestDynamicRef_AnAnchorOnlyAnotherDocumentDeclaresIsKept`,
   `reftable.TestBind_ReadsADynamicRefAsTheRefItSpellsUnlessItNamesADynamicAnchor`,
