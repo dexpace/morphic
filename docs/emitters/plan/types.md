@@ -172,10 +172,10 @@ since `irverify` reports it. Two moduli join only at their least common multiple
 does no arithmetic to find, and two patterns at no one ECMA-262 pattern. So a `MultipleOf` or a
 `Pattern` differing from one further on keeps the nearer, its `PatternMessage` with it, and the plan
 reports a warning `emitters/plan/scalar-bound-unjoined` at the scalar that drops the other, naming
-both: an SDK built from the chain admits values the dropped one refuses. Equal values join as one.
-Bounds that admit no value together are `pass.Validate`'s to report
-([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's own where one
-scalar states any, and the plan's own where several do.
+both: an SDK built from the chain admits values the dropped one refuses. Equal values join as one,
+one pattern with the nearest `PatternMessage` stated for it. Bounds that admit no value together
+are `pass.Validate`'s to report ([constraints](../../ir/constraints.md#constraints)). `Constraints`
+is the document's own where one scalar states any, and the plan's own where several do.
 
 `Encoding` is the first a scalar on the chain declares, from the scalar itself, held whole; where
 none does it is nil, and `Root`'s applies. A property's own encoding overrides it

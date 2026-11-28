@@ -156,19 +156,22 @@ func joinMultipleOf(near, far *ir.BigVal) (*ir.BigVal, []unjoinedBound) {
 }
 
 // joinPattern returns the Pattern of the nearer of near and far to state one,
-// with that one's PatternMessage, which describes it. Where neither states a
-// pattern, the message is the nearer's to state one. A far pattern differing
-// from near's is listed as dropped.
+// with that one's PatternMessage, which describes it, or far's where the two
+// state one pattern and near no message. Where neither states a pattern, the
+// message is the nearer's to state one. A far pattern differing from near's is
+// listed as dropped.
 func joinPattern(near, far *ir.Constraints) (pattern, message string, unjoined []unjoinedBound) {
 	switch {
 	case near.Pattern == "" && far.Pattern == "":
 		return "", cmp.Or(near.PatternMessage, far.PatternMessage), nil
 	case near.Pattern == "":
 		return far.Pattern, far.PatternMessage, nil
-	case far.Pattern != "" && far.Pattern != near.Pattern:
+	case far.Pattern == near.Pattern:
+		return near.Pattern, cmp.Or(near.PatternMessage, far.PatternMessage), nil
+	case far.Pattern != "":
 		unjoined = []unjoinedBound{{keyword: "pattern", kept: near.Pattern, dropped: far.Pattern}}
 	default:
-		// far states no pattern, or near's.
+		// far states no pattern.
 	}
 	return near.Pattern, near.PatternMessage, unjoined
 }
