@@ -15,7 +15,9 @@ import (
 )
 
 // The spellings of a use of a named target T saying K, every keyword the case
-// writes beside the use, moved as one unit.
+// writes beside the use, moved as one unit; then those writing K beside the
+// target's typed body B, split across allOf entries, and those writing a case's
+// construct and second apart.
 const (
 	// beside writes {$ref: T, K}.
 	beside = "beside"
@@ -30,17 +32,22 @@ const (
 	// besideEntry writes {allOf: [{$ref: T, K}]}, beside as an allOf's entry.
 	besideEntry = "besideEntry"
 
-	// Body-split spellings partnered with inline: a typed body split across
-	// allOf entries.
+	// keywordOnEntry writes {B, allOf: [{K}]}.
 	keywordOnEntry = "keywordOnEntry"
-	bothOnEntries  = "bothOnEntries"
-	kindOnEntry    = "kindOnEntry"
+	// bothOnEntries writes {allOf: [{B}, {K}]}.
+	bothOnEntries = "bothOnEntries"
+	// kindOnEntry writes {K, allOf: [{B}]}, a member of B grouped with K
+	// staying beside it.
+	kindOnEntry = "kindOnEntry"
 
-	// Apart spellings (full-only): one construct beside the allOf and the
-	// other on an entry of it.
-	secondOnEntry          = "secondOnEntry"
-	constructOnEntry       = "constructOnEntry"
-	inlineSecondOnEntry    = "inlineSecondOnEntry"
+	// secondOnEntry writes {allOf: [{$ref: T}, {second}], construct}, at full
+	// alone, as the other apart spellings are.
+	secondOnEntry = "secondOnEntry"
+	// constructOnEntry writes {allOf: [{$ref: T}, {construct}], second}.
+	constructOnEntry = "constructOnEntry"
+	// inlineSecondOnEntry writes {B, construct, allOf: [{second}]}.
+	inlineSecondOnEntry = "inlineSecondOnEntry"
+	// inlineConstructOnEntry writes {B, second, allOf: [{construct}]}.
 	inlineConstructOnEntry = "inlineConstructOnEntry"
 )
 
@@ -130,8 +137,8 @@ const targetSchema = "T"
 const rulePrefix = "docs/compilers/openapi.md#"
 
 // partnerOf returns the spelling s must equal and the rule making the two one,
-// and false for wrap, the spelling the others equal, and inline, which names no
-// target.
+// and false for wrap and inline, the two the others equal: inline, which names
+// no target, is the partner of the spellings writing the body.
 func partnerOf(s string) (partner, rule string, ok bool) {
 	switch s {
 	case beside:
