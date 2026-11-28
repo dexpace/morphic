@@ -285,17 +285,15 @@ func unvisitedRefTargets(loweringContext lowering.Ctx, schema *statement.Schema,
 	return out
 }
 
-// discriminatorBesideUnion returns the finisher queueing a settlement for the
-// discriminator s writes, which the model in hand holds beside the union holder
-// writes, kept verbatim: beside the model by lowerBesideUnmodeledUnion, or with
-// its allOf entry. A body that lowered to anything else holds none: its
-// discriminator was kept unread where the rest was, a multi-typed body's on its
-// union (lowerTypeVariant).
-func discriminatorBesideUnion(loweringContext lowering.Ctx, ts *compile.Types, schema, holder *statement.Schema, pointer jsontext.Pointer) finisher {
-	return func(td ir.TypeDef, _ keySet, _ *principalKept) {
-		if isKind(td, ir.KindModel) {
-			ts.Defer(besideUnionDiscriminator{c: loweringContext, s: schema, pointer: pointer, model: td.Common().ID, named: namedBranches(loweringContext, schema, holder)})
-		}
+// deferDiscriminatorBesideUnion queues a settlement for the discriminator
+// schema writes, which the model td holds beside the union holder writes, kept
+// verbatim: beside the model by lowerBesideUnmodeledUnion, or with its allOf
+// entry. A body that lowered to anything else holds none: its discriminator was
+// kept unread where the rest was, a multi-typed body's on its union
+// (lowerTypeVariant).
+func deferDiscriminatorBesideUnion(loweringContext lowering.Ctx, ts *compile.Types, schema, holder *statement.Schema, pointer jsontext.Pointer, td ir.TypeDef) {
+	if isKind(td, ir.KindModel) {
+		ts.Defer(besideUnionDiscriminator{c: loweringContext, s: schema, pointer: pointer, model: td.Common().ID, named: namedBranches(loweringContext, schema, holder)})
 	}
 }
 

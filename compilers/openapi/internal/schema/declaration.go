@@ -18,26 +18,26 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// homeDeclaration gives what s writes at this position a home and returns the
-// reference the position resolves to — an alias over target where the keywords
-// need a node of their own, target itself where the position declares none.
+// homeDeclaration gives what schema writes at this position a home and returns
+// the built node (if hoisted) and the reference the position resolves to — an
+// alias over target where the keywords need a node of their own, target itself
+// where the position declares none.
 //
 // It is the one statement of that step, so its two callers, a $ref site
 // (refSiteRef) and an allOf entry's $ref (fillRefEntry), keep a declaration
 // the same way; a position skipping it would drop what was written at it
-// without a word (GitHub #116, #143). The alias's build writes the
-// declaration (declarationOn), then fin.
+// without a word (GitHub #116, #143).
 func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
-	unhomed bool, fin finisher,
-) (ir.TypeRef, []ir.Diagnostic) {
+	unhomed bool,
+) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, declarationFoldedEntries(loweringContext, schema, target, pointer))) {
-		return target, nil
+		return builtPosition{}, target, nil
 	}
-	var decl finished
-	ref, diags := hoistDeclarationHome(loweringContext, ts, schema, target, pointer, decl.on(func(td ir.TypeDef) []ir.Diagnostic {
-		return declarationOn(loweringContext, ts, schema, target, pointer, home, td)
-	}).then(fin))
-	return ref, append(diags, decl.diags...)
+	built, ref, diags := hoistDeclarationHome(loweringContext, ts, schema, target, pointer)
+	if built.node != nil {
+		diags = append(diags, declarationOn(loweringContext, schema, target, pointer, home, built)...)
+	}
+	return built, ref, diags
 }
 
 // declarationFoldedEntries returns the folded entries of the position schema,
@@ -48,24 +48,24 @@ func declarationFoldedEntries(loweringContext lowering.Ctx, schema *statement.Sc
 }
 
 // declarationOn writes the declaration schema, written at pointer and lowered
-// to target, on td, in hand, the node standing there: its annotations
+// to target, on built.node, in hand, the node standing there: its annotations
 // (attachDeclaredAnnotations), and where that node is its home, what binds a
 // use, its folded entries' first (recordFoldedEntryResidue, recordResidue). A
 // carrier keeps the latter itself.
-func declarationOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
-	td ir.TypeDef,
+func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+	built builtPosition,
 ) []ir.Diagnostic {
 	if !stated(schema) {
 		// No schema object, so nothing written for a node to keep.
 		return nil
 	}
-	diags := attachDeclaredAnnotations(loweringContext, ts, schema, pointer, target, td)
+	diags := attachDeclaredAnnotations(loweringContext, schema, pointer, target, built)
 	if home != annotation.HomeOwnNode {
 		return diags
 	}
-	diags = append(diags, recordFoldedEntryResidue(loweringContext, td, schema, declarationFoldedEntries(loweringContext, schema, target, pointer))...)
+	diags = append(diags, recordFoldedEntryResidue(loweringContext, built.node, schema, declarationFoldedEntries(loweringContext, schema, target, pointer))...)
 	leaves := leftToWhole(loweringContext, schema, target, pointer)
-	return append(diags, recordResidue(loweringContext, td.Common(), schema, pointer, func(keyword string) bool { return slices.Contains(leaves, keyword) })...)
+	return append(diags, recordResidue(loweringContext, built.node.Common(), schema, pointer, func(keyword string) bool { return slices.Contains(leaves, keyword) })...)
 }
 
 // leftToWhole returns the keywords schema, written at pointer and lowered to
@@ -122,17 +122,16 @@ func homesDeclaration(loweringContext lowering.Ctx, schema *statement.Schema, re
 }
 
 // hoistDeclarationHome interns the alias over ref a declaration homesDeclaration
-// gives a node of its own, finished by fin, which the position's first lowering
-// builds, so no home turns on declaration order
-// (docs/ir/models.md#composition-beside-a-union).
-func hoistDeclarationHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, fin finisher,
-) (ir.TypeRef, []ir.Diagnostic) {
+// gives a node of its own, which the position's first lowering builds, so no
+// home turns on declaration order (docs/ir/models.md#composition-beside-a-union).
+func hoistDeclarationHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
+) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	// The home stands where its target stood, so it keeps what the reference
 	// said of null, the marker naming a heuristic that read it in included.
 	out := ref
-	id, diags := internReferenceAlias(loweringContext, ts, schema, pointer, ref, fin)
-	out.Target = id
-	return out, diags
+	built, diags := internReferenceAlias(loweringContext, ts, schema, pointer, ref)
+	out.Target = built.id
+	return built, out, diags
 }
 
 // hoistUseHome hoists the home of the declaration schema, written at pointer,
@@ -141,15 +140,15 @@ func hoistDeclarationHome(loweringContext lowering.Ctx, ts *compile.Types, schem
 // model, a position a carrier holds that a $ref naming it reaches among them
 // (usesOneRef); over anything else the alias hoistDeclarationHome builds.
 func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
-	fin finisher,
-) (ir.TypeRef, []ir.Diagnostic) {
+) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	js := loweringContext.Statements().Read(schema)
 	if kinds, _ := lowersTo(loweringContext, js); kinds != kindObject || ref.Nullable {
-		return hoistDeclarationHome(loweringContext, ts, schema, ref, pointer, fin)
+		return hoistDeclarationHome(loweringContext, ts, schema, ref, pointer)
 	}
 	out := ref
-	out.Target = loweringContext.IDs().ForPointer(pointer)
-	return out, internOwnNode(loweringContext, ts, js, pointer, ref, fin)
+	built, diags := internOwnNode(loweringContext, ts, js, pointer, ref)
+	out.Target = built.id
+	return built, out, diags
 }
 
 // declaresPositionScoped reports whether schema writes anything that binds the
@@ -235,35 +234,25 @@ func stated(schema *statement.Schema) bool {
 	return schema != nil && schema.Truth == statement.Stated
 }
 
-// closureTyped reports whether td, the node s lowered to, holds s's
-// `unevaluatedProperties: false` as a model's openness, so no entry keeps it:
-// the keyword is live (annotation.ClosesAfterComposition), and td is a Model
-// closed after composition, or a Union whose variants s builds itself
-// (buildsVariants), one of them such a Model. A `false` allOf entry that
-// closed the model outright leaves it holding the keyword no longer.
-func closureTyped(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, td ir.TypeDef) bool {
+// closureTyped reports whether built, the node schema lowered to, holds
+// schema's `unevaluatedProperties: false` as a model's openness, so no entry
+// keeps it: the keyword is live (annotation.ClosesAfterComposition), and
+// built.node is a Model closed after composition, or a Union whose variants
+// schema builds itself (buildsVariants), one of them such a Model. A `false`
+// allOf entry that closed the model outright leaves it holding the keyword no
+// longer.
+func closureTyped(loweringContext lowering.Ctx, schema *statement.Schema, built builtPosition) bool {
 	if !annotation.ClosesAfterComposition(schema) {
 		return false
 	}
-	switch n := td.(type) {
+	switch built.node.(type) {
 	case *ir.Model:
-		return closedAfterComposition(n)
+		return built.closesAfterComposition
 	case *ir.Union:
-		return buildsVariants(loweringContext, schema) && slices.ContainsFunc(variantNodes(ts, n), closedAfterComposition)
+		return buildsVariants(loweringContext, schema) && built.closesAfterComposition
 	default:
 		return false
 	}
-}
-
-// variantNodes returns the registered nodes of union's variants.
-func variantNodes(ts *compile.Types, union *ir.Union) []ir.TypeDef {
-	nodes := make([]ir.TypeDef, 0, len(union.Variants))
-	for _, variant := range union.Variants {
-		if td, ok := ts.Node(variant.Type.Target); ok {
-			nodes = append(nodes, td)
-		}
-	}
-	return nodes
 }
 
 // principalDiscriminatorKeys returns what the discriminator the inline
@@ -288,9 +277,9 @@ func closedAfterComposition(td ir.TypeDef) bool {
 	return ok && model.Additional == ir.AdditionalClosedAfterComposition
 }
 
-// attachDeclaredAnnotations records every annotation schema declares on td, in
-// hand, the type node pointer owns, the one structural home they have
-// (ir.TypeCommon).
+// attachDeclaredAnnotations records every annotation schema declares on
+// built.node, in hand, the type node pointer owns, the one structural home they
+// have (ir.TypeCommon).
 //
 // It reads every declaration's annotations, above lower()'s dispatch: each
 // reaches it through the finishing of the node its position builds
@@ -301,12 +290,13 @@ func closedAfterComposition(td ir.TypeDef) bool {
 // annotations stay with the declaring property (FillPropertyDetail). Only the
 // build of the node converts them, so its conversion diagnostics are drawn
 // once. target says what speaks there (nodeUse).
-func attachDeclaredAnnotations(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
-	td ir.TypeDef,
+func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
+	built builtPosition,
 ) []ir.Diagnostic {
+	td := built.node
 	use := nodeUse(loweringContext, schema, pointer, target)
 	site := use.SiteAt(loweringContext, schema, pointer)
-	site.Closure = closureTyped(loweringContext, ts, schema, td)
+	site.Closure = closureTyped(loweringContext, schema, built)
 	site.Leaves = leftToWhole(loweringContext, schema, target, pointer)
 	a, diags := ReadAnnotations(loweringContext, site, pointer)
 	held, heldDiags := principalDiscriminatorKeys(loweringContext, schema, pointer, target)

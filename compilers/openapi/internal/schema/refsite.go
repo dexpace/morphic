@@ -29,7 +29,7 @@ import (
 func refSiteRef(loweringContext lowering.Ctx, ts *compile.Types, js *statement.Statement, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	target, diags := refTypeRef(loweringContext, ts, js, pointer)
-	ref, homeDiags := homeDeclaration(loweringContext, ts, schema, target, pointer, home, false, nil)
+	_, ref, homeDiags := homeDeclaration(loweringContext, ts, schema, target, pointer, home, false)
 	return ref, append(diags, homeDiags...)
 }
 
@@ -493,11 +493,12 @@ func hoistSubSchema(loweringContext lowering.Ctx, ts *compile.Types, decl *state
 	// As in lowerComponentSchema: this node is the first the pointer owns, so
 	// the annotations Ref had nowhere to put now have a home, which its build
 	// gives them.
-	var annotated finished
-	diags = append(diags, internOwnNode(loweringContext, ts, decl, pointer, ref, annotated.on(func(td ir.TypeDef) []ir.Diagnostic {
-		return attachDeclaredAnnotations(loweringContext, ts, schemaPositionAnnotationSources.Node, pointer, ref, td)
-	}))...)
-	return append(diags, annotated.diags...)
+	built, ownDiags := internOwnNode(loweringContext, ts, decl, pointer, ref)
+	diags = append(diags, ownDiags...)
+	if built.node != nil && stated(schemaPositionAnnotationSources.Node) {
+		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, built)...)
+	}
+	return diags
 }
 
 // onLoop reports whether the $ref at b lies on a loop of $refs, which the load

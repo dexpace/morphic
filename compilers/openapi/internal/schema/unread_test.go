@@ -532,3 +532,45 @@ func namesDiscriminatorAt(diags []ir.Diagnostic, pointer string) bool {
 			string(diagnostic.Provenance.Pointer) == pointer && strings.Contains(diagnostic.Message, "discriminator")
 	})
 }
+
+// TestKeepUnreadShared_RevisitedParameterHoistsAndReportsOnce pins that a
+// shared-primitive schema carrying an unread keyword (items beside string)
+// hoists its alias and reports the kept keyword once even when two operations
+// visit the same component parameter.
+func TestKeepUnreadShared_RevisitedParameterHoistsAndReportsOnce(t *testing.T) {
+	t.Parallel()
+	spec := `openapi: 3.1.0
+info: {title: t, version: "1"}
+paths:
+  /a:
+    get:
+      operationId: getA
+      parameters: [{$ref: '#/components/parameters/P'}]
+      responses: {'200': {description: ok}}
+  /b:
+    get:
+      operationId: getB
+      parameters: [{$ref: '#/components/parameters/P'}]
+      responses: {'200': {description: ok}}
+components:
+  parameters:
+    P:
+      name: p
+      in: query
+      schema:
+        type: string
+        items: {type: integer}
+`
+	doc, diags := parseFull(t, spec)
+	openapitest.RequireNoErrorDiags(t, diags)
+	assert.Empty(t, validated(t, doc))
+
+	const id = ir.TypeID("type/anonymous/components/parameters/P/schema")
+	alias, ok := doc.Types[id].(*ir.Scalar)
+	require.True(t, ok, "revisited shared-primitive schema with unread items hoists one alias")
+	require.NotNil(t, alias.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), alias.Base.Target)
+	assert.Contains(t, alias.Unmodeled, "openapi:items")
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityInfo),
+		"unread keyword is reported once across both visits: %+v", diags)
+}

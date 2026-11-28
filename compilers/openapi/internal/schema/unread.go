@@ -74,105 +74,76 @@ func referenceOutcomeKeywords(loweringContext lowering.Ctx, schema *statement.Sc
 	return unreadByReference(loweringContext, schema, keySetOf(branchesSay(loweringContext, schema, schema)...)), collapsedShape
 }
 
-// keepingUnread lowers the position schema, written at pointer, through build,
-// the node build interns there finished by keepUnread before fin, the outer
-// frames' finisher. One lowering to a shared node keeps what it did not read on
-// an alias (keepUnreadShared). It returns the position's resulting ID and the
-// build's findings, the keeping's after them, as they always stood.
-// docs/compilers/openapi.md#shape-applicator covers a contradictory schema's
-// dropped half and an untyped applicator such as `items`. build returns, beside
-// the ID, what a lowering to a shared node read.
-func keepingUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, dispatchValue dispatch, fin finisher, st stand,
-	build func(fin finisher) (ir.TypeID, keySet, []ir.Diagnostic),
-) (ir.TypeID, []ir.Diagnostic) {
-	var kept finished
-	id, shared, diags := build(func(td ir.TypeDef, read keySet, held *principalKept) {
-		kept.ran = true
-		kept.diags = keepUnread(loweringContext, ts, schema, pointer, td, dispatchValue, read, st, held, fin)
-	})
-	if kept.ran || LoweredToOwnNode(loweringContext, st.pointer(pointer), ir.TypeRef{Target: id}) {
-		// A node the position owns that this visit found built was finished by
-		// the visit building it.
-		return id, append(diags, kept.diags...)
+// finishUnread keeps what the build of schema, written at pointer, did not
+// read: on built.node where the visit built a node there (keepUnread), or on an
+// alias hoisted over a shared primitive (keepUnreadShared) where it lowered to
+// one. A node the position owns that this visit found already built was
+// finished by the visit building it. docs/compilers/openapi.md#shape-applicator
+// covers a contradictory schema's dropped half and an untyped applicator such
+// as `items`.
+func finishUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
+	dispatchValue dispatch, st stand, built builtPosition, shared keySet,
+) (builtPosition, []ir.Diagnostic) {
+	if built.node != nil {
+		diags := keepUnread(loweringContext, ts, schema, pointer, &built, dispatchValue, st)
+		return built, diags
 	}
-	owner, sharedDiags := keepUnreadShared(loweringContext, ts, schema, pointer, id, dispatchValue, shared, fin, st)
-	return owner, append(diags, sharedDiags...)
+	if LoweredToOwnNode(loweringContext, st.pointer(pointer), ir.TypeRef{Target: built.id}) {
+		return built, nil
+	}
+	return keepUnreadShared(loweringContext, ts, schema, pointer, built.id, dispatchValue, shared, st)
 }
 
-// keepUnread keeps verbatim on td, the node the position owns, in hand, each
-// key of readDomain s, written at pointer, writes that the build of td did
-// not read, nor a reader beside it (readElsewhere), nor d's election skipped or
-// said, and the families it skipped, then finishes td by fin, as keepAround
-// orders the two where the node stands for st's position.
+// keepUnread keeps verbatim on built.node, the node the position owns, in hand,
+// each key of readDomain schema, written at pointer, writes that the build of
+// built.node did not read, nor a reader beside it (readBeside), nor
+// dispatchValue's election skipped or said, and the families it skipped.
 //
 // A multipart body keys no part for `properties` the node lacks
 // (docs/compilers/openapi.md#multipart-encoding).
-func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, td ir.TypeDef, dispatchValue dispatch,
-	read keySet, st stand, held *principalKept, fin finisher,
+func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
+	built *builtPosition, dispatchValue dispatch, st stand,
 ) []ir.Diagnostic {
-	unread := unreadKeys(schema, read|readBeside(schema, td)|dispatchValue.handled())
+	td := built.node
+	unread := unreadKeys(schema, built.read|readBeside(schema, td)|dispatchValue.handled())
 	if st.of == nil {
-		// The schema's own node, the path every node takes: keep, then finish.
 		var diags []ir.Diagnostic
 		if len(unread) > 0 {
 			diags = recordUnread(loweringContext, ts, &td.Common().Unmodeled, schema, unread, positionShape(td, schema), pointer)
 		}
-		diags = append(diags, recordSkippedFamilies(loweringContext, td, schema, dispatchValue, pointer)...)
-		fin.run(td, read, held)
-		return diags
+		return append(diags, recordSkippedFamilies(loweringContext, td, schema, dispatchValue, pointer)...)
 	}
-	var skipped finished
-	fin = skipped.on(func(td ir.TypeDef) []ir.Diagnostic {
-		return recordSkippedFamilies(loweringContext, td, schema, dispatchValue, pointer)
-	}).then(fin)
 	shape := positionShape(td, schema)
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
 	}}
-	return append(keepAround(loweringContext, ts, st, td, read, held, schema, pointer, keepingValue, fin), skipped.diags...)
+	diags := keepAround(st, built, schema, pointer, keepingValue)
+	return append(diags, recordSkippedFamilies(loweringContext, td, schema, dispatchValue, pointer)...)
 }
 
 // keepUnreadShared is keepUnread for a position that lowered to id, a shared
 // primitive, which read shared of schema: the alias hoisted over it where st
-// says, finished by the keeping and then fin, holds what neither read, the
-// alias reading the bounds the types the position admits take. It returns id
-// itself, fin unfinished, where nothing is kept.
-func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, id ir.TypeID, dispatchValue dispatch,
-	shared keySet, fin finisher, st stand,
-) (ir.TypeID, []ir.Diagnostic) {
+// says holds what neither read, the alias reading the bounds the types the
+// position admits take. It returns builtPosition{id: id} where nothing is kept.
+func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, id ir.TypeID,
+	dispatchValue dispatch, shared keySet, st stand,
+) (builtPosition, []ir.Diagnostic) {
 	unread := unreadKeys(schema, shared|boundsRead(schema, st.takes(loweringContext, schema), nil)|readElsewhere(schema)|dispatchValue.handled())
 	if len(unread) == 0 && len(dispatchValue.skipped) == 0 {
-		return id, nil
+		return builtPosition{id: id}, nil
 	}
-	var kept, skipped finished
-	fin = skipped.on(func(alias ir.TypeDef) []ir.Diagnostic {
-		return recordSkippedFamilies(loweringContext, alias, schema, dispatchValue, pointer)
-	}).then(fin)
-	keep := keepUnreadOn(loweringContext, ts, schema, unread, nodeShape(ir.KindPrimitive), pointer, st, &kept, fin)
-	owner, aliasDiags := internAlias(loweringContext, ts, schema, pointer, ir.TypeRef{Target: id}, keep, st)
-	return owner, slices.Concat(aliasDiags, kept.diags, skipped.diags)
-}
-
-// keepUnreadOn returns the finisher keeping unhomed, the keywords s, written
-// at pointer, declares that no build read into the position's node, on that
-// node in hand, reporting what the position lowered to as shape and recording
-// into kept, then finishing it by fin, as keepAround orders the two where the
-// node stands for st's position.
-func keepUnreadOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, unhomed []string, shape string, pointer jsontext.Pointer,
-	st stand, kept *finished, fin finisher,
-) finisher {
-	keepingValue := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+	built, aliasDiags := internAlias(loweringContext, ts, schema, pointer, ir.TypeRef{Target: id}, st)
+	if built.node == nil {
+		return built, aliasDiags
+	}
+	shape := nodeShape(ir.KindPrimitive)
+	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
 	}}
-	return func(td ir.TypeDef, read keySet, held *principalKept) {
-		kept.ran = true
-		kept.diags = append(kept.diags, keepAround(loweringContext, ts, st, td, read, held, schema, pointer, keepingValue, fin)...)
-	}
+	keptDiags := keepAround(st, &built, schema, pointer, keepingValue)
+	skippedDiags := recordSkippedFamilies(loweringContext, built.node, schema, dispatchValue, pointer)
+	return built, slices.Concat(aliasDiags, keptDiags, skippedDiags)
 }
-
-// refSiteShape describes what a $ref position's own declaration lowers to, for
-// the diagnostic recordUnread reports.
-const refSiteShape = "an alias over its $ref target"
 
 // nodeShape describes a node of kind k, for that same diagnostic.
 func nodeShape(kind ir.TypeKind) string { return fmt.Sprintf("a node of kind %q", kind) }
@@ -225,35 +196,26 @@ func taglessShape(model *ir.Model, schema *statement.Schema, shape string) strin
 // lowers to, for that same diagnostic.
 const distributedShape = "a union of models conjoining its body with each branch"
 
-// keepUnreadAcross returns the keeping of the Union, in hand, that a position's
-// own schema schema builds the variants of: a type array's (lowerUnion) and a
-// distributed composition's (composedVariant). It keeps on the Union what
-// schema writes that neither it nor a variant read, read being what they did,
-// nor its lowering accounted for, handled, recording into kept, then finishes
-// it by fin, as keepAround orders the two where the Union stands for st's
-// position. A discriminator the Union holds is homed there, routing its
+// keepUnreadAcross keeps on the Union built.node holds what schema writes that
+// neither it nor a variant read (built.read), nor its lowering accounted for
+// (handled). A discriminator the Union holds is homed there, routing its
 // variants. shape describes the Union.
 func keepUnreadAcross(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, shape string, handled keySet, pointer jsontext.Pointer,
-	st stand, kept *finished, fin finisher,
-) finisher {
-	return func(td ir.TypeDef, built keySet, held *principalKept) {
-		kept.ran = true
-		union, isUnion := td.(*ir.Union)
-		if !isUnion {
-			kept.diags = append(kept.diags, loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
-				"internal: type %q is not the union its variants were built for", td.Common().ID))
-			fin.run(td, built, held)
-			return
-		}
-		read := built | readElsewhere(schema) | handled
-		if union.Discriminator != nil {
-			read |= keyBit("discriminator")
-		}
-		keepingValue := keeping{keys: unreadKeys(schema, read), reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
-		}}
-		kept.diags = append(kept.diags, keepAround(loweringContext, ts, st, td, built, held, schema, pointer, keepingValue, fin)...)
+	st stand, built *builtPosition,
+) []ir.Diagnostic {
+	union, isUnion := built.node.(*ir.Union)
+	if !isUnion {
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
+			"internal: type %q is not the union its variants were built for", built.node.Common().ID)}
 	}
+	read := built.read | readElsewhere(schema) | handled
+	if union.Discriminator != nil {
+		read |= keyBit("discriminator")
+	}
+	keepingValue := keeping{keys: unreadKeys(schema, read), reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
+	}}
+	return keepAround(st, built, schema, pointer, keepingValue)
 }
 
 // isKind reports whether td is a live node of kind typeKind.

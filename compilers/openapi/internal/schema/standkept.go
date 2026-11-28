@@ -23,6 +23,16 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
+// deferredKeep is one reader's keeping held on principalKept until the outer
+// position finishes writing its own Unmodeled entries, then applied by
+// keepStanding.
+type deferredKeep struct {
+	st      stand
+	schema  *statement.Schema
+	pointer jsontext.Pointer
+	keeping keeping
+}
+
 // principalKept is what the readers of an inline principal and the position
 // its node stands at tell each other while that node is finished, since two
 // schemas keep keywords in its one Unmodeled: the readers say what they will
@@ -30,6 +40,15 @@ import (
 // against what it wrote (keepAround,
 // docs/compilers/openapi.md#allof-inline-residue).
 type principalKept struct {
+	// builtEntries are entries taken from the principal's build until the
+	// position has written, then restored by keepBuilt.
+	builtEntries ir.Unmodeled
+	builtSchema  *statement.Schema
+	builtStand   stand
+	builtPointer jsontext.Pointer
+	// deferred holds each principal reader's keeping until settlePrincipalKept
+	// applies them in unwind order after the position has written.
+	deferred []deferredKeep
 	// shape is how the reader that built the node names it in a report
 	// (positionShape), which the position's reports say too.
 	shape string
@@ -37,16 +56,16 @@ type principalKept struct {
 	// written, in the order said, and reason the one they share (sharedOf).
 	keys   []string
 	reason ir.UnmodeledReason
-	// whole is the position's answer: it keeps the principal whole, under its
-	// entry's key, which holds keys.
-	whole bool
 	// apart are the keywords kept under the principal's entry's key so far,
 	// written otherwise beside the allOf, and apartReason the one they share.
 	apart       []string
 	apartReason ir.UnmodeledReason
 	// built is the reason what the principal's build kept on the node shares
-	// (keepBuiltAround), "" for nothing: an entry kept whole holds that too.
+	// (holdBuiltAround), "" for nothing: an entry kept whole holds that too.
 	built ir.UnmodeledReason
+	// whole is the position's answer: it keeps the principal whole, under its
+	// entry's key, which holds keys.
+	whole bool
 }
 
 // keeping is what one reader keeps verbatim of a schema on the node it lowered
@@ -96,24 +115,23 @@ func sharedOf(a, b ir.UnmodeledReason) ir.UnmodeledReason {
 	return ir.ReasonDegradedLowering
 }
 
-// keepAround finishes td for one reader of schema, written at pointer, keeping
-// keepingValue on it. On the schema's own node it keeps, then runs fin, the
-// frames outside. On the node standing for st's position it says what it will
-// keep, lets fin, the position's finisher among it, write first, and keeps
-// after (keepStanding): neither schema can know what the other keeps before it
-// has.
-func keepAround(loweringContext lowering.Ctx, ts *compile.Types, st stand, td ir.TypeDef, read keySet, held *principalKept,
-	schema *statement.Schema, pointer jsontext.Pointer, keepingValue keeping, fin finisher,
-) []ir.Diagnostic {
-	unmodeled := &td.Common().Unmodeled
+// keepAround records keepingValue for one reader of schema, written at pointer,
+// on built. On the schema's own node it keeps immediately. On the node standing
+// for st's position it says what it will keep and defers keepStanding until the
+// outer position has written (settlePrincipalKept): neither schema can know
+// what the other keeps before it has.
+func keepAround(st stand, built *builtPosition, schema *statement.Schema, pointer jsontext.Pointer, keepingValue keeping) []ir.Diagnostic {
 	if st.of == nil {
-		diags := keepingValue.keep(unmodeled, keepingValue.keys)
-		fin.run(td, read, held)
-		return diags
+		return keepingValue.keep(&built.node.Common().Unmodeled, keepingValue.keys)
 	}
-	held = held.saying(keepingValue)
-	fin.run(td, read, held)
-	return keepStanding(loweringContext, ts, allOfEntries(loweringContext, st.of, st.at), held, unmodeled, schema, pointer, keepingValue)
+	built.held = built.held.saying(keepingValue)
+	built.held.deferred = append(built.held.deferred, deferredKeep{
+		st:      st,
+		schema:  schema,
+		pointer: pointer,
+		keeping: keepingValue,
+	})
+	return nil
 }
 
 // keepStanding keeps keepingValue, what one reader keeps of schema, the inline
@@ -284,24 +302,54 @@ func holdApart(loweringContext lowering.Ctx, comp allOfComposition, held *princi
 	return kept, diags
 }
 
-// keepBuiltAround finishes td by fin, the frames outside every reader of the
-// inline principal schema written at pointer, the position's among them,
-// holding back what the principal's build kept on td itself: a keyword kept
-// beside the field it could not fill, which no reader keeps after the position.
-// Those entries leave the node while the position writes, and are kept after it
-// against what it wrote (keepBuilt), so whatever a build keeps reaches the node
-// through the one writer too.
-func keepBuiltAround(loweringContext lowering.Ctx, st stand, td ir.TypeDef, read keySet, held *principalKept, schema *statement.Schema,
-	pointer jsontext.Pointer, fin finisher,
-) []ir.Diagnostic {
-	unmodeled := &td.Common().Unmodeled
-	built := takeBuilt(unmodeled, pointer)
-	held = held.saying(keeping{})
-	for _, entry := range built {
+// holdBuiltAround takes off built.node what the inline principal schema,
+// written at pointer, kept during its build, so those entries stay off the node
+// while the outer position writes and are kept against it by
+// settlePrincipalKept (keepBuilt).
+func holdBuiltAround(st stand, built *builtPosition, schema *statement.Schema, pointer jsontext.Pointer) {
+	unmodeled := &built.node.Common().Unmodeled
+	builtEntries := takeBuilt(unmodeled, pointer)
+	held := built.held.saying(keeping{})
+	for _, entry := range builtEntries {
 		held.built = sharedOf(cmp.Or(held.built, entry.Reason), entry.Reason)
 	}
-	fin.run(td, read, held)
-	return keepBuilt(loweringContext, allOfEntries(loweringContext, st.of, st.at), held, unmodeled, schema, pointer, built)
+	held.builtEntries = builtEntries
+	held.builtSchema = schema
+	held.builtPointer = pointer
+	held.builtStand = st
+	built.held = held
+}
+
+// settlePrincipalKept applies the inline principal's held-back build entries
+// and deferred reader keepings on td once the outer position has finished
+// writing its own Unmodeled entries.
+func settlePrincipalKept(loweringContext lowering.Ctx, ts *compile.Types, held *principalKept, td ir.TypeDef) []ir.Diagnostic {
+	if held == nil {
+		return nil
+	}
+	unmodeled := &td.Common().Unmodeled
+	var builtDiags []ir.Diagnostic
+	if held.builtSchema != nil {
+		builtDiags = keepBuilt(loweringContext, allOfEntries(loweringContext, held.builtStand.of, held.builtStand.at),
+			held, unmodeled, held.builtSchema, held.builtPointer, held.builtEntries)
+	}
+	// Apply deferred keepings in outermost-to-innermost order (reverse of
+	// unwind), matching the order keepAround applied keepStanding as frames
+	// unwound past the position.
+	var outerDiags, innerDiags []ir.Diagnostic
+	for i, item := range slices.Backward(held.deferred) {
+		diags := keepStanding(loweringContext, ts, allOfEntries(loweringContext, item.st.of, item.st.at),
+			held, unmodeled, item.schema, item.pointer, item.keeping)
+		if i == len(held.deferred)-1 && held.builtSchema != nil && item.pointer == held.builtPointer && item.keeping.shape == "" && len(held.deferred) > 1 {
+			// unplacedContent from lowerPrincipal was appended last and reported
+			// after keepBuilt; inner readers (unread, textBounds) were reported
+			// before keepBuilt.
+			outerDiags = append(outerDiags, diags...)
+			continue
+		}
+		innerDiags = append(innerDiags, diags...)
+	}
+	return slices.Concat(innerDiags, builtDiags, outerDiags)
 }
 
 // takeBuilt removes from unmodeled, and returns, the entries written at pointer
@@ -389,8 +437,8 @@ func (st stand) outcome(loweringContext lowering.Ctx) outcomeKeeps {
 
 // heldWhole reports whether st's position keeps the inline principal written at
 // pointer whole, under its entry's key. A type list asks before it builds its
-// variants, which no finisher reaches; every other reader of the principal is
-// told (principalKept.whole).
+// variants, before the union node exists; every other reader of the principal
+// is told (principalKept.whole).
 func (st stand) heldWhole(loweringContext lowering.Ctx, pointer jsontext.Pointer) bool {
 	return st.of != nil && st.outcome(loweringContext).holdsWhole(pointer)
 }

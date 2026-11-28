@@ -25,16 +25,16 @@ import (
 // apply to a value of the kinds takes, the property-set cardinality among them,
 // its own properties and which are required, its catch-all (fillAdditional)
 // and, where discriminated, the discriminator it declares. It reads no
-// annotations: fin, finishing the node, writes them for every destination.
+// annotations: outer frames finish the returned node for every destination.
 //
 // Cardinality is read here rather than on lowerComponentSchema's internAlias
 // fallback because an object-shaped schema owns its node before that fallback
 // would run, so the fallback never fires for one (GitHub #129).
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
-	takes kindSet, fin finisher,
-) (ir.TypeID, []ir.Diagnostic) {
+	takes kindSet,
+) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	id := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, nil, pointer, modelTakes(takes))
 		diags = append(diags, consDiags...)
 		model := &ir.Model{TypeCommon: common, Constraints: cons}
@@ -47,8 +47,8 @@ func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 			model.Discriminator = discriminator
 		}
 		return objectNode(model), modelReads(schema, model, modelTakes(takes))
-	}, fin)
-	return id, diags
+	})
+	return built, diags
 }
 
 // modelReads returns what the build of model read of schema, a Model's or a

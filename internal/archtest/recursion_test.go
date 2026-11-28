@@ -85,17 +85,17 @@ var loweringRecursions = [][]string{
 // directly and #176's package split is sized by it. Its exported names are how
 // operation lowering enters; the rest stays unexported. Scalar hoisters and
 // encoding readers join via contentSchema, and discriminator lowering, keeping
-// (keepUnreadKeys, keepAround), and refReserver.drain join because targets can
-// hoist sub-schemas.
+// (keepUnreadKeys, settlePrincipalKept), and refReserver.drain join because
+// targets can hoist sub-schemas.
 var schemaRecursion = []string{
 	"CarriedRef", "FillPropertyDetail", "PreserveRefSiteKeywords", "Ref", "buildComposedVariant",
 	"buildListedTuple", "buildTuple", "buildUnion",
-	"composeMixin", "composeModel", "composedVariant", "contentSchemaRef", "declaring.finish", "discriminatorDefault",
+	"composeMixin", "composeModel", "composedVariant", "contentSchemaRef", "discriminatorDefault",
 	"discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
-	"fillModelProperties", "fillRefEntry", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome", "internOwnNode",
-	"keepApart", "keepAround", "keepFailedRefs", "keepStanding", "keepTagBeside",
-	"keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys", "keepUnreadOn", "keepUnreadShared",
-	"keepingUnread", "keptOn", "lower",
+	"fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome", "internOwnNode",
+	"keepApart", "keepFailedRefs", "keepStanding", "keepTagBeside",
+	"keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared",
+	"keptOn", "lower",
 	"lowerAllOf",
 	"lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
 	"lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion", "lowerModel", "lowerNullOnlyUnion",
@@ -106,7 +106,7 @@ var schemaRecursion = []string{
 	"recordKeptEntry", "recordOwnKeywords", "recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
 	"resolveAt", "resolveBeaten", "resolveDiscriminatorRoutes",
 	"resolvePointer", "resolveSchemaRef", "routeEntry", "routesKept",
-	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "wholePrincipal",
+	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "settlePrincipalKept", "wholePrincipal",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,

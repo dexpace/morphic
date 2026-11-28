@@ -37,28 +37,29 @@ func untypedKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindS
 // whichever order the keywords are written in.
 var inferredKinds = []statement.JSONSchemaTypeName{statement.KindObject, statement.KindArray}
 
-// lowerTypeList lowers s, at pointer, by the several types typingValue names,
-// one variant per type, each from this same schema (lowerUnion): the types it
-// lists, an object and an array its shape keywords speak of, or the kinds an
-// allOf electing no entry admits (typingOf). The homes are the variants', not
-// the Union's, and a type list is what built them, so its `type` is read. Where
-// the policy read the kinds, the union and each variant are marked, as each
-// variant's kind was read off the keywords too. The union stands where st says.
+// lowerTypeList lowers schema, at pointer, by the several types typingValue
+// names, one variant per type, each from this same schema (lowerUnion): the
+// types it lists, an object and an array its shape keywords speak of, or the
+// kinds an allOf electing no entry admits (typingOf). The homes are the
+// variants', not the Union's, and a type list is what built them, so its `type`
+// is read. Where the policy read the kinds, the union and each variant are
+// marked, as each variant's kind was read off the keywords too. The union
+// stands where st says.
 func lowerTypeList(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, typingValue typing,
-	fin finisher, st stand,
-) (ir.TypeID, []ir.Diagnostic) {
-	var mark finisher
-	if typingValue.inferred {
-		mark = markKindInferred
-	}
+	st stand,
+) (builtPosition, []ir.Diagnostic) {
 	var read keySet
 	if typingValue.by == byType {
 		read = keyBit("type")
 	}
-	var kept finished
-	id, diags := lowerUnion(loweringContext, ts, depth, schema, pointer, typeArray{types: typingValue.types, mark: mark},
-		mark.then(keepUnreadAcross(loweringContext, ts, schema, nodeShape(ir.KindUnion), read, pointer, st, &kept, fin)), st)
-	return id, append(diags, kept.diags...)
+	built, diags := lowerUnion(loweringContext, ts, depth, schema, pointer, typeArray{types: typingValue.types, inferred: typingValue.inferred}, st)
+	if built.node != nil {
+		if typingValue.inferred {
+			markKindInferred(built.node)
+		}
+		diags = append(diags, keepUnreadAcross(loweringContext, ts, schema, nodeShape(ir.KindUnion), read, pointer, st, &built)...)
+	}
+	return built, diags
 }
 
 // claimedKinds returns the kinds c's kind-inference policy reads off the
@@ -106,7 +107,7 @@ func shapeKinds(schema *statement.Schema) kindSet {
 // markKindInferred names the kind-inference policy in the provenance of td,
 // in hand, the node a position owns whose kind lowerTyping read off its shape
 // keywords (docs/compilers/openapi.md#policies).
-func markKindInferred(td ir.TypeDef, _ keySet, _ *principalKept) {
+func markKindInferred(td ir.TypeDef) {
 	common := td.Common()
 	common.Provenance.Inferred = ir.JoinInferred(common.Provenance.Inferred, lowering.KindInferenceHeuristic)
 }

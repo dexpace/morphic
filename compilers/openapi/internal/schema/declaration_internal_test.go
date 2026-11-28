@@ -26,33 +26,31 @@ func TestDeclarationOn_WritesTheDeclarationOnTheNodeInHand(t *testing.T) {
 	target := ir.TypeRef{Target: lowerer.Ctx.IDs().ForPointer(at)}
 
 	carried := &ir.Model{ID: target.Target}
-	assert.Empty(t, declarationOn(lowerer.Ctx, lowerer.Types, schema, target, at, annotation.HomeCarrier, carried))
+	assert.Empty(t, declarationOn(lowerer.Ctx, schema, target, at, annotation.HomeCarrier, builtPosition{node: carried, id: target.Target}))
 	assert.Equal(t, "kept", carried.Docs.Description, "a carrier's node takes the annotations")
 	assert.NotContains(t, carried.Unmodeled, "openapi:readOnly", "and no residue, which the carrier holds")
 
 	owned := &ir.Model{ID: target.Target}
-	assert.NotEmpty(t, declarationOn(lowerer.Ctx, lowerer.Types, schema, target, at, annotation.HomeOwnNode, owned),
+	assert.NotEmpty(t, declarationOn(lowerer.Ctx, schema, target, at, annotation.HomeOwnNode, builtPosition{node: owned, id: target.Target}),
 		"what it keeps is reported")
 	assert.Equal(t, "kept", owned.Docs.Description)
 	assert.Contains(t, owned.Unmodeled, "openapi:readOnly", "the node it is home to keeps the residue")
 
 	none := &ir.Model{ID: target.Target}
-	assert.Empty(t, declarationOn(lowerer.Ctx, lowerer.Types, &statement.Schema{Truth: statement.Anything}, target, at,
-		annotation.HomeOwnNode, none))
+	assert.Empty(t, declarationOn(lowerer.Ctx, &statement.Schema{Truth: statement.Anything}, target, at,
+		annotation.HomeOwnNode, builtPosition{node: none, id: target.Target}))
 	assert.Equal(t, &ir.Model{ID: target.Target}, none, "a schema that is no object writes nothing")
 }
 
 // TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration pins the alias a
 // declaration needing a node of its own takes over a target it does not own:
-// built once, the declaration written on it in its build, then the outer
-// frame's finisher. A $ref site, its one caller lowering a reference, writes
+// built once, the declaration written on it, and returned in hand for outer
+// frames to finish. A $ref site, its one caller lowering a reference, writes
 // nothing beside it to need one, so no source reaches this.
 func TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
-	var outer []ir.TypeDef
-	ref, diags := homeDeclaration(lowerer.Ctx, lowerer.Types, schema, lowerer.Types.PrimitiveRef(ir.PrimitiveString), at, annotation.HomeOwnNode, false,
-		func(td ir.TypeDef, _ keySet, _ *principalKept) { outer = append(outer, td) })
+	built, ref, diags := homeDeclaration(lowerer.Ctx, lowerer.Types, schema, lowerer.Types.PrimitiveRef(ir.PrimitiveString), at, annotation.HomeOwnNode, false)
 
 	assert.Equal(t, lowerer.Ctx.IDs().ForPointer(at), ref.Target, "the position resolves to its own alias")
 	assert.NotEmpty(t, diags, "what the alias keeps is reported")
@@ -60,7 +58,7 @@ func TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "kept", td.Common().Docs.Description, "the declaration is written on the alias")
 	assert.Contains(t, td.Common().Unmodeled, "openapi:readOnly")
-	assert.Equal(t, []ir.TypeDef{td}, outer, "and the outer finisher runs on it once")
+	assert.Same(t, td, built.node, "the built node is returned in hand for outer frames")
 }
 
 // TestSchemaBody_ALaterVisitWritesNothing pins that only the visit building a
