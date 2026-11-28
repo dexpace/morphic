@@ -261,6 +261,18 @@ func TestTable_AtFindsWhatOfReads(t *testing.T) {
 	}
 }
 
+// TestReferenceTargets_IsTheBindingsTable pins that a table answers for the
+// documents its bindings read with their own table, and a nil table, as a
+// reader that read none, with none.
+func TestReferenceTargets_IsTheBindingsTable(t *testing.T) {
+	t.Parallel()
+	loweringContext := servicetest.Context(t, document("3.1.0", "A: {type: object}"), service.Policy{}).Ctx
+	table := statement.NewTable(statement.Source{Bindings: loweringContext.Bindings(), Rules: everywhere(rulesAt(t, "3.1.0", ""))})
+	require.NotNil(t, loweringContext.Bindings().Table())
+	assert.Same(t, loweringContext.Bindings().Table(), table.ReferenceTargets())
+	assert.Nil(t, (*statement.MemoizingSchemaReader)(nil).ReferenceTargets())
+}
+
 // TestTable_ReadsABuiltStatementWithoutALookup pins that a schema keeps the
 // statement Of built over it: once each of a schema and its three inline
 // entries has been read, reading them again, a hundred times each, returns

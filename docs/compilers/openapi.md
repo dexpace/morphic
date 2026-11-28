@@ -1657,9 +1657,10 @@ name, and the title stays the node's `Docs.Summary`. A schema writing no title t
 inline conjuncts of its `allOf` write between them, each describing the same instance, where they
 write one set of words, and none where they write two: a title written beside a branch's `$ref` or
 `$dynamicRef` is that branch's own, the schema a `$ref` names lends none, and a branch's own `allOf`
-is read through, as [`allof-classification`](#allof-classification) flattens it. A title is read
-whole, one that is a sentence giving all its words, and as the parser reads a string, so one under
-`!!binary` or a local tag names nothing. It names nothing where the document names the schema by a
+is read through, as [`allof-classification`](#allof-classification) flattens it, the schema's
+statement listing the conjuncts: an entry the statement reads whole, as one whose `$ref` names
+nothing, lends its own title alone. A title is read whole, one that is a sentence giving all its
+words, and as the parser reads a string, so one under `!!binary` or a local tag names nothing. It names nothing where the document names the schema by a
 key: a component schema, and a `$defs` or `definitions` entry, which keep their keys. It names
 nothing at an `allOf` entry, named as its holder, and nothing where its words are a component
 schema's canonical name in any document read, or another branch's of the same `oneOf` or `anyOf`,
