@@ -129,6 +129,12 @@ func TestBuild_RoutesAUnionsDiscriminator(t *testing.T) {
 			Locator: plan.DiscrimPropertyName, WireKey: "kind", Envelope: "object", EnvelopeValueName: "data",
 			Mapping: map[string][]ir.TypeID{"Cat": {"type/cat"}},
 		}},
+		{"a value property named with no envelope, which names nothing", &ir.Union{
+			Variants:      variantsOf("type/cat"),
+			Discriminator: &ir.Discriminator{PropertyName: "kind", EnvelopeValueName: "data"},
+		}, &plan.DiscrimFacts{
+			Locator: plan.DiscrimPropertyName, WireKey: "kind", Mapping: map[string][]ir.TypeID{"Cat": {"type/cat"}},
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -229,8 +235,9 @@ func discriminated(id ir.TypeID, key string) *ir.Model {
 
 // TestBuild_RoutesAValueFromTheDiscriminatorItIsATagOf holds a subtype below
 // several discriminated bases: its DiscriminatorValue routes from the base
-// whose Mapping keys it to the subtype, by that entry, and otherwise from the
-// nearest, level by level, Base before Implements, and from no other
+// whose Mapping keys it to the subtype, by that entry, and otherwise, a
+// union's Mapping keying it too, from the nearest, level by level, Base
+// before Implements, and from no other
 // (docs/emitters/plan/types.md#a-discriminators-routes). want holds each
 // holder's Mapping.
 func TestBuild_RoutesAValueFromTheDiscriminatorItIsATagOf(t *testing.T) {
@@ -271,6 +278,11 @@ func TestBuild_RoutesAValueFromTheDiscriminatorItIsATagOf(t *testing.T) {
 		}, map[ir.TypeID]map[string][]ir.TypeID{
 			"type/pet": petRoutes(map[string][]ir.TypeID{"pup": {"type/puppy"}}), "type/dog": nil,
 		}},
+		{"a union's Mapping keying the subtype's value", func() *ir.Document {
+			union := &ir.Union{ID: "type/union", WireTagged: true, Variants: variantsOf("type/cat"),
+				Discriminator: &ir.Discriminator{PropertyName: "kind", Mapping: map[string]ir.TypeID{"cat": "type/cat"}}}
+			return irtest.DocOf(discriminated("type/pet", "petType"), subtypeModel("type/cat", "cat", "type/pet"), union)
+		}, map[ir.TypeID]map[string][]ir.TypeID{"type/pet": {"cat": {"type/cat"}}}},
 		{"two bases one hop up, the Base sorting after the other", func() *ir.Document {
 			return irtest.DocOf(discriminated("type/a", "a"), discriminated("type/b", "b"),
 				subtypeModel("type/leaf", "Leaf", "type/b", "type/a"))
@@ -291,6 +303,11 @@ func TestBuild_RoutesAValueFromTheDiscriminatorItIsATagOf(t *testing.T) {
 			return irtest.DocOf(discriminated("type/x", "x"),
 				subtypeModel("type/y", "Y", "type/z", "type/x"), subtypeModel("type/z", "Z", "type/y"))
 		}, map[ir.TypeID]map[string][]ir.TypeID{"type/x": {"Y": {"type/y"}, "Z": {"type/z"}}}},
+		{"a cycle of bases through the base, its own nearest", func() *ir.Document {
+			base := subtypeModel("type/a", "A", "type/b")
+			base.Discriminator = &ir.Discriminator{PropertyName: "a"}
+			return irtest.DocOf(base, subtypeModel("type/b", "", "type/a"))
+		}, map[ir.TypeID]map[string][]ir.TypeID{"type/a": {"A": {"type/a"}}}},
 		{"a base named through an alias", func() *ir.Document {
 			alias := &ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/a"}}
 			return irtest.DocOf(discriminated("type/a", "a"), alias, subtypeModel("type/leaf", "Leaf", "type/alias"))

@@ -4,6 +4,7 @@
 package plan
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -67,8 +68,9 @@ const (
 )
 
 // unionDiscrim returns the discriminator facts of union, nil unless its
-// shape is discriminated: its routes are the entries of the IR's Mapping, or,
-// where that holds none, each variant under the source name of its type
+// shape is discriminated and one locator places its tag: its routes are the
+// entries of the IR's Mapping, or, where that holds none, each variant under
+// the source name of its type
 // (docs/emitters/refine/unions.md#the-tag-a-variants-value-carries), and
 // what it finds.
 func unionDiscrim(types ir.TypeRegistry, union *ir.Union) (*DiscrimFacts, []ir.Diagnostic) {
@@ -92,8 +94,8 @@ func unionDiscrim(types ir.TypeRegistry, union *ir.Union) (*DiscrimFacts, []ir.D
 	routes := routeTable{}
 	for _, variant := range union.Variants {
 		target := variant.Type.Target
-		td, declared := types[target]
-		if !declared || ir.IsNilTypeDef(td) || td.Common().Name.Source == "" {
+		td := types[target]
+		if ir.IsNilTypeDef(td) || td.Common().Name.Source == "" {
 			continue
 		}
 		routes.add(td.Common().Name.Source, target)
@@ -103,8 +105,9 @@ func unionDiscrim(types ir.TypeRegistry, union *ir.Union) (*DiscrimFacts, []ir.D
 }
 
 // hierarchyDiscrim returns the discriminator facts of model, whose flattening
-// is flat, nil unless it holds a discriminator: its routes are its Mapping's
-// entries and values, those its subtypes' DiscriminatorValue gives it
+// is flat, nil unless it holds a discriminator one locator places: its routes
+// are its Mapping's entries and values, those its subtypes'
+// DiscriminatorValue gives it
 // (docs/emitters/plan/types.md#a-discriminators-routes), and what it finds.
 func hierarchyDiscrim(model *ir.Model, flat ir.Flattening, values []valueRoute) (*DiscrimFacts, []ir.Diagnostic) {
 	discriminator := model.Discriminator
@@ -155,20 +158,20 @@ func locate(set []DiscrimLocator, union bool) (DiscrimLocator, bool) {
 }
 
 // newDiscrim returns the facts of discriminator, located by locator, with
-// every field set but its routes and a property's wire key.
+// every field set but its routes and a property's wire key, and an
+// envelope's value name only where an object envelope is.
 func newDiscrim(discriminator *ir.Discriminator, locator DiscrimLocator) *DiscrimFacts {
 	built := &DiscrimFacts{
 		Locator:           locator,
 		TupleElementIndex: discriminator.TupleElementIndex,
 		Default:           discriminator.Default,
 		Envelope:          discriminator.Envelope,
-		EnvelopeValueName: discriminator.EnvelopeValueName,
 	}
 	if locator == DiscrimPropertyName {
 		built.WireKey = discriminator.PropertyName
 	}
-	if built.Envelope == envelopeObject && built.EnvelopeValueName == "" {
-		built.EnvelopeValueName = defaultEnvelopeValueName
+	if built.Envelope == envelopeObject {
+		built.EnvelopeValueName = cmp.Or(discriminator.EnvelopeValueName, defaultEnvelopeValueName)
 	}
 	return built
 }
