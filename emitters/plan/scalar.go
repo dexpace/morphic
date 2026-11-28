@@ -258,8 +258,8 @@ func (fold encodingFold) encoding() *ir.Encoding {
 }
 
 // conjunction returns the constraints fold joins as [ScalarChain.Constraints]
-// holds them: the one scalar's own, or entry 0 holding a copy of every bound
-// with the first modulus and pattern, then each other conjunct.
+// holds them: the one scalar's own, or its head with the first modulus and
+// pattern, then each other conjunct.
 func (fold constraintsFold) conjunction() []*ir.Constraints {
 	if fold.stated == nil {
 		return nil
@@ -267,9 +267,7 @@ func (fold constraintsFold) conjunction() []*ir.Constraints {
 	if !fold.several {
 		return []*ir.Constraints{fold.stated}
 	}
-	head := ownCopy(fold.bounds)
-	head.Min, head.ExclusiveMin = copyOf(fold.min.text), copyOf(fold.exclusiveMin.text)
-	head.Max, head.ExclusiveMax = copyOf(fold.max.text), copyOf(fold.exclusiveMax.text)
+	head := fold.head()
 	conjunction := make([]*ir.Constraints, 1, len(fold.conjuncts)+1)
 	for _, joined := range fold.conjuncts {
 		switch {
@@ -288,26 +286,24 @@ func (fold constraintsFold) conjunction() []*ir.Constraints {
 	return conjunction
 }
 
-// ownCopy returns a struct of the plan's own holding what bounds does,
-// aliasing no field of it.
-func ownCopy(bounds ir.Constraints) *ir.Constraints {
+// head returns a struct of the plan's own holding every bound fold joins
+// but its patterns and moduli, aliasing no field of the document.
+func (fold constraintsFold) head() *ir.Constraints {
 	return &ir.Constraints{
-		Min:            copyOf(bounds.Min),
-		ExclusiveMin:   copyOf(bounds.ExclusiveMin),
-		Max:            copyOf(bounds.Max),
-		ExclusiveMax:   copyOf(bounds.ExclusiveMax),
-		MultipleOf:     copyOf(bounds.MultipleOf),
-		Precision:      copyOf(bounds.Precision),
-		Scale:          copyOf(bounds.Scale),
-		MinLength:      copyOf(bounds.MinLength),
-		MaxLength:      copyOf(bounds.MaxLength),
-		Pattern:        bounds.Pattern,
-		PatternMessage: bounds.PatternMessage,
-		MinItems:       copyOf(bounds.MinItems),
-		MaxItems:       copyOf(bounds.MaxItems),
-		UniqueItems:    bounds.UniqueItems,
-		MinProperties:  copyOf(bounds.MinProperties),
-		MaxProperties:  copyOf(bounds.MaxProperties),
+		Min:            copyOf(fold.min.text),
+		ExclusiveMin:   copyOf(fold.exclusiveMin.text),
+		Max:            copyOf(fold.max.text),
+		ExclusiveMax:   copyOf(fold.exclusiveMax.text),
+		Precision:      copyOf(fold.bounds.Precision),
+		Scale:          copyOf(fold.bounds.Scale),
+		MinLength:      copyOf(fold.bounds.MinLength),
+		MaxLength:      copyOf(fold.bounds.MaxLength),
+		PatternMessage: fold.bounds.PatternMessage,
+		MinItems:       copyOf(fold.bounds.MinItems),
+		MaxItems:       copyOf(fold.bounds.MaxItems),
+		UniqueItems:    fold.bounds.UniqueItems,
+		MinProperties:  copyOf(fold.bounds.MinProperties),
+		MaxProperties:  copyOf(fold.bounds.MaxProperties),
 	}
 }
 
