@@ -23,11 +23,12 @@ const (
 )
 
 // ScalarChain is a scalar's Base chain walked to its root
-// (docs/emitters/plan/types.md#a-scalars-chain). Each scalar holds its own, so
-// a chain whose every scalar states another pattern or modulus grows the plan
-// with the square of its length, as a model's flattening does (GitHub #2206).
-// Whether a value of the scalar admits null is its own Base.Nullable, the bit
-// describing the whole schema, so no Base past it is read.
+// (docs/emitters/plan/types.md#a-scalars-chain). Each scalar holds every
+// distinct pattern and modulus its chain states, so the plan grows with the
+// scalars times those their chains gather, the square of a chain's length
+// wherever a fixed share of it states one (GitHub #2206). Whether a value of
+// the scalar admits null is its own Base.Nullable, the bit describing the
+// whole schema, so no Base past it is read.
 type ScalarChain struct {
 	// Encoding is those the chain's scalars declare, merged field by field,
 	// each field the nearest scalar's to set it. nil = none declares one, and
