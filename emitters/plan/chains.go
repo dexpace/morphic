@@ -24,22 +24,29 @@ type baseChains struct {
 	aliases map[ir.TypeID]ir.TypeID
 	// scalars holds, for each scalar a walk has passed, its chain.
 	scalars map[ir.TypeID]settledScalar
+	// conjunctKeys numbers each pattern text and modulus value a scalar's own
+	// constraints state, in the order they are read.
+	conjunctKeys map[conjunctKey]int
 	// passed are the decorators or scalars on the chain being read, emptied
 	// after each walk.
 	passed map[ir.TypeID]struct{}
 	// steps counts the turns the walks have taken, each reading one type: what
 	// they cost.
 	steps int
+	// parsed counts the bytes of bound text the scalar walks have parsed: what
+	// reading their constraints costs.
+	parsed int
 }
 
 // newBaseChains returns the chains of types, none read yet.
 func newBaseChains(types ir.TypeRegistry) *baseChains {
 	return &baseChains{
-		types:       types,
-		sensitivity: map[ir.TypeID]bool{},
-		aliases:     map[ir.TypeID]ir.TypeID{},
-		scalars:     map[ir.TypeID]settledScalar{},
-		passed:      map[ir.TypeID]struct{}{},
+		types:        types,
+		sensitivity:  map[ir.TypeID]bool{},
+		aliases:      map[ir.TypeID]ir.TypeID{},
+		scalars:      map[ir.TypeID]settledScalar{},
+		conjunctKeys: map[conjunctKey]int{},
+		passed:       map[ir.TypeID]struct{}{},
 	}
 }
 
@@ -166,7 +173,7 @@ func (c *baseChains) scalar(id ir.TypeID) *ScalarChain {
 		beyond = c.scalars[cycle[0].id].fold
 	}
 	for _, link := range slices.Backward(lead) {
-		beyond = c.settleScalar(link, beyond)
+		beyond = c.settle(link.id, joinChain(c.ownChain(link.scalar), beyond))
 	}
 	return c.scalars[id].chain
 }
@@ -211,27 +218,83 @@ func (c *baseChains) walkScalars(id ir.TypeID) (lead, cycle []passedScalar, beyo
 
 // settleCycle settles each scalar of cycle, a chain returning to its first,
 // as its own constraints and encoding joined with every other's, read on
-// around the cycle from it, and no root. The rest of the cycle from a scalar
-// is a suffix of it and a prefix, each folded once, so settling takes a join
-// for each scalar rather than one for each pair: the join is associative, so
-// how the rest is split changes no result.
+// around the cycle from it, and no root. The join is associative and absorbs
+// a scalar met again, as each field keeps the nearest of what it holds, so a
+// scalar's chain is its own over the next scalar's: the first settles over
+// the cycle joined, and each other in one join, reading each scalar once.
 func (c *baseChains) settleCycle(cycle []passedScalar) {
-	// after[i] is cycle[i:] joined.
-	after := make([]chainFold, len(cycle)+1)
+	owns := make([]chainFold, len(cycle))
+	var beyond chainFold
 	for i := len(cycle) - 1; i >= 0; i-- {
-		after[i] = joinChain(ownChain(cycle[i].scalar), after[i+1])
+		owns[i] = c.ownChain(cycle[i].scalar)
+		beyond = joinChain(owns[i], beyond)
 	}
-	var before chainFold // cycle[:i] joined
-	for i, link := range cycle {
-		c.settleScalar(link, joinChain(after[i+1], before))
-		before = joinChain(before, ownChain(link.scalar))
+	beyond = c.settle(cycle[0].id, beyond)
+	for i := len(cycle) - 1; i > 0; i-- {
+		beyond = c.settle(cycle[i].id, joinChain(owns[i], beyond))
 	}
 }
 
-// settleScalar records the chain of link's scalar over beyond, and returns
-// it as a join reads it.
-func (c *baseChains) settleScalar(link passedScalar, beyond chainFold) chainFold {
-	fold := joinChain(ownChain(link.scalar), beyond)
-	c.scalars[link.id] = settledScalar{chain: fold.scalarChain(), fold: fold}
+// settle records fold as the chain of the scalar at id, and returns it.
+func (c *baseChains) settle(id ir.TypeID, fold chainFold) chainFold {
+	c.scalars[id] = settledScalar{chain: fold.scalarChain(), fold: fold}
 	return fold
+}
+
+// ownChain returns what scalar itself states of its chain: its own
+// constraints and encoding, and no root.
+func (c *baseChains) ownChain(scalar *ir.Scalar) chainFold {
+	return chainFold{encoding: scalar.Encoding, constraints: c.ownConstraints(scalar.Constraints)}
+}
+
+// ownConstraints returns the fold of own, one scalar's constraints: each
+// numeric bound parsed, and its MultipleOf and Pattern each a conjunct, or its
+// MultipleOf kept apart where it does not parse.
+func (c *baseChains) ownConstraints(own *ir.Constraints) constraintsFold {
+	if own == nil {
+		return constraintsFold{}
+	}
+	fold := constraintsFold{
+		stated: own, bounds: *own,
+		min: c.parse(own.Min), exclusiveMin: c.parse(own.ExclusiveMin),
+		max: c.parse(own.Max), exclusiveMax: c.parse(own.ExclusiveMax),
+	}
+	fold.bounds.Min, fold.bounds.ExclusiveMin, fold.bounds.Max, fold.bounds.ExclusiveMax = nil, nil, nil, nil
+	fold.bounds.MultipleOf, fold.bounds.Pattern = nil, ""
+	if modulus := c.parse(own.MultipleOf); modulus.parsed {
+		fold.conjuncts = append(fold.conjuncts, conjunct{
+			entry: &ir.Constraints{MultipleOf: copyOf(own.MultipleOf)}, key: c.keyOf(conjunctKey{modulus: modulus.value}),
+		})
+	} else {
+		fold.unparsedModulus = own.MultipleOf
+	}
+	if own.Pattern != "" {
+		fold.bounds.PatternMessage = ""
+		fold.conjuncts = append(fold.conjuncts, conjunct{
+			entry: &ir.Constraints{Pattern: own.Pattern, PatternMessage: own.PatternMessage},
+			key:   c.keyOf(conjunctKey{pattern: own.Pattern}),
+		})
+	}
+	return fold
+}
+
+// parse returns text as a join reads it, the zero parsedBound for nil.
+func (c *baseChains) parse(text *ir.BigVal) parsedBound {
+	if text == nil {
+		return parsedBound{}
+	}
+	c.parsed += len(*text)
+	value, err := text.Decimal()
+	return parsedBound{text: text, value: value, parsed: err == nil}
+}
+
+// keyOf returns the run's number for key, numbering it where no scalar
+// read before states it.
+func (c *baseChains) keyOf(key conjunctKey) int {
+	number, read := c.conjunctKeys[key]
+	if !read {
+		number = len(c.conjunctKeys)
+		c.conjunctKeys[key] = number
+	}
+	return number
 }

@@ -6,6 +6,7 @@ package plan
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -110,9 +111,9 @@ func patternsOf(chain ScalarChain) []string {
 // TestBaseChains_ScalarAnswersAlikeInEveryOrder asks the chains of a run and
 // of a cycle with a scalar leading into it, each scalar stating a pattern of
 // its own and a floor, in orders starting at each scalar, and holds each to
-// the answers of the first: settling a cycle from whichever scalar a walk
-// meets first, and a run from where an earlier walk stopped, changes no
-// chain.
+// the answers of the first, each floor parsed once: settling a cycle from
+// whichever scalar a walk meets first, and a run from where an earlier walk
+// stopped, changes no chain.
 func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
 	t.Parallel()
 	types := ir.TypeRegistry{
@@ -126,6 +127,10 @@ func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
 		"type/ring-c": patterned("type/ring-c", "type/ring-a", "^z", "5.0", false),
 	}
 	ids := []ir.TypeID{"type/lead", "type/ring-a", "type/ring-b", "type/ring-c", "type/run-a", "type/run-b", "type/run-c"}
+	floorBytes := 0
+	for _, id := range ids {
+		floorBytes += len(*types[id].(*ir.Scalar).Constraints.Min)
+	}
 	ask := func(order []ir.TypeID) map[ir.TypeID]ScalarChain {
 		chains := newBaseChains(types)
 		answers := map[ir.TypeID]ScalarChain{}
@@ -135,6 +140,7 @@ func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
 			answers[id] = *chain
 		}
 		assert.Empty(t, chains.passed, "no scalar stays marked as on a chain between walks")
+		assert.Equal(t, floorBytes, chains.parsed, "each floor is parsed once, asked as %v", order)
 		return answers
 	}
 	first := ask(ids)
@@ -214,14 +220,67 @@ func TestBaseChains_AWalkSettlesEveryTypeItPassed(t *testing.T) {
 	}
 }
 
-// TestBaseChains_CostGrowsWithTheRegistry counts the turns the walks take
-// over a chain of n decorators, asked of each from either end, at n, 2n and
-// 4n, and holds their growth to the registry's: a question stops at the first
-// type an earlier walk settled, where walking each chain to its end would
-// take the square of n from the far end.
+// longBoundChain builds a registry of n scalars, each stating the floor 0
+// over the next, the last over a scalar stating a floor of 100n digits over
+// an integer, so the far floor wins every join, and returns that floor.
+func longBoundChain(n int) (ir.TypeRegistry, ir.BigVal) {
+	types := chainOf(n, "type/end", "")
+	for i := range n {
+		types[link(i)].(*ir.Scalar).Constraints = &ir.Constraints{Min: new(ir.BigVal("0"))}
+	}
+	floor := ir.BigVal("1." + strings.Repeat("0", 100*n-3) + "1")
+	types["type/end"] = &ir.Scalar{
+		ID: "type/end", Base: &ir.TypeRef{Target: "type/integer"}, Constraints: &ir.Constraints{Min: &floor},
+	}
+	types["type/integer"] = &ir.Primitive{ID: "type/integer", PrimitiveKind: ir.PrimitiveInteger}
+	return types, floor
+}
+
+// TestBaseChains_CostGrowsWithTheRegistry asks each question of a chain of n
+// types, from either end, at n, 2n and 4n, and holds what answering costs to
+// the registry's growth: a question stops at the first type an earlier walk
+// settled, where walking each chain to its end would take the square of n
+// from the far end, and a join reads no bound text a walk read before, where
+// reading the far floor at every join of a chain growing with it would take
+// the square of the spec.
 func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 	t.Parallel()
 	const n = 400
+	questions := []struct {
+		name string
+		// ask asks the question of the i-th type of a chain built of size,
+		// and returns what answering all of them cost.
+		ask func(t *testing.T, size int, order []int) int
+	}{
+		{"alias and sensitive, in turns", func(t *testing.T, size int, order []int) int {
+			chains := newBaseChains(chainOf(size, "type/end", "type/end"))
+			for _, i := range order {
+				require.Equal(t, ir.TypeID("type/end"), chains.alias(link(i)))
+				require.True(t, chains.sensitive(link(i)))
+			}
+			return chains.steps
+		}},
+		{"scalar, in turns", func(t *testing.T, size int, order []int) int {
+			chains := newBaseChains(chainOf(size, "type/end", ""))
+			for _, i := range order {
+				chain := chains.scalar(link(i))
+				require.NotNil(t, chain)
+				require.Equal(t, ir.TypeID("type/end"), chain.Root)
+			}
+			return chains.steps
+		}},
+		{"scalar over a far floor growing with it, in bytes parsed", func(t *testing.T, size int, order []int) int {
+			types, floor := longBoundChain(size)
+			chains := newBaseChains(types)
+			for _, i := range order {
+				chain := chains.scalar(link(i))
+				require.NotNil(t, chain)
+				require.Len(t, chain.Constraints, 1)
+				require.Equal(t, floor, *chain.Constraints[0].Min)
+			}
+			return chains.parsed
+		}},
+	}
 	orders := map[string]func(size int) []int{
 		"from the far end": func(size int) []int {
 			order := make([]int, 0, size)
@@ -238,67 +297,18 @@ func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 			return order
 		},
 	}
-	for name, order := range orders {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			steps := func(size int) int {
-				chains := newBaseChains(chainOf(size, "type/end", "type/end"))
-				for _, i := range order(size) {
-					require.Equal(t, ir.TypeID("type/end"), chains.alias(link(i)))
-					require.True(t, chains.sensitive(link(i)))
-				}
-				return chains.steps
-			}
-			small, double, large := steps(n), steps(2*n), steps(4*n)
+	for _, question := range questions {
+		for name, order := range orders {
+			t.Run(question.name+" "+name, func(t *testing.T) {
+				t.Parallel()
+				cost := func(size int) int { return question.ask(t, size, order(size)) }
+				small, double, large := cost(n), cost(2*n), cost(4*n)
+				t.Logf("%d, %d and %d at %d, %d and %d types", small, double, large, n, 2*n, 4*n)
 
-			require.Positive(t, double-small, "the walks take more turns over a longer chain")
-			assert.LessOrEqual(t, float64(large-double), 2.5*float64(double-small),
-				"%d, %d and %d turns at %d, %d and %d decorators", small, double, large, n, 2*n, 4*n)
-		})
-	}
-}
-
-// TestBaseChains_ScalarCostGrowsWithTheRegistry counts the turns the scalar
-// walks take over a chain of n scalars, asked of each from either end, at n,
-// 2n and 4n, and holds their growth to the registry's: a walk stops at the
-// first scalar an earlier walk settled.
-func TestBaseChains_ScalarCostGrowsWithTheRegistry(t *testing.T) {
-	t.Parallel()
-	const n = 400
-	orders := map[string]func(size int) []int{
-		"from the far end": func(size int) []int {
-			order := make([]int, 0, size)
-			for i := size - 1; i >= 0; i-- {
-				order = append(order, i)
-			}
-			return order
-		},
-		"from the near end": func(size int) []int {
-			order := make([]int, 0, size)
-			for i := range size {
-				order = append(order, i)
-			}
-			return order
-		},
-	}
-	for name, order := range orders {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			steps := func(size int) int {
-				chains := newBaseChains(chainOf(size, "type/end", ""))
-				for _, i := range order(size) {
-					chain := chains.scalar(link(i))
-					require.NotNil(t, chain)
-					require.Equal(t, ir.TypeID("type/end"), chain.Root)
-				}
-				return chains.steps
-			}
-			small, double, large := steps(n), steps(2*n), steps(4*n)
-			t.Logf("%d, %d and %d turns at %d, %d and %d scalars", small, double, large, n, 2*n, 4*n)
-
-			require.Positive(t, double-small, "the walks take more turns over a longer chain")
-			assert.LessOrEqual(t, float64(large-double), 2.5*float64(double-small),
-				"%d, %d and %d turns at %d, %d and %d scalars", small, double, large, n, 2*n, 4*n)
-		})
+				require.Positive(t, double-small, "answering costs more over a longer chain")
+				assert.LessOrEqual(t, float64(large-double), 2.5*float64(double-small),
+					"%d, %d and %d at %d, %d and %d types", small, double, large, n, 2*n, 4*n)
+			})
+		}
 	}
 }

@@ -23,7 +23,9 @@ const (
 )
 
 // ScalarChain is a scalar's Base chain walked to its root
-// (docs/emitters/plan/types.md#a-scalars-chain).
+// (docs/emitters/plan/types.md#a-scalars-chain). Each scalar holds its own, so
+// a chain whose every scalar states another pattern or modulus grows the plan
+// with the square of its length, as a model's flattening does (GitHub #2206).
 type ScalarChain struct {
 	// Encoding is the first a scalar on the chain declares, walking from the
 	// scalar itself, held whole as the document's own. nil = none does, and
@@ -53,8 +55,8 @@ type chainFold struct {
 }
 
 // constraintsFold is the constraints the scalars along a chain state, joined:
-// bounds holds every one a single field joins, and conjuncts the patterns and
-// moduli, which no field joins.
+// the numeric bounds parsed, bounds holding every other one a single field
+// joins, and conjuncts the patterns and moduli, which no field joins.
 type constraintsFold struct {
 	// stated is the nearest scalar's own Constraints, nil where no scalar on
 	// the chain states any.
@@ -62,24 +64,35 @@ type constraintsFold struct {
 	// unparsedModulus is the nearest MultipleOf that does not parse, which the
 	// chain keeps only where none parses, as a bound is.
 	unparsedModulus *ir.BigVal
-	// bounds holds the joined counts, numeric bounds and UniqueItems, with
-	// the PatternMessage of the nearest scalar stating a message and no
-	// pattern; never a Pattern or a MultipleOf.
-	bounds ir.Constraints
 	// conjuncts are the chain's distinct patterns and the moduli that parse,
 	// nearest first, a scalar's MultipleOf before its Pattern.
 	conjuncts []conjunct
+	// bounds holds the joined counts and UniqueItems, with the PatternMessage
+	// of the nearest scalar stating a message and no pattern; never a numeric
+	// bound, a Pattern or a MultipleOf.
+	bounds ir.Constraints
+	// min, exclusiveMin, max and exclusiveMax are the joined numeric bounds,
+	// each parsed once, when its scalar's own constraints were read.
+	min, exclusiveMin, max, exclusiveMax parsedBound
 	// several is whether a scalar other than stated's states Constraints.
 	several bool
+}
+
+// parsedBound is a numeric bound as a join reads it: the text a scalar
+// wrote, nil = none, and the value it parses to where parsed says it does.
+type parsedBound struct {
+	text   *ir.BigVal
+	value  ir.Decimal
+	parsed bool
 }
 
 // conjunct is one pattern or one modulus a chain states, as a later entry of
 // [ScalarChain.Constraints] holds it, the plan's own.
 type conjunct struct {
 	entry *ir.Constraints
-	// key is what two equal conjuncts share: the pattern's text, or the
-	// modulus's value.
-	key conjunctKey
+	// key is what two equal conjuncts share, the run's number for the
+	// pattern's text or the modulus's value, so comparing two reads neither.
+	key int
 }
 
 // conjunctKey is a pattern's text, or a modulus's value with no text, so
@@ -87,41 +100,6 @@ type conjunct struct {
 type conjunctKey struct {
 	pattern string
 	modulus ir.Decimal
-}
-
-// ownChain returns what scalar itself states of its chain: its own
-// constraints and encoding, and no root.
-func ownChain(scalar *ir.Scalar) chainFold {
-	return chainFold{encoding: scalar.Encoding, constraints: ownConstraints(scalar.Constraints)}
-}
-
-// ownConstraints returns the fold of own, one scalar's constraints: its
-// MultipleOf and Pattern each a conjunct, or its MultipleOf kept apart where
-// it does not parse.
-func ownConstraints(own *ir.Constraints) constraintsFold {
-	if own == nil {
-		return constraintsFold{}
-	}
-	fold := constraintsFold{stated: own, bounds: *own}
-	fold.bounds.MultipleOf, fold.bounds.Pattern = nil, ""
-	if own.MultipleOf != nil {
-		value, err := own.MultipleOf.Decimal()
-		if err != nil {
-			fold.unparsedModulus = own.MultipleOf
-		} else {
-			fold.conjuncts = append(fold.conjuncts, conjunct{
-				entry: &ir.Constraints{MultipleOf: copyOf(own.MultipleOf)}, key: conjunctKey{modulus: value},
-			})
-		}
-	}
-	if own.Pattern != "" {
-		fold.bounds.PatternMessage = ""
-		fold.conjuncts = append(fold.conjuncts, conjunct{
-			entry: &ir.Constraints{Pattern: own.Pattern, PatternMessage: own.PatternMessage},
-			key:   conjunctKey{pattern: own.Pattern},
-		})
-	}
-	return fold
 }
 
 // joinChain returns the chain of a scalar stating near over a chain holding
@@ -148,20 +126,20 @@ func joinConstraints(near, far constraintsFold) constraintsFold {
 	return constraintsFold{
 		stated:          near.stated,
 		several:         near.several || far.several || near.stated != far.stated,
-		bounds:          joinBounds(near.bounds, far.bounds),
+		min:             tighterBound(near.min, far.min, greatest),
+		exclusiveMin:    tighterBound(near.exclusiveMin, far.exclusiveMin, greatest),
+		max:             tighterBound(near.max, far.max, least),
+		exclusiveMax:    tighterBound(near.exclusiveMax, far.exclusiveMax, least),
+		bounds:          joinCounts(near.bounds, far.bounds),
 		conjuncts:       joinConjuncts(near.conjuncts, far.conjuncts),
 		unparsedModulus: cmp.Or(near.unparsedModulus, far.unparsedModulus),
 	}
 }
 
-// joinBounds returns the tighter of each bound near and far hold, the
+// joinCounts returns the tighter of each count near and far hold, the
 // message of the nearer to state one, and UniqueItems where either sets it.
-func joinBounds(near, far ir.Constraints) ir.Constraints {
+func joinCounts(near, far ir.Constraints) ir.Constraints {
 	return ir.Constraints{
-		Min:            tighterBound(near.Min, far.Min, greatest),
-		ExclusiveMin:   tighterBound(near.ExclusiveMin, far.ExclusiveMin, greatest),
-		Max:            tighterBound(near.Max, far.Max, least),
-		ExclusiveMax:   tighterBound(near.ExclusiveMax, far.ExclusiveMax, least),
 		Precision:      tighterCount(near.Precision, far.Precision, least),
 		Scale:          tighterCount(near.Scale, far.Scale, least),
 		MinLength:      tighterCount(near.MinLength, far.MinLength, greatest),
@@ -198,13 +176,14 @@ func joinConjuncts(near, far []conjunct) []conjunct {
 // tighterBound returns the tighter of near and far, the bound tightening as
 // direction says, near on a tie. A bound that does not parse is passed over,
 // as pass's are, since irverify reports it; near is kept where neither parses.
-func tighterBound(near, far *ir.BigVal, direction tightening) *ir.BigVal {
-	if near == nil || far == nil {
-		return cmp.Or(near, far)
+func tighterBound(near, far parsedBound, direction tightening) parsedBound {
+	if near.text == nil {
+		return far
 	}
-	nearValue, nearErr := near.Decimal()
-	farValue, farErr := far.Decimal()
-	if farErr == nil && (nearErr != nil || tightening(farValue.Cmp(nearValue)) == direction) {
+	if far.text == nil {
+		return near
+	}
+	if far.parsed && (!near.parsed || tightening(far.value.Cmp(near.value)) == direction) {
 		return far
 	}
 	return near
@@ -238,6 +217,8 @@ func (fold constraintsFold) conjunction() []*ir.Constraints {
 		return []*ir.Constraints{fold.stated}
 	}
 	head := ownCopy(fold.bounds)
+	head.Min, head.ExclusiveMin = copyOf(fold.min.text), copyOf(fold.exclusiveMin.text)
+	head.Max, head.ExclusiveMax = copyOf(fold.max.text), copyOf(fold.exclusiveMax.text)
 	conjunction := make([]*ir.Constraints, 1, len(fold.conjuncts)+1)
 	for _, joined := range fold.conjuncts {
 		switch {

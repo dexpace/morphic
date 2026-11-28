@@ -179,7 +179,9 @@ nearer, a pattern taking the nearest `PatternMessage` stated for it. A refiner c
 it checks any `ir.Constraints` ([constraints](../refine/constraints.md)), so a pattern its target's
 engine cannot honor is dropped alone. The plan joins no two patterns into one, since a first
 target's engine refuses the lookahead their conjunction needs, and no two moduli, since `ir.Decimal`
-does no arithmetic to find their least common multiple. Bounds that admit no value together are
+does no arithmetic to find their least common multiple. Each scalar holds its own conjunction, so a
+chain whose every scalar states another pattern or modulus grows the plan with the square of its
+length, as a model's flattening does (#2206). Bounds that admit no value together are
 `pass.Validate`'s to report ([constraints](../../ir/constraints.md#constraints)). `Constraints` is
 the document's own, alone, where one scalar states any, and entries of the plan's own where several
 do.
