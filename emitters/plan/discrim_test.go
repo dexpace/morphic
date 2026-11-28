@@ -309,6 +309,11 @@ func TestBuild_RoutesAValueFromTheDiscriminatorItIsATagOf(t *testing.T) {
 			unrelated := &ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString}
 			return irtest.DocOf(base, subtypeModel("type/b", "", "type/a"), unrelated)
 		}, map[ir.TypeID]map[string][]ir.TypeID{"type/a": nil}},
+		{"a holder above a cycle of bases through the base", func() *ir.Document {
+			base := subtypeModel("type/a", "A", "type/b")
+			base.Discriminator = &ir.Discriminator{PropertyName: "a"}
+			return irtest.DocOf(base, subtypeModel("type/b", "", "type/a", "type/f"), discriminated("type/f", "f"))
+		}, map[ir.TypeID]map[string][]ir.TypeID{"type/a": nil, "type/f": {"A": {"type/a"}}}},
 		{"a chain discriminated at both ends, which takes every turn", func() *ir.Document {
 			last := subtypeModel("type/c", "C", "type/b")
 			last.Discriminator = &ir.Discriminator{PropertyName: "c"}
@@ -385,7 +390,9 @@ func holderProvenance() ir.Provenance {
 // TestBuild_RoutesATagToEveryTypeItNames holds a tag the IR routes to
 // several types, as a sub-subtype inheriting its parent's pinned tag does:
 // the plan routes it to each, in ID order and none twice, and reports nothing
-// (docs/emitters/plan/types.md#a-discriminators-routes).
+// (docs/emitters/plan/types.md#a-discriminators-routes). A subtype's value
+// keys each entry of Pet's Mapping in turn, and adding it to one tag leaves
+// the other its own.
 func TestBuild_RoutesATagToEveryTypeItNames(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -409,6 +416,14 @@ func TestBuild_RoutesATagToEveryTypeItNames(t *testing.T) {
 		}, "type/pet", map[string][]ir.TypeID{
 			"cat": {"type/cat"}, "zulu": {"type/whale"}, "alpha": {"type/whale"},
 			"Puppy": {"type/dog", "type/puppy"}, "Bird": {"type/bird"},
+		}},
+		{"a subtype's value keying an entry naming a type sorting before it", func() *ir.Document {
+			doc := petHierarchy()
+			doc.Types["type/dog"].(*ir.Model).DiscriminatorValue = "cat"
+			return doc
+		}, "type/pet", map[string][]ir.TypeID{
+			"cat": {"type/cat", "type/dog"}, "zulu": {"type/whale"}, "alpha": {"type/whale"},
+			"Puppy": {"type/puppy"}, "Bird": {"type/bird"},
 		}},
 		{"a subtype's value keying an entry naming a type sorting after it", func() *ir.Document {
 			doc := petHierarchy()
