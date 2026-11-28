@@ -727,6 +727,28 @@ func TestTitle_IsTheNameATitleGives(t *testing.T) {
 	assert.Empty(t, title)
 }
 
+// TestTitle_ReadsAnInvalidPointerByItsTokens pins that a pointer spelt as no
+// valid one is, here without its leading '/', reads the titles on the way to
+// it as the valid pointer spelling the same tokens does.
+func TestTitle_ReadsAnInvalidPointerByItsTokens(t *testing.T) {
+	t.Parallel()
+	valid := naming.New(table(t, titlesSpec, nil), true)
+	invalid := naming.New(table(t, titlesSpec, nil), true)
+	titled := 0
+	for _, tc := range titleRows {
+		spelt := documentPointerAt(strings.TrimPrefix(tc.pointer, "/"))
+		require.False(t, spelt.Pointer.IsValid(), tc.name)
+		wantTitle, wantTitled := valid.Title(documentPointerAt(tc.pointer))
+		title, ok := invalid.Title(spelt)
+		assert.Equal(t, wantTitle, title, tc.name)
+		assert.Equal(t, wantTitled, ok, tc.name)
+		if ok {
+			titled++
+		}
+	}
+	assert.Positive(t, titled, "the rows name some position by its title")
+}
+
 // TestAt_ATitleNamesAlikeInEitherOrder pins that the names two branches titled
 // alike fall back to, and a lone title, are the same whichever branch is asked
 // first and whichever the list writes first.
