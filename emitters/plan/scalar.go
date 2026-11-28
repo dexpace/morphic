@@ -125,7 +125,8 @@ type conjunctKey struct {
 // joinChain returns the chain of a scalar stating near over a chain holding
 // far: their constraints and encodings joined, and far's root. The zero
 // chainFold joins as nothing on either side.
-func joinChain(near, far chainFold) chainFold {
+func (c *baseChains) joinChain(near, far chainFold) chainFold {
+	c.joins++
 	return chainFold{
 		root:        far.root,
 		encoding:    joinEncodings(near.encoding, far.encoding),

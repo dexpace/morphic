@@ -244,13 +244,13 @@ func longBoundChain(n int) (ir.TypeRegistry, ir.BigVal) {
 	return types, floor
 }
 
-// TestBaseChains_CostGrowsWithTheRegistry asks each question of a chain of n
-// types, from either end, at n, 2n and 4n, and holds what answering costs to
-// the registry's growth: a walk stops at the first type an earlier one
-// settled, where walking each chain to its end takes the square of n, and a
-// join parses no bound text a walk read before, where parsing the far floor
-// at each join of a chain growing with it takes the square of the spec. It
-// runs alone, no subtest parallel, as the bytes a row counts are the
+// TestBaseChains_CostGrowsWithTheRegistry asks each question of a chain or
+// ring of n types, from either end, at n, 2n and 4n, and holds the cost to the
+// registry's growth. A walk stops at the first type an earlier one settled, a
+// join parses no bound text read before, and a ring settles in 2n - 1 joins:
+// walking each chain to its end, or joining the ring whole for each scalar,
+// takes the square of n, and parsing the far floor at each join the square of
+// the spec. It runs alone, no subtest parallel, as the bytes counted are the
 // process's.
 func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 	const n = 400
@@ -276,6 +276,16 @@ func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 				require.Equal(t, ir.TypeID("type/end"), chain.Root)
 			}
 			return chains.steps
+		}},
+		{"scalar of a ring, in joins", func(t *testing.T, size int, order []int) int {
+			chains := newBaseChains(chainOf(size, link(0), ""))
+			for _, i := range order {
+				chain := chains.scalar(link(i))
+				require.NotNil(t, chain)
+				require.Empty(t, chain.Root, "a ring ends at no root")
+			}
+			require.Equal(t, 2*size-1, chains.joins, "a ring of %d scalars settles in 2n - 1 joins", size)
+			return chains.joins
 		}},
 		{"scalar over a far floor growing with it, in bytes allocated", func(t *testing.T, size int, order []int) int {
 			types, floor := longBoundChain(size)

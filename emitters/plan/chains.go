@@ -36,6 +36,9 @@ type baseChains struct {
 	// parsedBytes counts the bytes of bound text the scalar walks have parsed:
 	// what reading their constraints costs.
 	parsedBytes int
+	// joins counts the chains the scalar walks have joined: what settling
+	// them costs.
+	joins int
 }
 
 // newBaseChains returns the chains of types, none read yet.
@@ -173,7 +176,7 @@ func (c *baseChains) scalar(id ir.TypeID) *ScalarChain {
 		beyond = c.scalars[cycle[0].id].fold
 	}
 	for _, link := range slices.Backward(lead) {
-		beyond = c.settle(link.id, joinChain(c.ownChain(link.scalar), beyond))
+		beyond = c.settle(link.id, c.joinChain(c.ownChain(link.scalar), beyond))
 	}
 	return c.scalars[id].chain
 }
@@ -227,11 +230,11 @@ func (c *baseChains) settleCycle(cycle []passedScalar) {
 	var beyond chainFold
 	for i := len(cycle) - 1; i >= 0; i-- {
 		owns[i] = c.ownChain(cycle[i].scalar)
-		beyond = joinChain(owns[i], beyond)
+		beyond = c.joinChain(owns[i], beyond)
 	}
 	beyond = c.settle(cycle[0].id, beyond)
 	for i := len(cycle) - 1; i > 0; i-- {
-		beyond = c.settle(cycle[i].id, joinChain(owns[i], beyond))
+		beyond = c.settle(cycle[i].id, c.joinChain(owns[i], beyond))
 	}
 }
 
