@@ -5,9 +5,11 @@
   reaches the serializer; a nil `MapT.Key` is a string key, and any other is its value as text ([a
   map's key](../contract/type-table.md#a-maps-key-is-text)); tuples take a positional form whose
   positions past `Constraints.MinItems` are optional and whose `Rest`, when present, trails them.
-- **Scalars**: the plan walks `Base` transitively once (`TypePlan.Scalar`), merging `Constraints`
-  and `Encoding`, so the SDK, its docs and its mock read one chain; `ResolveScalarChains`
-  lowers what it found, the root typed by the type table ([type table](../contract/type-table.md)).
+- **Scalars**: the plan walks `Base` transitively once (`TypePlan.Scalar`), holding the chain's
+  `Constraints` as one conjunction and merging its `Encoding` ([a scalar's
+  chain](../plan/types.md#a-scalars-chain)), so the SDK, its docs and its mock read one chain;
+  `ResolveScalarChains` lowers what it found, checking every entry of the conjunction, the root
+  typed by the type table ([type table](../contract/type-table.md)).
   Nil-base scalars (GraphQL custom) go to the opaque-scalar strategy (a Go newtype), never a
   fabricated chain.
 - **A declaration over a root keeps the root's codec.** A named scalar, an anonymous one that is no

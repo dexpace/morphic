@@ -189,7 +189,7 @@ square of a chain's length wherever a fixed share of it states one, as a model's
 (GitHub #2206). Bounds that admit no value together are
 `pass.Validate`'s to report ([constraints](../../ir/constraints.md#constraints)). `Constraints` is
 the document's own, alone, where one scalar states any, and entries of the plan's own where several
-do.
+do. [T-21](../testing/mandatory-tests.md) holds a target to checking every entry.
 
 A list was weighed against `Constraints *ir.Constraints` kept as it was, with two further fields
 listing the chain's other patterns and moduli, and the list was kept. Each of its entries is the
