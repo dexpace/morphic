@@ -42,9 +42,10 @@ type ScalarChain struct {
 	Root ir.TypeID `json:"root,omitempty"`
 	// Constraints are those of every scalar on the chain, the scalar itself
 	// first, as a conjunction a value meets, nearest first; Root's own are not
-	// among them. Entry 0 joins every bound, each compared by ir.Decimal, with
-	// the nearest Pattern and MultipleOf; each later entry holds one further
-	// Pattern, with its PatternMessage, or one further MultipleOf, alone.
+	// among them. Entry 0 joins every bound, each numeric one compared by
+	// ir.Decimal, with the nearest Pattern and MultipleOf; each later entry
+	// holds one further Pattern, with its PatternMessage, or one further
+	// MultipleOf, alone.
 	// nil = no scalar on the chain states any. It is the document's own where
 	// exactly one scalar states them, and the plan's own where several do.
 	Constraints []*ir.Constraints `json:"constraints,omitempty"`
