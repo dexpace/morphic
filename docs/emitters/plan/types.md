@@ -192,7 +192,7 @@ does no arithmetic to find their least common multiple. Each scalar holds every 
 modulus its chain states, so the plan grows with the scalars times those their chains gather, the
 square of a chain's length wherever a fixed share of it states one, as a model's flattening grows
 (GitHub #2206). Bounds that admit no value together are `pass.Validate`'s to report, as far along
-the chain as it follows alias scalars (`maxAliasHops` in `pass/validate_bounds.go`)
+the chain as it follows alias scalars (`maxAliasHops` in `pass/validate_bounds.go`, GitHub #1994)
 ([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's own, alone,
 where the chain's scalars state one struct, and entries of the plan's own where they state several.
 [T-21](../testing/mandatory-tests.md) holds a target to checking every entry.
