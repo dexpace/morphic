@@ -27,9 +27,10 @@ const (
 // a chain whose every scalar states another pattern or modulus grows the plan
 // with the square of its length, as a model's flattening does (GitHub #2206).
 type ScalarChain struct {
-	// Encoding is the first a scalar on the chain declares, walking from the
-	// scalar itself, held whole as the document's own. nil = none does, and
-	// Root's applies.
+	// Encoding is those the chain's scalars declare, merged field by field,
+	// each field the nearest scalar's to set it. nil = none declares one, and
+	// Root's applies. It is the document's own where exactly one scalar
+	// declares one, and the plan's own where several do.
 	Encoding *ir.Encoding `json:"encoding,omitzero"`
 	// Root is the first type along the chain that is not a scalar, as the IR
 	// names it: a primitive, or what an alias stands over. "" = the chain ends
@@ -47,11 +48,22 @@ type ScalarChain struct {
 }
 
 // chainFold is what the scalars along a chain state, as joining them reads
-// it: what [ScalarChain] holds, its constraints still apart.
+// it: what [ScalarChain] holds, its constraints and encodings still apart.
 type chainFold struct {
-	encoding    *ir.Encoding
 	root        ir.TypeID
+	encoding    encodingFold
 	constraints constraintsFold
+}
+
+// encodingFold is the encodings the scalars along a chain declare, merged
+// field by field, the nearest to set each field winning.
+type encodingFold struct {
+	// declared is the nearest scalar's own Encoding, nil where no scalar on
+	// the chain declares one.
+	declared *ir.Encoding
+	merged   ir.Encoding
+	// several is whether a scalar other than declared's declares an Encoding.
+	several bool
 }
 
 // constraintsFold is the constraints the scalars along a chain state, joined:
@@ -103,13 +115,36 @@ type conjunctKey struct {
 }
 
 // joinChain returns the chain of a scalar stating near over a chain holding
-// far: their constraints joined, the nearer encoding, and far's root. The
-// zero chainFold joins as nothing on either side.
+// far: their constraints and encodings joined, and far's root. The zero
+// chainFold joins as nothing on either side.
 func joinChain(near, far chainFold) chainFold {
 	return chainFold{
-		encoding:    cmp.Or(near.encoding, far.encoding),
 		root:        far.root,
+		encoding:    joinEncodings(near.encoding, far.encoding),
 		constraints: joinConstraints(near.constraints, far.constraints),
+	}
+}
+
+// joinEncodings merges near, a nearer scalar's encodings, over far, each
+// field near's where it sets it, as a property's Encoding overrides its
+// type's (docs/ir/constraints.md#encodings). Either declaring none returns
+// the other.
+func joinEncodings(near, far encodingFold) encodingFold {
+	if near.declared == nil {
+		return far
+	}
+	if far.declared == nil {
+		return near
+	}
+	return encodingFold{
+		declared: near.declared,
+		merged: ir.Encoding{
+			Name:      cmp.Or(near.merged.Name, far.merged.Name),
+			WireType:  cmp.Or(near.merged.WireType, far.merged.WireType),
+			MediaType: cmp.Or(near.merged.MediaType, far.merged.MediaType),
+			Schema:    cmp.Or(near.merged.Schema, far.merged.Schema),
+		},
+		several: near.several || far.several || near.declared != far.declared,
 	}
 }
 
@@ -203,7 +238,21 @@ func tighterCount(near, far *int64, direction tightening) *int64 {
 
 // scalarChain returns the chain fold describes, as the plan holds it.
 func (fold chainFold) scalarChain() *ScalarChain {
-	return &ScalarChain{Encoding: fold.encoding, Root: fold.root, Constraints: fold.constraints.conjunction()}
+	return &ScalarChain{Encoding: fold.encoding.encoding(), Root: fold.root, Constraints: fold.constraints.conjunction()}
+}
+
+// encoding returns the encoding fold merges: the one scalar's own, or a copy
+// of the merge, aliasing no field of the document.
+func (fold encodingFold) encoding() *ir.Encoding {
+	if !fold.several {
+		return fold.declared
+	}
+	return &ir.Encoding{
+		Name:      fold.merged.Name,
+		WireType:  copyOf(fold.merged.WireType),
+		MediaType: fold.merged.MediaType,
+		Schema:    copyOf(fold.merged.Schema),
+	}
 }
 
 // conjunction returns the constraints fold joins as [ScalarChain.Constraints]

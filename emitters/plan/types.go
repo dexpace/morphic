@@ -25,7 +25,7 @@ type TypePlan struct {
 	// for any other type, a subtype holding none among them.
 	Discrim *DiscrimFacts `json:"discrim,omitzero"`
 	// Scalar is a scalar's Base chain, walked to its root once with its
-	// constraints joined; nil = not a scalar.
+	// constraints and encodings joined; nil = not a scalar.
 	Scalar *ScalarChain `json:"scalar,omitzero"`
 	// Union is a union's wire shape, read off its Exclusive, WireTagged and
 	// Discriminator together; "" = not a union.

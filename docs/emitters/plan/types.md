@@ -62,7 +62,8 @@ type ComposedVariant struct {
 type UnionShape string              // "one_of" | "any_of" | "discriminated" | "key_tagged"
 
 type ScalarChain struct {           // a Scalar's Base chain walked to its root (../refine/scalars.md)
-    Encoding    *ir.Encoding        // the encoding declared nearest this scalar; nil = the root's
+    Encoding    *ir.Encoding        // the chain's scalars' encodings merged field by field, each
+                                    // field the nearest's to set it (below); nil = the root's
     Root        ir.TypeID           // the chain's first node that is not a Scalar: a primitive, or
                                     // what an alias stands over (docs/ir/scalars.md); "" = opaque,
                                     // or a chain ending at no type the registry holds or returning
@@ -193,9 +194,12 @@ are a second shape every refiner must read beside it. And a consumer reading the
 would find a value that looks whole and check too little; a list's type says there is more than its
 first entry.
 
-`Encoding` is the first a scalar on the chain declares, from the scalar itself, held whole; where
-none does it is nil, and `Root`'s applies. A property's own encoding overrides it
-([encodings](../../ir/constraints.md#encodings)).
+`Encoding` merges those the chain's scalars declare field by field: each of `Name`, `WireType`,
+`MediaType` and `Schema` is the nearest scalar's to set it, as a property's own encoding overrides
+its type's ([encodings](../../ir/constraints.md#encodings)), so a scalar naming only a media type
+over a `base64` one keeps `base64` and its wire type. Where no scalar declares one it is nil, and
+`Root`'s applies. It is the document's own where one scalar declares one, and the plan's own where
+several do. A property's own encoding overrides it in turn.
 
 ## A model narrowing a union
 

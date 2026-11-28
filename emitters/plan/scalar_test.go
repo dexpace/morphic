@@ -361,40 +361,90 @@ func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 	}
 }
 
-// TestBuild_TakesTheEncodingNearestAScalar holds a chain's Encoding to the
-// first a scalar on it declares, from the scalar itself, and never to its
-// root's.
-func TestBuild_TakesTheEncodingNearestAScalar(t *testing.T) {
+// encodedChain builds the document of the scalar type/near over type/far
+// over a list, each declaring the encoding given, and the list its own.
+func encodedChain(near, far *ir.Encoding) *ir.Document {
+	nearScalar := irtest.ScalarOf("type/near", "type/far")
+	nearScalar.Encoding = near
+	farScalar := irtest.ScalarOf("type/far", "type/list")
+	farScalar.Encoding = far
+	return irtest.DocOf(nearScalar, farScalar,
+		&ir.List{ID: "type/list", ElementType: ir.TypeRef{Target: "type/string"}, Encoding: &ir.Encoding{Name: "packed"}},
+		&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString})
+}
+
+// TestBuild_MergesAScalarChainsEncodings holds a chain's Encoding to those
+// its scalars declare merged field by field, each field the nearest's to set
+// it, and never to its root's: the document's own where one scalar declares
+// one, and a struct of the plan's own where two do.
+func TestBuild_MergesAScalarChainsEncodings(t *testing.T) {
 	t.Parallel()
+	text := &ir.TypeRef{Target: "type/string"}
+	decoded := &ir.TypeRef{Target: "type/decoded"}
 	own := &ir.Encoding{Name: "uuid"}
-	based := &ir.Encoding{Name: "base64"}
-	packed := &ir.Encoding{Name: "packed"}
+	based := &ir.Encoding{Name: "base64", WireType: text}
 	tests := []struct {
 		name      string
 		near, far *ir.Encoding
 		want      *ir.Encoding
+		// stated is the document's encoding the chain holds, nil where it
+		// holds one of the plan's own or none.
+		stated *ir.Encoding
 	}{
-		{"the scalar's over its base's", own, based, own},
-		{"the base's under none", nil, based, based},
-		{"none over a list's", nil, nil, nil},
+		{"the scalar's alone", own, nil, own, own},
+		{"the base's alone", nil, based, based, based},
+		{"none over a list's", nil, nil, nil, nil},
+		{"a name over a name", own, based, &ir.Encoding{Name: "uuid", WireType: text}, nil},
+		{"a media type over a name and a wire type", &ir.Encoding{MediaType: "image/png"}, based,
+			&ir.Encoding{Name: "base64", WireType: text, MediaType: "image/png"}, nil},
+		{"a wire type over a schema", &ir.Encoding{WireType: text}, &ir.Encoding{MediaType: "application/json", Schema: decoded},
+			&ir.Encoding{WireType: text, MediaType: "application/json", Schema: decoded}, nil},
+		{"every field at both", &ir.Encoding{Name: "a", WireType: text, MediaType: "text/a", Schema: decoded},
+			&ir.Encoding{Name: "b", WireType: decoded, MediaType: "text/b", Schema: text},
+			&ir.Encoding{Name: "a", WireType: text, MediaType: "text/a", Schema: decoded}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			nearScalar := irtest.ScalarOf("type/near", "type/far")
-			nearScalar.Encoding = tt.near
-			farScalar := irtest.ScalarOf("type/far", "type/list")
-			farScalar.Encoding = tt.far
-			doc := irtest.DocOf(nearScalar, farScalar,
-				&ir.List{ID: "type/list", ElementType: ir.TypeRef{Target: "type/string"}, Encoding: packed},
-				&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString})
-
-			got := scalarChain(t, build(t, doc, plan.Policy{}), "type/near")
+			got := scalarChain(t, build(t, encodedChain(tt.near, tt.far), plan.Policy{}), "type/near")
 
 			assert.Equal(t, ir.TypeID("type/list"), got.Root)
-			assert.Same(t, tt.want, got.Encoding)
+			assert.Empty(t, cmp.Diff(tt.want, got.Encoding))
+			if tt.stated != nil {
+				assert.Same(t, tt.stated, got.Encoding, "the document's own")
+			}
+			if tt.near != nil && tt.far != nil {
+				assert.NotSame(t, tt.near, got.Encoding)
+				assert.NotSame(t, tt.far, got.Encoding)
+			}
 		})
 	}
+}
+
+// TestBuild_OwnsOnlyTheEncodingsItMerges merges two encodings setting every
+// field, and holds the merge to a struct of the plan's own, aliasing no field
+// of the document and leaving it as it was.
+func TestBuild_OwnsOnlyTheEncodingsItMerges(t *testing.T) {
+	t.Parallel()
+	var near, far ir.Encoding
+	irtest.Fill(t, &near)
+	irtest.Fill(t, &far)
+	near.Name, near.MediaType = "near", "text/near"
+	far.Name, far.MediaType = "far", "text/far"
+	far.WireType.Target, far.Schema.Target = "type/far-wire", "type/far-schema"
+	doc := encodedChain(&near, &far)
+	before := irtest.Encoded(t, doc)
+
+	merged := scalarChain(t, build(t, doc, plan.Policy{}), "type/near").Encoding
+
+	require.NotNil(t, merged)
+	assert.Empty(t, cmp.Diff(&near, merged), "every field the scalar's")
+	for _, document := range []*ir.Encoding{&near, &far} {
+		assert.NotSame(t, document, merged)
+		assert.NotSame(t, document.WireType, merged.WireType)
+		assert.NotSame(t, document.Schema, merged.Schema)
+	}
+	assert.Equal(t, before, irtest.Encoded(t, doc))
 }
 
 // TestBuild_PlansADecoratorScalarsChainBesideItsAlias holds the two walks of

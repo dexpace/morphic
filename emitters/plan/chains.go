@@ -244,7 +244,15 @@ func (c *baseChains) settle(id ir.TypeID, fold chainFold) chainFold {
 // ownChain returns what scalar itself states of its chain: its own
 // constraints and encoding, and no root.
 func (c *baseChains) ownChain(scalar *ir.Scalar) chainFold {
-	return chainFold{encoding: scalar.Encoding, constraints: c.ownConstraints(scalar.Constraints)}
+	return chainFold{encoding: ownEncoding(scalar.Encoding), constraints: c.ownConstraints(scalar.Constraints)}
+}
+
+// ownEncoding returns the fold of own, one scalar's encoding.
+func ownEncoding(own *ir.Encoding) encodingFold {
+	if own == nil {
+		return encodingFold{}
+	}
+	return encodingFold{declared: own, merged: *own}
 }
 
 // ownConstraints returns the fold of own, one scalar's constraints: each
