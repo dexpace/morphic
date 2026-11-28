@@ -96,10 +96,10 @@ func typingHomes(schema *statement.Schema, typingValue typing, takes kindSet) bo
 	}
 	var homes boundHomes
 	for _, st := range typingValue.types {
-		h := typeHome(schema, st, typingValue.types, takes)
-		homes.value |= h.value
-		homes.collection = homes.collection || h.collection
-		homes.numberText = homes.numberText || h.numberText
+		typeHomes := typeHome(schema, st, typingValue.types, takes)
+		homes.value |= typeHomes.value
+		homes.collection = homes.collection || typeHomes.collection
+		homes.numberText = homes.numberText || typeHomes.numberText
 	}
 	return homes
 }
