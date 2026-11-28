@@ -19,7 +19,7 @@ import (
 
 // maxCases bounds a product: CaseCount refuses one of more cases, so an index
 // fits an int and a run over every case ends.
-const maxCases = 1 << 22
+const maxCases = 1 << 24
 
 // shardAxes is how many leading axes a shard shares (CheckCases): a case and
 // every neighbour an oracle compares it with differ past them alone.

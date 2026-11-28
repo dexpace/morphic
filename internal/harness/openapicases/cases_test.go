@@ -207,8 +207,8 @@ func eachCaseWritesADocumentOfItsOwn(t *testing.T, cases harness.Cases, minSourc
 }
 
 // TestNew_TheAxesInTheirOrder pins the axes' order and the values a later
-// version, a narrowed target, a second construct or an entry written first is
-// recorded under.
+// version, a narrowed target, a second construct, a reordered entry, or an
+// apart placement is recorded under.
 func TestNew_TheAxesInTheirOrder(t *testing.T) {
 	axes := openapicases.New().Axes()
 	names := make([]string, len(axes))
@@ -226,8 +226,13 @@ func TestNew_TheAxesInTheirOrder(t *testing.T) {
 	for _, value := range axes[3].Values[1:] {
 		assert.Equal(t, "none", value.Like, "a second construct, %s, is recorded under none", value.Name)
 	}
-	assert.Equal(t, []harness.Value{{Name: "inline"}, {Name: "beside"}, {Name: "wrap"}, {Name: "entry"},
-		{Name: "entryFirst", Like: "entry"}, {Name: "nested"}, {Name: "besideEntry"}}, axes[5].Values)
+	assert.Equal(t, []harness.Value{
+		{Name: "inline"}, {Name: "beside"}, {Name: "wrap"}, {Name: "entry"},
+		{Name: "entryFirst", Like: "entry"}, {Name: "nested"}, {Name: "besideEntry"},
+		{Name: "keywordOnEntry"}, {Name: "bothOnEntries"}, {Name: "kindOnEntry"},
+		{Name: "secondOnEntry", Like: "wrap"}, {Name: "constructOnEntry", Like: "entry"},
+		{Name: "inlineSecondOnEntry", Like: "keywordOnEntry"}, {Name: "inlineConstructOnEntry", Like: "keywordOnEntry"},
+	}, axes[5].Values)
 	assert.Equal(t, []harness.Value{{Name: "component"}, {Name: "property"}, {Name: "items"}, {Name: "additionalProperties"},
 		{Name: "branch"}, {Name: "anyOfBranch"}, {Name: "prefixItem"}, {Name: "patternProperty"}, {Name: "contentSchema"}, {Name: "parameter"}, {Name: "requestBody"}, {Name: "responseBody"},
 		{Name: "header"}}, axes[4].Values)
@@ -235,7 +240,7 @@ func TestNew_TheAxesInTheirOrder(t *testing.T) {
 
 func TestNew_WritesNothingOutsideTheProduct(t *testing.T) {
 	cases := openapicases.New()
-	for _, at := range [][]int{nil, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 6}, {0, -1, 0, 0, 0, 0}} {
+	for _, at := range [][]int{nil, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 14}, {0, -1, 0, 0, 0, 0}} {
 		_, ok := cases.Write(at)
 		assert.False(t, ok, "%v", at)
 	}

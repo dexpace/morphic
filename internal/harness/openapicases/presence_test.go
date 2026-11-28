@@ -126,14 +126,12 @@ func keywords(t *testing.T) []string {
 }
 
 // TestWrite_NamesTheNeighboursOfEachKeyword holds each case the presence
-// oracle asks to its neighbours: the case leaving the keyword out, which
-// differs in the construct alone, or beside a second named as a construct is
-// that construct's case, or in a spelling writing the keywords on an entry,
-// beside a second writing no member, none or a second $ref, which is an allOf
-// entry, is wrap's; and for a
-// keyword something carries the case writing its other value, one construct
-// on. The case writing nothing and a keyword's other value name none. A second
-// is held at one position (alone).
+// oracle asks to its neighbours: the case leaving the construct out (remapping
+// apart spellings to the remaining construct's spelling, empty entry spellings
+// to wrap, body-split spellings without a row second to inline, and row seconds
+// to that row's case), and for a carried keyword the case writing its other
+// value. The none construct and a keyword's other value name none. A second is
+// held at one position (alone).
 func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {
 	cases := openapicases.New()
 	axes := cases.Axes()
@@ -158,11 +156,30 @@ func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {
 		absent := with([]int{0})
 		second := axes[3].Values[at[3]].Name
 		row := slices.IndexFunc(axes[2].Values, func(value harness.Value) bool { return value.Name == second })
+		spellingIndex := func(name string) int {
+			return slices.IndexFunc(axes[5].Values, func(value harness.Value) bool { return value.Name == name })
+		}
 		switch s := axes[5].Values[at[5]].Name; {
 		case second != "none" && row >= 0:
 			absent[2], absent[3] = row, 0 // a second named as a construct, alone, is that construct's case
+			switch s {
+			case "secondOnEntry":
+				absent[5] = spellingIndex("entry")
+			case "constructOnEntry":
+				absent[5] = spellingIndex("wrap")
+			case "inlineSecondOnEntry":
+				absent[5] = spellingIndex("keywordOnEntry")
+			case "inlineConstructOnEntry":
+				absent[5] = spellingIndex("inline")
+			}
+		case s == "secondOnEntry":
+			absent[5] = spellingIndex("entry")
+		case s == "constructOnEntry":
+			absent[5] = spellingIndex("wrap")
+		case s == "keywordOnEntry" || s == "bothOnEntries" || s == "kindOnEntry":
+			absent[5] = spellingIndex("inline")
 		case (second == "none" || second == "secondRef") && (s == "entry" || s == "entryFirst" || s == "besideEntry"):
-			absent[5] = slices.IndexFunc(axes[5].Values, func(value harness.Value) bool { return value.Name == "wrap" })
+			absent[5] = spellingIndex("wrap")
 		}
 		assert.Equal(t, absent, doc.Absent, "%v", at)
 		assert.Equal(t, doc.Carried, doc.Reason == "", "%v: a keyword nothing carries says why", at)

@@ -5,6 +5,7 @@ package openapicases
 
 import (
 	"encoding/json/jsontext"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,10 +29,101 @@ const (
 	nested = "nested"
 	// besideEntry writes {allOf: [{$ref: T, K}]}, beside as an allOf's entry.
 	besideEntry = "besideEntry"
+
+	// Body-split spellings partnered with inline: a typed body split across
+	// allOf entries.
+	keywordOnEntry = "keywordOnEntry"
+	bothOnEntries  = "bothOnEntries"
+	kindOnEntry    = "kindOnEntry"
+
+	// Apart spellings (full-only): one construct beside the allOf and the
+	// other on an entry of it.
+	secondOnEntry          = "secondOnEntry"
+	constructOnEntry       = "constructOnEntry"
+	inlineSecondOnEntry    = "inlineSecondOnEntry"
+	inlineConstructOnEntry = "inlineConstructOnEntry"
 )
 
-// targetSchema is the component every spelling but inline writes the target
-// as, and the use names.
+// useSpellings returns the spellings writing a single-unit use of a named
+// target, which the suite's group cases use.
+func useSpellings() []string {
+	return []string{beside, wrap, entry, entryFirst, nested, besideEntry}
+}
+
+// isBodySplit reports whether spelling splits a typed target body across allOf entries.
+func isBodySplit(spelling string) bool {
+	return spelling == keywordOnEntry || spelling == bothOnEntries || spelling == kindOnEntry
+}
+
+// isInlineApart reports whether spelling writes a typed target body with its two
+// constructs placed apart, one beside the allOf and the other on an entry.
+func isInlineApart(spelling string) bool {
+	return spelling == inlineSecondOnEntry || spelling == inlineConstructOnEntry
+}
+
+// isApart reports whether spelling places a case's construct and second construct
+// apart, one beside the allOf and the other on an entry.
+func isApart(spelling string) bool {
+	return spelling == secondOnEntry || spelling == constructOnEntry || isInlineApart(spelling)
+}
+
+// isBodySpelling reports whether spelling writes the target's body directly rather
+// than referencing a named target component.
+func isBodySpelling(spelling string) bool {
+	return spelling == inline || isBodySplit(spelling) || isInlineApart(spelling)
+}
+
+// GroupAnchorKeywords returns, for each keyword of versionName that depends on
+// an anchor within the same schema object by JSON Schema or OpenAPI 3.0, the
+// anchor keywords it moves with. versionName is an OpenAPI minor or patch
+// version ("3.0", "3.0.x", "3.1", "3.1.x", "3.2", "3.2.x"); any other value
+// panics.
+func GroupAnchorKeywords(versionName string) map[string][]string {
+	switch {
+	case versionName == "3.0" || strings.HasPrefix(versionName, "3.0."):
+		return map[string][]string{
+			"additionalProperties": {"properties"},
+			"exclusiveMaximum":     {"maximum"},
+			"exclusiveMinimum":     {"minimum"},
+			"nullable":             {"type"},
+		}
+	case versionName == "3.1" || strings.HasPrefix(versionName, "3.1.") ||
+		versionName == "3.2" || strings.HasPrefix(versionName, "3.2."):
+		return map[string][]string{
+			"additionalProperties": {"properties", "patternProperties"},
+			"items":                {"prefixItems"},
+			"minContains":          {"contains"},
+			"maxContains":          {"contains"},
+			"then":                 {"if"},
+			"else":                 {"if"},
+			"contentSchema":        {"contentMediaType"},
+		}
+	default:
+		panic(fmt.Sprintf("openapicases: unknown OpenAPI version %q for GroupAnchorKeywords", versionName))
+	}
+}
+
+// isOwnObjectKeyword reports whether keyword is scoped to the schema object
+// writing it (JSON Schema Core §8, §11), so moving it onto an allOf entry
+// changes the schema (docs/compilers/openapi.md#allof-inline-residue).
+func isOwnObjectKeyword(keyword string) bool {
+	switch keyword {
+	case "$id", "$schema", "$anchor", "$dynamicAnchor", "$vocabulary", "$defs", "$comment",
+		"unevaluatedItems", "unevaluatedProperties":
+		return true
+	default:
+		return false
+	}
+}
+
+// hasOwnObjectKeyword reports whether any member in members is an own-object
+// keyword.
+func hasOwnObjectKeyword(members object) bool {
+	return slices.ContainsFunc(members, func(memberValue member) bool { return isOwnObjectKeyword(memberValue.name) })
+}
+
+// targetSchema is the component every non-body spelling writes the target as,
+// and the use names.
 const targetSchema = "T"
 
 // rulePrefix is how a rule making two spellings one is cited.
@@ -44,26 +136,36 @@ func partnerOf(s string) (partner, rule string, ok bool) {
 	switch s {
 	case beside:
 		return wrap, "ref-use-site", true
-	case entry:
+	case entry, secondOnEntry, constructOnEntry:
 		return wrap, "allof-inline-residue", true
 	case entryFirst, nested:
 		return entry, "allof-classification", true
 	case besideEntry:
 		return entry, "ref-use-site", true
+	case keywordOnEntry, inlineSecondOnEntry, inlineConstructOnEntry:
+		return inline, "allof-inline-residue", true
+	case bothOnEntries, kindOnEntry:
+		return inline, "allof-refinement", true
 	default:
 		return "", "", false
 	}
 }
 
 // spelt returns the schema a case writes at its position: for inline,
-// targetValue's body with writtenValue's members and entries merged in;
-// otherwise the use of the target saying writtenValue in spelling s. It is
-// false where s writes no such use: the unit stays where inline writes it, s
-// would write a key twice, or an entry spelling saying nothing writes wrap's
-// document.
-func (c cases) spelt(writtenValue written, s string, targetValue target) (object, bool) {
-	if s == inline {
+// targetValue's body with writtenValue's members and entries merged in; for a
+// body-split spelling (docs/compilers/openapi.md#allof-inline-residue,
+// docs/compilers/openapi.md#allof-refinement), that body split across allOf
+// entries without parting a group from its anchor or moving an own-object
+// keyword; for an apart spelling, the two constructs placed beside and on an
+// entry under the same rule; otherwise a use of the target in spelling s.
+func (c cases) spelt(writtenValue written, s string, targetValue target, versionValue version) (object, bool) {
+	switch {
+	case s == inline:
 		return targetValue.body.with(slices.Concat(writtenValue.members, allOfOf(writtenValue.entries))), true
+	case isBodySplit(s):
+		return speltBodySplit(writtenValue, s, targetValue, versionValue)
+	case isApart(s):
+		return speltApart(writtenValue, s, targetValue, versionValue)
 	}
 	if len(writtenValue.members) == 0 && writesWrapEmpty(s) {
 		return nil, false
@@ -78,6 +180,148 @@ func (c cases) spelt(writtenValue written, s string, targetValue target) (object
 	default:
 	}
 	return spell(s, object{{"$ref", "#/components/schemas/" + targetSchema}}, writtenValue.members, writtenValue.entries)
+}
+
+// speltBodySplit writes a typed target body split across allOf entries without
+// parting a group keyword from its anchor or moving an own-object keyword.
+func speltBodySplit(writtenValue written, spelling string, targetValue target, versionValue version) (object, bool) {
+	if writtenValue.firstCount == 0 || writtenValue.stays == inlineAlone || hasOwnObjectKeyword(writtenValue.members) {
+		return nil, false
+	}
+	bodyLeft := withoutReplaced(targetValue.body, writtenValue.members)
+	if !slices.ContainsFunc(bodyLeft, named("type")) {
+		return nil, false
+	}
+	anchors := GroupAnchorKeywords(versionValue.name)
+	var use object
+	switch spelling {
+	case keywordOnEntry:
+		if partedGroup(anchors, bodyLeft, writtenValue.members) {
+			return nil, false
+		}
+		use = slices.Concat(bodyLeft, allOfOf(slices.Concat(writtenValue.entries, []any{writtenValue.members})))
+	case bothOnEntries:
+		if partedGroup(anchors, bodyLeft, writtenValue.members) {
+			return nil, false
+		}
+		entries := slices.Concat([]any{bodyLeft}, writtenValue.entries, []any{writtenValue.members})
+		// inline merges nested allOf entries' properties before the outer schema's
+		// own properties, so place an allOf construct ahead of bodyLeft to keep
+		// Model.Properties in the same order.
+		if slices.ContainsFunc(writtenValue.members, named("allOf")) {
+			entries = slices.Concat(writtenValue.entries, []any{writtenValue.members, bodyLeft})
+		}
+		use = object{{"allOf", entries}}
+	case kindOnEntry:
+		entryMembers, outerMembers := splitKindOnEntry(anchors, bodyLeft, writtenValue.members, versionValue)
+		use = slices.Concat(outerMembers, allOfOf(slices.Concat([]any{entryMembers}, writtenValue.entries)))
+	}
+	return use, !repeats(use)
+}
+
+// splitKindOnEntry partitions bodyLeft and writtenMembers for kindOnEntry: a
+// non-type body member tied by a group to writtenMembers stays beside it on
+// the outer object, and a 3.0 nullable moves with type into the entry.
+func splitKindOnEntry(anchors map[string][]string, bodyLeft, writtenMembers object, versionValue version) (entryMembers, outerMembers object) {
+	var stayed object
+	for _, memberValue := range bodyLeft {
+		if memberValue.name != "type" && partedGroup(anchors, object{memberValue}, writtenMembers) {
+			stayed = append(stayed, memberValue)
+			continue
+		}
+		entryMembers = append(entryMembers, memberValue)
+	}
+	outerMembers = slices.Concat(stayed, writtenMembers)
+	if !versionValue.dialect {
+		if i := slices.IndexFunc(outerMembers, named("nullable")); i >= 0 {
+			entryMembers = append(entryMembers, outerMembers[i])
+			outerMembers = slices.Delete(slices.Clone(outerMembers), i, i+1)
+		}
+	}
+	return entryMembers, outerMembers
+}
+
+// speltApart writes a construct and a second construct placed apart, one
+// beside the allOf and the other on an entry, without parting a group from its
+// anchor or moving an own-object keyword onto an entry.
+func speltApart(writtenValue written, spelling string, targetValue target, versionValue version) (object, bool) {
+	firstMembers := writtenValue.members[:writtenValue.firstCount]
+	secondMembers := writtenValue.members[writtenValue.firstCount:]
+	if len(firstMembers) == 0 || len(secondMembers) == 0 {
+		return nil, false
+	}
+	anchors := GroupAnchorKeywords(versionValue.name)
+	if isInlineApart(spelling) {
+		return speltInlineApart(writtenValue, spelling, targetValue, anchors, firstMembers, secondMembers)
+	}
+	if writtenValue.stays != moved || partedGroup(anchors, firstMembers, secondMembers) {
+		return nil, false
+	}
+	ref := object{{"$ref", "#/components/schemas/" + targetSchema}}
+	var outer, inner object
+	if spelling == secondOnEntry {
+		outer, inner = firstMembers, secondMembers
+	} else {
+		outer, inner = secondMembers, firstMembers
+	}
+	if hasOwnObjectKeyword(inner) {
+		return nil, false
+	}
+	use := slices.Concat(object{{"allOf", []any{ref, inner}}}, outer)
+	return use, !repeats(use)
+}
+
+// speltInlineApart writes a typed target body with one construct beside the
+// allOf and the other on an entry.
+func speltInlineApart(writtenValue written, spelling string, targetValue target, anchors map[string][]string, firstMembers, secondMembers object) (object, bool) {
+	if writtenValue.stays == inlineAlone {
+		return nil, false
+	}
+	bodyLeft := withoutReplaced(targetValue.body, writtenValue.members)
+	if !slices.ContainsFunc(bodyLeft, named("type")) {
+		return nil, false
+	}
+	var outer, inner object
+	if spelling == inlineSecondOnEntry {
+		outer, inner = slices.Concat(bodyLeft, firstMembers), secondMembers
+	} else {
+		outer, inner = slices.Concat(bodyLeft, secondMembers), firstMembers
+	}
+	if hasOwnObjectKeyword(inner) || partedGroup(anchors, outer, inner) {
+		return nil, false
+	}
+	use := slices.Concat(outer, allOfOf([]any{inner}))
+	return use, !repeats(use)
+}
+
+// withoutReplaced returns body without any member whose name override writes.
+func withoutReplaced(body, override object) object {
+	out := make(object, 0, len(body))
+	for _, memberValue := range body {
+		if !slices.ContainsFunc(override, named(memberValue.name)) {
+			out = append(out, memberValue)
+		}
+	}
+	return out
+}
+
+// partedGroup reports whether a and b place a dependent keyword of anchors
+// apart from one of its anchors.
+func partedGroup(anchors map[string][]string, a, b object) bool {
+	return hasAnchorIn(anchors, a, b) || hasAnchorIn(anchors, b, a)
+}
+
+// hasAnchorIn reports whether any member of dependents depends on an anchor
+// named in others.
+func hasAnchorIn(anchors map[string][]string, dependents, others object) bool {
+	for _, memberValue := range dependents {
+		for _, anchor := range anchors[memberValue.name] {
+			if slices.ContainsFunc(others, named(anchor)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // writesWrapEmpty reports whether s, given no keyword, writes wrap's document,
@@ -173,7 +417,7 @@ func (c cases) equal(at []int, writtenValue written) *harness.Equal {
 	if readApart(s, writtenValue.members) {
 		return nil
 	}
-	if _, writes := c.spelt(writtenValue, partner, c.targets[at[1]]); !writes {
+	if _, writes := c.spelt(writtenValue, partner, c.targets[at[1]], c.versions[at[0]]); !writes {
 		return nil
 	}
 	to := slices.Clone(at)

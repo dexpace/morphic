@@ -208,6 +208,175 @@ func TestGroups_EachSpellingNamesItsPartner(t *testing.T) {
 	assert.False(t, ok, "a spelling writing no use of a group's target writes nothing")
 }
 
+// TestSpellings_ABodySplitAcrossEntriesIsWrittenThreeWays pins the three body-split
+// spellings of a typed target: keyword on an entry, both on entries, and kind
+// on an entry, and that none is written for the union target or for none.
+func TestSpellings_ABodySplitAcrossEntriesIsWrittenThreeWays(t *testing.T) {
+	casesValue, ok := New().(cases)
+	require.True(t, ok)
+	for _, tc := range []struct {
+		name string
+		want string
+	}{
+		{"3.1.0/string/minLength/none/component/keywordOnEntry",
+			`{"type":"string","allOf":[{"minLength":1}]}`},
+		{"3.1.0/string/minLength/none/component/bothOnEntries",
+			`{"allOf":[{"type":"string"},{"minLength":1}]}`},
+		{"3.1.0/string/minLength/none/component/kindOnEntry",
+			`{"minLength":1,"allOf":[{"type":"string"}]}`},
+		{"3.1.0/object/minProperties/none/component/keywordOnEntry",
+			`{"type":"object","properties":{"a":{"type":"string"}},"allOf":[{"minProperties":1}]}`},
+		{"3.1.0/object/minProperties/none/component/bothOnEntries",
+			`{"allOf":[{"type":"object","properties":{"a":{"type":"string"}}},{"minProperties":1}]}`},
+		{"3.1.0/object/minProperties/none/component/kindOnEntry",
+			`{"minProperties":1,"allOf":[{"type":"object","properties":{"a":{"type":"string"}}}]}`},
+		{"3.1.0/array/items/none/component/keywordOnEntry",
+			`{"type":"array","allOf":[{"items":{"type":"integer"}}]}`},
+		{"3.1.0/array/items/none/component/bothOnEntries",
+			`{"allOf":[{"type":"array"},{"items":{"type":"integer"}}]}`},
+		{"3.1.0/array/items/none/component/kindOnEntry",
+			`{"items":{"type":"integer"},"allOf":[{"type":"array"}]}`},
+		{"3.1.0/object/allOf/none/component/keywordOnEntry",
+			`{"type":"object","properties":{"a":{"type":"string"}},"allOf":[{"allOf":[{"type":"object","properties":{"q":{"type":"integer"}}}]}]}`},
+		{"3.1.0/object/allOf/none/component/bothOnEntries",
+			`{"allOf":[{"allOf":[{"type":"object","properties":{"q":{"type":"integer"}}}]},{"type":"object","properties":{"a":{"type":"string"}}}]}`},
+		{"3.1.0/object/allOf/none/component/kindOnEntry", ""},
+		{"3.1.0/union/title/none/component/keywordOnEntry", ""},
+		{"3.1.0/union/title/none/component/bothOnEntries", ""},
+		{"3.1.0/union/title/none/component/kindOnEntry", ""},
+		{"3.1.0/string/none/none/component/keywordOnEntry", ""},
+		{"3.1.0/string/none/none/component/bothOnEntries", ""},
+		{"3.1.0/string/none/none/component/kindOnEntry", ""},
+		{"3.1.0/string/title/typeNull/component/keywordOnEntry", ""},
+	} {
+		doc, writes := casesValue.Write(caseAt(t, casesValue, strings.Split(tc.name, "/")...))
+		if tc.want == "" {
+			assert.False(t, writes, tc.name)
+			continue
+		}
+		require.True(t, writes, tc.name)
+		var spec struct {
+			Components struct {
+				Schemas map[string]jsontext.Value `json:"schemas"`
+			} `json:"components"`
+		}
+		require.NoError(t, json.Unmarshal(doc.Sources[0].Data, &spec), tc.name)
+		got := spec.Components.Schemas[caseSchema]
+		require.NoError(t, got.Compact(), tc.name)
+		assert.Equal(t, tc.want, string(got), tc.name)
+		assert.NotContains(t, spec.Components.Schemas, targetSchema, "%s writes no named target", tc.name)
+	}
+}
+
+// TestPartnerOf_EachSplitSpellingNamesItsPartner holds the partner and
+// rule of every body-split and apart spelling.
+func TestPartnerOf_EachSplitSpellingNamesItsPartner(t *testing.T) {
+	for _, tc := range []struct {
+		spelling, partner, rule string
+	}{
+		{keywordOnEntry, inline, "allof-inline-residue"},
+		{bothOnEntries, inline, "allof-refinement"},
+		{kindOnEntry, inline, "allof-refinement"},
+		{secondOnEntry, wrap, "allof-inline-residue"},
+		{constructOnEntry, wrap, "allof-inline-residue"},
+		{inlineSecondOnEntry, inline, "allof-inline-residue"},
+		{inlineConstructOnEntry, inline, "allof-inline-residue"},
+	} {
+		partner, rule, ok := partnerOf(tc.spelling)
+		require.True(t, ok, tc.spelling)
+		assert.Equal(t, tc.partner, partner, tc.spelling)
+		assert.Equal(t, tc.rule, rule, tc.spelling)
+	}
+}
+
+// TestSpellings_AKeywordReadWithItsObjectIsNotSplit holds own-object keywords
+// and group-anchored keywords to their split rules: own-object keywords write
+// no split; a dependent parted from its body anchor writes kindOnEntry alone,
+// leaving the body's anchor beside it; and 3.0 nullable moves with type.
+func TestSpellings_AKeywordReadWithItsObjectIsNotSplit(t *testing.T) {
+	casesValue, ok := New().(cases)
+	require.True(t, ok)
+	for _, tc := range []struct {
+		name string
+		want string
+	}{
+		{"3.1.0/object/unevaluatedProperties/none/component/keywordOnEntry", ""},
+		{"3.1.0/object/unevaluatedProperties/none/component/bothOnEntries", ""},
+		{"3.1.0/object/unevaluatedProperties/none/component/kindOnEntry", ""},
+		{"3.1.0/array/unevaluatedItems/none/component/keywordOnEntry", ""},
+		{"3.1.0/array/unevaluatedItems/none/component/bothOnEntries", ""},
+		{"3.1.0/array/unevaluatedItems/none/component/kindOnEntry", ""},
+		{"3.1.0/string/$comment/none/component/keywordOnEntry", ""},
+		{"3.1.0/string/$vocabulary/none/component/keywordOnEntry", ""},
+		{"3.1.0/object/additionalProperties/none/component/keywordOnEntry", ""},
+		{"3.1.0/object/additionalProperties/none/component/bothOnEntries", ""},
+		{"3.1.0/object/additionalProperties/none/component/kindOnEntry",
+			`{"properties":{"a":{"type":"string"}},"additionalProperties":{"type":"integer"},"allOf":[{"type":"object"}]}`},
+		{"3.1.0/array/prefixItems/none/component/keywordOnEntry", ""},
+		{"3.1.0/array/prefixItems/none/component/bothOnEntries", ""},
+		{"3.1.0/array/prefixItems/none/component/kindOnEntry",
+			`{"items":{"type":"string"},"prefixItems":[{"type":"integer"}],"allOf":[{"type":"array"}]}`},
+		{"3.1.0/map/properties/none/component/keywordOnEntry", ""},
+		{"3.1.0/map/properties/none/component/bothOnEntries", ""},
+		{"3.1.0/map/properties/none/component/kindOnEntry",
+			`{"additionalProperties":{"type":"string"},"properties":{"p":{"type":"string"}},"allOf":[{"type":"object"}]}`},
+		{"3.1.0/map/patternProperties/none/component/keywordOnEntry", ""},
+		{"3.1.0/map/patternProperties/none/component/bothOnEntries", ""},
+		{"3.1.0/map/patternProperties/none/component/kindOnEntry",
+			`{"additionalProperties":{"type":"string"},"patternProperties":{"^a":{"type":"string"}},"allOf":[{"type":"object"}]}`},
+		{"3.0.3/string/nullable/none/component/keywordOnEntry", ""},
+		{"3.0.3/string/nullable/none/component/bothOnEntries", ""},
+		{"3.0.3/string/nullable/none/component/kindOnEntry",
+			`{"allOf":[{"type":"string","nullable":true}]}`},
+		{"3.0.3/object/nullable/none/component/kindOnEntry",
+			`{"allOf":[{"type":"object","properties":{"a":{"type":"string"}},"nullable":true}]}`},
+		{"3.0.3/object/additionalProperties/nullable/component/kindOnEntry",
+			`{"properties":{"a":{"type":"string"}},"additionalProperties":{"type":"integer"},"allOf":[{"type":"object","nullable":true}]}`},
+		{"3.0.3/string/nullable/description/component/kindOnEntry", ""},
+		{"3.0.3/string/description/nullable/component/kindOnEntry",
+			`{"description":"D","allOf":[{"type":"string","nullable":true}]}`},
+	} {
+		doc, writes := casesValue.Write(caseAt(t, casesValue, strings.Split(tc.name, "/")...))
+		if tc.want == "" {
+			assert.False(t, writes, tc.name)
+			continue
+		}
+		require.True(t, writes, tc.name)
+		var spec struct {
+			Components struct {
+				Schemas map[string]jsontext.Value `json:"schemas"`
+			} `json:"components"`
+		}
+		require.NoError(t, json.Unmarshal(doc.Sources[0].Data, &spec), tc.name)
+		got := spec.Components.Schemas[caseSchema]
+		require.NoError(t, got.Compact(), tc.name)
+		assert.Equal(t, tc.want, string(got), tc.name)
+	}
+}
+
+// TestGroupAnchorKeywords_MatchesVersionAndRejectsUnknown pins the group
+// anchor maps for OpenAPI 3.0, 3.1 and 3.2 (both minor and patch strings) and
+// confirms unknown versions panic rather than silently returning another dialect.
+func TestGroupAnchorKeywords_MatchesVersionAndRejectsUnknown(t *testing.T) {
+	t.Parallel()
+	anchors30 := GroupAnchorKeywords("3.0")
+	assert.Equal(t, anchors30, GroupAnchorKeywords("3.0.3"))
+	assert.Equal(t, []string{"type"}, anchors30["nullable"])
+	assert.Equal(t, []string{"properties"}, anchors30["additionalProperties"])
+	assert.NotContains(t, anchors30, "items")
+
+	anchors31 := GroupAnchorKeywords("3.1")
+	assert.Equal(t, anchors31, GroupAnchorKeywords("3.1.0"))
+	assert.Equal(t, anchors31, GroupAnchorKeywords("3.2"))
+	assert.Equal(t, anchors31, GroupAnchorKeywords("3.2.0"))
+	assert.Equal(t, []string{"properties", "patternProperties"}, anchors31["additionalProperties"])
+	assert.Equal(t, []string{"prefixItems"}, anchors31["items"])
+	assert.NotContains(t, anchors31, "nullable")
+
+	assert.Panics(t, func() { GroupAnchorKeywords("") })
+	assert.Panics(t, func() { GroupAnchorKeywords("2.0") })
+}
+
 // TestWrite_TwoSpellingsDifferInTheUseAlone holds each case naming a partner,
 // at the component position, to that partner: the two documents differ in the
 // case's own schema alone, and each says there the same conjuncts, the
