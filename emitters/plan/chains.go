@@ -222,9 +222,10 @@ func (c *baseChains) walkScalars(id ir.TypeID) (lead, cycle []passedScalar, beyo
 // settleCycle settles each scalar of cycle, a chain returning to its first,
 // as its own constraints and encoding joined with every other's, read on
 // around the cycle from it, and no root. The join is associative and absorbs
-// a scalar met again, as each field keeps the nearest of what it holds, so a
-// scalar's chain is its own over the next scalar's: the first settles over
-// the cycle joined, and each other in one join, reading each scalar once.
+// a scalar met again, as a bound keeps the tightest of what it holds, the
+// nearer on a tie, and every other field the nearest, so a scalar's chain is
+// its own over the next scalar's: the first settles over the cycle joined,
+// and each other in one join, reading each scalar once.
 func (c *baseChains) settleCycle(cycle []passedScalar) {
 	owns := make([]chainFold, len(cycle))
 	var beyond chainFold

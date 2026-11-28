@@ -164,7 +164,8 @@ returning to a scalar it passed, so a refiner reading `""` takes the opaque stra
 constraints of every other. Whether a value of the scalar admits null is its own `Base.Nullable`,
 as the bit describes the whole schema ([type references](../../ir/type-graph.md#type-references)),
 so no `Base` past it is read: one that admits null beneath a scalar that refuses it, as
-`{allOf: [$ref], type: string}` writes, says nothing of the scalar.
+`{allOf: [$ref], type: string}` writes, says nothing of the scalar, the reading #2090's first
+direction takes and #2090 leaves to decide.
 
 `Constraints` is the conjunction a value of the scalar meets, the scalar's own first. `Root`'s stay
 on `Root`, which its own refiner reads, so no bound applies twice. Entry 0 joins every bound a
@@ -183,9 +184,9 @@ nothing else: one differing from every nearer one, a pattern by its text and a m
 nearer, a pattern taking the nearest `PatternMessage` stated for it. A refiner checks each entry as
 it checks any `ir.Constraints` ([constraints](../refine/constraints.md)), so a pattern its target's
 engine cannot honor is dropped alone. The plan joins no two patterns into one, since a first
-target's engine refuses the lookahead their conjunction needs, and no two moduli, since `ir.Decimal`
-does no arithmetic to find their least common multiple. Each scalar holds every distinct pattern and
-modulus its chain states, so the plan grows with the scalars times those their chains gather, the
+target's engine refuses the lookahead their conjunction needs, and no two moduli, since their least
+common multiple is a number no scalar on the chain wrote, and the plan keeps every bound as
+written. Each scalar holds every distinct pattern and modulus its chain states, so the plan grows with the scalars times those their chains gather, the
 square of a chain's length wherever a fixed share of it states one, as a model's flattening grows
 (GitHub #2206). Bounds that admit no value together are `pass.Validate`'s to report, as far along
 the chain as it follows alias scalars (`maxAliasHops` in `pass/validate_bounds.go`, GitHub #1994)
