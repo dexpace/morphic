@@ -31,6 +31,7 @@ func scalarChains(built *plan.Plan) map[ir.TypeID]*plan.ScalarChain {
 // scalarChain returns the Scalar built plans for id, requiring one.
 func scalarChain(t *testing.T, built *plan.Plan, id ir.TypeID) *plan.ScalarChain {
 	t.Helper()
+	require.NotNil(t, built, "a plan was built")
 	chain := built.Types[id].Scalar
 	require.NotNil(t, chain, "%s is planned as a scalar", id)
 	return chain

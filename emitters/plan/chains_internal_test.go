@@ -287,6 +287,7 @@ func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 			}
 			runtime.ReadMemStats(&after)
 			chain := chains.scalar(link(0))
+			require.NotNil(t, chain)
 			require.Len(t, chain.Constraints, 1)
 			require.NotNil(t, chain.Constraints[0].Min)
 			require.Equal(t, floor, *chain.Constraints[0].Min)
