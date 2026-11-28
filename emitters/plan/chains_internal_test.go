@@ -141,7 +141,7 @@ func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
 			answers[id] = *chain
 		}
 		assert.Empty(t, chains.passed, "no scalar stays marked as on a chain between walks")
-		assert.Equal(t, floorBytes, chains.parsed, "each floor is parsed once, asked as %v", order)
+		assert.Equal(t, floorBytes, chains.parsedBytes, "each floor is parsed once, asked as %v", order)
 		return answers
 	}
 	first := ask(ids)

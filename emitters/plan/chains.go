@@ -33,9 +33,9 @@ type baseChains struct {
 	// steps counts the turns the walks have taken, each reading one type: what
 	// they cost.
 	steps int
-	// parsed counts the bytes of bound text the scalar walks have parsed: what
+	// parsedBytes counts the bytes of bound text the scalar walks have parsed: what
 	// reading their constraints costs.
-	parsed int
+	parsedBytes int
 }
 
 // newBaseChains returns the chains of types, none read yet.
@@ -288,7 +288,7 @@ func (c *baseChains) parse(text *ir.BigVal) parsedBound {
 	if text == nil {
 		return parsedBound{}
 	}
-	c.parsed += len(*text)
+	c.parsedBytes += len(*text)
 	value, err := text.Decimal()
 	return parsedBound{text: text, value: value, parsed: err == nil}
 }
