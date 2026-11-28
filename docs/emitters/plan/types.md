@@ -160,9 +160,10 @@ named scalar over `string` has the named scalar as its `Alias` and `string` as i
 is `""` where the chain ends at a scalar with no `Base`, at a type the registry does not hold, or by
 returning to a scalar it passed, so a refiner reading `""` takes the opaque strategy
 ([scalars](../refine/scalars.md)) and looks up no type. Each scalar of such a cycle takes the
-constraints of every other. The chain carries no nullability: a `Base` past the scalar's own that
-admits null is read nowhere in it, so a target reading only the scalar's own `Base.Nullable` misses
-it. No chain the corpus under `testdata/` compiles to has one.
+constraints of every other. Whether a value of the scalar admits null is its own `Base.Nullable`,
+as the bit describes the whole schema ([type references](../../ir/type-graph.md#type-references)),
+so no `Base` past it is read: one that admits null beneath a scalar that refuses it, as
+`{allOf: [$ref], type: string}` writes, says nothing of the scalar.
 
 `Constraints` is the conjunction a value of the scalar meets, the scalar's own first. `Root`'s stay
 on `Root`, which its own refiner reads, so no bound applies twice. Entry 0 joins every bound a
