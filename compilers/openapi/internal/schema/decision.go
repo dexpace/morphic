@@ -654,7 +654,8 @@ func competingSet(admissionReaderValue *admissionReader, schema *statement.Schem
 // restKinds returns the kinds s lowers to with the union it writes beside
 // its allOf left out, and whether the kind-inference policy read them: what
 // its own keywords (ownKinds) and comp's entries declare, else claim, as the
-// run's admission settles a statement's (settleKinds).
+// run's admission settles a statement's (settleKinds). No build computes the
+// kinds of a schema less its union, so none can return them.
 func restKinds(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) (kindSet, bool) {
 	var rest admission
 	rest.firm, rest.claims = ownKinds(loweringContext, schema)

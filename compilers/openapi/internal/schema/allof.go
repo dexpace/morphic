@@ -552,7 +552,9 @@ func unmergedEntryKeys(bs *statement.Schema, consumes func(key string) bool) []s
 // key. It is the complete statement of what the merge keeps; everything else the
 // entry wrote is residue. `allOf` is consumed exactly when flattened
 // (docs/compilers/openapi.md#allof-classification); otherwise it is residue like
-// the rest.
+// the rest. No build can return it instead: the merge reads every inline
+// entry's properties and required whatever the entry builds, so what it read is
+// known before any build runs.
 func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 	switch key {
 	case "allOf":

@@ -126,7 +126,9 @@ func referenceOf(loweringContext lowering.Ctx, st *statement.Statement) *stateme
 }
 
 // allOfIn returns the schemas schema's allOf lists, nil for a nil schema and
-// one writing none.
+// one writing none. It steps past a nil schema, not a nil slot, and is no
+// method of statement.Schema since it, notesIn and extensionsIn together would
+// take that type past the method cap.
 func allOfIn(schema *statement.Schema) []statement.Subschema {
 	if schema == nil {
 		return nil
