@@ -305,7 +305,7 @@ func TestAllOf_EmptyAllOfBesideNonObjectTypeNamesBoth(t *testing.T) {
         - {type: string, nullable: true, allOf: []}
         - {type: object, nullable: true, properties: {u: {type: string}}}
 `))
-	message := openapitest.DiagMessageAt(t, doc.Diagnostics, diag.DegradedConstruct,
+	message := openapitest.DiagMessageAt(t, doc.Diagnostics, diag.UnsatisfiableSchema,
 		ir.SeverityWarning, "/components/schemas/M/allOf/0")
 	assert.Contains(t, message, "the entry (type, allOf) is kept verbatim")
 }

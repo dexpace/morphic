@@ -56,7 +56,7 @@ func TestElection_ANullBranchIsReadAgainstTheUnionPassedOver(t *testing.T) {
 							spellings["beside the body"] = strings.TrimSuffix(body, "}") + ", oneOf: " + one + ", anyOf: " + anyOf + "}"
 						}
 						doc, diags := compileSpellingsAlike(t, site, version, spellings)
-						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: string(site.at),
+						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at),
 							contains: []string{"so no instance satisfies it"}}})
 						union, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Union)
 						require.True(t, ok, "the anyOf distributes")

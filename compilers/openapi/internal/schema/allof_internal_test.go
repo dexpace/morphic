@@ -144,11 +144,12 @@ func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		sibling  string
+		code     string
 		severity ir.Severity
 		want     string
 	}{
-		{"a keyword nothing reads", "minItems: 1", ir.SeverityInfo, "the entry (minItems) is kept verbatim"},
-		{"non-object type", "type: string", ir.SeverityWarning, "the entry (type) is kept verbatim"},
+		{"a keyword nothing reads", "minItems: 1", diag.DegradedConstruct, ir.SeverityInfo, "the entry (minItems) is kept verbatim"},
+		{"non-object type", "type: string", diag.UnsatisfiableSchema, ir.SeverityWarning, "the entry (type) is kept verbatim"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -164,7 +165,7 @@ func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 			_, diags := LowerSpec(t, openapitest.ComponentSpec(b.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 			path := strings.TrimSuffix(strings.Repeat("allOf/0/", statement.MaxFlattenDepth+1), "/")
-			message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct,
+			message := openapitest.DiagMessageAt(t, diags, tc.code,
 				tc.severity, "/components/schemas/M/"+path)
 			assert.Contains(t, message, "nested past the flattening depth of "+strconv.Itoa(statement.MaxFlattenDepth))
 			assert.Contains(t, message, "was not flattened")

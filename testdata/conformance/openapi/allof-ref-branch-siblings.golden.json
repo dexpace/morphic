@@ -432,7 +432,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
+      "code": "openapi/unsatisfiable-schema",
       "message": "the conjuncts of this allOf share no value (type: object, allOf/0/$ref: object, allOf/0: string or integer), so no instance satisfies this schema, which a composition cannot state",
       "provenance": {
         "source": 0,
@@ -450,7 +450,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
+      "code": "openapi/unsatisfiable-schema",
       "message": "the conjuncts of this allOf share no value (type: object, allOf/0/$ref: object, allOf/0/allOf/0: string), so no instance satisfies this schema, which a composition cannot state",
       "provenance": {
         "source": 0,

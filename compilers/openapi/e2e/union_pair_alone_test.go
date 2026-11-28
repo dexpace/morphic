@@ -131,7 +131,7 @@ func TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 						doc, diags := compileSpellingsAlike(t, site, version, unionPairAloneSpellings(one, anyOf))
 						var want []wantFinding
 						if pair.unsatisfied {
-							want = append(want, wantFinding{code: diag.DegradedConstruct, pointer: string(site.at),
+							want = append(want, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(site.at),
 								contains: []string{"share no value", "so no instance satisfies this schema, which the union it lowered as"}})
 						}
 						requireErrorsAndWarnings(t, diags, want)

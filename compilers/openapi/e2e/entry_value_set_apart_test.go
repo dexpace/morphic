@@ -23,7 +23,7 @@ func entryWarnings(vs entryValueSet) []wantFinding {
 	}
 	out := make([]wantFinding, 0, len(conjunctionPositions))
 	for _, at := range conjunctionPositions {
-		out = append(out, wantFinding{code: string(diag.DegradedConstruct), pointer: string(at),
+		out = append(out, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(at),
 			contains: []string{"share no value (", ": 1 value", ": 2 values", "the enum it lowered as"}})
 	}
 	return out

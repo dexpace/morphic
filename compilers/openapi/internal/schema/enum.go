@@ -118,13 +118,13 @@ func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries
 		switch {
 		case enumEntry.isNull():
 			if !admitsNull {
-				diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
+				diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
 					"enum member null admits no instance: a keyword beside the enum excludes null, and JSON "+
 						"Schema conjoins the two; the member is dropped, and the reference admits no null"))
 			}
 			continue
 		case enumEntry.err == nil && !typesAdmit(types, enumEntry.val):
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
 				"enum member %s is no value of the declared type %s, which JSON Schema conjoins with enum, so no "+
 					"instance matches it; the members are lowered as written", describeValue(enumEntry.val), typeList(types)))
 		}
@@ -316,7 +316,7 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 		return built, diags // hoistLiteral reported it
 	}
 	if types := site.set.Types(); !typesAdmit(types, val) {
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, site.written+ids.Ptr("const"),
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.written+ids.Ptr("const"),
 			"const %s is no value of the declared type %s, which JSON Schema conjoins with const, so no instance "+
 				"matches it; the literal holds the value as written", describeValue(val), typeList(types)))
 	}
@@ -333,7 +333,7 @@ func nullConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 	if schemaAdmitsNull(loweringContext, site.set) {
 		return built, nil
 	}
-	return built, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, site.written+ids.Ptr("const"),
+	return built, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.written+ids.Ptr("const"),
 		"const null admits no instance: a keyword beside the const excludes null, and JSON Schema "+
 			"conjoins the two; lowered as an enum with no member, and the reference admits no null")}
 }

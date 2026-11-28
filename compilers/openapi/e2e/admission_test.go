@@ -140,7 +140,7 @@ func TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport(t *testing.T) {
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				_, diags := compileAnnotationSpec(t, "empty", admissionSpec("3.1.0", "", schemas...))
 				requireErrorsAndWarnings(t, diags, []wantFinding{{
-					code: diag.DegradedConstruct, pointer: "/components/schemas/A", contains: []string{disjoint, "string", "object"},
+					code: diag.UnsatisfiableSchema, pointer: "/components/schemas/A", contains: []string{disjoint, "string", "object"},
 				}})
 			})
 		})
@@ -378,7 +378,7 @@ func TestCompile_AUnionConjunctSharingNoKindWithTheOtherIsReported(t *testing.T)
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				_, diags := compileAnnotationSpec(t, "union", admissionSpec("3.1.0", "", schemas...))
 				requireErrorsAndWarnings(t, diags, []wantFinding{{
-					code: diag.DegradedConstruct, pointer: "/components/schemas/UnionAndObject",
+					code: diag.UnsatisfiableSchema, pointer: "/components/schemas/UnionAndObject",
 					contains: []string{disjoint, "array or string", "object"},
 				}})
 			})
@@ -401,8 +401,8 @@ func TestCompile_ANullAliasConjunctIsReadAsTheNullItAliases(t *testing.T) {
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		_, diags := compileAnnotationSpec(t, "nil", admissionSpec("3.1.0", "", schemas...))
 		requireErrorsAndWarnings(t, diags, []wantFinding{
-			{code: diag.DegradedConstruct, pointer: "/components/schemas/NullAndString", contains: []string{disjoint, "null", "string"}},
-			{code: diag.DegradedConstruct, pointer: "/components/schemas/NullAliasAndString", contains: []string{disjoint, "null", "string"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/NullAndString", contains: []string{disjoint, "null", "string"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/NullAliasAndString", contains: []string{disjoint, "null", "string"}},
 		})
 		var texts []string
 		for _, diagnostic := range diags {
@@ -424,7 +424,7 @@ func TestCompile_AnEnumAndATypeSharingNoKindAreReportedAtTheSchema(t *testing.T)
 	inBothOrders(t, []string{"E1: {allOf: [{enum: [1, 2]}, {type: string}]}"}, func(t *testing.T, schemas []string) {
 		_, diags := compileAnnotationSpec(t, "enum", admissionSpec("3.1.0", "", schemas...))
 		requireErrorsAndWarnings(t, diags, []wantFinding{{
-			code: diag.DegradedConstruct, pointer: "/components/schemas/E1", contains: []string{disjoint, "integer", "string"},
+			code: diag.UnsatisfiableSchema, pointer: "/components/schemas/E1", contains: []string{disjoint, "integer", "string"},
 		}})
 		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/E1/allOf/1", ""),
 			"the entry writing the type is an info")
@@ -434,7 +434,7 @@ func TestCompile_AnEnumAndATypeSharingNoKindAreReportedAtTheSchema(t *testing.T)
 		_, diags := compileAnnotationSpec(t, "enum",
 			admissionSpec("3.1.0", "", "E1: {allOf: [{type: string}, {enum: [1, 2]}]}"))
 		requireErrorsAndWarnings(t, diags, []wantFinding{{
-			code: diag.DegradedConstruct, pointer: "/components/schemas/E1", contains: []string{disjoint},
+			code: diag.UnsatisfiableSchema, pointer: "/components/schemas/E1", contains: []string{disjoint},
 		}})
 	})
 }
@@ -457,8 +457,8 @@ func TestCompile_AKeywordBesideARefIsReadByTheDisjointReportAtEveryVersion(t *te
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				_, diags := compileAnnotationSpec(t, "beside", admissionSpec(version, "", schemas...))
 				want := []wantFinding{
-					{code: diag.DegradedConstruct, pointer: "/components/schemas/S", contains: []string{disjoint}},
-					{code: diag.DegradedConstruct, pointer: "/components/schemas/T", contains: []string{disjoint}},
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/S", contains: []string{disjoint}},
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/T", contains: []string{disjoint}},
 				}
 				if version == "3.0.3" {
 					want = append(want,

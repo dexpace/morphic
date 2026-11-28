@@ -383,7 +383,7 @@ func TestOneOf_CoDeclaredBranchNoObjectSatisfiesIsNoVariant(t *testing.T) {
 		assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled[key].Reason)
 		assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, fmt.Sprintf("/components/schemas/Combo/oneOf/%d", i)))
 	}
-	reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Combo")
+	reports := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Combo")
 	require.Len(t, reports, 1)
 	assert.Equal(t, ir.SeverityWarning, reports[0].Severity)
 	assert.Contains(t, reports[0].Message, "(oneOf/0: string, oneOf/1: string)")

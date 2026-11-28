@@ -129,7 +129,7 @@ func TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode(t *testing.T) {
 	require.Len(t, shape.Variants, 2, "no instance of the body is a string")
 	assert.JSONEq(t, `{"type":"string"}`, string(shape.Unmodeled["openapi:oneOf/2"].Value), "the branch is kept")
 	assert.Equal(t, ir.ReasonDegradedLowering, shape.Unmodeled["openapi:oneOf/2"].Reason)
-	assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Shape"), 1, "one warning")
+	assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Shape"), 1, "one warning")
 	branches := []ir.TypeID{"type/anonymous/components/schemas/Shape/oneOf/0", "type/anonymous/components/schemas/Shape/oneOf/1"}
 	for i := range shape.Variants {
 		model, ok := doc.Types[shape.Variants[i].Type.Target].(*ir.Model)

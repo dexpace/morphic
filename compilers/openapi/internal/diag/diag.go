@@ -244,12 +244,21 @@ const (
 	// DegradedConstruct reports a construct the compiler could not lower as
 	// written: kept raw for want of a home or past a bound (callbacks too deep,
 	// operation.operationCallbacks), lowered weaker (a mixed enum as a union, an
-	// unconvertible value as the top type, a member or const its type rejects as
-	// written), or dropped (an example, an enum's excluded null). A promotion
+	// unconvertible value as the top type), or dropped (an example). A promotion
 	// or grouping by extension reports an extension kept but read into no field
 	// or group (promotion.Promoter, operation.extensionPaths). It marks the lossy
 	// lowerings reported, not every one.
 	DegradedConstruct = "openapi/degraded-construct"
+	// UnsatisfiableSchema reports a schema, a branch or a member of it that no
+	// instance satisfies, at the construct saying so: an allOf whose conjuncts
+	// share no value (schema.diagDisjointConjuncts), a union branch the body beside
+	// it leaves no value (schema.diagDeadBranches), an enum member or a const its
+	// declared type excludes (schema.enumEntries, schema.lowerConst,
+	// schema.nullConst), and an allOf entry declaring a type no object is beside
+	// the model it composes (schema.diagUnmergedEntry, schema.recordEntryUnhomed).
+	//
+	// Warning: the document is valid, and what it describes holds no value.
+	UnsatisfiableSchema = "openapi/unsatisfiable-schema"
 	// CompositionLowering reports that a schema conjoining a structural body with
 	// a oneOf/anyOf was lowered by distributing the body across the union
 	// variants (lowerDistributedUnion), or, for a subtype a discriminator routes

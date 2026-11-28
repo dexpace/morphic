@@ -773,7 +773,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
+      "code": "openapi/unsatisfiable-schema",
       "message": "the body beside this oneOf admits objects alone, and 1 of its branches admits no object (oneOf/2: string), so no instance satisfies it: it is no variant of the union, kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,

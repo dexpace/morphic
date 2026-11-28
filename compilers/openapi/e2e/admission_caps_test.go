@@ -122,11 +122,11 @@ func requireKindsRead(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		assert.Contains(t, model.Unmodeled, "openapi:$ref", "%s: the entry over T is kept", name)
 	}
 	requireErrorsAndWarnings(t, diags, []wantFinding{
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/PU", contains: []string{"anyOf/0: string"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/PUr", contains: []string{"anyOf/1: string"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/PA", contains: []string{"share no value", "allOf/0: string"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/PA2", contains: []string{"share no value", "allOf/0: string"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/PA2r", contains: []string{"share no value", "allOf/1: string"}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PU", contains: []string{"anyOf/0: string"}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PUr", contains: []string{"anyOf/1: string"}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PA", contains: []string{"share no value", "allOf/0: string"}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PA2", contains: []string{"share no value", "allOf/0: string"}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PA2r", contains: []string{"share no value", "allOf/1: string"}},
 	})
 }
 
@@ -180,7 +180,7 @@ func TestCompile_ABranchPastTheAdmissionCapsBesideANullableBodyLives(t *testing.
 			if tc.within {
 				assert.Len(t, union.Variants, 1)
 				requireErrorsAndWarnings(t, diags, []wantFinding{
-					{code: diag.DegradedConstruct, pointer: "/components/schemas/PN", contains: []string{"anyOf/0: string"}},
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PN", contains: []string{"anyOf/0: string"}},
 				})
 				return
 			}

@@ -119,7 +119,7 @@ func TestStandingShape_ConjunctsSharingNoValueNameWhatThePositionLoweredTo(t *te
 	}
 	got := map[string]string{}
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.DegradedConstruct && strings.Contains(diagnostic.Message, "share no value") {
+		if diagnostic.Code == diag.UnsatisfiableSchema && strings.Contains(diagnostic.Message, "share no value") {
 			_, tail, _ := strings.Cut(diagnostic.Message, "so no instance satisfies this schema, ")
 			got[string(diagnostic.Provenance.Pointer)] = tail
 		}

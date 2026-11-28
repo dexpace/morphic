@@ -96,9 +96,9 @@ func TestAllOf_InlineEntryNonObjectTypeWarns(t *testing.T) {
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	assert.JSONEq(t, `{"type":"string","nullable":true,"maxLength":3}`, string(entry.Value))
 	assert.Contains(t,
-		openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, "/components/schemas/T/allOf/1"),
+		openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/T/allOf/1"),
 		"declares a type that is not an object")
-	assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/T/allOf/1"), 1,
+	assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/T/allOf/1"), 1,
 		"a contradicted model is a warning, not the info a merely narrowed one gets")
 }
 

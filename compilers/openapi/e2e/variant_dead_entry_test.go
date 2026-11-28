@@ -37,7 +37,7 @@ func TestCompile_AnEntryUnionNoBranchOfWhichLivesIsKeptOnTheEntry(t *testing.T) 
 					res := harness.Check(t.Context(), "spec.yaml", []byte(spec))
 					require.Equal(t, harness.OutcomeOK, res.Outcome, res.Detail)
 					doc, diags := compileAnnotationSpec(t, "entry", spec)
-					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
+					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 						pointer: "/components/schemas/P", contains: []string{"share no value"}}})
 					model, ok := typeByName(doc, "P").(*ir.Model)
 					require.True(t, ok, "the schema is the Model its other entry gives")
@@ -65,7 +65,7 @@ func TestCompile_ABodyBesideANullBranchAndNoLiveOneAdmitsNull(t *testing.T) {
 	spec := admissionSpec("3.1.0", "",
 		"S: {type: [object, 'null'], properties: {p: {type: string}}, oneOf: [{type: 'null'}, {type: integer}]}")
 	_, diags := compileAnnotationSpec(t, "nullbranch", spec)
-	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: "/components/schemas/S",
+	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/S",
 		contains: []string{"none of its 2 branches but a null one", "no instance but null satisfies this schema"}}})
 	for _, diagnostic := range diags {
 		if diagnostic.Provenance.Pointer == "/components/schemas/S" {
@@ -100,7 +100,7 @@ func TestCompile_AnEntryUnionBesideARestAdmittingNullIsKeptAndWarns(t *testing.T
 						res := harness.Check(t.Context(), "spec.yaml", []byte(spec))
 						require.Equal(t, harness.OutcomeOK, res.Outcome, res.Detail)
 						doc, diags := compileAnnotationSpec(t, "entry-null", spec)
-						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
+						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 							pointer: "/components/schemas/P", contains: []string{
 								"the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string or boolean)",
 								"so no instance satisfies this schema"}}})
@@ -136,12 +136,12 @@ func TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullMeets(t *testi
 		"Unknown: {allOf: [{$ref: '#/components/schemas/Obj'}, {$ref: '#/components/schemas/Cyc'}, "+branches+"]}")
 	_, diags := compileAnnotationSpec(t, "entry-null-branch", spec)
 	requireErrorsAndWarnings(t, diags, []wantFinding{
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/Admits", contains: []string{
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Admits", contains: []string{
 			"none of the 2 branches of the oneOf on allOf/1 but a null one admits a value the rest",
 			"(allOf/1/oneOf/1: string)", "so no instance but null satisfies this schema"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/Refuses", contains: []string{
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Refuses", contains: []string{
 			"the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string)"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/Unknown", contains: []string{
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Unknown", contains: []string{
 			"the conjuncts of this allOf share no value (allOf/0: object, allOf/2: string)"}},
 	})
 }

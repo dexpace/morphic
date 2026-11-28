@@ -728,7 +728,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
+      "code": "openapi/unsatisfiable-schema",
       "message": "inline allOf entry declares a type that is not an object, which the composed model asserts it is; the entry (type, maxLength) is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,

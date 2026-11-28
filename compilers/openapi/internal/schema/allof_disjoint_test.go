@@ -51,7 +51,7 @@ func disjointSpec(s, extra string) string {
 func disjointReports(diags []ir.Diagnostic) []ir.Diagnostic {
 	var out []ir.Diagnostic
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.DegradedConstruct && diagnostic.Severity == ir.SeverityWarning &&
+		if diagnostic.Code == diag.UnsatisfiableSchema && diagnostic.Severity == ir.SeverityWarning &&
 			strings.Contains(diagnostic.Message, "share no value") {
 			out = append(out, diagnostic)
 		}
@@ -163,7 +163,9 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 			require.Len(t, reports, 1, "one report, wherever the conjuncts are written: %+v", doc.Diagnostics)
 			assert.Equal(t, "/components/schemas/S", string(reports[0].Provenance.Pointer))
 			assert.Contains(t, reports[0].Message, "share no value ("+tc.want+")")
-			assert.Equal(t, 1+own[tc.name], openapitest.CountDiagsAt(doc.Diagnostics, diag.DegradedConstruct, ir.SeverityWarning),
+			assert.Equal(t, 1, openapitest.CountDiagsAt(doc.Diagnostics, diag.UnsatisfiableSchema, ir.SeverityWarning),
+				"no other unsatisfiable-schema warning in the document: %+v", doc.Diagnostics)
+			assert.Equal(t, own[tc.name], openapitest.CountDiagsAt(doc.Diagnostics, diag.DegradedConstruct, ir.SeverityWarning),
 				"no other degraded-construct warning in the document: %+v", doc.Diagnostics)
 		})
 	}

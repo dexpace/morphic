@@ -376,7 +376,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
+      "code": "openapi/unsatisfiable-schema",
       "message": "the conjuncts of this allOf share no value (enum: string, allOf/0: object), so no instance satisfies this schema, which the enum it lowered as cannot state",
       "provenance": {
         "source": 0,
@@ -394,7 +394,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
+      "code": "openapi/unsatisfiable-schema",
       "message": "the conjuncts of this allOf share no value (const: string, allOf/0: object), so no instance satisfies this schema, which the const it lowered as cannot state",
       "provenance": {
         "source": 0,
@@ -439,7 +439,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
+      "code": "openapi/unsatisfiable-schema",
       "message": "the conjuncts of this schema share no value (oneOf: string, anyOf: number or boolean), so no instance satisfies this schema, which the union it lowered as cannot state",
       "provenance": {
         "source": 0,

@@ -204,7 +204,7 @@ func TestElection_BothKeywordsOnOneEntryKeepWhatTheyKeepBesideTheAllOf(t *testin
 		union                     bool
 	}{
 		{"no branch admits an object", "", "[{type: string}, {type: array}]", objects,
-			[]wantFinding{{code: diag.DegradedConstruct, pointer: "/components/schemas/P"}}, false},
+			[]wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P"}}, false},
 		{"a branch names nothing", "", "[{$ref: '#/components/schemas/Missing'}, {type: object}]", objects,
 			[]wantFinding{{code: diag.UnresolvedRef, pointer: "/components/schemas/P/allOf/1/oneOf/0"}}, false},
 		{"a discriminator routes them", "discriminator: {propertyName: a}, ", bothKeywordsOneOf,
@@ -328,7 +328,7 @@ func TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten(t *testing.T) {
 			"[{type: object}]", []string{"{properties: {a: {type: string}}}"},
 			func(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, at jsontext.Pointer) {
 				t.Helper()
-				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: string(at)}})
+				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(at)}})
 				union := requireUnionOf(t, doc, at, 1)
 				assert.Equal(t, degradedKept("openapi:oneOf/1"), keptOn(union), "the dead branch is kept on the Union")
 			}},
@@ -336,7 +336,7 @@ func TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten(t *testing.T) {
 			[]string{"{type: object, properties: {a: {type: string}}}", entryRef},
 			func(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, at jsontext.Pointer) {
 				t.Helper()
-				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: string(at),
+				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(at),
 					contains: []string{"share no value", "string or integer"}}})
 				model, ok := kindNode(t, doc, entryPositionID(at)).(*ir.Model)
 				require.True(t, ok, "no instance satisfies the two, so the position is the Model its body gives")

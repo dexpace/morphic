@@ -134,6 +134,6 @@ func TestValueSet_SetsAlikeTheElectionCannotTellApartElectNone(t *testing.T) {
 		model, ok := typeByName(doc, "S").(*ir.Model)
 		require.True(t, ok, "%s: got %T", entries, typeByName(doc, "S"))
 		assert.Equal(t, []string{"openapi:$ref", "openapi:allOf/1", "openapi:allOf/2"}, unmodeledKeys(model.Unmodeled), entries)
-		assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning), entries)
+		assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning), entries)
 	}
 }

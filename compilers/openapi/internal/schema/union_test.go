@@ -662,7 +662,7 @@ func TestLower_AllOfWithOneOfKeepsBoth(t *testing.T) {
 		assert.Equal(t, componentID("Base"), model.Base.Target, branches)
 		assert.Equal(t, []string{"openapi:oneOf"}, unmodeledKeys(model.Unmodeled), branches)
 		assert.Equal(t, ir.ReasonDegradedLowering, model.Unmodeled["openapi:oneOf"].Reason, branches)
-		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning,
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning,
 			"/components/schemas/Combo"), "share no value", branches)
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
 			"/components/schemas/Combo"), "shares a kind", branches)

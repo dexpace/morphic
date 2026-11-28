@@ -38,7 +38,7 @@ func TestOneOf_AnUnpreservableDeadBranchIsNotAnnounced(t *testing.T) {
 	assert.True(t, openapitest.HasDiag(diags, diag.UnpreservableConstruct), "the failure itself is reported")
 	assert.Empty(t, openapitest.PreservationClaims(diags),
 		"nothing was written under Unmodeled, so nothing may announce that it was")
-	reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Combo")
+	reports := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Combo")
 	require.Len(t, reports, 1, "the branch is still named as admitting no object")
 	assert.Contains(t, reports[0].Message, "oneOf/1: string")
 }
@@ -57,7 +57,7 @@ func TestOneOf_ADeadBranchIsReadAgainstItsEntrysOwnType(t *testing.T) {
 	union, ok := typeByName(doc, "S").(*ir.Union)
 	require.True(t, ok, "%T", typeByName(doc, "S"))
 	assert.Len(t, union.Variants, 1, "the string branch is no variant")
-	reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S")
+	reports := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/S")
 	require.Len(t, reports, 1, "%+v", diags)
 	assert.Contains(t, reports[0].Message, "(allOf/0/oneOf/0: string)")
 }
@@ -92,7 +92,7 @@ func TestOneOf_ADeadBranchIsReadForTheNullTheBodyAdmits(t *testing.T) {
 		require.True(t, ok)
 		want := map[bool]int{false: 2, true: 1}[off]
 		assert.Len(t, flagged.Variants, want, "policy off %t", off)
-		assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Flagged"), 2-want,
+		assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Flagged"), 2-want,
 			"a warning where the branch is dead, policy off %t", off)
 	}
 }

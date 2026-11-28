@@ -2845,9 +2845,10 @@ position's own node carries a number as text is `no_ir_home`, reported at the ke
 beside it is ([`string-formats`](#string-formats)). An `unevaluatedProperties` or
 `unevaluatedItems` keeps its entry whole (below), its slot `validation_only` as beside the `allOf`
 ([`validation-only`](#validation-only)). Every other keyword is `degraded_lowering`, and
-those of one entry are reported by one `openapi/degraded-construct` at the entry naming them, an
-info, and a warning where the entry declares a `type` that excludes `object`, because the composing
-`Model` then asserts a shape the source contradicts. A `$comment`, `$anchor`, `$dynamicAnchor` or
+those of one entry are reported by one finding at the entry naming them, an info
+`openapi/degraded-construct`, and a warning `openapi/unsatisfiable-schema` where the entry declares a
+`type` that excludes `object`, because the composing `Model` then asserts a shape the source
+contradicts. A `$comment`, `$anchor`, `$dynamicAnchor` or
 `$defs`, or a draft's twin of one, is read as it is beside the `allOf` and kept nowhere; one the
 dialect does not define is a key no dialect defines. Which keywords an entry keeps is derived from its
 own declared key set rather than from a fixed list, so a keyword the dialect gains later is kept
@@ -2950,8 +2951,9 @@ every entry reads that one twice. An inline principal and the wrappers around it
 entries: the position lowers from them, and each of their keywords is kept once (above).
 
 - Cases: `allof-inline-residue`
-- Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/unknown-schema-keyword`,
-  `openapi/unresolved-ref`, `openapi/cyclic-ref`, `openapi/unpreservable-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unsatisfiable-schema`, `openapi/validation-only-keyword`,
+  `openapi/unknown-schema-keyword`, `openapi/unresolved-ref`, `openapi/cyclic-ref`,
+  `openapi/unpreservable-construct`
 - Tests: `schema.TestAllOfEntryFolding_AFalseFlagAgreesWithATrue`,
   `e2e.TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth`,
   `e2e.TestPrincipalApart_AParameterSchemaHoldsBoth`,
@@ -3791,7 +3793,7 @@ An `allOf` whose conjuncts share no value admits no instance, as
 `{allOf: [{$ref: List}], type: object}` does over an array and `{allOf: [{$ref: Str}, {$ref: Obj}]}`
 over a string and an object. Such a schema lowers as any composition does
 ([`allof-classification`](#allof-classification)), a distributed one included
-([`union-beside-structure`](#union-beside-structure)), and draws one `openapi/degraded-construct`
+([`union-beside-structure`](#union-beside-structure)), and draws one `openapi/unsatisfiable-schema`
 warning at the composing schema, naming each conjunct that narrows the instance types and what it
 states. An inline entry that [`allof-inline-residue`](#allof-inline-residue) would warn about
 reports its residue as an info there, so the contradiction is reported once however it is spelled.
@@ -3882,8 +3884,9 @@ every conjunct admits, a conjunct admitting no value by itself and a read cut sh
 as above.
 
 - Cases: `allof-disjoint-conjuncts`
-- Codes: `openapi/degraded-construct`
-- Tests: `e2e.TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten`,
+- Codes: `openapi/unsatisfiable-schema`
+- Tests: `e2e.TestUnsatisfiableSchema_EachFindingOfNoInstanceTakesItsOwnCode`,
+  `e2e.TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten`,
   `e2e.TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth`,
   `schema.TestUnion_TwoUnionsAloneSharingNoValueWarnOnceWhereverWritten`,
   `schema.TestAllOf_AnEntryLoweringAsItsValueSetIsReadAsBesideTheAllOf`,
@@ -4196,7 +4199,7 @@ read as one that may admit null. The bounds of
 read passes them keeps its kinds, read whole, so a branch over a union of 300 strings is dead as one
 over 100 is; but beside a body that may admit null, whether it admits null is not read, and it
 lives. The `Union` keeps each dead branch verbatim under the key a kept branch takes on a variant
-(`degraded_lowering`), and the schema draws one warning `openapi/degraded-construct` naming each
+(`degraded_lowering`), and the schema draws one warning `openapi/unsatisfiable-schema` naming each
 with the kinds it admits, the code [`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts) gives
 conjuncts sharing no value, of which a dead branch and the body are two; no finding is made at the
 branch, and it lowers nowhere. Leaving out a branch no instance satisfies changes what neither a
@@ -4460,8 +4463,8 @@ judged as one whose branches declare shape.
   `discriminated-union-distributed`, `unhomed-keywords`,
   `keywords-at-every-outcome`, `union-restated-branches`, `union-restated-type`,
   `union-inline-branches`, `allof-union-branch`
-- Codes: `openapi/composition-lowering`, `openapi/degraded-construct`, `openapi/unresolved-ref`,
-  `openapi/validation-only-keyword`
+- Codes: `openapi/composition-lowering`, `openapi/degraded-construct`, `openapi/unsatisfiable-schema`,
+  `openapi/unresolved-ref`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
   `schema.TestUnion_ANullBranchOfAPairIsDeadWhereTheOtherKeepsNullOut`,
   `schema.TestUnion_APairWhoseElectedVariantsAllAdmitNullAloneKeepsThem`,
@@ -4977,7 +4980,7 @@ no member and no variant: whether the position admits null is its reference's
 once, and an `enum` listing `null` alone lowers to an `Enum` with no member, which a nullable
 reference makes a position admitting null and nothing else. A keyword beside the `enum` that
 excludes null, as `type: string` does, leaves a `null` entry admitting no instance, since JSON
-Schema conjoins the two, so it is dropped and reported as an `openapi/degraded-construct` warning at
+Schema conjoins the two, so it is dropped and reported as an `openapi/unsatisfiable-schema` warning at
 it. Its `ValueType` is the primitive one declared `type` and its `format` select, as a scalar's are
 read ([`string-formats`](#string-formats), [`numeric-formats`](#numeric-formats)), else the
 primitive of the `type` alone, where every member is a value of that primitive, else the primitive
@@ -4987,7 +4990,7 @@ member does not fit it, as none is a value of `binary`'s `bytes`, is kept verbat
 `openapi:format` (`degraded_lowering`), with an info `openapi/degraded-construct` at the schema, but
 for `password`, which is a redaction ([`password`](#password)). A member that no declared `type`
 admits, as `"a"` under `type: integer` or under `type: "null"`, matches no instance either, and is
-reported as an `openapi/degraded-construct` warning at it; a `!!binary` member is the string of its
+reported as an `openapi/unsatisfiable-schema` warning at it; a `!!binary` member is the string of its
 text to the `type`, as the rest of the compiler reads a value's kind, and `bytes`, a format of
 string, to the `ValueType`. Such a member is kept, the members lowering as written and the `type`
 kept verbatim under `openapi:type` (`degraded_lowering`) with the info at the schema: the document
@@ -5009,7 +5012,7 @@ from the type and format the value fits, else the type, else the value's own kin
 ([containers](../ir/containers.md#literals)), so a `type` or `format` the value fits is held and
 draws nothing, and one it does not fit is kept verbatim with the same info report. A `const` of a
 value no declared `type` admits matches no instance, keeps its `Literal` and is reported as an
-`openapi/degraded-construct` warning at the `const`. A `const: null` lowers as `enum: [null]` does,
+`openapi/unsatisfiable-schema` warning at the `const`. A `const: null` lowers as `enum: [null]` does,
 to an `Enum` with no member, its null the reference's, so no `Literal` holds a null
 ([containers](../ir/containers.md#literals)), and where a keyword beside it excludes null it is
 reported as that enum's entry is, at the `const`. A `const` that cannot convert lowers to the top
@@ -5021,7 +5024,7 @@ lowered first.
 - Cases: `enum-string`, `enum-numeric`, `empty-enum`, `enum-member-identity`, `nullable-enum-31`,
   `enum-null-member`, `literal-const`
 - Codes: `openapi/empty-enum`, `openapi/duplicate-enum-value`, `openapi/degraded-construct`,
-  `openapi/budget-exceeded`
+  `openapi/unsatisfiable-schema`, `openapi/budget-exceeded`
 - Tests: `schema.TestEnum_HeterogeneousBecomesUnionWithBadValue`,
   `schema.TestEnum_NonScalarAndMidListMismatch`, `schema.TestEnum_NullIsNeverAMember`,
   `schema.TestEnum_NullAgreesWithTheOneOfSpelling`,

@@ -43,7 +43,7 @@ func TestElection_TwoUnionsSharingNoValueWarnOnceBesideAnyBody(t *testing.T) {
 						spellings["beside the body"] = strings.TrimSuffix(body, "}") + ", oneOf: " + one + ", anyOf: " + anyOf + "}"
 					}
 					_, diags := compileSpellingsAlike(t, bothKeywordsSites[0], "3.1.0", spellings)
-					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: "/components/schemas/P",
+					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P",
 						contains: []string{"share no value", "so no instance satisfies this schema"}}})
 				})
 			}

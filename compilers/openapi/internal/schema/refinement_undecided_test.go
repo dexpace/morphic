@@ -145,7 +145,7 @@ func TestRefinementUndecided_AnElectionOrNoSharedValueIsUnchanged(t *testing.T) 
 		openapitest.RequireNoErrorDiags(t, diags)
 		_, model := typeByName(doc, "C").(*ir.Model)
 		assert.True(t, model, "%v", order)
-		warned := slices.ContainsFunc(diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/C"),
+		warned := slices.ContainsFunc(diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/C"),
 			func(diagnostic ir.Diagnostic) bool { return diagnostic.Severity == ir.SeverityWarning })
 		assert.True(t, warned, "%v", order)
 	}

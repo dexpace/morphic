@@ -180,10 +180,10 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 		if deadReportValue.dead > 1 {
 			deadReportValue.routes = routesClause(unionAtValue, "them")
 		}
-		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, pointer, "%s",
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
 			deadReportValue.some(!bodyAdmitsNull(loweringContext, body, unionAtValue.holder), kept))}
 	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, pointer, "%s",
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
 		deadReportValue.none(loweringContext, body, unionAtValue.holder))}
 }
 

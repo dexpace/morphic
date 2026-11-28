@@ -179,8 +179,10 @@ func TestVariantBounds_ABoundNoVariantTakesIsKeptOnceOnTheUnion(t *testing.T) {
 								assert.Equal(t, entryKept(kept...), keptOn(union), "what the union keeps at %s", at)
 								assert.Equal(t, 1, countFindings(diags, diag.DegradedConstruct, ir.SeverityInfo, at),
 									"one info for the bounds kept at %s", at)
-								assert.Len(t, degradedUnder(diags, at), 2+keptBranches(live),
-									"that, the warning, and one at each branch a variant keeps at %s", at)
+								assert.Len(t, degradedUnder(diags, at), 1+keptBranches(live),
+									"that, and one at each branch a variant keeps at %s", at)
+								assert.Equal(t, 1, countFindings(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, at),
+									"the warning at %s", at)
 								for j, b := range live {
 									held := variantConstraints(t, doc, union.Variants[j].Type.Target)
 									for _, bound := range variantBounds {

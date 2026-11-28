@@ -488,7 +488,7 @@ func diagUnmergedEntry(loweringContext lowering.Ctx, keptEntryValue keptEntry, d
 		if entry.capped {
 			message += ", and its own allOf, nested past the flattening depth of " + strconv.Itoa(statement.MaxFlattenDepth) + ", was not flattened"
 		}
-		return loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, entry.pointer, "%s", message)
+		return loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, entry.pointer, "%s", message)
 	}
 	if why := wholeWhy(keptEntryValue); why != "" && !entry.capped {
 		return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(keptEntryValue), entry.pointer, "%s", why)

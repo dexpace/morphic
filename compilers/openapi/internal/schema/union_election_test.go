@@ -441,7 +441,7 @@ func TestUnion_ANullBranchOfAPairIsDeadWhereTheOtherKeepsNullOut(t *testing.T) {
 		_, kept := union.Unmodeled["openapi:anyOf/"+map[string]string{"Dead": "1", "Both": "2", "Open": "1"}[name]]
 		assert.Equal(t, variants == 1, kept, name)
 	}
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Dead"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Dead"))
 }
 
 // TestUnion_ADeadNullBranchOfAPairIsReportedByTheNullKeptOut holds that the

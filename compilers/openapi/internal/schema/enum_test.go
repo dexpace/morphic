@@ -216,7 +216,7 @@ func TestEnum_NullIsNeverAMember(t *testing.T) {
 			if tc.wantDropped != "" {
 				wantDropped = []jsontext.Pointer{jsontext.Pointer(at + tc.wantDropped)}
 			}
-			assert.Equal(t, wantDropped, degradedWarnings(diags),
+			assert.Equal(t, wantDropped, unsatisfiableWarnings(diags),
 				"a null the schema excludes is reported at itself, and only it")
 		})
 	}
@@ -266,7 +266,7 @@ func TestConst_NullLowersAsAnEnumOfNullAlone(t *testing.T) {
 		ref := owner.Properties[0].Type
 		enum, ok := doc.Types[ref.Target].(*ir.Enum)
 		require.True(t, ok, "%s lowers to an Enum, got %T", body, doc.Types[ref.Target])
-		return enum, ref.Nullable, degradedWarnings(diags)
+		return enum, ref.Nullable, unsatisfiableWarnings(diags)
 	}
 	for _, tc := range []struct {
 		name, beside string
@@ -323,12 +323,12 @@ func enumValuesAt(t *testing.T, doc *ir.Document, id ir.TypeID) ([]ir.Value, boo
 	}
 }
 
-// degradedWarnings returns the pointers of diags' openapi/degraded-construct
+// unsatisfiableWarnings returns the pointers of diags' openapi/unsatisfiable-schema
 // warnings, in order.
-func degradedWarnings(diags []ir.Diagnostic) []jsontext.Pointer {
+func unsatisfiableWarnings(diags []ir.Diagnostic) []jsontext.Pointer {
 	var out []jsontext.Pointer
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.DegradedConstruct && diagnostic.Severity == ir.SeverityWarning {
+		if diagnostic.Code == diag.UnsatisfiableSchema && diagnostic.Severity == ir.SeverityWarning {
 			out = append(out, diagnostic.Provenance.Pointer)
 		}
 	}
@@ -629,7 +629,7 @@ func TestEnum_AMemberNoTypeAdmitsIsReportedAndKept(t *testing.T) {
 			for _, r := range tc.rejected {
 				want = append(want, jsontext.Pointer(at+r))
 			}
-			assert.Equal(t, want, degradedWarnings(diags), "each member no type admits, and only it")
+			assert.Equal(t, want, unsatisfiableWarnings(diags), "each member no type admits, and only it")
 
 			enum, isEnum := doc.Types[componentID("E")].(*ir.Enum)
 			assert.Equal(t, tc.want != "", isEnum, "got %T", doc.Types[componentID("E")])
@@ -1071,7 +1071,7 @@ func TestLiteral_ValueTypeReadsTheTypeAndFormatItsValueFits(t *testing.T) {
 			if tc.rejected {
 				want = []jsontext.Pointer{"/components/schemas/L/const"}
 			}
-			assert.Equal(t, want, degradedWarnings(diags),
+			assert.Equal(t, want, unsatisfiableWarnings(diags),
 				"a const no instance matches is reported at it, and only then")
 		})
 	}

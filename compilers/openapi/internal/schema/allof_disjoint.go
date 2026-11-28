@@ -424,7 +424,7 @@ func diagDisjointConjuncts(loweringContext lowering.Ctx, comp allOfComposition, 
 	if len(comp.disjoint) == 0 {
 		return nil
 	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, comp.pointer,
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, comp.pointer,
 		"the conjuncts of %s share no value (%s), so no instance satisfies this schema, which %s cannot state",
 		comp.subject(), strings.Join(comp.disjoint, ", "), shape)}
 }

@@ -107,7 +107,7 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 		inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 			doc, diags := compileAnnotationSpec(t, "null-shared", admissionSpec(version, "", schemas...))
 			if !shared {
-				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: "/components/schemas/P",
+				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P",
 					contains: []string{"share no value", "so no instance satisfies this schema"}}})
 				model, ok := typeByName(doc, "P").(*ir.Model)
 				require.True(t, ok, "the schema is the Model the rest of its allOf gives")

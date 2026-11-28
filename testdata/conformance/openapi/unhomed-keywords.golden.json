@@ -1096,7 +1096,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
+      "code": "openapi/unsatisfiable-schema",
       "message": "the conjuncts of this allOf share no value (type: string, allOf/0: object), so no instance satisfies this schema, which a composition cannot state",
       "provenance": {
         "source": 0,

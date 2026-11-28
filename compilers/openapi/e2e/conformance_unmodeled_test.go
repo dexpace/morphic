@@ -190,7 +190,7 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 		assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, model.Unmodeled, key).Reason, name)
 		assert.Len(t, model.Unmodeled, 1, "%s keeps what shares no value once", name)
 		assert.Contains(t,
-			openapitest.DiagMessageAt(t, diags, "openapi/degraded-construct", ir.SeverityWarning, "/components/schemas/"+name),
+			openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning, "/components/schemas/"+name),
 			"share no value", name)
 	}
 	// At a property the conjunction is a node of the use's own over Base,
@@ -206,7 +206,7 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	assert.Len(t, use.Unmodeled, 1)
 	assert.Empty(t, property.Unmodeled, "the property keeps nothing the node holds")
 	assert.Contains(t,
-		openapitest.DiagMessageAt(t, diags, "openapi/degraded-construct", ir.SeverityWarning,
+		openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
 			"/components/schemas/Carrier/properties/p"), "share no value")
 }
 
@@ -326,7 +326,7 @@ func assertAllOfInlineResidue(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 	entry = unmodeledEntry(t, contradicted.Unmodeled, "openapi:allOf/1")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
-		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/Contradicted/allOf/1"),
+		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/Contradicted/allOf/1"),
 		"an entry excluding object contradicts the composed model and is a warning")
 
 	rebased, ok := doc.Types[componentID("Rebased")].(*ir.Model)
@@ -796,7 +796,7 @@ func assertAllOfRefBranchUnion(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		assert.JSONEq(t, want.raw, string(entry.Value), name)
 		assert.Len(t, model.Unmodeled, 1, name)
 		assert.Contains(t,
-			openapitest.DiagMessageAt(t, diags, "openapi/degraded-construct", ir.SeverityWarning,
+			openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
 				"/components/schemas/"+name), "share no value", name)
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 			diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+want.at), name)
@@ -1375,9 +1375,12 @@ func assertCoDeclaredKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 	}
 	// No string or null is a number or a boolean, so no instance satisfies the
 	// two unions together, which the position warns of beside the announcement.
-	assert.Equal(t, []ir.Severity{ir.SeverityInfo, ir.SeverityWarning},
+	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/NullableWithCombinators"),
-		"NullableWithCombinators announces the keyword it passed over and that its unions share no value")
+		"NullableWithCombinators announces the keyword it passed over")
+	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
+		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/NullableWithCombinators"),
+		"NullableWithCombinators says its unions share no value")
 }
 
 // assertKeptRaw requires unmodeled to hold key under ReasonDegradedLowering

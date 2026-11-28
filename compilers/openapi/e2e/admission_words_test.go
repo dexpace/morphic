@@ -32,7 +32,7 @@ func TestCompile_ADisjointReportNamesAFraction(t *testing.T) {
 					t.Parallel()
 					_, diags := compileAnnotationSpec(t, "words", admissionSpec(version, "", "C: {allOf: ["+entries+"]}"))
 					requireErrorsAndWarnings(t, diags, []wantFinding{{
-						code: diag.DegradedConstruct, pointer: "/components/schemas/C",
+						code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C",
 						contains: []string{named(at[0], tc.fractionWords), named(at[1], tc.otherWords)},
 					}})
 				})

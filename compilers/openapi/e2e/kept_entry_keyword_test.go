@@ -281,7 +281,7 @@ func TestKeptEntryKeyword_AChoiceIsKeptUnderItsKeywordWithItsReason(t *testing.T
 			keyword: "oneOf: [{type: string}, {type: boolean}]",
 			want:    degradedKept("openapi:oneOf"),
 			finds: []keptFinding{
-				{severity: ir.SeverityWarning, code: diag.DegradedConstruct, at: "", words: []string{disjoint}},
+				{severity: ir.SeverityWarning, code: diag.UnsatisfiableSchema, at: "", words: []string{disjoint}},
 				keptDegraded("/allOf/{i}", "oneOf"),
 			},
 		},

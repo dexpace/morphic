@@ -59,7 +59,7 @@ func TestUnion_APassedOverUnionSharingNoKindWithTheBodyKeepsBoth(t *testing.T) {
 			ir.ReasonDegradedLowering},
 	} {
 		var warned []string
-		for _, diagnostic := range diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/"+name) {
+		for _, diagnostic := range diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name) {
 			if diagnostic.Severity == ir.SeverityWarning {
 				warned = append(warned, diagnostic.Message)
 			}
@@ -89,7 +89,7 @@ func TestAllOf_ANullReadPastItsBudgetIsDecidedByEachConjunct(t *testing.T) {
 	b.WriteString("    P: {type: object, properties: {u: {type: string}}, allOf: [{$ref: '#/components/schemas/T'}]}\n")
 	_, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", b.String()))
 	var warned []string
-	for _, diagnostic := range diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/P") {
+	for _, diagnostic := range diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/P") {
 		if diagnostic.Severity == ir.SeverityWarning {
 			warned = append(warned, diagnostic.Message)
 		}

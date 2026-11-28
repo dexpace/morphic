@@ -154,7 +154,7 @@ func codes() []string {
 		diag.ValidationOnlyKeyword, diag.FalseSchema, diag.EmptyEnum, diag.DuplicateEnumValue, diag.RepeatedEntry,
 		diag.NumericPrecision, diag.ExclusiveBoundForm, diag.InvalidStatusKey,
 		diag.DuplicateStatusKey, diag.DuplicateParameter, diag.DuplicateServerName,
-		diag.InvalidMethodKey, diag.DegradedConstruct,
+		diag.InvalidMethodKey, diag.DegradedConstruct, diag.UnsatisfiableSchema,
 		diag.CompositionLowering, diag.DynamicRefExpanded, diag.ConflictingRedecl,
 		diag.DisjointVisibility,
 		diag.AliasAmplification, diag.BudgetExceeded,

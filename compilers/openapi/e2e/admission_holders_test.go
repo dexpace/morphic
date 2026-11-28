@@ -65,7 +65,7 @@ func TestCompile_AVariantIsReadWithEverySchemaHoldingItsUnion(t *testing.T) {
 					t.Parallel()
 					inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 						doc, diags := compileAnnotationSpec(t, "holders", admissionSpec(version, "", schemas...))
-						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
+						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 							pointer: "/components/schemas/Common/properties/r", contains: []string{"/anyOf/1: array", "/anyOf/2: string"}}})
 						var uncompared []string
 						for _, diagnostic := range diags {

@@ -49,7 +49,7 @@ func deadWarnings(keyword string, branches []variantBranch) []wantFinding {
 	}
 	out := make([]wantFinding, 0, len(conjunctionPositions))
 	for _, at := range conjunctionPositions {
-		out = append(out, wantFinding{code: diag.DegradedConstruct, pointer: string(at), contains: named})
+		out = append(out, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(at), contains: named})
 	}
 	return out
 }

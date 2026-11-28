@@ -131,7 +131,7 @@ func requireDeadAsTheNullsSay(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		assert.Equal(t, dead, union.Unmodeled["openapi:"+at].Value != nil, "%s: the branch over T is dead", name)
 		var warning []string
 		for _, diagnostic := range diags {
-			if diagnostic.Code == diag.DegradedConstruct && diagnostic.Severity == ir.SeverityWarning &&
+			if diagnostic.Code == diag.UnsatisfiableSchema && diagnostic.Severity == ir.SeverityWarning &&
 				string(diagnostic.Provenance.Pointer) == "/components/schemas/"+name {
 				warning = append(warning, diagnostic.Message)
 			}
@@ -180,7 +180,7 @@ func TestCompile_ABodyWhoseNullTheWalkCannotFinishMayAdmitIt(t *testing.T) {
 			union, ok := typeByName(doc, "P").(*ir.Union)
 			require.True(t, ok, "%T", typeByName(doc, "P"))
 			assert.Equal(t, tc.dead, union.Unmodeled["openapi:anyOf/0"].Value != nil, "depth %d: the branch over T is dead", tc.depth)
-			assert.Equal(t, tc.dead, countFindings(diags, diag.DegradedConstruct, ir.SeverityWarning, "/components/schemas/P") == 1)
+			assert.Equal(t, tc.dead, countFindings(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/P") == 1)
 		})
 	}
 }

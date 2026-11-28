@@ -110,7 +110,7 @@ func requireNullAloneUnion(t *testing.T, site bothKeywordsSite, version, keyword
 		spellings["beside the keywords"] = "{type: object, " + u + ", " + inline
 	}
 	doc, diags := compileSpellingsAlike(t, site, version, spellings)
-	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: string(site.at),
+	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at),
 		contains: []string{"share no value", "so no instance satisfies this schema"}}})
 	model, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Model)
 	require.True(t, ok, "the position is the Model its body gives")

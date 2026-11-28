@@ -159,7 +159,7 @@ func requireDeadBranches(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, 
 	}
 	var want []wantFinding
 	if len(named) > 0 {
-		want = []wantFinding{{code: diag.DegradedConstruct, pointer: "/components/schemas/P", contains: named}}
+		want = []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P", contains: named}}
 	}
 	requireErrorsAndWarnings(t, diags, want)
 	node := kindNode(t, doc, componentID("P"))

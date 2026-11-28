@@ -71,7 +71,7 @@ func TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs(t *testing.T) {
 			"of the allOf admits (allOf/1/oneOf/1: string), so no instance but null satisfies this schema",
 		"EntryNoNull": "the conjuncts of this allOf share no value",
 	} {
-		reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/"+name)
+		reports := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name)
 		var warned []string
 		for _, diagnostic := range reports {
 			if diagnostic.Severity == ir.SeverityWarning {

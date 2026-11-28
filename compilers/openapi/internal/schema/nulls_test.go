@@ -260,7 +260,7 @@ func TestNullableInference_AnEnumsNullMemberFollowsTheReadingInForce(t *testing.
 		holder, ok := doc.Types["type/openapi/components/schemas/Holder"].(*ir.Model)
 		require.True(t, ok)
 		assert.Equal(t, !disabled, holder.Properties[0].Type.Nullable, "the reference admits null only under the policy")
-		assert.Equal(t, disabled, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, member),
+		assert.Equal(t, disabled, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, member),
 			"the null is reported as admitting nothing only where the reading excludes it")
 	}
 }

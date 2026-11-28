@@ -59,7 +59,7 @@ func TestDiscriminator_ARouteToADeadBranchRoutesNowhere(t *testing.T) {
 		"Unlocated": `no tag of the discriminator routes to it (mapping "s", the name "Str"), the routes it writes`,
 	} {
 		var warned []string
-		for _, diagnostic := range diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/"+name) {
+		for _, diagnostic := range diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name) {
 			if diagnostic.Severity == ir.SeverityWarning {
 				warned = append(warned, diagnostic.Message)
 			}
@@ -67,7 +67,7 @@ func TestDiscriminator_ARouteToADeadBranchRoutesNowhere(t *testing.T) {
 		require.Len(t, warned, 1, name)
 		assert.Contains(t, warned[0], want, name)
 	}
-	assert.NotContains(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Twice")[0].Message,
+	assert.NotContains(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Twice")[0].Message,
 		"no tag", "a name two branches name routes to neither")
 
 	written, ok := doc.Types[componentID("Written")].(*ir.Union)

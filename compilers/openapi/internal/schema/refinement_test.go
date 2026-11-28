@@ -284,7 +284,7 @@ func TestRefinement_AUnionEntryIsAConjunct(t *testing.T) {
 	disjoint, ok := typeByName(doc, "Disjoint").(*ir.Scalar)
 	require.True(t, ok, "a union sharing no kind with a boolean leaves the boolean")
 	assert.Contains(t, disjoint.Unmodeled, "openapi:anyOf")
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Disjoint"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Disjoint"))
 
 	widest, ok := typeByName(doc, "Widest").(*ir.Union)
 	require.True(t, ok, "Widest is its principal, the union, not %T", typeByName(doc, "Widest"))
@@ -486,7 +486,7 @@ func TestRefinement_DisjointConjunctsStayAComposition(t *testing.T) {
 			model, ok := typeByName(doc, "Disj").(*ir.Model)
 			require.True(t, ok, "no value satisfies it, so nothing refines: got %T", typeByName(doc, "Disj"))
 			assert.NotEmpty(t, model.Unmodeled, "each entry is kept")
-			assert.Equal(t, tc.warns, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning))
+			assert.Equal(t, tc.warns, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning))
 		})
 	}
 }
@@ -2005,8 +2005,8 @@ func TestRefinement_ValuesCompareAsJSON(t *testing.T) {
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+tc.schema+"\n"))
 			_, isModel := typeByName(doc, "S").(*ir.Model)
 			assert.False(t, isModel, "a value set is elected before a composition: got %T", typeByName(doc, "S"))
-			disjoint := openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/S") &&
-				openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning) == 1
+			disjoint := openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/S") &&
+				openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning) == 1
 			assert.Equal(t, tc.model, disjoint, "the conjuncts share no value exactly where reported: %+v", diags)
 		})
 	}

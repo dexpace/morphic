@@ -290,7 +290,7 @@ func assertInlineBranchHint(t *testing.T, doc *ir.Document) {
 func assertAllOfDisjointConjuncts(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	for _, name := range []string{"OwnType", "TwoRefs", "Inline"} {
 		assert.Equal(t, []ir.Severity{ir.SeverityWarning},
-			diagsAt(diags, diag.DegradedConstruct, "/components/schemas/"+name),
+			diagsAt(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name),
 			"%s: conjuncts sharing no value are reported once, at the schema", name)
 	}
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
@@ -403,7 +403,7 @@ func assertAllOfRefinement(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 
 	assertRefinedOperation(t, doc)
 	assertRefinedNodes(t, doc)
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning),
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning),
 		"only Disjoint is contradicted, and its conjuncts are reported once")
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/Disjoint", "/components/schemas/Port80/allOf/1/const",
 		"/components/schemas/Zone/properties/owner/allOf/1/nullable"}, warningPointers(diags),

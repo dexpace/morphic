@@ -69,7 +69,7 @@ func TestCompile_AMappingToADeadBranchIsNoRoute(t *testing.T) {
 						res := harness.Check(t.Context(), "spec.yaml", []byte(spec))
 						require.Equal(t, harness.OutcomeOK, res.Outcome, res.Detail)
 						doc, diags := parseVerified(t, spec)
-						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
+						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 							pointer: "/components/schemas/P", contains: []string{
 								`no tag of the discriminator routes to it (mapping "s", the name "Str")`,
 								"the routes it writes kept verbatim under Unmodeled"}}})
@@ -85,7 +85,7 @@ func TestCompile_AMappingToADeadBranchIsNoRoute(t *testing.T) {
 						assert.JSONEq(t, `"#/components/schemas/Str"`, string(kept.Value))
 						assert.Equal(t, sp.at, string(kept.Provenance.Pointer))
 						compiled, compiledDiags := compileAnnotationSpec(t, "route", spec)
-						requireErrorsAndWarnings(t, compiledDiags, []wantFinding{{code: diag.DegradedConstruct,
+						requireErrorsAndWarnings(t, compiledDiags, []wantFinding{{code: diag.UnsatisfiableSchema,
 							pointer: "/components/schemas/P"}})
 						assert.Equal(t, union, compiled.Types[componentID("P")], "the passes change nothing here")
 					})
@@ -113,7 +113,7 @@ func TestCompile_TheNameOfADeadBranchIsNoRoute(t *testing.T) {
 				t.Run(strings.Join([]string{version, sp.name, order}, "/"), func(t *testing.T) {
 					t.Parallel()
 					doc, diags := parseVerified(t, spec)
-					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
+					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 						pointer: "/components/schemas/P", contains: []string{
 							`no tag of the discriminator routes to it (the name "Str")`}}})
 					for _, diagnostic := range diags {
@@ -147,7 +147,7 @@ func TestCompile_ADefaultMappingToADeadBranchIsNoRoute(t *testing.T) {
 		t.Run(order, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseVerified(t, spec)
-			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
+			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 				pointer: "/components/schemas/P", contains: []string{
 					`no tag of the discriminator routes to it (defaultMapping, the name "Str")`}}})
 			union, ok := kindNode(t, doc, componentID("P")).(*ir.Union)

@@ -746,7 +746,7 @@ func recordEntryUnhomed(loweringContext lowering.Ctx, ts *compile.Types, unmodel
 		return diags
 	}
 	if warn {
-		return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, allOfEntryValue.pointer,
+		return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, allOfEntryValue.pointer,
 			"%s declares a type that is not an object, which the composed model asserts it is; "+
 				"%s, written on it, kept verbatim under Unmodeled", namesOf(allOfEntryValue).lead, strings.Join(kept, ", ")))
 	}
