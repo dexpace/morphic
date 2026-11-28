@@ -36,8 +36,8 @@ decorator it passed collapses nowhere, and each of its nodes lowers as it would 
 alias, once that pass exists, is followed the same way.
 
 **What refine does.** `CollapseAliases` runs before every other step. An aliased type emits no
-declaration, and each reference to it — a `TypeRef`, a `TypeID` a discriminator's mapping or default
-names, an `UnmodeledEntry.Targets` entry, or the type a
+declaration, and each reference to it — a `TypeRef`, a `TypeID` a discriminator's mapping, decode-only
+routes or default names, an `UnmodeledEntry.Targets` entry, or the type a
 [`DocRef`](../../ir/annotations.md#references-in-prose) marks — is lowered as a
 reference to its `Alias`, keeping the referring reference's `Nullable`, which answers for the whole
 decorator

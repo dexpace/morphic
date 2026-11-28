@@ -335,6 +335,12 @@ type Discriminator struct {
 	// and the one the source implies to each variant they leave out. In a model
 	// hierarchy, each subtype's DiscriminatorValue routes to it too.
 	Mapping map[string]TypeID `json:"mapping,omitempty"`
+	// DecodeOnlyRoutes maps a wire value to the type a payload carrying it
+	// routes to, for each route the source gives that Mapping leaves out: one a
+	// decoder reads after Mapping's, or a variant's type name, and an encoder
+	// never writes (docs/ir/models.md#discriminator). Nil and empty both mean
+	// none.
+	DecodeOnlyRoutes map[string]TypeID `json:"decodeOnlyRoutes,omitempty"`
 	// Default is the variant to use when the tag is absent/unrecognized (OpenAPI
 	// 3.2 defaultMapping); zero = none.
 	Default TypeID `json:"default,omitempty"`
@@ -442,6 +448,10 @@ type Enum struct {
 	// FallbackMember is the wire name of the member to substitute for an unknown
 	// value (Avro enum default symbol); "" = none.
 	FallbackMember string `json:"fallbackMember,omitempty"`
+	// Constraints are the bounds the enum's schema writes of the kind its
+	// ValueType holds, closed or open (docs/ir/enums.md#bounds); nil = none
+	// written.
+	Constraints *Constraints `json:"constraints,omitzero"`
 }
 
 // EnumMember is one member of an Enum (docs/ir/enums.md).

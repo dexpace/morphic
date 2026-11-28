@@ -280,14 +280,17 @@ func (w *edgeWalk) additional(a *AdditionalProperties) {
 	}
 }
 
-// discriminator yields the mapping targets in sorted key order, then the
-// default target.
+// discriminator yields the mapping targets and then the decode-only routes'
+// targets, each in sorted key order, then the default target.
 func (w *edgeWalk) discriminator(discriminator *Discriminator) {
 	if discriminator == nil {
 		return
 	}
 	for _, k := range slices.Sorted(maps.Keys(discriminator.Mapping)) {
 		w.id(discriminator.Mapping[k])
+	}
+	for _, k := range slices.Sorted(maps.Keys(discriminator.DecodeOnlyRoutes)) {
+		w.id(discriminator.DecodeOnlyRoutes[k])
 	}
 	w.id(discriminator.Default)
 }

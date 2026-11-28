@@ -68,6 +68,9 @@ type Discriminator struct {
                                         // name, else the routes declared or inferred and the one the
                                         // source implies to each variant they leave out; a hierarchy
                                         // routes to each subtype by its DiscriminatorValue
+    DecodeOnlyRoutes  map[string]TypeID // wire value → the type it routes to, for each route the
+                                        // source gives that Mapping leaves out: a decoder reads it,
+                                        // an encoder never writes it; nil or empty = none
     Default           TypeID            // variant to use when the tag is absent/unrecognized
                                         // (OpenAPI 3.2 defaultMapping); zero = none
     Envelope          string            // "" = tag inline in the variant object;
@@ -99,11 +102,18 @@ consumer would merge entries and names itself.
 
 A `Mapping` is also what a consumer writing an instance picks the variant's tag from. A source can
 imply a second route to a variant an entry routes: OpenAPI reads every value no entry keys as a
-component name, so a payload tagged `Dog` selects `Dog` beside an entry `dog: Dog`. A map cannot
-mark one of a variant's routes as read and never written, and written in unmarked, the name would
-give the variant a second tag with nothing to say which to write, so a compiler leaves it out, of a
-union's `Mapping` and a hierarchy's alike. A payload carrying it then routes nowhere, or to
-`Default`: the IR has no place yet for a route a consumer reads and never writes (#1863).
+component name, so a payload tagged `Dog` selects `Dog` beside an entry `dog: Dog`. Written into
+`Mapping`, the name would give the variant a second tag with nothing to say which to write, so it
+is a route of `DecodeOnlyRoutes`, of a union's discriminator and a hierarchy's alike, which holds
+every route the source's rule gives that `Mapping` leaves out, whether or not the variant admits
+the tag: left out, a payload carrying it would route to `Default`, which takes only a value the
+source routes nowhere. A decoder routes a payload by `Mapping`, or by a variant's type name where a
+union's `Mapping` is empty, then by `DecodeOnlyRoutes`, then by recognition, then to `Default`; an
+encoder, an example and `irfacts`' variant keys read `Mapping` alone. Each tag has one route, so
+`irverify` reports a decode-only key `Mapping` holds, or, beside a union's empty `Mapping`, one that
+is a variant's type name (`ir/discriminator-route-repeated`). A mark inside `Mapping` was rejected:
+a consumer ignoring the mark writes the name, where one ignoring the second map only decodes less.
+The OpenAPI compiler does not fill the field yet (#1863).
 
 A subtype's `DiscriminatorValue` is the tag by which a discriminator on one of its ancestors routes
 to it: a key that discriminator's `Mapping` names it under, or else the name the source routes it
