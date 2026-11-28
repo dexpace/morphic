@@ -184,15 +184,16 @@ nothing else: one differing from every nearer one, a pattern by its text and a m
 nearer, a pattern taking the nearest `PatternMessage` stated for it. A refiner checks each entry as
 it checks any `ir.Constraints` ([constraints](../refine/constraints.md)), so a pattern its target's
 engine cannot honor is dropped alone. The plan joins no two patterns into one, since a first
-target's engine refuses the lookahead their conjunction needs, and no two moduli, since their least
-common multiple is a number no scalar on the chain wrote, and the plan keeps every bound as
-written. Each scalar holds every distinct pattern and modulus its chain states, so the plan grows with the scalars times those their chains gather, the
-square of a chain's length wherever a fixed share of it states one, as a model's flattening grows
-(GitHub #2206). Bounds that admit no value together are `pass.Validate`'s to report, as far along
-the chain as it follows alias scalars (`maxAliasHops` in `pass/validate_bounds.go`, GitHub #1994)
-([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's own, alone,
-where the chain's scalars state one struct, and entries of the plan's own where they state several.
-[T-21](../testing/mandatory-tests.md) holds a target to checking every entry.
+target's engine refuses the lookahead their conjunction needs, and no two moduli: it keeps every
+bound as written and compares moduli for equality alone, so it writes no least common multiple and
+keeps a modulus beside a multiple of it, as `2` beside `4`. Each scalar holds every distinct pattern
+and modulus its chain states, so the plan grows with the scalars times those their chains gather,
+the square of a chain's length wherever a fixed share of it states one, as a model's flattening
+grows (GitHub #2206). Bounds that admit no value together are `pass.Validate`'s to report, as far
+along the chain as it follows alias scalars (`maxAliasHops` in `pass/validate_bounds.go`,
+GitHub #1994) ([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's
+own, alone, where the chain's scalars state one struct, and entries of the plan's own where they
+state several. [T-21](../testing/mandatory-tests.md) holds a target to checking every entry.
 
 A list was weighed against `Constraints *ir.Constraints` kept as it was, with two further fields
 listing the chain's other patterns and moduli, and the list was kept. Each of its entries is the
