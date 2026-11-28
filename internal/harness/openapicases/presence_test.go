@@ -156,8 +156,8 @@ func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {
 		absent := with([]int{0})
 		second := axes[3].Values[at[3]].Name
 		row := slices.IndexFunc(axes[2].Values, func(value harness.Value) bool { return value.Name == second })
-		spellingIndex := func(name string) int {
-			return slices.IndexFunc(axes[5].Values, func(value harness.Value) bool { return value.Name == name })
+		spellingIndex := func(spelling string) int {
+			return slices.IndexFunc(axes[5].Values, func(value harness.Value) bool { return value.Name == spelling })
 		}
 		switch s := axes[5].Values[at[5]].Name; {
 		case second != "none" && row >= 0:
