@@ -202,8 +202,12 @@ first entry.
 `MediaType` and `Schema` is the nearest scalar's to set it, as a property's own encoding overrides
 its type's ([encodings](../../ir/constraints.md#encodings)), so a scalar naming only a media type
 over a `base64` one keeps `base64` and its wire type. Where no scalar declares one it is nil, and
-`Root`'s applies. It is the document's own where one scalar declares one, and the plan's own where
-several do. A property's own encoding overrides it in turn.
+`Root`'s applies. `Root`'s own encoding stays on `Root`, as its constraints do, and a consumer reads
+it for each field the chain leaves unset, as a property's encoding overrides its type's field by
+field ([encodings](../../ir/constraints.md#encodings)): over a `List` root encoded `packed`, a
+scalar naming only a media type is `packed` with that media type, and one naming `uuid` is `uuid`.
+It is the document's own where one scalar declares one, and the plan's own where several do. A
+property's own encoding overrides it in turn.
 
 ## A model narrowing a union
 
