@@ -170,7 +170,7 @@ func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
 	for _, base := range [][]ir.TypeID{ids, reversed} {
 		for i := range base {
 			order := slices.Concat(base[i:], base[:i])
-			assert.Empty(t, cmp.Diff(first, ask(order)), "asked as %v", order)
+			assert.Empty(t, cmp.Diff(first, ask(order)), "asked as %v (-first +asked)", order)
 		}
 	}
 }

@@ -103,7 +103,7 @@ func TestBuild_WalksAScalarChainToItsRoot(t *testing.T) {
 		"type/ring-b":          rootedAt(""),
 		"type/ring-c":          rootedAt(""),
 	}
-	assert.Empty(t, cmp.Diff(want, scalarChains(built)))
+	assert.Empty(t, cmp.Diff(want, scalarChains(built)), "(-want +got)")
 }
 
 // chainOver builds the document of the scalar type/near over type/far over a
@@ -235,7 +235,8 @@ func TestBuild_MergesAScalarChainsConstraints(t *testing.T) {
 			built := build(t, doc, plan.Policy{})
 
 			got := scalarChain(t, built, "type/near")
-			assert.Empty(t, cmp.Diff(&plan.ScalarChain{Constraints: []*ir.Constraints{&tt.want}, Root: "type/string"}, got))
+			want := &plan.ScalarChain{Constraints: []*ir.Constraints{&tt.want}, Root: "type/string"}
+			assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
 			base := scalarChain(t, built, "type/far").Constraints
 			require.Len(t, base, 1)
 			assert.Same(t, &far, base[0], "the base states its constraints alone")
@@ -376,7 +377,7 @@ func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 
 			assert.Empty(t, diags)
 			got := scalarChain(t, built, base).Constraints
-			assert.Empty(t, cmp.Diff(tt.want, got))
+			assert.Empty(t, cmp.Diff(tt.want, got), "(-want +got)")
 			var patterns []string
 			var moduli []ir.Decimal
 			for _, entry := range got {
@@ -444,7 +445,7 @@ func TestBuild_MergesAScalarChainsEncodings(t *testing.T) {
 			got := scalarChain(t, build(t, encodedChain(tt.near, tt.far), plan.Policy{}), "type/near")
 
 			assert.Equal(t, ir.TypeID("type/list"), got.Root)
-			assert.Empty(t, cmp.Diff(tt.want, got.Encoding))
+			assert.Empty(t, cmp.Diff(tt.want, got.Encoding), "(-want +got)")
 			if tt.stated != nil {
 				assert.Same(t, tt.stated, got.Encoding, "the document's own")
 			}
@@ -474,7 +475,7 @@ func TestBuild_OwnsOnlyTheEncodingsItMerges(t *testing.T) {
 
 	require.NotNil(t, merged)
 	want := &ir.Encoding{Name: "near", WireType: near.WireType, MediaType: "text/far", Schema: far.Schema}
-	assert.Empty(t, cmp.Diff(want, merged), "each field the nearest's to set it")
+	assert.Empty(t, cmp.Diff(want, merged), "each field the nearest's to set it (-want +got)")
 	for _, document := range []*ir.Encoding{&near, &far} {
 		assert.NotSame(t, document, merged)
 		assert.NotSame(t, document.WireType, merged.WireType)
@@ -497,5 +498,5 @@ func TestBuild_PlansADecoratorScalarsChainBesideItsAlias(t *testing.T) {
 	got := build(t, doc, plan.Policy{}).Types["type/note"]
 
 	assert.Equal(t, ir.TypeID("type/named"), got.Alias)
-	assert.Empty(t, cmp.Diff(&plan.ScalarChain{Root: "type/string"}, got.Scalar))
+	assert.Empty(t, cmp.Diff(&plan.ScalarChain{Root: "type/string"}, got.Scalar), "(-want +got)")
 }
