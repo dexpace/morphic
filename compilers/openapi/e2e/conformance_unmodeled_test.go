@@ -1122,10 +1122,8 @@ func assertDynamicRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 
 	children, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Recursive/properties/children")].(*ir.List)
 	require.True(t, ok)
-	element, ok := doc.Types[children.ElementType.Target].(*ir.Scalar)
-	require.True(t, ok)
-	require.NotNil(t, element.Base)
-	assert.Equal(t, componentID("Recursive"), element.Base.Target, "a $recursiveRef names its resource's root")
+	assert.Equal(t, componentID("Recursive"), children.ElementType.Target,
+		"a $recursiveRef names its resource's root, as a $ref there would, with no alias between")
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/dynamic-ref-expanded",
 		"/components/schemas/Recursive/properties/children/items/$recursiveRef"))
 

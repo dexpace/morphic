@@ -119,24 +119,6 @@
         "pointer": "/components/schemas/Recursive/properties/children"
       },
       "elementType": {
-        "target": "type/anonymous/components/schemas/Recursive/properties/children/items",
-        "nullable": false
-      }
-    },
-    "type/anonymous/components/schemas/Recursive/properties/children/items": {
-      "kind": "scalar",
-      "id": "type/anonymous/components/schemas/Recursive/properties/children/items",
-      "name": {
-        "hint": "children_item"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Recursive/properties/children/items"
-      },
-      "base": {
         "target": "type/openapi/components/schemas/Recursive",
         "nullable": false
       }

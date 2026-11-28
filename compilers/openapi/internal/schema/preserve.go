@@ -97,6 +97,17 @@ func PreserveUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodel
 	return append(diags, annotation.UndefinedKeywordsIn(unmodeled, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
 }
 
+// keepsUnknownKeywords reports whether PreserveUnknownKeywords keeps a keyword
+// schema writes at pointer, read as it reads them: one the dialect does not
+// define, or one the model names no field for that no other reader takes.
+func keepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
+	if len(undefinedKeywords(loweringContext, schema)) > 0 {
+		return true
+	}
+	return annotation.WritesUnknownKeyword(schema) &&
+		annotation.WritesUnknownKeyword(schema, unknownTaken(loweringContext, schema, pointer)...)
+}
+
 // unknownTaken returns the keys schema, written at pointer, writes that the
 // schema model names no field for and a reader other than
 // PreserveUnknownKeywords reads, by the dialect it is read in.

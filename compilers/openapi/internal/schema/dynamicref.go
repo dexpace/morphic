@@ -304,12 +304,8 @@ func dynamicHop(loweringContext lowering.Ctx, at reftable.DocumentPointer) (reft
 // the compiler ignored it — and one schema is a reference site under
 // (typed.Bindings.RefKeyword) is the $ref it spells, resolved as one.
 func recordUnexpandedDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	ref, written := dynamicRefOf(loweringContext, schema, pointer)
-	if !written || schema.Ref != nil && schema.Ref.Keyword == ref.keyword {
-		return nil
-	}
-	_, why, expanded := dynamicExpansion(loweringContext, schema, pointer)
-	if expanded {
+	ref, why, unexpanded := unexpandedDynamicRef(loweringContext, schema, pointer)
+	if !unexpanded {
 		return nil
 	}
 	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, ref.keyword, ir.ReasonDegradedLowering, pointer)
@@ -318,6 +314,20 @@ func recordUnexpandedDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmo
 			"%s was not expanded because %s; it is kept verbatim under Unmodeled", ref.keyword, why))
 	}
 	return diags
+}
+
+// unexpandedDynamicRef returns the dynamic reference schema writes at pointer
+// that recordUnexpandedDynamicRef keeps, and why it was not expanded: one that
+// is written, is no $ref a reference site spells, and did not expand.
+func unexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (dynamicRef, string, bool) {
+	ref, written := dynamicRefOf(loweringContext, schema, pointer)
+	if !written || schema.Ref != nil && schema.Ref.Keyword == ref.keyword {
+		return dynamicRef{}, "", false
+	}
+	if _, why, expanded := dynamicExpansion(loweringContext, schema, pointer); !expanded {
+		return ref, why, true
+	}
+	return dynamicRef{}, "", false
 }
 
 // dynamicExpanded reports the expansion of the dynamic reference schema writes

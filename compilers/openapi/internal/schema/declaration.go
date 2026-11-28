@@ -115,7 +115,7 @@ func homesDeclaration(loweringContext lowering.Ctx, schema *statement.Schema, re
 	if home != annotation.HomeOwnNode || !stated(schema) {
 		return false
 	}
-	if !unhomed && !declaresPositionScoped(loweringContext, schema) {
+	if !unhomed && !declaresPositionScoped(loweringContext, schema, pointer) {
 		return false
 	}
 	return !LoweredToOwnNode(loweringContext, pointer, ref)
@@ -151,22 +151,26 @@ func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 	return built, out, diags
 }
 
-// declaresPositionScoped reports whether schema writes anything that binds the
-// position it is written at rather than the shape it lowers to — an annotation
-// attachDeclaredAnnotations records, a bound internReferenceAlias carries, a
-// keyword declarationOn keeps as residue, or one PreserveUnknownKeywords keeps.
-// It is the gate on hoisting an alias, so it must stay in step with what those
-// actually keep: a keyword listed here but stored nowhere would hoist an empty
-// node, and one stored but missing here would still be dropped. A $dynamicRef
-// schema is a reference site under (typed.Bindings.RefSite) is its reference,
-// which recordUnexpandedDynamicRef keeps nowhere, as a $ref.
-func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return declaresAnnotations(schema) || declaresValueConstraints(schema) ||
-		hasAnyKey(schema, collectionBoundKeywords) ||
-		declaresValidationOnly(schema) || hasAnyKey(schema, residueKeywords) ||
-		declaresContentVocabulary(schema) || declaresDynamicRef(schema) && schema.Ref == nil ||
-		declaresDialectKeyword(schema) ||
-		annotation.WritesUnknownKeyword(schema) || len(undefinedKeywords(loweringContext, schema)) > 0
+// declaresPositionScoped reports whether schema, written at pointer, writes
+// anything that binds the position rather than the shape it lowers to: the gate
+// on hoisting an alias. It is the disjunction of what each keeper writing on
+// that alias keeps there, each read through the list or the predicate that
+// keeper itself reads rather than through a list of the gate's own.
+func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
+	return declaresAnnotations(schema) || declaresValidationOnly(schema) || declaresDialectKeyword(schema) || // attachDeclaredAnnotations
+		declaresValueConstraints(schema) || hasAnyKey(schema, collectionBoundKeywords) || // internReferenceAlias
+		hasAnyKey(schema, residueKeywords) || // recordResidue
+		declaresContentVocabulary(schema) || // recordUnplacedContent
+		keepsUnexpandedDynamicRef(loweringContext, schema, pointer) ||
+		keepsUnknownKeywords(loweringContext, schema, pointer)
+}
+
+// keepsUnexpandedDynamicRef reports whether recordUnexpandedDynamicRef keeps
+// the dynamic reference schema writes at pointer. An expanded one is a
+// reference, as a $ref is, which no keeper holds.
+func keepsUnexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
+	_, _, kept := unexpandedDynamicRef(loweringContext, schema, pointer)
+	return kept
 }
 
 // declaresDialectKeyword reports whether schema writes one of the dialect

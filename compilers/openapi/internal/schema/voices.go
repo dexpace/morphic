@@ -335,7 +335,7 @@ func lendingEntries(loweringContext lowering.Ctx, schema *statement.Schema) []al
 // can hold, as declaresPositionScoped asks of the schema written there.
 func declaresScoped(loweringContext lowering.Ctx, foldedEntries []annotation.FoldedAllOfEntry) bool {
 	return slices.ContainsFunc(foldedEntries, func(foldedAllOfEntry annotation.FoldedAllOfEntry) bool {
-		return declaresPositionScoped(loweringContext, foldedAllOfEntry.Node)
+		return declaresPositionScoped(loweringContext, foldedAllOfEntry.Node, foldedAllOfEntry.At)
 	})
 }
 
