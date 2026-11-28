@@ -201,8 +201,8 @@ throughout these documents.
 21. **T-21 · Declarations keep their root's codec** — a named scalar over every primitive, and over
     a model, an enum and a union, encodes and decodes each value byte for byte as its root does on
     every target, and a constraint the scalar declares is still checked, and every entry its
-    chain's conjunction holds: a scalar restating its base's pattern beside one of its own refuses
-    a value either refuses ([scalars](../refine/scalars.md),
+    chain's conjunction holds: a scalar stating a pattern of its own over a base stating another
+    refuses a value either pattern refuses ([scalars](../refine/scalars.md),
     [a scalar's chain](../plan/types.md#a-scalars-chain)).
 22. **T-22 · Unknown variants** — on each wire shape and on a polymorphic base, a value no variant
     recognizes decodes to the fallback on an open union and re-encodes as the same JSON value, its
