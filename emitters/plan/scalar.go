@@ -88,19 +88,19 @@ func joinConstraints(near, far *ir.Constraints) (*ir.Constraints, []unjoinedBoun
 		return near, nil
 	}
 	joined := &ir.Constraints{
-		Min:           copyOf(boundOf(near.Min, far.Min, greatest)),
-		ExclusiveMin:  copyOf(boundOf(near.ExclusiveMin, far.ExclusiveMin, greatest)),
-		Max:           copyOf(boundOf(near.Max, far.Max, least)),
-		ExclusiveMax:  copyOf(boundOf(near.ExclusiveMax, far.ExclusiveMax, least)),
-		Precision:     copyOf(countOf(near.Precision, far.Precision, least)),
-		Scale:         copyOf(countOf(near.Scale, far.Scale, least)),
-		MinLength:     copyOf(countOf(near.MinLength, far.MinLength, greatest)),
-		MaxLength:     copyOf(countOf(near.MaxLength, far.MaxLength, least)),
-		MinItems:      copyOf(countOf(near.MinItems, far.MinItems, greatest)),
-		MaxItems:      copyOf(countOf(near.MaxItems, far.MaxItems, least)),
+		Min:           copyOf(tighterBound(near.Min, far.Min, greatest)),
+		ExclusiveMin:  copyOf(tighterBound(near.ExclusiveMin, far.ExclusiveMin, greatest)),
+		Max:           copyOf(tighterBound(near.Max, far.Max, least)),
+		ExclusiveMax:  copyOf(tighterBound(near.ExclusiveMax, far.ExclusiveMax, least)),
+		Precision:     copyOf(tighterCount(near.Precision, far.Precision, least)),
+		Scale:         copyOf(tighterCount(near.Scale, far.Scale, least)),
+		MinLength:     copyOf(tighterCount(near.MinLength, far.MinLength, greatest)),
+		MaxLength:     copyOf(tighterCount(near.MaxLength, far.MaxLength, least)),
+		MinItems:      copyOf(tighterCount(near.MinItems, far.MinItems, greatest)),
+		MaxItems:      copyOf(tighterCount(near.MaxItems, far.MaxItems, least)),
 		UniqueItems:   near.UniqueItems || far.UniqueItems,
-		MinProperties: copyOf(countOf(near.MinProperties, far.MinProperties, greatest)),
-		MaxProperties: copyOf(countOf(near.MaxProperties, far.MaxProperties, least)),
+		MinProperties: copyOf(tighterCount(near.MinProperties, far.MinProperties, greatest)),
+		MaxProperties: copyOf(tighterCount(near.MaxProperties, far.MaxProperties, least)),
 	}
 	multipleOf, unjoined := joinMultipleOf(near.MultipleOf, far.MultipleOf)
 	joined.MultipleOf = copyOf(multipleOf)
@@ -109,10 +109,10 @@ func joinConstraints(near, far *ir.Constraints) (*ir.Constraints, []unjoinedBoun
 	return joined, append(unjoined, unjoinedPattern...)
 }
 
-// boundOf returns the tighter of near and far, the bound tightening as
+// tighterBound returns the tighter of near and far, the bound tightening as
 // direction says, near on a tie. A bound that does not parse is passed over,
 // as pass's are, since irverify reports it; near is kept where neither parses.
-func boundOf(near, far *ir.BigVal, direction tightening) *ir.BigVal {
+func tighterBound(near, far *ir.BigVal, direction tightening) *ir.BigVal {
 	if near == nil || far == nil {
 		return cmp.Or(near, far)
 	}
@@ -124,9 +124,9 @@ func boundOf(near, far *ir.BigVal, direction tightening) *ir.BigVal {
 	return near
 }
 
-// countOf returns the tighter of two counts, either of which may be unset,
-// the count tightening as direction says, near on a tie.
-func countOf(near, far *int64, direction tightening) *int64 {
+// tighterCount returns the tighter of two counts, either of which may be
+// unset, the count tightening as direction says, near on a tie.
+func tighterCount(near, far *int64, direction tightening) *int64 {
 	if near == nil || far == nil {
 		return cmp.Or(near, far)
 	}
