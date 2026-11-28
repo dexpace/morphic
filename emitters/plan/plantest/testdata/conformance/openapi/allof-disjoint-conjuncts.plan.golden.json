@@ -11,7 +11,11 @@
         "property/openapi/components/schemas/NullableObj/properties/a"
       ]
     },
-    "type/openapi/components/schemas/NullableStr": {},
+    "type/openapi/components/schemas/NullableStr": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Obj": {
       "flattened": [
         "property/openapi/components/schemas/Obj/properties/a"
@@ -23,7 +27,11 @@
         "property/openapi/components/schemas/NullableObj/properties/a"
       ]
     },
-    "type/openapi/components/schemas/Str": {},
+    "type/openapi/components/schemas/Str": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/TwoRefs": {
       "flattened": [
         "property/openapi/components/schemas/Obj/properties/a"

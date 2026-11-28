@@ -20,7 +20,19 @@
     },
     "type/openapi/components/schemas/Doc": {},
     "type/openapi/components/schemas/Enum": {},
-    "type/openapi/components/schemas/Int": {},
+    "type/openapi/components/schemas/Int": {
+      "scalar": {
+        "constraints": {
+          "min": "1",
+          "max": "9",
+          "exclusiveMin": "0",
+          "exclusiveMax": "10",
+          "multipleOf": "2",
+          "uniqueItems": false
+        },
+        "root": "type/primitive/integer"
+      }
+    },
     "type/openapi/components/schemas/Log": {
       "union": "one_of"
     },
@@ -44,7 +56,29 @@
         "property/openapi/components/schemas/Plain/properties/b"
       ]
     },
-    "type/openapi/components/schemas/Str": {},
+    "type/openapi/components/schemas/Str": {
+      "scalar": {
+        "constraints": {
+          "minLength": 1,
+          "maxLength": 9,
+          "pattern": "^a",
+          "uniqueItems": false
+        },
+        "encoding": {
+          "name": "base64",
+          "wireType": {
+            "target": "type/primitive/string",
+            "nullable": false
+          },
+          "mediaType": "text/plain",
+          "schema": {
+            "target": "type/primitive/string",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/bytes"
+      }
+    },
     "type/primitive/any": {},
     "type/primitive/bytes": {},
     "type/primitive/integer": {},

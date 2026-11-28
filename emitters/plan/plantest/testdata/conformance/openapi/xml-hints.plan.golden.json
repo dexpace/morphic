@@ -1,7 +1,11 @@
 {
   "types": {
     "type/anonymous/components/schemas/Book/properties/authors": {},
-    "type/anonymous/components/schemas/Book/properties/authors/items": {},
+    "type/anonymous/components/schemas/Book/properties/authors/items": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Book": {
       "flattened": [
         "property/openapi/components/schemas/Book/properties/isbn",
@@ -10,7 +14,11 @@
         "property/openapi/components/schemas/Book/properties/authors"
       ]
     },
-    "type/openapi/components/schemas/Lang": {},
+    "type/openapi/components/schemas/Lang": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/primitive/string": {}
   },
   "policy": {

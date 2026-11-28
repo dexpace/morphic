@@ -62,10 +62,13 @@ type ComposedVariant struct {
 type UnionShape string              // "one_of" | "any_of" | "discriminated" | "key_tagged"
 
 type ScalarChain struct {           // a Scalar's Base chain walked to its root (../refine/scalars.md)
-    Root        ir.TypeID           // the chain's first node that is not a Scalar: a primitive, or
-                                    // what an alias stands over (docs/ir/scalars.md); "" = opaque
-    Constraints *ir.Constraints     // merged along the chain, decimal throughout (../refine/constraints.md)
+    Constraints *ir.Constraints     // the chain's scalars', merged along it, decimal throughout
+                                    // (../refine/constraints.md); the root's own are not among them
     Encoding    *ir.Encoding        // the encoding declared nearest this scalar; nil = the root's
+    Root        ir.TypeID           // the chain's first node that is not a Scalar: a primitive, or
+                                    // what an alias stands over (docs/ir/scalars.md); "" = opaque,
+                                    // or a chain ending at no type the registry holds or returning
+                                    // to a scalar it passed (below)
 }
 
 type DiscrimFacts struct {                 // Mapping/Default resolved to TypeIDs, never names (INV3)
@@ -144,6 +147,39 @@ which an encoder then writes, the failure the IR's reading names for declining. 
 does not set exactly one locator, or a union's set only by `Property`, routes nothing: `Discrim` is
 nil, and the plan reports an error `emitters/plan/discriminator-unlocated`. `EnvelopeValueName` is
 `"value"` where an `object` envelope names no value property, as the IR's default is.
+
+## A scalar's chain
+
+`Scalar` is set on every `Scalar`, a decorator among them, and on no other type. Its chain runs
+from the scalar along `Base` through every scalar it reaches, and `Root` is the first type on it
+that is not one, as the IR names it: a primitive, or what an alias stands over, a decorator model
+among them ([aliases](../../ir/scalars.md#aliases)). `Alias` is another walk, so a decorator over a
+named scalar over `string` has the named scalar as its `Alias` and `string` as its `Root`. `Root`
+is `""` where the chain ends at a scalar with no `Base`, at a type the registry does not hold, or by
+returning to a scalar it passed, so a refiner reading `""` takes the opaque strategy
+([scalars](../refine/scalars.md)) and looks up no type. Each scalar of such a cycle takes the
+constraints of every other.
+
+`Constraints` joins those of the chain's scalars, the scalar's own first. `Root`'s stay on `Root`,
+which its own refiner reads, so no bound applies twice. A floor (`Min`, `ExclusiveMin`, `MinLength`,
+`MinItems`, `MinProperties`) is the greatest the chain states and a ceiling (`Max`, `ExclusiveMax`,
+`MaxLength`, `MaxItems`, `MaxProperties`, `Precision`, `Scale`) the least, each field on its own, so
+an inclusive and an exclusive floor both stay, as the IR keeps them
+([constraints](../../ir/constraints.md#constraints)); `UniqueItems` holds where any scalar sets it. A
+numeric bound is compared by `ir.Decimal` and kept as written, the nearer's on a tie
+([constraints](../refine/constraints.md)); one that does not parse is passed over, as `pass`'s are,
+since `irverify` reports it. Two moduli join only at their least common multiple, which `ir.Decimal`
+does no arithmetic to find, and two patterns at no one ECMA-262 pattern. So a `MultipleOf` or a
+`Pattern` differing from one further on keeps the nearer, its `PatternMessage` with it, and the plan
+reports a warning `emitters/plan/scalar-bound-unjoined` at the scalar that drops the other, naming
+both: an SDK built from the chain admits values the dropped one refuses. Equal values join as one.
+Bounds that admit no value together are `pass.Validate`'s to report
+([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's own where one
+scalar states any, and the plan's own where several do.
+
+`Encoding` is the first a scalar on the chain declares, from the scalar itself, held whole; where
+none does it is nil, and `Root`'s applies. A property's own encoding overrides it
+([encodings](../../ir/constraints.md#encodings)).
 
 ## A model narrowing a union
 

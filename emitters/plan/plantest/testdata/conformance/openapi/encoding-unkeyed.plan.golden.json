@@ -2,6 +2,9 @@
   "types": {
     "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema": {},
     "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema/additionalProperties": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "alias": "type/primitive/string"
     },
     "type/anonymous/paths/~1form/post/requestBody/content/application~1x-www-form-urlencoded/schema": {

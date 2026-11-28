@@ -25,7 +25,18 @@
         "property/openapi/components/parameters/UnnamedList/schema/items/properties/p"
       ]
     },
-    "type/anonymous/components/schemas/Blob/properties/": {},
+    "type/anonymous/components/schemas/Blob/properties/": {
+      "scalar": {
+        "encoding": {
+          "mediaType": "application/json",
+          "schema": {
+            "target": "type/anonymous/components/schemas/Blob/properties//contentSchema",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/anonymous/components/schemas/Blob/properties//contentSchema": {
       "flattened": [
         "property/openapi/components/schemas/Blob/properties//contentSchema/properties/a"
@@ -90,7 +101,11 @@
         "property/openapi/components/schemas/Alt/properties/alt"
       ]
     },
-    "type/openapi/components/schemas/": {},
+    "type/openapi/components/schemas/": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Alt": {
       "flattened": [
         "property/openapi/components/schemas/Alt/properties/alt"

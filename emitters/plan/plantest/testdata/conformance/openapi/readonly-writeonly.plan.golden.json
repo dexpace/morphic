@@ -1,7 +1,15 @@
 {
   "types": {
-    "type/openapi/components/schemas/DeclaredReadOnly": {},
-    "type/openapi/components/schemas/DeclaredWriteOnly": {},
+    "type/openapi/components/schemas/DeclaredReadOnly": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/DeclaredWriteOnly": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/S": {
       "flattened": [
         "property/openapi/components/schemas/S/properties/r",

@@ -1,6 +1,9 @@
 {
   "types": {
     "type/anonymous/paths/~1render/post/responses/200/content/image~1png/schema": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "alias": "type/primitive/string"
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema": {
@@ -14,7 +17,14 @@
       ]
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/attachments": {},
-    "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/avatar": {},
+    "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/avatar": {
+      "scalar": {
+        "encoding": {
+          "mediaType": "image/png"
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/fileOrFiles": {
       "union": "one_of"
     },

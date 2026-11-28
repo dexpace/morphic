@@ -1,12 +1,26 @@
 {
   "types": {
     "type/anonymous/paths/~1dialect/put/requestBody/content/application~1octet-stream/schema": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "alias": "type/primitive/string"
     },
     "type/anonymous/paths/~1documented/put/responses/200/content/application~1octet-stream/schema": {
+      "scalar": {
+        "root": "type/primitive/bytes"
+      },
       "alias": "type/primitive/bytes"
     },
-    "type/openapi/components/schemas/Blob": {},
+    "type/openapi/components/schemas/Blob": {
+      "scalar": {
+        "constraints": {
+          "maxLength": 99,
+          "uniqueItems": false
+        },
+        "root": "type/primitive/bytes"
+      }
+    },
     "type/primitive/any": {},
     "type/primitive/bytes": {},
     "type/primitive/string": {}

@@ -24,6 +24,9 @@ type TypePlan struct {
 	// holding one, every route the IR gives it written out as type IDs; nil
 	// for any other type, a subtype holding none among them.
 	Discrim *DiscrimFacts `json:"discrim,omitzero"`
+	// Scalar is a scalar's Base chain, walked to its root once with its
+	// constraints joined; nil = not a scalar.
+	Scalar *ScalarChain `json:"scalar,omitzero"`
 	// Union is a union's wire shape, read off its Exclusive, WireTagged and
 	// Discriminator together; "" = not a union.
 	Union UnionShape `json:"union,omitempty"`
@@ -132,9 +135,11 @@ func planType(
 		typePlan.Strict = typePlan.Union == UnionOneOf && pp.StrictExclusive
 	case *ir.Enum:
 		typePlan.Open = enumOpen(t, pp)
+	case *ir.Scalar:
+		typePlan.Scalar, diags = chains.scalar(id)
 	default:
-		// No other kind composes members, has a wire shape to classify or
-		// keeps a value it does not list.
+		// No other kind composes members, has a wire shape to classify, keeps
+		// a value it does not list or restricts a base chain.
 	}
 	return typePlan, diags
 }

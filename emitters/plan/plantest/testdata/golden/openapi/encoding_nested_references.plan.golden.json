@@ -42,7 +42,11 @@
         "property/openapi/paths/~1parts/post/requestBody/content/multipart~1form-data/encoding/parts/prefixEncoding/0/headers/X-Only/schema/items/properties/o"
       ]
     },
-    "type/openapi/components/schemas/Part": {},
+    "type/openapi/components/schemas/Part": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/primitive/string": {}
   },
   "policy": {

@@ -1,8 +1,23 @@
 {
   "types": {
-    "type/anonymous/components/schemas/Element/items": {},
+    "type/anonymous/components/schemas/Element/items": {
+      "scalar": {
+        "constraints": {
+          "maxItems": 3,
+          "uniqueItems": false
+        },
+        "root": "type/openapi/components/schemas/Tags"
+      }
+    },
     "type/anonymous/components/schemas/Holder/properties/plain": {},
-    "type/anonymous/paths/~1tags~1{tags}/get/responses/200/content/application~1json/schema": {},
+    "type/anonymous/paths/~1tags~1{tags}/get/responses/200/content/application~1json/schema": {
+      "scalar": {
+        "constraints": {
+          "uniqueItems": true
+        },
+        "root": "type/openapi/components/schemas/Tags"
+      }
+    },
     "type/openapi/components/schemas/Element": {},
     "type/openapi/components/schemas/Holder": {
       "flattened": [
@@ -12,7 +27,14 @@
         "property/openapi/components/schemas/Holder/properties/unstated"
       ]
     },
-    "type/openapi/components/schemas/Named": {},
+    "type/openapi/components/schemas/Named": {
+      "scalar": {
+        "constraints": {
+          "uniqueItems": true
+        },
+        "root": "type/openapi/components/schemas/Tags"
+      }
+    },
     "type/openapi/components/schemas/Tags": {},
     "type/primitive/string": {}
   },

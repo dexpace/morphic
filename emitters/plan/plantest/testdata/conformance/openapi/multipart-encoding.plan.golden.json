@@ -33,7 +33,15 @@
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/labels/oneOf/1": {},
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/tags": {},
-    "type/openapi/components/schemas/Digest": {},
+    "type/openapi/components/schemas/Digest": {
+      "scalar": {
+        "constraints": {
+          "pattern": "^[0-9a-f]{64}$",
+          "uniqueItems": false
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/FileList": {
       "flattened": [
         "property/openapi/components/schemas/FileList/properties/file"

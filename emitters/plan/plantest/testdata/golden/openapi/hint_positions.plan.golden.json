@@ -55,9 +55,33 @@
         "property/openapi/components/schemas/***/properties//properties/o"
       ]
     },
-    "type/anonymous/components/schemas/HintUses/oneOf/0": {},
-    "type/anonymous/components/schemas/HintUses/oneOf/1": {},
-    "type/anonymous/components/schemas/HintUses/oneOf/2": {},
+    "type/anonymous/components/schemas/HintUses/oneOf/0": {
+      "scalar": {
+        "constraints": {
+          "minLength": 1,
+          "uniqueItems": false
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/anonymous/components/schemas/HintUses/oneOf/1": {
+      "scalar": {
+        "constraints": {
+          "minLength": 2,
+          "uniqueItems": false
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/anonymous/components/schemas/HintUses/oneOf/2": {
+      "scalar": {
+        "constraints": {
+          "minLength": 3,
+          "uniqueItems": false
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/anonymous/components/schemas/HintUses/oneOf/3": {
       "flattened": [
         "property/openapi/components/schemas/HintObj/properties/a"
@@ -74,6 +98,9 @@
       ]
     },
     "type/anonymous/components/schemas/HintUses/oneOf/6": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "alias": "type/openapi/components/schemas/HintStr"
     },
     "type/anonymous/components/schemas/HintUses/oneOf/7": {
@@ -136,7 +163,18 @@
     "type/anonymous/components/schemas/Positions/properties/distributed": {
       "union": "one_of"
     },
-    "type/anonymous/components/schemas/Positions/properties/embedded": {},
+    "type/anonymous/components/schemas/Positions/properties/embedded": {
+      "scalar": {
+        "encoding": {
+          "mediaType": "application/json",
+          "schema": {
+            "target": "type/anonymous/components/schemas/Positions/properties/embedded/contentSchema",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/anonymous/components/schemas/Positions/properties/embedded/contentSchema": {
       "flattened": [
         "property/openapi/components/schemas/Positions/properties/embedded/contentSchema/properties/m"
@@ -496,7 +534,11 @@
         "property/openapi/components/schemas/HintObj/properties/a"
       ]
     },
-    "type/openapi/components/schemas/HintStr": {},
+    "type/openapi/components/schemas/HintStr": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/HintUses": {
       "union": "one_of"
     },

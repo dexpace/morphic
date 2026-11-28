@@ -6,9 +6,15 @@
       ]
     },
     "type/anonymous/components/schemas/Through/$defs/End": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      },
       "alias": "type/primitive/integer"
     },
     "type/anonymous/components/schemas/Through/$defs/Mid": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      },
       "alias": "type/primitive/integer"
     },
     "type/anonymous/components/schemas/Typed/$defs/Sub": {

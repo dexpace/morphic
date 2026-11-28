@@ -1,15 +1,71 @@
 {
   "types": {
-    "type/anonymous/components/schemas/Dated/type/1": {},
+    "type/anonymous/components/schemas/Dated/type/1": {
+      "scalar": {
+        "constraints": {
+          "minLength": 10,
+          "uniqueItems": false
+        },
+        "root": "type/primitive/date"
+      }
+    },
     "type/anonymous/components/schemas/Holder/properties/either": {
       "union": "one_of"
     },
-    "type/anonymous/components/schemas/Holder/properties/either/type/1": {},
-    "type/anonymous/components/schemas/Measure/type/0": {},
-    "type/anonymous/components/schemas/Measure/type/1": {},
-    "type/anonymous/components/schemas/Mixed/type/0": {},
-    "type/anonymous/components/schemas/Mixed/type/1": {},
-    "type/anonymous/components/schemas/OnBranch/type/1": {},
+    "type/anonymous/components/schemas/Holder/properties/either/type/1": {
+      "scalar": {
+        "constraints": {
+          "maxLength": 3,
+          "uniqueItems": false
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/anonymous/components/schemas/Measure/type/0": {
+      "scalar": {
+        "constraints": {
+          "min": "1",
+          "uniqueItems": false
+        },
+        "root": "type/primitive/number"
+      }
+    },
+    "type/anonymous/components/schemas/Measure/type/1": {
+      "scalar": {
+        "constraints": {
+          "min": "1",
+          "uniqueItems": false
+        },
+        "root": "type/primitive/integer"
+      }
+    },
+    "type/anonymous/components/schemas/Mixed/type/0": {
+      "scalar": {
+        "constraints": {
+          "min": "2",
+          "uniqueItems": false
+        },
+        "root": "type/primitive/integer"
+      }
+    },
+    "type/anonymous/components/schemas/Mixed/type/1": {
+      "scalar": {
+        "constraints": {
+          "maxLength": 3,
+          "uniqueItems": false
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/anonymous/components/schemas/OnBranch/type/1": {
+      "scalar": {
+        "constraints": {
+          "maxLength": 2,
+          "uniqueItems": false
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Dated": {
       "union": "one_of"
     },

@@ -3,7 +3,11 @@
 
 package plan
 
-import "github.com/dexpace/morphic/ir"
+import (
+	"slices"
+
+	"github.com/dexpace/morphic/ir"
+)
 
 // baseChains reads what a type takes from the types its Base chain reaches,
 // each chain once however many types lead into it: a walk settles every type
@@ -18,8 +22,11 @@ type baseChains struct {
 	// aliases holds, for each decorator a walk has passed, the type its chain
 	// ends at, "" where it ends at none.
 	aliases map[ir.TypeID]ir.TypeID
-	// passed are the decorators on the chain being read, emptied after each
-	// walk.
+	// scalars holds, for each scalar a walk has passed, its chain and what
+	// joining its own constraints to the chain beyond found at it.
+	scalars map[ir.TypeID]settledScalar
+	// passed are the decorators or scalars on the chain being read, emptied
+	// after each walk.
 	passed map[ir.TypeID]struct{}
 	// steps counts the turns the walks have taken, each reading one type: what
 	// they cost.
@@ -32,6 +39,7 @@ func newBaseChains(types ir.TypeRegistry) *baseChains {
 		types:       types,
 		sensitivity: map[ir.TypeID]bool{},
 		aliases:     map[ir.TypeID]ir.TypeID{},
+		scalars:     map[ir.TypeID]settledScalar{},
 		passed:      map[ir.TypeID]struct{}{},
 	}
 }
@@ -128,4 +136,111 @@ func (c *baseChains) alias(id ir.TypeID) ir.TypeID {
 		c.aliases[decorator] = end
 	}
 	return end
+}
+
+// settledScalar is a scalar's chain as a walk settled it, with the findings
+// joining the scalar's own constraints to the chain beyond reported.
+type settledScalar struct {
+	chain    *ScalarChain
+	unjoined []ir.Diagnostic
+}
+
+// passedScalar is a scalar a walk passed, under the ID the registry holds it
+// at.
+type passedScalar struct {
+	scalar *ir.Scalar
+	id     ir.TypeID
+}
+
+// scalar returns the chain of the scalar at id
+// (docs/emitters/plan/types.md#a-scalars-chain), nil where id names none, and
+// what joining that scalar's own constraints to the chain beyond reports: each
+// bound dropped once, at the scalar that drops it, however many lead into it.
+func (c *baseChains) scalar(id ir.TypeID) (*ScalarChain, []ir.Diagnostic) {
+	if settled, read := c.scalars[id]; read {
+		return settled.chain, settled.unjoined
+	}
+	lead, cycle, beyond := c.walkScalars(id)
+	if len(lead) == 0 && len(cycle) == 0 {
+		return nil, nil
+	}
+	if len(cycle) > 0 {
+		c.settleCycle(cycle)
+		beyond = *c.scalars[cycle[0].id].chain
+	}
+	for _, link := range slices.Backward(lead) {
+		beyond = c.settleScalar(link, beyond)
+	}
+	settled := c.scalars[id]
+	return settled.chain, settled.unjoined
+}
+
+// walkScalars returns the scalars along id's Base chain that no walk settled,
+// in order, split where the chain returns to one it passed: lead leads into
+// cycle, which is empty where it returns to none. beyond is what the chain
+// past lead holds where cycle is empty: a settled scalar's chain, or only a
+// root, the type ending it where the registry holds one.
+func (c *baseChains) walkScalars(id ir.TypeID) (lead, cycle []passedScalar, beyond ScalarChain) {
+	// Each turn ends the walk or passes a scalar not passed before, so the
+	// walk takes no more turns than the registry holds types, and one.
+	for at := id; ; {
+		c.steps++
+		if settled, read := c.scalars[at]; read {
+			beyond = *settled.chain
+			break
+		}
+		if _, returned := c.passed[at]; returned {
+			split := slices.IndexFunc(lead, func(link passedScalar) bool { return link.id == at })
+			lead, cycle = lead[:split], lead[split:]
+			break
+		}
+		td := c.types[at]
+		scalar, isScalar := td.(*ir.Scalar)
+		if !isScalar || scalar == nil {
+			if !ir.IsNilTypeDef(td) {
+				beyond.Root = at
+			}
+			break
+		}
+		c.passed[at] = struct{}{}
+		lead = append(lead, passedScalar{scalar: scalar, id: at})
+		if scalar.Base == nil {
+			break
+		}
+		at = scalar.Base.Target
+	}
+	clear(c.passed)
+	return lead, cycle, beyond
+}
+
+// settleCycle settles each scalar of cycle, a chain returning to its first,
+// as its own constraints and encoding joined with every other's, read on
+// around the cycle from it, and no root. The rest of the cycle from a scalar
+// is a suffix of it and a prefix, each folded once, so settling takes a join
+// for each scalar rather than one for each pair: the join is associative, so
+// how the rest is split changes no result.
+func (c *baseChains) settleCycle(cycle []passedScalar) {
+	// after[i] is cycle[i:] joined.
+	after := make([]ScalarChain, len(cycle)+1)
+	for i := len(cycle) - 1; i >= 0; i-- {
+		after[i], _ = joinChain(ownChain(cycle[i].scalar), after[i+1])
+	}
+	var before ScalarChain // cycle[:i] joined
+	for i, link := range cycle {
+		beyond, _ := joinChain(after[i+1], before)
+		c.settleScalar(link, beyond)
+		before, _ = joinChain(before, ownChain(link.scalar))
+	}
+}
+
+// settleScalar records the chain of link's scalar over beyond, and the
+// findings joining them reports at it, and returns the chain.
+func (c *baseChains) settleScalar(link passedScalar, beyond ScalarChain) ScalarChain {
+	chain, unjoined := joinChain(ownChain(link.scalar), beyond)
+	diags := make([]ir.Diagnostic, 0, len(unjoined))
+	for _, bound := range unjoined {
+		diags = append(diags, scalarBoundUnjoined(link.scalar, bound))
+	}
+	c.scalars[link.id] = settledScalar{chain: &chain, unjoined: diags}
+	return chain
 }

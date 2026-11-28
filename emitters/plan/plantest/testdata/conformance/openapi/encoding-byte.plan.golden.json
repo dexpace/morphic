@@ -1,6 +1,22 @@
 {
   "types": {
-    "type/anonymous/components/schemas/Holder/properties/blob": {},
+    "type/anonymous/components/schemas/Holder/properties/blob": {
+      "scalar": {
+        "constraints": {
+          "minLength": 5,
+          "maxLength": 9,
+          "uniqueItems": false
+        },
+        "encoding": {
+          "name": "base64",
+          "wireType": {
+            "target": "type/primitive/string",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/bytes"
+      }
+    },
     "type/openapi/components/schemas/Holder": {
       "flattened": [
         "property/openapi/components/schemas/Holder/properties/blob"

@@ -29,7 +29,11 @@
         "property/openapi/components/schemas/NullableModel/properties/a"
       ]
     },
-    "type/openapi/components/schemas/NullableScalar": {},
+    "type/openapi/components/schemas/NullableScalar": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/PlainModel": {
       "flattened": [
         "property/openapi/components/schemas/PlainModel/properties/b"
@@ -44,8 +48,16 @@
         "property/openapi/components/schemas/PlainModel/properties/b"
       ]
     },
-    "type/openapi/components/schemas/WrapNullableModel": {},
-    "type/openapi/components/schemas/WrapNullableScalar": {},
+    "type/openapi/components/schemas/WrapNullableModel": {
+      "scalar": {
+        "root": "type/openapi/components/schemas/NullableModel"
+      }
+    },
+    "type/openapi/components/schemas/WrapNullableScalar": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/primitive/string": {}
   },
   "policy": {

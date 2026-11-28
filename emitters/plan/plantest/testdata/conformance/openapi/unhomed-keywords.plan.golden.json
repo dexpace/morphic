@@ -36,7 +36,15 @@
       ]
     },
     "type/openapi/components/schemas/RefConst": {},
-    "type/openapi/components/schemas/RefConstrained": {},
+    "type/openapi/components/schemas/RefConstrained": {
+      "scalar": {
+        "constraints": {
+          "minLength": 3,
+          "uniqueItems": false
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/RefDiscriminator": {
       "discrim": {
         "locator": "property_name",
@@ -47,7 +55,11 @@
       ]
     },
     "type/openapi/components/schemas/RefEnum": {},
-    "type/openapi/components/schemas/RefFormat": {},
+    "type/openapi/components/schemas/RefFormat": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/RefRequired": {
       "flattened": [
         "property/openapi/components/schemas/RefTargetObj/properties/a"
@@ -61,14 +73,38 @@
         "property/openapi/components/schemas/RefTargetObj/properties/a"
       ]
     },
-    "type/openapi/components/schemas/RefTargetStr": {},
-    "type/openapi/components/schemas/ScalarWithProperties": {},
-    "type/openapi/components/schemas/UnionWithItems": {},
-    "type/openapi/components/schemas/UntypedDiscriminator": {},
-    "type/openapi/components/schemas/UntypedFormat": {},
+    "type/openapi/components/schemas/RefTargetStr": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/ScalarWithProperties": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/UnionWithItems": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/UntypedDiscriminator": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/UntypedFormat": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
     "type/openapi/components/schemas/UntypedItems": {},
     "type/openapi/components/schemas/UntypedPrefixItems": {},
-    "type/openapi/components/schemas/UntypedRequired": {},
+    "type/openapi/components/schemas/UntypedRequired": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
     "type/primitive/any": {},
     "type/primitive/string": {}
   },

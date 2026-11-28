@@ -1,6 +1,14 @@
 {
   "types": {
-    "type/anonymous/components/schemas/Address/$defs/zip": {},
+    "type/anonymous/components/schemas/Address/$defs/zip": {
+      "scalar": {
+        "constraints": {
+          "pattern": "^[0-9]{5}$",
+          "uniqueItems": false
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Address": {
       "flattened": [
         "property/openapi/components/schemas/Address/properties/street",
@@ -9,7 +17,11 @@
         "property/openapi/components/schemas/Address/properties/zip"
       ]
     },
-    "type/openapi/components/schemas/Country": {},
+    "type/openapi/components/schemas/Country": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Person": {
       "flattened": [
         "property/openapi/components/schemas/Person/properties/name"
@@ -22,7 +34,11 @@
         "property/openapi/components/schemas/Pet/properties/address"
       ]
     },
-    "type/openapi/components/schemas/Tag": {},
+    "type/openapi/components/schemas/Tag": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/primitive/string": {}
   },
   "policy": {

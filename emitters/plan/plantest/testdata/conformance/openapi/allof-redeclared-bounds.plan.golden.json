@@ -2,13 +2,36 @@
   "types": {
     "type/anonymous/components/schemas/BareListFirst/allOf/1/properties/p": {},
     "type/anonymous/components/schemas/BareMapFirst/allOf/1/properties/p": {},
-    "type/anonymous/components/schemas/BareScalarFirst/allOf/1/properties/p": {},
+    "type/anonymous/components/schemas/BareScalarFirst/allOf/1/properties/p": {
+      "scalar": {
+        "constraints": {
+          "maxLength": 5,
+          "uniqueItems": false
+        },
+        "encoding": {
+          "name": "x-custom"
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/anonymous/components/schemas/BareTupleFirst/allOf/1/properties/p": {},
     "type/anonymous/components/schemas/BoundedListFirst/allOf/0/properties/p": {},
     "type/composed/components/schemas/BothListBoundsLowerFirst/allOf/1/properties/p": {},
     "type/composed/components/schemas/BothListBoundsUpperFirst/allOf/1/properties/p": {},
     "type/composed/components/schemas/BothMapBounds/allOf/1/properties/p": {},
-    "type/composed/components/schemas/BothScalarBounds/allOf/1/properties/p": {},
+    "type/composed/components/schemas/BothScalarBounds/allOf/1/properties/p": {
+      "scalar": {
+        "constraints": {
+          "minLength": 1,
+          "maxLength": 5,
+          "uniqueItems": false
+        },
+        "encoding": {
+          "name": "x-custom"
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/composed/components/schemas/BothTupleBounds/allOf/1/properties/p": {},
     "type/openapi/components/schemas/BareListFirst": {
       "flattened": [
