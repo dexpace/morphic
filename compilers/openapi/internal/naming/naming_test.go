@@ -20,6 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/naming"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/engine/reader"
 )
 
@@ -27,8 +28,8 @@ import (
 const head = "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\n"
 
 // table loads spec as root.yaml beside others, each written to disk under its
-// name, and returns the table the load bound.
-func table(t *testing.T, spec string, others map[string]string) *reftable.ReferenceTargetTable {
+// name, and returns the statement table over what the load bound.
+func table(t *testing.T, spec string, others map[string]string) *statement.MemoizingSchemaReader {
 	t.Helper()
 	dir := t.TempDir()
 	for name, body := range others {
@@ -38,7 +39,7 @@ func table(t *testing.T, spec string, others map[string]string) *reftable.Refere
 		Data: []byte(spec)}, load.Options{Reader: reader.Disk{}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
-	return doc.Bindings.Table()
+	return statement.NewTable(statement.Source{Bindings: doc.Bindings, Rules: doc.Dialects})
 }
 
 // documentPointerAt is the source's position at pointer.
@@ -47,8 +48,9 @@ func documentPointerAt(pointer string) reftable.DocumentPointer {
 }
 
 // docNamed returns the number of the document the table read as name.
-func docNamed(t *testing.T, tb *reftable.ReferenceTargetTable, name string) reftable.DocID {
+func docNamed(t *testing.T, statements *statement.MemoizingSchemaReader, name string) reftable.DocID {
 	t.Helper()
+	tb := statements.ReferenceTargets()
 	for id := range tb.Documents() {
 		if strings.HasSuffix(tb.Document(reftable.DocID(id)).Name, "/"+name) {
 			return reftable.DocID(id)
@@ -67,7 +69,7 @@ func docNamed(t *testing.T, tb *reftable.ReferenceTargetTable, name string) reft
 // since the owner is the component.
 func TestAt_NamesASchemaByItsStructure(t *testing.T) {
 	t.Parallel()
-	tb := table(t, head+"paths: {}\ncomponents: {schemas: {Foo: {type: object}}}\n", nil)
+	const spec = head + "paths: {}\ncomponents: {schemas: {Foo: {type: object}}}\n"
 	tests := []struct {
 		name, pointer, want string
 	}{
@@ -130,7 +132,7 @@ func TestAt_NamesASchemaByItsStructure(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, naming.New(tb, true).At(documentPointerAt(tc.pointer)), "read")
+			assert.Equal(t, tc.want, naming.New(table(t, spec, nil), true).At(documentPointerAt(tc.pointer)), "read")
 			assert.Equal(t, tc.want, naming.New(nil, true).At(documentPointerAt(tc.pointer)), "by pointer alone")
 		})
 	}
@@ -205,7 +207,6 @@ components:
 // callback, a webhook or a component path item.
 func TestAt_NamesASchemaAfterItsOwner(t *testing.T) {
 	t.Parallel()
-	tb := table(t, ownersSpec, nil)
 	const operation = "/paths/~1a/post"
 	const json = "/content/application~1json/schema"
 	tests := []struct {
@@ -249,7 +250,7 @@ func TestAt_NamesASchemaAfterItsOwner(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, naming.New(tb, true).At(documentPointerAt(tc.pointer)))
+			assert.Equal(t, tc.want, naming.New(table(t, ownersSpec, nil), true).At(documentPointerAt(tc.pointer)))
 		})
 	}
 }
@@ -566,6 +567,10 @@ components:
         referenced: {allOf: [{$ref: '#/components/schemas/Pet', title: Beside A Ref}]}
         dynamic: {allOf: [{$dynamicRef: '#/components/schemas/Pet', title: Beside A Dynamic Ref}]}
         nested: {allOf: [{allOf: [{title: Deep, type: object}]}]}
+        failed:
+          allOf:
+            - {$ref: '#/components/schemas/Missing', allOf: [{title: Deep Title}]}
+            - {type: object, properties: {a: {type: string}}}
         mapped: {allOf: {a: {title: Mapped Title, type: object}}}
       $defs:
         Local: {title: Not This, type: object}
@@ -602,11 +607,10 @@ components:
 // A title is read as the parser reads a string.
 func TestAt_NamesASchemaByItsTitle(t *testing.T) {
 	t.Parallel()
-	tb := table(t, titlesSpec, nil)
 	for _, tc := range titleRows {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, naming.New(tb, true).At(documentPointerAt(tc.pointer)))
+			assert.Equal(t, tc.want, naming.New(table(t, titlesSpec, nil), true).At(documentPointerAt(tc.pointer)))
 		})
 	}
 }
@@ -646,6 +650,7 @@ var titleRows = func() []struct{ name, pointer, want string } {
 		{"a title beside a $ref in an allOf", keyed + "/properties/referenced", "beside_a_ref"},
 		{"a title beside a $dynamicRef in an allOf", keyed + "/properties/dynamic", "beside_a_dynamic_ref"},
 		{"a title an allOf entry nests", keyed + "/properties/nested", "deep"},
+		{"a title nested in an entry whose $ref names nothing, read whole", keyed + "/properties/failed", "failed"},
 		{"a title under an allOf written as a mapping", keyed + "/properties/mapped", "mapped"},
 		{"a title a branch's allOf writes is its siblings' too", "/components/schemas/Conjoined/anyOf/0", "variant_0"},
 		{"a $defs entry keeps its key", keyed + "/$defs/Local", "Local"},

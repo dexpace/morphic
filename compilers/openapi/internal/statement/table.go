@@ -54,6 +54,15 @@ func NewTable(src Source) *MemoizingSchemaReader {
 	}
 }
 
+// ReferenceTargets returns the table of the documents t's bindings read, nil
+// for a nil t and for bindings that read none.
+func (t *MemoizingSchemaReader) ReferenceTargets() *reftable.ReferenceTargetTable {
+	if t == nil {
+		return nil
+	}
+	return t.src.Bindings.Table()
+}
+
 // At returns the statement of the schema the bindings hold at documentPointer,
 // an Unwritten one where they hold none.
 func (t *MemoizingSchemaReader) At(documentPointer reftable.DocumentPointer) *Statement {

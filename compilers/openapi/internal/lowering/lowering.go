@@ -161,6 +161,7 @@ type Loaded struct {
 // lowering can write through the context into the caller's map.
 func New(in Loaded, policy Policy) Ctx {
 	promoter := promotion.New(policy.Promotions)
+	statements := statement.NewTable(statement.Source{Bindings: in.Bindings, Rules: in.Rules})
 	return Ctx{
 		DocumentPlacement:      siteOf(reftable.Source, in.Documents[reftable.Source]),
 		Limits:                 policy.Limits,
@@ -171,10 +172,9 @@ func New(in Loaded, policy Policy) Ctx {
 		KindInference:          policy.KindInference,
 
 		shared: &shared{documents: maps.Clone(in.Documents), dialects: in.Rules, sources: slices.Clone(in.Sources),
-			names:    naming.New(in.Bindings.Table(), policy.TitleNames.Honours()),
+			names:    naming.New(statements, policy.TitleNames.Honours()),
 			reads:    componentlookup.Scope{SelfPath: in.Location, Places: in.Places, Bindings: in.Bindings},
-			readings: map[any]any{}, settled: map[any]any{},
-			statements: statement.NewTable(statement.Source{Bindings: in.Bindings, Rules: in.Rules})},
+			readings: map[any]any{}, settled: map[any]any{}, statements: statements},
 		reached: componentlookup.NewReached(),
 	}
 }
