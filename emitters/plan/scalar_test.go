@@ -192,6 +192,8 @@ func TestBuild_MergesAScalarChainsConstraints(t *testing.T) {
 			ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(5))}},
 		{"unique items at the base only", ir.Constraints{MinItems: new(int64(1))}, ir.Constraints{UniqueItems: true},
 			ir.Constraints{MinItems: new(int64(1)), UniqueItems: true}},
+		{"unique items at the scalar only", ir.Constraints{UniqueItems: true}, ir.Constraints{MinItems: new(int64(1))},
+			ir.Constraints{MinItems: new(int64(1)), UniqueItems: true}},
 		{"one modulus written two ways", ir.Constraints{MultipleOf: new(ir.BigVal("2"))},
 			ir.Constraints{MultipleOf: new(ir.BigVal("2.0"))}, ir.Constraints{MultipleOf: new(ir.BigVal("2"))}},
 		{"a modulus at the scalar only", ir.Constraints{MultipleOf: new(ir.BigVal("3"))},
