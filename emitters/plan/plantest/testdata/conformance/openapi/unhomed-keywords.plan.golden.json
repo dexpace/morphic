@@ -38,11 +38,13 @@
     "type/openapi/components/schemas/RefConst": {},
     "type/openapi/components/schemas/RefConstrained": {
       "scalar": {
-        "constraints": {
-          "minLength": 3,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 3,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/RefDiscriminator": {

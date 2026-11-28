@@ -3,11 +3,13 @@
     "type/anonymous/components/schemas/BesideAUnion/type/1": {},
     "type/anonymous/components/schemas/Homed/type/0": {
       "scalar": {
-        "constraints": {
-          "minLength": 2,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 2,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/anonymous/components/schemas/Homed/type/1": {

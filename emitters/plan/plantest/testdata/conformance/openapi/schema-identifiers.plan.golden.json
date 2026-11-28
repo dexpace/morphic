@@ -2,11 +2,13 @@
   "types": {
     "type/anonymous/components/schemas/Address/$defs/zip": {
       "scalar": {
-        "constraints": {
-          "pattern": "^[0-9]{5}$",
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "pattern": "^[0-9]{5}$",
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/Address": {

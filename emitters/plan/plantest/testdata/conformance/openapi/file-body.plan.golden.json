@@ -14,11 +14,13 @@
     },
     "type/openapi/components/schemas/Blob": {
       "scalar": {
-        "constraints": {
-          "maxLength": 99,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/bytes"
+        "root": "type/primitive/bytes",
+        "constraints": [
+          {
+            "maxLength": 99,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/primitive/any": {},

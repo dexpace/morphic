@@ -5,17 +5,10 @@ package plan
 
 import (
 	"cmp"
-	"fmt"
+	"slices"
 
 	"github.com/dexpace/morphic/ir"
 )
-
-// codeScalarBoundUnjoined reports a scalar whose MultipleOf or Pattern differs
-// from one its Base chain states further on. Two moduli join only at their
-// least common multiple, which ir.Decimal does no arithmetic to find, and two
-// patterns at no single ECMA-262 pattern, so [ScalarChain.Constraints] keeps
-// the nearer and drops the other.
-const codeScalarBoundUnjoined = "emitters/plan/scalar-bound-unjoined"
 
 // tightening is the direction a bound admits fewer values in, as the sign
 // a comparison of the tighter with the looser returns.
@@ -32,14 +25,6 @@ const (
 // ScalarChain is a scalar's Base chain walked to its root
 // (docs/emitters/plan/types.md#a-scalars-chain).
 type ScalarChain struct {
-	// Constraints are those of every scalar on the chain, the scalar itself
-	// first, joined, each bound compared by ir.Decimal; Root's own are not
-	// among them. nil = no scalar on the chain states any. It is the
-	// document's own where exactly one scalar states them, and the plan's own
-	// where several do. A MultipleOf or Pattern differing from one further on
-	// keeps the nearer, and the plan reports
-	// emitters/plan/scalar-bound-unjoined.
-	Constraints *ir.Constraints `json:"constraints,omitzero"`
 	// Encoding is the first a scalar on the chain declares, walking from the
 	// scalar itself, held whole as the document's own. nil = none does, and
 	// Root's applies.
@@ -49,64 +34,165 @@ type ScalarChain struct {
 	// at a scalar with no Base (opaque), at a type the registry does not hold,
 	// or by returning to a scalar it passed; never a missing type.
 	Root ir.TypeID `json:"root,omitempty"`
+	// Constraints are those of every scalar on the chain, the scalar itself
+	// first, as a conjunction a value meets, nearest first; Root's own are not
+	// among them. Entry 0 joins every bound, each compared by ir.Decimal, with
+	// the nearest Pattern and MultipleOf; each later entry holds one further
+	// Pattern, with its PatternMessage, or one further MultipleOf, alone.
+	// nil = no scalar on the chain states any. It is the document's own where
+	// exactly one scalar states them, and the plan's own where several do.
+	Constraints []*ir.Constraints `json:"constraints,omitempty"`
 }
 
-// unjoinedBound is a constraint a join kept the nearer value of, dropping the
-// one further along the chain: keyword is its JSON Schema name.
-type unjoinedBound struct {
-	keyword, kept, dropped string
+// chainFold is what the scalars along a chain state, as joining them reads
+// it: what [ScalarChain] holds, its constraints still apart.
+type chainFold struct {
+	encoding    *ir.Encoding
+	root        ir.TypeID
+	constraints constraintsFold
+}
+
+// constraintsFold is the constraints the scalars along a chain state, joined:
+// bounds holds every one a single field joins, and conjuncts the patterns and
+// moduli, which no field joins.
+type constraintsFold struct {
+	// stated is the nearest scalar's own Constraints, nil where no scalar on
+	// the chain states any.
+	stated *ir.Constraints
+	// unparsedModulus is the nearest MultipleOf that does not parse, which the
+	// chain keeps only where none parses, as a bound is.
+	unparsedModulus *ir.BigVal
+	// bounds holds the joined counts, numeric bounds and UniqueItems, with
+	// the PatternMessage of the nearest scalar stating a message and no
+	// pattern; never a Pattern or a MultipleOf.
+	bounds ir.Constraints
+	// conjuncts are the chain's distinct patterns and the moduli that parse,
+	// nearest first, a scalar's MultipleOf before its Pattern.
+	conjuncts []conjunct
+	// several is whether a scalar other than stated's states Constraints.
+	several bool
+}
+
+// conjunct is one pattern or one modulus a chain states, as a later entry of
+// [ScalarChain.Constraints] holds it, the plan's own.
+type conjunct struct {
+	entry *ir.Constraints
+	// key is what two equal conjuncts share: the pattern's text, or the
+	// modulus's value.
+	key conjunctKey
+}
+
+// conjunctKey is a pattern's text, or a modulus's value with no text, so
+// that no pattern's key is a modulus's.
+type conjunctKey struct {
+	pattern string
+	modulus ir.Decimal
 }
 
 // ownChain returns what scalar itself states of its chain: its own
 // constraints and encoding, and no root.
-func ownChain(scalar *ir.Scalar) ScalarChain {
-	return ScalarChain{Constraints: scalar.Constraints, Encoding: scalar.Encoding}
+func ownChain(scalar *ir.Scalar) chainFold {
+	return chainFold{encoding: scalar.Encoding, constraints: ownConstraints(scalar.Constraints)}
+}
+
+// ownConstraints returns the fold of own, one scalar's constraints: its
+// MultipleOf and Pattern each a conjunct, or its MultipleOf kept apart where
+// it does not parse.
+func ownConstraints(own *ir.Constraints) constraintsFold {
+	if own == nil {
+		return constraintsFold{}
+	}
+	fold := constraintsFold{stated: own, bounds: *own}
+	fold.bounds.MultipleOf, fold.bounds.Pattern = nil, ""
+	if own.MultipleOf != nil {
+		value, err := own.MultipleOf.Decimal()
+		if err != nil {
+			fold.unparsedModulus = own.MultipleOf
+		} else {
+			fold.conjuncts = append(fold.conjuncts, conjunct{
+				entry: &ir.Constraints{MultipleOf: copyOf(own.MultipleOf)}, key: conjunctKey{modulus: value},
+			})
+		}
+	}
+	if own.Pattern != "" {
+		fold.bounds.PatternMessage = ""
+		fold.conjuncts = append(fold.conjuncts, conjunct{
+			entry: &ir.Constraints{Pattern: own.Pattern, PatternMessage: own.PatternMessage},
+			key:   conjunctKey{pattern: own.Pattern},
+		})
+	}
+	return fold
 }
 
 // joinChain returns the chain of a scalar stating near over a chain holding
 // far: their constraints joined, the nearer encoding, and far's root. The
-// zero ScalarChain joins as nothing on either side.
-func joinChain(near, far ScalarChain) (ScalarChain, []unjoinedBound) {
-	constraints, unjoined := joinConstraints(near.Constraints, far.Constraints)
-	return ScalarChain{
-		Constraints: constraints,
-		Encoding:    cmp.Or(near.Encoding, far.Encoding),
-		Root:        far.Root,
-	}, unjoined
+// zero chainFold joins as nothing on either side.
+func joinChain(near, far chainFold) chainFold {
+	return chainFold{
+		encoding:    cmp.Or(near.encoding, far.encoding),
+		root:        far.root,
+		constraints: joinConstraints(near.constraints, far.constraints),
+	}
 }
 
-// joinConstraints conjoins near, a nearer scalar's, with far, and lists each
-// MultipleOf or Pattern it kept near's of over a different far one. Either
-// nil returns the other unchanged; otherwise the result is a struct of its
-// own, aliasing no field of either. It is not pass's conjunction, which folds
-// each side to one end and keeps no ir.Constraints.
-func joinConstraints(near, far *ir.Constraints) (*ir.Constraints, []unjoinedBound) {
-	if near == nil {
-		return far, nil
+// joinConstraints conjoins near, a nearer scalar's, with far. Either stating
+// nothing returns the other. It is not pass's conjunction, which folds each
+// side to one end and keeps no ir.Constraints.
+func joinConstraints(near, far constraintsFold) constraintsFold {
+	if near.stated == nil {
+		return far
 	}
-	if far == nil {
-		return near, nil
+	if far.stated == nil {
+		return near
 	}
-	joined := &ir.Constraints{
-		Min:           copyOf(tighterBound(near.Min, far.Min, greatest)),
-		ExclusiveMin:  copyOf(tighterBound(near.ExclusiveMin, far.ExclusiveMin, greatest)),
-		Max:           copyOf(tighterBound(near.Max, far.Max, least)),
-		ExclusiveMax:  copyOf(tighterBound(near.ExclusiveMax, far.ExclusiveMax, least)),
-		Precision:     copyOf(tighterCount(near.Precision, far.Precision, least)),
-		Scale:         copyOf(tighterCount(near.Scale, far.Scale, least)),
-		MinLength:     copyOf(tighterCount(near.MinLength, far.MinLength, greatest)),
-		MaxLength:     copyOf(tighterCount(near.MaxLength, far.MaxLength, least)),
-		MinItems:      copyOf(tighterCount(near.MinItems, far.MinItems, greatest)),
-		MaxItems:      copyOf(tighterCount(near.MaxItems, far.MaxItems, least)),
-		UniqueItems:   near.UniqueItems || far.UniqueItems,
-		MinProperties: copyOf(tighterCount(near.MinProperties, far.MinProperties, greatest)),
-		MaxProperties: copyOf(tighterCount(near.MaxProperties, far.MaxProperties, least)),
+	return constraintsFold{
+		stated:          near.stated,
+		several:         near.several || far.several || near.stated != far.stated,
+		bounds:          joinBounds(near.bounds, far.bounds),
+		conjuncts:       joinConjuncts(near.conjuncts, far.conjuncts),
+		unparsedModulus: cmp.Or(near.unparsedModulus, far.unparsedModulus),
 	}
-	multipleOf, unjoined := joinMultipleOf(near.MultipleOf, far.MultipleOf)
-	joined.MultipleOf = copyOf(multipleOf)
-	var unjoinedPattern []unjoinedBound
-	joined.Pattern, joined.PatternMessage, unjoinedPattern = joinPattern(near, far)
-	return joined, append(unjoined, unjoinedPattern...)
+}
+
+// joinBounds returns the tighter of each bound near and far hold, the
+// message of the nearer to state one, and UniqueItems where either sets it.
+func joinBounds(near, far ir.Constraints) ir.Constraints {
+	return ir.Constraints{
+		Min:            tighterBound(near.Min, far.Min, greatest),
+		ExclusiveMin:   tighterBound(near.ExclusiveMin, far.ExclusiveMin, greatest),
+		Max:            tighterBound(near.Max, far.Max, least),
+		ExclusiveMax:   tighterBound(near.ExclusiveMax, far.ExclusiveMax, least),
+		Precision:      tighterCount(near.Precision, far.Precision, least),
+		Scale:          tighterCount(near.Scale, far.Scale, least),
+		MinLength:      tighterCount(near.MinLength, far.MinLength, greatest),
+		MaxLength:      tighterCount(near.MaxLength, far.MaxLength, least),
+		PatternMessage: cmp.Or(near.PatternMessage, far.PatternMessage),
+		MinItems:       tighterCount(near.MinItems, far.MinItems, greatest),
+		MaxItems:       tighterCount(near.MaxItems, far.MaxItems, least),
+		UniqueItems:    near.UniqueItems || far.UniqueItems,
+		MinProperties:  tighterCount(near.MinProperties, far.MinProperties, greatest),
+		MaxProperties:  tighterCount(near.MaxProperties, far.MaxProperties, least),
+	}
+}
+
+// joinConjuncts returns near's conjuncts, then each of far's equal to none of
+// them. Of a pattern both state, it keeps near's entry unless far's alone
+// carries a message, which then describes it.
+func joinConjuncts(near, far []conjunct) []conjunct {
+	joined := make([]conjunct, len(near), len(near)+len(far))
+	copy(joined, near)
+	for _, farther := range far {
+		equal := slices.IndexFunc(joined[:len(near)], func(nearer conjunct) bool { return nearer.key == farther.key })
+		switch {
+		case equal < 0:
+			joined = append(joined, farther)
+		case joined[equal].entry.PatternMessage == "" && farther.entry.PatternMessage != "":
+			joined[equal] = farther
+		default:
+			// near's describes the pattern, or states the modulus as written.
+		}
+	}
+	return joined
 }
 
 // tighterBound returns the tighter of near and far, the bound tightening as
@@ -136,44 +222,61 @@ func tighterCount(near, far *int64, direction tightening) *int64 {
 	return near
 }
 
-// joinMultipleOf returns near where far is unset, equal to it by ir.Decimal or
-// does not parse, and far where near alone is unset or does not parse. Where
-// the two differ it keeps near and lists far as dropped.
-func joinMultipleOf(near, far *ir.BigVal) (*ir.BigVal, []unjoinedBound) {
-	if near == nil || far == nil {
-		return cmp.Or(near, far), nil
-	}
-	nearValue, nearErr := near.Decimal()
-	farValue, farErr := far.Decimal()
-	switch {
-	case nearErr != nil && farErr == nil:
-		return far, nil
-	case nearErr != nil || farErr != nil || nearValue.Cmp(farValue) == 0:
-		return near, nil
-	default:
-		return near, []unjoinedBound{{keyword: "multipleOf", kept: string(*near), dropped: string(*far)}}
-	}
+// scalarChain returns the chain fold describes, as the plan holds it.
+func (fold chainFold) scalarChain() *ScalarChain {
+	return &ScalarChain{Encoding: fold.encoding, Root: fold.root, Constraints: fold.constraints.conjunction()}
 }
 
-// joinPattern returns the Pattern of the nearer of near and far to state one,
-// with that one's PatternMessage, which describes it, or far's where the two
-// state one pattern and near no message. Where neither states a pattern, the
-// message is the nearer's to state one. A far pattern differing from near's is
-// listed as dropped.
-func joinPattern(near, far *ir.Constraints) (pattern, message string, unjoined []unjoinedBound) {
-	switch {
-	case near.Pattern == "" && far.Pattern == "":
-		return "", cmp.Or(near.PatternMessage, far.PatternMessage), nil
-	case near.Pattern == "":
-		return far.Pattern, far.PatternMessage, nil
-	case far.Pattern == near.Pattern:
-		return near.Pattern, cmp.Or(near.PatternMessage, far.PatternMessage), nil
-	case far.Pattern != "":
-		unjoined = []unjoinedBound{{keyword: "pattern", kept: near.Pattern, dropped: far.Pattern}}
-	default:
-		// far states no pattern.
+// conjunction returns the constraints fold joins as [ScalarChain.Constraints]
+// holds them: the one scalar's own, or entry 0 holding a copy of every bound
+// with the first modulus and pattern, then each other conjunct.
+func (fold constraintsFold) conjunction() []*ir.Constraints {
+	if fold.stated == nil {
+		return nil
 	}
-	return near.Pattern, near.PatternMessage, unjoined
+	if !fold.several {
+		return []*ir.Constraints{fold.stated}
+	}
+	head := ownCopy(fold.bounds)
+	conjunction := make([]*ir.Constraints, 1, len(fold.conjuncts)+1)
+	for _, joined := range fold.conjuncts {
+		switch {
+		case joined.entry.MultipleOf != nil && head.MultipleOf == nil:
+			head.MultipleOf = joined.entry.MultipleOf
+		case joined.entry.Pattern != "" && head.Pattern == "":
+			head.Pattern, head.PatternMessage = joined.entry.Pattern, joined.entry.PatternMessage
+		default:
+			conjunction = append(conjunction, joined.entry)
+		}
+	}
+	if head.MultipleOf == nil {
+		head.MultipleOf = copyOf(fold.unparsedModulus)
+	}
+	conjunction[0] = head
+	return conjunction
+}
+
+// ownCopy returns a struct of the plan's own holding what bounds does,
+// aliasing no field of it.
+func ownCopy(bounds ir.Constraints) *ir.Constraints {
+	return &ir.Constraints{
+		Min:            copyOf(bounds.Min),
+		ExclusiveMin:   copyOf(bounds.ExclusiveMin),
+		Max:            copyOf(bounds.Max),
+		ExclusiveMax:   copyOf(bounds.ExclusiveMax),
+		MultipleOf:     copyOf(bounds.MultipleOf),
+		Precision:      copyOf(bounds.Precision),
+		Scale:          copyOf(bounds.Scale),
+		MinLength:      copyOf(bounds.MinLength),
+		MaxLength:      copyOf(bounds.MaxLength),
+		Pattern:        bounds.Pattern,
+		PatternMessage: bounds.PatternMessage,
+		MinItems:       copyOf(bounds.MinItems),
+		MaxItems:       copyOf(bounds.MaxItems),
+		UniqueItems:    bounds.UniqueItems,
+		MinProperties:  copyOf(bounds.MinProperties),
+		MaxProperties:  copyOf(bounds.MaxProperties),
+	}
 }
 
 // copyOf returns a pointer to a copy of what value points at, nil for nil, so
@@ -184,14 +287,4 @@ func copyOf[T any](value *T) *T {
 	}
 	held := *value
 	return &held
-}
-
-// scalarBoundUnjoined reports that scalar kept its own bound over the one
-// unjoined names further along its chain, which the plan dropped.
-func scalarBoundUnjoined(scalar *ir.Scalar, unjoined unjoinedBound) ir.Diagnostic {
-	return ir.NewDiagnostic(ir.SeverityWarning, codeScalarBoundUnjoined,
-		fmt.Sprintf("the scalar %s states the %s %q and its base chain %q further on, and one constraint holds "+
-			"one %s, so the plan keeps the nearer and drops %q", scalar.ID, unjoined.keyword, unjoined.kept,
-			unjoined.dropped, unjoined.keyword, unjoined.dropped),
-		scalar.Provenance)
 }

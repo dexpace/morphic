@@ -35,11 +35,13 @@
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/tags": {},
     "type/openapi/components/schemas/Digest": {
       "scalar": {
-        "constraints": {
-          "pattern": "^[0-9a-f]{64}$",
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "pattern": "^[0-9a-f]{64}$",
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/FileList": {

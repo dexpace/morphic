@@ -2,11 +2,6 @@
   "types": {
     "type/anonymous/components/schemas/Holder/properties/blob": {
       "scalar": {
-        "constraints": {
-          "minLength": 5,
-          "maxLength": 9,
-          "uniqueItems": false
-        },
         "encoding": {
           "name": "base64",
           "wireType": {
@@ -14,7 +9,14 @@
             "nullable": false
           }
         },
-        "root": "type/primitive/bytes"
+        "root": "type/primitive/bytes",
+        "constraints": [
+          {
+            "minLength": 5,
+            "maxLength": 9,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/Holder": {

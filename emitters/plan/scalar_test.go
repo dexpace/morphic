@@ -4,8 +4,8 @@
 package plan_test
 
 import (
-	"encoding/json/jsontext"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,10 +18,6 @@ import (
 	"github.com/dexpace/morphic/ir/irfacts"
 	"github.com/dexpace/morphic/ir/irtest"
 )
-
-// codeScalarBoundUnjoined is the finding a MultipleOf or Pattern the plan
-// cannot join draws.
-const codeScalarBoundUnjoined = "emitters/plan/scalar-bound-unjoined"
 
 // scalarChains returns the Scalar of every type built plans, by type.
 func scalarChains(built *plan.Plan) map[ir.TypeID]*plan.ScalarChain {
@@ -121,9 +117,9 @@ func chainOver(near, far *ir.Constraints) *ir.Document {
 }
 
 // TestBuild_MergesAScalarChainsConstraints joins the constraints of a scalar
-// and its base, each bound tighter on one side, and holds the join to keeping
-// the tighter by ir.Decimal, the nearer's text on a tie, and passing over a
-// bound that does not parse, finding nothing to report.
+// and its base, each bound tighter on one side, and holds the join to one
+// entry keeping the tighter by ir.Decimal, the nearer's text on a tie, and
+// passing over a bound that does not parse.
 func TestBuild_MergesAScalarChainsConstraints(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -232,8 +228,10 @@ func TestBuild_MergesAScalarChainsConstraints(t *testing.T) {
 			built := build(t, doc, plan.Policy{})
 
 			got := scalarChain(t, built, "type/near")
-			assert.Empty(t, cmp.Diff(&plan.ScalarChain{Constraints: &tt.want, Root: "type/string"}, got))
-			assert.Same(t, &far, scalarChain(t, built, "type/far").Constraints, "the base states its constraints alone")
+			assert.Empty(t, cmp.Diff(&plan.ScalarChain{Constraints: []*ir.Constraints{&tt.want}, Root: "type/string"}, got))
+			base := scalarChain(t, built, "type/far").Constraints
+			require.Len(t, base, 1)
+			assert.Same(t, &far, base[0], "the base states its constraints alone")
 		})
 	}
 }
@@ -253,30 +251,32 @@ func pointerFields(constraints *ir.Constraints) map[string]uintptr {
 
 // TestBuild_OwnsOnlyTheConstraintsItMerges holds where a chain's constraints
 // live: the document's own where one scalar states them, at either level, and
-// a struct of the plan's own, aliasing no field of the document and leaving
-// it as it was, where two do.
+// structs of the plan's own, aliasing no field of the document and leaving it
+// as it was, where two do.
 func TestBuild_OwnsOnlyTheConstraintsItMerges(t *testing.T) {
 	t.Parallel()
-	stated := &ir.Constraints{MinLength: new(int64(1))}
+	stated := &ir.Constraints{MinLength: new(int64(1)), MultipleOf: new(ir.BigVal("2")), Pattern: "^a"}
 
-	atScalar := build(t, chainOver(stated, nil), plan.Policy{})
-	assert.Same(t, stated, scalarChain(t, atScalar, "type/near").Constraints, "the scalar's own")
-	atBase := build(t, chainOver(nil, stated), plan.Policy{})
-	assert.Same(t, stated, scalarChain(t, atBase, "type/near").Constraints, "the base's own")
+	atScalar := scalarChain(t, build(t, chainOver(stated, nil), plan.Policy{}), "type/near").Constraints
+	require.Len(t, atScalar, 1, "one scalar states one entry")
+	assert.Same(t, stated, atScalar[0], "the scalar's own")
+	atBase := scalarChain(t, build(t, chainOver(nil, stated), plan.Policy{}), "type/near").Constraints
+	require.Len(t, atBase, 1, "one scalar states one entry")
+	assert.Same(t, stated, atBase[0], "the base's own")
 	assert.Nil(t, scalarChain(t, build(t, chainOver(nil, nil), plan.Policy{}), "type/near").Constraints,
 		"no scalar states any")
 
 	var near, far ir.Constraints
 	irtest.Fill(t, &near)
 	irtest.Fill(t, &far)
+	near.Pattern, near.MultipleOf = "^near", new(ir.BigVal("2"))
+	far.Pattern, far.MultipleOf = "^far", new(ir.BigVal("3"))
 	doc := chainOver(&near, &far)
 	before := irtest.Encoded(t, doc)
 
 	merged := scalarChain(t, build(t, doc, plan.Policy{}), "type/near").Constraints
 
-	require.NotNil(t, merged)
-	assert.NotSame(t, &near, merged)
-	assert.NotSame(t, &far, merged)
+	require.Len(t, merged, 3, "the joined bounds, then the base's pattern and modulus")
 	documents := map[uintptr]string{}
 	for name, address := range pointerFields(&near) {
 		documents[address] = "the scalar's " + name
@@ -284,116 +284,79 @@ func TestBuild_OwnsOnlyTheConstraintsItMerges(t *testing.T) {
 	for name, address := range pointerFields(&far) {
 		documents[address] = "the base's " + name
 	}
-	fields := pointerFields(merged)
-	assert.Len(t, fields, len(pointerFields(&near)), "every pointer field both set is set")
-	for name, address := range fields {
-		assert.NotContains(t, documents, address, "the merged %s points at a document field", name)
+	assert.Len(t, pointerFields(merged[0]), len(pointerFields(&near)), "every pointer field both set is set")
+	for i, entry := range merged {
+		assert.NotSame(t, &near, entry)
+		assert.NotSame(t, &far, entry)
+		for name, address := range pointerFields(entry) {
+			assert.NotContains(t, documents, address, "entry %d's %s points at a document field", i, name)
+		}
 	}
 	assert.Equal(t, before, irtest.Encoded(t, doc))
 }
 
-// unjoined is a finding the plan draws at the scalar at: it keeps that
-// scalar's keyword and drops the value further on.
-type unjoined struct {
-	at                     ir.TypeID
-	keyword, kept, dropped string
-}
-
-// TestBuild_ReportsAScalarBoundItCannotJoin plans chains whose MultipleOf or
-// Pattern differ along them, each finding drawn once, at the scalar that
-// drops a value, in type-ID order.
-func TestBuild_ReportsAScalarBoundItCannotJoin(t *testing.T) {
+// TestBuild_HoldsEveryPatternAndModulusOfAChain plans a chain of three
+// scalars in all six orders, two stating one modulus written two ways and two
+// one pattern, the message at one of them, and holds the head's constraints
+// to a conjunction of every pattern and modulus, nearest first, each once,
+// finding nothing to report.
+func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 	t.Parallel()
-	scalar := func(id, base ir.TypeID, constraints *ir.Constraints) *ir.Scalar {
-		declared := irtest.ScalarOf(id, base)
-		declared.Constraints = constraints
-		declared.Provenance = ir.Provenance{
-			Source: 1, Pointer: jsontext.Pointer("/components/schemas/" + strings.TrimPrefix(string(id), "type/")),
-		}
-		return declared
+	stated := map[string]ir.Constraints{
+		"a": {Pattern: "^a", MultipleOf: new(ir.BigVal("2"))},
+		"b": {Pattern: "^b", PatternMessage: "starts with b", MultipleOf: new(ir.BigVal("2.0")), MinLength: new(int64(1))},
+		"c": {Pattern: "^a", PatternMessage: "starts with a", MultipleOf: new(ir.BigVal("3"))},
+	}
+	head := func(modulus, pattern, message string) *ir.Constraints {
+		return &ir.Constraints{MinLength: new(int64(1)), MultipleOf: new(ir.BigVal(modulus)), Pattern: pattern, PatternMessage: message}
+	}
+	modulus := func(value string) *ir.Constraints { return &ir.Constraints{MultipleOf: new(ir.BigVal(value))} }
+	pattern := func(text, message string) *ir.Constraints {
+		return &ir.Constraints{Pattern: text, PatternMessage: message}
 	}
 	tests := []struct {
-		name      string
-		scalars   []*ir.Scalar
-		want      map[ir.TypeID]*ir.Constraints
-		wantFound []unjoined
+		order string
+		want  []*ir.Constraints
 	}{
-		{
-			"two patterns",
-			[]*ir.Scalar{
-				scalar("type/a", "type/b", &ir.Constraints{Pattern: "^a", PatternMessage: "starts with a"}),
-				scalar("type/b", "type/string", &ir.Constraints{Pattern: "^b", PatternMessage: "starts with b"}),
-			},
-			map[ir.TypeID]*ir.Constraints{"type/a": {Pattern: "^a", PatternMessage: "starts with a"}},
-			[]unjoined{{"type/a", "pattern", "^a", "^b"}},
-		},
-		{
-			"two moduli",
-			[]*ir.Scalar{
-				scalar("type/a", "type/b", &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}),
-				scalar("type/b", "type/string", &ir.Constraints{MultipleOf: new(ir.BigVal("3"))}),
-			},
-			map[ir.TypeID]*ir.Constraints{"type/a": {MultipleOf: new(ir.BigVal("2"))}},
-			[]unjoined{{"type/a", "multipleOf", "2", "3"}},
-		},
-		{
-			"one pattern and one modulus at both",
-			[]*ir.Scalar{
-				scalar("type/a", "type/b", &ir.Constraints{Pattern: "^a", MultipleOf: new(ir.BigVal("2"))}),
-				scalar("type/b", "type/string", &ir.Constraints{Pattern: "^a", MultipleOf: new(ir.BigVal("2.00"))}),
-			},
-			map[ir.TypeID]*ir.Constraints{"type/a": {Pattern: "^a", MultipleOf: new(ir.BigVal("2"))}},
-			nil,
-		},
-		{
-			"a conflict past the head of three",
-			[]*ir.Scalar{
-				scalar("type/a", "type/b", &ir.Constraints{MinLength: new(int64(1))}),
-				scalar("type/b", "type/c", &ir.Constraints{Pattern: "^b"}),
-				scalar("type/c", "type/string", &ir.Constraints{Pattern: "^c"}),
-			},
-			map[ir.TypeID]*ir.Constraints{
-				"type/a": {MinLength: new(int64(1)), Pattern: "^b"},
-				"type/b": {Pattern: "^b"},
-			},
-			[]unjoined{{"type/b", "pattern", "^b", "^c"}},
-		},
-		{
-			"a conflict at each of three",
-			[]*ir.Scalar{
-				scalar("type/c", "type/b", &ir.Constraints{Pattern: "^c"}),
-				scalar("type/b", "type/a", &ir.Constraints{Pattern: "^b"}),
-				scalar("type/a", "type/string", &ir.Constraints{Pattern: "^a"}),
-			},
-			map[ir.TypeID]*ir.Constraints{"type/c": {Pattern: "^c"}, "type/b": {Pattern: "^b"}},
-			[]unjoined{{"type/b", "pattern", "^b", "^a"}, {"type/c", "pattern", "^c", "^b"}},
-		},
+		{"abc", []*ir.Constraints{head("2", "^a", "starts with a"), pattern("^b", "starts with b"), modulus("3")}},
+		{"acb", []*ir.Constraints{head("2", "^a", "starts with a"), modulus("3"), pattern("^b", "starts with b")}},
+		{"bac", []*ir.Constraints{head("2.0", "^b", "starts with b"), pattern("^a", "starts with a"), modulus("3")}},
+		{"bca", []*ir.Constraints{head("2.0", "^b", "starts with b"), modulus("3"), pattern("^a", "starts with a")}},
+		{"cab", []*ir.Constraints{head("3", "^a", "starts with a"), modulus("2"), pattern("^b", "starts with b")}},
+		{"cba", []*ir.Constraints{head("3", "^a", "starts with a"), modulus("2.0"), pattern("^b", "starts with b")}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run(tt.order, func(t *testing.T) {
 			t.Parallel()
 			doc := irtest.DocOf(&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString})
-			for _, declared := range tt.scalars {
+			base := ir.TypeID("type/string")
+			for _, name := range slices.Backward(strings.Split(tt.order, "")) {
+				declared := irtest.ScalarOf(ir.TypeID("type/"+name), base)
+				declared.Constraints = new(stated[name])
 				doc.Types[declared.ID] = declared
+				base = declared.ID
 			}
 
 			built, diags := plan.Build(doc, irfacts.New(doc), plan.Policy{})
 
-			for id, want := range tt.want {
-				assert.Empty(t, cmp.Diff(want, scalarChain(t, built, id).Constraints), "the constraints of %s", id)
+			assert.Empty(t, diags)
+			got := scalarChain(t, built, base).Constraints
+			assert.Empty(t, cmp.Diff(tt.want, got))
+			var patterns []string
+			var moduli []ir.Decimal
+			for _, entry := range got {
+				if entry.Pattern != "" {
+					patterns = append(patterns, entry.Pattern)
+				}
+				if entry.MultipleOf != nil {
+					value, err := entry.MultipleOf.Decimal()
+					require.NoError(t, err)
+					moduli = append(moduli, value)
+				}
 			}
-			require.Len(t, diags, len(tt.wantFound))
-			for i, diag := range diags {
-				found := tt.wantFound[i]
-				declared, ok := doc.Types[found.at].(*ir.Scalar)
-				require.True(t, ok)
-				assert.Equal(t, codeScalarBoundUnjoined, diag.Code)
-				assert.Equal(t, ir.SeverityWarning, diag.Severity)
-				assert.Equal(t, declared.Provenance, diag.Provenance, "finding %d is at %s", i, found.at)
-				assert.Contains(t, diag.Message, "the scalar "+string(found.at)+" states the "+found.keyword+
-					` "`+found.kept+`"`)
-				assert.Contains(t, diag.Message, `drops "`+found.dropped+`"`)
-			}
+			assert.ElementsMatch(t, []string{"^a", "^b"}, patterns, "every pattern once")
+			assert.Len(t, moduli, 2, "every modulus once")
+			assert.NotEqual(t, moduli[0], moduli[1], "every modulus once")
 		})
 	}
 }

@@ -2,11 +2,13 @@
   "types": {
     "type/anonymous/components/schemas/S/properties/id": {
       "scalar": {
-        "constraints": {
-          "pattern": "^a",
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "pattern": "^a",
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/anonymous/components/schemas/S/properties/list": {},
@@ -18,21 +20,25 @@
     "type/anonymous/components/schemas/S/properties/tags": {},
     "type/openapi/components/schemas/Bounded": {
       "scalar": {
-        "constraints": {
-          "min": "10",
-          "exclusiveMin": "0",
-          "uniqueItems": false
-        },
-        "root": "type/primitive/integer"
+        "root": "type/primitive/integer",
+        "constraints": [
+          {
+            "min": "10",
+            "exclusiveMin": "0",
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/HugeCount": {
       "scalar": {
-        "constraints": {
-          "minLength": 1,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 1,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/Port": {

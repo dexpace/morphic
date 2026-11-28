@@ -62,13 +62,14 @@ type ComposedVariant struct {
 type UnionShape string              // "one_of" | "any_of" | "discriminated" | "key_tagged"
 
 type ScalarChain struct {           // a Scalar's Base chain walked to its root (../refine/scalars.md)
-    Constraints *ir.Constraints     // the chain's scalars', merged along it, decimal throughout
-                                    // (../refine/constraints.md); the root's own are not among them
     Encoding    *ir.Encoding        // the encoding declared nearest this scalar; nil = the root's
     Root        ir.TypeID           // the chain's first node that is not a Scalar: a primitive, or
                                     // what an alias stands over (docs/ir/scalars.md); "" = opaque,
                                     // or a chain ending at no type the registry holds or returning
                                     // to a scalar it passed (below)
+    Constraints []*ir.Constraints   // the conjunction the chain's scalars state, nearest first,
+                                    // decimal throughout (below, ../refine/constraints.md); the
+                                    // root's own are not among them; nil = none states any
 }
 
 type DiscrimFacts struct {                 // Mapping/Default resolved to TypeIDs, never names (INV3)
@@ -160,22 +161,35 @@ returning to a scalar it passed, so a refiner reading `""` takes the opaque stra
 ([scalars](../refine/scalars.md)) and looks up no type. Each scalar of such a cycle takes the
 constraints of every other.
 
-`Constraints` joins those of the chain's scalars, the scalar's own first. `Root`'s stay on `Root`,
-which its own refiner reads, so no bound applies twice. A floor (`Min`, `ExclusiveMin`, `MinLength`,
-`MinItems`, `MinProperties`) is the greatest the chain states and a ceiling (`Max`, `ExclusiveMax`,
-`MaxLength`, `MaxItems`, `MaxProperties`, `Precision`, `Scale`) the least, each field on its own, so
-an inclusive and an exclusive floor both stay, as the IR keeps them
-([constraints](../../ir/constraints.md#constraints)); `UniqueItems` holds where any scalar sets it. A
-numeric bound is compared by `ir.Decimal` and kept as written, the nearer's on a tie
+`Constraints` is the conjunction a value of the scalar meets, the scalar's own first. `Root`'s stay
+on `Root`, which its own refiner reads, so no bound applies twice. Entry 0 joins every bound a
+single field holds: a floor (`Min`, `ExclusiveMin`, `MinLength`, `MinItems`, `MinProperties`) is the
+greatest the chain states and a ceiling (`Max`, `ExclusiveMax`, `MaxLength`, `MaxItems`,
+`MaxProperties`, `Precision`, `Scale`) the least, each field on its own, so an inclusive and an
+exclusive floor both stay, as the IR keeps them
+([constraints](../../ir/constraints.md#constraints)); `UniqueItems` holds where any scalar sets it.
+A numeric bound is compared by `ir.Decimal` and kept as written, the nearer's on a tie
 ([constraints](../refine/constraints.md)); one that does not parse is passed over, as `pass`'s are,
-since `irverify` reports it. Two moduli join only at their least common multiple, which `ir.Decimal`
-does no arithmetic to find, and two patterns at no one ECMA-262 pattern. So a `MultipleOf` or a
-`Pattern` differing from one further on keeps the nearer, its `PatternMessage` with it, and the plan
-reports a warning `emitters/plan/scalar-bound-unjoined` at the scalar that drops the other, naming
-both: an SDK built from the chain admits values the dropped one refuses. Equal values join as one,
-one pattern with the nearest `PatternMessage` stated for it. Bounds that admit no value together
-are `pass.Validate`'s to report ([constraints](../../ir/constraints.md#constraints)). `Constraints`
-is the document's own where one scalar states any, and the plan's own where several do.
+since `irverify` reports it, and the nearest is kept only where none on the chain parses. Entry 0's
+`Pattern`, with its `PatternMessage`, and its `MultipleOf` are the nearest the chain states. Each
+later entry holds one further `Pattern` with its `PatternMessage`, or one further `MultipleOf`, and
+nothing else: one differing from every nearer one, a pattern by its text and a modulus by
+`ir.Decimal`, nearest first and a scalar's `MultipleOf` before its `Pattern`. An equal one joins the
+nearer, a pattern taking the nearest `PatternMessage` stated for it. A refiner checks each entry as
+it checks any `ir.Constraints` ([constraints](../refine/constraints.md)), so a pattern its target's
+engine cannot honor is dropped alone. The plan joins no two patterns into one, since a first
+target's engine refuses the lookahead their conjunction needs, and no two moduli, since `ir.Decimal`
+does no arithmetic to find their least common multiple. Bounds that admit no value together are
+`pass.Validate`'s to report ([constraints](../../ir/constraints.md#constraints)). `Constraints` is
+the document's own, alone, where one scalar states any, and entries of the plan's own where several
+do.
+
+A list was weighed against `Constraints *ir.Constraints` kept as it was, with two further fields
+listing the chain's other patterns and moduli, and the list was kept. Each of its entries is the
+`ir.Constraints` `LowerConstraints` already reads, a bound written once, where the further fields
+are a second shape every refiner must read beside it. And a consumer reading the one struct alone
+would find a value that looks whole and check too little; a list's type says there is more than its
+first entry.
 
 `Encoding` is the first a scalar on the chain declares, from the scalar itself, held whole; where
 none does it is nil, and `Root`'s applies. A property's own encoding overrides it

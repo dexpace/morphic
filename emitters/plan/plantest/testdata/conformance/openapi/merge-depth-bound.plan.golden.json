@@ -22,15 +22,17 @@
     "type/openapi/components/schemas/Enum": {},
     "type/openapi/components/schemas/Int": {
       "scalar": {
-        "constraints": {
-          "min": "1",
-          "max": "9",
-          "exclusiveMin": "0",
-          "exclusiveMax": "10",
-          "multipleOf": "2",
-          "uniqueItems": false
-        },
-        "root": "type/primitive/integer"
+        "root": "type/primitive/integer",
+        "constraints": [
+          {
+            "min": "1",
+            "max": "9",
+            "exclusiveMin": "0",
+            "exclusiveMax": "10",
+            "multipleOf": "2",
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/Log": {
@@ -58,12 +60,6 @@
     },
     "type/openapi/components/schemas/Str": {
       "scalar": {
-        "constraints": {
-          "minLength": 1,
-          "maxLength": 9,
-          "pattern": "^a",
-          "uniqueItems": false
-        },
         "encoding": {
           "name": "base64",
           "wireType": {
@@ -76,7 +72,15 @@
             "nullable": false
           }
         },
-        "root": "type/primitive/bytes"
+        "root": "type/primitive/bytes",
+        "constraints": [
+          {
+            "minLength": 1,
+            "maxLength": 9,
+            "pattern": "^a",
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/primitive/any": {},

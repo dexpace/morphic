@@ -57,29 +57,35 @@
     },
     "type/anonymous/components/schemas/HintUses/oneOf/0": {
       "scalar": {
-        "constraints": {
-          "minLength": 1,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 1,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/anonymous/components/schemas/HintUses/oneOf/1": {
       "scalar": {
-        "constraints": {
-          "minLength": 2,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 2,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/anonymous/components/schemas/HintUses/oneOf/2": {
       "scalar": {
-        "constraints": {
-          "minLength": 3,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 3,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/anonymous/components/schemas/HintUses/oneOf/3": {

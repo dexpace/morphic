@@ -7,12 +7,14 @@
     },
     "type/anonymous/components/schemas/Ttl/anyOf/0": {
       "scalar": {
-        "constraints": {
-          "min": "30",
-          "max": "86400",
-          "uniqueItems": false
-        },
-        "root": "type/primitive/number"
+        "root": "type/primitive/number",
+        "constraints": [
+          {
+            "min": "30",
+            "max": "86400",
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/anonymous/components/schemas/Ttl/anyOf/1": {},

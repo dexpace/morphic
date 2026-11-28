@@ -29,11 +29,13 @@
     },
     "type/anonymous/paths/~1zones~1{zone_id}/post/responses/200/content/application~1json/schema": {
       "scalar": {
-        "constraints": {
-          "maxLength": 64,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 64,
+            "uniqueItems": false
+          }
+        ]
       },
       "alias": "type/openapi/components/schemas/Identifier"
     },
@@ -44,42 +46,50 @@
     },
     "type/openapi/components/schemas/Bounded": {
       "scalar": {
-        "constraints": {
-          "maxLength": 3,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 3,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/BoundedList": {},
     "type/openapi/components/schemas/Disjoint": {},
     "type/openapi/components/schemas/Identifier": {
       "scalar": {
-        "constraints": {
-          "maxLength": 64,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 64,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/Level": {},
     "type/openapi/components/schemas/Mode": {},
     "type/openapi/components/schemas/Needle": {
       "scalar": {
-        "constraints": {
-          "maxLength": 1000,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 1000,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/NeedleBeside": {
       "scalar": {
-        "constraints": {
-          "maxLength": 1000,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 1000,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/Owner": {
@@ -110,11 +120,13 @@
     },
     "type/openapi/components/schemas/ScanID": {
       "scalar": {
-        "constraints": {
-          "maxLength": 64,
-          "uniqueItems": false
-        },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 64,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/openapi/components/schemas/Scores": {},

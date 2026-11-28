@@ -136,7 +136,7 @@ func planType(
 	case *ir.Enum:
 		typePlan.Open = enumOpen(t, pp)
 	case *ir.Scalar:
-		typePlan.Scalar, diags = chains.scalar(id)
+		typePlan.Scalar = chains.scalar(id)
 	default:
 		// No other kind composes members, has a wire shape to classify, keeps
 		// a value it does not list or restricts a base chain.

@@ -71,10 +71,9 @@ func TestBaseChains_AnswerAlikeInEveryOrder(t *testing.T) {
 				for _, i := range order {
 					assert.Equal(t, tt.wantAlias, chains.alias(link(i)), "alias of link %d", i)
 					assert.Equal(t, tt.wantSensitive, chains.sensitive(link(i)), "sensitivity of link %d", i)
-					chain, unjoined := chains.scalar(link(i))
+					chain := chains.scalar(link(i))
 					require.NotNil(t, chain, "link %d is a scalar", i)
 					assert.Equal(t, tt.wantAlias, chain.Root, "root of link %d, every link being a scalar", i)
-					assert.Empty(t, unjoined)
 				}
 				assert.Empty(t, chains.passed, "no decorator stays marked as on a chain between walks")
 			})
@@ -96,18 +95,24 @@ func patterned(id, base ir.TypeID, pattern, minimum string, encoded bool) *ir.Sc
 	return scalar
 }
 
-// settledAnswer is what one question of a scalar's chain returns.
-type settledAnswer struct {
-	Chain    ScalarChain
-	Unjoined []ir.Diagnostic
+// patternsOf returns the Pattern of each entry of chain's constraints that
+// states one, in order.
+func patternsOf(chain ScalarChain) []string {
+	var patterns []string
+	for _, entry := range chain.Constraints {
+		if entry.Pattern != "" {
+			patterns = append(patterns, entry.Pattern)
+		}
+	}
+	return patterns
 }
 
 // TestBaseChains_ScalarAnswersAlikeInEveryOrder asks the chains of a run and
 // of a cycle with a scalar leading into it, each scalar stating a pattern of
 // its own and a floor, in orders starting at each scalar, and holds each to
 // the answers of the first: settling a cycle from whichever scalar a walk
-// meets first, and a run from where an earlier walk stopped, changes no chain
-// and no finding.
+// meets first, and a run from where an earlier walk stopped, changes no
+// chain.
 func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
 	t.Parallel()
 	types := ir.TypeRegistry{
@@ -121,29 +126,36 @@ func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
 		"type/ring-c": patterned("type/ring-c", "type/ring-a", "^z", "5.0", false),
 	}
 	ids := []ir.TypeID{"type/lead", "type/ring-a", "type/ring-b", "type/ring-c", "type/run-a", "type/run-b", "type/run-c"}
-	ask := func(order []ir.TypeID) map[ir.TypeID]settledAnswer {
+	ask := func(order []ir.TypeID) map[ir.TypeID]ScalarChain {
 		chains := newBaseChains(types)
-		answers := map[ir.TypeID]settledAnswer{}
+		answers := map[ir.TypeID]ScalarChain{}
 		for _, id := range order {
-			chain, unjoined := chains.scalar(id)
+			chain := chains.scalar(id)
 			require.NotNil(t, chain)
-			answers[id] = settledAnswer{Chain: *chain, Unjoined: unjoined}
+			answers[id] = *chain
 		}
 		assert.Empty(t, chains.passed, "no scalar stays marked as on a chain between walks")
 		return answers
 	}
 	first := ask(ids)
 
-	assert.Equal(t, "5", string(*first["type/ring-a"].Chain.Constraints.Min), "the cycle's floor, the nearest text")
-	assert.Equal(t, "5.0", string(*first["type/ring-c"].Chain.Constraints.Min), "the cycle's floor, the nearest text")
-	assert.Equal(t, "^l", first["type/lead"].Chain.Constraints.Pattern)
-	assert.Equal(t, "type/ring-b", first["type/lead"].Chain.Encoding.Name, "the encoding nearest, past the lead")
-	assert.Equal(t, "type/ring-a", first["type/ring-c"].Chain.Encoding.Name, "the encoding nearest, round the cycle")
-	assert.Equal(t, "type/run-b", first["type/run-a"].Chain.Encoding.Name)
-	assert.Empty(t, first["type/run-c"].Unjoined, "nothing lies past the run's last scalar")
-	for _, id := range ids[:len(ids)-1] {
-		assert.Len(t, first[id].Unjoined, 1, "%s drops the pattern of the scalar after it", id)
+	assert.Equal(t, "5", string(*first["type/ring-a"].Constraints[0].Min), "the cycle's floor, the nearest text")
+	assert.Equal(t, "5.0", string(*first["type/ring-c"].Constraints[0].Min), "the cycle's floor, the nearest text")
+	wantPatterns := map[ir.TypeID][]string{
+		"type/lead":   {"^l", "^y", "^z", "^x"},
+		"type/ring-a": {"^x", "^y", "^z"},
+		"type/ring-b": {"^y", "^z", "^x"},
+		"type/ring-c": {"^z", "^x", "^y"},
+		"type/run-a":  {"^a", "^b", "^c"},
+		"type/run-b":  {"^b", "^c"},
+		"type/run-c":  {"^c"},
 	}
+	for id, want := range wantPatterns {
+		assert.Equal(t, want, patternsOf(first[id]), "every pattern on the chain of %s, nearest first", id)
+	}
+	assert.Equal(t, "type/ring-b", first["type/lead"].Encoding.Name, "the encoding nearest, past the lead")
+	assert.Equal(t, "type/ring-a", first["type/ring-c"].Encoding.Name, "the encoding nearest, round the cycle")
+	assert.Equal(t, "type/run-b", first["type/run-a"].Encoding.Name)
 	// Each rotation of ids and of ids reversed: every scalar is asked first
 	// once each way, so each scalar of the cycle is the one a walk meets first.
 	reversed := slices.Clone(ids)
@@ -163,9 +175,7 @@ func TestBaseChains_NoChainForATypeThatIsNoScalar(t *testing.T) {
 	t.Parallel()
 	chains := newBaseChains(chainOf(2, "type/end", ""))
 	for _, id := range []ir.TypeID{"type/end", missing} {
-		chain, unjoined := chains.scalar(id)
-		assert.Nil(t, chain, "%s is no scalar", id)
-		assert.Empty(t, unjoined)
+		assert.Nil(t, chains.scalar(id), "%s is no scalar", id)
 	}
 	assert.Empty(t, chains.scalars)
 }
@@ -277,7 +287,7 @@ func TestBaseChains_ScalarCostGrowsWithTheRegistry(t *testing.T) {
 			steps := func(size int) int {
 				chains := newBaseChains(chainOf(size, "type/end", ""))
 				for _, i := range order(size) {
-					chain, _ := chains.scalar(link(i))
+					chain := chains.scalar(link(i))
 					require.NotNil(t, chain)
 					require.Equal(t, ir.TypeID("type/end"), chain.Root)
 				}

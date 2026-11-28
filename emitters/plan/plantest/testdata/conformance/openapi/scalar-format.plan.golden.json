@@ -2,14 +2,16 @@
   "types": {
     "type/anonymous/components/schemas/Holder/properties/color": {
       "scalar": {
-        "constraints": {
-          "minLength": 4,
-          "uniqueItems": false
-        },
         "encoding": {
           "name": "hex-color"
         },
-        "root": "type/primitive/string"
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 4,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/anonymous/components/schemas/Holder/properties/id": {
@@ -38,14 +40,16 @@
     },
     "type/anonymous/components/schemas/Holder/properties/modified": {
       "scalar": {
-        "constraints": {
-          "minLength": 29,
-          "uniqueItems": false
-        },
         "encoding": {
           "name": "http-date"
         },
-        "root": "type/primitive/datetime_offset"
+        "root": "type/primitive/datetime_offset",
+        "constraints": [
+          {
+            "minLength": 29,
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/anonymous/components/schemas/Holder/properties/opens": {
@@ -70,10 +74,6 @@
     },
     "type/anonymous/components/schemas/Holder/properties/resetAt": {
       "scalar": {
-        "constraints": {
-          "min": "0",
-          "uniqueItems": false
-        },
         "encoding": {
           "name": "unixTimestamp",
           "wireType": {
@@ -81,7 +81,13 @@
             "nullable": false
           }
         },
-        "root": "type/primitive/datetime_offset"
+        "root": "type/primitive/datetime_offset",
+        "constraints": [
+          {
+            "min": "0",
+            "uniqueItems": false
+          }
+        ]
       }
     },
     "type/anonymous/components/schemas/Holder/properties/seenAt": {
