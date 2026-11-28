@@ -5,6 +5,7 @@ package plan
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -238,13 +239,13 @@ func longBoundChain(n int) (ir.TypeRegistry, ir.BigVal) {
 
 // TestBaseChains_CostGrowsWithTheRegistry asks each question of a chain of n
 // types, from either end, at n, 2n and 4n, and holds what answering costs to
-// the registry's growth: a question stops at the first type an earlier walk
-// settled, where walking each chain to its end would take the square of n
-// from the far end, and a join reads no bound text a walk read before, where
-// reading the far floor at every join of a chain growing with it would take
-// the square of the spec.
+// the registry's growth: a walk stops at the first type an earlier one
+// settled, where walking each chain to its end takes the square of n, and a
+// join parses no bound text a walk read before, where parsing the far floor
+// at each join of a chain growing with it takes the square of the spec. It
+// runs alone, no subtest parallel, as the bytes a row counts are the
+// process's.
 func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
-	t.Parallel()
 	const n = 400
 	questions := []struct {
 		name string
@@ -269,16 +270,19 @@ func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 			}
 			return chains.steps
 		}},
-		{"scalar over a far floor growing with it, in bytes parsed", func(t *testing.T, size int, order []int) int {
+		{"scalar over a far floor growing with it, in bytes allocated", func(t *testing.T, size int, order []int) int {
 			types, floor := longBoundChain(size)
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
 			chains := newBaseChains(types)
 			for _, i := range order {
-				chain := chains.scalar(link(i))
-				require.NotNil(t, chain)
-				require.Len(t, chain.Constraints, 1)
-				require.Equal(t, floor, *chain.Constraints[0].Min)
+				chains.scalar(link(i))
 			}
-			return chains.parsed
+			runtime.ReadMemStats(&after)
+			chain := chains.scalar(link(0))
+			require.Len(t, chain.Constraints, 1)
+			require.Equal(t, floor, *chain.Constraints[0].Min)
+			return int(after.TotalAlloc - before.TotalAlloc)
 		}},
 	}
 	orders := map[string]func(size int) []int{
@@ -300,7 +304,6 @@ func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 	for _, question := range questions {
 		for name, order := range orders {
 			t.Run(question.name+" "+name, func(t *testing.T) {
-				t.Parallel()
 				cost := func(size int) int { return question.ask(t, size, order(size)) }
 				small, double, large := cost(n), cost(2*n), cost(4*n)
 				t.Logf("%d, %d and %d at %d, %d and %d types", small, double, large, n, 2*n, 4*n)
