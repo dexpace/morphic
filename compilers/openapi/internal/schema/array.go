@@ -25,12 +25,12 @@ import (
 // prefixItems is present, else a List over its item schema, each with the
 // collection bounds it declares met with those foldedEntries write.
 func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
-	foldedEntries []annotation.FoldedAllOfEntry,
+	foldedEntries []annotation.FoldedAllOfEntry, homes boundHomes,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
 	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		cons := collectionBoundsMetWithFoldedEntries(ownCollectionConstraints(schema), foldedEntries)
+		cons := collectionBoundsMetWithFoldedEntries(ownCollectionConstraints(schema), foldedEntries, homes)
 		if n, tuple := listedTuple(loweringContext, schema); tuple {
 			typeDef, tupleDiags := buildListedTuple(loweringContext, ts, depth, schema, common, pointer, n, cons)
 			diags = append(diags, tupleDiags...)

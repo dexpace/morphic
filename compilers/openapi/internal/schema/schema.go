@@ -494,7 +494,11 @@ func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		// won is "": the schema declares no family, or only an allOf that
 		// refines with no entry deciding what the position is, so its types
 		// decide.
-		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, typingOf(loweringContext, schema), st)
+		homes := st.homes
+		if st.of == nil {
+			homes = boundsHeldAt(loweringContext, schema, pointer)
+		}
+		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, typingOf(loweringContext, schema), homes, st)
 	}
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatchValue, st, built, 0)
 	return built, slices.Concat(diags, unreadDiags)
@@ -561,10 +565,15 @@ func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
 // nothing naming a kind to the top type. The keywords the node cannot hold are
 // kept beside it (finishUnread, keepUnreadAcross).
 func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, dispatchValue dispatch, typingValue typing,
-	st stand,
+	homes boundHomes, st stand,
 ) (builtPosition, []ir.Diagnostic) {
 	if len(typingValue.types) > 1 {
 		return lowerTypeList(loweringContext, ts, depth, schema, pointer, typingValue, st)
+	}
+	if declaresUnion(schema) {
+		// Lowering a structural body beside an unmodeled union: boundsHeldAt
+		// saw the union, so compute the body's typing homes directly.
+		homes = typingHomes(schema, typingValue, st.takes(loweringContext, schema))
 	}
 	var built builtPosition
 	var shared keySet
@@ -579,11 +588,11 @@ func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 	case typingValue.by == byShape && typingValue.object():
 		// The node asserts an object, as the bounds beside it read it
 		// (boundKinds): one an object does not take is kept.
-		built, diags = lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundKinds(loweringContext, schema))
+		built, diags = lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundHomes{value: boundKinds(loweringContext, schema)})
 	case typingValue.by == byShape:
-		built, diags = lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer))
+		built, diags = lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer), homes)
 	default:
-		built, shared, diags = lowerTyped(loweringContext, ts, depth, schema, pointer, typingValue.types[0], st)
+		built, shared, diags = lowerTyped(loweringContext, ts, depth, schema, pointer, typingValue.types[0], homes, st)
 	}
 	if typingValue.inferred && built.node != nil {
 		markKindInferred(built.node)
@@ -595,18 +604,18 @@ func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 // lowerTyped dispatches a single-typed schema to its structural or scalar form
 // and returns what a lowering to a shared primitive read.
 func lowerTyped(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, kind statement.JSONSchemaTypeName,
-	st stand,
+	homes boundHomes, st stand,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	switch kind {
 	case statement.KindObject:
 		// An object composes, so no refinement's principal reaches here.
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, kindObject)
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundHomes{value: kindObject})
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer))
+		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer), homes)
 		return built, 0, diags
 	default:
-		return scalarTypeID(loweringContext, ts, depth, schema, kind, pointer, st)
+		return scalarTypeID(loweringContext, ts, depth, schema, kind, pointer, homes, st)
 	}
 }
 

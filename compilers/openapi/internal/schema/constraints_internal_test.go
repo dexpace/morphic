@@ -4,14 +4,17 @@
 package schema
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
+	"github.com/speakeasy-api/openapi/marshaller"
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/speakeasy-api/openapi/references"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -29,7 +32,7 @@ func TestConstraintsOf_NonSchemaInputs(t *testing.T) {
 		Standalone(oas3.NewJSONSchemaFromReference("#/components/schemas/Other")).Schema,
 	} {
 		var kept ir.Unmodeled
-		cons, diags := ConstraintsOf(lowerer.Ctx, &kept, schema, nil, "/p", anyInstance)
+		cons, diags := ConstraintsOf(lowerer.Ctx, &kept, schema, nil, "/p", boundHomes{value: anyInstance})
 		assert.Nil(t, cons)
 		assert.Empty(t, diags)
 		assert.Empty(t, kept)
@@ -66,7 +69,7 @@ func TestConstraintsOf_EmptyRefSchema(t *testing.T) {
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	js := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{Ref: new(references.Reference(""))})
 	var kept ir.Unmodeled
-	cons, diags := ConstraintsOf(lowerer.Ctx, &kept, Standalone(js).Schema, nil, "/p", anyInstance)
+	cons, diags := ConstraintsOf(lowerer.Ctx, &kept, Standalone(js).Schema, nil, "/p", boundHomes{value: anyInstance})
 	assert.Nil(t, cons)
 	assert.Empty(t, diags)
 	assert.Empty(t, kept)
@@ -126,4 +129,35 @@ func TestCompareCounts_OrdersLiteralsExactly(t *testing.T) {
 		assert.Equal(t, tc.want, compareCounts(tc.a, tc.b), "%s against %s", tc.a, tc.b)
 		assert.Equal(t, -tc.want, compareCounts(tc.b, tc.a), "%s against %s", tc.b, tc.a)
 	}
+}
+
+// TestBoundsHeldAt_DecidesValueCollectionAndNumberText pins that boundsHeldAt
+// decides once which value, collection, and number-as-text bounds a position's
+// own node holds, and that collectionBoundsMetWithFoldedEntries honors
+// homes.collection directly.
+func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
+	t.Parallel()
+	lowerer := NewRawLowerer(&soa.OpenAPI{})
+
+	str := StandaloneSchema(&oas3.Schema{Type: oas3.NewTypeFromString(oas3.SchemaTypeString)})
+	assert.Equal(t, boundHomes{value: kindString}, boundsHeldAt(lowerer.Ctx, str, "/components/schemas/Str"))
+
+	arr := StandaloneSchema(&oas3.Schema{Type: oas3.NewTypeFromString(oas3.SchemaTypeArray)})
+	assert.Equal(t, boundHomes{collection: true}, boundsHeldAt(lowerer.Ctx, arr, "/components/schemas/Arr"))
+
+	numText := StandaloneSchema(&oas3.Schema{
+		Type:   oas3.NewTypeFromString(oas3.SchemaTypeString),
+		Format: new("int64"),
+	})
+	assert.Equal(t, boundHomes{numberText: true}, boundsHeldAt(lowerer.Ctx, numText, "/components/schemas/NumText"))
+
+	js := &oas3.JSONSchema[oas3.Referenceable]{}
+	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{minItems: 2}"), js)
+	require.NoError(t, err)
+	require.Empty(t, valErrs)
+	entry := []annotation.FoldedAllOfEntry{{Node: StandaloneSchema(js.GetSchema()), At: "/components/schemas/Arr/allOf/0"}}
+	assert.Nil(t, collectionBoundsMetWithFoldedEntries(nil, entry, boundHomes{}))
+	got := collectionBoundsMetWithFoldedEntries(nil, entry, boundHomes{collection: true})
+	require.NotNil(t, got)
+	assert.Equal(t, new(int64(2)), got.MinItems)
 }

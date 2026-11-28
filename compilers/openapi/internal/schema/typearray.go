@@ -87,25 +87,26 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	list typeArray,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	takes := typeKinds(st) & boundKinds(loweringContext, schema)
+	vhomes := typeHome(schema, st, list.types, takes)
 	switch st {
 	case statement.KindObject:
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, takes)
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, boundHomes{value: takes})
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, pointer, list.foldedEntries)
+		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, pointer, list.foldedEntries, vhomes)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	default:
 		shape := scalarShapeOf(schema, st, variantFormat(schema, st, list.types))
-		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, takes) {
+		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, vhomes) {
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
-		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takes, list.foldedEntries, pointer, stand{held: list.held})
+		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), vhomes, list.foldedEntries, pointer, stand{held: list.held})
 		return built, 0, diags
 	}
 }
@@ -140,9 +141,9 @@ func pairs(st statement.JSONSchemaTypeName, format string) bool {
 // ConstraintsOf reads into a field or keeps, as an empty pattern or a keyword
 // written null is not. It reads apart from the node, so what it reads is
 // reported where hoistScalar reads it.
-func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, takes kindSet) bool {
+func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) bool {
 	var kept ir.Unmodeled
-	cons, _ := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, takes)
+	cons, _ := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes)
 	return cons != nil || len(kept) > 0
 }
 

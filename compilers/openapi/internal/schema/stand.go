@@ -20,8 +20,9 @@ import (
 // the context, since a $ref to the entry lowers the same schema at its own
 // pointer.
 type stand struct {
-	of *statement.Schema
-	at jsontext.Pointer
+	of    *statement.Schema
+	at    jsontext.Pointer
+	homes boundHomes
 	// held says the node is a type list's variant whose principal the position
 	// keeps whole under its entry's key (heldWhole), so it keeps none of its
 	// bounds verbatim.
@@ -80,7 +81,7 @@ func (st stand) takes(loweringContext lowering.Ctx, schema *statement.Schema) ki
 // standsAtPosition reports whether r's principal is inline and built the node
 // the position written at pointer owns, having lowered to target: its unread
 // keywords were kept on that node (keepsAtOutcome), and what that node holds is
-// the principal's (ownHomes).
+// the principal's (boundsHeldAt).
 func standsAtPosition(loweringContext lowering.Ctx, refinementValue refinement, target ir.TypeRef, pointer jsontext.Pointer) bool {
 	return refinementValue.principal != nil && refinementValue.principal.schema.Ref == nil && LoweredToOwnNode(loweringContext, pointer, target)
 }
