@@ -301,6 +301,12 @@ func TestBuild_OwnsOnlyTheConstraintsItMerges(t *testing.T) {
 		}
 	}
 	assert.Equal(t, before, irtest.Encoded(t, doc))
+
+	unparsedNear := ir.Constraints{MultipleOf: new(ir.BigVal("two"))}
+	unparsedFar := ir.Constraints{MultipleOf: new(ir.BigVal("three"))}
+	unparsed := scalarChain(t, build(t, chainOver(&unparsedNear, &unparsedFar), plan.Policy{}), "type/near").Constraints
+	require.Len(t, unparsed, 1, "no modulus parses, so the nearest is kept alone")
+	assert.NotSame(t, unparsedNear.MultipleOf, unparsed[0].MultipleOf, "a modulus no scalar's parses is copied too")
 }
 
 // TestBuild_OwnsNothingACycleMeetsTwice plans a cycle of two scalars, one of
