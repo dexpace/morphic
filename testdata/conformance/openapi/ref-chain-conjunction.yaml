@@ -1,0 +1,13 @@
+openapi: 3.1.0
+# A schema naming another through $ref beside a pattern, a length or a modulus
+# of its own lowers to a scalar over the one it names, each keeping its own, so
+# a value of ShortSlug meets both patterns and both maximum lengths, and one of
+# Sixes both moduli.
+info: {title: RefChainConjunction, version: "1.0.0"}
+paths: {}
+components:
+  schemas:
+    Slug: {type: string, pattern: '^[a-z0-9-]+$', maxLength: 40}
+    ShortSlug: {$ref: '#/components/schemas/Slug', pattern: '^[a-z]', maxLength: 10}
+    Even: {type: integer, multipleOf: 2}
+    Sixes: {$ref: '#/components/schemas/Even', multipleOf: 3}

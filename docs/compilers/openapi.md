@@ -5799,7 +5799,8 @@ declaration. A count literal that is no non-negative integer is the rule table's
 ([`validation`](#validation)) and reaches no field, nor is it kept. A number carried as text holds
 no bound ([`string-formats`](#string-formats)).
 
-- Cases: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`
+- Cases: `constraints`, `numeric-precision`, `ref-chain-conjunction`, `ref-collection-bounds`,
+  `reference-bounds`
 - Codes: `openapi/invalid-numeric-literal`, `openapi/invalid-exclusive-bound`,
   `openapi/degraded-construct`
 - Tests: `schema.TestConstraints_ABoundIsReadWhereItsTypeTakesIt`,
