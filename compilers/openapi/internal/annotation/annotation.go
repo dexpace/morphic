@@ -668,7 +668,10 @@ func (k Kind) String() string {
 	}
 }
 
-// notesIn returns what schema says of itself, nil for none.
+// notesIn returns what schema says of itself, nil for none. It steps past a
+// nil schema, not a nil slot, and is no method of statement.Schema since it,
+// extensionsIn and schema's allOfIn together would take that type past the
+// method cap.
 func notesIn(schema *statement.Schema) *statement.Notes {
 	if schema == nil {
 		return nil
@@ -676,7 +679,8 @@ func notesIn(schema *statement.Schema) *statement.Notes {
 	return schema.Notes
 }
 
-// extensionsIn returns the extensions schema writes, nil for none.
+// extensionsIn returns the extensions schema writes, nil for none. It steps
+// past a nil schema, as notesIn does, and is a function for the same reason.
 func extensionsIn(schema *statement.Schema) []statement.Extension {
 	if schema == nil {
 		return nil
