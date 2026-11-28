@@ -86,6 +86,6 @@ func TestLowerSubtypeUnion_NeedsItsAllOf(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	schema := &statement.Schema{}
-	_, diags := lowerSubtypeUnion(lowerer.Ctx, lowerer.Types, TopLevelDepth, schema, unionAt{holder: schema, at: "/components/schemas/S"}, "/components/schemas/S", nil)
+	_, diags := lowerSubtypeUnion(lowerer.Ctx, lowerer.Types, TopLevelDepth, schema, unionAt{holder: schema, at: "/components/schemas/S"}, "/components/schemas/S")
 	assertInternalInvariant(t, diags)
 }

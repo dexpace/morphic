@@ -31,20 +31,19 @@ import (
 // not Unmodeled (GitHub #407). A composition that leaves only a
 // catch-all is a map, as a plain object's is (objectNode). Where discriminated is
 // false, a union the model composes, mixin where not nil, took s's discriminator
-// (lowerSubtypeUnion). fin finishes the node.
+// (lowerSubtypeUnion).
 func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool, mixin *unionAt,
-	fin finisher,
-) (ir.TypeID, []ir.Diagnostic) {
+) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	id := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// The one flattened list; the readers composeModel calls take it, not
 		// schema.
 		td, read, modelDiags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, readAllOf(loweringContext, schema, pointer))
 		diags = modelDiags
 		diags = append(diags, composeMixin(loweringContext, ts, depth, td, mixin, pointer)...)
 		return td, read
-	}, fin)
-	return id, diags
+	})
+	return built, diags
 }
 
 // composeModel builds the Model of schema, written at pointer, composing comp,
@@ -82,12 +81,6 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	deferSubtypeTag(loweringContext, ts, tag, common.ID, pointer)
 	return objectNode(model), modelReads(schema, model, comp.bounds), diags
 }
-
-// compositionReads names the readDomain keywords an allOf composition reads
-// itself, so neither the keeping of a $ref entry's unread keywords nor that of
-// the composed position reports them again: lowerAllOf lands every required
-// list on the composed model (requireMembers).
-var compositionReads = keyBit("required")
 
 // allOfEntry is one inline-or-ref entry of an allOf composition after nested
 // wrappers are flattened into the list (GitHub #599).
@@ -387,12 +380,11 @@ func fillRefEntry(loweringContext lowering.Ctx, ts *compile.Types, fields modelF
 		recordDiscarded(loweringContext, id)
 		id = variant
 	}
-	unhomed := unreadByReference(loweringContext, b.Schema, compositionReads)
-	var kept finished
-	keep := keepUnreadOn(loweringContext, ts, b.Schema, unhomed, refSiteShape, allOfEntryValue.pointer, stand{}, &kept, nil)
-	ref, homeDiags := homeDeclaration(loweringContext, ts, b.Schema, ir.TypeRef{Target: id}, allOfEntryValue.pointer, annotation.HomeOwnNode, len(unhomed) > 0, keep)
+	// Any keyword read beside $ref was already split into an inline entry
+	// (statement.MemoizingSchemaReader), so a resolved $ref entry writes none
+	// for a node to keep beyond what homeDeclaration checks.
+	_, ref, homeDiags := homeDeclaration(loweringContext, ts, b.Schema, ir.TypeRef{Target: id}, allOfEntryValue.pointer, annotation.HomeOwnNode, false)
 	diags = append(diags, homeDiags...)
-	diags = append(diags, kept.diags...)
 	if isBase {
 		fields.m.Base = &ref
 	} else {

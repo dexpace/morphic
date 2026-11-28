@@ -343,55 +343,55 @@ func branchesNameReferents(loweringContext lowering.Ctx, position, schema *state
 const coDeclaredUnionWhyPrefix = "oneOf/anyOf co-declared with structural keywords intersects with them, and "
 
 // lowerCoDeclaredUnion lowers a schema whose oneOf/anyOf sits beside structural
-// keywords, per classifyUnionSiblings, fin finishing the node built, where st
-// says. A union distributed over its body composes an object, which no
+// keywords, per classifyUnionSiblings, returning the built node standing where
+// st says. A union distributed over its body composes an object, which no
 // refinement's principal is, so only the union kept beside the body stands
 // elsewhere.
-func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, fin finisher,
+func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	st stand,
-) (ir.TypeID, []ir.Diagnostic) {
-	beside := func(reason ir.UnmodeledReason, why string) (ir.TypeID, []ir.Diagnostic) {
+) (builtPosition, []ir.Diagnostic) {
+	beside := func(reason ir.UnmodeledReason, why string) (builtPosition, []ir.Diagnostic) {
 		if why != "" {
 			why = coDeclaredUnionWhyPrefix + why
 		}
-		return lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, reason, why, fin, st)
+		return lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, reason, why, st)
 	}
 	switch classifyUnionSiblings(loweringContext, schema, pointer) {
 	case unionDistributed:
-		return lowerDistributedUnion(loweringContext, ts, depth, schema, besideUnion(schema, pointer), pointer, fin)
+		return lowerDistributedUnion(loweringContext, ts, depth, schema, besideUnion(schema, pointer), pointer)
 	case unionValidationOnly:
-		id, diags := beside(ir.ReasonValidationOnly, "")
+		built, diags := beside(ir.ReasonValidationOnly, "")
 		switch {
 		case writesConjuncts(schema):
 			// The conjuncts' report names them (diagDisjointConjuncts).
-			return id, diags
+			return built, diags
 		case pairSharesNoValue(loweringContext, schema):
-			return id, append(diags, diagUnionsShareNothing(loweringContext, schema, pointer, "its body alone")...)
+			return built, append(diags, diagUnionsShareNothing(loweringContext, schema, pointer, "its body alone")...)
 		case writesBothUnions(schema) || !ownDispatch(loweringContext, schema).buildsModel(loweringContext, schema):
 			// Two sharing only a null the body keeps out share no value with it,
 			// and a union sharing no kind with a body that is no Model none.
-			return id, append(diags, diagUnionApartFromBody(loweringContext, schema, pointer)...)
+			return built, append(diags, diagUnionApartFromBody(loweringContext, schema, pointer)...)
 		default:
-			return id, diags
+			return built, diags
 		}
 	case unionSharesNoKind:
 		return beside(ir.ReasonDegradedLowering,
 			"none of its branches shares a kind with the allOf beside it, so no instance satisfies them together")
 	case unionUncomposableBody:
-		id, diags := beside(ir.ReasonDegradedLowering, "the body is not a model, so it carries no composition to distribute into")
+		built, diags := beside(ir.ReasonDegradedLowering, "the body is not a model, so it carries no composition to distribute into")
 		if st.of != nil {
 			// A principal's conjunction is reported at the schema writing it (refinedDisjoint).
-			return id, diags
+			return built, diags
 		}
-		return id, append(diags, diagUnionApartFromBody(loweringContext, schema, pointer)...)
+		return built, append(diags, diagUnionApartFromBody(loweringContext, schema, pointer)...)
 	case unionUnresolvedBranch:
-		id, diags := beside(ir.ReasonDegradedLowering,
+		built, diags := beside(ir.ReasonDegradedLowering,
 			"a branch's $ref names no referent this compilation resolves")
-		return id, append(diagUnresolvedBranches(loweringContext, schema, pointer), diags...)
+		return built, append(diagUnresolvedBranches(loweringContext, schema, pointer), diags...)
 	case unionRoutedSubtype:
-		return lowerSubtypeUnion(loweringContext, ts, depth, schema, besideUnion(schema, pointer), pointer, fin)
+		return lowerSubtypeUnion(loweringContext, ts, depth, schema, besideUnion(schema, pointer), pointer)
 	case unionNoLiveBranch:
-		id, diags := beside(ir.ReasonDegradedLowering,
+		built, diags := beside(ir.ReasonDegradedLowering,
 			"none of its branches admits an object its body admits, so no variant conjoining the two would hold a value")
 		dead := diagDeadBranches(loweringContext, schema, besideUnion(schema, pointer), deadBranches(loweringContext, schema, schema), pointer, false)
 		if len(dead) == 0 && pairSharesNoValue(loweringContext, schema) {
@@ -399,20 +399,20 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 			// conjuncts' report names no union: the pair says it.
 			dead = diagUnionsShareNothing(loweringContext, schema, pointer, "its body alone")
 		}
-		return id, append(diags, dead...)
+		return built, append(diags, dead...)
 	case unionPairApart:
 		// A schema writing conjuncts beside them refines past them (entryUnionsApart).
-		id, diags := beside(ir.ReasonDegradedLowering, "its oneOf and anyOf share no value, so no instance satisfies them together")
-		return id, append(diags, diagUnionsShareNothing(loweringContext, schema, pointer, "its body alone")...)
+		built, diags := beside(ir.ReasonDegradedLowering, "its oneOf and anyOf share no value, so no instance satisfies them together")
+		return built, append(diags, diagUnionsShareNothing(loweringContext, schema, pointer, "its body alone")...)
 	case unionPassedNull:
 		_, passed := passedOver(loweringContext, schema, schema)
 		return beside(ir.ReasonDegradedLowering, "the "+passed+" beside it leaves the body null alone, which this "+
 			"union admits, so the position admits that null and no variant would hold a value")
 	case unionPassedApart:
 		_, passed := passedOver(loweringContext, schema, schema)
-		id, diags := beside(ir.ReasonDegradedLowering, "the "+passed+" beside it leaves the body no value this union "+
+		built, diags := beside(ir.ReasonDegradedLowering, "the "+passed+" beside it leaves the body no value this union "+
 			"admits, so no instance satisfies them together")
-		return id, append(diags, diagUnionsApart(loweringContext, schema, pointer)...)
+		return built, append(diags, diagUnionsApart(loweringContext, schema, pointer)...)
 	default: // unionHierarchyBase
 		return beside(ir.ReasonDegradedLowering,
 			"the discriminator beside it routes to branches composing this schema, its subtypes, which distributing them into a union would undo")
@@ -516,23 +516,22 @@ func diagUnresolvedBranches(loweringContext lowering.Ctx, schema *statement.Sche
 // holds is settled once every node is interned (discriminatorBesideUnion). The
 // node stands where st says.
 func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
-	reason ir.UnmodeledReason, why string, fin finisher, st stand,
-) (ir.TypeID, []ir.Diagnostic) {
-	var siblings finished
-	beside := discriminatorBesideUnion(loweringContext, ts, schema, schema, pointer).then(siblings.on(func(td ir.TypeDef) []ir.Diagnostic {
-		return preserveUnionSiblingsAt(loweringContext, &td.Common().Unmodeled, schema, pointer, reason, why)
-	})).then(fin)
-	inner, diags := lower(loweringContext, ts, depth, schema, pointer, beside, st)
-	owner := inner
-	if !siblings.ran && !LoweredToOwnNode(loweringContext, st.pointer(pointer), ir.TypeRef{Target: inner}) {
+	reason ir.UnmodeledReason, why string, st stand,
+) (builtPosition, []ir.Diagnostic) {
+	built, diags := lower(loweringContext, ts, depth, schema, pointer, st)
+	if built.node == nil && !LoweredToOwnNode(loweringContext, st.pointer(pointer), ir.TypeRef{Target: built.id}) {
 		// The structural body reduced to a shared/aliased target; hoist an alias
 		// so the preserved union attaches to a node this pointer owns, never to a
 		// shared primitive.
 		var aliasDiags []ir.Diagnostic
-		owner, aliasDiags = internAlias(loweringContext, ts, schema, pointer, ir.TypeRef{Target: inner}, beside, st)
+		built, aliasDiags = internAlias(loweringContext, ts, schema, pointer, ir.TypeRef{Target: built.id}, st)
 		diags = append(diags, aliasDiags...)
 	}
-	return owner, append(diags, siblings.diags...)
+	if built.node != nil {
+		deferDiscriminatorBesideUnion(loweringContext, ts, schema, schema, pointer, built.node)
+		diags = append(diags, preserveUnionSiblingsAt(loweringContext, &built.node.Common().Unmodeled, schema, pointer, reason, why)...)
+	}
+	return built, diags
 }
 
 // preserveUnionSiblingsAt stores the raw oneOf/anyOf of schema under unmodeled,

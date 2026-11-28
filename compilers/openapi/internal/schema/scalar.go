@@ -27,15 +27,15 @@ import (
 // byte and a number carried as text put the logical primitive in Base and the
 // string the value travels as in WireType (docs/compilers/openapi.md#string-formats).
 func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, kind statement.JSONSchemaTypeName, pointer jsontext.Pointer,
-	fin finisher, st stand,
-) (ir.TypeID, keySet, []ir.Diagnostic) {
+	st stand,
+) (builtPosition, keySet, []ir.Diagnostic) {
 	shape := scalarShapeOf(schema, kind, writtenFormat(schema))
 	if shape.shared {
 		// The type and the format beside it selected the shared primitive.
-		return ts.PrimitiveID(shape.base), scalarTypeRead(schema) | shape.read, nil
+		return builtPosition{id: ts.PrimitiveID(shape.base)}, scalarTypeRead(schema) | shape.read, nil
 	}
-	id, diags := hoistScalar(loweringContext, ts, depth, schema, shape, typeKinds(kind), st.foldedEntries(loweringContext, schema, pointer), pointer, fin, st)
-	return id, 0, diags
+	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, typeKinds(kind), st.foldedEntries(loweringContext, schema, pointer), pointer, st)
+	return built, 0, diags
 }
 
 // writtenFormat returns the format schema writes, but for a redaction, which
@@ -146,21 +146,12 @@ func baseForType(st statement.JSONSchemaTypeName) ir.PrimitiveKind {
 // them: that fallback resolves to whatever node the pointer already owns. A
 // scalar hoisted for its format must not lose the bounds written beside it
 // (invariant 2).
-//
-// fin finishes the Scalar once built.
 func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, shape scalarShape, takes kindSet,
-	foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, fin finisher, st stand,
-) (ir.TypeID, []ir.Diagnostic) {
+	foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, st stand,
+) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var text []string
-	if st.of != nil {
-		// The text bounds of a principal are kept once its position has written.
-		outer := fin
-		fin = func(td ir.TypeDef, read keySet, held *principalKept) {
-			diags = append(diags, keepAround(loweringContext, ts, st, td, read, held, schema, pointer, textBounds(loweringContext, schema, text, pointer), outer)...)
-		}
-	}
-	id := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		baseRef := ts.PrimitiveRef(shape.base)
 		enc, encDiags := scalarEncoding(loweringContext, ts, depth, schema, shape.format, takesContent(takes), &common, pointer)
 		diags = append(diags, encDiags...)
@@ -189,8 +180,12 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 		diags = append(diags, consDiags...)
 		sc.Constraints = cons
 		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, takes, sc.Constraints, sc.Unmodeled) | keySetOf(text...)
-	}, fin)
-	return id, diags
+	})
+	if st.of != nil && built.node != nil {
+		// The text bounds of a principal are kept once its position has written.
+		diags = append(diags, keepAround(st, &built, schema, pointer, textBounds(loweringContext, schema, text, pointer))...)
+	}
+	return built, diags
 }
 
 // textBounds is the keeping of bounds, the value bounds schema, written at

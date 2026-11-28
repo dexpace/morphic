@@ -27,10 +27,10 @@ import (
 // Variant per non-null branch (oneOf exclusive, anyOf not), never collapsing a
 // union into optional fields. The Union, standing where st says, holds the
 // value bounds written beside it, as a branch's node, shared by every use of
-// the branch, cannot (docs/compilers/openapi.md#constraints). fin finishes it.
-func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, fin finisher,
+// the branch, cannot (docs/compilers/openapi.md#constraints).
+func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	st stand,
-) (ir.TypeRef, []ir.Diagnostic) {
+) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	at := st.position(schema)
 	if inner, ip, ok := nullUnionCollapse(loweringContext, schema, pointer); ok && !pairedPrincipal(loweringContext, st) {
 		ref, diags := Ref(loweringContext, ts, depth, inner, ip)
@@ -38,54 +38,52 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		// the branch it names says, and declares it where theirs or that
 		// branch's own reference does (unionNullReading).
 		declared := ref.Nullable && ref.Inferred == "" || valueNulls(loweringContext, schema).union.declared == nullAdmitted
-		return nullRef(loweringContext, ref.Target, declared, true), append(diags, liftedNullFindings(loweringContext, at, schema, pointer)...)
+		return builtPosition{}, nullRef(loweringContext, ref.Target, declared, true), append(diags, liftedNullFindings(loweringContext, at, schema, pointer)...)
 	}
 	if allNullUnion(loweringContext, at, schema) {
-		ref, diags := lowerNullOnlyUnion(loweringContext, ts, schema, pointer, fin, st)
+		built, ref, diags := lowerNullOnlyUnion(loweringContext, ts, schema, pointer, st)
 		if st.of == nil {
 			// The union of null alone is a conjunct like any other, so a pair
 			// sharing no value is reported here as where it is not null alone.
 			diags = append(diags, diagUnionsShareNothing(loweringContext, schema, pointer, unionShape)...)
 		}
-		return ref, diags
+		return built, ref, diags
 	}
-	owner, diags := keepingUnread(loweringContext, ts, schema, pointer, dispatch{said: branchesSay(loweringContext, schema, schema)}, fin, st,
-		func(fin finisher) (ir.TypeID, keySet, []ir.Diagnostic) {
-			var diags []ir.Diagnostic
-			tid := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-				unionAt := besideUnion(schema, pointer)
-				unionAt.schema, unionAt.dead = at, pairDeadNulls(loweringContext, at, schema, st)
-				def, unionDiags := buildUnion(loweringContext, ts, unionAt, common,
-					func(b *statement.Statement, vptr jsontext.Pointer) ir.TypeRef {
-						ref, refDiags := Ref(loweringContext, ts, depth, b, vptr)
-						diags = append(diags, refDiags...)
-						return ref
-					})
-				diags = append(diags, unionDiags...)
-				if unionAt.dead != nil {
-					// The report names an entry's union by the entry it is written on,
-					// and a dead branch by the null the rest keeps out, not by a body.
-					reported := unionAt
-					reported.entry, reported.nulls = st.of != nil, true
-					diags = append(diags, keepDeadBranches(loweringContext, &def.Unmodeled, at, reported, st.pointer(pointer))...)
-				}
-				cons, consDiags := ConstraintsOf(loweringContext, &def.Unmodeled, schema, st.foldedEntries(loweringContext, schema, pointer), pointer, st.takes(loweringContext, schema))
-				def.Constraints = cons
-				diags = append(diags, consDiags...)
-				read := nodeBoundsRead(schema, st.takes(loweringContext, schema), def.Constraints, def.Unmodeled)
-				if def.Discriminator != nil {
-					read |= keyBit("discriminator")
-				}
-				return def, read
-			}, fin)
-			return tid, 0, diags
-		})
-	ref, nullDiags := schemaNullRef(loweringContext, owner, schema, siteAt(pointer))
+	var buildDiags []ir.Diagnostic
+	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		unionAt := besideUnion(schema, pointer)
+		unionAt.schema, unionAt.dead = at, pairDeadNulls(loweringContext, at, schema, st)
+		def, unionDiags := buildUnion(loweringContext, ts, unionAt, common,
+			func(b *statement.Statement, vptr jsontext.Pointer) ir.TypeRef {
+				ref, refDiags := Ref(loweringContext, ts, depth, b, vptr)
+				buildDiags = append(buildDiags, refDiags...)
+				return ref
+			})
+		buildDiags = append(buildDiags, unionDiags...)
+		if unionAt.dead != nil {
+			// The report names an entry's union by the entry it is written on,
+			// and a dead branch by the null the rest keeps out, not by a body.
+			reported := unionAt
+			reported.entry, reported.nulls = st.of != nil, true
+			buildDiags = append(buildDiags, keepDeadBranches(loweringContext, &def.Unmodeled, at, reported, st.pointer(pointer))...)
+		}
+		cons, consDiags := ConstraintsOf(loweringContext, &def.Unmodeled, schema, st.foldedEntries(loweringContext, schema, pointer), pointer, st.takes(loweringContext, schema))
+		def.Constraints = cons
+		buildDiags = append(buildDiags, consDiags...)
+		read := nodeBoundsRead(schema, st.takes(loweringContext, schema), def.Constraints, def.Unmodeled)
+		if def.Discriminator != nil {
+			read |= keyBit("discriminator")
+		}
+		return def, read
+	})
+	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{said: branchesSay(loweringContext, schema, schema)}, st, built, 0)
+	diags := slices.Concat(buildDiags, unreadDiags)
+	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 	if st.of == nil {
 		// A principal's conjunction is reported at the schema writing it (refinedDisjoint).
 		diags = append(diags, diagUnionsShareNothing(loweringContext, schema, pointer, unionShape)...)
 	}
-	return ref, slices.Concat(diags, nullDiags, liftedNullFindings(loweringContext, at, schema, pointer))
+	return built, ref, slices.Concat(diags, nullDiags, liftedNullFindings(loweringContext, at, schema, pointer))
 }
 
 // pairDeadNulls marks, by index, each branch of the union schema elects at
@@ -202,19 +200,17 @@ func allNullUnion(loweringContext lowering.Ctx, position, schema *statement.Sche
 // are declared, carries no shape the node's fields could hold, so it is kept
 // verbatim under Unmodeled instead of dropped
 // (docs/compilers/openapi.md#union-null-only). The node stands where st says.
-func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, fin finisher,
+func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
 	st stand,
-) (ir.TypeRef, []ir.Diagnostic) {
-	var branches finished
-	owner, diags := keepingUnread(loweringContext, ts, schema, pointer, dispatch{},
-		branches.on(func(td ir.TypeDef) []ir.Diagnostic {
-			return preserveNullOnlyUnion(loweringContext, td, schema, pointer)
-		}).then(fin), st,
-		func(fin finisher) (ir.TypeID, keySet, []ir.Diagnostic) {
-			return lowerNullAlone(loweringContext, ts, standingValueSet(schema, pointer, st).finishedBy(fin)), 0, nil
-		})
-	ref, nullDiags := schemaNullRef(loweringContext, owner, schema, siteAt(pointer))
-	return ref, slices.Concat(diags, branches.diags, nullDiags, liftedNullFindings(loweringContext, st.position(schema), schema, pointer))
+) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
+	built := lowerNullAlone(loweringContext, ts, standingValueSet(schema, pointer, st))
+	built, diags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, st, built, 0)
+	var branchDiags []ir.Diagnostic
+	if built.node != nil {
+		branchDiags = preserveNullOnlyUnion(loweringContext, built.node, schema, pointer)
+	}
+	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+	return built, ref, slices.Concat(diags, branchDiags, nullDiags, liftedNullFindings(loweringContext, st.position(schema), schema, pointer))
 }
 
 // preserveNullOnlyUnion keeps schema's oneOf/anyOf verbatim under the Unmodeled

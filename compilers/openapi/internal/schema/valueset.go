@@ -21,11 +21,9 @@ import (
 // for a refinement's inline principal, whose node is the position's while its
 // members and reports stay where they are written
 // (docs/compilers/openapi.md#allof-refinement). member marks a member of an
-// enum lowered as a union of literals, which no conjunct types. finish
-// finishes the node, nil for a member's.
+// enum lowered as a union of literals, which no conjunct types.
 type valueSetSite struct {
 	set     *statement.Schema
-	finish  finisher
 	at      stand
 	written jsontext.Pointer
 	member  bool
@@ -35,12 +33,6 @@ type valueSetSite struct {
 // lowers to, its node standing where st says.
 func standingValueSet(schema *statement.Schema, pointer jsontext.Pointer, st stand) valueSetSite {
 	return valueSetSite{set: schema, written: pointer, at: st}
-}
-
-// finishedBy returns vs, its node finished by fin.
-func (vs valueSetSite) finishedBy(fin finisher) valueSetSite {
-	vs.finish = fin
-	return vs
 }
 
 // memberSite is the site of a member of vs's set lowered as a Literal of its
@@ -121,39 +113,33 @@ func principalDispatch(allOfEntryValue allOfEntry) dispatch {
 // stands for the position whichever conjunct decides it
 // (docs/compilers/openapi.md#allof-refinement). What allOfEntryValue writes
 // beside its set that the node has no field for is kept on it, each keyword at
-// its own pointer, as on any node a schema lowers to, before fin finishes it.
+// its own pointer, as on any node a schema lowers to.
 func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, allOfEntryValue allOfEntry, pointer jsontext.Pointer,
-	fin finisher,
-) (ir.TypeID, []ir.Diagnostic) {
+) (builtPosition, []ir.Diagnostic) {
 	bs := allOfEntryValue.schema.Schema
 	dispatch := principalDispatch(allOfEntryValue)
-	var kept, own finished
 	st := stand{of: schema, at: pointer}
-	// The position's own keywords type the value set as a conjunct does, and
-	// it keeps unread what they leave before the principal keeps its own.
-	outside := own.on(func(td ir.TypeDef) []ir.Diagnostic {
-		return keepUnread(loweringContext, ts, schema, pointer, td, dispatchOf(schema).besideAllOf(), valueSetReads(schema, td), stand{}, nil, nil)
-	}).then(fin)
-	var heldBack []ir.Diagnostic
-	position := finisher(func(td ir.TypeDef, read keySet, held *principalKept) {
-		heldBack = keepBuiltAround(loweringContext, st, td, read, held, bs, allOfEntryValue.pointer, outside)
-	})
-	site := valueSetSite{set: bs, written: allOfEntryValue.pointer, at: st, finish: func(td ir.TypeDef, read keySet, held *principalKept) {
-		kept.diags = keepUnread(loweringContext, ts, bs, allOfEntryValue.pointer, td, dispatch, read, st, held, position)
-	}}
-	var id ir.TypeID
-	var built []ir.Diagnostic
+	site := valueSetSite{set: bs, written: allOfEntryValue.pointer, at: st}
+	var built builtPosition
+	var builtDiags []ir.Diagnostic
 	switch dispatch.won {
 	case "const":
-		id, built = lowerConst(loweringContext, ts, site)
+		built, builtDiags = lowerConst(loweringContext, ts, site)
 	case "enum":
-		id, built = lowerEnum(loweringContext, ts, site)
+		built, builtDiags = lowerEnum(loweringContext, ts, site)
 	default:
-		id = lowerNullAlone(loweringContext, ts, site)
+		built = lowerNullAlone(loweringContext, ts, site)
 	}
-	// The value set is the position's node, on which its build keeps what it
-	// did not read.
-	return id, slices.Concat(built, missingArrayItems(loweringContext, bs, allOfEntryValue.pointer), kept.diags, own.diags, heldBack)
+	var keptDiags, ownDiags []ir.Diagnostic
+	if built.node != nil {
+		keptDiags = keepUnread(loweringContext, ts, bs, allOfEntryValue.pointer, &built, dispatch, st)
+		holdBuiltAround(st, &built, bs, allOfEntryValue.pointer)
+		// The position's own keywords type the value set as a conjunct does, and
+		// it keeps unread what they leave before the principal keeps its own.
+		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReads(schema, built.node)}
+		ownDiags = keepUnread(loweringContext, ts, schema, pointer, &ownBuilt, dispatchOf(schema).besideAllOf(), stand{})
+	}
+	return built, slices.Concat(builtDiags, missingArrayItems(loweringContext, bs, allOfEntryValue.pointer), keptDiags, ownDiags)
 }
 
 // setType is the ValueType of the Enum or Literal a refinement's value set

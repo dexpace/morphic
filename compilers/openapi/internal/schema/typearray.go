@@ -26,25 +26,26 @@ import (
 // The Union stands where st says, and each variant, which no source pointer
 // names, under it at /type/<i>, built from what the Union reads beside schema.
 func lowerUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, list typeArray,
-	fin finisher, st stand,
-) (ir.TypeID, []ir.Diagnostic) {
+	st stand,
+) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
+	var variantCloses bool
 	types := list.types
 	at := st.pointer(pointer)
-	id := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		list.foldedEntries = st.foldedEntries(loweringContext, schema, pointer)
 		list.held = st.heldWhole(loweringContext, pointer)
 		var read keySet
-		collect := finisher(func(_ ir.TypeDef, variant keySet, _ *principalKept) { read |= variant })
 		variants := make([]ir.Variant, 0, len(types))
-		for i, st := range types {
+		for i, variantKind := range types {
 			vptr := at + ids.Ptr("type", strconv.Itoa(i))
-			vid, shared, vDiags := lowerTypeVariant(loweringContext, ts, depth, schema, vptr, st, list, collect)
-			read |= shared
+			vb, shared, vDiags := lowerTypeVariant(loweringContext, ts, depth, schema, vptr, variantKind, list)
+			read |= vb.read | shared
+			variantCloses = variantCloses || vb.closesAfterComposition
 			diags = append(diags, vDiags...)
 			variants = append(variants, ir.Variant{
-				Name: compile.NamingHint(string(st)),
-				Type: ir.TypeRef{Target: vid},
+				Name: compile.NamingHint(string(variantKind)),
+				Type: ir.TypeRef{Target: vb.id},
 			})
 		}
 		return &ir.Union{
@@ -53,18 +54,21 @@ func lowerUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 			Exclusive:  typesDisjoint(types),
 			Closed:     true,
 		}, read
-	}, fin)
-	return id, diags
+	})
+	if built.node != nil {
+		built.closesAfterComposition = variantCloses
+	}
+	return built, diags
 }
 
 // typeArray is what every variant of one type array reads beside its schema: the
-// types it lists, the voices of the position it is written at, and the mark an
-// object or array variant's build writes, where the kind-inference policy read
-// the types (lowerTypeList).
+// types it lists, the voices of the position it is written at, and whether an
+// object or array variant's build marks kind-inference (lowerTypeList).
 type typeArray struct {
 	types         []statement.JSONSchemaTypeName
 	foldedEntries []annotation.FoldedAllOfEntry
-	mark          finisher
+	// inferred marks object and array variants with the kind-inference policy.
+	inferred bool
 	// held says the position keeps the principal writing the list whole, so a
 	// variant keeps none of its bounds verbatim (stand.held).
 	held bool
@@ -78,25 +82,31 @@ type typeArray struct {
 // of the kinds of st the position admits (boundKinds), an array one the
 // collection bounds. A scalar one holding them, the format or the content
 // vocabulary is its own Scalar, else the shared primitive, returning what it
-// read; fin finishes one built.
+// read.
 func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, st statement.JSONSchemaTypeName,
-	list typeArray, fin finisher,
-) (ir.TypeID, keySet, []ir.Diagnostic) {
+	list typeArray,
+) (builtPosition, keySet, []ir.Diagnostic) {
 	takes := typeKinds(st) & boundKinds(loweringContext, schema)
 	switch st {
 	case statement.KindObject:
-		id, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, takes, list.mark.then(fin))
-		return id, 0, diags
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, takes)
+		if list.inferred && built.node != nil {
+			markKindInferred(built.node)
+		}
+		return built, 0, diags
 	case statement.KindArray:
-		id, diags := lowerArray(loweringContext, ts, depth, schema, pointer, pointer, list.foldedEntries, list.mark.then(fin))
-		return id, 0, diags
+		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, pointer, list.foldedEntries)
+		if list.inferred && built.node != nil {
+			markKindInferred(built.node)
+		}
+		return built, 0, diags
 	default:
 		shape := scalarShapeOf(schema, st, variantFormat(schema, st, list.types))
 		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, takes) {
-			return ts.PrimitiveID(shape.base), shape.read, nil
+			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
-		id, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takes, list.foldedEntries, pointer, fin, stand{held: list.held})
-		return id, 0, diags
+		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takes, list.foldedEntries, pointer, stand{held: list.held})
+		return built, 0, diags
 	}
 }
 

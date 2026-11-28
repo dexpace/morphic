@@ -63,15 +63,12 @@ func lowerComponentSchema(loweringContext lowering.Ctx, ts *compile.Types, js *s
 	}
 	// This node is the first the pointer owns, so the annotations schemaBody
 	// had nowhere to put now have a home, which its build gives them.
-	var annotated finished
-	var fin finisher
-	if stated(schemaPositionAnnotationSources.Node) {
-		fin = annotated.on(func(td ir.TypeDef) []ir.Diagnostic {
-			return attachDeclaredAnnotations(loweringContext, ts, schemaPositionAnnotationSources.Node, pointer, ref, td)
-		})
+	built, ownDiags := internOwnNode(loweringContext, ts, js, pointer, ref)
+	diags = append(diags, ownDiags...)
+	if built.node != nil && stated(schemaPositionAnnotationSources.Node) {
+		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, built)...)
 	}
-	diags = append(diags, internOwnNode(loweringContext, ts, js, pointer, ref, fin)...)
-	return append(diags, annotated.diags...)
+	return diags
 }
 
 // TopLevelDepth is the nesting a schema position outside the walk starts at.
@@ -213,7 +210,7 @@ func falseSchema(loweringContext lowering.Ctx, ts *compile.Types, pointer jsonte
 	// diagnostic, which Diags.Append drops — so nothing observable rests on this;
 	// it is the honest place for it, not a load-bearing one.
 	var diags []ir.Diagnostic
-	id := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// Kept verbatim beside the approximation, which is what
 		// docs/ir/boundaries.md#degraded-constructs asks of every degraded
 		// lowering that loses something, and what the composition half of this
@@ -233,60 +230,50 @@ func falseSchema(loweringContext lowering.Ctx, ts *compile.Types, pointer jsonte
 			"boolean false schema matches nothing; lowered as a closed empty model "+
 				"with the schema kept verbatim under Unmodeled"))
 		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}, 0
-	}, nil)
-	return id, diags
+	})
+	return built.id, diags
 }
 
 // schemaBody lowers a concrete (non-reference) schema body to a TypeRef, the
-// schema's declaration finishing whatever node the lowering builds at pointer
-// (declared), or the home hoisted here where it lowered to a node it does not
-// own. Its one caller is schemaRefHomed, the body of Ref and CarriedRef, for a
-// position that is no $ref site (refSiteRef takes those). A rule about the
-// declaration itself is checked here, above the dispatch that picks what it
-// lowers to (missingArrayItems). The findings keep their order: the body's, the
-// home's, what the position keeps beside it.
+// schema's declaration finishing whatever node the lowering builds at pointer,
+// or the home hoisted here where it lowered to a node it does not own. Its one
+// caller is schemaRefHomed, the body of Ref and CarriedRef, for a position that
+// is no $ref site (refSiteRef takes those). A rule about the declaration itself
+// is checked here, above the dispatch that picks what it lowers to
+// (missingArrayItems). The findings keep their order: the body's, the home's,
+// what the position keeps beside it.
 func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	diags := missingArrayItemsConjoined(loweringContext, schema, pointer)
-	decl := &declaring{c: loweringContext, ts: ts, s: schema, target: ir.TypeRef{Target: loweringContext.IDs().ForPointer(pointer)}, pointer: pointer, home: home}
-	target, bodyDiags := lowerSchemaBody(loweringContext, ts, depth, schema, pointer, decl.finish, stand{})
+	built, target, bodyDiags := lowerSchemaBody(loweringContext, ts, depth, schema, pointer, stand{})
 	diags = append(diags, bodyDiags...)
-	ref := target
-	// A body kept its unread keywords where its node was built, the only thing
-	// that can say what was read. One lowering to a reference built none, so it
-	// keeps them as a position lowered to one does, and that verdict homes an
-	// alias.
-	if !decl.ran && homesDeclaration(loweringContext, schema, target, pointer, home,
-		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, declarationFoldedEntries(loweringContext, schema, target, pointer))) {
-		var homeDiags []ir.Diagnostic
-		decl.target = target
-		ref, homeDiags = hoistUseHome(loweringContext, ts, schema, target, pointer, decl.finish)
-		diags = append(diags, homeDiags...)
+	if built.node != nil {
+		ownTarget := ir.TypeRef{Target: built.id}
+		declDiags := declarationOn(loweringContext, schema, ownTarget, pointer, home, built)
+		keptDiags := keptOn(loweringContext, ts, schema, ownTarget, pointer, built.node, built.held)
+		settledDiags := settlePrincipalKept(loweringContext, ts, built.held, built.node)
+		return target, slices.Concat(diags, settledDiags, declDiags, keptDiags)
 	}
-	return ref, slices.Concat(diags, decl.diags, decl.kept)
-}
-
-// declaring is a body's declaration s, written at pointer under home, on its
-// way to the node the position lowered to target stands at: what finishes it
-// there (finish), and what it reported.
-type declaring struct {
-	c       lowering.Ctx
-	ts      *compile.Types
-	s       *statement.Schema
-	pointer jsontext.Pointer
-	target  ir.TypeRef
-	diags   []ir.Diagnostic
-	kept    []ir.Diagnostic
-	home    annotation.Home
-	ran     bool
-}
-
-// finish writes the declaration and what the position keeps beside it on td,
-// in hand (declarationOn, keptOn).
-func (d *declaring) finish(td ir.TypeDef, _ keySet, held *principalKept) {
-	d.ran = true
-	d.diags = declarationOn(d.c, d.ts, d.s, d.target, d.pointer, d.home, td)
-	d.kept = keptOn(d.c, d.ts, d.s, d.target, d.pointer, td, held)
+	// A body kept its unread keywords where its node was built, the only thing
+	// that can say what was read. A revisit finding the own node already built
+	// skips keepsAtOutcome and writes nothing. One lowering to a reference
+	// built none, so it keeps them as a position lowered to one does, and that
+	// verdict homes an alias.
+	if LoweredToOwnNode(loweringContext, pointer, target) {
+		return target, diags
+	}
+	if !homesDeclaration(loweringContext, schema, target, pointer, home,
+		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, declarationFoldedEntries(loweringContext, schema, target, pointer))) {
+		return target, diags
+	}
+	homeBuilt, ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer)
+	diags = append(diags, homeDiags...)
+	if homeBuilt.node != nil {
+		declDiags := declarationOn(loweringContext, schema, target, pointer, home, homeBuilt)
+		keptDiags := keptOn(loweringContext, ts, schema, target, pointer, homeBuilt.node, homeBuilt.held)
+		diags = slices.Concat(diags, declDiags, keptDiags)
+	}
+	return ref, diags
 }
 
 // keptOn keeps on td, in hand, the node the position s, written at pointer,
@@ -310,12 +297,9 @@ func keptOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.S
 
 // lowerSchemaBody lowers the body itself, handling the $dynamicRef expansion and
 // the oneOf/anyOf dispatch that precede structural lowering.
-//
-// fin finishes the node the body builds at pointer, and principal the node a
-// refinement's principal builds at its own (lower).
 func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
-	fin finisher, st stand,
-) (ir.TypeRef, []ir.Diagnostic) {
+	st stand,
+) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	if at, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
 		// The expansion settled that the target resolves, by what resolveAt
 		// reads in its own document (resolvesAt), so nothing falls through: that
@@ -324,15 +308,15 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		// irverify.
 		target, _ := resolveAt(loweringContext, ts, at, loweringContext.Statements().At(at))
 		ref, nullDiags := schemaNullRef(loweringContext, target, schema, siteAt(pointer))
-		return ref, append([]ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags...)
+		return builtPosition{}, ref, append([]ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags...)
 	}
 	if declaresUnion(schema) && (st.of != nil || !refinesToEntry(loweringContext, schema, pointer)) {
 		if hasUnionSiblings(loweringContext, schema) {
-			id, unionDiags := lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, fin, st)
-			ref, nullDiags := schemaNullRef(loweringContext, id, schema, siteAt(pointer))
-			return ref, append(unionDiags, nullDiags...)
+			built, unionDiags := lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, st)
+			ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+			return built, ref, append(unionDiags, nullDiags...)
 		}
-		return lowerOneOfAnyOf(loweringContext, ts, depth, schema, pointer, fin, st)
+		return lowerOneOfAnyOf(loweringContext, ts, depth, schema, pointer, st)
 	}
 	unionAt, how, ok := entryUnion(loweringContext, schema, pointer)
 	if ok {
@@ -340,22 +324,22 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		if how == unionRoutedSubtype {
 			lowerUnion = lowerSubtypeUnion
 		}
-		id, unionDiags := lowerUnion(loweringContext, ts, depth, schema, unionAt, pointer, fin)
-		ref, nullDiags := schemaNullRef(loweringContext, id, schema, siteAt(pointer))
-		return ref, append(unionDiags, nullDiags...)
+		built, unionDiags := lowerUnion(loweringContext, ts, depth, schema, unionAt, pointer)
+		ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+		return built, ref, append(unionDiags, nullDiags...)
 	}
-	if how == unionHierarchyBase || how == unionNoLiveBranch || how == unionSharesNoKind || how == unionPassedApart ||
-		how == unionPassedNull {
+	built, bodyDiags := lower(loweringContext, ts, depth, schema, pointer, st)
+	if built.node != nil && (how == unionHierarchyBase || how == unionNoLiveBranch || how == unionSharesNoKind || how == unionPassedApart ||
+		how == unionPassedNull) {
 		// The union stays with its branch, and the discriminator standing with it
 		// on the model, held to its routes as one beside the union is.
-		fin = discriminatorBesideUnion(loweringContext, ts, schema, unionAt.holder, pointer).then(fin)
+		deferDiscriminatorBesideUnion(loweringContext, ts, schema, unionAt.holder, pointer, built.node)
 	}
-	id, bodyDiags := lower(loweringContext, ts, depth, schema, pointer, fin, st)
 	if how == unionNoLiveBranch {
 		bodyDiags = append(bodyDiags, diagDeadEntryUnion(loweringContext, schema, unionAt, pointer)...)
 	}
-	ref, nullDiags := schemaNullRef(loweringContext, id, schema, siteAt(pointer))
-	return ref, append(bodyDiags, nullDiags...)
+	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+	return built, ref, append(bodyDiags, nullDiags...)
 }
 
 // refinesToEntry reports whether s, written at pointer, refines to one of its
@@ -375,51 +359,49 @@ func allOfComposes(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 	return !decisionOf(loweringContext, schema).refines
 }
 
-// lower interns the inline schema at pointer and returns its TypeID. An allOf
-// that refines decides the position
+// lower interns the inline schema at pointer and returns its builtPosition. An
+// allOf that refines decides the position
 // (docs/compilers/openapi.md#allof-refinement): its principal, or where no
 // entry is one, the keywords beside it as if no allOf were written, an enum or
 // a const there being one of its conjuncts rather than its rival. A value set
 // an inline principal writes stands at the position, as one written beside the
 // allOf does, and either is typed by every conjunct (valueSetSite.valueType).
-// Any other schema lowers by its dispatch (lowerDispatched). fin finishes the
-// node built at pointer, principal an inline principal's.
-func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, fin finisher, st stand,
-) (ir.TypeID, []ir.Diagnostic) {
+// Any other schema lowers by its dispatch (lowerDispatched).
+func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, st stand,
+) (builtPosition, []ir.Diagnostic) {
 	if st.of != nil {
 		// schema is the inline principal of the refinement st stands for, a
 		// wrapper's allOf being the position's conjuncts and no rival of its
 		// keywords (principalDispatch).
-		return lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatchOf(schema).besideAllOf(), fin, st)
+		return lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatchOf(schema).besideAllOf(), st)
 	}
 	dispatch, picked := dispatchAt(loweringContext, schema, pointer)
 	refinement, refines := refinementOf(loweringContext, schema, pointer)
 	if !refines {
-		return lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, fin, st)
+		return lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, st)
 	}
 	// The node the position owns is reported on by the visit building it, as
-	// what it keeps unread is (keepingUnread); a node it does not own, by each
+	// what it keeps unread is (finishUnread); a node it does not own, by each
 	// visit.
-	var disjoint finished
-	fin = finisher(func(td ir.TypeDef, _ keySet, held *principalKept) {
-		disjoint.ran = true
-		disjoint.diags = refinedDisjoint(loweringContext, schema, refinement, td, held)
-	}).then(fin)
-	reported := func(id ir.TypeID, diags []ir.Diagnostic) (ir.TypeID, []ir.Diagnostic) {
-		if !disjoint.ran && !LoweredToOwnNode(loweringContext, pointer, ir.TypeRef{Target: id}) {
-			disjoint.diags = refinedDisjoint(loweringContext, schema, refinement, nil, nil)
-		}
-		return id, append(diags, disjoint.diags...)
-	}
-	if entry, ok := valueSetPrincipal(refinement); ok {
+	var built builtPosition
+	var diags []ir.Diagnostic
+	switch entry, isValueSet := valueSetPrincipal(refinement); {
+	case isValueSet:
 		resolveBeaten(loweringContext, ts, refinement)
-		return reported(lowerPrincipalValueSet(loweringContext, ts, schema, entry, pointer, fin))
-	}
-	if picked {
+		built, diags = lowerPrincipalValueSet(loweringContext, ts, schema, entry, pointer)
+	case picked:
 		resolveBeaten(loweringContext, ts, refinement)
-		return reported(lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, fin, st))
+		built, diags = lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, st)
+	default:
+		built, diags = lowerPrincipal(loweringContext, ts, depth, schema, pointer, refinement)
 	}
-	return reported(lowerPrincipal(loweringContext, ts, depth, schema, pointer, refinement, fin))
+	switch {
+	case built.node != nil:
+		diags = append(diags, refinedDisjoint(loweringContext, schema, refinement, built.node, built.held)...)
+	case !LoweredToOwnNode(loweringContext, pointer, ir.TypeRef{Target: built.id}):
+		diags = append(diags, refinedDisjoint(loweringContext, schema, refinement, nil, nil)...)
+	}
+	return built, diags
 }
 
 // refinedDisjoint reports the refinement refinementValue of schema whose union
@@ -488,41 +470,34 @@ func lowersTypeArray(loweringContext lowering.Ctx, schema *statement.Schema, poi
 	return picked && dispatch.won == ""
 }
 
-// lowerDispatched lowers s, at pointer, by the family d picks, which takes
-// precedence over the structural type, else by its types (lowerTyping). The
-// families are conjoined where a schema writes more than one, so
-// picking a winner is a degradation
+// lowerDispatched lowers schema, at pointer, by the family dispatchValue picks,
+// which takes precedence over the structural type, else by its types
+// (lowerTyping). The families are conjoined where a schema writes more than
+// one, so picking a winner is a degradation
 // (docs/compilers/openapi.md#competing-keywords): the ones passed over are kept
 // verbatim beside it (recordSkippedFamilies). A keyword the picked lowering
 // never reads, such as `type: string` beside an allOf, is kept unread
-// (keepingUnread), which keeps what the build did not read. fin
-// finishes the node built at pointer after that keeping.
-func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, dispatchValue dispatch, fin finisher,
+// (finishUnread), which keeps what the build did not read.
+func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, dispatchValue dispatch,
 	st stand,
-) (ir.TypeID, []ir.Diagnostic) {
-	kept := func(build func(fin finisher) (ir.TypeID, []ir.Diagnostic)) (ir.TypeID, []ir.Diagnostic) {
-		return keepingUnread(loweringContext, ts, schema, pointer, dispatchValue, fin, st, func(fin finisher) (ir.TypeID, keySet, []ir.Diagnostic) {
-			id, diags := build(fin)
-			return id, 0, diags
-		})
-	}
+) (builtPosition, []ir.Diagnostic) {
+	var built builtPosition
+	var diags []ir.Diagnostic
 	switch dispatchValue.won {
 	case "const":
-		return kept(func(fin finisher) (ir.TypeID, []ir.Diagnostic) {
-			return lowerConst(loweringContext, ts, standingValueSet(schema, pointer, st).finishedBy(fin))
-		})
+		built, diags = lowerConst(loweringContext, ts, standingValueSet(schema, pointer, st))
 	case "enum":
-		return kept(func(fin finisher) (ir.TypeID, []ir.Diagnostic) {
-			return lowerEnum(loweringContext, ts, standingValueSet(schema, pointer, st).finishedBy(fin))
-		})
+		built, diags = lowerEnum(loweringContext, ts, standingValueSet(schema, pointer, st))
 	case "allOf":
-		return kept(func(fin finisher) (ir.TypeID, []ir.Diagnostic) {
-			return lowerAllOf(loweringContext, ts, depth, schema, pointer, !slices.Contains(dispatchValue.said, "discriminator"), dispatchValue.mixin, fin)
-		})
+		built, diags = lowerAllOf(loweringContext, ts, depth, schema, pointer, !slices.Contains(dispatchValue.said, "discriminator"), dispatchValue.mixin)
+	default:
+		// won is "": the schema declares no family, or only an allOf that
+		// refines with no entry deciding what the position is, so its types
+		// decide.
+		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, typingOf(loweringContext, schema), st)
 	}
-	// won is "": the schema declares no family, or only an allOf that refines
-	// with no entry deciding what the position is, so its types decide.
-	return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, typingOf(loweringContext, schema), fin, st)
+	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatchValue, st, built, 0)
+	return built, slices.Concat(diags, unreadDiags)
 }
 
 // typedBy is what names the types a schema picking no family lowers by.
@@ -584,63 +559,54 @@ func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
 // or an array its shape keywords speak of marked where the kind-inference
 // policy read the kind; a type naming null alone to the value set of null; and
 // nothing naming a kind to the top type. The keywords the node cannot hold are
-// kept beside it (keepingUnread, keepUnreadAcross). fin finishes the node
-// standing at pointer.
+// kept beside it (finishUnread, keepUnreadAcross).
 func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, dispatchValue dispatch, typingValue typing,
-	fin finisher, st stand,
-) (ir.TypeID, []ir.Diagnostic) {
-	var mark finisher
-	if typingValue.inferred {
-		mark = markKindInferred
+	st stand,
+) (builtPosition, []ir.Diagnostic) {
+	if len(typingValue.types) > 1 {
+		return lowerTypeList(loweringContext, ts, depth, schema, pointer, typingValue, st)
 	}
-	var build func(fin finisher) (ir.TypeID, keySet, []ir.Diagnostic)
+	var built builtPosition
+	var shared keySet
+	var diags []ir.Diagnostic
 	switch {
 	case typingValue.by == byNull:
 		// Every type schema names is null, so its value space is null and nothing
 		// else, which is no schemaless position's (docs/compilers/openapi.md#null-alone).
-		build = func(fin finisher) (ir.TypeID, keySet, []ir.Diagnostic) {
-			return lowerNullAlone(loweringContext, ts, standingValueSet(schema, pointer, st).finishedBy(fin)), 0, nil
-		}
+		built = lowerNullAlone(loweringContext, ts, standingValueSet(schema, pointer, st))
 	case typingValue.top():
-		build = func(finisher) (ir.TypeID, keySet, []ir.Diagnostic) { return ts.PrimitiveID(ir.PrimitiveAny), 0, nil }
-	case len(typingValue.types) > 1:
-		return lowerTypeList(loweringContext, ts, depth, schema, pointer, typingValue, fin, st)
+		built = builtPosition{id: ts.PrimitiveID(ir.PrimitiveAny)}
 	case typingValue.by == byShape && typingValue.object():
 		// The node asserts an object, as the bounds beside it read it
 		// (boundKinds): one an object does not take is kept.
-		build = func(fin finisher) (ir.TypeID, keySet, []ir.Diagnostic) {
-			id, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundKinds(loweringContext, schema), mark.then(fin))
-			return id, 0, diags
-		}
+		built, diags = lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundKinds(loweringContext, schema))
 	case typingValue.by == byShape:
-		build = func(fin finisher) (ir.TypeID, keySet, []ir.Diagnostic) {
-			id, diags := lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer), mark.then(fin))
-			return id, 0, diags
-		}
+		built, diags = lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer))
 	default:
-		build = func(fin finisher) (ir.TypeID, keySet, []ir.Diagnostic) {
-			return lowerTyped(loweringContext, ts, depth, schema, pointer, typingValue.types[0], fin, st)
-		}
+		built, shared, diags = lowerTyped(loweringContext, ts, depth, schema, pointer, typingValue.types[0], st)
 	}
-	return keepingUnread(loweringContext, ts, schema, pointer, dispatchValue, fin, st, build)
+	if typingValue.inferred && built.node != nil {
+		markKindInferred(built.node)
+	}
+	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatchValue, st, built, shared)
+	return built, slices.Concat(diags, unreadDiags)
 }
 
-// lowerTyped dispatches a single-typed schema to its structural or scalar form,
-// fin finishing the node it builds at pointer, and returns what a lowering to
-// a shared primitive read.
+// lowerTyped dispatches a single-typed schema to its structural or scalar form
+// and returns what a lowering to a shared primitive read.
 func lowerTyped(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, kind statement.JSONSchemaTypeName,
-	fin finisher, st stand,
-) (ir.TypeID, keySet, []ir.Diagnostic) {
+	st stand,
+) (builtPosition, keySet, []ir.Diagnostic) {
 	switch kind {
 	case statement.KindObject:
 		// An object composes, so no refinement's principal reaches here.
-		id, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, kindObject, fin)
-		return id, 0, diags
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, kindObject)
+		return built, 0, diags
 	case statement.KindArray:
-		id, diags := lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer), fin)
-		return id, 0, diags
+		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer))
+		return built, 0, diags
 	default:
-		return scalarTypeID(loweringContext, ts, depth, schema, kind, pointer, fin, st)
+		return scalarTypeID(loweringContext, ts, depth, schema, kind, pointer, st)
 	}
 }
 

@@ -23,14 +23,13 @@ import (
 // lowerArray hoists an array schema, written at pointer, at at, as a Tuple when
 // its `items` is a list its dialect reads as one (listedTuple), or when
 // prefixItems is present, else a List over its item schema, each with the
-// collection bounds it declares met with those foldedEntries write, fin
-// finishing it once built.
+// collection bounds it declares met with those foldedEntries write.
 func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
-	foldedEntries []annotation.FoldedAllOfEntry, fin finisher,
-) (ir.TypeID, []ir.Diagnostic) {
+	foldedEntries []annotation.FoldedAllOfEntry,
+) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
-	id := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons := collectionBoundsMetWithFoldedEntries(ownCollectionConstraints(schema), foldedEntries)
 		if n, tuple := listedTuple(loweringContext, schema); tuple {
 			typeDef, tupleDiags := buildListedTuple(loweringContext, ts, depth, schema, common, pointer, n, cons)
@@ -45,8 +44,8 @@ func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		element, elementDiags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(itemsSchema(schema)), pointer+ids.Ptr("items"))
 		diags = append(diags, elementDiags...)
 		return &ir.List{TypeCommon: common, ElementType: element, Constraints: cons}, read
-	}, fin)
-	return id, diags
+	})
+	return built, diags
 }
 
 // listedTuple returns how many schemas schema writes `items` as a list of where

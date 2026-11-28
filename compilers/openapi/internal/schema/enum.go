@@ -35,7 +35,7 @@ import (
 // A `null` entry is neither member nor variant but the reference's Nullable
 // bit, which schemaAdmitsNull decides at every site (enumEntries), so a list
 // of null alone is an Enum with no member.
-func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (ir.TypeID, []ir.Diagnostic) {
+func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
 	schema, written := site.set, site.written
 	members := schema.Enum()
 	var diags []ir.Diagnostic
@@ -72,11 +72,11 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			Closed:     true,
 		}
 	}
-	id := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := build(common)
 		return td, valueSetReads(site.set, td)
-	}, site.finish)
-	return id, diags
+	})
+	return built, diags
 }
 
 // enumEntry is one entry of an enum as written: its node, its index in the
@@ -285,11 +285,11 @@ func enumAsUnion(loweringContext lowering.Ctx, ts *compile.Types, site valueSetS
 	variants := make([]ir.Variant, 0, len(entries))
 	for _, enumEntry := range entries {
 		lptr := site.written + ids.Ptr("enum", strconv.Itoa(enumEntry.index))
-		litID, litDiags := hoistLiteral(loweringContext, ts, site.memberSite(lptr), enumEntry.node)
+		litBuilt, litDiags := hoistLiteral(loweringContext, ts, site.memberSite(lptr), enumEntry.node)
 		diags = append(diags, litDiags...)
 		variants = append(variants, ir.Variant{
 			Name: compile.NamingHint(lowering.NameAt(loweringContext, lptr)),
-			Type: ir.TypeRef{Target: litID},
+			Type: ir.TypeRef{Target: litBuilt.id},
 		})
 	}
 	return &ir.Union{
@@ -305,22 +305,22 @@ func enumAsUnion(loweringContext lowering.Ctx, ts *compile.Types, site valueSetS
 // at the const, a value no type that schema declares admits, as enumEntries reports an enum member. The Literal
 // holds the value as written, and a type it does not fit is kept
 // verbatim as unread.
-func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (ir.TypeID, []ir.Diagnostic) {
+func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
 	constant := site.set.Const()
 	val, err := value.FromNode(constant)
 	if err == nil && val.Kind == ir.ValueNull {
 		return nullConst(loweringContext, ts, site)
 	}
-	id, diags := hoistLiteral(loweringContext, ts, site, constant)
+	built, diags := hoistLiteral(loweringContext, ts, site, constant)
 	if err != nil {
-		return id, diags // hoistLiteral reported it
+		return built, diags // hoistLiteral reported it
 	}
 	if types := site.set.Types(); !typesAdmit(types, val) {
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, site.written+ids.Ptr("const"),
 			"const %s is no value of the declared type %s, which JSON Schema conjoins with const, so no instance "+
 				"matches it; the literal holds the value as written", describeValue(val), typeList(types)))
 	}
-	return id, diags
+	return built, diags
 }
 
 // nullConst lowers `const: null` as `enum: [null]` lowers (lowerEnum), to the
@@ -328,12 +328,12 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 // (docs/ir/containers.md#literals). Where a keyword beside the const excludes
 // null, the position admits nothing, which is reported at the const as
 // enumEntries reports such a member.
-func nullConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (ir.TypeID, []ir.Diagnostic) {
-	id := lowerNullAlone(loweringContext, ts, site)
+func nullConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
+	built := lowerNullAlone(loweringContext, ts, site)
 	if schemaAdmitsNull(loweringContext, site.set) {
-		return id, nil
+		return built, nil
 	}
-	return id, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, site.written+ids.Ptr("const"),
+	return built, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, site.written+ids.Ptr("const"),
 		"const null admits no instance: a keyword beside the const excludes null, and JSON Schema "+
 			"conjoins the two; lowered as an enum with no member, and the reference admits no null")}
 }
@@ -344,11 +344,11 @@ func nullConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 // by null alone (docs/compilers/openapi.md#null-alone). Its ValueType is what
 // that schema's type and format select, as an enum's is (enumValueType), the
 // top type where they select none, narrowed as the site types it.
-func lowerNullAlone(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) ir.TypeID {
+func lowerNullAlone(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
 	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
 		return td, valueSetReads(site.set, td)
-	}, site.finish)
+	})
 }
 
 // hoistLiteral hoists a single node as a Literal type at the site's position,
@@ -359,16 +359,16 @@ func lowerNullAlone(loweringContext lowering.Ctx, ts *compile.Types, site valueS
 // component's stable named ID) and each individual member of a heterogeneous
 // enum (enumAsUnion, always an anonymous sub-pointer).
 //
-// It returns the interned ID, plus the diagnostic an unconvertible node
+// It returns the built node, plus the diagnostic an unconvertible node
 // produces — none when the node converts.
-func hoistLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, node *yaml.Node) (ir.TypeID, []ir.Diagnostic) {
+func hoistLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, node *yaml.Node) (builtPosition, []ir.Diagnostic) {
 	// Captured from inside the build rather than reported around it, which keeps
 	// the report tied to the node actually being constructed. Reporting eagerly
 	// would be indistinguishable today — a second visit produces the identical
 	// diagnostic, which Diags.Append drops — so nothing observable rests on this;
 	// it is the honest place for it, not a load-bearing one.
 	var diags []ir.Diagnostic
-	id := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		val, err := value.FromNode(node)
 		if err != nil {
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, site.written,
@@ -378,8 +378,8 @@ func hoistLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSet
 		}
 		td := &ir.Literal{TypeCommon: common, Value: val, ValueType: site.literalType(loweringContext, val)}
 		return td, valueSetReads(site.set, td)
-	}, site.finish)
-	return id, diags
+	})
+	return built, diags
 }
 
 // literalValueType picks a Literal's ValueType as enumValueType picks an

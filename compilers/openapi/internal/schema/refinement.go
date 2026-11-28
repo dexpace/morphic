@@ -17,36 +17,33 @@ import (
 // lowerPrincipal lowers the entry r uses where s, written at pointer, refines.
 // A $ref goes through Ref, as fillRefEntry's does, keeping the alias what is
 // written beside it always has, in a frame of its own. An inline entry lowers
-// by its own keywords, its node standing at pointer for the whole conjunction,
-// finished by fin, its children and the reports on what it writes where they are
-// written (docs/compilers/openapi.md#allof-refinement). A $ref the principal beat
-// is still resolved: nothing else may lower what it names.
+// by its own keywords, its node standing at pointer for the whole conjunction
+// so outer frames finish it, its children and the reports on what it writes
+// where they are written (docs/compilers/openapi.md#allof-refinement). A $ref
+// the principal beat is still resolved: nothing else may lower what it names.
 func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, refinementValue refinement,
-	fin finisher,
-) (ir.TypeID, []ir.Diagnostic) {
+) (builtPosition, []ir.Diagnostic) {
 	entry := refinementValue.principal
 	resolveBeaten(loweringContext, ts, refinementValue)
 	if entry.schema.Ref != nil {
 		ref, diags := schemaRefHomed(loweringContext, ts, depth, entry.schema, entry.pointer, annotation.HomeOwnNode)
-		return ref.Target, diags
+		return builtPosition{id: ref.Target}, diags
 	}
-	// The node keeps the content vocabulary the entry writes where it holds
-	// none, as the entry's own node would (recordUnplacedContent).
-	var content, built []ir.Diagnostic
 	st := stand{of: schema, at: pointer}
-	// What the principal's build kept on the node itself is held back while
-	// the position writes, the last of the principal's to leave and the first
-	// kept again.
-	outside := fin
-	position := finisher(func(td ir.TypeDef, read keySet, held *principalKept) {
-		built = keepBuiltAround(loweringContext, st, td, read, held, entry.schema.Schema, entry.pointer, outside)
-	})
-	fin = func(td ir.TypeDef, read keySet, held *principalKept) {
-		keeping := unplacedContent(loweringContext, entry.schema.Schema, td, entry.pointer)
-		content = keepAround(loweringContext, ts, st, td, read, held, entry.schema.Schema, entry.pointer, keeping, position)
+	built, ref, diags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, st)
+	if built.node != nil {
+		// The node keeps the content vocabulary the entry writes where it holds
+		// none, as the entry's own node would (recordUnplacedContent).
+		keeping := unplacedContent(loweringContext, entry.schema.Schema, built.node, entry.pointer)
+		diags = append(diags, keepAround(st, &built, entry.schema.Schema, entry.pointer, keeping)...)
+		// What the principal's build kept on the node itself is held back while
+		// the position writes, the last of the principal's to leave and the
+		// first kept again.
+		holdBuiltAround(st, &built, entry.schema.Schema, entry.pointer)
+	} else {
+		built.id = ref.Target
 	}
-	ref, diags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, fin, st)
-	return ref.Target, slices.Concat(missingArrayItemsConjoined(loweringContext, entry.schema.Schema, entry.pointer), diags, built, content)
+	return built, slices.Concat(missingArrayItemsConjoined(loweringContext, entry.schema.Schema, entry.pointer), diags)
 }
 
 // resolveBeaten resolves each $ref of refinementValue but its principal:
