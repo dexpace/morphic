@@ -125,7 +125,7 @@ func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statem
 	if st.of != nil {
 		foldedEntries = st.foldedEntries(loweringContext, schema, pointer)
 	}
-	cons, diags := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, st.takes(loweringContext, schema))
+	cons, diags := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, boundHomes{value: st.takes(loweringContext, schema)})
 	return internAliasHolding(loweringContext, ts, cons, kept, boundsRead(schema, st.takes(loweringContext, schema), nil), st.pointer(pointer), target), diags
 }
 

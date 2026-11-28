@@ -574,3 +574,43 @@ components:
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityInfo),
 		"unread keyword is reported once across both visits: %+v", diags)
 }
+
+// TestParameterReusedAcrossOperations_FoldsCollectionBounds pins that a
+// component parameter whose allOf refines an array with folded collection
+// bounds and docs lowers to one list holding the folded bounds and docs when
+// visited by two operations, with nothing unmodeled and no diagnostics.
+func TestParameterReusedAcrossOperations_FoldsCollectionBounds(t *testing.T) {
+	t.Parallel()
+	spec := `openapi: 3.1.0
+info: {title: t, version: "1"}
+paths:
+  /a:
+    get:
+      parameters: [{$ref: '#/components/parameters/P'}]
+      responses: {'200': {description: ok}}
+  /b:
+    get:
+      parameters: [{$ref: '#/components/parameters/P'}]
+      responses: {'200': {description: ok}}
+components:
+  parameters:
+    P:
+      name: p
+      in: query
+      schema: {allOf: [{type: array, items: {type: string}}, {minItems: 1, description: d}, {maxItems: 3, title: t}]}
+`
+	doc, diags := parseFull(t, spec)
+	assert.Empty(t, diags)
+	assert.Empty(t, validated(t, doc))
+
+	const id = ir.TypeID("type/anonymous/components/parameters/P/schema")
+	list, ok := doc.Types[id].(*ir.List)
+	require.True(t, ok, "reused component parameter lowers to one list")
+	require.NotNil(t, list.Constraints)
+	assert.Equal(t, new(int64(1)), list.Constraints.MinItems)
+	assert.Equal(t, new(int64(3)), list.Constraints.MaxItems)
+	assert.False(t, list.Constraints.UniqueItems)
+	assert.Equal(t, "t", list.Docs.Summary)
+	assert.Equal(t, "d", list.Docs.Description)
+	assert.Empty(t, list.Unmodeled)
+}

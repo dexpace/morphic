@@ -27,14 +27,14 @@ import (
 // byte and a number carried as text put the logical primitive in Base and the
 // string the value travels as in WireType (docs/compilers/openapi.md#string-formats).
 func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, kind statement.JSONSchemaTypeName, pointer jsontext.Pointer,
-	st stand,
+	homes boundHomes, st stand,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	shape := scalarShapeOf(schema, kind, writtenFormat(schema))
 	if shape.shared {
 		// The type and the format beside it selected the shared primitive.
 		return builtPosition{id: ts.PrimitiveID(shape.base)}, scalarTypeRead(schema) | shape.read, nil
 	}
-	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, typeKinds(kind), st.foldedEntries(loweringContext, schema, pointer), pointer, st)
+	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(kind)), homes, st.foldedEntries(loweringContext, schema, pointer), pointer, st)
 	return built, 0, diags
 }
 
@@ -141,19 +141,19 @@ func baseForType(st statement.JSONSchemaTypeName) ir.PrimitiveKind {
 // shape's format name and the wire type it names, if any.
 //
 // The node carries the value constraints schema and foldedEntries, the
-// position's, write that apply to the kinds takes, because owning a node is
-// what stops hoistDeclarationHome hoisting the alias that would otherwise carry
-// them: that fallback resolves to whatever node the pointer already owns. A
-// scalar hoisted for its format must not lose the bounds written beside it
+// position's, write that apply to the kinds homes names, because owning a node
+// is what stops hoistDeclarationHome hoisting the alias that would otherwise
+// carry them: that fallback resolves to whatever node the pointer already owns.
+// A scalar hoisted for its format must not lose the bounds written beside it
 // (invariant 2).
-func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, shape scalarShape, takes kindSet,
+func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, shape scalarShape, withContent bool, homes boundHomes,
 	foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, st stand,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var text []string
 	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		baseRef := ts.PrimitiveRef(shape.base)
-		enc, encDiags := scalarEncoding(loweringContext, ts, depth, schema, shape.format, takesContent(takes), &common, pointer)
+		enc, encDiags := scalarEncoding(loweringContext, ts, depth, schema, shape.format, withContent, &common, pointer)
 		diags = append(diags, encDiags...)
 		if shape.wire != nil {
 			wireRef := ts.PrimitiveRef(*shape.wire)
@@ -164,9 +164,9 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 			enc = nil
 		}
 		sc := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: enc}
-		cons, consDiags := ConstraintsOf(loweringContext, &sc.Unmodeled, schema, foldedEntries, pointer, takes)
-		if carriesNumberAsText(sc) {
-			cons = nil
+		var cons *ir.Constraints
+		var consDiags []ir.Diagnostic
+		if homes.numberText {
 			switch {
 			case st.held:
 				// A variant of a principal held whole keeps none, nor reads them:
@@ -174,12 +174,14 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 			case st.of != nil:
 				text = declaredConstraints(schema)
 			default:
-				consDiags = append(consDiags, keepTextBounds(loweringContext, &sc.Unmodeled, schema, declaredConstraints(schema), pointer)...)
+				consDiags = keepTextBounds(loweringContext, &sc.Unmodeled, schema, declaredConstraints(schema), pointer)
 			}
+		} else {
+			cons, consDiags = ConstraintsOf(loweringContext, &sc.Unmodeled, schema, foldedEntries, pointer, homes)
 		}
 		diags = append(diags, consDiags...)
 		sc.Constraints = cons
-		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, takes, sc.Constraints, sc.Unmodeled) | keySetOf(text...)
+		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, homes.value, sc.Constraints, sc.Unmodeled) | keySetOf(text...)
 	})
 	if st.of != nil && built.node != nil {
 		// The text bounds of a principal are kept once its position has written.

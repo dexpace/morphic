@@ -40,7 +40,8 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	unionAtValue.dead = deadBranches(loweringContext, schema, unionAtValue.holder)
 	unionAtValue.deadRoutes = deadRoutesOf(loweringContext, unionAtValue)
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		body := composedBody{schema: schema, comp: readAllOf(loweringContext, schema, pointer),
+		comp := readAllOf(loweringContext, schema, pointer)
+		body := composedBody{schema: schema, comp: comp, homes: boundHomes{value: comp.bounds},
 			foldedEntries: positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: bodyKindInferred(loweringContext, schema), union: unionAtValue}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, body.comp, composedShape)...)
 		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer)...)
@@ -146,6 +147,7 @@ type composedBody struct {
 	schema        *statement.Schema
 	comp          allOfComposition              // schema's flattened allOf, built once for every variant
 	foldedEntries []annotation.FoldedAllOfEntry // what comp's folding entries say of the position, read once too
+	homes         boundHomes                    // bounds the distributing position holds
 	// inferred marks a schema the kind-inference policy made the model its
 	// variants compose (bodyKindInferred), so a variant over a branch that
 	// declares no object names the policy.
@@ -254,7 +256,7 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	branch ir.TypeID, composes bool, common ir.TypeCommon,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	kinds, _ := lowersTo(loweringContext, b)
-	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, body.comp.bounds&kinds)
+	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, boundHomes{value: body.homes.value & kinds})
 	model := &ir.Model{TypeCommon: common, Constraints: cons}
 	fields := newModelFields(loweringContext, ts, model)
 	if composes {

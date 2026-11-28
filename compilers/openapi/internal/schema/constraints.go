@@ -22,20 +22,19 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// ConstraintsOf returns the value constraints schema and its foldedEntries
-// write that apply to a value of the kinds takes, the position's types', and of
-// each writer's (writerTakes), or nil where they write none, for the node or
-// carrier at pointer to hold (docs/compilers/openapi.md#constraints). A bound
-// several write meets (merge.Constraints): a folded entry speaks only where
-// its bounds meet every other writer's
-// (docs/compilers/openapi.md#allof-inline-residue). Of two patterns the first
-// writer's stands: schema's, but the position's own keywords'
+// ConstraintsOf returns the value constraints schema and foldedEntries write
+// for the kinds homes.value names and each writer's (writerTakes), or nil where
+// none are written, for the node or carrier at pointer
+// (docs/compilers/openapi.md#constraints). Multiple writers meet
+// (merge.Constraints): a folded entry speaks only where its bounds meet every
+// other writer's (docs/compilers/openapi.md#allof-inline-residue). Of two
+// patterns, the first writer's stands: schema's, except the position's own
 // (annotation.FoldedAllOfEntry.Beside) before an inline principal's
 // (patternBeside).
 //
-// unmodeled is the Unmodeled of that node or carrier, keeping a 3.0 exclusive
-// modifier with no bound beside it (GitHub #286).
-func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, takes kindSet) (*ir.Constraints, []ir.Diagnostic) {
+// unmodeled keeps a 3.0 exclusive modifier with no bound beside it (GitHub #286).
+func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) (*ir.Constraints, []ir.Diagnostic) {
+	takes := homes.value
 	cons, diags := constraintsAt(loweringContext, unmodeled, schema, pointer, boundsFor(takes))
 	for _, foldedAllOfEntry := range foldedEntries {
 		foldedConstraints, foldedConstraintDiags := constraintsAt(loweringContext, unmodeled, foldedAllOfEntry.Node, foldedAllOfEntry.At, boundsFor(writerTakes(takes, foldedAllOfEntry.Node)))
@@ -59,21 +58,10 @@ func modelTakes(takes kindSet) kindSet {
 	return takes & kindObject
 }
 
-// carriesNumberAsText reports whether td is a Scalar over a number written as
-// its text (scalarTypeID), whose Constraints would speak of the number
-// (docs/ir/constraints.md#constraints). Every value bound written beside it
-// bounds something else, the text's length or pattern or an instance of
-// another kind than the string JSON Schema applies it to, so it holds none
-// (keepTextBounds).
-func carriesNumberAsText(td ir.TypeDef) bool {
-	sc, ok := td.(*ir.Scalar)
-	return ok && sc != nil && sc.Encoding != nil && sc.Encoding.Name == numberTextEncoding &&
-		sc.Encoding.WireType != nil
-}
-
 // carriesText reports whether the Scalar a type st that schema writes lowers
-// to, taking format, is one carriesNumberAsText holds, read off the shape
-// scalarTypeID builds it by.
+// to, taking format, carries a number written as its text (scalarShapeOf),
+// whose Constraints would speak of the number rather than the text
+// (docs/ir/constraints.md#constraints).
 func carriesText(schema *statement.Schema, st statement.JSONSchemaTypeName, format string) bool {
 	shape := scalarShapeOf(schema, st, format)
 	return shape.format == numberTextEncoding && shape.wire != nil
@@ -81,10 +69,10 @@ func carriesText(schema *statement.Schema, st statement.JSONSchemaTypeName, form
 
 // keepTextBounds keeps each of bounds, value bounds schema writes, verbatim on
 // unmodeled, under openapi:<keyword> with no_ir_home, for a position carrying a
-// number as text, whose Constraints hold none (carriesNumberAsText), with an
-// info at each: those written beside the position's own keywords, and those an
-// inline allOf entry keeps (recordOwnKeywords). The node keeps them, and a
-// carrier of it keeps none (CarrierConstraintsOf).
+// number as text, whose Constraints hold none (carriesText), with an info at
+// each: those written beside the position's own keywords, and those an inline
+// allOf entry keeps (recordOwnKeywords). The node keeps them, and a carrier of
+// it keeps none (CarrierConstraintsOf).
 func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, bounds []string, pointer jsontext.Pointer) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, keyword := range bounds {
@@ -346,21 +334,22 @@ func referenceConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 	if !stated(schema) {
 		return nil, nil
 	}
-	takes := boundKinds(loweringContext, schema)
-	cons, diags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, takes)
-	if takes&kindArray == 0 {
+	homes := homesAt(loweringContext, schema, target, pointer)
+	cons, diags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, homes)
+	if homes.value&kindArray == 0 {
 		return cons, diags
 	}
 	cons = merge.Constraints(cons, heldCollectionBounds(schema))
-	if len(foldedEntries) > 0 && homesAt(loweringContext, schema, target, pointer).collection {
-		cons = collectionBoundsMetWithFoldedEntries(cons, foldedEntries)
-	}
-	return cons, diags
+	return collectionBoundsMetWithFoldedEntries(cons, foldedEntries, homes), diags
 }
 
 // collectionBoundsMetWithFoldedEntries is cons met with the collection bounds
-// foldedEntries write, which agree where they speak (foldingAllOfEntries).
-func collectionBoundsMetWithFoldedEntries(cons *ir.Constraints, foldedEntries []annotation.FoldedAllOfEntry) *ir.Constraints {
+// foldedEntries write where homes.collection holds, which agree where they
+// speak (foldingAllOfEntries).
+func collectionBoundsMetWithFoldedEntries(cons *ir.Constraints, foldedEntries []annotation.FoldedAllOfEntry, homes boundHomes) *ir.Constraints {
+	if !homes.collection {
+		return cons
+	}
 	for _, foldedAllOfEntry := range foldedEntries {
 		cons = merge.Constraints(cons, heldCollectionBounds(foldedAllOfEntry.Node))
 	}

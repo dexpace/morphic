@@ -44,21 +44,21 @@ func (h boundHomes) reads(schema *statement.Schema) keySet {
 // position admits take (boundKinds), and collection bounds where it is a use of
 // the principal, a reference (referenceReads), where those types admit an
 // array. A node the position owns holds what the lowering that builds it folds
-// of them (ownHomes).
+// of them (boundsHeldAt).
 func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) boundHomes {
 	if !LoweredToOwnNode(loweringContext, pointer, target) {
 		refinement, refined := refinementOf(loweringContext, schema, pointer)
 		takes := boundKinds(loweringContext, schema)
 		return boundHomes{value: takes, collection: refined && refinement.principal != nil && takes&kindArray != 0}
 	}
-	return ownHomes(loweringContext, schema, pointer)
+	return boundsHeldAt(loweringContext, schema, pointer)
 }
 
-// ownHomes returns which bounds the node the refinement s, written at pointer,
-// owns holds for the voices of its allOf: where an inline principal built it,
-// that principal's (nodeHomes), none for a value set's or a $ref's, and
-// otherwise what s's own dispatch builds.
-func ownHomes(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) boundHomes {
+// boundsHeldAt returns which bounds the node the position schema, written at
+// pointer, owns holds for the voices of its allOf: where an inline principal
+// built it, that principal's (nodeHomes), none for a value set's or a $ref's,
+// and otherwise what schema's own dispatch builds.
+func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) boundHomes {
 	takes := boundKinds(loweringContext, schema)
 	if refinement, refined := refinementOf(loweringContext, schema, pointer); refined && refinement.principal != nil {
 		entry := refinement.principal
@@ -71,13 +71,13 @@ func ownHomes(loweringContext lowering.Ctx, schema *statement.Schema, pointer js
 	return nodeHomes(loweringContext, schema, dispatch, takes)
 }
 
-// nodeHomes returns which bounds the node s lowers to by the dispatch d holds,
-// as its builder reads them of the voices, takes the kinds its position
-// admits: none of a value set's, the value bounds of the types a Scalar built
-// for each type its lowering names (typingOf) takes, the collection bounds of
-// an array's List or Tuple, a type list's variant's among them, a union's of
-// oneOf or anyOf the value bounds alone, and none of an object's, which
-// lowerModel builds with no voice.
+// nodeHomes returns which bounds the node schema lowers to by the dispatch
+// dispatchValue holds, as its builder reads them of the voices, takes the kinds
+// its position admits: none of a value set's, the value bounds of the types a
+// Scalar built for each type its lowering names (typingOf) takes, the
+// collection bounds of an array's List or Tuple, a type list's variant's among
+// them, a union's of oneOf or anyOf the value bounds alone, and none of an
+// object's, which lowerModel builds with no voice.
 func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchValue dispatch, takes kindSet) boundHomes {
 	if dispatchValue.won == "const" || dispatchValue.won == "enum" {
 		return boundHomes{}
@@ -85,25 +85,39 @@ func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchV
 	if declaresUnion(schema) {
 		return boundHomes{value: takes}
 	}
-	typing := typingOf(loweringContext, schema)
-	if typing.top() {
+	return typingHomes(schema, typingOf(loweringContext, schema), takes)
+}
+
+// typingHomes returns the boundHomes held by a node built for typingValue over
+// schema, where the enclosing position admits takes.
+func typingHomes(schema *statement.Schema, typingValue typing, takes kindSet) boundHomes {
+	if typingValue.top() {
 		return boundHomes{value: takes}
 	}
 	var homes boundHomes
-	for _, st := range typing.types {
-		switch st {
-		case statement.KindObject:
-		case statement.KindArray:
-			homes.collection = true
-		default:
-			// A type list's variant takes the format only where no other listed
-			// type pairs with it (variantFormat), as lowerTypeVariant builds it.
-			if carriesText(schema, st, variantFormat(schema, st, typing.types)) {
-				homes.numberText = true
-				continue
-			}
-			homes.value |= takes & typeKinds(st)
-		}
+	for _, st := range typingValue.types {
+		h := typeHome(schema, st, typingValue.types, takes)
+		homes.value |= h.value
+		homes.collection = homes.collection || h.collection
+		homes.numberText = homes.numberText || h.numberText
 	}
 	return homes
+}
+
+// typeHome returns the boundHomes for one declared or inferred type st among
+// types of schema, where the enclosing position admits takes.
+func typeHome(schema *statement.Schema, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName, takes kindSet) boundHomes {
+	switch st {
+	case statement.KindObject:
+		return boundHomes{}
+	case statement.KindArray:
+		return boundHomes{collection: true}
+	default:
+		// A type list's variant takes the format only where no other listed
+		// type pairs with it (variantFormat), as lowerTypeVariant builds it.
+		if carriesText(schema, st, variantFormat(schema, st, types)) {
+			return boundHomes{numberText: true}
+		}
+		return boundHomes{value: takes & typeKinds(st)}
+	}
 }
