@@ -81,9 +81,9 @@ type constraintsFold struct {
 	// conjuncts are the chain's distinct patterns and the moduli that parse,
 	// nearest first, a scalar's MultipleOf before its Pattern.
 	conjuncts []conjunct
-	// bounds holds the joined counts and UniqueItems, with the PatternMessage
-	// of the nearest scalar stating a message and no pattern; never a numeric
-	// bound, a Pattern or a MultipleOf.
+	// bounds holds the joined counts and UniqueItems, with the nearest
+	// PatternMessage, which the head keeps only where no scalar states a
+	// pattern; never a numeric bound, a Pattern or a MultipleOf.
 	bounds ir.Constraints
 	// min, exclusiveMin, max and exclusiveMax are the joined numeric bounds,
 	// each parsed once, when its scalar's own constraints were read.

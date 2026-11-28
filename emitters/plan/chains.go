@@ -275,7 +275,6 @@ func (c *baseChains) ownConstraints(own *ir.Constraints) constraintsFold {
 		fold.unparsedModulus = own.MultipleOf
 	}
 	if own.Pattern != "" {
-		fold.bounds.PatternMessage = ""
 		fold.conjuncts = append(fold.conjuncts, conjunct{
 			entry: &ir.Constraints{Pattern: own.Pattern, PatternMessage: own.PatternMessage},
 			key:   c.keyOf(conjunctKey{pattern: own.Pattern}),
