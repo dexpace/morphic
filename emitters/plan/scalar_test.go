@@ -397,7 +397,7 @@ func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 				}
 			}
 			assert.ElementsMatch(t, []string{"^a", "^b"}, patterns, "every pattern once")
-			assert.Len(t, moduli, 2, "every modulus once")
+			require.Len(t, moduli, 2, "every modulus once")
 			assert.NotEqual(t, moduli[0], moduli[1], "every modulus once")
 		})
 	}

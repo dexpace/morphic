@@ -145,6 +145,13 @@ func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
 		return answers
 	}
 	first := ask(ids)
+	for _, id := range []ir.TypeID{"type/ring-a", "type/ring-c"} {
+		require.NotEmpty(t, first[id].Constraints, "the chain of %s states constraints", id)
+		require.NotNil(t, first[id].Constraints[0].Min, "the chain of %s states a floor", id)
+	}
+	for _, id := range []ir.TypeID{"type/lead", "type/ring-c", "type/run-a"} {
+		require.NotNil(t, first[id].Encoding, "the chain of %s declares an encoding", id)
+	}
 
 	assert.Equal(t, "5", string(*first["type/ring-a"].Constraints[0].Min), "the cycle's floor, the nearest text")
 	assert.Equal(t, "5.0", string(*first["type/ring-c"].Constraints[0].Min), "the cycle's floor, the nearest text")
@@ -281,6 +288,7 @@ func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 			runtime.ReadMemStats(&after)
 			chain := chains.scalar(link(0))
 			require.Len(t, chain.Constraints, 1)
+			require.NotNil(t, chain.Constraints[0].Min)
 			require.Equal(t, floor, *chain.Constraints[0].Min)
 			return int(after.TotalAlloc - before.TotalAlloc)
 		}},
