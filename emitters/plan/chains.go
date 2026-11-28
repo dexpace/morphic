@@ -33,8 +33,8 @@ type baseChains struct {
 	// steps counts the turns the walks have taken, each reading one type: what
 	// they cost.
 	steps int
-	// parsedBytes counts the bytes of bound text the scalar walks have parsed: what
-	// reading their constraints costs.
+	// parsedBytes counts the bytes of bound text the scalar walks have parsed:
+	// what reading their constraints costs.
 	parsedBytes int
 }
 
