@@ -4794,8 +4794,8 @@ is a reference wherever its discriminator ends up.
 - Status: partly built: a variant whose branch names a component of another document is routed by
   its type's name where the `Mapping` is nil, and by nothing where it holds an entry (#1829); and a
   payload tagged with the name of a union's variant or a hierarchy's subtype that an entry routes
-  reaches no variant, or `Default`, though OpenAPI routes it by that name, as the IR has no place
-  for a route a consumer reads and never writes (#1863).
+  reaches no variant, or `Default`, though OpenAPI routes it by that name, as the compiler writes no
+  `DecodeOnlyRoutes` yet (#1863).
 
 ### `discriminator-value`
 
@@ -5774,8 +5774,8 @@ counts alone, as its instances are objects, a `List` or a `Tuple` the collection
 `Union` those its variants take, or its variants where the position builds them, a type list's
 ([`type-arrays`](#type-arrays)) or a distributed union's, each those of the kinds it admits, its
 branch's within the body's ([`union-beside-structure`](#union-beside-structure)). A bound its kind does not take, and one
-beside a node with no `Constraints` field (an `Enum`, a `Literal`, the `Union` of literals a mixed
-`enum` lowers to), is kept verbatim on the node under `openapi:<keyword>` (`degraded_lowering`),
+beside a node the compiler gives no `Constraints` (an `Enum`, a `Literal`, the `Union` of literals a
+mixed `enum` lowers to), is kept verbatim on the node under `openapi:<keyword>` (`degraded_lowering`),
 once, with an info `openapi/degraded-construct` naming the node it lowered to, as
 [`shape-applicator`](#shape-applicator) keeps a collection bound on an object
 ([unions](../ir/unions.md#bounds-beside-a-union)), and one an inline `allOf` entry writes there is

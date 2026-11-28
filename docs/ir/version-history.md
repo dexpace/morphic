@@ -1278,3 +1278,12 @@ it sees. Changes made together in one bump are listed together under it.
   `Document.Types` (`ir/unreferenced-anonymous-type`,
   [type-graph](./type-graph.md#reachability-of-anonymous-types)). A consumer pinned to 0.72.0
   refuses the document on the new `targets` member.
+- **0.74.0** — two members. `Discriminator.DecodeOnlyRoutes` (`decodeOnlyRoutes`, omitted when
+  empty) maps a wire value to the type a payload carrying it routes to, for each route the source
+  gives that `Mapping` leaves out: a decoder reads it after `Mapping`, or after a union's variant
+  type names where its `Mapping` is empty, and an encoder never writes it
+  ([models](./models.md#discriminator)), and `irverify` reports a tag one discriminator routes by
+  two spellings (`ir/discriminator-route-repeated`). `Enum.Constraints` (`constraints`, omitted when
+  nil) holds the bounds an enum's schema writes of the kinds of value its `ValueType` holds, closed
+  or open ([enums](./enums.md#bounds)), and `ir/bound-of-another-kind` holds an enum to them. No
+  compiler writes either yet. A consumer pinned to 0.73.0 refuses a document carrying either member.

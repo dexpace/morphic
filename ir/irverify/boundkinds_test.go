@@ -41,8 +41,9 @@ func TestVerify_AScalarOrUnionHoldingAnyBoundIsNotChecked(t *testing.T) {
 
 // TestVerify_ABoundOnANodeWhoseKindCannotTakeItIsAViolation holds that a model
 // holding a string bound, a list holding a property count, a map holding a
-// numeric bound and a tuple holding a pattern each draw one violation at the
-// node, and that the bounds each of those kinds takes draw none.
+// numeric bound, a tuple holding a pattern and an enum of strings holding a
+// numeric bound or an item count each draw one violation at the node, and that
+// the bounds each of those kinds takes draw none.
 func TestVerify_ABoundOnANodeWhoseKindCannotTakeItIsAViolation(t *testing.T) {
 	t.Parallel()
 	count, lower := new(int64(1)), ir.BigVal("1")
@@ -68,6 +69,16 @@ func TestVerify_ABoundOnANodeWhoseKindCannotTakeItIsAViolation(t *testing.T) {
 		{"a tuple's item bounds", &ir.Tuple{ElementTypes: []ir.TypeRef{stringType}, Constraints: &ir.Constraints{
 			MinItems: count, MaxItems: count, UniqueItems: true,
 		}}, false},
+		{"a string enum's numeric bound", &ir.Enum{ValueType: ir.PrimitiveString, Constraints: &ir.Constraints{Max: &lower}}, true},
+		{"a string enum's item count", &ir.Enum{ValueType: ir.PrimitiveString, Constraints: &ir.Constraints{MaxItems: count}}, true},
+		{"a string enum's text bounds", &ir.Enum{ValueType: ir.PrimitiveString, Constraints: &ir.Constraints{
+			MinLength: count, MaxLength: count, Pattern: "a",
+		}}, false},
+		{"an integer enum's text bound", &ir.Enum{ValueType: ir.PrimitiveInt64, Constraints: &ir.Constraints{MaxLength: count}}, true},
+		{"an integer enum's numeric bounds", &ir.Enum{ValueType: ir.PrimitiveInt64, Constraints: &ir.Constraints{
+			Min: &lower, Max: &lower, MultipleOf: &lower,
+		}}, false},
+		{"a boolean enum's empty bounds", &ir.Enum{ValueType: ir.PrimitiveBool, Constraints: &ir.Constraints{}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

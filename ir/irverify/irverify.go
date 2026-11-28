@@ -60,6 +60,7 @@ func verify(doc *ir.Document, walk walkFunc) []Violation {
 	vs = append(vs, checkUnresolvedSchemes(doc)...)
 	vs = append(vs, checkOAuthScopes(doc)...)
 	vs = append(vs, checkUnions(doc)...)
+	vs = append(vs, checkDiscriminatorRoutes(doc)...)
 	vs = append(vs, checkMaps(doc)...)
 	vs = append(vs, checkMapKeys(doc)...)
 	vs = append(vs, checkCatchAlls(doc)...)

@@ -150,6 +150,7 @@ type Diagnostic struct
 	"severity" Severity
 
 type Discriminator struct
+	"decodeOnlyRoutes" map[string]TypeID omitempty
 	"default" TypeID omitempty
 	"envelope" string omitempty
 	"envelopeValueName" string omitempty
@@ -215,6 +216,7 @@ type EntityRef struct
 type Enum struct
 	embed TypeCommon
 	"closed" bool
+	"constraints" *Constraints omitzero
 	"fallbackMember" string omitempty
 	"flags" bool
 	"members" []EnumMember omitempty

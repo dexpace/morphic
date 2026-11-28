@@ -67,7 +67,10 @@ validation admits, exactly one variant or one or more.
 An OpenAPI discriminator is the payload-tagged mode, not a fourth one. The tag property's value
 names the schema the payload is expected to validate against. A value no mapping names selects
 none, and OpenAPI says validation should then fail, unless 3.2's `defaultMapping` names one, which
-`Discriminator.Default` holds and which also answers for a payload carrying no tag. OpenAPI also
+`Discriminator.Default` holds and which also answers for a payload carrying no tag. A value the
+source routes that no mapping entry keys, as a component's name beside an entry routing that
+component under another, is a route a decoder reads and an encoder never writes
+(`DecodeOnlyRoutes`, [models](./models.md#discriminator)). OpenAPI also
 says the discriminator must not change the validation outcome, but that binds validators, not the
 wire: what validation admits stays in `Exclusive`, and on an `anyOf` the tag picks one of the
 several schemas a payload may satisfy. A mode for "tag plus validation" would spell the same wire
@@ -127,12 +130,11 @@ bound.
 
 Three other homes were weighed. The carrier alone loses the bound for every reference naming the
 position, the carrier restating the node's writes it twice (#1988), and `Unmodeled` alone leaves a
-bound a check reads untyped. An `Enum` and a `Literal` have
-no such field: every value a closed one admits is one the source lists, so a bound beside one only
-says which of those values it admits, which its members would say themselves. A compiler keeps such
-a bound verbatim ([degraded constructs](./boundaries.md#degraded-constructs)), an open enum's too,
-though it bounds the values that one does not list (#2004). A union whose variants are such value
-sets holds a bound beside it all the same, as it holds every bound written there.
+bound a check reads untyped. An `Enum` holds the bounds of its value kind in a field of its own
+([enums](./enums.md#bounds)), and a `Literal` holds none: its one value is what the source writes,
+so a bound beside it says only whether that value is admitted, and a compiler keeps such a bound
+verbatim ([degraded constructs](./boundaries.md#degraded-constructs)). A union whose variants are
+such value sets holds a bound beside it all the same, as it holds every bound written there.
 
 ## Open unions
 

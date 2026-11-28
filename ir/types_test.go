@@ -5,6 +5,7 @@ package ir_test
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -136,8 +137,9 @@ func TestModel_PopulatedRoundTrip(t *testing.T) {
 		Positional:      true,
 		ExtensionRanges: []ir.WireIDRange{{From: 100, To: 199}},
 		Discriminator: &ir.Discriminator{
-			Property: "property/kind",
-			Mapping:  map[string]ir.TypeID{"dog": "type/Dog", "cat": "type/Cat"},
+			Property:         "property/kind",
+			Mapping:          map[string]ir.TypeID{"dog": "type/Dog", "cat": "type/Cat"},
+			DecodeOnlyRoutes: map[string]ir.TypeID{"Dog": "type/Dog"},
 		},
 		DiscriminatorValue: "user",
 		InputOnly:          true,
@@ -160,8 +162,9 @@ func TestUnion_PopulatedRoundTrip(t *testing.T) {
 		Closed:     true,
 		InputOnly:  true,
 		Discriminator: &ir.Discriminator{
-			PropertyName: "petType",
-			Mapping:      map[string]ir.TypeID{"dog": "type/Dog"},
+			PropertyName:     "petType",
+			Mapping:          map[string]ir.TypeID{"dog": "type/Dog"},
+			DecodeOnlyRoutes: map[string]ir.TypeID{"Dog": "type/Dog"},
 		},
 		Constraints: &ir.Constraints{MinProperties: new(int64(1))},
 	}
@@ -181,8 +184,48 @@ func TestEnum_PopulatedRoundTrip(t *testing.T) {
 		Closed:         true,
 		Flags:          true,
 		FallbackMember: "UNKNOWN",
+		Constraints:    &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(8)), Pattern: "^[a-z]+$"},
 	}
 	assertTypeDefRoundTrip(t, want)
+}
+
+// TestEnum_ConstraintsJSONContract pins the field's encoding: an enum whose
+// schema writes no bound omits it, and a present but empty Constraints is kept,
+// since it is not the same enum as none.
+func TestEnum_ConstraintsJSONContract(t *testing.T) {
+	t.Parallel()
+	none := assertDeterministicMarshal(t, ir.Enum{ValueType: ir.PrimitiveString})
+	assert.NotContains(t, none, "constraints", "an enum with no bounds omits the field")
+
+	empty := assertDeterministicMarshal(t, ir.Enum{ValueType: ir.PrimitiveString, Constraints: &ir.Constraints{}})
+	assert.Contains(t, empty, `"constraints":{"uniqueItems":false}`, "an empty Constraints is kept")
+	assertTypeDefRoundTrip(t, &ir.Enum{
+		TypeCommon:     populatedTypeCommon("type/enum/Empty"),
+		ValueType:      ir.PrimitiveString,
+		Members:        []ir.EnumMember{{Name: ir.Naming{Source: "A"}, Value: ir.Value{Kind: ir.ValueString, String: "a"}}},
+		Closed:         true,
+		Flags:          true,
+		FallbackMember: "A",
+		Constraints:    &ir.Constraints{},
+	})
+}
+
+// TestEnum_ConstraintsReachTheWalks holds that a walk over a document meets an
+// enum's Constraints as it meets a scalar's: a bound the document holds there
+// is reached by WalkValues, which is how every check of a bound finds it.
+func TestEnum_ConstraintsReachTheWalks(t *testing.T) {
+	t.Parallel()
+	doc := &ir.Document{Types: ir.TypeRegistry{"type/e": &ir.Enum{
+		ID:          "type/e",
+		ValueType:   ir.PrimitiveInt32,
+		Constraints: &ir.Constraints{Min: new(ir.BigVal("1"))},
+	}}}
+	var seen []string
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+		seen = append(seen, at.String())
+		return true
+	}))
+	assert.Contains(t, seen, `document.Types[type/e].Constraints.Min`)
 }
 
 // TestList_PopulatedRoundTrip pins that a fully populated List round-trips.
@@ -516,6 +559,7 @@ func TestDiscriminator_JSONContract(t *testing.T) {
 		PropertyName:      "kind",
 		TupleElementIndex: new(0),
 		Mapping:           map[string]ir.TypeID{"dog": "type/Dog", "cat": "type/Cat"},
+		DecodeOnlyRoutes:  map[string]ir.TypeID{"Dog": "type/Dog"},
 		Default:           "type/Unknown",
 		Envelope:          "object",
 		EnvelopeValueName: "value",

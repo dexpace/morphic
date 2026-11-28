@@ -6,6 +6,7 @@ package irverify_test
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,15 +41,22 @@ func oneBound(t *testing.T, name string) *ir.Constraints {
 // TestVerify_EachBoundIsHeldToTheKindsThatTakeIt crosses every field of
 // ir.Constraints with every kind of node holding one. A Model and a MapT take
 // the property counts alone, a List and a Tuple the item counts and uniqueness
-// alone, each as JSON Schema applies them to an object and an array, and a
-// Scalar and a Union are not judged, whichever field they hold. The fields are
-// read off the struct, so one added later is refused on a structural node until
-// a row here says a kind takes it.
+// alone, and an Enum the bounds of the values its ValueType holds, each as JSON
+// Schema applies them; a Scalar, a Union and an Enum of an undeclared value
+// type are not judged. The fields are read off the struct, so one added later
+// is refused until a row here says a kind takes it.
 func TestVerify_EachBoundIsHeldToTheKindsThatTakeIt(t *testing.T) {
 	t.Parallel()
 	leafRef := ir.TypeRef{Target: "type/x/Leaf"}
 	properties := []string{"MinProperties", "MaxProperties"}
 	items := []string{"MinItems", "MaxItems", "UniqueItems"}
+	text := []string{"MinLength", "MaxLength", "Pattern", "PatternMessage"}
+	numbers := []string{"Min", "Max", "ExclusiveMin", "ExclusiveMax", "MultipleOf", "Precision", "Scale"}
+	enumOf := func(valueType ir.PrimitiveKind) func(*ir.Constraints) ir.TypeDef {
+		return func(constraints *ir.Constraints) ir.TypeDef {
+			return &ir.Enum{ValueType: valueType, Constraints: constraints}
+		}
+	}
 	kinds := []struct {
 		name    string
 		node    func(*ir.Constraints) ir.TypeDef
@@ -71,6 +79,14 @@ func TestVerify_EachBoundIsHeldToTheKindsThatTakeIt(t *testing.T) {
 		{name: "union", node: func(constraints *ir.Constraints) ir.TypeDef {
 			return &ir.Union{Variants: []ir.Variant{{Type: leafRef}}, Constraints: constraints}
 		}, unasked: true},
+		{name: "enum of string", node: enumOf(ir.PrimitiveString), takes: text},
+		{name: "enum of uuid", node: enumOf(ir.PrimitiveUUID), takes: text},
+		{name: "enum of bytes", node: enumOf(ir.PrimitiveBytes), takes: text},
+		{name: "enum of int32", node: enumOf(ir.PrimitiveInt32), takes: numbers},
+		{name: "enum of decimal", node: enumOf(ir.PrimitiveDecimal), takes: numbers},
+		{name: "enum of bool", node: enumOf(ir.PrimitiveBool)},
+		{name: "enum of any", node: enumOf(ir.PrimitiveAny), takes: slices.Concat(text, numbers)},
+		{name: "enum of an undeclared value type", node: enumOf("color"), unasked: true},
 	}
 	fields := reflect.TypeFor[ir.Constraints]()
 	for _, kind := range kinds {
@@ -91,7 +107,7 @@ func TestVerify_EachBoundIsHeldToTheKindsThatTakeIt(t *testing.T) {
 				}
 				require.Len(t, got, 1)
 				assert.Equal(t, "types[type/x/N].Constraints", got[0].Path)
-				assert.Contains(t, got[0].Message, kind.name)
+				assert.Contains(t, got[0].Message, strings.Fields(kind.name)[0])
 			})
 		}
 	}

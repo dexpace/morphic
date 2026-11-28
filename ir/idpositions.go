@@ -73,6 +73,7 @@ var idPositions = map[string]idRule{
 	"Content.Encoding":                  idRequired,
 	"ConstructorValue.Scalar":           idRequired,
 	"Discriminator.Mapping":             idRequired,
+	"Discriminator.DecodeOnlyRoutes":    idRequired,
 	"DocRef.Type":                       idRequired,
 	"HTTPParamBinding.BodyPath":         idRequired,
 	"HTTPParamBinding.Param":            idRequired,
