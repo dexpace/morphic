@@ -496,7 +496,9 @@ func TestRefinement_DisjointConjunctsStayAComposition(t *testing.T) {
 // keyword its node has no home for, come before the position's, the null a 3.0
 // nullable infers, whether the nullable is written on another entry or beside
 // the allOf. Among the entry's own, what its node's readers keep comes before
-// the content vocabulary that node holds none of.
+// the content vocabulary that node holds none of, and a bound a number written
+// as text cannot hold before what the node has no home for; a value set's
+// entry reports before the position too.
 func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 	t.Parallel()
 	const entry = "/components/schemas/P/allOf/0"
@@ -525,6 +527,22 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 				"info " + diag.DegradedConstruct + " " + entry,
 				"info " + diag.DegradedConstruct + " " + entry + "/contentMediaType",
 				"info " + diag.ValidationOnlyKeyword + " " + entry,
+			},
+		},
+		"a number written as text at items": {
+			"3.1.0", "{type: array, items: {allOf: [{type: string, format: int64, maxLength: 3, required: [a]}], unknownWord: 4}}",
+			[]string{
+				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0/maxLength",
+				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
+				"info " + diag.UnknownSchemaKeyword + " /components/schemas/P/items/unknownWord",
+			},
+		},
+		"a value set at items": {
+			"3.1.0", "{type: array, items: {allOf: [{enum: [a, b], maxLength: 3, minimum: 1}], maxLength: 5}}",
+			[]string{
+				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
+				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
+				"info " + diag.DegradedConstruct + " /components/schemas/P/items",
 			},
 		},
 	} {
