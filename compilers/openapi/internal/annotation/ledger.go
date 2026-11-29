@@ -883,7 +883,7 @@ func (ledger *settlement) writeEntry(out *ir.Unmodeled, site WritingSite) []ir.D
 	}
 	if ledger.whole[site.Pointer] {
 		_, held, reason := ledger.keywordsOf(site, placedWhole)
-		held = append(held, ledger.readAt(site, held)...)
+		held = append(held, readAt(ledger.claims, ledger.bySite[site.Pointer], held)...)
 		PreserveInto(out, site.EntryKey, entry.Whole, reason, entry.Provenance)
 		if entry.ReportWhole == nil {
 			return nil
@@ -965,12 +965,13 @@ func (ledger *settlement) keywordsOf(site WritingSite, p placement) (all, unrepo
 	return all, unreported, reason
 }
 
-// readAt returns the keywords site's writer reads into the node, but those of
-// named: its entry kept whole holds them too, so its report names them.
-func (ledger *settlement) readAt(site WritingSite, named []string) []string {
+// readAt returns the keywords the claims at, indices into claims of one
+// writer's, read into the node, but those of named: the writer's entry kept
+// whole holds them too, so its report names them.
+func readAt(claims []KeptKeywordClaim, at []int, named []string) []string {
 	var out []string
-	for _, i := range ledger.bySite[site.Pointer] {
-		if keyword := ledger.claims[i].Keyword; ledger.claims[i].Read && !slices.Contains(named, keyword) {
+	for _, i := range at {
+		if keyword := claims[i].Keyword; claims[i].Read && !slices.Contains(named, keyword) {
 			out = appendNew(out, keyword)
 		}
 	}

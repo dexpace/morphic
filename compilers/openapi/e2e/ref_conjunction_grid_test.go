@@ -434,8 +434,8 @@ func TestRefConjunction_AStructuralKeywordBesideARefIsComposedOverItsTarget(t *t
 // standing at the position, which these do not hold): the property names the enum or the
 // literal, which keeps the $ref, with one report, and an enum or type the
 // target already says is a use of the target keeping nothing. An enum sharing
-// no member with the target's is the closed empty Enum, which keeps the enum
-// it elects beside the $ref, reported by the one warning alone.
+// no member with the target's is the closed empty Enum keeping it, the one
+// warning alone reporting it.
 func TestRefConjunction_AValueSetBesideARefNarrowsItsTargetInEverySpelling(t *testing.T) {
 	t.Parallel()
 	levels := []string{"Level: {type: string, enum: [low, mid, high]}", "Port: {type: integer}"}

@@ -44,12 +44,10 @@ func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 
 // TestAllOf_ValueSetsSharingNoMemberWarnOnce holds the report of an allOf
 // whose conjuncts share no value to the election's: value sets sharing no
-// member, a format the election reads as excluding a member, and an enum beside
-// the allOf each draw one warning naming every set by its member count, and no
-// entry reports a set it keeps, as the flat twin's sets draw nothing beside
-// the warning. Sets of one value type sharing no member are the closed empty
-// Enum of that type, keeping every set under its own key, the elected one
-// included. Two bare
+// member, a format excluding a member, and an enum beside the allOf each draw
+// one warning naming every set by its member count, no entry reporting a set.
+// Sets of one value type sharing no member are the closed empty Enum of that
+// type, keeping every set under its own key, the elected one included. Two bare
 // consts are typed number, as {enum: [1, 2]} is: one reader decides a value
 // set's type whichever keyword writes it.
 func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
