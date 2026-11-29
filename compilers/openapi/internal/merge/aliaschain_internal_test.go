@@ -135,3 +135,28 @@ func TestSettleCompositionCycle_ReadsWhatPartsOutsideItBring(t *testing.T) {
 		assert.Equal(t, b.ID, settled[member]["solo"].Owner, "%s: a name one member declares", member)
 	}
 }
+
+// TestSettleCompositionCycle_FoldsInTheOrderTheDeclarationsAreWritten pins the
+// chain's order where the members' IDs and places disagree: A, written at /Z,
+// and B, written at /Y, redeclare id apart, so B's integer is written first and
+// A's string last, and both take the string, whichever ID sorts first.
+func TestSettleCompositionCycle_FoldsInTheOrderTheDeclarationsAreWritten(t *testing.T) {
+	t.Parallel()
+	reg := cycleRegistry()
+	member := func(id ir.TypeID, at string, next ir.TypeID, target ir.TypeID) *ModelPropertyDeclarations {
+		model := &ir.Model{ID: id, Base: &ir.TypeRef{Target: next}, Provenance: ptrAt(jsontext.Pointer(at))}
+		reg[id] = model
+		fields := NewModelPropertyDeclarations(model)
+		fields.Compose(next, jsontext.Pointer(at+"/allOf/0"))
+		fields.MergeProperty(declared("id", target, at+"/properties/id"), written(`{"own":true}`), "")
+		return fields
+	}
+	a := member("type/A", "/Z", "type/B", "type/primitive/string")
+	b := member("type/B", "/Y", "type/A", "type/primitive/integer")
+
+	settleCycle(reg, []*ModelPropertyDeclarations{a, b})
+
+	for _, id := range []ir.TypeID{"type/A", "type/B"} {
+		assert.Equal(t, ir.TypeID("type/primitive/string"), idOf(t, reg, id).Type.Target, "%s takes the one written last", id)
+	}
+}
