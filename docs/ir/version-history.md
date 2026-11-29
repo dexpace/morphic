@@ -1297,4 +1297,6 @@ it sees. Changes made together in one bump are listed together under it.
   names as `kept` the first written of those agreeing with the one kept, so no order of the entries
   decides it. Reports alike but for those members are said once, after pruning, and one left
   deciding none goes
-  ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
+  ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)). `irverify`
+  reports a `decided` entry naming no type or property the document holds
+  (`ir/related-decided-unresolved`, [provenance](./provenance.md#related-places)).
