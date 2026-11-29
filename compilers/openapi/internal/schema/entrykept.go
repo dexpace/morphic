@@ -501,10 +501,15 @@ func claimOwnKeywords(loweringContext lowering.Ctx, ts *compile.Types, claims *a
 			return keepTextBounds(loweringContext, unmodeled, bs, keys, at)
 		}})...)
 	where := namesOf(keptEntryValue.entry).where
-	return append(diags, claimKeeping(loweringContext, claims, site, bs, keeping{keys: unhomed, reason: ir.ReasonDegradedLowering,
-		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return recordEntryUnhomed(loweringContext, ts, unmodeled, keptEntryValue.entry, keys, shape, where, warn)
-		}})...)
+	unhomedKeeping := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+		return recordEntryUnhomed(loweringContext, ts, unmodeled, keptEntryValue.entry, keys, shape, where, warn)
+	}}
+	if !warn {
+		unhomedKeeping.keepAtPosition = func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			return recordEntryUnhomed(loweringContext, ts, unmodeled, keptEntryValue.entry, keys, shape, "", false)
+		}
+	}
+	return append(diags, claimKeeping(loweringContext, claims, site, bs, unhomedKeeping)...)
 }
 
 // claimElsewhere keeps on kept what key, a keyword k keeps, is
@@ -637,13 +642,18 @@ func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, bs *st
 // no home the position lowered to, shape, holds, as degraded_lowering
 // (keepUnreadKeys), and reports them in one finding at the entry, where says how
 // they are written: a warning where warn says e declares a type no object is,
-// which the composed model asserts it is.
+// which the composed model asserts it is. A where of "" words them as written
+// beside the allOf (recordUnread), for keywords several entries keep alike,
+// which the node reports at its position.
 func recordEntryUnhomed(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir.Unmodeled, allOfEntryValue allOfEntry, unhomed []string,
 	shape, where string, warn bool,
 ) []ir.Diagnostic {
 	kept, diags := keepUnreadKeys(loweringContext, ts, unmodeled, allOfEntryValue.schema.Schema, unhomed, allOfEntryValue.pointer)
 	if len(kept) == 0 {
 		return diags
+	}
+	if where == "" {
+		return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, allOfEntryValue.pointer, unreadReport, shape, strings.Join(kept, ", ")))
 	}
 	if warn {
 		return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, allOfEntryValue.pointer,

@@ -605,7 +605,8 @@ func TestFoldedAllOfEntries_AnUnevaluatedKeywordStaysWithItsEntry(t *testing.T) 
 // TestAllOfEntryFolding_AUseBindingKeywordReachesItsCarrierOrItsNode pins
 // readOnly and default on an entry: a carrier holds them as beside the allOf, a
 // union distributed across it or not, and with no carrier a node the position
-// owns keeps them verbatim, reported at the keyword.
+// owns keeps them verbatim, two entries writing one alike at the nearest,
+// reported at the position, as order alone tells the two apart.
 func TestAllOfEntryFolding_AUseBindingKeywordReachesItsCarrierOrItsNode(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Base: {type: object, properties: {id: {type: string}}}
@@ -633,7 +634,7 @@ func TestAllOfEntryFolding_AUseBindingKeywordReachesItsCarrierOrItsNode(t *testi
 	entry, ok := bare.Unmodeled["openapi:readOnly"]
 	require.True(t, ok, "got %v", bare.Unmodeled)
 	assert.Equal(t, "/components/schemas/Bare/allOf/1/readOnly", string(entry.Provenance.Pointer), "the nearest of the two")
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Bare/allOf/1/readOnly"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Bare"))
 }
 
 // TestFoldedAllOfEntries_APromotedExtensionReadsFromAnEntry pins a key the

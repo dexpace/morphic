@@ -2994,7 +2994,11 @@ once, its provenance the position's pointer, as no one writer's is the same in e
 entries; one the keywords beside the `allOf` write alike is theirs, kept as they keep it. A keyword
 two such folding entries write alike is the position's the same way, but `default`, `readOnly`
 and `writeOnly`, and the `xml` a parameter keeps, which holds no field for it, kept at the nearest
-entry writing them. All of this is one settlement of the node, which every writer of it keeps
+entry writing them. Its one report is the entry's whose rendering as written sorts first, but where
+nothing but the order of the entries tells its writers apart, as for entries written alike and a
+keyword binding a use, it is drawn at the position, worded as the same keyword written beside the
+`allOf` is reported: `{type: array, items: {type: string}, allOf: [{minimum: 1}, {minimum: 1}]}`
+reports at the schema that it has no home for `minimum` declared beside it. All of this is one settlement of the node, which every writer of it keeps
 through: the position, each entry and wrapper level, the principal's build, a `$ref` entry naming
 nothing and a carrier alike. One value is one entry and one report, the outermost writer's; several
 are the outermost writer's under the plain key and each other writer's under its entry key, whole
@@ -3041,10 +3045,8 @@ then what each folded entry keeps as written beside the `allOf`; then what binds
 before the position's; and last what a refinement keeps beside what it lowered to, the position's
 unread keywords before each entry it keeps, but after them where its inline principal is a value
 set. Of one reader, entries report in the order written, and a report naming several keywords, a
-keeping's or that of an entry kept whole or apart, stands where the first of them is kept. Of
-several folded entries keeping a value alike, the one report is that of the entry whose rendering
-as written sorts first, the first written of entries written alike, and for a keyword binding a use,
-the nearest's (above).
+keeping's or that of an entry kept whole or apart, stands where the first of them is kept, as does
+one drawn at the position for entries keeping a value alike (above).
 
 - Cases: `allof-inline-residue`
 - Codes: `openapi/degraded-construct`, `openapi/unsatisfiable-schema`, `openapi/validation-only-keyword`,
@@ -3133,7 +3135,8 @@ the nearest's (above).
   `openapicases.TestCore_SpellingsHoldTheRecord`,
   `e2e.TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition`,
   `schema.TestPrincipalKept_ReportsComeInTheOrderTheirReadersKeep`,
-  `schema.TestPrincipalKept_AKeywordFoldedEntriesKeepAlikeIsReportedByContent`
+  `schema.TestPrincipalKept_AKeywordFoldedEntriesKeepAlikeIsReportedByContent`,
+  `schema.TestPrincipalKept_AValueOnlyOrderTellsApartIsReportedAtThePosition`
 
 ### `allof-redeclared-property`
 

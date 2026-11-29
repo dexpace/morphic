@@ -822,6 +822,42 @@ func TestPrincipalKept_AKeywordFoldedEntriesKeepAlikeIsReportedByContent(t *test
 	}
 }
 
+// TestPrincipalKept_AValueOnlyOrderTellsApartIsReportedAtThePosition pins the
+// one report of a value folded or kept entries keep alike where order alone
+// tells the keeper from another writer, a keyword binding a use or two
+// entries written alike: in either order of the entries it is drawn at the
+// position, worded as the same keyword written beside the allOf reports it
+// (docs/compilers/openapi.md#allof-inline-residue).
+func TestPrincipalKept_AValueOnlyOrderTellsApartIsReportedAtThePosition(t *testing.T) {
+	t.Parallel()
+	const array = "{type: array, items: {type: string}}"
+	for name, row := range map[string]struct {
+		entries    [2]string
+		code, says string
+	}{
+		"readOnly":   {[2]string{"{readOnly: true, title: t}", "{readOnly: true}"}, diag.DegradedConstruct, "readOnly on a type declaration binds a use"},
+		"default":    {[2]string{"{default: [a], title: t}", "{default: [a]}"}, diag.DegradedConstruct, "default on a type declaration binds a use"},
+		"minimum":    {[2]string{"{minimum: 1}", "{minimum: 1}"}, diag.DegradedConstruct, "no home for minimum declared beside it"},
+		"not":        {[2]string{"{not: {minItems: 3}}", "{not: {minItems: 3}}"}, diag.ValidationOnlyKeyword, `validation-only keyword "not"`},
+		"unknownKey": {[2]string{"{unknownKey: 1}", "{unknownKey: 1}"}, diag.UnknownSchemaKeyword, `keyword "unknownKey"`},
+	} {
+		written := "{allOf: [" + array + ", " + row.entries[0] + ", " + row.entries[1] + "]}"
+		reversed := "{allOf: [" + row.entries[1] + ", " + row.entries[0] + ", " + array + "]}"
+		_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Written: "+written+"\n    Reversed: "+reversed+"\n"))
+		for _, schemaName := range []string{"Written", "Reversed"} {
+			at := "/components/schemas/" + schemaName
+			var reported []string
+			for _, diagnostic := range withCode(diags, row.code) {
+				where := string(diagnostic.Provenance.Pointer)
+				if (where == at || strings.HasPrefix(where, at+"/")) && strings.Contains(diagnostic.Message, row.says) {
+					reported = append(reported, where)
+				}
+			}
+			assert.Equal(t, []string{at}, reported, "%s, %s: one report, at the position: %+v", name, schemaName, diags)
+		}
+	}
+}
+
 // TestPrincipalKept_ReportsComeInTheOrderTheirReadersKeep pins the order of a
 // node's keeping reports, one reader after another whatever the order of the
 // entries: a refinement's principal's build, the position's annotations, a

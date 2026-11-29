@@ -53,7 +53,7 @@ func claimKeeping(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 	if len(keepingValue.keys) == 0 {
 		return nil
 	}
-	keeper := &annotation.KeptKeywordKeeping{Keep: keepingValue.keep}
+	keeper := &annotation.KeptKeywordKeeping{Keep: keepingValue.keep, KeepAtPosition: keepingValue.keepAtPosition}
 	for _, keyword := range keepingValue.keys {
 		node := keyNode(schema, keyword)
 		if node == nil {

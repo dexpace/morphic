@@ -260,10 +260,12 @@ func recordUnread(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir
 	if len(kept) == 0 || decisionOf(loweringContext, schema).r.cutBy != "" || bottomAt(loweringContext, schema) || ownSetsApart(loweringContext, schema) == setsBottom {
 		return diags
 	}
-	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
-		"this position lowered to %s, which has no home for %s declared beside it; kept verbatim under Unmodeled",
-		shape, strings.Join(kept, ", ")))
+	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer, unreadReport, shape, strings.Join(kept, ", ")))
 }
+
+// unreadReport words the report of keywords a position keeps unread beside
+// the shape it lowered to: the shape, then the keywords.
+const unreadReport = "this position lowered to %s, which has no home for %s declared beside it; kept verbatim under Unmodeled"
 
 // keepUnreadKeys keeps each unhomed keyword s, the schema at pointer, writes
 // verbatim in p as degraded_lowering, reports a collection count no field states

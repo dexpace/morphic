@@ -64,9 +64,20 @@ func (s WritingSite) contains(other WritingSite) bool {
 // KeptKeywordKeeping is one reading of one writer that keeps several keywords
 // and reports them together: Keep writes each of keys, the keywords it keeps
 // once the node settles, onto unmodeled as written flat, and returns their
-// reports. Claims share a keeping by pointing at one.
+// reports. KeepAtPosition is Keep for keys the node reports at its position,
+// as several entries keep them alike, worded as the same keys written beside
+// the allOf are, nil where Keep's reports read alike there. Claims share a
+// keeping by pointing at one.
 type KeptKeywordKeeping struct {
-	Keep func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
+	Keep           func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
+	KeepAtPosition func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
+}
+
+// pendingKeeping keys the keywords a keeping keeps plain, apart from those
+// it keeps for the position to report (KeptKeywordKeeping.KeepAtPosition).
+type pendingKeeping struct {
+	keeping    *KeptKeywordKeeping
+	atPosition bool
 }
 
 // KeptKeywordClaim is what one writer of a node keeps of one key, until the
@@ -250,33 +261,53 @@ func (claims *KeptKeywordClaims) OnlyAt(pointer jsontext.Pointer) bool {
 // one writer of the node, in the order claimed.
 func (claims *KeptKeywordClaims) writeAsClaimed() (ir.Unmodeled, []ir.Diagnostic) {
 	out := ir.Unmodeled{}
-	pending := map[*KeptKeywordKeeping][]string{}
+	pending := map[pendingKeeping][]string{}
 	for _, claim := range claims.claims {
 		if claim.KeptBy != nil {
-			pending[claim.KeptBy] = appendNew(pending[claim.KeptBy], claim.Keyword)
+			key := pendingKeeping{keeping: claim.KeptBy}
+			pending[key] = appendNew(pending[key], claim.Keyword)
 		}
 	}
 	diags := make([]ir.Diagnostic, 0, len(claims.claims))
 	for _, claim := range claims.claims {
-		diags = append(diags, keepPlain(&out, claim, pending)...)
+		diags = append(diags, keepPlain(&out, claim, pending, nil)...)
 	}
 	return out, diags
 }
 
 // keepPlain keeps claim under its key, as claimed, or by its keeping with
 // the others it keeps, which pending holds until kept, and returns the
-// reports drawn.
-func keepPlain(out *ir.Unmodeled, claim KeptKeywordClaim, pending map[*KeptKeywordKeeping][]string) []ir.Diagnostic {
+// reports drawn: at position where it is not nil, as the node reports there a
+// value several entries keep alike (settlement.settleAlike).
+func keepPlain(out *ir.Unmodeled, claim KeptKeywordClaim, pending map[pendingKeeping][]string, position *ir.Provenance) []ir.Diagnostic {
 	if claim.KeptBy == nil {
 		PreserveInto(out, claim.Key, claim.Value, claim.Reason, claim.Provenance)
-		return unmuted(claim.Report, claim.muted)
+		return reportedAt(unmuted(claim.Report, claim.muted), position)
 	}
-	keys, waiting := pending[claim.KeptBy]
+	key := pendingKeeping{keeping: claim.KeptBy, atPosition: position != nil}
+	keys, waiting := pending[key]
 	if !waiting {
 		return nil
 	}
-	delete(pending, claim.KeptBy)
-	return unmuted(claim.KeptBy.Keep(out, keys), claim.muted)
+	delete(pending, key)
+	keep := claim.KeptBy.Keep
+	if position != nil && claim.KeptBy.KeepAtPosition != nil {
+		keep = claim.KeptBy.KeepAtPosition
+	}
+	return reportedAt(unmuted(keep(out, keys), claim.muted), position)
+}
+
+// reportedAt returns diags drawn at position, a copy, or diags where position
+// is nil.
+func reportedAt(diags []ir.Diagnostic, position *ir.Provenance) []ir.Diagnostic {
+	if position == nil {
+		return diags
+	}
+	out := slices.Clone(diags)
+	for i := range out {
+		out[i].Provenance = *position
+	}
+	return out
 }
 
 // Empty reports whether claims holds nothing.
@@ -319,6 +350,7 @@ type settlement struct {
 	wholeLowered []WritingSite
 	placed       []placement
 	relocated    []bool
+	atPosition   []bool
 	apartAt      []jsontext.Pointer
 	apartBy      map[jsontext.Pointer][]int
 	unrendered   []bool
@@ -368,6 +400,7 @@ func newSettlement(claims *KeptKeywordClaims, position ir.Provenance) *settlemen
 		collided:       map[jsontext.Pointer]bool{},
 		placed:         make([]placement, len(claims.claims)),
 		relocated:      make([]bool, len(claims.claims)),
+		atPosition:     make([]bool, len(claims.claims)),
 		apartAt:        make([]jsontext.Pointer, len(claims.claims)),
 		unrendered:     make([]bool, len(claims.claims)),
 		wholeRendering: map[jsontext.Pointer]string{},
@@ -631,7 +664,9 @@ func (ledger *settlement) leftAround(live, held []*writing) []*writing {
 // settleAlike places live, writings of one value, as one entry: the outermost
 // writer's, else, written by entries none of which stands around another, the
 // nearest's for a keyword binding a use and the first's at the position for any
-// other.
+// other. Its one report is the keeper's, at the position where nothing but
+// order tells the keeper from another writer: it binds a use, or another
+// entry is written alike.
 func (ledger *settlement) settleAlike(live []*writing) {
 	if keeper := outermost(live); keeper != nil {
 		ledger.placeFor(keeper, live, placedPlain)
@@ -649,10 +684,11 @@ func (ledger *settlement) settleAlike(live []*writing) {
 			}
 		}
 		ledger.place(keeper, placedPlain)
+		reportAtPosition(ledger.atPosition, keeper, len(live) > 1)
 		return
 	}
 	// Which of several alike reports the one writing turns on the entries as
-	// written, then on where, never on their order.
+	// written, and where two are written alike, on the position.
 	keeper = slices.MinFunc(live, func(a, b *writing) int {
 		return cmp.Or(strings.Compare(ledger.renderedWhole(a.site.Pointer), ledger.renderedWhole(b.site.Pointer)),
 			strings.Compare(string(a.site.Pointer), string(b.site.Pointer)))
@@ -660,6 +696,19 @@ func (ledger *settlement) settleAlike(live []*writing) {
 	ledger.place(keeper, placedPlain)
 	for _, i := range keeper.members {
 		ledger.relocated[i] = true
+	}
+	whole := ledger.renderedWhole(keeper.site.Pointer)
+	reportAtPosition(ledger.atPosition, keeper, slices.ContainsFunc(live, func(w *writing) bool {
+		return w != keeper && ledger.renderedWhole(w.site.Pointer) == whole
+	}))
+}
+
+// reportAtPosition says in atPosition, by claim, that keeper's claims report
+// at the position where tied says nothing but order tells keeper from another
+// writer of its value.
+func reportAtPosition(atPosition []bool, keeper *writing, tied bool) {
+	for _, i := range keeper.members {
+		atPosition[i] = tied
 	}
 }
 
@@ -750,8 +799,8 @@ func (ledger *settlement) write() (ir.Unmodeled, []ir.Diagnostic) {
 // index settles what a reading claims as nowhere, lists the claims kept apart
 // by the entry key holding them, and returns the keywords each keeping keeps
 // plain.
-func (ledger *settlement) index() map[*KeptKeywordKeeping][]string {
-	pending := map[*KeptKeywordKeeping][]string{}
+func (ledger *settlement) index() map[pendingKeeping][]string {
+	pending := map[pendingKeeping][]string{}
 	ledger.apartBy = map[jsontext.Pointer][]int{}
 	for i, claim := range ledger.claims {
 		if claim.Read {
@@ -761,7 +810,8 @@ func (ledger *settlement) index() map[*KeptKeywordKeeping][]string {
 		case ledger.placed[i] == placedApart:
 			ledger.apartBy[ledger.apartAt[i]] = append(ledger.apartBy[ledger.apartAt[i]], i)
 		case ledger.placed[i] == placedPlain && claim.KeptBy != nil:
-			pending[claim.KeptBy] = appendNew(pending[claim.KeptBy], claim.Keyword)
+			key := pendingKeeping{keeping: claim.KeptBy, atPosition: ledger.atPosition[i]}
+			pending[key] = appendNew(pending[key], claim.Keyword)
 		default:
 		}
 	}
@@ -771,11 +821,15 @@ func (ledger *settlement) index() map[*KeptKeywordKeeping][]string {
 // writeClaim writes the claim at index i as it settled: plain (keepPlain),
 // or with the entry its key holds, which written says is written already. A
 // writer held by an entry around it kept whole writes nothing of its own.
-func (ledger *settlement) writeClaim(out *ir.Unmodeled, i int, pending map[*KeptKeywordKeeping][]string, written map[jsontext.Pointer]bool) []ir.Diagnostic {
+func (ledger *settlement) writeClaim(out *ir.Unmodeled, i int, pending map[pendingKeeping][]string, written map[jsontext.Pointer]bool) []ir.Diagnostic {
 	claim := ledger.claims[i]
 	switch ledger.placed[i] {
 	case placedPlain:
-		return keepPlain(out, claim, pending)
+		var position *ir.Provenance
+		if ledger.atPosition[i] {
+			position = &ledger.position
+		}
+		return keepPlain(out, claim, pending, position)
 	case placedApart, placedWhole:
 		var diags []ir.Diagnostic
 		site := claim.WrittenBy
