@@ -193,18 +193,17 @@ func bodyShapes() map[string]bodyShape {
 				model("m", nil, property("m.n", "n", "string"))).Types,
 			root: "u", none: true,
 		},
-		"an alias chain to the cap": {types: chained(compileddoc.MaxAliasHops), root: "body000"},
-		"an alias chain past the cap": {
-			types: chained(compileddoc.MaxAliasHops + 1), root: "body000", none: true,
-		},
+		"an alias chain of 64":  {types: chained(64), root: "body000"},
+		"an alias chain of 65":  {types: chained(65), root: "body000"},
+		"an alias chain of 200": {types: chained(200), root: "body000"},
 	}
 }
 
 // TestDocument_MemberAgreesWithMembers holds Member to the flattening Members
 // reads, for each shape of body: every wire name of the flattening names the
 // property Members lists, a name outside it names none, and a body standing
-// for no model, a union or a chain of aliases past the cap, has no member
-// whatever the types it names declare.
+// for no model or a union has no member whatever the types it names declare,
+// and a chain of aliases of any length has its end's.
 func TestDocument_MemberAgreesWithMembers(t *testing.T) {
 	t.Parallel()
 	for name, shape := range bodyShapes() {
@@ -278,12 +277,12 @@ func TestDocument_WalkNamesEachMemberFromTheRoot(t *testing.T) {
 	}
 }
 
-// TestDocument_StandsReadsThroughAliasScalarsToTheCap pins Stands to the type
+// TestDocument_StandsReadsThroughAliasScalarsToTheEnd pins Stands to the type
 // an alias scalar stands for: the same type for one that is none, the model at
-// the end of as many as compileddoc.MaxAliasHops alias scalars, and nothing
-// past that, for a cycle of them, or for an alias of a type the registry lacks
-// or holds as a typed nil.
-func TestDocument_StandsReadsThroughAliasScalarsToTheCap(t *testing.T) {
+// the end of a chain of any length, past the 64 aliases a walk once stopped
+// at, and nothing for a cycle of them, or for an alias of a type the registry
+// lacks or holds as a typed nil.
+func TestDocument_StandsReadsThroughAliasScalarsToTheEnd(t *testing.T) {
 	t.Parallel()
 	defs := slices.Concat(
 		[]ir.TypeDef{
@@ -291,8 +290,8 @@ func TestDocument_StandsReadsThroughAliasScalarsToTheCap(t *testing.T) {
 			irtest.ScalarOf("loop1", "loop2"), irtest.ScalarOf("loop2", "loop1"),
 			irtest.ScalarOf("dangling", "gone"), irtest.ScalarOf("toNil", "nil"),
 		},
-		aliasChain("ok", compileddoc.MaxAliasHops, "m"),
-		aliasChain("long", compileddoc.MaxAliasHops+1, "m"),
+		aliasChain("ok", 64, "m"),
+		aliasChain("long", 200, "m"),
 	)
 	compiledDocumentView := compileddoc.New(&ir.Document{Types: irtest.DocOf(defs...).Types})
 	compiledDocumentView.Types["nil"] = (*ir.Model)(nil)
@@ -300,8 +299,8 @@ func TestDocument_StandsReadsThroughAliasScalarsToTheCap(t *testing.T) {
 	var noType ir.TypeDef
 
 	assert.Equal(t, compiledDocumentView.Types["m"], compiledDocumentView.Stands("m"), "a model stands for itself")
-	assert.Equal(t, compiledDocumentView.Types["m"], compiledDocumentView.Stands("ok000"), "the head of as many alias scalars as the cap allows")
-	assert.Equal(t, noType, compiledDocumentView.Stands("long000"), "the head of one more")
+	assert.Equal(t, compiledDocumentView.Types["m"], compiledDocumentView.Stands("ok000"), "the head of 64 alias scalars")
+	assert.Equal(t, compiledDocumentView.Types["m"], compiledDocumentView.Stands("long000"), "the head of 200")
 	assert.Equal(t, noType, compiledDocumentView.Stands("loop1"), "a cycle of aliases")
 	assert.Equal(t, noType, compiledDocumentView.Stands("dangling"), "an alias of no type")
 	assert.Equal(t, noType, compiledDocumentView.Stands("toNil"), "an alias of a typed nil")
