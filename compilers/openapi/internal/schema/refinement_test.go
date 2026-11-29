@@ -491,31 +491,51 @@ func TestRefinement_DisjointConjunctsStayAComposition(t *testing.T) {
 	}
 }
 
-// TestRefinement_AnInlinePrincipalReportsBeforeItsPosition pins the order of
-// what a 3.0 allOf lowered from an inline entry reports: the entry's own
-// findings, a keyword its node has no home for, come before the position's,
-// the null a nullable infers, whether the nullable is written on another entry
-// or beside the allOf.
-func TestRefinement_AnInlinePrincipalReportsBeforeItsPosition(t *testing.T) {
+// TestRefinement_AnInlinePrincipalReportsInOrder pins the order of what an
+// allOf lowered from an inline entry reports. The entry's own findings, a
+// keyword its node has no home for, come before the position's, the null a 3.0
+// nullable infers, whether the nullable is written on another entry or beside
+// the allOf. Among the entry's own, what its node's readers keep comes before
+// the content vocabulary that node holds none of.
+func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 	t.Parallel()
+	const entry = "/components/schemas/P/allOf/0"
+	nullableFindings := func(nullable string) []string {
+		return []string{
+			"warning openapi/validation/validation-no-effect " + nullable,
+			"info " + diag.DegradedConstruct + " " + entry,
+			"info " + diag.InferredNullable + " " + nullable,
+		}
+	}
 	for name, tc := range map[string]struct {
-		schema, nullable string
+		version, schema string
+		want            []string
 	}{
-		"a nullable on another entry": {"{allOf: [{type: string, maxItems: 2}, {nullable: true}]}", "/components/schemas/P/allOf/1/nullable"},
-		"a nullable beside the allOf": {"{nullable: true, allOf: [{type: string, maxItems: 2}]}", "/components/schemas/P/nullable"},
+		"a nullable on another entry": {
+			"3.0.3", "{allOf: [{type: string, maxItems: 2}, {nullable: true}]}",
+			nullableFindings("/components/schemas/P/allOf/1/nullable"),
+		},
+		"a nullable beside the allOf": {
+			"3.0.3", "{nullable: true, allOf: [{type: string, maxItems: 2}]}",
+			nullableFindings("/components/schemas/P/nullable"),
+		},
+		"items and contentMediaType on an integer entry": {
+			"3.1.0", "{allOf: [{type: integer, contentMediaType: text/plain, items: {type: string}, not: {const: 3}}], description: d}",
+			[]string{
+				"info " + diag.DegradedConstruct + " " + entry,
+				"info " + diag.DegradedConstruct + " " + entry + "/contentMediaType",
+				"info " + diag.ValidationOnlyKeyword + " " + entry,
+			},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", "    P: "+tc.schema+"\n"))
+			_, diags := parseFull(t, openapitest.ComponentSpecVer(tc.version, "    P: "+tc.schema+"\n"))
 			got := make([]string, 0, len(diags))
 			for _, diagnostic := range diags {
 				got = append(got, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer))
 			}
-			assert.Equal(t, []string{
-				"warning openapi/validation/validation-no-effect " + tc.nullable,
-				"info " + diag.DegradedConstruct + " /components/schemas/P/allOf/0",
-				"info " + diag.InferredNullable + " " + tc.nullable,
-			}, got)
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }
