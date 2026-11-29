@@ -111,6 +111,28 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 		stringP  = "{type: object, properties: {p: {type: string}}}"
 		integerP = "{type: object, properties: {p: {type: integer}}}"
 	)
+	// twelveEntries is an allOf of 12 inline entries, the first declaring p
+	// an integer, the tenth and eleventh a string, and the rest another
+	// member each, in that order or reversed.
+	twelveEntries := func(reversed bool) string {
+		entries := make([]string, 12)
+		for i := range entries {
+			entries[i] = "{type: object, properties: {q" + strconv.Itoa(i) + ": {type: string}}}"
+		}
+		entries[0], entries[9], entries[10] = integerP, stringP, stringP
+		if reversed {
+			slices.Reverse(entries)
+		}
+		return "{allOf: [" + strings.Join(entries, ", ") + "]}"
+	}
+	conflictInline := func(lost, kept, member string) []foldReport {
+		const at = "/components/schemas/W/allOf/"
+		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: at + lost + "/properties/p",
+			Related: []string{"kept " + at + kept + "/properties/p", "decided property/openapi/components/schemas/W/allOf/" + member + "/properties/p"},
+			Message: `declarations of field "p" disagree: incompatible types type/primitive/string and type/primitive/integer; ` +
+				`kept what the declaration at ` + at + kept + `/properties/p says over the one at ` + at + lost + `/properties/p, ` +
+				`which is kept verbatim under Unmodeled`}}
+	}
 	for _, tc := range []struct {
 		name, src string
 		want      []foldReport
@@ -142,6 +164,10 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 		{name: "the same with the agreeing entries reversed", want: conflictP("/components/schemas/A/properties/p"),
 			src: foldSpec("A: "+stringP, "B: "+integerP, "C: "+stringP,
 				"W: {allOf: [{$ref: '#/components/schemas/C'}, {$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}")},
+		{name: "the first written of agreeing entries, by index as a number", want: conflictInline("0", "9", "0"),
+			src: foldSpec("W: " + twelveEntries(false))},
+		{name: "the same with the entries reversed", want: conflictInline("11", "1", "1"),
+			src: foldSpec("W: " + twelveEntries(true))},
 		{name: "a report deciding only a member pruning removed", src: foldSpec(
 			"Lender: {type: string, description: Lent.}", "Lender2: {type: string, description: Other.}",
 			"Both: {$defs: {Base: {type: object, properties: {f: {$ref: '#/components/schemas/Lender'}}}}, allOf: [{type: object, "+
