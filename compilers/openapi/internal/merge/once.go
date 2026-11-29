@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,7 +28,10 @@ func ReportOnce(diags []ir.Diagnostic, types ir.TypeRegistry) []ir.Diagnostic {
 			out = append(out, diagnostic)
 			continue
 		}
-		members := slices.DeleteFunc(decided(diagnostic), func(related ir.Related) bool { return !held[related.Provenance.Node] })
+		members := slices.DeleteFunc(decided(diagnostic), func(related ir.Related) bool {
+			_, isHeld := held[related.Provenance.Node]
+			return !isHeld
+		})
 		if len(members) == 0 && diagnostic.Severity != ir.SeverityError {
 			continue
 		}
@@ -42,7 +44,7 @@ func ReportOnce(diags []ir.Diagnostic, types ir.TypeRegistry) []ir.Diagnostic {
 		out = append(out, bare)
 	}
 	for _, report := range said {
-		out[report.at] = report.saidOnce(out[report.at])
+		out[report.at] = report.saidOnce(out[report.at], held)
 	}
 	return out
 }
@@ -56,39 +58,26 @@ type foldReport struct {
 
 // saidOnce is bare, a report deciding none, listing each member report
 // decided once, sorted by ID, and saying how many models it holds at where
-// that is more than one.
-func (report *foldReport) saidOnce(bare ir.Diagnostic) ir.Diagnostic {
+// that is more than one, naming the field those members are: alike reports
+// name one field, which is each member's wire name in held.
+func (report *foldReport) saidOnce(bare ir.Diagnostic, held map[string]string) ir.Diagnostic {
 	slices.SortFunc(report.decided, func(a, b ir.Related) int { return strings.Compare(a.Provenance.Node, b.Provenance.Node) })
 	report.decided = slices.CompactFunc(report.decided, func(a, b ir.Related) bool { return a.Provenance.Node == b.Provenance.Node })
 	if models := len(report.decided); models > 1 {
-		bare.Message += fmt.Sprintf("; the same holds at each of %d models composing %s", models, composedPronoun(bare))
+		bare.Message += fmt.Sprintf("; the same holds at each of %d models composing field %q", models, held[report.decided[0].Provenance.Node])
 	}
 	bare.Related = append(bare.Related, report.decided...)
 	return bare
 }
 
-// composedPronoun names what the models drawing bare compose that it is
-// about: both declarations of a pair (ir.RelatedKept), the several a
-// disjoint-visibility report names or a budget report leaves unjudged, or the
-// one any other report is about.
-func composedPronoun(bare ir.Diagnostic) string {
-	switch {
-	case slices.ContainsFunc(bare.Related, func(related ir.Related) bool { return related.Role == ir.RelatedKept }):
-		return "both"
-	case bare.Code == diag.DisjointVisibility || bare.Code == diag.BudgetExceeded:
-		return "them"
-	default:
-		return "it"
-	}
-}
-
-// heldMembers is the set of the members the models of types declare, by ID.
-func heldMembers(types ir.TypeRegistry) map[string]bool {
-	held := map[string]bool{}
+// heldMembers is the wire name of each member the models of types declare,
+// by ID.
+func heldMembers(types ir.TypeRegistry) map[string]string {
+	held := map[string]string{}
 	for _, td := range types {
 		if model, isModel := td.(*ir.Model); isModel && model != nil {
 			for _, property := range model.Properties {
-				held[string(property.ID)] = true
+				held[string(property.ID)] = property.WireName
 			}
 		}
 	}

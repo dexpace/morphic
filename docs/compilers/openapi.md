@@ -3469,7 +3469,7 @@ run says it once, after pruning ([`unreferenced-anonymous-types`](#unreferenced-
 member pruning removed leaves the list, a report left deciding none goes, since the document no
 longer holds what it decided, but for an error, which stays, so pruning changes no compile's
 verdict, and reports alike but for the members they decided are one, saying how many models it holds
-at. A consumer counting the warnings counts one per pair of declarations, member and outcome, two
+at and naming the field they compose. A consumer counting the warnings counts one per pair of declarations, member and outcome, two
 models keeping opposite declarations of one pair reporting one each. A member the model declares
 itself keeps the identity of the first of its own declarations, unless another model holds that
 declaration too, as a node interned at the `allOf` entry writing it does, or as the variants of a

@@ -90,7 +90,7 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 			models: []string{composing("Common", "Failure"), composing("Common", "Failure"), composing("Common", "Failure")},
 			want: []report{{
 				at: common + "success", kept: failure,
-				says:    "over the one at " + common + "success, which stays declared on its model; the same holds at each of 3 models composing both",
+				says:    "over the one at " + common + `success, which stays declared on its model; the same holds at each of 3 models composing field "success"`,
 				decided: []string{member(0, "success"), member(1, "success"), member(2, "success")},
 			}},
 		},
@@ -227,7 +227,7 @@ func TestConflictOnce_InlineCompositionsAtOperationsAreOneReport(t *testing.T) {
 	require.Len(t, got, 1, "%+v", diags)
 	assert.Equal(t, "/components/schemas/Common/properties/success", string(got[0].Provenance.Pointer))
 	assert.Empty(t, got[0].Provenance.Node)
-	assert.True(t, strings.HasSuffix(got[0].Message, "; the same holds at each of 3 models composing both"), got[0].Message)
+	assert.True(t, strings.HasSuffix(got[0].Message, `; the same holds at each of 3 models composing field "success"`), got[0].Message)
 
 	for name, swapped := range map[string]string{
 		"the components swapped": spec(paths, []string{components[1], components[0]}),

@@ -96,7 +96,7 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 			report.Related = append(report.Related, "decided "+composedID(model, "id"))
 		}
 		if len(models) > 1 {
-			report.Message += "; the same holds at each of " + strconv.Itoa(len(models)) + " models composing both"
+			report.Message += "; the same holds at each of " + strconv.Itoa(len(models)) + ` models composing field "id"`
 		}
 		return report
 	}
@@ -152,7 +152,7 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 			Related: []string{"kept /components/schemas/R/properties/id", "decided " + composedID("V1", "id"), "decided " + composedID("V2", "id")},
 			Message: `declarations of field "id" disagree: incompatible types type/primitive/integer and type/primitive/string; ` +
 				`kept what the declaration at /components/schemas/R/properties/id says over the one at /components/schemas/W, which ` +
-				`stays declared on its model; the same holds at each of 2 models composing both`}},
+				`stays declared on its model; the same holds at each of 2 models composing field "id"`}},
 			src: foldSpec("P: {type: object, properties: {id: {type: string}}}", "Q: {type: object, properties: {id: {type: string}}}",
 				"R: {type: object, properties: {id: {type: integer}}}",
 				"W: {allOf: [{$ref: '#/components/schemas/P'}, {$ref: '#/components/schemas/Q'}]}",
