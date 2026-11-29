@@ -1,0 +1,508 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package ir_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/dexpace/morphic/ir"
+)
+
+// admissionTypes is a registry holding the primitives the admission rows read
+// and the given nodes, each under its own ID.
+func admissionTypes(nodes ...ir.TypeDef) ir.TypeRegistry {
+	registry := ir.TypeRegistry{}
+	for _, kind := range []ir.PrimitiveKind{ir.PrimitiveString, ir.PrimitiveInteger, ir.PrimitiveBool, ir.PrimitiveAny} {
+		registry[ir.PrimitiveTypeID(kind)] = &ir.Primitive{TypeCommon: ir.TypeCommon{ID: ir.PrimitiveTypeID(kind)}, PrimitiveKind: kind}
+	}
+	for _, node := range nodes {
+		registry[node.Common().ID] = node
+	}
+	return registry
+}
+
+// lookupOf is registry's lookup, counting each call in reads where reads is
+// not nil.
+func lookupOf(registry ir.TypeRegistry, reads *int) func(ir.TypeID) (ir.TypeDef, bool) {
+	return func(id ir.TypeID) (ir.TypeDef, bool) {
+		if reads != nil {
+			*reads++
+		}
+		node, ok := registry[id]
+		return node, ok
+	}
+}
+
+// readerOver is a value admission reader over registry and an alias index of
+// its own, asking vocabulary what ir cannot read.
+func readerOver(registry ir.TypeRegistry, vocabulary ir.SourceVocabularyAdmissionReader) *ir.ValueAdmissionReader {
+	lookup := lookupOf(registry, nil)
+	return ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), vocabulary)
+}
+
+func refTo(id ir.TypeID) ir.TypeRef                 { return ir.TypeRef{Target: id} }
+func nullableTo(id ir.TypeID) ir.TypeRef            { return ir.TypeRef{Target: id, Nullable: true} }
+func primitiveRef(kind ir.PrimitiveKind) ir.TypeRef { return refTo(ir.PrimitiveTypeID(kind)) }
+
+func boolValue(b bool) ir.Value { return ir.Value{Kind: ir.ValueBool, Bool: b} }
+func nullValue() ir.Value       { return ir.Value{Kind: ir.ValueNull} }
+
+// objectOf is an object value holding each name beside the value after it.
+func objectOf(namesAndValues ...any) ir.Value {
+	object := ir.Value{Kind: ir.ValueObject}
+	for i := 0; i+1 < len(namesAndValues); i += 2 {
+		name, _ := namesAndValues[i].(string)
+		value, _ := namesAndValues[i+1].(ir.Value)
+		object.Object = append(object.Object, ir.Field{Name: name, Value: value})
+	}
+	return object
+}
+
+// admissionUnion is a closed union of the variants, exclusive where oneOf.
+func admissionUnion(id ir.TypeID, oneOf bool, variants ...ir.TypeRef) *ir.Union {
+	union := &ir.Union{TypeCommon: ir.TypeCommon{ID: id}, Exclusive: oneOf, Closed: true}
+	for _, variant := range variants {
+		union.Variants = append(union.Variants, ir.Variant{Type: variant})
+	}
+	return union
+}
+
+// aliasOf is an alias scalar over base holding constraints.
+func aliasOf(id ir.TypeID, base ir.TypeRef, constraints *ir.Constraints) *ir.Scalar {
+	return &ir.Scalar{TypeCommon: ir.TypeCommon{ID: id}, Base: &base, Constraints: constraints}
+}
+
+// propertyOf is a property of the model owner, named and typed, required where
+// required.
+func propertyOf(owner ir.TypeID, name string, typ ir.TypeRef, required bool) ir.Property {
+	return ir.Property{ID: ir.PropertyID("property/" + string(owner) + "/" + name), WireName: name, Type: typ, Required: required}
+}
+
+// TestValueAdmissionReader_CountsAUnionsVariants pins how a union answers from
+// its variants: anyOf yes on any yes and no where every variant says no, oneOf
+// yes where exactly one says yes and the rest no, and no where two say yes or
+// none does, and unknown wherever a variant's unknown could decide.
+func TestValueAdmissionReader_CountsAUnionsVariants(t *testing.T) {
+	t.Parallel()
+	short := aliasOf("type/short", primitiveRef(ir.PrimitiveString), &ir.Constraints{MaxLength: new(int64(3))})
+	patterned := aliasOf("type/patterned", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"})
+	registry := admissionTypes(short, patterned,
+		admissionUnion("type/anyOf", false, primitiveRef(ir.PrimitiveString), primitiveRef(ir.PrimitiveInteger)),
+		admissionUnion("type/oneOf", true, primitiveRef(ir.PrimitiveString), primitiveRef(ir.PrimitiveInteger)),
+		admissionUnion("type/overlap", true, primitiveRef(ir.PrimitiveString), refTo("type/short")),
+		admissionUnion("type/unread", true, primitiveRef(ir.PrimitiveString), refTo("type/patterned")),
+		admissionUnion("type/unreadAny", false, refTo("type/patterned"), primitiveRef(ir.PrimitiveInteger)),
+	)
+	reader := readerOver(registry, nil)
+	for _, tc := range []struct {
+		name  string
+		union ir.TypeID
+		value ir.Value
+		want  ir.Admission
+	}{
+		{"anyOf, one variant admitting", "type/anyOf", textValue("x"), ir.AdmitsYes},
+		{"anyOf, none admitting", "type/anyOf", boolValue(true), ir.AdmitsNo},
+		{"oneOf, exactly one admitting", "type/oneOf", numberValue("3"), ir.AdmitsYes},
+		{"oneOf, none admitting", "type/oneOf", boolValue(true), ir.AdmitsNo},
+		{"oneOf, two admitting", "type/overlap", textValue("ab"), ir.AdmitsNo},
+		{"oneOf, one admitting and one refusing by its bound", "type/overlap", textValue("abcd"), ir.AdmitsYes},
+		{"oneOf, a pattern beside a yes", "type/unread", textValue("ab"), ir.AdmitsUnknown},
+		{"anyOf, a pattern beside a no", "type/unreadAny", textValue("ab"), ir.AdmitsUnknown},
+		{"anyOf, a yes beside a pattern", "type/unreadAny", numberValue("3"), ir.AdmitsYes},
+	} {
+		assert.Equal(t, tc.want, reader.Admits(refTo(tc.union), tc.value), "%s", tc.name)
+	}
+}
+
+// TestValueAdmissionReader_ReadsNullFromTheReferenceJudged pins where null is
+// read: from the reference judged and a union's variant, never from a Base on
+// an alias chain, and a chain ending at the top type admits null whatever the
+// reference's bit says.
+func TestValueAdmissionReader_ReadsNullFromTheReferenceJudged(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes(
+		aliasOf("type/nullableBase", nullableTo(ir.PrimitiveTypeID(ir.PrimitiveString)), &ir.Constraints{MaxLength: new(int64(9))}),
+		aliasOf("type/topAlias", primitiveRef(ir.PrimitiveAny), &ir.Constraints{MinLength: new(int64(5))}),
+		admissionUnion("type/variantNull", true, nullableTo(ir.PrimitiveTypeID(ir.PrimitiveString)), primitiveRef(ir.PrimitiveInteger)),
+	)
+	reader := readerOver(registry, nil)
+	for _, tc := range []struct {
+		name string
+		ref  ir.TypeRef
+		want ir.Admission
+	}{
+		{"a string", primitiveRef(ir.PrimitiveString), ir.AdmitsNo},
+		{"a nullable string", nullableTo(ir.PrimitiveTypeID(ir.PrimitiveString)), ir.AdmitsYes},
+		{"an alias whose Base admits null", refTo("type/nullableBase"), ir.AdmitsNo},
+		{"a nullable reference to that alias", nullableTo("type/nullableBase"), ir.AdmitsYes},
+		{"an alias of the top type", refTo("type/topAlias"), ir.AdmitsYes},
+		{"a union one of whose variants admits null", refTo("type/variantNull"), ir.AdmitsYes},
+	} {
+		assert.Equal(t, tc.want, reader.Admits(tc.ref, nullValue()), "%s", tc.name)
+	}
+}
+
+// TestValueAdmissionReader_JudgesAValueByItsConstraints pins a bound that
+// excludes the value as a no and a pattern as unknown, which never refuses.
+func TestValueAdmissionReader_JudgesAValueByItsConstraints(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes(
+		aliasOf("type/short", primitiveRef(ir.PrimitiveString), &ir.Constraints{MaxLength: new(int64(3))}),
+		aliasOf("type/patterned", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}),
+		aliasOf("type/atLeast3", primitiveRef(ir.PrimitiveInteger), &ir.Constraints{Min: new(ir.BigVal("3"))}),
+	)
+	reader := readerOver(registry, nil)
+	for _, tc := range []struct {
+		name  string
+		ref   ir.TypeRef
+		value ir.Value
+		want  ir.Admission
+	}{
+		{"a length within", refTo("type/short"), textValue("abc"), ir.AdmitsYes},
+		{"a length past", refTo("type/short"), textValue("abcd"), ir.AdmitsNo},
+		{"a pattern the value matches", refTo("type/patterned"), textValue("ab"), ir.AdmitsUnknown},
+		{"a pattern the value does not match", refTo("type/patterned"), textValue("b"), ir.AdmitsUnknown},
+		{"a minimum met", refTo("type/atLeast3"), numberValue("3"), ir.AdmitsYes},
+		{"a minimum missed", refTo("type/atLeast3"), numberValue("2"), ir.AdmitsNo},
+		{"another kind", refTo("type/atLeast3"), textValue("3"), ir.AdmitsNo},
+	} {
+		assert.Equal(t, tc.want, reader.Admits(tc.ref, tc.value), "%s", tc.name)
+	}
+}
+
+// compositionTypes is the composition the model rows judge: B, an open object
+// typing a and, through its catch-all, every other member as a string; C
+// composing it with c; D requiring an integer z; CB, closed after composition
+// over B; BU, closed after composition declaring a; CB2, closed after
+// composition over BU, declaring b; and DB requiring an integer b.
+func compositionTypes() []ir.TypeDef {
+	integer := primitiveRef(ir.PrimitiveInteger)
+	text := primitiveRef(ir.PrimitiveString)
+	model := func(id ir.TypeID, mode ir.AdditionalMode, base *ir.TypeRef, properties ...ir.Property) *ir.Model {
+		return &ir.Model{TypeCommon: ir.TypeCommon{ID: id}, Base: base, Additional: mode, Properties: properties}
+	}
+	b := model("type/B", ir.AdditionalUnspecified, nil, propertyOf("type/B", "a", integer, false))
+	b.AdditionalProperties = &ir.AdditionalProperties{Value: &text}
+	return []ir.TypeDef{
+		b,
+		model("type/C", ir.AdditionalUnspecified, new(refTo("type/B")), propertyOf("type/C", "c", primitiveRef(ir.PrimitiveBool), false)),
+		model("type/D", ir.AdditionalUnspecified, nil, propertyOf("type/D", "z", integer, true)),
+		model("type/DB", ir.AdditionalUnspecified, nil, propertyOf("type/DB", "b", integer, true)),
+		model("type/CB", ir.AdditionalClosedAfterComposition, new(refTo("type/B"))),
+		model("type/BU", ir.AdditionalClosedAfterComposition, nil, propertyOf("type/BU", "a", integer, false)),
+		model("type/CB2", ir.AdditionalClosedAfterComposition, new(refTo("type/BU")), propertyOf("type/CB2", "b", integer, false)),
+		model("type/Closed", ir.AdditionalClosed, nil, propertyOf("type/Closed", "a", integer, false)),
+		admissionUnion("type/CorD", true, refTo("type/C"), refTo("type/D")),
+		admissionUnion("type/CB2orDB", true, refTo("type/CB2"), refTo("type/DB")),
+	}
+}
+
+// TestValueAdmissionReader_JudgesAModelByItsComposition pins a Model judged as
+// JSON Schema judges its composition: every model it composes along Base
+// admits the object, each by its own closure over the members its own
+// flattening declares none for, and a model closed after composition admits
+// the members some model of its own composition evaluates.
+func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
+	t.Parallel()
+	reader := readerOver(admissionTypes(compositionTypes()...), nil)
+	for _, tc := range []struct {
+		name  string
+		model ir.TypeID
+		value ir.Value
+		want  ir.Admission
+	}{
+		{"C refuses a member B's catch-all types as a string", "type/C", objectOf("z", numberValue("1")), ir.AdmitsNo},
+		{"C refuses its own member by B's catch-all", "type/C", objectOf("c", boolValue(true)), ir.AdmitsNo},
+		{"C admits a member B declares", "type/C", objectOf("a", numberValue("1")), ir.AdmitsYes},
+		{"oneOf [C, D] admits what D alone admits", "type/CorD", objectOf("z", numberValue("1")), ir.AdmitsYes},
+		{"D refuses an object missing its required member", "type/D", objectOf(), ir.AdmitsNo},
+		{"CB admits a member B's catch-all evaluates", "type/CB", objectOf("a", numberValue("1"), "z", textValue("x")), ir.AdmitsYes},
+		{"CB refuses one B's catch-all refuses", "type/CB", objectOf("z", numberValue("1")), ir.AdmitsNo},
+		{"CB2 refuses a member BU's own composition does not evaluate", "type/CB2", objectOf("b", numberValue("1")), ir.AdmitsNo},
+		{"so oneOf [CB2, DB] admits it, DB alone matching", "type/CB2orDB", objectOf("b", numberValue("1")), ir.AdmitsYes},
+		{"and beside a member BU declares", "type/CB2orDB", objectOf("a", numberValue("1"), "b", numberValue("1")), ir.AdmitsYes},
+		{"a closed model refuses a member it does not declare", "type/Closed", objectOf("x", numberValue("1")), ir.AdmitsNo},
+		{"a model refuses what is no object", "type/D", numberValue("1"), ir.AdmitsNo},
+	} {
+		assert.Equal(t, tc.want, reader.Admits(refTo(tc.model), tc.value), "%s", tc.name)
+	}
+}
+
+// TestValueAdmissionReader_ReadsRequiredNamesAndCounts pins the members an
+// object must hold, a declared one and one only Requires names, and the member
+// counts the model's composition joins (Flattening.MemberCountBounds).
+func TestValueAdmissionReader_ReadsRequiredNamesAndCounts(t *testing.T) {
+	t.Parallel()
+	undeclared := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Undeclared"}, Requires: []string{"q"}}
+	counted := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Counted"}, Constraints: &ir.Constraints{MaxProperties: new(int64(1))}}
+	composing := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Composing"}, Base: new(refTo("type/Counted")),
+		Constraints: &ir.Constraints{MinProperties: new(int64(1))}}
+	reader := readerOver(admissionTypes(undeclared, counted, composing), nil)
+	for _, tc := range []struct {
+		name  string
+		model ir.TypeID
+		value ir.Value
+		want  ir.Admission
+	}{
+		{"a name only Requires lists, absent", "type/Undeclared", objectOf(), ir.AdmitsNo},
+		{"that name present", "type/Undeclared", objectOf("q", numberValue("1")), ir.AdmitsYes},
+		{"more members than a count admits", "type/Counted", objectOf("a", numberValue("1"), "b", numberValue("2")), ir.AdmitsNo},
+		{"a composed model's count joined with its own, met", "type/Composing", objectOf("a", numberValue("1")), ir.AdmitsYes},
+		{"the composed model's maximum, past", "type/Composing", objectOf("a", numberValue("1"), "b", numberValue("2")), ir.AdmitsNo},
+		{"its own minimum, missed", "type/Composing", objectOf(), ir.AdmitsNo},
+	} {
+		assert.Equal(t, tc.want, reader.Admits(refTo(tc.model), tc.value), "%s", tc.name)
+	}
+}
+
+// TestValueAdmissionReader_AnswersUnknownWhereAFactIsUnread pins the yes that
+// becomes unknown: a member only a pattern's catch-all could match, a member a
+// union in a composition closed after it might evaluate, and a validation-only
+// or degraded entry kept by a composed model or by a member's declaration, so
+// a oneOf beside them refuses nothing they alone would decide.
+func TestValueAdmissionReader_AnswersUnknownWhereAFactIsUnread(t *testing.T) {
+	t.Parallel()
+	integer := primitiveRef(ir.PrimitiveInteger)
+	kept := func(reason ir.UnmodeledReason) ir.Unmodeled {
+		return ir.Unmodeled{"openapi:not": {Reason: reason, Value: ir.RawValue(`{"required":["b"]}`)}}
+	}
+	patterned := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Patterned"}, Additional: ir.AdditionalClosed,
+		AdditionalProperties: &ir.AdditionalProperties{Patterns: []ir.PatternProperties{{Pattern: "^x", Value: integer}}}}
+	m1 := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/M1"}, Properties: []ir.Property{propertyOf("type/M1", "m", integer, false)}}
+	m2 := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/M2"}, Properties: []ir.Property{propertyOf("type/M2", "n", integer, false)}}
+	overUnion := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/OverUnion"}, Additional: ir.AdditionalClosedAfterComposition,
+		Mixins: []ir.TypeRef{refTo("type/M1orM2")}}
+	notB := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/NotB", Unmodeled: kept(ir.ReasonValidationOnly)},
+		Properties: []ir.Property{propertyOf("type/NotB", "a", integer, false), propertyOf("type/NotB", "b", integer, false)}}
+	overNotB := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/OverNotB"}, Base: new(refTo("type/NotB"))}
+	requiresB := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/RequiresB"}, Properties: []ir.Property{propertyOf("type/RequiresB", "b", integer, true)}}
+	carried := propertyOf("type/Carrier", "p", primitiveRef(ir.PrimitiveString), true)
+	carried.Unmodeled = ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"const":"bad"}`)}}
+	carrier := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Carrier"}, Properties: []ir.Property{carried}}
+	plain := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Plain"}, Properties: []ir.Property{propertyOf("type/Plain", "p", primitiveRef(ir.PrimitiveString), true)}}
+	degraded := aliasOf("type/Degraded", primitiveRef(ir.PrimitiveString), nil)
+	degraded.Unmodeled = ir.Unmodeled{"openapi:maxLength": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`3`)}}
+	reader := readerOver(admissionTypes(patterned, m1, m2, overUnion, notB, overNotB, requiresB, carrier, plain, degraded,
+		admissionUnion("type/M1orM2", false, refTo("type/M1"), refTo("type/M2")),
+		admissionUnion("type/OverNotBorRequiresB", true, refTo("type/OverNotB"), refTo("type/RequiresB")),
+		admissionUnion("type/CarrierOrPlain", true, refTo("type/Carrier"), refTo("type/Plain")),
+	), nil)
+	for _, tc := range []struct {
+		name  string
+		ref   ir.TypeID
+		value ir.Value
+		want  ir.Admission
+	}{
+		{"a member only a pattern matches", "type/Patterned", objectOf("xa", numberValue("1")), ir.AdmitsUnknown},
+		{"a member only a variant of a composed union declares", "type/OverUnion", objectOf("m", numberValue("1")), ir.AdmitsUnknown},
+		{"a validation-only entry on the model composed", "type/OverNotB", objectOf("b", numberValue("1")), ir.AdmitsUnknown},
+		{"so oneOf beside it does not refuse", "type/OverNotBorRequiresB", objectOf("b", numberValue("1")), ir.AdmitsUnknown},
+		{"a validation-only entry on a member's declaration", "type/Carrier", objectOf("p", textValue("bad")), ir.AdmitsUnknown},
+		{"so oneOf beside that does not refuse", "type/CarrierOrPlain", objectOf("p", textValue("bad")), ir.AdmitsUnknown},
+		{"a degraded entry on the node", "type/Degraded", textValue("abcd"), ir.AdmitsUnknown},
+		{"a degraded entry still refuses another kind", "type/Degraded", numberValue("1"), ir.AdmitsNo},
+	} {
+		assert.Equal(t, tc.want, reader.Admits(refTo(tc.ref), tc.value), "%s", tc.name)
+	}
+}
+
+// TestValueAdmissionReader_ReadsATopTypedMemberByItsAliasBounds pins a member of
+// a type whose chain ends at the top type, read inside a judged value by its
+// alias's bounds, so oneOf counts no false yes, and null under a member of the
+// top type admitted.
+func TestValueAdmissionReader_ReadsATopTypedMemberByItsAliasBounds(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes(
+		aliasOf("type/P", primitiveRef(ir.PrimitiveAny), &ir.Constraints{MinLength: new(int64(5))}),
+		&ir.Model{TypeCommon: ir.TypeCommon{ID: "type/M1"}, Properties: []ir.Property{propertyOf("type/M1", "p", refTo("type/P"), true)}},
+		&ir.Model{TypeCommon: ir.TypeCommon{ID: "type/M2"}, Properties: []ir.Property{propertyOf("type/M2", "p", primitiveRef(ir.PrimitiveString), true)}},
+		&ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Top"}, Properties: []ir.Property{propertyOf("type/Top", "p", primitiveRef(ir.PrimitiveAny), true)}},
+		admissionUnion("type/M1orM2", true, refTo("type/M1"), refTo("type/M2")),
+	)
+	reader := readerOver(registry, nil)
+	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/M1orM2"), objectOf("p", textValue("ab"))), "M1 refuses ab by P's minimum length")
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/M1orM2"), objectOf("p", textValue("abcdef"))), "both admit abcdef")
+	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/Top"), objectOf("p", nullValue())), "null under a member of the top type")
+}
+
+// recordingVocabulary is a source vocabulary answering answer for every kept
+// entry and encoding, counting what it was asked.
+type recordingVocabulary struct {
+	answer         ir.Admission
+	entries, codes *int
+}
+
+// AdmitsUnderEncoding is ir.SourceVocabularyAdmissionReader.AdmitsUnderEncoding.
+func (vocabulary recordingVocabulary) AdmitsUnderEncoding(*ir.Encoding, ir.Value) ir.Admission {
+	*vocabulary.codes++
+	return vocabulary.answer
+}
+
+// AdmitsUnderKeptEntry is ir.SourceVocabularyAdmissionReader.AdmitsUnderKeptEntry.
+func (vocabulary recordingVocabulary) AdmitsUnderKeptEntry(string, ir.UnmodeledEntry, ir.Value) ir.Admission {
+	*vocabulary.entries++
+	return vocabulary.answer
+}
+
+// TestValueAdmissionReader_AsksTheSourceVocabularyWhatItCannotRead pins a kept
+// no_ir_home entry and an encoding ir does not read as the vocabulary's: its
+// yes and its no are facts read, and with no vocabulary the entry is unread,
+// a yes that a oneOf counts as unknown.
+func TestValueAdmissionReader_AsksTheSourceVocabularyWhatItCannotRead(t *testing.T) {
+	t.Parallel()
+	keptLength := aliasOf("type/keptLength", primitiveRef(ir.PrimitiveString), nil)
+	keptLength.Unmodeled = ir.Unmodeled{"openapi:maxLength": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`3`)}}
+	encoded := aliasOf("type/encoded", primitiveRef(ir.PrimitiveString), nil)
+	encoded.Encoding = &ir.Encoding{Name: "x-unread", WireType: new(primitiveRef(ir.PrimitiveString))}
+	registry := admissionTypes(keptLength, encoded,
+		admissionUnion("type/keptOrInteger", true, refTo("type/keptLength"), primitiveRef(ir.PrimitiveInteger)))
+	value := textValue("abcd")
+
+	unread := readerOver(registry, nil)
+	assert.Equal(t, ir.AdmitsYes, unread.Admits(refTo("type/keptLength"), value), "an unread entry leaves a yes")
+	assert.Equal(t, ir.AdmitsUnknown, unread.Admits(refTo("type/keptOrInteger"), value), "which a oneOf counts as unknown")
+
+	for _, answer := range []ir.Admission{ir.AdmitsYes, ir.AdmitsNo} {
+		entries, codes := 0, 0
+		reader := readerOver(registry, recordingVocabulary{answer: answer, entries: &entries, codes: &codes})
+		assert.Equal(t, answer, reader.Admits(refTo("type/keptLength"), value), "the vocabulary's %v on the entry", answer)
+		assert.Equal(t, answer, reader.Admits(refTo("type/keptOrInteger"), value), "counted by the oneOf as read")
+		assert.Equal(t, answer, reader.Admits(refTo("type/encoded"), value), "the vocabulary's %v on the encoding", answer)
+		assert.Positive(t, entries, "the kept entry is asked")
+		assert.Positive(t, codes, "the encoding is asked")
+	}
+}
+
+// nestedList is a value of depth lists, each holding the next, the innermost
+// holding a string.
+func nestedList(depth int) ir.Value {
+	value := textValue("leaf")
+	for range depth {
+		value = ir.Value{Kind: ir.ValueList, List: []ir.Value{value}}
+	}
+	return value
+}
+
+// TestValueAdmissionReader_JudgesNoDeeperThanItsBound pins the value's depth
+// as the reader's only recursion, held to 64 levels: a value nested 64 lists
+// deep is judged and one 65 deep answers unknown.
+func TestValueAdmissionReader_JudgesNoDeeperThanItsBound(t *testing.T) {
+	t.Parallel()
+	nested := &ir.List{TypeCommon: ir.TypeCommon{ID: "type/nested"}, ElementType: refTo("type/listOrText")}
+	registry := admissionTypes(nested,
+		admissionUnion("type/listOrText", false, refTo("type/nested"), primitiveRef(ir.PrimitiveString)))
+	reader := readerOver(registry, nil)
+	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/listOrText"), nestedList(64)))
+	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/listOrText"), nestedList(65)))
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/nested"), boolValue(true)), "a shallow value is still refused")
+}
+
+// TestValueAdmissionReader_AnswersACycleOfUnionsAlikeInEveryOrder pins the
+// cycle A anyOf [B, C], B anyOf [A, integer], C anyOf [B, string]: every member
+// of a component holding a cycle answers unknown, whichever variant order or
+// entry the walk takes, and a union outside it reads that answer.
+func TestValueAdmissionReader_AnswersACycleOfUnionsAlikeInEveryOrder(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes(
+		admissionUnion("type/A", false, refTo("type/B"), refTo("type/C")),
+		admissionUnion("type/B", false, refTo("type/A"), primitiveRef(ir.PrimitiveInteger)),
+		admissionUnion("type/C", false, refTo("type/B"), primitiveRef(ir.PrimitiveString)),
+		admissionUnion("type/AC", false, refTo("type/A"), refTo("type/C")),
+		admissionUnion("type/CA", false, refTo("type/C"), refTo("type/A")),
+	)
+	for _, value := range []ir.Value{textValue("x"), numberValue("1"), boolValue(true)} {
+		answers := map[ir.TypeID]ir.Admission{}
+		for _, id := range []ir.TypeID{"type/AC", "type/CA", "type/A", "type/B", "type/C"} {
+			answers[id] = readerOver(registry, nil).Admits(refTo(id), value)
+		}
+		assert.Equal(t, answers["type/AC"], answers["type/CA"], "anyOf [A, C] and anyOf [C, A] on %v", value)
+		for _, id := range []ir.TypeID{"type/A", "type/B", "type/C"} {
+			assert.Equal(t, ir.AdmitsUnknown, answers[id], "%s on %v", id, value)
+		}
+	}
+}
+
+// chainTypes is a chain of n aliases over a bounded integer, I1 over I0 and
+// each next over the one before, the shape many defaults over one chain read.
+func chainTypes(n int) ir.TypeRegistry {
+	registry := admissionTypes(aliasOf("type/I0", primitiveRef(ir.PrimitiveInteger), &ir.Constraints{Max: new(ir.BigVal("5"))}))
+	for i := 1; i <= n; i++ {
+		id := ir.TypeID(fmt.Sprintf("type/I%d", i))
+		registry[id] = aliasOf(id, refTo(ir.TypeID(fmt.Sprintf("type/I%d", i-1))), nil)
+	}
+	return registry
+}
+
+// marginalGrowthHolds reports whether costs at n, 2n and 4n grow no faster than
+// linearly: the second increment at most 2.5 times the first.
+func marginalGrowthHolds(costs [3]int) bool {
+	return float64(costs[2]-costs[1]) <= 2.5*float64(costs[1]-costs[0])
+}
+
+// TestValueAdmissionReader_ReadsEachChainOnceForManyValues pins one reader
+// judging a default on every link of a long chain: its lookups, the alias
+// index's included, grow linearly in the chain, each link read once for the
+// life of the reader.
+func TestValueAdmissionReader_ReadsEachChainOnceForManyValues(t *testing.T) {
+	t.Parallel()
+	var costs [3]int
+	for i, n := range []int{1000, 2000, 4000} {
+		registry := chainTypes(n)
+		reads := 0
+		lookup := lookupOf(registry, &reads)
+		reader := ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil)
+		for link := 1; link <= n; link++ {
+			id := ir.TypeID(fmt.Sprintf("type/I%d", link))
+			assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo(id), numberValue("7")), "%s refuses 7 by I0's maximum", id)
+		}
+		costs[i] = reads
+	}
+	assert.True(t, marginalGrowthHolds(costs), "lookups at 1,000, 2,000 and 4,000 links: %v", costs)
+}
+
+// nestedUnionTypes is the nesting of d unions, L_j oneOf [A_j, B_j], each a
+// closed model declaring x of L_j+1 and a member named for its side, L_d an
+// alias of string.
+func nestedUnionTypes(d int) ir.TypeRegistry {
+	registry := admissionTypes()
+	for j := range d {
+		next := refTo(ir.TypeID(fmt.Sprintf("type/L%d", j+1)))
+		for _, side := range []string{"A", "B"} {
+			id := ir.TypeID(fmt.Sprintf("type/%s%d", side, j))
+			registry[id] = &ir.Model{TypeCommon: ir.TypeCommon{ID: id}, Additional: ir.AdditionalClosed, Properties: []ir.Property{
+				propertyOf(id, "x", next, false), propertyOf(id, side, primitiveRef(ir.PrimitiveString), false),
+			}}
+		}
+		union := admissionUnion(ir.TypeID(fmt.Sprintf("type/L%d", j)), true,
+			refTo(ir.TypeID(fmt.Sprintf("type/A%d", j))), refTo(ir.TypeID(fmt.Sprintf("type/B%d", j))))
+		registry[union.ID] = union
+	}
+	id := ir.TypeID(fmt.Sprintf("type/L%d", d))
+	registry[id] = aliasOf(id, primitiveRef(ir.PrimitiveString), nil)
+	return registry
+}
+
+// TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps pins the memo of a
+// closed component's answers: nested unions over a nested value, every variant
+// judged, which without it doubles the judgments at each level, read the
+// registry linearly in the depth, and A_j alone admitting each level.
+func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
+	t.Parallel()
+	var costs [3]int
+	for i, d := range []int{4, 8, 16} {
+		value := textValue("leaf")
+		for range d {
+			value = objectOf("x", value, "A", textValue("a"))
+		}
+		reads := 0
+		lookup := lookupOf(nestedUnionTypes(d), &reads)
+		reader := ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil)
+		assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/L0"), value), "B_j refuses the member A at each level")
+		costs[i] = reads
+	}
+	assert.True(t, marginalGrowthHolds(costs), "lookups at depths 4, 8 and 16: %v", costs)
+}
