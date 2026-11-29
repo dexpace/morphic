@@ -46,8 +46,9 @@ type principalKept struct {
 	builtSchema  *statement.Schema
 	builtStand   stand
 	builtPointer jsontext.Pointer
-	// deferred holds each principal reader's keeping until settlePrincipalKept
-	// applies them in unwind order after the position has written.
+	// deferred holds each principal reader's keeping, in the order the readers
+	// said them as the build unwound, until settlePrincipalKept applies them in
+	// reverse of that order, outermost first, after the position has written.
 	deferred []deferredKeep
 	// shape is how the reader that built the node names it in a report
 	// (positionShape), which the position's reports say too.
