@@ -372,3 +372,37 @@ func TestFoldReports_ADeclarationRestrictedBothWaysLeavesTheFoldNothingToReport(
 		})
 	}
 }
+
+// TestFoldReports_ABudgetErrorOutlivesThePruningOfItsMember pins that pruning
+// removes no error: Both's allOf holds false, so the member its
+// additionalProperties model folds from 66 declarations is pruned, and the
+// budget error at that fold stays, listing no member the document no longer
+// holds.
+func TestFoldReports_ABudgetErrorOutlivesThePruningOfItsMember(t *testing.T) {
+	t.Parallel()
+	entries := make([]string, 66)
+	for i := range entries {
+		entries[i] = "{properties: {f: {type: string, description: d" + strconv.Itoa(i) + "}}}"
+	}
+	src := foldSpec("Both: {allOf: [{type: object, additionalProperties: {type: object, allOf: [" + strings.Join(entries, ", ") + "]}}, false]}")
+	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
+	require.NoError(t, err)
+	held := map[ir.PropertyID]bool{}
+	for _, typeDef := range doc.Types {
+		if model, isModel := typeDef.(*ir.Model); isModel {
+			for _, property := range model.Properties {
+				held[property.ID] = true
+			}
+		}
+	}
+	reports := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+		return diagnostic.Code != "openapi/budget-exceeded"
+	})
+	require.Len(t, reports, 1, "the budget error must outlive pruning: %+v", diags)
+	assert.Equal(t, ir.SeverityError, reports[0].Severity)
+	for _, related := range reports[0].Related {
+		if related.Role == ir.RelatedDecided {
+			assert.True(t, held[ir.PropertyID(related.Provenance.Node)], "a decided entry names %s, which pruning removed", related.Provenance.Node)
+		}
+	}
+}
