@@ -6022,10 +6022,9 @@ names, the one a `$ref` to that position resolves to: a named source component's
 position's pointer gives in its document's namespace ([identity](../ir/identity.md#across-documents)),
 built once, from the declaration there, whichever reference asks for it first. No node is minted or
 copied per use, so which reference or declaration lowers first decides nothing, and one written alone
-at a position no carrier holds is that position's type, as a `$ref` there would be, with no alias
-hoisted between. Its `Nullable` is
-what the keywords beside the reference admit, as beside a `$ref`; what its target admits is not read
-yet.
+at a position no carrier holds is the type of the position it names, as a `$ref` there would be,
+with no alias hoisted between. Its `Nullable` is what the keywords beside the reference admit, as
+beside a `$ref`; what its target admits is not read yet.
 
 A reference is irreducible — and is then kept verbatim under `openapi:$dynamicRef` or
 `openapi:$recursiveRef` (`degraded_lowering`) with an info `openapi/degraded-construct` at it naming
