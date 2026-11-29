@@ -89,7 +89,7 @@ var loweringRecursions = [][]string{
 // targets can hoist sub-schemas.
 var schemaRecursion = []string{
 	"CarriedRef", "FillPropertyDetail", "PreserveRefSiteKeywords", "Ref", "buildComposedVariant",
-	"buildListedTuple", "buildTuple", "buildUnion",
+	"buildListedTuple", "buildOwnNode", "buildTuple", "buildUnion",
 	"composeMixin", "composeModel", "composedVariant", "contentSchemaRef", "discriminatorDefault",
 	"discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
 	"fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome", "internOwnNode",
@@ -106,7 +106,7 @@ var schemaRecursion = []string{
 	"recordKeptEntry", "recordOwnKeywords", "recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
 	"resolveAt", "resolveBeaten", "resolveDiscriminatorRoutes",
 	"resolvePointer", "resolveSchemaRef", "routeEntry", "routesKept",
-	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "settlePrincipalKept", "wholePrincipal",
+	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "settlePrincipalKept", "useHome", "wholePrincipal",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,

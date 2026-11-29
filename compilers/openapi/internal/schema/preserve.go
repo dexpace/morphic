@@ -104,8 +104,7 @@ func keepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema
 	if len(undefinedKeywords(loweringContext, schema)) > 0 {
 		return true
 	}
-	return annotation.WritesUnknownKeyword(schema) &&
-		annotation.WritesUnknownKeyword(schema, unknownTaken(loweringContext, schema, pointer)...)
+	return annotation.WritesUnknownKeyword(schema, unknownTaken(loweringContext, schema, pointer)...)
 }
 
 // unknownTaken returns the keys schema, written at pointer, writes that the

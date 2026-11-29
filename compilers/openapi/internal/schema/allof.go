@@ -57,7 +57,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 		// kind-inference policy's reading of their shape keywords.
 		common.Provenance.Inferred = ir.JoinInferred(common.Provenance.Inferred, lowering.KindInferenceHeuristic)
 	}
-	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), pointer, boundHomes{value: comp.bounds})
+	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), pointer, comp.homes.value)
 	model := &ir.Model{TypeCommon: common, Constraints: cons}
 	diags = append(diags, diagDisjointConjuncts(loweringContext, comp, composedShape)...)
 	fields := newModelFields(loweringContext, ts, model)
@@ -80,7 +80,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	model.DiscriminatorValue = tag.value
 	diags = append(diags, tagDiags...)
 	deferSubtypeTag(loweringContext, ts, tag, common.ID, pointer)
-	return objectNode(model), modelReads(schema, model, comp.bounds), diags
+	return objectNode(model), modelReads(schema, model, comp.homes.value), diags
 }
 
 // allOfEntry is one inline-or-ref entry of an allOf composition after nested
@@ -122,10 +122,12 @@ type allOfComposition struct {
 	// distributing it across its variants (entryUnion), whose merge consumes it,
 	// and empty where no entry's is.
 	conjoins jsontext.Pointer
-	// bounds is the kinds whose value bounds the Model composing the entries
-	// reads, those of the types the position admits (boundKinds) that it takes
-	// (modelTakes), so an entry's bound folds where they take it.
-	bounds kindSet
+	// homes are the bounds the Model composing the entries holds of its
+	// voices, decided here once: the value bounds of the types the position
+	// admits (boundKinds) that it takes (modelTakes), read alike by the Model,
+	// the keeping of its entries' residue (folds) and the variants it composes
+	// (composedBody), so an entry's bound folds where they take it.
+	homes boundHomes
 	// closer names the schema object whose additionalProperties and
 	// patternProperties the Model composing the entries types (closerOf).
 	closer closure
@@ -164,7 +166,7 @@ func allOfEntries(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) allOfComposition {
 	comp := allOfEntries(loweringContext, schema, pointer)
 	comp.disjoint = disjointNames(loweringContext, schema, comp)
-	comp.bounds = modelTakes(boundKinds(loweringContext, schema))
+	comp.homes = boundHomes{value: modelTakes(boundKinds(loweringContext, schema))}
 	comp.closer = closerOf(loweringContext, schema, comp)
 	if allOfDecides(loweringContext, schema) {
 		allOfEntryFolding := allOfEntryFoldingOf(loweringContext, schema)
@@ -465,7 +467,7 @@ func compositionResidue(loweringContext lowering.Ctx, comp allOfComposition, i i
 	conjoined := comp.conjoins != "" && entry.pointer == comp.conjoins
 	closes := comp.closer.entryAt(entry.pointer)
 	return unmergedEntryKeys(entry.schema.Schema, func(keyword string) bool {
-		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || (speaks && folds(loweringContext, entry.schema.Schema, keyword, boundHomes{value: comp.bounds})) ||
+		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || (speaks && folds(loweringContext, entry.schema.Schema, keyword, comp.homes)) ||
 			(conjoined && conjoinedKeyword(keyword)) || (closes && catchAllKeyword(keyword))
 	})
 }

@@ -1662,21 +1662,22 @@ write one set of words, and none where they write two: a title written beside a 
 is read through, as [`allof-classification`](#allof-classification) flattens it, the schema's
 statement listing the conjuncts: an entry the statement reads whole, as one whose `$ref` names
 nothing, lends its own title alone. A title is read whole, one that is a sentence giving all its
-words, and as the parser reads a string, so one under `!!binary` or a local tag names nothing. It names nothing where the document names the schema by a
-key: a component schema, and a `$defs` or `definitions` entry, which keep their keys. It names
-nothing at an `allOf` entry, named as its holder, and nothing where its words are a component
-schema's canonical name in any document read, or another branch's of the same `oneOf` or `anyOf`,
-written as its title or as its position (`variant_2`): the position keeps the name it has without
-the title, so two branches titled alike are both named by position, whichever is written first. A
-title is compared with no name a sibling `$ref` takes from the position it lands on, which the
-component names cover where it lands on a component, so a pair meeting elsewhere is the names pass's
-to report (`pass/name-collision`), since comparing would resolve every sibling's chain for each
-branch. A hint composed from a position is mechanical, while one read from an annotation is a
-reading, so policy (invariant 6): JSON Schema declares `title` a label for display, a request body
-titled with a sentence under `operationId: createThing` is named by its dozen words where its
-position gives `create_thing_request`, and editing a title renames the node. The title-names policy,
-on by default, is the Go option `Options.TitleNames`, whose `Disabled` names every anonymous schema
-by its position, and the text option `title-names`, which `false` turns off; the title is the node's
+words, and as the parser reads a string, so one under `!!binary` or a local tag names nothing. It
+names nothing where the document names the schema by a key: a component schema, and a `$defs` or
+`definitions` entry, which keep their keys. It names nothing at an `allOf` entry, named as its
+holder, and nothing where its words are a component schema's canonical name in any document read, or
+another branch's of the same `oneOf` or `anyOf`, written as its title or as its position
+(`variant_2`): the position keeps the name it has without the title, so two branches titled alike
+are both named by position, whichever is written first. A title is compared with no name a sibling
+`$ref` takes from the position it lands on, which the component names cover where it lands on a
+component, so a pair meeting elsewhere is the names pass's to report (`pass/name-collision`), since
+comparing would resolve every sibling's chain for each branch. A hint composed from a position is
+mechanical, while one read from an annotation is a reading, so policy (invariant 6): JSON Schema
+declares `title` a label for display, a request body titled with a sentence under
+`operationId: createThing` is named by its dozen words where its position gives
+`create_thing_request`, and editing a title renames the node. The title-names policy, on by default,
+is the Go option `Options.TitleNames`, whose `Disabled` names every anonymous schema by its
+position, and the text option `title-names`, which `false` turns off; the title is the node's
 `Docs.Summary` either way. A hint read under it is marked no `Inferred`, since a `Hint` with no
 `Source` is a suggestion already. A hint changes no ID. A const branch's title is its member's
 summary alone ([`string-const-union`](#string-const-union)).
@@ -6046,11 +6047,18 @@ An expanded reference lowers to a `TypeRef` whose `Target` is the ID of the type
 names, the one a `$ref` to that position resolves to: a named source component's, or the type that
 position's pointer gives in its document's namespace ([identity](../ir/identity.md#across-documents)),
 built once, from the declaration there, whichever reference asks for it first. No node is minted or
-copied per use, so which reference or declaration lowers first decides nothing, and one written alone
-at a position no carrier holds is that position's type, as a `$ref` there would be, with no alias
-hoisted between. Its `Nullable` is
-what the keywords beside the reference admit, as beside a `$ref`; what its target admits is not read
-yet.
+copied per use, so which reference or declaration lowers first decides nothing, and one at a
+position no carrier holds, written alone or beside only keywords no node holds (`$anchor`,
+`$comment`, `$defs`, `$dynamicAnchor`, a `nullable` in a 3.1 or 3.2 document, `definitions` under
+draft-04, draft-06 or draft-07, `$recursiveAnchor` under 2019-09), is the type of the position it
+names, as a `$ref` there would be, with no alias hoisted between, at `items`, `prefixItems`,
+`additionalProperties`, a `oneOf` branch or a body. Its `Nullable` is what the keywords beside the
+reference admit, as beside a `$ref`, so a `nullable` beside it stays on the reference; what its
+target admits is not read yet. A `$ref`, or a `$dynamicRef` naming a JSON pointer, whose one other
+keyword is `definitions` under draft-04, draft-06 or draft-07 or `$recursiveAnchor` under 2019-09
+lowers to its target the same way at those positions and at an `allOf` entry, and a component
+written so over an object is the `Model` whose `Base` is its target that a component writing an
+annotation beside the `$ref` is, where it was a `Scalar` with that `Base`: its own ID changes kind.
 
 A reference is irreducible — and is then kept verbatim under `openapi:$dynamicRef` or
 `openapi:$recursiveRef` (`degraded_lowering`) with an info `openapi/degraded-construct` at it naming
@@ -7869,7 +7877,9 @@ of its own is keyed beneath the scope its extensions use (`openapi:info/<key>`,
 any other, a value carrying a YAML anchor included. A schema keyword no field of the schema model names is kept the same way,
 reported as an info `openapi/unknown-schema-keyword`, because JSON Schema obliges an implementation
 to ignore a keyword it does not know, and a position that lowers to a shared node and carries no
-property or parameter hoists an alias for it to land on; `$comment`, `$dynamicAnchor` and
+property or parameter hoists an alias for it to land on, where the alias would keep it: over an
+object, a `$ref` beside it composes the position's own `Model` instead, which holds it or, where
+no JSON value holds it, holds only its `Base`; `$comment`, `$dynamicAnchor` and
 `$dynamicRef`, and 2019-09's `$recursiveAnchor` and `$recursiveRef` where the schema's dialect
 defines them, are decided elsewhere and left out. A keyword the model names and the dialect the
 schema is read in does not define, which only `nullable` is, where the nullable-inference policy is

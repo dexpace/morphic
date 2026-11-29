@@ -31,13 +31,25 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	unhomed bool,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, declarationFoldedEntries(loweringContext, schema, target, pointer))) {
-		return builtPosition{}, target, nil
+		return builtPosition{}, target, unhomedFindings(loweringContext, schema, target, pointer, home)
 	}
-	built, ref, diags := hoistDeclarationHome(loweringContext, ts, schema, target, pointer)
-	if built.node != nil {
-		diags = append(diags, declarationOn(loweringContext, schema, target, pointer, home, built)...)
-	}
-	return built, ref, diags
+	alias, findings := scratchAlias(loweringContext, schema, target, pointer)
+	findings = append(findings, declarationOn(loweringContext, schema, target, pointer, home, builtPosition{node: alias, id: alias.ID})...)
+	return hoistHolding(loweringContext, ts, pointer, target, alias, findings)
+}
+
+// scratchAlias builds, on no registry, the alias over target that is the home
+// of the declaration schema, written at pointer, where its lowering left it no
+// node: holding the bounds a reference's home holds (referenceConstraintsOf),
+// with its build's findings. A position that reached a shared node with one
+// written had its alias hoisted by the keeping of unread keywords first, so
+// this reads none it also keeps. Its keepers run on it before it is judged
+// (hoistHolding): whether a position takes an alias turns on what they keep,
+// not on which keys it writes.
+func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) (*ir.Scalar, []ir.Diagnostic) {
+	var kept ir.Unmodeled
+	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
+	return aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, kept, target), diags
 }
 
 // declarationFoldedEntries returns the folded entries of the position schema,
@@ -103,13 +115,13 @@ func leftToWhole(loweringContext lowering.Ctx, schema *statement.Schema, target 
 }
 
 // homesDeclaration reports whether the declaration s, written at pointer and
-// lowered to ref, takes a node of its own (hoistDeclarationHome): its lowering
+// lowered to ref, may take a node of its own (hoistHolding): its lowering
 // left it none and it wrote something only a node can hold
 // (declaresPositionScoped; GitHub #116), since a shared node must never carry
 // one declaration's annotations. One owning its node keeps it, checked after
 // that gate so a position declaring nothing resolves to its target. unhomed is
 // the verdict on what a position lowered to a reference keeps unread
-// (referenceOutcomeKeywords, or a $ref site), which declaresPositionScoped
+// (referenceOutcome, or a $ref site), which declaresPositionScoped
 // cannot judge.
 func homesDeclaration(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home, unhomed bool) bool {
 	if home != annotation.HomeOwnNode || !stated(schema) {
@@ -121,44 +133,74 @@ func homesDeclaration(loweringContext lowering.Ctx, schema *statement.Schema, re
 	return !LoweredToOwnNode(loweringContext, pointer, ref)
 }
 
-// hoistDeclarationHome interns the alias over ref a declaration homesDeclaration
-// gives a node of its own, which the position's first lowering builds, so no
-// home turns on declaration order (docs/ir/models.md#composition-beside-a-union).
-func hoistDeclarationHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
-) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
-	// The home stands where its target stood, so it keeps what the reference
-	// said of null, the marker naming a heuristic that read it in included.
-	out := ref
-	built, diags := internReferenceAlias(loweringContext, ts, schema, pointer, ref)
-	out.Target = built.id
-	return built, out, diags
+// unhomedFindings returns what reading the annotations of the declaration
+// schema, written at pointer and lowered to target, reports where no node
+// reads them: its home is its own node, it owns none, and homesDeclaration
+// hoists none, as Read keeps nothing of it. A finding needs no node, so it is
+// reported at the position as the alias holding the annotations would report
+// it (attachDeclaredAnnotations).
+func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+) []ir.Diagnostic {
+	if home != annotation.HomeOwnNode || !stated(schema) || LoweredToOwnNode(loweringContext, pointer, target) {
+		return nil
+	}
+	site := nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer)
+	site.Leaves = leftToWhole(loweringContext, schema, target, pointer)
+	_, diags := ReadAnnotations(loweringContext, site, pointer)
+	return diags
 }
 
 // hoistUseHome hoists the home of the declaration schema, written at pointer,
-// whose body lowered to ref, a use of what it names: over an object alone the
-// Model composing it, as internOwnNode builds one, so no Scalar stands over a
-// model, a position a carrier holds that a $ref naming it reaches among them
-// (usesOneRef); over anything else the alias hoistDeclarationHome builds.
-func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
-) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
-	js := loweringContext.Statements().Read(schema)
-	if kinds, _ := lowersTo(loweringContext, js); kinds != kindObject || ref.Nullable {
-		return hoistDeclarationHome(loweringContext, ts, schema, ref, pointer)
+// whose body lowered to ref, a use of what it names, where it holds anything
+// once what the position writes is written on it (declarationOn, keptOn;
+// hoistHolding), and returns the reference the position resolves to with the
+// home's findings. The home is built once, on no registry (useHome), so no
+// keeper runs on it twice.
+func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+) (ir.TypeRef, []ir.Diagnostic) {
+	td, diags := useHome(loweringContext, ts, schema, ref, pointer)
+	diags = slices.Concat(diags, declarationOn(loweringContext, schema, ref, pointer, home, builtPosition{node: td, id: td.Common().ID}),
+		keptOn(loweringContext, ts, schema, ref, pointer, td, nil))
+	_, out, diags := hoistHolding(loweringContext, ts, pointer, ref, td, diags)
+	return out, diags
+}
+
+// useHome builds, on no registry, the home of the declaration schema, written
+// at pointer, whose body lowered to ref, a use of what it names: over an object
+// alone the Model composing it, as buildOwnNode builds one, so no Scalar
+// stands over a model, a position a carrier holds that a $ref naming it
+// reaches among them (usesOneRef); over anything else the alias holding the
+// bounds a reference's home holds (scratchAlias).
+func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
+) (ir.TypeDef, []ir.Diagnostic) {
+	if usesAlias(loweringContext, schema, ref) {
+		return scratchAlias(loweringContext, schema, ref, pointer)
 	}
-	out := ref
-	built, diags := internOwnNode(loweringContext, ts, js, pointer, ref)
-	out.Target = built.id
-	return built, out, diags
+	td, _, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
+		commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer))
+	return td, diags
+}
+
+// usesAlias reports whether useHome homes the declaration schema, lowered to
+// ref, on an alias (scratchAlias) rather than on the Model buildOwnNode
+// builds: where it lowers to no object alone, or ref admits null.
+func usesAlias(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.TypeRef) bool {
+	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
+	return kinds != kindObject || ref.Nullable
 }
 
 // declaresPositionScoped reports whether schema, written at pointer, writes
 // anything that binds the position rather than the shape it lowers to: the gate
-// on hoisting an alias. It is the disjunction of what each keeper writing on
-// that alias keeps there, each read through the list or the predicate that
-// keeper itself reads rather than through a list of the gate's own.
+// on building a home to judge (hoistHolding). It is a cheap necessary
+// condition checked before that dry run, the disjunction of what each keeper
+// writing on the home may keep there, each read through the list or the
+// predicate that keeper itself reads rather than through a list of the gate's
+// own. A disjunct too narrow drops what the home would hold, a defect tests
+// catch; one too wide costs only the dry run.
 func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
-	return declaresAnnotations(schema) || declaresValidationOnly(schema) || declaresDialectKeyword(schema) || // attachDeclaredAnnotations
-		declaresValueConstraints(schema) || hasAnyKey(schema, collectionBoundKeywords) || // internReferenceAlias
+	dialect := dialectIn(loweringContext.Rules().At(loweringContext.Position(pointer)), schema)
+	return annotation.ReadKeeps(schema, dialect) || // attachDeclaredAnnotations
+		declaresBound(schema) || // scratchAlias
 		hasAnyKey(schema, residueKeywords) || // recordResidue
 		declaresContentVocabulary(schema) || // recordUnplacedContent
 		keepsUnexpandedDynamicRef(loweringContext, schema, pointer) ||
@@ -171,57 +213,6 @@ func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Sche
 func keepsUnexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
 	_, _, kept := unexpandedDynamicRef(loweringContext, schema, pointer)
 	return kept
-}
-
-// declaresDialectKeyword reports whether schema writes one of the dialect
-// keywords annotation keeps out of scope, read from its keys as hasAnyKey
-// reads.
-func declaresDialectKeyword(schema *statement.Schema) bool {
-	for keyword := range annotation.DialectKeywords() {
-		if hasKey(schema, keyword) {
-			return true
-		}
-	}
-	return false
-}
-
-// declaresAnnotations reports whether schema carries documentation,
-// deprecation, a redaction, XML hints, vendor extensions, or examples — the
-// TypeCommon fields attachDeclaredAnnotations fills.
-func declaresAnnotations(schema *statement.Schema) bool {
-	if notes := schema.Notes; notes != nil {
-		if notes.Title != "" || notes.Description != "" || notes.ExternalDocs != nil || notes.XML != nil {
-			return true
-		}
-		if notes.Example != nil || len(notes.Examples) > 0 {
-			return true
-		}
-	}
-	if annotation.EffectiveDeprecated([]*statement.Schema{schema}) || annotation.DeclaresRedaction(schema) {
-		return true
-	}
-	return len(schema.Extensions) > 0
-}
-
-// declaresValidationOnly reports whether schema writes a validation-only
-// keyword that annotation.Read keeps verbatim under Unmodeled. A `false`
-// unevaluatedProperties counts: only a Model, which owns its pointer and so
-// needs no node hoisted, holds it as its openness (closureTyped).
-func declaresValidationOnly(schema *statement.Schema) bool {
-	if a := schema.Array; a != nil {
-		if written(a.Contains) || written(a.UnevaluatedItems) || a.MinContains != nil || a.MaxContains != nil {
-			return true
-		}
-	}
-	if object := schema.Object; object != nil && (written(object.PropertyNames) || written(object.UnevaluatedProperties)) {
-		return true
-	}
-	if logic := schema.Logic; logic != nil {
-		if written(logic.Not) || written(logic.If) || written(logic.Then) || written(logic.Else) || len(logic.DependentSchemas) > 0 {
-			return true
-		}
-	}
-	return hasKey(schema, "dependentRequired") && !annotation.WritesEmptyDependencyMap(schema, "dependentRequired")
 }
 
 // written reports whether sub is a schema written at its position, which a

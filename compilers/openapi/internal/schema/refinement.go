@@ -30,12 +30,13 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		return builtPosition{id: ref.Target}, diags
 	}
 	st := stand{of: schema, at: pointer, homes: boundsHeldAt(loweringContext, schema, pointer)}
-	built, ref, diags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, st)
+	built, ref, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, st)
+	diags := slices.Concat(bodyDiags, afterDiags)
 	if built.node != nil {
 		// The node keeps the content vocabulary the entry writes where it holds
 		// none, as the entry's own node would (recordUnplacedContent).
 		keeping := unplacedContent(loweringContext, entry.schema.Schema, built.node, entry.pointer)
-		diags = append(diags, keepAround(st, &built, entry.schema.Schema, entry.pointer, keeping)...)
+		deferKeep(&built, deferredKeep{st: st, schema: entry.schema.Schema, pointer: entry.pointer, keeping: keeping, afterBuilt: true})
 		// What the principal's build kept on the node itself is held back while
 		// the position writes, the last of the principal's to leave and the
 		// first kept again.
@@ -62,7 +63,7 @@ func resolveBeaten(loweringContext lowering.Ctx, ts *compile.Types, refinementVa
 // owns, nil for none. Only a $ref principal makes it a use of a conjunct, named
 // as comp's subject names them; electing none lowers by the keywords beside
 // them (undecidedShape); an inline principal is named as written alone: the
-// reference it collapses or expands to (referenceOutcomeKeywords), its node as
+// reference it collapses or expands to (referenceOutcome), its node as
 // its builder names it (held), else the node standing or the
 // shared primitive.
 func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, principal *allOfEntry, standing ir.TypeDef,
@@ -83,7 +84,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 			_, key, _ := unionBranches(loweringContext, schema, principal.schema.Schema)
 			return "the Union of its " + key
 		}
-	} else if _, shape := referenceOutcomeKeywords(loweringContext, principal.schema.Schema, principal.pointer); shape != "" {
+	} else if shape, _ := referenceOutcome(loweringContext, principal.schema.Schema, principal.pointer); shape != "" {
 		return shape
 	}
 	if named := held.named(); named != "" {

@@ -337,9 +337,9 @@ type Discriminator struct {
 	Mapping map[string]TypeID `json:"mapping,omitempty"`
 	// DecodeOnlyRoutes maps a wire value to the type a payload carrying it
 	// routes to, for each route the source gives that Mapping leaves out: one a
-	// decoder reads after Mapping's, or a variant's type name, and an encoder
-	// never writes (docs/ir/models.md#discriminator). Nil and empty both mean
-	// none.
+	// decoder reads after Mapping, or after a union's variant type names where
+	// Mapping is empty, and an encoder never writes
+	// (docs/ir/models.md#discriminator). Nil and empty both mean none.
 	DecodeOnlyRoutes map[string]TypeID `json:"decodeOnlyRoutes,omitempty"`
 	// Default is the variant to use when the tag is absent/unrecognized (OpenAPI
 	// 3.2 defaultMapping); zero = none.

@@ -1287,16 +1287,40 @@ it sees. Changes made together in one bump are listed together under it.
   nil) holds the bounds an enum's schema writes of the kinds of value its `ValueType` holds, closed
   or open ([enums](./enums.md#bounds)), and `ir/bound-of-another-kind` holds an enum to them. No
   compiler writes either yet. A consumer pinned to 0.73.0 refuses a document carrying either member.
-  The OpenAPI compiler lowers an expanded dynamic reference written alone at a position no carrier
-  holds to that position's type, as a `$ref` there is, where an alias holding only its `Base` stood
-  ([`dynamic-ref`](../compilers/openapi.md#dynamic-ref)). It names a schema by the titles its
-  statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref` names nothing names
-  no node ([`naming`](../compilers/openapi.md#naming)). Its member fold's reports each sit where the
-  declaration they are about is written, never at the `allOf` entry bringing it, and name no node in
-  `Provenance.Node`; each lists every member it decided as `decided`, and one about two declarations
-  names as `kept` the first written of those agreeing with the one kept, so no order of the entries
-  decides it. Reports alike but for those members are said once, after pruning, and one left
-  deciding none goes
+  The OpenAPI compiler lowers an expanded dynamic reference at a position no carrier holds to the
+  type of the position it names, as a `$ref` there is, where an alias holding only its `Base` stood:
+  written alone, or beside only keywords no node holds (`$anchor`, `$comment`, `$defs`,
+  `$dynamicAnchor`, a `nullable` in a 3.1 or 3.2 document, which stays on the reference,
+  `definitions` under draft-04, draft-06 or draft-07, `$recursiveAnchor` under 2019-09), at `items`,
+  `prefixItems`, `additionalProperties`, a `oneOf` branch or a body
+  ([`dynamic-ref`](../compilers/openapi.md#dynamic-ref)). A `$ref`, or a `$dynamicRef` naming a JSON
+  pointer, whose one other keyword is `definitions` under draft-04, draft-06 or draft-07 or
+  `$recursiveAnchor` under 2019-09 lowers to its target the same way there and at an `allOf` entry.
+  That changes what a component's own ID holds: a component written so over an object is now the
+  `Model` whose `Base` is its target, as one writing an annotation beside its `$ref` is, where it
+  was a `Scalar` with that `Base` ([`unknown-keys`](../compilers/openapi.md#unknown-keys)). No
+  position hoists an alias that would hold nothing either: a `$ref` over anything but an object, or
+  an expanded dynamic reference, beside only annotations, unknown keywords, a `dependentRequired`,
+  or extensions inside a `discriminator` whose values no JSON value holds (such as `example: .nan`),
+  or a dynamic reference beside an annotation saying nothing (`description: ''`, `deprecated:
+  false`), at `items`, `prefixItems`, `additionalProperties`, a `oneOf` branch or a body, or a
+  schema lowered to a shared primitive, itself or through the inline `allOf` entry it refines to,
+  beside keywords it does not read whose values no JSON value holds (`required`, `default` or
+  `minimum` on a string, or an unknown keyword), at `items`. What their keepers report stands,
+  once, at the position, as the alias reported it. Over an object, a `$ref` beside such keywords
+  still composes the position's own `Model`, holding only its `Base`, as in 0.73.0. A schema writing
+  a `oneOf` or `anyOf` beside structural keywords holds a bound an `allOf` entry writes, such as
+  `maxItems`, in its node's `Constraints` alone, as its plain twin does, where it also kept it
+  under `openapi:maxItems` with a finding
+  ([`union-beside-structure`](../compilers/openapi.md#union-beside-structure)). It names a schema by
+  the titles its statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref`
+  names nothing names no node ([`naming`](../compilers/openapi.md#naming)).
+  Its member fold's reports each sit at, and name, a place writing what they speak of, never the
+  `allOf` entry bringing the declaration, and name no node in `Provenance.Node`; each lists every
+  member it decided as `decided`, and one about two declarations names as `kept` the first written of
+  those agreeing with the one kept, so no order of the entries decides it. Reports alike but for those
+  members are said once, after pruning, naming the field they compose, and one left deciding none
+  goes, unless it is an error
   ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)). `irverify`
   reports a `decided` entry naming no type or property the document holds
   (`ir/related-decided-unresolved`, [provenance](./provenance.md#related-places)).

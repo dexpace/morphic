@@ -35,7 +35,7 @@ func refSiteRef(loweringContext lowering.Ctx, ts *compile.Types, js *statement.S
 
 // PreserveRefSiteKeywords keeps, on a carrier's own Unmodeled, the keywords a
 // position lowered to a reference as a $ref site is declared that the reference
-// cannot hold (referenceOutcomeKeywords): a collapsed union, an expanded
+// cannot hold (referenceOutcome): a collapsed union, an expanded
 // $dynamicRef and a refinement. It is schemaBody's other half, the same unread
 // keeping recorded where an annotation.HomeCarrier position keeps everything
 // else its schema declared (GitHub #406). A $ref site writes nothing to keep
@@ -361,9 +361,9 @@ func recordKeptDiscriminatorRoutes(loweringContext lowering.Ctx, pointer jsontex
 		written[entry.Value] = entry.Target
 	}
 	site := LandingSite{Source: loweringContext.Place().Source, Pointer: pointer}
-	routes := runTrackersOf(loweringContext).keptDiscriminatorRoutes
+	landings := make([]Landing, 0, len(mapping)+1)
 	for _, tag := range slices.Sorted(maps.Keys(mapping)) {
-		routes[site] = append(routes[site], Landing{
+		landings = append(landings, Landing{
 			ID:            mapping[tag],
 			Path:          ids.Ptr("mapping", tag),
 			Ref:           written[tag],
@@ -371,13 +371,17 @@ func recordKeptDiscriminatorRoutes(loweringContext lowering.Ctx, pointer jsontex
 		})
 	}
 	if def != "" {
-		routes[site] = append(routes[site], Landing{
+		landings = append(landings, Landing{
 			ID:            def,
 			Path:          ids.Ptr("defaultMapping"),
 			Ref:           discriminator.DefaultMapping,
 			Discriminator: true,
 		})
 	}
+	// Assigned, not appended: a keeper asked twice of one discriminator, as a
+	// dry run of an alias's keepers asks before the alias is hoisted, records
+	// its routes once.
+	runTrackersOf(loweringContext).keptDiscriminatorRoutes[site] = landings
 }
 
 // ReferenceLandings returns every resolved schema $ref landing in the run's

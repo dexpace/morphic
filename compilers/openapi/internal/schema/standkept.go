@@ -31,6 +31,10 @@ type deferredKeep struct {
 	schema  *statement.Schema
 	pointer jsontext.Pointer
 	keeping keeping
+	// afterBuilt marks the keeping lowerPrincipal says once the principal's
+	// build has returned, of the content vocabulary its node holds none of,
+	// whose findings follow those of what the build kept (keepBuilt).
+	afterBuilt bool
 }
 
 // principalKept is what the readers of an inline principal and the position
@@ -46,8 +50,9 @@ type principalKept struct {
 	builtSchema  *statement.Schema
 	builtStand   stand
 	builtPointer jsontext.Pointer
-	// deferred holds each principal reader's keeping until settlePrincipalKept
-	// applies them in unwind order after the position has written.
+	// deferred holds each principal reader's keeping, in the order the readers
+	// said them as the build unwound, until settlePrincipalKept applies them in
+	// that order after the position has written.
 	deferred []deferredKeep
 	// shape is how the reader that built the node names it in a report
 	// (positionShape), which the position's reports say too.
@@ -124,14 +129,15 @@ func keepAround(st stand, built *builtPosition, schema *statement.Schema, pointe
 	if st.of == nil {
 		return keepingValue.keep(&built.node.Common().Unmodeled, keepingValue.keys)
 	}
-	built.held = built.held.saying(keepingValue)
-	built.held.deferred = append(built.held.deferred, deferredKeep{
-		st:      st,
-		schema:  schema,
-		pointer: pointer,
-		keeping: keepingValue,
-	})
+	deferKeep(built, deferredKeep{st: st, schema: schema, pointer: pointer, keeping: keepingValue})
 	return nil
+}
+
+// deferKeep holds item on built until the outer position has written
+// (settlePrincipalKept), saying what it will keep.
+func deferKeep(built *builtPosition, item deferredKeep) {
+	built.held = built.held.saying(item.keeping)
+	built.held.deferred = append(built.held.deferred, item)
 }
 
 // keepStanding keeps keepingValue, what one reader keeps of schema, the inline
@@ -333,23 +339,21 @@ func settlePrincipalKept(loweringContext lowering.Ctx, ts *compile.Types, held *
 		builtDiags = keepBuilt(loweringContext, allOfEntries(loweringContext, held.builtStand.of, held.builtStand.at),
 			held, unmodeled, held.builtSchema, held.builtPointer, held.builtEntries)
 	}
-	// Apply deferred keepings in outermost-to-innermost order (reverse of
-	// unwind), matching the order keepAround applied keepStanding as frames
-	// unwound past the position.
-	var outerDiags, innerDiags []ir.Diagnostic
-	for i, item := range slices.Backward(held.deferred) {
+	// Apply deferred keepings in the order the readers said them, as the
+	// build unwound: hoistScalar's text bounds before keepUnread's. The build's
+	// readers report before what the build kept, and the keeping said after
+	// the build (afterBuilt) after it.
+	var innerDiags, afterBuiltDiags []ir.Diagnostic
+	for _, item := range held.deferred {
 		diags := keepStanding(loweringContext, ts, allOfEntries(loweringContext, item.st.of, item.st.at),
 			held, unmodeled, item.schema, item.pointer, item.keeping)
-		if i == len(held.deferred)-1 && held.builtSchema != nil && item.pointer == held.builtPointer && item.keeping.shape == "" && len(held.deferred) > 1 {
-			// unplacedContent from lowerPrincipal was appended last and reported
-			// after keepBuilt; inner readers (unread, textBounds) were reported
-			// before keepBuilt.
-			outerDiags = append(outerDiags, diags...)
+		if item.afterBuilt {
+			afterBuiltDiags = append(afterBuiltDiags, diags...)
 			continue
 		}
 		innerDiags = append(innerDiags, diags...)
 	}
-	return slices.Concat(innerDiags, builtDiags, outerDiags)
+	return slices.Concat(innerDiags, builtDiags, afterBuiltDiags)
 }
 
 // takeBuilt removes from unmodeled, and returns, the entries written at pointer

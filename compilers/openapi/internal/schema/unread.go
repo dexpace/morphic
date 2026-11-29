@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -30,11 +31,11 @@ func unreadKeys(schema *statement.Schema, read keySet) []string {
 }
 
 // unreadByReference is unreadKeys for a position schema lowered to a reference,
-// whose alias or carrier reads what referenceReads says, beside what is read
-// outside a node's build (readElsewhere) and what the position's lowering
-// accounted for itself, handled.
-func unreadByReference(loweringContext lowering.Ctx, schema *statement.Schema, handled keySet) []string {
-	return unreadKeys(schema, referenceReads(loweringContext, schema)|readElsewhere(schema)|handled)
+// whose alias or carrier, holding homes, reads what referenceReads says,
+// beside what is read outside a node's build (readElsewhere) and what the
+// position's lowering accounted for itself, handled.
+func unreadByReference(schema *statement.Schema, homes boundHomes, handled keySet) []string {
+	return unreadKeys(schema, referenceReads(schema, homes)|readElsewhere(schema)|handled)
 }
 
 // What a position lowering to a reference lowered to, for the diagnostic
@@ -54,24 +55,25 @@ func expandedShapeOf(schema *statement.Schema) string {
 	return "a reference to the type its $recursiveRef expands to"
 }
 
-// referenceOutcomeKeywords returns the keys schema writes that the position keeps
-// where it lowers to a reference to a node that is not its own, and what it
-// lowered to: a collapsed union (lowerOneOfAnyOf), or an expanded $dynamicRef,
-// which a lowering of schema decides first. It is nil for any other outcome. The
-// target belongs to its declaration as a $ref site's does to the referent, so
-// only what the position's alias or carrier reads is homed (unreadByReference).
-// Those two write few: neither expands or collapses beside a shape (GitHub #595).
-func referenceOutcomeKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) ([]string, string) {
+// referenceOutcome returns what schema, written at pointer, lowered to where it
+// lowers to a reference to a node that is not its own: a collapsed union
+// (lowerOneOfAnyOf), or an expanded $dynamicRef, which a lowering of schema
+// decides first, and what that lowering accounted for itself. The shape is ""
+// for any other outcome. The target belongs to its declaration as a $ref
+// site's does to the referent, so only what the position's alias or carrier
+// reads is homed (unreadByReference). Those two write few: neither expands or
+// collapses beside a shape (GitHub #595).
+func referenceOutcome(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (shape string, handled keySet) {
 	if _, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
-		return unreadByReference(loweringContext, schema, 0), expandedShapeOf(schema)
+		return expandedShapeOf(schema), 0
 	}
 	if hasUnionSiblings(loweringContext, schema) {
-		return nil, ""
+		return "", 0
 	}
 	if _, _, collapses := nullUnionCollapse(loweringContext, schema, ""); !collapses {
-		return nil, ""
+		return "", 0
 	}
-	return unreadByReference(loweringContext, schema, keySetOf(branchesSay(loweringContext, schema, schema)...)), collapsedShape
+	return collapsedShape, keySetOf(branchesSay(loweringContext, schema, schema)...)
 }
 
 // finishUnread keeps what the build of schema, written at pointer, did not
@@ -128,21 +130,44 @@ func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *stateme
 func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, id ir.TypeID,
 	dispatchValue dispatch, shared keySet, st stand,
 ) (builtPosition, []ir.Diagnostic) {
-	unread := unreadKeys(schema, shared|boundsRead(schema, st.takes(loweringContext, schema), nil)|readElsewhere(schema)|dispatchValue.handled())
+	homes := aliasHomes(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
+	unread := unreadKeys(schema, shared|boundsRead(schema, homes.value, nil)|readElsewhere(schema)|dispatchValue.handled())
 	if len(unread) == 0 && len(dispatchValue.skipped) == 0 {
 		return builtPosition{id: id}, nil
 	}
-	built, aliasDiags := internAlias(loweringContext, ts, schema, pointer, ir.TypeRef{Target: id}, st)
-	if built.node == nil {
-		return built, aliasDiags
-	}
 	shape := nodeShape(ir.KindPrimitive)
+	// Whether the alias is hoisted turns on what it would keep, its keeping
+	// run on a scratch alias: a finding needs no node, and stands at the
+	// position. An inline principal's reader keeps what it keeps alike.
+	cons, kept, boundsDiags := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
+	at := st.pointer(pointer)
+	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, kept, ir.TypeRef{Target: id})
+	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, ts, &scratch.Unmodeled, schema, unread, shape, pointer),
+		recordSkippedFamilies(loweringContext, scratch, schema, dispatchValue, pointer))
+	if st.of == nil {
+		built, _, diags := hoistHolding(loweringContext, ts, at, ir.TypeRef{Target: id}, scratch, findings)
+		return built, diags
+	}
+	// The alias stands for the position, which keeps on it what the
+	// principal's discriminator declares that reaches no field
+	// (principalDiscriminatorKeys), and whose findings stand where none does.
+	discriminatorKeys, discriminatorDiags := annotation.DiscriminatorKeys(schema, pointer, loweringContext.Place())
+	if !nodeHolds(scratch) && len(discriminatorKeys) == 0 {
+		return builtPosition{id: id}, append(findings, discriminatorDiags...)
+	}
+	// Standing for an inline principal's position, the alias keeps what is
+	// unread once that position has written (keepAround), so the scratch only
+	// says whether it holds anything, and the alias holds its bounds alone.
+	built := internAliasHolding(loweringContext, ts, cons, kept, at, ir.TypeRef{Target: id})
+	if built.node == nil {
+		return built, nil
+	}
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
 	}}
 	keptDiags := keepAround(st, &built, schema, pointer, keepingValue)
 	skippedDiags := recordSkippedFamilies(loweringContext, built.node, schema, dispatchValue, pointer)
-	return built, slices.Concat(aliasDiags, keptDiags, skippedDiags)
+	return built, slices.Concat(boundsDiags, keptDiags, skippedDiags)
 }
 
 // nodeShape describes a node of kind k, for that same diagnostic.

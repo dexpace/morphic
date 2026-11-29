@@ -30,6 +30,8 @@ type members struct {
 	// (maxMemberReads), and cut the first model it read none for.
 	reads budget.Budget
 	cut   ir.TypeID
+	// queued says settleMembers is queued, once a run.
+	queued bool
 }
 
 // membersOf returns the run's record of models with members to settle.
@@ -44,11 +46,21 @@ func membersOf(loweringContext lowering.Ctx) *members {
 // and queues the settlement at the first model noted (settleMembers). The first
 // fields to note a model place what is minted and reported for it.
 func (rec *members) note(modelFieldsValue modelFields) {
-	if len(rec.byID) == 0 {
+	if !rec.queued {
 		modelFieldsValue.ts.QueueSettlementBeforeDeferredOnes(settleMembers{c: modelFieldsValue.c})
+		rec.queued = true
 	}
 	if _, ok := rec.byID[modelFieldsValue.m.ID]; !ok {
 		rec.byID[modelFieldsValue.m.ID] = modelFieldsValue
+	}
+}
+
+// forget drops the record of model, which a dry run built and registered
+// nowhere (hoistHolding), so the fields of a node built at its ID later are
+// the ones noted. A record of another model at that ID stays.
+func (rec *members) forget(model *ir.Model) {
+	if noted, ok := rec.byID[model.ID]; ok && noted.m == model {
+		delete(rec.byID, model.ID)
 	}
 }
 

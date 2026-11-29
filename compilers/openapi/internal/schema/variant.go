@@ -41,7 +41,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	unionAtValue.deadRoutes = deadRoutesOf(loweringContext, unionAtValue)
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		comp := readAllOf(loweringContext, schema, pointer)
-		body := composedBody{schema: schema, comp: comp, homes: boundHomes{value: comp.bounds},
+		body := composedBody{schema: schema, comp: comp, homes: comp.homes,
 			foldedEntries: positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: bodyKindInferred(loweringContext, schema), union: unionAtValue}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, body.comp, composedShape)...)
 		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer)...)
@@ -54,7 +54,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 			})
 		diags = append(diags, unionDiags...)
 		// Each variant composes the body, reading its members and its bounds.
-		return def, objectKeys | typeReadAs(schema, statement.KindObject) | boundsRead(schema, body.comp.bounds, nil)
+		return def, objectKeys | typeReadAs(schema, statement.KindObject) | boundsRead(schema, body.comp.homes.value, nil)
 	})
 	if built.node != nil {
 		built.closesAfterComposition = variantCloses
@@ -256,7 +256,9 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	branch ir.TypeID, composes bool, common ir.TypeCommon,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	kinds, _ := lowersTo(loweringContext, b)
-	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, boundHomes{value: body.homes.value & kinds})
+	// The distributing position's homes, carried on body, of the kinds the
+	// variant admits.
+	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, body.homes.value&kinds)
 	model := &ir.Model{TypeCommon: common, Constraints: cons}
 	fields := newModelFields(loweringContext, ts, model)
 	if composes {
