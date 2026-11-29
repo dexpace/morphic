@@ -281,7 +281,7 @@ func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 				document := func(written string) string {
 					return gateDocument(stringTarget, gateDialect{"3.1.0", ""}, position, written)
 				}
-				holdFindingAlone(t, document(ref+", "+tc.spelling+"}"), document(ref+tc.kept+"}"), position.at)
+				holdFindingAlone(t, document(ref+", "+tc.spelling+"}"), document(ref+tc.kept+"}"), position.at, true)
 			})
 		}
 	}
@@ -293,7 +293,7 @@ func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 					document := func(written string) string {
 						return gateDocument(stringTarget, gateDialect{version, ""}, position, written)
 					}
-					holdFindingAlone(t, document(ref+", "+spelling+"}"), document(ref+"}"), position.at)
+					holdFindingAlone(t, document(ref+", "+spelling+"}"), document(ref+"}"), position.at, true)
 				})
 			}
 		}
@@ -305,14 +305,40 @@ func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 				document := func(principal string) string {
 					return openapitest.ComponentSpecVer(version, "    S: {type: array, items: {allOf: [{type: string"+principal+"}]}}\n")
 				}
-				holdFindingAlone(t, document(", "+spelling), document(""), "/components/schemas/S/items")
+				holdFindingAlone(t, document(", "+spelling), document(""), "/components/schemas/S/items", true)
 			})
 			t.Run(version+" "+spelling+" at items itself", func(t *testing.T) {
 				t.Parallel()
 				document := func(beside string) string {
 					return openapitest.ComponentSpecVer(version, "    S: {type: array, items: {type: string"+beside+"}}\n")
 				}
-				holdFindingAlone(t, document(", "+spelling), document(""), "/components/schemas/S/items")
+				holdFindingAlone(t, document(", "+spelling), document(""), "/components/schemas/S/items", true)
+			})
+		}
+	}
+}
+
+// TestAliasGate_AnObjectTargetHoldsWhatIsKeptAlone holds a position whose
+// $ref names an object, which a node of its own would hold as a Model, to the
+// gate's rule over a string (holdFindingAlone): a value no JSON renders, or an
+// annotation saying nothing, hoists no node.
+func TestAliasGate_AnObjectTargetHoldsWhatIsKeptAlone(t *testing.T) {
+	t.Parallel()
+	const ref = "{$ref: '#/components/schemas/T'"
+	own := gateDialect{"3.1.0", ""}
+	positions := []gatePosition{gatePositions[0], gatePositions[1], gatePositions[3], gatePositions[4], gatePositions[5]}
+	for _, tc := range []struct {
+		spelling string
+		reported bool
+	}{
+		{"example: .nan", true}, {"unknownWord: .nan", true}, {"dependentRequired: {a: [.nan]}", true},
+		{"description: ''", false}, {"deprecated: false", false},
+	} {
+		for _, position := range positions {
+			t.Run(tc.spelling+" at "+position.name, func(t *testing.T) {
+				t.Parallel()
+				document := func(written string) string { return gateDocument(objectTarget, own, position, written) }
+				holdFindingAlone(t, document(ref+", "+tc.spelling+"}"), document(ref+"}"), position.at, tc.reported)
 			})
 		}
 	}
@@ -342,14 +368,15 @@ func TestAliasGate_AnEmptyXMLIsAHintHeld(t *testing.T) {
 // holdFindingAlone compiles src, which writes at the position at a value kept
 // nowhere, beside twin, src with what a node keeps of that value alone, often
 // nothing. src compiles as twin does, building no node twin does not, and
-// draws some findings beyond twin's, each once and within the position.
-func holdFindingAlone(t *testing.T, src, twin string, at jsontext.Pointer) {
+// draws each finding beyond twin's once and within the position, some where
+// reported holds.
+func holdFindingAlone(t *testing.T, src, twin string, at jsontext.Pointer, reported bool) {
 	t.Helper()
 	doc, diags := parseFull(t, src)
 	twinDoc, twinDiags := parseFull(t, twin)
 	assert.Empty(t, cmp.Diff(twinDoc.Types, doc.Types), "the position compiles as it does without what is kept nowhere")
 	findings := findingsBeyond(diags, twinDiags)
-	assert.NotEmpty(t, findings, "what no JSON renders is reported")
+	assert.Equal(t, reported, len(findings) > 0, "what no JSON renders is reported, and what says nothing is not")
 	for found, count := range findings {
 		assert.Equal(t, 1, count, "%+v stands once", found)
 		assert.True(t, strings.HasPrefix(string(found.pointer), string(at)), "%+v stands within the position", found)

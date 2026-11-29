@@ -1299,16 +1299,19 @@ it sees. Changes made together in one bump are listed together under it.
   That changes what a component's own ID holds: a component written so over an object is now the
   `Model` whose `Base` is its target, as one writing an annotation beside its `$ref` is, where it
   was a `Scalar` with that `Base` ([`unknown-keys`](../compilers/openapi.md#unknown-keys)). No
-  position hoists an alias that would hold nothing either: a `$ref` over anything but an object, or
-  an expanded dynamic reference, beside only annotations, unknown keywords, a `dependentRequired`,
-  or extensions inside a `discriminator` whose values no JSON value holds (such as `example: .nan`),
-  or a dynamic reference beside an annotation saying nothing (`description: ''`, `deprecated:
-  false`), at `items`, `prefixItems`, `additionalProperties`, a `oneOf` branch or a body, or a
-  schema lowered to a shared primitive, itself or through the inline `allOf` entry it refines to,
-  beside keywords it does not read whose values no JSON value holds (`required`, `default` or
-  `minimum` on a string, or an unknown keyword), at `items`. What their keepers report stands,
-  once, at the position, as the alias reported it. Over an object, a `$ref` beside such keywords
-  still composes the position's own `Model`, holding only its `Base`, as in 0.73.0. A schema writing
+  position hoists a node that would hold nothing either, an alias or over an object the `Model`
+  composing it: a `$ref` or an expanded dynamic reference beside only annotations, unknown
+  keywords, a `dependentRequired`, or extensions inside a `discriminator` whose values no JSON
+  value holds (such as `example: .nan`), or, over an object or beside a dynamic reference, an
+  annotation saying nothing (`description: ''`, `deprecated: false`), at `items`, `prefixItems`,
+  `additionalProperties`, a `oneOf` branch or a body, or a schema lowered to a shared primitive,
+  itself or through the inline `allOf` entry it refines to, beside keywords it does not read whose
+  values no JSON value holds (`required`, `default` or `minimum` on a string, or an unknown
+  keyword), at `items`. What their keepers report stands, once, at the position, as the node
+  reported it; a use admitting null keeps its `Model`. On the golden spec this drops one `Model`
+  holding only its `Base`, at a 4XX response body. The home of an expanded dynamic reference to
+  an object, at those positions or a component, is the `Model` composing that object, as a
+  `$ref`'s is, where it was a `Scalar` with that `Base`. A schema writing
   a `oneOf` or `anyOf` beside structural keywords holds a bound an `allOf` entry writes, such as
   `maxItems`, in its node's `Constraints` alone, as its plain twin does, where it also kept it
   under `openapi:maxItems` with a finding

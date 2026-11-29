@@ -84,7 +84,7 @@ func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth in
 	if unionAtValue.disc != nil && unionAtValue.discAt == pointer && tagLocated(unionAtValue.disc, nil) {
 		dispatch.said = append(dispatch.said, "discriminator")
 	}
-	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, stand{})
+	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, stand{}, registeredAtBuild)
 	if dispatch.won != "allOf" {
 		// A discriminator routes to schema through the allOf naming its
 		// ancestor (subtypeDiscriminatorValue), so no other election composes

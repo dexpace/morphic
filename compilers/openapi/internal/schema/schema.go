@@ -252,7 +252,11 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		declDiags := declarationOn(loweringContext, schema, ownTarget, pointer, home, built)
 		keptDiags := keptOn(loweringContext, ts, schema, ownTarget, pointer, built.node, built.held)
 		settledDiags := settlePrincipalKept(loweringContext, ts, built.held, built.node)
-		return target, slices.Concat(diags, settledDiags, afterDiags, declDiags, keptDiags)
+		findings := slices.Concat(diags, settledDiags, afterDiags, declDiags, keptDiags)
+		if built.pending {
+			return hoistOneReference(loweringContext, ts, pointer, target, home, built.node, findings)
+		}
+		return target, findings
 	}
 	diags = append(diags, afterDiags...)
 	// A body kept its unread keywords where its node was built, the only thing
@@ -269,6 +273,29 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	}
 	ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer, home)
 	return ref, append(diags, homeDiags...)
+}
+
+// hoistOneReference registers td, the finished Model the position written at
+// pointer composes of one reference and what is written beside it
+// (composesOneReference), where it holds anything (hoistHolding), and returns
+// the reference the position resolves to: own, td's, or where td holds nothing
+// the one its Base names, as the reference alone lowers, its findings standing.
+// It is registered as built where a carrier holds the position (home), whose
+// own node the carrier's keywords never fill, where the use admits null, which
+// a Base does not carry, and where it is no Model naming a Base.
+func hoistOneReference(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, own ir.TypeRef, home annotation.Home, td ir.TypeDef,
+	findings []ir.Diagnostic,
+) (ir.TypeRef, []ir.Diagnostic) {
+	use := own
+	if model, isModel := td.(*ir.Model); isModel && model.Base != nil && home == annotation.HomeOwnNode && !own.Nullable {
+		use.Target = model.Base.Target
+	}
+	if use.Target == own.Target {
+		internNode(loweringContext, ts, pointer, func(ir.TypeCommon) (ir.TypeDef, keySet) { return td, 0 })
+		return own, findings
+	}
+	_, ref, findings := hoistHolding(loweringContext, ts, pointer, use, td, findings)
+	return ref, findings
 }
 
 // keptOn keeps on td, in hand, the node the position s, written at pointer,
@@ -379,13 +406,15 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 		// schema is the inline principal of the refinement st stands for, a
 		// wrapper's allOf being the position's conjuncts and no rival of its
 		// keywords (principalDispatch).
-		built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatchOf(schema).besideAllOf(), st)
+		built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatchOf(schema).besideAllOf(), st, registeredAtBuild)
 		return built, diags, nil
 	}
 	dispatch, picked := dispatchAt(loweringContext, schema, pointer)
 	refinement, refines := refinementOf(loweringContext, schema, pointer)
 	if !refines {
-		built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, st)
+		// What this position composes is finished by the frame lowering it,
+		// which registers it where it holds anything (schemaBody).
+		built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, st, registeredWhenFinished)
 		return built, diags, nil
 	}
 	// The node the position owns is reported on by the visit building it, as
@@ -399,7 +428,7 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 		built, diags, ownDiags = lowerPrincipalValueSet(loweringContext, ts, schema, entry, pointer)
 	case picked:
 		resolveBeaten(loweringContext, ts, refinement)
-		built, diags = lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, st)
+		built, diags = lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, st, registeredAtBuild)
 	default:
 		built, diags = lowerPrincipal(loweringContext, ts, depth, schema, pointer, refinement)
 	}
@@ -488,7 +517,7 @@ func lowersTypeArray(loweringContext lowering.Ctx, schema *statement.Schema, poi
 // never reads, such as `type: string` beside an allOf, is kept unread
 // (finishUnread), which keeps what the build did not read.
 func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, dispatchValue dispatch,
-	st stand,
+	st stand, when registration,
 ) (builtPosition, []ir.Diagnostic) {
 	var built builtPosition
 	var diags []ir.Diagnostic
@@ -498,7 +527,7 @@ func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	case "enum":
 		built, diags = lowerEnum(loweringContext, ts, standingValueSet(schema, pointer, st))
 	case "allOf":
-		built, diags = lowerAllOf(loweringContext, ts, depth, schema, pointer, !slices.Contains(dispatchValue.said, "discriminator"), dispatchValue.mixin)
+		built, diags = lowerAllOf(loweringContext, ts, depth, schema, pointer, !slices.Contains(dispatchValue.said, "discriminator"), dispatchValue.mixin, when)
 	default:
 		// won is "": the schema declares no family, or only an allOf that
 		// refines with no entry deciding what the position is, so its types

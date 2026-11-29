@@ -7877,9 +7877,9 @@ of its own is keyed beneath the scope its extensions use (`openapi:info/<key>`,
 any other, a value carrying a YAML anchor included. A schema keyword no field of the schema model names is kept the same way,
 reported as an info `openapi/unknown-schema-keyword`, because JSON Schema obliges an implementation
 to ignore a keyword it does not know, and a position that lowers to a shared node and carries no
-property or parameter hoists an alias for it to land on, where the alias would keep it: over an
-object, a `$ref` beside it composes the position's own `Model` instead, which holds it or, where
-no JSON value holds it, holds only its `Base`; `$comment`, `$dynamicAnchor` and
+property or parameter hoists an alias for it to land on, or over an object the `Model` composing
+it, where that node would keep it, a value no JSON value holds being reported at the position;
+`$comment`, `$dynamicAnchor` and
 `$dynamicRef`, and 2019-09's `$recursiveAnchor` and `$recursiveRef` where the schema's dialect
 defines them, are decided elsewhere and left out. A keyword the model names and the dialect the
 schema is read in does not define, which only `nullable` is, where the nullable-inference policy is

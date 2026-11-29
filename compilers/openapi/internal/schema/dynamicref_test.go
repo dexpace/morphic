@@ -798,7 +798,8 @@ func TestRecursiveRef_IsAKeywordOnlyWhereItsDialectDefinesIt(t *testing.T) {
 // TestDynamicRef_ExpandsToAnAnchorOnlyADraftPlaces pins an anchor at a position
 // the parser's model holds no schema for, a JSON Schema draft's `definitions`
 // entry: the reference lands there, as a $ref naming the anchor would, so the
-// schema is built and the reference expands to it. Where a $ref naming it
+// schema is built and the reference expands to it, the component writing it
+// the Model over that object a $ref there makes. Where a $ref naming it
 // would not resolve, an `$anchor` of its name making the name ambiguous in its
 // resource, nothing builds it, and the reference is kept, saying so.
 func TestDynamicRef_ExpandsToAnAnchorOnlyADraftPlaces(t *testing.T) {
@@ -810,10 +811,10 @@ func TestDynamicRef_ExpandsToAnAnchorOnlyADraftPlaces(t *testing.T) {
 	inner := ir.TypeID("type/anonymous/components/schemas/Outer/definitions/Inner")
 	_, built := doc.Types[inner].(*ir.Model)
 	assert.True(t, built)
-	scalar, ok := doc.Types[componentID("D")].(*ir.Scalar)
-	require.True(t, ok)
-	require.NotNil(t, scalar.Base)
-	assert.Equal(t, inner, scalar.Base.Target)
+	model, ok := doc.Types[componentID("D")].(*ir.Model)
+	require.True(t, ok, "no Scalar stands over a model")
+	require.NotNil(t, model.Base)
+	assert.Equal(t, inner, model.Base.Target)
 
 	doc, diags = parseFull(t, openapitest.ComponentSpec(outer+"    Twin: {$anchor: n, type: string}\n"))
 	assert.NotContains(t, doc.Types, inner)
@@ -925,8 +926,9 @@ func TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias(t *testing.T) {
 
 // TestDynamicRef_ContentBesideAnExpandedReferenceIsKept pins the content
 // vocabulary written beside an expanded dynamic reference: the position has no
-// Encoding to hold contentMediaType and contentEncoding, so an alias over the
-// expansion's target keeps both verbatim and reports each, at each position
+// Encoding to hold contentMediaType and contentEncoding, so the Model over the
+// expansion's target, an object, keeps both verbatim and reports each, as a
+// $ref there makes, at each position
 // and in each spelling TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias
 // asks.
 func TestDynamicRef_ContentBesideAnExpandedReferenceIsKept(t *testing.T) {
@@ -946,10 +948,10 @@ func TestDynamicRef_ContentBesideAnExpandedReferenceIsKept(t *testing.T) {
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer(tc.version,
 				"    Tree: {"+tc.head+", type: object, "+fmt.Sprintf(properties, tc.ref)+"}\n"))
 			for _, pointer := range positions {
-				alias := reachedAs[*ir.Scalar](t, doc, pointer)
-				require.NotNil(t, alias.Base, pointer)
-				assert.Equal(t, componentID("Tree"), alias.Base.Target, "%s: the alias is over the expansion's target", pointer)
-				assert.Equal(t, []string{"openapi:contentEncoding", "openapi:contentMediaType"}, unmodeledKeys(alias.Unmodeled), pointer)
+				home := reachedAs[*ir.Model](t, doc, pointer)
+				require.NotNil(t, home.Base, pointer)
+				assert.Equal(t, componentID("Tree"), home.Base.Target, "%s: the Model is over the expansion's target", pointer)
+				assert.Equal(t, []string{"openapi:contentEncoding", "openapi:contentMediaType"}, unmodeledKeys(home.Unmodeled), pointer)
 				for _, keyword := range []string{"contentEncoding", "contentMediaType"} {
 					assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, pointer+"/"+keyword), "%s: %s is reported", pointer, keyword)
 				}

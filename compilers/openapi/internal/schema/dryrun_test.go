@@ -96,3 +96,25 @@ func TestAliasDryRun_ARevisitReportsNothingTwice(t *testing.T) {
 		})
 	}
 }
+
+// TestAliasDryRun_ADynamicReferenceOverAnObjectComposesIt holds the home an
+// expanded dynamic reference to an object hoists, at a position no carrier
+// holds and at a component, to the Model composing that object, as a $ref
+// there makes, never a Scalar over it; one holding nothing hoists none.
+func TestAliasDryRun_ADynamicReferenceOverAnObjectComposesIt(t *testing.T) {
+	t.Parallel()
+	src := openapitest.ComponentSpecVer("3.1.0", "    T: {$dynamicAnchor: t, type: object, properties: {a: {type: string}}}\n"+
+		"    S: {type: array, items: {$dynamicRef: '#t', description: d}}\n"+
+		"    E: {type: array, items: {$dynamicRef: '#t', example: .nan}}\n"+
+		"    C: {$dynamicRef: '#t', description: c}\n")
+	doc, _ := parseFull(t, src)
+	for _, id := range []ir.TypeID{"type/anonymous/components/schemas/S/items", "type/openapi/components/schemas/C"} {
+		model, isModel := doc.Types[id].(*ir.Model)
+		if assert.True(t, isModel, "%s: no Scalar stands over a model", id) {
+			require.NotNil(t, model.Base, id)
+			assert.Equal(t, ir.TypeID("type/openapi/components/schemas/T"), model.Base.Target, id)
+			assert.NotEmpty(t, model.Docs.Description, id)
+		}
+	}
+	assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/E/items"), "a home holding nothing is hoisted nowhere")
+}

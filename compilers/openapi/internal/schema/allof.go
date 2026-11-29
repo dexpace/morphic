@@ -32,9 +32,13 @@ import (
 // not Unmodeled (GitHub #407). A composition that leaves only a
 // catch-all is a map, as a plain object's is (objectNode). Where discriminated is
 // false, a union the model composes, mixin where not nil, took s's discriminator
-// (lowerSubtypeUnion).
+// (lowerSubtypeUnion). when may defer registering it (composeOneReference).
 func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool, mixin *unionAt,
+	when registration,
 ) (builtPosition, []ir.Diagnostic) {
+	if built, diags, composed := composeOneReference(loweringContext, ts, depth, schema, pointer, discriminated, mixin, when); composed {
+		return built, diags
+	}
 	var diags []ir.Diagnostic
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// The one flattened list; the readers composeModel calls take it, not
@@ -45,6 +49,50 @@ func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		return td, read
 	})
 	return built, diags
+}
+
+// registration is when a node the walk builds is registered: at its build, as
+// a node is wherever a revisit may meet it, or once the frame lowering its
+// position has finished it and judged what it holds (schemaBody, hoistHolding).
+type registration bool
+
+const (
+	registeredAtBuild      registration = false
+	registeredWhenFinished registration = true
+)
+
+// composeOneReference builds, on no registry, the Model schema, written at
+// pointer, composes where it is one reference and what is written beside it
+// (composesOneReference), when is registeredWhenFinished and no union is mixed
+// in, for the frame lowering the position to register it where it holds
+// anything (schemaBody). It reports false where it builds none.
+func composeOneReference(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
+	mixin *unionAt, when registration,
+) (builtPosition, []ir.Diagnostic, bool) {
+	if when != registeredWhenFinished || mixin != nil {
+		return builtPosition{}, nil, false
+	}
+	comp := readAllOf(loweringContext, schema, pointer)
+	if !composesOneReference(loweringContext, schema, comp) {
+		return builtPosition{}, nil, false
+	}
+	common := commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer)
+	td, read, diags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, comp)
+	return builtPosition{node: td, id: common.ID, read: read, closesAfterComposition: closedAfterComposition(td), pending: true}, diags, true
+}
+
+// composesOneReference reports whether comp, the conjuncts of schema, is one
+// $ref and what is written beside it, lowering to an object alone, whose Model
+// holds nothing but its Base where the keywords beside keep nothing: that
+// position then lowers as the reference alone does, and a node built for it
+// elsewhere is that same Model (buildOwnNode). A read cut short composes
+// whatever it holds.
+func composesOneReference(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) bool {
+	if len(comp.entries) != 1 || comp.entries[0].schema.Ref == nil {
+		return false
+	}
+	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
+	return kinds == kindObject
 }
 
 // composeModel builds the Model of schema, written at pointer, composing comp,
