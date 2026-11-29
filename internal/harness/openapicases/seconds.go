@@ -11,8 +11,8 @@ import (
 // secondSchema is the component the secondRef second construct names.
 const secondSchema = "S"
 
-// second is a keyword a case writes beside its construct, in the same unit but
-// under an apart spelling.
+// second is a keyword a case writes beside its construct, in the same unit, or
+// apart under an apart spelling.
 // One named as a construct row writes that row's first value, said of the
 // row's targets and written at its versions and spellings, so the case
 // writing it beside no construct is the row's own case and writes nothing.
