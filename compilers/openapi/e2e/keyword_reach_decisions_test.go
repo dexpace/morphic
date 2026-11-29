@@ -273,8 +273,9 @@ func loopWritten(t *testing.T, version string, schemas []string) entryWritten {
 
 // TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop holds GitHub #2042's
 // reproduction: an allOf with one entry, a reference, writing nothing else
-// but what says nothing of the instance, notes, identifiers, meta keywords and
-// extensions, is a link of a $ref chain, so a closed chain of such links, bare
+// but what says nothing of the instance, notes, identifiers, meta keywords,
+// extensions and keywords at the value their dialect equates with their
+// absence, is a link of a $ref chain, so a closed chain of such links, bare
 // $refs among them, is the loop a bare $ref chain is, an openapi/cyclic-ref
 // error lowering to the top type, in either declaration order
 // (docs/compilers/openapi.md#reference-cycles).
@@ -300,6 +301,11 @@ func TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
 			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
 		{"a reference into a self-link", bothVersions, []string{"R: {" + ref("C") + "}", "C: " + link("C")},
 			[]string{"R: {" + ref("C") + "}", "C: {" + ref("C") + "}"}},
+		{"two links beside keywords at their absent value", onlyDialect,
+			[]string{"A: {allOf: [{" + ref("B") + "}], uniqueItems: false}", "B: {allOf: [{" + ref("A") + "}], minLength: 0}"},
+			[]string{"A: {" + ref("B") + ", uniqueItems: false}", "B: {" + ref("A") + ", minLength: 0}"}},
+		{"a self-link beside a boolean bound at its absent value", []string{"3.0.3"},
+			[]string{"C: {allOf: [{" + ref("C") + "}], exclusiveMinimum: false}"}, []string{"C: {" + ref("C") + "}"}},
 	} {
 		for _, version := range tc.versions {
 			t.Run(tc.name+"/"+version, func(t *testing.T) {

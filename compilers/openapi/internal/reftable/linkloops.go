@@ -139,15 +139,23 @@ func allOfHolder(site DocumentPointer) (DocumentPointer, bool) {
 // pureLinkEntries returns the entries of the schema at holder where it is a
 // pure link: it writes an allOf each entry of which is a position writing a
 // $ref, and nothing else but keys saying nothing of the instance
-// (saysNothingOfALink).
+// (saysNothingOfALink) and keys whose value is not read, as one its keyword
+// equates with its absence, read in the dialect holder is read in.
 func pureLinkEntries(b *binder, referenceTargetTable *ReferenceTargetTable, holder DocumentPointer) ([]DocumentPointer, bool) {
 	var items []*yaml.Node
+	var rules *specrules.SchemaRules
 	for _, pair := range b.docs.list[holder.Doc].view.MappingPairs(b.docs.node(holder)) {
 		switch {
 		case pair.Key == "allOf":
 			items = sequenceItems(pair.Val)
-		case !saysNothingOfALink(pair.Key):
-			return nil, false
+		case saysNothingOfALink(pair.Key):
+		default:
+			if rules == nil {
+				rules = new(dialectRule(b.docs, holder.Doc, dialectAbove(b.docs, b.ids, holder)).Schema)
+			}
+			if rules.ReadsValue(pair.Key, pair.Val) {
+				return nil, false
+			}
 		}
 	}
 	// A site written beneath holder's allOf makes it a list holding one, so

@@ -1396,7 +1396,9 @@ with declaration order. Each member lowers to the top type with no report of its
 document compiles. An `allOf` whose one entry is a `$ref`, writing nothing else but what says
 nothing of the instance (notes, `title`, `description` and the other annotations, `$comment` among
 them, identifiers and meta keywords, an `$id`, an anchor, `$schema`, `$vocabulary`, `$defs` or
-`definitions`, and extensions), is a link of such a chain, and so is one each of whose entries is a
+`definitions`, extensions, and a keyword at the value its dialect equates with its absence, as
+`uniqueItems: false` or `minLength: 0`, [`null-keywords`](#null-keywords)), is a link of such a
+chain, and so is one each of whose entries is a
 `$ref` lying on the loop: a loop closed through such links,
 `A: {allOf: [{$ref: B}]}` beside `B: {allOf: [{$ref: A}]}` or `B: {$ref: A}`, is the loop a chain of
 bare `$ref`s is, reported and lowered alike, each member keeping what the bare spelling's keeps. A
