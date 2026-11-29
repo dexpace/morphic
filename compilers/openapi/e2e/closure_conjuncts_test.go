@@ -185,9 +185,9 @@ func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 
 // TestEntryClosure_ARefEntrysOwnMembersAreDeclaredBesideTheClosure holds that
 // properties written beside a $ref entry are members another schema object of
-// the conjunction declares, which a closure beside the allOf does not read, so
-// it is kept; the members the $ref names are the target's, and a closure
-// beside them types the model.
+// the conjunction declares, which a closure beside the allOf does not read:
+// the closure types the model, the closed subtype its author means, and is
+// also kept and reported at the keyword (GitHub #2047).
 func TestEntryClosure_ARefEntrysOwnMembersAreDeclaredBesideTheClosure(t *testing.T) {
 	t.Parallel()
 	const entry = "{$ref: '#/components/schemas/User', properties: {b: {type: string}}}"
@@ -196,16 +196,16 @@ func TestEntryClosure_ARefEntrysOwnMembersAreDeclaredBesideTheClosure(t *testing
 	requireErrorsAndWarnings(t, diags, nil)
 	for _, at := range conjunctionPositions {
 		model := closureModelAt(t, doc, at)
-		assert.Equal(t, ir.AdditionalUnspecified, model.Additional, "open at %s", at)
-		assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, model.Unmodeled, "openapi:additionalProperties").Reason, at)
-		assert.Contains(t, degradedUnder(diags, at), at, "reported at the schema writing it at %s", at)
+		requireClosureClosed(t, model, string(at))
+		requireClosureKeptAndSaid(t, model, diags, at+"/additionalProperties")
 	}
 }
 
 // TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike holds that the body a
 // union distributes into reads a closure as the allOf it writes says: an entry
-// closing the model closes every variant, and a closure beside entries
-// declaring members closes none, kept on each and reported once.
+// closing the model and a closure beside entries declaring members each close
+// every variant, over members the closure's own object does not declare, so
+// each is kept and reported once (GitHub #2047).
 func TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike(t *testing.T) {
 	t.Parallel()
 	const union = "oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]"
@@ -214,15 +214,9 @@ func TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike(t *testing.T) {
 		"A: {type: object, properties: {a: {type: string}}}",
 		"B: {type: object, properties: {b: {type: string}}}",
 	}
-	for _, tc := range []struct {
-		name, schema string
-		closed       bool
-		kept         map[string]ir.UnmodeledReason
-		infos        int
-	}{
-		{"an entry closing", "{allOf: [" + closureRef + ", {additionalProperties: false}], " + union + "}", true, map[string]ir.UnmodeledReason{}, 0},
-		{"a closure kept", "{allOf: [{properties: {c: {type: string}}}], additionalProperties: false, " + union + "}", false,
-			entryKept("openapi:additionalProperties"), 1},
+	for _, tc := range []struct{ name, schema string }{
+		{"an entry closing", "{allOf: [" + closureRef + ", {additionalProperties: false}], " + union + "}"},
+		{"a closure kept", "{allOf: [{properties: {c: {type: string}}}], additionalProperties: false, " + union + "}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -235,10 +229,10 @@ func TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike(t *testing.T) {
 				for _, irVariant := range union.Variants {
 					variant, ok := kindNode(t, doc, irVariant.Type.Target).(*ir.Model)
 					require.True(t, ok, "a composed variant at %s", at)
-					assert.Equal(t, tc.closed, variant.Additional == ir.AdditionalClosed, "closed at %s", at)
-					assert.Equal(t, tc.kept, keptOn(variant), at)
+					assert.Equal(t, ir.AdditionalClosed, variant.Additional, "closed at %s", at)
 				}
-				assert.Len(t, degradedUnder(diags, at), tc.infos, at)
+				assert.NotEmpty(t, keptUnder(doc, at), "the closure is kept at %s", at)
+				assert.Len(t, degradedUnder(diags, at), 1, at)
 			}
 		})
 	}
