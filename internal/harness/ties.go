@@ -100,7 +100,7 @@ func sayingOf(diagnostic ir.Diagnostic, member ir.Provenance, written sequences)
 // two reports saying the same beside those places. Entries of one allOf, which
 // only an erased index tells apart, are mirrored where they are as written. A
 // tie is what the compiler reports as one in both orders, and only a message,
-// not read, says what it is over (GitHub #2125).
+// not read, says what it is over (GitHub #2340).
 func tiedBy(a, b []fact) []string {
 	mirrored, exactly := make(map[decision]bool, len(b)), make(map[decision]bool, len(b))
 	for _, fact := range b {
@@ -129,7 +129,7 @@ const codeConflictingRedeclaration = "openapi/conflicting-redeclaration"
 // member folds over every declaration, its docs, deprecation and XML hints
 // among them, which such a tie decides (statedOf). Only its message says which
 // detail it is about, so a tie over a default, an example or a type the two
-// declarations share values of stands for those too (GitHub #2125).
+// declarations share values of stands for those too (GitHub #2340).
 func tiedByConflictsAlone(tied []string, a, b []fact) []string {
 	isConflict := func(factValue fact) bool { return factValue.report.rebased.Code == codeConflictingRedeclaration }
 	byOthers := tiedBy(slices.DeleteFunc(slices.Clone(a), isConflict), slices.DeleteFunc(slices.Clone(b), isConflict))

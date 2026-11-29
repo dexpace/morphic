@@ -507,7 +507,7 @@ func appendPruned(dst []string, doc *ir.Document, rebaseFrom, eraseSeqs sequence
 // that a does not, as multisets of their keys, each sorted by key. A key holds
 // no message, which alone says what a fold report's declarations disagree
 // over, so two reports of one place, kept place and member, one over a type
-// and one over a bound, are one here (GitHub #2125).
+// and one over a bound, are one here (GitHub #2340).
 func difference(a, b []report) (onlyA, onlyB []report) {
 	return without(a, b), without(b, a)
 }
