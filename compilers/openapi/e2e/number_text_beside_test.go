@@ -133,7 +133,7 @@ func textBoundsKept(t *testing.T, lines []string, cells []textCell) map[string]k
 			}
 		}
 		for _, diagnostic := range diags {
-			if diagnostic.Code == diag.DegradedConstruct && strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+cell.component+"/") &&
+			if diagnostic.Code == diag.UnhomedConstruct && strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+cell.component+"/") &&
 				strings.HasPrefix(diagnostic.Message, cell.keyword+" bounds no number written as text") {
 				keptTextValue.reported = true
 			}

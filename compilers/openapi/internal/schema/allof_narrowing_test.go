@@ -764,12 +764,12 @@ func TestAllOf_EnumsSharingSomeValuesMeetInAnEnumOfThem(t *testing.T) {
 	property, doc, diags := redeclared(t, "{type: string, enum: [a, b]}", "{type: string, enum: [b, c]}")
 
 	assert.Empty(t, diags)
-	require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/1/properties/v"), property.Type.Target)
+	require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target)
 	enum, ok := doc.Types[property.Type.Target].(*ir.Enum)
 	require.True(t, ok)
 	require.Len(t, enum.Members, 1)
 	assert.Equal(t, "b", enum.Members[0].Value.String)
-	assert.Equal(t, ir.EnumMemberID("enum-member/composed/components/schemas/T/allOf/1/properties/v/string:b"), enum.Members[0].ID)
+	assert.Equal(t, ir.EnumMemberID("enum-member/composed/components/schemas/T/allOf/properties/v/string:b"), enum.Members[0].ID)
 	assert.Empty(t, validated(t, doc), "the minted enum's members live where irverify holds them")
 	declared, ok := doc.Types["type/anonymous/components/schemas/T/allOf/0/properties/v"].(*ir.Enum)
 	require.True(t, ok)
@@ -837,7 +837,7 @@ func TestAllOf_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 	} {
 		property, doc, diags := redeclared(t, order[0], order[1])
 		assert.Empty(t, diags, "%v", order)
-		require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/1/properties/v"), property.Type.Target, "%v", order)
+		require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target, "%v", order)
 		enum, ok := doc.Types[property.Type.Target].(*ir.Enum)
 		require.True(t, ok, "%v", order)
 		assert.Equal(t, ir.PrimitiveInteger, enum.ValueType, "%v", order)
@@ -879,7 +879,7 @@ func TestAllOf_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 			assert.Empty(t, diags, "%v", order)
 			property := propertyOf(t, doc, "T", "v")
 			assert.Empty(t, property.Unmodeled, "%v", order)
-			require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/1/properties/v"), property.Type.Target, "%v", order)
+			require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target, "%v", order)
 			target := property.Type.Target
 			if tc.list {
 				list, ok := doc.Types[target].(*ir.List)
@@ -959,7 +959,7 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 			if tc.want != "" {
 				assert.Equal(t, tc.want, property.Type.Target, "%v", order)
 			} else {
-				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/1/properties/v"), property.Type.Target, "%v", order)
+				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target, "%v", order)
 			}
 			if tc.docs.Summary != "" || tc.docs.Description != "" {
 				assert.Equal(t, tc.docs, doc.Types[property.Type.Target].Common().Docs, "%v", order)
