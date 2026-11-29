@@ -5212,7 +5212,7 @@ logic; beside one writing patterns alone it closes the model after composition.
   `schema.TestKeepUnclosing_AClosureBesideAnEntrysMembersIsKeptOnce`,
   `e2e.TestEntryClosure_AClosureOfTheOnlyEntryDeclaringMembersIsTyped`,
   `e2e.TestEntryClosure_TheEntryAndTheBesideSpellingsAreOneModel`,
-  `e2e.TestEntryClosure_AClosureThatIsNotTheOnlyDeclarationOfMembersIsKeptWhole`,
+  `e2e.TestEntryClosure_AnEntrysClosureOverAnotherConjunctsMembersIsTypedAndKept`,
   `e2e.TestEntryClosure_ABesideClosureReadingAnotherConjunctsMembersIsTypedAndKept`,
   `e2e.TestEntryClosure_AClosureBesideTheAllOfOfAnObjectWritingItIsTyped`,
   `e2e.TestEntryClosure_APatternBesideTheAllOfIsTypedWhateverItsEntriesDeclare`,

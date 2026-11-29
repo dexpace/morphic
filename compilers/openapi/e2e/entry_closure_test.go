@@ -55,8 +55,8 @@ func closureModelAt(t *testing.T, doc *ir.Document, at jsontext.Pointer) *ir.Mod
 // requireClosureKeptAndSaid holds that model, which an additionalProperties
 // types over members its own object does not declare, also keeps the keyword
 // verbatim under its own key, its entries left out, as degraded_lowering, and
-// that one info is drawn at keyword, naming the member id it did not read.
-func requireClosureKeptAndSaid(t *testing.T, model *ir.Model, diags []ir.Diagnostic, keyword jsontext.Pointer) {
+// that one info is drawn at keyword, naming unread, a member it did not read.
+func requireClosureKeptAndSaid(t *testing.T, model *ir.Model, diags []ir.Diagnostic, keyword jsontext.Pointer, unread string) {
 	t.Helper()
 	kept := map[string]ir.UnmodeledReason{}
 	for name, entry := range model.Unmodeled {
@@ -65,92 +65,42 @@ func requireClosureKeptAndSaid(t *testing.T, model *ir.Model, diags []ir.Diagnos
 	assert.Equal(t, ir.ReasonDegradedLowering, kept["openapi:additionalProperties"], "the closure is kept at %s", keyword)
 	messages := messagesBeneath(diags, diag.DegradedConstruct, string(keyword))
 	require.Len(t, messages, 1, "one info at %s", keyword)
-	assert.Contains(t, messages[0], "id", "the info names the member the closure did not read")
-}
-
-// requireClosureKeptWhole holds that the entry of the allOf at at written at
-// index is kept whole, for want of a home, as the one thing kept under at and
-// the one thing reported there, and that the model it was lowered into is
-// open: it carries neither the closure nor a catch-all.
-func requireClosureKeptWhole(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, at jsontext.Pointer, index int) {
-	t.Helper()
-	entry := at + jsontext.Pointer(fmt.Sprintf("/allOf/%d", index))
-	assert.Equal(t, map[jsontext.Pointer]ir.UnmodeledReason{entry: ir.ReasonDegradedLowering},
-		keptUnder(doc, at), "what is kept at %s", at)
-	assert.Equal(t, []jsontext.Pointer{entry}, degradedUnder(diags, at), "what is reported at %s", at)
-	model := closureModelAt(t, doc, at)
-	assert.Equal(t, entryKept(fmt.Sprintf("openapi:allOf/%d", index)), keptOn(model), "what the model at %s keeps", at)
-	assert.Equal(t, ir.AdditionalUnspecified, model.Additional, "the model at %s is open", at)
-	assert.Nil(t, model.AdditionalProperties, "the model at %s has no catch-all", at)
-}
-
-// TestEntryClosure_AClosureThatIsNotTheOnlyDeclarationOfMembersIsKeptWhole
-// holds that an entry writing a catch-all beside another entry requiring a
-// member of another type, or patternProperties beside another entry's
-// properties, is kept whole, under its index and for want of a home. The
-// model holds the members of every conjunct and is open, in every order the
-// entries are written in.
-func TestEntryClosure_AClosureThatIsNotTheOnlyDeclarationOfMembersIsKeptWhole(t *testing.T) {
-	t.Parallel()
-	const properties = "{properties: {b: {type: string}}}"
-	cases := []struct {
-		name    string
-		closure string
-		others  []string
-		own     string // what the position writes beside its allOf
-		only31  bool
-	}{
-		{name: "a catch-all beside another entry's properties", closure: "{type: object, additionalProperties: {type: string}}",
-			others: []string{"{type: object, properties: {b: {type: number}}, required: [b]}"}},
-		{name: "patterns beside another entry's properties", closure: "{patternProperties: {'^x-': {type: string}}}",
-			others: []string{closureRef, properties}, only31: true},
-	}
-	for _, tc := range cases {
-		for _, version := range []string{"3.0.3", "3.1.0"} {
-			if tc.only31 && version != "3.1.0" {
-				continue
-			}
-			for _, order := range closureOrders(tc.closure, tc.others...) {
-				t.Run(fmt.Sprintf("%s/%s/at-%d", version, tc.name, order.at), func(t *testing.T) {
-					t.Parallel()
-					schema := "{" + tc.own + "allOf: " + order.list + "}"
-					inBothMappingOrders(t, conjunctionSpec(version, schema, closureUser), func(t *testing.T, spec string) {
-						doc, diags := compileAnnotationSpec(t, "kept", spec)
-						requireErrorsAndWarnings(t, diags, nil)
-						for _, at := range conjunctionPositions {
-							requireClosureKeptWhole(t, doc, diags, at, order.at)
-						}
-					})
-				})
-			}
-		}
-	}
+	assert.Contains(t, messages[0], unread, "the info names the member the closure did not read")
 }
 
 // TestEntryClosure_AnEntrysClosureOverAnotherConjunctsMembersIsTypedAndKept
-// holds that an entry writing additionalProperties: false, where another
-// conjunct declares members (another entry, whichever side of it the entry
-// is written on, or the position's own properties), closes the model, the
-// closed subtype its author means, and also keeps the keyword verbatim with
-// one info at it; and that where the other entry requires a member the
-// closure refuses, the position admits no instance, one unsatisfiable-schema
-// finding at the keyword in place of the info (GitHub #2047).
+// holds that an entry writing additionalProperties, where another conjunct
+// declares members (another entry, whichever side of it the entry is written
+// on, or the position's own properties), closes the model or takes the
+// catch-all, the closed subtype its author means, and also keeps the keyword
+// verbatim with one info at it naming a member it did not read; and that
+// where the other entry requires a member the closure refuses, or one whose
+// declared type shares no kind with the catch-all, the position admits no
+// instance, one unsatisfiable-schema finding at the keyword in place of the
+// info (GitHub #2047).
 func TestEntryClosure_AnEntrysClosureOverAnotherConjunctsMembersIsTypedAndKept(t *testing.T) {
 	t.Parallel()
-	const closure = "{additionalProperties: false}"
+	const closure, catchAll = "{additionalProperties: false}", "{type: object, additionalProperties: {type: string}}"
 	cases := []struct {
-		name, own string
-		others    []string
-		refuses   bool
+		name, closure, own, unread string
+		others                     []string
+		typed                      func(t *testing.T, model *ir.Model, at string)
+		refuses                    bool
 	}{
-		{name: "beside another entry's properties", others: []string{closureRef, "{properties: {b: {type: string}}}"}},
-		{name: "beside the position's own properties", others: []string{closureRef}, own: "properties: {b: {type: string}}, "},
-		{name: "beside an entry requiring its member", others: []string{"{type: object, properties: {b: {type: string}}, required: [b]}"},
-			refuses: true},
+		{name: "beside another entry's properties", closure: closure, unread: "b",
+			others: []string{closureRef, "{properties: {b: {type: string}}}"}, typed: requireClosureClosed},
+		{name: "beside the position's own properties", closure: closure, unread: "id", others: []string{closureRef},
+			own: "properties: {b: {type: string}}, ", typed: requireClosureClosed},
+		{name: "beside an entry requiring its member", closure: closure, refuses: true,
+			others: []string{"{type: object, properties: {b: {type: string}}, required: [b]}"}},
+		{name: "a catch-all beside a member of another type", closure: catchAll, unread: "numberMember",
+			others: []string{"{type: object, properties: {numberMember: {type: number}}}"}, typed: requireCatchAllOfStrings},
+		{name: "a catch-all beside a required member of another type", closure: catchAll, refuses: true,
+			others: []string{"{type: object, properties: {numberMember: {type: number}}, required: [numberMember]}"}},
 	}
 	for _, tc := range cases {
 		for _, version := range []string{"3.0.3", "3.1.0"} {
-			for _, order := range closureOrders(closure, tc.others...) {
+			for _, order := range closureOrders(tc.closure, tc.others...) {
 				t.Run(fmt.Sprintf("%s/%s/at-%d", version, tc.name, order.at), func(t *testing.T) {
 					t.Parallel()
 					schema := "{" + tc.own + "allOf: " + order.list + "}"
@@ -164,8 +114,8 @@ func TestEntryClosure_AnEntrysClosureOverAnotherConjunctsMembersIsTypedAndKept(t
 								continue
 							}
 							model := closureModelAt(t, doc, at)
-							requireClosureClosed(t, model, string(at))
-							requireClosureKeptAndSaid(t, model, diags, keyword)
+							tc.typed(t, model, string(at))
+							requireClosureKeptAndSaid(t, model, diags, keyword, tc.unread)
 						}
 						if !tc.refuses {
 							requireErrorsAndWarnings(t, diags, nil)
@@ -198,7 +148,7 @@ func TestEntryClosure_AClosureBesideTheAllOfOfAnObjectWritingItIsTyped(t *testin
 					assert.Equal(t, ir.AdditionalClosed, model.Additional, "%s at %s", name, at)
 					require.NotNil(t, model.Base, "%s at %s", name, at)
 					assert.Equal(t, componentID("User"), model.Base.Target, "%s at %s", name, at)
-					requireClosureKeptAndSaid(t, model, diags, at+"/additionalProperties")
+					requireClosureKeptAndSaid(t, model, diags, at+"/additionalProperties", "id")
 				}
 			}
 		})
@@ -309,7 +259,7 @@ func TestEntryClosure_AnEntrysClosureOverARefsMembersIsTypedKeptAndSaid(t *testi
 							require.NotNil(t, model.Base, "the base at %s", at)
 							assert.Equal(t, componentID("User"), model.Base.Target, at)
 							keyword := at + jsontext.Pointer(fmt.Sprintf("/allOf/%d/additionalProperties", order.at))
-							requireClosureKeptAndSaid(t, model, diags, keyword)
+							requireClosureKeptAndSaid(t, model, diags, keyword, "id")
 						}
 					})
 				})

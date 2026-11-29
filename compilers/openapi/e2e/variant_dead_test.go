@@ -221,9 +221,9 @@ func TestCompile_AnUntypedBranchLivesWithKindInferenceOff(t *testing.T) {
 // TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureTyped holds that
 // an entry's additionalProperties beside a union whose one member-declaring
 // inline branch is dead closes the live variant, which holds members the
-// closure's own object does not declare, and is also kept and reported once
-// at the keyword (docs/compilers/openapi.md#additional-properties, GitHub
-// #2047).
+// closure's own object does not declare, and is also kept once, on the Union,
+// and reported once at the keyword
+// (docs/compilers/openapi.md#additional-properties, GitHub #2047, #2054).
 func TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureTyped(t *testing.T) {
 	t.Parallel()
 	schema := "{allOf: [" + closureRef + ", {additionalProperties: false}], " +
@@ -242,6 +242,8 @@ func TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureTyped(t *testin
 				keyword := string(at) + "/allOf/1/additionalProperties"
 				assert.Len(t, messagesBeneath(diags, diag.DegradedConstruct, keyword), 1, "one info at %s", keyword)
 				assert.NotEmpty(t, keptUnder(doc, jsontext.Pointer(keyword)), "the closure kept at %s", keyword)
+				assert.NotContains(t, keptOn(variant), "openapi:allOf/1", "the variant keeps no closure at %s", at)
+				assert.NotContains(t, keptOn(variant), "openapi:additionalProperties", "the variant keeps no closure at %s", at)
 			}
 		})
 	}

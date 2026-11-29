@@ -77,13 +77,30 @@ func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 
 // TestKeepUnclosing_AClosureBesideAnEntrysMembersIsKeptOnce pins that an
 // additionalProperties beside an allOf an entry of which declares members
-// leaves the model open and is kept once under its own key, at the keyword,
-// with one info at the position: a false entry closing the model keeps it no
-// second time.
+// types the model's catch-all and is also kept once under its own key, at the
+// keyword, with one info there (GitHub #2047).
 func TestKeepUnclosing_AClosureBesideAnEntrysMembersIsKeptOnce(t *testing.T) {
 	t.Parallel()
+	doc, diags := LowerSpec(t, openapitest.ComponentSpec("    M: {allOf: [{properties: {a: {type: string}}}], additionalProperties: {type: string}}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	model, ok := doc.Types["type/openapi/components/schemas/M"].(*ir.Model)
+	require.True(t, ok, "M is a model")
+	require.NotNil(t, model.AdditionalProperties, "the model takes the catch-all")
+	kept, ok := model.Unmodeled["openapi:additionalProperties"]
+	require.True(t, ok, "the keyword is kept; got %+v", model.Unmodeled)
+	assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
+	assert.Equal(t, jsontext.Pointer("/components/schemas/M/additionalProperties"), kept.Provenance.Pointer)
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/M/additionalProperties"}, openapitest.PointersOf(diags, diag.DegradedConstruct),
+		"one info, at the keyword")
+}
+
+// TestKeepUnclosing_AFalseEntryKeepsTheClosureOnce pins that a false entry
+// closing the model keeps an additionalProperties beside an allOf an entry of
+// which declares members no second time: it is kept once under its own key,
+// at the keyword, with one info at the position.
+func TestKeepUnclosing_AFalseEntryKeepsTheClosureOnce(t *testing.T) {
+	t.Parallel()
 	for name, allOf := range map[string]string{
-		"an entry declaring":        "[{properties: {a: {type: string}}}]",
 		"and a false entry closing": "[false, {properties: {a: {type: string}}}]",
 	} {
 		t.Run(name, func(t *testing.T) {
