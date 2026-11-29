@@ -355,20 +355,21 @@ func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc prov
 }
 
 // ReadKeeps reports whether Read, reading schema as a declaration's own schema
-// in dialect, with no folded entry, referent or closure, keeps or reports
-// anything of it: a doc, a deprecation, a redaction, XML hints, an example, an
-// Unmodeled entry, a value it could not keep, or a finding. It asks Read
-// itself, so a caller deciding whether a node must hold what schema writes
-// cannot disagree with what that node's reading keeps.
+// in dialect, with no folded entry, referent or closure, keeps anything of it
+// that only a node holds: a doc, a deprecation, a redaction, XML hints, an
+// example or an Unmodeled entry. A finding alone, or a value Read could not
+// keep, needs no node to hold it. It asks Read itself, so a caller deciding
+// whether a node must hold what schema writes cannot disagree with what that
+// node's reading keeps.
 func ReadKeeps(schema *statement.Schema, dialect Dialect) bool {
-	set, diags := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: schema, Dialect: dialect}, "", provenance.Doc{})
-	if len(diags) > 0 || set.Deprecated || set.Sensitive || set.XML != nil {
+	set, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: schema, Dialect: dialect}, "", provenance.Doc{})
+	if set.Deprecated || set.Sensitive || set.XML != nil {
 		return true
 	}
 	if set.Docs.Summary != "" || set.Docs.Description != "" || len(set.Docs.ExternalDocs) > 0 {
 		return true
 	}
-	return len(set.Examples) > 0 || len(set.Unmodeled) > 0 || len(set.Unpreserved) > 0
+	return len(set.Examples) > 0 || len(set.Unmodeled) > 0
 }
 
 // leftEntries returns the entries Read keeps none of for st.Leaves: the one

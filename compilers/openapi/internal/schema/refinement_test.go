@@ -2092,18 +2092,22 @@ func TestRefinement_DecidingSchemaIsAskedOfAWholeChain(t *testing.T) {
 }
 
 // TestRefinement_ItemsItCannotRenderRestateNothing pins the comparison of two
-// `items`, one of which holds what no JSON renders: neither restates the other,
-// in either order, and the one elected is the list at the position, its element
-// the one written beside what no JSON renders.
+// `items`, one of which holds an extension no JSON renders: in either order the
+// list at the position takes the string the two write, no alias standing for
+// what is kept nowhere, and the extension's finding stands once, at the items
+// writing it.
 func TestRefinement_ItemsItCannotRenderRestateNothing(t *testing.T) {
 	t.Parallel()
 	bad := "{type: array, items: {type: string, x-t: " + unpreservableValue + "}}"
 	good := "{type: array, items: {type: string}}"
 	for i, entries := range []string{bad + ", " + good, good + ", " + bad} {
-		doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+entries+"]}\n"))
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+entries+"]}\n"))
 		list, ok := typeByName(doc, "S").(*ir.List)
 		require.True(t, ok, "got %T", typeByName(doc, "S"))
-		assert.Equal(t, ir.TypeID(fmt.Sprintf("type/anonymous/components/schemas/S/allOf/%d/items", i)), list.ElementType.Target, entries)
+		assert.Equal(t, ir.TypeID("type/primitive/string"), list.ElementType.Target, entries)
+		badItems := jsontext.Pointer(fmt.Sprintf("/components/schemas/S/allOf/%d/items", i))
+		assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous"+badItems), entries)
+		assert.Equal(t, []jsontext.Pointer{badItems}, openapitest.PointersOf(diags, diag.DegradedConstruct), entries)
 	}
 }
 

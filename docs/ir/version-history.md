@@ -1298,6 +1298,10 @@ it sees. Changes made together in one bump are listed together under it.
   `$recursiveAnchor` under 2019-09 lowers to its target the same way there and at an `allOf` entry.
   That changes what a component's own ID holds: a component written so over an object is now the
   `Model` whose `Base` is its target, as one writing an annotation beside its `$ref` is, where it
-  was a `Scalar` with that `Base` ([`unknown-keys`](../compilers/openapi.md#unknown-keys)). It names
-  a schema by the titles its statement's conjuncts write, so a title nested in an `allOf` entry
-  whose `$ref` names nothing names no node ([`naming`](../compilers/openapi.md#naming)).
+  was a `Scalar` with that `Base` ([`unknown-keys`](../compilers/openapi.md#unknown-keys)). A `$ref`
+  beside only annotations `Read` keeps nothing of, such as an example, an extension or a `not`
+  holding a value no JSON value holds, hoists no alias either, at `items`, `prefixItems`,
+  `additionalProperties`, a `oneOf` branch or a body, and what `Read` reports of it stands, at the
+  position, as the alias reported it. It names a schema by the titles its statement's conjuncts
+  write, so a title nested in an `allOf` entry whose `$ref` names nothing names no node
+  ([`naming`](../compilers/openapi.md#naming)).

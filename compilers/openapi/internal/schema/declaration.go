@@ -31,7 +31,7 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	unhomed bool,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, declarationFoldedEntries(loweringContext, schema, target, pointer))) {
-		return builtPosition{}, target, nil
+		return builtPosition{}, target, unhomedFindings(loweringContext, schema, target, pointer, home)
 	}
 	built, ref, diags := hoistDeclarationHome(loweringContext, ts, schema, target, pointer)
 	if built.node != nil {
@@ -119,6 +119,23 @@ func homesDeclaration(loweringContext lowering.Ctx, schema *statement.Schema, re
 		return false
 	}
 	return !LoweredToOwnNode(loweringContext, pointer, ref)
+}
+
+// unhomedFindings returns what reading the annotations of the declaration
+// schema, written at pointer and lowered to target, reports where no node
+// reads them: its home is its own node, it owns none, and homesDeclaration
+// hoists none, as Read keeps nothing of it. A finding needs no node, so it is
+// reported at the position as the alias holding the annotations would report
+// it (attachDeclaredAnnotations).
+func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+) []ir.Diagnostic {
+	if home != annotation.HomeOwnNode || !stated(schema) || LoweredToOwnNode(loweringContext, pointer, target) {
+		return nil
+	}
+	site := nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer)
+	site.Leaves = leftToWhole(loweringContext, schema, target, pointer)
+	_, diags := ReadAnnotations(loweringContext, site, pointer)
+	return diags
 }
 
 // hoistDeclarationHome interns the alias over ref a declaration homesDeclaration

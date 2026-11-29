@@ -265,7 +265,7 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	}
 	if !homesDeclaration(loweringContext, schema, target, pointer, home,
 		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, declarationFoldedEntries(loweringContext, schema, target, pointer))) {
-		return target, diags
+		return target, append(diags, unhomedFindings(loweringContext, schema, target, pointer, home)...)
 	}
 	homeBuilt, ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer)
 	diags = append(diags, homeDiags...)
