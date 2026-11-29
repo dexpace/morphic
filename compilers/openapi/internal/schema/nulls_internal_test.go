@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -35,36 +34,14 @@ func TestRefNullRef_AnUnresolvedRefIsNotNullable(t *testing.T) {
 	assert.Empty(t, diags)
 }
 
-// TestNulls_TheConjunctWalkIsBounded pins the budget the conjunct
-// walk runs on. Whether a schema admits null is decided partly by its allOf
-// conjuncts, each reached through a $ref whose target is asked the same
-// question, so a schema conjoining itself would otherwise not terminate.
-//
-// A budget spent per schema visited caps depth as well as breadth, and an
-// exhausted walk answers "silent" — the verdict that claims the least, so a
-// spec too deep to read is never reported as admitting a null it does not.
-func TestNulls_TheConjunctWalkIsBounded(t *testing.T) {
+// TestSchemaAdmitsNull_ReadsANullAtAnyDepth pins that no depth cuts the null
+// reading: a null any number of schemas down an allOf nest is read, at a depth
+// a walk on a budget of 256 schemas fell silent past and well beyond it
+// (docs/compilers/openapi.md#nullable), and one ending on no null is read so.
+func TestSchemaAdmitsNull_ReadsANullAtAnyDepth(t *testing.T) {
 	t.Parallel()
-	nullable := &oas3.Schema{
-		Type: oas3.NewTypeFromArray([]oas3.SchemaType{oas3.SchemaTypeString, oas3.SchemaTypeNull}),
-	}
-
-	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
-	require.Equal(t, nullReadingAlikeUnderBothPolicies(nullAdmitted), (&nulls{c: loweringContext, conjuncts: budget.New(budget.AtMost(1))}).schema(StandaloneSchema(nullable), nullSite{}),
-		"the fixture admits null while there is budget to read it")
-
-	assert.Equal(t, nullReadingAlikeUnderBothPolicies(nullUnconstrained), (&nulls{c: loweringContext, conjuncts: budget.New(budget.AtMost(0))}).schema(StandaloneSchema(nullable), nullSite{}),
-		"an exhausted budget stops the walk without claiming anything")
-	assert.Positive(t, maxNullConjuncts, "the cap is a real bound, not zero")
-}
-
-// TestSchemaAdmitsNull_ReadsMaxNullConjunctsSchemas pins the budget as the
-// lowering spends it: a null maxNullConjuncts schemas down an allOf chain is
-// read, and one a schema deeper is not, the walk falling silent there.
-func TestSchemaAdmitsNull_ReadsMaxNullConjunctsSchemas(t *testing.T) {
-	t.Parallel()
-	chain := func(levels int) *oas3.Schema {
-		src := strings.Repeat("{allOf: [", levels) + "{type: [string, 'null']}" + strings.Repeat("]}", levels)
+	chain := func(levels int, leaf string) *oas3.Schema {
+		src := strings.Repeat("{allOf: [", levels) + leaf + strings.Repeat("]}", levels)
 		js := &oas3.JSONSchema[oas3.Referenceable]{}
 		valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader(src), js)
 		require.NoError(t, err)
@@ -72,8 +49,10 @@ func TestSchemaAdmitsNull_ReadsMaxNullConjunctsSchemas(t *testing.T) {
 		return js.GetSchema()
 	}
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
-	assert.True(t, schemaAdmitsNull(loweringContext, StandaloneSchema(chain(maxNullConjuncts-1))), "the null the last schema the budget reads admits")
-	assert.False(t, schemaAdmitsNull(loweringContext, StandaloneSchema(chain(maxNullConjuncts))), "one schema deeper, the walk is silent")
+	for _, levels := range []int{1, 255, 256, 257, 300} {
+		assert.True(t, schemaAdmitsNull(loweringContext, StandaloneSchema(chain(levels, "{type: [string, 'null']}"))), "%d levels down", levels)
+	}
+	assert.False(t, schemaAdmitsNull(loweringContext, StandaloneSchema(chain(300, "{type: string}"))), "a nest ending on no null admits none")
 }
 
 // TestNulls_AnEntryWithNoSchemaSaysNothing pins the guard on an
@@ -83,7 +62,7 @@ func TestSchemaAdmitsNull_ReadsMaxNullConjunctsSchemas(t *testing.T) {
 // missing entry strip a sibling's null.
 func TestNulls_AnEntryWithNoSchemaSaysNothing(t *testing.T) {
 	t.Parallel()
-	nullsValue := &nulls{c: NewRawLowerer(&soa.OpenAPI{}).Ctx, conjuncts: budget.New(budget.AtMost(maxNullConjuncts))}
+	nullsValue := newNulls(NewRawLowerer(&soa.OpenAPI{}).Ctx)
 	assert.Equal(t, nullReadingAlikeUnderBothPolicies(nullUnconstrained), nullsValue.conjunct(nil, nullSite{}))
 	assert.Equal(t, nullReadingAlikeUnderBothPolicies(nullUnconstrained), nullsValue.conjunct(Standalone(openapitest.EmptyEitherSchema()), nullSite{}),
 		"an entry whose either-value holds neither schema nor bool says nothing either")
