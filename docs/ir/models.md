@@ -369,8 +369,8 @@ bounds of the conjunction, and an alias only where the position writes what no c
 read the compiler cuts short at a bound elects nothing from what it let in: what the conjuncts
 say decides, and the position is what their kinds name, never a `Model` unless those are an object
 alone. Value sets sharing no member are the closed empty `Enum` of their one value type keeping
-every set verbatim, and conjuncts whose kinds share none, value sets of lists or of objects sharing
-no member among them, the closed `Model` with no member a `false` schema lowers to, keeping each
+every set verbatim, and conjuncts whose kinds share none, value sets sharing no member that type
+no `Enum` among them, the closed `Model` with no member a `false` schema lowers to, keeping each
 conjunct verbatim, as the OpenAPI compiler's rule says; a `const` and an `enum` one schema writes
 are two such sets. A union written beside the
 `allOf` is one more conjunct, as one on an entry is, unless it shares no kind with the rest, when it

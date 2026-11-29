@@ -436,12 +436,12 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 // composing returns the conjunct read elects where its conjuncts would
 // otherwise compose (composingElected), and, with done, the decision where the
 // read settles there: the bottom where value sets typing no Enum share no
-// member (listsApart, pairsBottom), wherever a set is written, and, where none
+// member (setsTypeNoEnum, pairsBottom), wherever a set is written, and, where none
 // is elected and the conjuncts are not apart (electionRead.apart), the bottom
 // of kinds sharing none or the composition.
 func (read electionRead) composing(loweringContext lowering.Ctx, admissionReaderValue *admissionReader) (*conjunct, decision, bool) {
 	emptySet := statesEmptySet(read.conjuncts)
-	if read.contradicts && !emptySet && (listsApart(read.joint) || pairsBottom(loweringContext, read.conjuncts)) {
+	if read.contradicts && !emptySet && (setsTypeNoEnum(read.joint) || pairsBottom(loweringContext, read.conjuncts)) {
 		return nil, decision{aside: read.aside, apart: apartNames(read.schema, read.comp, read.conjuncts, read.joint, true), bottom: true}, true
 	}
 	principal := composingElected(loweringContext, admissionReaderValue, read.schema, read.conjuncts, read.contradicts)
@@ -571,12 +571,13 @@ func sharesNoMember(joint admitted) bool {
 		(bits.OnesCount8(uint8(kinds)) == 1 || kinds == kindNumber)
 }
 
-// listsApart reports whether joint, what the conjuncts admit together, is
-// value sets sharing no member, of lists or of objects, which type no Enum
-// (sharesNoMember): the position is the bottom (composeBottom).
-func listsApart(joint admitted) bool {
-	kinds := joint.kinds &^ kindNull
-	return joint.fixed && joint.size() == 0 && (kinds == kindArray || kinds == kindObject)
+// setsTypeNoEnum reports whether joint, what the conjuncts admit together, is
+// value sets sharing no member that type no Enum: of lists, of objects or of
+// more than one value type, where those of one a primitive names are the
+// closed empty Enum of it (sharesNoMember). The position is the bottom
+// (composeBottom).
+func setsTypeNoEnum(joint admitted) bool {
+	return joint.fixed && joint.size() == 0 && joint.kinds&^kindNull != 0 && !sharesNoMember(joint)
 }
 
 // leastSet returns the conjunct whose value set the position lowers to where

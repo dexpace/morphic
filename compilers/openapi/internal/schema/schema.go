@@ -389,6 +389,10 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 	case isValueSet:
 		resolveBeaten(loweringContext, ts, refinement)
 		built, diags = lowerPrincipalValueSet(loweringContext, ts, schema, entry, pointer)
+	case picked && refinement.sharesNoMember && dispatch.won == "":
+		// Only $ref targets state the sets, which share no member.
+		resolveBeaten(loweringContext, ts, refinement)
+		built, diags = finishUnread(loweringContext, ts, schema, pointer, dispatch, st, lowerRefSets(loweringContext, ts, schema, pointer, refinement.joint), 0)
 	case picked:
 		resolveBeaten(loweringContext, ts, refinement)
 		built, diags = lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, st)

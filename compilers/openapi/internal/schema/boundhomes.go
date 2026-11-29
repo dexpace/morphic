@@ -60,7 +60,8 @@ func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.T
 // and otherwise what schema's own dispatch builds.
 func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) boundHomes {
 	takes := boundKinds(loweringContext, schema)
-	if refinement, refined := refinementOf(loweringContext, schema, pointer); refined && refinement.principal != nil {
+	refinement, refined := refinementOf(loweringContext, schema, pointer)
+	if refined && refinement.principal != nil {
 		entry := refinement.principal
 		if _, set := valueSetPrincipal(refinement); set || entry.schema.Ref != nil {
 			return boundHomes{}
@@ -68,6 +69,9 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		return nodeHomes(loweringContext, entry.schema.Schema, principalDispatch(*entry), takes)
 	}
 	dispatch, _ := dispatchAt(loweringContext, schema, pointer)
+	if refined && refinement.sharesNoMember && dispatch.won == "" {
+		return boundHomes{} // the closed empty Enum of $ref sets (lowerRefSets)
+	}
 	return nodeHomes(loweringContext, schema, dispatch, takes)
 }
 

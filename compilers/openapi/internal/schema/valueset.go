@@ -237,9 +237,41 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 		return enumSetType(loweringContext, site)
 	case "const":
 		return constSetType(loweringContext, site)
-	default:
-		return setType{primitive: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), ok: nullAlone(site.set)}
+	case "":
+		if refinementValue.sharesNoMember {
+			return setType{primitive: refSetsType(loweringContext, site, refinementValue.joint), ok: true}
+		}
 	}
+	return setType{primitive: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), ok: nullAlone(site.set)}
+}
+
+// lowerRefSets lowers schema, written at pointer, whose conjuncts' value sets
+// share no member where none of them is inline, a $ref's target stating each
+// (leastSet): the closed Enum with no member of their one value type, typed as
+// an inline set sharing none is (emptyConstSet), joint being what they admit
+// together. The refinement keeps each $ref (keepRefConjuncts).
+func lowerRefSets(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, joint admitted) builtPosition {
+	site := standingValueSet(schema, pointer, stand{})
+	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		td := &ir.Enum{TypeCommon: common, ValueType: refSetsType(loweringContext, site, joint), Closed: true}
+		return td, valueSetReads(schema, td)
+	})
+}
+
+// refSetsType is the ValueType of the closed empty Enum value sets sharing no
+// member lower to at site, joint being what they admit together: the
+// primitive an Enum of their members takes (enumMemberForm), a number being a
+// number whatever its kind, narrowed as the site types it.
+func refSetsType(loweringContext lowering.Ctx, site valueSetSite, joint admitted) ir.PrimitiveKind {
+	primitive := ir.PrimitiveNumber
+	switch joint.kinds &^ kindNull {
+	case kindString:
+		primitive = ir.PrimitiveString
+	case kindBoolean:
+		primitive = ir.PrimitiveBool
+	default:
+	}
+	return site.enumType(loweringContext, admitsEvery, primitive)
 }
 
 // enumSetType is refinedValueType for an enum: the Enum's ValueType, as

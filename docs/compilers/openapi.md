@@ -2390,11 +2390,12 @@ object alone, the kind-inference policy's reading included, marked as the policy
    one elected, beside the `allOf` or of two inline sets neither within the other, else the one
    rendering least, among them, under its keyword beside the `allOf` or its entry key:
    `{allOf: [{enum: [a, b]}, {enum: [c, d]}]}` is the closed empty `Enum` of `string` keeping
-   both. A `const` and an `enum` one schema writes are two such sets, flat or on an entry
-   ([`enum-const`](#enum-const)). Kinds sharing none outside every union, value sets of differing
-   value types among them, and value sets of lists or of objects sharing no member, which type no
-   `Enum`, a null the nullable-inference policy reads every conjunct admitting being a value they
-   share, are the bottom a `false` schema lowers to ([`whole-schema-fallbacks`](#whole-schema-fallbacks)),
+   both, and so are two `$ref`s whose targets state them, each `$ref` kept. A `const` and an `enum`
+   one schema writes are two such sets, flat or on an entry ([`enum-const`](#enum-const)). Kinds
+   sharing none outside every union, value sets of differing value types among them, and value sets
+   sharing no member that type no `Enum`, of lists, of objects or of more than one value type, a
+   null the nullable-inference policy reads every conjunct admitting being a value they share, are
+   the bottom a `false` schema lowers to ([`whole-schema-fallbacks`](#whole-schema-fallbacks)),
    the closed `Model` with no member: each keyword beside the `allOf` is kept under its own key and
    each entry, a `$ref` written beside other keys inside it, once under its entry key, less an
    extension whose value converts to no JSON, which reports itself; a `$ref` an entry writes alone
