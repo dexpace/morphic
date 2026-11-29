@@ -183,6 +183,18 @@ var integerFields = map[string]string{
 	"loggedPath.shared":  "how many steps a kept path shares with the one kept before it, not a position in any IR slice",
 	"loggedPath.end":     "where a kept path's own steps end in its log's storage, not a position in any IR slice",
 
+	// An alias chain index's own state, and what its readers keep beside it:
+	// places in the index's own list of the types it has read, never IR data.
+	"AliasChainIndex.at":                 "where each type an index has read sits in its own entries, not a position in any IR slice",
+	"aliasChainEntry.end":                "where an alias's chain end sits in its index's own entries, not a position in any IR slice",
+	"aliasChainEntry.jumps":              "where an alias's ancestors sit in its index's own entries, not a position in any IR slice",
+	"aliasChainEntry.depth":              "how many aliases lie above a chain's end, a count",
+	"aliasChainEntry.state":              "how far an index has read a type, not a position",
+	"AliasChainSegmentJoins.segments":    "keyed by where an alias sits in its index's own entries, not a position in any IR slice",
+	"ConstraintIntersection.conflicting": "the keywords no one value holds, one bit each, not a position",
+	"keywordSlot.count":                  "where a Constraints holds a count keyword, the keyword's own value, not a position",
+	"AliasChainAnswers.answers":          "keyed by where a type sits in its index's own entries, not a position in any IR slice",
+
 	// An ir.Editor's own state, which is no part of a document either.
 	"serviceTree.work": "how many nodes an edit has stepped through, and elements it has built, in the service tree, a count",
 	"idCounts.fields":  "for each struct type, which of its fields an edit's ID check enters, read off the type",

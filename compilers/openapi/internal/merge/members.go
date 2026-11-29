@@ -48,7 +48,7 @@ func DeclaredAt(propertyDecl ir.PropertyDecl) Declared {
 // the order the walk met them, an entry's where it met the entry, so a $ref
 // and the schema it names written inline fold alike, but for a tie the entry
 // settled. tables holds the RedeclaredWireNameTable of each type the model
-// composes (ComposedOf), settled first, and shared the names more than one
+// composes (ir.ComposedOf), settled first, and shared the names more than one
 // model declares. It returns the model's RedeclaredWireNameTable.
 func (idx *ModelPropertyDeclarations) Settle(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool) ([]ir.Diagnostic, RedeclaredWireNameTable) {
 	brought, inherited := idx.brought(merger, tables)
@@ -234,7 +234,7 @@ func writtenAt(node ir.TypeDef, places [][]ir.Provenance) (ir.Provenance, bool) 
 
 // heldTypes returns the types td holds values of: a list's element, a map's
 // value, a tuple's positions and what follows them, and what a model or an
-// alias composes (ComposedOf).
+// alias composes (ir.ComposedOf).
 func heldTypes(td ir.TypeDef) []ir.TypeID {
 	switch t := td.(type) {
 	case *ir.List:
@@ -251,7 +251,7 @@ func heldTypes(td ir.TypeDef) []ir.TypeID {
 		}
 		return held
 	default:
-		return ComposedOf(td)
+		return ir.ComposedOf(td)
 	}
 }
 
@@ -421,7 +421,7 @@ func (o ownership) reaching(owner ir.TypeID, owners map[ir.TypeID]bool) map[ir.T
 		if !ok {
 			continue
 		}
-		parts := ComposedOf(td)
+		parts := ir.ComposedOf(td)
 		if !o.reads.Spend(1 + len(parts)) {
 			ownerWalkValue.queue = nil
 			break
@@ -495,13 +495,13 @@ func (o ownership) left(cs []candidate) []candidate {
 	return out
 }
 
-// parts returns the types the model composes (ComposedOf), each with the
+// parts returns the types the model composes (ir.ComposedOf), each with the
 // entry naming it: the first the walk met, or one at the model, read first,
 // where none does. A type written twice brings its declarations once
 // (ownership.left).
 func (idx *ModelPropertyDeclarations) parts() []composedEntry {
 	var out []composedEntry
-	for _, target := range ComposedOf(idx.m) {
+	for _, target := range ir.ComposedOf(idx.m) {
 		at := slices.IndexFunc(idx.entries, func(composedEntryValue composedEntry) bool { return composedEntryValue.target == target })
 		if at < 0 {
 			out = append(out, composedEntry{target: target, at: idx.m.Provenance.Pointer})

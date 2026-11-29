@@ -267,7 +267,7 @@ func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, as
 	f.ts.Register(id, node)
 	if model, ok := node.(*ir.Model); ok {
 		minted := newModelFields(f.c, f.ts, model)
-		for i, part := range merge.ComposedOf(model) {
+		for i, part := range ir.ComposedOf(model) {
 			minted.compose(part, brought[i])
 		}
 	}

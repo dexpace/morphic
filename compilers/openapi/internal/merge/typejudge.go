@@ -266,7 +266,7 @@ func (r registry) composes(id, target ir.TypeID) bool {
 		if !ok {
 			continue
 		}
-		for _, part := range ComposedOf(td) {
+		for _, part := range ir.ComposedOf(td) {
 			if part == target {
 				return true
 			}
@@ -277,27 +277,6 @@ func (r registry) composes(id, target ir.TypeID) bool {
 		}
 	}
 	return false
-}
-
-// ComposedOf returns the types td says its values are also values of: an
-// alias scalar's Base, and a model's Base and Mixins.
-func ComposedOf(td ir.TypeDef) []ir.TypeID {
-	var parts []ir.TypeID
-	switch t := td.(type) {
-	case *ir.Scalar:
-		if t.Base != nil {
-			parts = append(parts, t.Base.Target)
-		}
-	case *ir.Model:
-		if t.Base != nil {
-			parts = append(parts, t.Base.Target)
-		}
-		for _, typeRef := range t.Mixins {
-			parts = append(parts, typeRef.Target)
-		}
-	default:
-	}
-	return parts
 }
 
 // bothModels returns a and b as models, and false where either is not one.

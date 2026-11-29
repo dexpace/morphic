@@ -225,7 +225,7 @@ func (rec *members) settle(reg ir.TypeRegistry, id ir.TypeID, sources []ir.Sourc
 // scalars, by ID.
 func (rec *members) composed(reg ir.TypeRegistry, id ir.TypeID) []ir.TypeID {
 	var out []ir.TypeID
-	for _, part := range merge.ComposedOf(rec.byID[id].m) {
+	for _, part := range ir.ComposedOf(rec.byID[id].m) {
 		for range maxMemberAliasHops {
 			if _, noted := rec.byID[part]; noted {
 				out = append(out, part)
@@ -242,11 +242,11 @@ func (rec *members) composed(reg ir.TypeRegistry, id ir.TypeID) []ir.TypeID {
 	return slices.Compact(out)
 }
 
-// partTables returns the Table of each type model composes (merge.ComposedOf),
+// partTables returns the Table of each type model composes (ir.ComposedOf),
 // read for model (tableOf).
 func (rec *members) partTables(reg ir.TypeRegistry, model *ir.Model) map[ir.TypeID]merge.RedeclaredWireNameTable {
 	out := map[ir.TypeID]merge.RedeclaredWireNameTable{}
-	for _, target := range merge.ComposedOf(model) {
+	for _, target := range ir.ComposedOf(model) {
 		out[target] = rec.tableOf(reg, target, model.ID)
 	}
 	return out
@@ -342,7 +342,7 @@ func (rec *members) declared(propertyDecl ir.PropertyDecl) merge.Declared {
 func (rec *members) chargeComposition(reg ir.TypeRegistry, id ir.TypeID) bool {
 	seen := map[ir.TypeID]bool{id: true}
 	for queue := []ir.TypeID{id}; len(queue) > 0; {
-		parts := merge.ComposedOf(reg[queue[len(queue)-1]])
+		parts := ir.ComposedOf(reg[queue[len(queue)-1]])
 		queue = queue[:len(queue)-1]
 		if !rec.reads.Spend(1 + len(parts)) {
 			return false

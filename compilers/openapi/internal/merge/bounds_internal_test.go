@@ -667,8 +667,9 @@ func TestWithBounds_ReadsOnlyTheKindsThatHoldThem(t *testing.T) {
 func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 	t.Parallel()
 	// fine's steps meet a common step another fine one has none with, and
-	// longest, of maxStepDigits digits, meets none.
-	fine, longest := "1."+strings.Repeat("0", 598), "1."+strings.Repeat("0", maxStepDigits-2)+"1"
+	// longest, whose numerator passes the 1,024 digits a step meet reads,
+	// meets none.
+	fine, longest := "1."+strings.Repeat("0", 598), "1"+strings.Repeat("0", 1024)+"1"
 	step := func(value string) *ir.Constraints {
 		multipleOf := ir.BigVal(value)
 		return &ir.Constraints{MultipleOf: &multipleOf}

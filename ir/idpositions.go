@@ -140,6 +140,12 @@ var idPositions = map[string]idRule{
 	"substitution.variant": idRequired,
 	"variantEnd.target":    idOptional,
 	"variantEnd.id":        idOptional,
+
+	// An AliasChainIndex's own state, which no Document holds: each type it has
+	// read, keyed and placed by the ID a question or a Base target named,
+	// never an empty one, since an index is asked of a set reference.
+	"AliasChainIndex.at": idRequired,
+	"aliasChainEntry.id": idRequired,
 }
 
 // idShape is how a field holds its IDs.

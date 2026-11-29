@@ -181,3 +181,42 @@ func TestTypes_FinishCopiesTheAliasesOnceEveryNodeIsBuilt(t *testing.T) {
 		require.Len(t, rewrittenAliases(t, diags), tc.reports, "%s: %+v", name, diags)
 	}
 }
+
+// TestTypes_FinishComparesWhatNoEncodingSpells pins the copies of nodes with no
+// encoding of their own: a Base naming no node and an alias that does not
+// encode, left alone, are no rewrite; a node a settlement stores where a Base
+// named none is one, and so is a node rewritten to one that does not encode,
+// for each alias naming it.
+func TestTypes_FinishComparesWhatNoEncodingSpells(t *testing.T) {
+	t.Parallel()
+	unencodable := ir.Unmodeled{"openapi:x": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{`)}}
+	for name, tc := range map[string]struct {
+		rewrite func(reg ir.TypeRegistry)
+		reports int
+	}{
+		"no encoding to read, left alone": {func(ir.TypeRegistry) {}, 0},
+		"a node stored where it names none": {func(reg ir.TypeRegistry) {
+			reg["type/ghost"] = &ir.Model{ID: "type/ghost"}
+		}, 1},
+		"a node rewritten to one that does not encode": {func(reg ir.TypeRegistry) {
+			reg["type/end"].Common().Unmodeled = unencodable
+		}, 2},
+	} {
+		types := compile.NewTypes()
+		types.Intern("/end", "type/end", func() ir.TypeDef { return &ir.Model{ID: "type/end"} })
+		types.Intern("/alias", "type/alias", func() ir.TypeDef {
+			return &ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/end"}}
+		})
+		types.Intern("/dangling", "type/dangling", func() ir.TypeDef {
+			return &ir.Scalar{ID: "type/dangling", Base: &ir.TypeRef{Target: "type/ghost"}}
+		})
+		types.Intern("/odd", "type/odd", func() ir.TypeDef {
+			return &ir.Scalar{ID: "type/odd", Unmodeled: unencodable, Base: &ir.TypeRef{Target: "type/end"}}
+		})
+		types.Defer(settleFunc(func(reg ir.TypeRegistry) []ir.Diagnostic { tc.rewrite(reg); return nil }))
+
+		_, diags := types.Finish(t.Context())
+
+		assert.Len(t, rewrittenAliases(t, diags), tc.reports, "%s: %+v", name, diags)
+	}
+}

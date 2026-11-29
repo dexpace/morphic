@@ -44,6 +44,9 @@ type Types struct {
 	// minted counts the nodes Register added, so settle can tell them from a
 	// node a settlement wrote past it.
 	minted int
+	// registered holds the IDs Register stores while a settlement runs, whose
+	// aliases settle copies once it returns.
+	registered []ir.TypeID
 	// fulfilled records that Finish has built the promises, and settled that
 	// it has taken the settlements.
 	fulfilled bool
@@ -64,13 +67,20 @@ func (t *Types) refuse(format string, args ...any) {
 // locates nothing in a source.
 const RegistryRefused = "compile/registry-refused"
 
+// AliasBaseRewritten is the code of the error Finish reports for an alias
+// scalar a settlement left otherwise than it was when the settlements began,
+// or when the settlement registering it returned: the alias itself, or the
+// node its Base names. Every reader of an alias chain during the settlements
+// relies on neither changing, so it names a compiler bug, reported as
+// RegistryRefused is.
+const AliasBaseRewritten = "compile/alias-base-rewritten"
+
 // Finish ends a compile's use of t, after its last lowering. It builds each
 // promised node no lowering built (ReserveNodeAtCoordinate), takes every
-// deferred Settlement, then hands over the Document's registry and the
-// diagnostics to report: what building and settling reported, then a
-// RegistryRefused error for each entry t refused, in order. The refusals ride
-// in the list a compiler reports anyway, so it cannot take the registry and
-// lose them.
+// deferred Settlement, then hands over the registry and the diagnostics to
+// report: what building and settling reported, an AliasBaseRewritten error for
+// each alias a settlement rewrote, then a RegistryRefused error for each entry
+// t refused, in order, in the list a compiler reports anyway.
 //
 // Each refusal is reported once, and one made after Finish only by a later
 // call. A cancelled ctx stops it between steps, leaving a registry the caller
@@ -208,6 +218,9 @@ func (t *Types) Register(id ir.TypeID, td ir.TypeDef) {
 	}
 	t.minted++
 	t.reg[id] = td
+	if t.settled {
+		t.registered = append(t.registered, id)
+	}
 }
 
 // Lookup returns the ID interned at pointer, if any.

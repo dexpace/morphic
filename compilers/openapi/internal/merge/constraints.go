@@ -169,6 +169,17 @@ func constraintsConflict(a, b *ir.Constraints) (keyword int, detail string, conf
 	return 0, "", false
 }
 
+// commonStep returns the step two multipleOf keywords meet to, as
+// ir.ConstraintIntersection meets them, and false where they meet to none.
+func commonStep(bigVal, irBigVal ir.BigVal) (ir.BigVal, bool) {
+	met := ir.ConstraintIntersectionOf(&ir.Constraints{MultipleOf: &bigVal}).
+		Intersect(ir.ConstraintIntersectionOf(&ir.Constraints{MultipleOf: &irBigVal}))
+	if len(met.ConflictingKeywords()) > 0 {
+		return "", false
+	}
+	return *met.Constraints().MultipleOf, true
+}
+
 // largerCount returns the larger of x and y.
 func largerCount(x, y int64) (int64, bool) { return max(x, y), true }
 

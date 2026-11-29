@@ -60,7 +60,7 @@ func settled(t *testing.T, reg ir.TypeRegistry, steps ...func(idx *ModelProperty
 // not settled.
 func settleFlat(stubbedValue *stubbed, idx *ModelPropertyDeclarations, reg ir.TypeRegistry) []ir.Diagnostic {
 	parts, shared := map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{}
-	for _, target := range ComposedOf(idx.m) {
+	for _, target := range ir.ComposedOf(idx.m) {
 		parts[target] = RedeclaredWireNameTable{}
 		for _, member := range ir.FlattenedProperties(reg, target).Properties {
 			if propertyDecl, ok := TakenOutside(member, idx.m.ID); ok {
