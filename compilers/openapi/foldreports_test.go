@@ -5,6 +5,7 @@ package openapi_test
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -498,6 +499,119 @@ func describedAt(t *testing.T, src string) func(pointer string) bool {
 		for range 8 {
 			schema := at(pointer)
 			if _, writes := schema["description"]; writes {
+				return true
+			}
+			ref, isRef := schema["$ref"].(string)
+			if !isRef {
+				return false
+			}
+			pointer = strings.TrimPrefix(ref, "#")
+		}
+		return false
+	}
+}
+
+// TestFoldReports_AMemberWrittenNowhereIsNamedWhereItsFieldIsWritten pins the
+// place a report names for a member W's composition settled from components
+// alone, which no schema writes: a field the member takes from one
+// declaration where that declaration writes it, and a field several give
+// jointly at the one place the member's type is written. Each place a report
+// names, its site among them, writes what the report speaks of.
+func TestFoldReports_AMemberWrittenNowhereIsNamedWhereItsFieldIsWritten(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
+	for _, tc := range []struct {
+		name, code string
+		schemas    []string
+		site       string
+		named      []string
+		writes     []string
+	}{
+		{
+			// W takes its description from D alone, and loses it to M's own.
+			name: "a field taken from one declaration", code: "openapi/degraded-construct",
+			schemas: []string{"C: {type: object, properties: {f: {type: string, maxLength: 5}}}",
+				"D: {type: object, properties: {f: {type: string, description: d}}}",
+				"W: {allOf: [" + ref("C") + ", " + ref("D") + "]}",
+				"M: {allOf: [" + ref("W") + ", {properties: {f: {type: string, description: m}}}]}"},
+			site:   "/components/schemas/D/properties/f",
+			named:  []string{"/components/schemas/M/allOf/1/properties/f", "/components/schemas/D/properties/f"},
+			writes: []string{"description"},
+		},
+		{
+			// T and V both make W's f read-only, and T alone writes its type.
+			name: "a field several declarations give jointly", code: "openapi/disjoint-visibility",
+			schemas: []string{"T: {type: object, properties: {f: {type: string, readOnly: true}}}",
+				"V: {type: object, properties: {f: {readOnly: true, maxLength: 5}}}",
+				"W: {allOf: [" + ref("T") + ", " + ref("V") + "]}",
+				"A: {type: object, properties: {f: {type: string, writeOnly: true}}}",
+				"M: {allOf: [" + ref("W") + ", " + ref("A") + "]}"},
+			site:   "/components/schemas/A/properties/f",
+			named:  []string{"/components/schemas/A/properties/f", "/components/schemas/T/properties/f"},
+			writes: []string{"readOnly", "writeOnly"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			src := foldSpec(tc.schemas...)
+			_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
+			require.NoError(t, err)
+			reports := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool { return diagnostic.Code != tc.code })
+			require.Len(t, reports, 1, "%+v", diags)
+			report := reports[0]
+			writes := writtenAt(t, src)
+
+			assert.Equal(t, tc.site, string(report.Provenance.Pointer))
+			for _, named := range tc.named {
+				assert.True(t, namesPlace(report.Message, named), "the report names %s: %s", named, report.Message)
+				assert.True(t, writes(named, tc.writes...), "%s writes none of %v", named, tc.writes)
+			}
+			assert.False(t, namesPlace(report.Message, "/components/schemas/W"), "the report names W, which writes none: %s", report.Message)
+			for _, related := range report.Related {
+				if related.Role == ir.RelatedKept {
+					assert.True(t, writes(string(related.Provenance.Pointer), tc.writes...), "the kept place writes none of %v", tc.writes)
+				}
+			}
+		})
+	}
+}
+
+// namesPlace reports whether message names the declaration at pointer, and not
+// one beneath or beside it.
+func namesPlace(message, pointer string) bool {
+	return regexp.MustCompile(regexp.QuoteMeta("at "+pointer) + `([^/\w]|$)`).MatchString(message)
+}
+
+// writtenAt reads src and returns whether the schema at a pointer into it
+// writes any of keywords, itself or through the $ref it writes, read a bounded
+// number of hops.
+func writtenAt(t *testing.T, src string) func(pointer string, keywords ...string) bool {
+	t.Helper()
+	var source any
+	require.NoError(t, yaml.Unmarshal([]byte(src), &source))
+	at := func(pointer string) map[string]any {
+		node := source
+		for token := range strings.SplitSeq(strings.TrimPrefix(pointer, "/"), "/") {
+			switch value := node.(type) {
+			case map[string]any:
+				node = value[token]
+			case []any:
+				index, err := strconv.Atoi(token)
+				if err != nil || index >= len(value) {
+					return nil
+				}
+				node = value[index]
+			default:
+				return nil
+			}
+		}
+		schema, _ := node.(map[string]any)
+		return schema
+	}
+	return func(pointer string, keywords ...string) bool {
+		for range 8 {
+			schema := at(pointer)
+			if slices.ContainsFunc(keywords, func(keyword string) bool { _, writes := schema[keyword]; return writes }) {
 				return true
 			}
 			ref, isRef := schema["$ref"].(string)
