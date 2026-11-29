@@ -267,18 +267,20 @@ func encodingName(loweringContext lowering.Ctx, schema *statement.Schema, format
 	}
 	at := pointer + ids.Ptr("format")
 	kept, diags := preserveSchemaKeyword(loweringContext, &common.Unmodeled, schema, "format", ir.ReasonNoIRHome, pointer)
-	if !kept {
-		return content, diags
-	}
-	if encodedText(schema, formatName) {
-		return content, append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
+	switch {
+	case !kept:
+		// No JSON value holds it, which the keep reported.
+	case encodedText(schema, formatName):
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
 			"format %q reads a value from the text, which beside contentEncoding %q is that encoding's text, "+
 				"its content once decoded binary data; the base stays string and format is kept verbatim under Unmodeled",
 			formatName, content))
+	default:
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
+			"format and contentEncoding both name an encoding and ir.Encoding holds one; "+
+				"contentEncoding %q is lowered and format is kept verbatim under Unmodeled", content))
 	}
-	return content, append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
-		"format and contentEncoding both name an encoding and ir.Encoding holds one; "+
-			"contentEncoding %q is lowered and format is kept verbatim under Unmodeled", content))
+	return content, diags
 }
 
 // contentOverridesFormat reports whether schema's contentEncoding names an

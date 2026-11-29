@@ -24,8 +24,18 @@ import (
 const maxUnevaluatedReach = 256
 
 // unevaluatedReachKey keys the run's reading of the reach of the unevaluated
-// keywords a schema writes (typesUnevaluatedCatchAll).
+// keywords a schema writes (unevaluatedReachOf).
 type unevaluatedReachKey struct{ schema *statement.Schema }
+
+// unevaluatedReach is what the unevaluated keywords a schema writes reach,
+// beside it and through each composition.
+type unevaluatedReach struct {
+	// typed says every evaluator reached is one the IR types.
+	typed bool
+	// pastTheFlattening says a schema reached evaluates members a catch-all
+	// beyond the flattening would read too (evaluatesPastTheFlattening).
+	pastTheFlattening bool
+}
 
 // typesUnevaluatedCatchAll reports whether every evaluator an unevaluated
 // keyword schema writes reaches, beside it and through each composition, is
@@ -34,38 +44,47 @@ type unevaluatedReachKey struct{ schema *statement.Schema }
 // transitively, and a oneOf whose branches require disjoint const or enum
 // tags. An if, a dependentSchemas, a contains or an anyOf it reaches, or a
 // oneOf whose branches may overlap, evaluates locations the IR does not
-// type, so the keyword is kept verbatim (docs/compilers/openapi.md#validation-only).
-// It is read once a run.
+// type, so the keyword is kept verbatim
+// (docs/compilers/openapi.md#validation-only).
 func typesUnevaluatedCatchAll(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return lowering.ReadOncePerRun(loweringContext, unevaluatedReachKey{schema}, func() bool {
+	return unevaluatedReachOf(loweringContext, schema).typed
+}
+
+// unevaluatedReachOf returns what schema's unevaluated keywords reach, read
+// once a run.
+func unevaluatedReachOf(loweringContext lowering.Ctx, schema *statement.Schema) unevaluatedReach {
+	return lowering.ReadOncePerRun(loweringContext, unevaluatedReachKey{schema}, func() unevaluatedReach {
 		return readUnevaluatedReach(loweringContext, schema)
 	})
 }
 
-// readUnevaluatedReach reads what typesUnevaluatedCatchAll remembers, each
-// schema the composition brings once, its walk bounded by
-// maxUnevaluatedReach.
-func readUnevaluatedReach(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+// readUnevaluatedReach reads what unevaluatedReachOf remembers, each schema
+// the composition brings once, the first way it is reached, its walk bounded
+// by maxUnevaluatedReach.
+func readUnevaluatedReach(loweringContext lowering.Ctx, schema *statement.Schema) unevaluatedReach {
+	var out unevaluatedReach
 	seen := map[*statement.Schema]bool{schema: true}
-	queue := []*statement.Schema{schema}
+	queue := []composedReach{{schema: schema}}
 	for len(queue) > 0 {
-		reached := queue[0]
+		at := queue[0]
 		queue = queue[1:]
-		if writesUntypedEvaluator(loweringContext, reached) {
-			return false
+		if writesUntypedEvaluator(loweringContext, at.schema) {
+			return unevaluatedReach{}
 		}
-		for _, brought := range broughtSchemas(loweringContext, reached) {
-			if seen[brought] {
+		out.pastTheFlattening = out.pastTheFlattening || at.schema != schema && at.evaluatesPastTheFlattening()
+		for _, next := range at.brought(loweringContext) {
+			if seen[next.schema] {
 				continue
 			}
 			if len(seen) == maxUnevaluatedReach {
-				return false
+				return unevaluatedReach{}
 			}
-			seen[brought] = true
-			queue = append(queue, brought)
+			seen[next.schema] = true
+			queue = append(queue, next)
 		}
 	}
-	return true
+	out.typed = true
+	return out
 }
 
 // writesUntypedEvaluator reports whether schema writes an evaluator of
@@ -73,37 +92,11 @@ func readUnevaluatedReach(loweringContext lowering.Ctx, schema *statement.Schema
 // over: an if, a dependentSchemas, a contains, an anyOf, or a oneOf whose
 // branches may overlap (oneOfExclusive).
 func writesUntypedEvaluator(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	if !stated(schema) {
-		return false
-	}
 	if hasKey(schema, "if") || hasKey(schema, "dependentSchemas") || hasKey(schema, "contains") {
 		return true
 	}
 	choice := schema.ChoiceKeywords()
 	return len(choice.AnyOf) > 0 || len(choice.OneOf) > 0 && !oneOfExclusive(loweringContext, choice.OneOf)
-}
-
-// broughtSchemas returns the schemas schema's conjuncts bring: each inline
-// allOf entry, and what the $ref it writes beside its keywords, or a $ref
-// entry, lands on, none for one landing on no schema.
-func broughtSchemas(loweringContext lowering.Ctx, schema *statement.Schema) []*statement.Schema {
-	if !stated(schema) {
-		return nil
-	}
-	var out []*statement.Schema
-	for _, conjunct := range loweringContext.Statements().Read(schema).Entries {
-		if conjunct.Schema == nil {
-			continue
-		}
-		if conjunct.Ref == nil {
-			out = append(out, conjunct.Schema)
-			continue
-		}
-		if target, _ := declaredOf(loweringContext, loweringContext.Statements().Read(conjunct.Schema)); target != nil && target.Schema != nil {
-			out = append(out, target.Schema)
-		}
-	}
-	return out
 }
 
 // oneOfExclusive reports whether the branches of a oneOf exclude each other
@@ -243,44 +236,20 @@ func elementsPast(loweringContext lowering.Ctx, schema *statement.Schema) (state
 
 // catchAllTyped reports whether the model schema lowers to holds its
 // unevaluatedProperties schema as its catch-all: no additionalProperties
-// beside it, which would leave it inert, no evaluator it reaches the IR does
-// not type (typesUnevaluatedCatchAll), and none the flattening holds no member
-// of (reachesComposedCatchAll). The false form is the closure's.
+// beside it, which would leave it inert, and every evaluator it reaches one
+// the IR types, none of them evaluating members past the flattening: an
+// additionalProperties anywhere it reaches, which evaluates every member, and,
+// through a $ref, a patternProperties or a closure after composition, which
+// the composed model holds and its own catch-all does not read past. An inline
+// entry the node flattens is its own, its patterns the model's. The false form
+// is the closure's.
 func catchAllTyped(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	form := schema.ObjectKeywords().UnevaluatedProperties.SchemaValueForm()
 	if form == statement.Unwritten || form.ReadsFalse() || schema.ObjectKeywords().AdditionalProperties.SchemaValueForm() != statement.Unwritten {
 		return false
 	}
-	return typesUnevaluatedCatchAll(loweringContext, schema) && !reachesComposedCatchAll(loweringContext, schema)
-}
-
-// reachesComposedCatchAll reports whether a schema schema's composition brings
-// evaluates members the model's catch-all would read beyond: an
-// additionalProperties anywhere it reaches, which evaluates every member, and,
-// through a $ref, a patternProperties or a closure after composition, which
-// the composed model holds and its own catch-all does not read past. An
-// inline entry the node flattens is its own, its patterns the model's.
-func reachesComposedCatchAll(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	seen := map[*statement.Schema]bool{schema: true}
-	queue := []composedReach{{schema: schema}}
-	for len(queue) > 0 {
-		at := queue[0]
-		queue = queue[1:]
-		if at.schema != schema && at.evaluatesPastTheFlattening() {
-			return true
-		}
-		for _, next := range at.brought(loweringContext) {
-			if seen[next.schema] {
-				continue
-			}
-			if len(seen) == maxUnevaluatedReach {
-				return true
-			}
-			seen[next.schema] = true
-			queue = append(queue, next)
-		}
-	}
-	return false
+	reach := unevaluatedReachOf(loweringContext, schema)
+	return reach.typed && !reach.pastTheFlattening
 }
 
 // composedReach is a schema a composition brings, and whether a $ref on the

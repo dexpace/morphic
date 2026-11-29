@@ -66,6 +66,10 @@ func TestValidate_AnEnumsBoundsAreRead(t *testing.T) {
 		})
 	}
 
+	nullable := modelOf(property("property/a/n", ir.TypeRef{Target: "type/closed", Nullable: true}, defaulted(null())))
+	nullable.Types["type/closed"] = enumOf("type/closed", true, upToFour)
+	assert.Empty(t, found(t, nullable, defaultCode), "a null the reference admits is no value the enum judges")
+
 	crossed := &ir.Constraints{MinLength: new(int64(3)), MaxLength: new(int64(1))}
 	for _, closed := range []bool{false, true} {
 		doc := valueDoc()

@@ -28,7 +28,8 @@ func countedModel(id ir.TypeID, base ir.TypeID, minimum, maximum *int64) *ir.Mod
 // to the member counts an instance of a model meets, those of every model it
 // composes along Base and Mixins (ir.Flattening.MemberCountBounds): a model
 // whose join crosses admits no object, told by the first model whose join
-// does, so one composing it, directly or through an alias, draws nothing, and
+// does, so one composing it, directly or through an alias, draws nothing, one
+// composing what names no model tells its own, and
 // a default is judged against the join, the second default of one model read
 // off the join already read.
 func TestValidate_AModelsCountsAreJoinedAcrossItsComposition(t *testing.T) {
@@ -49,12 +50,15 @@ func TestValidate_AModelsCountsAreJoinedAcrossItsComposition(t *testing.T) {
 		countedModel("type/deeper", "type/both", nil, nil),
 		&ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/both"}, Provenance: provAt("type/alias")},
 		countedModel("type/aliased", "type/alias", nil, nil),
+		countedModel("type/over-a-scalar", ir.PrimitiveTypeID(ir.PrimitiveString), two, one),
 	} {
 		doc.Types[td.Common().ID] = td
 	}
 
-	assert.Equal(t, []finding{{"type/both", "bounds admit no object: none has at least 2 members and at most 1"}},
-		found(t, doc, boundsCode))
+	assert.ElementsMatch(t, []finding{
+		{"type/both", "bounds admit no object: none has at least 2 members and at most 1"},
+		{"type/over-a-scalar", "bounds admit no object: none has at least 2 members and at most 1"},
+	}, found(t, doc, boundsCode), "a part naming no model leaves the model to tell its own")
 	assert.Equal(t, []finding{
 		{"property/a/own", "default lies outside the bounds declared for it"},
 		{"property/a/via", "default lies outside the bounds declared for it"},
