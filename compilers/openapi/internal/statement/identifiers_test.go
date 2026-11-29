@@ -13,7 +13,8 @@ import (
 // TestSchema_WritesOnlyIdentifierAndMetaKeywords pins the predicate a silent
 // applicator is read by (docs/compilers/openapi.md#shape-applicator): a schema
 // writing only identifier and meta keywords, in each dialect's spelling of
-// them, admits every instance and states nothing a kind is inferred from,
+// them, or none at all, admits every instance and states nothing a kind is
+// inferred from,
 // while a note, an extension, an unevaluated keyword or any other keyword
 // beside them states something.
 func TestSchema_WritesOnlyIdentifierAndMetaKeywords(t *testing.T) {
@@ -27,6 +28,7 @@ func TestSchema_WritesOnlyIdentifierAndMetaKeywords(t *testing.T) {
 		named, schema string
 		only          bool
 	}{
+		{"", "{}", true},
 		{"", "{$comment: c}", true},
 		{"", "{$anchor: a, $defs: {D: {type: string}}}", true},
 		{"", "{$id: 'https://example.com/a', $schema: 'https://json-schema.org/draft/2020-12/schema'}", true},

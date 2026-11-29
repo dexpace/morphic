@@ -91,9 +91,9 @@ func TestKeywordReach_EveryReachHoldsAKeyword(t *testing.T) {
 // keyword takes by the dialect reading it: 3.0's items, a draft's items and a
 // numeric exclusive bound reach any conjunct, while 2020-12's items, a draft's
 // additionalItems, a boolean exclusive bound and 3.0's nullable move with
-// their anchors; the identifiers and the unevaluated keywords are their
-// object's own; the references and the applicators are conjuncts; and an
-// extension reaches any conjunct.
+// their anchors; the identifiers, the unevaluated keywords and a key no
+// dialect defines are their object's own; the references and the applicators
+// are conjuncts; and an extension reaches any conjunct.
 func TestKeywordReach_ClassesEachKeywordAsItsDialectReadsIt(t *testing.T) {
 	t.Parallel()
 	const (
@@ -119,6 +119,8 @@ func TestKeywordReach_ClassesEachKeywordAsItsDialectReadsIt(t *testing.T) {
 		{"3.0.3", "", "$ref", KeywordReachConjunct, nil},
 		{"3.0.3", "", "allOf", KeywordReachConjunct, nil},
 		{"3.0.3", "", "x-a", KeywordReachAnyConjunct, nil},
+		{"3.0.3", "", "unknownKeyword", KeywordReachOwnObject, nil},
+		{"3.1.0", "", "unknownKeyword", KeywordReachOwnObject, nil},
 		{"3.1.0", "", "items", KeywordReachWithGroup, []string{"prefixItems"}},
 		{"3.1.0", "", "prefixItems", KeywordReachAnyConjunct, nil},
 		{"3.1.0", "", "exclusiveMaximum", KeywordReachAnyConjunct, nil},
