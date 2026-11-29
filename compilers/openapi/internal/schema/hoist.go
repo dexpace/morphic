@@ -132,8 +132,8 @@ func ownAlias(loweringContext lowering.Ctx, schema *statement.Schema, pointer js
 // over what the position uses, holds anything beside that use: what its
 // TypeCommon holds of the source (commonHolds), or a field of its kind's own
 // but the Base a Scalar or a Model holds that use by. A node of another kind is
-// a shape of its own. A position hoists only a node holding something, and
-// what its keepers reported stands at the position either way.
+// a shape of its own. A position a dry run decides hoists only a node holding
+// something, and what its keepers reported stands at the position either way.
 func nodeHolds(td ir.TypeDef) bool {
 	if commonHolds(td.Common()) {
 		return true

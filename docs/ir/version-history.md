@@ -1304,8 +1304,14 @@ it sees. Changes made together in one bump are listed together under it.
   or extensions inside a `discriminator` whose values no JSON value holds (such as `example: .nan`),
   or a dynamic reference beside an annotation saying nothing (`description: ''`, `deprecated:
   false`), at `items`, `prefixItems`, `additionalProperties`, a `oneOf` branch or a body, or a
-  schema lowered to a shared primitive, itself or through the inline `allOf` entry it refines to, beside keywords it does not read whose values no JSON value holds
-  (`required`, `default` or `minimum` on a string, or an unknown keyword), at `items`. What their
-  keepers report stands, once, at the position, as the alias reported it. It names a schema by the
-  titles its statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref` names
-  nothing names no node ([`naming`](../compilers/openapi.md#naming)).
+  schema lowered to a shared primitive, itself or through the inline `allOf` entry it refines to,
+  beside keywords it does not read whose values no JSON value holds (`required`, `default` or
+  `minimum` on a string, or an unknown keyword), at `items`. What their keepers report stands,
+  once, at the position, as the alias reported it. Over an object, a `$ref` beside such keywords
+  still composes the position's own `Model`, holding only its `Base`, as in 0.73.0. A schema writing
+  a `oneOf` or `anyOf` beside structural keywords holds a bound an `allOf` entry writes, such as
+  `maxItems`, in its node's `Constraints` alone, as its plain twin does, where it also kept it
+  under `openapi:maxItems` with a finding
+  ([`union-beside-structure`](../compilers/openapi.md#union-beside-structure)). It names a schema by
+  the titles its statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref`
+  names nothing names no node ([`naming`](../compilers/openapi.md#naming)).
