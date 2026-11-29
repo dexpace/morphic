@@ -110,12 +110,13 @@ func withBounds(td ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 
 // meetConstraints returns what sets say together, each keyword taking the value
 // saying what they all do (Constraints), whatever their order; a nil set says
-// nothing. A keyword no one value states keeps the last set's value, where a
-// spec writes the specialization, and disagree hears, once the sets are met,
-// of each earlier set pinning it otherwise: that set's index, a set the value
-// was kept from, the difference, and which sets give the value kept
-// (keptValueGivers). No set is written to.
-func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail string, agrees func(j int) bool)) *ir.Constraints {
+// nothing. A value two sets spell differently takes the spelling of the first
+// written (before) of those giving it. A keyword no one value states keeps the
+// last set's value, where a spec writes the specialization, and disagree hears,
+// once the sets are met, of each earlier set pinning it otherwise: that set's
+// index, a set the value was kept from, the difference, and which sets give
+// the value kept (keptValueGivers). No set is written to.
+func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagree func(i, kept int, detail string, agrees func(j int) bool)) *ir.Constraints {
 	setBy := make([]int, len(constraintKeywords))
 	var kept *ir.Constraints
 	var conflicts []constraintConflict
@@ -138,6 +139,7 @@ func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail s
 		}
 		kept = Constraints(kept, constraints)
 	}
+	spellAsWrittenFirst(kept, sets, before)
 	for _, conflict := range conflicts {
 		by, agrees := keptValueGivers(sets, constraintKeywords[conflict.keyword], kept, conflict.lost, setBy[conflict.keyword])
 		disagree(conflict.lost, by, conflict.detail, agrees)
@@ -153,21 +155,43 @@ type constraintConflict struct {
 	detail        string
 }
 
+// spellAsWrittenFirst gives each keyword met states the spelling of the first
+// written (before) of sets giving its value, so no order of the sets picks
+// among spellings of one number. A value no set gives, as a common step, keeps
+// the spelling the meet wrote. A nil met states nothing.
+func spellAsWrittenFirst(met *ir.Constraints, sets []*ir.Constraints, before func(i, j int) bool) {
+	if met == nil {
+		return
+	}
+	for _, keyword := range constraintKeywords {
+		first, found := 0, false
+		for j, constraints := range sets {
+			if constraints != nil && keyword.set(constraints) && keyword.same(constraints, met) && (!found || before(j, first)) {
+				first, found = j, true
+			}
+		}
+		if found {
+			keyword.clear(met)
+			keyword.meet(met, sets[first])
+		}
+	}
+}
+
 // keptValueGivers is which of sets a conflict of sets[lost] names as giving
-// keyword the value met, what every set says together, holds: those giving
-// that value, a step it is a multiple of giving another, or, where none gives
-// it alone, every set but sets[lost] stating keyword, as sets[setter] does.
-// Each is read over every set against what all say, so no order of the sets
-// changes which it holds. It returns one of them too.
+// keyword the value met, what every set says together, holds: those but
+// sets[lost] giving that value, a step it is a multiple of giving another, or,
+// where none gives it alone, every set but sets[lost] stating keyword, as
+// sets[setter] does. Each is read over every set against what all say, so no
+// order of the sets changes which it holds. It returns one of them too.
 func keptValueGivers(sets []*ir.Constraints, keyword constraintKeyword, met *ir.Constraints, lost, setter int) (int, func(j int) bool) {
-	states := func(j int) bool { return sets[j] != nil && keyword.set(sets[j]) }
+	states := func(j int) bool { return j != lost && sets[j] != nil && keyword.set(sets[j]) }
 	gives := func(j int) bool { return states(j) && keyword.same(sets[j], met) }
 	for j := range sets {
 		if gives(j) {
 			return j, gives
 		}
 	}
-	return setter, func(j int) bool { return j != lost && states(j) }
+	return setter, states
 }
 
 // nodeBounds returns the constraints on the node ref names.

@@ -216,9 +216,11 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 // TestFoldReports_AStepNamesOneDeclarationInEitherOrder pins what a fold of
 // steps reports, its entries in either order. A step too long to meet any
 // other, beside 5 and 2, which meet in 10, names the first written of those
-// two as kept, though the entries meet them in another order.
+// two as kept, though the entries meet them in another order. Two spellings of
+// one long step are one value, no conflict, spelled as the first written.
 func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 	t.Parallel()
+	long := "1" + strings.Repeat("3", 512)
 	stepSchema := func(name, step string) string {
 		return name + ": {type: object, properties: {f: {type: number, multipleOf: " + step + "}}}"
 	}
@@ -239,6 +241,8 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 		{name: "a step met after the conflict", entries: []string{"D0", "D1", "D2"}, at: "/components/schemas/D1/properties/f",
 			kept: "kept /components/schemas/D0/properties/f", step: "10",
 			schemas: []string{stepSchema("D0", "5"), stepSchema("D1", "1"+strings.Repeat("0", 1022)+"7"), stepSchema("D2", "2")}},
+		{name: "one long step spelled two ways", entries: []string{"D1", "D2"}, step: ir.BigVal(long),
+			schemas: []string{stepSchema("D1", long), stepSchema("D2", long+".0")}},
 	} {
 		for _, reversed := range []bool{false, true} {
 			entries := slices.Clone(tc.entries)

@@ -693,7 +693,7 @@ func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 			want: []heard{{lost: 1, kept: 2, agreeing: []int{0, 2}}}},
 	} {
 		var got []heard
-		meetConstraints(tc.sets, func(lost, kept int, _ string, agrees func(j int) bool) {
+		meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(lost, kept int, _ string, agrees func(j int) bool) {
 			said := heard{lost: lost, kept: kept}
 			for j := range tc.sets {
 				if agrees(j) {
@@ -704,4 +704,49 @@ func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 		})
 		assert.Equal(t, tc.want, got, name)
 	}
+}
+
+// TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt pins the spelling
+// a value two sets spell differently takes: the first written's, whatever
+// their order, and for two steps of one number too long to meet as steps,
+// with no conflict.
+func TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T) {
+	t.Parallel()
+	long := "1" + strings.Repeat("3", maxStepDigits/2)
+	for name, tc := range map[string]struct {
+		sets []*ir.Constraints
+		read func(*ir.Constraints) *ir.BigVal
+	}{
+		"a bound": {sets: []*ir.Constraints{{Min: new(ir.BigVal("1.50"))}, {Min: new(ir.BigVal("1.5"))}},
+			read: func(constraints *ir.Constraints) *ir.BigVal { return constraints.Min }},
+		"a long step": {sets: []*ir.Constraints{{MultipleOf: new(ir.BigVal(long + ".0"))}, {MultipleOf: new(ir.BigVal(long))}},
+			read: func(constraints *ir.Constraints) *ir.BigVal { return constraints.MultipleOf }},
+	} {
+		for _, writtenFirst := range []int{0, 1} {
+			before := func(i, j int) bool { return i == writtenFirst && j != writtenFirst }
+			conflicts := 0
+
+			met := meetConstraints(tc.sets, before, func(int, int, string, func(int) bool) { conflicts++ })
+
+			require.NotNil(t, met, name)
+			assert.Equal(t, *tc.read(tc.sets[writtenFirst]), *tc.read(met), "%s, set %d written first", name, writtenFirst)
+			assert.Zero(t, conflicts, name)
+		}
+	}
+}
+
+// TestKeptValueGivers_NeverNamesTheLosingSet pins that a conflict names no set
+// as giving the kept value that is the one losing it, though that set gives
+// the value too.
+func TestKeptValueGivers_NeverNamesTheLosingSet(t *testing.T) {
+	t.Parallel()
+	step := &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}
+	sets := []*ir.Constraints{step, step}
+	multipleOf := constraintKeywords[slices.IndexFunc(constraintKeywords, func(keyword constraintKeyword) bool { return keyword.set(step) })]
+
+	by, agrees := keptValueGivers(sets, multipleOf, step, 0, 1)
+
+	assert.Equal(t, 1, by)
+	assert.False(t, agrees(0), "the losing set")
+	assert.True(t, agrees(1))
 }

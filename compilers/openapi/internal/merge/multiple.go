@@ -46,18 +46,25 @@ func isMultipleOf(decimal, irDecimal ir.Decimal) (multiple, ok bool) {
 const maxStepDigits = 1024
 
 // commonStep returns the step whose multiples are exactly the multiples of both
-// bigVal and irBigVal: one literal written twice, whichever of them is a
-// multiple of the other, or else their least common multiple, a number neither
-// wrote. It returns false where no such step can be read: a literal no Decimal
-// holds, a step that is not positive, a pair past maxStepDigits, or a multiple
-// past what a Decimal holds.
+// bigVal and irBigVal: one number written twice, in either spelling and of any
+// length (sameNumber), as bigVal spells it, whichever of them is a multiple of
+// the other, or else their least common multiple, a number neither wrote. It
+// returns false where no such step can be read: a literal no Decimal holds, a
+// step that is not positive, a pair past maxStepDigits, or a multiple past
+// what a Decimal holds.
 func commonStep(bigVal, irBigVal ir.BigVal) (ir.BigVal, bool) {
 	if bigVal == irBigVal {
 		return bigVal, true
 	}
 	a, errA := bigVal.Decimal()
 	b, errB := irBigVal.Decimal()
-	if errA != nil || errB != nil || a.Sign() <= 0 || b.Sign() <= 0 || len(a.Digits())+len(b.Digits()) > maxStepDigits {
+	if errA != nil || errB != nil {
+		return "", false
+	}
+	if a.Cmp(b) == 0 {
+		return bigVal, true
+	}
+	if a.Sign() <= 0 || b.Sign() <= 0 || len(a.Digits())+len(b.Digits()) > maxStepDigits {
 		return "", false
 	}
 	if multiple, ok := isMultipleOf(a, b); ok && multiple {
