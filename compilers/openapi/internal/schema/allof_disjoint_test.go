@@ -191,10 +191,11 @@ func TestAllOf_DisjointReportNamesWhatThePositionLoweredAs(t *testing.T) {
 
 // TestAllOf_DisjointReportStaysSilent holds the readings that must not report:
 // a conjunct writing no type states nothing, and neither does a `true` or an
-// unresolved $ref; a conjunct admitting nothing, a `false` among them, is its
-// own to report; a null both sides admit is a value they share; a lone
-// conjunct narrowing the instance types contradicts nothing; and an allOf
-// beside a $ref, which does not compose, is not read.
+// unresolved $ref; an inline `false` entry is its own to report, where a $ref
+// landing on `false` is not (TestAllOf_ANullBesideARefLandingOnFalseIsItsOwnBottom);
+// a null both sides admit is a value they share; a lone conjunct narrowing the
+// instance types contradicts nothing; and an allOf beside a $ref, which does
+// not compose, is not read.
 func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -227,8 +228,6 @@ func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
 		{"two nullable types beside a false entry",
 			`{allOf: [{type: [string, "null"]}, {type: [object, "null"]}, false]}`, "", diag.FalseSchema},
 		{"a type of null beside a false entry", `{type: "null", allOf: [false]}`, "", diag.FalseSchema},
-		{"a null beside a $ref landing on false", `{allOf: [{type: "null"}, {$ref: '#/components/schemas/No'}]}`,
-			"    No: false\n", diag.FalseSchema},
 		{"a distributed union composing nothing",
 			`{properties: {a: {type: string}}, oneOf: [` + refObj + `, ` + refList + `]}`, "", ""},
 	} {
@@ -264,8 +263,11 @@ func TestAllOf_AKeywordBesideARefIsReadAtEveryVersion(t *testing.T) {
 }
 
 // TestAllOf_ComposingADisjointSchemaDrawsNoSecondReport holds a schema composing
-// one whose conjuncts share no value to the one report, at the schema that
-// writes them.
+// one whose conjuncts share no value to the one report of that contradiction,
+// at the schema that writes it: Outer, whose one conjunct is Mid, is Mid and
+// draws nothing. Outer2 conjoins Mid with an object, so it admits nothing
+// either, and as a bottom of its own it draws its own warning naming Mid as
+// admitting no value, so a reader of Outer2 alone learns that it is empty.
 func TestAllOf_ComposingADisjointSchemaDrawsNoSecondReport(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, disjointSpec(`{allOf: [`+refList+`]}`, `    Mid: {allOf: [`+refString+`, `+refObj+`]}
@@ -274,8 +276,26 @@ func TestAllOf_ComposingADisjointSchemaDrawsNoSecondReport(t *testing.T) {
 `))
 
 	reports := disjointReports(doc.Diagnostics)
-	require.Len(t, reports, 1, "%+v", doc.Diagnostics)
+	require.Len(t, reports, 2, "%+v", doc.Diagnostics)
 	assert.Equal(t, "/components/schemas/Mid", string(reports[0].Provenance.Pointer))
+	assert.Contains(t, reports[0].Message, "(allOf/0: string, allOf/1: object)")
+	assert.Equal(t, "/components/schemas/Outer2", string(reports[1].Provenance.Pointer))
+	assert.Contains(t, reports[1].Message, "(allOf/0: no value, allOf/1: object)")
+}
+
+// TestAllOf_ANullBesideARefLandingOnFalseIsItsOwnBottom holds a null conjoined
+// with a $ref whose target is `false`: the target reports itself, and the
+// schema, which admits nothing either, draws its own warning beside it naming
+// the target as admitting no value, whatever the target reports.
+func TestAllOf_ANullBesideARefLandingOnFalseIsItsOwnBottom(t *testing.T) {
+	t.Parallel()
+	doc, _ := parseFull(t, disjointSpec(`{allOf: [{type: "null"}, {$ref: '#/components/schemas/No'}]}`, "    No: false\n"))
+
+	assert.True(t, openapitest.HasDiag(doc.Diagnostics, diag.FalseSchema), "the target reports itself: %+v", doc.Diagnostics)
+	reports := disjointReports(doc.Diagnostics)
+	require.Len(t, reports, 1, "%+v", doc.Diagnostics)
+	assert.Equal(t, "/components/schemas/S", string(reports[0].Provenance.Pointer))
+	assert.Contains(t, reports[0].Message, "(allOf/0: null, allOf/1: no value)")
 }
 
 // TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo holds an inline string

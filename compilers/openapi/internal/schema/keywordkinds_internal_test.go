@@ -118,22 +118,19 @@ func TestWritesBound_FindsABoundOnTheSchemaOrAnInlineEntry(t *testing.T) {
 
 // TestBoundKinds_ReadsEachShapeWhole pins the kinds a bound beside each of
 // budgetShapes is read by, each a thousand wide or long or 300 deep: a read of any size is
-// decided, a null branch adds no kind, a chain of dynamic references is read
-// to the schema it expands to, and a read meeting a cycle of $refs or a $ref
-// landing on no schema leaves the position's own type to decide.
+// decided, a null branch adds no kind, and a chain of dynamic references is read
+// to the schema it expands to. A cycle of $refs and a $ref landing on no schema
+// each admit every kind, as {} does, so neither cuts the read: Dangling admits
+// every kind, and Mixed and All, which conjoin them with strings, a string.
 func TestBoundKinds_ReadsEachShapeWhole(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", budgetShapes(1000)), service.Policy{})
 	for name, want := range map[string]kindSet{
 		"AllOf": kindString, "AnyOf": kindString, "Nulls": kindString, "Trues": anyInstance, "D0": kindString,
-		"Deep": kindString, "Dangling": anyInstance, "Mixed": anyInstance, "All": anyInstance,
+		"Deep": kindString, "Dangling": anyInstance, "Mixed": kindString, "All": kindString,
 	} {
 		admission := admissionOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name)))
-		cut := name == "Dangling" || name == "Mixed" || name == "All"
-		assert.False(t, cut, name)
-		if !cut {
-			assert.Equal(t, want, admission.kinds, name)
-		}
+		assert.Equal(t, want, admission.kinds, name)
 	}
 }
 

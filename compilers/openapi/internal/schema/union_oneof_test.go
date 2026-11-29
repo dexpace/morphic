@@ -459,12 +459,12 @@ func TestOneOf_CoDeclaredUnpreservableBranchIsNotAnnounced(t *testing.T) {
 		"nothing was written under Unmodeled, so nothing may announce that it was")
 }
 
-// TestOneOf_CoDeclaredBranchReadCutShortIsComposed pins the one branch a
-// variant composes though its kinds are not read as an object: one whose read
-// is cut short, here by a loop of $refs, which leaves the composition as it is,
-// as an allOf's $ref entry to such a target is composed. The variant holds the
-// property count, which the read cannot exclude.
-func TestOneOf_CoDeclaredBranchReadCutShortIsComposed(t *testing.T) {
+// TestOneOf_CoDeclaredBranchOnALoopKeepsItsRef pins a branch whose $ref enters
+// a loop of $refs. The loop reaches no schema, so it admits every kind, as {}
+// does: the branch is not an object alone, so the variant takes no Base and
+// keeps the $ref verbatim, as it keeps a branch $ref to {}. The variant still
+// holds the body and the property count.
+func TestOneOf_CoDeclaredBranchOnALoopKeepsItsRef(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    A: {type: object, properties: {a: {type: string}}}
     Loop1: {$ref: '#/components/schemas/Loop2'}
@@ -476,15 +476,21 @@ func TestOneOf_CoDeclaredBranchReadCutShortIsComposed(t *testing.T) {
       oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/Loop1'}]
 `))
 	require.True(t, openapitest.HasDiag(diags, diag.CyclicRef), "the loop is reported where it is")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Combo/oneOf/1"),
+		"not an object alone")
 
 	union, ok := typeByName(doc, "Combo").(*ir.Union)
 	require.True(t, ok)
 	require.Len(t, union.Variants, 2)
 	model, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Model)
 	require.True(t, ok)
-	require.NotNil(t, model.Base)
-	assert.Equal(t, componentID("Loop1"), model.Base.Target)
-	assert.Empty(t, model.Unmodeled)
+	assert.Nil(t, model.Base, "a loop is no object to compose")
+	require.Len(t, model.Properties, 1)
+	assert.Equal(t, "kind", model.Properties[0].WireName)
+	require.Contains(t, model.Unmodeled, "openapi:oneOf/1")
+	kept := model.Unmodeled["openapi:oneOf/1"]
+	assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
+	assert.JSONEq(t, `{"$ref":"#/components/schemas/Loop1"}`, string(kept.Value))
 	require.NotNil(t, model.Constraints)
 	require.NotNil(t, model.Constraints.MinProperties)
 	assert.Equal(t, int64(1), *model.Constraints.MinProperties)

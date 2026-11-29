@@ -275,16 +275,16 @@ func TestCompile_CycleIsReportedAtItsLeastMemberInEitherOrder(t *testing.T) {
 	}
 }
 
-// TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop pins the gates that keep an
-// allOf entry or union branch on a loop the compiler reads from being reported
-// twice: removing the gate in fillRefEntry, diagUnresolvedBranches or
-// refTypeRef adds an unresolved-ref beside the cyclic-ref. Where load
-// reports the loop at the branch, its least member, withoutRereported drops that
-// error, so each gate, and fillRefEntry's two routes through a distributed
-// union, has a row whose loop runs through L, which sorts first. A loop past
-// the merge bound goes unread (#1570). A union beside structural
+// TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop pins the gates keeping an
+// allOf entry or union branch on a loop from a second report: removing the one
+// in fillRefEntry, diagUnresolvedBranches or refTypeRef adds an unresolved-ref
+// beside the cyclic-ref. Load reports the loop at its least member, so each
+// gate, and fillRefEntry's two routes through a distributed union, has a row
+// whose loop runs through L, which sorts first. A union beside structural
 // keywords reaches diagUnresolvedBranches only as case 2 of
-// docs/compilers/openapi.md#union-beside-structure, which the why field checks.
+// docs/compilers/openapi.md#union-beside-structure, which why checks. A loop
+// admits every kind, so an entry on one beside a body keeps its $ref, with the
+// info saying so.
 func TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop(t *testing.T) {
 	t.Parallel()
 	const namesNoReferent = "a branch's $ref names no referent this compilation resolves"
@@ -368,6 +368,7 @@ func TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop(t *testing.T) {
     B: {type: object, properties: {b: {type: string}}}
 `, "", []report{
 			{diag.CyclicRef, ir.SeverityError, "/components/schemas/L"},
+			{diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Y/allOf/0"},
 			{diag.CompositionLowering, ir.SeverityInfo, "/components/schemas/Y"},
 		}},
 		{"allOf entry beside a distributed union on a sibling branch on a loop through a component", `    Y:
@@ -384,6 +385,7 @@ func TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop(t *testing.T) {
     B: {type: object, properties: {b: {type: string}}}
 `, "", []report{
 			{diag.CyclicRef, ir.SeverityError, "/components/schemas/L"},
+			{diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Y/allOf/0"},
 			{diag.CompositionLowering, ir.SeverityInfo, "/components/schemas/Y"},
 		}},
 		{"union branch with no keyword beside it on a loop through a component", `    Z:

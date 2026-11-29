@@ -1507,8 +1507,7 @@ extension that converts to no JSON is [`vendor-extensions`](#vendor-extensions)'
 
 - Cases: `yaml-merge-keys`
 - Codes: `openapi/unpreservable-construct`
-- Tests: `schema.TestAllOf_UnpreservableEntryIsNotAnnounced`,
-  `schema.TestCoDeclaredFamily_UnpreservableIsNotAnnounced`,
+- Tests: `schema.TestCoDeclaredFamily_UnpreservableIsNotAnnounced`,
   `schema.TestConstraints_ACountPastTheDecimalRangeIsRefused`,
   `schema.TestAllOf_TheBindingCountPastTheDecimalRangeIsRefusedInEveryOrder`,
   `annotation.TestValidationOnlyAt_AnUnconvertibleKeywordIsReportedNotKept`,
@@ -3057,7 +3056,7 @@ entries: the position lowers from them, and each of their keywords is kept once 
   `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`,
   `schema.TestAllOf_EntryWrittenByReferenceStillDerivesResidue`,
   `schema.TestAllOf_MergedEntryKeywordsAreNotResidue`,
-  `schema.TestAllOf_UnpreservableEntryIsNotAnnounced`,
+  `schema.TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds`,
   `schema.TestAllOf_NestedInlineEntryKeyedByPointer`,
   `schema.TestAllOf_NestedWrapperWithResidueKeptVerbatim`,
   `schema.TestAllOf_NestedEmptyAllOfKeptVerbatim`,
@@ -4535,7 +4534,7 @@ judged as one whose branches declare shape.
   `schema.TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode`,
   `schema.TestOneOf_CoDeclaredBranchNoObjectSatisfiesIsNoVariant`,
   `schema.TestOneOf_CoDeclaredUnpreservableBranchIsNotAnnounced`,
-  `schema.TestOneOf_CoDeclaredBranchReadCutShortIsComposed`,
+  `schema.TestOneOf_CoDeclaredBranchOnALoopKeepsItsRef`,
   `e2e.TestVariantBounds_AVariantNamesOnlyAnObjectBranchAsItsBase`,
   `e2e.TestVariantBounds_AVariantOverATypeListComposesItsObject`,
   `e2e.TestVariantBounds_AVariantKeepsATypeListOrAUnionHoldingNoLoneObject`,
@@ -7896,7 +7895,8 @@ holding it.
 - Cases: `extensions-x`, `inline-annotations`
 - Codes: `openapi/degraded-construct`
 - Tests: `operation.TestOperation_UnserializableExtensionStillWarns`,
-  `operation.TestEncoding_PartNameWithSlashKeepsItsOwnKey`
+  `operation.TestEncoding_PartNameWithSlashKeepsItsOwnKey`,
+  `schema.TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds`
 - Status: partly built: an object kept verbatim also keeps its extensions under a scoped key (#849).
 
 ### `unknown-keys`

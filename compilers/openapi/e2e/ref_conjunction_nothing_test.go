@@ -31,6 +31,13 @@ func writtenAnyway(t *testing.T, site conjSite, target, schema string) entryWrit
 	t.Helper()
 	doc, diags := compileAnnotationSpec(t, "conjunction", site.write("3.1.0", schema, target))
 	require.NotNil(t, doc)
+	return writtenOf(t, site, doc, diags)
+}
+
+// writtenOf reads doc and diags, compiled with the schema written at site, as
+// entryWritten.
+func writtenOf(t *testing.T, site conjSite, doc *ir.Document, diags []ir.Diagnostic) entryWritten {
+	t.Helper()
 	relocate := relocater(site.pointer)
 	got := entryWritten{doc: relocate(withoutVersion(t, doc))}
 	for _, diagnostic := range diags {

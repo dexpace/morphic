@@ -12,6 +12,6 @@ import "testing"
 func TestRefConjunction_AUnionBesideARefToTheTopTypeStandsAtThePosition(t *testing.T) {
 	t.Parallel()
 	for _, target := range []string{"T: {}", "T: true", "T: {properties: {a: {type: string}}}"} {
-		requireOneDocument(t, conjSites, target, "oneOf: [{type: string}, {type: integer}]")
+		requireOneDocument(t, conjSites, target, "oneOf: [{type: string}, {type: integer}]", "")
 	}
 }
