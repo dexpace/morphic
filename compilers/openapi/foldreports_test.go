@@ -13,6 +13,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
@@ -404,5 +405,107 @@ func TestFoldReports_ABudgetErrorOutlivesThePruningOfItsMember(t *testing.T) {
 		if related.Role == ir.RelatedDecided {
 			assert.True(t, held[ir.PropertyID(related.Provenance.Node)], "a decided entry names %s, which pruning removed", related.Provenance.Node)
 		}
+	}
+}
+
+// TestFoldReports_AReportSitsWhereTheLostValueIsDeclared pins where a report
+// about a detail a field loses sits, and names: at the declaration losing it
+// where that declaration is written, even when its value comes through its
+// $ref, and where the value is written only for a member a part's composition
+// settles, which is written nowhere. The kept place it names writes the value
+// kept. A place writes a value it holds or one its $ref reaches holds.
+func TestFoldReports_AReportSitsWhereTheLostValueIsDeclared(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		schemas []string
+		sites   []string
+	}{
+		{
+			// A and B each compose C, which writes no description, with one of
+			// their own, and M both with one of its own: each member A and B
+			// settle is reported where its description is written, and C,
+			// which writes none, draws no report.
+			name: "a member a part's composition settles",
+			schemas: []string{"C: {type: object, properties: {f: {type: string, maxLength: 5}}}",
+				"A: {allOf: [{$ref: '#/components/schemas/C'}, {properties: {f: {description: a}}}]}",
+				"B: {allOf: [{$ref: '#/components/schemas/C'}, {properties: {f: {description: b}}}]}",
+				"M: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}, {properties: {f: {type: string, description: m}}}]}"},
+			sites: []string{"/components/schemas/A/allOf/1/properties/f", "/components/schemas/B/allOf/1/properties/f"},
+		},
+		{
+			// P's domain takes its description from Dom, which its $ref names:
+			// the report sits at the property, not at Dom.
+			name: "a property describing itself through its $ref",
+			schemas: []string{"Dom: {type: string, description: dom}",
+				"P: {type: object, properties: {domain: {$ref: '#/components/schemas/Dom'}}}",
+				"Q: {type: object, properties: {domain: {type: string, description: q}}}",
+				"M: {allOf: [{$ref: '#/components/schemas/P'}, {$ref: '#/components/schemas/Q'}]}"},
+			sites: []string{"/components/schemas/P/properties/domain"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			src := foldSpec(tc.schemas...)
+			writesDescription := describedAt(t, src)
+
+			reports := foldReportsOf(t, src)
+
+			sites := make([]string, 0, len(reports))
+			for _, report := range reports {
+				sites = append(sites, report.At)
+				assert.Contains(t, report.Message, "description", "the report speaks of the description")
+				assert.Contains(t, report.Message, "over the one at "+report.At, "the report names where it sits as the place losing")
+				assert.True(t, writesDescription(report.At), "%s writes no description", report.At)
+				for _, related := range report.Related {
+					if kept, isKept := strings.CutPrefix(related, "kept "); isKept {
+						assert.True(t, writesDescription(kept), "the kept place %s writes no description", kept)
+					}
+				}
+			}
+			assert.Equal(t, tc.sites, sites)
+		})
+	}
+}
+
+// describedAt reads src and returns whether the schema at a pointer into it
+// writes a description, itself or through the $ref it writes, read a bounded
+// number of hops.
+func describedAt(t *testing.T, src string) func(pointer string) bool {
+	t.Helper()
+	var source any
+	require.NoError(t, yaml.Unmarshal([]byte(src), &source))
+	at := func(pointer string) map[string]any {
+		node := source
+		for token := range strings.SplitSeq(strings.TrimPrefix(pointer, "/"), "/") {
+			switch value := node.(type) {
+			case map[string]any:
+				node = value[token]
+			case []any:
+				index, err := strconv.Atoi(token)
+				if err != nil || index >= len(value) {
+					return nil
+				}
+				node = value[index]
+			default:
+				return nil
+			}
+		}
+		schema, _ := node.(map[string]any)
+		return schema
+	}
+	return func(pointer string) bool {
+		for range 8 {
+			schema := at(pointer)
+			if _, writes := schema["description"]; writes {
+				return true
+			}
+			ref, isRef := schema["$ref"].(string)
+			if !isRef {
+				return false
+			}
+			pointer = strings.TrimPrefix(ref, "#")
+		}
+		return false
 	}
 }
