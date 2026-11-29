@@ -57,9 +57,10 @@ func newAdmissionReader(loweringContext lowering.Ctx) admissionReader {
 		reads: budget.New(budget.AtMost(maxAdmissionReads)), members: budget.New(budget.AtMost(maxAdmissionMembers))}
 }
 
-// incomplete reports whether the read met what it cannot answer for: a cycle
-// or more than its budget, a $ref landing on no schema, or a value it cannot
-// convert.
+// incomplete reports whether the read met what it cannot answer for: more
+// schemas or value-set members than its budget takes. A cycle, a $ref landing
+// on no schema and a value set no reading converts each admit every kind, and
+// cut nothing.
 func (w *admissionReader) incomplete() bool { return w.reads.Exhausted() || w.members.Exhausted() }
 
 // of is what js, a schema of any form written anywhere, admits, as the run

@@ -288,8 +288,8 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 // branchReferent reports whether the variant composed over the union branch b
 // names a referent as its Base or a Mixin, as an allOf's $ref entry composes
 // (composesRef), read before b lowers, so a branch the variant keeps lowers
-// nowhere: the node b lowers to where it is an object alone, null aside, or its
-// read is cut short; the object variant of a type list b's $ref names, unpacked
+// nowhere: the node b lowers to where it is an object alone, null aside
+// (lowersTo, read whole at any size); the object variant of a type list b's $ref names, unpacked
 // (objectVariant), where b writes nothing beside its $ref, which would bind the
 // whole list on no node the variant names; else none, since a model composes
 // only models.

@@ -341,9 +341,10 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 // composesRef reports whether the $ref entry allOfEntryValue is a Base or a
 // Mixin of the composition: the schema it lands on lowers to an object alone,
 // null aside (lowersTo), or to the union of a type list holding an object,
-// whose object variant it composes (objectVariant), or its read is cut short,
-// which leaves the composition as it is with no read. A model composes only
-// models (docs/compilers/openapi.md#allof-classification).
+// whose object variant it composes (objectVariant). One landing on no schema
+// is handed to fillRefEntry, which resolves nothing and leaves it to
+// keepFailedRefs. A model composes only models
+// (docs/compilers/openapi.md#allof-classification).
 func composesRef(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) bool {
 	target, _ := declaredOf(loweringContext, allOfEntryValue.schema)
 	if target == nil {

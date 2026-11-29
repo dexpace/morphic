@@ -53,7 +53,8 @@ func deadBranches(loweringContext lowering.Ctx, body, holder *statement.Schema) 
 // stay, admits objects alone, null aside, as its conjuncts are read for a
 // disjoint report (conjunctAtoms): the premise deadBranch reads a branch
 // against. A rest of another kind leaves the contradiction to that report,
-// and one cut short, as by a $ref naming no schema, decides nothing.
+// and one whose read is cut short, by an entry nested past the flattening
+// depth, a value set no reading converts or a bound, decides nothing.
 func restAdmitsObjects(loweringContext lowering.Ctx, body, holder *statement.Schema) bool {
 	at, _ := siteOf(body)
 	joint := anyInstance
