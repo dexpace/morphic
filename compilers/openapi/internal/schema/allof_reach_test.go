@@ -360,12 +360,12 @@ func TestAllOf_AGhostRefEntryKeepingAKeyLowersAsWithoutIt(t *testing.T) {
 	}
 }
 
-// TestMembers_AModelOverAnAliasInAnotherDocumentReadsThroughIt holds a model
-// composing an alias another document declares, of a composition a
-// $dynamicRef there expands to, beside a schema redeclaring that model's
-// member: the redeclaration is read against the member the alias leads to,
-// and its report names the type that member is declared as.
-func TestMembers_AModelOverAnAliasInAnotherDocumentReadsThroughIt(t *testing.T) {
+// TestMembers_AModelOverAModelInAnotherDocumentReadsThroughIt holds a model
+// composing a model another document declares, the composition a $dynamicRef
+// there expands to, beside a schema redeclaring that composition's member: the
+// redeclaration is read against the member the model leads to, and its report
+// names the declaration of that member.
+func TestMembers_AModelOverAModelInAnotherDocumentReadsThroughIt(t *testing.T) {
 	t.Parallel()
 	doc, diags, _ := compileFiles(t, map[string]string{"other.yaml": `openapi: 3.1.0
 info: {title: other, version: "1"}
@@ -389,6 +389,40 @@ components:
 	require.Len(t, redeclared, 1, "the redeclared member is read through the alias: %+v", diags)
 	assert.Contains(t, redeclared[0].Message,
 		"incompatible types (type/primitive/string vs the declaration at /components/schemas/Tree/allOf/1/properties/children)")
+}
+
+// TestMembers_AModelOverAnAliasSettlesAfterTheModelItNames holds a model
+// composing the nullable alias a lone allOf of a model admitting null lowers
+// to, beside a schema redeclaring that model's member: the model the alias
+// names settles first, whatever the names sort as, so the redeclaration is
+// read against its settled member, and the report names the type that member
+// settled to.
+func TestMembers_AModelOverAnAliasSettlesAfterTheModelItNames(t *testing.T) {
+	t.Parallel()
+	for _, composer := range []string{"Alpha", "Zulu"} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Root:
+      type: [object, "null"]
+      properties: {children: {type: array, items: {type: string}}}
+    Zed:
+      type: [object, "null"]
+      allOf: [{$ref: '#/components/schemas/Root'}]
+      properties: {children: {type: array, maxItems: 3}}
+    Wrap: {allOf: [{$ref: '#/components/schemas/Zed'}]}
+    `+composer+`:
+      allOf:
+        - $ref: '#/components/schemas/Wrap'
+        - {type: object, properties: {children: {type: string}}}
+`))
+		openapitest.RequireNoErrorDiags(t, diags)
+		alias, isAlias := typeByName(doc, "Wrap").(*ir.Scalar)
+		require.True(t, isAlias, "%s: the lone allOf lowers to an alias: %T", composer, typeByName(doc, "Wrap"))
+		require.NotNil(t, alias.Base, composer)
+		assert.Equal(t, typeByName(doc, "Zed").Common().ID, alias.Base.Target, composer)
+		redeclared := withCode(diags, diag.ConflictingRedecl)
+		require.Len(t, redeclared, 1, "%s: %+v", composer, diags)
+		assert.Contains(t, redeclared[0].Message,
+			"incompatible types type/primitive/string and type/composed/components/schemas/Zed/properties/children", composer)
+	}
 }
 
 // TestAllOf_AnUnconvertedConstBesideKindsSharingNoneIsTheBottom holds a const
