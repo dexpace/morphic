@@ -16,32 +16,32 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestSequenceOrderInvariant_ATieIsHeldToTheNodeItsReportNames plants a
+// TestSequenceOrderInvariant_AMovedReportNamingItsNodeForgivesNothing adds a
 // report that moves with the order and names, in its node, the property it
-// decided: the oracle forgives any difference in that property and finds one
-// in another member of the model.
-func TestSequenceOrderInvariant_ATieIsHeldToTheNodeItsReportNames(t *testing.T) {
-	const tie = "/components/schemas/AB/allOf/1/properties/p"
-	type change func(doc *ir.Document)
+// decided. A moved report ties nothing, and no stated tie decides p, which
+// both entries declare alike, so untied forgives nothing here: a difference in
+// p, in any fact of it, or in another member is found. Where p differs, the
+// report naming it pairs with nothing and is found too; where p is alike, the
+// two orders' reports name one node and pair (sameNodes).
+func TestSequenceOrderInvariant_AMovedReportNamingItsNodeForgivesNothing(t *testing.T) {
+	const moved = "/components/schemas/AB/allOf/1/properties/p"
 	retype := func(doc *ir.Document) { property(t, doc, "p").Type.Target = "type/primitive/integer" }
 	exemplify := func(doc *ir.Document) {
 		property(t, doc, "p").Examples = []ir.Example{{Value: &ir.Value{Kind: ir.ValueString, String: "x"}}}
 	}
 	other := func(doc *ir.Document) { property(t, doc, "alpha").Docs.Description = "reversed" }
-	tests := []struct {
-		name   string
-		change change
-		found  bool
+	for name, tc := range map[string]struct {
+		change      func(doc *ir.Document)
+		reportFound bool
 	}{
-		{name: "a difference in the type of the property it names is forgiven", change: retype},
-		{name: "a difference in any other fact of that property is forgiven", change: exemplify},
-		{name: "a difference in another member is found", change: other, found: true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+		"a difference in the type of the property it names": {change: retype, reportFound: true},
+		"a difference in any other fact of that property":   {change: exemplify, reportFound: true},
+		"a difference in another member":                    {change: other},
+	} {
+		t.Run(name, func(t *testing.T) {
 			plant(t, func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
 				irProperty := property(t, doc, "p")
-				diags = append(slices.Clip(diags), diagnostic(ir.SeverityWarning, "x/tie", tie, string(irProperty.ID)))
+				diags = append(slices.Clip(diags), diagnostic(ir.SeverityWarning, "x/tie", moved, string(irProperty.ID)))
 				if reversed {
 					tc.change(doc)
 				}
@@ -50,12 +50,9 @@ func TestSequenceOrderInvariant_ATieIsHeldToTheNodeItsReportNames(t *testing.T) 
 
 			got := sequenceOrderInvariant(context.Background(), "spec.yaml", []byte(fixtureY), true)
 
-			if !tc.found {
-				assert.Equal(t, passed(OracleSequenceOrder), got)
-				return
-			}
-			require.True(t, got.Found(), "the oracle must find a difference the report does not name: %+v", got)
+			require.True(t, got.Found(), "the oracle must find the difference: %+v", got)
 			assert.Contains(t, got.Detail, "document depends on sequence order")
+			assert.Equal(t, tc.reportFound, strings.Contains(got.Detail, "diagnostics depend on sequence order"), got.Detail)
 		})
 	}
 }

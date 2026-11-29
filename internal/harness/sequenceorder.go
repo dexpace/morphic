@@ -49,24 +49,23 @@ func sequenceOrderInvariant(ctx context.Context, spec string, data []byte, compi
 // leave untouched: the diagnostics, the document and the flattened shapes,
 // in their sources' coordinates. A tie is a member two reports alike but
 // for their places decide between two declarations, the other way round in
-// each order (tiedBy), or what a moved report decided. Of a node a tie names,
-// or one at or beneath a moved report's site or a tied member's fold mints
-// (rewriter.minted), only what a property's fold settles from every
-// declaration alike is compared (rewriter.foldedOf, rewriter.statedOf). It
-// declines as compareForms does, and several files.
+// each order (tiedBy); a report the reversal moves ties nothing (untied). Of
+// a node a tie names, or one a tied member's fold mints (rewriter.minted),
+// only what a property's fold settles from every declaration alike is
+// compared (rewriter.foldedOf, rewriter.statedOf). It declines as
+// compareForms does, and several files.
 func diffSequenceInvariants(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic, perm permutation) (string, bool, Decline) {
 	if first != nil && len(first.Sources) > 1 {
 		return "", false, DeclineReadsAnotherFile
 	}
 	stated, a := factsOf(reportsOf(firstDiags, nil, perm.written), perm.written)
 	restated, b := factsOf(reportsOf(secondDiags, perm.moved, perm.written), perm.written)
-	ties, left, right := movedReports(a, b, perm.written)
-	tied, moved := tiedBy(stated, restated), ties
-	ties.nodes = slices.Compact(slices.Sorted(slices.Values(slices.Concat(ties.nodes, tied))))
-	ties = settledFrom(settledFrom(ties, first, perm.written), second, perm.moved)
+	tied := tiedBy(stated, restated)
+	left, right := difference(a, b)
+	ties := settledFrom(settledFrom(tieSites{nodes: tied}, first, perm.written), second, perm.moved)
 	ties = prunedByTie(ties, first, second, perm)
 	conflicted := tiedByConflictsAlone(tied, stated, restated)
-	ties.stated = statedAlone(statedAlone(conflicted, moved, ties.nodes, first, perm.written), moved, ties.nodes, second, perm.moved)
+	ties.stated = statedAlone(statedAlone(conflicted, tieSites{}, ties.nodes, first, perm.written), tieSites{}, ties.nodes, second, perm.moved)
 	left, right = untied(left, ties, perm.written), untied(right, ties, perm.written)
 	refused := oneRefusal(first, second)
 	var forms []string
@@ -164,9 +163,8 @@ func sameNodes(left, right []report, first, second func(string) (string, bool)) 
 
 // nodeKey is reportValue's key with the node it is about (memberOf) as
 // identify writes it, where it names it or lists it as decided, and no
-// pointer, as a report naming a node is erased (reportsOf), or empty, pairing
-// with nothing, where reportValue is about no node or identify cannot tell the
-// node by what it holds.
+// pointer, or empty, pairing with nothing, where reportValue is about no node
+// or identify cannot tell the node by what it holds.
 func nodeKey(reportValue report, identify func(string) (string, bool)) string {
 	member := memberOf(reportValue.raw)
 	if member == "" {
@@ -205,21 +203,18 @@ func formDecline(err error) Decline {
 
 // report is one diagnostic as the comparison reads it, in the coordinates of
 // the source as written: as diagnosticKey renders it, each member it decided
-// erased (decidedErased), the same with every index of a reversed sequence
-// erased, and with no pointer where it names a node, its pointer and its node;
+// erased (decidedErased), its pointer, and the node it is about (memberOf);
 // rebased, the diagnostic in those coordinates, what else it concerns too; and
-// raw, the diagnostic in its own compile's coordinates. A report naming a node
-// is told apart by that node alone, wherever it sits; node is the node it is
-// about (memberOf), rebased.
+// raw, the diagnostic in its own compile's coordinates.
 type report struct {
-	key, erased, pointer, node string
-	rebased, raw               ir.Diagnostic
+	key, pointer, node string
+	rebased, raw       ir.Diagnostic
 }
 
-// tieSites is what the reports a reversal moved decided: the erased pointer of
-// each, at or beneath which nothing is compared, the erased node of each naming
-// one (ir.Provenance's Node) or of each member a report states a tie decided
-// (tiedBy), which is not compared wherever it sits, the erased pointer of each
+// tieSites is what the ties decided: erased pointers at or beneath which
+// nothing is compared, which no compile's reports set and a test may, the
+// erased node of each member a report states a tie decided (tiedBy), which is
+// not compared wherever it sits, the erased pointer of each
 // tied member (settledFrom), at or beneath which only what its fold mints is
 // left out (rewriter.minted), the models holding a member a tie decided, whose
 // reports follow it, and the tied members conflicts alone decided
@@ -292,19 +287,8 @@ func reportOf(diagnostic ir.Diagnostic, from, written sequences) report {
 		provenance := &diagnostic.Related[i].Provenance
 		provenance.Pointer, provenance.Node = jsontext.Pointer(rebase(string(provenance.Pointer), from)), rebase(provenance.Node, from)
 	}
-	irDiagnostic := diagnostic
-	irDiagnostic.Provenance.Pointer = jsontext.Pointer(erase(string(diagnostic.Provenance.Pointer), written))
-	irDiagnostic.Provenance.Node = erase(diagnostic.Provenance.Node, written)
-	if irDiagnostic.Provenance.Node != "" {
-		irDiagnostic.Provenance.Pointer = ""
-	}
-	irDiagnostic.Related = slices.Clone(diagnostic.Related)
-	for i := range irDiagnostic.Related {
-		provenance := &irDiagnostic.Related[i].Provenance
-		provenance.Pointer, provenance.Node = jsontext.Pointer(erase(string(provenance.Pointer), written)), erase(provenance.Node, written)
-	}
-	return report{key: diagnosticKey(decidedErased(diagnostic, written)), erased: diagnosticKey(irDiagnostic),
-		pointer: string(diagnostic.Provenance.Pointer), node: rebase(memberOf(raw), from), rebased: diagnostic, raw: raw}
+	return report{key: diagnosticKey(decidedErased(diagnostic, written)), pointer: string(diagnostic.Provenance.Pointer),
+		node: rebase(memberOf(raw), from), rebased: diagnostic, raw: raw}
 }
 
 // decidedErased is diagnostic with each member it lists as decided
@@ -322,42 +306,10 @@ func decidedErased(diagnostic ir.Diagnostic, written sequences) ir.Diagnostic {
 	return diagnostic
 }
 
-// movedReports pairs what one compile reports, a, and the other, b, does not, a
-// report of each equal as report.erased reads them and differing in their
-// pointers, which is a report the reversal moved: its erased pointer is a tie
-// site, and the node it is about (memberOf), erased, a tied node. Pairs match
-// greedily, in key order; it returns what stays unpaired as written and
-// reversed.
-func movedReports(a, b []report, written sequences) (ties tieSites, left, right []report) {
-	onlyFirst, onlySecond := difference(a, b)
-	candidates := map[string][]report{}
-	for _, b := range onlySecond {
-		candidates[b.erased] = append(candidates[b.erased], b)
-	}
-	for _, a := range onlyFirst {
-		i := slices.IndexFunc(candidates[a.erased], func(b report) bool { return b.pointer != a.pointer })
-		if i < 0 {
-			left = append(left, a)
-			continue
-		}
-		candidates[a.erased] = slices.Delete(candidates[a.erased], i, i+1)
-		ties.pointers = append(ties.pointers, erase(a.pointer, written))
-		if a.node != "" {
-			ties.nodes = append(ties.nodes, erase(a.node, written))
-		}
-	}
-	for _, rest := range candidates {
-		right = append(right, rest...)
-	}
-	slices.Sort(ties.pointers)
-	slices.Sort(ties.nodes)
-	ties.pointers, ties.nodes = slices.Compact(ties.pointers), slices.Compact(ties.nodes)
-	return ties, left, right
-}
-
-// untied returns the reports of rs no tie decided: one naming a tied node or a
-// model holding one, or sitting at or beneath a tie site or a tied member's
-// pointer, says what a tie decided, in the one order it decided it.
+// untied returns the reports of rs no tie decided: one about a tied node
+// (memberOf) or a model holding one, or sitting at or beneath a tied member's
+// pointer, says what a tie decided, in the one order it decided it, a report
+// the reversal moves among them; one sitting at or beneath a tie site too.
 func untied(rs []report, ties tieSites, written sequences) []report {
 	return slices.DeleteFunc(rs, func(reportValue report) bool {
 		node := erase(reportValue.node, written)

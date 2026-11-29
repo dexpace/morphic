@@ -402,7 +402,9 @@ assertion shapes:
   member settled from one, each node a tied member's fold mints where it stands or at a position
   beneath it the fold builds a member at (`minted` in `canon.go`), each anonymous node present in
   only one order that is reachable through anonymous types from a tied member (`prunedByTie` in
-  `sequenceorder.go`), and all at or beneath a report the reversal moves that carries no pair. Of a
+  `sequenceorder.go`), and a report carrying no pair, the reversal moving it or not, only where
+  it is about a member a tie decided or a model holding one, or sits at or beneath such a member's
+  pointer (`untied`): it forgives itself alone, nothing at or beneath it. Of a
   tied member it compares what its fold settles from every declaration alike: whether it is
   required or secret and where it is visible, and its deprecation, docs, name and XML hints where
   conflicts alone tied it (`statedAlone`), since a tie any other report carrying a pair states, a

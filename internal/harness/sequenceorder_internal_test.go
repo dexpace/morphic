@@ -112,6 +112,16 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want:  passed(OracleSequenceOrder),
 		},
 		{
+			// The refusal moves from the list entry to the string one, and a
+			// mirrored tie decides its member in either order: the refusal
+			// forgives itself, and nothing else differs.
+			name: "a refusal the reversal moves, at a member a mirrored tie decided",
+			src:  fixtureMovedRefusal,
+			codes: map[string]string{"openapi/degraded-construct": s + "/AB/allOf/2/properties/p",
+				"openapi/conflicting-redeclaration": s + "/AB/allOf/0/properties/p"},
+			want: passed(OracleSequenceOrder),
+		},
+		{
 			// M0 composes 66 declarations of p, past the 64 one fold judges:
 			// the first 64 written are judged in either order, D00's
 			// description among them, and the cut is reported where D64 is
@@ -741,6 +751,21 @@ var (
 	fixtureDocsBeside = schemas(composesAll("AB", "alpha", "beta"),
 		"alpha: {type: object, properties: {p: {type: string, description: a}}}",
 		"beta: {type: object, properties: {p: {type: integer, description: b}}}")
+	// fixtureMovedRefusal: AB composing, inline, a uuid, a string giving a
+	// list default, a list giving a string default and a list of bounded
+	// strings. The uuid and the bounded list each hold two declarations, so
+	// the later wins, a tie the conflicts state, and the wider declaration
+	// folding into the winner has its default refused: the list's as
+	// written, the string's reversed, so the refusal moves to another entry.
+	fixtureMovedRefusal = schemas("AB: {allOf: [{type: object, properties: {p: {type: string, format: uuid}}}, " +
+		"{type: object, properties: {p: {type: string, default: [x]}}}, " +
+		"{type: object, properties: {p: {type: array, items: {type: string}, default: ab}}}, " +
+		"{type: object, properties: {p: {type: array, items: {type: string, maxLength: 3}}}}]}")
+	// fixtureComponentTie: AB composing alpha and beta, whose p disagree in
+	// their types alone, so their conflicts tie the member's type and not its
+	// docs.
+	fixtureComponentTie = schemas(composesAll("AB", "alpha", "beta"),
+		"alpha: {type: object, properties: {p: {type: string}}}", "beta: {type: object, properties: {p: {type: integer}}}")
 	// fixtureMeeting: W composing alpha, beta and gamma, where alpha's and
 	// gamma's lists meet in one the fold mints, so beta's p loses in either
 	// order, and its report keeps whichever list is written later.
@@ -835,6 +860,21 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			return inner(t, reversed, doc, diags)
 		}
 	}
+	// refusalMoved adds, in either order, a report carrying no pair that
+	// decides AB's p and sits at AB's first entry, which the reversal moves
+	// to its second, as a refusal of one declaration's default in each order
+	// would.
+	refusalMoved := func(inner planted) planted {
+		return func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
+			diags = append(slices.Clip(diags), ir.Diagnostic{Severity: ir.SeverityInfo, Code: "openapi/degraded-construct",
+				Message: "refused", Provenance: ir.Provenance{Pointer: "/components/schemas/AB/allOf/0"},
+				Related: []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: -1, Node: "property/composed/components/schemas/AB/allOf/properties/p"}}}})
+			return inner(t, reversed, doc, diags)
+		}
+	}
+	unchanged := func(_ *testing.T, _ bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
+		return doc, diags, nil
+	}
 	tests := []struct {
 		name     string
 		src      string
@@ -870,9 +910,12 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			contains: []string{"diagnostics depend on sequence order", "x/planted"},
 		},
 		{
-			// The report moves with the order, so p is a tie site and what the
-			// document holds beneath it is not compared.
-			name: "a reported tie is forgiven",
+			// The report moves with the order but carries no pair and decides
+			// no member, so no mirrored tie decides its member: it forgives
+			// nothing, itself included, and p, which both entries declare
+			// alike, is compared, so a description in one order alone is
+			// found beside the report.
+			name: "a moved report deciding no member forgives nothing",
 			src:  fixtureY,
 			edit: tied(func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
 				if reversed {
@@ -880,9 +923,13 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 				}
 				return doc, diags, nil
 			}),
+			found: true,
+			contains: []string{"diagnostics depend on sequence order", "x/tie",
+				"document depends on sequence order", `"description": "reversed"`},
 		},
 		{
-			// The tie covers p alone: a difference elsewhere is still one.
+			// The moved report forgives nothing beside it either: a
+			// difference elsewhere is found.
 			name:     "a reported tie forgives nothing outside its site",
 			src:      fixtureY,
 			edit:     tied(integer("alpha")),
@@ -1247,6 +1294,28 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			contains: []string{"document depends on sequence order", `"description": "a"`, "flattened shape depends on sequence order"},
 		},
 		{
+			// The moved report decides p, which the conflicts tie in either
+			// order, so it forgives itself, and nothing else differs.
+			name: "a report the reversal moves, of a member a mirrored tie decided",
+			src:  fixtureComponentTie,
+			edit: refusalMoved(unchanged),
+		},
+		{
+			// The conflicts tie p's type, and no report states a tie over its
+			// docs: a description in one order alone is found, not forgiven
+			// with the moved report.
+			name: "a description beside a report the reversal moves",
+			src:  fixtureComponentTie,
+			edit: refusalMoved(func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
+				if reversed {
+					property(t, doc, "p").Docs.Description = "reversed"
+				}
+				return doc, diags, nil
+			}),
+			found:    true,
+			contains: []string{"document depends on sequence order", `"description": "reversed"`},
+		},
+		{
 			// The stated limit: where W's p takes the list the fold mints, its
 			// report's kept place is read as that list, so naming beta's
 			// declaration, which the fold dropped, in one order passes.
@@ -1559,8 +1628,10 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 // passes, so a finding above is the plant's.
 func TestSequenceOrderInvariant_UnplantedFixturesPass(t *testing.T) {
 	for name, src := range map[string]string{"X": fixtureX, "Y": fixtureY, "Z": fixtureZ, "Beneath": fixtureBeneath, "BeneathKept": fixtureBeneathKept, "Agreeing": fixtureAgreeing, "Meeting": fixtureMeeting,
-		"docs beside": fixtureDocsBeside,
-		"mixins":      fixtureMixins, "kept": fixtureKept, "swap": fixtureSwap, "beside": fixtureBeside,
+		"docs beside":   fixtureDocsBeside,
+		"moved refusal": fixtureMovedRefusal,
+		"component tie": fixtureComponentTie,
+		"mixins":        fixtureMixins, "kept": fixtureKept, "swap": fixtureSwap, "beside": fixtureBeside,
 		"three": fixtureThree, "trade": fixtureTrade, "far": fixtureFar, "loser": fixtureLoser,
 		"outvoted": fixtureOutvoted, "group": fixtureGroup, "brought": fixtureBrought} {
 		t.Run(name, func(t *testing.T) {

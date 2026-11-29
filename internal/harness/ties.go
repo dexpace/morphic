@@ -272,8 +272,9 @@ func pointerOf(place string) string {
 }
 
 // statedAlone returns the members of stated, sorted, that no other tie
-// reaches in doc: none a moved report names or sits over (moved), and none
-// overriding a declaration a tie decided (tied, every tied node, sorted),
+// reaches in doc: none the sites moved, which no compile's reports fill, name
+// or sit over, and none overriding a declaration a tie decided (tied, every
+// tied node, sorted),
 // which reads what that tie decided. A conflict decides what the member takes
 // of two declarations, not its docs, deprecation, name or XML hints
 // (rewriter.statedOf), which fold over every declaration, two giving one
