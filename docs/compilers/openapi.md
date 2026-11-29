@@ -3542,10 +3542,11 @@ which it reads 128 at most. A node written at none of them reads as a schema a `
 value a declaration gives is read against the field's type the same way, at each place the type's
 nodes are written, which for a node the fold built is not the winning declaration's alone. Each
 model settles after every model it composes, however deep a hierarchy nests, so the order components
-are declared in decides nothing, nor, off a cycle, their names. A cycle of compositions reads the
-model it returns to as it stands, and the models' IDs pick which one that is, so where two
-declarations on a cycle admit no value together, the names decide which its models keep, and the tie
-is reported.
+are declared in decides nothing, nor their names. The models of a cycle of compositions settle as one
+unit: each name's declarations, every model's own and those parts outside the cycle bring, fold as a
+chain of pairwise folds in the order they are written, every model taking the last at an identity of
+its own, and each report is said once, deciding every model's member; a node the fold mints stands at
+`<model>/allOf/properties/<name>` for the model of least ID.
 The declarations are read in the order the source writes them, a `$ref` entry's where the entry is
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
@@ -3593,10 +3594,10 @@ composes for a member lists its parts as the entries bringing them are written, 
 through 8 rounds; one nested deeper is left as its entries declare it, with an
 `openapi/budget-exceeded` error. What a model's parts bring is read only for the names more than one
 model declares, so a hierarchy costs its depth again at each level only where every level adds such
-a name, or composes a model redeclaring one it holds, which telling whether that declaration stands
-within the hierarchy reads to its base. A run reads at most 16,777,216 of their declarations, a read
-of a model not settled yet, as a cycle's are, counting each type and entry its flattening walks too,
-as does telling whether one part's declaration stands within another's; past that each model left
+a name, or composes a model redeclaring one it holds. Whether that declaration stands within the
+hierarchy is read off an index of the composition, built once a round, at any depth. A run reads at
+most 16,777,216 of their declarations, a read of a model not settled yet, as one composing itself
+is, counting each type and entry its flattening walks too; past that each model left
 folds its own declarations alone, with an `openapi/budget-exceeded` error at the first. Any
 anonymous type node lowered for a declaration a fold superseded or replaced and left unreachable is
 removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)).
@@ -3854,12 +3855,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   different sets only because the model stops at the flattening depth are refused as
   `compile/registry-refused`, not told apart, since one declaration names both; a member declared at
   two depths keeps the identity of the one written first, so swapping the entries moves it (#1931);
-  a hierarchy composing at every level a model redeclaring a name it holds reads its depth again at
-  each level, until the run's reads run out (#1993); the names of the models on a cycle of
-  compositions decide which declaration they keep where two admit no value together (#1995); a part
-  reached through more than 64 alias scalars brings nothing, its member left as the flattening takes
-  it, as the type judge, a tag's reading and a multipart body read such a chain no further (#1994);
-  and a model the fold composes for a member is minted at the declaration last to widen the field,
+  a model the fold composes for a member is minted at the declaration last to widen the field,
   so swapping two entries renames it, and moves a report on a member it settles (#1921, #1992); and
   a type within a variant of a union holding a bound is unrelated to it whatever kind the bound
   applies to, so the later of the two declarations stands, reported (#2005).
@@ -7718,8 +7714,8 @@ is not also kept on the document ([`unreferenced-components`](#unreferenced-comp
    response declares under that name in any case; and a `body` reference to the body whole, or to
    the chain of members its pointer walks from the root of every content of that body, which every
    content must walk alike. A root or a member typed as an alias of a model, as a schema that is a
-   `$ref` alone lowers, is read as that model, through a chain of at most 64 aliases, as every step
-   reading the finished document reads one.
+   `$ref` alone lowers, is read as that model, through a chain of aliases of any length, as every
+   step reading the finished document reads one.
 4. Its `server` registers as a server at the link's own pointer, and its extensions and undeclared
    keys stay on it.
 
