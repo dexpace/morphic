@@ -491,6 +491,35 @@ func TestRefinement_DisjointConjunctsStayAComposition(t *testing.T) {
 	}
 }
 
+// TestRefinement_AnInlinePrincipalReportsBeforeItsPosition pins the order of
+// what a 3.0 allOf lowered from an inline entry reports: the entry's own
+// findings, a keyword its node has no home for, come before the position's,
+// the null a nullable infers, whether the nullable is written on another entry
+// or beside the allOf.
+func TestRefinement_AnInlinePrincipalReportsBeforeItsPosition(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		schema, nullable string
+	}{
+		"a nullable on another entry": {"{allOf: [{type: string, maxItems: 2}, {nullable: true}]}", "/components/schemas/P/allOf/1/nullable"},
+		"a nullable beside the allOf": {"{nullable: true, allOf: [{type: string, maxItems: 2}]}", "/components/schemas/P/nullable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", "    P: "+tc.schema+"\n"))
+			got := make([]string, 0, len(diags))
+			for _, diagnostic := range diags {
+				got = append(got, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer))
+			}
+			assert.Equal(t, []string{
+				"warning openapi/validation/validation-no-effect " + tc.nullable,
+				"info " + diag.DegradedConstruct + " /components/schemas/P/allOf/0",
+				"info " + diag.InferredNullable + " " + tc.nullable,
+			}, got)
+		})
+	}
+}
+
 // TestRefinement_NamesItsTargetAtEveryPosition pins a refinement that writes
 // nothing beside its $ref but what the target already says: every position
 // names the target, with no node and no diagnostic.
