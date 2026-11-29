@@ -177,14 +177,19 @@ func TestModelOnlyObject_ARefNamingNothingLowersAsItsSchemaWithoutIt(t *testing.
 				require.NotNil(t, got)
 				require.NotNil(t, want)
 				assert.Equal(t, want.Kind(), got.Kind())
-				unmodeled := got.Common().Unmodeled
-				for key, entry := range unmodeled {
+				unmodeled := ir.Unmodeled{}
+				for key, entry := range got.Common().Unmodeled {
 					if strings.HasPrefix(key, "openapi:$ref") || key == "openapi:allOf/0" {
 						assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, key)
-						delete(unmodeled, key)
+						continue
 					}
+					unmodeled[key] = entry
 				}
-				assert.Equal(t, want.Common().Unmodeled, unmodeled, "nothing but the $ref is kept")
+				if wantKept := want.Common().Unmodeled; len(wantKept) == 0 {
+					assert.Empty(t, unmodeled, "nothing but the $ref is kept")
+				} else {
+					assert.Equal(t, wantKept, unmodeled, "nothing but the $ref is kept")
+				}
 				scalar, isScalar := got.(*ir.Scalar)
 				if wantScalar, wantsScalar := want.(*ir.Scalar); isScalar && wantsScalar {
 					assert.Equal(t, wantScalar.Base, scalar.Base)
@@ -220,7 +225,7 @@ func withCodeOf(diags []ir.Diagnostic, code string) []ir.Diagnostic {
 // schema: each is elected by its keyword before any read, in every spelling,
 // so the entry spelling lowers as the value set does beside the allOf, the
 // Enum keeping the $ref, and an empty one is the closed empty Enum with its
-// warning.
+// warning, drawn where the enum is written.
 func TestModelOnlyObject_AValueSetIsElectedBeforeACutRead(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, admissionSpec("3.1.0", "",
@@ -241,13 +246,14 @@ func TestModelOnlyObject_AValueSetIsElectedBeforeACutRead(t *testing.T) {
 			assert.Contains(t, enum.Unmodeled, "openapi:$ref", name)
 		}
 	}
-	for _, name := range []string{"EntryObj", "WrapObj", "EntryStr", "WrapStr"} {
+	for name, written := range map[string]string{"EntryObj": "/allOf/1", "WrapObj": "", "EntryStr": "/allOf/1", "WrapStr": ""} {
 		enum, ok := typeByName(doc, name).(*ir.Enum)
 		if assert.True(t, ok, "%s is the empty value set: got %T", name, typeByName(doc, name)) {
 			assert.Empty(t, enum.Members, name)
 			assert.True(t, enum.Closed, name)
 		}
-		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, diag.EmptyEnum, "/components/schemas/"+name), name)
+		assert.Equal(t, []ir.Severity{ir.SeverityWarning},
+			diagsAt(diags, diag.EmptyEnum, "/components/schemas/"+name+written), "%s: where the enum is written", name)
 	}
 }
 
