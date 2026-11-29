@@ -237,55 +237,84 @@ func TestFoldReports_DisjointVisibilitySitsAtTheFirstWrittenRestriction(t *testi
 	}
 }
 
-// budgetCutSchemas writes D00 to D65, each declaring p a string and D00 alone
-// describing it, so whether D00 is judged shows in p's docs, and the names of
-// the 66 in the order they are written.
-func budgetCutSchemas() (schemas, names []string) {
+// budgetCutDeclaration declares p a string, the first of 66 alone describing
+// it, so whether that one is judged shows in p's docs.
+func budgetCutDeclaration(i int) string {
+	description := ""
+	if i == 0 {
+		description = ", description: zero"
+	}
+	return "{type: object, properties: {p: {type: string" + description + "}}}"
+}
+
+// budgetCutComponents writes D00 to D65, each a budgetCutDeclaration, and the
+// references naming them in the order they are written.
+func budgetCutComponents() (schemas, targets []string) {
 	for i := range 66 {
 		name := fmt.Sprintf("D%02d", i)
-		description := ""
-		if i == 0 {
-			description = ", description: zero"
-		}
-		schemas = append(schemas, name+": {type: object, properties: {p: {type: string"+description+"}}}")
-		names = append(names, name)
+		schemas = append(schemas, name+": "+budgetCutDeclaration(i))
+		targets = append(targets, "#/components/schemas/"+name)
 	}
-	return schemas, names
+	return schemas, targets
+}
+
+// budgetCutPrefixItems writes H, whose prefixItems are 66 budgetCutDeclaration
+// items, and the references naming them in the order they are written, each
+// by its index.
+func budgetCutPrefixItems() (schemas, targets []string) {
+	items := make([]string, 66)
+	for i := range items {
+		items[i] = budgetCutDeclaration(i)
+		targets = append(targets, "#/components/schemas/H/prefixItems/"+strconv.Itoa(i))
+	}
+	return []string{"H: {type: array, prefixItems: [" + strings.Join(items, ", ") + "]}"}, targets
 }
 
 // TestFoldReports_TheBudgetCutFollowsTheSource pins which declarations of a
 // member declared past the fold's budget are judged: the first 64 written, by
-// source position and not by allOf order, the budget report sitting where the
-// first one left unjudged is written, so either order of the entries judges
-// the same declarations and reports alike.
+// source position and not by allOf order, an index compared as a number, the
+// budget report sitting where the first one left unjudged is written, so
+// either order of the entries judges the same declarations and reports alike.
 func TestFoldReports_TheBudgetCutFollowsTheSource(t *testing.T) {
 	t.Parallel()
-	schemas, names := budgetCutSchemas()
-	reversed := slices.Clone(names)
-	slices.Reverse(reversed)
-	members := make([][]ir.Property, 0, 2)
-	for _, entries := range [][]string{names, reversed} {
-		refs := make([]string, len(entries))
-		for i, entry := range entries {
-			refs[i] = "{$ref: '#/components/schemas/" + entry + "'}"
-		}
-		src := foldSpec(append(slices.Clone(schemas), "M0: {allOf: ["+strings.Join(refs, ", ")+"]}")...)
-		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
-		require.NoError(t, err)
-		reports := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
-			return diagnostic.Code != "openapi/budget-exceeded"
+	for _, tc := range []struct {
+		name         string
+		declarations func() (schemas, targets []string)
+		site         string
+	}{
+		{name: "components D00 to D65", declarations: budgetCutComponents, site: "/components/schemas/D64/properties/p"},
+		{name: "items of a holder's prefixItems", declarations: budgetCutPrefixItems,
+			site: "/components/schemas/H/prefixItems/64/properties/p"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			schemas, targets := tc.declarations()
+			reversed := slices.Clone(targets)
+			slices.Reverse(reversed)
+			members := make([][]ir.Property, 0, 2)
+			for _, entries := range [][]string{targets, reversed} {
+				refs := make([]string, len(entries))
+				for i, entry := range entries {
+					refs[i] = "{$ref: '" + entry + "'}"
+				}
+				src := foldSpec(append(slices.Clone(schemas), "M0: {allOf: ["+strings.Join(refs, ", ")+"]}")...)
+				doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
+				require.NoError(t, err)
+				reports := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+					return diagnostic.Code != "openapi/budget-exceeded"
+				})
+				require.Len(t, reports, 1, "the cut must be reported once, with M0's allOf from %s", entries[0])
+				assert.Equal(t, tc.site, string(reports[0].Provenance.Pointer), "the site, with M0's allOf from %s", entries[0])
+				model, isModel := doc.Types["type/openapi/components/schemas/M0"].(*ir.Model)
+				require.True(t, isModel, "M0 must lower to a model")
+				require.Len(t, model.Properties, 1, "M0 must fold its declarations to one member")
+				members = append(members, model.Properties)
+			}
+			assert.Equal(t, "zero", members[0][0].Docs.Description, "the first written declaration must be judged")
+			if diff := cmp.Diff(members[0], members[1]); diff != "" {
+				t.Errorf("the member depends on the order of M0's allOf (-as written +reversed):\n%s", diff)
+			}
 		})
-		require.Len(t, reports, 1, "the cut must be reported once, with M0's allOf from %s", entries[0])
-		assert.Equal(t, "/components/schemas/D64/properties/p", string(reports[0].Provenance.Pointer),
-			"the site, with M0's allOf from %s", entries[0])
-		model, isModel := doc.Types["type/openapi/components/schemas/M0"].(*ir.Model)
-		require.True(t, isModel, "M0 must lower to a model")
-		require.Len(t, model.Properties, 1, "M0 must fold its declarations to one member")
-		members = append(members, model.Properties)
-	}
-	assert.Equal(t, "zero", members[0][0].Docs.Description, "the first written declaration must be judged")
-	if diff := cmp.Diff(members[0], members[1]); diff != "" {
-		t.Errorf("the member depends on the order of M0's allOf (-as written +reversed):\n%s", diff)
 	}
 }
 
