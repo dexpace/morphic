@@ -29,6 +29,10 @@ type RedeclaredWireNameTable map[string]Declared
 type Declared struct {
 	ir.PropertyDecl
 	TypeAt []ir.Provenance
+	// ValueAt is, for a member written nowhere, where the value of each
+	// field its fold took from one declaration is written, by the field's
+	// name in a report (Merger.valueSites).
+	ValueAt map[string]ir.Provenance
 }
 
 // DeclaredAt is propertyDecl as a model's flattening takes it unsettled: its
@@ -77,7 +81,7 @@ func (idx *ModelPropertyDeclarations) members(shared map[string]bool, inherited 
 		}
 		declared := DeclaredAt(ir.PropertyDecl{Owner: idx.m.ID, Property: property})
 		if at, settled := idx.typeAt[property.WireName]; settled {
-			declared.TypeAt = at
+			declared.TypeAt, declared.ValueAt = at, idx.valueAt[property.WireName]
 		}
 		out[property.WireName] = declared
 	}
@@ -111,8 +115,10 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 		_, field = fieldSpan(judged)
 	}
 	var assembled []jsontext.Pointer
+	var valueSites map[string]ir.Provenance
 	if !kept {
-		assembled = assembledFrom(decls)
+		valueSites = map[string]ir.Provenance{}
+		assembled, merger.valueSites = assembledFrom(decls), valueSites
 	}
 	merged, diags := merger.foldAt(decls, field, assembled)
 	merger.discardDropped(decls, merged)
@@ -128,7 +134,7 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 		merged.Required = true
 	}
 	idx.place(pos, merged)
-	idx.typeAt[merged.WireName] = merger.typeSites(merged, decls)
+	idx.typeAt[merged.WireName], idx.valueAt[merged.WireName] = merger.typeSites(merged, decls), valueSites
 	return deciding(diags, merged.ID)
 }
 
@@ -528,7 +534,8 @@ func TakenOutside(member ir.FlatProperty, from ir.TypeID) (ir.PropertyDecl, bool
 // its marker is read as covering that too (declaration.secretBy), as
 // foldAnnotations reads one covering a deprecation.
 func broughtDeclaration(from Declared, via *composedEntry) declaration {
-	declarationValue := declaration{property: *from.Property, order: via.order, via: via, typeAt: from.TypeAt, owner: from.Owner}
+	declarationValue := declaration{property: *from.Property, order: via.order, via: via, typeAt: from.TypeAt, owner: from.Owner,
+		valueAt: from.ValueAt}
 	if declarationValue.property.Secret {
 		declarationValue.secretBy = declarationValue.property.Provenance.Inferred
 	}

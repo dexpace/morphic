@@ -284,11 +284,11 @@ func (b *builder) differ(decl, kept int, field string, agrees func(j int) bool) 
 		return
 	}
 	b.f.lost[decl] = true
-	keptBy := keptDeclaration(b.f, kept, agrees)
+	keptBy := keptDeclaration(b.f, kept, agrees, jointField)
 	notePair(b.f, decl, keptBy, ir.SeverityInfo, diag.DegradedConstruct, fmt.Sprintf(
 		"declarations of field %q give the %s of a type it holds differently; kept the one the declaration at %s "+
 			"gives over the one at %s, which %s", b.f.merged.WireName, field, b.f.at(keptBy, decl), b.f.at(decl, decl),
-		b.f.decls[decl].keptAs()))
+		b.f.decls[decl].keptAs()), jointField)
 }
 
 // agreeingDeclarations is which declarations agrees, read over the members
