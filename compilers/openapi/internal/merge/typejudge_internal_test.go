@@ -897,22 +897,15 @@ func TestClassify_ComparesResolvedKinds(t *testing.T) {
 	assert.Equal(t, gone, judge(stubbed).unaliased(gone), "an alias with nothing at its end stands for itself, never for no type")
 }
 
-// TestUnaliased_ReadsAChainUpToItsBound pins maxTypeResolveDepth on an alias
-// chain: that many aliases are read to the type they stand for, and one more
-// stops at an alias, so a chain too long to read is judged as an opaque scalar.
-func TestUnaliased_ReadsAChainUpToItsBound(t *testing.T) {
+// TestUnaliased_ReadsAChainToItsEnd pins that an alias chain is read to the
+// type it stands for however long it is: past the 64 aliases a walk once
+// stopped at, where a chain too long to read was judged as an opaque scalar.
+func TestUnaliased_ReadsAChainToItsEnd(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name      string
-		aliases   int
-		wantModel bool
-	}{
-		{"at the bound", maxTypeResolveDepth, true},
-		{"past the bound", maxTypeResolveDepth + 1, false},
-	} {
+	for _, aliases := range []int{64, 65, 200} {
 		reg := map[ir.TypeID]ir.TypeDef{"type/end": declaring("type/end")}
 		next := ir.TypeID("type/end")
-		for i := range tc.aliases {
+		for i := range aliases {
 			id := ir.TypeID(fmt.Sprintf("type/alias-%d", i))
 			reg[id] = &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: next}}
 			next = id
@@ -921,34 +914,44 @@ func TestUnaliased_ReadsAChainUpToItsBound(t *testing.T) {
 
 		_, isModel := judge(stubbed).unaliased(reg[next]).(*ir.Model)
 
-		assert.Equal(t, tc.wantModel, isModel, tc.name)
+		assert.True(t, isModel, "%d aliases", aliases)
 	}
 }
 
-// TestComposes_ReadsAChainUpToItsBound pins maxComposedParts: a part that many
-// links away is found, and one more is not, so a hierarchy too deep to read
-// stays two types the field composes.
-func TestComposes_ReadsAChainUpToItsBound(t *testing.T) {
+// TestComposes_AsksTheWalk pins where composition reach is answered: by the
+// walk's IsComposedOf, which a run answers from its settlement's reach index, so a
+// hierarchy is read to any depth, past the 64 types a walk once stopped at,
+// and the judgment reads no composition of the registry's own.
+func TestComposes_AsksTheWalk(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		links int
-		want  bool
-	}{
-		{"at the bound", maxComposedParts, true},
-		{"past the bound", maxComposedParts + 1, false},
-	} {
+	for _, links := range []int{64, 65, 200} {
 		reg := map[ir.TypeID]ir.TypeDef{"type/end": declaring("type/end")}
 		next := ir.TypeID("type/end")
-		for i := range tc.links {
+		for i := range links {
 			id := ir.TypeID(fmt.Sprintf("type/link-%d", i))
 			reg[id] = &ir.Model{ID: id, Base: &ir.TypeRef{Target: next}}
 			next = id
 		}
 		stubbed, _ := stubMerger(reg)
 
-		assert.Equal(t, tc.want, judge(stubbed).composes(next, "type/end"), tc.name)
+		assert.True(t, judge(stubbed).composes(next, "type/end"), "%d links", links)
 	}
+
+	reg := map[ir.TypeID]ir.TypeDef{
+		"type/linked":   &ir.Model{ID: "type/linked", Base: &ir.TypeRef{Target: "type/base"}},
+		"type/base":     declaring("type/base"),
+		"type/unlinked": declaring("type/unlinked"),
+	}
+	stubbed, _ := stubMerger(reg)
+	var asked [][2]ir.TypeID
+	stubbed.walk.composedOf = func(id, target ir.TypeID) bool {
+		asked = append(asked, [2]ir.TypeID{id, target})
+		return id == "type/unlinked"
+	}
+
+	assert.True(t, judge(stubbed).composes("type/unlinked", "type/base"), "the walk's yes, which no link of the registry gives")
+	assert.False(t, judge(stubbed).composes("type/linked", "type/base"), "the walk's no, though the registry links them")
+	assert.Equal(t, [][2]ir.TypeID{{"type/unlinked", "type/base"}, {"type/linked", "type/base"}}, asked)
 }
 
 // TestComposes_ReadsEachPartOnce pins that a diamond and a cycle both end: a
