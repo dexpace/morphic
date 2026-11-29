@@ -2101,8 +2101,10 @@ and referent the other, or on inline `allOf` entries that redeclare it — admit
 lowers as declared, to `Visibility{InvisibleInEveryLifecycle: true}`
 ([properties](../ir/properties.md#visibility)), and is reported once, as an
 `openapi/disjoint-visibility` warning at the invisible property or at the schema of the invisible
-header, or for `allOf` where redeclarations empty the set (an entry repeating a field already
-invisible reports nothing more). That report sits at the first written of the declarations writing
+header, or for `allOf` where redeclarations empty the set and none of them is invisible on its own:
+one that is, as a schema writing both flags or a part whose own fold emptied the set, is reported by
+its own reader, so an entry repeating a field already invisible reports nothing more, in either
+order of the entries. That report sits at the first written of the declarations writing
 `readOnly: true` or `writeOnly: true`, in the document listed first and then at the pointer
 sorting first, and its message names each of them by its pointer in that order, so the order of
 the entries decides neither. It is not a conflicting redeclaration

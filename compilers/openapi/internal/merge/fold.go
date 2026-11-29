@@ -689,24 +689,23 @@ func (f *folding) ownType(judge typeJudge, i int) bool {
 // any declaration says so, and visible only in the lifecycles every declaration
 // admits (mergeVisibility). A promoted redaction brings its marker (secretBy)
 // in either order, and a declared one brings none, whatever else that
-// declaration's marker covers. Declarations that empty a set none had emptied
-// on its own are reported once (reportDisjointVisibility); nothing is
-// discarded, so nothing is kept.
+// declaration's marker covers. Declarations that empty a set none empties on
+// its own are reported once (reportDisjointVisibility); one that does is its
+// own reader's to report, as one schema writing both flags or a part whose
+// fold emptied it. Nothing is discarded, so nothing is kept.
 func (f *folding) foldUse() {
-	emptied := false
 	for i, declaration := range f.decls {
 		f.merged.Required = f.merged.Required || declaration.property.Required
 		f.merged.Secret = f.merged.Secret || declaration.property.Secret
 		f.merged.Provenance.Inferred = ir.JoinInferred(f.merged.Provenance.Inferred, declaration.secretBy)
-		if i == 0 {
-			continue
+		if i > 0 {
+			f.merged.Visibility = mergeVisibility(f.merged.Visibility, declaration.property.Visibility)
 		}
-		visibility := mergeVisibility(f.merged.Visibility, declaration.property.Visibility)
-		emptied = emptied || visibility.InvisibleInEveryLifecycle && !f.merged.Visibility.InvisibleInEveryLifecycle &&
-			!declaration.property.Visibility.InvisibleInEveryLifecycle
-		f.merged.Visibility = visibility
 	}
-	if emptied {
+	emptiedAlone := slices.ContainsFunc(f.decls, func(declaration declaration) bool {
+		return declaration.property.Visibility.InvisibleInEveryLifecycle
+	})
+	if f.merged.Visibility.InvisibleInEveryLifecycle && !emptiedAlone {
 		reportDisjointVisibility(f)
 	}
 }
