@@ -30,10 +30,17 @@ type boundHomes struct {
 func (h boundHomes) reads(schema *statement.Schema) keySet {
 	out := boundsRead(schema, h.value, nil)
 	if h.collection {
-		out |= collectionReads(schema) &^ keyBit("uniqueItems")
-		if referenceHolds(schema, "uniqueItems") {
-			out |= keyBit("uniqueItems")
-		}
+		out |= heldCollectionReads(schema)
+	}
+	return out
+}
+
+// heldCollectionReads returns the collection bounds of schema a field states,
+// uniqueItems only where it holds it, true (referenceHolds).
+func heldCollectionReads(schema *statement.Schema) keySet {
+	out := collectionReads(schema) &^ keyBit("uniqueItems")
+	if referenceHolds(schema, "uniqueItems") {
+		out |= keyBit("uniqueItems")
 	}
 	return out
 }

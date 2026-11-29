@@ -109,7 +109,7 @@ func leftToWhole(loweringContext lowering.Ctx, schema *statement.Schema, target 
 // one declaration's annotations. One owning its node keeps it, checked after
 // that gate so a position declaring nothing resolves to its target. unhomed is
 // the verdict on what a position lowered to a reference keeps unread
-// (referenceOutcomeKeywords, or a $ref site), which declaresPositionScoped
+// (referenceOutcome, or a $ref site), which declaresPositionScoped
 // cannot judge.
 func homesDeclaration(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home, unhomed bool) bool {
 	if home != annotation.HomeOwnNode || !stated(schema) {

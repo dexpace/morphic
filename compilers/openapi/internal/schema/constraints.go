@@ -335,7 +335,7 @@ func referenceConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 	}
 	homes := homesAt(loweringContext, schema, target, pointer)
 	cons, diags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, homes.value)
-	if homes.value&kindArray == 0 {
+	if !referenceHoldsCollection(homes) {
 		return cons, diags
 	}
 	cons = merge.Constraints(cons, heldCollectionBounds(schema))
@@ -353,6 +353,14 @@ func collectionBoundsMetWithFoldedEntries(cons *ir.Constraints, foldedEntries []
 		cons = merge.Constraints(cons, heldCollectionBounds(foldedAllOfEntry.Node))
 	}
 	return cons
+}
+
+// referenceHoldsCollection reports whether the alias or carrier of a position
+// lowered to a reference, holding homes (homesAt), holds the collection bounds
+// the position writes itself (heldCollectionBounds): where homes admit an
+// array.
+func referenceHoldsCollection(homes boundHomes) bool {
+	return homes.value&kindArray != 0
 }
 
 // heldCollectionBounds returns the collection bounds of schema that a

@@ -30,11 +30,11 @@ func unreadKeys(schema *statement.Schema, read keySet) []string {
 }
 
 // unreadByReference is unreadKeys for a position schema lowered to a reference,
-// whose alias or carrier reads what referenceReads says, beside what is read
-// outside a node's build (readElsewhere) and what the position's lowering
-// accounted for itself, handled.
-func unreadByReference(loweringContext lowering.Ctx, schema *statement.Schema, handled keySet) []string {
-	return unreadKeys(schema, referenceReads(loweringContext, schema)|readElsewhere(schema)|handled)
+// whose alias or carrier, holding homes, reads what referenceReads says,
+// beside what is read outside a node's build (readElsewhere) and what the
+// position's lowering accounted for itself, handled.
+func unreadByReference(schema *statement.Schema, homes boundHomes, handled keySet) []string {
+	return unreadKeys(schema, referenceReads(schema, homes)|readElsewhere(schema)|handled)
 }
 
 // What a position lowering to a reference lowered to, for the diagnostic
@@ -54,24 +54,25 @@ func expandedShapeOf(schema *statement.Schema) string {
 	return "a reference to the type its $recursiveRef expands to"
 }
 
-// referenceOutcomeKeywords returns the keys schema writes that the position keeps
-// where it lowers to a reference to a node that is not its own, and what it
-// lowered to: a collapsed union (lowerOneOfAnyOf), or an expanded $dynamicRef,
-// which a lowering of schema decides first. It is nil for any other outcome. The
-// target belongs to its declaration as a $ref site's does to the referent, so
-// only what the position's alias or carrier reads is homed (unreadByReference).
-// Those two write few: neither expands or collapses beside a shape (GitHub #595).
-func referenceOutcomeKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) ([]string, string) {
+// referenceOutcome returns what schema, written at pointer, lowered to where it
+// lowers to a reference to a node that is not its own: a collapsed union
+// (lowerOneOfAnyOf), or an expanded $dynamicRef, which a lowering of schema
+// decides first, and what that lowering accounted for itself. The shape is ""
+// for any other outcome. The target belongs to its declaration as a $ref
+// site's does to the referent, so only what the position's alias or carrier
+// reads is homed (unreadByReference). Those two write few: neither expands or
+// collapses beside a shape (GitHub #595).
+func referenceOutcome(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (shape string, handled keySet) {
 	if _, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
-		return unreadByReference(loweringContext, schema, 0), expandedShapeOf(schema)
+		return expandedShapeOf(schema), 0
 	}
 	if hasUnionSiblings(loweringContext, schema) {
-		return nil, ""
+		return "", 0
 	}
 	if _, _, collapses := nullUnionCollapse(loweringContext, schema, ""); !collapses {
-		return nil, ""
+		return "", 0
 	}
-	return unreadByReference(loweringContext, schema, keySetOf(branchesSay(loweringContext, schema, schema)...)), collapsedShape
+	return collapsedShape, keySetOf(branchesSay(loweringContext, schema, schema)...)
 }
 
 // finishUnread keeps what the build of schema, written at pointer, did not

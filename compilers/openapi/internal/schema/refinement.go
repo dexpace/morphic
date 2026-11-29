@@ -63,7 +63,7 @@ func resolveBeaten(loweringContext lowering.Ctx, ts *compile.Types, refinementVa
 // owns, nil for none. Only a $ref principal makes it a use of a conjunct, named
 // as comp's subject names them; electing none lowers by the keywords beside
 // them (undecidedShape); an inline principal is named as written alone: the
-// reference it collapses or expands to (referenceOutcomeKeywords), its node as
+// reference it collapses or expands to (referenceOutcome), its node as
 // its builder names it (held), else the node standing or the
 // shared primitive.
 func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, principal *allOfEntry, standing ir.TypeDef,
@@ -84,7 +84,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 			_, key, _ := unionBranches(loweringContext, schema, principal.schema.Schema)
 			return "the Union of its " + key
 		}
-	} else if _, shape := referenceOutcomeKeywords(loweringContext, principal.schema.Schema, principal.pointer); shape != "" {
+	} else if shape, _ := referenceOutcome(loweringContext, principal.schema.Schema, principal.pointer); shape != "" {
 		return shape
 	}
 	if named := held.named(); named != "" {

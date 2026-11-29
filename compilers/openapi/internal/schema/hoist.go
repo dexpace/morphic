@@ -141,7 +141,8 @@ func internReferenceAlias(loweringContext lowering.Ctx, ts *compile.Types, schem
 ) (builtPosition, []ir.Diagnostic) {
 	var kept ir.Unmodeled
 	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
-	return internAliasHolding(loweringContext, ts, cons, kept, referenceReads(loweringContext, schema), pointer, target), diags
+	read := referenceReads(schema, homesAt(loweringContext, schema, target, pointer))
+	return internAliasHolding(loweringContext, ts, cons, kept, read, pointer, target), diags
 }
 
 // internAliasHolding interns the alias over target, holding the bounds its caller
