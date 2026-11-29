@@ -3469,7 +3469,9 @@ bringing it, and names no node beside that place (`Provenance.Node`). It lists w
 ([provenance](../ir/provenance.md#related-places)). A report about two declarations lists first the
 place of the one whose say the field kept, as its message names it: of the declarations giving what
 that one gives, the one written first, in the document listed first and then at the pointer written
-first, as above, so no order of the entries decides which it names. A refusal, about one
+first, as above, so no order of the entries decides which it names. Of a bound several met into a
+value none of them gives alone, as a common step of 6 met from 2 and 3, it is the first written of
+those stating the keyword but the one the field parts from. A refusal, about one
 declaration, lists none. Each then lists every member it decided, one model's or each of several, in
 ascending order of their IDs. Every model composing the declarations draws a report alike, so the
 run says it once, after pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)): a
@@ -3699,6 +3701,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_ATieGoesToTheLaterAndIsReported`,
   `merge.TestFold_ADroppedFirstDeclarationIsKept`,
   `merge.TestFold_AConstraintConflictNamesTheDeclarationKeptFrom`,
+  `merge.TestMeetConstraints_NamesWhatGivesTheValueMet`,
   `merge.TestFold_ABoundTakesItsTightestValueInEveryOrder`,
   `merge.TestFold_AKeywordNoOneValueStatesIsKeptAndReported`,
   `merge.TestCommonStep_HoldsTheMultiplesOfBoth`,

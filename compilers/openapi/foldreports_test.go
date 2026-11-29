@@ -136,21 +136,27 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 				`kept what the declaration at ` + at + kept + `/properties/p says over the one at ` + at + lost + `/properties/p, ` +
 				`which is kept verbatim under Unmodeled`}}
 	}
-	// Each step schema declares f a number of that step: D0's is a step
-	// D2's is a multiple of, and D1's and D2's meet in no common step the
-	// fold can find.
-	var (
-		fineStep = "1." + strings.Repeat("0", 598)
-		steps    = []string{"D0: {type: object, properties: {f: {type: number, multipleOf: 1e-599}}}",
-			"D1: {type: object, properties: {f: {type: number, multipleOf: " + fineStep + "3}}}",
-			"D2: {type: object, properties: {f: {type: number, multipleOf: " + fineStep + "1}}}"}
-		stepModel    = "M: {allOf: [{$ref: '#/components/schemas/D0'}, {$ref: '#/components/schemas/D1'}, {$ref: '#/components/schemas/D2'}]}"
-		stepConflict = []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: "/components/schemas/D1/properties/f",
-			Related: []string{"kept /components/schemas/D2/properties/f", "decided " + composedID("M", "f")},
-			Message: `declarations of field "f" disagree: conflicting multipleOf (` + fineStep + "1 and " + fineStep + "3); " +
-				`kept what the declaration at /components/schemas/D2/properties/f says over the one at /components/schemas/D1/properties/f, ` +
-				`which stays declared on its model`}}
+	// Each step schema Dn declares f a number of step stepOf[n]: D0's is a
+	// step D2's is a multiple of and D1's meets in its own, and D1's and D2's
+	// meet in no common step the fold can find.
+	fineStep := "1." + strings.Repeat("0", 598)
+	stepOf := []string{"1e-599", fineStep + "3", fineStep + "1"}
+	steps := make([]string, len(stepOf))
+	for n, step := range stepOf {
+		steps[n] = "D" + strconv.Itoa(n) + ": {type: object, properties: {f: {type: number, multipleOf: " + step + "}}}"
+	}
+	const (
+		stepModel = "M: {allOf: [{$ref: '#/components/schemas/D0'}, {$ref: '#/components/schemas/D1'}, {$ref: '#/components/schemas/D2'}]}"
+		reversed  = "M: {allOf: [{$ref: '#/components/schemas/D2'}, {$ref: '#/components/schemas/D1'}, {$ref: '#/components/schemas/D0'}]}"
 	)
+	// stepConflict is the report at the step schema Dlost, naming Dkept.
+	stepConflict := func(lost, kept int) []foldReport {
+		at := func(n int) string { return "/components/schemas/D" + strconv.Itoa(n) + "/properties/f" }
+		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: at(lost),
+			Related: []string{"kept " + at(kept), "decided " + composedID("M", "f")},
+			Message: `declarations of field "f" disagree: conflicting multipleOf (` + stepOf[kept] + " and " + stepOf[lost] + "); " +
+				`kept what the declaration at ` + at(kept) + ` says over the one at ` + at(lost) + `, which stays declared on its model`}}
+	}
 	for _, tc := range []struct {
 		name, src string
 		want      []foldReport
@@ -182,10 +188,12 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 		{name: "the same with the agreeing entries reversed", want: conflictP("/components/schemas/A/properties/p"),
 			src: foldSpec("A: "+stringP, "B: "+integerP, "C: "+stringP,
 				"W: {allOf: [{$ref: '#/components/schemas/C'}, {$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}")},
-		{name: "a step the kept one is a multiple of gives another", want: stepConflict,
+		{name: "a step the kept one is a multiple of gives another", want: stepConflict(1, 2),
 			src: foldSpec(steps[0], steps[1], steps[2], stepModel)},
-		{name: "the same, the steps declared in the other order", want: stepConflict,
+		{name: "the same, the steps declared in the other order", want: stepConflict(1, 2),
 			src: foldSpec(steps[2], steps[1], steps[0], stepModel)},
+		{name: "the same, the entries reversed, keeping the step met", want: stepConflict(2, 1),
+			src: foldSpec(steps[0], steps[1], steps[2], reversed)},
 		{name: "the first written of agreeing entries, by index as a number", want: conflictInline("0", "9", "0"),
 			src: foldSpec("W: " + twelveEntries(false))},
 		{name: "the same with the entries reversed", want: conflictInline("11", "1", "1"),
