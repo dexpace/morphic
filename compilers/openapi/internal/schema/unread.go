@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -147,8 +148,12 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 		built, _, diags := hoistHolding(loweringContext, ts, at, ir.TypeRef{Target: id}, scratch, findings)
 		return built, diags
 	}
-	if !nodeHolds(scratch) {
-		return builtPosition{id: id}, findings
+	// The alias stands for the position, which keeps on it what the
+	// principal's discriminator declares that reaches no field
+	// (principalDiscriminatorKeys), and whose findings stand where none does.
+	discriminatorKeys, discriminatorDiags := annotation.DiscriminatorKeys(schema, pointer, loweringContext.Place())
+	if !nodeHolds(scratch) && len(discriminatorKeys) == 0 {
+		return builtPosition{id: id}, append(findings, discriminatorDiags...)
 	}
 	// Standing for an inline principal's position, the alias keeps what is
 	// unread once that position has written (keepAround), so the scratch only
