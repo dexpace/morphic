@@ -363,8 +363,8 @@ func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema 
 // alike (restatedByReferent), or it is a format the value set it lowered
 // to, typed, holds in its ValueType, that format's primitive or a narrower one,
 // or a redaction. A type that ValueType holds, its values hold too. A
-// principal admitting no value holds every value set, and so says none: each
-// set is kept as written (docs/compilers/openapi.md#allof-refinement).
+// principal admitting no value holds every value set and union, and so says
+// none: each is kept as written (docs/compilers/openapi.md#allof-refinement).
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
 	heldSet := admissionReaderValue.holds(refinementValue.held, schema, key) && (refinementValue.held.reachable() || key != "enum" && key != "const")
 	if heldSet || unionHeld(admissionReaderValue, refinementValue, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
@@ -449,8 +449,13 @@ var noteKeywords = []string{"title", "description", "example", "examples", "depr
 // oneOf one alone, sharing no kind with any other, so that exactly one admits
 // each of its values. A branch is compared keyword by keyword, as what it
 // admits leaves its bounds and annotations unread, and one writing what no
-// reading compares says more. A read cut short says no.
+// reading compares says more. A read cut short says no, and so does a
+// principal admitting no value, which every branch holds vacuously: the union
+// is kept as written.
 func unionHeld(admissionReaderValue *admissionReader, refinementValue refinement, schema *statement.Schema, key string) bool {
+	if !refinementValue.held.reachable() {
+		return false
+	}
 	var branches []statement.Subschema
 	switch key {
 	case "oneOf":
