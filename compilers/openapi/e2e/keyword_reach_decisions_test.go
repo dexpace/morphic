@@ -181,7 +181,8 @@ func TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
 // reproduction: a $ref naming an allOf entry that writes a $dynamicRef reads
 // that entry's schema alone, expanded, so a conjunction of it with an object
 // shares no value, as the same conjunction naming the anchored string does, in
-// either declaration order.
+// either declaration order. The keyword draws one report per fact: Q keeps it,
+// written beside another conjunct, and the entry read alone expands it.
 func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -196,6 +197,18 @@ func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
 		viaEntry, viaM := kindNode(t, doc, componentID("ViaEntry")), kindNode(t, doc, componentID("ViaM"))
 		assert.Equal(t, viaM.Kind(), viaEntry.Kind())
 		assert.Equal(t, keptOn(viaM), keptOn(viaEntry), "the entry reached by the $ref is read as M is")
+		var facts []string
+		for _, diagnostic := range diags {
+			if diagnostic.Provenance.Pointer == "/components/schemas/Q/allOf/1/$dynamicRef" {
+				facts = append(facts, diagnostic.Code)
+				if diagnostic.Code == diag.DegradedConstruct {
+					assert.Contains(t, diagnostic.Message, "beside another conjunct", "Q keeps the keyword")
+				}
+			}
+		}
+		slices.Sort(facts)
+		assert.Equal(t, []string{diag.DegradedConstruct, diag.DynamicRefExpanded}, facts,
+			"one report that Q keeps the keyword, one that the entry read alone expands it")
 	})
 }
 

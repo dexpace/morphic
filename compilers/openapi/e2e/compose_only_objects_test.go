@@ -85,8 +85,8 @@ func TestAllOfCompose_ObjectsAloneStayAModel(t *testing.T) {
 // TestAllOfCompose_ASelfReferenceIsAReferenceLoop holds that an allOf whose
 // only conjunct is a $ref to the schema itself, writing nothing else, is a
 // link of the reference chain, so the chain is the loop a bare $ref to itself
-// is: one cyclic-ref error, and the position the top type keeping nothing, as
-// the bare loop lowers (docs/compilers/openapi.md#reference-cycles). No Model
+// is: one cyclic-ref error, and the position the top type keeping what the
+// bare loop keeps (docs/compilers/openapi.md#reference-cycles). No Model
 // composes it, so no composition cycle is reported.
 func TestAllOfCompose_ASelfReferenceIsAReferenceLoop(t *testing.T) {
 	t.Parallel()
@@ -97,7 +97,9 @@ func TestAllOfCompose_ASelfReferenceIsAReferenceLoop(t *testing.T) {
 			doc, diags := parseVerified(t, admissionSpec(version, "", schemas...))
 			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.CyclicRef, pointer: "/components/schemas/C1"}})
 			top := requireComponentScalar(t, doc, "C1", ir.PrimitiveTypeID(ir.PrimitiveAny))
-			assert.Empty(t, keptOn(top), "the loop keeps nothing, as a bare one does")
+			bareDoc, _ := parseVerified(t, admissionSpec(version, "", "C1: {$ref: '#/components/schemas/C1'}"))
+			bare := requireComponentScalar(t, bareDoc, "C1", ir.PrimitiveTypeID(ir.PrimitiveAny))
+			assert.Equal(t, keptOn(bare), keptOn(top), "the loop keeps what a bare one keeps")
 		})
 	}
 }

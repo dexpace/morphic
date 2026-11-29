@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -101,13 +103,29 @@ func assertBesideRefOutcome(t *testing.T, tc besideRefCase, use, twin *ir.Scalar
 		assert.Empty(t, keptOn(use), tc.name)
 		assert.Empty(t, under, tc.name)
 	case keepsTheKeyword:
-		assert.Equal(t, componentID(tc.target), use.Base.Target, "%s: a use of the reference", tc.name)
-		assert.Nil(t, use.Encoding, tc.name)
-		assert.Len(t, keptOn(use), 1, "%s: the keyword kept, as at the base", tc.name)
-		assert.Equal(t, []string{tc.reportAt}, under, tc.name)
+		assertKeptBesideRef(t, tc, use, diags, under)
 	default:
 		t.Fatalf("%s: no outcome %d", tc.name, tc.outcome)
 	}
+}
+
+// assertKeptBesideRef holds use to a use of the reference keeping the one
+// keyword written beside it, for want of a home, with one report saying so in
+// the words a kept format draws: the shape is a Scalar, so no report says it
+// has no Encoding field.
+func assertKeptBesideRef(t *testing.T, tc besideRefCase, use *ir.Scalar, diags []ir.Diagnostic, under []string) {
+	t.Helper()
+	assert.Equal(t, componentID(tc.target), use.Base.Target, "%s: a use of the reference", tc.name)
+	assert.Nil(t, use.Encoding, tc.name)
+	kept := keptOn(use)
+	require.Len(t, kept, 1, "%s: the keyword kept", tc.name)
+	for key, reason := range kept {
+		assert.Equal(t, ir.ReasonDegradedLowering, reason, "%s: %s is kept for want of a home", tc.name, key)
+		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, tc.reportAt)
+		assert.Contains(t, message, "no home for "+strings.TrimPrefix(key, "openapi:"), tc.name)
+		assert.NotContains(t, message, "no Encoding field", "%s: the shape is a Scalar", tc.name)
+	}
+	assert.Equal(t, []string{tc.reportAt}, under, tc.name)
 }
 
 // TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin holds a format
@@ -167,7 +185,8 @@ func TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T)
 // carrying the Encoding they read as flat over a string, with nothing kept,
 // where the base keeps them under no_ir_home as written on a shape with no
 // Encoding field (GitHub #2326); beside a target carrying an encoding of
-// another name they are kept, as at the base.
+// another name they are kept for want of a home, reported as a format there
+// is.
 func TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt(t *testing.T) {
 	t.Parallel()
 	const ref = "$ref: '#/components/schemas/"
@@ -181,7 +200,7 @@ func TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt(t *test
 		{"contentSchema", "{" + ref + "S', contentMediaType: application/json, contentSchema: {type: object}}",
 			"{type: string, contentMediaType: application/json, contentSchema: {type: object}}", "S", restrictsTheReference, ""},
 		{"an encoding of another name", "{" + ref + "SX', contentEncoding: base64}", "{type: string, contentEncoding: base64}", "SX",
-			keepsTheKeyword, "/components/schemas/Use/contentEncoding"},
+			keepsTheKeyword, "/components/schemas/Use"},
 	})
 }
 
