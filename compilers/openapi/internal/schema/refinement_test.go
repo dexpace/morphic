@@ -1441,10 +1441,10 @@ func TestRefinement_AlikeConjunctsPartOnWhatTheirNodeReads(t *testing.T) {
 		reports int
 	}{
 		"one writes content": {"", "{type: string}", "{type: string, contentEncoding: base64}", 0, false, "", 0},
-		// The type both write alike is kept once; each content keyword is
-		// reported at itself, and each entry's type at the entry.
+		// The type both write alike is one value, so one entry and one report;
+		// each content keyword is reported at itself.
 		"each writes other": {"", "{type: string, contentEncoding: base64}", "{type: string, contentMediaType: text/plain}",
-			3, false, ir.PrimitiveTypeID(ir.PrimitiveString), 4},
+			3, false, ir.PrimitiveTypeID(ir.PrimitiveString), 3},
 		"a union written twice":  {"", union, union, 0, false, "", 0},
 		"words beside the allOf": {"type: string, ", "{type: string, description: d}", "{type: string, minLength: 1}", 0, false, "", 0},
 		"a set beside the allOf": {"enum: [a, b], ", "{enum: [b, a]}", "{enum: [a, b], description: d}", 0, false,

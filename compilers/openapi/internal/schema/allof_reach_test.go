@@ -271,18 +271,21 @@ func TestAllOf_RefValueSetsSharingNoMemberAreTheClosedEmptyEnum(t *testing.T) {
 
 // TestAllOf_AnEntryValueSetNoReadingConvertsIsReported holds an inline entry
 // whose value set holds a value no JSON holds beside a string: the set is no
-// conjunct of the reading, so the position is the string, and the entry,
-// which reaches the IR in no form, is reported as such where it is written.
+// conjunct of the reading, so the position is the string. An entry with no
+// cause to be kept whole keeps keyword by keyword, so the value set, which
+// reaches the IR in no form, is refused at its keyword, where it is written.
 func TestAllOf_AnEntryValueSetNoReadingConvertsIsReported(t *testing.T) {
 	t.Parallel()
 	for name, entry := range map[string]string{"enum": "{enum: [.nan]}", "const": "{const: .nan}"} {
+		at := "/components/schemas/Q/allOf/0/" + name
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Q: {allOf: ["+entry+", {type: string}]}\n"))
 		scalar, ok := typeByName(doc, "Q").(*ir.Scalar)
 		require.True(t, ok, "%s: got %T", name, typeByName(doc, "Q"))
 		require.NotNil(t, scalar.Base, name)
 		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), scalar.Base.Target, name)
-		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, "/components/schemas/Q/allOf/0"),
-			"%s: the entry no JSON holds is reported: %+v", name, diags)
+		assert.Equal(t, []jsontext.Pointer{jsontext.Pointer(at)}, openapitest.PointersOf(diags, diag.UnpreservableConstruct),
+			"%s: the value no JSON holds is refused at its keyword: %+v", name, diags)
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnpreservableConstruct, ir.SeverityError, at), "openapi:"+name, name)
 	}
 }
 

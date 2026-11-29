@@ -128,7 +128,9 @@ func TestPrincipalKept_AKeywordAlikeIsKeptOnce(t *testing.T) {
 // TestPrincipalKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey pins a keyword
 // outside readDomain an inline principal and its position keep otherwise, a
 // key no dialect defines: the principal is lowered, so it is not kept whole
-// for it, as another entry is.
+// for it, as another entry is. Beside a sibling entry no writer stands around
+// the other, so each value is kept under its writer's entry key and none under
+// the plain key.
 func TestPrincipalKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -140,8 +142,8 @@ func TestPrincipalKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey(t *testing
 	assert.Len(t, reportsAt(diags, "/components/schemas/Principal/allOf/0"), 1)
 	assert.Equal(t, map[string]string{"openapi:allOf/1": `{"foo":1} [out_of_scope]`, "openapi:foo": "2 [out_of_scope]"},
 		keptOn(t, doc, "Entry"), "an entry that is no principal stays whole")
-	assert.Equal(t, map[string]string{"openapi:allOf/1": `{"foo":3} [out_of_scope]`, "openapi:foo": "1 [out_of_scope]"},
-		keptOn(t, doc, "Among"), "a key the position leaves free holds the principal's")
+	assert.Equal(t, map[string]string{"openapi:allOf/0": `{"foo":1} [out_of_scope]`, "openapi:allOf/1": `{"foo":3} [out_of_scope]`},
+		keptOn(t, doc, "Among"), "sibling entries each keep their own value under their entry key")
 }
 
 // TestPrincipalKept_ADiscriminatorKeptPlainHoldsItsKeysOnce pins a
@@ -554,9 +556,10 @@ func TestPrincipalKept_AFoldedEntriesBuildKeepStaysThePositions(t *testing.T) {
 // type whose own allOf holds the inline principal: a wrapper the position
 // lowers from, its keywords read as written beside the principal's allOf. Each
 // level's keyword is kept once: the outermost writer's under the keyword, each
-// writer inside it under its own entry's key, two allOfs deep and three; a
-// wrapper kept whole for another cause holds the principal, whose readers then
-// keep nothing; and no report names a conjunct that writes nothing.
+// writer inside it under its own entry's key, two allOfs deep and three, and
+// beside a sibling entry, which no writer stands around, none under the plain
+// key; a wrapper kept whole for another cause holds the principal, whose
+// readers then keep nothing; and no report names a conjunct writing nothing.
 func TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 	t.Parallel()
 	inner := "allOf: [{type: string, minimum: 3}]"
@@ -590,7 +593,7 @@ func TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 				"openapi:allOf/0/allOf/0/allOf/0": `{"minimum":4} [degraded_lowering]`,
 			}, atEntry: 1, atSelf: 1},
 		{name: "Entry", schema: "{allOf: [{" + inner + ", minimum: 2}, {minimum: 5}]}", kept: map[string]string{
-			"openapi:minimum":         "2 [degraded_lowering]",
+			"openapi:allOf/0":         `{"minimum":2} [degraded_lowering]`,
 			"openapi:allOf/0/allOf/0": `{"minimum":3} [degraded_lowering]`,
 			"openapi:allOf/1":         `{"minimum":5} [degraded_lowering]`,
 		}, atEntry: 1},
@@ -706,7 +709,8 @@ func TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce(t *testing.T) {
 // extension. It is one writing: kept once and reported once, by the position
 // where the principal is lowered, and inside the principal's entry, named by
 // its report, where the position keeps that entry whole, but an extension the
-// promotion policy reads, which stays beside it and is promoted.
+// promotion policy reads, which stays beside it and is promoted. An entry
+// writing an extension no JSON holds is kept as its twin without it.
 func TestPrincipalKept_AKeywordAlikeIsOneWritingForEveryReader(t *testing.T) {
 	t.Parallel()
 	keywords := map[string]string{
@@ -721,6 +725,7 @@ func TestPrincipalKept_AKeywordAlikeIsOneWritingForEveryReader(t *testing.T) {
 			keyword + ": " + value + "}\n")
 	}
 	lines.WriteString("    Unrendered: {allOf: [{type: string, foo: 1, x-k: 1, x-q: " + unpreservableValue + "}, {x-k: 2}], foo: 1}\n")
+	lines.WriteString("    UnrenderedTwin: {allOf: [{type: string, foo: 1, x-k: 1}, {x-k: 2}], foo: 1}\n")
 	lines.WriteString("    Promoted: {allOf: [{type: string, x-sensitive: true, x-k: 1}, {x-k: 2}], x-sensitive: true}\n")
 	doc, diags := parseFull(t, openapitest.ComponentSpec(lines.String()))
 	for keyword := range keywords {
@@ -755,8 +760,9 @@ func TestPrincipalKept_AKeywordAlikeIsOneWritingForEveryReader(t *testing.T) {
 	assert.Equal(t, "true [vendor_extension]", keptOn(t, doc, "Promoted")["openapi:x-sensitive"],
 		"an extension the promotion policy reads stays where a promotion finds it, beside the whole entry")
 	assert.True(t, doc.Types[componentID("Promoted")].Common().Sensitive, "and is promoted")
-	assert.Equal(t, "1 [out_of_scope]", keptOn(t, doc, "Unrendered")["openapi:foo"],
-		"an entry no JSON holds is not whole, so the position keeps its own")
+	unrendered := keptOn(t, doc, "Unrendered")
+	assert.Equal(t, keptOn(t, doc, "UnrenderedTwin"), unrendered, "an extension no JSON holds is left out, and the entry kept whole as its twin")
+	assert.NotContains(t, unrendered, "openapi:foo", "the whole entry holds the one writing")
 }
 
 // TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper pins where a keyword

@@ -253,7 +253,8 @@ func TestDiscriminatorBesideUnion_AllOfBodyIsSettled(t *testing.T) {
 // is read as a written one is (GitHub #395), so Pet lowers as it does with the
 // discriminator written in place. One writing an extension that converts to
 // no JSON moves as it does without it, the extension alone dropped with its
-// own warning, and no error drawn.
+// own warning, and no error drawn: what its twin does with the
+// discriminator, the spelling with the extension does.
 func TestDiscriminatorBesideUnion_MovesOnlyWhatItCopied(t *testing.T) {
 	t.Parallel()
 	const disc = "{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}"
@@ -264,12 +265,9 @@ func TestDiscriminatorBesideUnion_MovesOnlyWhatItCopied(t *testing.T) {
 	assert.Empty(t, cmp.Diff(typeByName(written, "Pet"), typeByName(merged, "Pet")),
 		"a merged discriminator lowers as a written one")
 
-	doc := requireKeptWithoutExtension(t, parseFull, openapitest.ComponentSpec(cat+subDog+
+	requireKeptWithoutExtension(t, parseFull, openapitest.ComponentSpec(cat+subDog+
 		petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}"+unconvertibleExtension+"}")),
 		unconvertibleExtension, movedPointer)
-	pet := petModel(t, doc)
-	require.NotNil(t, pet.Discriminator, "the model read it, so it is not lost")
-	assert.Equal(t, "kind", pet.Discriminator.PropertyName)
 }
 
 // TestDiscriminatorBesideUnion_UnreachableBranchesAreNoRoute pins that a

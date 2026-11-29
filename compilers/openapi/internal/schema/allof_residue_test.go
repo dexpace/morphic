@@ -25,7 +25,8 @@ import (
 // allOf entry writes that neither the merge nor the position reads used to be
 // dropped without a diagnostic. The entry now survives whole beside the composed
 // model, and what the position does read lands where it would beside the allOf,
-// what it would keep verbatim kept once, inside the entry.
+// what it would keep verbatim kept once, inside the entry, and the entry's one
+// report names every keyword it holds that nothing reads.
 func TestAllOf_InlineEntryResidueKeptVerbatim(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    S:
@@ -61,7 +62,7 @@ func TestAllOf_InlineEntryResidueKeptVerbatim(t *testing.T) {
 	}
 	assert.True(t, slices.ContainsFunc(diagsAtPointer(diags, diag.ValidationOnlyKeyword, "/components/schemas/S/allOf/0"),
 		func(diagnostic ir.Diagnostic) bool {
-			return strings.Contains(diagnostic.Message, "the entry (unevaluatedProperties)")
+			return strings.Contains(diagnostic.Message, "the entry (unevaluatedProperties, not, x-vendor)")
 		}),
 		"the diagnostic names what nothing read: %+v", diags)
 	assert.Equal(t, "BranchDoc", model.Docs.Description)

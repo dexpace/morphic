@@ -259,14 +259,15 @@ func TestReserveNodesAtReferenceTargets_SkipsUnreferencedDefs(t *testing.T) {
 // TestUnpreservableValidationOnlyBranch_RecordsDiscardedSite pins that an
 // unpreservable validation-only combinator (kept via
 // preserveValidationOnlyKeyword) records its keyword provenance as a discarded
-// site for post-settlement pruning.
+// site for post-settlement pruning. Its value no JSON holds is under a key no
+// dialect defines, since an extension's is left out and keeps the rest.
 func TestUnpreservableValidationOnlyBranch_RecordsDiscardedSite(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := schema.LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    BadValOnly:
       type: string
       oneOf:
         - minLength: 1
-          x-bad: .inf
+          foo: .inf
         - maxLength: 5
 `))
 	lowerer.Diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))

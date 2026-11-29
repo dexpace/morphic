@@ -595,6 +595,10 @@ func TestKeptEntryKeyword_ANullableOnAnEntryNoPolicyAppliesIsKeptOutOfScopeUnder
 	})
 }
 
+// TestKeptEntryKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosition
+// holds two entries writing one keyword alike beside a principal: one value
+// is one writing, so it is kept once, at the position's pointer since neither
+// entry is the same writer in every order, under one report.
 func TestKeptEntryKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosition(t *testing.T) {
 	t.Parallel()
 	for _, version := range keptKeywordVersions {
@@ -613,7 +617,7 @@ func TestKeptEntryKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosit
 					require.Len(t, got["openapi:minimum"], 1, name)
 					assert.Equal(t, "/components/schemas/"+name, got["openapi:minimum"][0].pointer,
 						"%s: two entries keeping it alike leave one entry at the position", name)
-					assert.Equal(t, 2, degradedInfosAt(diags, name), "%s: each entry reports what it writes", name)
+					assert.Equal(t, 1, degradedInfosAt(diags, name), "%s: one value is one report", name)
 				}
 			})
 		})
