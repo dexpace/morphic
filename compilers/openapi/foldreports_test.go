@@ -4,6 +4,7 @@
 package openapi_test
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -207,5 +208,57 @@ func TestFoldReports_DisjointVisibilitySitsAtTheFirstWrittenRestriction(t *testi
 			}
 			assert.Equal(t, messages[0], messages[1], "the message must not follow the order of the entries")
 		})
+	}
+}
+
+// budgetCutSchemas writes D00 to D65, each declaring p a string and D00 alone
+// describing it, so whether D00 is judged shows in p's docs, and the names of
+// the 66 in the order they are written.
+func budgetCutSchemas() (schemas, names []string) {
+	for i := range 66 {
+		name := fmt.Sprintf("D%02d", i)
+		description := ""
+		if i == 0 {
+			description = ", description: zero"
+		}
+		schemas = append(schemas, name+": {type: object, properties: {p: {type: string"+description+"}}}")
+		names = append(names, name)
+	}
+	return schemas, names
+}
+
+// TestFoldReports_TheBudgetCutFollowsTheSource pins which declarations of a
+// member declared past the fold's budget are judged: the first 64 written, by
+// source position and not by allOf order, the budget report sitting where the
+// first one left unjudged is written, so either order of the entries judges
+// the same declarations and reports alike.
+func TestFoldReports_TheBudgetCutFollowsTheSource(t *testing.T) {
+	t.Parallel()
+	schemas, names := budgetCutSchemas()
+	reversed := slices.Clone(names)
+	slices.Reverse(reversed)
+	members := make([][]ir.Property, 0, 2)
+	for _, entries := range [][]string{names, reversed} {
+		refs := make([]string, len(entries))
+		for i, entry := range entries {
+			refs[i] = "{$ref: '#/components/schemas/" + entry + "'}"
+		}
+		src := foldSpec(append(slices.Clone(schemas), "M0: {allOf: ["+strings.Join(refs, ", ")+"]}")...)
+		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
+		require.NoError(t, err)
+		reports := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+			return diagnostic.Code != "openapi/budget-exceeded"
+		})
+		require.Len(t, reports, 1, "the cut must be reported once, with M0's allOf from %s", entries[0])
+		assert.Equal(t, "/components/schemas/D64/properties/p", string(reports[0].Provenance.Pointer),
+			"the site, with M0's allOf from %s", entries[0])
+		model, isModel := doc.Types["type/openapi/components/schemas/M0"].(*ir.Model)
+		require.True(t, isModel, "M0 must lower to a model")
+		require.Len(t, model.Properties, 1, "M0 must fold its declarations to one member")
+		members = append(members, model.Properties)
+	}
+	assert.Equal(t, "zero", members[0][0].Docs.Description, "the first written declaration must be judged")
+	if diff := cmp.Diff(members[0], members[1]); diff != "" {
+		t.Errorf("the member depends on the order of M0's allOf (-as written +reversed):\n%s", diff)
 	}
 }

@@ -112,6 +112,17 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want:  passed(OracleSequenceOrder),
 		},
 		{
+			// M0 composes 66 declarations of p, past the 64 one fold judges:
+			// the first 64 written are judged in either order, D00's
+			// description among them, and the cut is reported where D64 is
+			// written.
+			name:  "a member declared past the fold's budget",
+			src:   schemas(budgetCutSchemas()...),
+			kept:  []string{`"description":"zero"`},
+			codes: map[string]string{"openapi/budget-exceeded": s + "/D64/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
 			// Each declaration restricts p to one lifecycle, so p is visible
 			// in none in either order, reported once, at the first written of
 			// the declarations restricting it.
@@ -513,6 +524,23 @@ func listsOfModels(xq, yq string) string {
 		"LX: {type: object, properties: {p: {type: array, minItems: 1, items: {$ref: '#/components/schemas/X'}}}}",
 		"LY: {type: object, properties: {p: {type: array, minItems: 1, items: {$ref: '#/components/schemas/Y'}}}}",
 	}, "\n    ")
+}
+
+// budgetCutSchemas writes D00 to D65, each declaring p a string and D00 alone
+// describing it, and M0 composing them in the order they are written.
+func budgetCutSchemas() []string {
+	schemas := make([]string, 0, 67)
+	refs := make([]string, 0, 66)
+	for i := range 66 {
+		name := fmt.Sprintf("D%02d", i)
+		description := ""
+		if i == 0 {
+			description = ", description: zero"
+		}
+		schemas = append(schemas, name+": {type: object, properties: {p: {type: string"+description+"}}}")
+		refs = append(refs, "{$ref: '#/components/schemas/"+name+"'}")
+	}
+	return append(schemas, "M0: {allOf: ["+strings.Join(refs, ", ")+"]}")
 }
 
 // TestCheck_SequenceOrderOracleDeclinesASpecOfTwoFiles pins that a source
