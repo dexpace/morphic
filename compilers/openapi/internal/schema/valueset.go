@@ -225,7 +225,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		}
 		ownDiags = append(ownDiags, keepUnread(loweringContext, ts, schema, pointer, &ownBuilt, ownDispatch, stand{})...)
 	}
-	return built, slices.Concat(builtDiags, missingArrayItems(loweringContext, bs, allOfEntryValue.pointer), keptDiags, ownDiags)
+	return built, slices.Concat(builtDiags, keptDiags, ownDiags)
 }
 
 // setType is the ValueType of the Enum or Literal a refinement's value set

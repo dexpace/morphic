@@ -5,7 +5,6 @@ package schema
 
 import (
 	"encoding/json/jsontext"
-	"slices"
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
@@ -42,7 +41,7 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 	} else {
 		built.id = ref.Target
 	}
-	return built, slices.Concat(missingArrayItemsConjoined(loweringContext, entry.schema.Schema, entry.pointer), diags)
+	return built, diags
 }
 
 // resolveBeaten resolves each $ref of refinementValue but its principal:

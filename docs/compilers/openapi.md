@@ -5277,16 +5277,21 @@ A schema writing a `$ref` is held to the rule by the keywords beside it, which t
 `items` either: beside a `$ref` landing on a schema that writes one, through an alias or an `allOf`
 as well, a `type: array` leaves the elements to it, and `{$ref: X, type: array}` is then as silent as
 `{allOf: [{$ref: X}, {type: array}]}`. An `items` written in a union's branches does not count, nor
-does `items: true`, which holds the elements to nothing. An inline `allOf` entry, which merges in
-place or restates what a refinement names, is not reported, nor is a subschema kept verbatim, such as
-one under `not`; the entry a refinement lowers from is reported as the position it is
-([`allof-refinement`](#allof-refinement)).
+does `items: true`, which holds the elements to nothing. The rule is asked of the conjunction, not
+of an entry: a `type: array` the position or an inline `allOf` entry writes draws one warning, at the
+position, where no conjunct, a `$ref`'s target included, writes `items`, so
+`{allOf: [{type: array}, {items: …}]}` is silent and `{allOf: [{type: array}, {type: array}]}` is
+reported once at its schema, whichever entry the refinement lowers from
+([`allof-refinement`](#allof-refinement)). A `$ref`'s target is reported where it is written, so a
+conjunction over a target that writes none draws its own warning beside the target's. A subschema
+kept verbatim, such as one under `not`, is not reported.
 
 - Cases: `missing-array-items`
 - Codes: `openapi/missing-array-items`
 - Tests: `schema.TestLower_MissingArrayItems`, `schema.TestLower_ListWithoutItems`,
   `schema.TestLower_MissingArrayItemsAtAReferencedPositionWarnsOnce`,
-  `schema.TestRefinement_MissingItemsIsAskedOfTheConjunction`
+  `schema.TestRefinement_MissingItemsIsAskedOfTheConjunction`,
+  `e2e.TestKeywordReach_AMissingItemsIsJudgedPerConjunction`
 
 ### `tuples`
 

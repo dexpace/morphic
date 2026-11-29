@@ -107,7 +107,7 @@ func (r *admission) within() bool {
 // schema taken in, and the election reads it as cut short (admissionReader.of). The
 // kinds r admits, declares and lowers to are still read over every edge, each
 // statement once, so they stay whole. The element schema
-// is kept, child's where r holds none, which missingArrayItemsConjoined reads
+// is kept, child's where r holds none, which missingArrayItems reads
 // past a cut.
 func (r *admission) past(child *admission) {
 	items := r.admitted.items
