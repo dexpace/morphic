@@ -208,7 +208,7 @@ func entryStatement(loweringContext lowering.Ctx, schema *statement.Schema, i in
 // decisionOf returns the decision on schema, read once a run, and none where
 // its allOf may not refine.
 func decisionOf(loweringContext lowering.Ctx, schema *statement.Schema) decision {
-	if !allOfMayRefine(schema) {
+	if !allOfMayRefine(schema) || expandsInPlace(loweringContext, schema) {
 		return decision{}
 	}
 	return lowering.ReadOncePerRun(loweringContext, decisionAt{schema}, func() decision { return decide(loweringContext, schema) })
@@ -968,7 +968,7 @@ func restKinds(loweringContext lowering.Ctx, schema *statement.Schema, comp allO
 			rest.conjoinKinds(&own)
 			continue
 		}
-		rest.conjoinKinds(admissionOf(loweringContext, entry.schema))
+		rest.conjoinKinds(composedEntryAdmission(loweringContext, schema, entry.schema))
 	}
 	rest.settleKinds()
 	return rest.kinds, rest.inferred

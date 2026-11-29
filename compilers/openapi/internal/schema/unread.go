@@ -66,7 +66,8 @@ func expandedShapeOf(schema *statement.Schema) string {
 // Those two write few: neither expands or collapses beside a shape (GitHub #595).
 func referenceOutcomeKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) ([]string, string) {
 	if _, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
-		return unreadByReference(loweringContext, schema, 0), expandedShapeOf(schema)
+		writer, _ := dynamicWriter(loweringContext, schema, pointer)
+		return unreadByReference(loweringContext, schema, 0), expandedShapeOf(writer)
 	}
 	if hasUnionSiblings(loweringContext, schema, bottomAt(loweringContext, schema)) {
 		return nil, ""
