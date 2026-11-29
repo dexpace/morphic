@@ -33,6 +33,8 @@ func TestComparePointers_OrdersAsADocumentIsWritten(t *testing.T) {
 		{a: "/M/allOf/0", b: "/M", want: 1},
 		{a: "", b: "/M", want: -1},
 		{a: "/M/allOf/2", b: "/M/allOf/2", want: 0},
+		{a: "/M/properties/a~1", b: "/M/properties/a~0", want: -1},
+		{a: "/M/properties/a~0", b: "/M/properties/a0", want: 1},
 	} {
 		assert.Equal(t, tc.want, provenance.ComparePointers(tc.a, tc.b), "%s against %s", tc.a, tc.b)
 	}

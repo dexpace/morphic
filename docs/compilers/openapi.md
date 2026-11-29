@@ -721,7 +721,9 @@ its message naming where in that document it lies. Each finding is made once: a 
 merge key mounts at several positions draws one, naming the least position in that document that
 read it, by the order below, where that is another place than the one it is placed at. A node aliases share is placed at the least pointer of the
 places that mount it, where its anchor is written and where each alias of it is, pointers compared
-token by token and each token by its bytes, so `/A/…` comes before `/A-/…`; its line and column
+token by token as the source writes them, an array index by its number and any other token by its
+text, so `/A/…` comes before `/A-/…` and `/A/9` before `/A/10`, the order every least pointer in
+this document is read by; its line and column
 stay where its text is written. A message naming another node, as a repeated entry's names the copy
 it repeats, names the pointer a finding on that node is placed at, or, where no pointer places it,
 the position that read it. Which place a document writes first decides nothing, and a document
