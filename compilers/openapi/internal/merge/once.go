@@ -14,11 +14,11 @@ import (
 // ReportOnce returns diags, a run's findings after pruning, with each member
 // fold report, one listing a member it decided (ir.RelatedDecided), held to
 // types, the pruned registry, and said once. A decided entry naming a member
-// no model holds goes, and so does a report left deciding none. Reports alike
-// but for what they decided are one, said where the first is, saying how many
-// models it holds at and listing every member by ascending ID, so no order the
-// models settled in shows. Every other report stays, in order. It reuses
-// diags' array.
+// no model holds goes, and so does a report left deciding none, unless an
+// error: pruning changes no verdict. Reports alike but for what they decided
+// are one, said where the first is, saying how many models it holds at and
+// listing every member by ascending ID, so no order the models settled in
+// shows. Every other report stays, in order. It reuses diags' array.
 func ReportOnce(diags []ir.Diagnostic, types ir.TypeRegistry) []ir.Diagnostic {
 	held := heldMembers(types)
 	said := map[ir.DiagnosticKey]*foldReport{}
@@ -29,7 +29,7 @@ func ReportOnce(diags []ir.Diagnostic, types ir.TypeRegistry) []ir.Diagnostic {
 			continue
 		}
 		members := slices.DeleteFunc(decided(diagnostic), func(related ir.Related) bool { return !held[related.Provenance.Node] })
-		if len(members) == 0 {
+		if len(members) == 0 && diagnostic.Severity != ir.SeverityError {
 			continue
 		}
 		bare := undecided(diagnostic)
