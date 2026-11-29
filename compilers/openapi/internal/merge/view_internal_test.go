@@ -184,22 +184,15 @@ func TestSharedLink_NamesTheFirstNodeEveryChainNames(t *testing.T) {
 	}
 }
 
-// TestAliasedNode_ReadsAChainUpToItsBound pins maxTypeResolveDepth on the view:
-// a chain of that many aliases is read to the node it ends in, and one more
-// reads as no chain, so the alias stands for itself.
-func TestAliasedNode_ReadsAChainUpToItsBound(t *testing.T) {
+// TestAliasedNode_ReadsAChainToItsEnd pins the view and standsFor on a long
+// chain: one of any length is read to the node it ends in, past the 64
+// aliases a walk once stopped at, where one more read as no chain.
+func TestAliasedNode_ReadsAChainToItsEnd(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name    string
-		aliases int
-		read    bool
-	}{
-		{"at the bound", maxTypeResolveDepth, true},
-		{"past the bound", maxTypeResolveDepth + 1, false},
-	} {
+	for _, aliases := range []int{64, 65, 200} {
 		reg := viewRegistry()
 		next := ir.TypeID("type/L")
-		for i := range tc.aliases {
+		for i := range aliases {
 			id := ir.TypeID(fmt.Sprintf("type/link-%d", i))
 			reg[id] = &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: next}}
 			next = id
@@ -208,8 +201,8 @@ func TestAliasedNode_ReadsAChainUpToItsBound(t *testing.T) {
 
 		_, isList := registryValue.view(reg[next], "").(*ir.List)
 
-		assert.Equal(t, tc.read, isList, tc.name)
-		assert.Equal(t, tc.read, registryValue.standsFor(reg[next], "type/L") == firstTypeIsNarrower, "%s: standsFor reads as far", tc.name)
+		assert.True(t, isList, "%d aliases", aliases)
+		assert.Equal(t, firstTypeIsNarrower, registryValue.standsFor(reg[next], "type/L"), "%d aliases: standsFor reads as far", aliases)
 	}
 }
 

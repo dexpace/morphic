@@ -84,23 +84,35 @@ func (s *stubbed) fold(decls []declaration) ir.Property {
 	return merged
 }
 
-// stubMerger returns a stubbed Merger over reg, and what its folds report.
+// stubMerger returns a stubbed Merger over reg, and what its folds report. Its
+// alias index and readings read reg live, as a run's read the registry its
+// settlement receives.
 func stubMerger(reg map[ir.TypeID]ir.TypeDef) (*stubbed, *[]ir.Diagnostic) {
+	return stubMergerOver(reg, stubResolve(reg))
+}
+
+// stubMergerOver is stubMerger with its alias index and readings built over
+// lookup, which a cost test counts.
+func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup func(ir.TypeID) (ir.TypeDef, bool)) (*stubbed, *[]ir.Diagnostic) {
 	walk := &stubWalk{reg: reg}
 	recorded := &[]ir.Diagnostic{}
-	return &stubbed{Reg: reg, Walk: walk, walk: walk, recorded: recorded}, recorded
+	index := ir.NewAliasChainIndex(lookup)
+	merger := Merger{Reg: reg, Walk: walk, AliasChainIndex: index, AliasChainReadings: NewAliasChainReadings(lookup, index, walk)}
+	return &stubbed{Merger: merger, walk: walk, recorded: recorded}, recorded
 }
 
 // stubWalk is the walk a test folds under. Mint registers a node in reg under
 // composedAt's ID and counts it in minted, Interned answers for the schemas
 // interned lists, Alike reads every two sites against one base unless apart
-// says they are read apart, and Admits answers untypedAt, exactly.
+// says they are read apart, Admits answers untypedAt, exactly, and
+// IsComposedOf answers composedOf where set and reg's composition otherwise.
 type stubWalk struct {
-	reg      map[ir.TypeID]ir.TypeDef
-	interned []jsontext.Pointer
-	apart    bool
-	minted   int
-	brought  map[ir.TypeID][]jsontext.Pointer
+	reg        map[ir.TypeID]ir.TypeDef
+	composedOf func(id, target ir.TypeID) bool
+	interned   []jsontext.Pointer
+	apart      bool
+	minted     int
+	brought    map[ir.TypeID][]jsontext.Pointer
 }
 
 // Mint is FieldDeclarationContext.Mint.
@@ -117,8 +129,36 @@ func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, _ []
 }
 
 // Interned is FieldDeclarationContext.Interned.
-func (w *stubWalk) Interned(pointer jsontext.Pointer) bool {
-	return slices.Contains(w.interned, pointer)
+func (w *stubWalk) Interned(at ir.Provenance) bool {
+	return slices.Contains(w.interned, at.Pointer)
+}
+
+// IsComposedOf is FieldDeclarationContext.IsComposedOf: composedOf's answer
+// where set, and otherwise whether a path along ir.ComposedOf leads from id to
+// target in reg, read to its end.
+func (w *stubWalk) IsComposedOf(id, target ir.TypeID) bool {
+	if w.composedOf != nil {
+		return w.composedOf(id, target)
+	}
+	seen := map[ir.TypeID]bool{id: true}
+	queue := []ir.TypeID{id}
+	for len(queue) > 0 {
+		typeDef, ok := w.reg[queue[len(queue)-1]]
+		queue = queue[:len(queue)-1]
+		if !ok {
+			continue
+		}
+		for _, part := range ir.ComposedOf(typeDef) {
+			if part == target {
+				return true
+			}
+			if !seen[part] {
+				seen[part] = true
+				queue = append(queue, part)
+			}
+		}
+	}
+	return false
 }
 
 // Alike is FieldDeclarationContext.Alike.
