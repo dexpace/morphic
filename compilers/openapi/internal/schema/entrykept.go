@@ -360,7 +360,9 @@ func keptEntrySite(loweringContext lowering.Ctx, ts *compile.Types, comp allOfCo
 		AgainstKept: failedRef(loweringContext, entry),
 		ReportWhole: func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic {
 			told := keptEntryValue
-			told.residue = heldOf(keptEntryValue, held)
+			told.residue = slices.DeleteFunc(heldOf(keptEntryValue, held), func(keyword string) bool {
+				return slices.Contains(dropped, jsontext.Pointer("").AppendToken(keyword))
+			})
 			if !told.keptWhole() {
 				told.whole = keptWholeBecauseKeywordCannotShareEntry
 			}

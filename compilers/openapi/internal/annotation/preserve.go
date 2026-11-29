@@ -94,14 +94,24 @@ func PreserveSchemaKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, ke
 		return false, nil
 	}
 	at := doc.At(pointer + ids.Ptr(keyword))
-	if strings.HasPrefix(keyword, "x-") {
-		if _, err := RawFromNode(node); err != nil {
-			// A vendor extension no JSON holds is left out wherever it is
-			// kept, as the extension reader leaves it out where written.
-			return false, []ir.Diagnostic{ExtensionDroppedDiag(at)}
-		}
+	if ExtensionNoJSONHolds(schema, keyword) {
+		// A vendor extension no JSON holds is left out wherever it is kept, as
+		// the extension reader leaves it out where written.
+		return false, []ir.Diagnostic{ExtensionDroppedDiag(at)}
 	}
 	return PreserveNodeInto(unmodeled, EntryKey("", keyword), node, reason, at)
+}
+
+// ExtensionNoJSONHolds reports whether keyword, written on schema, is a
+// vendor extension whose value no JSON holds: one a keeping leaves out,
+// reporting it as ExtensionDroppedDiag says.
+func ExtensionNoJSONHolds(schema *statement.Schema, keyword string) bool {
+	node := keyNode(schema, keyword)
+	if !strings.HasPrefix(keyword, "x-") || node == nil {
+		return false
+	}
+	_, err := RawFromNode(node)
+	return err != nil
 }
 
 // PreserveValidationOnlyKeyword is PreserveSchemaKeyword for a validation-only

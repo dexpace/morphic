@@ -5,6 +5,7 @@ package schema
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -136,14 +137,17 @@ type keptNullBranch struct {
 // nullBranchKeeps returns the null branches of schema's union, written at
 // pointer, that write a key beside those saying the null (saysTheNull): an
 // annotation, an extension or any other keyword, but a `null` written for one,
-// which is that keyword left out (annotation.WritesKeywordLeftOut). A branch is
-// no variant, so nothing else keeps what it says.
+// which is that keyword left out (annotation.WritesKeywordLeftOut), and an
+// extension no JSON holds, which the branch's reading reports dropped
+// (liftedNullFindings). A branch is no variant, so nothing else keeps what it
+// says.
 func nullBranchKeeps(loweringContext lowering.Ctx, position, schema *statement.Schema, pointer jsontext.Pointer) []keptNullBranch {
 	var out []keptNullBranch
 	for _, b := range liftedNulls(loweringContext, position, schema, pointer) {
 		var written []string
 		for _, key := range b.schema.Keys {
-			if !saysTheNull(loweringContext, b, key.Name) && !annotation.WritesKeywordLeftOut(b.schema, key.Name) {
+			if !saysTheNull(loweringContext, b, key.Name) && !annotation.WritesKeywordLeftOut(b.schema, key.Name) &&
+				!annotation.ExtensionNoJSONHolds(b.schema, key.Name) {
 				written = append(written, key.Name)
 			}
 		}
@@ -158,10 +162,12 @@ func nullBranchKeeps(loweringContext lowering.Ctx, position, schema *statement.S
 // no_ir_home: nothing is degraded, the null being typed exactly, and only what
 // else the branch says of that alternative has no field. One stored is reported
 // at its branch, and one the keeper cannot convert is reported by it instead.
+// An extension no JSON holds is left out, the branch's own reading reporting
+// it (liftedNullFindings) and the keeper one written deeper.
 func recordNullBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, kept []keptNullBranch) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, b := range kept {
-		stored, keptDiags := preserveNode(loweringContext, unmodeled, b.key, b.schema.Node, ir.ReasonNoIRHome, b.at)
+		stored, keptDiags := preserveNullBranch(loweringContext, unmodeled, b)
 		diags = append(diags, keptDiags...)
 		if stored {
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.at,
@@ -172,11 +178,25 @@ func recordNullBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, k
 	return diags
 }
 
+// preserveNullBranch keeps b whole in unmodeled under its key, but each
+// extension no JSON holds, reporting one written below b's own keywords, which
+// the branch's reading does not reach.
+func preserveNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, b keptNullBranch) (bool, []ir.Diagnostic) {
+	whole, dropped, err := annotation.RenderDroppingExtensions(b.schema.Node)
+	if err != nil {
+		return preserveNode(loweringContext, unmodeled, b.key, b.schema.Node, ir.ReasonNoIRHome, b.at)
+	}
+	annotation.PreserveInto(unmodeled, b.key, whole, ir.ReasonNoIRHome, loweringContext.Place().At(b.at))
+	deeper := slices.DeleteFunc(dropped, func(at jsontext.Pointer) bool { return at.Parent() == "" })
+	return true, droppedOf(loweringContext, b.at, deeper)
+}
+
 // liftedNullFindings returns what reading each null branch of schema's union,
 // written at pointer, reports at the branch, as its own lowering reports it
 // where it is a variant: a null the nullable-inference policy reads in
-// (nulls.findings), and an enum entry repeating an earlier one (enumRepeats),
-// which the document writes whichever path takes the branch.
+// (nulls.findings), an enum entry repeating an earlier one (enumRepeats) and
+// an extension no JSON holds, dropped as the extension reader drops it, which
+// the document writes whichever path takes the branch.
 func liftedNullFindings(loweringContext lowering.Ctx, position, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	lifted := liftedNulls(loweringContext, position, schema, pointer)
 	diags := make([]ir.Diagnostic, 0, len(lifted))
@@ -185,6 +205,11 @@ func liftedNullFindings(loweringContext lowering.Ctx, position, schema *statemen
 		nulls.schema(b.schema, siteAt(b.at))
 		diags = append(diags, nulls.findings(loweringContext)...)
 		diags = append(diags, enumRepeats(loweringContext, readEnum(b.schema.Enum()), b.at)...)
+		for _, key := range b.schema.Keys {
+			if annotation.ExtensionNoJSONHolds(b.schema, key.Name) {
+				diags = append(diags, annotation.ExtensionDroppedDiag(loweringContext.Place().At(b.at+ids.Ptr(key.Name))))
+			}
+		}
 	}
 	return diags
 }
