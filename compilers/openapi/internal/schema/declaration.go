@@ -339,7 +339,11 @@ func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 	comp := allOfEntries(loweringContext, schema, pointer)
 	var diags []ir.Diagnostic
 	for _, voice := range voices {
-		diags = append(diags, claimKeptAs(loweringContext, claims, voiceSite(loweringContext, schema, comp, voice.At), voice.Unmodeled, voice.Diags, keptByFold)...)
+		site := voiceSite(loweringContext, schema, comp, voice.At)
+		if len(voice.Unmodeled) > 0 {
+			recordFoldedEntry(loweringContext, claims, comp, site)
+		}
+		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Diags, keptByFold)...)
 	}
 	return diags
 }

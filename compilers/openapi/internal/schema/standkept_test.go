@@ -797,6 +797,31 @@ func TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper(t *testing.T) {
 	}
 }
 
+// TestPrincipalKept_AKeywordFoldedEntriesKeepAlikeIsReportedByContent pins
+// the one report of a keyword two folded entries keep alike, no writer
+// standing around the other: kept once at the position, it is reported at the
+// entry whose entry as written sorts first, the same entry in either order of
+// the two (docs/compilers/openapi.md#allof-inline-residue).
+func TestPrincipalKept_AKeywordFoldedEntriesKeepAlikeIsReportedByContent(t *testing.T) {
+	t.Parallel()
+	const described, bare = "{not: {required: [a]}, description: d}", "{not: {required: [a]}}"
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    Written: {type: object, allOf: ["+described+", "+bare+"]}\n"+
+			"    Reversed: {type: object, allOf: ["+bare+", "+described+"]}\n"))
+	for name, describedAt := range map[string]string{"Written": "/allOf/0", "Reversed": "/allOf/1"} {
+		at := "/components/schemas/" + name
+		kept := typeByName(doc, name).Common().Unmodeled["openapi:not"]
+		assert.Equal(t, jsontext.Pointer(at), kept.Provenance.Pointer, "%s: kept once, at the position", name)
+		var reported []string
+		for _, diagnostic := range withCode(diags, diag.ValidationOnlyKeyword) {
+			if strings.HasPrefix(string(diagnostic.Provenance.Pointer), at+"/") || diagnostic.Provenance.Pointer == jsontext.Pointer(at) {
+				reported = append(reported, strings.TrimPrefix(string(diagnostic.Provenance.Pointer), at))
+			}
+		}
+		assert.Equal(t, []string{describedAt}, reported, "%s: one report, at the entry writing the description", name)
+	}
+}
+
 // TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere pins a bound
 // written beside a type-list principal, or on another entry: where one of its
 // variants reads it, a string variant a length or a pattern, a number variant
