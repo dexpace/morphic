@@ -107,8 +107,8 @@ func dialectIDs(t *testing.T, info *types.Info, body *ast.BlockStmt) []string {
 	return ids
 }
 
-// gatePosition is a position a $ref can be written at: in the component S,
-// or as the request body, each spelt around %s.
+// gatePosition is a position a $ref can be written at: in the component S, S
+// itself among them, or as the request body, each spelt around %s.
 type gatePosition struct {
 	name, component, body string
 	at                    jsontext.Pointer
@@ -122,11 +122,19 @@ var gatePositions = []gatePosition{
 	{"additionalProperties", "{type: object, additionalProperties: %s}", "", "/components/schemas/S/additionalProperties"},
 	{"a oneOf branch", "{oneOf: [%s, {type: integer}]}", "", "/components/schemas/S/oneOf/0"},
 	{"a request body", "{type: integer}", "%s", "/paths/~1p/post/requestBody/content/application~1json/schema"},
+	{"the component", "%s", "", "/components/schemas/S"},
 }
 
+// The targets a gate test's $ref names: a string, which a position lowered to
+// a use of it holds an alias over, and an object, which it holds a Model over.
+const (
+	stringTarget = "{type: string}"
+	objectTarget = "{type: object, properties: {t: {type: string}}}"
+)
+
 // gateDocument is a document of dialect writing written at position, beside
-// the component T its $ref names.
-func gateDocument(dialect gateDialect, position gatePosition, written string) string {
+// the component T, written as target, its $ref names.
+func gateDocument(target string, dialect gateDialect, position gatePosition, written string) string {
 	component, body := position.component, "{type: integer}"
 	if position.body != "" {
 		body = fmt.Sprintf(position.body, written)
@@ -140,7 +148,7 @@ func gateDocument(dialect gateDialect, position gatePosition, written string) st
 	return "openapi: " + dialect.version + "\ninfo: {title: T, version: \"1\"}\n" + named +
 		"paths:\n  /p:\n    post:\n      requestBody: {content: {application/json: {schema: " + body + "}}}\n" +
 		"      responses: {'204': {description: d}}\n" +
-		"components:\n  schemas:\n    T: {type: string}\n    S: " + component + "\n"
+		"components:\n  schemas:\n    T: " + target + "\n    S: " + component + "\n"
 }
 
 // takenSpellings writes each key unknownTaken can return beside a $ref, with
@@ -171,7 +179,7 @@ func TestAliasGate_AgreesWithTheUnknownKeywordKeeper(t *testing.T) {
 					name := strings.Join([]string{dialect.version, dialect.dialect, spelling, position.name}, " ")
 					t.Run(name, func(t *testing.T) {
 						t.Parallel()
-						holdGateToKeeper(t, dialect, position, key, spelling)
+						holdGateToKeeper(t, stringTarget, dialect, position, key, spelling)
 					})
 				}
 			}
@@ -187,9 +195,9 @@ func takenKeys(t *testing.T, dialect gateDialect) []string {
 	t.Helper()
 	const every = "{$ref: '#/components/schemas/T', definitions: {X: {type: string}}, $recursiveAnchor: true, $recursiveRef: '#'"
 	at := gatePositions[0].at
-	lowerer, _ := schema.LoweredFor(t, gateDocument(dialect, gatePositions[0], every+"}"))
+	lowerer, _ := schema.LoweredFor(t, gateDocument(stringTarget, dialect, gatePositions[0], every+"}"))
 	if lowerer.Ctx.Rules().At(lowerer.Ctx.Position(at)).Takes("items", specrules.List) {
-		lowerer, _ = schema.LoweredFor(t, gateDocument(dialect, gatePositions[0], every+", items: [{type: string}], additionalItems: false}"))
+		lowerer, _ = schema.LoweredFor(t, gateDocument(stringTarget, dialect, gatePositions[0], every+", items: [{type: string}], additionalItems: false}"))
 	}
 	statementValue := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at})
 	return schema.UnknownTaken(lowerer.Ctx, statementValue.Schema, at)
@@ -197,7 +205,9 @@ func takenKeys(t *testing.T, dialect gateDialect) []string {
 
 // TestAliasGate_ATakenKeyLowersToTheTarget names the spellings whose gate once
 // read a key the keeper takes as one it keeps, hoisting an alias holding
-// nothing: a draft's definitions and 2019-09's $recursiveAnchor beside a $ref.
+// nothing: a draft's definitions and 2019-09's $recursiveAnchor beside a $ref,
+// over a string and over an object, whose component S once lowered to an
+// alias where its bare $ref lowers to the Model.
 func TestAliasGate_ATakenKeyLowersToTheTarget(t *testing.T) {
 	t.Parallel()
 	draft04 := gateDialect{"3.1.0", "http://json-schema.org/draft-04/schema#"}
@@ -214,25 +224,27 @@ func TestAliasGate_ATakenKeyLowersToTheTarget(t *testing.T) {
 		{"2019-09 $recursiveAnchor true", draft2019, "$recursiveAnchor", "$recursiveAnchor: true"},
 		{"2019-09 $recursiveAnchor false", draft2019, "$recursiveAnchor", "$recursiveAnchor: false"},
 	} {
-		for _, position := range []gatePosition{gatePositions[0], gatePositions[2], gatePositions[3]} {
-			t.Run(tc.name+" at "+position.name, func(t *testing.T) {
-				t.Parallel()
-				holdGateToKeeper(t, tc.dialect, position, tc.key, tc.spelling)
-				doc, _ := parseFull(t, gateDocument(tc.dialect, position, "{$ref: '#/components/schemas/T', "+tc.spelling+"}"))
-				assert.False(t, keptFrom(doc, position.at.AppendToken(tc.key)), "nothing keeps %s", tc.key)
-			})
+		for _, position := range []gatePosition{gatePositions[0], gatePositions[2], gatePositions[3], gatePositions[6]} {
+			for _, target := range []string{stringTarget, objectTarget} {
+				t.Run(tc.name+" at "+position.name+" over "+target, func(t *testing.T) {
+					t.Parallel()
+					holdGateToKeeper(t, target, tc.dialect, position, tc.key, tc.spelling)
+					doc, _ := parseFull(t, gateDocument(target, tc.dialect, position, "{$ref: '#/components/schemas/T', "+tc.spelling+"}"))
+					assert.False(t, keptFrom(doc, position.at.AppendToken(tc.key)), "nothing keeps %s", tc.key)
+				})
+			}
 		}
 	}
 }
 
-// holdGateToKeeper compiles spelling, which writes key, beside a $ref at
-// position and holds the gate to what is kept: keepsUnknownKeywords says what
-// PreserveUnknownKeywords keeps there, an alias hoisted at the position keeps
-// something, and where nothing of key is kept the position lowers as the bare
-// $ref does, straight to its target.
-func holdGateToKeeper(t *testing.T, dialect gateDialect, position gatePosition, key, spelling string) {
+// holdGateToKeeper compiles spelling, which writes key, beside a $ref to
+// target at position and holds the gate to what is kept: keepsUnknownKeywords
+// says what PreserveUnknownKeywords keeps there, a node hoisted at the
+// position, which the bare $ref does not build, keeps something, and where
+// nothing of key is kept the position lowers as the bare $ref does.
+func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position gatePosition, key, spelling string) {
 	t.Helper()
-	src := gateDocument(dialect, position, "{$ref: '#/components/schemas/T', "+spelling+"}")
+	src := gateDocument(target, dialect, position, "{$ref: '#/components/schemas/T', "+spelling+"}")
 	lowerer, _ := schema.LoweredFor(t, src)
 	statementValue := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: position.at})
 	var keeperKept ir.Unmodeled
@@ -242,14 +254,14 @@ func holdGateToKeeper(t *testing.T, dialect gateDialect, position gatePosition, 
 
 	doc, diags := parseFull(t, src)
 	openapitest.RequireNoErrorDiags(t, diags)
-	if alias, hoisted := doc.Types[lowerer.Ctx.IDs().ForPointer(position.at)]; hoisted {
-		assert.NotEmpty(t, alias.Common().Unmodeled, "an alias hoisted at the position keeps what needed it")
+	bare, _ := parseFull(t, gateDocument(target, dialect, position, "{$ref: '#/components/schemas/T'}"))
+	id := lowerer.Ctx.IDs().ForPointer(position.at)
+	if node, hoisted := doc.Types[id]; hoisted && bare.Types[id] == nil {
+		assert.NotEmpty(t, node.Common().Unmodeled, "a node hoisted at the position keeps what needed it")
 	}
-	if keptFrom(doc, position.at.AppendToken(key)) {
-		return
+	if !keptFrom(doc, position.at.AppendToken(key)) {
+		assert.Empty(t, cmp.Diff(bare.Types, doc.Types), "keeping nothing, the position lowers as its bare $ref does")
 	}
-	bare, _ := parseFull(t, gateDocument(dialect, position, "{$ref: '#/components/schemas/T'}"))
-	assert.Empty(t, cmp.Diff(bare.Types, doc.Types), "keeping nothing, the position lowers as its bare $ref does")
 }
 
 // keptFrom reports whether a node or a property of doc keeps verbatim what is
