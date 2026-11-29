@@ -447,14 +447,56 @@ func nodeInstance(td ir.TypeDef) JSONInstanceKind {
 // structureAddsNothingBeyondBase reports whether td holds nothing in its
 // TypeCommon but where it was declared, and, where carried, what a reference
 // carries down to its use, as aliasAddsNothingBeyondBase reads an alias. What
-// else a structure holds constrains only values of its own instance type.
+// else a structure holds constrains only values of its own instance type. A
+// $ref it keeps verbatim, naming no schema, admits every kind and cuts
+// nothing, so it says nothing here; the field narrowing the structure carries
+// it (keptReferences).
 func structureAddsNothingBeyondBase(td ir.TypeDef, carried bool) bool {
 	typeCommon := siteless(*td.Common())
+	typeCommon.Unmodeled = withoutKeptReferences(typeCommon.Unmodeled)
 	if carried {
 		typeCommon.Docs, typeCommon.Deprecation, typeCommon.Sensitive = ir.Docs{}, nil, false
 	}
 	return reflect.DeepEqual(typeCommon, ir.TypeCommon{})
 }
+
+// keptReferences returns the entries of unmodeled keeping a $ref verbatim, one
+// naming no schema, which lowers as the schema written without it does:
+// `openapi:$ref`, or `openapi:$ref/<i>` where several are kept.
+func keptReferences(unmodeled ir.Unmodeled) ir.Unmodeled {
+	var out ir.Unmodeled
+	for key, entry := range unmodeled {
+		if key == keptReferenceKey || strings.HasPrefix(key, keptReferenceKey+"/") {
+			if out == nil {
+				out = ir.Unmodeled{}
+			}
+			out[key] = entry
+		}
+	}
+	return out
+}
+
+// withoutKeptReferences returns unmodeled less its kept references
+// (keptReferences), nil where nothing else is left.
+func withoutKeptReferences(unmodeled ir.Unmodeled) ir.Unmodeled {
+	kept := keptReferences(unmodeled)
+	if len(kept) == 0 {
+		return unmodeled
+	}
+	var out ir.Unmodeled
+	for key, entry := range unmodeled {
+		if _, reference := kept[key]; !reference {
+			if out == nil {
+				out = ir.Unmodeled{}
+			}
+			out[key] = entry
+		}
+	}
+	return out
+}
+
+// keptReferenceKey is the key a $ref naming no schema is kept under.
+const keptReferenceKey = "openapi:$ref"
 
 // acrossInstances joins the verdicts againstOtherInstance gives two structures
 // of different instance types, a's against b and b's against a, each from its

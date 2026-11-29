@@ -762,19 +762,24 @@ func (f *folding) note(i int, sev ir.Severity, code, format string, args ...any)
 // kept, as lastWritten keeps a detail. Of two keeping one construct, the one
 // written first in the documents' order (writtenBefore) is kept, so no order
 // of the declarations decides where the field says it was written. Keys are
-// read in order, so the reports are.
+// read in order, so the reports are. A structure the field's type narrows
+// gives the $ref it keeps verbatim with the rest (keptReferences).
 func (f *folding) foldUnmodeled() {
 	var merged ir.Unmodeled
 	from := map[string]int{}
 	for i := len(f.decls) - 1; i >= 0; i-- {
 		declaration := f.decls[i]
-		for _, key := range slices.Sorted(maps.Keys(declaration.property.Unmodeled)) {
-			entry := declaration.property.Unmodeled[key]
+		given := declaration.property.Unmodeled
+		if f.cone[i] && declaration.property.Type.Target != f.merged.Type.Target {
+			given = narrowedUnmodeled(registry{f.g.resolve}, declaration.property.Type.Target, given)
+		}
+		for _, key := range slices.Sorted(maps.Keys(given)) {
+			entry := given[key]
 			at, seen := from[key]
 			switch {
 			case !seen:
 				if merged == nil {
-					merged = make(ir.Unmodeled, len(declaration.property.Unmodeled))
+					merged = make(ir.Unmodeled, len(given))
 				}
 				merged[key], from[key] = entry, i
 			case sameEntry(f.g.Walk, merged[key], entry):
@@ -791,6 +796,25 @@ func (f *folding) foldUnmodeled() {
 		}
 	}
 	f.merged.Unmodeled = merged
+}
+
+// narrowedUnmodeled returns given, what a declaration whose type is target
+// keeps, with the references a structure target stands for keeps verbatim
+// (keptReferences): the field's type narrows the structure, which no node
+// then holds.
+func narrowedUnmodeled(reg registry, target ir.TypeID, given ir.Unmodeled) ir.Unmodeled {
+	td, ok := reg.resolve(target)
+	if !ok {
+		return given
+	}
+	end := reg.unaliased(td)
+	references := keptReferences(end.Common().Unmodeled)
+	if !isStructural(end) || len(references) == 0 {
+		return given
+	}
+	out := maps.Clone(references)
+	maps.Copy(out, given)
+	return out
 }
 
 // writtenBefore reports whether a is written before b: in a document listed
