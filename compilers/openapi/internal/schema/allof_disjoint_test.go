@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"encoding/json/jsontext"
 	"strings"
 	"testing"
 
@@ -277,30 +278,23 @@ func TestAllOf_ComposingADisjointSchemaDrawsNoSecondReport(t *testing.T) {
 	assert.Equal(t, "/components/schemas/Mid", string(reports[0].Provenance.Pointer))
 }
 
-// TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo holds an inline entry
-// the schema's report covers to its residue alone: an info that names what is
-// kept, each keyword under its own key, since the warning is the schema's. The
-// residue is the type and the bound the object beside the entry cannot take.
+// TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo holds an inline string
+// entry beside an object $ref, which share no kind: the position is the closed
+// bottom, which keeps the inline entry whole under its entry key and the $ref
+// under its own, and the schema's one warning is the only report, the entry
+// drawing none of its own.
 func TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, disjointSpec(`{allOf: [`+refObj+`, {type: string, maxLength: 3}]}`, ""))
-
-	var atEntry []ir.Diagnostic
 	for _, diagnostic := range doc.Diagnostics {
-		if diagnostic.Provenance.Pointer == "/components/schemas/S/allOf/1" {
-			atEntry = append(atEntry, diagnostic)
-		}
+		assert.NotEqual(t, jsontext.Pointer("/components/schemas/S/allOf/1"), diagnostic.Provenance.Pointer,
+			"the entry draws no report: %s", diagnostic.Message)
 	}
-	require.Len(t, atEntry, 1, "%+v", doc.Diagnostics)
-	assert.Equal(t, ir.SeverityInfo, atEntry[0].Severity)
-	assert.Contains(t, atEntry[0].Message, "no home for type, maxLength written on this inline entry")
-
+	require.Len(t, disjointReports(doc.Diagnostics), 1)
 	model, ok := typeByName(doc, "S").(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, []string{"openapi:maxLength", "openapi:type"}, unmodeledKeys(model.Unmodeled))
-	assert.JSONEq(t, `3`, string(model.Unmodeled["openapi:maxLength"].Value),
-		"the maxLength the object beside it cannot take")
-	assert.JSONEq(t, `"string"`, string(model.Unmodeled["openapi:type"].Value))
+	assert.Equal(t, []string{"openapi:$ref", "openapi:allOf/1"}, unmodeledKeys(model.Unmodeled))
+	assert.JSONEq(t, `{"type":"string","maxLength":3}`, string(model.Unmodeled["openapi:allOf/1"].Value), "the entry whole")
 }
 
 // TestAllOf_DisjointConjunctsFollowTheNullableReading holds the report to the

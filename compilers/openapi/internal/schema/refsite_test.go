@@ -776,8 +776,10 @@ func TestRefSiteKeywords_SiblingsWithATypedHomeAreUntouched(t *testing.T) {
 // allOf entry writes beside its $ref: a conjunct of the position, as the same
 // keywords on an entry of their own are, never an alias's at the entry. The
 // $ref is the Base itself; `required` is read by the composition, a format no
-// model holds keeps the entry, and a union or an allOf no object satisfies
-// draws the warning that the conjuncts share no value.
+// model holds keeps the entry, and a union no object satisfies draws the
+// warning that the conjuncts share no value. An allOf of a string beside the
+// object shares no kind with it: the position is the closed bottom, keeping
+// the entry whole, $ref inside, under its entry key.
 func TestRefSiteKeywords_AnEntrysKeywordsBesideItsRefAreConjuncts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -788,7 +790,6 @@ func TestRefSiteKeywords_AnEntrysKeywordsBesideItsRefAreConjuncts(t *testing.T) 
 		{"format and required", "format: email, required: [a]", "openapi:format", "allOf/0/format", []string{"a"}, false},
 		{"oneOf", "oneOf: [{type: string}, {type: integer}]", "openapi:oneOf", "allOf/0/oneOf", nil, true},
 		{"anyOf", "anyOf: [{type: string}, {type: integer}]", "openapi:anyOf", "allOf/0/anyOf", nil, true},
-		{"allOf", "allOf: [{type: string}]", "openapi:type", "allOf/0/allOf/0/type", nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -810,6 +811,25 @@ func TestRefSiteKeywords_AnEntrysKeywordsBesideItsRefAreConjuncts(t *testing.T) 
 				openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning) == 1)
 		})
 	}
+}
+
+// TestRefSiteKeywords_AStringBesideAnEntrysObjectRefIsTheBottom pins an entry
+// writing an allOf of a string beside its $ref to an object: the two share no
+// kind, so the position is the closed Model with no member and no Base,
+// keeping the entry whole under its entry key, reported as admitting nothing.
+func TestRefSiteKeywords_AStringBesideAnEntrysObjectRefIsTheBottom(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, unreadKeywordSpec(
+		"    S: {allOf: [{$ref: '#/components/schemas/BaseObj', allOf: [{type: string}]}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	model, ok := typeByName(doc, "S").(*ir.Model)
+	require.True(t, ok)
+	assert.Nil(t, model.Base)
+	assert.Empty(t, model.Properties)
+	assert.Equal(t, ir.AdditionalClosed, model.Additional)
+	assert.Equal(t, []string{"openapi:allOf/0"}, unmodeledKeys(model.Unmodeled), "the entry under its entry key, once")
+	assert.Contains(t, string(model.Unmodeled["openapi:allOf/0"].Value), "#/components/schemas/BaseObj")
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning))
 }
 
 // TestSchemaRef_ToAPointerEndingInSlashNamesAnEmptyKey pins a $ref ending in

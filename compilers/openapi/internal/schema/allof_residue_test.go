@@ -120,12 +120,23 @@ func TestAllOf_EntryWrittenByReferenceStillDerivesResidue(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
+	// A string entry beside the object O shares no kind with it, so Aliased
+	// and Merged are the closed bottom, which keeps the entry whole under its
+	// entry key, resolved, beside the schema's one warning.
+	for _, name := range []string{"Aliased", "Merged"} {
+		model, ok := typeByName(doc, name).(*ir.Model)
+		require.True(t, ok, "%s is the bottom", name)
+		assert.Empty(t, model.Properties, name)
+		entry, ok := model.Unmodeled["openapi:allOf/1"]
+		require.True(t, ok, "%s keeps the entry whole; got %+v", name, model.Unmodeled)
+		assert.Contains(t, string(entry.Value), `"maxLength":3`, "%s: the payload resolves the reference", name)
+		assert.NotContains(t, string(entry.Value), "<<", name)
+		assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name), 1, name)
+	}
 	cases := []struct {
 		name, wantKeys string
 		sev            ir.Severity
 	}{
-		{"Aliased", "unevaluatedProperties, type, maxLength", ir.SeverityInfo},
-		{"Merged", "unevaluatedProperties, type, maxLength", ir.SeverityInfo},
 		{"Overridden", "unevaluatedProperties, maxLength", ir.SeverityInfo},
 	}
 	for _, tc := range cases {

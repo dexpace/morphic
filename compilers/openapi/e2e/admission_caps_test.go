@@ -100,8 +100,10 @@ func TestCompile_AReadPastTheAdmissionCapsKeepsItsKinds(t *testing.T) {
 }
 
 // requireKindsRead holds doc and diags to the lowering of capNeighbours over a
-// T of strings: every branch over T dead, every entry over T kept and its
-// conjunction reported, O the Base wherever an entry names it.
+// T of strings: every branch over T dead, and every object beside an entry
+// over T the closed bottom, the conjuncts sharing no kind: no Base, each of
+// its own keywords under its plain key and each $ref entry kept, O's too,
+// with the conjunction reported.
 func requireKindsRead(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
 	for name, dead := range map[string]string{"PU": "anyOf/0", "PUr": "anyOf/1"} {
@@ -110,16 +112,22 @@ func requireKindsRead(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		assert.Len(t, union.Variants, 1, "%s: the branch over T is no variant", name)
 		assert.Contains(t, union.Unmodeled, "openapi:"+dead, name)
 	}
-	for name, base := range map[string]ir.TypeID{"PA": "", "PA2": componentID("O"), "PA2r": componentID("O")} {
+	for name, refs := range map[string]int{"PA": 1, "PA2": 2, "PA2r": 2} {
 		model, ok := typeByName(doc, name).(*ir.Model)
 		require.True(t, ok, name)
-		got := ir.TypeID("")
-		if model.Base != nil {
-			got = model.Base.Target
-		}
-		assert.Equal(t, base, got, name)
+		assert.Nil(t, model.Base, "%s: the bottom composes nothing", name)
 		assert.Empty(t, model.Mixins, name)
-		assert.Contains(t, model.Unmodeled, "openapi:$ref", "%s: the entry over T is kept", name)
+		assert.Empty(t, model.Properties, name)
+		kept := 0
+		for key := range model.Unmodeled {
+			if strings.HasPrefix(key, "openapi:$ref") {
+				kept++
+			}
+		}
+		assert.Equal(t, refs, kept, "%s: each $ref entry is kept", name)
+		for _, key := range []string{"openapi:type", "openapi:properties"} {
+			assert.Contains(t, model.Unmodeled, key, "%s: its own keyword under its plain key", name)
+		}
 	}
 	requireErrorsAndWarnings(t, diags, []wantFinding{
 		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PU", contains: []string{"anyOf/0: string"}},

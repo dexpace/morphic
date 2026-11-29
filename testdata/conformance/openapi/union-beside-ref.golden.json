@@ -280,12 +280,25 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:type": {
+        "openapi:$ref": {
           "reason": "degraded_lowering",
-          "value": "string",
+          "value": "#/components/schemas/Base",
+          "targets": {
+            "": "type/openapi/components/schemas/Base"
+          },
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/I/allOf/0/type"
+            "pointer": "/components/schemas/I"
+          }
+        },
+        "openapi:allOf/0": {
+          "reason": "degraded_lowering",
+          "value": {
+            "type": "string"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/I/allOf/0"
           }
         }
       },
@@ -293,10 +306,7 @@
         "source": 0,
         "pointer": "/components/schemas/I"
       },
-      "base": {
-        "target": "type/openapi/components/schemas/Base",
-        "nullable": false
-      },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -371,15 +381,6 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/I"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this allOf lowered to a node of kind \"model\", which has no home for type written on this inline entry; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/I/allOf/0"
       }
     },
     {

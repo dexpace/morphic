@@ -70,12 +70,25 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:type": {
+        "openapi:$ref": {
           "reason": "degraded_lowering",
-          "value": "string",
+          "value": "#/components/schemas/Obj",
+          "targets": {
+            "": "type/openapi/components/schemas/Obj"
+          },
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/Inline/allOf/1/type"
+            "pointer": "/components/schemas/Inline/allOf/0"
+          }
+        },
+        "openapi:allOf/1": {
+          "reason": "degraded_lowering",
+          "value": {
+            "type": "string"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Inline/allOf/1"
           }
         }
       },
@@ -83,10 +96,7 @@
         "source": 0,
         "pointer": "/components/schemas/Inline"
       },
-      "base": {
-        "target": "type/openapi/components/schemas/Obj",
-        "nullable": false
-      },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -244,12 +254,21 @@
             "source": 0,
             "pointer": "/components/schemas/OwnType/allOf/0"
           }
+        },
+        "openapi:type": {
+          "reason": "degraded_lowering",
+          "value": "object",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/OwnType/type"
+          }
         }
       },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/OwnType"
       },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -319,7 +338,18 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:$ref": {
+        "openapi:$ref/0": {
+          "reason": "degraded_lowering",
+          "value": "#/components/schemas/Obj",
+          "targets": {
+            "": "type/openapi/components/schemas/Obj"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/TwoRefs/allOf/1"
+          }
+        },
+        "openapi:$ref/1": {
           "reason": "degraded_lowering",
           "value": "#/components/schemas/Str",
           "targets": {
@@ -335,10 +365,7 @@
         "source": 0,
         "pointer": "/components/schemas/TwoRefs"
       },
-      "base": {
-        "target": "type/openapi/components/schemas/Obj",
-        "nullable": false
-      },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -382,10 +409,10 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the schema this $ref names is not an object alone, and a model composes only models, so the $ref is kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"model\", which has no home for type declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/OwnType/allOf/0"
+        "pointer": "/components/schemas/OwnType"
       }
     },
     {
@@ -398,30 +425,12 @@
       }
     },
     {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "the schema this $ref names is not an object alone, and a model composes only models, so the $ref is kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/TwoRefs/allOf/0"
-      }
-    },
-    {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
       "message": "the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string), so no instance satisfies this schema, which a composition cannot state",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Inline"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this allOf lowered to a node of kind \"model\", which has no home for type written on this inline entry; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Inline/allOf/1"
       }
     },
     {

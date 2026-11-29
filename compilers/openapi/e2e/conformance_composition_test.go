@@ -293,9 +293,8 @@ func assertAllOfDisjointConjuncts(t *testing.T, doc *ir.Document, diags []ir.Dia
 			diagsAt(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name),
 			"%s: conjuncts sharing no value are reported once, at the schema", name)
 	}
-	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
-		diagsAt(diags, diag.DegradedConstruct, "/components/schemas/Inline/allOf/1"),
-		"the inline entry's residue is an info, since the schema carries the warning")
+	assert.Empty(t, diagsAt(diags, diag.DegradedConstruct, "/components/schemas/Inline/allOf/1"),
+		"the bottom keeps the inline entry whole, and the schema's warning is its one report")
 	assert.Empty(t, diagsAt(diags, diag.DegradedConstruct, "/components/schemas/SharedNull"),
 		"a null both conjuncts admit is a value they share")
 
@@ -304,18 +303,19 @@ func assertAllOfDisjointConjuncts(t *testing.T, doc *ir.Document, diags []ir.Dia
 	assert.Nil(t, ownType.Base, "a model composes no list")
 	assert.Contains(t, ownType.Unmodeled, "openapi:$ref", "the $ref to the list is kept")
 
+	// A $ref to an object beside one to a string share no kind: the closed
+	// bottom composes neither and keeps both.
 	twoRefs, ok := doc.Types[componentID("TwoRefs")].(*ir.Model)
 	require.True(t, ok)
-	require.NotNil(t, twoRefs.Base, "the one $ref to an object is the Base")
-	assert.Equal(t, componentID("Obj"), twoRefs.Base.Target)
+	assert.Nil(t, twoRefs.Base, "the bottom composes nothing")
 	assert.Empty(t, twoRefs.Mixins)
-	assert.Contains(t, twoRefs.Unmodeled, "openapi:$ref", "the $ref to the string is kept")
+	assert.ElementsMatch(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, slices.Collect(maps.Keys(twoRefs.Unmodeled)))
 
 	inline, ok := doc.Types[componentID("Inline")].(*ir.Model)
 	require.True(t, ok)
-	require.NotNil(t, inline.Base, "the sole $ref is the Base")
-	assert.Equal(t, componentID("Obj"), inline.Base.Target)
-	assert.Contains(t, inline.Unmodeled, "openapi:type", "and the inline entry's type is still kept, under its own key")
+	assert.Nil(t, inline.Base, "the bottom composes nothing")
+	assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:allOf/1"}, slices.Collect(maps.Keys(inline.Unmodeled)),
+		"the $ref and the inline entry, each under its own key")
 }
 
 // assertAllOfPositionConstraints pins GitHub #407: a value constraint written

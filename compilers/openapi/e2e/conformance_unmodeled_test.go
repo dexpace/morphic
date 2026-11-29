@@ -182,7 +182,16 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	// conjunct of: beside a $ref to an object a string or an integer shares no
 	// value with it, so each is the model over Base keeping what shares none,
 	// with the warning that the conjuncts share no value.
-	for name, key := range map[string]string{"G": "openapi:oneOf", "H": "openapi:anyOf", "I": "openapi:type"} {
+	// A string beside the $ref to an object shares no kind with it, so I is the
+	// closed bottom: no Base, its own $ref under its plain key and the entry
+	// under its entry key.
+	bottom, ok := doc.Types[componentID("I")].(*ir.Model)
+	require.True(t, ok, "I")
+	assert.Nil(t, bottom.Base, "I composes nothing")
+	assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:allOf/0"}, slices.Collect(maps.Keys(bottom.Unmodeled)))
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
+		"/components/schemas/I"), "share no value")
+	for name, key := range map[string]string{"G": "openapi:oneOf", "H": "openapi:anyOf"} {
 		model, ok := doc.Types[componentID(name)].(*ir.Model)
 		require.True(t, ok, name)
 		require.NotNil(t, model.Base, name)
@@ -783,9 +792,6 @@ func assertAllOfRefBranchUnion(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	t.Helper()
 	for name, want := range map[string]struct{ key, raw, at string }{
 		"UnionBranch": {"openapi:oneOf", `[{"type":"string"},{"type":"integer"}]`, "/allOf/0"},
-		// Its type disagrees with the one the composition writes, so the entry
-		// is kept whole.
-		"NestedAllOfBranch": {"openapi:allOf/0/allOf/0", `{"type":"string"}`, "/allOf/0/allOf/0"},
 	} {
 		model := requireModelNode(t, doc, componentID(name))
 		require.NotNil(t, model.Base, name)
@@ -800,6 +806,21 @@ func assertAllOfRefBranchUnion(t *testing.T, doc *ir.Document, diags []ir.Diagno
 				"/components/schemas/"+name), "share no value", name)
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 			diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+want.at), name)
+	}
+	// A string nested beside the entry's $ref to an object shares no kind with
+	// it: the closed bottom keeps its own type and properties under their plain
+	// keys and the entry whole, $ref inside, under its entry key, with the one
+	// warning and no report of what has no home.
+	nested := requireModelNode(t, doc, componentID("NestedAllOfBranch"))
+	assert.Nil(t, nested.Base, "the bottom composes nothing")
+	assert.ElementsMatch(t, []string{"openapi:allOf/0", "openapi:properties", "openapi:type"},
+		slices.Collect(maps.Keys(nested.Unmodeled)))
+	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
+		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/NestedAllOfBranch"))
+	for _, d := range diags {
+		if strings.HasPrefix(string(d.Provenance.Pointer), "/components/schemas/NestedAllOfBranch") {
+			assert.NotContains(t, d.Message, "no home for properties, type")
+		}
 	}
 }
 
