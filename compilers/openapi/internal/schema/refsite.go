@@ -361,9 +361,9 @@ func recordKeptDiscriminatorRoutes(loweringContext lowering.Ctx, pointer jsontex
 		written[entry.Value] = entry.Target
 	}
 	site := LandingSite{Source: loweringContext.Place().Source, Pointer: pointer}
-	routes := runTrackersOf(loweringContext).keptDiscriminatorRoutes
+	landings := make([]Landing, 0, len(mapping)+1)
 	for _, tag := range slices.Sorted(maps.Keys(mapping)) {
-		routes[site] = append(routes[site], Landing{
+		landings = append(landings, Landing{
 			ID:            mapping[tag],
 			Path:          ids.Ptr("mapping", tag),
 			Ref:           written[tag],
@@ -371,13 +371,17 @@ func recordKeptDiscriminatorRoutes(loweringContext lowering.Ctx, pointer jsontex
 		})
 	}
 	if def != "" {
-		routes[site] = append(routes[site], Landing{
+		landings = append(landings, Landing{
 			ID:            def,
 			Path:          ids.Ptr("defaultMapping"),
 			Ref:           discriminator.DefaultMapping,
 			Discriminator: true,
 		})
 	}
+	// Assigned, not appended: a keeper asked twice of one discriminator, as a
+	// dry run of an alias's keepers asks before the alias is hoisted, records
+	// its routes once.
+	runTrackersOf(loweringContext).keptDiscriminatorRoutes[site] = landings
 }
 
 // ReferenceLandings returns every resolved schema $ref landing in the run's

@@ -120,6 +120,15 @@ func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statemen
 func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
 	st stand,
 ) (builtPosition, []ir.Diagnostic) {
+	cons, kept, diags := aliasBounds(loweringContext, schema, pointer, target, st)
+	return internAliasHolding(loweringContext, ts, cons, kept, st.pointer(pointer), target), diags
+}
+
+// aliasBounds returns what the alias internAlias hoists holds of the bounds
+// schema, written at pointer and standing where st says, writes, what is kept
+// beside them, and their findings.
+func aliasBounds(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, st stand,
+) (*ir.Constraints, ir.Unmodeled, []ir.Diagnostic) {
 	var kept ir.Unmodeled
 	foldedEntries := positionFoldedEntries(loweringContext, schema, pointer, target)
 	if st.of != nil {
@@ -127,7 +136,7 @@ func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statem
 	}
 	homes := aliasHomes(loweringContext, schema, pointer, target, st)
 	cons, diags := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes.value)
-	return internAliasHolding(loweringContext, ts, cons, kept, st.pointer(pointer), target), diags
+	return cons, kept, diags
 }
 
 // aliasHomes returns the homes of the alias over target hoisted for schema,
@@ -158,9 +167,14 @@ func internAliasHolding(loweringContext lowering.Ctx, ts *compile.Types, cons *i
 	pointer jsontext.Pointer, target ir.TypeRef,
 ) builtPosition {
 	return internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, kept)
 		// No reader asks what an alias read: what its position leaves unread
 		// is decided before it is hoisted (keepUnreadShared, keepsAtOutcome).
-		return &ir.Scalar{TypeCommon: common, Base: new(target), Constraints: cons}, 0
+		return aliasHolding(common, cons, kept, target), 0
 	})
+}
+
+// aliasHolding returns the alias over target of common, holding cons and kept.
+func aliasHolding(common ir.TypeCommon, cons *ir.Constraints, kept ir.Unmodeled, target ir.TypeRef) *ir.Scalar {
+	common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, kept)
+	return &ir.Scalar{TypeCommon: common, Base: new(target), Constraints: cons}
 }

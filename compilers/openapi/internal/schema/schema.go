@@ -267,6 +267,14 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, declarationFoldedEntries(loweringContext, schema, target, pointer))) {
 		return target, append(diags, unhomedFindings(loweringContext, schema, target, pointer, home)...)
 	}
+	if usesAlias(loweringContext, schema, target) {
+		alias, findings := scratchAlias(loweringContext, schema, target, pointer)
+		findings = slices.Concat(findings, declarationOn(loweringContext, schema, target, pointer, home, builtPosition{node: alias, id: alias.ID}),
+			keptOn(loweringContext, ts, schema, target, pointer, alias, nil))
+		if !aliasHolds(alias) {
+			return target, append(diags, findings...)
+		}
+	}
 	homeBuilt, ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer)
 	diags = append(diags, homeDiags...)
 	if homeBuilt.node != nil {
