@@ -358,9 +358,10 @@ func TestAllOf_AGhostRefEntryKeepingAKeyLowersAsWithoutIt(t *testing.T) {
 }
 
 // TestMembers_AModelOverAnAliasInAnotherDocumentReadsThroughIt holds a model
-// whose base is an alias another document declares, of a model a $dynamicRef
-// there expands to, beside a schema redeclaring that model's member: the
-// redeclaration is read against the member the alias leads to.
+// composing an alias another document declares, of a composition a
+// $dynamicRef there expands to, beside a schema redeclaring that model's
+// member: the redeclaration is read against the member the alias leads to,
+// and its report names the type that member is declared as.
 func TestMembers_AModelOverAnAliasInAnotherDocumentReadsThroughIt(t *testing.T) {
 	t.Parallel()
 	doc, diags, _ := compileFiles(t, map[string]string{"other.yaml": `openapi: 3.1.0
@@ -368,25 +369,23 @@ info: {title: other, version: "1"}
 paths: {}
 components:
   schemas:
+    Base: {type: object, properties: {children: {type: array, items: {type: string}}, b: {type: integer}}}
     Tree:
       $dynamicAnchor: node
-      type: object
-      properties:
-        children: {type: array, items: {$dynamicRef: "#node"}}
+      allOf:
+        - {$ref: '#/components/schemas/Base'}
+        - {type: object, properties: {children: {type: array, maxItems: 3}, b: {type: integer, minimum: 1}}}
     Leaf: {$dynamicRef: "#node"}
 `}, openapitest.ComponentSpecVer("3.1.0", `    Leaf: {$ref: "./other.yaml#/components/schemas/Leaf"}
-    Sub: {allOf: [{$ref: "./other.yaml#/components/schemas/Leaf"}, {type: object, properties: {children: {type: string}}}]}
+    Sub: {allOf: [{$ref: "./other.yaml#/components/schemas/Leaf"}, {type: object, properties: {children: {type: string}, b: {type: integer, maximum: 9}}}]}
 `), openapi.Options{AllowExternalRefs: true})
 
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "Leaf").(*ir.Model)
-	require.True(t, ok, "got %T", typeByName(doc, "Leaf"))
-	require.NotNil(t, model.Base)
-	alias, ok := doc.Types[model.Base.Target].(*ir.Scalar)
-	require.True(t, ok, "the base is the other document's alias: got %T", doc.Types[model.Base.Target])
-	require.NotNil(t, alias.Base)
-	assert.Equal(t, ir.TypeID("type/openapi@other.yaml/components/schemas/Tree"), alias.Base.Target)
-	assert.Len(t, withCode(diags, diag.ConflictingRedecl), 1, "the redeclared member is read through the alias: %+v", diags)
+	require.NotNil(t, typeByName(doc, "Leaf"))
+	redeclared := withCode(diags, diag.ConflictingRedecl)
+	require.Len(t, redeclared, 1, "the redeclared member is read through the alias: %+v", diags)
+	assert.Contains(t, redeclared[0].Message,
+		"incompatible types type/primitive/string and type/composed@other.yaml/components/schemas/Tree/allOf/1/properties/children")
 }
 
 // TestAllOf_AnUnconvertedConstBesideKindsSharingNoneIsTheBottom holds a const
