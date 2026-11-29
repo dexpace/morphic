@@ -1353,3 +1353,17 @@ func TestKeptUnderOwnKeyAt_NamesWhatTheSchemaAtAPointerKeepsUnderItsOwnKey(t *te
 	assert.Equal(t, []string{"x"}, claims.KeptUnderOwnKeyAt(ledgerPositionPointer))
 	assert.Empty(t, claims.KeptUnderOwnKeyAt(ledgerPositionPointer+"/other"), "nothing is written there")
 }
+
+// TestSettle_AnEntryKeptWholeNamesWhatItsWriterReads pins the report of an
+// entry kept whole whose writer reads a keyword into the node beside one it
+// keeps: the entry holds both, so its report names both, in the order the
+// entry writes them.
+func TestSettle_AnEntryKeptWholeNamesWhatItsWriterReads(t *testing.T) {
+	t.Parallel()
+	first := ledgerEntrySite("allOf/0", WritesBeside, 0)
+	entry := ledgerEntry(first, `{"x-k":1,"enum":["a"]}`)
+	entry.KeptWhole = true
+	ledger := ledgerOf([]KeptEntry{entry}, ledgerClaim(first, "x-k", "1"), ledgerRead(first, "enum", `["a"]`))
+	assertLedgerSettles(t, ledger, ir.Unmodeled{"openapi:allOf/0": ledgerKeptWhole(entry, ir.ReasonDegradedLowering)},
+		[]ir.Diagnostic{ledgerWholeReport(first, []string{"x-k", "enum"}, ir.ReasonDegradedLowering)})
+}

@@ -122,8 +122,12 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
 		case stated(entry.schema.Schema):
 			// The principal's node keeps what it passes over (preserveUnusedCombinator).
+			// An enum a const passes over, the conjunct's own or one elected
+			// elsewhere, is kept as the same schema written alone keeps it,
+			// whatever the value set says.
+			passed := !standsHere && (passesOverEnum(entry.schema.Schema) || constElected && !refinement.principalIs(entry))
 			read := passingOverEnum(residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.entryFoldsIntoPosition[i], standsHere,
-				collapsed && refinement.principalIs(entry), homes, pair && !refinement.principalIs(entry)), constElected && !refinement.principalIs(entry))
+				collapsed && refinement.principalIs(entry), homes, pair && !refinement.principalIs(entry)), passed)
 			residues[i] = unmergedEntryKeys(entry.schema.Schema, lessPattern(read, standsHere && patternBeside(schema, entry.schema.Schema, homes)))
 		}
 	}
@@ -224,10 +228,6 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 			return !set
 		case standsHere:
 			return keyBit(key) != 0 || said(admissionReaderValue, refinementValue, typed, bs, key)
-		case key == "enum" && passesOverEnum(bs):
-			// A conjunct's own election passes its enum over, kept as the same
-			// schema written alone keeps it, whatever the value set says.
-			return false
 		default:
 			return said(admissionReaderValue, refinementValue, typed, bs, key)
 		}
@@ -632,7 +632,7 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, ts *compi
 	for _, b := range k.refEntries {
 		// A $ref naming nothing is reported where the reference is resolved,
 		// and one a cut read kept once at the position (reportCut).
-		if refKept[b.entry.pointer] && b.vote != refNamesNothing && b.vote != refCut && !k.setsApart {
+		if refKept[b.entry.pointer] && b.vote != refNamesNothing && b.vote != refCut && b.vote != refApart && !k.setsApart {
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s", keptWhy(k.comp, b, alone)))
 		}
 	}
@@ -844,9 +844,6 @@ func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 	case refOutsideSet:
 		return "the conjuncts of " + of + " share no value, and its value set is elected before the rest, " +
 			"holding values this $ref's target does not, so the $ref is kept verbatim under Unmodeled"
-	case refApart:
-		return "the value sets of " + of + " share no member, so no conjunct is the one it lowers from, and the " +
-			"$ref is kept verbatim under Unmodeled"
 	case refAround:
 		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, so " +
 			"what its other conjuncts say decides; the $ref is kept verbatim under Unmodeled"
