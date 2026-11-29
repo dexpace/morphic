@@ -489,6 +489,49 @@ func TestFoldReports_AReportSitsWhereTheLostValueIsDeclared(t *testing.T) {
 	}
 }
 
+// TestFoldReports_ARefusalSitsWhereEachValueIsWritten pins where a refusal of
+// a member a part settled sits, and what it names: P's member takes its
+// default from one declaration and its examples from one, and Q's enum admits
+// neither, so each value is refused where it is written, in one report where
+// one declaration writes both and in one each where two do.
+func TestFoldReports_ARefusalSitsWhereEachValueIsWritten(t *testing.T) {
+	t.Parallel()
+	const (
+		q      = "Q: {type: object, properties: {id: {type: string, enum: [z]}}}"
+		m      = "M: {allOf: [{$ref: '#/components/schemas/P'}, {$ref: '#/components/schemas/Q'}]}"
+		p      = "P: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}"
+		prefix = `the merge cannot show that the type the declarations of field "id" merge to admits the `
+		suffix = ` gives; not adopted, and that declaration stays declared on its model`
+	)
+	refused := func(what, at string) string { return at + ": " + prefix + what + " the declaration at " + at + suffix }
+	for _, tc := range []struct {
+		name    string
+		schemas []string
+		want    []string
+	}{
+		{name: "two declarations writing them", schemas: []string{"A: {type: object, properties: {id: {default: aa}}}",
+			"B: {type: object, properties: {id: {examples: [bb]}}}", p, q, m},
+			want: []string{refused("default", "/components/schemas/A/properties/id"), refused("examples", "/components/schemas/B/properties/id")}},
+		{name: "one declaration writing both", schemas: []string{"A: {type: object, properties: {id: {default: aa, examples: [bb]}}}",
+			"B: {type: object, properties: {id: {description: b}}}", p, q, m},
+			want: []string{refused("default and examples", "/components/schemas/A/properties/id")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(foldSpec(tc.schemas...))}, compilers.Options{})
+			require.NoError(t, err)
+			var got []string
+			for _, diagnostic := range diags {
+				if strings.HasPrefix(diagnostic.Message, prefix) {
+					got = append(got, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
+				}
+			}
+			slices.Sort(got)
+			assert.Equal(t, tc.want, got, "%+v", diags)
+		})
+	}
+}
+
 // describedAt reads src and returns whether the schema at a pointer into it
 // writes a description, itself or through the $ref it writes, read a bounded
 // number of hops.

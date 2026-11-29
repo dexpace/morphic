@@ -701,8 +701,21 @@ func (f *folding) foldValues() {
 
 // refuse notes at decls[i] that the field does not adopt the values it gives,
 // what, its default, its examples or both, which the merged type is not shown
-// to admit.
+// to admit: both in one note where one place writes them, and each in its own
+// at its place where a settled member took them from two (placeOf).
 func (f *folding) refuse(i int, what []string) {
+	if len(what) > 1 && placeOf(f, i, what[0]) != placeOf(f, i, what[1]) {
+		for _, field := range what {
+			noteRefusal(f, i, []string{field})
+		}
+		return
+	}
+	noteRefusal(f, i, what)
+}
+
+// noteRefusal notes at decls[i] that the field does not adopt what it gives,
+// values one place writes, there and naming it.
+func noteRefusal(f *folding, i int, what []string) {
 	field := what[0]
 	f.notes[i] = append(f.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: placeOf(f, i, field), message: fmt.Sprintf(
 		"the merge cannot show that the type the declarations of field %q merge to admits the %s the "+
