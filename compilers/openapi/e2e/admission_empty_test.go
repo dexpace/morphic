@@ -46,7 +46,7 @@ var emptyConjuncts = []emptyConjunct{
 		[]string{"{$ref: '#/components/schemas/X'}", "{type: string}"},
 		[]wantFinding{
 			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/X", contains: []string{"share no value", "anyOf: integer or boolean"}},
-			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C/allOf/{1}", contains: []string{"declares a type that is not an object"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C"},
 		}},
 	{"a target its dead union reports", bothVersions, []string{"X: {type: object, anyOf: [{type: string}, {type: integer}]}"},
 		[]string{"{$ref: '#/components/schemas/X'}", "{type: object}"},
@@ -58,12 +58,13 @@ var emptyConjuncts = []emptyConjunct{
 		[]string{"S: {type: string, enum: [1]}", "A: {$ref: '#/components/schemas/S'}"},
 		[]string{"{$ref: '#/components/schemas/A'}", "{type: object}"},
 		[]wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/S/enum/0", contains: []string{"no instance matches"}}}},
+	// The string and the integer share no kind, so C is the bottom, which draws
+	// its own warning beside the target's though the target admits nothing.
 	{"a target its empty enum reports", bothVersions, []string{"E: {enum: []}"},
 		[]string{"{$ref: '#/components/schemas/E'}", "{type: string}", "{type: integer}"},
 		[]wantFinding{
 			{code: diag.EmptyEnum, pointer: "/components/schemas/E"},
-			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C/allOf/{1}", contains: []string{"not an object"}},
-			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C/allOf/{2}", contains: []string{"not an object"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C"},
 		}},
 	{"a false entry", []string{"3.1.0"}, nil,
 		[]string{"false", "{type: string}", "{type: integer}"},

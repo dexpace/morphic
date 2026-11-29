@@ -188,8 +188,9 @@ func TestKeptFailedRef_ARefOnALoopIsKeptLikeOneThatNamesNothing(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			// Self's first entry names itself: the chain of $refs it starts leads
-			// back to it, and lands on no schema. Into's entry names a schema that
-			// is on a loop, which is itself declared and so resolves.
+			// back to it, and lands on no schema. Into's entry names a schema on a
+			// loop, which admits every kind, so Into lowers as over a schema
+			// writing nothing: the $ref and its bound kept, no Base.
 			schemas := []string{
 				"LA: {$ref: '#/components/schemas/LB'}",
 				"LB: {$ref: '#/components/schemas/LA'}",
@@ -201,8 +202,10 @@ func TestKeptFailedRef_ARefOnALoopIsKeptLikeOneThatNamesNothing(t *testing.T) {
 				got := keptKeywordsOf(doc, "Self")
 				require.Equal(t, degradedKept("openapi:$ref", "openapi:minLength"), keptKeywordReasons(got), "Self")
 				assert.Equal(t, `"#/components/schemas/Self/allOf/0"`, got["openapi:$ref"][0].value)
-				assert.Empty(t, keptKeywordsOf(doc, "Into"), "Into: a $ref to a declared schema is lowered, not kept")
-				assert.NotNil(t, requireModelOf(t, doc, "Into").Base, "Into: the reference is its base")
+				into := keptKeywordsOf(doc, "Into")
+				assert.Contains(t, into, "openapi:$ref", "Into: the reference is kept")
+				assert.Contains(t, into, "openapi:minLength", "Into: the bound beside it is kept")
+				assert.Nil(t, requireModelOf(t, doc, "Into").Base, "Into: the loop is no base")
 				var cycles int
 				for _, diagnostic := range diags {
 					if diagnostic.Severity == ir.SeverityError {

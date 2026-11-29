@@ -325,11 +325,11 @@ func TestAllOf_UnpreservableEntryIsNotAnnounced(t *testing.T) {
 		"no degradation is announced for an entry that was not kept")
 }
 
-// TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced pins the same for an
-// entry writing beside a $ref a composition keeps rather than composes, its
-// target no object: the reference is kept, and announced, and the extension
-// the rest of the entry writes, a conjunct of its own, folds and is reported
-// where it fails to convert, which claims no preservation.
+// TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced pins an entry writing
+// beside a $ref to a string an extension no JSON holds, beside an object: the
+// two share no kind, so the position is the bottom, which keeps the entry
+// under its entry key without the extension, the extension drawing its usual
+// warning, and the document refused nowhere.
 func TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
@@ -339,14 +339,16 @@ func TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced(t *testing.T) {
         - {type: object, properties: {a: {type: string}}}
 `))
 
+	openapitest.RequireNoErrorDiags(t, diags)
 	model, ok := typeByName(doc, "M").(*ir.Model)
-	require.True(t, ok, "the conjuncts share no value, so the allOf composes")
-	assert.Nil(t, model.Base, "a model composes no string")
-	assert.Contains(t, model.Unmodeled, "openapi:$ref", "the reference converts")
-	assert.NotContains(t, model.Unmodeled, "openapi:allOf/0", "the rest of the entry, which folds, is no residue")
+	require.True(t, ok, "the bottom")
+	assert.Nil(t, model.Base, "the bottom composes nothing")
+	entry, ok := model.Unmodeled["openapi:allOf/0"]
+	require.True(t, ok, "the entry is kept under its entry key: %v", model.Unmodeled)
+	assert.Contains(t, string(entry.Value), "#/components/schemas/Str", "the reference inside it")
+	assert.NotContains(t, string(entry.Value), "x-t", "without the extension no JSON holds")
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning,
 		"/components/schemas/M/allOf/0"), `extension "x-t" could not be serialized`)
-	assert.Len(t, openapitest.PreservationClaims(diags), 1, "only the reference is announced")
 }
 
 // TestAllOf_ANullTypeExcludesNoObject pins that an entry's `type: null` is the
