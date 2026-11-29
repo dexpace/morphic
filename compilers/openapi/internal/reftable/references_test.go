@@ -315,7 +315,8 @@ x-l:
 
 // TestPositionOrder_ReadsTheSourceFirstThenEachDocumentByName pins the order a
 // table reads positions in, whatever order it read the documents in: b.yaml
-// is read first, as a.yaml is named only from it.
+// is read first, as a.yaml is named only from it. Within a document a pointer
+// is read as it is written, an array index by its number.
 func TestPositionOrder_ReadsTheSourceFirstThenEachDocumentByName(t *testing.T) {
 	t.Parallel()
 	table := bound(t, head+`components:
@@ -335,6 +336,7 @@ func TestPositionOrder_ReadsTheSourceFirstThenEachDocumentByName(t *testing.T) {
 	assert.Negative(t, order(reftable.DocumentPointer{Doc: a, Pointer: "/P"}, reftable.DocumentPointer{Doc: b, Pointer: "/A"}))
 	assert.Negative(t, order(documentPointerAt("/z"), reftable.DocumentPointer{Doc: a, Pointer: "/A"}))
 	assert.Negative(t, order(reftable.DocumentPointer{Doc: a, Pointer: "/A"}, reftable.DocumentPointer{Doc: a, Pointer: "/P"}))
+	assert.Negative(t, order(documentPointerAt("/allOf/9"), documentPointerAt("/allOf/10")), "an index by its number")
 }
 
 // TestRefKind_SpellsEachKind pins how a kind of object reads in a message.
