@@ -1160,7 +1160,9 @@ referencing position, with why, and the position lowers without it: a schema pos
 type, any other position to nothing at all, so the parameter, response or body it would have named
 is absent. Each is reported once, where it is written, in whichever document, and a `$ref`, a
 schema's or a reference object's, whose chain ends on another failing `$ref` is not reported for it,
-as that one is. A reference object whose hop lands on a position holding no object of its kind, such
+as that one is. A schema `$ref` its readers meet several times, as a union branch beside structure,
+an `allOf` entry and the `$ref` a position names it by, is one fact: the report the first of them
+draws is the one kept, worded as that reader words it. A reference object whose hop lands on a position holding no object of its kind, such
 as a string or a `null` under an extension, draws that error, worded as a schema `$ref`'s is (`it
 names a position that holds no parameter`), and nothing is reported at the position, whichever
 reference reaches it first.
@@ -1224,6 +1226,7 @@ and in what a reference reaches outside its model alike. A Path Item's
 `$ref` is the item's own field, read the same way: one that names nothing is read as left out, and
 the item as what else it writes.
 - Tests: `e2e.TestCompile_ExternalFileRefIsNotReadByDefault`,
+  `e2e.TestUnresolvedRef_ABranchPastTheMergeBoundIsReportedOnce`,
   `e2e.TestCompile_AFetchedDocumentMayNotReachAMorePrivateAddress`,
   `e2e.TestCompile_AnAddressOneDocumentCannotReachIsStillReadForAnother`,
   `e2e.TestCompile_APrivateDocumentMayReachAPrivateAddressButNotALocalOne`,

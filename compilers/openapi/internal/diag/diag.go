@@ -25,7 +25,9 @@ const (
 	// it, with why (reftable.Hop.Why); a $ref whose chain ends on it reports
 	// nothing of its own (docs/compilers/openapi.md#references). The lowering
 	// reports a $ref it cannot follow at its position too, kept only where the
-	// load phase reported none there (openapi.withoutRereported).
+	// load phase reported none there (openapi.withoutRereported), once however
+	// many of its readers meet it, as the first words it (schema's
+	// unresolvedRefReport).
 	UnresolvedRef = "openapi/unresolved-ref"
 	// UnresolvedSecurityScheme reports a security requirement naming a scheme
 	// the compiler resolved no mechanism for, at the requirement, from
