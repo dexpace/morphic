@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"encoding/json/jsontext"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -53,4 +54,37 @@ func TestFold_PlacesAFieldWhereItsOneSourceWritesIt(t *testing.T) {
 	assert.Equal(t, "/A/p", string(placeOf(foldingValue, 0, "description").Pointer))
 	assert.Equal(t, string(foldingValue.place(0).Pointer), string(placeOf(foldingValue, 0, jointField).Pointer))
 	assert.Equal(t, "/A/p", atOf(foldingValue, 0, 0, "description"))
+}
+
+// TestFold_RefusesEachValueWhereItIsWritten pins where a refusal of a member
+// written nowhere sits: its default and examples in one note where one place
+// writes both, and each in a note of its own, at and naming its place, where
+// the member took them from two.
+func TestFold_RefusesEachValueWhereItIsWritten(t *testing.T) {
+	t.Parallel()
+	stubbed, _ := stubMerger(membersRegistry())
+	for name, tc := range map[string]struct {
+		examplesAt jsontext.Pointer
+		want       map[string]string
+	}{
+		"one place writing both": {examplesAt: "/A/p", want: map[string]string{"/A/p": "default and examples the declaration at /A/p gives"}},
+		"two places": {examplesAt: "/B/p", want: map[string]string{"/A/p": "default the declaration at /A/p gives",
+			"/B/p": "examples the declaration at /B/p gives"}},
+	} {
+		brought := declaration{property: declared("p", "type/primitive/string", "/M/p"), typeAt: sitesAt("/T/p"),
+			valueAt: map[string]ir.Provenance{"default": ptrAt("/A/p"), "examples": ptrAt(tc.examplesAt)},
+			via:     &composedEntry{target: "type/A", at: "/N/allOf/0"}}
+		foldingValue := &folding{g: &stubbed.Merger, decls: []declaration{brought}, notes: make([][]note, 1)}
+
+		foldingValue.refuse(0, []string{"default", "examples"})
+
+		got := map[string]string{}
+		for _, noteValue := range foldingValue.notes[0] {
+			got[string(noteValue.at.Pointer)] = noteValue.message
+		}
+		require.Len(t, got, len(tc.want), name)
+		for at, says := range tc.want {
+			assert.Contains(t, got[at], "admits the "+says+";", name)
+		}
+	}
 }
