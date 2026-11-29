@@ -372,28 +372,31 @@ func TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 
 // TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced pins an entry writing
 // beside a $ref to a string an extension no JSON holds, beside an object: the
-// two share no kind, so the position is the bottom, which keeps the entry
-// under its entry key without the extension, the extension drawing its usual
-// warning, and the document refused nowhere.
+// two share no kind, so the position is the bottom. The extension alone is
+// left out, with its usual warning, so the entry is the $ref its twin writes
+// alone, kept and reported as that twin's, and the document refused nowhere;
+// so is one whose value set shares no member with the set beside it, and an
+// inline entry the bottom keeps whole.
 func TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
+	doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
     M:
       allOf:
-        - {$ref: '#/components/schemas/Str', x-t: `+unpreservableValue+`}
+        - {$ref: '#/components/schemas/Str'`+unconvertibleExtension+`}
         - {type: object, properties: {a: {type: string}}}
-`))
+`), unconvertibleExtension, "/components/schemas/M/allOf/0")
 
-	openapitest.RequireNoErrorDiags(t, diags)
 	model, ok := typeByName(doc, "M").(*ir.Model)
 	require.True(t, ok, "the bottom")
 	assert.Nil(t, model.Base, "the bottom composes nothing")
-	entry, ok := model.Unmodeled["openapi:allOf/0"]
-	require.True(t, ok, "the entry is kept under its entry key: %v", model.Unmodeled)
-	assert.Contains(t, string(entry.Value), "#/components/schemas/Str", "the reference inside it")
-	assert.NotContains(t, string(entry.Value), "x-t", "without the extension no JSON holds")
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning,
-		"/components/schemas/M/allOf/0"), `extension "x-t" could not be serialized`)
+	require.Contains(t, model.Unmodeled, "openapi:$ref", "the reference is kept as its twin keeps it")
+	assert.JSONEq(t, `"#/components/schemas/Str"`, string(model.Unmodeled["openapi:$ref"].Value))
+
+	requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpecVer("3.1.0", `    Set: {enum: [a, b]}
+    V: {allOf: [{$ref: '#/components/schemas/Set'`+unconvertibleExtension+`}, {enum: [c]}]}
+`), unconvertibleExtension, "/components/schemas/V/allOf/0")
+	requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpecVer("3.1.0",
+		"    B: {allOf: [{type: string}, {type: integer"+unconvertibleExtension+"}]}\n"), unconvertibleExtension, "/components/schemas/B/allOf/1")
 }
 
 // TestAllOf_ANullTypeExcludesNoObject pins that an entry's `type: null` is the

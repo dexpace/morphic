@@ -113,7 +113,7 @@ func apartNames(schema *statement.Schema, comp allOfComposition, conjuncts []con
 // beside other keys by its own.
 func conjunctName(schema *statement.Schema, comp allOfComposition, cj conjunct) string {
 	switch {
-	case cj.entry != nil && cj.entry.split:
+	case cj.entry != nil && cj.entry.split && comp.writesBeside(cj.entry.pointer):
 		return comp.entryPath(cj.entry.pointer) + "/$ref"
 	case cj.entry != nil:
 		return comp.entryPath(cj.entry.pointer)
@@ -251,7 +251,7 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 		switch {
 		case entry.wrapper:
 			out = append(out, conjunctAtom{name: name, admits: declaredInstanceTypes(entry.schema.Schema), words: entry.schema.Schema})
-		case entry.split:
+		case entry.split && comp.writesBeside(entry.pointer):
 			out = append(out, conjunctAtom{name: name + "/$ref", admits: admission.admits, st: entry.schema, written: ref})
 		case passed != nil && entry.schema.Ref == nil:
 			out = append(out, electedAtom(loweringContext, schema, entry, name, ref))

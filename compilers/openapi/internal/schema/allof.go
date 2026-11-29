@@ -102,7 +102,7 @@ func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allO
 	diags := diagDisjointConjuncts(loweringContext, comp, composedShape)
 	whole := map[jsontext.Pointer]bool{}
 	for _, entry := range comp.entries {
-		if entry.schema.Ref == nil && entry.pointer.Parent() == pointer+"/allOf" {
+		if entry.schema.Ref == nil && entry.pointer.Parent() == pointer+"/allOf" && !dropsAllBeside(entry) {
 			whole[entry.pointer] = true
 		}
 	}
@@ -114,7 +114,7 @@ func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allO
 			// keywords is an entry at the position itself.
 		case entry.schema.Ref != nil && !whole[entry.pointer]:
 			refs = append(refs, wholeRefEntry{entry: entry})
-		case entry.schema.Ref == nil:
+		case entry.schema.Ref == nil && !dropsAllBeside(entry):
 			node := entry.schema.Node
 			if entry.schema.WrittenBeside != nil {
 				// An entry writing a $ref beside other keys is kept once, as
@@ -128,6 +128,24 @@ func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allO
 	}
 	_, refDiags := keepRefConjuncts(loweringContext, &model.Unmodeled, refs, pointer)
 	return model, 0, append(diags, refDiags...)
+}
+
+// dropsAllBeside reports whether entry is what an allOf entry writes beside a
+// $ref (besideRef) and writes only vendor extensions no JSON holds
+// (annotation.ExtensionNoJSONHolds), which every keeping leaves out, so the
+// entry reads as its twin writing the $ref alone.
+func dropsAllBeside(entry allOfEntry) bool {
+	return besideRef(entry) && !slices.ContainsFunc(entry.schema.Keys, func(key statement.Key) bool {
+		return !annotation.ExtensionNoJSONHolds(entry.schema.Schema, key.Name)
+	})
+}
+
+// writesBeside reports whether the $ref entry of a written at pointer writes
+// beside its reference anything a keeping holds (dropsAllBeside).
+func (a allOfComposition) writesBeside(pointer jsontext.Pointer) bool {
+	return slices.ContainsFunc(a.entries, func(entry allOfEntry) bool {
+		return entry.pointer == pointer && besideRef(entry) && !dropsAllBeside(entry)
+	})
 }
 
 // allOfEntry is one inline-or-ref entry of an allOf composition after nested
