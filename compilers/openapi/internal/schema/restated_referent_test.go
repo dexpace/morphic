@@ -32,7 +32,8 @@ const restatedTargets = `    Flag: {type: string, x-auditable: true}
 // its own $ref resolved once: where the referent's element writes each key the
 // entry's does alike, and otherwise notes alone, the entry says nothing and
 // the property keeps and reports nothing; where either writes a bound the
-// other lacks, or the referent's $ref names nothing, the entry is kept.
+// other lacks, or the referent's $ref names nothing, the entry is kept. A $ref
+// naming nothing cuts no read, so none of them is a Model.
 func TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing(t *testing.T) {
 	t.Parallel()
 	const entry = "{type: string, x-auditable: true}"
@@ -58,6 +59,8 @@ func TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing(t *test
 			held = node.Common().Unmodeled
 		}
 		assert.Contains(t, held, "openapi:items", "%s says something of its own", wire)
+		_, composed := doc.Types[property.Type.Target].(*ir.Model)
+		assert.False(t, composed, "%s: the kinds are an array alone, so no Model", wire)
 		assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, at), 1, wire)
 	}
 }
