@@ -1307,7 +1307,8 @@ it sees. Changes made together in one bump are listed together under it.
   `additionalProperties`, a `oneOf` branch or a body, or a schema lowered to a shared primitive,
   itself or through the inline `allOf` entry it refines to, beside keywords it does not read whose
   values no JSON value holds (`required`, `default` or `minimum` on a string, or an unknown
-  keyword), at `items`. What their keepers report stands, once, at the position, as the node
+  keyword), at `items`, `prefixItems`, `additionalProperties`, a `oneOf` branch or a request or
+  response body. What their keepers report stands, once, at the position, as the node
   reported it; a use admitting null keeps its `Model`. On the golden spec this drops one `Model`
   holding only its `Base`, at a 4XX response body. The home of an expanded dynamic reference to
   an object, at those positions or a component, is the `Model` composing that object, as a
