@@ -38,12 +38,8 @@ type admissionReader struct {
 	// nullable keyword (specrules.SchemaRules.Defines). A schema the read
 	// reaches elsewhere is read in its own document's (definesNullableAt).
 	nullable bool
-	// cut marks a read that met what no cap answers for: a cycle, a $ref
-	// landing on no schema or a value it cannot convert. incomplete holds it
-	// too, and a read past a cap besides.
-	cut     bool
-	reads   budget.Budget
-	members budget.Budget
+	reads    budget.Budget
+	members  budget.Budget
 	// walked hears how many members each value set comparison of the election
 	// looks up, for a test to hold it to the sets it compares; a compile leaves
 	// it nil.
@@ -61,26 +57,23 @@ func newAdmissionReader(loweringContext lowering.Ctx) admissionReader {
 		reads: budget.New(budget.AtMost(maxAdmissionReads)), members: budget.New(budget.AtMost(maxAdmissionMembers))}
 }
 
-// incomplete reports whether the read met what it cannot answer for: a cycle
-// or more than its budget, a $ref landing on no schema, or a value it cannot
-// convert.
+// incomplete reports whether the read met what it cannot answer for: more
+// schemas or value-set members than its budget takes. A cycle, a $ref landing
+// on no schema and a value set no reading converts each admit every kind, and
+// cut nothing.
 func (w *admissionReader) incomplete() bool { return w.reads.Exhausted() || w.members.Exhausted() }
 
 // of is what js, a schema of any form written anywhere, admits, as the run
 // reads it once (admissionOf): what its keywords say, in the dialect of the
 // document holding it, conjoined with its allOf, its unions and what its $ref
-// lands on. It spends what that read takes in, so a read past either cap, or
-// one admissionOf could not settle, is cut short here as reading it would be.
+// lands on. It spends what that read takes in, so a read past either cap is cut
+// short here as reading it would be.
 // A $dynamicRef the read meets masks no kind: one the position expands is read
 // as what it names, and any other admits every kind.
 func (w *admissionReader) of(js *statement.Statement) admitted {
 	admission := admissionOf(w.c, js)
 	w.reads.Spend(admission.reads)
 	w.members.Spend(admission.members)
-	if admission.cut {
-		w.cut = true
-		w.reads.Exhaust()
-	}
 	return admission.admitted
 }
 
@@ -106,19 +99,12 @@ func loweredAs(loweringContext lowering.Ctx, js *statement.Statement, read admit
 
 // lowersTo returns the kinds js lowers to, null aside, and whether the
 // kind-inference policy read them: what the run's admission of it settles
-// (settleKinds), and where that read is cut short, what the policy reads off
-// the keywords js writes itself (claimedKinds), else every kind. The election,
-// the readers of what a position already says and the lowering of a schema
-// naming no kind each read a statement's kinds here.
+// (settleKinds), read whole at any size. The election, the readers of what a
+// position already says and the lowering of a schema naming no kind each read
+// a statement's kinds here.
 func lowersTo(loweringContext lowering.Ctx, js *statement.Statement) (kindSet, bool) {
 	admission := admissionOf(loweringContext, js)
-	if !admission.cut {
-		return admission.kinds, admission.inferred
-	}
-	if claims := claimedKinds(loweringContext, js.Schema); claims != 0 {
-		return claims, true
-	}
-	return anyInstance, false
+	return admission.kinds, admission.inferred
 }
 
 // writtenLowered is what schema's own keywords admit as admissionReaderValue
@@ -445,6 +431,15 @@ func (w *admissionReader) holds(held admitted, schema *statement.Schema, key str
 	case "format":
 		return held.formsWithin(w.written(schema, w.nullable))
 	case "enum", "const":
+		// A set no reading converts is no conjunct of the reading, which
+		// leaves it every kind: kept and reported as written, never said.
+		members := schema.Enum()
+		if key == "const" {
+			members = []*yaml.Node{schema.Const()}
+		}
+		if memberSetOf(w.c, valueSetOf{schema, key}, members).unread {
+			return false
+		}
 		return held.valuesWithin(w.written(schema, w.nullable))
 	case "items":
 		return w.itemsWithin(held, w.written(schema, w.nullable))

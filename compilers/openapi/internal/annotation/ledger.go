@@ -13,6 +13,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -216,6 +217,20 @@ func (claims *KeptKeywordClaims) Keywords() []string {
 	for _, claim := range claims.claims {
 		if !claim.Read && !seen[claim.Keyword] {
 			seen[claim.Keyword] = true
+			out = append(out, claim.Keyword)
+		}
+	}
+	return out
+}
+
+// KeptUnderOwnKeyAt returns the keywords claims holds written on the schema at
+// pointer and kept there under their own key, each once, in the order first
+// claimed: a writer's own reading of a keyword is no keep.
+func (claims *KeptKeywordClaims) KeptUnderOwnKeyAt(pointer jsontext.Pointer) []string {
+	var out []string
+	for _, claim := range claims.claims {
+		if !claim.Read && claim.Key == EntryKey("", claim.Keyword) && claim.Provenance.Pointer == pointer+ids.Ptr(claim.Keyword) &&
+			!slices.Contains(out, claim.Keyword) {
 			out = append(out, claim.Keyword)
 		}
 	}

@@ -544,7 +544,10 @@ func TestAllOf_ACompositionReadsBoundsByTheTypesItComposes(t *testing.T) {
 
 // TestAllOf_AnEmptyConjunctionKeepsEveryBound pins row 33: the conjuncts of
 // the named schema share no kind, so it admits none and none of the bounds is
-// read, as it would be were the named schema null alone.
+// read, as it would be were the named schema null alone. Each position that
+// admits nothing is a bottom of its own, so S and the property each draw their
+// own warning beside the one at ArrAndObj, naming the target that admits no
+// value: a reader of S alone learns that S is empty.
 func TestAllOf_AnEmptyConjunctionKeepsEveryBound(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, namedSpec("3.1.0", "{allOf: ["+refTo("ArrAndObj")+"], minLength: 1}",
@@ -557,14 +560,18 @@ func TestAllOf_AnEmptyConjunctionKeepsEveryBound(t *testing.T) {
 	assert.Contains(t, model.Unmodeled, "openapi:minLength")
 	assert.Nil(t, propertyOf(t, doc, "Holder", "p").Constraints)
 
-	var warnings []ir.Diagnostic
+	var warnings []string
 	for _, diagnostic := range diags {
 		if diagnostic.Severity == ir.SeverityWarning {
-			warnings = append(warnings, diagnostic)
+			assert.Equal(t, diag.UnsatisfiableSchema, diagnostic.Code, "%+v", diagnostic)
+			warnings = append(warnings, string(diagnostic.Provenance.Pointer))
 		}
 	}
-	require.Len(t, warnings, 1, "%+v", diags)
-	assert.Equal(t, "/components/schemas/ArrAndObj", string(warnings[0].Provenance.Pointer))
+	assert.ElementsMatch(t, []string{"/components/schemas/ArrAndObj", namedP, namedS}, warnings, "%+v", diags)
+	for _, at := range []string{namedS, namedP} {
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, at),
+			"(allOf/0: no value)", "%s names its target as admitting nothing", at)
+	}
 }
 
 // distributedSpec writes a union beside an allOf and the bounds the variants

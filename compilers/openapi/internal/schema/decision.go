@@ -166,8 +166,9 @@ type decision struct {
 	// keepsAllOfWhole marks an allOf nesting past the flattening depth: the
 	// position is the top type keeping the allOf whole (entriesCut).
 	keepsAllOfWhole bool
-	// bottom marks conjuncts whose kinds share none: the closed Model with no
-	// member keeping each (composeBottom).
+	// bottom marks conjuncts whose kinds share none as the election reads
+	// them, which bottomAt reads with the null the policy adds: the closed
+	// Model with no member keeping each (composeBottom).
 	bottom bool
 }
 
@@ -231,7 +232,9 @@ func unionAside(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // (docs/compilers/openapi.md#allof-classification).
 func usesOneRef(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) bool {
 	ref := oneQuietRef(comp)
-	if ref == nil {
+	if ref == nil || refersBackTo(loweringContext, ref, schema) && !statesNothing(schema, 0) {
+		// A $ref whose loop leads back to schema admits every kind there,
+		// so nothing schema writes beside it restates its target.
 		return false
 	}
 	carried := carriedAt(loweringContext, schema)
@@ -369,14 +372,14 @@ func statesNothing(schema *statement.Schema, refKinds kindSet) bool {
 }
 
 // decide reads what refinementOf remembers. Two unions standing alone elect
-// one (unionPair). Else conjuncts sharing no value, or whose kinds, null
-// aside, are an object alone, compose, unless it first elects a conjunct's
-// value set (docs/compilers/openapi.md#competing-keywords) or, where they share
-// one, a union standing alone (soleUnion); so does a read cut short, or past a
-// cap but weighing one $ref alone (pastAlone). Value sets sharing no member
-// compose a Model only where those kinds are an object alone; elsewhere the
-// keywords beside the allOf decide. Anything else, a use of one target saying
-// nothing more (usesOneRef) included, uses its principal.
+// one (unionPair); one $ref with notes beside it is the reference (notedRef).
+// Else conjuncts sharing no value, or whose kinds, null aside, are an object
+// alone, compose, unless it first elects a conjunct's value set
+// (docs/compilers/openapi.md#competing-keywords) or, where they share one, a
+// union standing alone (soleUnion); so does a read past a cap weighing one
+// $ref alone (pastAlone). Any other read a bound cuts decides by what its
+// conjuncts say (cutRead). Anything else, a use of one target saying nothing
+// more (usesOneRef) included, uses its principal.
 func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	comp := allOfEntries(loweringContext, schema, "")
 	one := usesOneRef(loweringContext, schema, comp)
@@ -385,10 +388,13 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	}
 	admissionReader := newAdmissionReader(loweringContext)
 	// The decision is remembered by schema alone, so schema is read in its own
-	// document's dialect, never in that of the reader asking first.
-	admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema))
+	// document's dialect, never in that of the reader asking first, and with
+	// the null the nullable-inference policy reads, which the readers after
+	// the election share, so a conjunct whose null only the policy admits
+	// shares it as one whose dialect defines nullable does.
+	admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema)) || loweringContext.NullableInference.Honours()
 	conjuncts, aside := admissionReader.conjuncts(schema, comp, one)
-	if !one && admissionReader.incomplete() && !admissionReader.cut && !pastAlone(loweringContext, conjuncts, one) {
+	if !one && admissionReader.incomplete() && !pastAlone(loweringContext, conjuncts, one) {
 		return cutRead(loweringContext, schema, conjuncts, len(comp.entries), budgetCut(&admissionReader))
 	}
 	joint := conjuncts[0].read
@@ -408,20 +414,45 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 		principal = unionPair(loweringContext, schema, conjuncts)
 	}
 	contradicts := !one && disjoint(joint, conjuncts, pairEntries(schema, conjuncts))
+	if ref := notedRef(conjuncts); contradicts && principal == nil && ref != nil {
+		// One reference with notes beside it is the reference, whatever its
+		// target admits, which the target reports.
+		principal, contradicts = ref, false
+	}
 	apart := contradicts && joint.fixed && joint.kinds&^kindNull != 0 && kinds != kindObject
 	var names []string
 	if contradicts {
-		names = apartNames(schema, comp, conjuncts, joint)
-	}
-	if principal == nil && (contradicts || kinds == kindObject && !one) {
-		principal = composingElected(loweringContext, &admissionReader, schema, conjuncts, contradicts)
-		if principal == nil && !apart {
-			return decision{aside: aside, apart: names, bottom: contradicts && bodyKinds(&admissionReader, conjuncts) == 0 && !statesEmptySet(conjuncts)}
-		}
+		names = apartNames(schema, comp, conjuncts, joint, emptySetApart(joint, conjuncts))
 	}
 	read := electionRead{schema: schema, comp: comp, conjuncts: conjuncts, joint: joint, kinds: kinds, inferred: inferred,
 		one: one, aside: aside, contradicts: contradicts, apart: apart, names: names}
+	if principal == nil && (contradicts || kinds == kindObject && !one) {
+		elected, settled, done := read.composing(loweringContext, &admissionReader)
+		if done {
+			return settled
+		}
+		principal = elected
+	}
 	return read.elect(loweringContext, &admissionReader, principal)
+}
+
+// composing returns the conjunct read elects where its conjuncts would
+// otherwise compose (composingElected), and, with done, the decision where the
+// read settles there: the bottom where value sets typing no Enum share no
+// member (setsTypeNoEnum, pairsBottom), wherever a set is written, and, where none
+// is elected and the conjuncts are not apart (electionRead.apart), the bottom
+// of kinds sharing none or the composition.
+func (read electionRead) composing(loweringContext lowering.Ctx, admissionReaderValue *admissionReader) (*conjunct, decision, bool) {
+	emptySet := statesEmptySet(read.conjuncts)
+	if read.contradicts && !emptySet && (setsTypeNoEnum(read.joint) || pairsBottom(loweringContext, read.conjuncts)) {
+		return nil, decision{aside: read.aside, apart: apartNames(read.schema, read.comp, read.conjuncts, read.joint, true), bottom: true}, true
+	}
+	principal := composingElected(loweringContext, admissionReaderValue, read.schema, read.conjuncts, read.contradicts)
+	if principal != nil || read.apart {
+		return principal, decision{}, false
+	}
+	bottom := read.contradicts && bodyKinds(admissionReaderValue, read.conjuncts) == 0 && !emptySet
+	return nil, decision{aside: read.aside, apart: read.names, bottom: bottom}, true
 }
 
 // electionRead is what decide read of a position before it elects the
@@ -445,7 +476,7 @@ type electionRead struct {
 func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *admissionReader, principal *conjunct) decision {
 	conjuncts := read.conjuncts
 	votes, electable := voteRefs(loweringContext, conjuncts, read.kinds, read.inferred, len(read.comp.entries))
-	undecided, empty := principal == nil && read.apart, read.contradicts && sharesNoMember(read.joint)
+	undecided, empty := principal == nil && read.apart, read.contradicts && (sharesNoMember(read.joint) || emptySetApart(read.joint, conjuncts))
 	switch {
 	case undecided && empty && leastSet(conjuncts) != nil:
 		principal, undecided = leastSet(conjuncts), false
@@ -459,11 +490,8 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 		contradicts: read.contradicts, sharesNoMember: empty}
 	refAt := readThrough(conjuncts, principal)
 	markBeaten(admissionReader, refinementValue.votes, electable, principal, read.contradicts, undecided)
-	// A use saying nothing more of a reference naming no schema is that
-	// reference, which has nothing for the read to finish.
-	failed := read.one && refAt >= 0 && !namesReferent(loweringContext, read.comp.entries[refAt].schema)
-	refines := failed || !admissionReader.incomplete() || !admissionReader.cut && (read.one || pastAlone(loweringContext, conjuncts, read.one))
-	if !refines && !read.one && !admissionReader.cut {
+	refines := !admissionReader.incomplete() || read.one || pastAlone(loweringContext, conjuncts, read.one)
+	if !refines {
 		return cutRead(loweringContext, read.schema, conjuncts, len(read.comp.entries), budgetCut(admissionReader))
 	}
 	return decision{r: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, refines: refines, aside: read.aside}
@@ -474,12 +502,12 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 // round a loop of references or naming nothing admits every kind
 // (refConjunct), so beside one the kinds are those joint, what the other
 // conjuncts admit together, declares, else what the policy reads off them
-// (restKinds) or off schema's own keywords (claimedKinds), as for the same
-// schema without it.
+// (restKinds), as for the same schema without it. What the policy reads off
+// schema's own keywords lowersTo already gives.
 func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, joint admitted, conjuncts []conjunct) (kindSet, bool) {
 	st := loweringContext.Statements().Read(schema)
 	kinds, inferred := lowersTo(loweringContext, st)
-	if !slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.neutral != 0 }) && !admissionOf(loweringContext, st).cut {
+	if !slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.neutral != 0 }) {
 		return kinds, inferred
 	}
 	if declared := joint.kinds &^ kindNull; declared != anyInstance {
@@ -490,9 +518,6 @@ func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, jo
 	}
 	if rest, restInferred := restKinds(loweringContext, schema, allOfEntries(loweringContext, schema, "")); rest != anyInstance {
 		return rest, restInferred
-	}
-	if claims := claimedKinds(loweringContext, schema); claims != 0 {
-		return claims, true
 	}
 	return kinds, inferred
 }
@@ -513,19 +538,75 @@ func bodyKinds(admissionReaderValue *admissionReader, conjuncts []conjunct) kind
 	return kinds
 }
 
+// bottomAt reports whether the allOf schema writes is the bottom
+// (composeBottom): its conjuncts' kinds share none as the election reads
+// them (decision.bottom), and they share no null the nullable-inference
+// policy reads (nullShared), which composes as the null a dialect's nullable
+// adds does. nullShared reads the decision, so it is asked here, after it.
+func bottomAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	return decisionOf(loweringContext, schema).bottom && !nullShared(loweringContext, schema)
+}
+
 // statesEmptySet reports whether an inline conjunct states a value set with
-// no member, `enum: []`, which is the closed empty Enum rather than the bottom.
+// no member, `enum: []`, which is the closed empty Enum rather than the bottom:
+// a const and an enum sharing no member state none (ownSetsApart).
 func statesEmptySet(conjuncts []conjunct) bool {
 	return slices.ContainsFunc(conjuncts, func(cj conjunct) bool {
-		return (cj.entry == nil || cj.entry.schema.Ref == nil) && cj.read.fixed && len(cj.read.values) == 0 && len(cj.read.joined) == 0
+		return (cj.entry == nil || cj.entry.schema.Ref == nil) && writesEmptyEnum(cj.schema)
+	})
+}
+
+// emptySetApart reports whether joint, what conjuncts admit together, is value
+// sets sharing no member where one is `enum: []`, which shares none with any
+// set (statesEmptySet): the closed empty Enum keeping every set, as sets of
+// one value type sharing none lower (sharesNoMember), whatever the others
+// hold. One set alone shares no member with nothing.
+func emptySetApart(joint admitted, conjuncts []conjunct) bool {
+	return setsStated(conjuncts) > 1 && joint.fixed && joint.size() == 0 && statesEmptySet(conjuncts)
+}
+
+// setsStated counts the conjuncts stating a value set, a $ref's target's
+// among them.
+func setsStated(conjuncts []conjunct) int {
+	sets := 0
+	for _, cj := range conjuncts {
+		if cj.read.fixed {
+			sets++
+		}
+	}
+	return sets
+}
+
+// writesEmptyEnum reports whether schema writes `enum: []`.
+func writesEmptyEnum(schema *statement.Schema) bool {
+	return enumWritten(schema) && len(schema.Enum()) == 0
+}
+
+// pairsBottom reports whether an inline conjunct writes a const and an enum
+// sharing no member that type no Enum (setsBottom), which the position is the
+// bottom of, as that schema written flat is.
+func pairsBottom(loweringContext lowering.Ctx, conjuncts []conjunct) bool {
+	return slices.ContainsFunc(conjuncts, func(cj conjunct) bool {
+		return (cj.entry == nil || cj.entry.schema.Ref == nil) && ownSetsApart(loweringContext, cj.schema) == setsBottom
 	})
 }
 
 // sharesNoMember reports whether joint, what the conjuncts admit together, is
-// value sets sharing no member, whose members are of one value type.
+// value sets sharing no member, whose members are of one value type a
+// primitive names: a list or an object types no Enum.
 func sharesNoMember(joint admitted) bool {
 	kinds := joint.kinds &^ kindNull
-	return joint.fixed && len(joint.values) == 0 && len(joint.joined) == 0 && (bits.OnesCount8(uint8(kinds)) == 1 || kinds == kindNumber)
+	return joint.fixed && len(joint.values) == 0 && len(joint.joined) == 0 && kinds&(kindArray|kindObject) == 0 &&
+		(bits.OnesCount8(uint8(kinds)) == 1 || kinds == kindNumber)
+}
+
+// setsTypeNoEnum reports whether joint, what the conjuncts admit together, is
+// value sets sharing no member that type no Enum: of lists, of objects or of
+// more than one value type, where those of one a primitive names are the
+// closed empty Enum of it (sharesNoMember). The position is the bottom
+// (composeBottom).
+func setsTypeNoEnum(joint admitted) bool {
+	return joint.fixed && joint.size() == 0 && joint.kinds&^kindNull != 0 && !sharesNoMember(joint)
 }
 
 // leastSet returns the conjunct whose value set the position lowers to where
@@ -769,6 +850,17 @@ func pastAlone(loweringContext lowering.Ctx, conjuncts []conjunct, one bool) boo
 	return one || kinds != 0
 }
 
+// notedRef returns soleRef's $ref where every other conjunct writes nothing
+// past its kinds but notes and extensions (saying), as a cut read's one
+// conjunct left is the position (cutRead), and nil otherwise.
+func notedRef(conjuncts []conjunct) *conjunct {
+	ref := soleRef(conjuncts)
+	if ref == nil || len(saying(conjuncts)) != 1 {
+		return nil
+	}
+	return ref
+}
+
 // soleRef returns the one $ref of conjuncts where every other conjunct names
 // no kind and holds an instance to nothing a reading compares
 // (admitsEverything), and nil where none or several are, or another conjunct
@@ -828,7 +920,10 @@ func setElected(admissionReaderValue *admissionReader, schema *statement.Schema,
 		if !cj.read.reachable() {
 			cj.read = competingSet(admissionReaderValue, bs)
 		}
-		if cj.read.fixed && (cj.read.reachable() || cj.entry != nil && len(cj.read.values) == 0) {
+		// `enum: []` beside the allOf is a set only beside another set
+		// (emptySetApart); alone it is the dispatch's (competing keywords).
+		besideEmpty := cj.entry == nil && writesEmptyEnum(bs) && setsStated(conjuncts) > 1
+		if cj.read.fixed && (cj.read.reachable() || (cj.entry != nil || besideEmpty) && len(cj.read.values) == 0) {
 			sets = append(sets, cj)
 		}
 	}
@@ -1114,6 +1209,27 @@ func leadsBackTo(loweringContext lowering.Ctx, st *statement.Statement, position
 		seen[target] = true
 		if target = oneRefOf(loweringContext, target); target == nil {
 			return false
+		}
+	}
+	return false
+}
+
+// refersBackTo reports whether st's $ref, followed through each target
+// writing a $ref, beside other keys or alone, lands back on position. It
+// asks no target whether it is a use (leadsBackTo), as usesOneRef reads it.
+// Each statement is followed once.
+func refersBackTo(loweringContext lowering.Ctx, st *statement.Statement, position *statement.Schema) bool {
+	seen := map[*statement.Statement]bool{}
+	for target, _ := declaredOf(loweringContext, st); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
+		if target.Schema == position {
+			return true
+		}
+		seen[target] = true
+		if target.Ref == nil && target.BesideRef == nil {
+			return false
+		}
+		if target.Ref == nil {
+			target = loweringContext.Statements().Read(target.BesideRef)
 		}
 	}
 	return false

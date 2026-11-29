@@ -312,8 +312,11 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		return builtPosition{}, ref, append([]ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags...)
 	}
 	if declaresUnion(schema) && (st.of != nil || !refinesToEntry(loweringContext, schema, pointer)) {
-		if hasUnionSiblings(loweringContext, schema) {
-			built, unionDiags := lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, st)
+		// The policy's null is read once, before the dispatch every union
+		// reader asks of (bottomAt).
+		bottom := bottomAt(loweringContext, schema)
+		if hasUnionSiblings(loweringContext, schema, bottom) {
+			built, unionDiags := lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, st, bottom)
 			ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 			return built, ref, append(unionDiags, nullDiags...)
 		}
@@ -390,6 +393,10 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 	case isValueSet:
 		resolveBeaten(loweringContext, ts, refinement)
 		built, diags = lowerPrincipalValueSet(loweringContext, ts, schema, entry, pointer)
+	case picked && refinement.sharesNoMember && dispatch.won == "":
+		// Only $ref targets state the sets, which share no member.
+		resolveBeaten(loweringContext, ts, refinement)
+		built, diags = finishUnread(loweringContext, ts, schema, pointer, dispatch, st, lowerRefSets(loweringContext, ts, schema, pointer, refinement.joint), 0)
 	case picked:
 		resolveBeaten(loweringContext, ts, refinement)
 		built, diags = lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, st)
@@ -440,21 +447,23 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 	if refinement, refines := refinementOf(loweringContext, schema, pointer); refines && refinement.principal != nil {
 		return dispatch{}, false
 	}
-	return ownDispatch(loweringContext, schema), true
+	return ownDispatch(loweringContext, schema, bottomAt(loweringContext, schema)), true
 }
 
 // ownDispatch returns the dispatch among the keywords schema writes itself: its
 // own (dispatchOf), or, where its allOf refines, that of the keywords beside
-// the allOf, as if none were written (besideAllOf). It is what lower lowers
-// schema by where no entry of the allOf decides the position (dispatchAt), so a
+// the allOf, as if none were written (besideAllOf), or, where bottom says its
+// allOf is the bottom, the allOf (composing). It is what lower lowers schema
+// by where no entry of the allOf decides the position (dispatchAt), so a
 // reader asking ahead of the build what those keywords build asks it too
-// (buildsModel).
-func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema) dispatch {
+// (buildsModel). The caller reads bottom once, before it (bottomAt), as the
+// null reading asks this dispatch in turn (unionNullReading).
+func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
 	dispatchValue := dispatchOf(schema)
-	switch decision := decisionOf(loweringContext, schema); {
-	case decision.refines:
+	switch {
+	case decisionOf(loweringContext, schema).refines:
 		return dispatchValue.besideAllOf()
-	case decision.bottom:
+	case bottom:
 		return dispatchValue.composing()
 	default:
 		return dispatchValue
@@ -754,15 +763,24 @@ func dispatchOf(schema *statement.Schema) dispatch {
 //
 // It reports what it stored, as the node holds it (keepConjuncts), never what
 // it was handed, so the message cannot claim a keyword that failed to convert.
-// An allOf whose conjuncts share no value draws its warning, stored or not.
-func recordSkippedFamilies(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, dispatchValue dispatch, pointer jsontext.Pointer) []ir.Diagnostic {
+// An allOf whose conjuncts share no value draws its warning, stored or not. It
+// keeps on unmodeled, which td, the node schema lowered to, nil for an entry
+// owning none, keeps.
+func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, dispatchValue dispatch,
+	pointer jsontext.Pointer,
+) []ir.Diagnostic {
 	if len(dispatchValue.skipped) == 0 {
 		return nil
 	}
 	var diags []ir.Diagnostic
 	written := make([]string, 0, len(dispatchValue.skipped))
 	named := make([]string, 0, len(dispatchValue.skipped))
+	apart := dispatchValue.won == "const" && emptySetNode(td) && setsApartAt(loweringContext, schema)
 	for _, keyword := range dispatchValue.skipped {
+		if apart && keyword == "enum" {
+			diags = append(diags, keepSetApart(loweringContext, td, unmodeled, schema, pointer)...)
+			continue
+		}
 		if keyword == "allOf" {
 			conjuncts, as, keptDiags := keepConjuncts(loweringContext, unmodeled, schema, pointer)
 			diags = append(diags, keptDiags...)
@@ -776,7 +794,9 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 			written, named = append(written, keyword), append(named, keyword)
 		}
 	}
-	if len(written) > 0 {
+	// The bottom, which keeps every keyword, reports them in its one warning
+	// (composeBottom).
+	if len(written) > 0 && (dispatchValue.won != "allOf" || !bottomAt(loweringContext, schema)) {
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
 			"this position declares %s beside its %s, and JSON Schema conjoins them where only "+
 				"one can be the value; it lowered as the %s, with %s kept verbatim under Unmodeled",
@@ -789,6 +809,42 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 	// over composes, and its conjuncts may share no value, as they are read where
 	// it wins (lowerAllOf), whether or not the allOf could be kept.
 	return append(diags, diagDisjointConjuncts(loweringContext, readAllOf(loweringContext, schema, pointer), "the "+dispatchValue.won+" it lowered as")...)
+}
+
+// setsApartAt reports whether the const and the enum schema writes share no
+// member, and the node they lower to admits no value (ownSetsApart).
+func setsApartAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	apart := ownSetsApart(loweringContext, schema)
+	return apart == setsEmpty || apart == setsBottom
+}
+
+// emptySetNode reports whether td admits no value: a closed Enum with no
+// member, or the closed Model with no member a false schema lowers to.
+func emptySetNode(td ir.TypeDef) bool {
+	switch node := td.(type) {
+	case *ir.Enum:
+		return node.Closed && len(node.Members) == 0
+	case *ir.Model:
+		return node.Additional == ir.AdditionalClosed && len(node.Properties) == 0
+	default:
+		return false
+	}
+}
+
+// keepSetApart keeps verbatim on td the enum schema, written at pointer,
+// writes beside a const sharing no member with it, which the dispatch passed
+// over, and reports at schema that no instance satisfies it: td admits no
+// value, so it holds the members of neither set
+// (docs/compilers/openapi.md#enum-const).
+func keepSetApart(loweringContext lowering.Ctx, td ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, "enum", ir.ReasonDegradedLowering, pointer)
+	shape := "a closed enum with no member"
+	if isKind(td, ir.KindModel) {
+		shape = "the closed model with no member a false schema lowers to"
+	}
+	return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer,
+		"the const and enum this schema writes share no member, so no instance satisfies it; it lowered as %s, "+
+			"which holds the members of neither", shape))
 }
 
 // writesType reports whether schema writes a type. A YAML null, which the

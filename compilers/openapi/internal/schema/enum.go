@@ -75,6 +75,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			// The sets the conjuncts state share no member: no value of the
 			// type satisfies the position (refinement.sharesNoMember).
 			enum.Members = nil
+			diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
 		}
 		return enum
 	}
@@ -202,11 +203,17 @@ func describeValue(irValue ir.Value) string {
 func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCommon) (ir.TypeDef, []ir.Diagnostic) {
 	diags := []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.EmptyEnum, site.written,
 		"enum declares no member, so this position accepts no value; lowered as a closed enum with no members")}
-	return &ir.Enum{
+	enum := &ir.Enum{
 		TypeCommon: common,
 		ValueType:  site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny),
 		Closed:     true,
-	}, diags
+	}
+	if site.sharesNoMember(loweringContext) {
+		// Elected among sets sharing no member, it is kept as every set is
+		// (emptySetApart).
+		diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
+	}
+	return enum, diags
 }
 
 // enumMembers converts the entries enumEntries kept into scalar members,
@@ -317,6 +324,12 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 	if err == nil && val.Kind == ir.ValueNull {
 		return nullConst(loweringContext, ts, site)
 	}
+	if err == nil && site.sharesNoMember(loweringContext) {
+		return emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
+	}
+	if err == nil && ownSetsApart(loweringContext, site.set) == setsBottom {
+		return ownSetsBottom(loweringContext, ts, site), nil
+	}
 	built, diags := hoistLiteral(loweringContext, ts, site, constant)
 	if err != nil {
 		return built, diags // hoistLiteral reported it
@@ -327,6 +340,50 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 				"matches it; the literal holds the value as written", describeValue(val), typeList(types)))
 	}
 	return built, diags
+}
+
+// ownSetsBottom lowers the const site's schema writes beside an enum sharing
+// no member with it, which types no Enum (setsBottom): the
+// closed Model with no member a false schema lowers to, which reads none of
+// schema's keywords, so each is kept under its own key, the enum passed over
+// among them (recordSkippedFamilies), as the bottom of an allOf keeps the
+// keywords beside it (composeBottom).
+func ownSetsBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
+	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}, 0
+	})
+}
+
+// emptyConstSet lowers the const site's schema writes where the sets its
+// position's conjuncts state share no member (refinement.sharesNoMember), or
+// its own const and enum do (setsEmpty): the closed Enum of valueType with no
+// member, keeping the const (keepElectedSet), as an enum there lowers.
+func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, valueType ir.PrimitiveKind) (builtPosition, []ir.Diagnostic) {
+	var diags []ir.Diagnostic
+	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		td := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
+		diags = keepElectedSet(loweringContext, &td.Unmodeled, site, "const")
+		return td, valueSetReads(site.set, td)
+	})
+	return built, diags
+}
+
+// keepElectedSet keeps verbatim on unmodeled the value set site lowers, which
+// its keyword writes, where the sets its position's conjuncts state share no
+// member: the closed empty Enum holds none of its members. Written beside the
+// allOf, it is kept under its keyword's key; on an entry, under the entry's key
+// (docs/compilers/openapi.md#allof-refinement).
+func keepElectedSet(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
+	if site.at.of == nil {
+		_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.set, keyword, ir.ReasonDegradedLowering, site.written)
+		return diags
+	}
+	set := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{
+		{Kind: yaml.ScalarNode, Tag: "!!str", Value: keyword}, keyNode(site.set, keyword),
+	}}
+	key := "openapi:" + strings.TrimPrefix(string(site.written), string(site.at.at)+"/")
+	_, diags := preserveNode(loweringContext, unmodeled, key, set, ir.ReasonDegradedLowering, site.written)
+	return diags
 }
 
 // nullConst lowers `const: null` as `enum: [null]` lowers (lowerEnum), to the

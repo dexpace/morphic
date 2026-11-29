@@ -1507,8 +1507,7 @@ extension that converts to no JSON is [`vendor-extensions`](#vendor-extensions)'
 
 - Cases: `yaml-merge-keys`
 - Codes: `openapi/unpreservable-construct`
-- Tests: `schema.TestAllOf_UnpreservableEntryIsNotAnnounced`,
-  `schema.TestCoDeclaredFamily_UnpreservableIsNotAnnounced`,
+- Tests: `schema.TestCoDeclaredFamily_UnpreservableIsNotAnnounced`,
   `schema.TestConstraints_ACountPastTheDecimalRangeIsRefused`,
   `schema.TestAllOf_TheBindingCountPastTheDecimalRangeIsRefusedInEveryOrder`,
   `annotation.TestValidationOnlyAt_AnUnconvertibleKeywordIsReportedNotKept`,
@@ -2354,10 +2353,11 @@ lowering order decides it. Each conjunct's JSON kinds and value set are read acr
 `oneOf`, `anyOf`, `type`, `enum` and `const`, a shape keyword written with no `type` claiming no
 kind there ([`shape-applicator`](#shape-applicator)), values comparing as an `enum`'s entries do, so
 that `1` and `1.0` are one, and the read takes in at most 256 schemas and 4096 `enum` members. A
-cycle through `allOf`, `oneOf`, `anyOf` or `$ref` is read to its greatest fixpoint: a loop admits
-every kind there, so its kinds are what its other conjuncts declare, and a cycle of `$ref`s writing
-nothing else names no schema. A value set no reading converts is kept and reported as written and
-is no conjunct of the reading. An `allOf` composes a `Model` only where the kinds it reads are an
+cycle through any keyword the read follows is read to its greatest fixpoint: a loop admits every
+kind there, so its kinds are what its other conjuncts declare, and a cycle of `$ref`s writing
+nothing else is the top type, which is no `Base`, so a `$ref` to it is kept as one to `{}` is. A
+`$ref` landing on no schema admits every kind and cuts no read. A value set no reading converts is
+kept and reported as written and is no conjunct of the reading. An `allOf` composes a `Model` only where the kinds it reads are an
 object alone, the kind-inference policy's reading included, marked as the policy marks it; else:
 
 1. a read cut short by either bound, or by more than 64 conjuncts, which the election compares
@@ -2367,33 +2367,45 @@ object alone, the kind-inference policy's reading included, marked as the policy
    alone, so a chain of `{$ref: C1, description: d}` links is one alias a link; none left, the
    position is what the kinds name, a use of one kind, a `List` for an array, or the `Union` a
    `type` list naming them lowers to; several left, the composition where the kinds are an object
-   alone or share none, else what the kinds name, each conjunct left kept verbatim under its key
-   (`degraded_lowering`) with one info at the schema naming the bound. An `allOf` nesting past the
+   alone, the bottom of point 4 where they share none, else what the kinds name, each conjunct left
+   kept verbatim under its key (`degraded_lowering`) with one info at the schema naming the bound
+   and the keywords beside the `allOf` it keeps. An `allOf` nesting past the
    flattening depth ([`allof-classification`](#allof-classification)) cuts the read of its kinds
    too, so the position is the top type keeping the `allOf` whole under `openapi:allOf`, beside the
    depth's own report;
 2. a `$ref` beside other conjuncts that leads round a loop of references back to the position
    admits every kind there, so the rest decides: `CY: {allOf: [{$ref: CY}, {type: string,
    maxLength: 3}]}` is a `Scalar` over `string` holding `maxLength`, the `$ref` kept under
-   `openapi:$ref` with one info at its entry. A loop alone is the top type keeping it;
+   `openapi:$ref` with one info at its entry. A loop alone is the top type keeping it, its info
+   saying so;
 3. a `$ref` naming nothing beside other conjuncts admits every kind and cuts nothing: the position
-   lowers as the same schema with the `$ref` removed does, keeping the `$ref` verbatim, and what its
+   lowers as the same schema with the `$ref` removed does, keeping the `$ref` verbatim, a
+   `$dynamicRef` under `openapi:$dynamicRef` as any `$dynamicRef` is kept, and what its
    entry writes beside it as that entry without it does, beside the one `openapi/unresolved-ref`;
 4. the conjuncts share no value, a null they all admit being no shared value unless a conjunct
    admits nothing else, a `oneOf` and an `anyOf` written one each on two entries read as the one
-   conjunct a schema writing both is. Value sets sharing no member, of one value type, are the
-   closed empty `Enum` of that type, the set elected, or of two inline sets neither within the
-   other the one beside the `allOf`, else the one rendering least, kept as its node and the other
-   conjuncts kept: `{allOf: [{enum: [a, b]}, {enum: [c, d]}]}` is the closed empty `Enum` of
-   `string`. Kinds sharing none outside every union, value sets of differing value types among
-   them, are the bottom a `false` schema lowers to ([`whole-schema-fallbacks`](#whole-schema-fallbacks)),
+   conjunct a schema writing both is. One `$ref` with notes beside it is the reference whatever
+   its target admits, which the target reports. Value sets sharing no member, of one value type,
+   are the closed empty `Enum` of that type, a `const` among them, keeping every set verbatim, the
+   one elected, beside the `allOf` or of two inline sets neither within the other, else the one
+   rendering least, among them, under its keyword beside the `allOf` or its entry key:
+   `{allOf: [{enum: [a, b]}, {enum: [c, d]}]}` is the closed empty `Enum` of `string` keeping
+   both, and so are two `$ref`s whose targets state them, each `$ref` kept. A `const` and an `enum`
+   one schema writes are two such sets, flat or on an entry ([`enum-const`](#enum-const)). Kinds
+   sharing none outside every union, value sets of differing value types among them, and value sets
+   sharing no member that type no `Enum`, of lists, of objects or of more than one value type, a
+   null the nullable-inference policy reads every conjunct admitting being a value they share, are
+   the bottom a `false` schema lowers to ([`whole-schema-fallbacks`](#whole-schema-fallbacks)),
    the closed `Model` with no member: each keyword beside the `allOf` is kept under its own key and
-   each entry under its entry key, a `$ref` under `openapi:$ref`. A `false` conjunct
-   ([`allof-false-branch`](#allof-false-branch)) composes. Each is reported once, a warning
-   `openapi/unsatisfiable-schema` at the schema
-   ([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)), or at an entry writing a `type` that
-   excludes an object beside a composed `Model` ([`allof-inline-residue`](#allof-inline-residue)).
-   The warning is drawn only where no conjunct's read is cut short.
+   each entry, a `$ref` written beside other keys inside it, once under its entry key, less an
+   extension whose value converts to no JSON, which reports itself; a `$ref` an entry writes alone
+   is kept under `openapi:$ref`. A `false` conjunct ([`allof-false-branch`](#allof-false-branch))
+   composes. Each is reported once, a warning `openapi/unsatisfiable-schema` at the schema
+   ([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)), the bottom's naming a conjunct that
+   admits no value by itself whatever that conjunct reports where it is written, or at an entry
+   writing a `type` that excludes an object beside a composed `Model`
+   ([`allof-inline-residue`](#allof-inline-residue)). The warning is drawn only where no
+   conjunct's read is cut short.
 
 A bound stops only what the election compares, the values and formats each conjunct admits, never
 the kinds, which are read whole at any size. Where it weighs one `$ref` alone, every other conjunct
@@ -2401,9 +2413,10 @@ naming no kind and stating no value set, format or `items`, as in `{$ref: T, des
 `{allOf: [{$ref: T}], maxLength: 3}` or `{allOf: [{$ref: T}], properties: …}`, it compares nothing,
 so past a bound the position is the use of `T` it is within them. Whether such a conjunction admits
 a value is then read off the kinds `T` lowers to, null aside, as its values are not read: where
-they are none it composes, as point 4 says within the bounds, a `T` admitting null alone among
-them, which within the bounds is a use, and over a `T` whose value sets alone leave none, which
-within the bounds is the top type keeping the `$ref` (point 4), it is a use. An `allOf` of one
+they are none, a `$ref` with notes beside it is the reference, as within the bounds, and any other
+is the bottom of point 4, a `T` admitting null alone among them, which within the bounds is a use,
+and over a `T` whose value sets alone leave none, which within the bounds is the top type keeping
+the `$ref` (point 4), it is a use. An `allOf` of one
 `$ref` saying nothing more is the reference whatever `T` admits
 ([`allof-classification`](#allof-classification)). A second conjunct the election weighs, as in
 `{allOf: [{$ref: T}, {type: string, maxLength: 3}]}` or `{allOf: [{$ref: T}], format: uuid}`, or a
@@ -2501,9 +2514,9 @@ sharing a string and an integer the `Union` of the two, and value sets the kinds
 every set holds, as an instance meets each only as a member of it, so `{allOf: [{enum: [true, a]},
 {enum: [true, b]}]}` is a boolean, `true` alone meeting both, `{allOf: [{enum: [1, true, x]}, {enum:
 [1, true, y]}, {type: [integer, string]}]}` an integer, the other conjuncts' kinds leaving `1`, and
-sets sharing no member, or whose shared members another conjunct's kinds exclude, admit no value:
-the top type, with the warning that they share no value
-([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)). Where they admit an object or an array, every kind among them, it is the top type, as no entry
+sets whose shared members another conjunct's kinds exclude admit no value: the top type, with the
+warning that they share no value ([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)), where
+sets sharing no member are point 4's. Where they admit an object or an array, every kind among them, it is the top type, as no entry
 was elected to give that shape and a node of the kind would assert members or items none states.
 Words admitting alike part only where a node reads a
 keyword from its principal alone, `items`, `prefixItems`, `additionalItems` and the content
@@ -2615,7 +2628,8 @@ conjuncts only where its principal is a `$ref`, an entry kept whole only where
 [`allof-inline-residue`](#allof-inline-residue) says. A `$ref` conjunct the position is no use of is kept, its text alone, under
 `openapi:$ref`, or `openapi:$ref/<i>` where it keeps several, `i` its rank by reference text, then by
 the entry as written, so no order of the entries decides, two written alike being one entry at the
-position. One a value set beats still
+position; a `$dynamicRef` read as the `$ref` it spells is kept so under `openapi:$dynamicRef`, the
+keyword written, and ranked among those alone. One a value set beats still
 speaks for the position ([`ref-use-site`](#ref-use-site)), its `default` only where the value set
 takes it, and still lowers, though nothing else names it, as a position no component holds lowers
 for a `$ref`. A `oneOf` or `anyOf` written on an entry is a conjunct admitting what any of its
@@ -2706,7 +2720,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `e2e.TestAllOfCompose_AModelKeywordOnAKindThatIsNoObjectIsKept`,
   `e2e.TestAllOfCompose_EntriesClaimingTwoKindsAreNotAModel`,
   `e2e.TestAllOfCompose_SeveralRefsThatAreNoObjectUseTheNarrower`,
-  `e2e.TestAllOfCompose_ASelfReferenceStaysACompositionWithItsCycleFinding`,
+  `e2e.TestAllOfCompose_ASelfReferenceIsTheTopTypeKeepingIt`,
   `e2e.TestAllOfCompose_AFormBodyOfAStringBesideMembersIsAString`,
   `e2e.TestAllOfCompose_ATargetNamingAKindWithAnUnexpandedDynamicRefIsUsed`,
   `e2e.TestAllOfCompose_APickAmongSeveralReadsNoOrder`, `e2e.TestAllOfCompose_APositionUsedTwiceLowersAsOnce`,
@@ -3066,7 +3080,7 @@ entries: the position lowers from them, and each of their keywords is kept once 
   `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`,
   `schema.TestAllOf_EntryWrittenByReferenceStillDerivesResidue`,
   `schema.TestAllOf_MergedEntryKeywordsAreNotResidue`,
-  `schema.TestAllOf_UnpreservableEntryIsNotAnnounced`,
+  `schema.TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds`,
   `schema.TestAllOf_NestedInlineEntryKeyedByPointer`,
   `schema.TestAllOf_NestedWrapperWithResidueKeptVerbatim`,
   `schema.TestAllOf_NestedEmptyAllOfKeptVerbatim`,
@@ -3820,7 +3834,10 @@ appears, composition included. A `false` conjunct (`allOf: [false, …]`) admits
 composition admits nothing: the composed `Model` is closed and the entry is kept verbatim beside
 it, under `openapi:<path>` as [`allof-inline-residue`](#allof-inline-residue) keys an entry
 (`degraded_lowering`), which is what distinguishes it from a model that merely wrote
-`additionalProperties: false`, and reported as an info `openapi/false-schema` at the entry. What
+`additionalProperties: false`, and reported as an info `openapi/false-schema` at the entry. The
+position, which admits no value, reports itself too, as every bottom does: the warning
+`openapi/unsatisfiable-schema` of [`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts), naming
+the entry as admitting no value. What
 the other entries contributed stays — closing is the nearest shape the IR has, and emptying the
 model would trade one silent loss for another. The model's catch-all keeps only its patterns, as
 beside `additionalProperties: false` ([catch-alls](../ir/models.md#catch-alls)), since the closure
@@ -3833,7 +3850,7 @@ nothing is reported. Where a `oneOf` or `anyOf` beside the `allOf` is distribute
 the entry, and the entry is reported once.
 
 - Cases: `allof-boolean-branch`, `allof-nested-inline`
-- Codes: `openapi/false-schema`
+- Codes: `openapi/false-schema`, `openapi/unsatisfiable-schema`
 - Tests: `schema.TestAllOf_NestedFalseEntryClosesModel`,
   `schema.TestAllOf_FalseEntryBesideUnionClosesEveryVariant`,
   `schema.TestAllOf_FalseEntryClosesTheCatchAllItForbids`,
@@ -3899,7 +3916,9 @@ admits, an empty `enum` among them ([`enum-const`](#enum-const)), on a schema wh
 conjuncts share no value, or on one writing a union beside its object body no branch of which an
 instance of the body satisfies ([`union-beside-structure`](#union-beside-structure)), which is
 reported where it is written, each read through a chain of `$ref`s each admitting no value, up to
-256 of them. So a schema composing a reported one draws no second report. An inline entry whose
+256 of them. So a schema composing a reported one draws no second report, but for the bottom
+([`allof-refinement`](#allof-refinement) point 4), a lowering of its own, which reports it, naming
+that conjunct `no value`. An inline entry whose
 value set the position lowers as ([`allof-refinement`](#allof-refinement)) and whose keywords leave
 it no kind is read as the same keywords beside the `allOf` are: its `type`, its value set and each
 union it writes, each a conjunct named below the entry, so `{allOf: [{$ref: T}, {const: 1, enum:
@@ -4546,8 +4565,8 @@ judged as one whose branches declare shape.
   `schema.TestOneOf_CoDeclaredTypeReadsNullableByItsDialect`,
   `schema.TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode`,
   `schema.TestOneOf_CoDeclaredBranchNoObjectSatisfiesIsNoVariant`,
-  `schema.TestOneOf_CoDeclaredUnpreservableBranchIsNotAnnounced`,
-  `schema.TestOneOf_CoDeclaredBranchReadCutShortIsComposed`,
+  `schema.TestOneOf_CoDeclaredBranchIsKeptWithoutAnExtensionNoJSONHolds`,
+  `schema.TestOneOf_CoDeclaredBranchOnALoopKeepsItsRef`,
   `e2e.TestVariantBounds_AVariantNamesOnlyAnObjectBranchAsItsBase`,
   `e2e.TestVariantBounds_AVariantOverATypeListComposesItsObject`,
   `e2e.TestVariantBounds_AVariantKeepsATypeListOrAUnionHoldingNoLoneObject`,
@@ -4661,7 +4680,9 @@ intersection combinator ([boundaries](../ir/boundaries.md#deliberate-exclusions)
 — the most it can express there — and each keyword passed over is kept verbatim in
 `Unmodeled["openapi:<keyword>"]` under `degraded_lowering` at that keyword's own pointer, reported
 as one `openapi/degraded-construct` naming what was picked and what was kept: an info, and a
-warning where a parameter's or header's `schema` is passed over for its `content`. Two consequences
+warning where a parameter's or header's `schema` is passed over for its `content`. A `const` and an
+`enum` sharing no member admit no value at all, which [`enum-const`](#enum-const) lowers and reports
+in place of that info. Two consequences
 are deliberate. The elected combinator still becomes a `Union` rather than degrading to the top
 type, because that `Union` is a shape the IR *can* express and discarding it as well would model
 nothing at all. And a `{X, null}` `oneOf` written beside an `anyOf` does **not** collapse to
@@ -5069,7 +5090,20 @@ from the type and format the value fits, else the type, else the value's own kin
 ([containers](../ir/containers.md#literals)), so a `type` or `format` the value fits is held and
 draws nothing, and one it does not fit is kept verbatim with the same info report. A `const` of a
 value no declared `type` admits matches no instance, keeps its `Literal` and is reported as an
-`openapi/unsatisfiable-schema` warning at the `const`. A `const: null` lowers as `enum: [null]` does,
+`openapi/unsatisfiable-schema` warning at the `const`. A `const` beside an `enum` sharing no member
+with it, their members read as an election reads them, admits no value, flat as on `allOf` entries
+([`allof-refinement`](#allof-refinement)): of one value type the `type` admits, a primitive naming
+it, the closed `Enum` of that type with no member; of lists, of objects or of differing value
+types, which type no `Enum`, the bottom a `false` schema lowers to
+([`whole-schema-fallbacks`](#whole-schema-fallbacks)), keeping, written flat, each keyword beside
+them under its own key and, on an entry, the entry whole. Each keeps the `const` and the `enum`
+verbatim (`degraded_lowering`) and is reported once, as an `openapi/unsatisfiable-schema` warning in
+place of the info [`competing-keywords`](#competing-keywords) draws: at the schema writing them, but
+where they make the position holding the entry the bottom, the bottom's own, naming the entry as
+admitting no value. So
+`{type: integer, const: 1, enum: [2]}` is the closed empty `Enum` of `integer`, as
+`{allOf: [{type: integer}, {const: 1}, {enum: [2]}]}` is. Where the `type` excludes the one value
+type they share, the `const` lowers as above. A `const: null` lowers as `enum: [null]` does,
 to an `Enum` with no member, its null the reference's, so no `Literal` holds a null
 ([containers](../ir/containers.md#literals)), and where a keyword beside it excludes null it is
 reported as that enum's entry is, at the `const`. A `const` that cannot convert lowers to the top
@@ -7908,7 +7942,8 @@ holding it.
 - Cases: `extensions-x`, `inline-annotations`
 - Codes: `openapi/degraded-construct`
 - Tests: `operation.TestOperation_UnserializableExtensionStillWarns`,
-  `operation.TestEncoding_PartNameWithSlashKeepsItsOwnKey`
+  `operation.TestEncoding_PartNameWithSlashKeepsItsOwnKey`,
+  `schema.TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds`
 - Status: partly built: an object kept verbatim also keeps its extensions under a scoped key (#849).
 
 ### `unknown-keys`

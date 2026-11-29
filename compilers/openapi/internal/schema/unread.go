@@ -68,7 +68,7 @@ func referenceOutcomeKeywords(loweringContext lowering.Ctx, schema *statement.Sc
 	if _, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
 		return unreadByReference(loweringContext, schema, 0), expandedShapeOf(schema)
 	}
-	if hasUnionSiblings(loweringContext, schema) {
+	if hasUnionSiblings(loweringContext, schema, bottomAt(loweringContext, schema)) {
 		return nil, ""
 	}
 	if _, _, collapses := nullUnionCollapse(loweringContext, schema, ""); !collapses {
@@ -114,14 +114,14 @@ func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *stateme
 		if len(unread) > 0 {
 			diags = recordUnread(loweringContext, ts, &td.Common().Unmodeled, schema, unread, positionShape(td, schema), pointer)
 		}
-		return append(diags, recordSkippedFamilies(loweringContext, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
+		return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
 	}
 	shape := positionShape(td, schema)
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
 	}}
 	diags := keepAround(loweringContext, ts, st, built, schema, pointer, keepingValue)
-	return append(diags, recordSkippedFamilies(loweringContext, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
+	return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
 }
 
 // keepUnreadShared is keepUnread for a position that lowered to id, a shared
@@ -144,7 +144,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
 	}}
 	keptDiags := keepAround(loweringContext, ts, st, &built, schema, pointer, keepingValue)
-	skippedDiags := recordSkippedFamilies(loweringContext, &built.node.Common().Unmodeled, schema, dispatchValue, pointer)
+	skippedDiags := recordSkippedFamilies(loweringContext, built.node, &built.node.Common().Unmodeled, schema, dispatchValue, pointer)
 	return built, slices.Concat(aliasDiags, keptDiags, skippedDiags)
 }
 
@@ -227,10 +227,13 @@ func isKind(td ir.TypeDef, typeKind ir.TypeKind) bool {
 }
 
 // recordUnread keeps each unhomed keyword verbatim in p and reports them once
-// (keepUnreadKeys), saying what the position lowered to, its shape.
+// (keepUnreadKeys), saying what the position lowered to, its shape. Where a
+// bound cut the read of schema's allOf, the keywords beside it are a conjunct
+// the bound's one report names (outcomeKeeps.reportCut), and at the bottom
+// (bottomAt, setsBottom), which reads none, its one warning reports them.
 func recordUnread(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir.Unmodeled, schema *statement.Schema, unhomed []string, shape string, pointer jsontext.Pointer) []ir.Diagnostic {
 	kept, diags := keepUnreadKeys(loweringContext, ts, unmodeled, schema, unhomed, pointer)
-	if len(kept) == 0 {
+	if len(kept) == 0 || decisionOf(loweringContext, schema).r.cutBy != "" || bottomAt(loweringContext, schema) || ownSetsApart(loweringContext, schema) == setsBottom {
 		return diags
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,

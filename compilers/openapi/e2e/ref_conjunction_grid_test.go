@@ -433,16 +433,21 @@ func TestRefConjunction_AStructuralKeywordBesideARefIsComposedOverItsTarget(t *t
 // lowers alike (a value set on an entry of that allOf is a case of the node
 // standing at the position, which these do not hold): the property names the enum or the
 // literal, which keeps the $ref, with one report, and an enum or type the
-// target already says is a use of the target keeping nothing.
+// target already says is a use of the target keeping nothing. An enum sharing
+// no member with the target's is the closed empty Enum, which keeps the enum
+// it elects beside the $ref.
 func TestRefConjunction_AValueSetBesideARefNarrowsItsTargetInEverySpelling(t *testing.T) {
 	t.Parallel()
 	levels := []string{"Level: {type: string, enum: [low, mid, high]}", "Port: {type: integer}"}
-	uses := []struct{ name, target, keywords, kind string }{
-		{"enum", "Level", "enum: [low]", "enum"},
-		{"const", "Level", "const: low", "literal"},
-		{"out", "Level", "enum: [other]", "enum"},
-		{"portEnum", "Port", "enum: [1, 2]", "enum"},
-		{"type", "Port", "type: integer", ""},
+	uses := []struct {
+		name, target, keywords, kind string
+		kept                         []string // what the node keeps but its $ref
+	}{
+		{"enum", "Level", "enum: [low]", "enum", nil},
+		{"const", "Level", "const: low", "literal", nil},
+		{"out", "Level", "enum: [other]", "enum", []string{"openapi:enum"}},
+		{"portEnum", "Port", "enum: [1, 2]", "enum", nil},
+		{"type", "Port", "type: integer", "", nil},
 	}
 	for _, version := range []string{"3.1.0"} {
 		t.Run(version, func(t *testing.T) {
@@ -468,9 +473,11 @@ func TestRefConjunction_AValueSetBesideARefNarrowsItsTargetInEverySpelling(t *te
 				}
 				assert.Equal(t, ir.TypeKind(u.kind), node.Kind(), "what %s names", u.name)
 				kept := keptOn(node)
-				require.Len(t, kept, 1, u.name)
+				require.Len(t, kept, 1+len(u.kept), u.name)
 				for key, reason := range kept {
-					assert.Regexp(t, `^openapi:(allOf/\d+|\$ref)$`, key, u.name)
+					if !slices.Contains(u.kept, key) {
+						assert.Regexp(t, `^openapi:(allOf/\d+|\$ref)$`, key, u.name)
+					}
 					assert.Equal(t, ir.ReasonDegradedLowering, reason, u.name)
 				}
 				assert.Equal(t, 1, degradedInfosUnder(diags, pointer), "the one report of %s", u.name)

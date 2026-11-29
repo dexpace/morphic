@@ -304,6 +304,12 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, td ir.TypeDef) []ir.Diagnostic {
 	common := td.Common()
 	promotion.DropContained(loweringContext.Promoter(), &common.Unmodeled, "openapi:discriminator")
+	if isKind(td, ir.KindModel) && bottomAt(loweringContext, schema) {
+		// The bottom keeps each entry whole, one writing a $ref among them
+		// (composeBottom), so what an entry's fold kept beside it is kept once,
+		// inside the entry.
+		promotion.DropContained(loweringContext.Promoter(), &common.Unmodeled)
+	}
 	from := nodeUse(loweringContext, schema, pointer, target).fallbackKeys(loweringContext)
 	diags := loweringContext.Promoter().Deprecation(common.Unmodeled, from, &common.Deprecation, &common.Provenance)
 	diags = append(diags, loweringContext.Promoter().Redaction(common.Unmodeled, from, &common.Sensitive, &common.Provenance)...)

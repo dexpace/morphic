@@ -673,12 +673,30 @@
   },
   "diagnostics": [
     {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "the conjuncts of this allOf share no value (allOf/0/allOf/0: no value), so no instance satisfies this schema, which a composition cannot state",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Closed"
+      }
+    },
+    {
       "severity": "info",
       "code": "openapi/false-schema",
       "message": "boolean false allOf entry matches nothing, so the composition matches nothing; composed model closed and the entry kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Closed/allOf/0/allOf/0"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "the conjuncts of this allOf share no value (allOf/0/allOf/0: object, allOf/0/allOf/2/allOf/0: no value), so no instance satisfies this schema, which a composition cannot state",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/U"
       }
     },
     {

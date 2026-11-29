@@ -491,7 +491,7 @@ func (k keptEntry) claimElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodel
 	bs, at := k.entry.schema.Schema, k.entry.pointer
 	switch {
 	case key == "enum" && passesOverEnum(bs):
-		*diags = append(*diags, recordSkippedFamilies(loweringContext, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)...)
+		*diags = append(*diags, recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)...)
 	case slices.Contains(contentKeywords, key):
 		*diags = append(*diags, keepContentKeyword(loweringContext, kept, bs, key, at, noEncodingField)...)
 	case slices.Contains(k.validation, key):
@@ -552,18 +552,14 @@ func besideRef(allOfEntryValue allOfEntry) bool {
 type entryNames struct{ lead, this, kept, where string }
 
 // namesOf returns how a report names e: as an inline entry, or as the
-// conjunct written beside its $ref where it is one (besideRef), a keyword of
-// an entry whose own $ref names nothing being written beside that $ref.
+// conjunct written beside its $ref where it is one (besideRef), which holds
+// every keyword an entry writes beside a $ref, one naming nothing included.
 func namesOf(allOfEntryValue allOfEntry) entryNames {
-	entryNamesValue := entryNames{lead: "inline allOf entry", this: "this inline entry", kept: "the entry", where: "on this inline entry"}
 	if besideRef(allOfEntryValue) {
-		entryNamesValue = entryNames{lead: "conjunct beside this allOf entry's $ref", this: "the conjunct beside this $ref",
+		return entryNames{lead: "conjunct beside this allOf entry's $ref", this: "the conjunct beside this $ref",
 			kept: "the conjunct", where: "beside this $ref"}
 	}
-	if allOfEntryValue.schema.Ref != nil {
-		entryNamesValue.where = "beside this $ref, which names nothing"
-	}
-	return entryNamesValue
+	return entryNames{lead: "inline allOf entry", this: "this inline entry", kept: "the entry", where: "on this inline entry"}
 }
 
 // keepEntryUnion keeps the union keyword an inline entry bs at pointer writes

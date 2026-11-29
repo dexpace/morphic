@@ -6,6 +6,7 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"slices"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -52,6 +53,31 @@ func preserveNode(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, key str
 		RecordDiscardedSite(loweringContext, prov)
 	}
 	return kept, diags
+}
+
+// withoutUnconvertibleExtensions returns node, an entry kept whole, without
+// each extension it writes whose value converts to no JSON: the extension's
+// own report names it where it is written (annotation.SchemaExtensions), and
+// the rest of the entry is kept, which a value that does not convert would
+// otherwise keep from the IR in any form.
+func withoutUnconvertibleExtensions(node *yaml.Node) *yaml.Node {
+	if node.Kind != yaml.MappingNode {
+		return node
+	}
+	content := make([]*yaml.Node, 0, len(node.Content))
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if raw, err := annotation.RawFromNode(value); strings.HasPrefix(key.Value, "x-") && (err != nil || raw == nil) {
+			continue
+		}
+		content = append(content, key, value)
+	}
+	if len(content) == len(node.Content) {
+		return node
+	}
+	trimmed := *node
+	trimmed.Content = content
+	return &trimmed
 }
 
 // preserveSchemaKeyword keeps keyword of schema at pointer in unmodeled and

@@ -39,7 +39,8 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 // beside the allOf. Else a conjunct writing nothing past its kinds says
 // nothing: one left is the position, as if written alone; none or several
 // left, the position is what the kinds name, keeping each one left, unless
-// the kinds are an object alone or none, where they compose.
+// the kinds are an object alone or null, where they compose, or none, the
+// bottom.
 func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts []conjunct, entries int, bound string) decision {
 	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	whole := admitted{kinds: kinds}
@@ -50,9 +51,10 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		whole = competingSet(&admissionReader, set.schema)
 	}
 	if len(left) != 1 && (kinds&^kindNull == 0 || kinds&^kindNull == kindObject) {
-		// Kinds sharing none, null aside, compose as at the base, which
-		// reports them, read whole whatever the bound cut.
-		return decision{}
+		// The kinds are read whole whatever the bound cut: an object or a
+		// shared null composes, and kinds sharing none are the bottom, as
+		// within the bounds.
+		return decision{bottom: kinds == 0}
 	}
 	refinementValue := refinement{votes: make([]refCandidacy, entries), joint: whole, held: whole}
 	principalAt := -1

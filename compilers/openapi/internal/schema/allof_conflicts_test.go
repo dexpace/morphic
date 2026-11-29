@@ -1511,10 +1511,9 @@ func TestAllOf_AStructureStatingNoTypeAdmitsEveryOtherKind(t *testing.T) {
 // what the read of instance types does not follow but which can refuse a
 // string: a union, a `not`, a condition, an `enum` or `const`, a dynamic
 // reference, a keyword beside an entry's or an alias's $ref, a $ref landing on
-// nothing or on `false`, or a `false` entry.
-// The structure may admit no string, so the pair stays the conflict it was. A
-// `true` entry, and an alias of a structure holding only docs, refuse nothing,
-// so the string still narrows them.
+// `false`, or a `false` entry: the conflict stays. A `true` entry, an alias of
+// docs alone and a $ref naming nothing refuse nothing, so the string narrows
+// them, the last keeping its $ref, reported only as unresolved.
 func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 	t.Parallel()
 	const spec = `    Empty: {}
@@ -1542,7 +1541,7 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 		"{$ref: '#/components/schemas/Empty', type: object}",
 		"{$ref: '#/components/schemas/Empty', allOf: [{type: object}]}",
 		"{const: {a: x}}", "{anyOf: [{type: object}]}", "{not: {type: string}}", "{$dynamicRef: '#dyn'}",
-		"{$recursiveRef: '#'}", "false", ref("Missing"), ref("Refuses"),
+		"{$recursiveRef: '#'}", "false", ref("Refuses"),
 	} {
 		property, diags := compile(entry)
 		require.Len(t, withCode(diags, diag.ConflictingRedecl), 1, entry)
@@ -1562,6 +1561,20 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 		assert.Empty(t, atT, "the fold reports nothing: %s", entry)
 		assert.Equal(t, ir.TypeID("type/primitive/string"), property.Type.Target, entry)
 		assert.Empty(t, property.Unmodeled, entry)
+	}
+
+	property, diags := compile(ref("Missing"))
+	for _, diagnostic := range diags {
+		if strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/T/") {
+			assert.Equal(t, diag.UnresolvedRef, diagnostic.Code, "the fold reports nothing: %+v", diagnostic)
+		}
+	}
+	assert.Equal(t, ir.TypeID("type/primitive/string"), property.Type.Target, "the string narrows a $ref naming nothing")
+	require.Len(t, property.Unmodeled, 1, "the $ref alone is kept: %v", property.Unmodeled)
+	for key, kept := range property.Unmodeled {
+		assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason, key)
+		assert.Contains(t, []string{`"#/components/schemas/Missing"`, `{"$ref":"#/components/schemas/Missing"}`},
+			string(kept.Value), "%s keeps the $ref and nothing the string does not read", key)
 	}
 
 	// A union admitting an object and an array makes the structure no model but

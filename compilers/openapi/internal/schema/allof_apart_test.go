@@ -44,11 +44,11 @@ func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 // TestAllOf_ValueSetsSharingNoMemberWarnOnce holds the report of an allOf
 // whose conjuncts share no value to the election's: value sets sharing no
 // member, a format the election reads as excluding a member, and an enum beside
-// the allOf each draw one warning naming every set by its member count, as a
-// contradiction in the kinds does. Value sets of one value type sharing no
-// member are the closed empty Enum of that type, keeping every set verbatim
-// under its own key, the elected one included; sets of objects, which no Enum
-// holds, compose.
+// the allOf each draw one warning naming every set by its member count. Sets of
+// one value type sharing no member are the closed empty Enum of that type,
+// keeping every set under its own key, the elected one included. Two bare
+// consts are typed number, as {enum: [1, 2]} is: one reader decides a value
+// set's type whichever keyword writes it.
 func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -59,7 +59,7 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 		"two enums": {"{allOf: [{enum: [a, b]}, {enum: [c, d]}]}", "allOf/0: 2 values, allOf/1: 2 values",
 			ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1"}},
 		"two consts": {"{allOf: [{const: 1}, {const: 2}]}", "allOf/0: 1 value, allOf/1: 1 value",
-			ir.PrimitiveInteger, []string{"openapi:allOf/0", "openapi:allOf/1"}},
+			ir.PrimitiveNumber, []string{"openapi:allOf/0", "openapi:allOf/1"}},
 		"an enum beside": {"{enum: [a, b], allOf: [{enum: [c, d]}]}", "allOf/0: 2 values, enum: 2 values",
 			ir.PrimitiveString, []string{"openapi:enum", "openapi:allOf/0"}},
 		"two typed sets": {"{allOf: [{type: string, enum: [a]}, {type: string, enum: [b]}]}",
@@ -95,8 +95,6 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 	}{
 		"a format excluding the member": {"{allOf: [{type: number, format: int32}, {type: number, enum: [1.5]}]}",
 			"allOf/1: 1 value, allOf/0: integer of format int32", "the enum it lowered as", ir.KindEnum},
-		"two object sets": {"{allOf: [{enum: [{a: 1}]}, {enum: [{b: 2}]}]}",
-			"allOf/0: 1 value, allOf/1: 1 value", "a composition", ir.KindModel},
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+tc.schema+"\n"))
 		openapitest.RequireNoErrorDiags(t, diags)

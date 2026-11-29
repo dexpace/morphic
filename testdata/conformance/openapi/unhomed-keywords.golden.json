@@ -1114,15 +1114,6 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"model\", which has no home for type declared beside it; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/AllOfWithScalarType"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
       "message": "this position lowered to a node of kind \"literal\", which has no home for maxLength declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,

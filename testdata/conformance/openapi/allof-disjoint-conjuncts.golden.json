@@ -407,15 +407,6 @@
       }
     },
     {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"model\", which has no home for type declared beside it; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/OwnType"
-      }
-    },
-    {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
       "message": "the conjuncts of this allOf share no value (allOf/0: string, allOf/1: object), so no instance satisfies this schema, which a composition cannot state",

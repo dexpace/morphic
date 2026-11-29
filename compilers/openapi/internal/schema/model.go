@@ -164,7 +164,7 @@ func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKin
 	kinds, partial, inexact := anyInstance, kindSet(0), false
 	for _, read := range variantHolders(f.c, at, st) {
 		admission := admissionOf(f.c, read)
-		kinds, partial, inexact = kinds&admission.admits, partial|admission.partial, inexact || admission.cut || admission.loose
+		kinds, partial, inexact = kinds&admission.admits, partial|admission.partial, inexact || admission.loose
 	}
 	if inexact {
 		return false, false

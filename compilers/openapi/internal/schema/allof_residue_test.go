@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -305,24 +306,61 @@ func TestAllOf_EntryResidueRidesEveryDistributedVariant(t *testing.T) {
 		"one entry, one diagnostic, however many variants carry it; got %+v", diags)
 }
 
-// TestAllOf_UnpreservableEntryIsNotAnnounced is
-// TestUnhomedApplicator_UnpreservableKeywordIsNotAnnounced's pairing on the
-// composition path: an entry the merge does not consume whole is normally kept
-// beside the model and reported, and when the keeping fails the report must not
-// happen either.
-func TestAllOf_UnpreservableEntryIsNotAnnounced(t *testing.T) {
-	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    M:
-      allOf:
-        - {additionalProperties: false, x-t: `+unpreservableValue+`}
-`))
+// unconvertibleExtension is an extension whose value converts to no JSON, as a
+// spec writes it after another member of a flow mapping.
+const unconvertibleExtension = ", x-t: " + unpreservableValue
 
-	td := typeByName(doc, "M")
-	require.NotNil(t, td)
-	assert.NotContains(t, td.Common().Unmodeled, "openapi:allOf/0", "the entry did not convert")
-	assert.True(t, openapitest.HasDiag(diags, diag.UnpreservableConstruct))
-	assert.Empty(t, openapitest.PreservationClaims(diags),
-		"no degradation is announced for an entry that was not kept")
+// requireKeptWithoutExtension holds spec, which writes unconvertibleExtension
+// once, on the object at at, to the document the same spec compiles to without
+// it, but for the extension's own warning at at: the extension alone is
+// dropped, the object kept and reported as it is without it, with no error and
+// no claim that the extension was kept.
+func requireKeptWithoutExtension(t *testing.T, spec, at string) *ir.Document {
+	t.Helper()
+	require.Equal(t, 1, strings.Count(spec, unconvertibleExtension), "the spec writes the extension once")
+	doc, diags := schema.LowerSpec(t, spec)
+	twin, twinDiags := schema.LowerSpec(t, strings.Replace(spec, unconvertibleExtension, "", 1))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, at),
+		`extension "x-t" could not be serialized`, "the extension reports itself")
+	others := slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool {
+		return d.Severity == ir.SeverityWarning && strings.Contains(d.Message, "could not be serialized")
+	})
+	assert.Empty(t, cmp.Diff(twinDiags, others), "the object is reported as without the extension")
+	assert.Empty(t, cmp.Diff(twin.Types, doc.Types), "the object is kept as without the extension")
+	for _, claim := range openapitest.PreservationClaims(diags) {
+		assert.NotContains(t, claim, "x-t", "nothing claims the extension was kept")
+	}
+	return doc
+}
+
+// TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds holds an entry the
+// merge does not consume whole, which is kept beside the node and reported,
+// writing an extension whose value converts to no JSON: under a node no
+// conjunct lowers from, and beside a composed Model, where the conjuncts
+// disagree on a keyword it writes. Each keeps the entry without the extension,
+// which draws its own warning, and a valid document draws no error.
+func TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
+	t.Parallel()
+	for name, schemas := range map[string]string{
+		"no conjunct lowers the node": `    M: {allOf: [{additionalProperties: false` + unconvertibleExtension + `}]}
+`,
+		"an ordinary composition": `    A: {type: object, properties: {a: {type: string}}}
+    M: {allOf: [{$ref: '#/components/schemas/A'}, {type: object, not: {required: [x]}` + unconvertibleExtension + `}, {not: {required: [y]}}]}
+`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			at := "/components/schemas/M/allOf/0"
+			if strings.Contains(schemas, "$ref") {
+				at = "/components/schemas/M/allOf/1"
+			}
+			doc := requireKeptWithoutExtension(t, openapitest.ComponentSpec(schemas), at)
+			key := "openapi:allOf/" + at[strings.LastIndex(at, "/")+1:]
+			require.Contains(t, typeByName(doc, "M").Common().Unmodeled, key, "the entry is kept")
+		})
+	}
 }
 
 // TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced pins an entry writing

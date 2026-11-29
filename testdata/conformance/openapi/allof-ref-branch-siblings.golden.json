@@ -283,14 +283,42 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:allOf/0/allOf/0": {
+        "openapi:allOf/0": {
           "reason": "degraded_lowering",
           "value": {
-            "type": "string"
+            "$ref": "#/components/schemas/Base",
+            "allOf": [
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "targets": {
+            "/$ref": "type/openapi/components/schemas/Base"
           },
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/NestedAllOfBranch/allOf/0/allOf/0"
+            "pointer": "/components/schemas/NestedAllOfBranch/allOf/0"
+          }
+        },
+        "openapi:properties": {
+          "reason": "degraded_lowering",
+          "value": {
+            "e": {
+              "type": "string"
+            }
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/NestedAllOfBranch/properties"
+          }
+        },
+        "openapi:type": {
+          "reason": "degraded_lowering",
+          "value": "object",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/NestedAllOfBranch/type"
           }
         }
       },
@@ -298,39 +326,7 @@
         "source": 0,
         "pointer": "/components/schemas/NestedAllOfBranch"
       },
-      "properties": [
-        {
-          "id": "property/openapi/components/schemas/NestedAllOfBranch/properties/e",
-          "name": {
-            "source": "e",
-            "canonical": "e"
-          },
-          "wireName": "e",
-          "type": {
-            "target": "type/primitive/string",
-            "nullable": false
-          },
-          "required": false,
-          "clientOptional": false,
-          "defaultAdded": false,
-          "visibility": {
-            "invisibleInEveryLifecycle": false
-          },
-          "flatten": false,
-          "eventHeader": false,
-          "eventPayload": false,
-          "secret": false,
-          "docs": {},
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/NestedAllOfBranch/properties/e"
-          }
-        }
-      ],
-      "base": {
-        "target": "type/openapi/components/schemas/Base",
-        "nullable": false
-      },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -455,15 +451,6 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NestedAllOfBranch"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "another conjunct of this allOf writes a keyword this inline entry keeps otherwise, and one Unmodeled entry under that keyword holds one value; the entry (type) is kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/NestedAllOfBranch/allOf/0/allOf/0"
       }
     }
   ],

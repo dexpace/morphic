@@ -116,11 +116,12 @@ func comparableDocument(t *testing.T, doc *ir.Document) string {
 	return string(raw) + "\n" + strings.Join(findings, "\n")
 }
 
-// TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport holds that an allOf whose
-// conjunct admits nothing by itself draws no report of its own: the conjunct
-// that contradicts itself is reported where it is written and the allOf
-// naming it draws nothing more, in both orders of the components and of the
-// conjuncts.
+// TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport holds that a conjunct
+// admitting nothing by itself is its own schema's to report: A's contradiction
+// is reported where A writes it, and B, the allOf composing it, does not
+// repeat it. B admits nothing either, so as a bottom of its own B draws its
+// own warning, naming A as admitting no value, for a reader of B alone. Each
+// holds in both orders of the components and of the conjuncts.
 func TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport(t *testing.T) {
 	t.Parallel()
 	for _, swapped := range []bool{false, true} {
@@ -139,9 +140,10 @@ func TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport(t *testing.T) {
 			t.Parallel()
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				_, diags := compileAnnotationSpec(t, "empty", admissionSpec("3.1.0", "", schemas...))
-				requireErrorsAndWarnings(t, diags, []wantFinding{{
-					code: diag.UnsatisfiableSchema, pointer: "/components/schemas/A", contains: []string{disjoint, "string", "object"},
-				}})
+				requireErrorsAndWarnings(t, diags, []wantFinding{
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/A", contains: []string{disjoint, "string", "object"}},
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/B", contains: []string{disjoint, ": no value", "integer"}},
+				})
 			})
 		})
 	}

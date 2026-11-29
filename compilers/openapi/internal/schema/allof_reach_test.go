@@ -1,0 +1,412 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema_test
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/ir"
+)
+
+// nestedAllOf is schema wrapped in depth allOfs of one entry each.
+func nestedAllOf(schema string, depth int) string {
+	for range depth {
+		schema = "{allOf: [" + schema + "]}"
+	}
+	return schema
+}
+
+// keptWithoutRefs is what td keeps, as key, reason and value, with each kept
+// $ref taken out: a key of its own, or a member of an entry kept whole.
+func keptWithoutRefs(t *testing.T, td ir.TypeDef) []string {
+	t.Helper()
+	require.NotNil(t, td)
+	var out []string
+	for key, entry := range td.Common().Unmodeled {
+		if strings.HasPrefix(key, "openapi:$ref") {
+			continue
+		}
+		value := entry.Value
+		var members map[string]jsontext.Value
+		if json.Unmarshal(value, &members) == nil && members["$ref"] != nil {
+			delete(members, "$ref")
+			raw, err := json.Marshal(members, json.Deterministic(true))
+			require.NoError(t, err)
+			value = raw
+		}
+		out = append(out, key+" "+string(entry.Reason)+" "+string(value))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// findingSites is each of diags as its severity, code and pointer, sorted.
+func findingSites(diags []ir.Diagnostic) []string {
+	out := make([]string, 0, len(diags))
+	for _, diagnostic := range diags {
+		out = append(out, string(diagnostic.Severity)+" "+diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// withoutCode is diags but those carrying code.
+func withoutCode(diags []ir.Diagnostic, code string) []ir.Diagnostic {
+	return slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool { return d.Code == code })
+}
+
+// TestAllOf_ARefToATypeListHoldingNoObjectIsKept holds a $ref entry landing on
+// a type list that names no object, beside an object entry the two share null
+// with: the list has no object variant to compose, so the $ref is kept verbatim
+// with the info saying why, and no node takes one of the list's variants as its
+// base.
+func TestAllOf_ARefToATypeListHoldingNoObjectIsKept(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    SIN: {type: [string, integer, 'null']}
+    P: {allOf: [{$ref: '#/components/schemas/SIN'}, {type: [object, 'null'], properties: {a: {type: string}}}]}
+`))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	kept, ok := typeByName(doc, "P").Common().Unmodeled["openapi:$ref"]
+	require.True(t, ok, "the $ref is kept: %v", typeByName(doc, "P").Common().Unmodeled)
+	assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
+	assert.JSONEq(t, `"#/components/schemas/SIN"`, string(kept.Value))
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/P/allOf/0"),
+		"not an object alone")
+	for id, td := range doc.Types {
+		if model, isModel := td.(*ir.Model); isModel && model.Base != nil {
+			assert.NotContains(t, string(model.Base.Target), "components/schemas/SIN", "%s composes a variant of the list", id)
+		}
+	}
+}
+
+// TestAllOf_ACappedEntryNotAnObjectNamesItsUnflattenedAllOf holds an entry
+// nested past the flattening depth that declares a string beside the closed
+// composition a `false` entry leaves: its warning that it is no object also
+// says that its own allOf, nested past the depth, was not flattened.
+func TestAllOf_ACappedEntryNotAnObjectNamesItsUnflattenedAllOf(t *testing.T) {
+	t.Parallel()
+	capped := nestedAllOf("{type: string, allOf: [{$ref: '#/components/schemas/A'}]}", 32)
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
+    Capped: {allOf: [false, `+capped+`]}
+`))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	require.NotNil(t, typeByName(doc, "Capped"))
+	var said []string
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.UnsatisfiableSchema && strings.Contains(diagnostic.Message, "declares a type that is not an object") {
+			said = append(said, diagnostic.Message)
+		}
+	}
+	require.Len(t, said, 1, "%+v", diags)
+	assert.Contains(t, said[0], ", and its own allOf, nested past the flattening depth of 32, was not flattened")
+}
+
+// TestUnion_APairReadPastTheCapsDrawsNoDisjointReport holds a oneOf beside an
+// anyOf whose branches share no kind: read within the caps the pair draws the
+// warning that no instance satisfies it, and read past them, three hundred
+// branches wide, it decides nothing and draws none, as a read a bound cuts
+// draws no disjoint report.
+func TestUnion_APairReadPastTheCapsDrawsNoDisjointReport(t *testing.T) {
+	t.Parallel()
+	var targets strings.Builder
+	refs := make([]string, 0, 300)
+	for i := range 300 {
+		targets.WriteString("    S" + strconv.Itoa(i) + ": {type: string}\n")
+		refs = append(refs, "{$ref: '#/components/schemas/S"+strconv.Itoa(i)+"'}")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", targets.String()+
+		"    Wide: {oneOf: ["+strings.Join(refs, ", ")+"], anyOf: [{type: boolean}, {type: integer}]}\n"+
+		"    Narrow: {oneOf: ["+strings.Join(refs[:3], ", ")+"], anyOf: [{type: boolean}, {type: integer}]}\n"))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Narrow"), 1, "the control reads the pair")
+	assert.Empty(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Wide"), "a cut read decides nothing")
+	union, ok := typeByName(doc, "Wide").(*ir.Union)
+	require.True(t, ok, "got %T", typeByName(doc, "Wide"))
+	assert.Len(t, union.Variants, 300)
+	assert.Contains(t, union.Unmodeled, "openapi:anyOf")
+}
+
+// TestAllOf_TwoValueSetsInACutReadElectNeither holds an allOf whose conjuncts
+// pass the election's bound, two of them inline value sets: no one value set
+// is elected, so the position is what the kinds name, a string, keeping each
+// conjunct saying more verbatim, with the one info naming the bound.
+func TestAllOf_TwoValueSetsInACutReadElectNeither(t *testing.T) {
+	t.Parallel()
+	entries := strings.Repeat("{type: string, minLength: 1}, ", 65) + "{enum: [a]}, {enum: [a, b]}"
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    M: {allOf: ["+entries+"]}\n"))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	scalar, ok := typeByName(doc, "M").(*ir.Scalar)
+	require.True(t, ok, "got %T", typeByName(doc, "M"))
+	require.NotNil(t, scalar.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), scalar.Base.Target)
+	assert.Len(t, scalar.Unmodeled, 67, "each conjunct is kept")
+	assert.Contains(t, scalar.Unmodeled, "openapi:allOf/65")
+	assert.Contains(t, scalar.Unmodeled, "openapi:allOf/66")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/M"),
+		"passed the 64 conjuncts one election compares")
+}
+
+// TestAllOf_ACutReadNamingAnObjectAndAStringIsTheirUnion holds an allOf whose
+// conjuncts pass the election's bound, each naming an object or a string: the
+// kinds are no object alone, so the position is what they name, the union of
+// the two, keeping each conjunct verbatim, with the one info naming the bound.
+func TestAllOf_ACutReadNamingAnObjectAndAStringIsTheirUnion(t *testing.T) {
+	t.Parallel()
+	entries := strings.TrimSuffix(strings.Repeat("{type: [object, string], minLength: 1}, ", 65), ", ")
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    U: {allOf: ["+entries+"]}\n"))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	union, ok := typeByName(doc, "U").(*ir.Union)
+	require.True(t, ok, "got %T", typeByName(doc, "U"))
+	kinds := make([]ir.TypeKind, 0, len(union.Variants))
+	for _, variant := range union.Variants {
+		kinds = append(kinds, doc.Types[variant.Type.Target].Kind())
+	}
+	assert.ElementsMatch(t, []ir.TypeKind{ir.KindModel, ir.KindPrimitive}, kinds, "an object and a string")
+	assert.Len(t, union.Unmodeled, 65, "each conjunct is kept")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/U"),
+		"passed the 64 conjuncts one election compares")
+}
+
+// TestDeadBranch_ARestCutShortDecidesNothing holds an object body beside a
+// oneOf one of whose branches is a string, and an allOf nested past the
+// flattening depth: the rest's read is cut short, so it decides nothing, and
+// the string branch, though no object, is not reported as admitting nothing.
+func TestDeadBranch_ARestCutShortDecidesNothing(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    W1: {type: object, properties: {a: {type: string}}, oneOf: [{type: string}, {type: object}], allOf: ["+
+			nestedAllOf("{type: object}", 33)+"]}\n"))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	assert.Empty(t, openapitest.PointersOf(diags, diag.UnsatisfiableSchema), "nothing is reported dead")
+	_, ok := typeByName(doc, "W1").(*ir.Union)
+	assert.True(t, ok, "got %T", typeByName(doc, "W1"))
+}
+
+// TestAllOf_ARefWithNotesOverABottomIsItsAlias holds a $ref with a description
+// beside it whose target admits nothing: one reference with notes is the
+// reference whatever its target admits, so the position is the alias of the
+// target, which alone reports that it is empty.
+func TestAllOf_ARefWithNotesOverABottomIsItsAlias(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    T: {type: string}
+    C: {allOf: [{$ref: '#/components/schemas/T'}, {type: integer}]}
+    U: {$ref: '#/components/schemas/C', description: d}
+`))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	scalar, ok := typeByName(doc, "U").(*ir.Scalar)
+	require.True(t, ok, "the alias: got %T", typeByName(doc, "U"))
+	require.NotNil(t, scalar.Base)
+	assert.Equal(t, componentID("C"), scalar.Base.Target)
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/C"}, openapitest.PointersOf(diags, diag.UnsatisfiableSchema),
+		"the target alone reports that it is empty")
+}
+
+// TestAllOf_AnElectionPastTheMemberBoundElectsTheValueSet holds an entry whose
+// value set holds more members than the election compares, beside a string:
+// the read is cut, and the value set, elected by its keyword before any read,
+// is the node, a string Enum of every member keeping the entry's integer type,
+// each member drawing its own finding.
+func TestAllOf_AnElectionPastTheMemberBoundElectsTheValueSet(t *testing.T) {
+	t.Parallel()
+	members := make([]string, 0, 2100)
+	for i := range 2100 {
+		members = append(members, "s"+strconv.Itoa(i))
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    B1: {allOf: [{type: integer, enum: ["+strings.Join(members, ", ")+"]}, {type: string}]}\n"))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	enum, ok := typeByName(doc, "B1").(*ir.Enum)
+	require.True(t, ok, "got %T", typeByName(doc, "B1"))
+	assert.Len(t, enum.Members, 2100)
+	assert.Equal(t, ir.PrimitiveString, enum.ValueType)
+	assert.Equal(t, []string{"openapi:type"}, unmodeledKeys(enum.Unmodeled))
+	assert.Len(t, openapitest.PointersOf(diags, diag.UnsatisfiableSchema), 2100, "each member draws its finding")
+}
+
+// TestAllOf_RefValueSetsSharingNoMemberAreTheClosedEmptyEnum holds two $ref
+// entries whose targets are string value sets sharing no member: the closed
+// empty Enum of strings, keeping each $ref, which stands for its set, under
+// its own key, each with the info that no conjunct is the one it lowers from,
+// and the one warning that no instance satisfies the schema.
+func TestAllOf_RefValueSetsSharingNoMemberAreTheClosedEmptyEnum(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    EA: {enum: [a, c]}
+    EB: {enum: [b, d]}
+    R: {allOf: [{$ref: '#/components/schemas/EA'}, {$ref: '#/components/schemas/EB'}]}
+`))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, at := range []string{"/components/schemas/R/allOf/0", "/components/schemas/R/allOf/1"} {
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
+			"the value sets of this allOf share no member, so no conjunct is the one it lowers from", at)
+	}
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/R"}, openapitest.PointersOf(diags, diag.UnsatisfiableSchema))
+	enum, ok := typeByName(doc, "R").(*ir.Enum)
+	require.True(t, ok, "the closed empty enum: got %T", typeByName(doc, "R"))
+	assert.Empty(t, enum.Members)
+	assert.True(t, enum.Closed)
+	assert.Equal(t, ir.PrimitiveString, enum.ValueType)
+	assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, unmodeledKeys(enum.Unmodeled), "each set is kept")
+}
+
+// TestAllOf_AnEntryValueSetNoReadingConvertsIsReported holds an inline entry
+// whose value set holds a value no JSON holds beside a string: the set is no
+// conjunct of the reading, so the position is the string, and the entry,
+// which reaches the IR in no form, is reported as such where it is written.
+func TestAllOf_AnEntryValueSetNoReadingConvertsIsReported(t *testing.T) {
+	t.Parallel()
+	for name, entry := range map[string]string{"enum": "{enum: [.nan]}", "const": "{const: .nan}"} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Q: {allOf: ["+entry+", {type: string}]}\n"))
+		scalar, ok := typeByName(doc, "Q").(*ir.Scalar)
+		require.True(t, ok, "%s: got %T", name, typeByName(doc, "Q"))
+		require.NotNil(t, scalar.Base, name)
+		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), scalar.Base.Target, name)
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, "/components/schemas/Q/allOf/0"),
+			"%s: the entry no JSON holds is reported: %+v", name, diags)
+	}
+}
+
+// TestAllOf_TwoRefsWrittenAlikeAreOneConjunct holds an allOf writing one $ref
+// twice beside a bound: the two read alike, so the position is the use of
+// the target holding the bound, keeping nothing and reporting nothing.
+func TestAllOf_TwoRefsWrittenAlikeAreOneConjunct(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
+    T1: {allOf: [{$ref: '#/components/schemas/Str'}, {$ref: '#/components/schemas/Str'}, {maxLength: 3}]}
+`))
+
+	assert.Empty(t, diags)
+	scalar, ok := typeByName(doc, "T1").(*ir.Scalar)
+	require.True(t, ok, "got %T", typeByName(doc, "T1"))
+	require.NotNil(t, scalar.Base)
+	assert.Equal(t, componentID("Str"), scalar.Base.Target)
+	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(3))}, scalar.Constraints)
+	assert.Empty(t, scalar.Unmodeled)
+}
+
+// TestAllOf_TiedRefsElectTheLeastEntryTextInEitherOrder holds two $ref entries
+// writing one reference text that their $ids resolve to two alike schemas:
+// each lies within as many conjuncts, so the tie goes to the least text of the
+// entry, the one under .../a/, in either order the entries are written.
+func TestAllOf_TiedRefsElectTheLeastEntryTextInEitherOrder(t *testing.T) {
+	t.Parallel()
+	const (
+		underA = "{$id: 'https://ex.test/a/', $ref: n.json}"
+		underB = "{$id: 'https://ex.test/b/', $ref: n.json}"
+	)
+	for _, entries := range []string{underA + ", " + underB, underB + ", " + underA} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    A: {$id: 'https://ex.test/a/n.json', type: string, maxLength: 5}
+    B: {$id: 'https://ex.test/b/n.json', type: string, maxLength: 5}
+    T: {allOf: [`+entries+`, {maxLength: 9}]}
+`))
+		openapitest.RequireNoErrorDiags(t, diags)
+		scalar, ok := typeByName(doc, "T").(*ir.Scalar)
+		require.True(t, ok, "%s: got %T", entries, typeByName(doc, "T"))
+		require.NotNil(t, scalar.Base, entries)
+		assert.Equal(t, componentID("A"), scalar.Base.Target, "the least entry text wins, written %s", entries)
+	}
+}
+
+// TestAllOf_AGhostRefEntryKeepingAKeyLowersAsWithoutIt holds an allOf entry
+// writing a $ref that names nothing beside a key the position keeps: the
+// position lowers as the same schema without the $ref, which is kept, and the
+// unresolved reference is the one report added. Where another conjunct writes
+// the key otherwise, the entry is kept whole, saying that its $ref names
+// nothing.
+func TestAllOf_AGhostRefEntryKeepingAKeyLowersAsWithoutIt(t *testing.T) {
+	t.Parallel()
+	const ghost = "$ref: '#/components/schemas/Ghost', "
+	for name, schema := range map[string]string{
+		"the key kept apart": "{allOf: [{" + ghost + "$recursiveAnchor: true}, {type: object, properties: {b: {type: string}}}]}",
+		"the entry kept whole": "{allOf: [{" + ghost + "$recursiveAnchor: true}, " +
+			"{type: object, $recursiveAnchor: false, properties: {b: {type: string}}}]}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Y: "+schema+"\n"))
+			twin, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Y: "+strings.Replace(schema, ghost, "", 1)+"\n"))
+			assert.Equal(t, keptWithoutRefs(t, typeByName(twin, "Y")), keptWithoutRefs(t, typeByName(doc, "Y")))
+			assert.Equal(t, typeByName(twin, "Y").Kind(), typeByName(doc, "Y").Kind())
+			assert.Equal(t, findingSites(twinDiags), findingSites(withoutCode(diags, diag.UnresolvedRef)), "no other report")
+			assert.Len(t, withCode(diags, diag.UnresolvedRef), 1)
+			if strings.Contains(schema, "$recursiveAnchor: false") {
+				assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Y/allOf/0"),
+					"this allOf entry's $ref names nothing")
+			}
+		})
+	}
+}
+
+// TestMembers_AModelOverAnAliasInAnotherDocumentReadsThroughIt holds a model
+// whose base is an alias another document declares, of a model a $dynamicRef
+// there expands to, beside a schema redeclaring that model's member: the
+// redeclaration is read against the member the alias leads to.
+func TestMembers_AModelOverAnAliasInAnotherDocumentReadsThroughIt(t *testing.T) {
+	t.Parallel()
+	doc, diags, _ := compileFiles(t, map[string]string{"other.yaml": `openapi: 3.1.0
+info: {title: other, version: "1"}
+paths: {}
+components:
+  schemas:
+    Tree:
+      $dynamicAnchor: node
+      type: object
+      properties:
+        children: {type: array, items: {$dynamicRef: "#node"}}
+    Leaf: {$dynamicRef: "#node"}
+`}, openapitest.ComponentSpecVer("3.1.0", `    Leaf: {$ref: "./other.yaml#/components/schemas/Leaf"}
+    Sub: {allOf: [{$ref: "./other.yaml#/components/schemas/Leaf"}, {type: object, properties: {children: {type: string}}}]}
+`), openapi.Options{AllowExternalRefs: true})
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	model, ok := typeByName(doc, "Leaf").(*ir.Model)
+	require.True(t, ok, "got %T", typeByName(doc, "Leaf"))
+	require.NotNil(t, model.Base)
+	alias, ok := doc.Types[model.Base.Target].(*ir.Scalar)
+	require.True(t, ok, "the base is the other document's alias: got %T", doc.Types[model.Base.Target])
+	require.NotNil(t, alias.Base)
+	assert.Equal(t, ir.TypeID("type/openapi@other.yaml/components/schemas/Tree"), alias.Base.Target)
+	assert.Len(t, withCode(diags, diag.ConflictingRedecl), 1, "the redeclared member is read through the alias: %+v", diags)
+}
+
+// TestAllOf_AnUnconvertedConstBesideKindsSharingNoneIsTheBottom holds a const
+// no reading converts beside an allOf whose kinds share none: the const is no
+// conjunct of the reading, so the position is the bottom, a closed Model with
+// no member keeping each entry, the const reported where it is written as at
+// the base, for an enum alike.
+func TestAllOf_AnUnconvertedConstBesideKindsSharingNoneIsTheBottom(t *testing.T) {
+	t.Parallel()
+	for _, keyword := range []string{"const: .nan", "enum: [.nan]"} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+			"    K: {"+keyword+", allOf: [{type: integer}, {type: boolean}]}\n"))
+		model, ok := typeByName(doc, "K").(*ir.Model)
+		require.True(t, ok, "%s: the bottom: got %T", keyword, typeByName(doc, "K"))
+		assert.Empty(t, model.Properties, keyword)
+		assert.Equal(t, ir.AdditionalClosed, model.Additional, keyword)
+		assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1"}, unmodeledKeys(model.Unmodeled), keyword)
+		name, _, _ := strings.Cut(keyword, ":")
+		at := "/components/schemas/K/" + name
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, at), "%s: %+v", keyword, diags)
+		assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/K"), 1, keyword)
+	}
+}
