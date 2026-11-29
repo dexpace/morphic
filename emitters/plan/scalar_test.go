@@ -341,16 +341,16 @@ func TestBuild_OwnsNothingACycleMeetsTwice(t *testing.T) {
 }
 
 // TestBuild_HoldsEveryPatternAndModulusOfAChain plans a chain of three
-// scalars in all six orders, two stating one modulus written two ways and two
-// one pattern, the message at one of them, and holds the head's constraints
-// to a conjunction of every pattern and modulus, nearest first, each once,
-// finding nothing to report.
+// scalars in all six orders, two stating one modulus written two ways and the
+// third a multiple of it, two one pattern, the message at one of them, and
+// holds the head's constraints to a conjunction of every pattern and modulus,
+// nearest first, each once, finding nothing to report.
 func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 	t.Parallel()
 	stated := map[string]ir.Constraints{
 		"a": {Pattern: "^a", MultipleOf: new(ir.BigVal("2"))},
 		"b": {Pattern: "^b", PatternMessage: "starts with b", MultipleOf: new(ir.BigVal("2.0")), MinLength: new(int64(1))},
-		"c": {Pattern: "^a", PatternMessage: "starts with a", MultipleOf: new(ir.BigVal("3"))},
+		"c": {Pattern: "^a", PatternMessage: "starts with a", MultipleOf: new(ir.BigVal("4"))},
 	}
 	head := func(modulus, pattern, message string) *ir.Constraints {
 		return &ir.Constraints{MinLength: new(int64(1)), MultipleOf: new(ir.BigVal(modulus)), Pattern: pattern, PatternMessage: message}
@@ -363,12 +363,12 @@ func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 		order string
 		want  []*ir.Constraints
 	}{
-		{"abc", []*ir.Constraints{head("2", "^a", "starts with a"), pattern("^b", "starts with b"), modulus("3")}},
-		{"acb", []*ir.Constraints{head("2", "^a", "starts with a"), modulus("3"), pattern("^b", "starts with b")}},
-		{"bac", []*ir.Constraints{head("2.0", "^b", "starts with b"), pattern("^a", "starts with a"), modulus("3")}},
-		{"bca", []*ir.Constraints{head("2.0", "^b", "starts with b"), modulus("3"), pattern("^a", "starts with a")}},
-		{"cab", []*ir.Constraints{head("3", "^a", "starts with a"), modulus("2"), pattern("^b", "starts with b")}},
-		{"cba", []*ir.Constraints{head("3", "^a", "starts with a"), modulus("2.0"), pattern("^b", "starts with b")}},
+		{"abc", []*ir.Constraints{head("2", "^a", "starts with a"), pattern("^b", "starts with b"), modulus("4")}},
+		{"acb", []*ir.Constraints{head("2", "^a", "starts with a"), modulus("4"), pattern("^b", "starts with b")}},
+		{"bac", []*ir.Constraints{head("2.0", "^b", "starts with b"), pattern("^a", "starts with a"), modulus("4")}},
+		{"bca", []*ir.Constraints{head("2.0", "^b", "starts with b"), modulus("4"), pattern("^a", "starts with a")}},
+		{"cab", []*ir.Constraints{head("4", "^a", "starts with a"), modulus("2"), pattern("^b", "starts with b")}},
+		{"cba", []*ir.Constraints{head("4", "^a", "starts with a"), modulus("2.0"), pattern("^b", "starts with b")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.order, func(t *testing.T) {
