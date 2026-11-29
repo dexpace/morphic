@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -63,22 +64,27 @@ func TestElection_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody(t *te
 	}
 }
 
-// TestElection_AUnionSharingAKindWithAScalarBodyLowersAsBefore pins a oneOf of
-// a string beside a string body, which #2108 decides: the body's Scalar
-// keeping it as validation logic beside the body's keywords, a Union of the
-// branch beside an allOf of it and on an entry, keeping nothing, none warned.
-func TestElection_AUnionSharingAKindWithAScalarBodyLowersAsBefore(t *testing.T) {
+// TestElection_AUnionRestatingAScalarBodyIsKeptByTheBody holds that a oneOf
+// of a string beside a string body, a union declaring no shape the body does
+// not, is the body's Scalar keeping it as validation logic in every spelling:
+// beside the body's keywords, beside an allOf of it and on an entry, with one
+// validation-only finding each and none warned (GitHub #2108).
+func TestElection_AUnionRestatingAScalarBodyIsKeptByTheBody(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileAnnotationSpec(t, "shared", bothKeywordsDoc("3.1.0", "", false,
 		"Flat: {type: string, oneOf: [{type: string}]}", "Beside: {allOf: [{type: string}], oneOf: [{type: string}]}",
 		"Entry: {allOf: [{type: string}, {oneOf: [{type: string}]}]}"))
 	requireErrorsAndWarnings(t, diags, nil)
-	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, keptOn(kindNode(t, doc, componentID("Flat"))))
-	assert.Equal(t, ir.KindScalar, kindNode(t, doc, componentID("Flat")).Kind())
-	assert.Equal(t, ir.KindUnion, kindNode(t, doc, componentID("Beside")).Kind())
-	entry := kindNode(t, doc, componentID("Entry"))
-	assert.Equal(t, ir.KindUnion, entry.Kind())
-	assert.Empty(t, keptOn(entry))
+	for _, name := range []string{"Flat", "Beside", "Entry"} {
+		td := kindNode(t, doc, componentID(name))
+		assert.Equal(t, ir.KindScalar, td.Kind(), name)
+		kept := map[string]ir.UnmodeledReason{}
+		for key, reason := range keptOn(td) {
+			kept[entryNodes.ReplaceAllString(key, "")] = reason
+		}
+		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, kept, name)
+		assert.Equal(t, 1, countBeneath(diags, diag.ValidationOnlyKeyword, ir.SeverityInfo, "/components/schemas/"+name), name)
+	}
 }
 
 // TestElection_AnEntryTypeSharingNoKindWithItsUnionLowersAsBesideTheAllOf

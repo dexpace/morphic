@@ -67,6 +67,25 @@ func TestRelocation_ErasesEachAllOfIndexAfterTheUse(t *testing.T) {
 	assert.Equal(t, "property/openapi/components/schemas/C/properties/t1", beneath("property/openapi/components/schemas/C/properties/t1/allOf/0"))
 }
 
+// TestRelocation_ReadsAnEntryDistributedKeyAsItsEntry holds the relocation to
+// a composed key minted for a union an entry of the use's allOf distributes:
+// "allOf/-/<k>" names entry k, and is erased as "allOf/<k>" is, so the
+// variant a spelling writing the union on an entry keys apart lands on the
+// one the spelling beside the allOf keys at the branch (GitHub #2101).
+func TestRelocation_ReadsAnEntryDistributedKeyAsItsEntry(t *testing.T) {
+	use := "/components/schemas/C"
+	relocate := relocation(use)
+	for in, want := range map[string]string{
+		"type/composed/components/schemas/C/allOf/-/1/oneOf/0":         "type/composed/components/schemas/C/oneOf/0",
+		"type/composed/components/schemas/C/allOf/-/0/allOf/0/oneOf/1": "type/composed/components/schemas/C/oneOf/1",
+		use + "/allOf/-/2/anyOf/0":                                     use + "/anyOf/0",
+		"type/composed/components/schemas/CX/allOf/-/1/oneOf/0":        "type/composed/components/schemas/CX/allOf/-/1/oneOf/0",
+		"type/composed/components/schemas/C/allOf/-/x/oneOf/0":         "type/composed/components/schemas/C/allOf/-/x/oneOf/0",
+	} {
+		assert.Equal(t, want, relocate(in), in)
+	}
+}
+
 // caseAt returns the coordinates of the case naming each axis's value by name.
 func caseAt(t *testing.T, casesValue cases, names ...string) []int {
 	t.Helper()

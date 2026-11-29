@@ -166,10 +166,11 @@ func TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode(t *testing.T) {
 // `required` with no type beside branches that admit only an object or null:
 // each variant requires the names of its branch, which keeps its null, an
 // `items` beside it among what the union keeps, and a branch read past the
-// reading's caps still names its kind. A branch that may be no object leaves
-// the body nothing to compose, and it is the top type
-// (docs/compilers/openapi.md#union-beside-structure). A branch declaring an
-// object over Cyc, a loop of one link and reported as one, distributes.
+// reading's caps still names its kind. A branch declaring an object over Cyc,
+// a loop of one link and reported as one, distributes, and a branch of another
+// kind, which no body keyword applies to, is its own node beside the object's
+// composed variant (docs/compilers/openapi.md#union-beside-structure, GitHub
+// #2046).
 func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
@@ -215,15 +216,20 @@ func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 	// A branch that is a declared object distributes though it composes a
 	// reference loop: the loop is the top type and cuts nothing.
 	assert.Equal(t, "distributed", unionReading(doc, "OnACycle"))
-	for _, name := range []string{"BesideString"} {
-		assert.Equal(t, string(ir.ReasonDegradedLowering), unionReading(doc, name), name)
-		assert.True(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
-			return diagnostic.Provenance.Pointer == jsontext.Pointer("/components/schemas/"+name) &&
-				strings.Contains(diagnostic.Message, "the body is not a model")
-		}), "%s: %+v", name, diags)
-		_, isScalar := typeByName(doc, name).(*ir.Scalar)
-		assert.True(t, isScalar, "%s: the top type", name)
-	}
+	besideString, ok := typeByName(doc, "BesideString").(*ir.Union)
+	require.True(t, ok, "the body distributes by kind")
+	require.Len(t, besideString.Variants, 2)
+	object, ok := doc.Types[besideString.Variants[0].Type.Target].(*ir.Model)
+	require.True(t, ok, "the object branch composes the body")
+	require.NotNil(t, object.Base)
+	assert.Equal(t, componentID("A"), object.Base.Target)
+	assert.Equal(t, []string{"a"}, object.Requires)
+	assert.False(t, strings.HasPrefix(string(besideString.Variants[1].Type.Target), "type/composed/"),
+		"no body keyword applies to the string branch, which is its own node")
+	assert.False(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
+		return diagnostic.Provenance.Pointer == jsontext.Pointer("/components/schemas/BesideString") &&
+			strings.Contains(diagnostic.Message, "the body is not a model")
+	}), "%+v", diags)
 }
 
 // keepsKey reports whether unmodeled keeps an entry under key.

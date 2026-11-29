@@ -4,6 +4,7 @@
 package e2e_test
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"slices"
 	"strings"
@@ -217,12 +218,13 @@ func TestCompile_AnUntypedBranchLivesWithKindInferenceOff(t *testing.T) {
 		[]deadBranch{{schema: "{$ref: '#/components/schemas/A'}"}, {schema: "{minLength: 1}"}})
 }
 
-// TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureKept holds that
-// a union whose one member-declaring inline branch is dead still leaves an
-// entry's additionalProperties kept on each variant rather than closing it:
-// which object closes the model reads the branches as written, not which of
-// them are variants (docs/compilers/openapi.md#additional-properties).
-func TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureKept(t *testing.T) {
+// TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureTyped holds that
+// an entry's additionalProperties beside a union whose one member-declaring
+// inline branch is dead closes the live variant, which holds members the
+// closure's own object does not declare, and is also kept once, on the Union,
+// and reported once at the keyword
+// (docs/compilers/openapi.md#additional-properties, GitHub #2047, #2054).
+func TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureTyped(t *testing.T) {
 	t.Parallel()
 	schema := "{allOf: [" + closureRef + ", {additionalProperties: false}], " +
 		"oneOf: [{$ref: '#/components/schemas/A'}, {type: string, properties: {z: {type: string}}}]}"
@@ -236,8 +238,12 @@ func TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureKept(t *testing
 				assert.Equal(t, ir.ReasonDegradedLowering, keptOn(union)["openapi:oneOf/1"], "the dead branch kept at %s", at)
 				variant, ok := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Model)
 				require.True(t, ok, at)
-				assert.Equal(t, ir.AdditionalUnspecified, variant.Additional, "open at %s", at)
-				assert.Equal(t, ir.ReasonDegradedLowering, keptOn(variant)["openapi:allOf/1"], "the closing entry kept at %s", at)
+				assert.Equal(t, ir.AdditionalClosed, variant.Additional, "closed at %s", at)
+				keyword := string(at) + "/allOf/1/additionalProperties"
+				assert.Len(t, messagesBeneath(diags, diag.DegradedConstruct, keyword), 1, "one info at %s", keyword)
+				assert.NotEmpty(t, keptUnder(doc, jsontext.Pointer(keyword)), "the closure kept at %s", keyword)
+				assert.NotContains(t, keptOn(variant), "openapi:allOf/1", "the variant keeps no closure at %s", at)
+				assert.NotContains(t, keptOn(variant), "openapi:additionalProperties", "the variant keeps no closure at %s", at)
 			}
 		})
 	}
