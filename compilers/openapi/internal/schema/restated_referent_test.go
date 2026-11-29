@@ -8,9 +8,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/ir"
 )
 
 // restatedTargets are list targets an entry's items is written beside: each
@@ -74,6 +76,43 @@ func TestRestatedReferent_ACopyInAnotherDocumentSaysSomething(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Contains(t, propertyOf(t, doc, "Holder", "f").Unmodeled, "openapi:items")
+}
+
+// TestRestatedReferent_TwoRefsReadAgainstDifferentBasesSayDifferently pins
+// the other half of reading alike: in one document, an entry's items writing
+// the same $ref text as its referent's restates it only where both read the
+// $ref against one base. Under H's $id, `#/$defs/E` names H's integer, not the
+// string L's names, so H keeps its entry, while K, under L's base, consumes it.
+func TestRestatedReferent_TwoRefsReadAgainstDifferentBasesSayDifferently(t *testing.T) {
+	t.Parallel()
+	const items = "{type: array, items: {type: array, items: {$ref: '#/$defs/E'}}}"
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    L:
+      $id: 'https://x.example/l'
+      type: array
+      items: {type: array, items: {$ref: '#/$defs/E'}, description: d}
+      $defs:
+        E: {type: string}
+        K:
+          type: object
+          properties:
+            p: {allOf: [{$ref: '#'}, `+items+`]}
+    H:
+      $id: 'https://x.example/h'
+      type: object
+      properties:
+        p: {allOf: [{$ref: 'https://x.example/l'}, `+items+`]}
+      $defs: {E: {type: integer}}
+    R: {$ref: 'https://x.example/l#/$defs/K'}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	assert.Contains(t, propertyOf(t, doc, "H", "p").Unmodeled, "openapi:items", "another base reads another E")
+	assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/H/properties/p/allOf/1"), 1)
+	k, ok := doc.Types["type/anonymous/components/schemas/L/$defs/K"].(*ir.Model)
+	require.True(t, ok, "K is a model")
+	p, ok := openapitest.PropertiesByWire(k.Properties)["p"]
+	require.True(t, ok)
+	assert.Empty(t, p.Unmodeled, "under one base the entry restates L's items")
+	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/L/$defs/K/properties/p/allOf/1"))
 }
 
 // TestCensus_AnAbsentValueBesideAKeptKeywordIsNoSecondWriting pins the census
