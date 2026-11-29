@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -165,9 +166,11 @@ func TestWrittenApartKeys_AnswersWhatTheirWritersWrite(t *testing.T) {
 }
 
 // TestEntryKeeps_KeepsTheSameKeysInEitherOrder pins that what an allOf's
-// entries keep, and the order it is reported in, do not depend on the order
-// the entries are written in: the keys kept apart are the same, and so are the
-// entries kept whole, with the keywords they hold.
+// entries keep does not depend on the order the entries are written in: the
+// keys kept apart are the same, and so are the entries kept whole, with the
+// keywords they hold. A $ref entry naming nothing conjoins as two conjuncts,
+// its reference and what it writes beside it, so each kept conjunct is read
+// by the entry it was written in.
 func TestEntryKeeps_KeepsTheSameKeysInEitherOrder(t *testing.T) {
 	t.Parallel()
 	entries := []string{
@@ -183,9 +186,13 @@ func TestEntryKeeps_KeepsTheSameKeysInEitherOrder(t *testing.T) {
 			}
 			comp := readAllOf(lowerer.Ctx, st.Schema, "/components/schemas/X")
 			out := map[string][]string{}
-			for i, keptEntry := range comp.kept {
-				entry := strings.TrimSpace(order[i])
-				out[entry] = append(slices.Clone(keptEntry.own), fmt.Sprint(keptEntry.whole, keptEntry.reason))
+			for _, keptEntry := range comp.kept {
+				written, cut := strings.CutPrefix(string(keptEntry.entry.pointer), "/components/schemas/X/allOf/")
+				index, err := strconv.Atoi(strings.SplitN(written, "/", 2)[0])
+				require.True(t, cut && err == nil && index < len(order), "%s is an entry written", keptEntry.entry.pointer)
+				entry := strings.TrimSpace(order[index])
+				out[entry] = append(out[entry], fmt.Sprint(keptEntry.own, keptEntry.whole, keptEntry.reason))
+				slices.Sort(out[entry])
 			}
 			return out
 		}

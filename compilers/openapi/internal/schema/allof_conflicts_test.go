@@ -1446,10 +1446,10 @@ func TestAllOf_AnAliasOfTheTopTypeAddsNoConjunct(t *testing.T) {
 // both entry orders: a schema writing `properties` and no `type` constrains
 // objects and admits a string, so a scalar or an array declared beside it is
 // the narrower, and the field takes it with nothing kept or reported. A schema
-// stating `object`, directly or through its allOf, still conflicts with one,
-// and so does one whose allOf cycles past what the read of its source spends,
-// which keeps the verdict a structure had before that read. One holding examples
-// would lose them, so the two overlap.
+// stating `object`, directly or through its allOf, still conflicts with one.
+// One whose allOf is a loop writing no type is such a structure too, as a loop
+// admits every kind and cuts no read. One holding examples would lose them, so
+// the two overlap.
 func TestAllOf_AStructureStatingNoTypeAdmitsEveryOtherKind(t *testing.T) {
 	t.Parallel()
 	const spec = `    Str: {type: string}
@@ -1478,6 +1478,7 @@ func TestAllOf_AStructureStatingNoTypeAdmitsEveryOtherKind(t *testing.T) {
 		{ref("Int"), ref("Props"), componentID("Int")},
 		{ref("List"), ref("Props"), componentID("List")},
 		{ref("Str"), ref("PropsAlias"), componentID("Str")},
+		{ref("Int"), ref("Loop"), componentID("Int")},
 		{"{type: string}", "{properties: {a: {type: string}}}", "type/primitive/string"},
 	} {
 		for _, order := range [][2]string{{tc.narrow, tc.untyped}, {tc.untyped, tc.narrow}} {
@@ -1496,7 +1497,6 @@ func TestAllOf_AStructureStatingNoTypeAdmitsEveryOtherKind(t *testing.T) {
 	}{
 		{ref("Obj"), diag.ConflictingRedecl},
 		{ref("ObjByAllOf"), diag.ConflictingRedecl},
-		{ref("Loop"), diag.ConflictingRedecl},
 		{ref("Sampled"), diag.DegradedConstruct},
 	} {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(fmt.Sprintf(spec, tc.other, ref("Int"))))

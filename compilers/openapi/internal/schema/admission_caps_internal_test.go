@@ -17,19 +17,20 @@ import (
 )
 
 // TestAdmission_ACapStopsTheElectionsSummaryAlone pins what each kind of read
-// leaves its readers: one that finishes, one a cycle of conjunct edges cuts,
-// and one at and past each cap, the members of an allOf's entries summed. A
-// cut leaves no kind known; a cap is no cut, so the kinds stay whole, but past
-// it the summary an election compares admits every kind and the read is no
-// longer within the caps.
+// leaves its readers: one that finishes, one on a cycle of conjunct edges, and
+// one at and past each cap, the members of an allOf's entries summed. A cycle
+// cuts nothing: a loop admits every kind, so its read finishes within the caps
+// and the summary an election compares admits every kind. A cap is no cut, so
+// the kinds stay whole, but past it the summary admits every kind and the read
+// is no longer within the caps.
 func TestAdmission_ACapStopsTheElectionsSummaryAlone(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", capsSpec()), service.Policy{})
 	for name, want := range map[string]struct {
-		cut, within bool
-		kinds       kindSet
+		cut, within, admitsEvery bool
+		kinds                    kindSet
 	}{
-		"Str": {within: true, kinds: kindString}, "Cyc": {cut: true, kinds: anyInstance},
+		"Str": {within: true, kinds: kindString}, "Cyc": {within: true, admitsEvery: true, kinds: anyInstance},
 		"AtReads": {within: true, kinds: kindString}, "PastReads": {kinds: kindString},
 		"AtMembers": {within: true, kinds: kindString}, "PastMembers": {kinds: kindString},
 		"AtMembersSummed": {within: true, kinds: kindString}, "PastMembersSummed": {kinds: kindString},
@@ -38,7 +39,7 @@ func TestAdmission_ACapStopsTheElectionsSummaryAlone(t *testing.T) {
 		assert.Equal(t, want.cut, admission.cut, "%s: cut", name)
 		assert.Equal(t, want.within, admission.within(), "%s: within the caps", name)
 		assert.Equal(t, want.kinds, admission.kinds, "%s: the kinds it lowers to", name)
-		assert.Equal(t, want.within, admission.admitted.kinds != kindAny, "%s: the summary an election compares", name)
+		assert.Equal(t, want.within && !want.admitsEvery, admission.admitted.kinds != kindAny, "%s: the summary an election compares", name)
 	}
 }
 

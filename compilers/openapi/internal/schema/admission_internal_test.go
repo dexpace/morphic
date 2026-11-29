@@ -159,7 +159,8 @@ func TestAdmissionOf_AgreesWithAReadOfItsOwn(t *testing.T) {
 // TestAdmissionOf_ACycleReadsAlikeWhicheverStatementIsAskedFirst holds the
 // reading of every schema of a cycle, and of one reaching it and one beside
 // it, to one answer whichever is asked first: a read is never remembered from
-// inside an open cycle.
+// inside an open cycle. A loop admits every kind and cuts nothing, so the
+// schema reaching it is no cut read.
 func TestAdmissionOf_ACycleReadsAlikeWhicheverStatementIsAskedFirst(t *testing.T) {
 	t.Parallel()
 	const n = 64
@@ -184,7 +185,9 @@ func TestAdmissionOf_ACycleReadsAlikeWhicheverStatementIsAskedFirst(t *testing.T
 		return out
 	}
 	want := readAll("Beside")
-	assert.Contains(t, want["Reaches"], "true", "a schema reaching the cycle is cut")
+	lowerer, _ := LoweredFor(t, spec)
+	reaches := admissionOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(lowerer.Doc.Components.Schemas.GetOrZero("Reaches")))
+	assert.False(t, reaches.cut, "a schema reaching the cycle is no cut read")
 	for _, first := range []string{"Reaches", "K0", "K31", "K63"} {
 		assert.Equal(t, want, readAll(first), "asked %s first", first)
 	}

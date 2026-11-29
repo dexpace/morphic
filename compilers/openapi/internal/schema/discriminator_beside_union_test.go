@@ -317,15 +317,16 @@ func TestDiscriminatorBesideUnion_UnreachableBranchesAreNoRoute(t *testing.T) {
 }
 
 // TestDiscriminatorBesideUnion_CyclicRouteMoves pins that a route whose
-// hierarchy loops without reaching Pet is no subtype, and the check ends.
+// hierarchy loops without reaching Pet is no subtype, and the check ends. A
+// loop admits every kind and cuts nothing, so it composes nothing and no
+// composition cycle is reported.
 func TestDiscriminatorBesideUnion_CyclicRouteMoves(t *testing.T) {
 	t.Parallel()
 	pet := petWith("{propertyName: kind, mapping: {loop: '#/components/schemas/Loop'}}")
 	rest := subtypes +
 		"    Loop: {allOf: [{$ref: '#/components/schemas/LoopB'}]}\n" +
 		"    LoopB: {allOf: [{$ref: '#/components/schemas/Loop'}]}\n"
-	loop := []string{"pass/composition-cycle", "pass/composition-cycle"}
-	for _, doc := range discriminatedOrdersTold(t, "3.1.0", pet, rest, loop) {
+	for _, doc := range discriminatedOrdersTold(t, "3.1.0", pet, rest, nil) {
 		assertMoved(t, doc, `"loop"`)
 	}
 }

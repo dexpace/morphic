@@ -394,8 +394,9 @@ func TestKindInference_AKindReadThroughAnInferredBranchIsMarked(t *testing.T) {
 // variants a union distributes an untyped property set into: one composed over
 // a branch declaring an object is a model by that branch and unmarked, and one
 // over a branch that is an object only as the policy reads it is a model by the
-// policy's reading of the property set and names it, as does one over a branch
-// whose read a cycle cuts short, which the policy off composes nothing over. A
+// policy's reading of the property set and names it. A branch declaring an
+// object beside a cycle is that declared object, as a loop cuts no read, so
+// its variant is unmarked. A
 // body writing `type: object` marks none, a variant over a branch that may be
 // a string among them.
 func TestKindInference_AVariantComposedOverAnInferredBodyIsMarked(t *testing.T) {
@@ -407,7 +408,7 @@ func TestKindInference_AVariantComposedOverAnInferredBodyIsMarked(t *testing.T) 
 		"Cycle: {allOf: [{$ref: '#/components/schemas/Cycle'}]}",
 		"CutShort: {properties: {x: {type: string}}, oneOf: [{type: object, allOf: [{$ref: '#/components/schemas/Cycle'}]}]}",
 	}
-	want := map[string][]bool{"Untyped": {false, true}, "Typed": {false, false, false}, "CutShort": {true}}
+	want := map[string][]bool{"Untyped": {false, true}, "Typed": {false, false, false}, "CutShort": {false}}
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		doc, _ := compileKindInference(t, "variants", admissionSpec("3.1.0", "", schemas...), false)
 		for name, marked := range want {

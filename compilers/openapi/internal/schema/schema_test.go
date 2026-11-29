@@ -923,12 +923,12 @@ func TestLowerComponentSchemas_PercentEncodedDiscriminatorMapping(t *testing.T) 
 		"the encoded mapping target names the declared component, and the entry is kept")
 }
 
-// TestUntypedKinds_ACutReadLeavesTheKeywordsToThePolicy pins a schema writing
-// no type whose statement lies on a cycle of conjunct edges, a union branch
-// naming it, so the run's admission cannot read what it names: its shape
-// keywords decide, under the kind-inference policy and marked by it, and with
-// the policy off it is the top type keeping them.
-func TestUntypedKinds_ACutReadLeavesTheKeywordsToThePolicy(t *testing.T) {
+// TestUntypedKinds_ACycleBesideADeclaredObjectIsThatObject pins a schema
+// writing no type whose statement lies on a cycle of conjunct edges, a union
+// branch naming it, beside an anyOf declaring an object: the loop admits every
+// kind and cuts nothing, so under either kind-inference setting the oneOf
+// distributes across the object the anyOf declares, which no policy marks.
+func TestUntypedKinds_ACycleBesideADeclaredObjectIsThatObject(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpecVer("3.1.0",
 		"    A: {oneOf: [{$ref: '#/components/schemas/A'}], anyOf: [{type: object}], properties: {a: {type: string}}}\n")
@@ -936,20 +936,13 @@ func TestUntypedKinds_ACutReadLeavesTheKeywordsToThePolicy(t *testing.T) {
 		doc, diags := schema.LowerSpecWith(t, spec, lowering.Policy{KindInference: lowering.KindInference{Disabled: off}})
 		openapitest.RequireNoErrorDiags(t, diags)
 		td := typeByName(doc, "A")
-		marked := td.Common().Provenance.Inferred == lowering.KindInferenceHeuristic
-		if off {
-			assert.Equal(t, ir.KindScalar, td.Kind(), "the top type with the policy off")
-			assert.Contains(t, td.Common().Unmodeled, "openapi:properties")
-			assert.False(t, marked)
-			continue
-		}
 		union, ok := td.(*ir.Union)
-		require.True(t, ok, "the policy reads its properties as an object the oneOf distributes across")
+		require.True(t, ok, "off %v: the oneOf distributes across the declared object, got %T", off, td)
 		require.Len(t, union.Variants, 1)
 		variant := doc.Types[union.Variants[0].Type.Target]
-		assert.Equal(t, ir.KindModel, variant.Kind())
-		assert.Equal(t, lowering.KindInferenceHeuristic, variant.Common().Provenance.Inferred)
-		assert.Contains(t, variant.Common().Unmodeled, "openapi:anyOf", "the anyOf kept on the variant")
-		assert.False(t, marked)
+		assert.Equal(t, ir.KindModel, variant.Kind(), "off %v", off)
+		assert.Empty(t, variant.Common().Provenance.Inferred, "off %v: the object is declared, not inferred", off)
+		assert.Contains(t, variant.Common().Unmodeled, "openapi:anyOf", "off %v: the anyOf kept on the variant", off)
+		assert.NotEqual(t, lowering.KindInferenceHeuristic, td.Common().Provenance.Inferred, "off %v", off)
 	}
 }

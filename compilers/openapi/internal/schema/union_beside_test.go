@@ -205,7 +205,10 @@ func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 		assert.Len(t, union.Variants, variants, name)
 		assert.Equal(t, name == "BesideItems", keepsKey(union.Unmodeled, "openapi:items"), name)
 	}
-	for _, name := range []string{"BesideString", "OnACycle"} {
+	// A branch that is a declared object distributes though it lies on a
+	// cycle: a loop admits every kind and cuts nothing.
+	assert.Equal(t, "distributed", unionReading(doc, "OnACycle"))
+	for _, name := range []string{"BesideString"} {
 		assert.Equal(t, string(ir.ReasonDegradedLowering), unionReading(doc, name), name)
 		assert.True(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
 			return diagnostic.Provenance.Pointer == jsontext.Pointer("/components/schemas/"+name) &&

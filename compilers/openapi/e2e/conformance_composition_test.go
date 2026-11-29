@@ -989,7 +989,11 @@ func assertUnionRestatedBranches(t *testing.T, doc *ir.Document, diags []ir.Diag
 			degraded = append(degraded, string(diagnostic.Provenance.Pointer))
 		}
 	}
-	assert.ElementsMatch(t, []string{"/components/schemas/RenderFormats"}, degraded)
+	assert.ElementsMatch(t, []string{"/components/schemas/RenderFormats", "/components/schemas/RenderSelf/allOf/0"}, degraded,
+		"a self-reference is kept with one report at its entry")
+	self, ok := doc.Types[componentID("RenderSelf")].(*ir.Model)
+	require.True(t, ok)
+	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, self.Unmodeled, "openapi:$ref").Reason)
 }
 
 // assertUnionRestatedType pins a union beside keywords its branches all say,

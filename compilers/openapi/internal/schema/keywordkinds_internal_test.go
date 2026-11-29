@@ -173,10 +173,10 @@ func budgetShapes(n int) string {
 		"{$ref: '#/components/schemas/D0'}], $ref: '#/components/schemas/Str', anyOf: [{$ref: '#/components/schemas/Nulls'}]}\n"
 }
 
-// TestBoundKinds_ACycleLeavesTheOwnTypeToDecide pins the fallback of a read cut
-// by a cycle of conjunct edges, of dynamic references or of $refs, and by a
-// $ref landing on no schema: a bound beside it is read by the position's own
-// type, every bound where it writes none.
+// TestBoundKinds_ACycleLeavesTheOwnTypeToDecide pins a bound beside a cycle of
+// dynamic references or of $refs, or beside a $ref landing on no schema: each
+// admits every kind and cuts no read, so the bound is read by the position's
+// own type, every bound where it writes none.
 func TestBoundKinds_ACycleLeavesTheOwnTypeToDecide(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", `    A: {$dynamicAnchor: a, $dynamicRef: '#b', minimum: 1}
@@ -186,7 +186,7 @@ func TestBoundKinds_ACycleLeavesTheOwnTypeToDecide(t *testing.T) {
 `), service.Policy{})
 	for name, want := range map[string]kindSet{"A": anyInstance, "R": kindInteger, "Dangling": anyInstance} {
 		st := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
-		require.True(t, admissionOf(serviceContext.Ctx, st).cut, name)
+		require.False(t, admissionOf(serviceContext.Ctx, st).cut, "%s cuts no read", name)
 		assert.Equal(t, want, boundKinds(serviceContext.Ctx, st.Schema), name)
 	}
 }

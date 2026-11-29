@@ -1500,6 +1500,17 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
+        "openapi:$ref": {
+          "reason": "degraded_lowering",
+          "value": "#/components/schemas/RenderSelf",
+          "targets": {
+            "": "type/openapi/components/schemas/RenderSelf"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/RenderSelf/allOf/0"
+          }
+        },
         "openapi:oneOf": {
           "reason": "validation_only",
           "value": [
@@ -1585,10 +1596,6 @@
           }
         }
       ],
-      "base": {
-        "target": "type/openapi/components/schemas/RenderSelf",
-        "nullable": false
-      },
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -1827,6 +1834,15 @@
     },
     {
       "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "the schema this $ref names is not an object alone, and a model composes only models, so the $ref is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/RenderSelf/allOf/0"
+      }
+    },
+    {
+      "severity": "info",
       "code": "openapi/validation-only-keyword",
       "message": "validation-only keyword \"oneOf\" kept verbatim under Unmodeled",
       "provenance": {
@@ -1839,7 +1855,7 @@
     {
       "format": "openapi@3.1",
       "path": "union-restated-branches.yaml",
-      "hash": "c1f848e936c2280484a121fd6eeca4003bc0d8fb203e49d2ee263227548d42ab"
+      "hash": "02b3dc8fbd5d5fd8891e53025c13825d9af390f3ba2cac86c9753ebe66e19033"
     }
   ]
 }

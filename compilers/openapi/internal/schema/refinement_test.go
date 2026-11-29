@@ -792,9 +792,6 @@ func TestRefinement_ReachesNoFurtherThanItCanRead(t *testing.T) {
 		},
 		"a type no schema defines": {schemas: "    S: {allOf: [{type: file}]}\n", errs: true},
 		"a false entry":            {schemas: "    S: {allOf: [{type: string}, false]}\n"},
-		"a cycle of two": {
-			schemas: "    S: {allOf: [{$ref: '#/components/schemas/R'}]}\n    R: {allOf: [{$ref: '#/components/schemas/S'}]}\n",
-		},
 		"a target narrowing an object": {
 			schemas: "    S: {allOf: [{$ref: '#/components/schemas/Owner'}, {type: object}]}\n",
 		},
@@ -813,7 +810,8 @@ func TestRefinement_ReachesNoFurtherThanItCanRead(t *testing.T) {
 // TestRefinement_AReferenceAdmittingEveryKindLeavesTheOthersToDecide pins a
 // $ref beside a string that cuts no read: one leading back to the position, a
 // loop, and one naming nothing each admit every kind, so the string decides,
-// the reference kept verbatim.
+// the reference kept verbatim. A cycle of two with nothing beside it admits
+// every kind, so it is no Model.
 func TestRefinement_AReferenceAdmittingEveryKindLeavesTheOthersToDecide(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -832,6 +830,10 @@ func TestRefinement_AReferenceAdmittingEveryKindLeavesTheOthersToDecide(t *testi
 			assert.Contains(t, scalar.Unmodeled, "openapi:$ref", name)
 		}
 	}
+	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+
+		"    S: {allOf: [{$ref: '#/components/schemas/R'}]}\n    R: {allOf: [{$ref: '#/components/schemas/S'}]}\n"))
+	_, composed := typeByName(doc, "S").(*ir.Model)
+	assert.False(t, composed, "a cycle of two admits every kind: got %T", typeByName(doc, "S"))
 }
 
 // TestRefinement_KindsBeyondAnObjectAreAUse pins each allOf whose kinds are
