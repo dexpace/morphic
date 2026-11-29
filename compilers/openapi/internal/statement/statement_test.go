@@ -70,6 +70,54 @@ func TestSchema_KeyReadsANullKeywordAsLeftOut(t *testing.T) {
 	assert.True(t, read)
 }
 
+// TestSchema_KeyTellsAValueEquatingToAbsence pins the says-nothing reading
+// (docs/compilers/openapi.md#null-keywords): a keyword written at the value
+// JSON Schema or OpenAPI equates with its absence, in a dialect defining it,
+// says nothing beside a $ref, and any other value, an applicator's among them,
+// does. A null on a key no dialect defines is a value.
+func TestSchema_KeyTellsAValueEquatingToAbsence(t *testing.T) {
+	t.Parallel()
+	const draft04 = "http://json-schema.org/draft-04/schema#"
+	for _, tc := range []struct {
+		version, named, schema string
+		leftOut, read          []string
+	}{
+		{"3.1.0", "", "{readOnly: false, writeOnly: false, deprecated: false, uniqueItems: false, minLength: 0, " +
+			"minItems: 0, minProperties: 0, required: [], pattern: ''}",
+			[]string{"readOnly", "writeOnly", "deprecated", "uniqueItems", "minLength", "minItems", "minProperties",
+				"required", "pattern"}, nil},
+		{"3.1.0", "", "{format: '', additionalProperties: true, readOnly: true, minLength: 1, required: [a], " +
+			"nullable: false, exclusiveMinimum: 0, foo: null, x-a: null, nullable2: ~}", nil,
+			[]string{"format", "additionalProperties", "readOnly", "minLength", "required", "nullable",
+				"exclusiveMinimum", "foo", "x-a", "nullable2"}},
+		{"3.0.3", "", "{nullable: false, exclusiveMinimum: false, exclusiveMaximum: false, readOnly: false, minItems: 0.0}",
+			[]string{"nullable", "exclusiveMinimum", "exclusiveMaximum", "readOnly", "minItems"}, nil},
+		{"3.0.3", "", "{required: [], nullable: true, exclusiveMinimum: true}", nil,
+			[]string{"required", "nullable", "exclusiveMinimum"}},
+		{"3.1.0", draft04, "{exclusiveMinimum: false, minimum: 1}", []string{"exclusiveMinimum"}, []string{"minimum"}},
+		{"3.1.0", draft04, "{required: []}", nil, []string{"required"}},
+	} {
+		src := document(tc.version, "A: "+tc.schema)
+		if tc.named != "" {
+			src = "jsonSchemaDialect: '" + tc.named + "'\n" + src
+		}
+		table, loweringContext := tableOver(t, src, rulesAt(t, tc.version, tc.named))
+		a := table.At(component(loweringContext, "A"))
+		for _, keyword := range tc.leftOut {
+			key, read := a.Key(keyword)
+			assert.True(t, read, "%s %s: %s is written", tc.version, tc.named, keyword)
+			assert.True(t, key.EquatesToAbsence, "%s %s: %s says nothing", tc.version, tc.named, keyword)
+			assert.False(t, statement.ReadBeside(key, "$ref"), "%s %s: %s says nothing beside a $ref", tc.version, tc.named, keyword)
+		}
+		for _, keyword := range tc.read {
+			key, read := a.Key(keyword)
+			assert.True(t, read, "%s %s: %s is read", tc.version, tc.named, keyword)
+			assert.False(t, key.EquatesToAbsence, "%s %s: %s", tc.version, tc.named, keyword)
+			assert.True(t, statement.ReadBeside(key, "$ref"), "%s %s: %s says something beside a $ref", tc.version, tc.named, keyword)
+		}
+	}
+}
+
 // TestSchema_KeyReadsAKeywordAsTheParserDoes pins the keys every verbatim
 // keyword and every bound is read from beside the model: a keyword merged in
 // through `<<` and one written through an alias key are read (GitHub #395,

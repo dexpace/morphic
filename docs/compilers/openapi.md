@@ -2234,9 +2234,10 @@ An `allOf` whose kinds are an object alone lowers to the composing `Model`'s `Ba
 ([models](../ir/models.md#composition)); any other is [`allof-refinement`](#allof-refinement)'s.
 An `allOf` of one `$ref` saying nothing else is neither: where its other entries and the schema
 writing it state nothing of the instance (an empty schema, `true`, a comment, an anchor, `$defs`, a
-keyword left out), `{allOf: [{$ref: T}]}` admits exactly what `T` does, whatever that is, so it is the
-reference, hoisting no node, and a carrier reads the target's documentation as through a bare `$ref`
-([`ref-use-site`](#ref-use-site)): over `false` it names `false`'s node, and a reference naming no
+keyword left out or written at the value equating with its absence,
+[`null-keywords`](#null-keywords)), `{allOf: [{$ref: T}]}` admits exactly what `T` does, whatever
+that is, so it is the reference, hoisting no node, and a carrier reads the target's documentation
+as through a bare `$ref` ([`ref-use-site`](#ref-use-site)): over `false` it names `false`'s node, and a reference naming no
 schema lowers to the top type with its one `openapi/unresolved-ref`, read or not. Only a read cut
 short, by a cycle of such `allOf`s or a value no reading converts, still composes: one past the
 bounds of [`allof-refinement`](#allof-refinement) is the reference too, as those bounds stop only
@@ -2792,7 +2793,7 @@ admits no value it bounds, or one on a node with no `Constraints` for one, the `
 list holding one where a variant whose type takes it does, a value bound but a property count on a
 `Model` or a `MapT`, and a collection bound on any node but a `List` or a `Tuple`, that `Union`
 holding one where such a variant does; a collection bound
-`Constraints` cannot state, a `uniqueItems` of `false` or a count past 64 bits, never folds. A
+`Constraints` cannot state, a count past 64 bits, never folds. A
 `$dynamicRef` beside the `allOf` is a conjunct masking no kind ([`allof-refinement`](#allof-refinement)),
 and a union beside it one more conjunct, and neither changes anything else here: where the
 `allOf` composes, its entries fold into the composition as they do with neither there, beside a
@@ -5659,13 +5660,37 @@ vocabulary has no type to break and is kept with the `null` it wrote, as
 [`unknown-keys`](#unknown-keys) keeps any value. An empty dependency map is read the same way
 ([`validation-only`](#validation-only)). The load phase reports each such `null` at the node
 as the warning a field left out draws ([`validation`](#validation)); the lowering reports nothing
-of its own, since reading it so loses nothing.
+of its own, since reading it so loses nothing. A `null` on a key no dialect defines is a value,
+so another writer of the node giving that key another value writes it otherwise
+([`allof-inline-residue`](#allof-inline-residue)).
+
+A keyword written at the value JSON Schema or OpenAPI equates with its absence, in a dialect
+defining it, says nothing: `readOnly`, `writeOnly`, `deprecated` and `uniqueItems` `false`
+(Validation 2020-12 §9.3, §9.4), `minLength`, `minItems` and `minProperties` `0`, `required: []`
+where the dialect admits the empty list, as 3.0's and draft 4's do not, at 3.0 `nullable: false`
+and a boolean `exclusiveMinimum` or `exclusiveMaximum` `false`, and `pattern: ""`, which matches
+every string. It is read as the keyword left out wherever it is written, so the schema lowers as
+it does with the key removed: `{type: string, minLength: 0}` is the `Scalar` holding no bound, and
+nothing is kept or reported for it. Beside a `$ref` it is no conjunct, so
+`{allOf: [{$ref: Obj}], nullable: false}` lowers as `{allOf: [{$ref: Obj}]}` does
+([`allof-classification`](#allof-classification)); it writes nothing another conjunct agrees or
+disagrees with ([`allof-inline-residue`](#allof-inline-residue)); and a member one declaration
+bounds by such a value and another not at all folds as two bounding it by nothing do
+([`allof-redeclared-property`](#allof-redeclared-property)). Any other value says something:
+`format: ""` is an annotation whose value is collected, `additionalProperties: true` changes what
+an unevaluated keyword beside it admits, and at 3.1 and 3.2 `nullable` is a key no dialect defines,
+kept verbatim.
 
 - Cases: `null-keywords`
 - Codes: `openapi/invalid-numeric-literal`
 - Tests: `e2e.TestCompile_ANullKeywordLowersAsTheKeywordLeftOut`,
   `e2e.TestCompile_ANullIdentifierLowersAsTheKeywordLeftOut`,
   `statement.TestSchema_KeyReadsANullKeywordAsLeftOut`,
+  `statement.TestSchema_KeyTellsAValueEquatingToAbsence`,
+  `e2e.TestAbsentValue_AKeywordAtItsAbsentValueLowersAsLeftOut`,
+  `e2e.TestAbsentValue_AnyOtherValueSaysSomething`,
+  `e2e.TestAbsentValue_ARedeclaredMemberFoldsAFloorOfZeroAsNothing`,
+  `e2e.TestAbsentValue_ANullOnAKeyNoDialectDefinesIsAValue`,
   `reftable.TestDynamicAnchor_ANullAnchorNamesNothing`,
   `specrules.TestCheck_NullIsReadAsAbsentWhereTheFieldIsOptional`,
   `e2e.TestCompile_ANullBeneathItsOwnNameLowersAsTheKeywordLeftOut`
@@ -5784,8 +5809,8 @@ once, with an info `openapi/degraded-construct` naming the node it lowered to, a
 [`shape-applicator`](#shape-applicator) keeps a collection bound on an object
 ([unions](../ir/unions.md#bounds-beside-a-union)), and one an inline `allOf` entry writes there is
 kept under its own key, reported at the entry ([`allof-inline-residue`](#allof-inline-residue)). A collection bound beside a reference that
-`Constraints` cannot state is kept the same way: a `uniqueItems` of `false`, which a bool cannot
-tell from one never written, and a count that does not fit in 64 bits. A count,
+`Constraints` cannot state, a count that does not fit in 64 bits, is kept the same way, while a
+`uniqueItems` of `false` says nothing ([`null-keywords`](#null-keywords)). A count,
 `minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties` or `maxProperties`, is a
 non-negative integer with no upper limit, and its field holds one up to 2^63−1: one past that, at
 any node, carrier or `allOf` entry, reaches no field and is kept verbatim under `openapi:<keyword>`

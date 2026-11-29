@@ -113,6 +113,7 @@ func readKeys(schema *Schema, rules specrules.SchemaRules) {
 	for i, pair := range pairs {
 		slot, later := rules.Slot(pair.Key)
 		schema.Keys[i] = Key{Name: pair.Key, Node: pair.Val, Slot: slot, DefinedOnlyInLaterMinor: later, Null: isNull(pair.Val), Modeled: true}
+		schema.Keys[i].EquatesToAbsence = equatesToAbsence(schema.Keys[i], rules)
 	}
 	index(schema)
 	for _, name := range schema.Unknown {
@@ -188,7 +189,7 @@ func conjoins(schema *Schema) bool {
 	if schema.Truth != Stated || schema.Ref == nil || failedEntry(schema) {
 		return false
 	}
-	return slices.ContainsFunc(schema.Keys, func(key Key) bool { return ReadBeside(key.Name, key.Node, schema.Ref.Keyword) })
+	return slices.ContainsFunc(schema.Keys, func(key Key) bool { return ReadBeside(key, schema.Ref.Keyword) })
 }
 
 // failedEntry reports whether schema, writing a reference, is an allOf entry

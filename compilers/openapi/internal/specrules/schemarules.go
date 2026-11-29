@@ -228,6 +228,18 @@ func (r SchemaRules) RequiredWhen(name, beside, value string) bool {
 	})
 }
 
+// AdmitsEmptyList reports whether the field name may hold a list with no entry
+// in the rows: no RuleCount holding at their minor requires one, as 3.0's and
+// draft 4's do of `required` and 2020-12's does not.
+func (r SchemaRules) AdmitsEmptyList(name string) bool {
+	if r.rows == nil {
+		return true
+	}
+	return !slices.ContainsFunc(r.rows.object.Rules, func(rule Rule) bool {
+		return rule.Kind == RuleCount && rule.Field == name && rule.Min > 0 && rule.Span.Holds(r.rows.minor)
+	})
+}
+
 // field returns the field name the Schema Object defines in the rows.
 func (r SchemaRules) field(name string) (Field, bool) {
 	if r.rows == nil {

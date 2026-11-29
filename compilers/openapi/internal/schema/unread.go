@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -19,10 +20,12 @@ import (
 // unreadKeys returns the keys of readDomain s writes that read does not
 // hold, in readDomain order: what the node a position lowered to keeps
 // verbatim, as no build read it into a field and no election accounted for it.
+// A key written as it left out says nothing to keep
+// (annotation.WritesKeywordLeftOut).
 func unreadKeys(schema *statement.Schema, read keySet) []string {
 	var out []string
 	for _, k := range readDomain {
-		if hasKey(schema, k) && !read.has(k) {
+		if hasKey(schema, k) && !read.has(k) && !annotation.WritesKeywordLeftOut(schema, k) {
 			out = append(out, k)
 		}
 	}

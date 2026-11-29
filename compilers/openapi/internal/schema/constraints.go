@@ -376,9 +376,9 @@ func heldCollectionBounds(schema *statement.Schema) *ir.Constraints {
 // referenceHolds reports whether referenceConstraintsOf fills the collection
 // bound keyword from s, which is the whole test of what a reference keeps
 // unread, so a bound ir.Constraints cannot state stays verbatim: a count the
-// parser misread (annotation.CountIsExact), and a false uniqueItems, which a
-// plain bool cannot tell from unset and which would stop an alias being a
-// decorator.
+// parser misread (annotation.CountIsExact). A uniqueItems holds only where
+// true: a false says nothing (statement.Key), and a plain bool cannot tell it
+// from unset.
 func referenceHolds(schema *statement.Schema, keyword string) bool {
 	array := schema.ArrayKeywords()
 	switch keyword {

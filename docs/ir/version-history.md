@@ -1291,4 +1291,8 @@ it sees. Changes made together in one bump are listed together under it.
   holds to that position's type, as a `$ref` there is, where an alias holding only its `Base` stood
   ([`dynamic-ref`](../compilers/openapi.md#dynamic-ref)). It names a schema by the titles its
   statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref` names nothing names
-  no node ([`naming`](../compilers/openapi.md#naming)).
+  no node ([`naming`](../compilers/openapi.md#naming)). A keyword written at the value its dialect
+  equates with its absence is read as left out wherever it is written: a position writing one hoists
+  no node for it and keeps and reports nothing of it, and a count floor of `0` or a `false`
+  `uniqueItems` no longer reaches `Constraints` (a lone `{type: string, minLength: 0}` holds no
+  `MinLength`) ([`null-keywords`](../compilers/openapi.md#null-keywords)).

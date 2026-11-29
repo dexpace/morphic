@@ -147,15 +147,17 @@ func (s *Schema) find(name string) (place, compared int) {
 // Key is one key a schema object writes: its name, its value with its alias
 // followed, the slot the rows it is read with place it in and whether they
 // define it only later (specrules.SchemaRules.Slot), whether its value is null,
-// and whether the parser's model holds it. The census of unknown keywords reads
-// Schema.Unknown and not this, as a key merged in past nodeview.MergeDepthLimit
-// is no Key.
+// whether that value is the one its keyword equates with its absence
+// (equatesToAbsence), and whether the parser's model holds it. The census of
+// unknown keywords reads Schema.Unknown and not this, as a key merged in past
+// nodeview.MergeDepthLimit is no Key.
 type Key struct {
 	Name                    string
 	Node                    *yaml.Node
 	Slot                    specrules.Slot
 	DefinedOnlyInLaterMinor bool
 	Null                    bool
+	EquatesToAbsence        bool
 	Modeled                 bool
 }
 
@@ -163,21 +165,30 @@ type Key struct {
 // they do not for an extension or a keyword of another dialect.
 func (k Key) Defined() bool { return k.Slot != specrules.SlotUnknown }
 
-// read reports whether the key's value is read: any but a null, which is
-// read only where the keyword holds an instance.
+// read reports whether the key's value is read: none its keyword equates with
+// its absence, which says nothing, and any other but a null, which is read only
+// where the keyword holds an instance, as const, default and example do, or
+// where the rows define no keyword of that name, whose null is a value
+// (docs/compilers/openapi.md#null-keywords).
 func (k Key) read() bool {
-	return !k.Null || k.Name == "const" || k.Name == "default" || k.Name == "example"
+	switch {
+	case k.EquatesToAbsence:
+		return false
+	case !k.Null, !k.Defined():
+		return true
+	default:
+		return k.Name == "const" || k.Name == "default" || k.Name == "example"
+	}
 }
 
-// ReadBeside reports whether a key named name, holding value, written beside a
-// reference under keyword, says something of the instance the schema applies
-// to, which makes the object the conjunction of the two
-// (MemoizingSchemaReader.Of): any key but keyword's own whose value is read
-// (docs/compilers/openapi.md#null-keywords), and none that only names the
-// schema, holds schemas a reference reaches or comments, which the lowering
-// drops (docs/compilers/openapi.md#dialect-keywords).
-func ReadBeside(name string, value *yaml.Node, keyword string) bool {
-	return name != keyword && !slices.Contains(keysThatConstrainNoInstance, name) && Key{Name: name, Null: isNull(value)}.read()
+// ReadBeside reports whether key, written beside a reference under keyword,
+// says something of the instance the schema applies to, which makes the object
+// the conjunction of the two (MemoizingSchemaReader.Of): any key but keyword's
+// own whose value is read (docs/compilers/openapi.md#null-keywords), and none that only names
+// the schema, holds schemas a reference reaches or comments, which the
+// lowering drops (docs/compilers/openapi.md#dialect-keywords).
+func ReadBeside(key Key, keyword string) bool {
+	return key.Name != keyword && !slices.Contains(keysThatConstrainNoInstance, key.Name) && key.read()
 }
 
 // keysThatConstrainNoInstance are the keys that say nothing of the instance

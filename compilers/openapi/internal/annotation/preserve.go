@@ -70,12 +70,13 @@ func PreserveNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
 // leaves no caller a way to have the census keep the keyword again under
 // another key, or report a collision with this entry.
 //
-// An absent keyword is no construct: it keeps and places nothing.
+// An absent keyword is no construct: it keeps and places nothing, and nor
+// does one written as it left out (WritesKeywordLeftOut), which says nothing.
 func PreserveSchemaKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
 	reason ir.UnmodeledReason, pointer jsontext.Pointer, doc provenance.Doc,
 ) (bool, []ir.Diagnostic) {
 	node := keyNode(schema, keyword)
-	if node == nil {
+	if node == nil || WritesKeywordLeftOut(schema, keyword) {
 		return false, nil
 	}
 	return PreserveNodeInto(unmodeled, EntryKey("", keyword), node, reason, doc.At(pointer+ids.Ptr(keyword)))

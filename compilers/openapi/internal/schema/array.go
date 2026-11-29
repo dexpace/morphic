@@ -208,16 +208,21 @@ func buildTuple(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 // where it states none. Only the integer and boolean bounds are read here, as
 // the statement holds the model's, each count where the model holds the
 // number its literal states (annotation.ExactCount); one it does not
-// is kept unread (keptCount).
+// is kept unread (keptCount). A uniqueItems the statement does not read, a
+// false that says nothing among them, bounds nothing (hasKey).
 func ownCollectionConstraints(schema *statement.Schema) *ir.Constraints {
 	array := schema.ArrayKeywords()
 	minItems, maxItems := annotation.ExactCount(schema, "minItems", array.MinItems), annotation.ExactCount(schema, "maxItems", array.MaxItems)
-	if minItems == nil && maxItems == nil && array.UniqueItems == nil {
+	unique := array.UniqueItems
+	if !hasKey(schema, "uniqueItems") {
+		unique = nil
+	}
+	if minItems == nil && maxItems == nil && unique == nil {
 		return nil
 	}
 	cons := &ir.Constraints{MinItems: minItems, MaxItems: maxItems}
-	if array.UniqueItems != nil {
-		cons.UniqueItems = *array.UniqueItems
+	if unique != nil {
+		cons.UniqueItems = *unique
 	}
 	return cons
 }

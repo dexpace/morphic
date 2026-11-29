@@ -306,14 +306,6 @@
             "source": 0,
             "pointer": "/components/schemas/Doc/readOnly"
           }
-        },
-        "openapi:writeOnly": {
-          "reason": "no_ir_home",
-          "value": false,
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/Doc/writeOnly"
-          }
         }
       },
       "provenance": {
@@ -1761,15 +1753,6 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Doc/readOnly"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "writeOnly on a type declaration binds a use of the type, not the type; it is kept verbatim under Unmodeled and applied to a referencing property, header or parameter wherever that carrier has a field for it",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Doc/writeOnly"
       }
     },
     {

@@ -41,8 +41,6 @@ func Reasons() map[string]string {
 			"than folded into the model's PatternProperties, where written flat it is folded",
 		"entry-discriminator": "#2052: a discriminator on an allOf entry is kept verbatim rather than setting " +
 			"the model or union's discriminator, where written flat it sets it",
-		"entry-says-nothing": "#2092: a keyword equal to its absence on an allOf entry is kept verbatim with " +
-			"a diagnostic, where written flat or beside the allOf it is ignored",
 		"entry-nullable": "#2109: a 3.0 nullable on an inline allOf entry or split from a union across allOf " +
 			"entries is kept verbatim or drops nullability, where written flat it sets Nullable",
 		"entry-value-set": "#2119: an enum or const split from its body's type or sibling keywords across " +

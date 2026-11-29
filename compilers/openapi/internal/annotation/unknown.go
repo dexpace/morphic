@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strings"
 
 	"github.com/speakeasy-api/openapi/yml"
 	yaml "go.yaml.in/yaml/v3"
@@ -142,17 +141,21 @@ func WritesEmptyDependencyMap(schema *statement.Schema, key string) bool {
 	return node != nil && node.Kind == yaml.MappingNode && len(node.Content) == 0
 }
 
-// WritesKeywordLeftOut reports whether schema writes key as a null that reads
-// as the keyword left out (statement.Schema.Key), or key as an empty dependency
-// map (WritesEmptyDependencyMap), for a reader that lists the keys schema
-// writes rather than asking for one. A null is a value in an extension, and in
-// a key the census keeps.
+// WritesKeywordLeftOut reports whether schema writes key as a value that reads
+// as the keyword left out (statement.Schema.Key): one its keyword equates with
+// its absence, or a null, or key as an empty dependency map
+// (WritesEmptyDependencyMap), for a reader that lists the keys schema writes
+// rather than asking for one. A null is a value in a key no dialect defines, an
+// extension among them, and in a key the census keeps.
 func WritesKeywordLeftOut(schema *statement.Schema, key string) bool {
 	if WritesEmptyDependencyMap(schema, key) {
 		return true
 	}
 	statementKey, read := schema.Key(key)
-	if !statementKey.Null || read || strings.HasPrefix(key, "x-") {
+	if statementKey.EquatesToAbsence {
+		return true
+	}
+	if !statementKey.Null || read {
 		return false
 	}
 	keys, _ := unknownSchemaKeys(schema)

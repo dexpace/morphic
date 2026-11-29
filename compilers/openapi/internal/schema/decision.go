@@ -206,7 +206,7 @@ func usesOneRef(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 	for _, entry := range comp.entries {
 		switch {
 		case entry.schema.Ref != nil && slices.ContainsFunc(entry.schema.Keys, func(key statement.Key) bool {
-			return statement.ReadBeside(key.Name, key.Node, entry.schema.Ref.Keyword)
+			return statement.ReadBeside(key, entry.schema.Ref.Keyword)
 		}):
 			return false
 		case entry.schema.Ref != nil:
@@ -227,7 +227,7 @@ func usesOneRef(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 func bindsUseOnly(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return schema.Truth == statement.Stated && !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
 		switch {
-		case key.Name == "allOf" && len(schema.AllOf) > 0, !statement.ReadBeside(key.Name, key.Node, ""),
+		case key.Name == "allOf" && len(schema.AllOf) > 0, !statement.ReadBeside(key, ""),
 			slices.Contains(residueKeywords, key.Name):
 			return false
 		case key.Name == "nullable":
@@ -276,7 +276,7 @@ func statesNothing(schema *statement.Schema) bool {
 		return true
 	}
 	return schema.Truth == statement.Stated && !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
-		return (key.Name != "allOf" || len(schema.AllOf) == 0) && statement.ReadBeside(key.Name, key.Node, "")
+		return (key.Name != "allOf" || len(schema.AllOf) == 0) && statement.ReadBeside(key, "")
 	})
 }
 

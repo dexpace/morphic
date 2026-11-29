@@ -144,7 +144,7 @@ func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schem
 	a := newAgreement(loweringContext)
 	addsKeywordNoEarlierEntryWrites := map[string]bool{}
 	for _, entry := range a.write(schema) {
-		addsKeywordNoEarlierEntryWrites[entry] = addsKeywordNoEarlierEntryWrites[entry] || !writesFalseFlag(entry, foldValue(schema, entry))
+		addsKeywordNoEarlierEntryWrites[entry] = true
 	}
 	comp := allOfEntries(loweringContext, schema, "")
 	n := len(comp.entries)
@@ -164,10 +164,6 @@ func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schem
 			continue
 		}
 		for _, entry := range entries {
-			// A false flag lends nothing: it states nothing a later true would not.
-			if writesFalseFlag(entry, foldValue(comp.entries[i].schema.Schema, entry)) {
-				continue
-			}
 			out.addsKeywordNoEarlierEntryWrites[i] = out.addsKeywordNoEarlierEntryWrites[i] || !addsKeywordNoEarlierEntryWrites[entry]
 			addsKeywordNoEarlierEntryWrites[entry] = true
 		}
@@ -348,8 +344,11 @@ func recordFoldedEntryResidue(loweringContext lowering.Ctx, td ir.TypeDef, schem
 	diags := make([]ir.Diagnostic, 0, len(foldedEntries))
 	for _, foldedAllOfEntry := range FoldedEntriesInOverwriteOrder(foldedEntries) {
 		// What schema writes too is schema's to keep and report: one writing,
-		// as the foldedEntries agree.
-		diags = append(diags, recordResidue(loweringContext, td.Common(), foldedAllOfEntry.Node, foldedAllOfEntry.At, func(keyword string) bool { return hasKey(schema, keyword) })...)
+		// as the foldedEntries agree. One schema writes as it left out says
+		// nothing, which leaves the entry's to it.
+		diags = append(diags, recordResidue(loweringContext, td.Common(), foldedAllOfEntry.Node, foldedAllOfEntry.At, func(keyword string) bool {
+			return hasKey(schema, keyword) && !annotation.WritesKeywordLeftOut(schema, keyword)
+		})...)
 	}
 	return diags
 }
