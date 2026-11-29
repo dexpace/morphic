@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -265,23 +264,96 @@ func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position
 	}
 }
 
-// TestAliasGate_AFindingAloneHoistsNoAlias holds the gate to what Read keeps
-// rather than what it reports: an example beside a $ref that converts to no
-// value is reported and kept nowhere, so the position lowers as its bare $ref
-// does, and the report stands.
+// TestAliasGate_AFindingAloneHoistsNoAlias holds the gate to what is kept
+// rather than what is reported (holdFindingAlone): a value no JSON renders,
+// beside a $ref at each gate position, at each minor for a draft's keywords,
+// and beside an inline principal's type at items.
 func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 	t.Parallel()
-	own := gateDialect{"3.1.0", ""}
-	for _, position := range gatePositions {
-		t.Run(position.name, func(t *testing.T) {
-			t.Parallel()
-			doc, diags := parseFull(t, gateDocument(stringTarget, own, position, "{$ref: '#/components/schemas/T', example: .nan}"))
-			bare, _ := parseFull(t, gateDocument(stringTarget, own, position, "{$ref: '#/components/schemas/T'}"))
-			assert.Empty(t, cmp.Diff(bare.Types, doc.Types), "a finding alone hoists no alias")
-			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, string(position.at.AppendToken("example"))),
-				"the example that converts to no value is reported")
-		})
+	const ref = "{$ref: '#/components/schemas/T'"
+	for _, tc := range []struct{ spelling, kept string }{
+		{"example: .nan", ""}, {"unknownWord: .nan", ""}, {"dependentRequired: {a: [.nan]}", ""},
+		{"xml: {x-k: .nan}", ", xml: {}"}, {"discriminator: {propertyName: k, x-k: .nan}", ""},
+	} {
+		for _, position := range gatePositions {
+			t.Run(tc.spelling+" at "+position.name, func(t *testing.T) {
+				t.Parallel()
+				document := func(written string) string {
+					return gateDocument(stringTarget, gateDialect{"3.1.0", ""}, position, written)
+				}
+				holdFindingAlone(t, document(ref+", "+tc.spelling+"}"), document(ref+tc.kept+"}"), document(ref+"}"), position.at)
+			})
+		}
 	}
+	for _, spelling := range []string{"definitions: .nan", "$recursiveAnchor: .nan", "definitions: {Q: {const: .nan}}"} {
+		for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
+			for _, position := range []gatePosition{gatePositions[0], gatePositions[2], gatePositions[3], gatePositions[4], gatePositions[5]} {
+				t.Run(version+" "+spelling+" at "+position.name, func(t *testing.T) {
+					t.Parallel()
+					document := func(written string) string {
+						return gateDocument(stringTarget, gateDialect{version, ""}, position, written)
+					}
+					holdFindingAlone(t, document(ref+", "+spelling+"}"), document(ref+"}"), document(ref+"}"), position.at)
+				})
+			}
+		}
+	}
+	for _, spelling := range []string{"required: [.nan]", "minimum: .nan"} {
+		for _, version := range []string{"3.0.3", "3.1.0"} {
+			t.Run(version+" "+spelling+" under an inline principal", func(t *testing.T) {
+				t.Parallel()
+				document := func(principal string) string {
+					return openapitest.ComponentSpecVer(version, "    S: {type: array, items: {allOf: [{type: string"+principal+"}]}}\n")
+				}
+				holdFindingAlone(t, document(", "+spelling), document(""), document(""), "/components/schemas/S/items")
+			})
+		}
+	}
+}
+
+// holdFindingAlone compiles src, which writes at the position at a value no
+// JSON renders, beside twin, src with what a node keeps of that value alone,
+// and bare, src without it. src builds no node bare does not, compiles as twin
+// does, and draws beyond twin's findings some, each once and within the
+// position.
+func holdFindingAlone(t *testing.T, src, twin, bare string, at jsontext.Pointer) {
+	t.Helper()
+	doc, diags := parseFull(t, src)
+	twinDoc, twinDiags := parseFull(t, twin)
+	bareDoc, _ := parseFull(t, bare)
+	for id := range doc.Types {
+		assert.Contains(t, bareDoc.Types, id, "a finding alone hoists no node")
+	}
+	assert.Empty(t, cmp.Diff(twinDoc.Types, doc.Types), "the position compiles as it does without what is kept nowhere")
+	findings := findingsBeyond(diags, twinDiags)
+	assert.NotEmpty(t, findings, "what no JSON renders is reported")
+	for found, count := range findings {
+		assert.Equal(t, 1, count, "%+v stands once", found)
+		assert.True(t, strings.HasPrefix(string(found.pointer), string(at)), "%+v stands within the position", found)
+	}
+}
+
+// finding is a diagnostic as a gate test counts it, without its message.
+type finding struct {
+	severity ir.Severity
+	code     string
+	pointer  jsontext.Pointer
+}
+
+// findingsBeyond counts each finding of diags beyond those of bare, the
+// diagnostics of the same document without what one position writes.
+func findingsBeyond(diags, bare []ir.Diagnostic) map[finding]int {
+	counted := map[finding]int{}
+	for _, diagnostic := range diags {
+		counted[finding{diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer}]++
+	}
+	for _, diagnostic := range bare {
+		key := finding{diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer}
+		if counted[key]--; counted[key] == 0 {
+			delete(counted, key)
+		}
+	}
+	return counted
 }
 
 // keptFrom reports whether a node or a property of doc keeps verbatim what is
