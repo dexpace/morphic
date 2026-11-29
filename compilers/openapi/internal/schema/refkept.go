@@ -421,11 +421,12 @@ func restatedByReferent(loweringContext lowering.Ctx, refinementValue refinement
 		}
 	}
 	targetAt, targetPlaced := siteOf(target.Schema)
-	if target.Truth != statement.Stated || !targetPlaced || !restates(nodeview.New().MappingPairs(written), target.Schema) {
+	keywordAt := reftable.DocumentPointer{Doc: writtenAt.Doc, Pointer: writtenAt.Pointer + ids.Ptr(key)}
+	writtenSchema := loweringContext.Statements().At(keywordAt).Schema
+	if target.Truth != statement.Stated || !targetPlaced || !restates(nodeview.New().MappingPairs(written), writtenSchema, target.Schema) {
 		return false
 	}
 	text, err := annotation.RawFromNode(written)
-	keywordAt := reftable.DocumentPointer{Doc: writtenAt.Doc, Pointer: writtenAt.Pointer + ids.Ptr(key)}
 	return err == nil && readAlikeAt(loweringContext, keywordAt, targetAt, text)
 }
 
@@ -441,12 +442,16 @@ func restatesReferentKinds(loweringContext lowering.Ctx, refinementValue refinem
 	return typeNamesOnly(schema, declaredKinds(loweringContext, principal.schema))
 }
 
-// restates reports whether pairs, what a keyword's mapping writes, say what
-// target does: target writes each alike, and each other key it writes is a
-// note or an extension.
-func restates(pairs []nodeview.Pair, target *statement.Schema) bool {
+// restates reports whether pairs, what a keyword's mapping writes as the
+// schema written, say what target does: target writes each alike, and each
+// other key it writes is a note or an extension. A key either writes as the
+// keyword left out says nothing, so it is no pair and no other key.
+func restates(pairs []nodeview.Pair, written, target *statement.Schema) bool {
 	seen := make(map[string]bool, len(pairs))
 	for _, pair := range pairs {
+		if annotation.WritesKeywordLeftOut(written, pair.Key) {
+			continue
+		}
 		seen[pair.Key] = true
 		raw, err := annotation.RawFromNode(pair.Val)
 		held, heldErr := annotation.RawFromNode(keyNode(target, pair.Key))
@@ -454,8 +459,9 @@ func restates(pairs []nodeview.Pair, target *statement.Schema) bool {
 			return false
 		}
 	}
-	return !slices.ContainsFunc(target.Keys, func(written statement.Key) bool {
-		return !seen[written.Name] && !strings.HasPrefix(written.Name, "x-") && !slices.Contains(noteKeywords, written.Name)
+	return !slices.ContainsFunc(target.Keys, func(key statement.Key) bool {
+		return !seen[key.Name] && !strings.HasPrefix(key.Name, "x-") && !slices.Contains(noteKeywords, key.Name) &&
+			!annotation.WritesKeywordLeftOut(target, key.Name)
 	})
 }
 
