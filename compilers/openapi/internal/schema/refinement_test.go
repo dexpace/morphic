@@ -790,7 +790,6 @@ func TestRefinement_ReachesNoFurtherThanItCanRead(t *testing.T) {
 		"a false target": {
 			schemas: "    No: false\n    S: {allOf: [{$ref: '#/components/schemas/No'}, {type: string}]}\n",
 		},
-		"a type no schema defines": {schemas: "    S: {allOf: [{type: file}]}\n", errs: true},
 		"a false entry":            {schemas: "    S: {allOf: [{type: string}, false]}\n"},
 		"a target narrowing an object": {
 			schemas: "    S: {allOf: [{$ref: '#/components/schemas/Owner'}, {type: object}]}\n",

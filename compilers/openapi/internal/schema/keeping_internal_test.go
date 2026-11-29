@@ -117,3 +117,13 @@ func TestPreserveValidationOnlyKeyword_RecordsWhatItCannotKeep(t *testing.T) {
 	assert.Empty(t, unmodeled)
 	assert.Equal(t, []ir.Provenance{{Pointer: at + "/not"}}, DiscardedSites(lowerer.Ctx))
 }
+
+// TestLoweredTypeKinds_ReadsAWordAsItsScalarLowers pins the kinds a type word
+// admits to what a schema writing it alone lowers to: a word no dialect
+// defines admits the string its scalar is over (baseForType).
+func TestLoweredTypeKinds_ReadsAWordAsItsScalarLowers(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, ir.PrimitiveString, baseForType("file"))
+	assert.Equal(t, kindString, loweredTypeKinds("file"))
+	assert.Equal(t, kindObject, loweredTypeKinds(statement.KindObject))
+}

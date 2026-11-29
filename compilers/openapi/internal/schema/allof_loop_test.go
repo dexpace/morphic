@@ -4,11 +4,13 @@
 package schema_test
 
 import (
+	"encoding/json/jsontext"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -37,4 +39,30 @@ func TestAllOf_ALoopBesideAnUntypedUnionComposesAsItsTwin(t *testing.T) {
 		assert.Equal(t, ir.Inferred("kind-inference"), model.Provenance.Inferred, name)
 		assert.Empty(t, reportsAt(diags, "/components/schemas/"+name+"/allOf/0"), name)
 	}
+}
+
+// TestAllOf_ATypeNoDialectDefinesLowersAsItsFlatTwin holds a `type` word no
+// dialect defines, which load reports and a schema writing it alone lowers to
+// a Scalar over string: written on an allOf entry, alone or not, or beside the
+// allOf, it admits that string, so the conjunction lowers as its flat twin
+// does, and beside an object it shares no value with it, as a string does.
+func TestAllOf_ATypeNoDialectDefinesLowersAsItsFlatTwin(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Obj: {type: object, properties: {a: {type: string}}}
+    Flat: {type: file, description: d}
+    Entry: {allOf: [{type: file}, {description: d}]}
+    Alone: {allOf: [{type: file}], description: d}
+    Beside: {allOf: [{description: d}], type: file}
+    Apart: {type: widget, allOf: [{$ref: '#/components/schemas/Obj'}]}
+`))
+	flat, ok := typeByName(doc, "Flat").(*ir.Scalar)
+	require.True(t, ok, "got %T", typeByName(doc, "Flat"))
+	for _, name := range []string{"Entry", "Alone", "Beside"} {
+		scalar, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		assert.Equal(t, flat.Base, scalar.Base, name)
+		assert.Equal(t, "d", scalar.Docs.Description, name)
+		assert.Empty(t, scalar.Unmodeled, name)
+	}
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/Apart"}, openapitest.PointersOf(diags, diag.UnsatisfiableSchema))
 }
