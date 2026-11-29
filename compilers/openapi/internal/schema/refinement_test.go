@@ -2444,21 +2444,24 @@ func TestRefinement_AnEntryReadAgainstAnotherBaseFoldsNothing(t *testing.T) {
 		"reads its $refs against another base")
 }
 
-// TestRefinement_ALoopBesideAnIdentifierIsTheTopTypeKeepingIt pins a self-link
-// writing an identifier beside its allOf: it writes more than notes, so it is
-// no link of a reference chain and closes no reference loop, while it says
-// nothing more than its $ref, which leads round back to it, so the position is
-// the top type keeping the $ref, with one info saying so
-// (docs/compilers/openapi.md#allof-refinement).
-func TestRefinement_ALoopBesideAnIdentifierIsTheTopTypeKeepingIt(t *testing.T) {
+// TestRefinement_ALoopBesideAnIdentifierIsAReferenceLoop pins a self-link
+// writing an identifier beside its allOf. An identifier says nothing of the
+// instance, so the link is one of a reference chain, as one writing notes is,
+// and closes the loop a bare $ref beside the same identifier closes: one
+// openapi/cyclic-ref at it, the top type, and nothing it keeps of its own
+// (docs/compilers/openapi.md#reference-cycles). It overturns the base's
+// reading, where the identifier made the link a refinement keeping its $ref.
+func TestRefinement_ALoopBesideAnIdentifierIsAReferenceLoop(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    CX: {allOf: [{$ref: '#/components/schemas/CX'}], $anchor: cx}\n"))
-	assert.Empty(t, openapitest.PointersOf(diags, diag.CyclicRef), "no reference loop")
-	scalar, ok := typeByName(doc, "CX").(*ir.Scalar)
-	require.True(t, ok, "%T", typeByName(doc, "CX"))
-	require.NotNil(t, scalar.Base)
-	assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target)
-	assert.Contains(t, scalar.Unmodeled, "openapi:$ref")
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/CX/allOf/0"),
-		"nothing beside it says more, so the position is the top type")
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    CX: {allOf: [{$ref: '#/components/schemas/CX'}], $anchor: cx}\n    BX: {$ref: '#/components/schemas/BX', $anchor: bx}\n"))
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/BX", "/components/schemas/CX"}, openapitest.PointersOf(diags, diag.CyclicRef))
+	for _, name := range []string{"CX", "BX"} {
+		scalar, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s: %T", name, typeByName(doc, name))
+		require.NotNil(t, scalar.Base)
+		assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, name)
+		assert.Empty(t, scalar.Unmodeled, name)
+	}
+	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "the loop's members report nothing of their own")
 }
