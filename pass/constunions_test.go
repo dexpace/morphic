@@ -231,6 +231,21 @@ func TestConstUnions_KeepsTheValueTypeEveryBranchShares(t *testing.T) {
 	assert.Same(t, apart, collapsed(t, apart))
 }
 
+// TestConstUnions_FoldsAUnionsBoundsIntoItsEnum pins a union of strings
+// holding bounds: an Enum holds the bounds of its value kind (GitHub #2004), so
+// the union becomes its Enum as any other does, the bounds in the Enum's
+// Constraints.
+func TestConstUnions_FoldsAUnionsBoundsIntoItsEnum(t *testing.T) {
+	t.Parallel()
+	irUnion := union("type/x/U", "type/x/U/0", "type/x/U/1")
+	irUnion.Constraints = &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(3)), Pattern: "^[a-z]+$"}
+	out := collapsed(t, constDoc(irUnion, lit("type/x/U/0", "red"), lit("type/x/U/1", "green")))
+	want := enumFor(irUnion, member(irUnion.ID, "red"), member(irUnion.ID, "green"))
+	want.Constraints = &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(3)), Pattern: "^[a-z]+$"}
+	assert.Empty(t, cmp.Diff(want, out.Types[irUnion.ID]))
+	assert.NotContains(t, out.Types, ir.TypeID("type/x/U/0"), "the branch types go with the union")
+}
+
 // TestConstUnions_KeepsAUnionAnEnumCannotSay pins each union the pass leaves:
 // one saying what an Enum has no field for, a variant or branch saying more
 // than its value, a branch of another kind or none, values of different types
@@ -251,9 +266,6 @@ func TestConstUnions_KeepsAUnionAnEnumCannotSay(t *testing.T) {
 			union.Discriminator = &ir.Discriminator{PropertyName: "kind"}
 		}},
 		{"an input-only union", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) { union.InputOnly = true }},
-		{"a union's bounds", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) {
-			union.Constraints = &ir.Constraints{MaxLength: new(int64(3))}
-		}},
 		{"no variant", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) { union.Variants = nil }},
 		{"a nullable variant", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) {
 			union.Variants[0].Type.Nullable = true

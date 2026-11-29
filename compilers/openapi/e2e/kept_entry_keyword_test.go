@@ -633,12 +633,13 @@ func TestKeptEntryKeyword_AValueSetPrincipalsEntryKeepsWhatTheBesideSpellingKeep
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				doc, diags := compileAnnotationSpec(t, "valueset", admissionSpec(version, "", schemas...))
 				want := map[string]ir.UnmodeledReason{
-					"openapi:$ref": ir.ReasonDegradedLowering, "openapi:pattern": ir.ReasonDegradedLowering,
+					"openapi:$ref":   ir.ReasonDegradedLowering,
 					"openapi:x-note": ir.ReasonVendorExtension, "openapi:fancy": ir.ReasonOutOfScope,
 				}
 				for _, name := range []string{"Entry", "Beside"} {
-					_, ok := kindNode(t, doc, componentID(name)).(*ir.Enum)
+					enum, ok := kindNode(t, doc, componentID(name)).(*ir.Enum)
 					require.True(t, ok, "%s is the value set", name)
+					assert.Equal(t, &ir.Constraints{Pattern: "^a"}, enum.Constraints, "%s holds the pattern of its kind (GitHub #2004)", name)
 					got := keptKeywordsOf(doc, name)
 					assert.Equal(t, want, keptKeywordReasons(got), name)
 					for key, entries := range got {
@@ -646,11 +647,11 @@ func TestKeptEntryKeyword_AValueSetPrincipalsEntryKeepsWhatTheBesideSpellingKeep
 					}
 				}
 				keptFindingsUnder(t, diags, "Entry", []keptFinding{
-					keptDegraded("", "pattern"), keptDegraded("/allOf/0", "$ref"),
+					keptDegraded("/allOf/0", "$ref"),
 					keptInfo(diag.UnknownSchemaKeyword, "/allOf/1/fancy", "fancy"),
 				})
 				keptFindingsUnder(t, diags, "Beside", []keptFinding{
-					keptDegraded("", "pattern"), keptDegraded("/allOf/0", "$ref"),
+					keptDegraded("/allOf/0", "$ref"),
 					keptInfo(diag.UnknownSchemaKeyword, "/fancy", "fancy"),
 				})
 			})

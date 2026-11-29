@@ -5067,7 +5067,7 @@ of numbers, or of values of several kinds, is outside this rule and stays a unio
 
 - Cases: `string-const-union`
 - Tests: `e2e.TestStringConstUnion_NormalizesToItsEnumSpelling`,
-  `e2e.TestStringConstUnion_ABoundBesideTheSetKeepsTheUnion`
+  `e2e.TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum`
 
 ### `enum-const`
 
@@ -5594,7 +5594,7 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
   `schema.TestScalar_UnknownFormatPerBaseType`,
   `schema.TestScalar_EncodedFormatPairings`,
   `schema.TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt`,
-  `schema.TestScalar_AnEncodedFormatBesideContentEncodingKeepsItsPrimitive`,
+  `schema.TestScalar_AnEncodedFormatBesideContentEncodingReadsTheText`,
   `schema.TestScalar_ANumberAsTextIsItsNumberOnAString`,
   `schema.TestScalar_ANumberAsTextKeepsItsBoundsVerbatim`,
   `e2e.TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat`,
@@ -5952,7 +5952,8 @@ declaration. A count literal that is no non-negative integer is the rule table's
 ([`validation`](#validation)) and reaches no field, nor is it kept. A number carried as text holds
 no bound ([`string-formats`](#string-formats)).
 
-- Cases: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`
+- Cases: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`,
+  `enum-bounds`
 - Codes: `openapi/invalid-numeric-literal`, `openapi/invalid-exclusive-bound`,
   `openapi/degraded-construct`
 - Tests: `schema.TestConstraints_ABoundIsReadWhereItsTypeTakesIt`,
@@ -6003,7 +6004,7 @@ no bound ([`string-formats`](#string-formats)).
   `schema.TestFoldedAllOfEntries_ABoundTheComposedModelCannotTakeKeepsItsEntry`,
   `schema.TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome`,
   `schema.TestConstraints_AReferenceLandingOnAPropertyReadsItsNode`,
-  `e2e.TestStringConstUnion_ABoundBesideTheSetKeepsTheUnion`,
+  `e2e.TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum`,
   `schema.TestConstraints_ACountATypeCannotTakeIsKeptUnread`,
   `schema.TestConstraints_AModifierATypeCannotTakeIsKeptUnread`,
   `schema.TestKeywordKinds_ListsEveryValueBoundAndTheContentVocabulary`,
