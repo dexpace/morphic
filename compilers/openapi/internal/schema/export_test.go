@@ -22,10 +22,6 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// MaxDiscriminatorAncestorDepth is maxDiscriminatorAncestorDepth, for the
-// external tests.
-const MaxDiscriminatorAncestorDepth = maxDiscriminatorAncestorDepth
-
 // MaxChainHops is maxChainHops, for the external tests.
 const MaxChainHops = maxChainHops
 

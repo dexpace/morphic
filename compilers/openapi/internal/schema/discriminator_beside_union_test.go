@@ -6,6 +6,7 @@ package schema_test
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -147,7 +148,9 @@ func TestDiscriminatorBesideUnion_KeepsARoutingMapAModel(t *testing.T) {
 // at any distance and however it is spelled, a route writing a union beside
 // its allOf among them, which the route keeps a subtype. A branch no name
 // reaches, inline or a position, is no route, so it does not move the
-// discriminator either, an inline one composing Pet keeping Pet a model.
+// discriminator either, an inline one composing Pet keeping Pet a model. A
+// subtype the union does not list, and an inline one, no route reaches, which
+// validation notes.
 func TestDiscriminatorBesideUnion_StaysWhenEveryRouteIsASubtype(t *testing.T) {
 	t.Parallel()
 	const grand = "    Cat: {allOf: [{$ref: '#/components/schemas/Mid'}], type: object}\n" +
@@ -156,31 +159,34 @@ func TestDiscriminatorBesideUnion_StaysWhenEveryRouteIsASubtype(t *testing.T) {
 	unnamed := "    Pet:\n      type: object\n      discriminator: {propertyName: kind}\n" +
 		"      oneOf: [{allOf: [{$ref: '#/components/schemas/Pet'}], properties: {kind: {type: string}}}, " +
 		"{$ref: '#/components/schemas/Holder/properties/pet'}]\n"
+	const unrouted = "pass/discriminator-unrouted-variant"
 	cases := []struct {
 		name, version, pet, rest string
+		told                     []string
 	}{
-		{"mapped", "3.1.0", petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}"), subtypes},
-		{"named by branch", "3.1.0", petWith("{propertyName: kind}"), subtypes},
-		{"mapped by bare name", "3.1.0", petWith("{propertyName: kind, mapping: {cat: Cat, dog: Dog}}"), subtypes},
+		{"mapped", "3.1.0", petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}"), subtypes, nil},
+		{"named by branch", "3.1.0", petWith("{propertyName: kind}"), subtypes, nil},
+		{"mapped by bare name", "3.1.0", petWith("{propertyName: kind, mapping: {cat: Cat, dog: Dog}}"), subtypes, nil},
 		{"mapped through a position that is only a $ref", "3.1.0",
 			petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Holder/properties/pet'}}"),
-			subtypes + "    Holder: {type: object, properties: {pet: {$ref: '#/components/schemas/Cat'}}}\n"},
+			subtypes + "    Holder: {type: object, properties: {pet: {$ref: '#/components/schemas/Cat'}}}\n", nil},
 		{"mapped through a component that is a $ref", "3.1.0",
 			petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Alias'}}"),
-			subtypes + "    Alias: {$ref: '#/components/schemas/Cat'}\n"},
-		{"grandchild", "3.1.0", petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}"), grand},
-		{"default", "3.2.0", petWith("{propertyName: kind, defaultMapping: '#/components/schemas/Dog'}"), subtypes},
-		{"branches no name reaches", "3.1.0", unnamed, cat + "    Holder: {type: object, properties: {pet: {type: object}}}\n"},
+			subtypes + "    Alias: {$ref: '#/components/schemas/Cat'}\n", nil},
+		{"grandchild", "3.1.0", petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}"), grand, []string{unrouted}},
+		{"default", "3.2.0", petWith("{propertyName: kind, defaultMapping: '#/components/schemas/Dog'}"), subtypes, nil},
+		{"branches no name reaches", "3.1.0", unnamed, cat + "    Holder: {type: object, properties: {pet: {type: object}}}\n",
+			[]string{unrouted}},
 		{"a union beside its allOf, which a route keeps undistributed", "3.1.0",
 			petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}"),
 			"    Cat: {allOf: [{$ref: '#/components/schemas/Pet'}], " +
 				"oneOf: [{$ref: '#/components/schemas/House'}, {$ref: '#/components/schemas/Wild'}]}\n" +
-				"    House: {type: object}\n    Wild: {type: object}\n" + subDog},
+				"    House: {type: object}\n    Wild: {type: object}\n" + subDog, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			for _, doc := range discriminatedOrders(t, c.version, c.pet, c.rest) {
+			for _, doc := range discriminatedOrdersTold(t, c.version, c.pet, c.rest, c.told) {
 				assertStayed(t, doc)
 			}
 		})
@@ -189,7 +195,8 @@ func TestDiscriminatorBesideUnion_StaysWhenEveryRouteIsASubtype(t *testing.T) {
 
 // TestDiscriminatorBesideUnion_StaysForASubtypeAtAnyDepth pins that no depth bound
 // stands between a route and Pet: pass.Validate follows a hierarchy to any
-// depth, so a bound here would move a discriminator it accepts.
+// depth, so a bound here would move a discriminator it accepts. The links the
+// union does not list and no entry routes are subtypes no route reaches.
 func TestDiscriminatorBesideUnion_StaysForASubtypeAtAnyDepth(t *testing.T) {
 	t.Parallel()
 	var chain strings.Builder
@@ -198,7 +205,8 @@ func TestDiscriminatorBesideUnion_StaysForASubtypeAtAnyDepth(t *testing.T) {
 	}
 	chain.WriteString("    C300: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object}\n")
 	pet := petWith("{propertyName: kind, mapping: {c: '#/components/schemas/C0'}}")
-	for _, doc := range discriminatedOrders(t, "3.1.0", pet, subtypes+chain.String()) {
+	told := slices.Repeat([]string{"pass/discriminator-unrouted-variant"}, 300)
+	for _, doc := range discriminatedOrdersTold(t, "3.1.0", pet, subtypes+chain.String(), told) {
 		assertStayed(t, doc)
 	}
 }
@@ -220,17 +228,22 @@ func TestDiscriminatorBesideUnion_ReportsTheMoveOnce(t *testing.T) {
 
 // TestDiscriminatorBesideUnion_EveryDegradedShapeIsSettled pins that the rule
 // holds on every union kept verbatim beside a model, not only one its
-// discriminator alone degrades, both ways.
+// discriminator alone degrades, both ways: an entry routing to no subtype is
+// kept alone, and one routing to a subtype stays. Dog, which no inline branch
+// lists, no route reaches.
 func TestDiscriminatorBesideUnion_EveryDegradedShapeIsSettled(t *testing.T) {
 	t.Parallel()
 	for _, shape := range degradedShapes {
 		t.Run(shape.name, func(t *testing.T) {
 			t.Parallel()
 			for _, doc := range discriminatedOrders(t, "3.1.0", degradedPet(shape.branches), cat+dog) {
-				assertMoved(t, doc, `"mapping"`)
+				assertEntryKept(t, doc, "cat", "#/components/schemas/Cat")
+				assert.Equal(t, map[string]string{"Pet": "Pet"}, routesOf(t, doc, "Pet").Mapping)
 			}
-			for _, doc := range discriminatedOrders(t, "3.1.0", degradedPet(shape.branches), subtypes) {
+			told := []string{"pass/discriminator-unrouted-variant"}
+			for _, doc := range discriminatedOrdersTold(t, "3.1.0", degradedPet(shape.branches), subtypes, told) {
 				assertStayed(t, doc)
+				assert.Equal(t, map[string]string{"cat": "Cat", "Pet": "Pet"}, routesOf(t, doc, "Pet").Mapping)
 			}
 		})
 	}
@@ -311,9 +324,10 @@ func TestDiscriminatorBesideUnion_UnreachableBranchesAreNoRoute(t *testing.T) {
 }
 
 // TestDiscriminatorBesideUnion_CyclicRouteMoves pins that a route whose
-// hierarchy loops without reaching Pet is no subtype, and the check ends. A
-// loop admits every kind and cuts nothing, so it composes nothing and no
-// composition cycle is reported.
+// hierarchy loops without reaching Pet is no subtype, and the check ends: its
+// entry is kept alone, the routes to the subtypes staying typed. A loop admits
+// every kind and cuts nothing, so it composes nothing and no composition cycle
+// is reported.
 func TestDiscriminatorBesideUnion_CyclicRouteMoves(t *testing.T) {
 	t.Parallel()
 	pet := petWith("{propertyName: kind, mapping: {loop: '#/components/schemas/Loop'}}")
@@ -321,19 +335,22 @@ func TestDiscriminatorBesideUnion_CyclicRouteMoves(t *testing.T) {
 		"    Loop: {allOf: [{$ref: '#/components/schemas/LoopB'}]}\n" +
 		"    LoopB: {allOf: [{$ref: '#/components/schemas/Loop'}]}\n"
 	for _, doc := range discriminatedOrdersTold(t, "3.1.0", pet, rest, nil) {
-		assertMoved(t, doc, `"loop"`)
+		assertEntryKept(t, doc, "loop", "#/components/schemas/Loop")
+		assert.Equal(t, map[string]string{"Cat": "Cat", "Dog": "Dog", "Pet": "Pet"}, routesOf(t, doc, "Pet").Mapping)
 	}
 }
 
-// TestDiscriminatorBesideUnion_SubtypeKeepsItsTag pins what a move leaves
-// alone: a route that is a subtype still carries the tag the mapping gives it,
-// since that is the value its instances carry on the wire.
+// TestDiscriminatorBesideUnion_SubtypeKeepsItsTag pins what keeping an entry
+// leaves alone: a route that is a subtype still carries the tag the mapping
+// gives it, since that is the value its instances carry on the wire, and stays
+// typed beside the entry kept.
 func TestDiscriminatorBesideUnion_SubtypeKeepsItsTag(t *testing.T) {
 	t.Parallel()
 	pet := petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat', dog: '#/components/schemas/Dog'}}")
 	rest := subCat + dog
 	for _, doc := range discriminatedOrders(t, "3.1.0", pet, rest) {
-		assertMoved(t, doc, `"dog"`)
+		assertEntryKept(t, doc, "dog", "#/components/schemas/Dog")
+		assert.Equal(t, map[string]string{"cat": "Cat", "Pet": "Pet"}, routesOf(t, doc, "Pet").Mapping)
 		sub, ok := typeByName(doc, "Cat").(*ir.Model)
 		require.True(t, ok)
 		assert.Equal(t, "cat", sub.DiscriminatorValue)
@@ -367,13 +384,15 @@ components:
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Empty(t, validated(t, doc))
 	const at = "/paths/~1pets/post/requestBody/content/application~1json/schema/discriminator"
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, at), "%+v", diags)
+	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, at), "the discriminator stays: %+v", diags)
+	assert.Len(t, diagsAtPointer(diags, diag.UnhomedConstruct, at+"/mapping/cat"), 1, "the entry is kept, reported where it is written")
 }
 
 // TestDiscriminatorBesideUnion_SettlesAPositionAReferenceNamesFirst pins a
 // model a $ref names before its declaration lowers it: the reference builds
 // nothing, so the declaration alone lowers the model and defers its settlement,
-// which moves the discriminator off it once, in either order.
+// which keeps the entry routing to no subtype off its routes once, in either
+// order, the discriminator staying.
 func TestDiscriminatorBesideUnion_SettlesAPositionAReferenceNamesFirst(t *testing.T) {
 	t.Parallel()
 	const at = "/components/schemas/Holder/properties/pet"
@@ -385,10 +404,12 @@ func TestDiscriminatorBesideUnion_SettlesAPositionAReferenceNamesFirst(t *testin
 	for _, doc := range discriminatedOrders(t, "3.1.0", outside, holder+cat+dog) {
 		pet, ok := doc.Types["type/anonymous"+at].(*ir.Model)
 		require.True(t, ok)
-		assert.Nil(t, pet.Discriminator)
-		assert.Contains(t, pet.Unmodeled, "openapi:discriminator")
-		assert.Contains(t, openapitest.DiagMessageAt(t, doc.Diagnostics, diag.DegradedConstruct, ir.SeverityInfo, at+"/discriminator"),
-			"not a subtype", "one move, reported once")
+		require.NotNil(t, pet.Discriminator)
+		assert.NotContains(t, pet.Discriminator.Mapping, "cat")
+		assert.NotContains(t, pet.Unmodeled, "openapi:discriminator")
+		assert.Equal(t, 1, keptNamingTarget(pet.Unmodeled, "#/components/schemas/Cat"))
+		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, at+"/discriminator/mapping/cat"), 1,
+			"one entry kept, reported once")
 	}
 }
 
@@ -438,6 +459,20 @@ func assertMoved(t *testing.T, doc *ir.Document, want string) {
 	assert.Equal(t, ir.Provenance{Pointer: movedPointer}, entry.Provenance)
 	assert.Contains(t, string(entry.Value), `"propertyName":"kind"`, "the whole object is kept")
 	assert.Contains(t, string(entry.Value), want)
+}
+
+// assertEntryKept requires Pet to hold its discriminator less the entry
+// routing to no subtype, which is kept verbatim on Pet, naming target, and
+// reported once where it is written, and the discriminator nowhere else.
+func assertEntryKept(t *testing.T, doc *ir.Document, entry, target string) {
+	t.Helper()
+	pet := petModel(t, doc)
+	require.NotNil(t, pet.Discriminator, "an entry routing to no subtype leaves the rest on the model")
+	assert.NotContains(t, pet.Discriminator.Mapping, entry, "the entry is no typed route")
+	assert.NotContains(t, pet.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
+	assert.Equal(t, 1, keptNamingTarget(pet.Unmodeled, target), "the entry is kept verbatim, once")
+	assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, movedPointer+"/mapping/"+entry), 1)
+	assert.False(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.DegradedConstruct, movedPointer))
 }
 
 // assertStayed requires Pet to hold its discriminator and to store it nowhere
