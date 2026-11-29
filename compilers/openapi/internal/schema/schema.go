@@ -751,21 +751,18 @@ func dispatchOf(schema *statement.Schema) dispatch {
 	return dispatchValue
 }
 
-// recordSkippedFamilies keeps verbatim the keyword families lower()'s dispatch
-// passed over, and reports them once.
+// recordSkippedFamilies keeps verbatim on unmodeled, td's map, nil for an
+// entry owning no node, the keyword families lower()'s dispatch passed over,
+// and reports them once.
 //
-// JSON Schema conjoins keywords, so `{const: a, enum: [a, b]}` admits a alone,
-// no malformed document. The IR has no intersection combinator
+// JSON Schema conjoins keywords, so `{const: a, enum: [a, b]}` admits a alone.
+// The IR has no intersection combinator
 // (docs/ir/boundaries.md#deliberate-exclusions), so only one family can be the
-// value; keeping the loser beside it is what the rule
-// docs/compilers/openapi.md#competing-keywords asks of an unrepresentable
-// conjunction.
+// value, the loser kept beside it (docs/compilers/openapi.md#competing-keywords).
 //
-// It reports what it stored, as the node holds it (keepConjuncts), never what
-// it was handed, so the message cannot claim a keyword that failed to convert.
-// An allOf whose conjuncts share no value draws its warning, stored or not. It
-// keeps on unmodeled, which td, the node schema lowered to, nil for an entry
-// owning none, keeps.
+// It reports what it stored (keepConjuncts), never what it was handed, so the
+// message cannot claim a keyword that failed to convert. An allOf whose
+// conjuncts share no value draws its warning, stored or not.
 func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, dispatchValue dispatch,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
