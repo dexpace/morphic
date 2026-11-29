@@ -1289,6 +1289,10 @@ it sees. Changes made together in one bump are listed together under it.
   compiler writes either yet. A consumer pinned to 0.73.0 refuses a document carrying either member.
   The OpenAPI compiler lowers an expanded dynamic reference written alone at a position no carrier
   holds to the type of the position it names, as a `$ref` there is, where an alias holding only its
-  `Base` stood ([`dynamic-ref`](../compilers/openapi.md#dynamic-ref)). It names a schema by the
-  titles its statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref` names
-  nothing names no node ([`naming`](../compilers/openapi.md#naming)).
+  `Base` stood ([`dynamic-ref`](../compilers/openapi.md#dynamic-ref)). A `$ref` whose one other
+  keyword is `definitions` under draft-04, draft-06 or draft-07, or `$recursiveAnchor` under
+  2019-09, lowers to its target the same way at `items`, `prefixItems`, an `allOf` entry,
+  `additionalProperties`, a `oneOf` branch or a body
+  ([`unknown-keys`](../compilers/openapi.md#unknown-keys)). It names a schema by the titles
+  its statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref` names nothing
+  names no node ([`naming`](../compilers/openapi.md#naming)).

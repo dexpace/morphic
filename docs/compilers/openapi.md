@@ -6024,7 +6024,11 @@ built once, from the declaration there, whichever reference asks for it first. N
 copied per use, so which reference or declaration lowers first decides nothing, and one written alone
 at a position no carrier holds is the type of the position it names, as a `$ref` there would be,
 with no alias hoisted between. Its `Nullable` is what the keywords beside the reference admit, as
-beside a `$ref`; what its target admits is not read yet.
+beside a `$ref`; what its target admits is not read yet. Likewise a `$ref` whose one other keyword
+is one a reader other than the census of unknown keywords takes, `definitions` under draft-04,
+draft-06 or draft-07 or `$recursiveAnchor` under 2019-09, lowers to its target at `items`,
+`prefixItems`, an `allOf` entry, `additionalProperties`, a `oneOf` branch or a body, with no alias
+holding only its `Base` between.
 
 A reference is irreducible — and is then kept verbatim under `openapi:$dynamicRef` or
 `openapi:$recursiveRef` (`degraded_lowering`) with an info `openapi/degraded-construct` at it naming
