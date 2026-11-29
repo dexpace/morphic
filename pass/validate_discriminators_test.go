@@ -393,30 +393,43 @@ func missingVariantMessages(t *testing.T, doc *ir.Document) []string {
 // decode-only route is held to the claim a mapped wire value is: a decoder
 // routes a payload carrying its tag there, so a target no type declares, or
 // one the discriminator does not admit, is reported, the first beside its
-// dangling reference, and a legal target beside them draws nothing.
+// dangling reference. A legal target beside them draws nothing, nor does an
+// empty one, which ir/empty-type-ref reports alone.
 func TestValidate_DecodeOnlyRoutesAreHeldToVariantMembership(t *testing.T) {
 	t.Parallel()
 	const undeclared, notVariant = "no type in the document declares", "is not a variant of it"
 	for _, arm := range decodeOnlyArms() {
 		for _, tc := range []struct {
-			name     string
-			routes   map[string]ir.TypeID
-			want     []string
-			dangling int
+			name            string
+			routes          map[string]ir.TypeID
+			want            []string
+			dangling, empty int
 		}{
-			{"a target no type declares", map[string]ir.TypeID{"x": "type/ghost"},
-				[]string{routeMessage("x", arm.where, "type/ghost", undeclared)}, 1},
-			{"a target that is no variant", map[string]ir.TypeID{"x": "type/primitive/string"},
-				[]string{routeMessage("x", arm.where, "type/primitive/string", notVariant)}, 0},
-			{"a legal target beside one that is not", map[string]ir.TypeID{"x": arm.legal, "y": "type/primitive/string"},
-				[]string{routeMessage("y", arm.where, "type/primitive/string", notVariant)}, 0},
+			{
+				name: "a target no type declares", routes: map[string]ir.TypeID{"x": "type/ghost"},
+				want: []string{routeMessage("x", arm.where, "type/ghost", undeclared)}, dangling: 1,
+			},
+			{
+				name: "a target that is no variant", routes: map[string]ir.TypeID{"x": "type/primitive/string"},
+				want: []string{routeMessage("x", arm.where, "type/primitive/string", notVariant)},
+			},
+			{
+				name: "a legal target beside one that is not", routes: map[string]ir.TypeID{"x": arm.legal, "y": "type/primitive/string"},
+				want: []string{routeMessage("y", arm.where, "type/primitive/string", notVariant)},
+			},
+			{
+				name: "an empty target beside one that is not", routes: map[string]ir.TypeID{"x": "", "y": "type/primitive/string"},
+				want: []string{routeMessage("y", arm.where, "type/primitive/string", notVariant)}, empty: 1,
+			},
 		} {
 			t.Run(arm.name+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				doc := arm.doc()
 				discriminatorAt(t, doc, ir.TypeID(arm.where)).DecodeOnlyRoutes = tc.routes
 				assert.Equal(t, tc.want, missingVariantMessages(t, doc))
-				assert.Equal(t, tc.dangling, countCode(t, validated(t, doc), "ir/dangling-type-ref"))
+				diags := validated(t, doc)
+				assert.Equal(t, tc.dangling, countCode(t, diags, "ir/dangling-type-ref"))
+				assert.Equal(t, tc.empty, countCode(t, diags, "ir/empty-type-ref"))
 			})
 		}
 	}
