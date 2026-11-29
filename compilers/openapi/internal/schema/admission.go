@@ -495,12 +495,13 @@ func narrowedWithin(memoizingSchemaReader *statement.MemoizingSchemaReader, sche
 
 // refusesNothing reports whether the keyword name schema writes refuses no
 // instance of the kind it applies to: a schema applied to each of an instance's
-// parts that states nothing, `true` or `{}`, or a `properties`,
+// parts that states nothing, `true`, `{}` or one writing only identifier and
+// meta keywords, or a `properties`,
 // `patternProperties` or `prefixItems` each of whose schemas states nothing.
 // Any other array or object keyword is read as refusing some.
 func refusesNothing(memoizingSchemaReader *statement.MemoizingSchemaReader, schema *statement.Schema, name string) bool {
 	statesNothing := func(sub statement.Subschema) bool {
-		return sub.SchemaValueForm() == statement.Anything || sub.SchemaValueForm() == statement.Stated && len(memoizingSchemaReader.Subschema(sub).Keys) == 0
+		return sub.SchemaValueForm() == statement.Anything || sub.SchemaValueForm() == statement.Stated && memoizingSchemaReader.Subschema(sub).WritesOnlyIdentifierAndMetaKeywords()
 	}
 	switch name {
 	case "items":

@@ -5379,8 +5379,11 @@ an object, `items` and `prefixItems` of an array. A `properties`, a `patternProp
 null or with no member, an empty `required` and a null `items` speak of none. Only a keyword giving
 the type of a member, an element or a value infers its kind: a `properties` or a
 `patternProperties` listing a member, a `prefixItems` listing a position, a list of `items`, and an
-`additionalProperties` or an `items` holding a schema that writes a keyword. A `required` and a
-`discriminator` type nothing, nor does a closure, `false`, or a `true` or `{}`, of which Core says
+`additionalProperties` or an `items` holding a schema that writes a keyword past identifier and
+meta keywords (`$id`, `id`, `$schema`, the anchors, `$vocabulary`, `$comment`, `$defs`,
+`definitions`), a note or an extension among them. A `required` and a
+`discriminator` type nothing, nor does a closure, `false`, or a `true`, a `{}` or a schema writing
+only identifier and meta keywords, of which Core says
 omitting the keyword "has the same assertion behavior as an empty schema" (§10.3.1.2, §10.3.2.3): a
 schema writing only such keywords lowers as with the policy off, to the top type keeping them, and
 beside a keyword that infers they bind the node it builds, as a `required` names a member of the
@@ -5464,9 +5467,12 @@ any reads it, a value bound where a variant whose type takes it does: a distribu
 `properties` are consumed, and a `format` or `maxItems` beside them is kept on the union, under a
 report naming a union of models.
 
-- Cases: `unhomed-keywords`, `empty-enum`, `keywords-at-every-outcome`, `allof-entry-infers-array`
+- Cases: `unhomed-keywords`, `empty-enum`, `keywords-at-every-outcome`, `allof-entry-infers-array`,
+  `silent-applicator`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestObject_ACatchAllBesideARequiredNameStaysAModel`,
+  `e2e.TestKeywordReach_AnApplicatorHoldingOnlyIdentifiersSaysNothing`,
+  `statement.TestSchema_WritesOnlyIdentifierAndMetaKeywords`,
   `e2e.TestKindInference_AnEntryClaimNamesNoKindItDoesNotHoldAlone`,
   `e2e.TestKindInference_ABoundBesideARefToAnInferredListIsPlacedByTheList`,
   `e2e.TestKindInference_AnUntypedPropertiesSchemaIsMarked`,

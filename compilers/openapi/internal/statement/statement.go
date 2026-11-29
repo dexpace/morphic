@@ -196,6 +196,23 @@ func ReadBeside(key Key, keyword string) bool {
 // reaches.
 var keysThatConstrainNoInstance = []string{"$comment", "$anchor", "$dynamicAnchor", "$recursiveAnchor", "$defs", "definitions"}
 
+// WritesOnlyIdentifierAndMetaKeywords reports whether s, a schema object,
+// writes no key but identifier and meta keywords its rows define (`$id`, `id`,
+// `$schema`, the anchors, `$vocabulary`, `$comment`, `$defs`, `definitions`),
+// a key read as left out aside: it admits every instance and states nothing a
+// kind is inferred from. A note, an extension, an unevaluated keyword and a
+// key the rows do not define state something, and a schema whose merges run
+// past their limit may write what its keys lack.
+func (s *Schema) WritesOnlyIdentifierAndMetaKeywords() bool {
+	if s == nil || s.Truth != Stated || s.Truncated || len(s.Extensions) > 0 {
+		return false
+	}
+	return !slices.ContainsFunc(s.Keys, func(key Key) bool {
+		silent := key.Slot == specrules.SlotResource || key.Slot == specrules.SlotNotes && key.Name == "$comment"
+		return key.read() && !silent
+	})
+}
+
 // Extension is one x- key an object writes and its value, in the order the
 // parser's model holds them: in source order, a key written twice once.
 type Extension struct {

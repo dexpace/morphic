@@ -173,11 +173,12 @@ var narrowingKeywords = []siblingKeyword{
 
 // typesInstances reports whether sub, the schema an `items` or an
 // `additionalProperties` writes, gives a type to the instances it applies to: a
-// schema object writing a keyword. `true` and `{}` state nothing, as leaving
-// the keyword out does (JSON Schema Core 2020-12 §10.3.1.2, §10.3.2.3), and
-// `false`, which admits no instance, types none either.
+// schema object writing a keyword past identifier and meta keywords. `true`,
+// `{}` and a schema writing only those state nothing, as leaving the keyword
+// out does (JSON Schema Core 2020-12 §10.3.1.2, §10.3.2.3), and `false`, which
+// admits no instance, types none either.
 func typesInstances(memoizingSchemaReader *statement.MemoizingSchemaReader, sub statement.Subschema) bool {
-	return sub.SchemaValueForm() == statement.Stated && len(memoizingSchemaReader.Subschema(sub).Keys) > 0
+	return sub.SchemaValueForm() == statement.Stated && !memoizingSchemaReader.Subschema(sub).WritesOnlyIdentifierAndMetaKeywords()
 }
 
 // siblingKeywords returns the keywords of shapeKeywords and narrowingKeywords

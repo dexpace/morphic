@@ -1,0 +1,371 @@
+{
+  "idSpaces": {
+    "auth": [
+      "openapi",
+      "unresolved"
+    ],
+    "enum-member": [
+      "anonymous",
+      "composed",
+      "openapi"
+    ],
+    "operation": [
+      "openapi"
+    ],
+    "operation-group": [
+      "default",
+      "extension",
+      "path-prefix",
+      "tags",
+      "webhooks"
+    ],
+    "parameter": [
+      "openapi"
+    ],
+    "property": [
+      "composed",
+      "openapi"
+    ],
+    "server": [
+      "default",
+      "openapi"
+    ],
+    "service": [
+      "openapi"
+    ],
+    "type": [
+      "anonymous",
+      "composed",
+      "openapi"
+    ]
+  },
+  "name": "SilentApplicator",
+  "version": "1.0.0",
+  "docs": {},
+  "services": [
+    {
+      "id": "service/openapi/0",
+      "name": {
+        "source": "SilentApplicator",
+        "canonical": "silent_applicator"
+      },
+      "docs": {},
+      "servers": [
+        "server/default"
+      ],
+      "provenance": {
+        "source": 0
+      }
+    }
+  ],
+  "types": {
+    "type/anonymous/components/schemas/Described/items": {
+      "kind": "scalar",
+      "id": "type/anonymous/components/schemas/Described/items",
+      "name": {
+        "hint": "described_item"
+      },
+      "anonymous": true,
+      "docs": {
+        "description": "d"
+      },
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Described/items"
+      },
+      "base": {
+        "target": "type/primitive/any",
+        "nullable": false
+      }
+    },
+    "type/openapi/components/schemas/Comment": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/Comment",
+      "name": {
+        "source": "Comment",
+        "canonical": "comment"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "unmodeled": {
+        "openapi:items": {
+          "reason": "degraded_lowering",
+          "value": {
+            "$comment": "c"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Comment/items"
+          }
+        }
+      },
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Comment"
+      },
+      "base": {
+        "target": "type/primitive/any",
+        "nullable": false
+      }
+    },
+    "type/openapi/components/schemas/Described": {
+      "kind": "list",
+      "id": "type/openapi/components/schemas/Described",
+      "name": {
+        "source": "Described",
+        "canonical": "described"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Described",
+        "inferred": "kind-inference"
+      },
+      "elementType": {
+        "target": "type/anonymous/components/schemas/Described/items",
+        "nullable": false
+      }
+    },
+    "type/openapi/components/schemas/Empty": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/Empty",
+      "name": {
+        "source": "Empty",
+        "canonical": "empty"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "unmodeled": {
+        "openapi:items": {
+          "reason": "degraded_lowering",
+          "value": {},
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Empty/items"
+          }
+        }
+      },
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Empty"
+      },
+      "base": {
+        "target": "type/primitive/any",
+        "nullable": false
+      }
+    },
+    "type/openapi/components/schemas/EntryComment": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/EntryComment",
+      "name": {
+        "source": "EntryComment",
+        "canonical": "entry_comment"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "unmodeled": {
+        "openapi:items": {
+          "reason": "degraded_lowering",
+          "value": {
+            "$comment": "c"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/EntryComment/allOf/0/items"
+          }
+        }
+      },
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/EntryComment"
+      },
+      "base": {
+        "target": "type/primitive/any",
+        "nullable": false
+      }
+    },
+    "type/openapi/components/schemas/EntryEmpty": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/EntryEmpty",
+      "name": {
+        "source": "EntryEmpty",
+        "canonical": "entry_empty"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "unmodeled": {
+        "openapi:items": {
+          "reason": "degraded_lowering",
+          "value": {},
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/EntryEmpty/allOf/0/items"
+          }
+        }
+      },
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/EntryEmpty"
+      },
+      "base": {
+        "target": "type/primitive/any",
+        "nullable": false
+      }
+    },
+    "type/openapi/components/schemas/MapComment": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/MapComment",
+      "name": {
+        "source": "MapComment",
+        "canonical": "map_comment"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "unmodeled": {
+        "openapi:additionalProperties": {
+          "reason": "degraded_lowering",
+          "value": {
+            "$comment": "c"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/MapComment/additionalProperties"
+          }
+        }
+      },
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/MapComment"
+      },
+      "base": {
+        "target": "type/primitive/any",
+        "nullable": false
+      }
+    },
+    "type/openapi/components/schemas/MapEmpty": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/MapEmpty",
+      "name": {
+        "source": "MapEmpty",
+        "canonical": "map_empty"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "unmodeled": {
+        "openapi:additionalProperties": {
+          "reason": "degraded_lowering",
+          "value": {},
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/MapEmpty/additionalProperties"
+          }
+        }
+      },
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/MapEmpty"
+      },
+      "base": {
+        "target": "type/primitive/any",
+        "nullable": false
+      }
+    },
+    "type/primitive/any": {
+      "kind": "primitive",
+      "id": "type/primitive/any",
+      "name": {},
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": -1
+      },
+      "primitiveKind": "any"
+    }
+  },
+  "servers": {
+    "server/default": {
+      "id": "server/default",
+      "name": {
+        "hint": "server"
+      },
+      "urlTemplate": "/",
+      "description": {},
+      "provenance": {
+        "source": 0
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this position lowered to a node of kind \"primitive\", which has no home for items declared beside it; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Comment"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this position lowered to a node of kind \"primitive\", which has no home for items declared beside it; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Empty"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this position lowered to a node of kind \"primitive\", which has no home for additionalProperties declared beside it; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/MapComment"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this position lowered to a node of kind \"primitive\", which has no home for additionalProperties declared beside it; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/MapEmpty"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this allOf lowered to what the keywords beside it say, as no entry of it is the one it lowers from (where they name no kind, the primitive kinds its entries admit together, else the top type), which has no home for items written on this inline entry; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/EntryComment/allOf/0"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this allOf lowered to what the keywords beside it say, as no entry of it is the one it lowers from (where they name no kind, the primitive kinds its entries admit together, else the top type), which has no home for items written on this inline entry; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/EntryEmpty/allOf/0"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "format": "openapi@3.1",
+      "path": "silent-applicator.yaml",
+      "hash": "3d9514dd6608a18388c923f4ce44f1b9f7f910141dc20a731d47ea27f872a054"
+    }
+  ]
+}
