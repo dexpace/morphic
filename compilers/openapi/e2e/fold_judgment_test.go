@@ -187,7 +187,7 @@ func TestFoldJudgment_TwoValueSetsSharingOnlyNullMeetAtNull(t *testing.T) {
 				doc, diags := compiledAndValidated(t, spec)
 				member := memberOf(t, doc, "F", "f")
 				assert.Equal(t, ir.TypeID("type/composed/components/schemas/F/allOf/properties/f"), member.Type.Target, version)
-			assert.True(t, member.Type.Nullable, version)
+				assert.True(t, member.Type.Nullable, version)
 				enum, ok := doc.Types[member.Type.Target].(*ir.Enum)
 				require.True(t, ok, "%s: the meet is an enum", version)
 				assert.Empty(t, enum.Members, version)
