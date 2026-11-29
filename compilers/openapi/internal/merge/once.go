@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -60,14 +61,25 @@ func (report *foldReport) saidOnce(bare ir.Diagnostic) ir.Diagnostic {
 	slices.SortFunc(report.decided, func(a, b ir.Related) int { return strings.Compare(a.Provenance.Node, b.Provenance.Node) })
 	report.decided = slices.CompactFunc(report.decided, func(a, b ir.Related) bool { return a.Provenance.Node == b.Provenance.Node })
 	if models := len(report.decided); models > 1 {
-		composing := "it"
-		if slices.ContainsFunc(bare.Related, func(related ir.Related) bool { return related.Role == ir.RelatedKept }) {
-			composing = "both"
-		}
-		bare.Message += fmt.Sprintf("; the same holds at each of %d models composing %s", models, composing)
+		bare.Message += fmt.Sprintf("; the same holds at each of %d models composing %s", models, composedPronoun(bare))
 	}
 	bare.Related = append(bare.Related, report.decided...)
 	return bare
+}
+
+// composedPronoun names what the models drawing bare compose that it is
+// about: both declarations of a pair (ir.RelatedKept), the several a
+// disjoint-visibility report names or a budget report leaves unjudged, or the
+// one any other report is about.
+func composedPronoun(bare ir.Diagnostic) string {
+	switch {
+	case slices.ContainsFunc(bare.Related, func(related ir.Related) bool { return related.Role == ir.RelatedKept }):
+		return "both"
+	case bare.Code == diag.DisjointVisibility || bare.Code == diag.BudgetExceeded:
+		return "them"
+	default:
+		return "it"
+	}
 }
 
 // heldMembers is the set of the members the models of types declare, by ID.
