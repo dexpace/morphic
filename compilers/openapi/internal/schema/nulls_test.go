@@ -98,9 +98,15 @@ func TestNullableInference_EachShapeReadsByItsVersion(t *testing.T) {
 			ir.TypeRef{Target: anonymous, Nullable: true}, ir.TypeRef{Target: anonymous, Nullable: true}, "", "", ""},
 		{"3.0 beside a const", "3.0.3", "{type: string, nullable: true, const: a}", "",
 			inferred(anonymous), ir.TypeRef{Target: anonymous}, at + "/nullable", "const is not null", ""},
-		{"3.0 beside an allOf excluding null", "3.0.3",
+		// A type naming the one kind the $ref's target admits restates it and
+		// says nothing, so the schema is the nullable reference its twin
+		// writing no type is, under either policy.
+		{"3.0 beside an allOf excluding null, a type restating its $ref", "3.0.3",
 			"{type: object, nullable: true, allOf: [{$ref: '#/components/schemas/Pet'}]}", "",
-			inferred(anonymous), ir.TypeRef{Target: anonymous}, at + "/nullable", "allOf entry", ""},
+			inferred(componentID("Pet")), ir.TypeRef{Target: anonymous}, at + "/nullable", "allOf entry", ""},
+		{"3.0 beside an allOf excluding null, its twin writing no type", "3.0.3",
+			"{nullable: true, allOf: [{$ref: '#/components/schemas/Pet'}]}", "",
+			inferred(componentID("Pet")), ir.TypeRef{Target: anonymous}, at + "/nullable", "writes none", ""},
 		{"3.0 beside a $ref", "3.0.3", "{$ref: '#/components/schemas/Plain', nullable: true}", "",
 			inferred(componentID("Plain")), ir.TypeRef{Target: componentID("Plain")}, at + "/nullable", "writes none", ""},
 		{"3.1 beside a $ref", "3.1.0", "{$ref: '#/components/schemas/Plain', nullable: true}", "",
