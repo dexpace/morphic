@@ -560,10 +560,13 @@ func (ledger *settlement) settleUnit(unit []*writing) {
 	outer := outermost(writers)
 	for _, group := range groupByRender(live) {
 		keeper := outermost(group)
-		if keeper == nil {
-			keeper = group[0]
-		}
 		switch {
+		case keeper == nil:
+			// No writer of the value stands around the others, so none holds
+			// another's writing: each keeps its own.
+			for _, w := range group {
+				ledger.placeFor(w, []*writing{w}, placedApart)
+			}
 		case outer != nil && keeper.site.Pointer == outer.site.Pointer, keeper.site.Role == WritesAtPosition:
 			ledger.placeFor(keeper, group, placedPlain)
 		default:
@@ -777,7 +780,10 @@ func (ledger *settlement) writeClaim(out *ir.Unmodeled, i int, pending map[*Kept
 		var diags []ir.Diagnostic
 		site := claim.WrittenBy
 		if ledger.placed[i] == placedApart {
-			site = ledger.entries[ledger.apartAt[i]].Site
+			site = WritingSite{Pointer: ledger.apartAt[i]}
+			if entry, known := ledger.entries[site.Pointer]; known {
+				site = entry.Site
+			}
 		}
 		if own := ledger.placed[i] == placedApart || ledger.whole[site.Pointer]; own && !written[site.Pointer] {
 			written[site.Pointer] = true
@@ -915,16 +921,14 @@ func (ledger *settlement) claimsAt(site WritingSite, p placement) []int {
 }
 
 // apartObject renders the keywords apart that site keeps as one object, each
-// member as whole, the entry as written, holds it, else as claimed, in the
-// order whole writes them.
+// member spelled as whole, the entry as written, holds it, though another
+// writer's alike reading stands in for it there (placeFor), else as claimed,
+// in the order whole writes them.
 func (ledger *settlement) apartObject(site WritingSite, apart []string, whole jsontext.Value) (jsontext.Value, error) {
 	members := wholeMembers(whole)
 	for _, i := range ledger.claimsAt(site, placedApart) {
 		claim := ledger.claims[i]
-		if ledger.placed[i] != placedApart {
-			continue
-		}
-		if _, held := members[claim.Keyword]; !held || claim.WrittenBy.Pointer != site.Pointer {
+		if _, held := members[claim.Keyword]; !held {
 			members[claim.Keyword] = claim.Value
 		}
 	}

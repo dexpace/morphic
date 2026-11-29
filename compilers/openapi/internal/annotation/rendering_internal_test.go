@@ -62,7 +62,6 @@ func TestCanonicalRendering_ANonJSONValueRendersAsItself(t *testing.T) {
 		})
 	}
 	assert.Equal(t, nested(maxRenderingDepth), CanonicalRendering(jsontext.Value(nested(maxRenderingDepth))), "the depth itself is read")
-	assert.Equal(t, "value nests past the rendering depth", errRenderingTooDeep.Error())
 }
 
 // TestRenderedAlike_ComparesValuesMemberOrderAside holds two writings alike

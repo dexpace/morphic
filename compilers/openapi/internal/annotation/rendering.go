@@ -10,8 +10,9 @@ import (
 	"strings"
 )
 
-// maxRenderingDepth bounds the nesting CanonicalRendering reads, the depth
-// RawFromNode renders to.
+// maxRenderingDepth is the nesting CanonicalRendering reads, the depth
+// RawFromNode renders to: the decoder refuses a value nested past it, as
+// jsontext's own limit.
 const maxRenderingDepth = maxRawDepth
 
 // CanonicalRendering is value as two writings of one keyword are compared:
@@ -47,8 +48,8 @@ type renderingNode struct {
 }
 
 // readRendering reads the one JSON value value starts with into nodes, the
-// value first, each container's members after it, and refuses one nested past
-// maxRenderingDepth.
+// value first, each container's members after it, the decoder refusing one
+// nested past maxRenderingDepth.
 func readRendering(value jsontext.Value) ([]renderingNode, error) {
 	dec := jsontext.NewDecoder(bytes.NewReader(value))
 	var nodes []renderingNode
@@ -89,9 +90,6 @@ func readRendering(value jsontext.Value) ([]renderingNode, error) {
 // innermost container open names, with its name where that is an object: a
 // container's opening token, or a scalar's bytes.
 func readRenderingNode(dec *jsontext.Decoder, nodes []renderingNode, open []int) (renderingNode, error) {
-	if len(open) > maxRenderingDepth {
-		return renderingNode{}, errRenderingTooDeep
-	}
 	var node renderingNode
 	if len(open) > 0 && nodes[open[len(open)-1]].kind == '{' {
 		name, err := dec.ReadValue()
@@ -161,15 +159,6 @@ func writeRendering(out *strings.Builder, value jsontext.Value, nodes []renderin
 		enter(members[top.next-1])
 	}
 }
-
-// errRenderingTooDeep refuses a value nested past maxRenderingDepth.
-var errRenderingTooDeep = renderingError("value nests past the rendering depth")
-
-// renderingError is an error a rendering refuses a value with.
-type renderingError string
-
-// Error returns the refusal's text.
-func (e renderingError) Error() string { return string(e) }
 
 // wholeMembers returns the members of whole, a JSON object, by name, each as
 // written; empty where whole is no object.
