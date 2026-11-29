@@ -158,7 +158,7 @@ func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 // keeper itself reads rather than through a list of the gate's own.
 func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
 	return declaresAnnotations(schema) || declaresValidationOnly(schema) || declaresDialectKeyword(schema) || // attachDeclaredAnnotations
-		declaresValueConstraints(schema) || hasAnyKey(schema, collectionBoundKeywords) || // internReferenceAlias
+		declaresBound(schema) || // internReferenceAlias
 		hasAnyKey(schema, residueKeywords) || // recordResidue
 		declaresContentVocabulary(schema) || // recordUnplacedContent
 		keepsUnexpandedDynamicRef(loweringContext, schema, pointer) ||
