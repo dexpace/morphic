@@ -193,11 +193,13 @@ func TestPrincipalApart_AParameterSchemaHoldsBoth(t *testing.T) {
 // TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt pins the report of
 // a principal's keyword kept under its entry's key where the position owns no
 // node: the parameter keeps it beneath its schema's scope, so the report names
-// the entry's path, which that key ends in, and no key the parameter lacks.
+// the entry's path, which that key ends in, and no key the parameter lacks. The
+// keyword is one no dialect defines, which folds nowhere, so the node's ledger
+// settles the two writings; a keyword that folds is compared by its writers.
 func TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths:\n  /a:\n    get:\n"+
-		"      parameters:\n        - {name: q, in: query, schema: {allOf: [{type: integer, contentEncoding: a}], contentEncoding: b}}\n"+
+		"      parameters:\n        - {name: q, in: query, schema: {allOf: [{type: integer, foo: a}], foo: b}}\n"+
 		"      responses: {'204': {description: ok}}\n")
 	openapitest.RequireNoErrorDiags(t, diags)
 	raw, err := json.Marshal(doc, json.Deterministic(true))

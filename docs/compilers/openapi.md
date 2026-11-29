@@ -6290,7 +6290,10 @@ whose type is no `string`, such as a number's `Scalar` hoisted for its format, a
 verbatim under `no_ir_home`, each under `openapi:<keyword>` and each reported as an info
 `openapi/degraded-construct` at it ([boundaries](../ir/boundaries.md#validation-only-constructs)).
 A `contentEncoding` on a string writing no format names what the string already is, the encoded
-text, so its `Encoding` names no `WireType` ([encodings](../ir/constraints.md#encodings)).
+text, so its `Encoding` names no `WireType` ([encodings](../ir/constraints.md#encodings)). The
+vocabulary reaches any conjunct, so the `Scalar` an `allOf`'s conjunct builds reads it off whichever
+conjunct writes it, `contentEncoding` alone and `contentMediaType` with the `contentSchema` it
+qualifies, one group, as written flat ([`allof-refinement`](#allof-refinement)).
 
 - Cases: `content-vocabulary`
 - Codes: `openapi/degraded-construct`

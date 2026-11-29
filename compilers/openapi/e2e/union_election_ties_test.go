@@ -108,8 +108,11 @@ func TestElection_TwoRefsWrittenAlikeGoByTheirEntries(t *testing.T) {
 // nothing of its own, and two
 // writing them otherwise, or writing one keyword with values that differ,
 // elect neither, the position the string both admit, or the top type where
-// they admit an array, keeping what each writes under its own key, a type both
-// write alike once, or both whole where they write one keyword apart.
+// they admit an array, keeping a type both write alike once, or both whole
+// where they write one keyword apart. The content vocabulary reaches any
+// conjunct, so the node reads what either writes, and a group written otherwise,
+// a contentMediaType with and without its contentSchema, keeps the entry
+// writing less whole.
 func TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -124,10 +127,9 @@ func TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads(t *testing.T) {
 		{"Tuple", "{type: array}", "{type: array, prefixItems: [{type: string}]}", ir.KindTuple, nil, ""},
 		{"MoreContent", "{type: string, contentMediaType: application/json}",
 			"{type: string, contentMediaType: application/json, contentSchema: {type: object}}", ir.KindScalar,
-			map[string]ir.UnmodeledReason{"openapi:contentMediaType": ir.ReasonNoIRHome}, ""},
+			map[string]ir.UnmodeledReason{entryKey(0): ir.ReasonNoIRHome}, ""},
 		{"OtherContent", "{type: string, contentEncoding: base64}",
 			"{type: string, contentMediaType: application/json}", ir.KindPrimitive, map[string]ir.UnmodeledReason{
-				"openapi:contentEncoding": ir.ReasonNoIRHome, "openapi:contentMediaType": ir.ReasonNoIRHome,
 				"openapi:type": ir.ReasonDegradedLowering,
 			}, ir.PrimitiveString},
 		{"DisagreeingContent", "{type: string, contentMediaType: application/json}",

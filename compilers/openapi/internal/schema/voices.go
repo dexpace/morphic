@@ -27,8 +27,8 @@ var voicedNodeKeywords = []string{"format", "items", "prefixItems", "additionalI
 // inline allOf entry of it, folds, and whether a fold reads keyword: one
 // reaching any conjunct or moving with its group (specrules.KeywordReachOf),
 // read as written beside the allOf (docs/compilers/openapi.md#allof-inline-residue),
-// but a node keyword with a reader of its own (voicedNodeKeywords) and the
-// content vocabulary, which only an Encoding holds. A group folds as one entry,
+// but a node keyword with a reader of its own (voicedNodeKeywords). A group
+// folds as one entry,
 // its first anchor (foldGroup), so an entry's `then` and another's `if` cannot
 // overwrite each other; `example` and `examples` share one home; and a draft's
 // spelling folds as its twin does (TwinKeyword). No keyword scoped to its own
@@ -46,7 +46,7 @@ func foldEntry(loweringContext lowering.Ctx, schema *statement.Schema, keyword s
 	}
 	twin := TwinKeyword(loweringContext, schema, keyword)
 	switch {
-	case slices.Contains(nodeKeywords, twin) && !slices.Contains(voicedNodeKeywords, twin), slices.Contains(contentKeywords, twin):
+	case slices.Contains(nodeKeywords, twin) && !slices.Contains(voicedNodeKeywords, twin):
 		return keyword, false
 	case slices.Contains(collectionBoundKeywords, twin):
 		// A collection bound ir.Constraints cannot state keeps its entry whole.
@@ -393,6 +393,8 @@ func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, h
 		return homes.elements
 	case keyword == "format":
 		return homes.format || annotation.DeclaresRedaction(bs)
+	case slices.Contains(contentKeywords, keyword):
+		return homes.content
 	}
 	return fold
 }

@@ -5,6 +5,7 @@ package schema
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
@@ -31,12 +32,21 @@ func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	voices := st.foldedEntries(loweringContext, schema, pointer)
 	shape := scalarShapeOf(schema, kind, voicedFormat(schema, voices))
+	shape.shared = shape.shared && !voicesContent(kind, voices)
 	if shape.shared {
 		// The type and the format beside it selected the shared primitive.
 		return builtPosition{id: ts.PrimitiveID(shape.base)}, scalarTypeRead(schema) | shape.read, nil
 	}
 	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(kind)), homes, voices, pointer, st)
 	return built, 0, diags
+}
+
+// voicesContent reports whether a voice writes the content vocabulary a
+// Scalar of type st takes, so the Scalar is hoisted to hold its Encoding.
+func voicesContent(st statement.JSONSchemaTypeName, voices []annotation.FoldedAllOfEntry) bool {
+	return takesContent(typeKinds(st)) && slices.ContainsFunc(voices, func(voice annotation.FoldedAllOfEntry) bool {
+		return declaresContentVocabulary(voice.Node)
+	})
 }
 
 // voicedFormat returns the format the node of schema takes, a format reaching
@@ -181,7 +191,7 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 	var text []string
 	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		baseRef := ts.PrimitiveRef(shape.base)
-		enc, encDiags := scalarEncoding(loweringContext, ts, depth, schema, shape.format, withContent, &common, pointer)
+		enc, encDiags := scalarEncoding(loweringContext, ts, depth, contentWriters(schema, pointer, foldedEntries), shape.format, withContent, &common)
 		diags = append(diags, encDiags...)
 		if shape.wire != nil {
 			wireRef := ts.PrimitiveRef(*shape.wire)
@@ -233,16 +243,46 @@ func textBounds(loweringContext lowering.Ctx, schema *statement.Schema, bounds [
 // encoding name the format contributes — the one typeformat.LookupEncoded names,
 // as "base64" for format: byte, an unrecognized format verbatim, "" when the
 // pairing is already captured by the primitive kind.
-func scalarEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema,
-	formatName string, withContent bool, common *ir.TypeCommon, pointer jsontext.Pointer,
+func scalarEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth int, writers contentWriting,
+	formatName string, withContent bool, common *ir.TypeCommon,
 ) (*ir.Encoding, []ir.Diagnostic) {
 	if !withContent {
 		return &ir.Encoding{Name: formatName}, nil
 	}
-	name, diags := encodingName(loweringContext, schema, formatName, common, pointer)
-	content, contentDiags := contentSchemaRef(loweringContext, ts, depth, schema, pointer)
-	enc := &ir.Encoding{Name: name, MediaType: schema.TextKeywords().ContentMediaType, Schema: content}
+	name, diags := encodingName(loweringContext, writers.encoding.Node, formatName, common, writers.encoding.At)
+	content, contentDiags := contentSchemaRef(loweringContext, ts, depth, writers.media.Node, writers.media.At)
+	enc := &ir.Encoding{Name: name, MediaType: writers.media.Node.TextKeywords().ContentMediaType, Schema: content}
 	return enc, append(diags, contentDiags...)
+}
+
+// contentWriting is where a Scalar reads its content vocabulary: the writer
+// of contentEncoding, and that of contentMediaType with the contentSchema it
+// qualifies, one group.
+type contentWriting struct {
+	encoding, media annotation.FoldedAllOfEntry
+}
+
+// contentWriters returns the writers of schema's content vocabulary, written
+// at pointer: schema where it writes a keyword, else the first of voices, the
+// conjuncts it is read beside, writing it, as the content vocabulary reaches
+// any conjunct (docs/compilers/openapi.md#allof-refinement).
+func contentWriters(schema *statement.Schema, pointer jsontext.Pointer, voices []annotation.FoldedAllOfEntry) contentWriting {
+	own := annotation.FoldedAllOfEntry{Node: schema, At: pointer}
+	writer := func(keywords ...string) annotation.FoldedAllOfEntry {
+		writes := func(candidate *statement.Schema) bool {
+			return slices.ContainsFunc(keywords, func(keyword string) bool { return hasKey(candidate, keyword) })
+		}
+		if writes(schema) {
+			return own
+		}
+		for _, voice := range voices {
+			if writes(voice.Node) {
+				return voice
+			}
+		}
+		return own
+	}
+	return contentWriting{encoding: writer("contentEncoding"), media: writer("contentMediaType", "contentSchema")}
 }
 
 // encodingName elects the one name ir.Encoding holds from the two keywords that
@@ -362,7 +402,8 @@ func unplacedContentKeys(loweringContext lowering.Ctx, schema *statement.Schema,
 		why = encodingOfEntry
 	}
 	for _, keyword := range contentKeywords {
-		if hasKey(schema, keyword) && (bs == nil || !keyWrittenAlike(schema, bs, keyword)) {
+		// A keyword the principal writes none of its node read here.
+		if hasKey(schema, keyword) && (bs == nil || hasKey(bs, keyword) && !keyWrittenAlike(schema, bs, keyword)) {
 			keys = append(keys, keyword)
 		}
 	}
