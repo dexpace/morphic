@@ -124,21 +124,24 @@ func besideRows(cases map[string][2]string) []spellingRow {
 	return rows
 }
 
-// requireOneUnsatisfiable holds the findings at pointer or beneath it to one
-// openapi/unsatisfiable-schema, whose message names each of names.
-func requireOneUnsatisfiable(t *testing.T, diags []ir.Diagnostic, pointer string, names ...string) {
+// requireOneUnsatisfiable holds the findings beneath schema to one
+// openapi/unsatisfiable-schema, drawn at union, the pointer of the union
+// keyword, whose message names each of names.
+func requireOneUnsatisfiable(t *testing.T, diags []ir.Diagnostic, schema, union string, names ...string) {
 	t.Helper()
-	messages := messagesBeneath(diags, diag.UnsatisfiableSchema, pointer)
-	require.Len(t, messages, 1, "one report that no instance satisfies %s", pointer)
+	messages := messagesBeneath(diags, diag.UnsatisfiableSchema, schema)
+	require.Len(t, messages, 1, "one report that no instance satisfies %s", schema)
+	assert.Equal(t, 1, unsatisfiableAt(diags, union), "the report is at the union keyword")
 	for _, name := range names {
-		assert.Contains(t, messages[0], name, "the report at %s names %s", pointer, name)
+		assert.Contains(t, messages[0], name, "the report at %s names %s", union, name)
 	}
 }
 
 // TestUnionBesideBody_AUnionDeclaringNoShapeIsKeptByAScalarBody holds that a
 // union whose branches restate, bound or pattern a string or an array body,
 // in every spelling, is the body's node keeping the union as validation logic,
-// with one validation-only finding and no warning (GitHub #2108).
+// with one validation-only finding and no warning, at a property as at a
+// component: the property is not the union's home (GitHub #2108).
 func TestUnionBesideBody_AUnionDeclaringNoShapeIsKeptByAScalarBody(t *testing.T) {
 	t.Parallel()
 	rows := besideRows(map[string][2]string{
@@ -160,13 +163,19 @@ func TestUnionBesideBody_AUnionDeclaringNoShapeIsKeptByAScalarBody(t *testing.T)
 		}
 		assert.Equal(t, map[string]ir.UnmodeledReason{keyword: ir.ReasonValidationOnly}, flat.View.Kept, row)
 		assert.Equal(t, []string{"info " + diag.ValidationOnlyKeyword}, flat.Findings, row)
+		for spelling := range rows[slices.IndexFunc(rows, func(r spellingRow) bool { return r.name == row })].spellings {
+			property := readings[false][row][spelling]["property"].View
+			assert.Equal(t, kind, property.Kind, "%s %s: the body's node stands at the property", row, spelling)
+			assert.Equal(t, ir.ReasonValidationOnly, property.Kept[keyword], "%s %s: and keeps the union", row, spelling)
+			assert.Empty(t, property.PropertyKept, "%s %s: the property is no home for it", row, spelling)
+		}
 	}
 }
 
 // TestUnionBesideBody_ADeadBranchBesideAScalarBodyIsReported holds that a
 // branch sharing no kind with a string or an array body is dead in every
-// spelling: the body's node keeps the union as degraded_lowering, with one
-// report that no instance satisfies it naming each dead branch. The first two
+// spelling: the body's node keeps the whole union once as degraded_lowering,
+// with one report at the union keyword naming each dead branch. The first two
 // are the golden spec's: a flat oneOf of a string, a number and a boolean
 // beside a string, and an anyOf of the same on an entry before a bounded
 // string (GitHub #2108, #2089).
@@ -194,12 +203,14 @@ func TestUnionBesideBody_ADeadBranchBesideAScalarBodyIsReported(t *testing.T) {
 		assert.Equal(t, map[string]ir.UnmodeledReason{want.keyword: ir.ReasonDegradedLowering}, flat.View.Kept, row)
 		assert.Contains(t, flat.Findings, "warning "+diag.UnsatisfiableSchema, row)
 	}
-	for _, spelling := range []string{"Flat", "EntryRev"} {
-		for row, dead := range map[string][]string{"Value": {"oneOf/1", "oneOf/2"}, "Needle": {"anyOf/1", "anyOf/2"}} {
+	unions := map[string]string{"Flat": "", "EntryRev": "/allOf/0"}
+	for spelling, entry := range unions {
+		for row, keyword := range map[string]string{"Value": "oneOf", "Needle": "anyOf"} {
 			doc, diags := compileAnnotationSpec(t, "dead", admissionSpec("3.1.0", "", row+": "+rows[slices.IndexFunc(rows,
 				func(r spellingRow) bool { return r.name == row })].spellings[spelling]))
 			require.NotNil(t, doc)
-			requireOneUnsatisfiable(t, diags, "/components/schemas/"+row, dead...)
+			schema := "/components/schemas/" + row
+			requireOneUnsatisfiable(t, diags, schema, schema+entry+"/"+keyword, keyword+"/1", keyword+"/2")
 		}
 	}
 }
@@ -322,8 +333,12 @@ func TestUnionBesideBody_TwoUnionsAreReadTogether(t *testing.T) {
 	v := readings[false]["V"]["Flat"]["component"]
 	assert.Equal(t, ir.KindUnion, v.View.Kind)
 	assert.Equal(t, []string{"integer"}, refsOf(v.View.Variants), "integers alone are admitted")
-	assert.Equal(t, ir.ReasonDegradedLowering, v.View.Kept["openapi:anyOf"])
-	assert.Contains(t, v.Findings, "warning "+diag.UnsatisfiableSchema, "the string branch is dead")
+	assert.Equal(t, map[string]ir.UnmodeledReason{
+		"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
+	}, v.View.Kept, "the union holding a dead branch and the one passed over, each kept once")
+	_, diags := compileAnnotationSpec(t, "pair", admissionSpec("3.1.0", "", "V: "+rows[slices.IndexFunc(rows,
+		func(r spellingRow) bool { return r.name == "V" })].spellings["Flat"]))
+	requireOneUnsatisfiable(t, diags, "/components/schemas/V", "/components/schemas/V/oneOf", "oneOf/0")
 	for _, row := range []string{"NullAlone", "Beside"} {
 		flat := readings[false][row]["Flat"]["component"]
 		assert.Equal(t, ir.KindEnum, flat.View.Kind, row)
@@ -474,7 +489,8 @@ func TestUnionBesideBody_ATypeListOnAnEntryIsReadAsBesideTheUnion(t *testing.T) 
 
 // TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest holds that a branch
 // sharing no kind with a rest admitting an object and a string is dead, as
-// beside a rest of objects alone: no variant, kept verbatim, one report; that
+// beside a rest of objects alone: no variant, the union kept once, one report
+// at its keyword; that
 // a string or null beside an object or null leaves null alone; and that two
 // unions sharing no value are reported (GitHub #2089).
 func TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest(t *testing.T) {
@@ -488,7 +504,12 @@ func TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest(t *testing.T) {
 	objectOrString := readings[false]["ObjectOrString"]["Flat"]["component"]
 	assert.Equal(t, ir.KindUnion, objectOrString.View.Kind)
 	assert.Len(t, objectOrString.View.Variants, 1, "the boolean branch is no variant")
+	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}, objectOrString.View.Kept,
+		"the union holding the dead branch is kept once")
 	assert.Equal(t, []string{"warning " + diag.UnsatisfiableSchema}, notInfos(objectOrString.Findings))
+	_, flatDiags := compileAnnotationSpec(t, "rest", admissionSpec("3.1.0", "", append(slices.Clone(besideShared),
+		"P: "+rows[slices.IndexFunc(rows, func(r spellingRow) bool { return r.name == "ObjectOrString" })].spellings["Flat"])...))
+	requireOneUnsatisfiable(t, flatDiags, "/components/schemas/P", "/components/schemas/P/oneOf", "oneOf/1")
 	stringOrNull := readings[false]["StringOrNull"]["Flat"]["component"]
 	assert.Equal(t, ir.KindEnum, stringOrNull.View.Kind, "null alone is admitted")
 	assert.True(t, stringOrNull.View.Nullable)

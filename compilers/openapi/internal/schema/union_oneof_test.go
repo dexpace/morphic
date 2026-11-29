@@ -611,16 +611,14 @@ func TestOneOf_CoDeclaredBranchAfterASkippedOneIsReported(t *testing.T) {
 }
 
 // TestOneOf_CoDeclaredNotDistributedReasons pins the shapes distribution
-// declines, each kept verbatim under ReasonDegradedLowering with its own reason
-// in the diagnostic (docs/compilers/openapi.md#union-beside-structure), and a
-// oneOf beside an anyOf, which it does not: the oneOf distributes and each
-// variant keeps the anyOf. Two more are pinned elsewhere:
+// declines, each kept verbatim under ReasonDegradedLowering
+// (docs/compilers/openapi.md#union-beside-structure): a union no branch of
+// which shares a kind with a const draws the one report that the conjuncts
+// share no value, and a discriminator routing to subtypes says its own
+// reason. A oneOf beside an anyOf distributes, the anyOf passed over kept
+// once on the Union (GitHub #2054).
 // TestOneOf_CoDeclaredUnresolvableBranchIsNotDistributed and
-// TestUnion_ASubtypeADiscriminatorRoutesToStaysASubtype pin those.
-// Half-distributing any of them would leave a Union whose variants disagree
-// about whether they carry the body. The messages are asserted, not just the
-// code: the reasons are the only thing telling the otherwise identical
-// diagnostics apart.
+// TestUnion_ASubtypeADiscriminatorRoutesToStaysASubtype pin two more.
 func TestOneOf_CoDeclaredNotDistributedReasons(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    A: {type: object, properties: {a: {type: string}}}
@@ -642,8 +640,17 @@ func TestOneOf_CoDeclaredNotDistributedReasons(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
+	notAModel, ok := typeByName(doc, "NotAModel").Common().Unmodeled["openapi:oneOf"]
+	require.True(t, ok, "NotAModel keeps its union verbatim")
+	assert.Equal(t, ir.ReasonDegradedLowering, notAModel.Reason)
+	assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/NotAModel"), 1,
+		"every branch is dead, which the one report says")
+	for _, diagnostic := range diags {
+		if diagnostic.Provenance.Pointer == "/components/schemas/NotAModel" {
+			assert.NotContains(t, diagnostic.Message, "the body is not a model", "the union is kept for its dead branches")
+		}
+	}
 	for name, reason := range map[string]string{
-		"NotAModel":     "the body is not a model, so it carries no composition to distribute into",
 		"Discriminated": "the discriminator beside it routes to branches composing this schema, its subtypes, which distributing them into a union would undo",
 	} {
 		entry, ok := typeByName(doc, name).Common().Unmodeled["openapi:oneOf"]
@@ -656,9 +663,9 @@ func TestOneOf_CoDeclaredNotDistributedReasons(t *testing.T) {
 	both, ok := typeByName(doc, "BothCombinators").(*ir.Union)
 	require.True(t, ok, "the oneOf distributes")
 	for _, model := range variantModels(t, doc, "BothCombinators") {
-		assert.Contains(t, model.Unmodeled, "openapi:anyOf", "each variant keeps the anyOf")
+		assert.NotContains(t, model.Unmodeled, "openapi:anyOf", "no variant keeps the anyOf")
 	}
-	assert.NotContains(t, both.Unmodeled, "openapi:anyOf", "and the union does not")
+	assert.Contains(t, both.Unmodeled, "openapi:anyOf", "the Union keeps it once")
 	// One more is settling's, once the registry is whole: Discriminated's
 	// discriminator routes to A, no subtype of its model, so it stays beside
 	// the union it was written for.
@@ -666,8 +673,14 @@ func TestOneOf_CoDeclaredNotDistributedReasons(t *testing.T) {
 		openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
 			"/components/schemas/Discriminated/discriminator"),
 		"not a subtype of the model holding it")
-	assert.Equal(t, 4, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityInfo),
-		"each declined shape is reported once, and the kept discriminator once; got %+v", diags)
+	infos := 0
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.DegradedConstruct && diagnostic.Severity == ir.SeverityInfo &&
+			diagnostic.Provenance.Pointer != "/components/schemas/NotAModel" {
+			infos++
+		}
+	}
+	assert.Equal(t, 3, infos, "the pair, the declined discriminated shape and the kept discriminator once each; got %+v", diags)
 }
 
 // restatingTargets declares the components the restating cases' $refs name.
@@ -1509,7 +1522,7 @@ func TestOneOf_CoDeclaredUnionReadPastItsBudgetDeclaresShape(t *testing.T) {
 		"TypeAgainstAValueSetPastTheMemberBudget": {
 			"      type: string\n      enum: [" + strings.Join(members, ", ") + "]\n" +
 				"      oneOf: [{type: integer}]\n",
-			string(ir.ReasonDegradedLowering), "the body is not a model",
+			string(ir.ReasonDegradedLowering), "",
 		},
 		"PropertyNestingNothingReadsNoNestedDeclarations": {
 			"      type: object\n      properties: {a: {type: string}}\n      allOf: [" + elsewhere +
@@ -1561,6 +1574,10 @@ func TestOneOf_CoDeclaredUnionReadPastItsBudgetDeclaresShape(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			assert.Equal(t, tc.want, unionReading(doc, "S"))
+			if name == "TypeAgainstAValueSetPastTheMemberBudget" {
+				assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/S"), 1,
+					"the integer branch shares no kind with the string, so every branch is dead")
+			}
 			if tc.why != "" {
 				assert.Contains(t,
 					openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S"),
