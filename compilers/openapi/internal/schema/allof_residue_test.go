@@ -267,13 +267,14 @@ func TestAllOf_EachInlineEntryKeyedSeparately(t *testing.T) {
 	}
 }
 
-// TestAllOf_EntryResidueRidesEveryDistributedVariant covers fillAllOf's second
-// caller: buildComposedVariant re-runs the same merge once per union variant, so
-// the residue, the whole entry, has to land on every variant the composition
-// rides on, while what the entry folds reaches the Union. The diagnostic is
-// announced once even so — the entry is one source construct however many
-// variants carry it.
-func TestAllOf_EntryResidueRidesEveryDistributedVariant(t *testing.T) {
+// TestAllOf_EntryResidueIsKeptOnceOnTheDistributedUnion holds that the
+// residue of an entry beside a union written beside the allOf, the keyword the
+// IR has no home for, is kept once, on the Union standing at the position, and
+// on no variant the composition rides on, as a keyword written beside the
+// allOf is: one fact is said on one node, where a reader of the position
+// looks, whichever spelling writes it. What the entry folds reaches the
+// Union, and the diagnostic is announced once (GitHub #2054).
+func TestAllOf_EntryResidueIsKeptOnceOnTheDistributedUnion(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Base: {type: object, properties: {id: {type: string}}}
     A: {type: object, properties: {a: {type: string}}}
@@ -298,13 +299,24 @@ func TestAllOf_EntryResidueRidesEveryDistributedVariant(t *testing.T) {
 	for i, irVariant := range union.Variants {
 		variant, ok := doc.Types[irVariant.Type.Target].(*ir.Model)
 		require.True(t, ok, "variant %d is a composed model", i)
-		entry, ok := variant.Unmodeled["openapi:allOf/1"]
-		require.True(t, ok, "variant %d carries the entry residue; got %+v", i, variant.Unmodeled)
-		assert.Contains(t, string(entry.Value), `"description":"BranchDoc"`, "variant %d", i)
+		assert.Empty(t, keptResidue(variant.Unmodeled), "variant %d keeps no residue", i)
 	}
+	assert.Len(t, keptResidue(union.Unmodeled), 1, "the Union keeps the residue once; got %+v", union.Unmodeled)
 	assert.Equal(t, "BranchDoc", union.Docs.Description)
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.ValidationOnlyKeyword, ir.SeverityInfo),
-		"one entry, one diagnostic, however many variants carry it; got %+v", diags)
+		"one entry, one diagnostic; got %+v", diags)
+}
+
+// keptResidue lists the keys of unmodeled keeping the entry's
+// unevaluatedProperties, under its own key or inside the entry kept whole.
+func keptResidue(unmodeled ir.Unmodeled) []string {
+	var keys []string
+	for key, entry := range unmodeled {
+		if strings.HasSuffix(key, "unevaluatedProperties") || strings.Contains(string(entry.Value), `"unevaluatedProperties"`) {
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 // unconvertibleExtension is an extension whose value converts to no JSON, as a

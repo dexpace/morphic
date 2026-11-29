@@ -1365,17 +1365,12 @@ func TestOneOf_CoDeclaredRestatementReadsReferencesAgainstTheirBase(t *testing.T
 
 // TestOneOf_CoDeclaredBranchSayingMoreBesideANonModel holds a branch that
 // writes a keyword declaring shape the body does not hold, where the body is no
-// model to distribute into, to the union alone where every branch says the
-// body's `type`, a bare `items` or `prefixItems` saying array as the
-// kind-inference policy reads it, and to the degraded lowering where a bare
-// branch does not.
+// model to distribute into, to the union alone: a branch conjoins with the
+// body's kind, so one writing a format alone is its flat twin writing the
+// body's `type` too, as a bare `items` or `prefixItems` says array as the
+// kind-inference policy reads it (GitHub #2108).
 func TestOneOf_CoDeclaredBranchSayingMoreBesideANonModel(t *testing.T) {
 	t.Parallel()
-	alone := map[string]bool{
-		"ItemsBesideTheType": true, "FormatBesideTheType": true, "ItemsBesideANot": true,
-		"FormatBesideANot": true, "ConstBesideANot": true, "ItemsInABareBranch": true,
-		"PrefixItemsInABareBranch": true,
-	}
 	for name, schemaText := range map[string]string{
 		"ItemsBesideTheType": `      type: array
       oneOf:
@@ -1413,15 +1408,7 @@ func TestOneOf_CoDeclaredBranchSayingMoreBesideANonModel(t *testing.T) {
 			spec := openapitest.ComponentSpecVer("3.1.0", restatingTargets+"    S:\n"+schemaText)
 			doc, diags := schema.LowerSpec(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
-
-			if alone[name] {
-				assert.Equal(t, readAlone, unionReading(doc, "S"))
-				return
-			}
-			assert.Equal(t, string(ir.ReasonDegradedLowering), unionReading(doc, "S"))
-			assert.Contains(t,
-				openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S"),
-				"the body is not a model")
+			assert.Equal(t, readAlone, unionReading(doc, "S"))
 		})
 	}
 }
@@ -1431,10 +1418,13 @@ func TestOneOf_CoDeclaredBranchSayingMoreBesideANonModel(t *testing.T) {
 // branch written alone and in one beside the body's `type`, and that verdict to
 // whether the keyword declares shape. The list below is the decision for each
 // keyword as the vocabulary table writes it, beside a body writing no element.
+// $schema, $vocabulary and an $id with no relative reference beneath it name
+// or configure the schema and say nothing of the value, so none is listed
+// (GitHub #1859).
 func TestOneOf_CoDeclaredBranchKeywordIsJudgedAloneAsBesideTheType(t *testing.T) {
 	t.Parallel()
 	declaresShape := []string{
-		"$schema", "$vocabulary", "$id", "$ref", "$dynamicRef", "allOf", "anyOf", "oneOf", "prefixItems",
+		"$ref", "$dynamicRef", "allOf", "anyOf", "oneOf", "prefixItems",
 		"items", "patternProperties", "additionalProperties", "unevaluatedProperties", "enum", "const",
 		"default", "readOnly", "writeOnly", "format", "contentEncoding", "contentMediaType", "contentSchema",
 		"discriminator", "xml", "unknownKeyword",
