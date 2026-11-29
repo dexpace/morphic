@@ -9,7 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/ir"
 )
 
 // emptyConjunct is a schema C composing a conjunct that admits no value, with
@@ -25,10 +28,9 @@ type emptyConjunct struct {
 }
 
 // emptyConjuncts are the conjuncts admitting no value an allOf may compose:
-// inline, where nothing but the allOf's report says so, and through a $ref or
-// as `false`, where the schema or the entry says so itself. C draws its own
-// warning wherever it is a bottom, which a target's report does not settle: it
-// says nothing of C.
+// inline, where nothing but the allOf's report says so, and through a $ref,
+// where the schema says so itself. C draws its own warning wherever it is a
+// bottom, which a target's report does not settle: it says nothing of C.
 var emptyConjuncts = []emptyConjunct{
 	{"an inline type beside a value set of another", bothVersions, nil,
 		[]string{"{type: string, enum: [1]}", "{type: object}"},
@@ -77,12 +79,6 @@ var emptyConjuncts = []emptyConjunct{
 		[]wantFinding{
 			{code: diag.EmptyEnum, pointer: "/components/schemas/E"},
 			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C"},
-		}},
-	{"a false entry", []string{"3.1.0"}, nil,
-		[]string{"false", "{type: string}", "{type: integer}"},
-		[]wantFinding{
-			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C/allOf/{1}", contains: []string{"not an object"}},
-			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C/allOf/{2}", contains: []string{"not an object"}},
 		}},
 }
 
@@ -134,5 +130,19 @@ func TestCompile_AnEmptyConjunctIsReportedWhereNothingElseSaysSo(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// TestCompile_AFalseEntryMakesItsSchemaABottomOfItsOwn holds an allOf writing
+// a `false` entry beside a string and an integer, in both orders of the
+// entries: the entry reports that it matches nothing, and C, which admits
+// nothing, draws its own warning at the position beside it.
+func TestCompile_AFalseEntryMakesItsSchemaABottomOfItsOwn(t *testing.T) {
+	t.Parallel()
+	for at, entries := range []string{"false, {type: string}, {type: integer}", "{type: integer}, {type: string}, false"} {
+		_, diags := compileAnnotationSpec(t, "empty", admissionSpec("3.1.0", "", "C: {allOf: ["+entries+"]}"))
+		falseAt := fmt.Sprintf("/components/schemas/C/allOf/%d", 2*at)
+		assert.NotEmpty(t, diagsAt(diags, diag.FalseSchema, falseAt), "the entry reports itself: %+v", diags)
+		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, diag.UnsatisfiableSchema, "/components/schemas/C"), "%+v", diags)
 	}
 }

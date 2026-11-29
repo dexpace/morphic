@@ -191,11 +191,11 @@ func TestAllOf_DisjointReportNamesWhatThePositionLoweredAs(t *testing.T) {
 
 // TestAllOf_DisjointReportStaysSilent holds the readings that must not report:
 // a conjunct writing no type states nothing, and neither does a `true` or an
-// unresolved $ref; an inline `false` entry is its own to report, where a $ref
-// landing on `false` is not (TestAllOf_ANullBesideARefLandingOnFalseIsItsOwnBottom);
-// a null both sides admit is a value they share; a lone conjunct narrowing the
-// instance types contradicts nothing; and an allOf beside a $ref, which does
-// not compose, is not read.
+// unresolved $ref; a null both sides admit is a value they share; a lone
+// conjunct narrowing the instance types contradicts nothing; and an allOf
+// beside a $ref, which does not compose, is not read. A `false` entry, or a
+// $ref landing on one, makes the schema a bottom drawing its own warning
+// (TestAllOf_AFalseEntryMakesTheSchemaABottomOfItsOwn).
 func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -214,7 +214,6 @@ func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
 		{"a null with a nullable object",
 			`{allOf: [{type: "null"}, {$ref: '#/components/schemas/NullObj'}]}`, "", ""},
 		{"a type set holding the other's type", `{allOf: [{type: [string, object]}, ` + refObj + `]}`, "", ""},
-		{"a true and a false entry", `{allOf: [true, false, ` + refObj + `]}`, "", diag.FalseSchema},
 		{"a schema composing itself", `{allOf: [{$ref: '#/components/schemas/Cy'}, ` + refObj + `]}`,
 			"    Cy: {allOf: [{$ref: '#/components/schemas/Cy'}, {$ref: '#/components/schemas/Cy'}]}\n", ""},
 		{"an unresolved $ref", `{allOf: [{$ref: '#/components/schemas/Ghost'}, ` + refObj + `]}`, "", ""},
@@ -223,11 +222,7 @@ func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
 		{"a null read past its budget",
 			`{allOf: [` + strings.Repeat(`{$ref: '#/components/schemas/Props'}, `, 130) +
 				`{$ref: '#/components/schemas/NullStr'}, {$ref: '#/components/schemas/NullObj'}]}`, "", ""},
-		{"a null beside a false entry", `{allOf: [{type: "null"}, false]}`, "", diag.FalseSchema},
 		{"a null beside every other type", `{allOf: [{type: "null"}, {type: [string, number, boolean, array, object]}]}`, "", ""},
-		{"two nullable types beside a false entry",
-			`{allOf: [{type: [string, "null"]}, {type: [object, "null"]}, false]}`, "", diag.FalseSchema},
-		{"a type of null beside a false entry", `{type: "null", allOf: [false]}`, "", diag.FalseSchema},
 		{"a distributed union composing nothing",
 			`{properties: {a: {type: string}}, oneOf: [` + refObj + `, ` + refList + `]}`, "", ""},
 	} {
@@ -240,6 +235,29 @@ func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
 				assert.True(t, openapitest.HasDiag(doc.Diagnostics, tc.also),
 					"the case still draws %s: %+v", tc.also, doc.Diagnostics)
 			}
+		})
+	}
+}
+
+// TestAllOf_AFalseEntryMakesTheSchemaABottomOfItsOwn holds an allOf writing a
+// `false` entry, beside whatever else: no instance satisfies the schema, so it
+// is a bottom, which draws its own warning at the position beside the entry's
+// report that it matches nothing.
+func TestAllOf_AFalseEntryMakesTheSchemaABottomOfItsOwn(t *testing.T) {
+	t.Parallel()
+	for name, s := range map[string]string{
+		"a true and a false entry":                `{allOf: [true, false, ` + refObj + `]}`,
+		"a null beside a false entry":             `{allOf: [{type: "null"}, false]}`,
+		"two nullable types beside a false entry": `{allOf: [{type: [string, "null"]}, {type: [object, "null"]}, false]}`,
+		"a type of null beside a false entry":     `{type: "null", allOf: [false]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, _ := parseFull(t, disjointSpec(s, ""))
+			assert.True(t, openapitest.HasDiag(doc.Diagnostics, diag.FalseSchema), "the entry reports itself: %+v", doc.Diagnostics)
+			warnings := diagsAtPointer(doc.Diagnostics, diag.UnsatisfiableSchema, "/components/schemas/S")
+			require.Len(t, warnings, 1, "%+v", doc.Diagnostics)
+			assert.Equal(t, ir.SeverityWarning, warnings[0].Severity)
 		})
 	}
 }

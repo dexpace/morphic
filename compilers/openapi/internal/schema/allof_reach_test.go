@@ -304,6 +304,29 @@ func TestAllOf_TwoRefsWrittenAlikeAreOneConjunct(t *testing.T) {
 	assert.Empty(t, scalar.Unmodeled)
 }
 
+// TestAllOf_TiedRefsElectTheLeastEntryTextInEitherOrder holds two $ref entries
+// writing one reference text that their $ids resolve to two alike schemas:
+// each lies within as many conjuncts, so the tie goes to the least text of the
+// entry, the one under .../a/, in either order the entries are written.
+func TestAllOf_TiedRefsElectTheLeastEntryTextInEitherOrder(t *testing.T) {
+	t.Parallel()
+	const (
+		underA = "{$id: 'https://ex.test/a/', $ref: n.json}"
+		underB = "{$id: 'https://ex.test/b/', $ref: n.json}"
+	)
+	for _, entries := range []string{underA + ", " + underB, underB + ", " + underA} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    A: {$id: 'https://ex.test/a/n.json', type: string, maxLength: 5}
+    B: {$id: 'https://ex.test/b/n.json', type: string, maxLength: 5}
+    T: {allOf: [`+entries+`, {maxLength: 9}]}
+`))
+		openapitest.RequireNoErrorDiags(t, diags)
+		scalar, ok := typeByName(doc, "T").(*ir.Scalar)
+		require.True(t, ok, "%s: got %T", entries, typeByName(doc, "T"))
+		require.NotNil(t, scalar.Base, entries)
+		assert.Equal(t, componentID("A"), scalar.Base.Target, "the least entry text wins, written %s", entries)
+	}
+}
+
 // TestAllOf_AGhostRefEntryKeepingAKeyLowersAsWithoutIt holds an allOf entry
 // writing a $ref that names nothing beside a key the position keeps: the
 // position lowers as the same schema without the $ref, which is kept, and the

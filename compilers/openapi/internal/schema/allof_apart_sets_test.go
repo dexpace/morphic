@@ -86,6 +86,50 @@ func TestAllOf_ListAndObjectValueSetsSharingNoMemberAreTheBottom(t *testing.T) {
 	}
 }
 
+// TestAllOf_MixedValueSetsSharingNoMemberAreTheBottom holds value sets each
+// holding a string and a number and sharing no member, which no one value type
+// holds: the bottom, a closed Model with no member keeping every set, with one
+// warning at the position, the sets written inline or on $ref entries, a type
+// list or a bound beside them.
+func TestAllOf_MixedValueSetsSharingNoMemberAreTheBottom(t *testing.T) {
+	t.Parallel()
+	const (
+		refE = "{$ref: '#/components/schemas/E'}"
+		refF = "{$ref: '#/components/schemas/F'}"
+	)
+	refSets := []string{`"#/components/schemas/E"`, `"#/components/schemas/F"`}
+	for name, tc := range map[string]struct {
+		schema string
+		sets   []string // what each set is kept as, inside the JSON of the entry keeping it
+	}{
+		"two refs":       {"{allOf: [" + refE + ", " + refF + "]}", refSets},
+		"a type beside":  {"{type: [string, number], allOf: [" + refE + ", " + refF + "]}", refSets},
+		"a bound beside": {"{allOf: [" + refE + ", " + refF + ", {maxLength: 2}]}", refSets},
+		"inline":         {"{allOf: [{enum: [a, 1]}, {enum: [b, 2]}]}", []string{`["a",1]`, `["b",2]`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+				"    E: {enum: [a, 1]}\n    F: {enum: [b, 2]}\n    S: "+tc.schema+"\n"))
+			openapitest.RequireNoErrorDiags(t, diags)
+			model, ok := typeByName(doc, "S").(*ir.Model)
+			require.True(t, ok, "the bottom: got %T", typeByName(doc, "S"))
+			assert.Empty(t, model.Properties)
+			assert.Equal(t, ir.AdditionalClosed, model.Additional)
+			for _, set := range tc.sets {
+				n := 0
+				for _, entry := range model.Unmodeled {
+					if strings.Contains(string(entry.Value), set) {
+						n++
+					}
+				}
+				assert.Equal(t, 1, n, "%s is kept once: %v", set, model.Unmodeled)
+			}
+			assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/S"), 1, "%+v", diags)
+		})
+	}
+}
+
 // TestDynamicRef_OneNamingNothingIsKeptUnderItsOwnKeyword holds a $dynamicRef
 // that resolves to no schema, beside the position's keywords or on an allOf
 // entry: the position lowers as without it, keeping it verbatim under
