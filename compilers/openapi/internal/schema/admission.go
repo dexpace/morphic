@@ -396,25 +396,27 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 }
 
 // entryAdmission returns what entry, a conjunct st lists, admits as st reads
-// it (entryAdmissionIn).
+// it (entryAdmissionIn): in place where it is st's one entry (entryInPlace).
 func (w *admissionWalk) entryAdmission(st, entry *statement.Statement) *admission {
-	return entryAdmissionIn(w.c, w.store, st.Schema, entry, w.store.read[entry])
+	return entryAdmissionIn(w.c, w.store, entryInPlace(st.Schema), entry, w.store.read[entry])
 }
 
-// composedEntryAdmission returns what entry, an inline entry of the allOf
-// holder writes, admits as holder reads it (entryAdmissionIn).
-func composedEntryAdmission(loweringContext lowering.Ctx, holder *statement.Schema, entry *statement.Statement) *admission {
-	return entryAdmissionIn(loweringContext, admissionStore(loweringContext), holder, entry, admissionOf(loweringContext, entry))
+// composedEntryAdmission returns what entry, an inline entry of comp, the
+// flattened allOf schema writes, admits as schema reads it (entryAdmissionIn):
+// in place where it is the one entry comp lists, so no wrapper holds it beside
+// another and no reference stands beside it.
+func composedEntryAdmission(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, entry *statement.Statement) *admission {
+	inPlace := entryInPlace(schema) && len(comp.entries) == 1
+	return entryAdmissionIn(loweringContext, admissionStore(loweringContext), inPlace, entry, admissionOf(loweringContext, entry))
 }
 
-// entryAdmissionIn returns what entry, a conjunct holder lists, admits as
-// holder reads it, read being what it admits alone: an allOf entry whose
-// dynamic reference expands read alone is read unexpanded beside another
-// conjunct, as no position expands it there (keepEntryDynamicRef), and
-// expanded where it stands in place (entryInPlace). Each entry's unexpanded
-// reading is read once a run.
-func entryAdmissionIn(loweringContext lowering.Ctx, store *admissions, holder *statement.Schema, entry *statement.Statement, read *admission) *admission {
-	if !read.expands || entryInPlace(holder) {
+// entryAdmissionIn returns what entry, a conjunct of an allOf, admits as the
+// allOf reads it, read being what it admits alone: an entry whose dynamic
+// reference expands read alone is read unexpanded beside another conjunct, as
+// no position expands it there (keepEntryDynamicRef), and expanded where it
+// stands in place. Each entry's unexpanded reading is read once a run.
+func entryAdmissionIn(loweringContext lowering.Ctx, store *admissions, inPlace bool, entry *statement.Statement, read *admission) *admission {
+	if !read.expands || inPlace {
 		return read
 	}
 	if unexpanded, ok := store.unexpanded[entry]; ok {

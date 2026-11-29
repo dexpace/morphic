@@ -968,7 +968,7 @@ func restKinds(loweringContext lowering.Ctx, schema *statement.Schema, comp allO
 			rest.conjoinKinds(&own)
 			continue
 		}
-		rest.conjoinKinds(composedEntryAdmission(loweringContext, schema, entry.schema))
+		rest.conjoinKinds(composedEntryAdmission(loweringContext, schema, comp, entry.schema))
 	}
 	rest.settleKinds()
 	return rest.kinds, rest.inferred
