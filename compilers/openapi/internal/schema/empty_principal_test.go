@@ -110,3 +110,22 @@ func TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept(t *testing.T) {
 		assert.True(t, reported, "%s: the kept set is reported: %+v", entries, diags)
 	}
 }
+
+// TestAllOf_AnEmptyEnumAndAConstApartAreTheClosedEmptyEnum holds an empty enum
+// and a const, one beside the allOf and the other on its entry, either way:
+// the two share no member, so the position is the closed empty Enum, keeping
+// both sets, with the warning that no instance satisfies it.
+func TestAllOf_AnEmptyEnumAndAConstApartAreTheClosedEmptyEnum(t *testing.T) {
+	t.Parallel()
+	for _, schema := range []string{"{enum: [], allOf: [{const: [1]}]}", "{const: [1], allOf: [{enum: []}]}"} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"\n"))
+		openapitest.RequireNoErrorDiags(t, diags)
+		enum, ok := typeByName(doc, "S").(*ir.Enum)
+		require.True(t, ok, "%s: the closed empty enum: got %T", schema, typeByName(doc, "S"))
+		assert.Empty(t, enum.Members, schema)
+		assert.True(t, enum.Closed, schema)
+		assert.Len(t, keptHolding(enum.Unmodeled, "const", "[1]"), 1, "%s: the const is kept: %v", schema, enum.Unmodeled)
+		assert.Len(t, keptHolding(enum.Unmodeled, "enum", "[]"), 1, "%s: the empty enum is kept: %v", schema, enum.Unmodeled)
+		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, severitiesAt(diags, diag.UnsatisfiableSchema, "/components/schemas/S"), schema)
+	}
+}
