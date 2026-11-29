@@ -299,23 +299,25 @@ func TestPropertyIndex_ComposesModelsAsTheirEntriesBringThem(t *testing.T) {
 }
 
 // TestFold_ABroughtDeclarationPastTheBoundStaysOnItsModel pins a declaration an
-// entry brings past the declarations one fold judges: reported at the entry
+// entry brings past the declarations one fold judges, the first that many
+// written: B's, written after the 64 at /A/data and brought first, is the one
+// left unjudged, reported where it is written rather than at the entry
 // bringing it, and kept nowhere, as it stays declared on its model.
 func TestFold_ABroughtDeclarationPastTheBoundStaysOnItsModel(t *testing.T) {
 	t.Parallel()
-	decls := make([]declaration, 0, maxFoldDeclarations+1)
-	for range maxFoldDeclarations {
-		decls = append(decls, nthDecl(0, "type/primitive/string"))
-	}
 	past := declared("data", "type/primitive/string", "/B/data")
-	decls = append(decls, declaration{property: past, via: &composedEntry{target: "type/B", at: "/M/allOf/9"}})
+	decls := make([]declaration, 0, maxFoldDeclarations+1)
+	decls = append(decls, declaration{property: past, via: &composedEntry{target: "type/B", at: "/M/allOf/0"}})
+	for range maxFoldDeclarations {
+		decls = append(decls, declaration{property: declared("data", "type/primitive/string", "/A/data"), source: written(`{}`)})
+	}
 	stubbed, _ := stubMerger(membersRegistry())
 
 	got, diags := stubbed.foldAt(decls, "/M/allOf/properties/data", nil)
 
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.BudgetExceeded, diags[0].Code)
-	assert.Equal(t, jsontext.Pointer("/M/allOf/9"), diags[0].Provenance.Pointer)
+	assert.Equal(t, jsontext.Pointer("/B/data"), diags[0].Provenance.Pointer)
 	assert.NotContains(t, got.Unmodeled, losingDeclarationKey+"/B/data")
 }
 

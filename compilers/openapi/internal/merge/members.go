@@ -107,7 +107,8 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 	field := composedMember(merger.IDs, idx.m, decls[0].property.WireName)
 	kept := len(own) > 0 && idx.heldAlone(merger, own[0])
 	if kept {
-		_, field = fieldSpan(own[:min(len(own), maxFoldDeclarations)])
+		judged, _ := judgedFirst(&merger, own)
+		_, field = fieldSpan(judged)
 	}
 	var assembled []jsontext.Pointer
 	if !kept {

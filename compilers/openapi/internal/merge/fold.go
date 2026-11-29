@@ -5,7 +5,6 @@ package merge
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/json/jsontext"
 	"fmt"
 	"maps"
@@ -180,9 +179,9 @@ func (d declaration) keptAs() string {
 // declaration, which is kept verbatim beside the field.
 //
 // A fold judges every pair of declarations, so it judges at most
-// maxFoldDeclarations of them (keepUnjudged).
+// maxFoldDeclarations of them (judgedFirst, keepUnjudged).
 func (g *Merger) fold(decls []declaration) (ir.Property, []ir.Diagnostic) {
-	judged := decls[:min(len(decls), maxFoldDeclarations)]
+	judged, _ := judgedFirst(g, decls)
 	schema, field := fieldSpan(judged)
 	merged, diags := g.foldAt(decls, field, nil)
 	g.identify(&merged, schema, field)
@@ -193,10 +192,7 @@ func (g *Merger) fold(decls []declaration) (ir.Property, []ir.Diagnostic) {
 // field, placed by assembled where no declaration names field
 // (folding.assembled).
 func (g *Merger) foldAt(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (ir.Property, []ir.Diagnostic) {
-	judged, past := decls, []declaration(nil)
-	if len(decls) > maxFoldDeclarations {
-		judged, past = decls[:maxFoldDeclarations], decls[maxFoldDeclarations:]
-	}
+	judged, past := judgedFirst(g, decls)
 	folding := newFolding(g, judged, field)
 	folding.assembled = assembled
 	folding.foldType()
@@ -217,16 +213,43 @@ func (g *Merger) foldAt(decls []declaration, field jsontext.Pointer, assembled [
 // times.
 const maxFoldDeclarations = 64
 
+// judgedFirst splits decls, in declaration order, into the declarations a
+// fold judges, the first maxFoldDeclarations written (compareSourceOrder),
+// still in declaration order, and the rest, the first written first, so no
+// order of the declarations decides which are cut.
+func judgedFirst(g *Merger, decls []declaration) (judged, past []declaration) {
+	if len(decls) <= maxFoldDeclarations {
+		return decls, nil
+	}
+	places := make([]ir.Provenance, len(decls))
+	order := make([]int, len(decls))
+	for i, declarationValue := range decls {
+		places[i], order[i] = declarationPlace(g, declarationValue), i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return compareSourceOrder(places[a], places[b]) })
+	cut := make([]bool, len(decls))
+	for _, i := range order[maxFoldDeclarations:] {
+		cut[i] = true
+		past = append(past, decls[i])
+	}
+	for i, declarationValue := range decls {
+		if !cut[i] {
+			judged = append(judged, declarationValue)
+		}
+	}
+	return judged, past
+}
+
 // keepUnjudged keeps each declaration past the bound that the model declares
 // verbatim beside merged, leaves each another model holds declared there, and
-// reports at the first of them that the fold judged none: what they say is
-// kept, not folded.
+// reports at the first of them written, where it is written (declarationPlace),
+// that the fold judged none: what they say is kept, not folded.
 func (g *Merger) keepUnjudged(merged *ir.Property, past []declaration) []ir.Diagnostic {
 	if len(past) == 0 {
 		return nil
 	}
-	diags := []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.BudgetExceeded, g.Doc.At(past[0].reportAt()),
-		"field %q is declared %d times, past the %d declarations one fold judges; the %d after them are "+
+	diags := []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.BudgetExceeded, declarationPlace(g, past[0]),
+		"field %q is declared %d times, past the %d declarations one fold judges; the %d written after them are "+
 			"unjudged, and each the model declares is kept verbatim under Unmodeled",
 		merged.WireName, maxFoldDeclarations+len(past), maxFoldDeclarations, len(past))}
 	for _, declaration := range past {
@@ -474,19 +497,22 @@ func (f *folding) named(irProvenance ir.Provenance, in int) string {
 // member's own and no schema is written there (unwrittenOwner), the place of
 // the model whose composition settled it, which no model composing that one
 // moves. A source out of range reads as the composing model's document.
-func (f *folding) place(i int) ir.Provenance {
-	declaration := f.decls[i]
-	irProvenance := declaration.property.Provenance
-	if declaration.via != nil && len(declaration.typeAt) == 1 {
-		irProvenance = declaration.typeAt[0]
+func (f *folding) place(i int) ir.Provenance { return declarationPlace(f.g, f.decls[i]) }
+
+// declarationPlace is where declarationValue was written, as folding.place
+// reads it, for a declaration no fold holds, as one past the fold's bound.
+func declarationPlace(g *Merger, declarationValue declaration) ir.Provenance {
+	irProvenance := declarationValue.property.Provenance
+	if declarationValue.via != nil && len(declarationValue.typeAt) == 1 {
+		irProvenance = declarationValue.typeAt[0]
 	}
-	if irProvenance.Pointer == declaration.property.Provenance.Pointer {
-		if owner, unwritten := f.unwrittenOwner(declaration); unwritten {
+	if irProvenance.Pointer == declarationValue.property.Provenance.Pointer {
+		if owner, unwritten := unwrittenOwner(g, declarationValue); unwritten {
 			irProvenance = owner.Provenance
 		}
 	}
-	if irProvenance.Source == f.g.Doc.Source || irProvenance.Source < 0 || irProvenance.Source >= len(f.g.Sources) {
-		return f.g.Doc.At(irProvenance.Pointer)
+	if irProvenance.Source == g.Doc.Source || irProvenance.Source < 0 || irProvenance.Source >= len(g.Sources) {
+		return g.Doc.At(irProvenance.Pointer)
 	}
 	return ir.Provenance{Source: irProvenance.Source, Pointer: irProvenance.Pointer, WrittenBy: irProvenance.WrittenBy}
 }
@@ -522,11 +548,11 @@ func notePair(f *folding, i, kept int, sev ir.Severity, code, message string) {
 // unwrittenOwner returns the model declaring declarationValue, and whether
 // that is a member an entry brings that the model's composition settled where
 // no schema is written (settledAt).
-func (f *folding) unwrittenOwner(declarationValue declaration) (*ir.Model, bool) {
+func unwrittenOwner(g *Merger, declarationValue declaration) (*ir.Model, bool) {
 	if declarationValue.via == nil {
 		return nil, false
 	}
-	td, _ := f.g.resolve(declarationValue.owner)
+	td, _ := g.resolve(declarationValue.owner)
 	model, isModel := td.(*ir.Model)
 	if !isModel {
 		return nil, false
@@ -721,7 +747,7 @@ func reportDisjointVisibility(f *folding) {
 			restricting = append(restricting, i)
 		}
 	}
-	slices.SortStableFunc(restricting, func(a, b int) int { return comparePlaces(f.place(a), f.place(b)) })
+	slices.SortStableFunc(restricting, func(a, b int) int { return compareSourceOrder(f.place(a), f.place(b)) })
 	first := restricting[0]
 	named := make([]string, len(restricting))
 	for k, i := range restricting {
@@ -860,20 +886,6 @@ func (f *folding) foldUnmodeled() {
 		}
 	}
 	f.merged.Unmodeled = merged
-}
-
-// writtenBefore reports whether a is written before b: in a document listed
-// before b's, which the load phase orders by name, not as declarations reach
-// it, or in one document at a pointer sorting first. Two files each holding
-// one schema write the same pointers.
-func writtenBefore(a, b ir.Provenance) bool {
-	return comparePlaces(a, b) < 0
-}
-
-// comparePlaces orders two places as writtenBefore does: by the document
-// listed first, then by the pointer sorting first.
-func comparePlaces(a, b ir.Provenance) int {
-	return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.Pointer, b.Pointer))
 }
 
 // sameEntry reports whether a and b, the entry two declarations give one key,

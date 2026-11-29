@@ -2106,8 +2106,8 @@ one that is, as a schema writing both flags or a part whose own fold emptied the
 its own reader, so an entry repeating a field already invisible reports nothing more, in either
 order of the entries. That report sits at the first written of the declarations writing
 `readOnly: true` or `writeOnly: true`, in the document listed first and then at the pointer
-sorting first, and its message names each of them by its pointer in that order, so the order of
-the entries decides neither. It is not a conflicting redeclaration
+written first ([`allof-redeclared-property`](#allof-redeclared-property)), and its message names
+each of them by its pointer in that order, so the order of the entries decides neither. It is not a conflicting redeclaration
 ([`allof-redeclared-property`](#allof-redeclared-property)), which keeps one declaration over
 another, nor a degraded construct: `InvisibleInEveryLifecycle` states the intersection exactly, and
 the warning says only that no request or response can carry the field. A flag set `false` states
@@ -3344,8 +3344,9 @@ to set one keeps it, as does `multipleOf` for two steps past 1,024 significant d
 or a multiple past what a `BigVal` holds. The title, description, external links, deprecation, XML
 hints and each `Unmodeled` key fold over every declaration, the last to give one keeping it, and a
 declaration giving one differently is reported and kept; of two keeping one `Unmodeled` entry alike,
-the one written first is the field's, in the document listed first and then at the pointer sorting
-first, since two files each holding one schema write the same pointers. An entry two declarations
+the one written first is the field's, in the document listed first and then at the pointer written
+first, compared token by token with an array index read as its number, so `allOf/9` comes before
+`allOf/10`, since two files each holding one schema write the same pointers. An entry two declarations
 write alike is one where it writes no relative `$ref`, or both read it against one base: under an
 `$id` naming another URI, a `$ref` spelled alike names another schema.
 
@@ -3415,8 +3416,11 @@ The fold waits for every type to lower because the judgment reads the nodes the 
 component declared after the schema composing it or a node a `$ref` into another document promises
 among them; it finishes the model before any other decision reads it
 (`compile.Types.QueueSettlementBeforeDeferredOnes`), so a form part's flags read the merged field. A
-fold judges every pair of declarations, so it judges a field's first 64 at most; each later one is
-kept verbatim, unjudged, under an `openapi/budget-exceeded` error at the first of them.
+fold judges every pair of declarations, so it judges 64 of a field's declarations at most, the first
+64 written, in the document listed first and then at the pointer written first, as above, whatever
+the order of the entries; each written after them is kept verbatim, unjudged, under an
+`openapi/budget-exceeded` error where the first of them is written. The ties among those judged
+still follow the order the walk meets them in.
 
 A member a model's composition declares more than once folds the same way, wherever the declarations
 are written, so a `$ref` entry and the schema it names written inline in its place fold alike, but
@@ -3454,8 +3458,8 @@ declaration's document, never at the entry bringing it, and names no node beside
 (`Provenance.Node`). It lists what else it concerns
 ([provenance](../ir/provenance.md#related-places)). A report about two declarations lists first the
 place of the one whose say the field kept, as its message names it: of the declarations giving what
-that one gives, the one written first, in the document listed first and then at the pointer sorting
-first, so no order of the entries decides which it names. A refusal, about one declaration, lists
+that one gives, the one written first, in the document listed first and then at the pointer
+written first, as above, so no order of the entries decides which it names. A refusal, about one declaration, lists
 none. Each then lists every member it decided, one model's or each of several, in ascending order of
 their IDs. Every model composing the declarations draws a report alike, so the run says it once,
 after pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)): a member pruning
