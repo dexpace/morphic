@@ -370,19 +370,12 @@ func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 
 // keepElectedSet keeps verbatim on unmodeled the value set site lowers, which
 // its keyword writes, where the sets its position's conjuncts state share no
-// member: the closed empty Enum holds none of its members. Written beside the
-// allOf, it is kept under its keyword's key; on an entry, under the entry's key
-// (docs/compilers/openapi.md#allof-refinement).
+// member: the closed empty Enum holds none of its members. It is kept under
+// its keyword's key, as written there; one an entry writes is the principal's
+// build's keep, which the node's settlement places as any writer's
+// (holdBuiltAround, docs/compilers/openapi.md#allof-refinement).
 func keepElectedSet(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
-	if site.at.of == nil {
-		_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.set, keyword, ir.ReasonDegradedLowering, site.written)
-		return diags
-	}
-	set := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{
-		{Kind: yaml.ScalarNode, Tag: "!!str", Value: keyword}, keyNode(site.set, keyword),
-	}}
-	key := "openapi:" + strings.TrimPrefix(string(site.written), string(site.at.at)+"/")
-	_, diags := preserveNode(loweringContext, unmodeled, key, set, ir.ReasonDegradedLowering, site.written)
+	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.set, keyword, ir.ReasonDegradedLowering, site.written)
 	return diags
 }
 

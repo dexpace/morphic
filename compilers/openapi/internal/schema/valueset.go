@@ -209,13 +209,21 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		// principal's election passes over, kept as written beside it.
 		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReads(schema, built.node)}
 		ownDispatch := dispatchOf(schema).besideAllOf()
+		apart := site.sharesNoMember(loweringContext)
 		for _, rival := range []string{"enum", "const"} {
-			if rival != dispatch.won && dispatch.won != "" && hasKey(schema, rival) {
+			switch {
+			case !hasKey(schema, rival):
+			case apart:
+				// Sets sharing no member are each kept, the position's as its
+				// node holds none of their members, and none passed over.
+				ownDiags = append(ownDiags, keepElectedSet(loweringContext, &built.node.Common().Unmodeled, standingValueSet(schema, pointer, stand{}), rival)...)
+				ownBuilt.read |= keyBit(rival)
+			case rival != dispatch.won && dispatch.won != "":
 				ownDispatch.won, ownDispatch.skipped = dispatch.won, append(ownDispatch.skipped, rival)
 				ownBuilt.read &^= keyBit(rival)
 			}
 		}
-		ownDiags = keepUnread(loweringContext, ts, schema, pointer, &ownBuilt, ownDispatch, stand{})
+		ownDiags = append(ownDiags, keepUnread(loweringContext, ts, schema, pointer, &ownBuilt, ownDispatch, stand{})...)
 	}
 	return built, slices.Concat(builtDiags, missingArrayItems(loweringContext, bs, allOfEntryValue.pointer), keptDiags, ownDiags)
 }
