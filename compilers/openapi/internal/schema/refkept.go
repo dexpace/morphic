@@ -130,21 +130,25 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	otherOutcomeKeeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return residues[i] }, foldedEntries, isAdditionalProperties)
 	for i := range otherOutcomeKeeps.entries {
 		otherOutcomeKeeps.entries[i].numberText = homes.numberText
-		otherOutcomeKeeps.entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinement.comp, otherOutcomeKeeps.entries[i], i, pair)
+		otherOutcomeKeeps.entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinement, otherOutcomeKeeps.entries[i], i, pair)
 	}
 	return otherOutcomeKeeps
 }
 
-// entryUnionWhy says why a union keptEntryValue, the entry at index i of comp,
-// the allOf schema writes, keeps is no variant's, as the same union written
-// beside the allOf says it (lowerCoDeclaredUnion), "" for none or where a
-// pair's election passes it over (pair), which is reported as what the
-// position lowered to (refinedShape).
-func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, keptEntryValue keptEntry, i int, pair bool) string {
+// entryUnionWhy says why a union keptEntryValue, the entry at index i of the
+// allOf schema writes, keeps is no variant's, where the entry is the value set
+// refinementValue lowers to: the same union written beside the allOf with
+// that set is co-declared with it, and says so (lowerCoDeclaredUnion). It is
+// "" where the entry is no such set, its union kept as any keyword its node has
+// no home for, as written beside the allOf, or where a pair's election passes
+// it over (pair), which is reported as what the position lowered to
+// (refinedShape).
+func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, keptEntryValue keptEntry, i int, pair bool) string {
+	set, isSet := valueSetPrincipal(refinementValue)
 	switch {
-	case pair || !slices.ContainsFunc(keptEntryValue.own, unionKeyword):
+	case pair || !slices.ContainsFunc(keptEntryValue.own, unionKeyword), !isSet || set.pointer != keptEntryValue.entry.pointer:
 		return ""
-	case unionApart(loweringContext, schema, comp, i):
+	case unionApart(loweringContext, schema, refinementValue.comp, i):
 		return "none of its branches shares a kind with the allOf beside it, so no instance satisfies them together"
 	default:
 		return "the body is not a model, so it carries no composition to distribute into"
