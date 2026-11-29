@@ -5,6 +5,7 @@ package provenance
 
 import (
 	"cmp"
+	"encoding/binary"
 	"encoding/json/jsontext"
 	"strings"
 )
@@ -13,7 +14,9 @@ import (
 // token: an array index, a decimal with no leading zero, by its number and
 // before any other token, and any other by its text, unescaped, so /allOf/9
 // comes before /allOf/10, a key `a/` before `a~`, and a pointer before every
-// one beneath it. The tokens both open with alike are skipped unread.
+// one beneath it. It compares the pointers' sort keys
+// (AppendPointerSortKey) as bytes, reading each where it differs and building
+// neither. The tokens both open with alike are skipped unread.
 func ComparePointers(a, b jsontext.Pointer) int {
 	shared := sharedTokens(string(a), string(b))
 	rest, other := string(a[shared:]), string(b[shared:])
@@ -21,11 +24,46 @@ func ComparePointers(a, b jsontext.Pointer) int {
 		var token, otherToken string
 		token, rest = nextToken(rest)
 		otherToken, other = nextToken(other)
-		if order := compareTokens(token, otherToken); order != 0 {
+		if order := compareTokenKeys(newTokenKey(token), newTokenKey(otherToken)); order != 0 {
 			return order
 		}
 	}
 	return cmp.Compare(len(rest), len(other))
+}
+
+// AppendPointerSortKey appends to key the bytes pointer, a JSON Pointer,
+// sorts by: each token's key in turn (tokenKey), so two keys compare as bytes
+// as ComparePointers compares their pointers, and a sort can compare keys
+// written once rather than read each pointer at every comparison.
+func AppendPointerSortKey(key []byte, pointer jsontext.Pointer) []byte {
+	for rest := string(pointer); rest != ""; {
+		var token string
+		token, rest = nextToken(rest)
+		key = appendTokenKey(key, token)
+	}
+	return key
+}
+
+// appendTokenKey appends to key the key of token, an escaped JSON Pointer
+// token (tokenKey). A text holding no 0x00 is written a run at a time, each
+// run up to an escape at once; an index, or a text holding a 0x00, as the key
+// reads.
+func appendTokenKey(key []byte, token string) []byte {
+	if isArrayIndex(token) || strings.IndexByte(token, 0) >= 0 {
+		tokenKeyValue := newTokenKey(token)
+		return tokenKeyValue.appendTo(key)
+	}
+	key = append(key, textTag)
+	for {
+		escape := strings.IndexByte(token, '~')
+		if escape < 0 {
+			return append(append(key, token...), 0, 0)
+		}
+		var textByte byte
+		key = append(key, token[:escape]...)
+		textByte, token = nextUnescaped(token[escape:])
+		key = append(key, textByte)
+	}
 }
 
 // sharedTokens is how many bytes the tokens a and b, two JSON Pointers, open
@@ -49,36 +87,101 @@ func nextToken(pointer string) (token, rest string) {
 	return pointer, ""
 }
 
-// compareTokens orders two tokens of one position, each still escaped: two
-// array indices by their number, an index before any other token, and two
-// other tokens by the text they escape.
-func compareTokens(a, b string) int {
-	switch aIndex, bIndex := isArrayIndex(a), isArrayIndex(b); {
-	case aIndex && bIndex:
-		return cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b))
-	case aIndex:
-		return -1
-	case bIndex:
-		return 1
+// The first byte of a token's key, which puts an array index before any
+// other token.
+const (
+	indexTag byte = 1
+	textTag  byte = 2
+)
+
+// tokenKey reads the sort key of one escaped JSON Pointer token a byte at a
+// time, the one definition of the order AppendPointerSortKey writes and
+// ComparePointers reads. An array index is indexTag, its length as eight
+// bytes and its digits, so indices sort by number. Any other token is
+// textTag, the text it escapes with each 0x00 written 0x00 0xff, and 0x00
+// 0x00, which sorts a token before every longer one it opens.
+type tokenKey struct {
+	// head is the tag, and an index's length, of which heads bytes are the
+	// key's and read have been read.
+	head        [9]byte
+	heads, read int
+	// body is what is left of the token, escaped, and index whether it is an
+	// array index, whose digits are read as written.
+	body  string
+	index bool
+	// zero is whether the 0xff after a 0x00 of the text is due, and tail how
+	// many bytes of the closing 0x00 0x00 are.
+	zero bool
+	tail int
+}
+
+// newTokenKey is the key of token, an escaped JSON Pointer token, none read.
+func newTokenKey(token string) tokenKey {
+	if isArrayIndex(token) {
+		tokenKeyValue := tokenKey{body: token, index: true, heads: len(tokenKey{}.head)}
+		tokenKeyValue.head[0] = indexTag
+		binary.BigEndian.PutUint64(tokenKeyValue.head[1:], uint64(len(token)))
+		return tokenKeyValue
+	}
+	return tokenKey{head: [9]byte{textTag}, heads: 1, body: token, tail: 2}
+}
+
+// next returns the key's next byte, and false once it is read in full.
+func (k *tokenKey) next() (byte, bool) {
+	switch {
+	case k.read < k.heads:
+		k.read++
+		return k.head[k.read-1], true
+	case k.zero:
+		k.zero = false
+		return 0xff, true
+	case k.body != "" && k.index:
+		digit := k.body[0]
+		k.body = k.body[1:]
+		return digit, true
+	case k.body != "":
+		var textByte byte
+		textByte, k.body = nextUnescaped(k.body)
+		k.zero = textByte == 0
+		return textByte, true
+	case k.tail > 0:
+		k.tail--
+		return 0, true
 	default:
-		return compareUnescaped(a, b)
+		return 0, false
 	}
 }
 
-// compareUnescaped orders two JSON Pointer tokens, each still escaped, as
-// strings.Compare orders the texts they escape (RFC 6901, section 4), reading
-// each escape where it stands rather than building either text, so a token
-// holding one costs no allocation.
-func compareUnescaped(a, b string) int {
-	for a != "" && b != "" {
-		var aByte, bByte byte
-		aByte, a = nextUnescaped(a)
-		bByte, b = nextUnescaped(b)
-		if aByte != bByte {
+// appendTo appends to key what next reads of k: an index's at once, and any
+// other a byte at a time.
+func (k *tokenKey) appendTo(key []byte) []byte {
+	if k.index {
+		return append(append(key, k.head[:k.heads]...), k.body...)
+	}
+	for {
+		keyByte, more := k.next()
+		if !more {
+			return key
+		}
+		key = append(key, keyByte)
+	}
+}
+
+// compareTokenKeys orders two token keys as bytes, reading each only as far
+// as they differ. No token's key opens another's, as no text's holds its
+// closing 0x00 0x00 sooner and two indices of one length end together, so
+// two keys ending at once are alike.
+func compareTokenKeys(a, b tokenKey) int {
+	for {
+		aByte, aMore := a.next()
+		bByte, bMore := b.next()
+		switch {
+		case !aMore || !bMore:
+			return 0
+		case aByte != bByte:
 			return cmp.Compare(aByte, bByte)
 		}
 	}
-	return cmp.Compare(len(a), len(b))
 }
 
 // nextUnescaped splits token, a non-empty escaped JSON Pointer token, into
@@ -99,8 +202,9 @@ func nextUnescaped(token string) (byte, string) {
 // isArrayIndex reports whether token is written as RFC 6901 writes an array
 // index: 0, or a decimal with no leading zero.
 func isArrayIndex(token string) bool {
-	if token == "0" {
-		return true
+	digits := 0
+	for digits < len(token) && '0' <= token[digits] && token[digits] <= '9' {
+		digits++
 	}
-	return token != "" && token[0] >= '1' && token[0] <= '9' && strings.Trim(token, "0123456789") == ""
+	return token != "" && digits == len(token) && (token[0] != '0' || token == "0")
 }

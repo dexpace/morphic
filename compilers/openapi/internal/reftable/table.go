@@ -346,7 +346,7 @@ func (b *binder) settle(referenceTargetTable *ReferenceTargetTable) {
 	sites, keys, objects := b.find.fresh, b.find.freshMappings, b.find.freshObjects
 	b.find.fresh, b.find.freshMappings, b.find.freshObjects = nil, nil, nil
 	b.work.spend(len(sites) + len(keys) + len(objects))
-	slices.SortFunc(sites, b.docs.compare)
+	sortByKeys(sites, positionKeysOf(b.docs).append)
 	for _, site := range sites {
 		if b.work.cancelled() {
 			return
@@ -437,9 +437,9 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 				IsSecurityRequirementKey: key}
 		}
 	}
-	referenceTargetTable.entryList = slices.SortedFunc(maps.Values(referenceTargetTable.entries), func(referenceSite, referenceSiteValue ReferenceSite) int {
-		return b.docs.compare(referenceSite.Site, referenceSiteValue.Site)
-	})
+	keys := positionKeysOf(b.docs)
+	referenceTargetTable.entryList = slices.Collect(maps.Values(referenceTargetTable.entries))
+	sortByKeys(referenceTargetTable.entryList, func(key []byte, referenceSite ReferenceSite) []byte { return keys.append(key, referenceSite.Site) })
 	referenceTargetTable.roots, referenceTargetTable.bases, referenceTargetTable.ids = b.find.roots, newBases(b.resources, b.ids), b.ids
 	shared := sharedNames(b.ids)
 	var graph reach
@@ -467,11 +467,11 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 			referenceTargetTable.landings = append(referenceTargetTable.landings, Landing{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: holder, Reached: true})
 		}
 	}
-	slices.SortFunc(referenceTargetTable.landings, func(landing, landingValue Landing) int { return b.docs.compare(landing.At, landingValue.At) })
+	keys = positionKeysOf(b.docs)
+	sortByKeys(referenceTargetTable.landings, func(key []byte, landing Landing) []byte { return keys.append(key, landing.At) })
 	referenceTargetTable.objLandings = b.objs.landings(referenceTargetTable)
-	referenceTargetTable.refList = slices.SortedFunc(maps.Values(referenceTargetTable.references), func(reference, referenceValue Reference) int {
-		return compareObjects(b.docs)(objectKey{at: reference.Site, kind: reference.Kind}, objectKey{at: referenceValue.Site, kind: referenceValue.Kind})
-	})
+	referenceTargetTable.refList = slices.Collect(maps.Values(referenceTargetTable.references))
+	sortByKeys(referenceTargetTable.refList, keys.appendReference)
 	return referenceTargetTable
 }
 
@@ -499,11 +499,9 @@ func (b *binder) attribute(referenceTargetTable *ReferenceTargetTable) map[Docum
 	for _, expansion := range b.find.expansions {
 		add(expansion.from, Hop{Status: Resolved, Target: expansion.to})
 	}
-	slices.SortFunc(starts, func(startValue, otherStart start) int {
-		if c := b.docs.compare(startValue.from, otherStart.from); c != 0 {
-			return c
-		}
-		return b.docs.compare(startValue.first, otherStart.first)
+	keys := positionKeysOf(b.docs)
+	sortByKeys(starts, func(key []byte, startValue start) []byte {
+		return keys.append(keys.append(key, startValue.from), startValue.first)
 	})
 	reach := map[DocumentPointer]DocumentPointer{}
 	for _, start := range starts {
