@@ -68,11 +68,7 @@ func refTypeRef(loweringContext lowering.Ctx, ts *compile.Types, js *statement.S
 	if onLoop(js) {
 		return ts.PrimitiveRef(ir.PrimitiveAny), nil
 	}
-	return ts.PrimitiveRef(ir.PrimitiveAny), []ir.Diagnostic{unresolvedRefReport(loweringContext, pointer, func() ir.Diagnostic {
-		keyword, ref := refSpelling(js)
-		return loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, pointer,
-			"unresolved %s %q%s", keyword, ref, unresolvedWhy(loweringContext, js))
-	})}
+	return ts.PrimitiveRef(ir.PrimitiveAny), []ir.Diagnostic{unresolvedRefReport(loweringContext, pointer, js, "unresolved %s %q%s")}
 }
 
 // unresolvedRefKey names the $ref a source writes at a pointer, whose report
@@ -82,14 +78,18 @@ type unresolvedRefKey struct {
 	source  int
 }
 
-// unresolvedRefReport returns the report of the $ref written at pointer, which
-// resolves to nothing: the one its first reader drew (report), so each reader
+// unresolvedRefReport returns the report of the $ref js writes at pointer,
+// which resolves to nothing: the one its first reader drew, worded by format
+// from the $ref's keyword, its value and why it names nothing, so each reader
 // asking after it returns the same report, which the run's diagnostics hold
 // once (GitHub #1570). The $ref's own report, a union branch's and an allOf
 // entry's are one fact, kept by whichever reader meets it first.
-func unresolvedRefReport(loweringContext lowering.Ctx, pointer jsontext.Pointer, report func() ir.Diagnostic) ir.Diagnostic {
+func unresolvedRefReport(loweringContext lowering.Ctx, pointer jsontext.Pointer, js *statement.Statement, format string) ir.Diagnostic {
 	at := loweringContext.Place().At(pointer)
-	return lowering.ReadOncePerRun(loweringContext, unresolvedRefKey{pointer: at.Pointer, source: at.Source}, report)
+	return lowering.ReadOncePerRun(loweringContext, unresolvedRefKey{pointer: at.Pointer, source: at.Source}, func() ir.Diagnostic {
+		keyword, ref := refSpelling(js)
+		return loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, pointer, format, keyword, ref, unresolvedWhy(loweringContext, js))
+	})
 }
 
 // refSpelling is the keyword and the value of the reference js writes, as the

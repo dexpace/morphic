@@ -502,12 +502,8 @@ func diagUnresolvedBranches(loweringContext lowering.Ctx, schema *statement.Sche
 		if st == nil || namesReferent(loweringContext, st) || onLoop(st) {
 			continue
 		}
-		at := pointer + ids.Ptr(key, strconv.Itoa(i))
-		diags = append(diags, unresolvedRefReport(loweringContext, at, func() ir.Diagnostic {
-			keyword, ref := refSpelling(st)
-			return loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, at,
-				"union branch %s %q is unresolved%s; the branch is kept verbatim", keyword, ref, unresolvedWhy(loweringContext, st))
-		}))
+		diags = append(diags, unresolvedRefReport(loweringContext, pointer+ids.Ptr(key, strconv.Itoa(i)), st,
+			"union branch %s %q is unresolved%s; the branch is kept verbatim"))
 	}
 	return diags
 }

@@ -106,7 +106,7 @@ var schemaRecursion = []string{
 	"recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
 	"resolveAt", "resolveBeaten", "resolveDiscriminatorRoutes",
 	"resolvePointer", "resolveSchemaRef", "routeEntry", "routesKept",
-	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "useHome",
+	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "typeUnevaluatedCatchAll", "useHome",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,

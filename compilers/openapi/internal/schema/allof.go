@@ -499,11 +499,7 @@ func fillRefEntry(loweringContext lowering.Ctx, ts *compile.Types, fields modelF
 	id, ok := resolveSchemaRef(loweringContext, ts, b)
 	if !ok {
 		if !onLoop(b) {
-			diags = append(diags, unresolvedRefReport(loweringContext, allOfEntryValue.pointer, func() ir.Diagnostic {
-				keyword, ref := refSpelling(b)
-				return loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, allOfEntryValue.pointer,
-					"unresolved allOf %s %q%s", keyword, ref, unresolvedWhy(loweringContext, b))
-			}))
+			diags = append(diags, unresolvedRefReport(loweringContext, allOfEntryValue.pointer, b, "unresolved allOf %s %q%s"))
 		}
 		return diags, false
 	}
