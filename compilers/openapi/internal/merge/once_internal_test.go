@@ -22,11 +22,12 @@ import (
 // TestReportOnce_SaysEachFoldReportOnce pins what a run's member fold reports
 // once pruning is done: reports alike but for the members they decided are
 // said once, where the first is, with how many and every member in ascending
-// order; one deciding one member keeps it; two differing in what they say,
-// where they sit or what they kept are two; a decided entry naming no member
-// held goes, and so does a report left deciding none, but an error, kept with
-// no decided entry; one about one declaration says how many models compose
-// it; and every report deciding nothing stays, in order.
+// order, a member two decided listed once; one deciding one member keeps it;
+// two differing in what they say, where they sit or what they kept are two; a
+// decided entry naming no member held goes, and so does a report left
+// deciding none, but an error, kept with no decided entry; one about one
+// declaration says how many models compose it; and every report deciding
+// nothing stays, in order.
 func TestReportOnce_SaysEachFoldReportOnce(t *testing.T) {
 	t.Parallel()
 	types := ir.TypeRegistry{"type/M": &ir.Model{ID: "type/M", Properties: []ir.Property{{ID: "property/M", WireName: "p"}, {ID: "property/N", WireName: "p"}}},
@@ -78,6 +79,10 @@ func TestReportOnce_SaysEachFoldReportOnce(t *testing.T) {
 		"what they kept differs": {
 			in:   []ir.Diagnostic{concerning(conflict(0, x), "/K", "property/M"), concerning(conflict(0, x), "/L", "property/N")},
 			want: []ir.Diagnostic{concerning(conflict(0, x), "/K", "property/M"), concerning(conflict(0, x), "/L", "property/N")},
+		},
+		"one member decided twice": {
+			in:   []ir.Diagnostic{concerning(conflict(0, x), "/K", "property/M"), concerning(conflict(0, x), "/K", "property/M")},
+			want: []ir.Diagnostic{concerning(conflict(0, x), "/K", "property/M")},
 		},
 		"a member pruning removed": {
 			in: []ir.Diagnostic{concerning(conflict(0, x), "/K", "property/Gone"), concerning(conflict(0, x), "/K", "property/M"),
