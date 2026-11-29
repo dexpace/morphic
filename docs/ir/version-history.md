@@ -1306,4 +1306,5 @@ it sees. Changes made together in one bump are listed together under it.
   conjuncts say, a `Scalar`, `List`, `Union` or `Enum` where a `Model` stood; an `allOf` nested past
   the flattening depth is the top type keeping it whole; value sets sharing no member are a closed
   `Enum` with no member, and conjuncts whose kinds share none a closed `Model` with no member
-  ([`allof-refinement`](../compilers/openapi.md#allof-refinement)).
+  ([`allof-refinement`](../compilers/openapi.md#allof-refinement)). A `$dynamicRef` kept as the
+  `$ref` it spells is kept under `openapi:$dynamicRef`, not `openapi:$ref`.

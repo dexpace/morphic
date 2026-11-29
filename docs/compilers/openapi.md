@@ -2379,7 +2379,8 @@ object alone, the kind-inference policy's reading included, marked as the policy
    `openapi:$ref` with one info at its entry. A loop alone is the top type keeping it, its info
    saying so;
 3. a `$ref` naming nothing beside other conjuncts admits every kind and cuts nothing: the position
-   lowers as the same schema with the `$ref` removed does, keeping the `$ref` verbatim, and what its
+   lowers as the same schema with the `$ref` removed does, keeping the `$ref` verbatim, a
+   `$dynamicRef` under `openapi:$dynamicRef` as any `$dynamicRef` is kept, and what its
    entry writes beside it as that entry without it does, beside the one `openapi/unresolved-ref`;
 4. the conjuncts share no value, a null they all admit being no shared value unless a conjunct
    admits nothing else, a `oneOf` and an `anyOf` written one each on two entries read as the one
@@ -2619,7 +2620,8 @@ conjuncts only where its principal is a `$ref`, an entry kept whole only where
 [`allof-inline-residue`](#allof-inline-residue) says. A `$ref` conjunct the position is no use of is kept, its text alone, under
 `openapi:$ref`, or `openapi:$ref/<i>` where it keeps several, `i` its rank by reference text, then by
 the entry as written, so no order of the entries decides, two written alike being one entry at the
-position. One a value set beats still
+position; a `$dynamicRef` read as the `$ref` it spells is kept so under `openapi:$dynamicRef`, the
+keyword written, and ranked among those alone. One a value set beats still
 speaks for the position ([`ref-use-site`](#ref-use-site)), its `default` only where the value set
 takes it, and still lowers, though nothing else names it, as a position no component holds lowers
 for a `$ref`. A `oneOf` or `anyOf` written on an entry is a conjunct admitting what any of its

@@ -684,13 +684,14 @@ type keptRef struct {
 	at  jsontext.Pointer
 }
 
-// keptRefKeys returns, by its pointer, the key each $ref of refEntries is kept
-// under: openapi:$ref where one is kept, else openapi:$ref/<i>, i its rank by
-// reference text, then by the entry as written, so no order of the entries
-// decides (docs/compilers/openapi.md#allof-refinement). Entries written alike
-// are one entry, at pointer, the position writing them.
+// keptRefKeys returns, by its pointer, the key each reference of refEntries is
+// kept under, named by the keyword it is written with (refKey): openapi:$ref
+// where one $ref is kept, else openapi:$ref/<i>, i its rank among those of its
+// keyword by reference text, then by the entry as written, so no order of the
+// entries decides (docs/compilers/openapi.md#allof-refinement). Entries written
+// alike are one entry, at pointer, the position writing them.
 func keptRefKeys(refEntries []wholeRefEntry, pointer jsontext.Pointer) map[jsontext.Pointer]keptRef {
-	alike := map[[2]string][]jsontext.Pointer{}
+	alike := map[[3]string][]jsontext.Pointer{}
 	for _, b := range refEntries {
 		raw, err := annotation.RawFromNode(b.entry.schema.Node)
 		if err != nil {
@@ -698,18 +699,25 @@ func keptRefKeys(refEntries []wholeRefEntry, pointer jsontext.Pointer) map[jsont
 			// which no JSON text spells, ranks it.
 			raw = ir.RawValue(b.entry.pointer)
 		}
-		_, text := refSpelling(b.entry.schema)
-		alike[[2]string{text, string(raw)}] = append(alike[[2]string{text, string(raw)}], b.entry.pointer)
+		keyword, text := refSpelling(b.entry.schema)
+		spelt := [3]string{keyword, text, string(raw)}
+		alike[spelt] = append(alike[spelt], b.entry.pointer)
 	}
-	written := slices.SortedFunc(maps.Keys(alike), func(a, b [2]string) int {
-		return cmp.Or(strings.Compare(a[0], b[0]), strings.Compare(a[1], b[1]))
+	written := slices.SortedFunc(maps.Keys(alike), func(a, b [3]string) int {
+		return cmp.Or(strings.Compare(a[0], b[0]), strings.Compare(a[1], b[1]), strings.Compare(a[2], b[2]))
 	})
+	ofKeyword := map[string]int{}
+	for _, w := range written {
+		ofKeyword[w[0]]++
+	}
 	out := make(map[jsontext.Pointer]keptRef, len(refEntries))
-	for i, w := range written {
-		key := "openapi:$ref"
-		if len(written) > 1 {
-			key += "/" + strconv.Itoa(i)
+	rank := map[string]int{}
+	for _, w := range written {
+		key := refKey(w[0])
+		if ofKeyword[w[0]] > 1 {
+			key += "/" + strconv.Itoa(rank[w[0]])
 		}
+		rank[w[0]]++
 		for _, at := range alike[w] {
 			out[at] = keptRef{key: key, at: at}
 			if len(alike[w]) > 1 {
@@ -718,6 +726,13 @@ func keptRefKeys(refEntries []wholeRefEntry, pointer jsontext.Pointer) map[jsont
 		}
 	}
 	return out
+}
+
+// refKey is the Unmodeled key a reference written with keyword is kept under,
+// a $dynamicRef resolving as the $ref it spells or naming nothing among them:
+// verbatim, so under the keyword written, not under openapi:$ref.
+func refKey(keyword string) string {
+	return "openapi:" + keyword
 }
 
 // keptEntryWhy words why a refinement keeps an entry whole, undecided
@@ -747,8 +762,10 @@ func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ref
 ) (map[jsontext.Pointer]bool, []ir.Diagnostic) {
 	var keys map[jsontext.Pointer]keptRef
 	if len(refEntries) == 1 {
-		// One kept $ref is openapi:$ref at its entry, as keptRefKeys ranks it.
-		keys = map[jsontext.Pointer]keptRef{refEntries[0].entry.pointer: {key: "openapi:$ref", at: refEntries[0].entry.pointer}}
+		// One kept reference is keyed by its keyword at its entry, as
+		// keptRefKeys ranks it.
+		keyword, _ := refSpelling(refEntries[0].entry.schema)
+		keys = map[jsontext.Pointer]keptRef{refEntries[0].entry.pointer: {key: refKey(keyword), at: refEntries[0].entry.pointer}}
 	} else {
 		keys = keptRefKeys(refEntries, pointer)
 	}
