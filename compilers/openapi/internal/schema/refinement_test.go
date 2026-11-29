@@ -549,13 +549,15 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 			},
 		},
 		"a value set at items": {
-			version: "3.1.0", schema: "{type: array, items: {allOf: [{enum: [a, b], maxLength: 3, minimum: 1}], maxLength: 5}}",
+			// An Enum of strings holds a length (GitHub #2004), so the bounds
+			// it has no home for are numeric.
+			version: "3.1.0", schema: "{type: array, items: {allOf: [{enum: [a, b], maximum: 1, minimum: 1}], maximum: 5}}",
 			want: []string{
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items",
 			},
-			messages: []string{"write maxLength otherwise", "no home for minimum", "no home for maxLength"},
+			messages: []string{"write maximum otherwise", "no home for minimum", "no home for maximum"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1243,9 +1245,9 @@ func TestRefinement_ARefToAPrincipalNamesItsTypedNode(t *testing.T) {
 // a const beside an allOf that refines is one of its conjuncts, not its rival. It
 // lowers as if no allOf were written where it is the principal, with what the
 // entries say folded as written beside it, and a narrower entry is the
-// principal. An entry writing what the enum has no field for stays whole, though
-// the enum holds its format. Beside an allOf that composes, the enum still wins
-// and keeps the allOf.
+// principal. An entry's bound of the kind the enum lists goes to the Enum's
+// Constraints, beside the format its ValueType holds (GitHub #2004). Beside an
+// allOf that composes, the enum still wins and keeps the allOf.
 func TestRefinement_AValueSetBesideTheAllOfIsAConjunct(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Flat: {type: string, enum: [a], description: the level, deprecated: true}
@@ -1277,9 +1279,9 @@ func TestRefinement_AValueSetBesideTheAllOfIsAConjunct(t *testing.T) {
 	bounded, ok := typeByName(doc, "Bounded").(*ir.Enum)
 	require.True(t, ok, "got %T", typeByName(doc, "Bounded"))
 	assert.Equal(t, ir.PrimitiveInt64, bounded.ValueType)
-	assert.Equal(t, []string{"openapi:maximum"}, unmodeledKeys(bounded.Unmodeled))
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
-		"/components/schemas/Bounded/allOf/0"), "no home for maximum written on this inline entry")
+	assert.Equal(t, &ir.Constraints{Max: new(ir.BigVal("10"))}, bounded.Constraints)
+	assert.Empty(t, bounded.Unmodeled)
+	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Bounded/allOf/0"))
 
 	composes, ok := typeByName(doc, "Composes").(*ir.Enum)
 	require.True(t, ok)

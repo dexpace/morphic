@@ -5900,8 +5900,8 @@ wherever it stands.
 
 `minimum`, `maximum` and `multipleOf` lower to `Min`, `Max` and `MultipleOf`, and `minLength`,
 `maxLength` and `pattern` to `MinLength`, `MaxLength` and `Pattern` as written, in the `Constraints`
-of the node the position owns (a `Scalar`, the `Union` a `oneOf` or `anyOf` lowers to), or of its
-carrier, a `Property` or a `Parameter`, where it owns none; `minItems`, `maxItems` and `uniqueItems`
+of the node the position owns (a `Scalar`, the `Union` a `oneOf` or `anyOf` lowers to, an `Enum`
+or the `Union` of literals a mixed `enum` lowers to), or of its carrier, a `Property` or a `Parameter`, where it owns none; `minItems`, `maxItems` and `uniqueItems`
 to the `List`'s, and a `Tuple`'s per [`tuples`](#tuples), or, where the position lowers to a
 reference (a `$ref` site, a collapsed union or an expanded `$dynamicRef`), to the `Constraints`
 of the alias or carrier it owns where the types the position admits include `array`, as does one on
@@ -5964,9 +5964,12 @@ node's kind decides what it holds, whatever the position admits: a `Model` or a 
 counts alone, as its instances are objects, a `List` or a `Tuple` the collection bounds, and a
 `Union` those its variants take, or its variants where the position builds them, a type list's
 ([`type-arrays`](#type-arrays)) or a distributed union's, each those of the kinds it admits, its
-branch's within the body's ([`union-beside-structure`](#union-beside-structure)). A bound its kind does not take, and one
-beside a node the compiler gives no `Constraints` (an `Enum`, a `Literal`, the `Union` of literals a
-mixed `enum` lowers to), is kept verbatim on the node under `openapi:<keyword>` (`degraded_lowering`),
+branch's within the body's ([`union-beside-structure`](#union-beside-structure)), and an `Enum`
+those of the kinds of the values it lists, closed or open, as does the `Union` of literals a mixed
+`enum` lowers to ([enums](../ir/enums.md#bounds)), its position's own beside an `allOf` and an inline
+entry's folding there among them, since a closed enum's bound can refuse a member it lists. A bound
+its kind does not take, and one beside a `Literal`, which holds none, is kept verbatim on the node
+under `openapi:<keyword>` (`degraded_lowering`),
 once, with an info `openapi/degraded-construct` naming the node it lowered to, as
 [`shape-applicator`](#shape-applicator) keeps a collection bound on an object
 ([unions](../ir/unions.md#bounds-beside-a-union)), and one an inline `allOf` entry writes there is

@@ -63,14 +63,14 @@ func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.T
 
 // boundsHeldAt returns which bounds the node the position schema, written at
 // pointer, owns holds for the voices of its allOf: where an inline principal
-// built it, that principal's (nodeHomes), none for a value set's or a $ref's,
-// and otherwise what schema's own dispatch builds.
+// built it, that principal's (nodeHomes), none for a $ref's or a value set's
+// but an enum's, and otherwise what schema's own dispatch builds.
 func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) boundHomes {
 	takes := boundKinds(loweringContext, schema)
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	if refined && refinement.principal != nil {
 		entry := refinement.principal
-		if _, set := valueSetPrincipal(refinement); set || entry.schema.Ref != nil {
+		if _, set := valueSetPrincipal(refinement); set && principalDispatch(*entry).won != "enum" || entry.schema.Ref != nil {
 			return boundHomes{}
 		}
 		return nodeHomes(loweringContext, entry.schema.Schema, principalDispatch(*entry), takes)
@@ -84,15 +84,19 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 
 // nodeHomes returns which bounds the node schema lowers to by the dispatch
 // dispatchValue holds, as its builder reads them of the voices, takes the kinds
-// its position admits: none of a value set's, the value bounds of the types a
-// Scalar built for each type its lowering names (typingOf) takes, the
-// collection bounds of an array's List or Tuple, a type list's variant's among
-// them, a union's of oneOf or anyOf the value bounds alone where the union is
-// the node, none beside it (hasUnionSiblings), and none of an object's, which
-// lowerModel builds with no voice.
+// its position admits: none of a const's, an enum's value bounds of the kinds
+// it lists (listedKinds), those of the types a Scalar built for each type its
+// lowering names (typingOf) takes, an array's List's or Tuple's collection
+// bounds, a type list's variant's among them, a oneOf's or anyOf's value bounds
+// alone where the union is the node, none beside it (hasUnionSiblings), and
+// none of an object's, which lowerModel builds with no voice.
 func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchValue dispatch, takes kindSet) boundHomes {
-	if dispatchValue.won == "const" || dispatchValue.won == "enum" {
+	switch dispatchValue.won {
+	case "const":
 		return boundHomes{}
+	case "enum":
+		return boundHomes{value: takes & listedKinds(loweringContext, schema)}
+	default:
 	}
 	if declaresUnion(schema) && !hasUnionSiblings(loweringContext, schema, bottomAt(loweringContext, schema)) {
 		return boundHomes{value: takes}

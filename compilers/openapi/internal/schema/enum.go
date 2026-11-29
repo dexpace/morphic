@@ -38,6 +38,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 	schema, written := site.set, site.written
 	members := schema.Enum()
 	var diags []ir.Diagnostic
+	takes := site.boundTakes(loweringContext)
 	build := func(common ir.TypeCommon) ir.TypeDef {
 		// The degenerate list first, then the budget. They cannot both hold — a
 		// member count of zero exceeds no positive budget — so the order decides
@@ -61,6 +62,8 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		members, memberPrimitive, ok := enumMembers(kept, common.ID)
 		if !ok {
 			def, enumDiags := enumAsUnion(loweringContext, ts, site, common, kept)
+			union, _ := def.(*ir.Union)
+			union.Constraints, enumDiags = withValueSetBounds(loweringContext, site, &union.Unmodeled, takes, enumDiags)
 			diags = append(diags, enumDiags...)
 			return def
 		}
@@ -76,13 +79,60 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			enum.Members = nil
 			diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
 		}
+		enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, takes, diags)
 		return enum
 	}
 	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := build(common)
-		return td, valueSetReads(site.set, td)
+		return td, valueSetReads(site.set, td) | valueSetBoundsRead(site.set, td, takes)
 	})
 	return built, diags
+}
+
+// boundTakes returns the kinds whose value bounds the node vs's enum lowers
+// to holds, an Enum or the Union of literals of a mixed one: those of the
+// values it lists (listedKinds) that its position admits (boundKinds), as the
+// frame dispatching to it decides its homes (nodeHomes).
+func (vs valueSetSite) boundTakes(loweringContext lowering.Ctx) kindSet {
+	return boundKinds(loweringContext, vs.at.position(vs.set)) & listedKinds(loweringContext, vs.set)
+}
+
+// listedKinds returns the kinds of the values the enum schema writes lists,
+// null aside, as the run reads them once (memberSetOf), and none where one
+// converts to no value, whose node holds no bound of a kind it may not list.
+func listedKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
+	set := memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum())
+	if set.unread {
+		return 0
+	}
+	return set.kinds &^ kindNull
+}
+
+// withValueSetBounds returns the value bounds site's set, and the voices its
+// node reads beside it, write of the kinds takes names, the kinds of the values
+// the set lists, which the Enum or the Union of literals it lowers to holds in
+// its own Constraints, kept on unmodeled where no field states one, and diags
+// with the reports of that reading after them
+// (docs/compilers/openapi.md#constraints). A bound of another kind applies to
+// no listed value and stays unread, kept as on any node (keepUnread).
+func withValueSetBounds(loweringContext lowering.Ctx, site valueSetSite, unmodeled *ir.Unmodeled, takes kindSet, diags []ir.Diagnostic,
+) (*ir.Constraints, []ir.Diagnostic) {
+	cons, consDiags := ConstraintsOf(loweringContext, unmodeled, site.set, site.at.foldedEntries(loweringContext, site.set, site.written), site.written, takes)
+	return cons, append(diags, consDiags...)
+}
+
+// valueSetBoundsRead returns the value bounds set writes that td, the Enum or
+// the Union of literals its value set lowered to holding the bounds of the
+// kinds takes names, read (nodeBoundsRead), and none for any other node.
+func valueSetBoundsRead(set *statement.Schema, td ir.TypeDef, takes kindSet) keySet {
+	switch n := td.(type) {
+	case *ir.Enum:
+		return nodeBoundsRead(set, takes, n.Constraints, n.Unmodeled)
+	case *ir.Union:
+		return nodeBoundsRead(set, takes, n.Constraints, n.Unmodeled)
+	default:
+		return 0
+	}
 }
 
 // enumEntry is one entry of an enum as written: its node, its index in the

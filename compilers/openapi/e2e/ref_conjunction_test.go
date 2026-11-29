@@ -154,8 +154,9 @@ func TestRefConjunction_ABoundBesideAValueSetIsHeldOnItsNode(t *testing.T) {
 // TestRefConjunction_AKeptRefsSiblingsAreKeptEachUnderItsOwnKey holds that a
 // $ref a value set passes over is kept under openapi:$ref alone, and each
 // keyword beside it, beside the $ref or on its entry, under its own key and
-// reason: a note is the node's, a bound and a format degraded, an unknown
-// keyword out of scope, an extension a vendor's. Beside an object, which the
+// reason: a note is the node's, a format degraded, an unknown keyword out of
+// scope, an extension a vendor's, while a bound of the kind the enum lists is
+// held in the Enum's Constraints (GitHub #2004). Beside an object, which the
 // string shares no kind with, the bottom keeps each keyword the position
 // writes under its plain key and each entry, its $ref inside, under its
 // entry key.
@@ -165,7 +166,7 @@ func TestRefConjunction_AKeptRefsSiblingsAreKeptEachUnderItsOwnKey(t *testing.T)
 	ref := refTo("Str")
 	object := "{type: object, properties: {p: {type: string}}}"
 	ownKeys := map[string]ir.UnmodeledReason{
-		"openapi:$ref": ir.ReasonDegradedLowering, "openapi:maxLength": ir.ReasonDegradedLowering,
+		"openapi:$ref":   ir.ReasonDegradedLowering,
 		"openapi:format": ir.ReasonDegradedLowering, "openapi:foo": ir.ReasonOutOfScope,
 		"openapi:x-v": ir.ReasonVendorExtension,
 	}
@@ -195,6 +196,9 @@ func TestRefConjunction_AKeptRefsSiblingsAreKeptEachUnderItsOwnKey(t *testing.T)
 		assert.Equal(t, ownKeys, got, name)
 		assert.JSONEq(t, `"#/components/schemas/Str"`, string(kept["openapi:$ref"].Value), "%s: the reference's text alone", name)
 		assert.Equal(t, "d", node.Common().Docs.Description, "%s: the note is the node's", name)
+		enum, isEnum := node.(*ir.Enum)
+		require.True(t, isEnum, name)
+		assert.Equal(t, &ir.Constraints{MaxLength: new(int64(9))}, enum.Constraints, "%s: the bound is the Enum's", name)
 	}
 }
 

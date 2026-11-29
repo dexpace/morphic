@@ -1286,7 +1286,8 @@ it sees. Changes made together in one bump are listed together under it.
   two spellings (`ir/discriminator-route-repeated`). `Enum.Constraints` (`constraints`, omitted when
   nil) holds the bounds an enum's schema writes of the kinds of value its `ValueType` holds, closed
   or open ([enums](./enums.md#bounds)), and `ir/bound-of-another-kind` holds an enum to them. No
-  compiler writes either yet. A consumer pinned to 0.73.0 refuses a document carrying either member.
+  compiler writes `DecodeOnlyRoutes` yet, and the OpenAPI compiler writes `Enum.Constraints` (below).
+  A consumer pinned to 0.73.0 refuses a document carrying either member.
   The OpenAPI compiler lowers an expanded dynamic reference at a position no carrier holds to the
   type of the position it names, as a `$ref` there is, where an alias holding only its `Base` stood:
   written alone, or beside only keywords no node holds (`$anchor`, `$comment`, `$defs`,
@@ -1345,4 +1346,9 @@ it sees. Changes made together in one bump are listed together under it.
   no member ([`allof-refinement`](../compilers/openapi.md#allof-refinement),
   [`enum-const`](../compilers/openapi.md#enum-const)). Every `$dynamicRef` kept as the `$ref` it
   spells, one resolving and one naming nothing alike, is kept under `openapi:$dynamicRef`, not
-  `openapi:$ref`, at its entry's pointer as before.
+  `openapi:$ref`, at its entry's pointer as before. The OpenAPI compiler fills `Enum.Constraints`
+  with the bounds of the kinds of the values an `enum` lists, closed or open, its position's own and
+  an inline `allOf` entry's folding there, where it kept them verbatim under `openapi:<keyword>` with
+  a finding, and the `Union` of literals a mixed `enum` lowers to holds them in its own `Constraints`
+  alike; a bound of another kind, and one beside a `const`, stays kept
+  ([`constraints`](../compilers/openapi.md#constraints)).

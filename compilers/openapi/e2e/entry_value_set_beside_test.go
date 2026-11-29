@@ -10,16 +10,20 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/ir"
 )
 
 // TestEntryValueSet_AKeywordBesideTheAllOfLandsAsTheWrapLandsIt holds that a
 // keyword a position writes beside an allOf whose entry's value set the
 // position lowers to lands as it does where the value set is written beside
-// the allOf: kept on the node standing at the position, with the info naming
-// that node's kind. A bound the value set's kind takes is among them: no
-// carrier holds a bound of a use owning its node.
+// the allOf: a bound of the kind the enum lists in the Enum's Constraints
+// (GitHub #2004), and any other keyword kept on the node standing at the
+// position, with the info naming that node's kind. No carrier holds a bound of
+// a use owning its node.
 func TestEntryValueSet_AKeywordBesideTheAllOfLandsAsTheWrapLandsIt(t *testing.T) {
 	t.Parallel()
+	held := map[string]*ir.Constraints{"pattern": {Pattern: "^a"}, "maxLength": {MaxLength: new(int64(0))}}
 	for _, beside := range []string{"pattern: '^a'", "maxLength: 0", "minItems: 2", "format: date"} {
 		keyword, _, _ := strings.Cut(beside, ":")
 		for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -32,6 +36,13 @@ func TestEntryValueSet_AKeywordBesideTheAllOfLandsAsTheWrapLandsIt(t *testing.T)
 				for _, at := range conjunctionPositions {
 					node := kindNode(t, entryDoc, usedAt(t, entryDoc, at))
 					_, kept := node.Common().Unmodeled["openapi:"+keyword]
+					if bounds, isHeld := held[keyword]; isHeld {
+						enum, isEnum := node.(*ir.Enum)
+						require.True(t, isEnum, "the node at %s is the Enum", at)
+						assert.Equal(t, bounds, enum.Constraints, "the Enum at %s holds %s", at, keyword)
+						assert.False(t, kept, "the node at %s keeps no %s", at, keyword)
+						continue
+					}
 					require.True(t, kept, "the node at %s keeps %s", at, keyword)
 				}
 				assert.Equal(t, entryTree(t, wrapDoc), entryTree(t, entryDoc), "the spelling decided the document")
