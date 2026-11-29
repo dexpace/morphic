@@ -147,13 +147,14 @@ var callShapeBaseline = map[string]map[string]int{
 		"internal/harness/openapicases": 12,
 	},
 	"ir": {
-		// ir.Visitor and the ForEach walks: traversal callbacks.
+		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
+		// ir.AliasChainIndex reads its types through: a designed seam.
 		"compilers/openapi":                    2,
 		"compilers/openapi/internal/promotion": 1,
 		"engine/report":                        1,
 		"internal/census":                      1,
 		"internal/harness":                     1,
-		"ir/irfacts":                           4,
+		"ir/irfacts":                           5,
 		"ir/irverify":                          2,
 		"pass":                                 18,
 	},

@@ -74,7 +74,6 @@ var apiRoots = map[string]string{
 	"ir.Editor.UpdateAuthScheme":                        transformAPI,
 	"ir.Editor.UpdateDocument":                          transformAPI,
 	"ir.ExposedProperties":                              relationAPI,
-	"ir.NewAliasChainIndex":                             aliasChainAPI,
 	"ir.AliasChainIndex.ChainReaches":                   aliasChainAPI,
 	"ir.AliasChainIndex.NearestSharedLink":              aliasChainAPI,
 	"ir.NewAliasChainAnswers":                           aliasChainAPI,

@@ -115,8 +115,6 @@ var idPositions = map[string]idRule{
 	"flattener.types":        idElsewhere,
 	"flattener.met":          idRequired,
 	"flattener.unflattened":  idRequired,
-	"flattener.aliasOf":      idRequired,
-	"flattener.aliasEnds":    idRequired,
 	"flattener.sensitivity":  idRequired,
 	"frame.id":               idRequired,
 	// A MemberReader runs that walk, and keeps the models it has read by the ID
