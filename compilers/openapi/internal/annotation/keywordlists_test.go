@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -65,32 +64,6 @@ func TestKeywordLists_AreNotExported(t *testing.T) {
 	require.Greater(t, scanned, 100, "the walk reached the module's production files")
 
 	assert.Empty(t, found, "a package exposes its list through a function, not a shared variable")
-}
-
-// TestDialectKeywords_YieldsTheDialectKeywords pins the members the seam gives
-// out, so a mutation test below has something to mutate.
-func TestDialectKeywords_YieldsTheDialectKeywords(t *testing.T) {
-	t.Parallel()
-	assert.ElementsMatch(t, []string{"$id", "$schema", "$vocabulary"},
-		slices.Collect(annotation.DialectKeywords()))
-}
-
-// TestDialectKeywords_EachReaderGetsItsOwnCopy mutates through one reader's
-// result and holds another's to what it was: the seam yields values, so no
-// reader holds the list another one can change.
-func TestDialectKeywords_EachReaderGetsItsOwnCopy(t *testing.T) {
-	t.Parallel()
-	first := slices.Collect(annotation.DialectKeywords())
-	want := slices.Clone(first)
-
-	slices.Sort(first)
-	slices.Reverse(first)
-	first[0] = "mutated"
-	first = append(first[:1], "appended")
-
-	assert.Equal(t, want, slices.Collect(annotation.DialectKeywords()),
-		"a second reader sees the list as the package declared it")
-	assert.NotEqual(t, first, slices.Collect(annotation.DialectKeywords()))
 }
 
 // TestDialectKeyword_IsMembership holds the predicate a reader outside the

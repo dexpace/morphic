@@ -157,7 +157,8 @@ func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 // that alias keeps there, each read through the list or the predicate that
 // keeper itself reads rather than through a list of the gate's own.
 func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
-	return declaresAnnotations(schema) || declaresValidationOnly(schema) || declaresDialectKeyword(schema) || // attachDeclaredAnnotations
+	dialect := dialectIn(loweringContext.Rules().At(loweringContext.Position(pointer)), schema)
+	return annotation.ReadKeeps(schema, dialect) || // attachDeclaredAnnotations
 		declaresBound(schema) || // internReferenceAlias
 		hasAnyKey(schema, residueKeywords) || // recordResidue
 		declaresContentVocabulary(schema) || // recordUnplacedContent
@@ -171,57 +172,6 @@ func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Sche
 func keepsUnexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
 	_, _, kept := unexpandedDynamicRef(loweringContext, schema, pointer)
 	return kept
-}
-
-// declaresDialectKeyword reports whether schema writes one of the dialect
-// keywords annotation keeps out of scope, read from its keys as hasAnyKey
-// reads.
-func declaresDialectKeyword(schema *statement.Schema) bool {
-	for keyword := range annotation.DialectKeywords() {
-		if hasKey(schema, keyword) {
-			return true
-		}
-	}
-	return false
-}
-
-// declaresAnnotations reports whether schema carries documentation,
-// deprecation, a redaction, XML hints, vendor extensions, or examples — the
-// TypeCommon fields attachDeclaredAnnotations fills.
-func declaresAnnotations(schema *statement.Schema) bool {
-	if notes := schema.Notes; notes != nil {
-		if notes.Title != "" || notes.Description != "" || notes.ExternalDocs != nil || notes.XML != nil {
-			return true
-		}
-		if notes.Example != nil || len(notes.Examples) > 0 {
-			return true
-		}
-	}
-	if annotation.EffectiveDeprecated([]*statement.Schema{schema}) || annotation.DeclaresRedaction(schema) {
-		return true
-	}
-	return len(schema.Extensions) > 0
-}
-
-// declaresValidationOnly reports whether schema writes a validation-only
-// keyword that annotation.Read keeps verbatim under Unmodeled. A `false`
-// unevaluatedProperties counts: only a Model, which owns its pointer and so
-// needs no node hoisted, holds it as its openness (closureTyped).
-func declaresValidationOnly(schema *statement.Schema) bool {
-	if a := schema.Array; a != nil {
-		if written(a.Contains) || written(a.UnevaluatedItems) || a.MinContains != nil || a.MaxContains != nil {
-			return true
-		}
-	}
-	if object := schema.Object; object != nil && (written(object.PropertyNames) || written(object.UnevaluatedProperties)) {
-		return true
-	}
-	if logic := schema.Logic; logic != nil {
-		if written(logic.Not) || written(logic.If) || written(logic.Then) || written(logic.Else) || len(logic.DependentSchemas) > 0 {
-			return true
-		}
-	}
-	return hasKey(schema, "dependentRequired") && !annotation.WritesEmptyDependencyMap(schema, "dependentRequired")
 }
 
 // written reports whether sub is a schema written at its position, which a
