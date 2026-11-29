@@ -798,8 +798,7 @@ func TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper(t *testing.T) {
 // Constraints hold it, and nothing keeps or reports it, as written flat, a
 // format another listed type pairs with leaving the string variant its text.
 // A bound a string variant carrying a number as text reads none of is kept
-// once on that variant, with its report, as the variant reads the list's
-// voices and keeps the bound written flat beside the list.
+// once on that variant, with its report, as written flat beside the list.
 func TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere(t *testing.T) {
 	t.Parallel()
 	bounds := []struct{ keyword, value, field string }{

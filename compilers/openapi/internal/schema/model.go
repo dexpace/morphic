@@ -24,14 +24,10 @@ import (
 // is a map and nothing else (objectNode): its value constraints, those that
 // apply to a value of the kinds takes, the property-set cardinality among them,
 // its own properties and which are required, its catch-all (fillAdditional)
-// and, where discriminated, the discriminator it declares. The bounds are read
-// of foldedEntries too, the voices of a type list's object variant (#2062). It
-// reads no annotations: outer frames finish the returned node for every
-// destination.
-//
-// Cardinality is read here rather than on lowerComponentSchema's internAlias
-// fallback because an object-shaped schema owns its node before that fallback
-// would run, so the fallback never fires for one (GitHub #129).
+// and, where discriminated, the discriminator it declares, the bounds read of
+// foldedEntries too, a type list's voices. Outer frames finish its annotations.
+// Cardinality is read here, as an object-shaped schema owns its node before
+// lowerComponentSchema's internAlias fallback would run (GitHub #129).
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
 	homes boundHomes, foldedEntries []annotation.FoldedAllOfEntry,
 ) (builtPosition, []ir.Diagnostic) {

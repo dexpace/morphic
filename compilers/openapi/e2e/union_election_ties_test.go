@@ -103,16 +103,13 @@ func TestElection_TwoRefsWrittenAlikeGoByTheirEntries(t *testing.T) {
 
 // TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads holds that of two
 // entries admitting alike, the pick turns on the keywords a node reads from
-// its principal alone, whichever is written first: the one writing all the
-// other does and more is the principal, standing at the position, keeping
-// nothing of its own, and two
-// writing them otherwise, or writing one keyword with values that differ,
-// elect neither, the position the string both admit, or the top type where
-// they admit an array, keeping a type both write alike once, or both whole
-// where they write one keyword apart. The content vocabulary reaches any
-// conjunct, so the node reads what either writes, and a group written otherwise,
-// a contentMediaType with and without its contentSchema, keeps the entry
-// writing less whole.
+// its principal alone, whichever is written first: one writing all the other
+// does and more is the principal, keeping nothing, and two
+// writing them otherwise, or one keyword with values that differ, elect
+// neither, the position the string both admit, or the top type where they
+// admit an array, keeping a type both write alike once, or both whole where
+// they write one keyword apart. The node reads the content either writes; a
+// group written otherwise keeps one entry whole.
 func TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

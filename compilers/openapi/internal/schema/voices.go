@@ -23,19 +23,16 @@ import (
 // it.
 var voicedNodeKeywords = []string{"format", "items", "prefixItems", "additionalItems", "maxItems", "minItems", "uniqueItems"}
 
-// foldEntry returns the one entry a position keeps keyword in once schema, an
+// foldEntry returns the entry a position keeps keyword in once schema, an
 // inline allOf entry of it, folds, and whether a fold reads keyword: one
 // reaching any conjunct or moving with its group (specrules.KeywordReachOf),
-// read as written beside the allOf (docs/compilers/openapi.md#allof-inline-residue),
-// but a node keyword with a reader of its own (voicedNodeKeywords). A group
-// folds as one entry,
-// its first anchor (foldGroup), so an entry's `then` and another's `if` cannot
-// overwrite each other; `example` and `examples` share one home; and a draft's
-// spelling folds as its twin does (TwinKeyword). No keyword scoped to its own
-// object folds: an unevaluated one holds the instance to what its own entry
-// evaluates, and the entry kept whole is its record. A `nullable` folds alone
-// wherever the nullable-inference policy reads it, a dialect defining it or
-// not (folds).
+// read as written beside the allOf
+// (docs/compilers/openapi.md#allof-inline-residue), but a node keyword with a
+// reader of its own (readApart). A group folds as one entry (foldGroup);
+// `example` and `examples` share one home; a draft's spelling folds as its
+// twin does (TwinKeyword). A keyword scoped to its own object folds nowhere,
+// and a `nullable` alone wherever the nullable-inference policy reads it
+// (folds).
 func foldEntry(loweringContext lowering.Ctx, schema *statement.Schema, keyword string) (string, bool) {
 	if keyword == "nullable" {
 		return keyword, true
@@ -46,7 +43,7 @@ func foldEntry(loweringContext lowering.Ctx, schema *statement.Schema, keyword s
 	}
 	twin := TwinKeyword(loweringContext, schema, keyword)
 	switch {
-	case slices.Contains(nodeKeywords, twin) && !slices.Contains(voicedNodeKeywords, twin):
+	case readApart(twin):
 		return keyword, false
 	case slices.Contains(collectionBoundKeywords, twin):
 		// A collection bound ir.Constraints cannot state keeps its entry whole.
@@ -54,19 +51,22 @@ func foldEntry(loweringContext lowering.Ctx, schema *statement.Schema, keyword s
 	case twin == "example":
 		return "examples", true
 	}
-	return foldGroup(loweringContext, schema, rules, keyword), true
+	return foldGroup(rules, keyword), true
+}
+
+// readApart reports whether keyword is a node keyword with a reader of its
+// own, no voice of which a builder reads (voicedNodeKeywords).
+func readApart(keyword string) bool {
+	return slices.Contains(nodeKeywords, keyword) && !slices.Contains(voicedNodeKeywords, keyword)
 }
 
 // foldGroup returns the entry keyword folds as: the first anchor of the group
-// it moves with (specrules.SchemaRules.GroupAnchorKeywords) where that anchor
-// folds as more than a bound, which agrees by meeting (isBound), else keyword
-// itself. An anchor heads its own group.
-func foldGroup(loweringContext lowering.Ctx, schema *statement.Schema, rules specrules.SchemaRules, keyword string) string {
+// it moves with (specrules.SchemaRules.GroupAnchorKeywords), but where that
+// anchor is a bound, which agrees by meeting (isBound), or is read apart
+// (readApart), keyword itself. An anchor heads its own group.
+func foldGroup(rules specrules.SchemaRules, keyword string) string {
 	anchors := rules.GroupAnchorKeywords(keyword)
-	if len(anchors) == 0 || isBound(anchors[0]) {
-		return keyword
-	}
-	if _, folds := foldEntry(loweringContext, schema, anchors[0]); !folds {
+	if len(anchors) == 0 || isBound(anchors[0]) || readApart(anchors[0]) {
 		return keyword
 	}
 	return anchors[0]
@@ -95,6 +95,8 @@ func foldValue(loweringContext lowering.Ctx, schema *statement.Schema, entry str
 	switch members := groupMembers(loweringContext, schema, entry); {
 	case entry == "examples":
 		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.ExamplesRaw(schema)
+	case entry == "if":
+		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.IfThenElseRaw(schema)
 	case entry == "contains":
 		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.ContainsRaw(schema)
 	case len(members) > 1 || len(members) == 1 && members[0] != entry:
