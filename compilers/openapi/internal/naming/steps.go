@@ -37,7 +37,7 @@ func steps(enclosing string, rest []string, title titler) (hint string, branch, 
 			chainValue, branch, titled = chain{base: t}, false, true
 		}
 	}
-	return compile.SubHints(chainValue.base, chainValue.parts...), branch, titled
+	return compile.SubHints(chainValue.baseName(), chainValue.parts...), branch, titled
 }
 
 // titler returns the name the title of the position consumed tokens of a walk
@@ -55,10 +55,23 @@ func (t titler) at(consumed int, union bool) string {
 
 // chain is a hint being composed: base, then each part compile.SubHint would
 // append to it, joined once (compile.SubHints) rather than at every step, so a
-// position n roles deep costs n parts rather than n² bytes.
+// position n roles deep costs n parts rather than n² bytes. A chain starting at
+// a composition branch holds the branch's index rather than its name, which
+// baseName builds when the chain is joined, so a branch a walk passes, or a
+// title renames, builds none.
 type chain struct {
-	base  string
-	parts []string
+	base   string
+	branch string
+	parts  []string
+}
+
+// baseName returns the name c starts from: its base, or its branch's
+// positional name (positionalBranch) where it starts at a branch.
+func (c chain) baseName() string {
+	if c.branch != "" {
+		return positionalBranch(c.branch)
+	}
+	return c.base
 }
 
 // then is c with part composed onto it. steps keeps only the chain a step
@@ -112,7 +125,7 @@ func stepOf(enclosing chain, rest []string) step {
 		// there is that schema's, and named as it is.
 		return step{hint: enclosing, tokens: 2, branch: true, keyed: true}
 	case compositionKeywords[keyword] && isDecimalIndex(child):
-		return step{hint: chain{base: positionalBranch(child)}, tokens: 2, branch: true, union: true}
+		return step{hint: chain{branch: child}, tokens: 2, branch: true, union: true}
 	case keyword == "type" && isDecimalIndex(child):
 		// One variant of a multi-typed schema, built from that schema itself,
 		// so it is named as the schema is.

@@ -125,8 +125,11 @@ func (t *titles) collides(position reftable.DocumentPointer, list *yaml.Node, wo
 		return true
 	}
 	index, positional := strings.CutPrefix(words, positionalBranch(""))
+	if !positional {
+		return false
+	}
 	j, err := strconv.Atoi(index)
-	return positional && err == nil && strconv.Itoa(j) == index && j < len(items(list))
+	return err == nil && strconv.Itoa(j) == index && j < len(items(list))
 }
 
 // listed returns how many branches of the list written as list at holder
