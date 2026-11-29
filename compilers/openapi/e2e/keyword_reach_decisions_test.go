@@ -1,0 +1,336 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package e2e_test
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/ir"
+)
+
+// TestKeywordReach_AMissingItemsIsJudgedPerConjunction holds GitHub #2048's
+// reproduction to one reading: at 3.0 an array draws one missing-items warning,
+// at its position, where no conjunct writes `items`, a $ref's target included,
+// and none where any conjunct does, in either order of the entries and of the
+// components (docs/compilers/openapi.md#missing-array-items).
+func TestKeywordReach_AMissingItemsIsJudgedPerConjunction(t *testing.T) {
+	t.Parallel()
+	schemas := []string{
+		"X: {type: array, items: {type: string}}",
+		"Y: {type: array}",
+		"Ref: {allOf: [{$ref: '#/components/schemas/X'}, {type: array}]}",
+		"RefLast: {allOf: [{type: array}, {$ref: '#/components/schemas/X'}]}",
+		"RefY: {allOf: [{$ref: '#/components/schemas/Y'}, {type: array}]}",
+		"H: {allOf: [{type: array}, {items: {type: string}}]}",
+		"HLast: {allOf: [{items: {type: string}}, {type: array}]}",
+		"J: {allOf: [{type: array}, {type: array, items: {type: string}}]}",
+		"K: {allOf: [{type: array, items: {type: string}}, {type: array}]}",
+		"B: {allOf: [{type: array}, {type: array}]}",
+		"A: {allOf: [{type: array}, {type: array}, {items: {type: string}}]}",
+		"AFirst: {allOf: [{items: {type: string}}, {type: array}, {type: array}]}",
+		"M: {allOf: [{type: array}, {type: array, minItems: 1}]}",
+		"MLast: {allOf: [{type: array, minItems: 1}, {type: array}]}",
+		"Beside: {type: array, allOf: [{type: array}]}",
+		"BesideItems: {type: array, allOf: [{items: {type: string}}]}",
+	}
+	missing := func(names ...string) []wantFinding {
+		out := make([]wantFinding, 0, len(names))
+		for _, name := range names {
+			out = append(out, wantFinding{code: diag.MissingArrayItems, pointer: "/components/schemas/" + name})
+		}
+		return out
+	}
+	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+		_, diags := compileUnrefused(t, admissionSpec("3.0.3", "", schemas...))
+		requireErrorsAndWarnings(t, diags, missing("Y", "RefY", "B", "M", "MLast", "Beside"))
+	})
+}
+
+// TestKeywordReach_EntriesAgreeingOnAKeywordFoldItApartFromAnother holds GitHub
+// #2049's reproduction: a bound every conjunct writing it states alike folds
+// onto the node though the conjuncts disagree on a description, and each entry
+// writing what they disagree on stays kept whole, with one report, in either
+// order of the entries (docs/compilers/openapi.md#allof-inline-residue).
+func TestKeywordReach_EntriesAgreeingOnAKeywordFoldItApartFromAnother(t *testing.T) {
+	t.Parallel()
+	const (
+		a = "{type: string, minLength: 2, description: a}"
+		b = "{type: string, minLength: 2, description: b}"
+	)
+	for _, version := range bothVersions {
+		for _, swapped := range []bool{false, true} {
+			list, _, _ := composeEntries(swapped, a, b)
+			schemas := []string{
+				"Agree: {allOf: [" + a + ", " + a + "]}",
+				"Differ: {allOf: " + list + "}",
+				"Beside: {allOf: [" + a + "], description: b}",
+				"BesideNone: {allOf: [{type: string, minLength: 2}], description: b}",
+			}
+			t.Run(fmt.Sprintf("%s/swapped=%t", version, swapped), func(t *testing.T) {
+				t.Parallel()
+				doc, diags := compileUnrefused(t, admissionSpec(version, "", schemas...))
+				requireErrorsAndWarnings(t, diags, nil)
+				for name, want := range map[string]struct {
+					description string
+					kept        []string
+				}{
+					"Agree":      {"a", nil},
+					"Differ":     {"", []string{"openapi:allOf/0", "openapi:allOf/1"}},
+					"Beside":     {"b", []string{"openapi:allOf/0"}},
+					"BesideNone": {"b", nil},
+				} {
+					scalar := requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveString))
+					require.NotNil(t, scalar.Constraints, "%s: the bound every conjunct states folds", name)
+					assert.Equal(t, new(int64(2)), scalar.Constraints.MinLength, name)
+					assert.Equal(t, want.description, scalar.Docs.Description, name)
+					assert.Equal(t, degradedKept(want.kept...), keptOn(scalar), "%s: an entry is kept whole for what disagreed", name)
+					assert.Equal(t, len(want.kept), degradedInfosAt(diags, name), name)
+				}
+			})
+		}
+	}
+}
+
+// silentNodeShape is what a test of a silent applicator compares of a node:
+// its kind and base, what it keeps, under which reason, and the heuristic
+// that chose its kind, if any.
+type silentNodeShape struct {
+	Kind     ir.TypeKind
+	Base     ir.TypeID
+	Kept     map[string]ir.UnmodeledReason
+	Inferred ir.Inferred
+	Diags    []string
+}
+
+// silentShapeOf compiles schema as the component Use and reads its node.
+func silentShapeOf(t *testing.T, schema string) silentNodeShape {
+	t.Helper()
+	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", "Use: "+schema))
+	td := kindNode(t, doc, componentID("Use"))
+	shape := silentNodeShape{Kind: td.Kind(), Kept: keptOn(td), Inferred: td.Common().Provenance.Inferred}
+	if scalar, ok := td.(*ir.Scalar); ok && scalar.Base != nil {
+		shape.Base = scalar.Base.Target
+	}
+	for _, diagnostic := range diags {
+		shape.Diags = append(shape.Diags, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer))
+	}
+	slices.Sort(shape.Diags)
+	return shape
+}
+
+// TestKeywordReach_AnApplicatorHoldingOnlyIdentifiersSaysNothing holds GitHub
+// #2082's reproduction: `items` or `additionalProperties` holding a schema
+// that writes only identifier and meta keywords lowers as it does holding `{}`,
+// in the allOf spelling too, while one holding a note, an extension or an
+// unevaluated keyword still types its instances
+// (docs/compilers/openapi.md#shape-applicator).
+func TestKeywordReach_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T) {
+	t.Parallel()
+	for silent, empty := range map[string]string{
+		"{items: {$comment: c}}":                          "{items: {}}",
+		"{items: {$anchor: a}}":                           "{items: {}}",
+		"{items: {$defs: {Z: {type: string}}}}":           "{items: {}}",
+		"{items: {$comment: c, $anchor: a}}":              "{items: {}}",
+		"{additionalProperties: {$comment: c}}":           "{additionalProperties: {}}",
+		"{allOf: [{items: {$comment: c}}]}":               "{allOf: [{items: {}}]}",
+		"{allOf: [{additionalProperties: {$anchor: a}}]}": "{allOf: [{additionalProperties: {}}]}",
+	} {
+		assert.Equal(t, silentShapeOf(t, empty), silentShapeOf(t, silent), "%s lowers as %s", silent, empty)
+	}
+	for _, typed := range []string{
+		"{items: {description: d}}",
+		"{items: {title: t}}",
+		"{items: {x-a: 1}}",
+		"{items: {unevaluatedProperties: false}}",
+		"{items: {$comment: c, description: d}}",
+	} {
+		assert.Equal(t, ir.KindList, silentShapeOf(t, typed).Kind, "%s stays a list", typed)
+	}
+}
+
+// TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace holds GitHub #2056's
+// reproduction: a $dynamicRef on the only entry of an allOf expands as written
+// at the schema, with the same report, while one beside another conjunct is
+// still kept with the report saying so.
+func TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
+	t.Parallel()
+	const anchored = "M: {$dynamicAnchor: m, type: object, properties: {m: {type: string}}}"
+	bare := spelledAt(t, "3.1.0", conjSites[0], "{$dynamicRef: '#m'}", anchored)
+	lone := spelledAt(t, "3.1.0", conjSites[0], "{allOf: [{$dynamicRef: '#m'}]}", anchored)
+	assert.Empty(t, cmp.Diff(bare, lone, cmp.AllowUnexported(entryWritten{})), "a lone entry's $dynamicRef expands as written bare")
+
+	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", anchored,
+		"Beside: {allOf: [{$ref: '#/components/schemas/M'}, {$dynamicRef: '#m'}]}"))
+	beside := requireModelOf(t, doc, "Beside")
+	assert.Equal(t, degradedKept("openapi:$dynamicRef"), keptOn(beside))
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
+		"/components/schemas/Beside/allOf/1/$dynamicRef"), "beside another conjunct")
+}
+
+// TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone holds GitHub #2058's
+// reproduction: a $ref naming an allOf entry that writes a $dynamicRef reads
+// that entry's schema alone, expanded, so a conjunction of it with an object
+// shares no value, as the same conjunction naming the anchored string does, in
+// either declaration order.
+func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
+	t.Parallel()
+	schemas := []string{
+		"M: {$dynamicAnchor: m, type: string}",
+		"Q: {allOf: [{type: object, properties: {a: {type: string}}}, {$dynamicRef: '#m'}]}",
+		"ViaEntry: {allOf: [{$ref: '#/components/schemas/Q/allOf/1'}, {type: object, properties: {b: {type: string}}}]}",
+		"ViaM: {allOf: [{$ref: '#/components/schemas/M'}, {type: object, properties: {b: {type: string}}}]}",
+	}
+	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+		doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
+		requireErrorsAndWarnings(t, diags, []wantFinding{disjointFinding("ViaEntry"), disjointFinding("ViaM")})
+		viaEntry, viaM := kindNode(t, doc, componentID("ViaEntry")), kindNode(t, doc, componentID("ViaM"))
+		assert.Equal(t, viaM.Kind(), viaEntry.Kind())
+		assert.Equal(t, keptOn(viaM), keptOn(viaEntry), "the entry reached by the $ref is read as M is")
+	})
+}
+
+// entryOfLink relocates an allOf's first entry to the schema writing it, so a
+// loop spelt through single-entry allOfs compares with its bare spelling.
+var entryOfLink = regexp.MustCompile(`(/components/schemas/[A-Za-z]+)/allOf/0\b`)
+
+// loopWritten compiles schemas, its passes run, and reads them as the loop twins
+// compare them: the document without its sources and the findings, by severity, code and
+// pointer, each entry's pointer read as its schema's.
+func loopWritten(t *testing.T, version string, schemas []string) entryWritten {
+	t.Helper()
+	doc, diags := parseVerified(t, admissionSpec(version, "", schemas...))
+	relocate := func(s string) string { return entryOfLink.ReplaceAllString(s, "$1") }
+	got := entryWritten{doc: relocate(withoutVersion(t, doc))}
+	for _, diagnostic := range diags {
+		got.diags = append(got.diags, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code,
+			relocate(string(diagnostic.Provenance.Pointer))))
+	}
+	slices.Sort(got.diags)
+	return got
+}
+
+// TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop holds GitHub #2042's
+// reproduction: an allOf with one entry, a reference, writing nothing but
+// notes, is a link of a $ref chain, so a closed chain of such links, bare
+// $refs among them, is the loop a bare $ref chain is, an openapi/cyclic-ref
+// error lowering to the top type, in either declaration order
+// (docs/compilers/openapi.md#reference-cycles).
+func TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
+	link := func(name string) string { return "{allOf: [{" + ref(name) + "}]}" }
+	for _, tc := range []struct {
+		name     string
+		versions []string
+		links    []string
+		bare     []string
+	}{
+		{"a self-link", bothVersions, []string{"C: " + link("C")}, []string{"C: {" + ref("C") + "}"}},
+		{"a self-link beside a note", onlyDialect, []string{"C: {allOf: [{" + ref("C") + "}], description: d}"},
+			[]string{"C: {" + ref("C") + ", description: d}"}},
+		{"two links", bothVersions, []string{"A: " + link("B"), "B: " + link("A")},
+			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
+		{"a link and a bare $ref", bothVersions, []string{"A: {" + ref("B") + "}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
+		{"a reference into a self-link", bothVersions, []string{"R: {" + ref("C") + "}", "C: " + link("C")},
+			[]string{"R: {" + ref("C") + "}", "C: {" + ref("C") + "}"}},
+	} {
+		for _, version := range tc.versions {
+			t.Run(tc.name+"/"+version, func(t *testing.T) {
+				t.Parallel()
+				inBothOrders(t, tc.links, func(t *testing.T, links []string) {
+					bare := slices.Clone(tc.bare)
+					if links[0] != tc.links[0] {
+						slices.Reverse(bare)
+					}
+					want := loopWritten(t, version, bare)
+					assert.Empty(t, cmp.Diff(want, loopWritten(t, version, links), cmp.AllowUnexported(entryWritten{})),
+						"the links lower as the bare loop does")
+				})
+			})
+		}
+	}
+}
+
+// TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink holds the second
+// form of a pure link: an allOf every entry of which lies on the cycle closes
+// it as one, so the chain is a reference loop, each member the top type and
+// each finding the loop's error, the same in either declaration order.
+func TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
+	t.Parallel()
+	schemas := []string{
+		"A: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}",
+		"B: {allOf: [{$ref: '#/components/schemas/A'}]}",
+	}
+	var sites [][]string
+	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+		doc, diags := parseVerified(t, admissionSpec("3.1.0", "", schemas...))
+		var errors []string
+		for _, diagnostic := range diags {
+			if diagnostic.Severity == ir.SeverityError || diagnostic.Severity == ir.SeverityWarning {
+				assert.Equal(t, diag.CyclicRef, diagnostic.Code, "every finding is the loop's: %s", diagnostic.Message)
+				errors = append(errors, string(diagnostic.Provenance.Pointer))
+			}
+		}
+		require.NotEmpty(t, errors, "the loop is reported")
+		slices.Sort(errors)
+		sites = append(sites, errors)
+		for _, name := range []string{"A", "B"} {
+			requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveAny))
+		}
+	})
+	if assert.Len(t, sites, 2) {
+		assert.Equal(t, sites[0], sites[1], "the declaration order moves no report")
+	}
+}
+
+// TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition holds the
+// other half of GitHub #2042's decision: a cycle through a schema composing a
+// reference off the cycle, or writing anything but notes, is no reference loop
+// but a composition read to its fixpoint, `A` composing `O`, reported by the
+// composition-cycle pass as at the base, in either order of the entries and of
+// the components (docs/ir/models.md#composition).
+func TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition(t *testing.T) {
+	t.Parallel()
+	for _, swapped := range []bool{false, true} {
+		list, _, _ := composeEntries(swapped, "{$ref: '#/components/schemas/B'}", "{$ref: '#/components/schemas/O'}")
+		schemas := []string{
+			"A: {allOf: " + list + "}",
+			"B: {allOf: [{$ref: '#/components/schemas/A'}]}",
+			"O: {type: object, properties: {o: {type: string}}}",
+			"C: {allOf: [{$ref: '#/components/schemas/C'}], properties: {a: {type: string}}}",
+		}
+		t.Run(fmt.Sprintf("swapped=%t", swapped), func(t *testing.T) {
+			t.Parallel()
+			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+				doc, diags := parseVerified(t, admissionSpec("3.1.0", "", schemas...))
+				requireErrorsAndWarnings(t, diags, []wantFinding{
+					{code: "pass/composition-cycle", pointer: "/components/schemas/A"},
+					{code: "pass/composition-cycle", pointer: "/components/schemas/B"},
+					{code: "pass/composition-cycle", pointer: "/components/schemas/C"},
+				})
+				a := requireModelOf(t, doc, "A")
+				parents := slices.Clone(a.Mixins)
+				if a.Base != nil {
+					parents = append(parents, *a.Base)
+				}
+				assert.True(t, slices.ContainsFunc(parents, func(parent ir.TypeRef) bool {
+					return parent.Target == componentID("O")
+				}), "A composes O: %v", parents)
+				c := requireModelOf(t, doc, "C")
+				require.NotNil(t, c.Base)
+				assert.Equal(t, componentID("C"), c.Base.Target, "a link writing a member stays a composition")
+			})
+		})
+	}
+}
