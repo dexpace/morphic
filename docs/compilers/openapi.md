@@ -2591,7 +2591,10 @@ the IR holds a thing, one idea at two sizes: a keyword's home is the field that 
 declaration's is its carrier or its node. An inline entry's keywords fold as
 [`allof-inline-residue`](#allof-inline-residue) says. A `type`, a `format`, an `enum`,
 a `const` or `items`, on an entry or beside the `allOf`, that the principal already says is consumed,
-so `{allOf: [{$ref: Port}], type: integer}` keeps nothing. A keyword holding a mapping on an entry
+so `{allOf: [{$ref: Port}], type: integer}` keeps nothing. A principal admitting no value says no
+value set beside it, though no value escapes it: an `enum` or a `const` an entry writes is kept as
+written, so `{allOf: [{enum: []}, {const: [1]}]}` keeps `[1]` under `openapi:const`, reported at
+its entry as a keyword its node has no home for. A keyword holding a mapping on an entry
 beside a `$ref` principal restates the referent's same keyword, which says it already, where every
 key it writes the referent's writes alike, a list compared whole, and every other key the referent's
 writes is a note (`title`, `description`, `example`, `examples`, `deprecated`, `externalDocs`,

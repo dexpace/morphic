@@ -362,9 +362,12 @@ func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema 
 // branches it restates (unionHeld), the $ref principal's referent writes it
 // alike (restatedByReferent), or it is a format the value set it lowered
 // to, typed, holds in its ValueType, that format's primitive or a narrower one,
-// or a redaction. A type that ValueType holds, its values hold too.
+// or a redaction. A type that ValueType holds, its values hold too. A
+// principal admitting no value holds every value set, and so says none: each
+// set is kept as written (docs/compilers/openapi.md#allof-refinement).
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
-	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
+	heldSet := admissionReaderValue.holds(refinementValue.held, schema, key) && (refinementValue.held.reachable() || key != "enum" && key != "const")
+	if heldSet || unionHeld(admissionReaderValue, refinementValue, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
 		return true
 	}
 	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
