@@ -311,8 +311,11 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		return builtPosition{}, ref, append([]ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags...)
 	}
 	if declaresUnion(schema) && (st.of != nil || !refinesToEntry(loweringContext, schema, pointer)) {
-		if hasUnionSiblings(loweringContext, schema) {
-			built, unionDiags := lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, st)
+		// The policy's null is read once, before the dispatch every union
+		// reader asks of (bottomAt).
+		bottom := bottomAt(loweringContext, schema)
+		if hasUnionSiblings(loweringContext, schema, bottom) {
+			built, unionDiags := lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, st, bottom)
 			ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 			return built, ref, append(unionDiags, nullDiags...)
 		}
@@ -452,9 +455,8 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 // allOf is the bottom, the allOf (composing). It is what lower lowers schema
 // by where no entry of the allOf decides the position (dispatchAt), so a
 // reader asking ahead of the build what those keywords build asks it too
-// (buildsModel). The caller reads bottom first: the null the
-// nullable-inference policy reads (bottomAt) is read through this dispatch
-// (unionBodyDispatch), so reading it here would recurse.
+// (buildsModel). The caller reads bottom once, before it (bottomAt), as the
+// null reading asks this dispatch in turn (unionNullReading).
 func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
 	dispatchValue := dispatchOf(schema)
 	switch {
@@ -465,16 +467,6 @@ func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom 
 	default:
 		return dispatchValue
 	}
-}
-
-// unionBodyDispatch is the dispatch of the keywords beside schema's union, as
-// the null reading asks what they build (unionNullReading): with the bottom
-// its conjuncts' kinds alone decide, as the policy's null (nullShared) is read
-// through it. So beside a union whose branches declare shape and an unread
-// value set, a pair sharing only the policy's null distributes the union where
-// its twin, admitting the null in its own dialect, keeps it.
-func unionBodyDispatch(loweringContext lowering.Ctx, schema *statement.Schema) dispatch {
-	return ownDispatch(loweringContext, schema, decisionOf(loweringContext, schema).bottom)
 }
 
 // composing returns d with the allOf winning, every other family it picked

@@ -388,8 +388,11 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	}
 	admissionReader := newAdmissionReader(loweringContext)
 	// The decision is remembered by schema alone, so schema is read in its own
-	// document's dialect, never in that of the reader asking first.
-	admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema))
+	// document's dialect, never in that of the reader asking first, and with
+	// the null the nullable-inference policy reads, which the readers after
+	// the election share, so a conjunct whose null only the policy admits
+	// shares it as one whose dialect defines nullable does.
+	admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema)) || loweringContext.NullableInference.Honours()
 	conjuncts, aside := admissionReader.conjuncts(schema, comp, one)
 	if !one && admissionReader.incomplete() && !pastAlone(loweringContext, conjuncts, one) {
 		return cutRead(loweringContext, schema, conjuncts, len(comp.entries), budgetCut(&admissionReader))

@@ -601,7 +601,10 @@ func unionNullReading(loweringContext lowering.Ctx, schema *statement.Schema) nu
 		// out of the position, as on two allOf entries (pairKeepsNullOut).
 		return nullReadingAlikeUnderBothPolicies(nullForbidden)
 	}
-	if out.lenient == nullUnconstrained || hasUnionSiblings(loweringContext, schema) && !distributesUnion(loweringContext, schema) {
+	// The null this reading is asked for is read before the dispatch
+	// (bottomAt), so the dispatch it asks of reads the bottom without it.
+	bottom := decisionOf(loweringContext, schema).bottom
+	if out.lenient == nullUnconstrained || hasUnionSiblings(loweringContext, schema, bottom) && !distributesUnion(loweringContext, schema, bottom) {
 		return nullReadingAlikeUnderBothPolicies(nullUnconstrained)
 	}
 	return out
@@ -636,13 +639,13 @@ func pairForbidsNull(nullsValue *nulls, choice statement.Choice) bool {
 // distributesUnion reports whether schema, writing a union beside structural
 // keywords, lowers to a union of models conjoining its body with each branch
 // (classifyUnionSiblings), as read at the position its bindings place it at.
-func distributesUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+func distributesUnion(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) bool {
 	at, placed := siteOf(schema)
 	if !placed {
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return classifyUnionSiblings(in, schema, at.Pointer) == unionDistributed
+	return classifyUnionSiblings(in, schema, at.Pointer, bottom) == unionDistributed
 }
 
 // NullAlone reports whether schema admits null and no other value by its own

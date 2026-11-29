@@ -68,7 +68,7 @@ func referenceOutcomeKeywords(loweringContext lowering.Ctx, schema *statement.Sc
 	if _, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
 		return unreadByReference(loweringContext, schema, 0), expandedShapeOf(schema)
 	}
-	if hasUnionSiblings(loweringContext, schema) {
+	if hasUnionSiblings(loweringContext, schema, bottomAt(loweringContext, schema)) {
 		return nil, ""
 	}
 	if _, _, collapses := nullUnionCollapse(loweringContext, schema, ""); !collapses {

@@ -155,7 +155,7 @@ func TestUnionNullReading_AnUnplacedUnionBesideABodyDistributesNothing(t *testin
 
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
 	schema := Standalone(js).Schema
-	require.True(t, hasUnionSiblings(loweringContext, schema), "the union stands beside a body")
-	assert.False(t, distributesUnion(loweringContext, schema))
+	require.True(t, hasUnionSiblings(loweringContext, schema, false), "the union stands beside a body")
+	assert.False(t, distributesUnion(loweringContext, schema, false))
 	assert.Equal(t, nullReadingAlikeUnderBothPolicies(nullUnconstrained), unionNullReading(loweringContext, schema))
 }

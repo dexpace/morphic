@@ -422,11 +422,12 @@ func pathFrom(pointer, at jsontext.Pointer) string {
 // (diagDeadBranches), as distributesUnion reads a distribution there.
 func keepsDeadUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, placed := siteOf(schema)
-	if !placed || !declaresUnion(schema) || !hasUnionSiblings(loweringContext, schema) {
+	if !placed || !declaresUnion(schema) {
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return classifyUnionSiblings(in, schema, at.Pointer) == unionNoLiveBranch
+	bottom := bottomAt(in, schema)
+	return hasUnionSiblings(loweringContext, schema, bottom) && classifyUnionSiblings(in, schema, at.Pointer, bottom) == unionNoLiveBranch
 }
 
 // unionBranchKey is the Unmodeled key a branch of a distributed union, written

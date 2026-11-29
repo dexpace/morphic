@@ -26,7 +26,7 @@ import (
 // repeat, and a discriminator routing to branches composing the body keeps it,
 // their base (composedByBranch). A refining allOf is no body
 // (docs/compilers/openapi.md#allof-refinement).
-func hasUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+func hasUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) bool {
 	if !declaresUnion(schema) || composedByBranch(loweringContext, schema, besideUnion(schema, "")) {
 		return writesSiblingKeyword(schema) // no branch says it, or the body is their base
 	}
@@ -43,7 +43,7 @@ func hasUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schema) bo
 	}
 	// A oneOf and an anyOf sharing no value lower as the body beside them
 	// where it is no Model (unionPairApart), whatever their branches say.
-	return !unionBranchesDeclareShape(loweringContext, schema) || pairSharesNoValue(loweringContext, schema) && !unionBodyDispatch(loweringContext, schema).buildsModel(loweringContext, schema)
+	return !unionBranchesDeclareShape(loweringContext, schema) || pairSharesNoValue(loweringContext, schema) && !ownDispatch(loweringContext, schema, bottom).buildsModel(loweringContext, schema)
 }
 
 // restatableKeywords are the keywords beside a union that its branches can say
@@ -177,14 +177,14 @@ const (
 //
 // What the body does with a union it may distribute is classifyConjoined's.
 // docs/compilers/openapi.md#union-beside-structure enumerates the shapes.
-func classifyUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) unionLowering {
+func classifyUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, bottom bool) unionLowering {
 	if !unionBranchesDeclareShape(loweringContext, schema) {
 		return unionValidationOnly
 	}
 	if unionAside(loweringContext, schema) {
 		return unionSharesNoKind
 	}
-	if !unionBodyDispatch(loweringContext, schema).buildsModel(loweringContext, schema) {
+	if !ownDispatch(loweringContext, schema, bottom).buildsModel(loweringContext, schema) {
 		if pairSharesNoValue(loweringContext, schema) {
 			return unionPairApart
 		}
@@ -348,7 +348,7 @@ const coDeclaredUnionWhyPrefix = "oneOf/anyOf co-declared with structural keywor
 // refinement's principal is, so only the union kept beside the body stands
 // elsewhere.
 func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
-	st stand,
+	st stand, bottom bool,
 ) (builtPosition, []ir.Diagnostic) {
 	beside := func(reason ir.UnmodeledReason, why string) (builtPosition, []ir.Diagnostic) {
 		if why != "" {
@@ -356,7 +356,7 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 		}
 		return lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, reason, why, st)
 	}
-	switch classifyUnionSiblings(loweringContext, schema, pointer) {
+	switch classifyUnionSiblings(loweringContext, schema, pointer, bottom) {
 	case unionDistributed:
 		return lowerDistributedUnion(loweringContext, ts, depth, schema, besideUnion(schema, pointer), pointer)
 	case unionValidationOnly:
@@ -367,7 +367,7 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 			return built, diags
 		case pairSharesNoValue(loweringContext, schema):
 			return built, append(diags, diagUnionsShareNothing(loweringContext, schema, pointer, "its body alone")...)
-		case writesBothUnions(schema) || !unionBodyDispatch(loweringContext, schema).buildsModel(loweringContext, schema):
+		case writesBothUnions(schema) || !ownDispatch(loweringContext, schema, bottom).buildsModel(loweringContext, schema):
 			// Two sharing only a null the body keeps out share no value with it,
 			// and a union sharing no kind with a body that is no Model none.
 			return built, append(diags, diagUnionApartFromBody(loweringContext, schema, pointer)...)
@@ -478,11 +478,13 @@ func unionAndBodyAtoms(loweringContext lowering.Ctx, schema *statement.Schema) [
 // (diagUnionApartFromBody), as keepsDeadUnion reads a dead union.
 func keepsUnionApartFromBody(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, placed := siteOf(schema)
-	if !placed || !declaresUnion(schema) || writesConjuncts(schema) || !hasUnionSiblings(loweringContext, schema) {
+	if !placed || !declaresUnion(schema) || writesConjuncts(schema) {
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return classifyUnionSiblings(in, schema, at.Pointer) == unionUncomposableBody && unionApartFromBody(in, schema)
+	bottom := bottomAt(in, schema)
+	return hasUnionSiblings(loweringContext, schema, bottom) && classifyUnionSiblings(in, schema, at.Pointer, bottom) == unionUncomposableBody &&
+		unionApartFromBody(in, schema)
 }
 
 // diagUnresolvedBranches returns one diagnostic per union branch whose $ref

@@ -22,7 +22,7 @@ import (
 // of schema's oneOf or anyOf alone (lowerOneOfAnyOf) holds the nodes its
 // branches lowered to instead. It reads what lowerSchemaBody dispatches on.
 func buildsVariants(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return !declaresUnion(schema) || hasUnionSiblings(loweringContext, schema)
+	return !declaresUnion(schema) || hasUnionSiblings(loweringContext, schema, bottomAt(loweringContext, schema))
 }
 
 // lowerDistributedUnion emits the Union that is the schema's value, distributing
