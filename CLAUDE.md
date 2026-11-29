@@ -419,7 +419,7 @@ assertion shapes:
   orders passes.
   No report's message is read, and it alone says what the declarations disagree over, so a tie
   over a bound and one over a type at the same places are one, and a tie over one detail decides
-  every detail a member folds (#2125).
+  every detail a member folds (#2340).
   Both compile at the default limits, so an order dependence among a listed collection's elements,
   in any other sequence or another order of one, or in a verdict at another limit (#1519) needs its
   own two-order diff. A targeted case still earns its place when it pins one lowering, because the
