@@ -168,6 +168,9 @@ type allOfComposition struct {
 	// what the position lowers (allOfDecides).
 	entryFoldsIntoPosition []bool
 	rebased                []bool
+	// apart is, by index, what each entry's conjuncts write otherwise, which
+	// does not fold (allOfEntryFolding.apart).
+	apart []map[string]bool
 	// conjoins is the pointer of the entry whose union the position lowers,
 	// distributing it across its variants (entryUnion), whose merge consumes it,
 	// and empty where no entry's is.
@@ -184,9 +187,10 @@ type allOfComposition struct {
 	kept []keptEntry
 }
 
-// entrySpeaks reports whether the entry at index i folds at the position.
-func (a allOfComposition) entrySpeaks(i int) bool {
-	return a.entryFoldsIntoPosition != nil && a.entryFoldsIntoPosition[i]
+// folding is what a's entries fold at the position, as allOfEntryFoldingOf
+// read it where the allOf decides there.
+func (a allOfComposition) folding() allOfEntryFolding {
+	return allOfEntryFolding{entryFoldsIntoPosition: a.entryFoldsIntoPosition, rebased: a.rebased, apart: a.apart}
 }
 
 // allOfEntries returns the entries of s's allOf as its statement flattens
@@ -237,13 +241,13 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	comp.closer = closerOf(loweringContext, schema, comp)
 	if allOfDecides(loweringContext, schema) {
 		allOfEntryFolding := allOfEntryFoldingOf(loweringContext, schema)
-		comp.entryFoldsIntoPosition, comp.rebased = allOfEntryFolding.entryFoldsIntoPosition, allOfEntryFolding.rebased
+		comp.entryFoldsIntoPosition, comp.rebased, comp.apart = allOfEntryFolding.entryFoldsIntoPosition, allOfEntryFolding.rebased, allOfEntryFolding.apart
 	}
 	if unionAt, _, ok := entryUnion(loweringContext, schema, pointer); ok {
 		comp.conjoins = unionAt.at
 	}
 	comp.kept = entryKeeps(loweringContext, schema, comp, func(i int) []string { return compositionResidue(loweringContext, comp, i) },
-		allOfEntryFolding{entryFoldsIntoPosition: comp.entryFoldsIntoPosition, rebased: comp.rebased}, catchAllKeyword)
+		comp.folding(), catchAllKeyword)
 	return comp
 }
 
@@ -531,11 +535,14 @@ func compositionResidue(loweringContext lowering.Ctx, comp allOfComposition, i i
 	if entry.schema.Ref != nil {
 		return failedRefResidue(loweringContext, entry)
 	}
-	speaks := comp.entrySpeaks(i)
+	folding := comp.folding()
+	speaks := folding.entryFoldsIntoPosition != nil && folding.entryFoldsIntoPosition[i]
 	conjoined := comp.conjoins != "" && entry.pointer == comp.conjoins
 	closes := comp.closer.entryAt(entry.pointer)
 	return unmergedEntryKeys(entry.schema.Schema, func(keyword string) bool {
-		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || (speaks && folds(loweringContext, entry.schema.Schema, keyword, boundHomes{value: comp.bounds})) ||
+		folded := speaks && !folding.apartAt(loweringContext, entry.schema.Schema, i, keyword) &&
+			folds(loweringContext, entry.schema.Schema, keyword, boundHomes{value: comp.bounds})
+		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || folded ||
 			(conjoined && conjoinedKeyword(keyword)) || (closes && catchAllKeyword(keyword))
 	})
 }

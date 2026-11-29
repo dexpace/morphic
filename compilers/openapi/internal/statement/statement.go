@@ -105,6 +105,9 @@ type Schema struct {
 	of    *Statement
 
 	Truth SchemaValueForm
+	// partial marks a schema read less some of the keys it writes
+	// (MemoizingSchemaReader.Without), which the parser's model still holds.
+	partial bool
 	// Truncated marks a schema whose `<<` merges run past
 	// nodeview.MergeDepthLimit: Keys lack what the merges past it bring, and
 	// so does every typed value (docs/parser-library.md#merge-keys).

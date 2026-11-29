@@ -122,7 +122,10 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
 		case stated(entry.schema.Schema):
 			// The principal's node keeps what it passes over (preserveUnusedCombinator).
-			read := residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.entryFoldsIntoPosition[i], standsHere, collapsed && refinement.principalIs(entry), homes,
+			speaks := func(key string) bool {
+				return foldedEntries.entryFoldsIntoPosition[i] && !foldedEntries.apartAt(loweringContext, entry.schema.Schema, i, key)
+			}
+			read := residueRead(loweringContext, &admissionReader, refinement, typed, entry, speaks, standsHere, collapsed && refinement.principalIs(entry), homes,
 				pair && !refinement.principalIs(entry))
 			residues[i] = unmergedEntryKeys(entry.schema.Schema, lessPattern(read, standsHere && patternBeside(schema, entry.schema.Schema, homes)))
 		}
@@ -156,22 +159,22 @@ func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refin
 }
 
 // residueRead reports whether a key the entry e of r writes is read where the
-// position lowered, leaving no residue: a wrapper's allOf, what folds where e
-// speaks, what the principal says (said) but a union of a pair (pair,
+// position lowered, leaving no residue: a wrapper's allOf, what folds of what
+// speaks says e folds, what the principal says (said) but a union of a pair (pair,
 // writesUnionPair), and a key of readDomain the principal standing at the
 // position, e where standsHere says so, reads or keeps on its node (keepUnread).
 // A value set's union and content vocabulary are kept, as its node holds
 // neither; another principal's union is its node's, or the collapsed
 // reference's (collapsedPrincipal), and its content vocabulary its own
 // reading's (unplacedContent).
-func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionReader, refinementValue refinement, typed setType, allOfEntryValue allOfEntry, speaks, standsHere, collapsed bool,
+func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionReader, refinementValue refinement, typed setType, allOfEntryValue allOfEntry, speaks func(string) bool, standsHere, collapsed bool,
 	homes boundHomes, pair bool,
 ) func(string) bool {
 	bs := allOfEntryValue.schema.Schema
 	_, set := valueSetPrincipal(refinementValue)
 	return func(key string) bool {
 		switch {
-		case key == "allOf" && allOfEntryValue.wrapper, speaks && folds(loweringContext, bs, key, homes), collapsed && unionKeyword(key):
+		case key == "allOf" && allOfEntryValue.wrapper, speaks(key) && folds(loweringContext, bs, key, homes), collapsed && unionKeyword(key):
 			return true
 		case pair && unionKeyword(key):
 			// A union of a pair is kept whatever the principal says, as one

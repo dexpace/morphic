@@ -178,7 +178,8 @@ func TestValueNulls_ReadsASchemaOnce(t *testing.T) {
 
 // TestLendingEntries_LendsEachEntryOnce pins what a use of a wide composition
 // reads: an entry repeating what s or an entry before it writes lends nothing
-// more, so a use pays for each entry once, while one writing a new entry lends it.
+// more, so a use pays for each entry once, while one writing a new entry lends it,
+// less what its conjuncts write otherwise.
 func TestLendingEntries_LendsEachEntryOnce(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(`    Obj: {type: object}
@@ -203,9 +204,10 @@ func TestLendingEntries_LendsEachEntryOnce(t *testing.T) {
     T: {allOf: [{$ref: '#/components/schemas/Obj'}, {title: a, description: d}, {title: b}, {description: d}]}
 `))
 	got = lendingEntries(split.Ctx, StatedIn(split, componentSchema(t, split, "T")))
-	require.Len(t, got, 1, "an entry kept for disagreeing lends nothing, nor marks what it writes as lent")
-	assert.Empty(t, statement.ParsedAt(got[0].schema).GetSchema().GetTitle())
-	assert.Equal(t, "d", statement.ParsedAt(got[0].schema).GetSchema().GetDescription())
+	require.Len(t, got, 1, "an entry kept for disagreeing lends only what its conjuncts agree on, marked as lent")
+	assert.Equal(t, jsontext.Pointer("/allOf/1"), got[0].pointer)
+	assert.Empty(t, statement.Parsed(got[0].schema.Schema).GetTitle(), "the title its conjuncts disagree on is not lent")
+	assert.Equal(t, "d", statement.Parsed(got[0].schema.Schema).GetDescription())
 }
 
 // TestAnnotationsAUseFallsBackTo_ReadsATargetOnce pins that what a schema lends

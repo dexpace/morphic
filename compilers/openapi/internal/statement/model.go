@@ -45,7 +45,7 @@ func Parsed(schema *Schema) *oas3.Schema {
 	if schema == nil {
 		return nil
 	}
-	if schema.Truncated {
+	if schema.Truncated || schema.partial {
 		return listedOnly(schema.m.GetSchema(), schema)
 	}
 	return schema.m.GetSchema()

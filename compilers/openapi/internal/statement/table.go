@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"slices"
 	"strconv"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -38,6 +39,9 @@ type MemoizingSchemaReader struct {
 	// writing a reference beside keys it reads (conjoins), each built once:
 	// the keys as an allOf entry reads them, and the reference.
 	besideRefs, references map[*Schema]*Schema
+	// without holds each schema read less some of its keys (Without), built
+	// once per schema and set of keys.
+	without map[withoutKey]*Schema
 	// reads counts the schema objects read, which the tests hold to one each,
 	// and lookups the statements Of looks up, which they hold Read to none of
 	// for a schema Of has built the statement of.
@@ -49,8 +53,58 @@ type MemoizingSchemaReader struct {
 func NewTable(src Source) *MemoizingSchemaReader {
 	return &MemoizingSchemaReader{
 		src: src, schemas: map[*model]*Schema{}, statements: map[*model]*Statement{},
-		besideRefs: map[*Schema]*Schema{}, references: map[*Schema]*Schema{},
+		besideRefs: map[*Schema]*Schema{}, references: map[*Schema]*Schema{}, without: map[withoutKey]*Schema{},
 	}
+}
+
+// withoutKey names a schema read less some of its keys: the schema, and the
+// keys, in the order it writes them, joined by a byte no key can hold.
+type withoutKey struct {
+	schema *Schema
+	keys   string
+}
+
+// Without returns schema read less each of its keys names reports, nil where
+// it reports none: a copy holding the other keys, their slots read from the
+// parser's model as a schema written with those keys alone would be, its node
+// a mapping of them, and a statement of its own listing no entry. A reader
+// handed it reads none of the keys left out, as an allOf entry folding only the
+// keywords its conjuncts agree on is read (docs/compilers/openapi.md#allof-inline-residue).
+// It is built once per schema and set of keys.
+func (t *MemoizingSchemaReader) Without(schema *Schema, names func(string) bool) *Schema {
+	var left []string
+	for _, key := range schema.Keys {
+		if names(key.Name) {
+			left = append(left, key.Name)
+		}
+	}
+	if len(left) == 0 {
+		return schema
+	}
+	key := withoutKey{schema: schema, keys: strings.Join(left, "\x00")}
+	if held, ok := t.without[key]; ok {
+		return held
+	}
+	less := *schema
+	less.of, less.Ref, less.BesideRef, less.WrittenBeside = nil, nil, nil, nil
+	less.Keys = slices.DeleteFunc(slices.Clone(schema.Keys), func(key Key) bool { return names(key.Name) })
+	less.Extensions = slices.DeleteFunc(slices.Clone(schema.Extensions), func(extension Extension) bool { return names(extension.Name) })
+	less.Unknown = slices.DeleteFunc(slices.Clone(schema.Unknown), names)
+	less.partial = true
+	index(&less)
+	content := make([]*yaml.Node, 0, 2*len(less.Keys))
+	for _, key := range less.Keys {
+		content = append(content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key.Name}, key.Node)
+	}
+	less.Node = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content}
+	less.Kinds, less.Values, less.Format, less.Number, less.Text = nil, nil, nil, nil, nil
+	less.Array, less.Object, less.Choice, less.Logic, less.Notes = nil, nil, nil, nil, nil
+	if schema.Truth == Stated && schema.m != nil {
+		fill(&less, Parsed(&less))
+	}
+	less.of = &Statement{Schema: &less}
+	t.without[key] = &less
+	return &less
 }
 
 // ReferenceTargets returns the table of the documents t's bindings read, nil

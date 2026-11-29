@@ -23,13 +23,16 @@ type agreement struct {
 	first  map[string]foldRendering
 	split  map[string]bool
 	bounds map[string]*boundReading
+	// unrendered is, for each conjunct, the entries it writes that render to
+	// no value, which report themselves and agree with nothing.
+	unrendered map[*statement.Schema]map[string]bool
 }
 
 // newAgreement returns an agreement no conjunct has written to, reading each
 // conjunct's value bounds in its dialect (exclusiveIsBoolean).
 func newAgreement(loweringContext lowering.Ctx) *agreement {
 	return &agreement{c: loweringContext, first: map[string]foldRendering{}, split: map[string]bool{},
-		bounds: map[string]*boundReading{}}
+		bounds: map[string]*boundReading{}, unrendered: map[*statement.Schema]map[string]bool{}}
 }
 
 // write records what conjunct writes for the position and returns its entries,
@@ -46,6 +49,12 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 		}
 		entries = append(entries, entry)
 		rendered := foldValue(conjunct, entry)
+		if rendered.err != nil {
+			if a.unrendered[conjunct] == nil {
+				a.unrendered[conjunct] = map[string]bool{}
+			}
+			a.unrendered[conjunct][entry] = true
+		}
 		if held, ok := a.first[entry]; !ok {
 			a.first[entry] = rendered
 		} else if !held.agrees(rendered) {

@@ -129,14 +129,35 @@ func foldingAllOfEntries(loweringContext lowering.Ctx, schema *statement.Schema)
 }
 
 // allOfEntryFolding is what a schema's allOf says for the position holding it:
-// whether each entry of the flattened list folds, whether it lends a use what s
-// and the folding entries before it do not, a keyword none of them writes, and
-// whether what it folds writes a relative $ref it reads against another base
-// than the position does (readsAtPosition), so nothing it writes folds.
+// whether each entry of the flattened list folds a keyword, whether it lends a
+// use what s and the folding entries before it do not, a keyword none of them
+// writes, and whether what it folds writes a relative $ref it reads against
+// another base than the position does (readsAtPosition), so nothing it writes
+// folds. apart holds, for each entry, the entries of foldEntry it writes that
+// another conjunct writes otherwise, none of which folds, nil for one writing
+// none: the rest fold, keyword by keyword or group by group
+// (docs/compilers/openapi.md#allof-inline-residue).
 type allOfEntryFolding struct {
 	entryFoldsIntoPosition          []bool
 	addsKeywordNoEarlierEntryWrites []bool
 	rebased                         []bool
+	apart                           []map[string]bool
+}
+
+// apartAt reports whether keyword, a key the entry at index i writes, is one
+// its conjuncts write otherwise, so it does not fold (allOfEntryFolding.apart).
+func (f allOfEntryFolding) apartAt(loweringContext lowering.Ctx, schema *statement.Schema, i int, keyword string) bool {
+	if f.apart == nil || f.apart[i] == nil {
+		return false
+	}
+	entry, fold := foldEntry(loweringContext, schema, keyword)
+	return fold && f.apart[i][entry]
+}
+
+// foldsWhole reports whether the entry at index i folds every keyword it
+// writes that folds: it folds, and its conjuncts write none of them otherwise.
+func (f allOfEntryFolding) foldsWhole(i int) bool {
+	return f.entryFoldsIntoPosition != nil && f.entryFoldsIntoPosition[i] && (f.apart == nil || f.apart[i] == nil)
 }
 
 // allOfEntryFoldingOf reads schema's folding once a run.
@@ -153,7 +174,8 @@ func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schem
 	}
 	comp := allOfEntries(loweringContext, schema, "")
 	n := len(comp.entries)
-	out := allOfEntryFolding{entryFoldsIntoPosition: make([]bool, n), addsKeywordNoEarlierEntryWrites: make([]bool, n), rebased: make([]bool, n)}
+	out := allOfEntryFolding{entryFoldsIntoPosition: make([]bool, n), addsKeywordNoEarlierEntryWrites: make([]bool, n), rebased: make([]bool, n),
+		apart: make([]map[string]bool, n)}
 	if decisionOf(loweringContext, schema).r.cutBy != "" {
 		// A read a bound cut keeps each conjunct saying something verbatim,
 		// as their comparison was cut (cutRead).
@@ -169,16 +191,46 @@ func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schem
 		}
 	}
 	for i, entries := range writes {
-		out.entryFoldsIntoPosition[i] = len(entries) > 0 && !slices.ContainsFunc(entries, a.apart)
-		if !out.entryFoldsIntoPosition[i] {
-			continue
-		}
+		out.apart[i] = apartEntries(a, entries)
+		unrendered := a.unrendered[comp.entries[i].schema.Schema]
 		for _, entry := range entries {
+			// Beside what disagrees, a value rendering to none, which reports
+			// itself, folds nothing either.
+			if out.apart[i][entry] || out.apart[i] != nil && unrendered[entry] {
+				continue
+			}
+			out.entryFoldsIntoPosition[i] = true
 			out.addsKeywordNoEarlierEntryWrites[i] = out.addsKeywordNoEarlierEntryWrites[i] || !addsKeywordNoEarlierEntryWrites[entry]
 			addsKeywordNoEarlierEntryWrites[entry] = true
 		}
 	}
 	return out
+}
+
+// apartEntries returns the entries of entries, what one conjunct writes, its
+// conjuncts write otherwise (agreement.apart), nil for none.
+func apartEntries(a *agreement, entries []string) map[string]bool {
+	var out map[string]bool
+	for _, entry := range entries {
+		if a.apart(entry) {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[entry] = true
+		}
+	}
+	return out
+}
+
+// foldingNode returns the schema of the entry at index i of schema's allOf a
+// reader of what the position folds reads: the entry's own, less what its
+// conjuncts write otherwise where they do (allOfEntryFolding.apart).
+func foldingNode(loweringContext lowering.Ctx, schema *statement.Schema, i int, entry *statement.Schema) *statement.Schema {
+	folding := allOfEntryFoldingOf(loweringContext, schema)
+	if folding.apart[i] == nil {
+		return entry
+	}
+	return loweringContext.Statements().Without(entry, func(keyword string) bool { return folding.apartAt(loweringContext, entry, i, keyword) })
 }
 
 // idWrappers returns where the flattened wrappers of comp writing an
@@ -244,8 +296,14 @@ func readsAtPosition(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) b
 
 // disagreedWhy words why an entry that would have folded is kept, as n names
 // it: its keywords have homes, and what they say is what is in question.
-func disagreedWhy(residue []string, entryNamesValue entryNames) string {
-	return "the conjuncts of this allOf disagree on a keyword " + entryNamesValue.this + " writes, so nothing it writes folds; " +
+// folded says it folds what its conjuncts agree on, of which residue then
+// names none.
+func disagreedWhy(residue []string, entryNamesValue entryNames, folded bool) string {
+	outcome := "so nothing it writes folds"
+	if folded {
+		outcome = "so what they disagree on does not fold, though what they agree on does"
+	}
+	return "the conjuncts of this allOf disagree on a keyword " + entryNamesValue.this + " writes, " + outcome + "; " +
 		entryNamesValue.kept + " (" + strings.Join(residue, ", ") + ") is kept verbatim under Unmodeled"
 }
 
@@ -299,7 +357,7 @@ func positionFoldedEntries(loweringContext lowering.Ctx, schema *statement.Schem
 		if !speaks || LoweredToOwnNode(loweringContext, entry.pointer, target) {
 			continue
 		}
-		foldedAllOfEntry := foldedEntryAt(loweringContext, entry.schema.Schema, entry.pointer)
+		foldedAllOfEntry := foldedEntryAt(loweringContext, foldingNode(loweringContext, schema, i, entry.schema.Schema), entry.pointer)
 		// The entry keeps a `dependencies` that does not fold (entryKeeps).
 		foldedAllOfEntry.Dependencies = foldedAllOfEntry.Dependencies && !foldsNoDependencies(loweringContext, schema, pointer)
 		out = append(out, foldedAllOfEntry)
@@ -331,7 +389,9 @@ func lendingEntries(loweringContext lowering.Ctx, schema *statement.Schema) []al
 	var out []allOfEntry
 	for i, addsKeyword := range allOfEntryFoldingOf(loweringContext, schema).addsKeywordNoEarlierEntryWrites {
 		if addsKeyword {
-			out = append(out, comp.entries[i])
+			entry := comp.entries[i]
+			entry.schema = loweringContext.Statements().Read(foldingNode(loweringContext, schema, i, entry.schema.Schema))
+			out = append(out, entry)
 		}
 	}
 	return out
