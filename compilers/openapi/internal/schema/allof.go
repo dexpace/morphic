@@ -142,7 +142,8 @@ type allOfComposition struct {
 	pointer jsontext.Pointer
 	entries []allOfEntry
 	// entryAt is each entry's index in entries by the pointer it was written
-	// at, built with them (newAllOfComposition).
+	// at, built with them (newAllOfComposition), so finding an entry's site
+	// is a lookup: scanning entries for each entry is quadratic in them.
 	entryAt map[jsontext.Pointer]int
 	// disjoint names what each conjunct states where the schema draws the
 	// warning docs/compilers/openapi.md#allof-disjoint-conjuncts describes, and

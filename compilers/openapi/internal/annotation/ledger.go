@@ -152,7 +152,9 @@ func (claims *KeptKeywordClaims) Add(claim KeptKeywordClaim) {
 }
 
 // AddEntry records entry. A second record of one site completes the first
-// where the claims settle (completeEntry).
+// where the claims settle, which merges the records by pointer once
+// (completeEntry): scanning the entries for each record's site is quadratic
+// in them.
 func (claims *KeptKeywordClaims) AddEntry(entry KeptEntry) {
 	claims.entries = append(claims.entries, entry)
 }

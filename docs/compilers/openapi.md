@@ -2931,14 +2931,23 @@ plain key holds what the position writes though its principal keeps it alike:
 `{allOf: [{allOf: [{type: string, minimum: 2}], minimum: 3}], minimum: 2}` keeps `2` under
 `openapi:minimum` and `3` under `openapi:allOf/0`. Two values are the same where
 they render to the same JSON, member order aside, a number's spelling and an array's order
-included: `1` and `1.0` are two values, each kept. A value no JSON holds is refused where it is
-written, as the flat spelling's is, and kept nowhere. A principal the position keeps whole
+included: `1` and `1.0` are two values, each kept. A boolean `exclusiveMinimum` or
+`exclusiveMaximum`, as draft-04 and 3.0 write it, is one writing with its `minimum` or `maximum`,
+so a flag never takes the plain key beside another writer's bound: at 3.0,
+`{allOf: [{type: string, minimum: 1, exclusiveMinimum: true}], minimum: 2, exclusiveMinimum: false}`
+keeps `2` under `openapi:minimum` and the entry's pair under `openapi:allOf/0`, the `false` flag
+saying nothing (above), and `{allOf: [{type: string, minimum: 1}], exclusiveMinimum: true}` keeps
+the flag under `openapi:exclusiveMinimum` and `1` under `openapi:allOf/0`. A value no JSON holds is
+refused where it is written, as the flat spelling's is, and kept nowhere, but for a vendor
+extension's: wherever an entry or a keyword is kept, whole or apart, the extension alone is left
+out, with the `openapi/degraded-construct` warning it draws where it is written, and what held it is
+kept and reported as it is without it, with no error. A principal the position keeps whole
 for one of the causes above holds there every keyword of it that no field reads: each is kept once,
 inside the whole entry, and named once, by that entry's report, or what its build keeps by the
 build's own (above), and the entry's reason reads them all as it reads the rest, and the
 principal's own reading keeps and reports none of them apart, a type list's variants included. A wrapper kept whole holds the principal inside it the same way, and what is
-kept of an entry within one kept whole is kept there alone. One whose entry no JSON holds is not
-kept whole: what it keeps is held keyword
+kept of an entry within one kept whole is kept there alone. One whose entry no JSON holds, but for
+a vendor extension it leaves out, is not kept whole: what it keeps is held keyword
 by keyword, as above, the value no JSON holds refused where it is written by an
 `openapi/unpreservable-construct` error. It is kept
 under the reason its kept keywords share where they share one, else
@@ -2946,13 +2955,23 @@ under the reason its kept keywords share where they share one, else
 reason is `validation_only`, else by an `openapi/degraded-construct` as above. What such an entry
 folds is typed as any entry's is, and what its fold would keep beside it, a vendor extension or a
 validation-only keyword, is kept once, inside it, but for a key the promotion policy reads
-([unmodeled](../ir/unmodeled.md#keys)). Such an entry writes no keyword for anyone else: one another
+([unmodeled](../ir/unmodeled.md#keys)), and named by the entry's report with the rest it holds,
+though the entry's reason is read from the rest alone, as what it folds is typed. Such an entry
+writes no keyword for anyone else: one another
 entry keeps or folds alike is that entry's, kept at its keyword, so each is kept once. A keyword
 two entries not kept whole keep alike, and the keywords beside the `allOf` do not write, is kept
 once, its provenance the position's pointer, as no one writer's is the same in every order of the
 entries; one the keywords beside the `allOf` write alike is theirs, kept as they keep it. A keyword
 two such folding entries write alike is the position's the same way, but `default`, `readOnly`
-and `writeOnly`, kept at the nearest entry writing them.
+and `writeOnly`, and the `xml` a parameter keeps, which holds no field for it, kept at the nearest
+entry writing them. All of this is one settlement of the node, which every writer of it keeps
+through: the position, each entry and wrapper level, the principal's build, a `$ref` entry naming
+nothing and a carrier alike. One value is one entry and one report, the outermost writer's; several
+are the outermost writer's under the plain key and each other writer's under its entry key, whole
+for an entry nothing lowers from and its colliding keywords alone for one the position lowers from;
+and where no writer stands around the others, as sibling entries do not, each value is kept under
+its writer's entry key and none under the plain key: `{type: object, allOf: [{x-foo: 1},
+{x-foo: 2}]}` keeps both entries whole and nothing under `openapi:x-foo`.
 
 A position composes beside an entry declaring a `type` that excludes `object` only where the
 conjuncts share no value but null, as `{allOf: [{type: [object, "null"], …}, {type: [string, "null"],
@@ -4085,7 +4104,12 @@ the branches leave, or, where they collapse, where the position keeps what else 
 hold, below. It is reported as an info `openapi/degraded-construct` at the branch. A `nullable`
 nothing reads is a keyword the branch's dialect does not define, which keeps the branch as any other
 does, and a `null` written for one of those keys is the key left out
-([`null-keywords`](#null-keywords)), and keeps nothing. An `enum` that repeats its `null` is the
+([`null-keywords`](#null-keywords)), and keeps nothing. A vendor extension whose value no JSON
+holds keeps nothing either: it is left out with the `openapi/degraded-construct` warning it draws
+where it is written, reported at the branch as a variant's lowering reports it, so a branch writing
+nothing else beside its null is kept nowhere, and one kept for what else it writes is kept without
+it, an extension written deeper in the branch reported by the keep where it is written. An `enum`
+that repeats its `null` is the
 document's whichever path takes the branch, so each repeat is reported as an
 `openapi/duplicate-enum-value` warning at it, as for that `enum` written alone
 ([`enum-const`](#enum-const)).
