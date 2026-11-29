@@ -822,6 +822,40 @@ func TestPrincipalKept_AKeywordFoldedEntriesKeepAlikeIsReportedByContent(t *test
 	}
 }
 
+// TestPrincipalKept_ReportsComeInTheOrderTheirReadersKeep pins the order of a
+// node's keeping reports, one reader after another whatever the order of the
+// entries: a refinement's principal's build, the position's annotations, a
+// folded entry's fold, then what the refinement keeps, the position's unread
+// keywords before an entry's, but after it at a value set; a composition's
+// build, the position's unread keywords and then its entries, first
+// (docs/compilers/openapi.md#allof-inline-residue).
+func TestPrincipalKept_ReportsComeInTheOrderTheirReadersKeep(t *testing.T) {
+	t.Parallel()
+	const array, folded = "{type: array, items: {type: string}, minimum: 1, otherWord: 5}", "{not: {type: integer}}"
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    Refined: {allOf: ["+array+", "+folded+"], maxLength: 5, unknownWord: 4}\n"+
+			"    RefinedReversed: {allOf: ["+folded+", "+array+"], maxLength: 5, unknownWord: 4}\n"+
+			"    Valued: {allOf: [{const: a, minimum: 1, otherWord: 5}, "+folded+"], maxLength: 5, unknownWord: 4}\n"+
+			"    Composed: {allOf: [{type: object, maxLength: 3, otherWord: 5}, "+folded+"], minimum: 2, unknownWord: 4}\n"))
+	require.NotNil(t, doc)
+	for name, want := range map[string][]string{
+		"Refined":         {"/allOf/0", "/unknownWord", "/allOf/1", "", "/allOf/0/otherWord"},
+		"RefinedReversed": {"/allOf/1", "/unknownWord", "/allOf/0", "", "/allOf/1/otherWord"},
+		"Valued":          {"/allOf/0", "/unknownWord", "/allOf/1", "/allOf/0/otherWord", ""},
+		"Composed":        {"", "/allOf/0/otherWord", "/allOf/0", "/unknownWord", "/allOf/1"},
+	} {
+		at := "/components/schemas/" + name
+		var reported []string
+		for _, diagnostic := range diags {
+			where := string(diagnostic.Provenance.Pointer)
+			if where == at || strings.HasPrefix(where, at+"/") {
+				reported = append(reported, strings.TrimPrefix(where, at))
+			}
+		}
+		assert.Equal(t, want, reported, name)
+	}
+}
+
 // TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere pins a bound
 // written beside a type-list principal, or on another entry: where one of its
 // variants reads it, a string variant a length or a pattern, a number variant
