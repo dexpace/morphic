@@ -93,9 +93,10 @@ func endsOnLinkLoop(chain Chain, site DocumentPointer, onLoop map[DocumentPointe
 }
 
 // linkGraphOf reads the graph of referenceTargetTable's settled sites and the
-// pure links whose entries they are, each holder of an entry and each node a
-// step of the work, and reports whether the work let it read them all. A
-// table holding no allOf entry has no link, and its graph costs nothing.
+// pure links whose entries they are, the path to each holder of an entry and
+// each node a step of the work, and reports whether the work let it read them
+// all: a budget running out on the way leaves the graph unread. A table
+// holding no allOf entry has no link, and its graph costs nothing.
 func (b *binder) linkGraphOf(referenceTargetTable *ReferenceTargetTable) (linkGraph, bool) {
 	graph := linkGraph{successors: map[DocumentPointer][]DocumentPointer{}, links: map[DocumentPointer]bool{}}
 	seen := map[DocumentPointer]bool{}
@@ -108,11 +109,7 @@ func (b *binder) linkGraphOf(referenceTargetTable *ReferenceTargetTable) (linkGr
 		return graph, true
 	}
 	for _, holder := range slices.SortedFunc(maps.Keys(seen), b.docs.compare) {
-		entries, ok := b.pureLinkEntries(referenceTargetTable, holder)
-		if b.work.over() {
-			return graph, false
-		}
-		if ok {
+		if entries, ok := b.pureLinkEntries(referenceTargetTable, holder); ok {
 			graph.successors[holder], graph.links[holder] = entries, true
 		}
 	}
@@ -143,24 +140,19 @@ func allOfHolder(site DocumentPointer) (DocumentPointer, bool) {
 // pure link: it writes an allOf each entry of which is a position writing a
 // $ref, and nothing else but notes, which say nothing of the instance.
 func (b *binder) pureLinkEntries(referenceTargetTable *ReferenceTargetTable, holder DocumentPointer) ([]DocumentPointer, bool) {
-	node := b.docs.node(holder)
-	if node == nil {
-		return nil, false
-	}
-	var list *yaml.Node
-	for _, pair := range b.docs.list[holder.Doc].view.MappingPairs(node) {
+	var items []*yaml.Node
+	for _, pair := range b.docs.list[holder.Doc].view.MappingPairs(b.docs.node(holder)) {
 		switch {
 		case pair.Key == "allOf":
-			list = nodeviewSequence(pair.Val)
+			items = sequenceItems(pair.Val)
 		case specrules.SlotOf(pair.Key) != specrules.SlotNotes:
 			return nil, false
 		}
 	}
-	if list == nil || len(list.Content) == 0 {
-		return nil, false
-	}
-	entries := make([]DocumentPointer, len(list.Content))
-	for i := range list.Content {
+	// A site written beneath holder's allOf makes it a list holding one, so
+	// a holder never lists none.
+	entries := make([]DocumentPointer, len(items))
+	for i := range items {
 		entries[i] = DocumentPointer{Doc: holder.Doc, Pointer: holder.Pointer.AppendToken("allOf").AppendToken(strconv.Itoa(i))}
 		if _, isSite := referenceTargetTable.entries[entries[i]]; !isSite {
 			return nil, false
@@ -169,13 +161,13 @@ func (b *binder) pureLinkEntries(referenceTargetTable *ReferenceTargetTable, hol
 	return entries, true
 }
 
-// nodeviewSequence returns val, its alias followed, where it is a sequence,
-// nil otherwise.
-func nodeviewSequence(val *yaml.Node) *yaml.Node {
+// sequenceItems returns the items of val, its alias followed, where it is a
+// sequence, and none otherwise.
+func sequenceItems(val *yaml.Node) []*yaml.Node {
 	if val = nodeview.Deref(val); val == nil || val.Kind != yaml.SequenceNode {
 		return nil
 	}
-	return val
+	return val.Content
 }
 
 // componentWalk is Tarjan's walk of a linkGraph's strongly connected

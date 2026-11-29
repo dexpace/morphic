@@ -99,9 +99,8 @@ func (t *MemoizingSchemaReader) Without(schema *Schema, names func(string) bool)
 	less.Node = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content}
 	less.Kinds, less.Values, less.Format, less.Number, less.Text = nil, nil, nil, nil, nil
 	less.Array, less.Object, less.Choice, less.Logic, less.Notes = nil, nil, nil, nil, nil
-	if schema.Truth == Stated && schema.m != nil {
-		fill(&less, Parsed(&less))
-	}
+	// A schema writing a key is a stated one the parser read.
+	fill(&less, Parsed(&less))
 	less.of = &Statement{Schema: &less}
 	t.without[key] = &less
 	return &less
