@@ -628,25 +628,21 @@ func refTo(name string) map[string]any { return map[string]any{"$ref": "#/compon
 
 // TestStatedAlone_LeavesOutWhatAnotherTieReaches pins which tied members keep
 // their docs compared: one a stated tie decided and nothing else reaches. A
-// member a moved report names or sits over, or one overriding a declaration a
-// tie decided, follows that tie too, and a document that did not compile
-// removes none.
+// member overriding a declaration a tie decided follows that tie too, and a
+// document that did not compile removes none.
 func TestStatedAlone_LeavesOutWhatAnotherTieReaches(t *testing.T) {
 	t.Parallel()
 	stated := []string{"property/M/p", "property/Q/q"}
 	for name, tc := range map[string]struct {
-		moved tieSites
-		tied  []string
-		doc   *ir.Document
-		want  []string
+		tied []string
+		doc  *ir.Document
+		want []string
 	}{
 		"nothing else":                    {tied: stated, doc: settledDoc(), want: stated},
-		"a moved report names one":        {moved: tieSites{nodes: []string{"property/Q/q"}}, tied: stated, doc: settledDoc(), want: []string{"property/M/p"}},
-		"a moved report sits over one":    {moved: tieSites{pointers: []string{"/Q"}}, tied: stated, doc: settledDoc(), want: []string{"property/M/p"}},
 		"one overrides a tied member":     {tied: []string{"property/AB/p", "property/M/p", "property/Q/q"}, doc: settledDoc(), want: []string{"property/Q/q"}},
-		"a document that did not compile": {moved: tieSites{nodes: []string{"property/Q/q"}}, tied: stated, want: stated},
+		"a document that did not compile": {tied: []string{"property/AB/p", "property/M/p", "property/Q/q"}, want: stated},
 	} {
-		assert.Equal(t, tc.want, statedAlone(stated, tc.moved, tc.tied, tc.doc, nil), name)
+		assert.Equal(t, tc.want, statedAlone(stated, tieSites{}, tc.tied, tc.doc, nil), name)
 	}
 	assert.Empty(t, statedAlone(nil, tieSites{}, nil, settledDoc(), nil))
 	assert.Equal(t, []string{"property/M/p", "property/Q/q"}, stated, "the members handed in are left as they were")
