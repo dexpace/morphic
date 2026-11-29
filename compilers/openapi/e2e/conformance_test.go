@@ -235,6 +235,7 @@ func conformanceCases() []conformanceCase {
 		{"type-array-bounds", assertTypeArrayBounds},
 		{"type-array-discriminator", assertTypeArrayDiscriminator},
 		{"enum-string", assertEnumString},
+		{"enum-bounds", assertEnumBounds},
 		{"enum-numeric", assertEnumNumeric},
 		{"string-const-union", assertStringConstUnion},
 		{"empty-enum", assertEmptyEnum},
