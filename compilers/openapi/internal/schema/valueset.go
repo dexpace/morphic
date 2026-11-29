@@ -113,14 +113,15 @@ func principalDispatch(allOfEntryValue allOfEntry) dispatch {
 // stands for the position whichever conjunct decides it
 // (docs/compilers/openapi.md#allof-refinement). What allOfEntryValue writes
 // beside its set that the node has no field for is kept on it, each keyword at
-// its own pointer, as on any node a schema lowers to.
+// its own pointer, as on any node a schema lowers to. What the position keeps
+// unread of its own keywords is returned apart, ownDiags, reported after what
+// the principal keeps (settlePrincipalKept).
 func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, allOfEntryValue allOfEntry, pointer jsontext.Pointer,
-) (builtPosition, []ir.Diagnostic) {
+) (built builtPosition, diags, ownDiags []ir.Diagnostic) {
 	bs := allOfEntryValue.schema.Schema
 	dispatch := principalDispatch(allOfEntryValue)
 	st := stand{of: schema, at: pointer}
 	site := valueSetSite{set: bs, written: allOfEntryValue.pointer, at: st}
-	var built builtPosition
 	var builtDiags []ir.Diagnostic
 	switch dispatch.won {
 	case "const":
@@ -130,7 +131,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 	default:
 		built = lowerNullAlone(loweringContext, ts, site)
 	}
-	var keptDiags, ownDiags []ir.Diagnostic
+	var keptDiags []ir.Diagnostic
 	if built.node != nil {
 		keptDiags = keepUnread(loweringContext, ts, bs, allOfEntryValue.pointer, &built, dispatch, st)
 		holdBuiltAround(st, &built, bs, allOfEntryValue.pointer)
@@ -139,7 +140,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReads(schema, built.node)}
 		ownDiags = keepUnread(loweringContext, ts, schema, pointer, &ownBuilt, dispatchOf(schema).besideAllOf(), stand{})
 	}
-	return built, slices.Concat(builtDiags, missingArrayItems(loweringContext, bs, allOfEntryValue.pointer), keptDiags, ownDiags)
+	return built, slices.Concat(builtDiags, missingArrayItems(loweringContext, bs, allOfEntryValue.pointer), keptDiags), ownDiags
 }
 
 // setType is the ValueType of the Enum or Literal a refinement's value set

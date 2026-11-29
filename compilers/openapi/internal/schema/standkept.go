@@ -52,7 +52,7 @@ type principalKept struct {
 	builtPointer jsontext.Pointer
 	// deferred holds each principal reader's keeping, in the order the readers
 	// said them as the build unwound, until settlePrincipalKept applies them in
-	// reverse of that order, outermost first, after the position has written.
+	// that order after the position has written.
 	deferred []deferredKeep
 	// shape is how the reader that built the node names it in a report
 	// (positionShape), which the position's reports say too.
@@ -339,12 +339,12 @@ func settlePrincipalKept(loweringContext lowering.Ctx, ts *compile.Types, held *
 		builtDiags = keepBuilt(loweringContext, allOfEntries(loweringContext, held.builtStand.of, held.builtStand.at),
 			held, unmodeled, held.builtSchema, held.builtPointer, held.builtEntries)
 	}
-	// Apply deferred keepings in outermost-to-innermost order (reverse of
-	// unwind), matching the order keepAround applied keepStanding as frames
-	// unwound past the position. The build's readers report before what the
-	// build kept, and the keeping said after the build (afterBuilt) after it.
+	// Apply deferred keepings in the order the readers said them, as the
+	// build unwound: hoistScalar's text bounds before keepUnread's. The build's
+	// readers report before what the build kept, and the keeping said after
+	// the build (afterBuilt) after it.
 	var innerDiags, afterBuiltDiags []ir.Diagnostic
-	for _, item := range slices.Backward(held.deferred) {
+	for _, item := range held.deferred {
 		diags := keepStanding(loweringContext, ts, allOfEntries(loweringContext, item.st.of, item.st.at),
 			held, unmodeled, item.schema, item.pointer, item.keeping)
 		if item.afterBuilt {

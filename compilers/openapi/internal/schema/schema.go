@@ -385,8 +385,8 @@ func allOfComposes(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 // a const there being one of its conjuncts rather than its rival. A value set
 // an inline principal writes stands at the position, as one written beside the
 // allOf does, and either is typed by every conjunct (valueSetSite.valueType).
-// Any other schema lowers by its dispatch (lowerDispatched). It returns the
-// findings of a refinement's disjoint conjuncts apart, after the body's.
+// Any other schema lowers by its dispatch (lowerDispatched). Findings reported
+// after the settled ones (settlePrincipalKept) are returned apart.
 func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, st stand,
 ) (builtPosition, []ir.Diagnostic, []ir.Diagnostic) {
 	if st.of != nil {
@@ -406,11 +406,11 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 	// what it keeps unread is (finishUnread); a node it does not own, by each
 	// visit.
 	var built builtPosition
-	var diags []ir.Diagnostic
+	var diags, ownDiags []ir.Diagnostic
 	switch entry, isValueSet := valueSetPrincipal(refinement); {
 	case isValueSet:
 		resolveBeaten(loweringContext, ts, refinement)
-		built, diags = lowerPrincipalValueSet(loweringContext, ts, schema, entry, pointer)
+		built, diags, ownDiags = lowerPrincipalValueSet(loweringContext, ts, schema, entry, pointer)
 	case picked:
 		resolveBeaten(loweringContext, ts, refinement)
 		built, diags = lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, st)
@@ -424,7 +424,7 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 	case !LoweredToOwnNode(loweringContext, pointer, ir.TypeRef{Target: built.id}):
 		disjointDiags = refinedDisjoint(loweringContext, schema, refinement, nil, nil)
 	}
-	return built, diags, disjointDiags
+	return built, diags, slices.Concat(ownDiags, disjointDiags)
 }
 
 // refinedDisjoint reports the refinement refinementValue of schema whose union
