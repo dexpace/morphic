@@ -489,10 +489,10 @@ func TestUnionBesideBody_ATypeListOnAnEntryIsReadAsBesideTheUnion(t *testing.T) 
 
 // TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest holds that a branch
 // sharing no kind with a rest admitting an object and a string is dead, as
-// beside a rest of objects alone: no variant, the union kept once, one report
-// at its keyword; that
-// a string or null beside an object or null leaves null alone; and that two
-// unions sharing no value are reported (GitHub #2089).
+// beside a rest of objects alone: no variant, the branch kept under its own
+// key, one report at the schema, as a body holding an object keeps a dead
+// branch; that a string or null beside an object or null leaves null alone;
+// and that two unions sharing no value are reported (GitHub #2089).
 func TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest(t *testing.T) {
 	t.Parallel()
 	rows := besideRows(map[string][2]string{
@@ -504,12 +504,12 @@ func TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest(t *testing.T) {
 	objectOrString := readings[false]["ObjectOrString"]["Flat"]["component"]
 	assert.Equal(t, ir.KindUnion, objectOrString.View.Kind)
 	assert.Len(t, objectOrString.View.Variants, 1, "the boolean branch is no variant")
-	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}, objectOrString.View.Kept,
-		"the union holding the dead branch is kept once")
+	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf/1": ir.ReasonDegradedLowering}, objectOrString.View.Kept,
+		"the dead branch is kept under its own key")
 	assert.Equal(t, []string{"warning " + diag.UnsatisfiableSchema}, notInfos(objectOrString.Findings))
 	_, flatDiags := compileAnnotationSpec(t, "rest", admissionSpec("3.1.0", "", append(slices.Clone(besideShared),
 		"P: "+rows[slices.IndexFunc(rows, func(r spellingRow) bool { return r.name == "ObjectOrString" })].spellings["Flat"])...))
-	requireOneUnsatisfiable(t, flatDiags, "/components/schemas/P", "/components/schemas/P/oneOf", "oneOf/1")
+	requireOneUnsatisfiable(t, flatDiags, "/components/schemas/P", "/components/schemas/P", "oneOf/1")
 	stringOrNull := readings[false]["StringOrNull"]["Flat"]["component"]
 	assert.Equal(t, ir.KindEnum, stringOrNull.View.Kind, "null alone is admitted")
 	assert.True(t, stringOrNull.View.Nullable)
