@@ -1451,7 +1451,16 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/DefaultPastAnotherBoundBoundFirst/allOf/1/properties/p"
-      }
+      },
+      "related": [
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/DefaultPastAnotherBoundBoundFirst/allOf/0/properties/p"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
@@ -1460,7 +1469,16 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/DefaultPastAnotherBoundDefaultFirst/allOf/0/properties/p"
-      }
+      },
+      "related": [
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/DefaultPastAnotherBoundDefaultFirst/allOf/0/properties/p"
+          }
+        }
+      ]
     },
     {
       "severity": "warning",

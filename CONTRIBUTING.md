@@ -435,6 +435,7 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    ID lives in, source-addressed as well as minted (`docs/ir/identity.md`), and stamp
    `ir.IRVersion`. Once the last lowering returns, take the registry from `compile.Types.Finish` and
    report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does: they carry a
+   `compile/alias-base-rewritten` error for each alias a settlement rewrote and a
    `compile/registry-refused` error for each entry the registry refused. Take the `*compile.Types`
    as a parameter, as `run` does, so a test can drive the refusal no source provokes. Name each
    source in `Document.Sources` with the format it was recognized as and `ir.SourceHash` of its

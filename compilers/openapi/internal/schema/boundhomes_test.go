@@ -4,6 +4,8 @@
 package schema_test
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -131,5 +133,33 @@ func TestRefinement_AnOwnedNodeHoldsTheSameWhicheverIsDeclaredFirst(t *testing.T
 		second, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", decl+use))
 		openapitest.RequireNoErrorDiags(t, diags)
 		assert.Empty(t, cmp.Diff(first.Types, second.Types), name)
+	}
+}
+
+// TestRefinement_ABodyBesideAKeptUnionHoldsTheBoundsItsEntriesFold pins that an
+// array written beside a oneOf kept verbatim holds the bound its allOf entry
+// writes as it holds one written beside its type, at 3.0 as at 3.1: in its
+// constraints alone, with nothing kept but the union and no finding but the
+// union's. The union holds no bound, so the body's own types decide where its
+// entries' bounds land.
+func TestRefinement_ABodyBesideAKeptUnionHoldsTheBoundsItsEntriesFold(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{items: {maxLength: 2}}, {minItems: 4}]"
+	for name, schema := range map[string]string{
+		"on an allOf entry":   "{type: array, uniqueItems: true, items: {type: string}, " + union + ", allOf: [{maxItems: 9}]}",
+		"beside its own type": "{type: array, uniqueItems: true, maxItems: 9, items: {type: string}, " + union + "}",
+	} {
+		for _, version := range []string{"3.0.3", "3.1.0"} {
+			at := name + " at " + version
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, "    F: "+schema+"\n"))
+			assert.Equal(t, []string{`info openapi/validation-only-keyword /components/schemas/F: validation-only keyword "oneOf" kept verbatim under Unmodeled`},
+				reported(diags), at)
+			assert.Empty(t, validated(t, doc), at)
+			require.Equal(t, string(ir.ReasonValidationOnly), unionReading(doc, "F"), "%s: the union is kept verbatim", at)
+			assert.Equal(t, []string{"openapi:oneOf"}, slices.Sorted(maps.Keys(typeByName(doc, "F").Common().Unmodeled)), at)
+			cons := constraintsOf(t, typeByName(doc, "F"))
+			require.NotNil(t, cons, at)
+			assert.Equal(t, ir.Constraints{MaxItems: new(int64(9)), UniqueItems: true}, *cons, at)
+		}
 	}
 }

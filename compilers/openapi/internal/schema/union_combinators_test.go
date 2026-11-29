@@ -22,7 +22,7 @@ import (
 // TestUnionCombinators_CoDeclaredKeepsTheBoundsWrittenBesideIt pins that
 // keeping a union verbatim does not cost the position the value constraints
 // written beside it. The alias holding the union owns the pointer, so
-// hoistDeclarationHome does not hoist the alias that would carry the bounds,
+// homeDeclaration does not hoist the alias that would carry the bounds,
 // and this alias must carry them itself (GitHub #343). Both reasons that keep a
 // union hoist the same alias, and anyOf takes the same path as oneOf. The last
 // case pins that a co-declared bound pair adds nothing beside the union.

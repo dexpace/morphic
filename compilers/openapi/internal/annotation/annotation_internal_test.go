@@ -5,7 +5,6 @@ package annotation
 
 import (
 	"encoding/json/jsontext"
-	"slices"
 	"strings"
 	"testing"
 
@@ -153,10 +152,8 @@ func TestDialectAt_KeepsEachKeywordOutOfScope(t *testing.T) {
 		assert.Equal(t, ir.ReasonOutOfScope, entry.Reason)
 	}
 	assert.Len(t, diags, 2, "each exclusion is announced where it was written")
-	assert.True(t, slices.ContainsFunc(slices.Collect(DialectKeywords()), func(keyword string) bool {
-		_, read := standaloneSchema(s).Key(keyword)
-		return read
-	}), "and the keys the hoist gate reads agree a node is needed to hold them")
+	assert.ElementsMatch(t, []string{"$id", "$schema", "$vocabulary"}, dialectKeywords[:],
+		"a keyword joining or leaving the exclusion must be decided here too")
 }
 
 // TestDialectAt_SaysWhatEachKeywordIsReadFor pins what the info at each kept
@@ -680,4 +677,31 @@ func standaloneSchema(s *oas3.Schema) *statement.Schema {
 		return nil
 	}
 	return standalone(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](s)).Schema
+}
+
+// TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone pins ReadKeeps to each kind
+// of thing Read keeps of a schema written at a declaration, and to false for
+// one writing only what Read reads none of.
+func TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, body string
+		want       bool
+	}{
+		{"a bound, which Read reads none of", "type: string\nminLength: 1\n", false},
+		{"a title", "title: Named\n", true},
+		{"external docs", "externalDocs: {url: 'https://example.com'}\n", true},
+		{"a deprecation", "deprecated: true\n", true},
+		{"a redaction", "type: string\nformat: password\n", true},
+		{"XML hints", "xml: {name: n}\n", true},
+		{"an example", "example: 1\n", true},
+		{"an extension", "x-acme: 1\n", true},
+		{"a validation-only keyword", "not: {type: string}\n", true},
+		{"a dialect keyword", "$id: 'urn:example:a'\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, ReadKeeps(standaloneSchema(schemaFromYAML(t, tc.body)), Dialect{}))
+		})
+	}
 }

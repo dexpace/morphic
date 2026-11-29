@@ -143,11 +143,12 @@ func TestFold_ADroppedFirstDeclarationIsKept(t *testing.T) {
 }
 
 // TestFold_AConstraintConflictNamesTheDeclarationKeptFrom pins where a
-// constraint conflict points: at the declaration that wrote the value kept,
-// which is not the last declaration where that one sets none.
+// constraint conflict points (docs/compilers/openapi.md#allof-redeclared-property):
+// at the declaration that lost, naming as kept the first written of the
+// declarations giving the value kept, never the last declaration where that
+// one sets none, and the same one in either order of those agreeing.
 func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 	t.Parallel()
-	stubbed, recorded := stubMerger(narrowingRegistry())
 	pattern := func(p string) *ir.Constraints { return &ir.Constraints{Pattern: p} }
 	d := func(at string, constraints *ir.Constraints) declaration {
 		return declaration{
@@ -155,15 +156,22 @@ func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 			source:   written(`{}`),
 		}
 	}
+	for name, decls := range map[string][]declaration{
+		"as written": {d("/a", pattern("^y$")), d("/b", pattern("^x$")), d("/c", pattern("^x$")), d("/d", nil)},
+		"reversed":   {d("/a", pattern("^y$")), d("/c", pattern("^x$")), d("/b", pattern("^x$")), d("/d", nil)},
+	} {
+		stubbed, recorded := stubMerger(narrowingRegistry())
 
-	got := stubbed.fold([]declaration{d("/a", pattern("^y$")), d("/b", pattern("^x$")), d("/c", pattern("^x$")), d("/d", nil)})
+		got := stubbed.fold(decls)
 
-	require.NotNil(t, got.Constraints)
-	assert.Equal(t, "^x$", got.Constraints.Pattern)
-	require.Len(t, *recorded, 1, "an agreeing declaration is no conflict")
-	assert.Equal(t, jsontext.Pointer("/a"), (*recorded)[0].Provenance.Pointer)
-	assert.Contains(t, (*recorded)[0].Message, "kept what the declaration at /c says over the one at /a",
-		"the last to write the kept value is named, not one agreeing with it")
+		require.NotNil(t, got.Constraints, name)
+		assert.Equal(t, "^x$", got.Constraints.Pattern, name)
+		require.Len(t, *recorded, 1, "%s: an agreeing declaration is no conflict", name)
+		assert.Equal(t, jsontext.Pointer("/a"), (*recorded)[0].Provenance.Pointer, name)
+		assert.Contains(t, (*recorded)[0].Message, "kept what the declaration at /b says over the one at /a", name)
+		require.Len(t, (*recorded)[0].Related, 1, name)
+		assert.Equal(t, ir.Related{Role: ir.RelatedKept, Provenance: ptrAt("/b")}, (*recorded)[0].Related[0], name)
+	}
 }
 
 // TestFold_ADroppedDeclarationStillSaysWhatIsNotShape pins what a declaration

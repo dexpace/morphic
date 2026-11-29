@@ -16,7 +16,6 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -281,7 +280,7 @@ func enumMemberPrimitive(entries []enumEntry) (ir.PrimitiveKind, bool) {
 // enumMembersAre asks of the members they lower to.
 func entriesAre(entries []enumEntry, primitive ir.PrimitiveKind) bool {
 	for _, enumEntry := range entries {
-		if !merge.Admits(primitive, enumEntry.val) {
+		if !ir.PrimitiveAdmits(primitive, enumEntry.val) {
 			return false
 		}
 	}
@@ -445,7 +444,7 @@ func hoistLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSet
 // object, which no primitive types. A refinement's value set is then typed by
 // every conjunct (valueSetSite.valueType).
 func literalValueType(schema *statement.Schema, val ir.Value) ir.PrimitiveKind {
-	if primitive, ok := declaredPrimitive(schema, func(primitiveKind ir.PrimitiveKind) bool { return merge.Admits(primitiveKind, val) }); ok {
+	if primitive, ok := declaredPrimitive(schema, func(primitiveKind ir.PrimitiveKind) bool { return ir.PrimitiveAdmits(primitiveKind, val) }); ok {
 		return primitive
 	}
 
@@ -557,7 +556,7 @@ func membersTyped(members []ir.EnumMember, schema *statement.Schema) bool {
 // enumMembersAre reports whether every member's value is a value of primitive.
 func enumMembersAre(members []ir.EnumMember, primitive ir.PrimitiveKind) bool {
 	for _, enumMember := range members {
-		if !merge.Admits(primitive, enumMember.Value) {
+		if !ir.PrimitiveAdmits(primitive, enumMember.Value) {
 			return false
 		}
 	}
