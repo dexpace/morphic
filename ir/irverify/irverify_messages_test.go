@@ -322,6 +322,14 @@ func messageCases() []messageCase {
 		}, "ir/discriminator-route-repeated", fmt.Sprintf(
 			"discriminator routes the tag %q in DecodeOnlyRoutes, a second spelling of the route a variant's type name "+
 				"gives it beside an empty Mapping", illFormed)},
+		{"related decided unresolved", func() *ir.Document {
+			doc := typesDoc(namedModel("type/x/A"))
+			finding := ir.NewDiagnostic(ir.SeverityInfo, "x/finding", "m", ir.Provenance{Source: ir.NoSource})
+			finding.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/" + illFormed}}}
+			doc.Diagnostics = []ir.Diagnostic{finding}
+			return doc
+		}, "ir/related-decided-unresolved", fmt.Sprintf(
+			"diagnostic says it decided node %q, which the document does not hold", "property/x/"+illFormed)},
 		{"irVersion", func() *ir.Document {
 			doc := typesDoc(namedModel("type/x/A"))
 			doc.IRVersion = illFormed

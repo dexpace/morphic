@@ -295,7 +295,7 @@ func (r *refReserver) drain(loweringContext lowering.Ctx, ts *compile.Types, tra
 	if len(worklist) == 0 {
 		return
 	}
-	slices.SortFunc(worklist, reftable.PositionOrder(r.table))
+	reftable.SortPositions(r.table, worklist)
 	for head := 0; head < len(worklist); head++ {
 		for _, i := range r.byAncestor[worklist[head]] {
 			if r.reserved[i] {

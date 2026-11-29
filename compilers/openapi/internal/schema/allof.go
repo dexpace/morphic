@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -659,7 +660,7 @@ func selectAllOfBase(loweringContext lowering.Ctx, entries []allOfEntry, id ir.T
 		}
 	}
 	// Ranked by whether the hierarchy routes id, by reference text, then by
-	// pointer, for a $ref written twice.
+	// where the entry is written, for a $ref written twice.
 	// Only a target in a hierarchy can be elected, so only its routes are read:
 	// a walk of the ancestors per $ref costs a wide composition naming no
 	// hierarchy a walk of the whole graph each.
@@ -672,7 +673,7 @@ func selectAllOfBase(loweringContext lowering.Ctx, entries []allOfEntry, id ir.T
 		_, a := refSpelling(entries[i].schema)
 		_, b := refSpelling(entries[j].schema)
 		return cmp.Or(compareTrueFirst(routes[i], routes[j]), strings.Compare(a, b),
-			strings.Compare(string(entries[i].pointer), string(entries[j].pointer)))
+			provenance.ComparePointers(entries[i].pointer, entries[j].pointer))
 	})
 	return merge.SelectBase(refIdxs, func(i int) bool {
 		target := refBranchTarget(loweringContext, entries[i].schema)

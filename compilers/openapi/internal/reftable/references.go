@@ -280,21 +280,13 @@ func (o *objects) reference(objectKeyValue objectKey) (Reference, bool) {
 	return reference, false
 }
 
-// compareObjects orders reference objects by position in docsValue, then by
-// kind.
-func compareObjects(docsValue *docs) func(objectKeyValue, otherObjectKey objectKey) int {
-	return func(objectKeyValue, otherObjectKey objectKey) int {
-		if c := docsValue.compare(objectKeyValue.at, otherObjectKey.at); c != 0 {
-			return c
-		}
-		return int(objectKeyValue.kind) - int(otherObjectKey.kind)
-	}
-}
-
 // settleAll answers each of keys, the reference objects binder.settle took,
 // in order of position and then kind, as settle answers sites.
 func (o *objects) settleAll(referenceTargetTable *ReferenceTargetTable, keys []objectKey) {
-	slices.SortFunc(keys, compareObjects(o.b.docs))
+	positions := positionKeysOf(o.b.docs)
+	sortByKeys(keys, func(key []byte, objectKeyValue objectKey) []byte {
+		return positions.appendObject(key, objectKeyValue.at, objectKeyValue.kind)
+	})
 	for _, objectKey := range keys {
 		if o.b.work.cancelled() {
 			return
@@ -337,9 +329,7 @@ func (o *objects) attribute(referenceTargetTable *ReferenceTargetTable) map[obje
 			starts = append(starts, reference)
 		}
 	}
-	slices.SortFunc(starts, func(reference, referenceValue Reference) int {
-		return compareObjects(o.b.docs)(objectKey{at: reference.Site, kind: reference.Kind}, objectKey{at: referenceValue.Site, kind: referenceValue.Kind})
-	})
+	sortByKeys(starts, positionKeysOf(o.b.docs).appendReference)
 	reach := map[objectKey]DocumentPointer{}
 	for _, reference := range starts {
 		for documentPointer := reference.Hop.Target; ; {

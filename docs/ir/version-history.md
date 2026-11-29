@@ -1318,3 +1318,12 @@ it sees. Changes made together in one bump are listed together under it.
   ([`union-beside-structure`](../compilers/openapi.md#union-beside-structure)). It names a schema by
   the titles its statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref`
   names nothing names no node ([`naming`](../compilers/openapi.md#naming)).
+  Its member fold's reports each sit at, and name, a place writing what they speak of, never the
+  `allOf` entry bringing the declaration, and name no node in `Provenance.Node`; each lists every
+  member it decided as `decided`, and one about two declarations names as `kept` the first written of
+  those agreeing with the one kept, so no order of the entries decides it. Reports alike but for those
+  members are said once, after pruning, naming the field they compose, and one left deciding none
+  goes, unless it is an error
+  ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)). `irverify`
+  reports a `decided` entry naming no type or property the document holds
+  (`ir/related-decided-unresolved`, [provenance](./provenance.md#related-places)).
