@@ -1807,12 +1807,14 @@ func pointerStrings[P ~string](pointers []P) []string {
 	return out
 }
 
-// TestRefinement_PastItsBudgetStaysAComposition pins the bounds on the reading: a
-// target it cannot finish reading leaves a position weighing two conjuncts as it
-// was, and one read to the last step refines, while one $ref weighed alone
-// refines alike on both sides of each bound
+// TestRefinement_PastItsBudgetWhatIsLeftDecides pins the bounds on the reading:
+// a target it cannot finish reading cuts the comparison of two conjuncts, and
+// what the conjuncts say decides, never a Model for a string: beside a type
+// saying nothing past its kind the $ref is the position, and beside a format it
+// is a use of the kind both admit. One read to the last step refines, and one
+// $ref weighed alone refines alike on both sides of each bound
 // (docs/compilers/openapi.md#allof-refinement).
-func TestRefinement_PastItsBudgetStaysAComposition(t *testing.T) {
+func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, 256, schema.MaxAdmissionReads, "docs/compilers/openapi.md#allof-refinement says so")
 	assert.Equal(t, 4096, schema.MaxAdmissionMembers, "docs/compilers/openapi.md#allof-refinement says so")
@@ -1842,9 +1844,9 @@ func TestRefinement_PastItsBudgetStaysAComposition(t *testing.T) {
 		fmt.Fprintf(&b, "    C%d: {type: string}\n", links-1)
 		return b.String()
 	}
-	for name, tc := range map[string]struct{ within, past string }{
-		"enum members": {enum(schema.MaxAdmissionMembers), enum(schema.MaxAdmissionMembers + 1)},
-		"schemas read": {chain(schema.MaxAdmissionReads / 2), chain(schema.MaxAdmissionReads/2 + 1)},
+	for name, tc := range map[string]struct{ within, past, target string }{
+		"enum members": {enum(schema.MaxAdmissionMembers), enum(schema.MaxAdmissionMembers + 1), "Big"},
+		"schemas read": {chain(schema.MaxAdmissionReads / 2), chain(schema.MaxAdmissionReads/2 + 1), "C0"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1856,9 +1858,12 @@ func TestRefinement_PastItsBudgetStaysAComposition(t *testing.T) {
 			within, ok := typeByName(doc, "One").(*ir.Scalar)
 			require.True(t, ok, "at the bound one $ref refines: got %T", typeByName(doc, "One"))
 			doc, _ = parseFull(t, openapitest.ComponentSpecVer("3.1.0", tc.past))
-			for _, name := range []string{"S", "F"} {
-				_, ok := typeByName(doc, name).(*ir.Model)
-				assert.True(t, ok, "past it, %s does not: got %T", name, typeByName(doc, name))
+			for name, base := range map[string]ir.TypeID{"S": componentID(tc.target), "F": primitive(ir.PrimitiveString)} {
+				scalar, ok := typeByName(doc, name).(*ir.Scalar)
+				if assert.True(t, ok, "past it, %s is no Model: got %T", name, typeByName(doc, name)) &&
+					assert.NotNil(t, scalar.Base, name) {
+					assert.Equal(t, base, scalar.Base.Target, name)
+				}
 			}
 			past, ok := typeByName(doc, "One").(*ir.Scalar)
 			require.True(t, ok, "past it, one $ref still refines: got %T", typeByName(doc, "One"))
@@ -1868,9 +1873,10 @@ func TestRefinement_PastItsBudgetStaysAComposition(t *testing.T) {
 	}
 }
 
-// TestRefinement_PastItsConjunctBoundStaysAComposition pins the bound on the
-// election, which compares every pair of conjuncts.
-func TestRefinement_PastItsConjunctBoundStaysAComposition(t *testing.T) {
+// TestRefinement_PastItsConjunctBoundTheConjunctsDecide pins the bound on the
+// election, which compares every pair of conjuncts: past it, entries saying
+// nothing past their kind leave the string they all name, not a Model.
+func TestRefinement_PastItsConjunctBoundTheConjunctsDecide(t *testing.T) {
 	t.Parallel()
 	entries := func(n int) string {
 		return "[" + strings.TrimSuffix(strings.Repeat("{type: string}, ", n), ", ") + "]"
@@ -1879,13 +1885,16 @@ func TestRefinement_PastItsConjunctBoundStaysAComposition(t *testing.T) {
 	_, ok := typeByName(doc, "S").(*ir.Scalar)
 	assert.True(t, ok, "at the bound it refines: got %T", typeByName(doc, "S"))
 	doc, _ = parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: "+entries(schema.MaxRefinedConjuncts+1)+"}\n"))
-	_, ok = typeByName(doc, "S").(*ir.Model)
-	assert.True(t, ok, "past it, it does not: got %T", typeByName(doc, "S"))
+	past, ok := typeByName(doc, "S").(*ir.Scalar)
+	require.True(t, ok, "past it, it is no Model: got %T", typeByName(doc, "S"))
+	require.NotNil(t, past.Base)
+	assert.Equal(t, primitive(ir.PrimitiveString), past.Base.Target)
 }
 
-// TestRefinement_ACappedEntryStaysAComposition pins a wrapper past the
-// flattening depth, whose own allOf the reading does not reach.
-func TestRefinement_ACappedEntryStaysAComposition(t *testing.T) {
+// TestRefinement_ACappedEntryIsTheTopType pins a wrapper past the flattening
+// depth, whose own allOf the reading does not reach: the position is the top
+// type keeping its allOf whole, not a Model.
+func TestRefinement_ACappedEntryIsTheTopType(t *testing.T) {
 	t.Parallel()
 	body := "{type: string}"
 	for range statement.MaxFlattenDepth + 2 {
@@ -1893,8 +1902,11 @@ func TestRefinement_ACappedEntryStaysAComposition(t *testing.T) {
 	}
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+body+"\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	_, ok := typeByName(doc, "S").(*ir.Model)
-	assert.True(t, ok, "got %T", typeByName(doc, "S"))
+	top, ok := typeByName(doc, "S").(*ir.Scalar)
+	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	require.NotNil(t, top.Base)
+	assert.Equal(t, primitive(ir.PrimitiveAny), top.Base.Target)
+	assert.Contains(t, top.Unmodeled, "openapi:allOf")
 }
 
 // TestRefinement_AKeptEntryTheIRCannotHoldIsNotAnnounced pins the report to what
@@ -2047,14 +2059,17 @@ func TestRefinement_ValuesCompareAsJSON(t *testing.T) {
 	}
 }
 
-// TestRefinement_AConstUnreadableStaysAComposition pins a value set no reading can
-// convert: an instance it cannot compare is one it cannot answer for.
-func TestRefinement_AConstUnreadableStaysAComposition(t *testing.T) {
+// TestRefinement_AConstUnreadableIsNoConjunct pins a value set no reading can
+// convert: kept and reported as it is, it is no conjunct of the reading, so an
+// allOf of it alone is the top type, not a Model.
+func TestRefinement_AConstUnreadableIsNoConjunct(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{const: "+unpreservableValue+"}]}\n"))
-	_, ok := typeByName(doc, "S").(*ir.Model)
-	assert.True(t, ok, "got %T", typeByName(doc, "S"))
+	top, ok := typeByName(doc, "S").(*ir.Scalar)
+	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	require.NotNil(t, top.Base)
+	assert.Equal(t, primitive(ir.PrimitiveAny), top.Base.Target)
 }
 
 // TestRefinement_DecidingSchemaIsAskedOfAWholeChain pins the reader of a body's
