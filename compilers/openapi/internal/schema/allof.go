@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -622,7 +623,7 @@ func selectAllOfBase(loweringContext lowering.Ctx, entries []allOfEntry, id ir.T
 		_, a := refSpelling(entries[i].schema)
 		_, b := refSpelling(entries[j].schema)
 		return cmp.Or(compareTrueFirst(routes[i], routes[j]), strings.Compare(a, b),
-			merge.ComparePointers(entries[i].pointer, entries[j].pointer))
+			provenance.ComparePointers(entries[i].pointer, entries[j].pointer))
 	})
 	return merge.SelectBase(refIdxs, func(i int) bool {
 		target := refBranchTarget(loweringContext, entries[i].schema)

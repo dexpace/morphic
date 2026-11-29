@@ -14,7 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -454,7 +454,7 @@ var keywordRank = map[string]int{"type": 0, "oneOf": 1, "anyOf": 2}
 
 // compareConjunctNames orders two names of a disjoint report as every report
 // lists them: the keywords beside the allOf by keywordRank, then each entry
-// by where its path is written (merge.ComparePointers), its own keywords in
+// by where its path is written (provenance.ComparePointers), its own keywords in
 // the same order.
 func compareConjunctNames(a, b string) int {
 	pa, _, _ := strings.Cut(a, ": ")
@@ -463,7 +463,7 @@ func compareConjunctNames(a, b string) int {
 	db, kb := splitConjunctName(pb)
 	if da != db {
 		// The keywords beside the allOf have no path, which sorts first.
-		return merge.ComparePointers(jsontext.Pointer("/"+da), jsontext.Pointer("/"+db))
+		return provenance.ComparePointers(jsontext.Pointer("/"+da), jsontext.Pointer("/"+db))
 	}
 	return cmp.Compare(keywordRank[ka], keywordRank[kb])
 }
