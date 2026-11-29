@@ -93,3 +93,34 @@ func TestConstraintIntersection_ReadsAStepsNumeratorInLowestTerms(t *testing.T) 
 		}
 	}
 }
+
+// TestConstraintIntersection_RefusesALongCoefficientInBoundedWork pins the
+// work a step meet reads, counted in coefficient digits made integers and
+// divisions by five: a step far below a unit spelled in one digit meets
+// another reading nothing; a coefficient of 100,000 digits is refused unread;
+// and 2^-5000, spelled 5^5000e-5000, carries a power of five past the 4,096th
+// and is refused after at most that many divisions, where stripping every five
+// the exponent allows costs one division per unit of it; 5^-5000, spelled
+// 2^5000e-5000, is refused as a power of two past it.
+func TestConstraintIntersection_RefusesALongCoefficientInBoundedWork(t *testing.T) {
+	t.Parallel()
+	const mostWork = 4096 + 4097 // a coefficient at the bound and one division past the power's
+	fivesOverTen := new(big.Int).Exp(big.NewInt(5), big.NewInt(5000), nil).String() + "e-5000"
+	twosOverTen := new(big.Int).Exp(big.NewInt(2), big.NewInt(5000), nil).String() + "e-5000"
+	for name, tc := range map[string]struct {
+		step, beside string
+		refused      bool
+	}{
+		"a step far below a unit, in one digit": {step: "1e-1000000", beside: "3"},
+		"a coefficient of 100,000 digits":       {step: "0." + strings.Repeat("1", 100_000), refused: true, beside: "3"},
+		"a power of five past the bound":        {step: fivesOverTen, refused: true, beside: "1"},
+		"a power of two past the bound":         {step: twosOverTen, refused: true, beside: "1"},
+	} {
+		refused, work, err := ir.StepBoundWork(tc.step)
+		require.NoError(t, err, name)
+		assert.Equal(t, tc.refused, refused, name)
+		assert.LessOrEqual(t, work, mostWork, "%s: the work a refusal reads", name)
+		_, met := stepMeet(t, tc.step, tc.beside)
+		assert.Equal(t, !tc.refused, met, "%s: whether it meets %s", name, tc.beside)
+	}
+}

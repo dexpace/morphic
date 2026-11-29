@@ -3345,8 +3345,10 @@ value is a multiple of the other, and otherwise their least common multiple, a n
 declaration wrote, whose multiples are exactly those both admit. `pattern`, `patternMessage`,
 `precision` and `scale` have no order and no one value saying two of them, so the last declaration
 to set one keeps it, as does `multipleOf` for two distinct steps where either's numerator in lowest
-terms, or their common multiple's, passes 1,024 digits, a bound every divisor of a multiple met
-meets too, so steps meet alike in every grouping. The title, description, external links, deprecation, XML
+terms, or their common multiple's, passes 1,024 digits, or where a step's digits carry a power of two
+or of five past the 4,096th beside that numerator, as `5^5000e-5000` does: bounds every step a meet
+folds in meets too, so steps meet alike in every grouping, and a step past them is refused before
+its arithmetic is read. The title, description, external links, deprecation, XML
 hints and each `Unmodeled` key fold over every declaration, the last to give one keeping it, and a
 declaration giving one differently is reported and kept; of two keeping one `Unmodeled` entry alike,
 the one written first is the field's, in the document listed first and then at the pointer written

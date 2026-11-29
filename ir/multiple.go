@@ -19,6 +19,19 @@ const maxMultipleDigits = 1024
 // coefficient: a number of n decimal digits has fewer than 4n of either.
 const stepFactorsPerDigit = 4
 
+// maxStrippedExponent bounds the power of two or of five a step's coefficient
+// carries beyond its numerator in lowest terms, as 2^-1500, written
+// 5^1500e-1500, carries 5^1500. A common multiple carries no more of either
+// than one of its steps, so this bound, like the numerator's, keeps a step
+// meet associative.
+const maxStrippedExponent = stepFactorsPerDigit * maxMultipleDigits
+
+// maxStepCoefficientDigits bounds the coefficient a step meet reads before any
+// big-integer arithmetic. A numerator within maxMultipleDigits times a power
+// of two or five within maxStrippedExponent has fewer digits, so a longer
+// coefficient passes one of those bounds and is refused unread.
+const maxStepCoefficientDigits = stepFactorsPerDigit * maxMultipleDigits
+
 // IsMultipleOf reports whether value is an integral multiple of step, exactly.
 // It answers unknown for a step that is not positive, which divides nothing,
 // and for literals of more than 1,024 significant digits between them, whose
@@ -59,9 +72,8 @@ func isMultipleOf(decimal, step Decimal) bool {
 // twice, whatever its length, or whichever of them is a multiple of the other,
 // as written, or else their least common multiple, a number neither wrote. It
 // returns false where no step is read: a literal no Decimal holds, a step that
-// is not positive, or a step or common multiple whose numerator in lowest
-// terms passes maxMultipleDigits. Every divisor of an admitted multiple meets
-// that bound too, so the meet is associative.
+// is not positive, or a step or common multiple stepBound refuses, a bound
+// every step a meet folds in meets too, so the meet is associative.
 func stepMeet(x, y BigVal) (BigVal, bool) {
 	if x == y {
 		return x, true
@@ -73,7 +85,7 @@ func stepMeet(x, y BigVal) (BigVal, bool) {
 		return "", false
 	case a == b:
 		return x, true
-	case a.Sign() <= 0 || b.Sign() <= 0 || numeratorPassesBound(a) || numeratorPassesBound(b):
+	case a.Sign() <= 0 || b.Sign() <= 0 || stepPassesBound(a) || stepPassesBound(b):
 		return "", false
 	case isMultipleOf(a, b):
 		return x, true
@@ -82,37 +94,56 @@ func stepMeet(x, y BigVal) (BigVal, bool) {
 	}
 	lcm, err := NewBigVal(leastCommonMultiple(a, b))
 	met, errMet := lcm.Decimal()
-	if err != nil || errMet != nil || numeratorPassesBound(met) {
+	if err != nil || errMet != nil || stepPassesBound(met) {
 		return "", false
 	}
 	return lcm, true
 }
 
-// numeratorPassesBound reports whether the positive decimal's numerator in
-// lowest terms has more than maxMultipleDigits digits. Its coefficient over a
-// power of ten loses only the powers of two and five the two share, so a
-// coefficient within the bound needs no division.
-func numeratorPassesBound(decimal Decimal) bool {
-	low := lowestExponent(decimal)
-	if low >= 0 {
-		return decimal.Exponent() >= maxMultipleDigits
+// stepPassesBound reports whether a step meet refuses the positive decimal
+// unread (stepBound).
+func stepPassesBound(decimal Decimal) bool {
+	passes, _ := stepBound(decimal)
+	return passes
+}
+
+// stepBound reports whether the positive decimal's numerator in lowest terms
+// has more than maxMultipleDigits digits, or its coefficient carries a power of
+// two or five past maxStrippedExponent beyond it, and the work it took: each
+// coefficient digit made an integer and each division by five. A coefficient
+// within the numerator's bound needs no division, and one past
+// maxStepCoefficientDigits passes unread, so the work is bounded whatever the
+// exponent.
+func stepBound(decimal Decimal) (passes bool, work int) {
+	low, digits := lowestExponent(decimal), len(decimal.Digits())
+	switch {
+	case low >= 0:
+		return decimal.Exponent() >= maxMultipleDigits, 0
+	case digits <= maxMultipleDigits:
+		return false, 0
+	case digits > maxStepCoefficientDigits:
+		return true, 0
 	}
-	if len(decimal.Digits()) <= maxMultipleDigits {
-		return false
-	}
-	numerator := coefficient(decimal)
+	numerator, work := coefficient(decimal), digits
 	twos := min(int64(numerator.TrailingZeroBits()), -low)
+	if twos > maxStrippedExponent {
+		return true, work
+	}
 	numerator.Rsh(numerator, uint(twos))
-	five, remainder := big.NewInt(5), new(big.Int)
-	quotient := new(big.Int)
-	for range -low {
+	five, quotient, remainder := big.NewInt(5), new(big.Int), new(big.Int)
+	fives := int64(0)
+	for ; fives < min(-low, maxStrippedExponent+1); fives++ {
 		quotient.QuoRem(numerator, five, remainder)
+		work++
 		if remainder.Sign() != 0 {
 			break
 		}
 		numerator.Set(quotient)
 	}
-	return len(numerator.String()) > maxMultipleDigits
+	if fives > maxStrippedExponent {
+		return true, work
+	}
+	return len(numerator.String()) > maxMultipleDigits, work
 }
 
 // leastCommonMultiple spells the least common multiple of two positive numbers.
