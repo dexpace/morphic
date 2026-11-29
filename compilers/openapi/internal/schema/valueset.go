@@ -7,6 +7,8 @@ import (
 	"encoding/json/jsontext"
 	"slices"
 
+	yaml "go.yaml.in/yaml/v3"
+
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
@@ -67,14 +69,69 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 
 // sharesNoMember reports whether vs, a position's or its principal's value set
 // and no member's (memberSite), lowers the value set of a position whose
-// conjuncts state sets sharing no member (refinement.sharesNoMember).
+// conjuncts state sets sharing no member (refinement.sharesNoMember), or, at a
+// position that does not refine, whose own const and enum do, of one value
+// type (setsEmpty).
 func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 	position := vs.set
 	if vs.at.of != nil {
 		position = vs.at.of
 	}
 	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
-	return refines && refinement.sharesNoMember
+	if refines {
+		return refinement.sharesNoMember
+	}
+	return ownSetsApart(loweringContext, vs.set) == setsEmpty
+}
+
+// setsApart is how the const and the enum one schema writes stand, where
+// they share no member (ownSetsApart).
+type setsApart uint8
+
+const (
+	// setsShare marks no such pair: a const or an enum alone, a null const,
+	// sets sharing a member, or one the read cannot answer.
+	setsShare setsApart = iota
+	// setsExcluded marks sets of one value type the schema's type excludes,
+	// which lower as the const as written (enumEntries, lowerConst).
+	setsExcluded
+	// setsEmpty marks sets of one value type a primitive names: the closed
+	// empty Enum of that type (emptyConstSet).
+	setsEmpty
+	// setsBottom marks sets of lists, of objects or of differing value types,
+	// which type no Enum: the bottom a false schema lowers to (ownSetsBottom).
+	setsBottom
+)
+
+// ownSetsApart returns how the const and the enum schema writes itself stand,
+// their members read as an election reads them (memberSetOf), once a run, so
+// the two written flat lower as the same sets on two allOf entries do
+// (docs/compilers/openapi.md#enum-const). A set past the members one read
+// takes is no pair, as the read is cut there.
+func ownSetsApart(loweringContext lowering.Ctx, schema *statement.Schema) setsApart {
+	constant := schema.Const()
+	if constant == nil || !enumWritten(schema) || len(schema.Enum()) >= maxAdmissionMembers {
+		return setsShare
+	}
+	constSet := memberSetOf(loweringContext, valueSetOf{schema, "const"}, []*yaml.Node{constant})
+	enumSet := memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum())
+	if constSet.unread || enumSet.unread || constSet.kinds&kindNull != 0 {
+		return setsShare
+	}
+	for key := range constSet.values {
+		if _, shared := enumSet.values[key]; shared {
+			return setsShare
+		}
+	}
+	kinds := constSet.kinds & enumSet.kinds
+	switch {
+	case kinds == 0 || kinds == kindArray || kinds == kindObject:
+		return setsBottom
+	case kinds&writtenKinds(schema, false) == 0:
+		return setsExcluded
+	default:
+		return setsEmpty
+	}
 }
 
 // valueSetPrincipal returns the inline principal of refinementValue that lowers

@@ -764,7 +764,12 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, schema *
 	common := td.Common()
 	written := make([]string, 0, len(dispatchValue.skipped))
 	named := make([]string, 0, len(dispatchValue.skipped))
+	apart := dispatchValue.won == "const" && emptySetNode(td) && setsApartAt(loweringContext, schema)
 	for _, keyword := range dispatchValue.skipped {
+		if apart && keyword == "enum" {
+			diags = append(diags, keepSetApart(loweringContext, td, schema, pointer)...)
+			continue
+		}
 		if keyword == "allOf" {
 			conjuncts, as, keptDiags := keepConjuncts(loweringContext, &common.Unmodeled, schema, pointer)
 			diags = append(diags, keptDiags...)
@@ -778,7 +783,9 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, schema *
 			written, named = append(written, keyword), append(named, keyword)
 		}
 	}
-	if len(written) > 0 {
+	// The bottom, which keeps every keyword, reports them in its one warning
+	// (composeBottom).
+	if len(written) > 0 && (dispatchValue.won != "allOf" || !bottomAt(loweringContext, schema)) {
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
 			"this position declares %s beside its %s, and JSON Schema conjoins them where only "+
 				"one can be the value; it lowered as the %s, with %s kept verbatim under Unmodeled",
@@ -791,6 +798,42 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, schema *
 	// over composes, and its conjuncts may share no value, as they are read where
 	// it wins (lowerAllOf), whether or not the allOf could be kept.
 	return append(diags, diagDisjointConjuncts(loweringContext, readAllOf(loweringContext, schema, pointer), "the "+dispatchValue.won+" it lowered as")...)
+}
+
+// setsApartAt reports whether the const and the enum schema writes share no
+// member, and the node they lower to admits no value (ownSetsApart).
+func setsApartAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	apart := ownSetsApart(loweringContext, schema)
+	return apart == setsEmpty || apart == setsBottom
+}
+
+// emptySetNode reports whether td admits no value: a closed Enum with no
+// member, or the closed Model with no member a false schema lowers to.
+func emptySetNode(td ir.TypeDef) bool {
+	switch node := td.(type) {
+	case *ir.Enum:
+		return node.Closed && len(node.Members) == 0
+	case *ir.Model:
+		return node.Additional == ir.AdditionalClosed && len(node.Properties) == 0
+	default:
+		return false
+	}
+}
+
+// keepSetApart keeps verbatim on td the enum schema, written at pointer,
+// writes beside a const sharing no member with it, which the dispatch passed
+// over, and reports at schema that no instance satisfies it: td admits no
+// value, so it holds the members of neither set
+// (docs/compilers/openapi.md#enum-const).
+func keepSetApart(loweringContext lowering.Ctx, td ir.TypeDef, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	_, diags := preserveSchemaKeyword(loweringContext, &td.Common().Unmodeled, schema, "enum", ir.ReasonDegradedLowering, pointer)
+	shape := "a closed enum with no member"
+	if isKind(td, ir.KindModel) {
+		shape = "the closed model with no member a false schema lowers to"
+	}
+	return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer,
+		"the const and enum this schema writes share no member, so no instance satisfies it; it lowered as %s, "+
+			"which holds the members of neither", shape))
 }
 
 // writesType reports whether schema writes a type. A YAML null, which the

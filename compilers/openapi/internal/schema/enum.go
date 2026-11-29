@@ -321,6 +321,9 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 	if err == nil && site.sharesNoMember(loweringContext) {
 		return emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
 	}
+	if err == nil && ownSetsApart(loweringContext, site.set) == setsBottom {
+		return ownSetsBottom(loweringContext, ts, site), nil
+	}
 	built, diags := hoistLiteral(loweringContext, ts, site, constant)
 	if err != nil {
 		return built, diags // hoistLiteral reported it
@@ -333,10 +336,22 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 	return built, diags
 }
 
+// ownSetsBottom lowers the const site's schema writes beside an enum sharing
+// no member with it, which types no Enum (setsBottom): the
+// closed Model with no member a false schema lowers to, which reads none of
+// schema's keywords, so each is kept under its own key, the enum passed over
+// among them (recordSkippedFamilies), as the bottom of an allOf keeps the
+// keywords beside it (composeBottom).
+func ownSetsBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
+	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}, 0
+	})
+}
+
 // emptyConstSet lowers the const site's schema writes where the sets its
-// position's conjuncts state share no member (refinement.sharesNoMember): the
-// closed Enum of valueType with no member, keeping the const (keepElectedSet),
-// as an enum there lowers.
+// position's conjuncts state share no member (refinement.sharesNoMember), or
+// its own const and enum do (setsEmpty): the closed Enum of valueType with no
+// member, keeping the const (keepElectedSet), as an enum there lowers.
 func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, valueType ir.PrimitiveKind) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {

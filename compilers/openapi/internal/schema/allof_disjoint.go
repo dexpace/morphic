@@ -70,27 +70,33 @@ func conjunctsApart(loweringContext lowering.Ctx, schema *statement.Schema) []st
 	return names
 }
 
-// apartNames names what each conjunct of schema, read as the election reads
-// them, states where their reads share no value at all, the null included,
-// joint being what they admit together: a value set by its member count, any
-// other conjunct by the kinds and formats it admits, one admitting every kind
-// left out, listed by what each states, so no order written orders them. It
-// names none where a conjunct admits no value by itself, which its own schema
-// reports where it is written, or fewer than two are named.
-func apartNames(schema *statement.Schema, comp allOfComposition, conjuncts []conjunct, joint admitted) []string {
+// apartNames names what each conjunct of schema, as the election reads it,
+// states where their reads share no value, the null included, joint being what
+// they admit together: a value set by its member count, any other by the kinds
+// and formats it admits, one admitting every kind left out, sorted by what
+// each states, so no order written orders them. It names none where a conjunct
+// admits no value by itself, which its own schema reports, or fewer than two
+// are named; at the bottom, which reports itself, one is enough, such a
+// conjunct named as admitting none.
+func apartNames(schema *statement.Schema, comp allOfComposition, conjuncts []conjunct, joint admitted, bottom bool) []string {
 	if joint.reachable() {
 		return nil
 	}
 	names := make([]string, 0, len(conjuncts))
 	for _, cj := range conjuncts {
-		if !cj.read.reachable() {
+		word := readWords(cj.read)
+		switch {
+		case cj.read.reachable():
+		case !bottom:
 			return nil
+		default:
+			word = noValue
 		}
-		if word := readWords(cj.read); word != "" {
+		if word != "" {
 			names = append(names, conjunctName(schema, comp, cj)+": "+word)
 		}
 	}
-	if len(names) < 2 {
+	if len(names) < 2 && !bottom || len(names) == 0 {
 		return nil
 	}
 	slices.SortFunc(names, func(a, b string) int {

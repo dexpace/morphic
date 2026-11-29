@@ -2390,9 +2390,11 @@ object alone, the kind-inference policy's reading included, marked as the policy
    one elected, beside the `allOf` or of two inline sets neither within the other, else the one
    rendering least, among them, under its keyword beside the `allOf` or its entry key:
    `{allOf: [{enum: [a, b]}, {enum: [c, d]}]}` is the closed empty `Enum` of `string` keeping
-   both. Kinds sharing none outside every union, value sets of differing value types among them,
-   a null the nullable-inference policy reads every conjunct admitting being a value they share,
-   are the bottom a `false` schema lowers to ([`whole-schema-fallbacks`](#whole-schema-fallbacks)),
+   both. A `const` and an `enum` one schema writes are two such sets, flat or on an entry
+   ([`enum-const`](#enum-const)). Kinds sharing none outside every union, value sets of differing
+   value types among them, and value sets of lists or of objects sharing no member, which type no
+   `Enum`, a null the nullable-inference policy reads every conjunct admitting being a value they
+   share, are the bottom a `false` schema lowers to ([`whole-schema-fallbacks`](#whole-schema-fallbacks)),
    the closed `Model` with no member: each keyword beside the `allOf` is kept under its own key and
    each entry, a `$ref` written beside other keys inside it, once under its entry key, less an
    extension whose value converts to no JSON, which reports itself; a `$ref` an entry writes alone
@@ -2511,9 +2513,9 @@ sharing a string and an integer the `Union` of the two, and value sets the kinds
 every set holds, as an instance meets each only as a member of it, so `{allOf: [{enum: [true, a]},
 {enum: [true, b]}]}` is a boolean, `true` alone meeting both, `{allOf: [{enum: [1, true, x]}, {enum:
 [1, true, y]}, {type: [integer, string]}]}` an integer, the other conjuncts' kinds leaving `1`, and
-sets sharing no member, or whose shared members another conjunct's kinds exclude, admit no value:
-the top type, with the warning that they share no value
-([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)). Where they admit an object or an array, every kind among them, it is the top type, as no entry
+sets whose shared members another conjunct's kinds exclude admit no value: the top type, with the
+warning that they share no value ([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)), where
+sets sharing no member are point 4's. Where they admit an object or an array, every kind among them, it is the top type, as no entry
 was elected to give that shape and a node of the kind would assert members or items none states.
 Words admitting alike part only where a node reads a
 keyword from its principal alone, `items`, `prefixItems`, `additionalItems` and the content
@@ -4650,7 +4652,9 @@ intersection combinator ([boundaries](../ir/boundaries.md#deliberate-exclusions)
 — the most it can express there — and each keyword passed over is kept verbatim in
 `Unmodeled["openapi:<keyword>"]` under `degraded_lowering` at that keyword's own pointer, reported
 as one `openapi/degraded-construct` naming what was picked and what was kept: an info, and a
-warning where a parameter's or header's `schema` is passed over for its `content`. Two consequences
+warning where a parameter's or header's `schema` is passed over for its `content`. A `const` and an
+`enum` sharing no member admit no value at all, which [`enum-const`](#enum-const) lowers and reports
+in place of that info. Two consequences
 are deliberate. The elected combinator still becomes a `Union` rather than degrading to the top
 type, because that `Union` is a shape the IR *can* express and discarding it as well would model
 nothing at all. And a `{X, null}` `oneOf` written beside an `anyOf` does **not** collapse to
@@ -5058,7 +5062,20 @@ from the type and format the value fits, else the type, else the value's own kin
 ([containers](../ir/containers.md#literals)), so a `type` or `format` the value fits is held and
 draws nothing, and one it does not fit is kept verbatim with the same info report. A `const` of a
 value no declared `type` admits matches no instance, keeps its `Literal` and is reported as an
-`openapi/unsatisfiable-schema` warning at the `const`. A `const: null` lowers as `enum: [null]` does,
+`openapi/unsatisfiable-schema` warning at the `const`. A `const` beside an `enum` sharing no member
+with it, their members read as an election reads them, admits no value, flat as on `allOf` entries
+([`allof-refinement`](#allof-refinement)): of one value type the `type` admits, a primitive naming
+it, the closed `Enum` of that type with no member; of lists, of objects or of differing value
+types, which type no `Enum`, the bottom a `false` schema lowers to
+([`whole-schema-fallbacks`](#whole-schema-fallbacks)), keeping, written flat, each keyword beside
+them under its own key and, on an entry, the entry whole. Each keeps the `const` and the `enum`
+verbatim (`degraded_lowering`) and is reported once, as an `openapi/unsatisfiable-schema` warning in
+place of the info [`competing-keywords`](#competing-keywords) draws: at the schema writing them, but
+where they make the position holding the entry the bottom, the bottom's own, naming the entry as
+admitting no value. So
+`{type: integer, const: 1, enum: [2]}` is the closed empty `Enum` of `integer`, as
+`{allOf: [{type: integer}, {const: 1}, {enum: [2]}]}` is. Where the `type` excludes the one value
+type they share, the `const` lowers as above. A `const: null` lowers as `enum: [null]` does,
 to an `Enum` with no member, its null the reference's, so no `Literal` holds a null
 ([containers](../ir/containers.md#literals)), and where a keyword beside it excludes null it is
 reported as that enum's entry is, at the `const`. A `const` that cannot convert lowers to the top
