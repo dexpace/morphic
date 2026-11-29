@@ -4,6 +4,8 @@
 package e2e_test
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/pass"
 )
@@ -426,4 +430,69 @@ func TestValueAdmission_ACycleOfUnionsJudgesAlikeWhereverItIsEntered(t *testing.
 	assert.Equal(t, refused["viaA"], refused["viaC"], "entered at A or at C: %v", refused)
 	assert.Equal(t, refused["ac"], refused["ca"], "either variant order: %v", refused)
 	assert.Empty(t, refused, "each member of a cycle answers unknown, so nothing is refused")
+}
+
+// TestFoldJudgment_AHierarchyIsReadInTheDeclarationsOwnDocument holds GitHub
+// #1901's shape with the declarations another document writes: whether a
+// declaration takes part in a discriminator hierarchy is read where it is
+// written, so the field composes as in one document, its Base the union the
+// source composes a hierarchy through, in either order of the entries.
+func TestFoldJudgment_AHierarchyIsReadInTheDeclarationsOwnDocument(t *testing.T) {
+	t.Parallel()
+	const other = `openapi: 3.1.0
+info: {title: o, version: "1"}
+paths: {}
+components:
+  schemas:
+    A: {type: object, required: [kind], properties: {kind: {type: string}, a: {type: string}}}
+    B: {type: object, required: [kind], properties: {kind: {type: string}, b: {type: string}}}
+    S: {type: object, properties: {s: {type: string}}}
+    T: {type: object, properties: {t: {type: string}}}
+    URoot: {oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}], discriminator: {propertyName: kind}}
+    Y: {allOf: [{$ref: '#/components/schemas/URoot'}], oneOf: [{$ref: '#/components/schemas/S'}, {$ref: '#/components/schemas/T'}]}
+    Other: {type: object, properties: {x: {type: string}}}
+    HOther: {type: object, properties: {p: {$ref: '#/components/schemas/Other'}}}
+    HY: {type: object, properties: {p: {$ref: '#/components/schemas/Y'}}}
+`
+	main := admissionSpec("3.1.0", "",
+		"Holder: {allOf: [{$ref: './other.yaml#/components/schemas/HOther'}, {$ref: './other.yaml#/components/schemas/HY'}]}")
+	inBothAllOfOrders(t, main, func(t *testing.T, spec string) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(other), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "main.yaml"), []byte(spec), 0o600))
+		doc, diags := compileDir(t, dir, openapi.Options{})
+		openapitest.RequireNoErrorDiags(t, diags)
+		minted, ok := doc.Types[memberOf(t, doc, "Holder", "p").Type.Target].(*ir.Model)
+		require.True(t, ok, "the member is a model composing both")
+		require.NotNil(t, minted.Base, "it elects a Base as one document does")
+		assert.Equal(t, ir.TypeID("type/openapi@other.yaml/components/schemas/Y"), minted.Base.Target)
+		assert.Equal(t, []ir.TypeRef{{Target: "type/openapi@other.yaml/components/schemas/Other"}}, minted.Mixins)
+	})
+}
+
+// TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsVocabulary holds the fold's
+// source vocabulary over what the base judged typed: a length kept beside a
+// uuid is read by its keyword, a default it admits adopted and one it refuses
+// reported and kept, and a kept pattern, which it cannot read, leaves the
+// default unadopted, in either order of the entries.
+func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsVocabulary(t *testing.T) {
+	t.Parallel()
+	const id = "'00000000-0000-0000-0000-000000000000'"
+	field := func(name, kept string) string {
+		return name + ": {allOf: [{type: object, properties: {p: {type: string, format: uuid, " + kept + "}}}, " +
+			"{type: object, properties: {p: {type: string, format: uuid, default: " + id + "}}}]}"
+	}
+	spec := admissionSpec("3.1.0", "",
+		field("LengthMet", "maxLength: 40"),
+		field("LengthBroken", "minLength: 37"),
+		field("Pattern", "pattern: '^0'"))
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		for name, adopted := range map[string]bool{"LengthMet": true, "LengthBroken": false, "Pattern": false} {
+			member := memberOf(t, doc, name, "p")
+			assert.Equal(t, adopted, member.Default != nil, "%s: the default is adopted", name)
+			assert.Equal(t, map[bool]int{true: 0, false: 1}[adopted],
+				infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "admits the default"), "%s: and reported where not", name)
+		}
+	})
 }
