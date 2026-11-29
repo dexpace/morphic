@@ -18,8 +18,9 @@ import (
 
 // absentValueFamily is one dialect a document's schemas are read in: the
 // document's version, the jsonSchemaDialect it names ("" for its default), and
-// the keywords that dialect defines written at the value it equates with their
-// absence.
+// the keywords it reads written at the value it equates with their absence.
+// Draft 4 defines no readOnly, but the compiler reads one there as 2020-12
+// does, and the reader of its true reads its false as left out.
 type absentValueFamily struct {
 	name, version, dialect string
 	keywords               []string
@@ -33,7 +34,8 @@ var absentValueFamilies = []absentValueFamily{
 		"uniqueItems: false", "minLength: 0", "minItems: 0", "minProperties: 0", "exclusiveMinimum: false",
 		"exclusiveMaximum: false", "pattern: ''"}},
 	{"draft-04", "3.1.0", "http://json-schema.org/draft-04/schema#", []string{"uniqueItems: false", "minLength: 0",
-		"minItems: 0", "minProperties: 0", "exclusiveMinimum: false", "exclusiveMaximum: false", "pattern: ''"}},
+		"minItems: 0", "minProperties: 0", "exclusiveMinimum: false", "exclusiveMaximum: false", "pattern: ''",
+		"readOnly: false"}},
 	{"3.1", "3.1.0", "", []string{"readOnly: false", "writeOnly: false", "deprecated: false", "uniqueItems: false",
 		"minLength: 0", "minItems: 0.0", "minProperties: 0", "required: []", "pattern: ''"}},
 	{"3.2", "3.2.0", "", []string{"readOnly: false", "writeOnly: false", "deprecated: false", "uniqueItems: false",
