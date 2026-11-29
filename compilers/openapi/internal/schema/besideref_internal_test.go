@@ -1,0 +1,124 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+)
+
+// besideRefTargets are the scalars, and the links over them, the outcome
+// cases are written beside: plain primitives, an Encoding a target carries of
+// its own and through a link restricting it, a format primitive, a link
+// electing a number as text, one naming a type its target excludes, and a
+// loop of links.
+const besideRefTargets = `    S: {type: string}
+    I: {type: integer}
+    SX: {type: string, format: x-other}
+    SU: {type: string, format: uuid}
+    I32: {type: integer, format: int32}
+    D: {type: string, format: date}
+    B64: {type: string, contentEncoding: base64}
+    FormatLink: {$ref: '#/components/schemas/S', format: x-link}
+    ContentLink: {$ref: '#/components/schemas/S', contentEncoding: base64}
+    TextLink: {allOf: [{$ref: '#/components/schemas/S'}, {format: int64}]}
+    TypedLink: {allOf: [{$ref: '#/components/schemas/S'}], type: integer}
+    LoopA: {allOf: [{$ref: '#/components/schemas/LoopB'}], maxLength: 2}
+    LoopB: {allOf: [{$ref: '#/components/schemas/LoopA'}], maxLength: 3}
+`
+
+// TestBesideRef_ReadsEachOutcome holds the reading of a format or content
+// keyword beside a $ref to a scalar to each outcome its flat twin gives, a
+// target read through each link of its chain, and to none where the chain
+// ends on no scalar or the keyword takes no part (keywordBesideRef).
+func TestBesideRef_ReadsEachOutcome(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
+	uses := map[string]besideRefOutcome{
+		"{" + ref("S") + ", format: x-fmt}":                      besideRefRestricts,
+		"{allOf: [{" + ref("S") + "}, {format: uuid}]}":          besideRefElects,
+		"{" + ref("SU") + ", format: uuid}":                      besideRefRestates,
+		"{" + ref("SX") + ", format: x-other}":                   besideRefRestates,
+		"{" + ref("I32") + ", format: int64}":                    besideRefRestates,
+		"{" + ref("SX") + ", format: x-fmt}":                     besideRefKept,
+		"{" + ref("D") + ", format: date-time}":                  besideRefKept,
+		"{" + ref("S") + ", contentEncoding: base64}":            besideRefRestricts,
+		"{" + ref("B64") + ", contentEncoding: base64}":          besideRefRestricts,
+		"{" + ref("SX") + ", contentEncoding: base64}":           besideRefKept,
+		"{" + ref("I") + ", contentEncoding: base64}":            besideRefNone,
+		"{allOf: [{" + ref("FormatLink") + "}, {format: uuid}]}": besideRefElects,
+		"{" + ref("FormatLink") + ", format: x-other}":           besideRefKept,
+		"{" + ref("ContentLink") + ", format: x-fmt}":            besideRefKept,
+		"{" + ref("TextLink") + ", format: x-fmt}":               besideRefKept,
+		"{" + ref("TypedLink") + ", format: uuid}":               besideRefNone,
+		"{" + ref("LoopA") + ", format: uuid}":                   besideRefNone,
+		"{" + ref("S") + ", format: uuid, contentEncoding: b}":   besideRefNone,
+	}
+	var spec strings.Builder
+	spec.WriteString(besideRefTargets)
+	names := map[string]string{}
+	i := 0
+	for use := range uses {
+		name := fmt.Sprintf("Use%d", i)
+		names[name] = use
+		fmt.Fprintf(&spec, "    %s: %s\n", name, use)
+		i++
+	}
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", spec.String()))
+	for name, use := range names {
+		schema := StatedIn(lowerer, componentSchema(t, lowerer, name))
+		read := besideRefOf(lowerer.Ctx, schema)
+		assert.Equal(t, uses[use], read.outcome, use)
+		content := ""
+		if read.outcome == besideRefRestricts && strings.Contains(use, "contentEncoding") {
+			content = "base64"
+		}
+		assert.Equal(t, content, RestrictionContentEncoding(lowerer.Ctx, schema), "%s: what the restriction carries", use)
+	}
+}
+
+// TestBesideRef_AChainIsReadToItsBound holds the walk of a target's chain to
+// maxScalarChainLinks links: within it a format beside the chain is elected
+// over its root, past it the chain is read as ending on no scalar.
+func TestBesideRef_AChainIsReadToItsBound(t *testing.T) {
+	t.Parallel()
+	chain := func(links int) string {
+		var b strings.Builder
+		b.WriteString("    F: {allOf: [{$ref: '#/components/schemas/C0'}, {format: uuid}]}\n")
+		for i := range links - 1 {
+			fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
+		}
+		fmt.Fprintf(&b, "    C%d: {type: string}\n", links-1)
+		return b.String()
+	}
+	for links, want := range map[int]besideRefOutcome{maxScalarChainLinks: besideRefElects, maxScalarChainLinks + 1: besideRefNone} {
+		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", chain(links)))
+		read := besideRefOf(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "F")))
+		assert.Equal(t, want, read.outcome, "%d links", links)
+	}
+}
+
+// TestBesideRefDecision_DecidesNothingWithoutItsPrincipal holds the decision
+// to the conjunct the reading elects: read without it, it decides nothing, so
+// the election proper does.
+func TestBesideRefDecision_DecidesNothingWithoutItsPrincipal(t *testing.T) {
+	t.Parallel()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string}\n"+
+		"    F: {allOf: [{$ref: '#/components/schemas/S'}, {format: uuid}]}\n"))
+	schema := StatedIn(lowerer, componentSchema(t, lowerer, "F"))
+	comp := allOfEntries(lowerer.Ctx, schema, "")
+	admissionReader := newAdmissionReader(lowerer.Ctx)
+	conjuncts, _ := admissionReader.conjuncts(schema, comp, false)
+	require.Len(t, conjuncts, 3)
+	_, decided := besideRefDecision(lowerer.Ctx, schema, comp, conjuncts[:2])
+	assert.False(t, decided, "the writer of the elected format is no conjunct read")
+	_, decided = besideRefDecision(lowerer.Ctx, schema, comp, conjuncts)
+	assert.True(t, decided)
+}

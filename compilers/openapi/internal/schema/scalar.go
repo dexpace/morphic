@@ -393,7 +393,7 @@ func unplacedContent(loweringContext lowering.Ctx, schema *statement.Schema, td 
 // writes as that principal does is read there, and any other is kept beside it,
 // the report saying whose the Encoding is.
 func unplacedContentKeys(loweringContext lowering.Ctx, schema *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) (keys []string, why string) {
-	if !declaresContentVocabulary(schema) || holdsContent(loweringContext, schema, td, pointer) {
+	if !declaresContentVocabulary(schema) || holdsContent(loweringContext, schema, td, pointer) || besideRefOf(loweringContext, schema).readsContentOf(schema) {
 		return nil, ""
 	}
 	why = noEncodingField

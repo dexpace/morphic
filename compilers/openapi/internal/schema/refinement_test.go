@@ -623,7 +623,9 @@ func TestRefinement_ACollectionBoundLandsAtEveryPosition(t *testing.T) {
 // TestRefinement_KeptKeywordsLandAtEveryPosition pins what no reference can
 // hold: a narrower keyword beside the allOf or in an entry, kept verbatim under
 // its own key where the position keeps what it writes, with one report. A
-// keyword saying nothing narrows nothing and is kept nowhere
+// format narrowing the primitive a $ref's target is rooted at elects its
+// conjunct, so what no node holds is the $ref, kept so. A keyword saying
+// nothing narrows nothing and is kept nowhere
 // (TestRefinement_AKeywordSayingNothingLowersAsLeftOut).
 func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 	t.Parallel()
@@ -637,11 +639,11 @@ func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 	}{
 		"a narrower type beside": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Port'}], type: integer, format: int32}",
-			key:    "openapi:format", report: "no home for format declared beside it",
+			key:    "openapi:$ref", report: "selects a primitive narrower than the one the target is rooted at",
 		},
 		"a format in an entry": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Port'}, {type: integer, format: int32}]}",
-			key:    "openapi:format", report: "no home for format written on this inline entry",
+			key:    "openapi:$ref", report: "selects a primitive narrower than the one the target is rooted at",
 		},
 		"a type narrowing a number": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Num'}, {type: integer}]}",

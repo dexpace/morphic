@@ -552,11 +552,11 @@ func TestParams_SchemaVisibilityKeptWhenTheSchemaOwnsANode(t *testing.T) {
 // TestParams_RefSiteKeywordsAreKeptOnTheParameter covers the third
 // annotation.HomeCarrier position keeping a $ref's unread siblings (GitHub #283).
 //
-// A parameter whose schema is a $ref resolves straight to the target, so the
-// keywords written beside that $ref have no node of their own and no field on
-// ir.Parameter either — exactly the shape a property and a header are in, and
-// they are kept the same way: verbatim on the carrier, announced at the schema
-// position that wrote them.
+// A parameter whose schema is a $ref resolves straight to the target, so a
+// bound written beside that $ref reaches the parameter's own constraints, as
+// at a property and a header. A format selecting no primitive restricts the
+// reference with its Encoding instead, which needs a node: the parameter's
+// type is a Scalar of its own over the target carrying it, and nothing is kept.
 func TestParams_RefSiteKeywordsAreKeptOnTheParameter(t *testing.T) {
 	t.Parallel()
 	spec := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\n" +
@@ -565,17 +565,19 @@ func TestParams_RefSiteKeywordsAreKeptOnTheParameter(t *testing.T) {
 		"        - {name: r, in: query, schema: {$ref: '#/components/schemas/Base', minLength: 3}}\n" +
 		"      responses: {\"200\": {description: ok}}\n" +
 		"components:\n  schemas:\n    Base: {type: string}\n"
-	_, svc, diags := compileService(t, spec)
+	doc, svc, diags := compileService(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	params := openapitest.IndexBy(openapitest.FirstOperation(t, svc).Params, func(parameter ir.Parameter) string { return parameter.Name.Source })
 	irParameter, ok := params["q"]
 	require.True(t, ok)
-	entry, ok := irParameter.Unmodeled["openapi:schema/format"]
-	require.True(t, ok, "an alias over the target has no Encoding field, so the format is kept")
-	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-	assert.JSONEq(t, `"email"`, string(entry.Value))
-	openapitest.AssertInfoDiagAt(t, diags, "/paths/~1x/get/parameters/0/schema")
+	assert.Empty(t, irParameter.Unmodeled, "the format is the restriction's")
+	restricted, ok := doc.Types[irParameter.Type.Target].(*ir.Scalar)
+	require.True(t, ok, "a restriction of the reference: got %T", doc.Types[irParameter.Type.Target])
+	require.NotNil(t, restricted.Base)
+	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Base"), restricted.Base.Target)
+	assert.Equal(t, &ir.Encoding{Name: "email"}, restricted.Encoding)
+	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "nothing is kept")
 
 	parameterValue, ok := params["r"]
 	require.True(t, ok)

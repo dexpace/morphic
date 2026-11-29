@@ -27,6 +27,9 @@ type stand struct {
 	// keeps whole under its entry's key (heldWhole), so it keeps none of its
 	// bounds verbatim.
 	held bool
+	// twin is the type the node's schema, an elected format writing none,
+	// lowers by: its flat twin's over the $ref it beat (keywordBesideRef).
+	twin statement.JSONSchemaTypeName
 }
 
 // position returns the schema a union schema writes is elected at

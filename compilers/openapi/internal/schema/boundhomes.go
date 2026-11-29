@@ -88,6 +88,9 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		if _, set := valueSetPrincipal(refinement); set || entry.schema.Ref != nil {
 			return boundHomes{}
 		}
+		if twin := refinement.besideRef.twinOf(entry.schema.Schema); twin != "" {
+			return typingHomes(entry.schema.Schema, twinTyping(typingOf(loweringContext, entry.schema.Schema), twin), takes)
+		}
 		homes := nodeHomes(loweringContext, entry.schema.Schema, principalDispatch(*entry), takes)
 		if homes.numberText && len(effectiveTypes(entry.schema.Schema)) > 1 {
 			voices := stand{of: schema, at: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)

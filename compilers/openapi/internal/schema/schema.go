@@ -263,11 +263,18 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	if LoweredToOwnNode(loweringContext, pointer, target) {
 		return target, diags
 	}
+	enc, encDiags := restrictionEncoding(loweringContext, ts, depth, schema, pointer)
+	diags = append(diags, encDiags...)
+	if home != annotation.HomeOwnNode && enc != nil {
+		// The carrier holds what else the position declares; the Encoding needs
+		// a node.
+		return restrictedUse(loweringContext, ts, target, pointer, enc), diags
+	}
 	if !homesDeclaration(loweringContext, schema, target, pointer, home,
 		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
 		return target, diags
 	}
-	homeBuilt, ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer)
+	homeBuilt, ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer, enc)
 	diags = append(diags, homeDiags...)
 	if homeBuilt.node != nil {
 		declDiags := declarationOn(loweringContext, schema, target, pointer, home, &homeBuilt)
@@ -523,7 +530,7 @@ func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		if st.of == nil {
 			homes = boundsHeldAt(loweringContext, schema, pointer)
 		}
-		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, typingOf(loweringContext, schema), homes, st)
+		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, twinTyping(typingOf(loweringContext, schema), st.twin), homes, st)
 	}
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatchValue, st, built, 0)
 	return built, slices.Concat(diags, unreadDiags)
