@@ -177,7 +177,7 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 				consDiags = keepTextBounds(loweringContext, &sc.Unmodeled, schema, declaredConstraints(schema), pointer)
 			}
 		} else {
-			cons, consDiags = ConstraintsOf(loweringContext, &sc.Unmodeled, schema, foldedEntries, pointer, homes)
+			cons, consDiags = ConstraintsOf(loweringContext, &sc.Unmodeled, schema, foldedEntries, pointer, homes.value)
 		}
 		diags = append(diags, consDiags...)
 		sc.Constraints = cons

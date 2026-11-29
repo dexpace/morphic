@@ -23,18 +23,17 @@ import (
 )
 
 // ConstraintsOf returns the value constraints schema and foldedEntries write
-// for the kinds homes.value names and each writer's (writerTakes), or nil where
-// none are written, for the node or carrier at pointer
-// (docs/compilers/openapi.md#constraints). Multiple writers meet
-// (merge.Constraints): a folded entry speaks only where its bounds meet every
-// other writer's (docs/compilers/openapi.md#allof-inline-residue). Of two
+// for the kinds takes names and each writer's (writerTakes), or nil where none
+// are written, at pointer (docs/compilers/openapi.md#constraints). takes is the
+// value of the homes the node's frame decided, carried down, or the kinds of
+// its own bounds where it reads no voice. Writers meet (merge.Constraints): a
+// folded entry speaks only where its bounds meet every other writer's. Of two
 // patterns, the first writer's stands: schema's, except the position's own
 // (annotation.FoldedAllOfEntry.Beside) before an inline principal's
 // (patternBeside).
 //
 // unmodeled keeps a 3.0 exclusive modifier with no bound beside it (GitHub #286).
-func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) (*ir.Constraints, []ir.Diagnostic) {
-	takes := homes.value
+func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, takes kindSet) (*ir.Constraints, []ir.Diagnostic) {
 	cons, diags := constraintsAt(loweringContext, unmodeled, schema, pointer, boundsFor(takes))
 	for _, foldedAllOfEntry := range foldedEntries {
 		foldedConstraints, foldedConstraintDiags := constraintsAt(loweringContext, unmodeled, foldedAllOfEntry.Node, foldedAllOfEntry.At, boundsFor(writerTakes(takes, foldedAllOfEntry.Node)))
@@ -335,7 +334,7 @@ func referenceConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 		return nil, nil
 	}
 	homes := homesAt(loweringContext, schema, target, pointer)
-	cons, diags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, homes)
+	cons, diags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, homes.value)
 	if homes.value&kindArray == 0 {
 		return cons, diags
 	}

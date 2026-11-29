@@ -90,7 +90,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	variantHomes := typeHome(schema, st, list.types, takes)
 	switch st {
 	case statement.KindObject:
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, boundHomes{value: takes})
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, takes)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
@@ -143,7 +143,7 @@ func pairs(st statement.JSONSchemaTypeName, format string) bool {
 // reported where hoistScalar reads it.
 func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) bool {
 	var kept ir.Unmodeled
-	cons, _ := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes)
+	cons, _ := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes.value)
 	return cons != nil || len(kept) > 0
 }
 

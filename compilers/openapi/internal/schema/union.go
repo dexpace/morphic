@@ -67,7 +67,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 			reported.entry, reported.nulls = st.of != nil, true
 			buildDiags = append(buildDiags, keepDeadBranches(loweringContext, &def.Unmodeled, at, reported, st.pointer(pointer))...)
 		}
-		cons, consDiags := ConstraintsOf(loweringContext, &def.Unmodeled, schema, st.foldedEntries(loweringContext, schema, pointer), pointer, st.homes)
+		cons, consDiags := ConstraintsOf(loweringContext, &def.Unmodeled, schema, st.foldedEntries(loweringContext, schema, pointer), pointer, st.homes.value)
 		def.Constraints = cons
 		buildDiags = append(buildDiags, consDiags...)
 		read := nodeBoundsRead(schema, st.homes.value, def.Constraints, def.Unmodeled)
