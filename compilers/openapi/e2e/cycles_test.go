@@ -216,7 +216,8 @@ func TestCompile_SchemaRefNamingNothingIsUnresolvedNotCyclic(t *testing.T) {
 // reported: once per loop, at the loop's member with the least pointer, never
 // at a $ref that only leads into it, and wherever the members are declared
 // (GitHub #912). A member of a loop lowers to any, and what only leads into
-// one stays an alias to it.
+// one stays an alias to it. An allOf of one $ref writing nothing else is a
+// link of the chain, as a bare $ref is.
 func TestCompile_CycleIsReportedAtItsLeastMemberInEitherOrder(t *testing.T) {
 	t.Parallel()
 	const head = "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n"
@@ -241,6 +242,10 @@ func TestCompile_CycleIsReportedAtItsLeastMemberInEitherOrder(t *testing.T) {
 			"    B: {$ref: '#/components/schemas/C'}\n",
 			"    A: {$ref: '#/components/schemas/B'}\n",
 		}, []string{"/components/schemas/A"}, []string{"A", "B", "C"}, "", ""},
+		{"a loop of two allOf links", []string{
+			"    B: {allOf: [{$ref: '#/components/schemas/A'}]}\n",
+			"    A: {allOf: [{$ref: '#/components/schemas/B'}]}\n",
+		}, []string{"/components/schemas/A"}, []string{"A", "B"}, "", ""},
 	}
 	for _, tc := range tests {
 		for _, reversed := range []bool{false, true} {
@@ -669,14 +674,6 @@ components:
 info: {title: t, version: '1'}
 paths: {}
 x-foo: {a: {$ref: '#/x-foo/b'}, b: {$ref: '#/x-foo/a'}}
-`},
-	{"allof-wrapped-cycle", `openapi: 3.1.0
-info: {title: t, version: '1'}
-paths: {}
-components:
-  schemas:
-    A: {allOf: [{$ref: '#/components/schemas/B'}]}
-    B: {allOf: [{$ref: '#/components/schemas/A'}]}
 `},
 	// The four cases below are the negative controls for GitHub #26: each uses
 	// the same alias/merge/contentSchema shapes as the crashing reproducers, but

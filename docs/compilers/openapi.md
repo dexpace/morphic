@@ -5228,7 +5228,7 @@ one under `not`; the entry a refinement lowers from is reported as the position 
 - Codes: `openapi/missing-array-items`
 - Tests: `schema.TestLower_MissingArrayItems`, `schema.TestLower_ListWithoutItems`,
   `schema.TestLower_MissingArrayItemsAtAReferencedPositionWarnsOnce`,
-  `schema.TestRefinement_MissingItemsIsAskedOfTheEntryThatLowers`
+  `schema.TestRefinement_MissingItemsIsAskedOfTheConjunction`
 
 ### `tuples`
 

@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -262,10 +261,10 @@ func assertOutvotedRef(t *testing.T, spec, target string, refAt int) {
 // $ref names a schema the policy reads as a list: nothing beside it declares
 // another kind, so the position is a use of the list, holding the bound
 // written beside it and keeping nothing, a `type: array` beside it among what
-// the list already says. With the policy off the target is the top type: the
+// the list says. With the policy off the target is the top type: the
 // position is a use of it holding the bound, and beside a declared array the
 // list the entry declaring it builds, keeping the $ref, which says nothing of
-// the kind.
+// the kind. At 3.0 the target's `items` keeps any warning off.
 func TestKindInference_AUseOfAnInferredKindIsAnAliasOfIt(t *testing.T) {
 	t.Parallel()
 	ref := "{$ref: '#/components/schemas/E'}"
@@ -302,7 +301,7 @@ func TestKindInference_AUseOfAnInferredKindIsAnAliasOfIt(t *testing.T) {
 						assert.Empty(t, degradedUnder(onDiags, conjunctionPositions[0]))
 						assertMinItems(t, alias.Constraints, tc.minItems)
 						off, offDiags := compileKindInference(t, "use", spec, true)
-						requireErrorsAndWarnings(t, offDiags, missingItemsOf(version, tc.offKept, entries, tc.b))
+						requireErrorsAndWarnings(t, offDiags, nil)
 						assert.Equal(t, tc.off, kindNode(t, off, componentID("Pos")).Kind())
 						assert.Equal(t, tc.offKept, len(keptUnder(off, conjunctionPositions[0])) == 1)
 					})
@@ -310,17 +309,6 @@ func TestKindInference_AUseOfAnInferredKindIsAnAliasOfIt(t *testing.T) {
 			}
 		}
 	}
-}
-
-// missingItemsOf is the warning a 3.0 array writing no items draws where the
-// entry typed, written among entries, is what the position is a use of, the
-// $ref beside it kept.
-func missingItemsOf(version string, kept bool, entries []string, typed string) []wantFinding {
-	if version != "3.0.3" || !kept {
-		return nil
-	}
-	return []wantFinding{{code: diag.MissingArrayItems, pointer: fmt.Sprintf("/components/schemas/Pos/allOf/%d",
-		slices.Index(entries, typed))}}
 }
 
 // assertMinItems holds constraints to a minItems of want, and to none where

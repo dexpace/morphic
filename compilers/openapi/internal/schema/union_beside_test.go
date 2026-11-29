@@ -166,9 +166,10 @@ func TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode(t *testing.T) {
 // `required` with no type beside branches that admit only an object or null:
 // each variant requires the names of its branch, which keeps its null, an
 // `items` beside it among what the union keeps, and a branch read past the
-// reading's caps still names its kind. A branch that may be no object, or one
-// on a cycle, leaves the body nothing to compose, and it is the top type
-// (docs/compilers/openapi.md#union-beside-structure).
+// reading's caps still names its kind. A branch that may be no object leaves
+// the body nothing to compose, and it is the top type
+// (docs/compilers/openapi.md#union-beside-structure). A branch declaring an
+// object over Cyc, a loop of one link and reported as one, distributes.
 func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
@@ -182,7 +183,13 @@ func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
     Cyc: {allOf: [{$ref: '#/components/schemas/Cyc'}]}
     OnACycle: {required: [a], oneOf: [{$ref: '#/components/schemas/A'}, {type: object, allOf: [{$ref: '#/components/schemas/Cyc'}]}]}
 `+deepChain(300)))
-	openapitest.RequireNoErrorDiags(t, diags)
+	var errs []string
+	for _, diagnostic := range diags {
+		if diagnostic.Severity == ir.SeverityError {
+			errs = append(errs, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
+		}
+	}
+	assert.Equal(t, []string{diag.CyclicRef + " /components/schemas/Cyc"}, errs, "the one error is Cyc's loop of a link to itself")
 
 	required, ok := typeByName(doc, "Required").(*ir.Union)
 	require.True(t, ok)
@@ -205,8 +212,8 @@ func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 		assert.Len(t, union.Variants, variants, name)
 		assert.Equal(t, name == "BesideItems", keepsKey(union.Unmodeled, "openapi:items"), name)
 	}
-	// A branch that is a declared object distributes though it lies on a
-	// cycle: a loop admits every kind and cuts nothing.
+	// A branch that is a declared object distributes though it composes a
+	// reference loop: the loop is the top type and cuts nothing.
 	assert.Equal(t, "distributed", unionReading(doc, "OnACycle"))
 	for _, name := range []string{"BesideString"} {
 		assert.Equal(t, string(ir.ReasonDegradedLowering), unionReading(doc, name), name)
