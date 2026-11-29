@@ -428,9 +428,10 @@ func keyIndex(schema *statement.Schema, keyword string) int {
 // written: the keywords beside the allOf, where they write one, else its
 // other entries.
 func otherwiseReport(loweringContext lowering.Ctx, comp allOfComposition, apart []string, pointer jsontext.Pointer) ir.Diagnostic {
-	position := heldAt(loweringContext, comp.pointer).Schema
-	beside := slices.ContainsFunc(apart, func(key string) bool { return hasKey(position, key) })
-	elsewhere := slices.ContainsFunc(apart, func(key string) bool { return !hasKey(position, key) })
+	position, entry := heldAt(loweringContext, comp.pointer).Schema, heldAt(loweringContext, pointer).Schema
+	written := func(key string) bool { return hasKey(position, boundUnitOf(entry, key)) }
+	beside := slices.ContainsFunc(apart, written)
+	elsewhere := slices.ContainsFunc(apart, func(key string) bool { return !written(key) })
 	writers, differ := "the keywords beside "+comp.subject(), "otherwise than"
 	switch {
 	case !beside:
@@ -442,6 +443,18 @@ func otherwiseReport(loweringContext lowering.Ctx, comp allOfComposition, apart 
 		"%s write %s %s this inline entry, and one Unmodeled entry under a keyword holds one value; the entry's are "+
 			"kept verbatim under Unmodeled under the key naming it, %s, the rest of it lowered",
 		writers, strings.Join(apart, ", "), differ, comp.entryPath(pointer))
+}
+
+// boundUnitOf returns the keyword key, written on schema, settles with: the
+// bound a boolean exclusive flag modifies (boundModifiedBy), which writes it
+// as one unit, and key itself for any other.
+func boundUnitOf(schema *statement.Schema, key string) string {
+	if node := keyNode(schema, key); node != nil {
+		if bound := boundModifiedBy(key, node); bound != "" {
+			return keptKeyword(bound)
+		}
+	}
+	return key
 }
 
 // claimOwnKeywords claims each keyword of k.own, written at site, under its
