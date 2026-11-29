@@ -143,7 +143,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, kept, ir.TypeRef{Target: id})
 	findings = append(findings, recordUnread(loweringContext, ts, &scratch.Unmodeled, schema, unread, shape, pointer)...)
 	findings = append(findings, recordSkippedFamilies(loweringContext, scratch, schema, dispatchValue, pointer)...)
-	if !aliasHolds(scratch) {
+	if !nodeHolds(scratch) {
 		return builtPosition{id: id}, findings
 	}
 	built, aliasDiags := internAlias(loweringContext, ts, schema, pointer, ir.TypeRef{Target: id}, st)

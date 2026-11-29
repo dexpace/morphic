@@ -35,7 +35,7 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	}
 	alias, findings := scratchAlias(loweringContext, schema, target, pointer)
 	findings = append(findings, declarationOn(loweringContext, schema, target, pointer, home, builtPosition{node: alias, id: alias.ID})...)
-	if !aliasHolds(alias) {
+	if !nodeHolds(alias) {
 		return builtPosition{}, target, findings
 	}
 	built, ref, diags := hoistDeclarationHome(loweringContext, ts, schema, target, pointer)
@@ -48,27 +48,12 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 // scratchAlias builds the alias hoistDeclarationHome would intern over target
 // for the declaration schema, written at pointer, on no registry, holding the
 // bounds that alias holds, with its build's findings. Its keepers run on it to
-// tell whether the alias would hold anything (aliasHolds): whether a position
+// tell whether the alias would hold anything (nodeHolds): whether a position
 // takes an alias turns on what they keep, not on which keys it writes.
 func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) (*ir.Scalar, []ir.Diagnostic) {
 	var kept ir.Unmodeled
 	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
 	return aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, kept, target), diags
-}
-
-// aliasHolds reports whether alias holds anything beside its Base: bounds, an
-// annotation, or an Unmodeled entry. An alias holding nothing is not hoisted,
-// and what its keepers reported stands at its position.
-func aliasHolds(alias *ir.Scalar) bool {
-	common := alias.TypeCommon
-	if alias.Constraints != nil || len(common.Unmodeled) > 0 || len(common.Examples) > 0 || common.Sensitive || common.Deprecation != nil {
-		return true
-	}
-	if common.XML != nil && *common.XML != (ir.XMLHints{}) {
-		return true
-	}
-	docs := common.Docs
-	return docs.Summary != "" || docs.Description != "" || len(docs.ExternalDocs) > 0 || len(docs.Refs) > 0
 }
 
 // declarationFoldedEntries returns the folded entries of the position schema,
@@ -183,24 +168,39 @@ func hoistDeclarationHome(loweringContext lowering.Ctx, ts *compile.Types, schem
 }
 
 // hoistUseHome hoists the home of the declaration schema, written at pointer,
-// whose body lowered to ref, a use of what it names: over an object alone the
-// Model composing it, as internOwnNode builds one, so no Scalar stands over a
-// model, a position a carrier holds that a $ref naming it reaches among them
-// (usesOneRef); over anything else the alias hoistDeclarationHome builds.
-func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
-) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
-	if usesAlias(loweringContext, schema, ref) {
-		return hoistDeclarationHome(loweringContext, ts, schema, ref, pointer)
-	}
-	out := ref
-	built, diags := internOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref)
-	out.Target = built.id
-	return built, out, diags
+// whose body lowered to ref, a use of what it names, where it holds anything
+// once what the position writes is written on it (declarationOn, keptOn;
+// hoistHolding), and returns the reference the position resolves to with the
+// home's findings. The home is built once, on no registry (useHome), so no
+// keeper runs on it twice.
+func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+) (ir.TypeRef, []ir.Diagnostic) {
+	td, diags := useHome(loweringContext, ts, schema, ref, pointer)
+	diags = slices.Concat(diags, declarationOn(loweringContext, schema, ref, pointer, home, builtPosition{node: td, id: td.Common().ID}),
+		keptOn(loweringContext, ts, schema, ref, pointer, td, nil))
+	_, out, diags := hoistHolding(loweringContext, ts, pointer, ref, td, diags)
+	return out, diags
 }
 
-// usesAlias reports whether hoistUseHome homes the declaration schema, lowered
-// to ref, on an alias (hoistDeclarationHome) rather than on the Model
-// internOwnNode builds: where it lowers to no object alone, or ref admits null.
+// useHome builds, on no registry, the home of the declaration schema, written
+// at pointer, whose body lowered to ref, a use of what it names: over an object
+// alone the Model composing it, as buildOwnNode builds one, so no Scalar
+// stands over a model, a position a carrier holds that a $ref naming it
+// reaches among them (usesOneRef); over anything else the alias holding the
+// bounds a reference's home holds (scratchAlias).
+func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
+) (ir.TypeDef, []ir.Diagnostic) {
+	if usesAlias(loweringContext, schema, ref) {
+		return scratchAlias(loweringContext, schema, ref, pointer)
+	}
+	td, _, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
+		commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer))
+	return td, diags
+}
+
+// usesAlias reports whether useHome homes the declaration schema, lowered to
+// ref, on an alias (scratchAlias) rather than on the Model buildOwnNode
+// builds: where it lowers to no object alone, or ref admits null.
 func usesAlias(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.TypeRef) bool {
 	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	return kinds != kindObject || ref.Nullable

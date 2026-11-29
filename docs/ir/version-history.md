@@ -1299,11 +1299,12 @@ it sees. Changes made together in one bump are listed together under it.
   That changes what a component's own ID holds: a component written so over an object is now the
   `Model` whose `Base` is its target, as one writing an annotation beside its `$ref` is, where it
   was a `Scalar` with that `Base` ([`unknown-keys`](../compilers/openapi.md#unknown-keys)). No
-  position hoists an alias that would hold nothing either: a `$ref` beside only annotations, unknown
-  keywords, a `dependentRequired`, or extensions inside `xml` or `discriminator` whose values no
-  JSON value holds (such as `example: .nan`), at `items`, `prefixItems`, `additionalProperties`, a
-  `oneOf` branch or a body, or a schema lowered to a shared primitive, itself or through the inline
-  `allOf` entry it refines to, beside keywords it does not read whose values no JSON value holds
+  position hoists an alias that would hold nothing either: a `$ref` over anything but an object, or
+  an expanded dynamic reference, beside only annotations, unknown keywords, a `dependentRequired`,
+  or extensions inside a `discriminator` whose values no JSON value holds (such as `example: .nan`),
+  or a dynamic reference beside an annotation saying nothing (`description: ''`, `deprecated:
+  false`), at `items`, `prefixItems`, `additionalProperties`, a `oneOf` branch or a body, or a
+  schema lowered to a shared primitive, itself or through the inline `allOf` entry it refines to, beside keywords it does not read whose values no JSON value holds
   (`required`, `default` or `minimum` on a string, or an unknown keyword), at `items`. What their
   keepers report stands, once, at the position, as the alias reported it. It names a schema by the
   titles its statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref` names
