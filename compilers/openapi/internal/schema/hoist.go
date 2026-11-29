@@ -18,15 +18,17 @@ import (
 // builtPosition is what one lowering visit made at its position: the ID it
 // lowered to, and, where this visit built the node there, that node in hand,
 // what an inline principal's readers held back for the outer position, what
-// the build read of the schema, and whether it holds
-// unevaluatedProperties:false as a closure (a Model closed after composition,
-// or a union one of whose own variants is).
+// the build read of the schema, whether it holds unevaluatedProperties:false as
+// a closure (a Model closed after composition, or a union one of whose own
+// variants is), and whether the node is registered nowhere yet, which
+// schemaBody does once it is finished (registeredWhenFinished).
 type builtPosition struct {
 	node                   ir.TypeDef // nil: found built, a shared primitive, or a reference
 	held                   *principalKept
 	id                     ir.TypeID
 	read                   keySet
 	closesAfterComposition bool
+	pending                bool
 }
 
 // internNode derives pointer's stable TypeID and TypeCommon once, then interns
