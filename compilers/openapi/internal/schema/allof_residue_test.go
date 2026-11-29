@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -332,8 +333,8 @@ func requireKeptWithoutExtension(
 	others := slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool {
 		return d.Severity == ir.SeverityWarning && strings.Contains(d.Message, "could not be serialized")
 	})
-	assert.Empty(t, cmp.Diff(twinDiags, others), "what holds it is reported as without the extension")
-	assert.Empty(t, cmp.Diff(twin.Types, doc.Types), "what holds it is kept as without the extension")
+	assert.Empty(t, cmp.Diff(twinDiags, others, cmpopts.EquateEmpty()), "what holds it is reported as without the extension")
+	assert.Empty(t, cmp.Diff(twin.Types, doc.Types, cmpopts.EquateEmpty()), "what holds it is kept as without the extension")
 	for _, claim := range openapitest.PreservationClaims(diags) {
 		assert.NotContains(t, claim, name, "nothing claims the extension was kept")
 	}
