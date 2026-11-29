@@ -340,9 +340,10 @@ func settlePrincipalKept(loweringContext lowering.Ctx, ts *compile.Types, held *
 			held, unmodeled, held.builtSchema, held.builtPointer, held.builtEntries)
 	}
 	// Apply deferred keepings in the order the readers said them, as the
-	// build unwound: hoistScalar's text bounds before keepUnread's. The build's
-	// readers report before what the build kept, and the keeping said after
-	// the build (afterBuilt) after it.
+	// build unwound: hoistScalar's text bounds before keepUnread's, and the
+	// keeping said after the build (afterBuilt) last. keepBuilt reports only
+	// what it cannot hold apart, and what the build kept always renders, so
+	// no document orders its findings against the readers'.
 	var innerDiags, afterBuiltDiags []ir.Diagnostic
 	for _, item := range held.deferred {
 		diags := keepStanding(loweringContext, ts, allOfEntries(loweringContext, item.st.of, item.st.at),

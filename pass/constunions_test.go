@@ -232,7 +232,8 @@ func TestConstUnions_KeepsTheValueTypeEveryBranchShares(t *testing.T) {
 }
 
 // TestConstUnions_KeepsAUnionAnEnumCannotSay pins each union the pass leaves:
-// one saying what an Enum has no field for, a variant or branch saying more
+// one whose bounds it moves onto no Enum, whose Constraints none fills
+// yet (#2004), a variant or branch saying more
 // than its value, a branch of another kind or none, values of different types
 // or a value twice, a fact two places say of one value, and a branch of
 // several values that another node, or a member of it, names, or that it or
