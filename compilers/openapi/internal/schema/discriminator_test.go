@@ -108,9 +108,9 @@ components:
 // branch names, each variant no entry routes takes the name of that component,
 // past a null branch, unless two branches name it, an entry spells it already
 // or the branch names none. A union whose variants are the components their
-// branches name, with no mapping, routes by their names and holds none. The
-// name of a variant an entry routes is decode-only, and a variant no route
-// reaches is noted by validation. Each is read in both declaration orders.
+// branches name, with no mapping, holds none. A variant an entry routes has
+// its name decode-only, and one no route reaches draws validation's note. Each
+// is read in both declaration orders.
 func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 	t.Parallel()
 	const cat, dog = "{$ref: '#/components/schemas/Cat'}", "{$ref: '#/components/schemas/Dog'}"
