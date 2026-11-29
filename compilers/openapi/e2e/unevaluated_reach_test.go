@@ -45,7 +45,8 @@ func unevaluatedRef(name string) string { return "{$ref: '#/components/schemas/"
 // #1904's reproductions to one rule: an unevaluated keyword whose every
 // evaluator is one the IR types lowers as its twin, keeping nothing.
 // unevaluatedItems false is a Tuple with no Rest beside a prefixItems and else a
-// List of the false schema's node; unevaluatedItems S is the rest S; and
+// List of the false schema's node, minted in a namespace of its own;
+// unevaluatedItems S is the rest S; and
 // unevaluatedProperties S is the model's catch-all S, beside an own
 // patternProperties and one an inline entry writes alike.
 func TestUnevaluated_ATypedReachIsLoweredAsItsTwin(t *testing.T) {
@@ -76,6 +77,7 @@ func TestUnevaluated_ATypedReachIsLoweredAsItsTwin(t *testing.T) {
 		require.True(t, ok, "Empty is a list")
 		falseNode, ok := kindNode(t, doc, empty.ElementType.Target).(*ir.Model)
 		require.True(t, ok, "its element is the false schema's node")
+		assertMintedInItsOwnNamespace(t, doc, empty.ElementType.Target)
 		assert.Equal(t, ir.AdditionalClosed, falseNode.Additional)
 		assert.Empty(t, falseNode.Properties)
 		listS, ok := kindNode(t, doc, componentID("ListS")).(*ir.List)
@@ -100,8 +102,8 @@ func TestUnevaluated_ATypedReachIsLoweredAsItsTwin(t *testing.T) {
 // TestUnevaluated_AnUntypedEvaluatorKeepsTheKeyword holds #1904's other half:
 // where the evaluation reaches an evaluator the IR does not type into the node
 // the closure reads over, beside the keyword or in a schema a $ref brings, the
-// keyword is kept verbatim under openapi:unevaluated and no model is closed
-// after composition. A distributed oneOf whose branches may both match, with a
+// keyword is kept verbatim under openapi:unevaluated, once, on the node, a
+// distributed union's on the Union, and no model is closed after composition. A distributed oneOf whose branches may both match, with a
 // discriminator or without, and a distributed anyOf are such evaluators; one
 // whose branches require disjoint const or enum tags is not, and closes.
 func TestUnevaluated_AnUntypedEvaluatorKeepsTheKeyword(t *testing.T) {
@@ -123,6 +125,8 @@ func TestUnevaluated_AnUntypedEvaluatorKeepsTheKeyword(t *testing.T) {
 		for _, name := range []string{"Conditional", "Dependent", "S", "Disc", "Plain", "Any", "Contains"} {
 			assert.Equal(t, []ir.UnmodeledReason{ir.ReasonValidationOnly}, keptReasonsOf(doc, name, "openapi:unevaluated"),
 				"%s keeps the keyword once", name)
+			assert.Equal(t, ir.ReasonValidationOnly, keptOn(kindNode(t, doc, componentID(name)))["openapi:unevaluated"],
+				"%s: on its own node, a distributed union's on the Union", name)
 			assert.Empty(t, closedAfterCompositionUnder(doc, name), "%s closes no model", name)
 		}
 		for _, name := range []string{"Tagged", "EnumTagged"} {
@@ -181,6 +185,17 @@ func TestUnevaluated_AnInertOrComposedReachIsKeptAsAtTheBase(t *testing.T) {
 		assert.Nil(t, requireModelOf(t, doc, "X").AdditionalProperties, "X takes no catch-all of its own")
 		assert.Equal(t, ir.AdditionalClosedAfterComposition, requireModelOf(t, doc, "BranchPatterns").Additional)
 	})
+}
+
+// assertMintedInItsOwnNamespace holds id, a node the lowering mints, to a
+// namespace the document declares for types and no pointer's own ID takes,
+// neither a component's nor an anonymous position's.
+func assertMintedInItsOwnNamespace(t *testing.T, doc *ir.Document, id ir.TypeID) {
+	t.Helper()
+	space, _, found := strings.Cut(strings.TrimPrefix(string(id), "type/"), "/")
+	require.True(t, found, "%s names a namespace", id)
+	assert.NotContains(t, []string{"openapi", "anonymous"}, space, "%s is minted apart from every pointer's own ID", id)
+	assert.Contains(t, doc.IDSpaces[ir.IDKindType], space, "the document declares %s's namespace", id)
 }
 
 // requireTupleOf returns the component named, which is a Tuple.

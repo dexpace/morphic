@@ -379,9 +379,10 @@ func TestConstraints_ACarrierOwningItsNodeHoldsNoBound(t *testing.T) {
 // TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome pins a value bound
 // written beside a union, a value set or a branch folding into either, at every
 // site atEverySite writes: a oneOf or anyOf holds it in its Union's
-// Constraints, whether or not its branches list values, an Enum in its own and
-// the Union of literals a mixed enum lowers to in its Union's (GitHub #2004),
-// and a Literal keeps it verbatim, once, with one report. A carrier holds none
+// Constraints, whether or not its branches list values, an Enum in its own, a
+// bound an inline entry folds in too, and the Union of literals a mixed enum
+// lowers to in its Union's (GitHub #2004), and a Literal keeps it verbatim,
+// once, with one report. A carrier holds none
 // either way (GitHub #1924, #1988).
 func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 	t.Parallel()
@@ -389,7 +390,8 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 		schema string
 		held   *ir.Constraints
 		// kept is the key the node keeps the bound under where it holds none,
-		// reported once at the site's pointer and under, naming bound.
+		// reported once at the site's pointer and under, naming bound; a held
+		// bound written under is reported there by nothing.
 		kept, under, bound string
 		// besides holds words of the one info the lowering draws at the site
 		// apart from any bound, where it draws one.
@@ -406,7 +408,7 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 		{schema: "{type: [string, 'null'], enum: [a, null], minLength: 1}", held: &ir.Constraints{MinLength: new(int64(1))}},
 		{schema: "{const: abc, minLength: 1}", kept: "minLength", bound: "minLength"},
 		{schema: "{enum: [a, 1], minLength: 1}", held: &ir.Constraints{MinLength: new(int64(1))}, besides: "union of literals"},
-		{schema: "{type: string, enum: [a, bb], allOf: [{maxLength: 9}]}", kept: "maxLength", under: "/allOf/0", bound: "maxLength"},
+		{schema: "{type: string, enum: [a, bb], allOf: [{maxLength: 9}]}", held: &ir.Constraints{MaxLength: new(int64(9))}, under: "/allOf/0"},
 	} {
 		doc, diags := parseFull(t, atEverySite("3.1.0", tc.schema))
 		openapitest.RequireNoErrorDiags(t, diags)
@@ -421,6 +423,9 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 					reported = nil
 				}
 				assert.Empty(t, reported, "%s: %s", tc.schema, site.pointer)
+				if tc.under != "" {
+					assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, site.pointer+tc.under), "%s: %s%s", tc.schema, site.pointer, tc.under)
+				}
 				continue
 			}
 			assert.Nil(t, site.held, "%s: the carrier at %s", tc.schema, site.pointer)

@@ -17,39 +17,27 @@ import (
 // because its position has no field for it.
 const unhomedConstruct = "openapi/unhomed-construct"
 
-// textReadFormats are the string formats whose value is read from the text:
-// each selects a primitive of its own on a bare string, and beside a
-// contentEncoding names the text inside the encoding rather than the decoded
-// bytes. newlyKept says the base lowered it to that primitive keeping nothing.
-var textReadFormats = []struct {
-	format    string
-	newlyKept bool
-}{
-	{"date-time", true},
-	{"date-time-local", true},
-	{"date", true},
-	{"time-local", true},
-	{"duration", true},
-	{"uuid", true},
-	{"uri", true},
-	{"http-date", false},
-	{"unixtime", false},
-	{"int64", false},
-	{"decimal", false},
+// formatsBesideAnEncoding are the string formats a contentEncoding of another
+// name passes over: those read from the text, each selecting a primitive of
+// its own on a bare string, which beside the encoding names the text inside it
+// rather than the decoded bytes, and iban, which names an encoding alone.
+var formatsBesideAnEncoding = []string{
+	"date-time", "date-time-local", "date", "time-local", "duration", "uuid", "uri",
+	"http-date", "unixtime", "int64", "decimal", "iban",
 }
 
 // TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString holds
 // GitHub #1908's reproduction to one reading for every format read from the
 // text: beside a contentEncoding the base is string with no WireType, as
 // contentEncoding alone lowers, the format kept verbatim under no_ir_home with
-// one info at it, at a component and at a property alike. A newly kept format
-// reports openapi/unhomed-construct.
+// one openapi/unhomed-construct info at it, at a component and at a property
+// alike, a format naming an encoding alone as one read from the text.
 func TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString(t *testing.T) {
 	t.Parallel()
-	for _, row := range textReadFormats {
-		t.Run(row.format, func(t *testing.T) {
+	for _, format := range formatsBesideAnEncoding {
+		t.Run(format, func(t *testing.T) {
 			t.Parallel()
-			schema := "{type: string, format: " + row.format + ", contentEncoding: base64}"
+			schema := "{type: string, format: " + format + ", contentEncoding: base64}"
 			doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "",
 				"C: "+schema, "H: {type: object, properties: {p: "+schema+"}}"))
 			for _, at := range []struct{ id, pointer string }{
@@ -64,12 +52,8 @@ func TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString(t *te
 				entry, kept := scalar.Unmodeled["openapi:format"]
 				require.True(t, kept, "%s keeps the format", at.id)
 				assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, at.id)
-				assert.JSONEq(t, `"`+row.format+`"`, string(entry.Value), at.id)
-				codes := infoCodesAt(diags, at.pointer+"/format")
-				require.Len(t, codes, 1, "%s: one info for the kept format", at.id)
-				if row.newlyKept {
-					assert.Equal(t, unhomedConstruct, codes[0], at.id)
-				}
+				assert.JSONEq(t, `"`+format+`"`, string(entry.Value), at.id)
+				assert.Equal(t, []string{unhomedConstruct}, infoCodesAt(diags, at.pointer+"/format"), "%s: one info for the kept format", at.id)
 			}
 			requireErrorsAndWarnings(t, diags, nil)
 		})
@@ -79,7 +63,8 @@ func TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString(t *te
 // TestContentEncoding_ABytesFormatKeepsBytes holds the other half of the
 // reading: a format whose base is bytes keeps it beside a contentEncoding, and
 // so does an integer, which takes no content vocabulary, keep its format's
-// primitive.
+// primitive. A bytes format beside an encoding of another name is kept as
+// every passed-over format is.
 func TestContentEncoding_ABytesFormatKeepsBytes(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "",
@@ -87,6 +72,7 @@ func TestContentEncoding_ABytesFormatKeepsBytes(t *testing.T) {
 		"Bin: {type: string, format: binary, contentEncoding: base64}",
 		"Url: {type: string, format: base64url, contentEncoding: base64url}",
 		"Stamp: {type: integer, format: unixtime, contentEncoding: base64}",
+		"Other: {type: string, format: byte, contentEncoding: base64url}",
 	))
 	requireErrorsAndWarnings(t, diags, nil)
 	for name, base := range map[string]ir.PrimitiveKind{
@@ -95,6 +81,9 @@ func TestContentEncoding_ABytesFormatKeepsBytes(t *testing.T) {
 		scalar := requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(base))
 		assert.NotContains(t, scalar.Unmodeled, "openapi:format", name)
 	}
+	other := requireComponentScalar(t, doc, "Other", ir.PrimitiveTypeID(ir.PrimitiveBytes))
+	assert.Equal(t, ir.ReasonNoIRHome, other.Unmodeled["openapi:format"].Reason)
+	assert.Equal(t, []string{unhomedConstruct}, infoCodesAt(diags, "/components/schemas/Other/format"))
 }
 
 // TestContentEncoding_BesideAReferenceToATextReadScalarLowersAsItsFlatTwin
