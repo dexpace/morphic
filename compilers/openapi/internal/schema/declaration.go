@@ -191,9 +191,12 @@ func usesAlias(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.Ty
 
 // declaresPositionScoped reports whether schema, written at pointer, writes
 // anything that binds the position rather than the shape it lowers to: the gate
-// on hoisting an alias. It is the disjunction of what each keeper writing on
-// that alias keeps there, each read through the list or the predicate that
-// keeper itself reads rather than through a list of the gate's own.
+// on building a home to judge (hoistHolding). It is a cheap necessary
+// condition checked before that dry run, the disjunction of what each keeper
+// writing on the home may keep there, each read through the list or the
+// predicate that keeper itself reads rather than through a list of the gate's
+// own. A disjunct too narrow drops what the home would hold, a defect tests
+// catch; one too wide costs only the dry run.
 func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
 	dialect := dialectIn(loweringContext.Rules().At(loweringContext.Position(pointer)), schema)
 	return annotation.ReadKeeps(schema, dialect) || // attachDeclaredAnnotations

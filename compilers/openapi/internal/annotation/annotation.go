@@ -357,10 +357,11 @@ func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc prov
 // ReadKeeps reports whether Read, reading schema as a declaration's own schema
 // in dialect, with no folded entry, referent or closure, keeps anything of it
 // that only a node holds: a doc, a deprecation, a redaction, XML hints, an
-// example or an Unmodeled entry. A finding alone, or a value Read could not
-// keep, needs no node to hold it. It asks Read itself, so a caller deciding
-// whether a node must hold what schema writes cannot disagree with what that
-// node's reading keeps.
+// example or an Unmodeled entry. It asks Read itself, as a cheap necessary
+// condition a caller checks before building a node to judge what it holds:
+// answering false where that node would hold something drops it, a defect
+// tests catch, while answering true where it holds nothing costs only that
+// build, so XML hints count however empty.
 func ReadKeeps(schema *statement.Schema, dialect Dialect) bool {
 	set, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: schema, Dialect: dialect}, "", provenance.Doc{})
 	if set.Deprecated || set.Sensitive || set.XML != nil {
