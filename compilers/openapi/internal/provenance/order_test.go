@@ -16,7 +16,8 @@ import (
 // written in: token by token, two array indices by their number, an index
 // before any other token, two other tokens by their text, unescaped, a `~`
 // starting no escape standing for itself, and a pointer before those beneath
-// it.
+// it. Two tokens opening with the same bytes are read whole, digits after a
+// letter as text.
 func TestComparePointers_OrdersAsADocumentIsWritten(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -43,6 +44,7 @@ func TestComparePointers_OrdersAsADocumentIsWritten(t *testing.T) {
 		{a: "/M/properties/~2", b: "/M/properties/~3", want: -1},
 		{a: "/x~0", b: "/x~1", want: 1},
 		{a: "/x~1", b: "/x~0", want: -1},
+		{a: "/a100", b: "/a12", want: -1},
 	} {
 		assert.Equal(t, tc.want, provenance.ComparePointers(tc.a, tc.b), "%s against %s", tc.a, tc.b)
 	}
