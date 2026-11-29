@@ -537,6 +537,14 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 				"info " + diag.UnknownSchemaKeyword + " /components/schemas/P/items/unknownWord",
 			},
 		},
+		"a number written as text with content and items": {
+			"3.1.0", `{allOf: [{type: string, format: int64, maximum: 5, items: {type: string}, contentMediaType: text/plain, not: {const: "3"}}]}`,
+			[]string{
+				"info " + diag.DegradedConstruct + " " + entry + "/maximum",
+				"info " + diag.DegradedConstruct + " " + entry,
+				"info " + diag.ValidationOnlyKeyword + " " + entry,
+			},
+		},
 		"a value set at items": {
 			"3.1.0", "{type: array, items: {allOf: [{enum: [a, b], maxLength: 3, minimum: 1}], maxLength: 5}}",
 			[]string{
