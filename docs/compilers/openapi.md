@@ -5098,10 +5098,12 @@ branches hold, which a `oneOf` rejects and whose two branches may say two things
 by two primitives; a nullable branch; a construct a branch keeps verbatim for any reason but being a
 vendor extension, such as a constraint its `Literal` has no home for, which narrows the branch and
 would not narrow a member; a branch whose `Provenance.Inferred` names a heuristic, whose mark no
-member could carry; one fact two places say of one value; and a bound written beside the union,
-which its `Constraints` hold ([`constraints`](#constraints)) and the pass moves onto no `Enum`,
-whose `Constraints` no compiler fills yet ([enums](../ir/enums.md#bounds)). A union
-of numbers, or of values of several kinds, is outside this rule and stays a union.
+member could carry; one fact two places say of one value; a bound written beside the union that
+binds no string, which no `Enum` of strings holds; and a union holding bounds that another union
+names, which reads no member of it in place. A length or a `pattern` written beside the union, which
+its `Constraints` hold ([`constraints`](#constraints)), moves onto the `Enum` with its values, in the
+`Enum`'s own `Constraints` ([enums](../ir/enums.md#bounds)). A union of numbers, or of values of
+several kinds, is outside this rule and stays a union.
 
 - Cases: `string-const-union`
 - Tests: `e2e.TestStringConstUnion_NormalizesToItsEnumSpelling`,

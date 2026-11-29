@@ -1351,4 +1351,7 @@ it sees. Changes made together in one bump are listed together under it.
   an inline `allOf` entry's folding there, where it kept them verbatim under `openapi:<keyword>` with
   a finding, and the `Union` of literals a mixed `enum` lowers to holds them in its own `Constraints`
   alike; a bound of another kind, and one beside a `const`, stays kept
-  ([`constraints`](../compilers/openapi.md#constraints)).
+  ([`constraints`](../compilers/openapi.md#constraints)). `pass.ConstUnions` folds a union of
+  strings holding a length or a `pattern` into the `Enum` of its values, the bounds in the `Enum`'s
+  `Constraints`, where it left the union
+  ([`string-const-union`](../compilers/openapi.md#string-const-union)).
