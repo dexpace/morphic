@@ -232,7 +232,8 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 		}
 		return "M: {allOf: [" + strings.Join(refs, ", ") + "]}"
 	}
-	tooLong := "1" + strings.Repeat("0", 1022) + "7"
+	// tooLong's numerator passes the 1,024 digits a step meet reads.
+	tooLong := "1" + strings.Repeat("0", 1024) + "7"
 	for _, tc := range []struct {
 		name     string
 		schemas  []string
