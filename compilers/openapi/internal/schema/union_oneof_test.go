@@ -435,17 +435,19 @@ func TestOneOf_CoDeclaredTypeListBranchComposesItsObject(t *testing.T) {
 	}
 }
 
-// TestOneOf_CoDeclaredUnpreservableBranchIsNotAnnounced pins the pairing
-// GitHub #144 exists for at a variant's kept branch: a branch that fails to
-// convert is reported as such, and nothing claims it was kept.
-func TestOneOf_CoDeclaredUnpreservableBranchIsNotAnnounced(t *testing.T) {
+// TestOneOf_CoDeclaredBranchIsKeptWithoutAnExtensionNoJSONHolds pins a branch
+// the variant keeps verbatim, being no object alone, that writes an extension
+// whose value converts to no JSON: the branch is kept without the extension,
+// which draws its own warning at the branch, and the variant is as without it,
+// with no error.
+func TestOneOf_CoDeclaredBranchIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    A: {type: object, properties: {a: {type: string}}}
+	doc := requireKeptWithoutExtension(t, openapitest.ComponentSpec(`    A: {type: object, properties: {a: {type: string}}}
     Combo:
       type: object
       properties: {kind: {type: string}}
-      oneOf: [{$ref: '#/components/schemas/A'}, {anyOf: [{type: object}, {type: string}], x-t: `+unpreservableValue+`}]
-`))
+      oneOf: [{$ref: '#/components/schemas/A'}, {anyOf: [{type: object}, {type: string}]`+unconvertibleExtension+`}]
+`), "/components/schemas/Combo/oneOf/1")
 
 	union, ok := typeByName(doc, "Combo").(*ir.Union)
 	require.True(t, ok)
@@ -453,10 +455,8 @@ func TestOneOf_CoDeclaredUnpreservableBranchIsNotAnnounced(t *testing.T) {
 	model, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Model)
 	require.True(t, ok)
 	assert.Nil(t, model.Base)
-	assert.NotContains(t, model.Unmodeled, "openapi:oneOf/1", "the conversion failed, so nothing was kept")
-	assert.True(t, openapitest.HasDiag(diags, diag.UnpreservableConstruct), "the failure itself is reported")
-	assert.Empty(t, openapitest.PreservationClaims(diags),
-		"nothing was written under Unmodeled, so nothing may announce that it was")
+	require.Contains(t, model.Unmodeled, "openapi:oneOf/1", "the branch is kept")
+	assert.JSONEq(t, `{"anyOf":[{"type":"object"},{"type":"string"}]}`, string(model.Unmodeled["openapi:oneOf/1"].Value))
 }
 
 // TestOneOf_CoDeclaredBranchOnALoopKeepsItsRef pins a branch whose $ref enters

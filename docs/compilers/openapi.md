@@ -4537,7 +4537,7 @@ judged as one whose branches declare shape.
   `schema.TestOneOf_CoDeclaredTypeReadsNullableByItsDialect`,
   `schema.TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode`,
   `schema.TestOneOf_CoDeclaredBranchNoObjectSatisfiesIsNoVariant`,
-  `schema.TestOneOf_CoDeclaredUnpreservableBranchIsNotAnnounced`,
+  `schema.TestOneOf_CoDeclaredBranchIsKeptWithoutAnExtensionNoJSONHolds`,
   `schema.TestOneOf_CoDeclaredBranchOnALoopKeepsItsRef`,
   `e2e.TestVariantBounds_AVariantNamesOnlyAnObjectBranchAsItsBase`,
   `e2e.TestVariantBounds_AVariantOverATypeListComposesItsObject`,

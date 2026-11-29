@@ -337,13 +337,17 @@ func requireKeptWithoutExtension(t *testing.T, spec, at string) *ir.Document {
 
 // TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds holds an entry the
 // merge does not consume whole, which is kept beside the node and reported,
-// writing an extension whose value converts to no JSON, under a node no
-// conjunct lowers from: it keeps the entry without the extension, which draws
-// its own warning, and a valid document draws no error.
+// writing an extension whose value converts to no JSON: under a node no
+// conjunct lowers from, and beside a composed Model, where the conjuncts
+// disagree on a keyword it writes. Each keeps the entry without the extension,
+// which draws its own warning, and a valid document draws no error.
 func TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
 	for name, schemas := range map[string]string{
 		"no conjunct lowers the node": `    M: {allOf: [{additionalProperties: false` + unconvertibleExtension + `}]}
+`,
+		"an ordinary composition": `    A: {type: object, properties: {a: {type: string}}}
+    M: {allOf: [{$ref: '#/components/schemas/A'}, {type: object, not: {required: [x]}` + unconvertibleExtension + `}, {not: {required: [y]}}]}
 `,
 	} {
 		t.Run(name, func(t *testing.T) {
