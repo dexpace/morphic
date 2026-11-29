@@ -8,6 +8,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -30,11 +31,21 @@ func sameText(loweringContext lowering.Ctx, a, b *statement.Statement) bool {
 	}
 	// The texts are remembered, so comparing them first leaves a base, which
 	// walks the document, to the rare pair written alike.
+	return readAlikeAt(loweringContext, at, bt, text)
+}
+
+// readAlikeAt reports whether text, written alike at a and at b, says the same
+// at both (sameText): both sites are in one document, and where text writes a
+// $ref, they read it against one base.
+func readAlikeAt(loweringContext lowering.Ctx, a, b reftable.DocumentPointer, text ir.RawValue) bool {
+	if a.Doc != b.Doc {
+		return false
+	}
 	if !annotation.WritesReference(text) {
 		return true
 	}
-	base, known := loweringContext.Bindings().Table().Base(at)
-	other, knownB := loweringContext.Bindings().Table().Base(bt)
+	base, known := loweringContext.Bindings().Table().Base(a)
+	other, knownB := loweringContext.Bindings().Table().Base(b)
 	return known && knownB && base == other
 }
 

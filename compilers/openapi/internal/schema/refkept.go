@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json/jsontext"
 	"maps"
@@ -16,7 +17,10 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -317,15 +321,74 @@ func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema 
 
 // said reports whether the principal of refinementValue already says what
 // schema's keyword key does: what it admits holds it, a union one of whose
-// branches it restates (unionHeld), or it is a format the value set it lowered
+// branches it restates (unionHeld), the $ref principal's referent writes it
+// alike (restatedByReferent), or it is a format the value set it lowered
 // to, typed, holds in its ValueType, that format's primitive or a narrower one,
 // or a redaction. A type that ValueType holds, its values hold too.
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
 	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
 		return true
 	}
+	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) {
+		return true
+	}
 	return typed.ok && key == "format" && (annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema))
 }
+
+// restatedByReferent reports whether key, a keyword schema writes as a mapping
+// on an entry beside the $ref principal of refinementValue, restates the
+// referent's same keyword, its own $ref there resolved once: every key schema's
+// writes the referent's writes alike, a list compared whole, and every other
+// the referent's writes is a note or an extension, so the two validate alike
+// (docs/compilers/openapi.md#allof-refinement). The two are compared as two
+// copies are (readAlikeAt), so a copy in another document says something.
+func restatedByReferent(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, key string) bool {
+	principal := refinementValue.principal
+	written := nodeview.Deref(keyNode(schema, key))
+	writtenAt, placed := siteOf(schema)
+	if principal == nil || principal.schema.Ref == nil || written == nil || written.Kind != yaml.MappingNode || !placed {
+		return false
+	}
+	referent, at := declaredOf(loweringContext, principal.schema)
+	if referent == nil || referent.Truth != statement.Stated || !hasKey(referent.Schema, key) {
+		return false
+	}
+	target := loweringContext.Statements().At(reftable.DocumentPointer{Doc: at.Doc, Pointer: at.Pointer + ids.Ptr(key)})
+	if target.Ref != nil && len(target.Keys) == 1 {
+		if target, _ = declaredOf(loweringContext, target); target == nil {
+			return false
+		}
+	}
+	targetAt, targetPlaced := siteOf(target.Schema)
+	if target.Truth != statement.Stated || !targetPlaced || !restates(nodeview.New().MappingPairs(written), target.Schema) {
+		return false
+	}
+	text, err := annotation.RawFromNode(written)
+	keywordAt := reftable.DocumentPointer{Doc: writtenAt.Doc, Pointer: writtenAt.Pointer + ids.Ptr(key)}
+	return err == nil && readAlikeAt(loweringContext, keywordAt, targetAt, text)
+}
+
+// restates reports whether pairs, what a keyword's mapping writes, say what
+// target does: target writes each alike, and each other key it writes is a
+// note or an extension.
+func restates(pairs []nodeview.Pair, target *statement.Schema) bool {
+	seen := make(map[string]bool, len(pairs))
+	for _, pair := range pairs {
+		seen[pair.Key] = true
+		raw, err := annotation.RawFromNode(pair.Val)
+		held, heldErr := annotation.RawFromNode(keyNode(target, pair.Key))
+		if err != nil || heldErr != nil || !hasKey(target, pair.Key) || !bytes.Equal(raw, held) {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(target.Keys, func(written statement.Key) bool {
+		return !seen[written.Name] && !strings.HasPrefix(written.Name, "x-") && !slices.Contains(noteKeywords, written.Name)
+	})
+}
+
+// noteKeywords are the keywords a schema writes to document its instance,
+// which no validation reads.
+var noteKeywords = []string{"title", "description", "example", "examples", "deprecated", "externalDocs", "$comment"}
 
 // unionHeld reports whether every value refinementValue holds satisfies
 // schema's oneOf or anyOf, the keyword key names: a branch says nothing

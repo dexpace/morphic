@@ -2235,9 +2235,10 @@ An `allOf` whose kinds are an object alone lowers to the composing `Model`'s `Ba
 An `allOf` of one `$ref` saying nothing else is neither: where its other entries and the schema
 writing it state nothing of the instance (an empty schema, `true`, a comment, an anchor, `$defs`, a
 keyword left out or written at the value equating with its absence,
-[`null-keywords`](#null-keywords)), `{allOf: [{$ref: T}]}` admits exactly what `T` does, whatever
-that is, so it is the reference, hoisting no node, and a carrier reads the target's documentation
-as through a bare `$ref` ([`ref-use-site`](#ref-use-site)): over `false` it names `false`'s node, and a reference naming no
+[`null-keywords`](#null-keywords), a `type` naming exactly the kinds `T` declares, null aside, which
+narrows nothing `T` admits), `{allOf: [{$ref: T}]}` admits exactly what `T` does, whatever that is,
+so it is the reference, hoisting no node, and a carrier reads the target's documentation as through
+a bare `$ref` ([`ref-use-site`](#ref-use-site)): over `false` it names `false`'s node, and a reference naming no
 schema lowers to the top type with its one `openapi/unresolved-ref`, read or not. Only a read cut
 short, by a cycle of such `allOf`s or a value no reading converts, still composes: one past the
 bounds of [`allof-refinement`](#allof-refinement) is the reference too, as those bounds stop only
@@ -2298,7 +2299,9 @@ owns no node to keep ([`allof-inline-residue`](#allof-inline-residue)).
 
 - Cases: `allof-inheritance`, `allof-mixins`, `allof-inline-merge`, `allof-nested-inline`
 - Codes: `openapi/degraded-construct`
-- Tests: `schema.TestAllOf_DiscriminatorHierarchy`, `schema.TestAllOf_SoleRefBecomesBase`,
+- Tests: `e2e.TestRestatedConjunct_ATypeNamingWhatTheReferenceAdmitsSaysNothing`,
+  `e2e.TestRestatedConjunct_ATypeSayingMoreIsAConjunct`,
+  `schema.TestAllOf_DiscriminatorHierarchy`, `schema.TestAllOf_SoleRefBecomesBase`,
   `schema.TestComponent_AnAllOfOfOneRefOverAnObjectIsTheModelThatOwnsIt`,
   `e2e.TestRefConjunction_AnAllOfOfOneRefHoistsNoNode`,
   `e2e.TestRefConjunction_AComponentOverAnObjectIsTheModelThatOwnsIt`,
@@ -2564,7 +2567,14 @@ the IR holds a thing, one idea at two sizes: a keyword's home is the field that 
 declaration's is its carrier or its node. An inline entry's keywords fold as
 [`allof-inline-residue`](#allof-inline-residue) says. A `type`, a `format`, an `enum`,
 a `const` or `items`, on an entry or beside the `allOf`, that the principal already says is consumed,
-so `{allOf: [{$ref: Port}], type: integer}` keeps nothing. Two schemas written alike in one document
+so `{allOf: [{$ref: Port}], type: integer}` keeps nothing. A keyword holding a mapping on an entry
+beside a `$ref` principal restates the referent's same keyword, which says it already, where every
+key it writes the referent's writes alike, a list compared whole, and every other key the referent's
+writes is a note (`title`, `description`, `example`, `examples`, `deprecated`, `externalDocs`,
+`$comment`) or an extension, the referent's keyword being read through its own `$ref` once, and the
+two are read as the copies below are: the two validate alike. So `items: {type: string}` beside a `$ref` to a list whose `items` is a `$ref` to
+`{description: d, type: string}` is consumed, and an `items` adding a bound is kept. Two schemas
+written alike in one document
 say the same where every relative `$ref` in them reads against one base: under an `$id` naming
 another URI, the same spelling may name another schema, while an absolute one names the same
 wherever it is read. A copy in another document is read apart. One saying
@@ -2630,7 +2640,8 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 - Cases: `allof-refinement`, `allof-entry-infers-array`, `union-joined-value-sets`,
   `kept-ref-unrenderable`
 - Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`
-- Tests: `e2e.TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere`,
+- Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `e2e.TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere`,
   `e2e.TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept`,
   `schema.TestRefinement_AnAnnotationOnlyEntryLandsTyped`,
   `e2e.TestKindInference_AnEntryClaimingThePositionsKindIsItsPrincipal`,

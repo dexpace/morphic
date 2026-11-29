@@ -1295,4 +1295,9 @@ it sees. Changes made together in one bump are listed together under it.
   equates with its absence is read as left out wherever it is written: a position writing one hoists
   no node for it and keeps and reports nothing of it, and a count floor of `0` or a `false`
   `uniqueItems` no longer reaches `Constraints` (a lone `{type: string, minLength: 0}` holds no
-  `MinLength`) ([`null-keywords`](../compilers/openapi.md#null-keywords)).
+  `MinLength`) ([`null-keywords`](../compilers/openapi.md#null-keywords)). A conjunct restating what
+  a `$ref` beside it says says nothing: a `type` naming exactly the kinds the referent declares, null
+  aside, leaves the position the reference where an anonymous `Model` whose `Base` is the referent
+  stood, and an entry's keyword restating the referent's same keyword is neither kept nor reported
+  ([`allof-classification`](../compilers/openapi.md#allof-classification),
+  [`allof-refinement`](../compilers/openapi.md#allof-refinement)).
