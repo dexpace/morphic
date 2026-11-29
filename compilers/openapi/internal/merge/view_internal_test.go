@@ -214,10 +214,10 @@ func TestAliasedNode_ReadsAChainUpToItsBound(t *testing.T) {
 }
 
 // TestStandsFor_ReadsOnlyAnAliasChain pins which types an alias stands for: each
-// node its chain names, within it, but through a link admitting null, which
-// adds null to it alone or more, docs counted; and nothing for a node that is
-// no alias, a chain naming nothing the registry holds, or a type the chain does
-// not name.
+// node its chain names, within it, a link admitting null among them, whose null
+// is the use's to say (docs/ir/scalars.md#aliases); and nothing for a node that
+// is no alias, a chain naming nothing the registry holds, or a type the chain
+// does not name.
 func TestStandsFor_ReadsOnlyAnAliasChain(t *testing.T) {
 	t.Parallel()
 	reg := nullableAliases(viewRegistry())
@@ -233,19 +233,16 @@ func TestStandsFor_ReadsOnlyAnAliasChain(t *testing.T) {
 		{"type/L", "type/L", relUnrelated},
 		{"type/gone", "type/L", relUnrelated},
 		{"type/S", "type/primitive/string", firstTypeIsNarrower},
-		{"type/L-null", "type/L", secondTypeIsNarrower},
-		{"type/L-null-docs", "type/L", relUnrelated},
-		{"type/L-null-max", "type/L", relUnrelated},
-		{"type/L-over-null", "type/L", relUnrelated},
+		{"type/L-null", "type/L", firstTypeIsNarrower},
+		{"type/L-null-docs", "type/L", firstTypeIsNarrower},
+		{"type/L-null-max", "type/L", firstTypeIsNarrower},
+		{"type/L-over-null", "type/L", firstTypeIsNarrower},
 		{"type/L-over-null", "type/L-null", firstTypeIsNarrower},
-		{"type/L-over-null-docs", "type/L", relUnrelated},
-		{"type/L-over-null-bare", "type/L", secondTypeIsNarrower},
+		{"type/L-over-null-docs", "type/L", firstTypeIsNarrower},
+		{"type/L-over-null-bare", "type/L", firstTypeIsNarrower},
 	} {
 		assert.Equal(t, tc.want, registryValue.standsFor(reg[tc.td], tc.id), "%s for %s", tc.td, tc.id)
 	}
-	assert.True(t, registryValue.nullThroughChain(reg["type/L-over-null"]), "a link past the first admits null")
-	assert.False(t, registryValue.nullThroughChain(reg["type/L-max-docs"]))
-	assert.False(t, registryValue.nullThroughChain(reg["type/L"]), "no alias")
 	assert.Empty(t, cmp.Diff(nullableAliases(viewRegistry()), reg), "reading writes to no node")
 }
 

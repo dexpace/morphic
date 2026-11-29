@@ -439,8 +439,9 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a time against an alias of a time scalar the view cannot read", "type/lit-time", "type/alias-time-ref", relOverlap},
 		{"two enums differing in closedness", "type/enum-str", "type/enum-str-closed", relOverlap},
 		{"an alias of the top type against the top it stands for", "type/alias-doc-scalar-any", "type/scalar-any", firstTypeIsNarrower},
-		{"an alias adding null to an enum against the enum", "type/alias-enum-str-null", "type/enum-str", secondTypeIsNarrower},
-		{"an alias adding null to an enum against a kind holding it", "type/alias-enum-str-null", primitive(ir.PrimitiveString), relOverlap},
+		// The alias's null is the use's to say, so it is the enum.
+		{"an alias adding null to an enum against the enum", "type/alias-enum-str-null", "type/enum-str", firstTypeIsNarrower},
+		{"an alias adding null to an enum against a kind holding it", "type/alias-enum-str-null", primitive(ir.PrimitiveString), firstTypeIsNarrower},
 	} {
 		want := tc.want
 		assert.Equal(t, want, typeJudgeValue.relate(ref(tc.a), ref(tc.b)), tc.name)

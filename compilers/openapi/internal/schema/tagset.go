@@ -117,17 +117,17 @@ func leaf(td ir.TypeDef) tagSet {
 }
 
 // throughAliases returns the type the alias scalars from id stand over, at
-// most maxTagAliasHops of them read, and whether one of them admits null.
-func throughAliases(reg ir.TypeRegistry, id ir.TypeID) (ir.TypeID, bool) {
-	null := false
+// most maxTagAliasHops of them read. A link's null is no value a use of id
+// admits: the use's reference says it (docs/ir/scalars.md#aliases).
+func throughAliases(reg ir.TypeRegistry, id ir.TypeID) ir.TypeID {
 	for range maxTagAliasHops {
 		scalar, alias := reg[id].(*ir.Scalar)
 		if !alias || scalar == nil || scalar.Base == nil {
 			break
 		}
-		id, null = scalar.Base.Target, null || scalar.Base.Nullable
+		id = scalar.Base.Target
 	}
-	return id, null
+	return id
 }
 
 // unionNode returns the union the type id is, nil where it is none.

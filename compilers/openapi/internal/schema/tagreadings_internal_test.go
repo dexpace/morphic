@@ -56,8 +56,8 @@ func valueOf(tagReadingsValue *tagReadings, reg ir.TypeRegistry, typeRef ir.Type
 // member of which is a string, its members read sorted and once, or a closed
 // union every variant of which bounds them, a oneOf admitting what any variant
 // does, as an anyOf does, read through alias scalars. Any other node, a nil one
-// included, admits any string, and null where a reference along the way is
-// nullable.
+// included, admits any string, and null where the reference read or a
+// variant's is nullable, an alias's Base saying nothing of a use's null.
 func TestTagReadings_ValueReadsAClosedSetOfStrings(t *testing.T) {
 	t.Parallel()
 	stringValue := func(s string) ir.EnumMember { return ir.EnumMember{Value: ir.Value{Kind: ir.ValueString, String: s}} }
@@ -83,7 +83,7 @@ func TestTagReadings_ValueReadsAClosedSetOfStrings(t *testing.T) {
 		"model":           {&ir.Model{}, nil, false},
 		"through alias":   {&ir.Scalar{Base: &ir.TypeRef{Target: "type/a"}}, []string{"a"}, false},
 		"a nullable alias": {&ir.Scalar{Base: &ir.TypeRef{Target: "type/a", Nullable: true}},
-			[]string{"a"}, true},
+			[]string{"a"}, false},
 		"anyOf":             {unionOf("type/x", false, to("type/b"), to("type/a"), to("type/b")), []string{"a", "b"}, false},
 		"oneOf, one shared": {unionOf("type/x", true, to("type/a"), to("type/b"), to("type/a")), []string{"a", "b"}, false},
 		"a nullable variant": {unionOf("type/x", false, to("type/a"), nullable("type/b")),
