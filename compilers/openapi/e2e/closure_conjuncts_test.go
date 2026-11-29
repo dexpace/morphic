@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -96,16 +97,21 @@ func TestEntryClosure_TwoEntriesWritingAClosureTypeNeither(t *testing.T) {
 }
 
 // TestEntryClosure_AFalseEntryKeepsTheCatchAllAnEntryTypes holds that a false
-// entry closing the model keeps the catch-all value the entry closing it typed,
-// since a closed model holds none: kept under its own key at the keyword, the
-// false kept beside it, in both orders of the entries.
+// entry makes the position a bottom, which draws its own warning, and keeps
+// the catch-all value the entry beside it typed, since a closed model holds
+// none: kept under its own key at the keyword, the false kept beside it, in
+// both orders of the entries.
 func TestEntryClosure_AFalseEntryKeepsTheCatchAllAnEntryTypes(t *testing.T) {
 	t.Parallel()
 	for _, order := range closureOrders("{additionalProperties: {type: string}}", "false") {
 		t.Run(fmt.Sprintf("at-%d", order.at), func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileAnnotationSpec(t, "false", conjunctionSpec("3.1.0", "{allOf: "+order.list+"}"))
-			requireErrorsAndWarnings(t, diags, nil)
+			bottoms := make([]wantFinding, 0, len(conjunctionPositions))
+			for _, at := range conjunctionPositions {
+				bottoms = append(bottoms, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(at), contains: []string{"no value"}})
+			}
+			requireErrorsAndWarnings(t, diags, bottoms)
 			for _, at := range conjunctionPositions {
 				model := closureModelAt(t, doc, at)
 				requireClosureClosed(t, model, string(at))

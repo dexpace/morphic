@@ -25,21 +25,22 @@ func TestUnsatisfiableSchema_EachFindingOfNoInstanceTakesItsOwnCode(t *testing.T
 	cases := []struct {
 		name, schema string
 		at           []string
+		infoAt       []string // where an entry's own finding is an info beside the warning
 	}{
-		{"conjuncts sharing no value", "{allOf: [{type: string}, {type: integer}]}", []string{""}},
+		{"conjuncts sharing no value", "{allOf: [{type: string}, {type: integer}]}", []string{""}, nil},
 		{"a dead branch beside a live one",
 			"{type: object, properties: {k: {type: string}}, oneOf: [{$ref: '#/components/schemas/A'}, {type: string}]}",
-			[]string{""}},
+			[]string{""}, nil},
 		{"every branch dead", "{type: object, properties: {k: {type: string}}, oneOf: [{type: string}, {type: integer}]}",
-			[]string{""}},
-		{"an enum member outside its type", "{type: string, enum: [a, 1]}", []string{"/enum/1"}},
-		{"an enum member null its type excludes", "{type: string, enum: [a, null]}", []string{"/enum/1"}},
-		{"a const outside its type", "{type: string, const: 1}", []string{"/const"}},
-		{"a const null its type excludes", "{type: string, const: null}", []string{"/const"}},
-		// A false entry admits nothing, so the position is the closed model
-		// that asserts an object, beside which each entry's type is reported.
-		{"entries declaring a type no object is beside a composed model", "{allOf: [false, {type: string}, {type: integer}]}",
-			[]string{"/allOf/1", "/allOf/2"}},
+			[]string{""}, nil},
+		{"an enum member outside its type", "{type: string, enum: [a, 1]}", []string{"/enum/1"}, nil},
+		{"an enum member null its type excludes", "{type: string, enum: [a, null]}", []string{"/enum/1"}, nil},
+		{"a const outside its type", "{type: string, const: 1}", []string{"/const"}, nil},
+		{"a const null its type excludes", "{type: string, const: null}", []string{"/const"}, nil},
+		// A false entry admits nothing, so the position is a bottom drawing
+		// its own warning, beside which each entry's type is an info.
+		{"entries declaring a type no object is beside a false entry", "{allOf: [false, {type: string}, {type: integer}]}",
+			[]string{""}, []string{"/allOf/1", "/allOf/2"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -56,6 +57,16 @@ components:
 				pointer := "/components/schemas/S" + at
 				assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, diag.UnsatisfiableSchema, pointer),
 					"one warning at %s", pointer)
+			}
+			for _, at := range c.infoAt {
+				pointer := "/components/schemas/S" + at
+				var severities []ir.Severity
+				for _, d := range diags {
+					if string(d.Provenance.Pointer) == pointer {
+						severities = append(severities, d.Severity)
+					}
+				}
+				assert.Equal(t, []ir.Severity{ir.SeverityInfo}, severities, "one info and no warning at %s", pointer)
 			}
 			for _, d := range diags {
 				assert.False(t, d.Code == diag.DegradedConstruct && d.Severity == ir.SeverityWarning,

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -55,18 +56,43 @@ func requireOneDocument(t *testing.T, sites []conjSite, target, k, elected strin
 // disjointSets are value keywords that leave their conjunction with a $ref to
 // T no value, each beside the target it is written over. Where the keywords'
 // value sets share no member, elected names the one the closed empty Enum
-// elects, which it keeps beside every other set.
-var disjointSets = map[string]struct{ target, keywords, elected string }{
-	"a const and an enum sharing no value": {"T: {type: string}", "const: z, enum: [a]", "const"},
-	"a const outside its type":             {"T: {type: string}", "type: integer, const: z", ""},
-	"an enum outside its type":             {"T: {type: string}", "type: integer, enum: [a]", ""},
-	"two enums sharing no member":          {"T: {type: string, enum: [a]}", "enum: [b]", "enum"},
-	"a const and an enum over an object":   {"T: {type: object}", "const: z, enum: [a]", ""},
-	"a const and an enum over a union":     {"T: {oneOf: [{type: string}, {type: integer}]}", "const: 1, enum: [a]", ""},
+// elects, which it keeps beside every other set; bottom says they are a const
+// and an enum of two value types, which no Enum types.
+var disjointSets = map[string]struct {
+	target, keywords, elected string
+	bottom                    bool
+}{
+	"a const and an enum sharing no value": {"T: {type: string}", "const: z, enum: [a]", "const", false},
+	"a const outside its type":             {"T: {type: string}", "type: integer, const: z", "", false},
+	"an enum outside its type":             {"T: {type: string}", "type: integer, enum: [a]", "", false},
+	"two enums sharing no member":          {"T: {type: string, enum: [a]}", "enum: [b]", "enum", false},
+	"a const and an enum over an object":   {"T: {type: object}", "const: z, enum: [a]", "", false},
+	"a const and an enum over a union":     {"T: {oneOf: [{type: string}, {type: integer}]}", "const: 1, enum: [a]", "", true},
 	"a const beside a union of another kind": {"T: {oneOf: [{type: string}, {type: integer}]}",
-		"const: 1, oneOf: [{type: string}, {type: boolean}]", ""},
+		"const: 1, oneOf: [{type: string}, {type: boolean}]", "", false},
 	"an enum beside a union of another kind": {"T: {oneOf: [{type: string}, {type: integer}]}",
-		"enum: [1], oneOf: [{type: string}, {type: boolean}]", ""},
+		"enum: [1], oneOf: [{type: string}, {type: boolean}]", "", false},
+}
+
+// requireTheBottomInEverySpelling holds each of the four spellings of keywords
+// beside a $ref to target to the bottom: a closed Model with no member keeping
+// the const and the enum once each, with the one warning at the position.
+func requireTheBottomInEverySpelling(t *testing.T, name, target, keywords string) {
+	t.Helper()
+	for spelling, schema := range fourSpellings(keywords) {
+		doc, diags := compileUnrefused(t, conjSites[0].write("3.1.0", schema, target))
+		model, ok := kindNode(t, doc, componentID("Use")).(*ir.Model)
+		if !assert.True(t, ok, "%s, %s: the bottom", name, spelling) {
+			continue
+		}
+		assert.Empty(t, model.Properties, "%s, %s", name, spelling)
+		assert.Equal(t, ir.AdditionalClosed, model.Additional, "%s, %s", name, spelling)
+		for _, keyword := range []string{"const", "enum"} {
+			assert.Equal(t, 1, keptNaming(doc, keyword), "%s, %s: %s is kept once", name, spelling, keyword)
+		}
+		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Use"),
+			"%s, %s", name, spelling)
+	}
 }
 
 // TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef holds the four
@@ -75,10 +101,15 @@ var disjointSets = map[string]struct{ target, keywords, elected string }{
 // keywords picks, never a Model, the rest kept and reported alike. Value sets
 // sharing no member are the closed empty Enum keeping each set once, the
 // elected one under the key it is written at, so the spellings differ by that
-// key alone.
+// key alone. A const and an enum of two value types are the bottom, which
+// keeps each keyword where it is written.
 func TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef(t *testing.T) {
 	t.Parallel()
 	for name, tc := range disjointSets {
+		if tc.bottom {
+			requireTheBottomInEverySpelling(t, name, tc.target, tc.keywords)
+			continue
+		}
 		requireOneDocument(t, conjSites, tc.target, tc.keywords, tc.elected)
 		for spelling, schema := range fourSpellings(tc.keywords) {
 			doc, _ := compileUnrefused(t, conjSites[0].write("3.1.0", schema, tc.target))

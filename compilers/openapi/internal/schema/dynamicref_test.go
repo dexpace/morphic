@@ -254,13 +254,14 @@ func TestDynamicRef_IrreducibleIsKeptAndSaysWhy(t *testing.T) {
 // docs/compilers/openapi.md#dynamic-ref: a $dynamicRef whose fragment names no
 // $dynamicAnchor, as a $ref resolves it, is that $ref (JSON Schema 2020-12
 // §8.2.3.2). One resolving nowhere draws the error its $ref twin draws, worded
-// with its keyword, and lowers the top type, keeping nothing; a pointer
-// resolves.
+// with its keyword, and lowers the top type; one in a resource of its own is
+// kept under openapi:$dynamicRef, the keyword written. A pointer resolves.
 func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 	t.Parallel()
 	const anchor = "    M: {$dynamicAnchor: m, type: string}\n"
 	cases := []struct {
 		name, schemas, ref, at, invalid string
+		kept                            bool // the $dynamicRef is kept on the node at at
 	}{
 		{name: "no such anchor", schemas: "    A: {$dynamicRef: '#nope'}\n", ref: "#nope"},
 		{name: "another document", schemas: "    A: {$dynamicRef: 'other.json#m'}\n", ref: "other.json#m"},
@@ -277,7 +278,7 @@ func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 			schemas: "    M: {$id: 'https://example.com/m', $dynamicAnchor: m, type: string}\n    A: {$dynamicRef: '#m'}\n",
 			ref:     "#m"},
 		{name: "the reference is in a resource of its own",
-			schemas: anchor + "    A: {$id: 'https://example.com/a', $dynamicRef: '#m'}\n", ref: "#m"},
+			schemas: anchor + "    A: {$id: 'https://example.com/a', $dynamicRef: '#m'}\n", ref: "#m", kept: true},
 		{name: "an enclosing schema starts the resource",
 			schemas: anchor + "    A: {$id: 'https://example.com/a', type: array, items: {$dynamicRef: '#m'}}\n",
 			ref:     "#m", at: "/components/schemas/A/items"},
@@ -306,6 +307,13 @@ func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 			}
 			assert.ElementsMatch(t, want, errs, "%+v", diags)
 			assertDiagContains(t, diags, at, `unresolved $dynamicRef "`+tc.ref+`": `)
+			if tc.kept {
+				entry, held := doc.Types[componentID("A")].Common().Unmodeled["openapi:$dynamicRef"]
+				require.True(t, held, "kept under the keyword written")
+				assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
+				assert.JSONEq(t, `"`+tc.ref+`"`, string(entry.Value))
+				return
+			}
 			for id, td := range doc.Types {
 				assert.NotContains(t, td.Common().Unmodeled, "openapi:$dynamicRef", id)
 			}
