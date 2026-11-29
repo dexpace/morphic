@@ -2872,8 +2872,9 @@ read the same way, with the warning `openapi/later-version-construct` at each su
 
 An entry written inline rather than as a `$ref` owns no node, so composition has nowhere to point
 ([models](../ir/models.md#composition)) and the entry is merged into the composing model in place.
-That merge consumes the entry's `properties`, its `required` list, a `type` that is exactly
-`object`, which the composed `Model` already restates, its `additionalProperties` and
+That merge consumes the entry's `properties`, its `required` list, a `type` naming `object`, `null`
+aside, which the composed `Model` already restates, the `null` read as beside the `allOf`
+([`nullable`](#nullable)), its `additionalProperties` and
 `patternProperties` where it is the schema object the model takes its catch-all from
 ([`additional-properties`](#additional-properties)), for an entry flattened under
 [`allof-classification`](#allof-classification), its `allOf`, and the `oneOf` or `anyOf` the

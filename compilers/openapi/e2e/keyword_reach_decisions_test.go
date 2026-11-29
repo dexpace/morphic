@@ -390,3 +390,35 @@ func TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition(t *testing
 		})
 	}
 }
+
+// TestKeywordReach_ATypeListOnAnEntryIsReadAsBesideTheAllOf holds GitHub
+// #2039's comment: a type list naming an object, null aside, on an inline
+// entry of a composition restates the composed Model as the same list beside
+// the allOf does, so neither keeps it, in either declaration order, and the
+// null it admits is read alike, a use of either admitting null where every
+// conjunct does (docs/compilers/openapi.md#allof-inline-residue).
+func TestKeywordReach_ATypeListOnAnEntryIsReadAsBesideTheAllOf(t *testing.T) {
+	t.Parallel()
+	schemas := []string{
+		"T: {type: object, properties: {a: {type: string}}}",
+		"Wrap: {allOf: [{$ref: '#/components/schemas/T'}], type: [object, 'null']}",
+		"Entry: {allOf: [{$ref: '#/components/schemas/T'}, {type: [object, 'null']}]}",
+		"H: {type: object, properties: {n: {allOf: [{properties: {a: {type: string}}}, {type: [object, 'null']}]}, " +
+			"w: {allOf: [{properties: {a: {type: string}}}], type: [object, 'null']}}}",
+	}
+	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+		doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
+		for _, name := range []string{"Wrap", "Entry"} {
+			model := requireModelOf(t, doc, name)
+			require.NotNil(t, model.Base, name)
+			assert.Equal(t, componentID("T"), model.Base.Target, name)
+			assert.Empty(t, keptOn(model), "%s keeps nothing", name)
+			assert.Zero(t, degradedInfosAt(diags, name), name)
+		}
+		holder := requireModelOf(t, doc, "H")
+		require.Len(t, holder.Properties, 2)
+		for _, property := range holder.Properties {
+			assert.True(t, property.Type.Nullable, "%s admits null", property.Name.Source)
+		}
+	})
+}

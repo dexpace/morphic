@@ -642,7 +642,7 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 	case "required":
 		return true // requireMembers lands these on m
 	case "type":
-		return declaresObjectOnly(bs) // a bare `object` only restates the composed Model
+		return typeReadAs(bs, statement.KindObject) != 0 // an `object`, null aside, restates the composed Model
 	default:
 		return false
 	}
@@ -654,15 +654,6 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 // (findEntryUnion).
 func givenToTheUnion(keyword string) bool {
 	return unionKeyword(keyword) || keyword == "discriminator"
-}
-
-// declaresObjectOnly reports whether the entry's declared type is exactly
-// `object`, which the composed ir.Model already restates so the merge loses
-// nothing by reading it. A set — `[object, "null"]` included — says more than
-// that, and the more is what the merge would drop.
-func declaresObjectOnly(bs *statement.Schema) bool {
-	types := bs.Types()
-	return len(types) == 1 && types[0] == statement.KindObject
 }
 
 // entryExcludesObject reports whether the entry declares a type set with no
