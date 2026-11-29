@@ -129,14 +129,7 @@ func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statem
 	// the value bounds of the kinds its types admit (boundKinds), as st.takes
 	// reads them of the position's schema.
 	cons, diags := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, st.takes(loweringContext, schema))
-	return internAliasHolding(loweringContext, ts, cons, kept, aliasReads(loweringContext, schema, st), st.pointer(pointer), target), diags
-}
-
-// aliasReads returns what the alias internAlias hoists for schema, standing
-// where st says, reads of it: the value bounds its ConstraintsOf takes. The
-// keeping deciding whether to hoist one asks it too (keepUnreadShared).
-func aliasReads(loweringContext lowering.Ctx, schema *statement.Schema, st stand) keySet {
-	return boundsRead(schema, st.takes(loweringContext, schema), nil)
+	return internAliasHolding(loweringContext, ts, cons, kept, st.pointer(pointer), target), diags
 }
 
 // internReferenceAlias is internAlias for the home of a declaration whose
@@ -148,17 +141,18 @@ func internReferenceAlias(loweringContext lowering.Ctx, ts *compile.Types, schem
 ) (builtPosition, []ir.Diagnostic) {
 	var kept ir.Unmodeled
 	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
-	read := referenceReads(schema, homesAt(loweringContext, schema, target, pointer))
-	return internAliasHolding(loweringContext, ts, cons, kept, read, pointer, target), diags
+	return internAliasHolding(loweringContext, ts, cons, kept, pointer, target), diags
 }
 
-// internAliasHolding interns the alias over target, holding the bounds its caller
-// read, those of read, and the keyword kept beside them.
-func internAliasHolding(loweringContext lowering.Ctx, ts *compile.Types, cons *ir.Constraints, kept ir.Unmodeled, read keySet,
+// internAliasHolding interns the alias over target, holding cons, the bounds
+// its caller read, and kept, the keywords kept beside them.
+func internAliasHolding(loweringContext lowering.Ctx, ts *compile.Types, cons *ir.Constraints, kept ir.Unmodeled,
 	pointer jsontext.Pointer, target ir.TypeRef,
 ) builtPosition {
 	return internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, kept)
-		return &ir.Scalar{TypeCommon: common, Base: new(target), Constraints: cons}, read
+		// No reader asks what an alias read: what its position leaves unread
+		// is decided before it is hoisted (keepUnreadShared, keepsAtOutcome).
+		return &ir.Scalar{TypeCommon: common, Base: new(target), Constraints: cons}, 0
 	})
 }
