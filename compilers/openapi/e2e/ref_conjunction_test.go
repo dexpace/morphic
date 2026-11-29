@@ -150,14 +150,13 @@ func TestRefConjunction_AKeywordBesideAValueSetIsKeptOnceOnItsNode(t *testing.T)
 }
 
 // TestRefConjunction_AKeptRefsSiblingsAreKeptEachUnderItsOwnKey holds that a
-// $ref a value set passes over is kept under openapi:$ref as the reference
-// alone, and that each keyword written beside it, beside the $ref or beside it
-// on an allOf entry, is a conjunct kept under its own key with its own reason:
-// a note is the node's, a bound and a format no node holds degraded, an unknown
-// keyword out of scope, an extension a vendor's. Beside an object the string
-// shares no kind with, the position is the closed bottom, which keeps each
-// keyword it writes under its plain key and each entry under its entry key,
-// so an entry writing the $ref keeps it inside, once.
+// $ref a value set passes over is kept under openapi:$ref alone, and each
+// keyword beside it, beside the $ref or on its entry, under its own key and
+// reason: a note is the node's, a bound and a format degraded, an unknown
+// keyword out of scope, an extension a vendor's. Beside an object, which the
+// string shares no kind with, the bottom keeps each keyword the position
+// writes under its plain key and each entry, its $ref inside, under its
+// entry key.
 func TestRefConjunction_AKeptRefsSiblingsAreKeptEachUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	const siblings = "description: d, maxLength: 9, format: email, foo: bar, x-v: 1"
