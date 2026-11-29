@@ -271,12 +271,11 @@ func pointerOf(place string) string {
 	return pointer
 }
 
-// statedAlone returns the members of stated, sorted, that no other tie
-// reaches in doc: none overriding a declaration a tie decided (tied, every
-// tied node, sorted),
-// which reads what that tie decided. A conflict decides what the member takes
-// of two declarations, not its docs, deprecation, name or XML hints
-// (rewriter.statedOf), which fold over every declaration, two giving one
+// statedAlone returns the members of stated, sorted, that no other tie reaches
+// in doc: none overriding a declaration a tie decided (tied, every tied node,
+// sorted), which reads what that tie decided. A conflict decides what the
+// member takes of two declarations, not its docs, deprecation, name or XML
+// hints (rewriter.statedOf), which fold over every declaration, two giving one
 // differently drawing a report of their own, a tie of another code
 // (tiedByConflictsAlone, docs/compilers/openapi.md#allof-redeclared-property).
 // IDs are erased in seqs, doc's coordinates; a nil doc removes none.

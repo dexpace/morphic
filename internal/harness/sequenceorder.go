@@ -213,11 +213,10 @@ type report struct {
 
 // tieSites is what the ties decided: the erased node of each member a report
 // states a tie decided (tiedBy), which is not compared wherever it sits, the
-// erased pointer of each
-// tied member (settledFrom), at or beneath which only what its fold mints is
-// left out (rewriter.minted), the models holding a member a tie decided, whose
-// reports follow it, and the tied members conflicts alone decided
-// (tiedByConflictsAlone, statedAlone), whose docs are compared.
+// erased pointer of each tied member (settledFrom), at or beneath which only
+// what its fold mints is left out (rewriter.minted), the models holding a
+// member a tie decided, whose reports follow it, and the tied members conflicts
+// alone decided (tiedByConflictsAlone, statedAlone), whose docs are compared.
 type tieSites struct{ nodes, members, holders, stated []string }
 
 // reportsOf reads diags, each as every member it is about draws it
@@ -345,11 +344,11 @@ func renderUnpaired(left, right []report) string {
 
 // settledFrom returns ties with every member doc settles from a tied one: one
 // declared at a tied member's pointer or minted beneath it, and a model's own
-// member whose
-// flattening overrides a tied declaration (ir.FlatProperty.Overridden), which
-// reads what that tie decided, to a fixpoint (tieSettled).
-// Each tied member's pointer joins ties.members. IDs are erased in seqs, doc's
-// coordinates; a nil doc, as a refused compile leaves, adds none.
+// member whose flattening overrides a tied declaration
+// (ir.FlatProperty.Overridden), which reads what that tie decided, to a
+// fixpoint (tieSettled). Each tied member's pointer joins ties.members. IDs are
+// erased in seqs, doc's coordinates; a nil doc, as a refused compile leaves,
+// adds none.
 func settledFrom(ties tieSites, doc *ir.Document, seqs sequences) tieSites {
 	if len(ties.nodes)+len(ties.members) == 0 || doc == nil {
 		return ties
@@ -374,15 +373,14 @@ func settledFrom(ties tieSites, doc *ir.Document, seqs sequences) tieSites {
 	return ties
 }
 
-// tieSettled ties each own member of models declared at a tied member's
-// pointer (ties.members) or overriding a tied declaration, and each union
-// whose inferred
-// discriminator reads a tied member (inferenceTied), adds each tied member's
-// pointer to sites and its model to holders, and reports whether it tied any
-// or found a tied member's pointer. A member declared beneath a tied member's
-// pointer is written there in either order, so it is not tied for that, unless
-// the tied member's fold minted it (minted), as a model it composes declares
-// one.
+// tieSettled ties each own member of models declared at a tied member's pointer
+// (ties.members) or overriding a tied declaration, and each union whose
+// inferred discriminator reads a tied member (inferenceTied), adds each tied
+// member's pointer to sites and its model to holders, and reports whether it
+// tied any or found a tied member's pointer. A member declared beneath a tied
+// member's pointer is written there in either order, so it is not tied for
+// that, unless the tied member's fold minted it (minted), as a model it
+// composes declares one.
 func tieSettled(doc *ir.Document, models []ir.TypeID, seqs sequences, ties tieSites, tied, sites, holders map[string]bool) bool {
 	grew := false
 	members := slices.Concat(ties.members, slices.Collect(maps.Keys(sites)))

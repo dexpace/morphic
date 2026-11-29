@@ -2107,15 +2107,16 @@ header, or for `allOf` where redeclarations empty the set and none of them is in
 one that is, as a schema writing both flags or a part whose own fold emptied the set, is reported by
 its own reader, so an entry repeating a field already invisible reports nothing more, in either
 order of the entries. That report sits at the first written of the declarations writing
-`readOnly: true` or `writeOnly: true`, in the document listed first and then at the pointer
-written first ([`allof-redeclared-property`](#allof-redeclared-property)), and its message names
-each of them by its pointer in that order, so the order of the entries decides neither. It is not a conflicting redeclaration
-([`allof-redeclared-property`](#allof-redeclared-property)), which keeps one declaration over
-another, nor a degraded construct: `InvisibleInEveryLifecycle` states the intersection exactly, and
-the warning says only that no request or response can carry the field. A flag set `false` states
-nothing. A pair written where no `Visibility` can land — an `items` schema, a parameter's schema —
-is kept verbatim and not reported ([`parameter-schema-keywords`](#parameter-schema-keywords)); a
-component's is reported at each property that references it.
+`readOnly: true` or `writeOnly: true`, in the document listed first and then at the pointer written
+first ([`allof-redeclared-property`](#allof-redeclared-property)), and its message names each of
+them by its pointer in that order, so the order of the entries decides neither. It is not a
+conflicting redeclaration ([`allof-redeclared-property`](#allof-redeclared-property)), which keeps
+one declaration over another, nor a degraded construct: `InvisibleInEveryLifecycle` states the
+intersection exactly, and the warning says only that no request or response can carry the field. A
+flag set `false` states nothing. A pair written where no `Visibility` can land — an `items` schema,
+a parameter's schema — is kept verbatim and not reported
+([`parameter-schema-keywords`](#parameter-schema-keywords)); a component's is reported at each
+property that references it.
 
 - Cases: `readonly-writeonly`
 - Codes: `openapi/disjoint-visibility`
