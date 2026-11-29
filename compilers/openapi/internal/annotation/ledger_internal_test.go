@@ -1277,3 +1277,23 @@ func TestSettle_AnEntryRecordedWithNoReportDrawsNone(t *testing.T) {
 		},
 	})
 }
+
+// TestKeptUnderOwnKeyAt_NamesWhatTheSchemaAtAPointerKeepsUnderItsOwnKey holds
+// the keywords the position keeps plain to those its own writings claim: a
+// keyword it only reads, one an entry writes and one kept under an entry key
+// are none of them, and a keyword claimed twice is named once.
+func TestKeptUnderOwnKeyAt_NamesWhatTheSchemaAtAPointerKeepsUnderItsOwnKey(t *testing.T) {
+	t.Parallel()
+	position, entry := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesBeside, 0)
+	underEntryKey := ledgerClaim(position, "y", "2")
+	underEntryKey.Key = "openapi:allOf/0"
+	var claims KeptKeywordClaims
+	for _, claim := range []KeptKeywordClaim{
+		ledgerClaim(position, "x", "1"), ledgerRead(position, "r", "1"), ledgerClaim(entry, "z", "1"),
+		underEntryKey, ledgerClaim(position, "x", "1"),
+	} {
+		claims.Add(claim)
+	}
+	assert.Equal(t, []string{"x"}, claims.KeptUnderOwnKeyAt(ledgerPositionPointer))
+	assert.Empty(t, claims.KeptUnderOwnKeyAt(ledgerPositionPointer+"/other"), "nothing is written there")
+}
