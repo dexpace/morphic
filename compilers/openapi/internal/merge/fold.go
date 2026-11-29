@@ -573,6 +573,13 @@ func keptDeclaration(f *folding, kept int, agrees func(j int) bool, field string
 	return out
 }
 
+// writtenFirst orders two of f's declarations, by index, as a report about
+// what they give together places them (placeOf): whether the first is written
+// before the second.
+func writtenFirst(f *folding) func(i, j int) bool {
+	return func(i, j int) bool { return writtenBefore(placeOf(f, i, jointField), placeOf(f, j, jointField)) }
+}
+
 // jointField names no field one declaration gives: a report about the type,
 // its bounds or its visibility, which several declarations give jointly.
 const jointField = ""
@@ -624,7 +631,7 @@ func (f *folding) foldConstraints() {
 			sets[i] = declaration.property.Constraints
 		}
 	}
-	f.merged.Constraints = meetConstraints(sets, f.disagree)
+	f.merged.Constraints = meetConstraints(sets, writtenFirst(f), f.disagree)
 }
 
 // ownBounds returns the value bounds held by the node decls[i]'s type names

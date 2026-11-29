@@ -5,9 +5,11 @@ package schema_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -117,4 +119,34 @@ func TestAliasDryRun_ADynamicReferenceOverAnObjectComposesIt(t *testing.T) {
 		}
 	}
 	assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/E/items"), "a home holding nothing is hoisted nowhere")
+}
+
+// TestAliasDryRun_ADynamicReferenceComposesAsItsRefTwin holds an expanded
+// dynamic reference to an object, beside each keyword a Model homes (a
+// discriminator, unevaluatedProperties, notes and bounds) or one it keeps, to
+// its $ref twin, at items and at a component: the two compile to the same
+// types and the same findings but the expansion's own report.
+func TestAliasDryRun_ADynamicReferenceComposesAsItsRefTwin(t *testing.T) {
+	t.Parallel()
+	const head = "    T: {$dynamicAnchor: t, type: object, properties: {a: {type: string}}}\n"
+	for _, beside := range []string{
+		"discriminator: {propertyName: a}", "unevaluatedProperties: false", "unevaluatedProperties: {type: string}",
+		"description: d", "title: X", "deprecated: true", "examples: [{a: b}]", "xml: {name: n}",
+		"externalDocs: {url: 'https://example.com'}", "minProperties: 1", "maxProperties: 3", "format: uuid",
+	} {
+		t.Run(beside, func(t *testing.T) {
+			t.Parallel()
+			document := func(reference string) string {
+				use := "{" + reference + ", " + beside + "}"
+				return openapitest.ComponentSpecVer("3.1.0", head+"    S: {type: array, items: "+use+"}\n    C: "+use+"\n")
+			}
+			dynamicDoc, dynamicDiags := parseFull(t, document("$dynamicRef: '#t'"))
+			refDoc, refDiags := parseFull(t, document("$ref: '#/components/schemas/T'"))
+			assert.Empty(t, cmp.Diff(refDoc.Types, dynamicDoc.Types), "the expansion composes as the $ref does")
+			withoutExpansion := slices.DeleteFunc(slices.Clone(dynamicDiags), func(diagnostic ir.Diagnostic) bool {
+				return diagnostic.Code == diag.DynamicRefExpanded
+			})
+			assert.Empty(t, cmp.Diff(reported(refDiags), reported(withoutExpansion)), "and reports alike")
+		})
+	}
 }

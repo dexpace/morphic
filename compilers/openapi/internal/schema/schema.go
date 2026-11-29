@@ -250,7 +250,7 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	if built.node != nil {
 		ownTarget := ir.TypeRef{Target: built.id}
 		declDiags := declarationOn(loweringContext, schema, ownTarget, pointer, home, built)
-		keptDiags := keptOn(loweringContext, ts, schema, ownTarget, pointer, built.node, built.held)
+		keptDiags := keptOn(loweringContext, ts, schema, ownTarget, pointer, built.node, built.held, 0)
 		settledDiags := settlePrincipalKept(loweringContext, ts, built.held, built.node)
 		findings := slices.Concat(diags, settledDiags, afterDiags, declDiags, keptDiags)
 		if built.pending {
@@ -304,9 +304,15 @@ func hoistOneReference(loweringContext lowering.Ctx, ts *compile.Types, pointer 
 // A carrier keeps them where the position owns no node
 // (PreserveRefSiteKeywords).
 func keptOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, td ir.TypeDef,
-	held *principalKept,
+	held *principalKept, read keySet,
 ) []ir.Diagnostic {
 	keeps := keepsAtOutcome(loweringContext, schema, target, pointer)
+	keeps.keywords = slices.DeleteFunc(keeps.keywords, read.has)
+	if _, composes := td.(*ir.Model); composes && target.Target != td.Common().ID {
+		// The Model composing the use is what the position lowered to, as
+		// its $ref twin's own Model is.
+		keeps.shape = positionShape(td, schema)
+	}
 	if !keeps.holdsAny() {
 		return nil
 	}

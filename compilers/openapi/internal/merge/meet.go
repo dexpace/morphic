@@ -230,7 +230,7 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		sets[all[k].decl] = boundsOf(td)
 	}
 	if !isLiteral(built) {
-		if met := meetConstraints(sets, b.disagree); !sameBounds(met, boundsOf(nodes[0])) {
+		if met := meetConstraints(sets, writtenFirst(b.f), b.disagree); !sameBounds(met, boundsOf(nodes[0])) {
 			built = withBounds(built, met)
 		}
 	}
