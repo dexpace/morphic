@@ -310,27 +310,32 @@ func TestAllOf_EntryResidueRidesEveryDistributedVariant(t *testing.T) {
 // spec writes it after another member of a flow mapping.
 const unconvertibleExtension = ", x-t: " + unpreservableValue
 
-// requireKeptWithoutExtension holds spec, which writes unconvertibleExtension
-// once, on the object at at, to the document the same spec compiles to without
-// it, but for the extension's own warning at at: the extension alone is
-// dropped, the object kept and reported as it is without it, with no error and
-// no claim that the extension was kept.
-func requireKeptWithoutExtension(t *testing.T, spec, at string) *ir.Document {
+// requireKeptWithoutExtension holds spec, as compile compiles it, writing
+// extension once on each object at at, to the document the same spec compiles
+// to without it, but for the extension's own warning at each: the extension
+// alone is dropped, what holds it kept and reported as without it, with no
+// error and no claim that the extension was kept.
+func requireKeptWithoutExtension(
+	t *testing.T, compile func(*testing.T, string) (*ir.Document, []ir.Diagnostic), spec, extension string, at ...string,
+) *ir.Document {
 	t.Helper()
-	require.Equal(t, 1, strings.Count(spec, unconvertibleExtension), "the spec writes the extension once")
-	doc, diags := schema.LowerSpec(t, spec)
-	twin, twinDiags := schema.LowerSpec(t, strings.Replace(spec, unconvertibleExtension, "", 1))
+	require.Equal(t, len(at), strings.Count(spec, extension), "the spec writes the extension once at each site")
+	name, _, _ := strings.Cut(strings.TrimPrefix(extension, ", "), ":")
+	doc, diags := compile(t, spec)
+	twin, twinDiags := compile(t, strings.ReplaceAll(spec, extension, ""))
 
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, at),
-		`extension "x-t" could not be serialized`, "the extension reports itself")
+	for _, pointer := range at {
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, pointer),
+			`extension "`+name+`" could not be serialized`, "the extension reports itself at %s", pointer)
+	}
 	others := slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool {
 		return d.Severity == ir.SeverityWarning && strings.Contains(d.Message, "could not be serialized")
 	})
-	assert.Empty(t, cmp.Diff(twinDiags, others), "the object is reported as without the extension")
-	assert.Empty(t, cmp.Diff(twin.Types, doc.Types), "the object is kept as without the extension")
+	assert.Empty(t, cmp.Diff(twinDiags, others), "what holds it is reported as without the extension")
+	assert.Empty(t, cmp.Diff(twin.Types, doc.Types), "what holds it is kept as without the extension")
 	for _, claim := range openapitest.PreservationClaims(diags) {
-		assert.NotContains(t, claim, "x-t", "nothing claims the extension was kept")
+		assert.NotContains(t, claim, name, "nothing claims the extension was kept")
 	}
 	return doc
 }
@@ -356,7 +361,7 @@ func TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 			if strings.Contains(schemas, "$ref") {
 				at = "/components/schemas/M/allOf/1"
 			}
-			doc := requireKeptWithoutExtension(t, openapitest.ComponentSpec(schemas), at)
+			doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpec(schemas), unconvertibleExtension, at)
 			key := "openapi:allOf/" + at[strings.LastIndex(at, "/")+1:]
 			require.Contains(t, typeByName(doc, "M").Common().Unmodeled, key, "the entry is kept")
 		})

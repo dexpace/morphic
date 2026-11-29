@@ -138,23 +138,22 @@ func TestUnionCombinators_NullBranchDoesNotCollapsePastTheAnyOf(t *testing.T) {
 		"and the node the position now owns carries the set passed over")
 }
 
-// TestUnionCombinators_UnpreservableIsNotAnnounced pins the pairing GitHub #144
-// exists for, at this site: a position may only announce what it actually kept.
-// The anyOf here fails to convert, so the union lowers, the failure is reported
-// at the keyword, and nothing claims the branch set survived.
-func TestUnionCombinators_UnpreservableIsNotAnnounced(t *testing.T) {
+// TestUnionCombinators_AKeptBranchSetDropsAnExtensionNoJSONHolds pins an anyOf
+// kept beside the oneOf a union lowers, one of whose branches writes an
+// extension that converts to no JSON: the anyOf is kept and reported as
+// without the extension, which alone is dropped with its own warning at the
+// branch, and a valid document draws no error.
+func TestUnionCombinators_AKeptBranchSetDropsAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    S:
+	doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpec(`    S:
       oneOf: [{type: string}, {type: integer}]
-      anyOf: [{type: number, x-t: `+unpreservableValue+`}]
-`))
+      anyOf: [{type: number`+unconvertibleExtension+`}]
+`), unconvertibleExtension, "/components/schemas/S/anyOf/0")
 
 	union, ok := typeByName(doc, "S").(*ir.Union)
 	require.True(t, ok)
-	assert.NotContains(t, union.Unmodeled, "openapi:anyOf", "the conversion failed, so nothing was kept")
-	assert.True(t, openapitest.HasDiag(diags, diag.UnpreservableConstruct), "the failure itself is reported")
-	assert.Empty(t, openapitest.PreservationClaims(diags),
-		"nothing was written under Unmodeled, so nothing may announce that it was")
+	require.Contains(t, union.Unmodeled, "openapi:anyOf", "the branch set is kept")
+	assert.JSONEq(t, `[{"type":"number"}]`, string(union.Unmodeled["openapi:anyOf"].Value))
 }
 
 // TestUnionCombinators_KeepingIsOrderIndependent states the property over the

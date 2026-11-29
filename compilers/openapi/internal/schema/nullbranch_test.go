@@ -247,21 +247,18 @@ func codesAt(diags []ir.Diagnostic, pointer string) []ir.Diagnostic {
 	return out
 }
 
-// TestNullBranch_AKeptBranchTheKeeperCannotConvertIsReportedByIt pins the one
-// branch the keeper stores nothing of: a value no IR value holds, which it
-// reports itself, so nothing claims the branch was kept.
-func TestNullBranch_AKeptBranchTheKeeperCannotConvertIsReportedByIt(t *testing.T) {
+// TestNullBranch_AKeptBranchIsKeptWithoutAnExtensionNoJSONHolds pins a null
+// branch the keeper stores, writing an extension that converts to no JSON:
+// the branch is kept and reported as without it, the extension alone dropped
+// with its own warning at the branch, and a valid document draws no error.
+func TestNullBranch_AKeptBranchIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    X: {type: object}
+	requireKeptWithoutExtension(t, parseFull, openapitest.ComponentSpecVer("3.1.0", `    X: {type: object}
     Holder:
       type: object
       properties:
-        p: {oneOf: [{$ref: '#/components/schemas/X'}, {type: "null", x-v: .nan}]}
-`))
-	at := "/components/schemas/Holder/properties/p/oneOf/1"
-	got := codesAt(diags, at)
-	require.Len(t, got, 1, "%+v", diags)
-	assert.Equal(t, diag.UnpreservableConstruct, got[0].Code)
+        p: {oneOf: [{$ref: '#/components/schemas/X'}, {type: "null"`+unconvertibleExtension+`}]}
+`), unconvertibleExtension, "/components/schemas/Holder/properties/p/oneOf/1")
 }
 
 // TestNullBranch_BesideABodyIsLiftedPastTheDistribution pins a null branch,

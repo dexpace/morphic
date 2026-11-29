@@ -276,38 +276,27 @@ func TestPrincipalKept_AKeywordTheNodeReadsIsNotAlsoKept(t *testing.T) {
 	assert.NotContains(t, media[0], "no Encoding field")
 }
 
-// TestPrincipalKept_AWholeEntryThatCannotRenderIsKeptByKeyword pins an inline
-// principal its position would keep whole, holding a value no JSON holds: it
-// is not kept whole, and nothing of it is lost for that one value. What it
-// keeps is held keyword by keyword against the position's, as any principal's
-// is, and the one value is refused where it is written, as written flat.
-func TestPrincipalKept_AWholeEntryThatCannotRenderIsKeptByKeyword(t *testing.T) {
+// TestPrincipalKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds pins an
+// inline principal its position keeps whole, writing an extension that
+// converts to no JSON: the extension alone is dropped, with its own warning at
+// the entry, and the entry is kept and reported as without it, whatever the
+// keywords beside the allOf write, with no error.
+func TestPrincipalKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec(
-		"    Free: {allOf: [{type: string, minimum: 1, x-k: 1, x-q: "+unpreservableValue+"}], x-k: 2}\n"+
-			"    Taken: {allOf: [{type: string, minimum: 1, x-k: 1, x-q: "+unpreservableValue+"}], x-k: 2, minimum: 2}\n"+
-			"    Shared: {allOf: [{type: string, x-k: 1, x-q: "+unpreservableValue+"}], x-k: 2}\n"))
-	assert.Equal(t, map[string]string{
-		"openapi:allOf/0": `{"x-k":1} [vendor_extension]`,
-		"openapi:minimum": "1 [degraded_lowering]",
-		"openapi:x-k":     "2 [vendor_extension]",
-	}, keptOn(t, doc, "Free"))
-	assert.Equal(t, map[string]string{
-		"openapi:allOf/0": `{"minimum":1,"x-k":1} [degraded_lowering]`,
-		"openapi:minimum": "2 [degraded_lowering]",
-		"openapi:x-k":     "2 [vendor_extension]",
-	}, keptOn(t, doc, "Taken"))
-	assert.Equal(t, map[string]string{"openapi:allOf/0": `{"x-k":1} [vendor_extension]`, "openapi:x-k": "2 [vendor_extension]"},
-		keptOn(t, doc, "Shared"))
-	for _, name := range []string{"Free", "Taken", "Shared"} {
-		at := "/components/schemas/" + name + "/allOf/0"
-		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, at+"/x-q"), "%s: the value is refused at its keyword", name)
-		for _, message := range reportsAt(diags, at) {
-			assert.NotContains(t, message, "in no form at all", "%s: the entry is in the IR", name)
-		}
+	const extension = ", x-q: " + unpreservableValue
+	for name, schema := range map[string]string{
+		"Free":   "{allOf: [{type: string, minimum: 1, x-k: 1" + extension + "}], x-k: 2}",
+		"Taken":  "{allOf: [{type: string, minimum: 1, x-k: 1" + extension + "}], x-k: 2, minimum: 2}",
+		"Shared": "{allOf: [{type: string, x-k: 1" + extension + "}], x-k: 2}",
+		"Whole":  "{allOf: [{type: string, minimum: 1, x-k: 1" + extension + "}], minimum: 2, x-k: 2}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc := requireKeptWithoutExtension(t, parseFull, openapitest.ComponentSpec("    "+name+": "+schema+"\n"),
+				extension, "/components/schemas/"+name+"/allOf/0")
+			assert.Contains(t, typeByName(doc, name).Common().Unmodeled, "openapi:allOf/0", "the entry is kept")
+		})
 	}
-	assert.Len(t, reportsAt(diags, "/components/schemas/Free/allOf/0"), 2, "the bound's own report and the extension held otherwise")
-	assert.Len(t, reportsAt(diags, "/components/schemas/Taken/allOf/0"), 2, "the bound and the extension, each held otherwise")
 }
 
 // TestPrincipalKept_ThePositionNamesTheNodeAsItsPrincipalDoes pins the kind a
@@ -416,9 +405,10 @@ func keptAndSaid(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, name str
 
 // TestPrincipalKept_AFailedKeepingLeavesWhatItsReportsName fails each keeping
 // of an inline principal's keyword in turn, a value no JSON holds in each
-// reader's hands and in the whole entry, a discriminator naming no schema, a
-// kept object referring to none: what the node holds verbatim is what its
-// reports name, no more and no less, and each failure draws its error.
+// reader's hands, a discriminator naming no schema, a kept object referring to
+// none: what the node holds verbatim is what its reports name, no more and no
+// less, and each failure draws its error. An extension no JSON holds fails no
+// keeping (TestPrincipalKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds).
 func TestPrincipalKept_AFailedKeepingLeavesWhatItsReportsName(t *testing.T) {
 	t.Parallel()
 	bad := unpreservableValue
@@ -436,8 +426,6 @@ func TestPrincipalKept_AFailedKeepingLeavesWhatItsReportsName(t *testing.T) {
 			diag.UnpreservableConstruct, []string{"allOf:minLength", "contentSchema", "minLength"}},
 		{"ResidueApart", "{allOf: [{type: string, minimum: 1, foo: " + bad + "}], minimum: 2, foo: 2}", diag.UnpreservableConstruct,
 			[]string{"allOf:minimum", "foo", "minimum"}},
-		{"Whole", "{allOf: [{type: string, minimum: 1, x-k: 1, x-q: " + bad + "}], minimum: 2, x-k: 2}", diag.UnpreservableConstruct,
-			[]string{"allOf:minimum", "allOf:x-k", "minimum"}},
 		{"RoutesApart", "{allOf: [{type: string, minimum: 1, discriminator: {propertyName: a, mapping: {x: Nope}}}], " +
 			"minimum: 2, discriminator: {propertyName: b}}", diag.UnresolvedRef, []string{"allOf:discriminator", "allOf:minimum", "discriminator", "minimum"}},
 		{"RoutesPlain", "{allOf: [{type: string, minimum: 1, discriminator: {propertyName: a, mapping: {x: Nope}}}], minimum: 2}",

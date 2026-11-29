@@ -915,29 +915,17 @@ func TestSchema_OneOfWithBoolBranch(t *testing.T) {
 	assert.Len(t, union.Variants, 2, "the boolean branch is a variant, not a null strip")
 }
 
-// TestUnionSiblings_UnpreservableIsReportedNotClaimed pins the announcement
-// pairing at the union-sibling site. A oneOf the lowering keeps beside a
-// structural body is kept verbatim when it converts; when it does not, the
-// failure is reported at the keyword and nothing claims it was kept. The
-// structural sibling here is unconvertible too, so the case has no legitimately
-// preserved construct that a claim could be about.
-func TestUnionSiblings_UnpreservableIsReportedNotClaimed(t *testing.T) {
+// TestUnionSiblings_KeptSiblingsDropAnExtensionNoJSONHolds pins the
+// union-sibling site: a structural body beside a oneOf, each writing an
+// extension that converts to no JSON. What is kept is kept and reported as
+// without the extensions, each alone dropped with its own warning where it is
+// written, and a valid document draws no error.
+func TestUnionSiblings_KeptSiblingsDropAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	_, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    S:
-      items: {type: string, x-t: `+unpreservableValue+`}
-      oneOf: [{type: string, x-t: `+unpreservableValue+`}, {type: integer}]
-`))
-
-	var at []string
-	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.UnpreservableConstruct {
-			at = append(at, string(diagnostic.Provenance.Pointer))
-		}
-	}
-	assert.Contains(t, at, "/components/schemas/S/oneOf",
-		"the union siblings are reported where they are written: %+v", diags)
-	assert.Empty(t, openapitest.PreservationClaims(diags),
-		"nothing converted, so nothing may say it was kept")
+	requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpec(`    S:
+      items: {type: string`+unconvertibleExtension+`}
+      oneOf: [{type: string`+unconvertibleExtension+`}, {type: integer}]
+`), unconvertibleExtension, "/components/schemas/S/items", "/components/schemas/S/oneOf/0")
 }
 
 // TestNullOnlyUnion_ReportsWhatItKeepsUnreadAsABareNullSchemaDoes pins that a

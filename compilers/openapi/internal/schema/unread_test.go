@@ -77,25 +77,22 @@ func TestUnhomedApplicator_ObjectCarriesNoItemKeyword(t *testing.T) {
 	assert.Len(t, model.Properties, 1, "and the applicators it does have a home for still land")
 }
 
-// TestUnhomedApplicator_UnpreservableKeywordIsNotAnnounced pins the pairing
-// GitHub #144 exists for, at this site: when the only unhomed keyword fails to
-// convert, the position must say nothing about keeping it. A diagnostic naming a
-// keyword that was never written is worse than silence — it sends a reader
-// looking in Unmodeled for something that is not there.
-func TestUnhomedApplicator_UnpreservableKeywordIsNotAnnounced(t *testing.T) {
+// TestUnhomedApplicator_AKeptKeywordDropsAnExtensionNoJSONHolds pins an unhomed
+// keyword whose value writes an extension that converts to no JSON: the keyword
+// is kept and reported as without the extension, which alone is dropped, with
+// its own warning where it is written, and a valid document draws no error.
+func TestUnhomedApplicator_AKeptKeywordDropsAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    Odd:
+	doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpec(`    Odd:
       type: object
       properties: {p: {type: string}}
-      items: {type: string, x-t: `+unpreservableValue+`}
-`))
+      items: {type: string`+unconvertibleExtension+`}
+`), unconvertibleExtension, "/components/schemas/Odd/items")
 
 	model, ok := typeByName(doc, "Odd").(*ir.Model)
 	require.True(t, ok)
-	assert.NotContains(t, model.Unmodeled, "openapi:items", "the conversion failed, so nothing was kept")
-	assert.True(t, openapitest.HasDiag(diags, diag.UnpreservableConstruct), "the failure itself is reported")
-	assert.Empty(t, openapitest.PreservationClaims(diags),
-		"nothing was written under Unmodeled, so nothing may announce that it was")
+	require.Contains(t, model.Unmodeled, "openapi:items", "the keyword is kept")
+	assert.JSONEq(t, `{"type":"string"}`, string(model.Unmodeled["openapi:items"].Value))
 }
 
 // TestUnhomedApplicator_FormatWithNoTypeIsKept pins the one keyword the home

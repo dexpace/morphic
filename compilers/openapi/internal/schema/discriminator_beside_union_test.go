@@ -6,7 +6,6 @@ package schema_test
 import (
 	"encoding/json/jsontext"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -252,9 +251,9 @@ func TestDiscriminatorBesideUnion_AllOfBodyIsSettled(t *testing.T) {
 // TestDiscriminatorBesideUnion_MovesOnlyWhatItCopied pins that the move never
 // loses a discriminator it could not keep verbatim. One merged in through `<<`
 // is read as a written one is (GitHub #395), so Pet lowers as it does with the
-// discriminator written in place. One that converts to no JSON, through an
-// extension written `.nan`, is reported as unpreservable and stays on the
-// model, and nothing claims a copy never made.
+// discriminator written in place. One writing an extension that converts to
+// no JSON moves as it does without it, the extension alone dropped with its
+// own warning, and no error drawn.
 func TestDiscriminatorBesideUnion_MovesOnlyWhatItCopied(t *testing.T) {
 	t.Parallel()
 	const disc = "{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}"
@@ -265,17 +264,12 @@ func TestDiscriminatorBesideUnion_MovesOnlyWhatItCopied(t *testing.T) {
 	assert.Empty(t, cmp.Diff(typeByName(written, "Pet"), typeByName(merged, "Pet")),
 		"a merged discriminator lowers as a written one")
 
-	doc, diags := parseFull(t, openapitest.ComponentSpec(cat+subDog+
-		petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}, x-weight: .nan}")))
+	doc := requireKeptWithoutExtension(t, parseFull, openapitest.ComponentSpec(cat+subDog+
+		petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}"+unconvertibleExtension+"}")),
+		unconvertibleExtension, movedPointer)
 	pet := petModel(t, doc)
 	require.NotNil(t, pet.Discriminator, "the model read it, so it is not lost")
 	assert.Equal(t, "kind", pet.Discriminator.PropertyName)
-	assert.NotContains(t, pet.Unmodeled, "openapi:discriminator")
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, movedPointer),
-		"the failed copy is reported: %+v", diags)
-	assert.False(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
-		return strings.Contains(diagnostic.Message, "beside the union it was written for")
-	}), "no move is announced")
 }
 
 // TestDiscriminatorBesideUnion_UnreachableBranchesAreNoRoute pins that a

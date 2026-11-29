@@ -442,12 +442,12 @@ func TestOneOf_CoDeclaredTypeListBranchComposesItsObject(t *testing.T) {
 // with no error.
 func TestOneOf_CoDeclaredBranchIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	doc := requireKeptWithoutExtension(t, openapitest.ComponentSpec(`    A: {type: object, properties: {a: {type: string}}}
+	doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpec(`    A: {type: object, properties: {a: {type: string}}}
     Combo:
       type: object
       properties: {kind: {type: string}}
       oneOf: [{$ref: '#/components/schemas/A'}, {anyOf: [{type: object}, {type: string}]`+unconvertibleExtension+`}]
-`), "/components/schemas/Combo/oneOf/1")
+`), unconvertibleExtension, "/components/schemas/Combo/oneOf/1")
 
 	union, ok := typeByName(doc, "Combo").(*ir.Union)
 	require.True(t, ok)
