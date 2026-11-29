@@ -134,6 +134,19 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want:  passed(OracleSequenceOrder),
 		},
 		{
+			// C is restricted both ways and reported by its own reader, so
+			// the fold of A, B and C finds the lifecycles already empty and
+			// reports nothing of its own in either order.
+			name: "a declaration restricted both ways beside two restricted one way",
+			src: schemas("A: {type: object, properties: {p: {type: string, readOnly: true}}}",
+				"B: {type: object, properties: {p: {type: string, writeOnly: true}}}",
+				"C: {type: object, properties: {p: {type: string, readOnly: true, writeOnly: true}}}",
+				composes("M0", "A", "B", "C")),
+			kept:  []string{`"visibility":{"invisibleInEveryLifecycle":true}`},
+			codes: map[string]string{"openapi/disjoint-visibility": s + "/C/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
 			name: "a redeclared property whose types disagree",
 			src: schemas("AB: {allOf: [{properties: {p: {type: string}, q: {type: object, properties: {x: {type: string}}}}}, " +
 				"{properties: {p: {type: integer}, q: {type: object, properties: {y: {type: string}}}}}]}"),

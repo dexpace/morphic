@@ -283,3 +283,37 @@ func TestFoldReports_AMemberRestrictedBothWaysIsReportedByItsReader(t *testing.T
 	require.Len(t, model.Properties, 1)
 	assert.Equal(t, ir.Visibility{InvisibleInEveryLifecycle: true}, model.Properties[0].Visibility)
 }
+
+// TestFoldReports_ADeclarationRestrictedBothWaysLeavesTheFoldNothingToReport
+// pins that a fold reports disjoint lifecycles only where no declaration
+// empties them alone: C, restricted both ways, draws its reader's report, and
+// composing it with A and B, each restricted one way, draws no report of the
+// fold in either order of the entries.
+func TestFoldReports_ADeclarationRestrictedBothWaysLeavesTheFoldNothingToReport(t *testing.T) {
+	t.Parallel()
+	schemas := []string{"A: {type: object, properties: {p: {type: string, readOnly: true}}}",
+		"B: {type: object, properties: {p: {type: string, writeOnly: true}}}",
+		"C: {type: object, properties: {p: {type: string, readOnly: true, writeOnly: true}}}"}
+	for _, entries := range []string{"A, B, C", "C, B, A"} {
+		t.Run(entries, func(t *testing.T) {
+			t.Parallel()
+			refs := strings.Split(entries, ", ")
+			for i, entry := range refs {
+				refs[i] = "{$ref: '#/components/schemas/" + entry + "'}"
+			}
+			src := foldSpec(append(slices.Clone(schemas), "M0: {allOf: ["+strings.Join(refs, ", ")+"]}")...)
+			doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
+			require.NoError(t, err)
+			reports := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+				return diagnostic.Code != "openapi/disjoint-visibility"
+			})
+			require.Len(t, reports, 1, "C's own report alone must be drawn")
+			assert.Equal(t, "/components/schemas/C/properties/p", string(reports[0].Provenance.Pointer))
+			assert.Empty(t, reports[0].Related, "the report must decide no member of a fold")
+			model, isModel := doc.Types["type/openapi/components/schemas/M0"].(*ir.Model)
+			require.True(t, isModel, "M0 must lower to a model")
+			require.Len(t, model.Properties, 1, "M0 must fold its declarations to one member")
+			assert.Equal(t, ir.Visibility{InvisibleInEveryLifecycle: true}, model.Properties[0].Visibility)
+		})
+	}
+}
