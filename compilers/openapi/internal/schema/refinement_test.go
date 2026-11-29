@@ -2446,6 +2446,45 @@ func TestRefinement_AnEntryReadAgainstAnotherBaseFoldsNothing(t *testing.T) {
 		"reads its $refs against another base")
 }
 
+// TestRefinement_ALoopBesideAnEntrySayingNothingIsTheTopTypeKeepingIt pins a
+// self-reference beside an inline entry writing only a comment: two entries
+// make no link of a reference chain, so no reference loop closes, while
+// nothing beside the $ref says more, and it leads round back to the position,
+// so the position is the top type keeping the $ref, with one info saying so
+// (docs/compilers/openapi.md#allof-refinement).
+func TestRefinement_ALoopBesideAnEntrySayingNothingIsTheTopTypeKeepingIt(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    CX: {allOf: [{$ref: '#/components/schemas/CX'}, {$comment: c}]}\n"))
+	assert.Empty(t, openapitest.PointersOf(diags, diag.CyclicRef), "no reference loop")
+	scalar, ok := typeByName(doc, "CX").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "CX"))
+	require.NotNil(t, scalar.Base)
+	assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target)
+	assert.Contains(t, scalar.Unmodeled, "openapi:$ref")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/CX/allOf/0"),
+		"nothing beside it says more, so the position is the top type")
+}
+
+// TestRefinement_AnEntryDisagreeingOnADefaultKeepsItsOwn pins an inline entry
+// writing a default otherwise than the keywords beside the allOf, beside a
+// primitive principal: the position's default stands, what the entry writes
+// alike folds, its bound reaching the node, and its default is kept on the
+// node under its entry's key, with one report naming it
+// (docs/compilers/openapi.md#allof-inline-residue).
+func TestRefinement_AnEntryDisagreeingOnADefaultKeepsItsOwn(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    D: {default: a, allOf: [{type: string}, {default: b, maxLength: 3}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	scalar, ok := typeByName(doc, "D").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "D"))
+	require.NotNil(t, scalar.Constraints)
+	require.NotNil(t, scalar.Constraints.MaxLength)
+	assert.EqualValues(t, 3, *scalar.Constraints.MaxLength, "what the entry writes alike folds")
+	assert.Contains(t, unmodeledKeys(scalar.Unmodeled), "openapi:allOf/1", "the entry's default is kept under its key")
+	assert.NotEmpty(t, openapitest.PointersOf(diags, diag.DegradedConstruct))
+}
+
 // TestRefinement_ALoopBesideAnIdentifierIsAReferenceLoop pins a self-link
 // writing an identifier beside its allOf. An identifier says nothing of the
 // instance, so the link is one of a reference chain, as one writing notes is,
