@@ -272,8 +272,7 @@ func pointerOf(place string) string {
 }
 
 // statedAlone returns the members of stated, sorted, that no other tie
-// reaches in doc: none the sites moved, which no compile's reports fill, name
-// or sit over, and none overriding a declaration a tie decided (tied, every
+// reaches in doc: none overriding a declaration a tie decided (tied, every
 // tied node, sorted),
 // which reads what that tie decided. A conflict decides what the member takes
 // of two declarations, not its docs, deprecation, name or XML hints
@@ -281,14 +280,11 @@ func pointerOf(place string) string {
 // differently drawing a report of their own, a tie of another code
 // (tiedByConflictsAlone, docs/compilers/openapi.md#allof-redeclared-property).
 // IDs are erased in seqs, doc's coordinates; a nil doc removes none.
-func statedAlone(stated []string, moved tieSites, tied []string, doc *ir.Document, seqs sequences) []string {
+func statedAlone(stated, tied []string, doc *ir.Document, seqs sequences) []string {
 	if len(stated) == 0 || doc == nil {
 		return stated
 	}
 	reached := map[string]bool{}
-	for _, node := range moved.nodes {
-		reached[node] = true
-	}
 	for id, td := range doc.Types {
 		if _, isModel := td.(*ir.Model); !isModel {
 			continue
@@ -298,7 +294,7 @@ func statedAlone(stated []string, moved tieSites, tied []string, doc *ir.Documen
 				_, isTied := slices.BinarySearch(tied, erase(string(propertyDecl.Property.ID), seqs))
 				return isTied
 			})
-			if flatProperty.Owner == id && (settled || atSite(moved.pointers, erase(string(flatProperty.Property.Provenance.Pointer), seqs))) {
+			if flatProperty.Owner == id && settled {
 				reached[erase(string(flatProperty.Property.ID), seqs)] = true
 			}
 		}

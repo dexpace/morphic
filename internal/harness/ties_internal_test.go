@@ -642,9 +642,9 @@ func TestStatedAlone_LeavesOutWhatAnotherTieReaches(t *testing.T) {
 		"one overrides a tied member":     {tied: []string{"property/AB/p", "property/M/p", "property/Q/q"}, doc: settledDoc(), want: []string{"property/Q/q"}},
 		"a document that did not compile": {tied: []string{"property/AB/p", "property/M/p", "property/Q/q"}, want: stated},
 	} {
-		assert.Equal(t, tc.want, statedAlone(stated, tieSites{}, tc.tied, tc.doc, nil), name)
+		assert.Equal(t, tc.want, statedAlone(stated, tc.tied, tc.doc, nil), name)
 	}
-	assert.Empty(t, statedAlone(nil, tieSites{}, nil, settledDoc(), nil))
+	assert.Empty(t, statedAlone(nil, nil, settledDoc(), nil))
 	assert.Equal(t, []string{"property/M/p", "property/Q/q"}, stated, "the members handed in are left as they were")
 }
 
