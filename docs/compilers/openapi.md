@@ -5202,7 +5202,10 @@ lowered first.
 or a schema to `Model.AdditionalProperties`, whose `Value` types every key no property names. An
 object whose one member fact is that catch-all lowers to a `MapT` instead
 ([containers](../ir/containers.md)). `unevaluatedProperties: false` lowers to `Additional` closed
-after composition where no `additionalProperties` is written beside it. An `additionalProperties` of
+after composition where no `additionalProperties` is written beside it and every evaluator it
+reaches is one the IR types ([`validation-only`](#validation-only)), and an `unevaluatedProperties`
+schema to the catch-all's `Value` where that holds and nothing its composition brings evaluates
+members past the flattening's. An `additionalProperties` of
 any value evaluates every property that `properties` and `patternProperties` leave (JSON Schema
 2020-12 §10.3.2.3), which leaves `unevaluatedProperties` nothing to apply to (§11.3), so beside one
 the object's openness is `additionalProperties`' alone, closed for `false` and a catch-all for
@@ -5363,11 +5366,13 @@ kept verbatim, such as one under `not`, is not reported.
 `prefixItems`, which 2020-12 applies to every element past them: `items: false` leaves no `Rest`, an
 absent `items` reads as `true`, the top type, and either of those or a schema lowers exactly as a
 `List`'s `items` would, at the same pointer and under the same hint. An `unevaluatedItems` beside
-them stays the verbatim entry [`validation-only`](#validation-only) keeps, as it does beside a
-`List`, reported as an info `openapi/validation-only-keyword`: beside an `items` it is inert and
-kept with that `items`, and beside `prefixItems` alone it is live, so `Rest`, the top type an
-absent `items` reads as, admits elements the entry refuses unless composition evaluates them, and
-the entry is what closes the tuple. The same holds of a `List`'s `ElementType`.
+an `items` is inert and kept with that `items`, as [`validation-only`](#validation-only) keeps it,
+reported as an info `openapi/validation-only-keyword`. Beside `prefixItems` alone it is live, and
+where every evaluator it reaches is one the IR types it types the elements past the prefix, so
+nothing is kept: `false` leaves no `Rest`, and a schema is the `Rest`, lowered at its own pointer;
+a `List` writing neither `items` nor `prefixItems` takes it as its `ElementType` the same way.
+Reaching a `contains`, or reached through an `allOf` entry or a `$ref`, it stays that verbatim
+entry, beside the `Rest` or `ElementType` an absent `items` reads as.
 
 JSON Schema drafts 4, 6 and 7 and 2019-09 write a tuple as `items` holding a list, its rest as the
 `additionalItems` beside it. In a schema read in one of them where it is written
@@ -5412,8 +5417,6 @@ saying what a document of its version writes instead, and the lowering reads `it
   `reftable.TestTuples_AListOfItemsHoldsSchemas`, `load.TestLandingTargets`,
   `specrules.TestCheck_AnItemsListFollowsTheSchemasRows`,
   `schema.TestLower_PrefixItemsBesideAListedTupleIsKept`
-- Status: open: whether a `Rest` or an `ElementType` beside a live `unevaluatedItems: false` is
-  typed rather than left to the entry (#1883).
 
 ### `shape-applicator`
 
@@ -6104,11 +6107,24 @@ position owns, one entry per family: `not`, `dependentSchemas`, `dependentRequir
 `propertyNames` each under `openapi:<keyword>`, at the keyword; and three families each folded into
 one object, at the schema — `if`, `then` and `else` under `openapi:if-then-else`, `contains` with
 `minContains` and `maxContains` under `openapi:contains`, and `unevaluatedProperties` with
-`unevaluatedItems` under `openapi:unevaluated`, every form of each but an `unevaluatedProperties:
-false` the node the position lowered to holds as a model's closure
-([`additional-properties`](#additional-properties)): a `Model` closed after composition, or a
+`unevaluatedItems` under `openapi:unevaluated`, every form of each but one the node the position
+lowered to types: an `unevaluatedProperties: false` it holds as a model's closure
+([`additional-properties`](#additional-properties)), a `Model` closed after composition, or a
 `Union` whose variants the schema builds itself, a type list's or a distributed union's
-([`union-beside-structure`](#union-beside-structure)), one of them such a `Model`. Anywhere else,
+([`union-beside-structure`](#union-beside-structure)), one of them such a `Model`; an
+`unevaluatedProperties` schema a `Model` holds as its catch-all; and an `unevaluatedItems` a `List`
+or a `Tuple` holds as its elements past the prefix ([`tuples`](#tuples)). An unevaluated keyword is
+typed only where every keyword its evaluation reaches that evaluates a location is one the IR
+types: own `properties`, `patternProperties`, a catch-all, `items` and `prefixItems`, every schema
+an `allOf` entry brings, inline or through a `$ref`, transitively, and a `oneOf` whose branches
+require disjoint `const` or `enum` tags. One reaching an `if`, a `dependentSchemas`, a `contains`,
+an `anyOf`, or a `oneOf` whose branches may overlap, a discriminator beside it or not, beside it or
+in a schema a composition brings, is kept, closing no model, and that of a distributed union once,
+on the `Union`. An `unevaluatedProperties` schema is the catch-all only where nothing its
+composition brings writes an `additionalProperties`, nor, through a `$ref`, a `patternProperties` or
+a closure after composition, each of which evaluates members the catch-all would read beyond; an
+inline entry's `patternProperties` are the model's own. An `unevaluatedItems` reached through an
+`allOf` entry or a `$ref` is kept. Anywhere else,
 on a scalar, an enum, a list, a `$ref` site's alias or carrier, a plain union, a model a `false`
 `allOf` entry closed or the top type, that form is kept with the others, so a consumer finds the
 family under one key whatever the position lowered to. In JSON Schema these two keywords apply
@@ -6160,6 +6176,9 @@ unreferenced `$defs` tables or unreferenced reusable components.
   `unevaluated-at-every-outcome`, `kept-ref-landings`
 - Codes: `openapi/validation-only-keyword`
 - Tests: `annotation.TestValidationOnlyAt_KeepsEveryKeywordItClaims`,
+  `e2e.TestUnevaluated_ATypedReachIsLoweredAsItsTwin`,
+  `e2e.TestUnevaluated_AnUntypedEvaluatorKeepsTheKeyword`,
+  `e2e.TestUnevaluated_AnInertOrComposedReachIsKeptAsAtTheBase`,
   `e2e.TestOlderDrafts_DependenciesAreValidationOnly`,
   `e2e.TestEntryDialect_ADraftsDependenciesIsKeptAsFlat`,
   `schema.TestLower_ValidationOnlyKeywords`,

@@ -90,20 +90,19 @@ type keptUnevaluated struct {
 }
 
 // unevaluatedKept returns the unevaluated keywords schema writes that an entry
-// keeps, in keyword order. closure says the node took
-// `unevaluatedProperties: false` as its openness, so that form is left out, and
-// dialect says where schema's dialect reads the elements past a prefix. It asks
-// the typed values first, so a schema writing neither, nearly every one, costs
-// no read of its node.
-func unevaluatedKept(schema *statement.Schema, closure bool, dialect Dialect) []keptUnevaluated {
+// keeps, in keyword order. typed says which of them the node holds, which are
+// left out, and dialect says where schema's dialect reads the elements past a
+// prefix. It asks the typed values first, so a schema writing neither, nearly
+// every one, costs no read of its node.
+func unevaluatedKept(schema *statement.Schema, typed Typed, dialect Dialect) []keptUnevaluated {
 	var out []keptUnevaluated
 	keep := func(keyword string) {
 		out = append(out, keptUnevaluated{keyword: keyword, inertBy: inertBeside(schema, keyword, dialect)})
 	}
-	if up := schema.ObjectKeywords().UnevaluatedProperties.SchemaValueForm(); up != statement.Unwritten && (!closure || !up.ReadsFalse()) {
+	if up := schema.ObjectKeywords().UnevaluatedProperties.SchemaValueForm(); up != statement.Unwritten && (up.ReadsFalse() && !typed.Closure || !up.ReadsFalse() && !typed.CatchAll) {
 		keep("unevaluatedProperties")
 	}
-	if schema.ArrayKeywords().UnevaluatedItems.SchemaValueForm() != statement.Unwritten {
+	if schema.ArrayKeywords().UnevaluatedItems.SchemaValueForm() != statement.Unwritten && !typed.Items {
 		keep("unevaluatedItems")
 	}
 	return out
@@ -281,10 +280,10 @@ func jsonObject(members []rawMember) (ir.RawValue, error) {
 // IR does not model, keeping each verbatim and announcing it, `dependencies`
 // among them where dialect defines it. own says s is the schema written at the
 // position rather than a voice, whose unevaluated keywords stay with its entry
-// (schema.foldEntry), and closure is unevaluatedKept's.
+// (schema.foldEntry), and typed is unevaluatedKept's.
 //
 // Site-only: these constrain the value at the position that wrote them.
-func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect, own, closure bool) (ir.Unmodeled, []ir.Provenance, []ir.Diagnostic) {
+func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect, own bool, typed Typed) (ir.Unmodeled, []ir.Provenance, []ir.Diagnostic) {
 	var unmodeled ir.Unmodeled
 	var unpreserved []ir.Provenance
 	var diags []ir.Diagnostic
@@ -337,7 +336,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 	if !own {
 		return unmodeled, unpreserved, diags
 	}
-	kept := unevaluatedKept(schema, closure, dialect)
+	kept := unevaluatedKept(schema, typed, dialect)
 	if u, uKeys, uErr := unevaluatedRaw(schema, kept); u != nil || uErr != nil {
 		diags = append(diags, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
 			"openapi:unevaluated", u, uErr, unevaluatedNote(kept), uKeys...)...)
@@ -352,7 +351,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 // unevaluated keyword on an entry is always unread, so none is dropped.
 func ValidationOnlyOf(schema *statement.Schema, residue []string, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect,
 ) (ir.Unmodeled, []ir.Provenance, []ir.Diagnostic) {
-	kept, unpreserved, diags := validationOnlyAt(schema, pointer, doc, dialect, true, false)
+	kept, unpreserved, diags := validationOnlyAt(schema, pointer, doc, dialect, true, Typed{})
 	for key := range kept {
 		if !slices.ContainsFunc(ValidationOnlyKeywordsOf(key), func(keyword string) bool { return slices.Contains(residue, keyword) }) {
 			delete(kept, key)

@@ -44,6 +44,7 @@ func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		diags = append(diags, fillModelProperties(loweringContext, ts, depth, newModelFields(loweringContext, ts, model), schema, pointer)...)
 		requireMembers(model, schema.ObjectKeywords().Required)
 		diags = append(diags, fillAdditional(loweringContext, ts, depth, model, schema, pointer)...)
+		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, pointer)...)
 		if discriminated {
 			discriminator, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
 			diags = append(diags, discDiags...)
@@ -374,7 +375,7 @@ func requireMembers(model *ir.Model, required []string) {
 // which this sets only for `false` and for an `unevaluatedProperties: false`
 // no additionalProperties leaves inert (annotation.ClosesAfterComposition).
 func fillAdditional(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	return fillCatchAll(loweringContext, ts, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, annotation.ClosesAfterComposition(schema))
+	return fillCatchAll(loweringContext, ts, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))
 }
 
 // fillCatchAll is fillAdditional with its sources named: the

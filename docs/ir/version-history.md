@@ -1354,4 +1354,18 @@ it sees. Changes made together in one bump are listed together under it.
   ([`constraints`](../compilers/openapi.md#constraints)). `pass.ConstUnions` folds a union of
   strings holding a length or a `pattern` into the `Enum` of its values, the bounds in the `Enum`'s
   `Constraints`, where it left the union
-  ([`string-const-union`](../compilers/openapi.md#string-const-union)).
+  ([`string-const-union`](../compilers/openapi.md#string-const-union)). Beside a `contentEncoding`
+  naming another encoding, a format reading a value from the text, an instant's, a date's, a time's,
+  a duration's, `uuid`'s, `uri`'s, `http-date`'s, a string `unixtime`'s or a number's written as its
+  text, leaves the `Scalar`'s `Base` `string` with no `WireType`, where it named the format's
+  primitive, and the format is kept verbatim; every format kept beside a `contentEncoding` is
+  reported under `openapi/unhomed-construct`
+  ([`string-formats`](../compilers/openapi.md#string-formats)). An unevaluated keyword is typed
+  where every evaluator it reaches is one the IR types: `unevaluatedItems` beside `prefixItems`
+  alone is the `Tuple`'s `Rest`, none for `false`, and with neither `items` nor `prefixItems` the
+  `List`'s `ElementType`, where the top type stood and the keyword was kept; an
+  `unevaluatedProperties` schema is the `Model`'s catch-all `Value`; and an
+  `unevaluatedProperties: false` reaching an `if`, a `dependentSchemas`, a `contains`, an `anyOf` or
+  a `oneOf` whose branches may overlap closes no model after composition, the keyword kept, a
+  distributed union's once, on the `Union`
+  ([`validation-only`](../compilers/openapi.md#validation-only)).

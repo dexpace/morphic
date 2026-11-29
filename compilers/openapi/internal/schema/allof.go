@@ -123,6 +123,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 	requireMembers(model, compositionRequired(schema.ObjectKeywords().Required, comp))
 	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, schema, comp)...)
+	diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, comp.pointer)...)
 	diags = append(diags, applyFalseEntries(loweringContext, model, comp)...)
 	if discriminated {
 		discriminator, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)

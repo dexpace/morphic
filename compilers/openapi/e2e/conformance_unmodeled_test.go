@@ -1777,9 +1777,10 @@ func assertKeywordsAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Dia
 
 // assertUnevaluatedAtEveryOutcome pins where `unevaluatedProperties: false`
 // reaches the IR: a model's openness where the position built one closed after
-// composition, itself or as a variant of a union it built, and otherwise
-// verbatim under openapi:unevaluated, once, on the node or carrier the position
-// owns, at a component, a property, an items schema and a parameter's schema.
+// composition, itself or as a variant of a union it built whose branches
+// require disjoint tags, and otherwise verbatim under openapi:unevaluated,
+// once, on the node or carrier the position owns, at a component, a property,
+// an items schema and a parameter's schema.
 // No matrix row: the case is a preservation claim.
 func assertUnevaluatedAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	for _, name := range []string{"Closed", "ObjectVariant", "Distributed"} {
@@ -1787,7 +1788,7 @@ func assertUnevaluatedAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.
 	}
 	kept := map[string]ir.Unmodeled{}
 	for _, name := range []string{"Scalar", "Enumerated", "Constant", "Listed", "Paired", "Alias", "PlainUnion",
-		"NoObjectVariant", "Anything", "ClosedByABranch"} {
+		"NoObjectVariant", "Anything", "ClosedByABranch", "Overlapping"} {
 		kept["/components/schemas/"+name] = typeByName(doc, name).Common().Unmodeled
 	}
 	holder, ok := typeByName(doc, "Holder").(*ir.Model)

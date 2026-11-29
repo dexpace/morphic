@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/compile"
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -116,7 +115,7 @@ func fillComposedAdditional(loweringContext lowering.Ctx, ts *compile.Types, dep
 		return fillAdditional(loweringContext, ts, depth, model, schema, comp.pointer)
 	}
 
-	closes := annotation.ClosesAfterComposition(schema)
+	closes := closesAfterComposition(loweringContext, schema)
 	closure := comp.closer
 	if closure.schema == nil {
 		diags := keepUnclosing(loweringContext, model, schema, comp.pointer)

@@ -41,7 +41,8 @@ func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
-		element, elementDiags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(itemsSchema(schema)), pointer+ids.Ptr("items"))
+		elements, keyword := elementsPast(loweringContext, schema)
+		element, elementDiags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(elements), pointer+ids.Ptr(keyword))
 		diags = append(diags, elementDiags...)
 		return &ir.List{TypeCommon: common, ElementType: element, Constraints: cons}, read
 	})
@@ -195,8 +196,9 @@ func buildTuple(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		elements = append(elements, ref)
 	}
 	tuple := &ir.Tuple{TypeCommon: common, ElementTypes: elements, Constraints: cons}
-	if items := loweringContext.Statements().Subschema(itemsSchema(schema)); !items.Truth.ReadsFalse() {
-		rest, restDiags := Ref(loweringContext, ts, depth, items, pointer+ids.Ptr("items"))
+	past, keyword := elementsPast(loweringContext, schema)
+	if items := loweringContext.Statements().Subschema(past); !items.Truth.ReadsFalse() {
+		rest, restDiags := Ref(loweringContext, ts, depth, items, pointer+ids.Ptr(keyword))
 		diags = append(diags, restDiags...)
 		tuple.Rest = &rest
 	}
