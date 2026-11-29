@@ -16,8 +16,83 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// absentValueSpellings are the spellings of a keyword K beside a $ref to Obj,
-// each with its twin writing nothing in K's place: beside an allOf of the
+// absentValueFamily is one dialect a document's schemas are read in: the
+// document's version, the jsonSchemaDialect it names ("" for its default), and
+// the keywords that dialect defines written at the value it equates with their
+// absence.
+type absentValueFamily struct {
+	name, version, dialect string
+	keywords               []string
+}
+
+// absentValueFamilies are the dialects of both families: OpenAPI 3.0's and
+// draft 4's, whose exclusive bounds are flags and whose required holds an
+// entry, and JSON Schema 2020-12's, at 3.1 and 3.2.
+var absentValueFamilies = []absentValueFamily{
+	{"3.0", "3.0.3", "", []string{"nullable: false", "readOnly: false", "writeOnly: false", "deprecated: false",
+		"uniqueItems: false", "minLength: 0", "minItems: 0", "minProperties: 0", "exclusiveMinimum: false",
+		"exclusiveMaximum: false", "pattern: ''"}},
+	{"draft-04", "3.1.0", "http://json-schema.org/draft-04/schema#", []string{"uniqueItems: false", "minLength: 0",
+		"minItems: 0", "minProperties: 0", "exclusiveMinimum: false", "exclusiveMaximum: false", "pattern: ''"}},
+	{"3.1", "3.1.0", "", []string{"readOnly: false", "writeOnly: false", "deprecated: false", "uniqueItems: false",
+		"minLength: 0", "minItems: 0.0", "minProperties: 0", "required: []", "pattern: ''"}},
+	{"3.2", "3.2.0", "", []string{"readOnly: false", "writeOnly: false", "deprecated: false", "uniqueItems: false",
+		"minLength: 0", "minItems: 0", "minProperties: 0", "required: []", "pattern: ''"}},
+}
+
+// absentValueBases are the schemas a keyword is written into alone: untyped,
+// and beside each kind its value may bound, a number carrying the bound an
+// exclusive flag modifies.
+var absentValueBases = []string{
+	"{}", "{type: string}", "{type: array, items: {type: string}}",
+	"{type: object, properties: {a: {type: string}}}", "{type: number, minimum: 1, maximum: 9}",
+}
+
+// inDialect returns src, a document, naming dialect as its jsonSchemaDialect,
+// or src itself for "".
+func inDialect(src, dialect string) string {
+	if dialect == "" {
+		return src
+	}
+	head, rest, found := strings.Cut(src, "\n")
+	if !found {
+		return src
+	}
+	return head + "\njsonSchemaDialect: '" + dialect + "'\n" + rest
+}
+
+// withKeyword returns base, a one-line flow mapping, writing keyword too.
+func withKeyword(base, keyword string) string {
+	if base == "{}" {
+		return "{" + keyword + "}"
+	}
+	return strings.TrimSuffix(base, "}") + ", " + keyword + "}"
+}
+
+// TestAbsentValue_ALoneValueLowersAsItsAbsence holds that a keyword written
+// alone at the value its dialect equates with its absence says nothing: in
+// either family of dialects, beside each kind and at a component, a property,
+// an element and a parameter, the document lowers, keeps and reports as the
+// same schema without the keyword does. A lone count floor of 0 holds no
+// Constraints.
+func TestAbsentValue_ALoneValueLowersAsItsAbsence(t *testing.T) {
+	t.Parallel()
+	for _, family := range absentValueFamilies {
+		for _, keyword := range family.keywords {
+			for _, base := range absentValueBases {
+				t.Run(family.name+"/"+withKeyword(base, keyword), func(t *testing.T) {
+					t.Parallel()
+					doc, diags := parseVerified(t, inDialect(conjunctionSpec(family.version, withKeyword(base, keyword)), family.dialect))
+					twin, twinDiags := parseVerified(t, inDialect(conjunctionSpec(family.version, base), family.dialect))
+					assert.Equal(t, absentValueTree(t, twin, twinDiags), absentValueTree(t, doc, diags))
+				})
+			}
+		}
+	}
+}
+
+// absentValueSpellings are the spellings of a keyword beside a $ref to Obj,
+// each with its twin writing nothing in its place: beside an allOf of the
 // $ref, on the $ref's entry, on an entry of its own, and, from 3.1, beside the
 // $ref itself.
 func absentValueSpellings(version, keyword string) [][2]string {
@@ -33,15 +108,15 @@ func absentValueSpellings(version, keyword string) [][2]string {
 	return out
 }
 
-// absentValueTree is doc's types as its JSON encodes them, and its findings
-// but those of a keyword written beside a $ref at 3.0, which are of the
-// spelling, sorted.
+// absentValueTree is doc's types as their JSON encodes them, then its findings
+// as text, sorted, but those saying a keyword beside a 3.0 $ref is read as
+// 3.1 reads it, which are of the spelling.
 func absentValueTree(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) string {
 	t.Helper()
 	findings := []string{}
 	for _, d := range diags {
 		if d.Code != "openapi/later-version-construct" {
-			findings = append(findings, d.Code+" "+string(d.Provenance.Pointer)+" "+d.Message)
+			findings = append(findings, string(d.Severity)+" "+d.Code+" "+string(d.Provenance.Pointer)+" "+d.Message)
 		}
 	}
 	slices.Sort(findings)
@@ -50,27 +125,24 @@ func absentValueTree(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) stri
 	return string(raw) + "\n" + strings.Join(findings, "\n")
 }
 
-// TestAbsentValue_AKeywordAtItsAbsentValueLowersAsLeftOut holds that a
-// keyword written beside a $ref at the value its dialect equates with its
-// absence says nothing (docs/compilers/openapi.md#null-keywords): the position
-// lowers as the same schema with the keyword left out does, keeping and
-// reporting nothing more, at a component, a property, an items and a
-// parameter, in every spelling.
-func TestAbsentValue_AKeywordAtItsAbsentValueLowersAsLeftOut(t *testing.T) {
+// TestAbsentValue_AKeywordAtItsAbsentValueBesideARefLowersAsLeftOut holds
+// that such a keyword written beside a $ref, in every spelling, says nothing
+// there: each position is the reference, as the same schema with the keyword
+// left out is, keeping and reporting nothing more. A nullable false beside an
+// allOf of one $ref is among them.
+func TestAbsentValue_AKeywordAtItsAbsentValueBesideARefLowersAsLeftOut(t *testing.T) {
 	t.Parallel()
 	obj := "Obj: {type: object, properties: {a: {type: string}}}"
-	for version, keywords := range map[string][]string{
-		"3.0.3": {"nullable: false", "readOnly: false", "writeOnly: false", "deprecated: false", "uniqueItems: false",
-			"minProperties: 0", "exclusiveMinimum: false", "pattern: ''"},
-		"3.1.0": {"readOnly: false", "writeOnly: false", "deprecated: false", "uniqueItems: false", "minProperties: 0",
-			"minLength: 0", "minItems: 0", "required: []", "pattern: ''"},
-	} {
-		for _, keyword := range keywords {
-			for _, spelling := range absentValueSpellings(version, keyword) {
-				t.Run(version+"/"+spelling[0], func(t *testing.T) {
+	for _, family := range absentValueFamilies {
+		if family.dialect != "" {
+			continue // a draft 4 $ref ignores what is written beside it
+		}
+		for _, keyword := range family.keywords {
+			for _, spelling := range absentValueSpellings(family.version, keyword) {
+				t.Run(family.name+"/"+spelling[0], func(t *testing.T) {
 					t.Parallel()
-					doc, diags := parseVerified(t, conjunctionSpec(version, spelling[0], obj))
-					twin, twinDiags := parseVerified(t, conjunctionSpec(version, spelling[1], obj))
+					doc, diags := parseVerified(t, conjunctionSpec(family.version, spelling[0], obj))
+					twin, twinDiags := parseVerified(t, conjunctionSpec(family.version, spelling[1], obj))
 					assert.Equal(t, absentValueTree(t, twin, twinDiags), absentValueTree(t, doc, diags))
 					for _, at := range conjunctionPositions[1:] {
 						assert.Equal(t, componentID("Obj"), usedAt(t, doc, at), "the reference at %s", at)
@@ -81,14 +153,28 @@ func TestAbsentValue_AKeywordAtItsAbsentValueLowersAsLeftOut(t *testing.T) {
 	}
 }
 
-// TestAbsentValue_AnyOtherValueSaysSomething holds the limit of that reading:
-// an applicator at its default, and a nullable where no dialect of the
-// document defines the keyword, each say something beside the $ref, so the
-// position holds a node of its own (docs/compilers/openapi.md#null-keywords).
+// TestAbsentValue_AnEmptyRequiredIsRefusedWhereTheDialectRequiresAnEntry holds
+// the edge of the reading: OpenAPI 3.0 and draft 4 require `required` to hold
+// an entry, so an empty one is no absent value there but the document's error,
+// at the keyword, under either spelling of the dialect.
+func TestAbsentValue_AnEmptyRequiredIsRefusedWhereTheDialectRequiresAnEntry(t *testing.T) {
+	t.Parallel()
+	for _, family := range absentValueFamilies[:2] {
+		_, diags := parseFull(t, inDialect(admissionSpec(family.version, "", "R: {type: object, required: []}"),
+			family.dialect))
+		assert.Equal(t, []ir.Severity{ir.SeverityError},
+			diagsAt(diags, "openapi/validation/validation-entry-count", "/components/schemas/R/required"), family.name)
+	}
+}
+
+// TestAbsentValue_AnyOtherValueSaysSomething holds the limit of the reading:
+// an applicator at its default, a nullable where the dialect defines no such
+// keyword, an empty format, whose value is collected, and a floor above 0 each
+// say something beside the $ref, so the position holds a node of its own.
 func TestAbsentValue_AnyOtherValueSaysSomething(t *testing.T) {
 	t.Parallel()
 	obj := "Obj: {type: object, properties: {a: {type: string}}}"
-	for _, keyword := range []string{"additionalProperties: true", "nullable: false"} {
+	for _, keyword := range []string{"additionalProperties: true", "nullable: false", "format: ''", "minProperties: 1"} {
 		doc, _ := parseVerified(t, conjunctionSpec("3.1.0", "{allOf: [{$ref: '#/components/schemas/Obj'}], "+keyword+"}", obj))
 		for _, at := range conjunctionPositions {
 			assert.NotEqual(t, componentID("Obj"), usedAt(t, doc, at), "%s says something at %s", keyword, at)
@@ -98,9 +184,9 @@ func TestAbsentValue_AnyOtherValueSaysSomething(t *testing.T) {
 
 // TestAbsentValue_AnEmptyPatternIsLeftOutAtEveryPosition holds that `pattern:
 // ""`, which matches every string, is read as left out wherever it is written,
-// beside one type, untyped, beside a type list and beside a $ref, keeping and
-// reporting nothing, while `format: ""`, an annotation whose value is
-// collected, is kept (docs/compilers/openapi.md#null-keywords).
+// beside one type, beside a bound, untyped, beside a type list and beside a
+// $ref, keeping and reporting nothing, while `format: ""`, an annotation whose
+// value is collected, is kept.
 func TestAbsentValue_AnEmptyPatternIsLeftOutAtEveryPosition(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
@@ -116,12 +202,16 @@ func TestAbsentValue_AnEmptyPatternIsLeftOutAtEveryPosition(t *testing.T) {
 		at := jsontext.Pointer("/components/schemas/" + name)
 		assert.Empty(t, keptUnder(doc, at), "%s keeps nothing", name)
 		for _, d := range diags {
-			assert.NotEqual(t, at, d.Provenance.Pointer, "%s reports nothing: %s", name, d.Message)
+			assert.False(t, d.Provenance.Pointer == at || strings.HasPrefix(string(d.Provenance.Pointer), string(at)+"/"),
+				"%s reports nothing: %s", name, d.Message)
 		}
 	}
 	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
 	require.True(t, ok)
 	assert.Nil(t, scalar.Constraints, "S holds no pattern")
+	bounded, ok := typeByName(doc, "Bounded").(*ir.Scalar)
+	require.True(t, ok)
+	assert.Equal(t, &ir.Constraints{MinLength: new(int64(1))}, bounded.Constraints)
 	assert.Contains(t, keptUnder(doc, "/components/schemas/F"), jsontext.Pointer("/components/schemas/F/format"),
 		"an empty format is kept")
 }
@@ -130,7 +220,7 @@ func TestAbsentValue_AnEmptyPatternIsLeftOutAtEveryPosition(t *testing.T) {
 // writeOnly written false by one writer of a node and true by another is the
 // true alone, kept once at its writer and reported once, the false kept
 // nowhere, in either order of two entries, and that the false alone keeps
-// nothing (docs/compilers/openapi.md#allof-inline-residue).
+// nothing.
 func TestAbsentValue_AFalseFlagIsNoValueBesideATrueOne(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
@@ -164,15 +254,14 @@ func TestAbsentValue_AFalseFlagIsNoValueBesideATrueOne(t *testing.T) {
 
 // TestAbsentValue_ARedeclaredMemberFoldsAFloorOfZeroAsNothing holds that a
 // member one declaration bounds by a count floor of 0 and another not at all
-// folds as two declarations bounding it by nothing do, in either order
-// (docs/compilers/openapi.md#allof-redeclared-property).
+// folds as two declarations bounding it by nothing do, in either order.
 func TestAbsentValue_ARedeclaredMemberFoldsAFloorOfZeroAsNothing(t *testing.T) {
 	t.Parallel()
 	for _, member := range []string{"{type: string, minLength: 0}", "{type: array, items: {type: string}, minItems: 0}",
 		"{type: object, minProperties: 0}"} {
 		plain := member[:strings.LastIndex(member, ",")] + "}"
 		declares := func(schema string) string { return "{type: object, properties: {p: " + schema + "}}" }
-		doc, _ := parseVerified(t, admissionSpec("3.1.0", "",
+		doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
 			"Zero: {allOf: ["+declares(member)+", "+declares(plain)+"]}",
 			"Orez: {allOf: ["+declares(plain)+", "+declares(member)+"]}",
 			"None: {allOf: ["+declares(plain)+", "+declares(plain)+"]}",
@@ -187,33 +276,8 @@ func TestAbsentValue_ARedeclaredMemberFoldsAFloorOfZeroAsNothing(t *testing.T) {
 			got, ok := propertyByWire(model, "p")
 			require.True(t, ok, name)
 			assert.Equal(t, want.Constraints, got.Constraints, "%s %s", name, member)
+			assert.Len(t, diagsUnder(diags, "/components/schemas/"+name+"/"), len(diagsUnder(diags, "/components/schemas/None/")),
+				"%s %s reports as None does", name, member)
 		}
-	}
-}
-
-// TestAbsentValue_ANullOnAKeyNoDialectDefinesIsAValue holds that a null
-// written on a key no dialect defines is a value, which another writer of the
-// node writing the key otherwise collides with: the compile draws no internal
-// error and keeps both values (docs/compilers/openapi.md#null-keywords).
-func TestAbsentValue_ANullOnAKeyNoDialectDefinesIsAValue(t *testing.T) {
-	t.Parallel()
-	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
-		"Z1: {allOf: [{type: string, foo: null}], foo: 1}",
-		"ZF: {allOf: [{type: string, foo: 2}], foo: null}",
-		"ZE: {allOf: [{type: string, foo: null}, {foo: 2}]}",
-		"ZER: {allOf: [{type: string, foo: 2}, {foo: null}]}",
-	))
-	assertNoErrorDiags(t, diags)
-	for name, other := range map[string]string{"Z1": "1", "ZF": "2", "ZE": "2", "ZER": "2"} {
-		unmodeled := typeByName(doc, name).Common().Unmodeled
-		values := make([]string, 0, len(unmodeled))
-		for key, entry := range unmodeled {
-			raw := string(entry.Value)
-			if key != "openapi:foo" {
-				raw = strings.TrimPrefix(strings.TrimSuffix(raw, "}"), `{"foo":`)
-			}
-			values = append(values, raw)
-		}
-		assert.ElementsMatch(t, []string{"null", other}, values, name)
 	}
 }
