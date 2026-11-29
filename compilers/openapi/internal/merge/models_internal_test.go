@@ -167,7 +167,7 @@ func TestFold_ModelsAlikeAreOneType(t *testing.T) {
 		{"a component, then a copy", []ir.TypeID{"type/Owner", "type/copy1"}, "type/Owner"},
 		{"a copy, then a component", []ir.TypeID{"type/copy0", "type/Owner"}, "type/Owner"},
 		{"two copies", []ir.TypeID{"type/copy0", "type/copy1"}, "type/copy0"},
-		{"two components", []ir.TypeID{"type/Owner", "type/Twin"}, composedAt(declaredAt(1))},
+		{"two components", []ir.TypeID{"type/Owner", "type/Twin"}, composedAt(foldKey)},
 	} {
 		reg := alikeRegistry()
 		stubbed, recorded := stubMerger(reg)

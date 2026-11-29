@@ -68,17 +68,20 @@ func TestFieldSpan_NamesEachSetOfDeclarations(t *testing.T) {
 }
 
 // TestFold_AFieldAnotherModelCarriesTakesAnIdentityOfItsOwn pins when a field
-// leaves its first declaration's identity: where a node inside the schema
-// holding every declaration holds the first, since that model's field is a
+// leaves its declarations' identity: where a node inside the schema holding
+// every declaration holds the one it would keep, since that model's field is a
 // different one. A node at that schema, or above it, folds these same
-// declarations, so it is this one field. The identity is a minted one, named for
-// a declaration the source wrote.
+// declarations, so it is this one field. The minted identity is keyed on that
+// schema, which no order moves; a kept one is the declaration whose pointer,
+// allOf indices erased, is shortest, then least erased, then least as written.
 func TestFold_AFieldAnotherModelCarriesTakesAnIdentityOfItsOwn(t *testing.T) {
 	t.Parallel()
 	const (
-		first = "/s/allOf/0/allOf/0/properties/p"
-		next  = "/s/allOf/0/allOf/1/properties/p"
-		later = "/s/allOf/1/properties/p"
+		first      = "/s/allOf/0/allOf/0/properties/p"
+		next       = "/s/allOf/0/allOf/1/properties/p"
+		later      = "/s/allOf/1/properties/p"
+		key        = "/s/allOf/properties/p"
+		wrapperKey = "/s/allOf/0/allOf/properties/p"
 	)
 	for _, tc := range []struct {
 		name    string
@@ -87,12 +90,15 @@ func TestFold_AFieldAnotherModelCarriesTakesAnIdentityOfItsOwn(t *testing.T) {
 		id      ir.PropertyID
 		pointer jsontext.Pointer
 	}{
-		{"no other node", []jsontext.Pointer{first, later}, nil, "property/test" + first, first},
-		{"the entry holding the first", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s/allOf/0/allOf/0"}, mintedProperty(later), later},
-		{"a wrapper around it", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s/allOf/0"}, mintedProperty(later), later},
-		{"the schema holding every declaration", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s"}, "property/test" + first, first},
+		{"no other node", []jsontext.Pointer{first, later}, nil, "property/test" + later, later},
+		{"the same, written in the other order", []jsontext.Pointer{later, first}, nil, "property/test" + later, later},
+		{"the entry holding the kept one", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s/allOf/1"}, mintedProperty(key), key},
+		{"an entry holding the other", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s/allOf/0/allOf/0"}, "property/test" + later, later},
+		{"a wrapper around the other", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s/allOf/0"}, "property/test" + later, later},
+		{"the schema holding every declaration", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s"}, "property/test" + later, later},
 		{"a wrapper holding every declaration", []jsontext.Pointer{first, next}, []jsontext.Pointer{"/s/allOf/0"}, "property/test" + first, first},
-		{"an entry holding only a later one", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s/allOf/1"}, "property/test" + first, first},
+		{"the same, written in the other order", []jsontext.Pointer{next, first}, []jsontext.Pointer{"/s/allOf/0"}, "property/test" + first, first},
+		{"an entry inside that wrapper holding the kept one", []jsontext.Pointer{first, next}, []jsontext.Pointer{"/s/allOf/0/allOf/0"}, mintedProperty(wrapperKey), wrapperKey},
 	} {
 		stubbed, _ := stubMerger(map[ir.TypeID]ir.TypeDef{"type/primitive/string": &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString}})
 		stubbed.walk.interned = tc.nodes
@@ -115,7 +121,7 @@ func TestPropertyIndex_ADiscriminatorFollowsItsFieldToANewIdentity(t *testing.T)
 		names ir.PropertyID
 		want  ir.PropertyID
 	}{
-		{"the folded field", "property/test" + first, mintedProperty(later)},
+		{"the folded field", "property/test" + first, mintedProperty("/s/allOf/properties/p")},
 		{"another field", "property/test/other", "property/test/other"},
 	} {
 		stubbed, _ := stubMerger(map[ir.TypeID]ir.TypeDef{"type/primitive/string": &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString}})

@@ -94,13 +94,15 @@ func stubMerger(reg map[ir.TypeID]ir.TypeDef) (*stubbed, *[]ir.Diagnostic) {
 // stubWalk is the walk a test folds under. Mint registers a node in reg under
 // composedAt's ID and counts it in minted, Interned answers for the schemas
 // interned lists, Alike reads every two sites against one base unless apart
-// says they are read apart, and Admits answers untypedAt, exactly.
+// says they are read apart, Admits answers untypedAt, exactly, and
+// InDiscriminatorHierarchy answers for the declarations hierarchy lists.
 type stubWalk struct {
-	reg      map[ir.TypeID]ir.TypeDef
-	interned []jsontext.Pointer
-	apart    bool
-	minted   int
-	brought  map[ir.TypeID][]jsontext.Pointer
+	reg       map[ir.TypeID]ir.TypeDef
+	interned  []jsontext.Pointer
+	hierarchy []jsontext.Pointer
+	apart     bool
+	minted    int
+	brought   map[ir.TypeID][]jsontext.Pointer
 }
 
 // Mint is FieldDeclarationContext.Mint.
@@ -128,6 +130,12 @@ func (w *stubWalk) Alike(ir.Provenance, ir.Provenance) bool { return !w.apart }
 // /untyped.
 func (w *stubWalk) Admits(at ir.Provenance, _ JSONInstanceKind) (admits, exact bool) {
 	return untypedAt(at), true
+}
+
+// InDiscriminatorHierarchy is FieldDeclarationContext.InDiscriminatorHierarchy:
+// the declarations hierarchy lists take part, and no other.
+func (w *stubWalk) InDiscriminatorHierarchy(at ir.Provenance) bool {
+	return slices.Contains(w.hierarchy, at.Pointer)
 }
 
 // composedAt is the ID stubMerger mints a composition under, for the field the
