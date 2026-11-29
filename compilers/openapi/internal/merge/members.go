@@ -10,7 +10,6 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/ir"
 )
@@ -30,6 +29,10 @@ type RedeclaredWireNameTable map[string]Declared
 type Declared struct {
 	ir.PropertyDecl
 	TypeAt []ir.Provenance
+	// ValueAt is, for a settled member, where the value of each field its
+	// fold took from one declaration is written, by the field's name in a
+	// report (Merger.valueSites).
+	ValueAt map[string]ir.Provenance
 }
 
 // DeclaredAt is propertyDecl as a model's flattening takes it unsettled: its
@@ -78,7 +81,7 @@ func (idx *ModelPropertyDeclarations) members(shared map[string]bool, inherited 
 		}
 		declared := DeclaredAt(ir.PropertyDecl{Owner: idx.m.ID, Property: property})
 		if at, settled := idx.typeAt[property.WireName]; settled {
-			declared.TypeAt = at
+			declared.TypeAt, declared.ValueAt = at, idx.valueAt[property.WireName]
 		}
 		out[property.WireName] = declared
 	}
@@ -92,24 +95,26 @@ func (idx *ModelPropertyDeclarations) members(shared map[string]bool, inherited 
 // the walk met first (heldAlone), so two at different depths follow their
 // order (GitHub #1931). Any other takes an identity in the composed namespace
 // (composedMember), placed by where its declarations are written
-// (assembledFrom). Where an entry brings a declaration, each report names the
-// member (naming).
+// (assembledFrom). Each report lists the member it decided (deciding).
 func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []declaration) []ir.Diagnostic {
 	if len(decls) < 2 {
 		return nil
 	}
+	valueSites := map[string]ir.Provenance{}
+	merger.valueSites = valueSites
 	if !slices.ContainsFunc(decls, isBrought) {
 		merged, diags := merger.fold(decls)
 		merger.discardDropped(decls, merged)
 		idx.place(pos, merged)
-		idx.typeAt[merged.WireName] = merger.typeSites(merged, decls)
+		idx.typeAt[merged.WireName], idx.valueAt[merged.WireName] = merger.typeSites(merged, decls), valueSites
 		return deciding(diags, merged.ID)
 	}
 	own := slices.DeleteFunc(slices.Clone(decls), isBrought)
 	field := composedMember(merger.IDs, idx.m, decls[0].property.WireName)
 	kept := len(own) > 0 && idx.heldAlone(merger, own[0])
 	if kept {
-		_, field = fieldSpan(own[:min(len(own), maxFoldDeclarations)])
+		judged, _ := judgedFirst(&merger, own)
+		_, field = fieldSpan(judged)
 	}
 	var assembled []jsontext.Pointer
 	if !kept {
@@ -129,8 +134,8 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 		merged.Required = true
 	}
 	idx.place(pos, merged)
-	idx.typeAt[merged.WireName] = merger.typeSites(merged, decls)
-	return deciding(naming(diags, merged.ID), merged.ID)
+	idx.typeAt[merged.WireName], idx.valueAt[merged.WireName] = merger.typeSites(merged, decls), valueSites
+	return deciding(diags, merged.ID)
 }
 
 // discardDropped records any TypeID a declaration in decls carried that merged
@@ -276,7 +281,7 @@ func settledAt(model *ir.Model, wire string, deeper bool) jsontext.Pointer {
 func assembledFrom(decls []declaration) []jsontext.Pointer {
 	out := make([]jsontext.Pointer, len(decls))
 	for i, declaration := range decls {
-		out[i] = declaration.reportAt()
+		out[i] = declaration.assemblyPointer()
 	}
 	return out
 }
@@ -315,26 +320,13 @@ func (idx *ModelPropertyDeclarations) place(pos int, property ir.Property) {
 	idx.m.Properties[pos] = property
 }
 
-// naming returns diags, each naming id, the property the fold decided, as the
-// node it locates (ir.Provenance.Node): a report about an entry's declaration
-// sits where the model writes the entry, which is not where the property is.
-func naming(diags []ir.Diagnostic, id ir.PropertyID) []ir.Diagnostic {
-	for i := range diags {
-		diags[i].Provenance.Node = string(id)
-	}
-	return diags
-}
-
-// deciding returns diags, each conflict between two declarations listing id,
-// the property the fold decided, among what it concerns (ir.RelatedDecided):
-// every model composing the two draws the report, and the run says it once
-// for all of them (ReportOnce), where one node named beside its place could
-// not say which.
+// deciding returns diags, each listing id, the property the fold decided,
+// among what it concerns (ir.RelatedDecided): every model composing the
+// declarations a report is about draws it alike, and the run says it once for
+// all of them (ReportOnce), where one node named beside its place could not
+// say which.
 func deciding(diags []ir.Diagnostic, id ir.PropertyID) []ir.Diagnostic {
 	for i := range diags {
-		if diags[i].Code != diag.ConflictingRedecl {
-			continue
-		}
 		diags[i].Related = append(diags[i].Related, ir.Related{
 			Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: string(id)},
 		})
@@ -542,7 +534,8 @@ func TakenOutside(member ir.FlatProperty, from ir.TypeID) (ir.PropertyDecl, bool
 // its marker is read as covering that too (declaration.secretBy), as
 // foldAnnotations reads one covering a deprecation.
 func broughtDeclaration(from Declared, via *composedEntry) declaration {
-	declarationValue := declaration{property: *from.Property, order: via.order, via: via, typeAt: from.TypeAt, owner: from.Owner}
+	declarationValue := declaration{property: *from.Property, order: via.order, via: via, typeAt: from.TypeAt, owner: from.Owner,
+		valueAt: from.ValueAt}
 	if declarationValue.property.Secret {
 		declarationValue.secretBy = declarationValue.property.Provenance.Inferred
 	}

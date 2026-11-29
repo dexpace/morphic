@@ -1876,7 +1876,8 @@ func TestAllOf_ANullNotOrIfIsTheKeywordLeftOut(t *testing.T) {
 // object beside it together, so the variant built from an array branch admits
 // no array, and a redeclaration as a nullable list is not read as narrower than
 // it, which would drop the list's null. The two stay unrelated, in either
-// order, as they were before the source was read.
+// order, as they were before the source was read, reported where the
+// declaration that lost is written.
 func TestAllOf_ADistributedVariantIsReadWithItsUnion(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -1891,6 +1892,6 @@ func TestAllOf_ADistributedVariantIsReadWithItsUnion(t *testing.T) {
 		assert.True(t, model.Properties[0].Type.Nullable, "the list's null stands")
 		assert.Empty(t, findingsOf(diags, diag.ConflictingRedecl))
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
-			"/components/schemas/Coll/allOf/0"), "that the merge does not compare")
+			"/components/schemas/Common/properties/r"), "that the merge does not compare")
 	}
 }

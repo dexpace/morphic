@@ -112,9 +112,10 @@ func withBounds(td ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 // saying what they all do (Constraints), whatever their order; a nil set says
 // nothing. A keyword no one value states keeps the last set's value, where a
 // spec writes the specialization, and disagree hears of each earlier set
-// pinning it otherwise: that set's index, the index the value was kept from,
-// and the difference. No set is written to.
-func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail string)) *ir.Constraints {
+// pinning it otherwise: that set's index, a set the value was kept from, the
+// difference, and which sets say that keyword as kept (keptBy). No set is
+// written to.
+func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail string, agrees func(j int) bool)) *ir.Constraints {
 	setBy := make([]int, len(constraintKeywords))
 	var kept *ir.Constraints
 	for i, constraints := range slices.Backward(sets) {
@@ -122,7 +123,8 @@ func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail s
 			continue
 		}
 		if k, detail, conflict := constraintsConflict(kept, constraints); conflict {
-			disagree(i, setBy[k], detail)
+			by, agrees := keptBy(sets, constraintKeywords[k], kept, i, setBy[k])
+			disagree(i, by, detail, agrees)
 		}
 		for k, kw := range constraintKeywords {
 			if kw.set(constraints) && (kept == nil || !kw.set(kept)) {
@@ -137,6 +139,23 @@ func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail s
 		kept = Constraints(kept, constraints)
 	}
 	return kept
+}
+
+// keptBy is which of sets a conflict of sets[lost] with met, what the sets
+// folded so far say, names as giving keyword's value there: those giving met's
+// value, a step met is a multiple of giving another, or, where none gives it
+// alone, every set but sets[lost] stating keyword, as sets[setter] does. Each
+// is read over every set, so no order of the sets changes which it holds. It
+// returns one of them too.
+func keptBy(sets []*ir.Constraints, keyword constraintKeyword, met *ir.Constraints, lost, setter int) (int, func(j int) bool) {
+	states := func(j int) bool { return sets[j] != nil && keyword.set(sets[j]) }
+	gives := func(j int) bool { return states(j) && keyword.same(sets[j], met) }
+	for j := range sets {
+		if gives(j) {
+			return j, gives
+		}
+	}
+	return setter, func(j int) bool { return j != lost && states(j) }
 }
 
 // nodeBounds returns the constraints on the node ref names.

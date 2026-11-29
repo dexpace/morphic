@@ -195,9 +195,9 @@ func TestSeedDiscardedLandings_SeedsDroppedProvenances(t *testing.T) {
 
 // TestRewritePrunedFoldDiagnostics_RewritesOnlyActuallyPrunedLosers pins that
 // rewritePrunedFoldDiagnostics substitutes the alternate message only when the
-// losing TypeID is absent from Document.Types (including when settlement later
-// stamps Provenance.Node for a $ref-brought fold) and leaves surviving losers
-// and unrelated diagnostics untouched.
+// losing TypeID is absent from Document.Types, on the diagnostic matching the
+// candidate's code, place and message, and leaves surviving losers and
+// unrelated diagnostics untouched.
 func TestRewritePrunedFoldDiagnostics_RewritesOnlyActuallyPrunedLosers(t *testing.T) {
 	t.Parallel()
 	const (
@@ -207,13 +207,11 @@ func TestRewritePrunedFoldDiagnostics_RewritesOnlyActuallyPrunedLosers(t *testin
 	types := ir.TypeRegistry{liveLoser: anonModel(liveLoser)}
 	provLive := ir.Provenance{Source: 0, Pointer: "/components/schemas/A/allOf/0/properties/p"}
 	provPruned := ir.Provenance{Source: 0, Pointer: "/components/schemas/B/allOf/0/properties/p"}
-	provPrunedNamed := provPruned
-	provPrunedNamed.Node = "prop/openapi/components/schemas/B/allOf/properties/p"
 
 	diags := []ir.Diagnostic{
 		{Code: diag.ConflictingRedecl, Provenance: provLive, Message: "full live"},
-		{Code: diag.ConflictingRedecl, Provenance: provPrunedNamed, Message: "full pruned"},
-		{Code: diag.DegradedConstruct, Provenance: provPrunedNamed, Message: "unrelated"},
+		{Code: diag.ConflictingRedecl, Provenance: provPruned, Message: "full pruned"},
+		{Code: diag.DegradedConstruct, Provenance: provPruned, Message: "unrelated"},
 	}
 
 	// Empty candidates and surviving-only candidates leave all messages untouched.
@@ -224,8 +222,8 @@ func TestRewritePrunedFoldDiagnostics_RewritesOnlyActuallyPrunedLosers(t *testin
 	assert.Equal(t, "full live", diags[0].Message)
 	assert.Equal(t, "full pruned", diags[1].Message)
 
-	// An actually pruned loser rewrites only its matching diagnostic even when
-	// Provenance.Node was populated after fold candidate recording.
+	// An actually pruned loser rewrites only the diagnostic matching its code,
+	// place and message.
 	openapi.RewritePrunedFoldDiagnostics(diags, types, []schema.PrunedDiagnostic{
 		{Code: diag.ConflictingRedecl, Provenance: provLive, Full: "full live", Pruned: "pruned live", Loser: liveLoser},
 		{Code: diag.ConflictingRedecl, Provenance: provPruned, Full: "full pruned", Pruned: "pruned msg", Loser: prunedLoser},

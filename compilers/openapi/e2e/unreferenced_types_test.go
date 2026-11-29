@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1058,7 +1059,7 @@ components:
 
 // TestCompile_RefBroughtAllOfFoldRewritesPrunedLoserDiagnostic pins that when
 // an allOf mixes an inline schema with a $ref-brought declaration (so
-// settlement stamps Provenance.Node onto each fold diagnostic), post-pruning
+// settlement lists the member it decided on each fold diagnostic), post-pruning
 // diagnostic rewriting still matches and removes every pruned anonymous TypeID
 // from both degraded-construct and conflicting-redeclaration messages.
 func TestCompile_RefBroughtAllOfFoldRewritesPrunedLoserDiagnostic(t *testing.T) {
@@ -1116,12 +1117,14 @@ components:
 		if d.Code == "openapi/degraded-construct" && d.Provenance.Pointer == "/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/result" {
 			assert.Contains(t, d.Message, string(keptOverlap))
 			assert.Contains(t, d.Message, "over the declaration at")
-			assert.NotEmpty(t, d.Provenance.Node, "brought allOf fold must still stamp Provenance.Node")
+			assert.True(t, slices.ContainsFunc(d.Related, func(related ir.Related) bool { return related.Role == ir.RelatedDecided }),
+				"brought allOf fold must still list the member it decided")
 			sawOverlap = true
 		}
 		if d.Code == "openapi/conflicting-redeclaration" && d.Provenance.Pointer == "/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/conflict" {
 			assert.Contains(t, d.Message, "incompatible types (")
-			assert.NotEmpty(t, d.Provenance.Node, "brought allOf fold must still stamp Provenance.Node")
+			assert.True(t, slices.ContainsFunc(d.Related, func(related ir.Related) bool { return related.Role == ir.RelatedDecided }),
+				"brought allOf fold must still list the member it decided")
 			sawConflict = true
 		}
 	}

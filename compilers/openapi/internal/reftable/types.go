@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 )
 
 // DocID names a document a table reads: Source, or one opened for a
@@ -25,15 +26,16 @@ type DocumentPointer struct {
 	Pointer jsontext.Pointer
 }
 
-// comparePositions orders positions by document, then pointer: the order a
-// table reads them in where they share a document or one is the source's.
+// comparePositions orders positions by document, then pointer as it is
+// written (provenance.ComparePointers): the order a table reads them in where
+// they share a document or one is the source's.
 // Two other documents are ordered by name (docs.compare): a DocID numbers them
 // in the order the table first needed them, which a declaration order changes.
 func comparePositions(documentPointer, documentPointerValue DocumentPointer) int {
 	if c := cmp.Compare(documentPointer.Doc, documentPointerValue.Doc); c != 0 {
 		return c
 	}
-	return cmp.Compare(documentPointer.Pointer, documentPointerValue.Pointer)
+	return provenance.ComparePointers(documentPointer.Pointer, documentPointerValue.Pointer)
 }
 
 // PositionOrder returns the order referenceTargetTable reads positions in: the

@@ -4,10 +4,13 @@
 package scan
 
 import (
+	"encoding/json/jsontext"
 	"slices"
 	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 )
 
 // rehome places each node aliases mount at the least of its places: where it
@@ -106,15 +109,25 @@ func tokensOf(steps map[*yaml.Node]step, node *yaml.Node) []string {
 	return tokens
 }
 
-// lessTokens reports whether the pointer a spells comes before b's, token by
-// token, each token compared by its bytes as written, and a pointer that is a
-// prefix of another first: `/A/x` before `/A-/x`, where the bytes of the whole
-// strings would put `-` before `/`.
+// lessTokens reports whether the pointer a spells comes before b's as the
+// source writes them (provenance.ComparePointers): token by token, an array
+// index by its number, and a pointer that is a prefix of another first, so
+// `/A/x` comes before `/A-/x` and `/A/9` before `/A/10`.
 func lessTokens(a, b []string) bool {
-	for i := range min(len(a), len(b)) {
-		if c := strings.Compare(a[i], b[i]); c != 0 {
-			return c < 0
-		}
-	}
-	return len(a) < len(b)
+	return provenance.ComparePointers(spelledPointer(a), spelledPointer(b)) < 0
 }
+
+// spelledPointer is the JSON Pointer tokens spell from the top down, each
+// escaped (RFC 6901, section 3).
+func spelledPointer(tokens []string) jsontext.Pointer {
+	var spelled strings.Builder
+	for _, token := range tokens {
+		spelled.WriteByte('/')
+		spelled.WriteString(pointerEscapes.Replace(token))
+	}
+	return jsontext.Pointer(spelled.String())
+}
+
+// pointerEscapes escapes a token as a JSON Pointer spells it (RFC 6901,
+// section 3).
+var pointerEscapes = strings.NewReplacer("~", "~0", "/", "~1")

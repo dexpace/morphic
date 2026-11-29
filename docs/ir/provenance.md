@@ -107,7 +107,7 @@ which may be another of them.
 ## Related places
 
 A finding sits at one place, its `Provenance`, and some concern more than one: two declarations
-that disagree are two places, and a conflict said once for every model composing them decides a
+that disagree are two places, and a report said once for every model composing them decides a
 member on each. `Related` lists the others, each with the role it plays, so a consumer annotates
 both declarations or lists what a finding reached without reading its message. The alternative
 weighed was a single field naming one other place, which holds a pair and nothing more: the nodes a
@@ -124,13 +124,16 @@ protocols give related information, was weighed too: a consumer would key on pro
 ([ir-version](./ir-version.md)). An entry's `Provenance` answers to every rule a finding's own
 does, names a place or a node, whatever its role (`ir/empty-related`: on `NoSource`, where no
 pointer or position stands, a node), and one saying `decided` names a node
-(`ir/related-names-no-node`). The entries' order is their producer's convention, never the order a
-map was read in, and no check of the IR holds it: the OpenAPI compiler's conflict report, the one
-report filling the list so far, gives its one `kept` place and then each member it decided by
-ascending ID ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)),
-which `merge.TestReportOnce_AConflictListsWhatItKeptAndThenWhatItDecided` holds. An empty list and
-an absent one say the same, that the finding concerns its own place alone, so the member is left
-out when empty.
+(`ir/related-names-no-node`) the document holds, a type of its registry or a property one of its
+models declares (`ir/related-decided-unresolved`): a consumer listing what a finding decided finds
+each. The entries' order is their producer's convention, never the order a map was read in, and no
+check of the IR holds it: the OpenAPI compiler's member fold reports, the ones filling the list so
+far, give their one `kept` place, where a report is about two declarations, and then each member
+they decided by ascending ID
+([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)), which
+`merge.TestReportOnce_AConflictListsWhatItKeptAndThenWhatItDecided` holds. An empty list and an
+absent one say the same, that the finding concerns its own place alone, so the member is left out
+when empty.
 
 A finding holding a list is not comparable as a Go value, so what dedupes findings keys on
 `Diagnostic.Key`, the whole value, `Related` entry by entry.

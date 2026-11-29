@@ -136,10 +136,11 @@ func unmodeledHolding(a, b ir.Unmodeled, walk FieldDeclarationContext) (holding,
 // adopt returns base holding, beside all it says, each field of others that
 // base leaves empty, as a reference to each would read it: the first of others
 // to set it gives it, and differ hears of each later one setting it otherwise,
-// by its index and the name a document spells the field with. Base keeps its
-// site and its examples, which nothing adopts (detailOf).
+// by its index, the index of the one it took the value from, the name a
+// document spells the field with, and which of others give that value. Base
+// keeps its site and its examples, which nothing adopts (detailOf).
 func adopt(base ir.TypeCommon, others []ir.TypeCommon, walk FieldDeclarationContext,
-	differ func(k int, field string),
+	differ func(lost, kept int, field string, agrees func(k int) bool),
 ) ir.TypeCommon {
 	said := func(typeCommon ir.TypeCommon) reflect.Value {
 		typeCommon = siteless(typeCommon)
@@ -155,16 +156,20 @@ func adopt(base ir.TypeCommon, others []ir.TypeCommon, walk FieldDeclarationCont
 		if !own.Field(i).IsZero() {
 			continue
 		}
-		set := false
+		set, setter := false, 0
+		gives := func(k int) bool {
+			v := theirs[k].Field(i)
+			return !v.IsZero() && reflect.DeepEqual(v.Interface(), out.Field(i).Interface())
+		}
 		for k := range others {
 			v := theirs[k].Field(i)
 			switch {
 			case v.IsZero():
 			case !set:
 				out.Field(i).Set(v)
-				set = true
+				set, setter = true, k
 			case !reflect.DeepEqual(v.Interface(), out.Field(i).Interface()):
-				differ(k, jsonName(out.Type().Field(i)))
+				differ(k, setter, jsonName(out.Type().Field(i)), gives)
 			}
 		}
 	}
@@ -182,22 +187,26 @@ func jsonName(f reflect.StructField) string {
 // first to keep one giving it, its provenance with it. differ hears of a later
 // one keeping the key otherwise. It writes to no map it was given.
 func adoptUnmodeled(own ir.Unmodeled, others []ir.TypeCommon, walk FieldDeclarationContext,
-	differ func(k int, field string),
+	differ func(lost, kept int, field string, agrees func(k int) bool),
 ) ir.Unmodeled {
 	out := maps.Clone(own)
-	taken := map[string]bool{}
+	takenFrom := map[string]int{}
 	for k, typeCommon := range others {
 		for _, key := range slices.Sorted(maps.Keys(typeCommon.Unmodeled)) {
 			entry := typeCommon.Unmodeled[key]
 			kept, ok := out[key]
+			setter, taken := takenFrom[key]
 			switch {
 			case !ok:
 				if out == nil {
 					out = ir.Unmodeled{}
 				}
-				out[key], taken[key] = entry, true
-			case taken[key] && !sameEntry(walk, kept, entry):
-				differ(k, key)
+				out[key], takenFrom[key] = entry, k
+			case taken && !sameEntry(walk, kept, entry):
+				differ(k, setter, key, func(other int) bool {
+					entry, holds := others[other].Unmodeled[key]
+					return holds && sameEntry(walk, kept, entry)
+				})
 			}
 		}
 	}

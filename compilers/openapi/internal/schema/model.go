@@ -31,10 +31,12 @@ import (
 // fallback because an object-shaped schema owns its node before that fallback
 // would run, so the fallback never fires for one (GitHub #129).
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
-	homes boundHomes,
+	takes kindSet,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	held := boundHomes{value: modelTakes(homes.value)}
+	// The Model reads no voice (no folded entry), so takes names the kinds of
+	// its own bounds, of which it holds an object's (modelTakes).
+	held := modelTakes(takes)
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, nil, pointer, held)
 		diags = append(diags, consDiags...)
@@ -47,7 +49,7 @@ func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 			diags = append(diags, discDiags...)
 			model.Discriminator = discriminator
 		}
-		return objectNode(model), modelReads(schema, model, held.value)
+		return objectNode(model), modelReads(schema, model, held)
 	})
 	return built, diags
 }

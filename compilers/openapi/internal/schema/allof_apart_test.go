@@ -5,6 +5,7 @@ package schema_test
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 	"strings"
 	"testing"
 
@@ -137,6 +138,21 @@ func TestAllOf_ValueSetsSharingNoMemberReportAlikeInEitherOrder(t *testing.T) {
 	require.Len(t, disjointReports(twoDiags), 1)
 	assert.Equal(t, disjointReports(oneDiags)[0].Message, swap.Replace(disjointReports(twoDiags)[0].Message))
 	assert.Equal(t, typeByName(one, "S").Kind(), typeByName(two, "S").Kind())
+}
+
+// TestAllOf_ConjunctsAreNamedInTheOrderTheirEntriesAreWritten pins the order
+// a report of conjuncts sharing no value names them in: each entry by where
+// its path is written, an index by its number, so a oneOf at entry 9 comes
+// before an anyOf at entry 10.
+func TestAllOf_ConjunctsAreNamedInTheOrderTheirEntriesAreWritten(t *testing.T) {
+	t.Parallel()
+	entries := slices.Repeat([]string{"{}"}, 9)
+	entries = append(entries, "{oneOf: [{enum: [a]}, {enum: [b]}]}", "{anyOf: [{enum: [c]}, {enum: [d]}]}")
+	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+strings.Join(entries, ", ")+"]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	warnings := disjointReports(diags)
+	require.Len(t, warnings, 1, "%+v", diags)
+	assert.Contains(t, warnings[0].Message, "share no value (allOf/9/oneOf: 2 values, allOf/10/anyOf: 2 values)")
 }
 
 // warningsAt returns the warnings among diags.

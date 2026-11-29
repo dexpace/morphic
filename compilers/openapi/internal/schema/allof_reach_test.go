@@ -388,7 +388,7 @@ components:
 	redeclared := withCode(diags, diag.ConflictingRedecl)
 	require.Len(t, redeclared, 1, "the redeclared member is read through the alias: %+v", diags)
 	assert.Contains(t, redeclared[0].Message,
-		"incompatible types type/primitive/string and type/composed@other.yaml/components/schemas/Tree/allOf/1/properties/children")
+		"incompatible types (type/primitive/string vs the declaration at /components/schemas/Tree/allOf/1/properties/children)")
 }
 
 // TestAllOf_AnUnconvertedConstBesideKindsSharingNoneIsTheBottom holds a const

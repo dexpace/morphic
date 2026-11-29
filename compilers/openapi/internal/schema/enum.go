@@ -141,17 +141,14 @@ func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries
 }
 
 // typesAdmit reports whether irValue is a value of one of types, read by the
-// JSON kinds the admission reading gives a type and a value (kindOfType,
-// kindOfValue). An empty list declares no type, and a type no schema defines
-// judges nothing, which validation reports; either admits irValue.
+// JSON kinds the admission reading gives a type and a value (loweredTypeKinds,
+// kindOfValue): a type no schema defines, which validation reports, admits the
+// string its scalar lowers over. An empty list declares no type, and admits
+// irValue.
 func typesAdmit(types []statement.JSONSchemaTypeName, irValue ir.Value) bool {
 	var admitted kindSet
 	for _, jsonSchemaTypeName := range types {
-		kindSet := kindOfType(jsonSchemaTypeName)
-		if kindSet == 0 {
-			return true
-		}
-		admitted |= kindSet
+		admitted |= loweredTypeKinds(jsonSchemaTypeName)
 	}
 	return len(types) == 0 || kindOfValue(irValue)&admitted != 0
 }

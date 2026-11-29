@@ -87,26 +87,26 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	list typeArray,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	takes := typeKinds(st) & boundKinds(loweringContext, schema)
-	vhomes := typeHome(schema, st, list.types, takes)
+	variantHomes := typeHome(schema, st, list.types, takes)
 	switch st {
 	case statement.KindObject:
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, boundHomes{value: takes})
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, takes)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, pointer, list.foldedEntries, vhomes)
+		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, pointer, list.foldedEntries, variantHomes)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	default:
 		shape := scalarShapeOf(schema, st, variantFormat(schema, st, list.types))
-		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, vhomes) {
+		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, variantHomes) {
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
-		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), vhomes, list.foldedEntries, pointer, stand{held: list.held})
+		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), variantHomes, list.foldedEntries, pointer, stand{held: list.held})
 		return built, 0, diags
 	}
 }
@@ -143,7 +143,7 @@ func pairs(st statement.JSONSchemaTypeName, format string) bool {
 // reported where hoistScalar reads it.
 func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) bool {
 	var kept ir.Unmodeled
-	cons, _ := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes)
+	cons, _ := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes.value)
 	return cons != nil || len(kept) > 0
 }
 
