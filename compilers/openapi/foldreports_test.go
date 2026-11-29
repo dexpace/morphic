@@ -82,8 +82,9 @@ func composedID(model, wire string) string {
 // member fold names (docs/compilers/openapi.md#allof-redeclared-property): it
 // sits where the declaration it is about is written, never at the entry
 // bringing it, names no node beside that place, and carries the place of the
-// declaration whose say was kept, the first written of those agreeing with it,
-// and each member it decided, by ID. Reports alike but for what they decided
+// declaration whose say was kept, the first written of those giving what it
+// gives, a step it is a multiple of giving another, and each member it
+// decided, by ID. Reports alike but for what they decided
 // are said once, after pruning, which drops a member the document no longer
 // holds and a report left deciding none.
 func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
@@ -135,6 +136,21 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 				`kept what the declaration at ` + at + kept + `/properties/p says over the one at ` + at + lost + `/properties/p, ` +
 				`which is kept verbatim under Unmodeled`}}
 	}
+	// Each step schema declares f a number of that step: D0's is a step
+	// D2's is a multiple of, and D1's and D2's meet in no common step the
+	// fold can find.
+	var (
+		fineStep = "1." + strings.Repeat("0", 598)
+		steps    = []string{"D0: {type: object, properties: {f: {type: number, multipleOf: 1e-599}}}",
+			"D1: {type: object, properties: {f: {type: number, multipleOf: " + fineStep + "3}}}",
+			"D2: {type: object, properties: {f: {type: number, multipleOf: " + fineStep + "1}}}"}
+		stepModel    = "M: {allOf: [{$ref: '#/components/schemas/D0'}, {$ref: '#/components/schemas/D1'}, {$ref: '#/components/schemas/D2'}]}"
+		stepConflict = []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: "/components/schemas/D1/properties/f",
+			Related: []string{"kept /components/schemas/D2/properties/f", "decided " + composedID("M", "f")},
+			Message: `declarations of field "f" disagree: conflicting multipleOf (` + fineStep + "1 and " + fineStep + "3); " +
+				`kept what the declaration at /components/schemas/D2/properties/f says over the one at /components/schemas/D1/properties/f, ` +
+				`which stays declared on its model`}}
+	)
 	for _, tc := range []struct {
 		name, src string
 		want      []foldReport
@@ -166,6 +182,10 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 		{name: "the same with the agreeing entries reversed", want: conflictP("/components/schemas/A/properties/p"),
 			src: foldSpec("A: "+stringP, "B: "+integerP, "C: "+stringP,
 				"W: {allOf: [{$ref: '#/components/schemas/C'}, {$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}")},
+		{name: "a step the kept one is a multiple of gives another", want: stepConflict,
+			src: foldSpec(steps[0], steps[1], steps[2], stepModel)},
+		{name: "the same, the steps declared in the other order", want: stepConflict,
+			src: foldSpec(steps[2], steps[1], steps[0], stepModel)},
 		{name: "the first written of agreeing entries, by index as a number", want: conflictInline("0", "9", "0"),
 			src: foldSpec("W: " + twelveEntries(false))},
 		{name: "the same with the entries reversed", want: conflictInline("11", "1", "1"),

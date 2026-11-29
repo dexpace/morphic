@@ -141,14 +141,11 @@ func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail s
 }
 
 // givesAlike is which of sets give keyword the value sets[kept] gives it: those
-// setting it to a value no conflict parts from that one.
+// setting it to that one value. A value meeting it is not one: a step of which
+// the kept one is a multiple meets it, and gives another.
 func givesAlike(sets []*ir.Constraints, keyword constraintKeyword, kept int) func(j int) bool {
 	return func(j int) bool {
-		if sets[j] == nil || !keyword.set(sets[j]) {
-			return false
-		}
-		_, conflict := keyword.differ(sets[j], sets[kept])
-		return !conflict
+		return sets[j] != nil && keyword.set(sets[j]) && keyword.same(sets[j], sets[kept])
 	}
 }
 
