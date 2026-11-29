@@ -37,8 +37,16 @@
         "property/openapi/components/schemas/Feline/properties/purrs"
       ]
     },
-    "type/openapi/components/schemas/ItemA": {},
-    "type/openapi/components/schemas/ItemB": {},
+    "type/openapi/components/schemas/ItemA": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/ItemB": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      }
+    },
     "type/openapi/components/schemas/Narrowed": {
       "flattened": [
         "property/openapi/components/schemas/Base/properties/id",

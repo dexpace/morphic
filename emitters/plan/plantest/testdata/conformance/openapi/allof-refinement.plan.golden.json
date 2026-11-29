@@ -2,9 +2,15 @@
   "types": {
     "type/anonymous/components/schemas/Port80/allOf/1": {},
     "type/anonymous/components/schemas/Scores/items": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      },
       "alias": "type/openapi/components/schemas/Port"
     },
     "type/anonymous/components/schemas/Variants/oneOf/1": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      },
       "alias": "type/openapi/components/schemas/Port"
     },
     "type/anonymous/components/schemas/Zone/properties/level": {},
@@ -16,31 +22,113 @@
       ]
     },
     "type/anonymous/paths/~1zones~1{zone_id}/post/requestBody/content/application~1octet-stream/schema": {
+      "scalar": {
+        "root": "type/primitive/bytes"
+      },
       "alias": "type/openapi/components/schemas/Blob"
     },
     "type/anonymous/paths/~1zones~1{zone_id}/post/responses/200/content/application~1json/schema": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 64,
+            "uniqueItems": false
+          }
+        ]
+      },
       "alias": "type/openapi/components/schemas/Identifier"
     },
-    "type/openapi/components/schemas/Blob": {},
-    "type/openapi/components/schemas/Bounded": {},
+    "type/openapi/components/schemas/Blob": {
+      "scalar": {
+        "root": "type/primitive/bytes"
+      }
+    },
+    "type/openapi/components/schemas/Bounded": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 3,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/openapi/components/schemas/BoundedList": {},
     "type/openapi/components/schemas/Disjoint": {},
-    "type/openapi/components/schemas/Identifier": {},
+    "type/openapi/components/schemas/Identifier": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 64,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/openapi/components/schemas/Level": {},
     "type/openapi/components/schemas/Mode": {},
-    "type/openapi/components/schemas/Needle": {},
-    "type/openapi/components/schemas/NeedleBeside": {},
+    "type/openapi/components/schemas/Needle": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 1000,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/openapi/components/schemas/NeedleBeside": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 1000,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/openapi/components/schemas/Owner": {
       "flattened": [
         "property/openapi/components/schemas/Owner/properties/id"
       ]
     },
-    "type/openapi/components/schemas/Port": {},
+    "type/openapi/components/schemas/Port": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      }
+    },
     "type/openapi/components/schemas/Port80": {},
-    "type/openapi/components/schemas/Prim": {},
-    "type/openapi/components/schemas/PrimSwapped": {},
-    "type/openapi/components/schemas/Raw80": {},
-    "type/openapi/components/schemas/ScanID": {},
+    "type/openapi/components/schemas/Prim": {
+      "scalar": {
+        "root": "type/primitive/int32"
+      }
+    },
+    "type/openapi/components/schemas/PrimSwapped": {
+      "scalar": {
+        "root": "type/primitive/int32"
+      }
+    },
+    "type/openapi/components/schemas/Raw80": {
+      "scalar": {
+        "root": "type/anonymous/components/schemas/Port80/allOf/1"
+      }
+    },
+    "type/openapi/components/schemas/ScanID": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 64,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/openapi/components/schemas/Scores": {},
     "type/openapi/components/schemas/Tags": {},
     "type/openapi/components/schemas/Variants": {

@@ -139,12 +139,12 @@ func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 // (T-1): derives says what Build reads off each kind, and a kind ir declares
 // that it does not list fails here until the dispatch and this table say what
 // the plan derives of it. The zero union and enum are open, Closed being
-// false.
+// false, and the zero scalar is opaque, its Base being nil.
 func TestBuild_EveryKindHasAPlan(t *testing.T) {
 	t.Parallel()
 	derives := map[ir.TypeKind]plan.TypePlan{
 		ir.KindPrimitive: {},
-		ir.KindScalar:    {},
+		ir.KindScalar:    {Scalar: &plan.ScalarChain{}},
 		ir.KindModel:     {Flattened: []ir.PropertyID{"type/model/id"}},
 		ir.KindUnion:     {Union: plan.UnionAnyOf, Open: true},
 		ir.KindEnum:      {Open: true},

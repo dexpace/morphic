@@ -1,7 +1,11 @@
 {
   "types": {
     "type/anonymous/components/schemas/S/properties/list": {},
-    "type/openapi/components/schemas/DeclaredDefault": {},
+    "type/openapi/components/schemas/DeclaredDefault": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      }
+    },
     "type/openapi/components/schemas/S": {
       "flattened": [
         "property/openapi/components/schemas/S/properties/n",

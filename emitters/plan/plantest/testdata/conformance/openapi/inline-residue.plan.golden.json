@@ -1,10 +1,16 @@
 {
   "types": {
     "type/anonymous/components/schemas/Batch/items": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      },
       "alias": "type/primitive/integer"
     },
     "type/anonymous/components/schemas/Carried/properties/p": {},
     "type/anonymous/paths/~1thing/get/responses/200/content/application~1json/schema": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "alias": "type/primitive/string"
     },
     "type/openapi/components/schemas/Batch": {},

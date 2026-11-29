@@ -84,7 +84,11 @@
         "property/openapi/components/schemas/RenderExclusive/properties/url"
       ]
     },
-    "type/openapi/components/schemas/RenderFormats": {},
+    "type/openapi/components/schemas/RenderFormats": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/RenderJoint": {
       "flattened": [
         "property/openapi/components/schemas/RenderJoint/allOf/0/properties/kind",

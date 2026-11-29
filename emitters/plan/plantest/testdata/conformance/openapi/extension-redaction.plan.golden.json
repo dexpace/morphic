@@ -1,21 +1,33 @@
 {
   "types": {
     "type/anonymous/components/schemas/Bag/additionalProperties": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "sensitive": true
     },
     "type/anonymous/components/schemas/Either/oneOf/0": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "sensitive": true
     },
     "type/anonymous/components/schemas/Login/properties/ownsNode": {
       "sensitive": true
     },
     "type/anonymous/components/schemas/Tokens/items": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "sensitive": true
     },
     "type/anonymous/paths/~1keys/post/parameters/3/schema": {
       "sensitive": true
     },
     "type/anonymous/paths/~1keys/post/requestBody/content/application~1json/schema": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "sensitive": true
     },
     "type/openapi/components/schemas/Bag": {},
@@ -43,8 +55,15 @@
         "property/openapi/components/schemas/Login/properties/ownsNode"
       ]
     },
-    "type/openapi/components/schemas/Plain": {},
+    "type/openapi/components/schemas/Plain": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Tok": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "sensitive": true
     },
     "type/openapi/components/schemas/Tokens": {},

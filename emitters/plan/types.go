@@ -26,6 +26,9 @@ type TypePlan struct {
 	// locator places the tag, which the plan reports as
 	// emitters/plan/discriminator-unlocated.
 	Discrim *DiscrimFacts `json:"discrim,omitzero"`
+	// Scalar is a scalar's Base chain, walked to its root once with its
+	// constraints and encodings joined; nil = not a scalar.
+	Scalar *ScalarChain `json:"scalar,omitzero"`
 	// Union is a union's wire shape, read off its Exclusive, WireTagged and
 	// Discriminator together; "" = not a union.
 	Union UnionShape `json:"union,omitempty"`
@@ -135,9 +138,11 @@ func planType(
 		typePlan.Strict = typePlan.Union == UnionOneOf && policy.StrictExclusive
 	case *ir.Enum:
 		typePlan.Open = enumOpen(t, policy)
+	case *ir.Scalar:
+		typePlan.Scalar = chains.scalar(id)
 	default:
-		// No other kind composes members, has a wire shape to classify or
-		// keeps a value it does not list.
+		// No other kind composes members, has a wire shape to classify, keeps
+		// a value it does not list or restricts a base chain.
 	}
 	return typePlan, diags
 }

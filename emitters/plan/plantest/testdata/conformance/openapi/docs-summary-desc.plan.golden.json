@@ -1,6 +1,10 @@
 {
   "types": {
-    "type/openapi/components/schemas/UserId": {},
+    "type/openapi/components/schemas/UserId": {
+      "scalar": {
+        "root": "type/primitive/uuid"
+      }
+    },
     "type/primitive/uuid": {}
   },
   "policy": {

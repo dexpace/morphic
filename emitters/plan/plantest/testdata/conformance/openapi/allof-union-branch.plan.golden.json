@@ -39,7 +39,14 @@
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema": {
       "union": "one_of"
     },
-    "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/file": {},
+    "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/file": {
+      "scalar": {
+        "encoding": {
+          "mediaType": "image/png"
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/composed/components/schemas/App/allOf/1/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/App/allOf/1/oneOf/0/properties/account_app_id",

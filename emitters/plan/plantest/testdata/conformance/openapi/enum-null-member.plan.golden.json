@@ -24,7 +24,11 @@
       "union": "one_of"
     },
     "type/openapi/components/schemas/Narrowed": {},
-    "type/openapi/components/schemas/OrNull": {},
+    "type/openapi/components/schemas/OrNull": {
+      "scalar": {
+        "root": "type/openapi/components/schemas/Mixed"
+      }
+    },
     "type/primitive/string": {}
   },
   "policy": {

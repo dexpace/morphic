@@ -1,15 +1,127 @@
 {
   "types": {
-    "type/anonymous/components/schemas/Holder/properties/color": {},
-    "type/anonymous/components/schemas/Holder/properties/id": {},
-    "type/anonymous/components/schemas/Holder/properties/issuedAt": {},
-    "type/anonymous/components/schemas/Holder/properties/modified": {},
-    "type/anonymous/components/schemas/Holder/properties/opens": {},
-    "type/anonymous/components/schemas/Holder/properties/price": {},
-    "type/anonymous/components/schemas/Holder/properties/resetAt": {},
-    "type/anonymous/components/schemas/Holder/properties/seenAt": {},
-    "type/anonymous/components/schemas/Holder/properties/thumbprint": {},
-    "type/anonymous/components/schemas/Holder/properties/whole": {},
+    "type/anonymous/components/schemas/Holder/properties/color": {
+      "scalar": {
+        "encoding": {
+          "name": "hex-color"
+        },
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 4,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/anonymous/components/schemas/Holder/properties/id": {
+      "scalar": {
+        "encoding": {
+          "name": "string",
+          "wireType": {
+            "target": "type/primitive/string",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/int64"
+      }
+    },
+    "type/anonymous/components/schemas/Holder/properties/issuedAt": {
+      "scalar": {
+        "encoding": {
+          "name": "unixTimestamp",
+          "wireType": {
+            "target": "type/primitive/string",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/datetime_offset"
+      }
+    },
+    "type/anonymous/components/schemas/Holder/properties/modified": {
+      "scalar": {
+        "encoding": {
+          "name": "http-date"
+        },
+        "root": "type/primitive/datetime_offset",
+        "constraints": [
+          {
+            "minLength": 29,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/anonymous/components/schemas/Holder/properties/opens": {
+      "scalar": {
+        "encoding": {
+          "name": "time"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/anonymous/components/schemas/Holder/properties/price": {
+      "scalar": {
+        "encoding": {
+          "name": "string",
+          "wireType": {
+            "target": "type/primitive/string",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/decimal"
+      }
+    },
+    "type/anonymous/components/schemas/Holder/properties/resetAt": {
+      "scalar": {
+        "encoding": {
+          "name": "unixTimestamp",
+          "wireType": {
+            "target": "type/primitive/integer",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/datetime_offset",
+        "constraints": [
+          {
+            "min": "0",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/anonymous/components/schemas/Holder/properties/seenAt": {
+      "scalar": {
+        "encoding": {
+          "name": "unixTimestamp",
+          "wireType": {
+            "target": "type/primitive/number",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/datetime_offset"
+      }
+    },
+    "type/anonymous/components/schemas/Holder/properties/thumbprint": {
+      "scalar": {
+        "encoding": {
+          "name": "base64url",
+          "wireType": {
+            "target": "type/primitive/string",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/bytes"
+      }
+    },
+    "type/anonymous/components/schemas/Holder/properties/whole": {
+      "scalar": {
+        "encoding": {
+          "name": "double"
+        },
+        "root": "type/primitive/integer"
+      }
+    },
     "type/openapi/components/schemas/Holder": {
       "flattened": [
         "property/openapi/components/schemas/Holder/properties/color",

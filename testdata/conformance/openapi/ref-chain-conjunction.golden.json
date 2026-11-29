@@ -1,0 +1,201 @@
+{
+  "idSpaces": {
+    "auth": [
+      "openapi",
+      "unresolved"
+    ],
+    "enum-member": [
+      "anonymous",
+      "composed",
+      "openapi"
+    ],
+    "operation": [
+      "openapi"
+    ],
+    "operation-group": [
+      "default",
+      "extension",
+      "path-prefix",
+      "tags",
+      "webhooks"
+    ],
+    "parameter": [
+      "openapi"
+    ],
+    "property": [
+      "composed",
+      "openapi"
+    ],
+    "server": [
+      "default",
+      "openapi"
+    ],
+    "service": [
+      "openapi"
+    ],
+    "type": [
+      "anonymous",
+      "composed",
+      "openapi"
+    ]
+  },
+  "name": "RefChainConjunction",
+  "version": "1.0.0",
+  "docs": {},
+  "services": [
+    {
+      "id": "service/openapi/0",
+      "name": {
+        "source": "RefChainConjunction",
+        "canonical": "ref_chain_conjunction"
+      },
+      "docs": {},
+      "servers": [
+        "server/default"
+      ],
+      "provenance": {
+        "source": 0
+      }
+    }
+  ],
+  "types": {
+    "type/openapi/components/schemas/Even": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/Even",
+      "name": {
+        "source": "Even",
+        "canonical": "even"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Even"
+      },
+      "base": {
+        "target": "type/primitive/integer",
+        "nullable": false
+      },
+      "constraints": {
+        "multipleOf": "2",
+        "uniqueItems": false
+      }
+    },
+    "type/openapi/components/schemas/ShortSlug": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/ShortSlug",
+      "name": {
+        "source": "ShortSlug",
+        "canonical": "short_slug"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/ShortSlug"
+      },
+      "base": {
+        "target": "type/openapi/components/schemas/Slug",
+        "nullable": false
+      },
+      "constraints": {
+        "maxLength": 10,
+        "pattern": "^[a-z]",
+        "uniqueItems": false
+      }
+    },
+    "type/openapi/components/schemas/Sixes": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/Sixes",
+      "name": {
+        "source": "Sixes",
+        "canonical": "sixes"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Sixes"
+      },
+      "base": {
+        "target": "type/openapi/components/schemas/Even",
+        "nullable": false
+      },
+      "constraints": {
+        "multipleOf": "3",
+        "uniqueItems": false
+      }
+    },
+    "type/openapi/components/schemas/Slug": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/Slug",
+      "name": {
+        "source": "Slug",
+        "canonical": "slug"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Slug"
+      },
+      "base": {
+        "target": "type/primitive/string",
+        "nullable": false
+      },
+      "constraints": {
+        "maxLength": 40,
+        "pattern": "^[a-z0-9-]+$",
+        "uniqueItems": false
+      }
+    },
+    "type/primitive/integer": {
+      "kind": "primitive",
+      "id": "type/primitive/integer",
+      "name": {},
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": -1
+      },
+      "primitiveKind": "integer"
+    },
+    "type/primitive/string": {
+      "kind": "primitive",
+      "id": "type/primitive/string",
+      "name": {},
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": -1
+      },
+      "primitiveKind": "string"
+    }
+  },
+  "servers": {
+    "server/default": {
+      "id": "server/default",
+      "name": {
+        "hint": "server"
+      },
+      "urlTemplate": "/",
+      "description": {},
+      "provenance": {
+        "source": 0
+      }
+    }
+  },
+  "sources": [
+    {
+      "format": "openapi@3.1",
+      "path": "ref-chain-conjunction.yaml",
+      "hash": "b336f1946e8ce69e1bcdb0e773bcb18c54b8b08a6928bcd11d08186ee3de1c43"
+    }
+  ]
+}

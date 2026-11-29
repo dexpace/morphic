@@ -1,13 +1,39 @@
 {
   "types": {
     "type/anonymous/components/schemas/Named/definitions/Leaf": {
+      "scalar": {
+        "root": "type/primitive/string"
+      },
       "alias": "type/primitive/string"
     },
-    "type/anonymous/components/schemas/Open/additionalItems": {},
+    "type/anonymous/components/schemas/Open/additionalItems": {
+      "scalar": {
+        "root": "type/primitive/integer",
+        "constraints": [
+          {
+            "min": "0",
+            "exclusiveMin": "0",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/anonymous/components/schemas/Pairs/items": {},
-    "type/openapi/components/schemas/Applied": {},
-    "type/openapi/components/schemas/Count": {},
-    "type/openapi/components/schemas/Labelled": {},
+    "type/openapi/components/schemas/Applied": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      }
+    },
+    "type/openapi/components/schemas/Count": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      }
+    },
+    "type/openapi/components/schemas/Labelled": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      }
+    },
     "type/openapi/components/schemas/Named": {
       "flattened": [
         "property/openapi/components/schemas/Named/properties/leaf",

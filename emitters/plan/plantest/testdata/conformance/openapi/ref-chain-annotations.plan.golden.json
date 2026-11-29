@@ -1,8 +1,20 @@
 {
   "types": {
-    "type/openapi/components/schemas/Bare": {},
-    "type/openapi/components/schemas/Docs": {},
-    "type/openapi/components/schemas/Fine": {},
+    "type/openapi/components/schemas/Bare": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Docs": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Fine": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Holder": {
       "flattened": [
         "property/openapi/components/schemas/Holder/properties/f",
@@ -11,7 +23,11 @@
         "property/openapi/components/schemas/Holder/properties/own"
       ]
     },
-    "type/openapi/components/schemas/Leaf": {},
+    "type/openapi/components/schemas/Leaf": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/primitive/string": {}
   },
   "policy": {

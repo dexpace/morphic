@@ -197,6 +197,29 @@ func assertRefCollectionBounds(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	assert.Len(t, diags, 1, "only the bound left verbatim is reported: %+v", diags)
 }
 
+// assertRefChainConjunction holds each schema naming another beside a pattern,
+// a length or a modulus of its own to a scalar over the one it names, each
+// keeping only what it writes, so neither the named schema's pattern nor its
+// modulus is merged into the scalar's or lost.
+func assertRefChainConjunction(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+	assert.Empty(t, diags)
+	for name, want := range map[string]struct {
+		base        ir.TypeID
+		constraints *ir.Constraints
+	}{
+		"Slug":      {"type/primitive/string", &ir.Constraints{Pattern: "^[a-z0-9-]+$", MaxLength: new(int64(40))}},
+		"ShortSlug": {componentID("Slug"), &ir.Constraints{Pattern: "^[a-z]", MaxLength: new(int64(10))}},
+		"Even":      {"type/primitive/integer", &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}},
+		"Sixes":     {componentID("Even"), &ir.Constraints{MultipleOf: new(ir.BigVal("3"))}},
+	} {
+		scalar, ok := doc.Types[componentID(name)].(*ir.Scalar)
+		require.True(t, ok, "%s is a scalar: %T", name, doc.Types[componentID(name)])
+		require.NotNil(t, scalar.Base, name)
+		assert.Equal(t, want.base, scalar.Base.Target, name)
+		assert.Equal(t, want.constraints, scalar.Constraints, name)
+	}
+}
+
 func assertConstraints(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	model, ok := doc.Types[componentID("S")].(*ir.Model)
 	require.True(t, ok)

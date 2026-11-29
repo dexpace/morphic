@@ -5,7 +5,11 @@
         "property/openapi/components/schemas/S/properties/inner/properties/k"
       ]
     },
-    "type/openapi/components/schemas/C": {},
+    "type/openapi/components/schemas/C": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/S": {
       "flattened": [
         "property/openapi/components/schemas/S/properties/n",

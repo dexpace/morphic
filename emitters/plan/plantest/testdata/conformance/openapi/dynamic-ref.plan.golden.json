@@ -7,11 +7,22 @@
     },
     "type/anonymous/components/schemas/Recursive/properties/children": {},
     "type/anonymous/components/schemas/Recursive/properties/children/items": {
+      "scalar": {
+        "root": "type/openapi/components/schemas/Recursive"
+      },
       "alias": "type/openapi/components/schemas/Recursive"
     },
-    "type/openapi/components/schemas/": {},
+    "type/openapi/components/schemas/": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Holder": {},
-    "type/openapi/components/schemas/Leaf": {},
+    "type/openapi/components/schemas/Leaf": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Linked": {
       "flattened": [
         "property/openapi/components/schemas/Linked/properties/next"
@@ -37,8 +48,16 @@
         "property/openapi/components/schemas/Tree/properties/deep"
       ]
     },
-    "type/openapi/components/schemas/Twice": {},
-    "type/openapi/components/schemas/TwiceAgain": {},
+    "type/openapi/components/schemas/Twice": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/TwiceAgain": {
+      "scalar": {
+        "root": "type/primitive/integer"
+      }
+    },
     "type/primitive/any": {},
     "type/primitive/integer": {},
     "type/primitive/string": {}

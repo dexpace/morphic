@@ -6,7 +6,11 @@
       ]
     },
     "type/anonymous/components/schemas/Failure/properties/inline": {},
-    "type/openapi/components/schemas/Aliased": {},
+    "type/openapi/components/schemas/Aliased": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Envelope": {
       "flattened": [
         "property/openapi/components/schemas/Envelope/properties/id"
@@ -26,10 +30,22 @@
         "property/openapi/components/schemas/Failure/properties/open"
       ]
     },
-    "type/openapi/components/schemas/Name": {},
-    "type/openapi/components/schemas/Open": {},
+    "type/openapi/components/schemas/Name": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Open": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
     "type/openapi/components/schemas/Tags": {},
-    "type/openapi/components/schemas/TagsAlias": {},
+    "type/openapi/components/schemas/TagsAlias": {
+      "scalar": {
+        "root": "type/openapi/components/schemas/Tags"
+      }
+    },
     "type/primitive/any": {},
     "type/primitive/string": {}
   },

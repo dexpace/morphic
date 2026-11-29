@@ -1,7 +1,17 @@
 {
   "types": {
     "type/anonymous/components/schemas/BesideAUnion/type/1": {},
-    "type/anonymous/components/schemas/Homed/type/0": {},
+    "type/anonymous/components/schemas/Homed/type/0": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 2,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/anonymous/components/schemas/Homed/type/1": {
       "flattened": [
         "property/openapi/components/schemas/Homed/type/1/properties/a"
@@ -54,7 +64,11 @@
     "type/openapi/components/schemas/Dist": {
       "union": "one_of"
     },
-    "type/openapi/components/schemas/Dyn": {},
+    "type/openapi/components/schemas/Dyn": {
+      "scalar": {
+        "root": "type/openapi/components/schemas/Node"
+      }
+    },
     "type/openapi/components/schemas/Homed": {
       "union": "one_of"
     },

@@ -90,8 +90,8 @@ witnessing it.
 
 ### `constraints`
 
-- Witnesses: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`,
-  `type-array-bounds`
+- Witnesses: `constraints`, `numeric-precision`, `ref-chain-conjunction`, `ref-collection-bounds`,
+  `reference-bounds`, `type-array-bounds`
 
 ### `visibility`
 

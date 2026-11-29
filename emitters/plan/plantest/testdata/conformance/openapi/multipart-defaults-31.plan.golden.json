@@ -51,7 +51,14 @@
       ]
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/arranged": {},
-    "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/blob": {},
+    "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/blob": {
+      "scalar": {
+        "encoding": {
+          "name": "base64"
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/declared": {},
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/either": {
       "union": "one_of"
@@ -70,7 +77,18 @@
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/settings": {},
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/tags": {},
-    "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/token": {},
+    "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/token": {
+      "scalar": {
+        "encoding": {
+          "name": "base64",
+          "wireType": {
+            "target": "type/primitive/string",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/bytes"
+      }
+    },
     "type/primitive/any": {},
     "type/primitive/bool": {},
     "type/primitive/bytes": {},

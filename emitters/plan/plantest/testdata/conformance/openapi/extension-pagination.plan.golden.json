@@ -29,7 +29,11 @@
       ]
     },
     "type/anonymous/paths/~1offsets/get/responses/200/content/application~1json/schema/properties/data": {},
-    "type/openapi/components/schemas/Cursor": {},
+    "type/openapi/components/schemas/Cursor": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/CursorInfo": {
       "flattened": [
         "property/openapi/components/schemas/CursorInfo/properties/count",

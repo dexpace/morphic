@@ -1,7 +1,17 @@
 {
   "types": {
     "type/anonymous/paths/~1reports/get/responses/200/headers/X-Report-List/schema": {},
-    "type/openapi/components/schemas/ReportID": {},
+    "type/openapi/components/schemas/ReportID": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "pattern": "^r-[0-9]+$",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/primitive/string": {}
   },
   "policy": {

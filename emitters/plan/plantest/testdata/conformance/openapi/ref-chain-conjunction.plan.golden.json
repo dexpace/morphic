@@ -1,0 +1,65 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Even": {
+      "scalar": {
+        "root": "type/primitive/integer",
+        "constraints": [
+          {
+            "multipleOf": "2",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/openapi/components/schemas/ShortSlug": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 10,
+            "pattern": "^[a-z]",
+            "uniqueItems": false
+          },
+          {
+            "pattern": "^[a-z0-9-]+$",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/openapi/components/schemas/Sixes": {
+      "scalar": {
+        "root": "type/primitive/integer",
+        "constraints": [
+          {
+            "multipleOf": "3",
+            "uniqueItems": false
+          },
+          {
+            "multipleOf": "2",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/openapi/components/schemas/Slug": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 40,
+            "pattern": "^[a-z0-9-]+$",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false
+  }
+}
