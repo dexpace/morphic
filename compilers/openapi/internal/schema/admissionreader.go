@@ -430,6 +430,15 @@ func (w *admissionReader) holds(held admitted, schema *statement.Schema, key str
 	case "format":
 		return held.formsWithin(w.written(schema, w.nullable))
 	case "enum", "const":
+		// A set no reading converts is no conjunct of the reading, which
+		// leaves it every kind: kept and reported as written, never said.
+		members := schema.Enum()
+		if key == "const" {
+			members = []*yaml.Node{schema.Const()}
+		}
+		if memberSetOf(w.c, valueSetOf{schema, key}, members).unread {
+			return false
+		}
 		return held.valuesWithin(w.written(schema, w.nullable))
 	case "items":
 		return w.itemsWithin(held, w.written(schema, w.nullable))
