@@ -150,8 +150,10 @@ func (d declaration) sites() []ir.Provenance {
 	return []ir.Provenance{d.property.Provenance}
 }
 
-// reportAt is where what a fold says of d sits: the entry bringing it, or where
-// it is written.
+// reportAt is where the model writes d, the entry bringing it or d itself,
+// which places a node the fold assembles from d or mints for it
+// (assembledFrom, builder.compose). A report about d sits where d is written
+// (declarationPlace).
 func (d declaration) reportAt() jsontext.Pointer {
 	if d.via != nil {
 		return d.via.at
@@ -740,10 +742,12 @@ func (f *folding) foldUse() {
 // field's lifecycles, each writing readOnly or writeOnly, leave it visible in
 // none: at the first of them written (writtenBefore), naming each in that
 // order, so no order of the declarations decides where it sits or what it says.
+// foldUse calls it only where no declaration is visible in none alone, so each
+// restricting one names the lifecycles it keeps (ir.Visibility.Only).
 func reportDisjointVisibility(f *folding) {
 	var restricting []int
 	for i, declaration := range f.decls {
-		if visibility := declaration.property.Visibility; visibility.InvisibleInEveryLifecycle || len(visibility.Only) > 0 {
+		if len(declaration.property.Visibility.Only) > 0 {
 			restricting = append(restricting, i)
 		}
 	}
