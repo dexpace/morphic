@@ -192,3 +192,27 @@ func TestSchemaRules_IdentifierNamesTheKeywordADialectSpellsIt(t *testing.T) {
 	assert.Equal(t, "id", rulesOf("3.1.0", draft04).Identifier())
 	assert.Empty(t, rulesOf("3.0.3", "").Identifier())
 }
+
+// TestSchemaRules_AdmitsEmptyListWhereNoCountRequiresAnEntry pins which rows
+// let `required` hold no entry: 2020-12's, at 3.1 and 3.2, do, and 3.0's and
+// draft 4's, whose rules require one, do not; a field no count rule names is
+// admitted anywhere, as is any field in rows that hold no rules.
+func TestSchemaRules_AdmitsEmptyListWhereNoCountRequiresAnEntry(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		version, dialect, field string
+		admits                  bool
+	}{
+		{"3.1.0", "", "required", true},
+		{"3.2.0", "", "required", true},
+		{"3.0.3", "", "required", false},
+		{"3.1.0", "http://json-schema.org/draft-04/schema#", "required", false},
+		{"3.0.3", "", "enum", true},
+	} {
+		schemaRules, unread := specrules.Table().SchemaRules(tc.version, tc.dialect)
+		assert.False(t, unread, "%s %s", tc.version, tc.dialect)
+		assert.Equal(t, tc.admits, schemaRules.AdmitsEmptyList(tc.field), "%s %s %s", tc.version, tc.dialect, tc.field)
+	}
+	empty, _ := specrules.Spec{}.SchemaRules("3.0.3", "")
+	assert.True(t, empty.AdmitsEmptyList("required"), "rows holding no rules require nothing")
+}
