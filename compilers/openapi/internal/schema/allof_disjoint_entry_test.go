@@ -16,8 +16,9 @@ import (
 // report of an allOf whose inline entry writes a value set its keywords leave
 // no kind, which the position lowers as: the entry's type, its set and each
 // union it writes are each a conjunct, as beside the allOf, so a set saying
-// where it is written that it holds no value draws no report, while an entry
-// the position does not lower as is named "no value".
+// where it is written that it holds no value draws no report. An empty enum
+// on an entry is elected as beside the allOf, so it draws no such report
+// either, only its own warning.
 func TestAllOf_AnEntryLoweringAsItsValueSetIsReadAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -29,7 +30,7 @@ func TestAllOf_AnEntryLoweringAsItsValueSetIsReadAsBesideTheAllOf(t *testing.T) 
 			`{allOf: [{$ref: '#/components/schemas/U'}, {const: 1, oneOf: [{type: string}, {type: boolean}]}]}`,
 			"allOf/1/const: integer, allOf/1/oneOf: string or boolean)"},
 		{"a const and an enum of two kinds", `{allOf: [{$ref: '#/components/schemas/U'}, {const: 1, enum: [a]}]}`, ""},
-		{"an empty enum, which nothing elects", `{allOf: [` + refString + `, {enum: []}]}`, "allOf/1: no value)"},
+		{"an empty enum, elected as beside the allOf", `{allOf: [` + refString + `, {enum: []}]}`, ""},
 	} {
 		doc, diags := parseFull(t, disjointSpec(tc.s, ""))
 		require.NotNil(t, doc, tc.name)

@@ -20,9 +20,9 @@ import (
 
 // TestAllOfEntries_DepthCapKeepsWrapperVerbatim pins the bound on flattening: a
 // chain of wrappers as deep as the cap is flattened whole, and one level more
-// leaves the wrapper at the cap verbatim under a key spelling its path, with the
-// ref inside it unclassified and everything above it flattened. The diagnostic
-// blames the depth, not allOf.
+// cuts the read of the kinds, so the position is the top type keeping its
+// allOf whole, beside the report at the wrapper at the cap, which blames the
+// depth, not allOf.
 func TestAllOfEntries_DepthCapKeepsWrapperVerbatim(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -44,20 +44,25 @@ func TestAllOfEntries_DepthCapKeepsWrapperVerbatim(t *testing.T) {
 
 			doc, diags := LowerSpec(t, openapitest.ComponentSpec(b.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/M")].(*ir.Model)
-			require.True(t, ok, "M should be a model")
+			node := doc.Types[ir.TypeID("type/openapi/components/schemas/M")]
 			if tc.flat {
+				model, ok := node.(*ir.Model)
+				require.True(t, ok, "M should be a model")
 				require.NotNil(t, model.Base, "the ref at the bottom is classified")
 				assert.Equal(t, ir.TypeID("type/openapi/components/schemas/A"), model.Base.Target)
 				assert.Empty(t, model.Unmodeled)
 				return
 			}
-			assert.Nil(t, model.Base, "the ref sits inside the wrapper kept verbatim")
+			top, ok := node.(*ir.Scalar)
+			require.True(t, ok, "M is the top type; got %T", node)
+			require.NotNil(t, top.Base)
+			assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveAny), top.Base.Target)
+			entry, ok := top.Unmodeled["openapi:allOf"]
+			require.True(t, ok, "the allOf is kept whole; got %v", top.Unmodeled)
+			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
+			assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf"), entry.Provenance.Pointer)
+			assert.Len(t, top.Unmodeled, 1)
 			path := strings.TrimSuffix(strings.Repeat("allOf/0/", statement.MaxFlattenDepth+1), "/")
-			entry, ok := model.Unmodeled["openapi:"+path]
-			require.True(t, ok, "the wrapper at the cap is kept under its path; got %v", model.Unmodeled)
-			assert.Equal(t, jsontext.Pointer("/components/schemas/M/"+path), entry.Provenance.Pointer)
-			assert.Len(t, model.Unmodeled, 1)
 			message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct,
 				ir.SeverityInfo, "/components/schemas/M/"+path)
 			assert.Equal(t, "inline allOf entry is nested past the flattening depth of "+strconv.Itoa(statement.MaxFlattenDepth)+
@@ -136,9 +141,10 @@ func TestAllOfRefEntries_StopsWhenTheConsumerDoes(t *testing.T) {
 }
 
 // TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites pins that a wrapper
-// kept at the cap lists the keywords it writes besides allOf, so the message
-// says both why it was kept and what rides along. A wrapper whose type is not an
-// object reads as a warning, which names the depth as well.
+// at the cap lists the keywords it writes besides allOf, so the message says
+// both why it was kept and what rides along, whatever kind it writes: no
+// composed model asserts an object past the cap, so a wrapper writing a string
+// draws the same info.
 func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -149,7 +155,7 @@ func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 		want     string
 	}{
 		{"a keyword nothing reads", "minItems: 1", diag.DegradedConstruct, ir.SeverityInfo, "the entry (minItems) is kept verbatim"},
-		{"non-object type", "type: string", diag.UnsatisfiableSchema, ir.SeverityWarning, "the entry (type) is kept verbatim"},
+		{"non-object type", "type: string", diag.DegradedConstruct, ir.SeverityInfo, "the entry (type) is kept verbatim"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

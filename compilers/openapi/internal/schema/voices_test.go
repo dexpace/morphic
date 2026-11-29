@@ -485,9 +485,10 @@ func TestAllOfEntryFolding_ADisagreementIsReportedAsOne(t *testing.T) {
 		deep = "{allOf: [" + deep + "]}"
 	}
 	_, diags = parseFull(t, openapitest.ComponentSpec("    T: {description: top, allOf: ["+deep+"]}\n"))
-	kept := withCode(diags, diag.DegradedConstruct)
-	require.NotEmpty(t, kept)
-	assert.Contains(t, kept[0].Message, "nested past the flattening depth", "a capped entry says so first")
+	depth := slices.ContainsFunc(withCode(diags, diag.DegradedConstruct), func(diagnostic ir.Diagnostic) bool {
+		return strings.Contains(diagnostic.Message, "nested past the flattening depth")
+	})
+	assert.True(t, depth, "a capped entry says so: %+v", diags)
 }
 
 // TestAllOfEntryFolding_AnExampleRenderingNothingStillAgrees pins that a

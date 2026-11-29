@@ -792,11 +792,9 @@ func TestRefinement_ReachesNoFurtherThanItCanRead(t *testing.T) {
 		},
 		"a type no schema defines": {schemas: "    S: {allOf: [{type: file}]}\n", errs: true},
 		"a false entry":            {schemas: "    S: {allOf: [{type: string}, false]}\n"},
-		"a cycle":                  {schemas: "    S: {allOf: [{$ref: '#/components/schemas/S'}], type: string}\n"},
 		"a cycle of two": {
 			schemas: "    S: {allOf: [{$ref: '#/components/schemas/R'}]}\n    R: {allOf: [{$ref: '#/components/schemas/S'}]}\n",
 		},
-		"an unresolved $ref": {schemas: "    S: {allOf: [{$ref: '#/components/schemas/Gone'}, {type: string}]}\n", errs: true},
 		"a target narrowing an object": {
 			schemas: "    S: {allOf: [{$ref: '#/components/schemas/Owner'}, {type: object}]}\n",
 		},
@@ -809,6 +807,30 @@ func TestRefinement_ReachesNoFurtherThanItCanRead(t *testing.T) {
 			_, ok := typeByName(doc, "S").(*ir.Model)
 			assert.True(t, ok, "got %T", typeByName(doc, "S"))
 		})
+	}
+}
+
+// TestRefinement_AReferenceAdmittingEveryKindLeavesTheOthersToDecide pins a
+// $ref beside a string that cuts no read: one leading back to the position, a
+// loop, and one naming nothing each admit every kind, so the string decides,
+// the reference kept verbatim.
+func TestRefinement_AReferenceAdmittingEveryKindLeavesTheOthersToDecide(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		schema string
+		errs   bool
+	}{
+		"a cycle":            {"{allOf: [{$ref: '#/components/schemas/S'}], type: string}", false},
+		"an unresolved $ref": {"{allOf: [{$ref: '#/components/schemas/Gone'}, {type: string}]}", true},
+	} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+"    S: "+tc.schema+"\n"))
+		_, failed := ir.FirstError(diags)
+		assert.Equal(t, tc.errs, failed, "%s: %+v", name, diags)
+		scalar, ok := typeByName(doc, "S").(*ir.Scalar)
+		if assert.True(t, ok, "%s: got %T", name, typeByName(doc, "S")) && assert.NotNil(t, scalar.Base, name) {
+			assert.Equal(t, primitive(ir.PrimitiveString), scalar.Base.Target, name)
+			assert.Contains(t, scalar.Unmodeled, "openapi:$ref", name)
+		}
 	}
 }
 

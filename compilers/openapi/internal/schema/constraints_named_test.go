@@ -649,8 +649,9 @@ func budgetSpec(n int) string {
 
 // TestConstraints_AReadOfAnySizeKeepsTheBoundInEitherOrder pins that the read
 // of the named schemas is decided whatever it takes in, so no verdict turns on
-// how far it reads or on the order an allOf lists its entries in: either side
-// of 256 schemas read, both properties keep a string bound beside an array.
+// the order an allOf lists its entries in: where the read is cut, the kinds,
+// read whole, are an array alone, so each property is a List keeping the
+// string bound beside it, with one report at the position.
 func TestConstraints_AReadOfAnySizeKeepsTheBoundInEitherOrder(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{254, 255} {
@@ -661,9 +662,10 @@ func TestConstraints_AReadOfAnySizeKeepsTheBoundInEitherOrder(t *testing.T) {
 			for _, wire := range []string{"wideFirst", "arrFirst"} {
 				property := propertyOf(t, doc, "H", wire)
 				assert.Nil(t, property.Constraints, wire)
-				node, ok := doc.Types[property.Type.Target].(*ir.Model)
+				node, ok := doc.Types[property.Type.Target].(*ir.List)
 				require.True(t, ok, "%s: got %T", wire, doc.Types[property.Type.Target])
 				assert.Contains(t, node.Unmodeled, "openapi:minLength", wire)
+				assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/H/properties/"+wire), 1, wire)
 			}
 		})
 	}
@@ -942,10 +944,10 @@ func TestConstraints_ANamedSchemasDynamicReferenceIsReadThrough(t *testing.T) {
 // TestConstraints_AnInlineEntryIsReadAtItsOwnPointer pins that an inline
 // entry is read where it is written: its dynamic reference resolves in its own
 // schema resource, so one under an identifier of its own names no anchor of the
-// document's, which makes it the $ref it spells, resolving nowhere, so the
-// position stays a model holding the property count, while one in the
-// document's resource names the array's anchor, which no entry expands, so it
-// masks no kind and the top type the position lowers to holds the count.
+// document's, which makes it the $ref it spells, resolving nowhere: it admits
+// every kind and cuts nothing, so the top type the position lowers to holds
+// the property count, as one in the document's resource does, which names the
+// array's anchor no entry expands and masks no kind.
 func TestConstraints_AnInlineEntryIsReadAtItsOwnPointer(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -956,7 +958,7 @@ func TestConstraints_AnInlineEntryIsReadAtItsOwnPointer(t *testing.T) {
 	}{
 		{name: "in the document's resource", entry: "{$dynamicRef: '#list'}", held: &ir.Constraints{MinProperties: new(int64(1))}},
 		{name: "in a resource of its own", entry: "{$id: 'https://example.com/inner', $dynamicRef: '#list'}",
-			held: &ir.Constraints{MinProperties: new(int64(1))}, model: true,
+			held: &ir.Constraints{MinProperties: new(int64(1))},
 			errs: []string{"openapi/unresolved-ref at /components/schemas/S/allOf/0"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

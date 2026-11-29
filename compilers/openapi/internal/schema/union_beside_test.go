@@ -376,17 +376,16 @@ func TestAllOf_AUnionEntryDistributesAsBesideTheAllOf(t *testing.T) {
 		assert.NotContains(t, model.Unmodeled, "openapi:allOf/0")
 	}
 
-	capped := "openapi:" + strings.TrimPrefix(strings.Repeat("/allOf/0", statement.MaxFlattenDepth+1), "/")
-	for name, kept := range map[string][]string{
-		"Shapeless": {"openapi:anyOf"},
-		"Capped":    {capped},
-	} {
-		model, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s stays a model; got %T", name, typeByName(doc, name))
-		for _, key := range kept {
-			assert.Contains(t, model.Unmodeled, key, "%s keeps its union", name)
-		}
-	}
+	shapeless, ok := typeByName(doc, "Shapeless").(*ir.Model)
+	require.True(t, ok, "Shapeless stays a model; got %T", typeByName(doc, "Shapeless"))
+	assert.Contains(t, shapeless.Unmodeled, "openapi:anyOf", "Shapeless keeps its union")
+	// Past the flattening depth the kinds' own read is cut, so the position is
+	// the top type keeping its allOf whole, the union inside it.
+	capped, ok := typeByName(doc, "Capped").(*ir.Scalar)
+	require.True(t, ok, "Capped is the top type; got %T", typeByName(doc, "Capped"))
+	require.NotNil(t, capped.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveAny), capped.Base.Target)
+	assert.Contains(t, capped.Unmodeled, "openapi:allOf", "Capped keeps its allOf whole")
 	for name, anyOf := range map[string]string{"Two": "openapi:anyOf", "TwoRev": "openapi:anyOf"} {
 		union, ok := typeByName(doc, name).(*ir.Union)
 		require.True(t, ok, "%s distributes its oneOf; got %T", name, typeByName(doc, name))
