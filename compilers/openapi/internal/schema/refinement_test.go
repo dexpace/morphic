@@ -1857,9 +1857,10 @@ func pointerStrings[P ~string](pointers []P) []string {
 // a target it cannot finish reading cuts the comparison of two conjuncts, and
 // what the conjuncts say decides, never a Model for a string: beside a type
 // saying nothing past its kind the $ref is the position. A format beside it
-// lowers as its flat twin on both sides of a bound, which cuts neither an
-// enum's members nor a chain's root. One read to the last step refines, and one
-// $ref weighed alone refines alike on both sides of each bound
+// reads alike on both sides of a bound, which cuts neither an enum's members
+// nor a chain's root: beside the enum it restricts the reference, and beside
+// the chain it lowers as its flat twin. One read to the last step refines, and
+// one $ref weighed alone refines alike on both sides of each bound
 // (docs/compilers/openapi.md#allof-refinement).
 func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 	t.Parallel()
@@ -1875,13 +1876,11 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 	}
 	enum := func(members int) string {
 		var b strings.Builder
-		for _, name := range []string{"Big", "FTwin"} {
-			fmt.Fprintf(&b, "    %s:\n      type: string\n      enum:\n", name)
-			for i := range members {
-				fmt.Fprintf(&b, "        - m%d\n", i)
-			}
+		b.WriteString("    Big:\n      type: string\n      enum:\n")
+		for i := range members {
+			fmt.Fprintf(&b, "        - m%d\n", i)
 		}
-		return b.String() + "      format: uuid\n" + uses("Big")
+		return b.String() + uses("Big")
 	}
 	// A link reads the $ref naming it and the schema it lands on.
 	chain := func(links int) string {
@@ -1893,16 +1892,32 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 		fmt.Fprintf(&b, "    C%d: {type: string}\n    FTwin: {type: string, format: uuid}\n", links-1)
 		return b.String()
 	}
-	for name, tc := range map[string]struct{ within, past, target string }{
-		"enum members": {enum(schema.MaxAdmissionMembers), enum(schema.MaxAdmissionMembers + 1), "Big"},
-		"schemas read": {chain(schema.MaxAdmissionReads / 2), chain(schema.MaxAdmissionReads/2 + 1), "C0"},
+	restricts := func(t *testing.T, doc *ir.Document) {
+		t.Helper()
+		f, ok := typeByName(doc, "F").(*ir.Scalar)
+		require.True(t, ok, "F restricts the reference: got %T", typeByName(doc, "F"))
+		require.NotNil(t, f.Base)
+		assert.Equal(t, componentID("Big"), f.Base.Target)
+		assert.Equal(t, &ir.Encoding{Name: "uuid"}, f.Encoding)
+		assert.Empty(t, f.Unmodeled)
+	}
+	lowersAsItsTwin := func(t *testing.T, doc *ir.Document) {
+		t.Helper()
+		assertLowersAsItsTwin(t, doc, "F", "FTwin")
+	}
+	for name, tc := range map[string]struct {
+		within, past, target string
+		format               func(*testing.T, *ir.Document)
+	}{
+		"enum members": {enum(schema.MaxAdmissionMembers), enum(schema.MaxAdmissionMembers + 1), "Big", restricts},
+		"schemas read": {chain(schema.MaxAdmissionReads / 2), chain(schema.MaxAdmissionReads/2 + 1), "C0", lowersAsItsTwin},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", tc.within))
 			_, ok := typeByName(doc, "S").(*ir.Scalar)
 			assert.True(t, ok, "at the bound S refines: got %T", typeByName(doc, "S"))
-			assertLowersAsItsTwin(t, doc, "F", "FTwin")
+			tc.format(t, doc)
 			within, ok := typeByName(doc, "One").(*ir.Scalar)
 			require.True(t, ok, "at the bound one $ref refines: got %T", typeByName(doc, "One"))
 			doc, _ = parseFull(t, openapitest.ComponentSpecVer("3.1.0", tc.past))
@@ -1910,7 +1925,7 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 			if assert.True(t, ok, "past it, S is no Model: got %T", typeByName(doc, "S")) && assert.NotNil(t, scalar.Base) {
 				assert.Equal(t, componentID(tc.target), scalar.Base.Target)
 			}
-			assertLowersAsItsTwin(t, doc, "F", "FTwin")
+			tc.format(t, doc)
 			past, ok := typeByName(doc, "One").(*ir.Scalar)
 			require.True(t, ok, "past it, one $ref still refines: got %T", typeByName(doc, "One"))
 			assert.Equal(t, within.Base, past.Base)
@@ -1920,29 +1935,17 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 }
 
 // assertLowersAsItsTwin holds the component name to the node its flat twin
-// lowers to: the same kind over the same base or value type, keeping its
-// format where the twin does.
+// lowers to: a Scalar over what the twin's is over, keeping its format where
+// the twin does.
 func assertLowersAsItsTwin(t *testing.T, doc *ir.Document, name, twin string) {
 	t.Helper()
-	got, want := typeByName(doc, name), typeByName(doc, twin)
-	require.NotNil(t, got, name)
-	require.NotNil(t, want, twin)
-	require.Equal(t, want.Kind(), got.Kind(), "%s lowers as %s", name, twin)
-	switch wantNode := want.(type) {
-	case *ir.Scalar:
-		gotNode, ok := got.(*ir.Scalar)
-		require.True(t, ok, name)
-		assert.Equal(t, wantNode.Base, gotNode.Base, "%s is over what %s is", name, twin)
-	case *ir.Enum:
-		gotNode, ok := got.(*ir.Enum)
-		require.True(t, ok, name)
-		assert.Equal(t, wantNode.ValueType, gotNode.ValueType, "%s holds what %s does", name, twin)
-		assert.Len(t, gotNode.Members, len(wantNode.Members), name)
-	default:
-		t.Fatalf("%s lowered to %T", twin, want)
-	}
-	_, keeps := want.Common().Unmodeled["openapi:format"]
-	_, kept := got.Common().Unmodeled["openapi:format"]
+	got, ok := typeByName(doc, name).(*ir.Scalar)
+	require.True(t, ok, "%s is a Scalar: got %T", name, typeByName(doc, name))
+	want, ok := typeByName(doc, twin).(*ir.Scalar)
+	require.True(t, ok, "%s is a Scalar: got %T", twin, typeByName(doc, twin))
+	assert.Equal(t, want.Base, got.Base, "%s is over what %s is", name, twin)
+	_, keeps := want.Unmodeled["openapi:format"]
+	_, kept := got.Unmodeled["openapi:format"]
 	assert.Equal(t, keeps, kept, "%s keeps its format where %s does", name, twin)
 }
 

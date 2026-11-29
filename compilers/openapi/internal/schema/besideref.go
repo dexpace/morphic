@@ -70,13 +70,15 @@ func (r keywordBesideRef) principalAt() int {
 }
 
 // scalarRoot is what a chain of $refs ends on, read as the lowering roots it:
-// the JSON type, the primitive the chain is rooted at, and whether the chain
-// carries an Encoding and the name it carries, its nearest one.
+// the JSON type, the primitive the chain is rooted at, whether the chain
+// carries an Encoding and the name it carries, its nearest one, and whether it
+// ends on an enum rather than a scalar.
 type scalarRoot struct {
 	jsonType statement.JSONSchemaTypeName
 	root     ir.PrimitiveKind
 	encoding string
 	carries  bool
+	enum     bool
 }
 
 // linkConjuncts is a conjunction holding one $ref beside conjuncts that write
@@ -200,6 +202,11 @@ func (l linkConjuncts) typesWithin(jsonType statement.JSONSchemaTypeName) bool {
 // read returns how the writer's keyword reads beside a $ref to target.
 func (l linkConjuncts) read(target scalarRoot) keywordBesideRef {
 	out := keywordBesideRef{writer: l.writer, writerAt: l.writerAt, refAt: l.refAt, jsonType: target.jsonType}
+	if target.enum {
+		out.twin = scalarShape{base: target.root, format: writtenFormat(l.writer)}
+		out.outcome = enumOutcome(target, l.writer)
+		return out
+	}
 	out.twin = scalarShapeOf(l.writer, target.jsonType, writtenFormat(l.writer))
 	if declaresContentVocabulary(l.writer) {
 		out.outcome = contentOutcome(target, l.writer)
@@ -207,6 +214,25 @@ func (l linkConjuncts) read(target scalarRoot) keywordBesideRef {
 	}
 	out.outcome = formatOutcome(target, out.twin)
 	return out
+}
+
+// enumOutcome is how the keyword writer writes reads beside a $ref to target,
+// an enum: a format restricts the reference with an Encoding naming it, as it
+// restricts one to a scalar, so the enum's members stay the target's alone,
+// unless a link nearer the enum carries an Encoding, which one of the same name
+// restates and one of another keeps it beside. The content vocabulary is kept
+// as at any use.
+func enumOutcome(target scalarRoot, writer *statement.Schema) besideRefOutcome {
+	switch {
+	case declaresContentVocabulary(writer):
+		return besideRefNone
+	case !target.carries:
+		return besideRefRestricts
+	case target.encoding == writtenFormat(writer):
+		return besideRefRestates
+	default:
+		return besideRefKept
+	}
 }
 
 // contentOutcome is how the content vocabulary writer writes reads beside a
@@ -346,13 +372,18 @@ func restrictionName(read keywordBesideRef) string {
 // scalarRootOf returns the scalar schema, ending a chain of $refs, lowers to:
 // one writing a type naming one primitive kind and nothing of a shape, value
 // set or union beside it, rooted where its type and format select, carrying
-// the Encoding its Scalar holds where it is no shared primitive. An enum is no
-// scalar here, so a format beside a $ref to one is kept as at any use, where
-// its flat twin would type the Enum (docs/compilers/openapi.md#allof-refinement).
+// the Encoding its Scalar holds where it is no shared primitive; or the enum of
+// such a type writing nothing else of a shape (enumRootOf).
 func scalarRootOf(schema *statement.Schema) (scalarRoot, bool) {
 	types := effectiveTypes(schema)
 	if len(types) != 1 || len(schema.Types()) != 1 || types[0] == statement.KindObject || types[0] == statement.KindArray ||
-		declaresUnion(schema) || declaresDynamicRef(schema) || !slices.Equal(siblingKeywords(schema), []string{"type"}) {
+		declaresUnion(schema) || declaresDynamicRef(schema) {
+		return scalarRoot{}, false
+	}
+	switch keywords := siblingKeywords(schema); {
+	case slices.Equal(keywords, []string{"enum", "type"}):
+		return enumRootOf(schema, types[0])
+	case !slices.Equal(keywords, []string{"type"}):
 		return scalarRoot{}, false
 	}
 	shape := scalarShapeOf(schema, types[0], writtenFormat(schema))
@@ -364,6 +395,19 @@ func scalarRootOf(schema *statement.Schema) (scalarRoot, bool) {
 		}
 	}
 	return root, true
+}
+
+// enumRootOf returns the root a chain ending on schema, an enum of jsonType,
+// reads: the enum, beside whose reference a format carries an Encoding naming
+// it (enumOutcome), its members read nowhere, so no bound on reading them cuts
+// it. One writing a format or the content vocabulary of its own, which an Enum
+// holds no field for, is none, and a keyword beside it is kept as at any use
+// (docs/compilers/openapi.md#allof-refinement).
+func enumRootOf(schema *statement.Schema, jsonType statement.JSONSchemaTypeName) (scalarRoot, bool) {
+	if schema.FormatName() != "" || declaresContentVocabulary(schema) {
+		return scalarRoot{}, false
+	}
+	return scalarRoot{jsonType: jsonType, root: baseForType(jsonType), enum: true}, true
 }
 
 // besideRefDecision returns the decision on schema, whose conjuncts, comp's

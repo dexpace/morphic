@@ -2537,7 +2537,10 @@ at the position where it is written beside the format. One selecting the root, o
 beside `int32`, says nothing, and one neither within nor wider, `date-time` beside `date`, is kept.
 At a carrier, a property, a parameter or a header, the restriction is a node of the position's own,
 as the flat spelling's `Scalar` is. The content vocabulary reads so beside a target rooted at
-`string` or `bytes` ([`content-vocabulary`](#content-vocabulary)).
+`string` or `bytes` ([`content-vocabulary`](#content-vocabulary)). Beside a `$ref` to an enum of
+one type writing no format or content keyword of its own, any format restricts the reference so,
+its `Encoding` naming the format: the members stay the enum's, and none is copied. One beside an
+enum writing a format is kept, as at any use.
 
 No tie goes by the order the conjuncts are written in. Of conjuncts lying within as many others, or
 of inline value sets holding the same values, a union goes before the words, which then bound it,
@@ -2728,16 +2731,12 @@ The IR's rule that compilers leave flattening to emitters
 keeping such an `allOf` a decorator for emitters to collapse is weighed in
 [models](../ir/models.md#an-allof-no-object-satisfies).
 
-- Status: partly built: a `format` written beside an `allOf`, or on another entry, whose inline
-  principal lowers to a `Scalar` or to a `type` list's scalar variants is kept under
-  `openapi:format`, where the flat spelling gives each scalar its `Encoding` (#2107); and a
-  `format` beside a `$ref` to an `Enum` is kept as at a use, where the flat spelling, the format
-  beside the enum, types the `Enum` the position would lower to.
 - Cases: `allof-refinement`, `allof-entry-infers-array`, `union-joined-value-sets`,
   `kept-ref-unrenderable`
 - Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
   `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
+  `e2e.TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt`,
   `e2e.TestKeywordReach_AUUIDBesideARefToAStringIsAUUID`,
   `e2e.TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere`,
   `e2e.TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept`,

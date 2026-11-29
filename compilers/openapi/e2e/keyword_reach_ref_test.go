@@ -325,3 +325,103 @@ func TestKeywordReach_ARestrictionOfAReferenceStandsAtEveryPosition(t *testing.T
 		}
 	}
 }
+
+// enumTargets are the enums a format is written beside a $ref to: a string's
+// and an integer's, one writing a format of its own, and a link restricting
+// the string's.
+var enumTargets = []string{
+	"E: {type: string, enum: [a, b]}",
+	"IE: {type: integer, enum: [1, 2]}",
+	"EF: {type: string, enum: [a, b], format: date}",
+	"L: {allOf: [{$ref: '#/components/schemas/E'}, {format: email}]}",
+}
+
+// TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt holds a format on a
+// conjunct beside a $ref to an enum to a restriction of the reference carrying
+// an Encoding naming the format, with nothing kept: the members stay the
+// enum's, and the document holds no Enum the targets do not write. Through a
+// link restricting the enum, a format of the link's name says nothing and one
+// of another name is kept; beside an enum writing a format of its own one is
+// kept, as at any use (docs/compilers/openapi.md#allof-refinement).
+func TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt(t *testing.T) {
+	t.Parallel()
+	entry := func(target, beside string) string {
+		return "{allOf: [{$ref: '#/components/schemas/" + target + "'}, " + beside + "]}"
+	}
+	cases := []struct {
+		name, use, target string
+		encoding          *ir.Encoding
+		kept              bool
+	}{
+		{"uuid on an entry", entry("E", "{format: uuid}"), "E", &ir.Encoding{Name: "uuid"}, false},
+		{"uuid, the $ref last", "{allOf: [{format: uuid}, {$ref: '#/components/schemas/E'}]}", "E", &ir.Encoding{Name: "uuid"}, false},
+		{"beside a type naming the enum's", entry("E", "{type: string, format: uuid}"), "E", &ir.Encoding{Name: "uuid"}, false},
+		{"an unknown format", entry("E", "{format: x-fmt}"), "E", &ir.Encoding{Name: "x-fmt"}, false},
+		{"int64 over an integer enum", entry("IE", "{format: int64}"), "IE", &ir.Encoding{Name: "int64"}, false},
+		{"the name a link carries", entry("L", "{format: email}"), "L", nil, false},
+		{"another name than a link carries", entry("L", "{format: uuid}"), "L", nil, true},
+		{"beside an enum writing a format", entry("EF", "{format: uuid}"), "EF", nil, true},
+	}
+	for _, version := range bothVersions {
+		for _, tc := range cases {
+			t.Run(version+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				inBothOrders(t, append(slices.Clone(enumTargets), "Use: "+tc.use), func(t *testing.T, schemas []string) {
+					doc, diags := parseVerified(t, admissionSpec(version, "", schemas...))
+					openapitest.RequireNoErrorDiags(t, diags)
+					link := requireComponentScalar(t, doc, "L", componentID("E"))
+					assert.Equal(t, &ir.Encoding{Name: "email"}, link.Encoding, "the link restricts the enum")
+					use := requireComponentScalar(t, doc, "Use", componentID(tc.target))
+					assert.Equal(t, tc.encoding, use.Encoding)
+					if tc.kept {
+						assert.Equal(t, degradedKept("openapi:format"), keptOn(use), "the format kept, as at any use")
+					} else {
+						assert.Empty(t, keptOn(use))
+					}
+					assertEnumsAre(t, doc, "E", "IE", "EF")
+				})
+			})
+		}
+	}
+}
+
+// TestKeywordReach_AFormatBesideARefToAnEnumRestrictsItAtACarrier holds the
+// restriction where the $ref is written beside the format, and at a property,
+// whose carrier holds what else it declares: the node of the position's own,
+// a Scalar over the enum carrying the Encoding, as at a component.
+func TestKeywordReach_AFormatBesideARefToAnEnumRestrictsItAtACarrier(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseVerified(t, admissionSpec("3.1.0", "", append(slices.Clone(enumTargets),
+		"Beside: {$ref: '#/components/schemas/E', format: uuid}",
+		"Holder: {type: object, properties: {p: {allOf: [{$ref: '#/components/schemas/E'}, {format: uuid}]}}}")...))
+	openapitest.RequireNoErrorDiags(t, diags)
+	beside := requireComponentScalar(t, doc, "Beside", componentID("E"))
+	assert.Equal(t, &ir.Encoding{Name: "uuid"}, beside.Encoding)
+	assert.Empty(t, keptOn(beside))
+	holder, ok := kindNode(t, doc, componentID("Holder")).(*ir.Model)
+	require.True(t, ok)
+	require.Len(t, holder.Properties, 1)
+	property, ok := kindNode(t, doc, holder.Properties[0].Type.Target).(*ir.Scalar)
+	require.True(t, ok, "the property names a node of its own")
+	require.NotNil(t, property.Base)
+	assert.Equal(t, componentID("E"), property.Base.Target)
+	assert.Equal(t, &ir.Encoding{Name: "uuid"}, property.Encoding)
+	assertEnumsAre(t, doc, "E", "IE", "EF")
+}
+
+// assertEnumsAre holds the Enums doc holds to the components named.
+func assertEnumsAre(t *testing.T, doc *ir.Document, names ...string) {
+	t.Helper()
+	var got, want []ir.TypeID
+	for id, td := range doc.Types {
+		if _, ok := td.(*ir.Enum); ok {
+			got = append(got, id)
+		}
+	}
+	for _, name := range names {
+		want = append(want, componentID(name))
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	assert.Equal(t, want, got, "no member is copied")
+}
