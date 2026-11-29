@@ -688,13 +688,15 @@ type keptRef struct {
 // kept under, named by the keyword it is written with (refKey): openapi:$ref
 // where one $ref is kept, else openapi:$ref/<i>, i its rank among those of its
 // keyword by reference text, then by the entry as written, so no order of the
-// entries decides (docs/compilers/openapi.md#allof-refinement). Entries written
-// alike are one entry, at pointer, the position writing them.
-func keptRefKeys(refEntries []wholeRefEntry, pointer jsontext.Pointer) map[jsontext.Pointer]keptRef {
+// entries decides (docs/compilers/openapi.md#allof-refinement). texts holds
+// each entry's text as written, the keywords beside its reference among them
+// (entryText), nil where it cannot render; entries written alike are one
+// entry, at pointer, the position writing them.
+func keptRefKeys(refEntries []wholeRefEntry, texts []ir.RawValue, pointer jsontext.Pointer) map[jsontext.Pointer]keptRef {
 	alike := map[[3]string][]jsontext.Pointer{}
-	for _, b := range refEntries {
-		raw, err := annotation.RawFromNode(b.entry.schema.Node)
-		if err != nil {
+	for i, b := range refEntries {
+		raw := texts[i]
+		if raw == nil {
 			// An entry that cannot render is alike to no other: its pointer,
 			// which no JSON text spells, ranks it.
 			raw = ir.RawValue(b.entry.pointer)
@@ -767,7 +769,11 @@ func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ref
 		keyword, _ := refSpelling(refEntries[0].entry.schema)
 		keys = map[jsontext.Pointer]keptRef{refEntries[0].entry.pointer: {key: refKey(keyword), at: refEntries[0].entry.pointer}}
 	} else {
-		keys = keptRefKeys(refEntries, pointer)
+		texts := make([]ir.RawValue, len(refEntries))
+		for i, b := range refEntries {
+			texts[i] = entryText(loweringContext, b.entry.schema)
+		}
+		keys = keptRefKeys(refEntries, texts, pointer)
 	}
 	kept := make(map[jsontext.Pointer]bool, len(refEntries))
 	var diags []ir.Diagnostic
