@@ -97,9 +97,9 @@ func (n *Namer) walk(documentPointer reftable.DocumentPointer) (hint string, bra
 	if n.titles != nil {
 		spelled, ends := prefixEnds(documentPointer.Pointer, tokens)
 		title = func(consumed int, union bool) string {
-			k := start + consumed
-			position := reftable.DocumentPointer{Doc: documentPointer.Doc, Pointer: spelled[:ends[k]]}
-			return n.titles.at(position, tokens[:k], reading, union)
+			tokensWalked := start + consumed
+			position := reftable.DocumentPointer{Doc: documentPointer.Doc, Pointer: spelled[:ends[tokensWalked]]}
+			return n.titles.at(position, tokens[:tokensWalked], reading, union)
 		}
 	}
 	return steps(owner, tokens[start:], title)
