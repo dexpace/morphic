@@ -512,46 +512,50 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 	for name, tc := range map[string]struct {
 		version, schema string
 		want            []string
+		// messages, where set, names a phrase of each finding's message, in
+		// order, telling apart two findings want spells alike.
+		messages []string
 	}{
 		"a nullable on another entry": {
-			"3.0.3", "{allOf: [{type: string, maxItems: 2}, {nullable: true}]}",
-			nullableFindings("/components/schemas/P/allOf/1/nullable"),
+			version: "3.0.3", schema: "{allOf: [{type: string, maxItems: 2}, {nullable: true}]}",
+			want: nullableFindings("/components/schemas/P/allOf/1/nullable"),
 		},
 		"a nullable beside the allOf": {
-			"3.0.3", "{nullable: true, allOf: [{type: string, maxItems: 2}]}",
-			nullableFindings("/components/schemas/P/nullable"),
+			version: "3.0.3", schema: "{nullable: true, allOf: [{type: string, maxItems: 2}]}",
+			want: nullableFindings("/components/schemas/P/nullable"),
 		},
 		"items and contentMediaType on an integer entry": {
-			"3.1.0", "{allOf: [{type: integer, contentMediaType: text/plain, items: {type: string}, not: {const: 3}}], description: d}",
-			[]string{
+			version: "3.1.0", schema: "{allOf: [{type: integer, contentMediaType: text/plain, items: {type: string}, not: {const: 3}}], description: d}",
+			want: []string{
 				"info " + diag.DegradedConstruct + " " + entry,
 				"info " + diag.DegradedConstruct + " " + entry + "/contentMediaType",
 				"info " + diag.ValidationOnlyKeyword + " " + entry,
 			},
 		},
 		"a number written as text at items": {
-			"3.1.0", "{type: array, items: {allOf: [{type: string, format: int64, maxLength: 3, required: [a]}], unknownWord: 4}}",
-			[]string{
+			version: "3.1.0", schema: "{type: array, items: {allOf: [{type: string, format: int64, maxLength: 3, required: [a]}], unknownWord: 4}}",
+			want: []string{
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0/maxLength",
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
 				"info " + diag.UnknownSchemaKeyword + " /components/schemas/P/items/unknownWord",
 			},
 		},
 		"a number written as text with content and items": {
-			"3.1.0", `{allOf: [{type: string, format: int64, maximum: 5, items: {type: string}, contentMediaType: text/plain, not: {const: "3"}}]}`,
-			[]string{
+			version: "3.1.0", schema: `{allOf: [{type: string, format: int64, maximum: 5, items: {type: string}, contentMediaType: text/plain, not: {const: "3"}}]}`,
+			want: []string{
 				"info " + diag.DegradedConstruct + " " + entry + "/maximum",
 				"info " + diag.DegradedConstruct + " " + entry,
 				"info " + diag.ValidationOnlyKeyword + " " + entry,
 			},
 		},
 		"a value set at items": {
-			"3.1.0", "{type: array, items: {allOf: [{enum: [a, b], maxLength: 3, minimum: 1}], maxLength: 5}}",
-			[]string{
+			version: "3.1.0", schema: "{type: array, items: {allOf: [{enum: [a, b], maxLength: 3, minimum: 1}], maxLength: 5}}",
+			want: []string{
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items",
 			},
+			messages: []string{"no home for minimum", "write maxLength otherwise", "no home for maxLength"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -562,6 +566,10 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 				got = append(got, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer))
 			}
 			assert.Equal(t, tc.want, got)
+			for i, message := range tc.messages {
+				require.Less(t, i, len(diags))
+				assert.Contains(t, diags[i].Message, message, "finding %d", i)
+			}
 		})
 	}
 }
