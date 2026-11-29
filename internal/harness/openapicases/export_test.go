@@ -19,10 +19,6 @@ func Record(oracle harness.Oracle) (harness.Recorded, error) {
 // its finding stands, which the tests holding each record judge it by.
 func Reasons() map[string]string {
 	return map[string]string{
-		"entry-missing-items": "#2048: a 3.0 type: array on an allOf entry writing no items is warned of, where " +
-			"beside the allOf the conjunction's items answers it",
-		"entry-type-list": "#2039: a type list on an inline allOf entry over an object composition is kept " +
-			"verbatim, where beside the allOf it is read",
 		"closure-beside-union": "#2047: an additionalProperties or patternProperties beside a oneOf or anyOf on " +
 			"one inline allOf entry or split across allOf entries keeps the entry whole, where beside the allOf " +
 			"each variant takes it",
@@ -31,12 +27,6 @@ func Reasons() map[string]string {
 			"the Union",
 		"split-degraded-reports": "#2072: unread keywords split across the outer schema and an allOf entry " +
 			"draw two openapi/degraded-construct reports, where written together they draw one",
-		"entry-array-items": "#2039: an items or prefixItems split from type: array across allOf entries is " +
-			"not read into the array shape, where written flat it is",
-		"entry-format": "#2107: a format split from type: string across allOf entries or apart from a union " +
-			"is kept verbatim rather than electing the formatted primitive, where written flat it elects it",
-		"entry-content-keyword": "#2210: a contentEncoding, contentMediaType or contentSchema split from " +
-			"type: string across allOf entries is kept verbatim instead of setting the scalar's Encoding",
 		"entry-pattern-properties": "#2210: a patternProperties on an allOf entry is kept verbatim rather " +
 			"than folded into the model's PatternProperties, where written flat it is folded",
 		"entry-discriminator": "#2052: a discriminator on an allOf entry is kept verbatim rather than setting " +
