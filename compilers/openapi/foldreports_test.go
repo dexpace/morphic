@@ -262,3 +262,24 @@ func TestFoldReports_TheBudgetCutFollowsTheSource(t *testing.T) {
 		t.Errorf("the member depends on the order of M0's allOf (-as written +reversed):\n%s", diff)
 	}
 }
+
+// TestFoldReports_AMemberRestrictedBothWaysIsReportedByItsReader pins that a
+// declaration writing readOnly and writeOnly true is reported where it is
+// written, with nothing composed: the reader of the schema reports it, so the
+// report decides no member of a fold.
+func TestFoldReports_AMemberRestrictedBothWaysIsReportedByItsReader(t *testing.T) {
+	t.Parallel()
+	src := foldSpec("C: {type: object, properties: {p: {type: string, readOnly: true, writeOnly: true}}}")
+	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
+	require.NoError(t, err)
+	reports := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+		return diagnostic.Code != "openapi/disjoint-visibility"
+	})
+	require.Len(t, reports, 1, "the declaration must be reported once")
+	assert.Equal(t, "/components/schemas/C/properties/p", string(reports[0].Provenance.Pointer))
+	assert.Empty(t, reports[0].Related, "the report must decide no member of a fold")
+	model, isModel := doc.Types["type/openapi/components/schemas/C"].(*ir.Model)
+	require.True(t, isModel, "C must lower to a model")
+	require.Len(t, model.Properties, 1)
+	assert.Equal(t, ir.Visibility{InvisibleInEveryLifecycle: true}, model.Properties[0].Visibility)
+}
