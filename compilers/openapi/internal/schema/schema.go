@@ -245,7 +245,7 @@ func falseSchema(loweringContext lowering.Ctx, ts *compile.Types, pointer jsonte
 // what the position keeps beside it.
 func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	diags := missingArrayItems(loweringContext, schema, pointer)
+	diags := slices.Concat(missingArrayItems(loweringContext, schema, pointer), scalarChainPastBound(loweringContext, schema, pointer))
 	built, target, bodyDiags := lowerSchemaBody(loweringContext, ts, depth, schema, pointer, stand{})
 	diags = append(diags, bodyDiags...)
 	if built.node != nil {

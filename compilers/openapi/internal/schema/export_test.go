@@ -38,6 +38,9 @@ const MaxAdmissionMembers = maxAdmissionMembers
 // MaxRefinedConjuncts is maxRefinedConjuncts, for the external tests.
 const MaxRefinedConjuncts = maxRefinedConjuncts
 
+// MaxScalarChainLinks is maxScalarChainLinks, for the external tests.
+const MaxScalarChainLinks = maxScalarChainLinks
+
 // Lowerer is test scaffolding, not a compiler type. The compiler has no such
 // struct: every lowering is a function of the context and the registry, and
 // the caller owns the document being built (#177). It is declared here, once,

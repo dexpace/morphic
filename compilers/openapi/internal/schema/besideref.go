@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
@@ -40,8 +41,9 @@ const (
 // keywordBesideRef is the reading of a format or content keyword one conjunct writes
 // beside a conjunction's one $ref to a scalar: the conjunct writing it, its
 // index among the flattened entries, -1 for the position's own keywords, the
-// $ref's index, the target's JSON type, what the flat twin lowers to, and the
-// outcome.
+// $ref's index, the target's JSON type, what the flat twin lowers to, the
+// outcome, and whether the $ref's chain lands on more than maxScalarChainLinks
+// schemas, which leaves the keyword unread against the scalar it ends on.
 type keywordBesideRef struct {
 	writer   *statement.Schema
 	jsonType statement.JSONSchemaTypeName
@@ -49,6 +51,7 @@ type keywordBesideRef struct {
 	writerAt int
 	refAt    int
 	outcome  besideRefOutcome
+	cut      bool
 }
 
 // consumes reports whether the outcome reads key, a keyword schema writes, as
@@ -130,17 +133,35 @@ func besideRefOf(loweringContext lowering.Ctx, schema *statement.Schema) keyword
 
 // readBesideRef reads what besideRefOf remembers. The target is read through
 // its chain of $refs and the links writing beside them, which no bound of an
-// admission's read cuts, so a long chain follows the same outcome.
+// admission's read cuts, so a long chain follows the same outcome, up to
+// maxScalarChainLinks schemas.
 func readBesideRef(loweringContext lowering.Ctx, schema *statement.Schema) keywordBesideRef {
 	link, ok := linkConjunctsOf(loweringContext, schema)
 	if !ok || link.writer == nil {
 		return keywordBesideRef{}
 	}
-	target, ok := scalarChainOf(loweringContext, link.ref)
-	if !ok || !link.typesWithin(target.jsonType) {
+	target, within := scalarChainOf(loweringContext, link.ref)
+	if !within {
+		return keywordBesideRef{writer: link.writer, cut: true}
+	}
+	if !target.ok || !link.typesWithin(target.root.jsonType) {
 		return keywordBesideRef{}
 	}
-	return link.read(target)
+	return link.read(target.root)
+}
+
+// scalarChainPastBound returns the error schema, written at pointer, draws
+// where the chain of $refs beside whose one $ref it writes a format or content
+// keyword lands on more than maxScalarChainLinks schemas
+// (keywordBesideRef.cut): the keyword is then not read against the scalar the
+// chain ends on.
+func scalarChainPastBound(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	if !besideRefOf(loweringContext, schema).cut {
+		return nil
+	}
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.BudgetExceeded, pointer,
+		"the chain of $refs beside which this schema writes a format or content keyword lands on more than %d schemas, "+
+			"past which the keyword is not read against the scalar the chain ends on", maxScalarChainLinks)}
 }
 
 // linkConjunctsOf reads schema's flattened conjunction as linkConjuncts, and
@@ -278,67 +299,77 @@ func formatOutcome(target scalarRoot, twin scalarShape) besideRefOutcome {
 	}
 }
 
-// maxScalarChainLinks bounds the links one reading of a $ref's scalar target
-// walks (scalarChainOf): an admission's bounds do not cut the chain, and each
-// link's reading is kept once a run, so the reads of a document's chains are
-// linear in their links together.
+// maxScalarChainLinks bounds the schemas a chain of $refs to a scalar target
+// may land on, its links and its end, for a keyword beside its first $ref to
+// read it (scalarChainOf), as the compiler bounds nesting at 1024: an
+// admission's bounds do not cut the chain, and each link's reading is kept
+// once a run, so the reads of a document's chains are linear in their links
+// together.
 const maxScalarChainLinks = 1024
 
 // chainedRoot is a link's reading kept once a run: the scalar its chain ends
-// on, and whether it ends on one.
+// on, whether it ends on one, and the schemas its chain lands on from it,
+// itself included, which a chain through it counts against
+// maxScalarChainLinks.
 type chainedRoot struct {
-	root scalarRoot
-	ok   bool
+	root  scalarRoot
+	links int
+	ok    bool
 }
 
-// scalarChainOf returns the scalar the chain of $refs from ref ends on, read
-// through each link writing a conjunction of one $ref (linkConjunctsOf), and
-// false where it ends on anything else, lands nowhere, closes a loop or runs
-// past maxScalarChainLinks. A link's own keyword moves the root or the
-// Encoding as its own reading says (readLinks). The walk goes forward to the
-// first schema the run has read, then reads back, each schema once a run.
-func scalarChainOf(loweringContext lowering.Ctx, ref *statement.Statement) (scalarRoot, bool) {
+// scalarChainOf returns what the chain of $refs from ref reaches: the scalar
+// it ends on, read through each link writing a conjunction of one $ref
+// (linkConjunctsOf), and not ok where it ends on anything else, lands nowhere
+// or closes a loop. It returns false where the chain lands on more than
+// maxScalarChainLinks schemas, counted whole however much of it the run has
+// read, so no other reading decides where it is cut. A link's own keyword
+// moves the root or the Encoding as its own reading says (readLinks). The walk
+// goes forward to the first schema the run has read, then reads back, each
+// schema once a run.
+func scalarChainOf(loweringContext lowering.Ctx, ref *statement.Statement) (chainedRoot, bool) {
 	store := besideRefsOf(loweringContext).roots
 	var links []*statement.Schema
 	seen := map[*statement.Schema]bool{}
-	st := ref
-	for range maxScalarChainLinks {
+	for st := ref; len(links) < maxScalarChainLinks; {
 		end, ok := runEnd(loweringContext, st)
 		if !ok || end.Truth != statement.Stated || seen[end.Schema] {
-			return readLinks(loweringContext, store, links, chainedRoot{})
+			return readLinks(loweringContext, store, links, chainedRoot{}), true
 		}
 		if read, known := store[end.Schema]; known {
-			return readLinks(loweringContext, store, links, read)
+			return readLinks(loweringContext, store, links, read), len(links)+read.links <= maxScalarChainLinks
 		}
 		seen[end.Schema] = true
 		if !writesConjuncts(end.Schema) {
 			root, ok := scalarRootOf(end.Schema)
-			store[end.Schema] = chainedRoot{root: root, ok: ok}
-			return readLinks(loweringContext, store, links, store[end.Schema])
+			store[end.Schema] = chainedRoot{root: root, links: 1, ok: ok}
+			return readLinks(loweringContext, store, links, store[end.Schema]), true
 		}
 		link, ok := linkConjunctsOf(loweringContext, end.Schema)
 		if !ok {
-			store[end.Schema] = chainedRoot{}
-			return readLinks(loweringContext, store, links, chainedRoot{})
+			store[end.Schema] = chainedRoot{links: 1}
+			return readLinks(loweringContext, store, links, store[end.Schema]), true
 		}
 		links = append(links, end.Schema)
 		st = link.ref
 	}
-	return scalarRoot{}, false
+	return chainedRoot{}, false
 }
 
 // readLinks reads links, each writing one $ref to the next and the last to
 // what read says its chain reaches, back from the last, keeping each one's
 // reading in store, and returns the first's: each link's types within the
 // root's, a restriction carrying its Encoding and an elected format rooting
-// it at its primitive.
-func readLinks(loweringContext lowering.Ctx, store map[*statement.Schema]chainedRoot, links []*statement.Schema, read chainedRoot) (scalarRoot, bool) {
+// it at its primitive, and the schemas from it counted.
+func readLinks(loweringContext lowering.Ctx, store map[*statement.Schema]chainedRoot, links []*statement.Schema, read chainedRoot) chainedRoot {
+	count := read.links
 	for _, schema := range slices.Backward(links) {
 		link, _ := linkConjunctsOf(loweringContext, schema)
+		count++
 		read = linkOver(link, read)
+		read.links = count
 		store[schema] = read
 	}
-	return read.root, read.ok
+	return read
 }
 
 // linkOver returns what the chain from link reaches, read being what its $ref's

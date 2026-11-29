@@ -2523,7 +2523,9 @@ A `format`, or the content vocabulary, one conjunct writes beside the one `$ref`
 whose other conjuncts write no shape but a `type` naming the target's, a `$ref` to a scalar, reads
 as its flat twin, the keyword over the target's JSON type, reads. The target is read through its
 chain of `$ref`s and of the links writing beside one, each link's own reading moving its root or its
-`Encoding`, and no bound of the election's read cuts that chain. A format selecting no primitive of
+`Encoding`, and no bound of the election's read cuts that chain. One landing on more than 1024
+schemas, its links and its end, is not read, so the keyword is not read against the scalar it ends
+on, and the position draws one `openapi/budget-exceeded` error. A format selecting no primitive of
 its own, as `{type: integer, format: uuid}` selects none, makes the position a `Scalar` whose `Base`
 is the reference and whose `Encoding` is the twin's, as a bound beside a use restricts it, where the
 chain carries no `Encoding`: one of the same name restates it, and one of another name is kept as a
@@ -2733,8 +2735,9 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 
 - Cases: `allof-refinement`, `allof-entry-infers-array`, `union-joined-value-sets`,
   `kept-ref-unrenderable`
-- Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`
+- Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/budget-exceeded`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,
   `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
   `e2e.TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt`,
   `e2e.TestKeywordReach_AUUIDBesideARefToAStringIsAUUID`,

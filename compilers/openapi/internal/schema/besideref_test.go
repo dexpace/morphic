@@ -4,6 +4,8 @@
 package schema_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -53,4 +56,42 @@ func TestBesideRef_ARestrictionOfANumberCarriesTheFormatAlone(t *testing.T) {
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/I"), use.Base.Target)
 	assert.Equal(t, &ir.Encoding{Name: "uuid"}, use.Encoding)
 	assert.Empty(t, use.Unmodeled)
+}
+
+// TestBesideRef_AChainPastItsBoundIsReportedAtThePosition holds a format beside
+// a $ref whose chain lands on more than maxScalarChainLinks schemas to one
+// openapi/budget-exceeded error at each position writing one, in the allOf
+// spelling and beside the $ref, where the format is not read against the
+// chain's scalar; a position whose chain lands on one fewer reads it, the
+// reference restricted, with no report (docs/compilers/openapi.md#allof-refinement).
+func TestBesideRef_AChainPastItsBoundIsReportedAtThePosition(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, 1024, schema.MaxScalarChainLinks, "docs/compilers/openapi.md#allof-refinement says so")
+	var b strings.Builder
+	b.WriteString("    Use: {allOf: [{$ref: '#/components/schemas/C0'}, {format: x-fmt}]}\n")
+	b.WriteString("    Beside: {$ref: '#/components/schemas/C0', format: x-fmt}\n")
+	b.WriteString("    Within: {allOf: [{$ref: '#/components/schemas/C1'}, {format: x-fmt}]}\n")
+	for i := range schema.MaxScalarChainLinks {
+		fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
+	}
+	fmt.Fprintf(&b, "    C%d: {type: string}\n", schema.MaxScalarChainLinks)
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", b.String()))
+	assert.Equal(t, []string{"/components/schemas/Beside", "/components/schemas/Use"},
+		pointerStrings(openapitest.PointersOf(diags, diag.BudgetExceeded)), "one report at each position past the bound")
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.BudgetExceeded {
+			assert.Equal(t, ir.SeverityError, diagnostic.Severity)
+			assert.Contains(t, diagnostic.Message, "more than 1024 schemas")
+		}
+	}
+	within, ok := typeByName(doc, "Within").(*ir.Scalar)
+	require.True(t, ok, "got %T", typeByName(doc, "Within"))
+	require.NotNil(t, within.Base)
+	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/C1"), within.Base.Target, "within the bound the reference is restricted")
+	assert.Equal(t, &ir.Encoding{Name: "x-fmt"}, within.Encoding)
+	use, ok := typeByName(doc, "Use").(*ir.Scalar)
+	require.True(t, ok, "got %T", typeByName(doc, "Use"))
+	if use.Base != nil {
+		assert.NotEqual(t, ir.TypeID("type/openapi/components/schemas/C0"), use.Base.Target, "past it the reference is not restricted")
+	}
 }

@@ -85,23 +85,38 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 }
 
 // TestBesideRef_AChainIsReadToItsBound holds the walk of a target's chain to
-// maxScalarChainLinks links: within it a format beside the chain is elected
-// over its root, past it the chain is read as ending on no scalar.
+// maxScalarChainLinks schemas: within it a format beside the chain is elected
+// over its root, past it the chain is cut and read as ending on no scalar. The
+// chain is counted whole, so a position nearer its end, read first, moves
+// nothing.
 func TestBesideRef_AChainIsReadToItsBound(t *testing.T) {
 	t.Parallel()
 	chain := func(links int) string {
 		var b strings.Builder
 		b.WriteString("    F: {allOf: [{$ref: '#/components/schemas/C0'}, {format: uuid}]}\n")
+		b.WriteString("    Mid: {allOf: [{$ref: '#/components/schemas/C1'}, {format: uuid}]}\n")
 		for i := range links - 1 {
 			fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
 		}
 		fmt.Fprintf(&b, "    C%d: {type: string}\n", links-1)
 		return b.String()
 	}
-	for links, want := range map[int]besideRefOutcome{maxScalarChainLinks: besideRefElects, maxScalarChainLinks + 1: besideRefNone} {
-		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", chain(links)))
-		read := besideRefOf(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "F")))
-		assert.Equal(t, want, read.outcome, "%d links", links)
+	for _, links := range []int{maxScalarChainLinks, maxScalarChainLinks + 1} {
+		want, cut := besideRefElects, false
+		if links > maxScalarChainLinks {
+			want, cut = besideRefNone, true
+		}
+		for _, order := range [][]string{{"F", "Mid"}, {"Mid", "F"}} {
+			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", chain(links)))
+			reads := map[string]keywordBesideRef{}
+			for _, name := range order {
+				reads[name] = besideRefOf(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, name)))
+			}
+			assert.Equal(t, want, reads["F"].outcome, "%d schemas, read in order %v", links, order)
+			assert.Equal(t, cut, reads["F"].cut, "%d schemas, read in order %v", links, order)
+			assert.Equal(t, besideRefElects, reads["Mid"].outcome, "%d schemas, read in order %v: Mid lands on one fewer", links, order)
+			assert.False(t, reads["Mid"].cut, "%d schemas, read in order %v", links, order)
+		}
 	}
 }
 
