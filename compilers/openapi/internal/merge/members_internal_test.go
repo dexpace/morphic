@@ -96,8 +96,9 @@ func own(wire string, target ir.TypeID, n string) func(idx *ModelPropertyDeclara
 // TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart pins a member two
 // entries declare apart, in either entry order: the model declares the later's
 // at <model>/allOf/properties/<name> in the composed namespace, reports where
-// the one that lost is written, naming the property, and keeps nothing, the
-// loser staying declared on its model.
+// the one that lost is written, listing the property as what it decided and
+// naming no node beside its place, and keeps nothing, the loser staying
+// declared on its model.
 func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 	t.Parallel()
 	id := ids.DocumentIDNamespace{}.ComposedProperty("/M/allOf/properties/p")
@@ -119,7 +120,8 @@ func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 		require.Len(t, diags, 1, "%v", tc)
 		assert.Equal(t, diag.ConflictingRedecl, diags[0].Code)
 		assert.Equal(t, tc.lost, diags[0].Provenance.Pointer)
-		assert.Equal(t, string(id), diags[0].Provenance.Node)
+		assert.Empty(t, diags[0].Provenance.Node)
+		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: string(id)}})
 	}
 }
 
@@ -296,23 +298,25 @@ func TestPropertyIndex_ComposesModelsAsTheirEntriesBringThem(t *testing.T) {
 }
 
 // TestFold_ABroughtDeclarationPastTheBoundStaysOnItsModel pins a declaration an
-// entry brings past the declarations one fold judges: reported at the entry
+// entry brings past the declarations one fold judges, the first that many
+// written: B's, written after the 64 at /A/data and brought first, is the one
+// left unjudged, reported where it is written rather than at the entry
 // bringing it, and kept nowhere, as it stays declared on its model.
 func TestFold_ABroughtDeclarationPastTheBoundStaysOnItsModel(t *testing.T) {
 	t.Parallel()
-	decls := make([]declaration, 0, maxFoldDeclarations+1)
-	for range maxFoldDeclarations {
-		decls = append(decls, nthDecl(0, "type/primitive/string"))
-	}
 	past := declared("data", "type/primitive/string", "/B/data")
-	decls = append(decls, declaration{property: past, via: &composedEntry{target: "type/B", at: "/M/allOf/9"}})
+	decls := make([]declaration, 0, maxFoldDeclarations+1)
+	decls = append(decls, declaration{property: past, via: &composedEntry{target: "type/B", at: "/M/allOf/0"}})
+	for range maxFoldDeclarations {
+		decls = append(decls, declaration{property: declared("data", "type/primitive/string", "/A/data"), source: written(`{}`)})
+	}
 	stubbed, _ := stubMerger(membersRegistry())
 
 	got, diags := stubbed.foldAt(decls, "/M/allOf/properties/data", nil)
 
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.BudgetExceeded, diags[0].Code)
-	assert.Equal(t, jsontext.Pointer("/M/allOf/9"), diags[0].Provenance.Pointer)
+	assert.Equal(t, jsontext.Pointer("/B/data"), diags[0].Provenance.Pointer)
 	assert.NotContains(t, got.Unmodeled, losingDeclarationKey+"/B/data")
 }
 
@@ -322,7 +326,8 @@ func TestFold_ABroughtDeclarationPastTheBoundStaysOnItsModel(t *testing.T) {
 // declaration too, as a node interned at the allOf entry writing it does, or it
 // is written outside the model's schema, as the body a distributed variant
 // shares is; then one in the composed namespace. The conflict over the entry's
-// declaration sits where that is written either way, naming the member.
+// declaration sits where that is written either way, listing the member as
+// what it decided.
 func TestPropertyIndex_KeepsTheIdentityOfTheDeclarationItHoldsAlone(t *testing.T) {
 	t.Parallel()
 	const composedAt jsontext.Pointer = "/M/allOf/properties/p"
@@ -354,7 +359,9 @@ func TestPropertyIndex_KeepsTheIdentityOfTheDeclarationItHoldsAlone(t *testing.T
 		assert.Equal(t, ir.TypeID("type/primitive/string"), property.Type.Target, "%s: the own declaration, written later", name)
 		require.Len(t, diags, 1, name)
 		assert.Equal(t, jsontext.Pointer("/B/p"), diags[0].Provenance.Pointer, name)
-		assert.Equal(t, string(property.ID), diags[0].Provenance.Node, name)
+		assert.Empty(t, diags[0].Provenance.Node, name)
+		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedDecided,
+			Provenance: ir.Provenance{Source: ir.NoSource, Node: string(property.ID)}}, name)
 	}
 }
 
@@ -531,12 +538,14 @@ func TestBuiltSites_ReadsNoMoreNodesThanItsBound(t *testing.T) {
 }
 
 // TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes pins how a report
-// names a declaration an entry brings. One a part settled names its first
-// declaration whichever gave its type, so the report names the one place its
-// type is written; where its type is written at several places or none, the
-// member's own place; and where the place it would name is the member's own
-// and its model's composition settled it there, at either depth, the entry
-// bringing it, since no schema is written there.
+// about what several declarations give together, the type among them, names
+// a declaration an entry brings: at the one place its type is written, as
+// every report names a place writing what it speaks of, and so not at the
+// member's own declaration when another gave its type
+// (docs/compilers/openapi.md#allof-redeclared-property); where its type is
+// written at several places or none, where the member is; and for a member
+// its model's composition settled, at either depth, written nowhere, at that
+// model's place, which no entry composing it moves.
 func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 	t.Parallel()
 	reg := membersRegistry()
@@ -560,9 +569,9 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 		{property: declared("p", "type/primitive/string", "/M/allOf/properties/p")},
 	}}
 
-	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/M/allOf/0", "/M/allOf/0", "/part/allOf/1/p",
-		"/M/allOf/0", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
-		assert.Equal(t, want, foldingValue.at(i), "declaration %d", i)
+	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
+		"/part", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
+		assert.Equal(t, want, foldingValue.at(i, i), "declaration %d", i)
 	}
 }
 

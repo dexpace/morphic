@@ -1,7 +1,7 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package merge
+package ir
 
 import (
 	"net/url"
@@ -106,25 +106,28 @@ func parses(layout, s string) bool {
 	return err == nil
 }
 
-// rfc3339Form names the RFC 3339 §5.6 production parsesRFC3339 reads: a
+// RFC3339Form names an RFC 3339 §5.6 production [ParsesRFC3339] reads: a
 // partial-time, or a full-date, T and partial-time, each with or without the
 // time-offset after it.
-type rfc3339Form int
+type RFC3339Form uint8
 
-// The productions the time kinds and the time format are judged against.
+// The productions the IR's time primitives and a held time format are judged
+// against.
 const (
-	// partialTime is a time of day with no offset: OpenAPI's time-local.
-	partialTime rfc3339Form = iota
-	// fullTime is a time of day with its offset: JSON Schema's time, which no
-	// kind holds (docs/ir/primitives.md#offsets), judged by admitsFormat.
-	fullTime
-	// localDateTime is a date-time with no offset: OpenAPI's date-time-local.
-	localDateTime
-	// dateTime is a date-time with its offset.
-	dateTime
+	// RFC3339PartialTime is a time of day with no offset: OpenAPI's time-local,
+	// the IR's time.
+	RFC3339PartialTime RFC3339Form = iota
+	// RFC3339FullTime is a time of day with its offset: JSON Schema's time,
+	// which no primitive holds (docs/ir/primitives.md#offsets).
+	RFC3339FullTime
+	// RFC3339LocalDateTime is a date-time with no offset: OpenAPI's
+	// date-time-local, the IR's datetime.
+	RFC3339LocalDateTime
+	// RFC3339DateTime is a date-time with its offset, the IR's datetime_offset.
+	RFC3339DateTime
 )
 
-// parsesRFC3339 reports whether s is the production form names: the grammar's
+// ParsesRFC3339 reports whether text is the production form names: the grammar's
 // shape first, since time.Parse accepts a comma fraction and an offset hour
 // above 23, then time.Parse for the calendar and range. The T separator and
 // the Z offset may be lower case, which time.Parse refuses, so both are
@@ -132,16 +135,17 @@ const (
 // time.Parse refuses, so it is parsed as 59. With an offset it is admitted
 // where the time in UTC is 23:59 (§5.7). Without one, an offset could put
 // 23:59 at any minute, so it is admitted at each.
-func parsesRFC3339(s string, form rfc3339Form) bool {
+func ParsesRFC3339(text string, form RFC3339Form) bool {
+	s := text
 	layout, clock := "15:04:05", s
-	if form == localDateTime || form == dateTime {
+	if form == RFC3339LocalDateTime || form == RFC3339DateTime {
 		if len(s) < len("2006-01-02T") || s[10] != 'T' && s[10] != 't' {
 			return false
 		}
 		layout, clock = "2006-01-02T15:04:05", s[11:]
 		s = s[:10] + "T" + clock
 	}
-	offset := form == fullTime || form == dateTime
+	offset := form == RFC3339FullTime || form == RFC3339DateTime
 	if !clockShape(clock, offset) {
 		return false
 	}

@@ -390,11 +390,9 @@ func (w *finder) landedObject(at DocumentPointer, kind RefKind, raw bool) {
 func (w *finder) walkPending() bool {
 	roots := w.pending
 	w.pending = nil
-	slices.SortFunc(roots, func(rootValue, otherRoot root) int {
-		if c := w.docs.compare(rootValue.at, otherRoot.at); c != 0 {
-			return c
-		}
-		return int(rootValue.state) - int(otherRoot.state)
+	keys := positionKeysOf(w.docs)
+	sortByKeys(roots, func(key []byte, rootValue root) []byte {
+		return append(keys.append(key, rootValue.at), byte(rootValue.state))
 	})
 	walked := false
 	for _, root := range slices.Compact(roots) {

@@ -24,20 +24,18 @@ import (
 )
 
 // ConstraintsOf returns the value constraints schema and foldedEntries write
-// for the kinds homes.value names and each writer's (writerTakes), or nil where
-// none are written, for the node or carrier at pointer
-// (docs/compilers/openapi.md#constraints). Multiple writers meet
-// (merge.Constraints): a folded entry speaks only where its bounds meet every
-// other writer's (docs/compilers/openapi.md#allof-inline-residue). Of two
+// for the kinds takes names and each writer's (writerTakes), or nil where none
+// are written, at pointer (docs/compilers/openapi.md#constraints). takes is the
+// value of the homes the node's frame decided, carried down, or the kinds of
+// its own bounds where it reads no voice. Writers meet (merge.Constraints): a
+// folded entry speaks only where its bounds meet every other writer's. Of two
 // patterns, the first writer's stands: schema's, except the position's own
 // (annotation.FoldedAllOfEntry.Beside) before an inline principal's
 // (patternBeside).
 //
 // unmodeled keeps a 3.0 exclusive modifier with no bound beside it (GitHub #286),
-// one entry and one report for the writers writing it alike, the outermost's
-// (residueOnce).
-func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) (*ir.Constraints, []ir.Diagnostic) {
-	takes := homes.value
+// once (residueOnce).
+func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, takes kindSet) (*ir.Constraints, []ir.Diagnostic) {
 	residues := make([]writerResidue, 1, 1+len(foldedEntries))
 	cons, diags := constraintsAt(loweringContext, &residues[0].kept, schema, pointer, boundsFor(takes))
 	residues[0].diags, residues[0].at = diags, pointer
@@ -382,8 +380,8 @@ func referenceConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 		return nil, nil
 	}
 	homes := homesAt(loweringContext, schema, target, pointer)
-	cons, diags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, homes)
-	if homes.value&kindArray == 0 {
+	cons, diags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, homes.value)
+	if !referenceHoldsCollection(homes) {
 		return cons, diags
 	}
 	cons = merge.Constraints(cons, heldCollectionBounds(schema))
@@ -401,6 +399,14 @@ func collectionBoundsMetWithFoldedEntries(cons *ir.Constraints, foldedEntries []
 		cons = merge.Constraints(cons, heldCollectionBounds(foldedAllOfEntry.Node))
 	}
 	return cons
+}
+
+// referenceHoldsCollection reports whether the alias or carrier of a position
+// lowered to a reference, holding homes (homesAt), holds the collection bounds
+// the position writes itself (heldCollectionBounds): where homes admit an
+// array.
+func referenceHoldsCollection(homes boundHomes) bool {
+	return homes.value&kindArray != 0
 }
 
 // heldCollectionBounds returns the collection bounds of schema that a

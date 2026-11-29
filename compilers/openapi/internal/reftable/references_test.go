@@ -315,7 +315,8 @@ x-l:
 
 // TestPositionOrder_ReadsTheSourceFirstThenEachDocumentByName pins the order a
 // table reads positions in, whatever order it read the documents in: b.yaml
-// is read first, as a.yaml is named only from it.
+// is read first, as a.yaml is named only from it. Within a document a pointer
+// is read as it is written, an array index by its number.
 func TestPositionOrder_ReadsTheSourceFirstThenEachDocumentByName(t *testing.T) {
 	t.Parallel()
 	table := bound(t, head+`components:
@@ -335,6 +336,35 @@ func TestPositionOrder_ReadsTheSourceFirstThenEachDocumentByName(t *testing.T) {
 	assert.Negative(t, order(reftable.DocumentPointer{Doc: a, Pointer: "/P"}, reftable.DocumentPointer{Doc: b, Pointer: "/A"}))
 	assert.Negative(t, order(documentPointerAt("/z"), reftable.DocumentPointer{Doc: a, Pointer: "/A"}))
 	assert.Negative(t, order(reftable.DocumentPointer{Doc: a, Pointer: "/A"}, reftable.DocumentPointer{Doc: a, Pointer: "/P"}))
+	assert.Negative(t, order(documentPointerAt("/allOf/9"), documentPointerAt("/allOf/10")), "an index by its number")
+}
+
+// TestSortPositions_SortsAsTheTableReadsPositions pins the sort of positions
+// by keys written once: it orders them as PositionOrder does, the source's
+// first, then each other document's by its name, within one by pointer as it
+// is written, whatever order they are given in.
+func TestSortPositions_SortsAsTheTableReadsPositions(t *testing.T) {
+	t.Parallel()
+	table := bound(t, head+`components:
+  parameters:
+    A: {$ref: 'b.yaml#/P'}
+    B: {$ref: 'b.yaml#/Q'}
+`, withDocuments(map[string]string{
+		"a.yaml": "P: {name: a, in: query}\n",
+		"b.yaml": "P: {name: b, in: query}\nQ: {$ref: 'a.yaml#/P'}\n",
+	}))
+	b, ok := table.Find("b.yaml")
+	require.True(t, ok)
+	a, ok := table.Find("a.yaml")
+	require.True(t, ok)
+	want := []reftable.DocumentPointer{documentPointerAt("/allOf/9"), documentPointerAt("/allOf/10"), documentPointerAt("/z"),
+		{Doc: a, Pointer: "/A"}, {Doc: a, Pointer: "/P"}, {Doc: b, Pointer: "/A"}}
+	positions := []reftable.DocumentPointer{want[4], want[5], want[2], want[1], want[3], want[0]}
+
+	reftable.SortPositions(table, positions)
+
+	assert.Equal(t, want, positions)
+	assert.True(t, slices.IsSortedFunc(positions, reftable.PositionOrder(table)), "the order PositionOrder reads")
 }
 
 // TestRefKind_SpellsEachKind pins how a kind of object reads in a message.

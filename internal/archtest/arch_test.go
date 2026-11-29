@@ -140,7 +140,7 @@ var rules = map[string][]string{
 	// work through budget, and reaches nothing of the library's model or of
 	// what loads or lowers.
 	"compilers/openapi/internal/reftable": {module + "/compilers/openapi/internal/budget",
-		module + "/compilers/openapi/internal/fragment",
+		module + "/compilers/openapi/internal/fragment", module + "/compilers/openapi/internal/provenance",
 		module + "/compilers/openapi/internal/nodeview", module + "/compilers/openapi/internal/specrules",
 		"go.yaml.in/yaml/v3"},
 	// The typed side of a reftable.ReferenceTargetTable: each schema of the

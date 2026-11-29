@@ -69,16 +69,11 @@ func (k outcomeKeeps) holdsAny() bool {
 // keepsAtOutcome returns what the position s is written at keeps, having
 // lowered to target: what a refinement keeps unread and the entries it left, or
 // what any other outcome lowering to a reference keeps unread
-// (referenceOutcomeKeywords).
+// (referenceOutcome).
 func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) outcomeKeeps {
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	if !refined {
-		keywords, shape := referenceOutcomeKeywords(loweringContext, schema, pointer)
-		outcomeKeepsValue := outcomeKeeps{keywords: keywords, shape: shape}
-		if shape == collapsedShape {
-			outcomeKeepsValue.nulls = nullBranchKeeps(loweringContext, schema, schema, pointer)
-		}
-		return outcomeKeepsValue
+		return referenceOutcomeKeeps(loweringContext, schema, target, pointer)
 	}
 	otherOutcomeKeeps := outcomeKeeps{comp: refinement.comp, refined: true, principal: refinement.principal, cutBy: refinement.cutBy}
 	if decisionOf(loweringContext, schema).keepsAllOfWhole {
@@ -153,6 +148,22 @@ func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refin
 	default:
 		return "the body is not a model, so it carries no composition to distribute into"
 	}
+}
+
+// referenceOutcomeKeeps is keepsAtOutcome for a position no allOf refines:
+// where it lowers to a reference (referenceOutcome), what its alias or
+// carrier, holding the homes homesAt gives it, reads none of
+// (unreadByReference), and a collapsed union's null branches.
+func referenceOutcomeKeeps(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) outcomeKeeps {
+	shape, handled := referenceOutcome(loweringContext, schema, pointer)
+	outcomeKeepsValue := outcomeKeeps{shape: shape}
+	if shape != "" {
+		outcomeKeepsValue.keywords = unreadByReference(schema, homesAt(loweringContext, schema, target, pointer), handled)
+	}
+	if shape == collapsedShape {
+		outcomeKeepsValue.nulls = nullBranchKeeps(loweringContext, schema, schema, pointer)
+	}
+	return outcomeKeepsValue
 }
 
 // residueRead reports whether a key the entry e of r writes is read where the
@@ -263,7 +274,7 @@ func writesUnionPair(schema *statement.Schema, comp allOfComposition) bool {
 // collapsedPrincipal reports whether refinementValue's principal is an inline
 // union that lowered as the nullable reference to its one non-null branch, the
 // outcome the same union written alone at a position has
-// (referenceOutcomeKeywords): the reference says the union, its target the
+// (referenceOutcome): the reference says the union, its target the
 // branch and its Nullable the null branches, of which one saying more is kept
 // apart (nullBranchKeeps). A union schema elects over the other of a pair does
 // not collapse (pairedPrincipal).
@@ -271,7 +282,7 @@ func collapsedPrincipal(loweringContext lowering.Ctx, refinementValue refinement
 	if refinementValue.principal == nil || refinementValue.principal.schema.Ref != nil || !declaresUnion(refinementValue.principal.schema.Schema) || electsOneOfPair(loweringContext, schema) {
 		return false
 	}
-	_, shape := referenceOutcomeKeywords(loweringContext, refinementValue.principal.schema.Schema, refinementValue.principal.pointer)
+	shape, _ := referenceOutcome(loweringContext, refinementValue.principal.schema.Schema, refinementValue.principal.pointer)
 	return shape == collapsedShape
 }
 

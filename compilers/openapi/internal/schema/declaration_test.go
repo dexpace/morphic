@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -581,15 +580,12 @@ func TestPropertyPosition_ResidueStaysOutOfTheTypeNode(t *testing.T) {
 // node is coming for them — never dropped in silence, and never read as a base
 // URI for reference resolution.
 //
-// The keyword list is written out here rather than read from
-// annotation.DialectKeywords: ranging over the production list would let a
-// keyword dropped from it narrow this test instead of failing it, so the two
-// are compared as sets and each is then exercised.
+// The keyword list is written out here rather than read from the production
+// list, which annotation's tests hold to the same members: ranging over it
+// would let a keyword dropped from it narrow this test instead of failing it.
 func TestDialectKeywords_KeptOutOfScope(t *testing.T) {
 	t.Parallel()
 	want := []string{"$id", "$schema", "$vocabulary"}
-	require.ElementsMatch(t, want, slices.Collect(annotation.DialectKeywords()),
-		"a keyword joining or leaving the exclusion must be decided here too")
 
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    A:\n"+

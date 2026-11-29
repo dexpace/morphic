@@ -3355,7 +3355,16 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/InadmissibleDefaultBroadFirst/allOf/0/properties/p"
-      }
+      },
+      "related": [
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/InadmissibleDefaultBroadFirst/allOf/0/properties/p"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
@@ -3364,7 +3373,16 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/InadmissibleDefaultNarrowFirst/allOf/1/properties/p"
-      }
+      },
+      "related": [
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/InadmissibleDefaultNarrowFirst/allOf/0/properties/p"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
@@ -3373,7 +3391,16 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefusedLateDefaultFirst/allOf/2/properties/p"
-      }
+      },
+      "related": [
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/RefusedLateDefaultFirst/allOf/0/properties/p"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
@@ -3382,7 +3409,16 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefusedLateDefaultLast/allOf/1/properties/p"
-      }
+      },
+      "related": [
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/RefusedLateDefaultLast/allOf/0/properties/p"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
@@ -3391,7 +3427,16 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefusedLateDefaultMiddle/allOf/2/properties/p"
-      }
+      },
+      "related": [
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/RefusedLateDefaultMiddle/allOf/0/properties/p"
+          }
+        }
+      ]
     }
   ],
   "sources": [

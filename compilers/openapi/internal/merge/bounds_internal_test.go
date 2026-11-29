@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -656,4 +657,48 @@ func TestWithBounds_ReadsOnlyTheKindsThatHoldThem(t *testing.T) {
 
 	assert.Nil(t, boundsOf(model))
 	assert.Same(t, model, withBounds(model, &ir.Constraints{}))
+}
+
+// TestMeetConstraints_NamesWhatGivesTheValueMet pins which sets a conflict
+// names as giving the value it parts from: those giving the step met so far,
+// a step that one is a multiple of giving another, or, where none gives it
+// alone, as 6 met from 2 and 3, every set but the losing one stating
+// multipleOf, in any order.
+func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
+	t.Parallel()
+	// fine's steps meet a common step another fine one has none with, and
+	// longest, whose numerator passes the 1,024 digits a step meet reads,
+	// meets none.
+	fine, longest := "1."+strings.Repeat("0", 598), "1"+strings.Repeat("0", 1024)+"1"
+	step := func(value string) *ir.Constraints {
+		multipleOf := ir.BigVal(value)
+		return &ir.Constraints{MultipleOf: &multipleOf}
+	}
+	type heard struct {
+		lost, kept int
+		agreeing   []int
+	}
+	for name, tc := range map[string]struct {
+		sets []*ir.Constraints
+		want []heard
+	}{
+		"the set giving the step met": {sets: []*ir.Constraints{step("1e-599"), step(fine + "3"), step(fine + "1")},
+			want: []heard{{lost: 1, kept: 2, agreeing: []int{2}}}},
+		"the same, reversed": {sets: []*ir.Constraints{step(fine + "1"), step(fine + "3"), step("1e-599")},
+			want: []heard{{lost: 0, kept: 1, agreeing: []int{1}}}},
+		"none giving it alone": {sets: []*ir.Constraints{step(longest), nil, step("2"), step("3")},
+			want: []heard{{lost: 0, kept: 3, agreeing: []int{2, 3}}}},
+	} {
+		var got []heard
+		meetConstraints(tc.sets, func(lost, kept int, _ string, agrees func(j int) bool) {
+			said := heard{lost: lost, kept: kept}
+			for j := range tc.sets {
+				if agrees(j) {
+					said.agreeing = append(said.agreeing, j)
+				}
+			}
+			got = append(got, said)
+		})
+		assert.Equal(t, tc.want, got, name)
+	}
 }

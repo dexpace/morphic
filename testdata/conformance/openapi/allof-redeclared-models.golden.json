@@ -3269,7 +3269,16 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/KeptDefault/allOf/0/properties/data"
-      }
+      },
+      "related": [
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/KeptDefault/allOf/0/properties/data"
+          }
+        }
+      ]
     }
   ],
   "sources": [

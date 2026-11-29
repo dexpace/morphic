@@ -439,9 +439,8 @@ func siteDropped(site schema.LandingSite, dropped []ir.Provenance) bool {
 // rewritePrunedFoldDiagnostics substitutes the alternate location-based wording
 // on any fold drop diagnostic whose losing anonymous TypeID was actually
 // removed from types by post-settlement pruning, leaving every diagnostic whose
-// losing type survived untouched. Matching ignores Provenance.Node because
-// ModelPropertyDeclarations.Settle stamps the decided property ID onto Node
-// after folding records candidates.
+// losing type survived untouched. A diagnostic matches a candidate by code,
+// place and message, as the fold records each where it reports it.
 func rewritePrunedFoldDiagnostics(diags []ir.Diagnostic, types ir.TypeRegistry, candidates []schema.PrunedDiagnostic) {
 	if len(candidates) == 0 {
 		return
