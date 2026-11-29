@@ -43,9 +43,9 @@ func exampled(vs ...*ir.Value) func(*ir.Property) {
 // type of the position it sits at: its kind, an enum's members, a literal's
 // value, null where the position admits none, the whole numbers of an integer
 // and the bounds declared at the position. Each row is followed by the
-// nearest default that is admitted, and so are the positions the check leaves
-// alone: one encoded by its type or by the property, a union, and a reference
-// to a constant.
+// nearest default that is admitted, and so are a union one of whose variants
+// admits it and the positions the check leaves alone: one encoded by its type
+// or by the property, and a reference to a constant.
 func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 	t.Parallel()
 	enum := &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Members: []ir.EnumMember{
