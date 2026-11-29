@@ -141,6 +141,9 @@ type allOfEntry struct {
 type allOfComposition struct {
 	pointer jsontext.Pointer
 	entries []allOfEntry
+	// entryAt is each entry's index in entries by the pointer it was written
+	// at, built with them (newAllOfComposition).
+	entryAt map[jsontext.Pointer]int
 	// disjoint names what each conjunct states where the schema draws the
 	// warning docs/compilers/openapi.md#allof-disjoint-conjuncts describes, and
 	// is nil otherwise (readAllOf).
@@ -184,7 +187,26 @@ func allOfEntries(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 			schema: loweringContext.Statements().Read(allOfConjunct.Schema), pointer: pointer + allOfConjunct.Rel, wrapper: allOfConjunct.Wrapper, capped: allOfConjunct.Capped, split: allOfConjunct.Split,
 		})
 	}
-	return allOfComposition{pointer: pointer, entries: out}
+	return newAllOfComposition(pointer, out)
+}
+
+// newAllOfComposition is the composition of entries under the schema written
+// at pointer, each indexed by the pointer it was written at.
+func newAllOfComposition(pointer jsontext.Pointer, entries []allOfEntry) allOfComposition {
+	entryAt := make(map[jsontext.Pointer]int, len(entries))
+	for i, entry := range entries {
+		if _, seen := entryAt[entry.pointer]; !seen {
+			entryAt[entry.pointer] = i
+		}
+	}
+	return allOfComposition{pointer: pointer, entries: entries, entryAt: entryAt}
+}
+
+// entryIndex is the index in a.entries of the entry written at pointer, and
+// false where none is.
+func (a allOfComposition) entryIndex(pointer jsontext.Pointer) (int, bool) {
+	i, found := a.entryAt[pointer]
+	return i, found
 }
 
 // readAllOf is allOfEntries of the schema written at pointer, with what its

@@ -151,15 +151,15 @@ func (claims *KeptKeywordClaims) Add(claim KeptKeywordClaim) {
 	claims.claims = append(claims.claims, claim)
 }
 
-// AddEntry records entry. A second record of one site completes the first:
-// kept whole where either says, with the reports the later one gives.
+// AddEntry records entry. A second record of one site completes the first
+// where the claims settle (completeEntry).
 func (claims *KeptKeywordClaims) AddEntry(entry KeptEntry) {
-	i := slices.IndexFunc(claims.entries, func(held KeptEntry) bool { return held.Site.Pointer == entry.Site.Pointer })
-	if i < 0 {
-		claims.entries = append(claims.entries, entry)
-		return
-	}
-	held := &claims.entries[i]
+	claims.entries = append(claims.entries, entry)
+}
+
+// completeEntry is held, a record of one site, completed by entry, a later
+// one: kept whole where either says, with the reports the later one gives.
+func completeEntry(held, entry KeptEntry) KeptEntry {
 	held.KeptWhole = held.KeptWhole || entry.KeptWhole
 	held.AgainstKept = held.AgainstKept || entry.AgainstKept
 	if len(held.Whole) == 0 {
@@ -174,6 +174,7 @@ func (claims *KeptKeywordClaims) AddEntry(entry KeptEntry) {
 	if entry.muted != nil {
 		held.muted = entry.muted
 	}
+	return held
 }
 
 // Join adds what other holds to claims, its entries standing beside those
@@ -304,7 +305,10 @@ type settlement struct {
 	apartAt      []jsontext.Pointer
 	apartBy      map[jsontext.Pointer][]int
 	unrendered   []bool
-	position     ir.Provenance
+	// wholeRendering is each entry's Whole as rendered for comparison, by
+	// its site's pointer, rendered where first compared (renderedWhole).
+	wholeRendering map[jsontext.Pointer]string
+	position       ir.Provenance
 }
 
 // writing is what one writer writes of one unit: the claims, by index, and
@@ -340,18 +344,23 @@ type unitSite struct {
 // newSettlement groups claims into writings by unit and writer.
 func newSettlement(claims *KeptKeywordClaims, position ir.Provenance) *settlement {
 	ledger := &settlement{
-		claims:     claims.claims,
-		entries:    make(map[jsontext.Pointer]KeptEntry, len(claims.entries)),
-		bySite:     map[jsontext.Pointer][]int{},
-		whole:      map[jsontext.Pointer]bool{},
-		collided:   map[jsontext.Pointer]bool{},
-		placed:     make([]placement, len(claims.claims)),
-		relocated:  make([]bool, len(claims.claims)),
-		apartAt:    make([]jsontext.Pointer, len(claims.claims)),
-		unrendered: make([]bool, len(claims.claims)),
-		position:   position,
+		claims:         claims.claims,
+		entries:        make(map[jsontext.Pointer]KeptEntry, len(claims.entries)),
+		bySite:         map[jsontext.Pointer][]int{},
+		whole:          map[jsontext.Pointer]bool{},
+		collided:       map[jsontext.Pointer]bool{},
+		placed:         make([]placement, len(claims.claims)),
+		relocated:      make([]bool, len(claims.claims)),
+		apartAt:        make([]jsontext.Pointer, len(claims.claims)),
+		unrendered:     make([]bool, len(claims.claims)),
+		wholeRendering: map[jsontext.Pointer]string{},
+		position:       position,
 	}
 	for _, entry := range claims.entries {
+		if held, seen := ledger.entries[entry.Site.Pointer]; seen {
+			ledger.entries[entry.Site.Pointer] = completeEntry(held, entry)
+			continue
+		}
 		ledger.entries[entry.Site.Pointer] = entry
 		ledger.order = append(ledger.order, entry.Site.Pointer)
 	}
@@ -625,13 +634,24 @@ func (ledger *settlement) settleAlike(live []*writing) {
 	// Which of several alike reports the one writing turns on the entries as
 	// written, then on where, never on their order.
 	keeper = slices.MinFunc(live, func(a, b *writing) int {
-		return cmp.Or(strings.Compare(CanonicalRendering(ledger.entries[a.site.Pointer].Whole), CanonicalRendering(ledger.entries[b.site.Pointer].Whole)),
+		return cmp.Or(strings.Compare(ledger.renderedWhole(a.site.Pointer), ledger.renderedWhole(b.site.Pointer)),
 			strings.Compare(string(a.site.Pointer), string(b.site.Pointer)))
 	})
 	ledger.place(keeper, placedPlain)
 	for _, i := range keeper.members {
 		ledger.relocated[i] = true
 	}
+}
+
+// renderedWhole is the Whole of the entry written at pointer as rendered for
+// comparison (CanonicalRendering), rendered once per settlement.
+func (ledger *settlement) renderedWhole(pointer jsontext.Pointer) string {
+	if rendered, seen := ledger.wholeRendering[pointer]; seen {
+		return rendered
+	}
+	rendered := CanonicalRendering(ledger.entries[pointer].Whole)
+	ledger.wholeRendering[pointer] = rendered
+	return rendered
 }
 
 // useBinding reports whether keyword binds a use, kept at the nearest entry

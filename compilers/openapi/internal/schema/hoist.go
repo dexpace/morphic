@@ -90,7 +90,7 @@ func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statemen
 	if kinds, _ := lowersTo(loweringContext, js); ref.Nullable || kinds != kindObject || !stated(js.Schema) {
 		return internAlias(loweringContext, ts, js.Schema, pointer, ref, stand{})
 	}
-	comp := allOfComposition{pointer: pointer, entries: []allOfEntry{{schema: js, pointer: pointer}}}
+	comp := newAllOfComposition(pointer, []allOfEntry{{schema: js, pointer: pointer}})
 	if js.Ref == nil {
 		comp = readAllOf(loweringContext, js.Schema, pointer)
 	}

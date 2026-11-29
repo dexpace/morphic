@@ -36,7 +36,10 @@ func positionSite(pointer jsontext.Pointer) annotation.WritingSite {
 // entrySiteAt is the writing site of the entry of comp written at pointer, as
 // role says it stands to the position, keyed by its path from comp's schema.
 func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotation.WritingRole) annotation.WritingSite {
-	order := slices.IndexFunc(comp.entries, func(entry allOfEntry) bool { return entry.pointer == pointer })
+	order, found := comp.entryIndex(pointer)
+	if !found {
+		order = -1
+	}
 	return annotation.WritingSite{Pointer: pointer, EntryKey: comp.entryKey(pointer), Role: role, Order: order}
 }
 
