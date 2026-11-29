@@ -363,8 +363,8 @@ func TestAllOf_AGhostRefEntryKeepingAKeyLowersAsWithoutIt(t *testing.T) {
 // TestMembers_AModelOverAModelInAnotherDocumentReadsThroughIt holds a model
 // composing a model another document declares, the composition a $dynamicRef
 // there expands to, beside a schema redeclaring that composition's member: the
-// redeclaration is read against the member the model leads to, and its report
-// names the declaration of that member.
+// redeclaration is read against the member the model leads to, settled, and
+// its report names the type that member settled to, as its $ref twin's does.
 func TestMembers_AModelOverAModelInAnotherDocumentReadsThroughIt(t *testing.T) {
 	t.Parallel()
 	doc, diags, _ := compileFiles(t, map[string]string{"other.yaml": `openapi: 3.1.0
@@ -388,7 +388,7 @@ components:
 	redeclared := withCode(diags, diag.ConflictingRedecl)
 	require.Len(t, redeclared, 1, "the redeclared member is read through the alias: %+v", diags)
 	assert.Contains(t, redeclared[0].Message,
-		"incompatible types (type/primitive/string vs the declaration at /components/schemas/Tree/allOf/1/properties/children)")
+		"incompatible types type/primitive/string and type/composed@other.yaml/components/schemas/Tree/allOf/1/properties/children")
 }
 
 // TestMembers_AModelOverAnAliasSettlesAfterTheModelItNames holds a model

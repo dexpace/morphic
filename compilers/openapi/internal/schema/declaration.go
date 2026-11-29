@@ -135,7 +135,7 @@ func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 	scratch, diags := useHome(loweringContext, ts, schema, ref, pointer)
 	// The home is settled before it is judged (homeDeclaration).
 	diags = slices.Concat(diags, declarationOn(loweringContext, schema, ref, pointer, home, &scratch),
-		keptOn(loweringContext, ts, schema, ref, pointer, &scratch), settleNode(loweringContext, schema, ref, pointer, &scratch))
+		keptOn(loweringContext, ts, schema, ref, pointer, &scratch, scratch.read), settleNode(loweringContext, schema, ref, pointer, &scratch))
 	_, out, diags := hoistHolding(loweringContext, ts, pointer, ref, scratch.node, diags)
 	return out, diags
 }
@@ -153,9 +153,9 @@ func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.
 		return builtPosition{node: alias, id: alias.ID}, diags
 	}
 	var built builtPosition
-	td, _, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
+	td, read, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
 		commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), &built.claims)
-	built.node, built.id = td, td.Common().ID
+	built.node, built.id, built.read, built.closesAfterComposition = td, td.Common().ID, read, closedAfterComposition(td)
 	return built, diags
 }
 

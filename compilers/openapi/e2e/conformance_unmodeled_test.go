@@ -1713,7 +1713,7 @@ func assertKeywordsAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Dia
 	}{
 		{"Bare", typeByName(doc, "Bare"), []string{"format"}, `a node of kind "union"`},
 		{"Dist", typeByName(doc, "Dist"), []string{"format", "maxItems"}, "a union of models"},
-		{"Dyn", typeByName(doc, "Dyn"), []string{"discriminator", "format"}, "$dynamicRef expands to"},
+		{"Dyn", typeByName(doc, "Dyn"), []string{"format"}, `a node of kind "model"`},
 		{"NoObjectVariant", typeByName(doc, "NoObjectVariant"), []string{"properties"}, `a node of kind "union"`},
 		{"NoArrayVariant", typeByName(doc, "NoArrayVariant"), []string{"items", "maxItems"}, `a node of kind "union"`},
 		{"NoRouting", typeByName(doc, "NoRouting"), []string{"discriminator"}, `a node of kind "union"`},
