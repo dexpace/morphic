@@ -939,3 +939,32 @@ func reachedAs[T ir.TypeDef](t *testing.T, doc *ir.Document, pointer string) T {
 	require.True(t, ok, "%s lowers to a %T", pointer, node)
 	return node
 }
+
+// TestDynamicRef_AWrapperStandingInPlaceIsReadAsItsEntry pins an allOf's lone
+// entry that is itself a lone entry of a $dynamicRef: it stands in place twice
+// over, so the position expands as one lone entry does, and beside a $ref the
+// wrapper is read unexpanded, its keywords and its entry's all it says, so the
+// position composes the $ref's object, keeping the keyword, as an entry
+// writing the $dynamicRef there does (docs/compilers/openapi.md#allof-refinement).
+func TestDynamicRef_AWrapperStandingInPlaceIsReadAsItsEntry(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    M: {$dynamicAnchor: m, type: string}\n"+
+			"    O: {type: object, properties: {a: {type: string}}}\n"+
+			"    Two: {allOf: [{allOf: [{$dynamicRef: '#m'}]}]}\n"+
+			"    Wrapped: {allOf: [{allOf: [{$dynamicRef: '#m', description: d}]}, {$ref: '#/components/schemas/O'}]}\n"+
+			"    Entry: {allOf: [{$dynamicRef: '#m', description: d}, {$ref: '#/components/schemas/O'}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	two, ok := typeByName(doc, "Two").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "Two"))
+	require.NotNil(t, two.Base)
+	assert.Equal(t, componentID("M"), two.Base.Target, "the position is the expansion's use")
+	assert.Contains(t, openapitest.PointersOf(diags, diag.DynamicRefExpanded), jsontext.Pointer("/components/schemas/Two/allOf/0/allOf/0/$dynamicRef"))
+	for _, name := range []string{"Wrapped", "Entry"} {
+		model, isModel := typeByName(doc, name).(*ir.Model)
+		require.True(t, isModel, "%s: %T", name, typeByName(doc, name))
+		require.NotNil(t, model.Base, name)
+		assert.Equal(t, componentID("O"), model.Base.Target, "%s composes the $ref", name)
+		assert.Contains(t, model.Unmodeled, "openapi:$dynamicRef", name)
+	}
+}

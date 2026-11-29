@@ -432,10 +432,7 @@ func besideAdmission(loweringContext lowering.Ctx, entry *statement.Statement) *
 // from schema each of which holds its entry in place (entryInPlace), which
 // flattening nests at most statement.MaxFlattenDepth deep.
 func standsInPlace(loweringContext lowering.Ctx, schema, entry *statement.Schema) bool {
-	for range statement.MaxFlattenDepth + 1 {
-		if !entryInPlace(schema) {
-			return false
-		}
+	for depth := 0; depth <= statement.MaxFlattenDepth && entryInPlace(schema); depth++ {
 		schema = loweringContext.Statements().Subschema(schema.AllOf[0]).Schema
 		if schema == entry {
 			return true

@@ -329,11 +329,13 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 			held |= keyBit(key)
 		}
 	}
-	if homes.format && voicedBeside(refinementValue, "format") {
-		held |= keyBit("format")
-	}
-	if homes.elements && voicedBeside(refinementValue, itemsGroup...) {
-		held |= keySetOf(itemsGroup...)
+	if principal := refinementValue.principal; principal.schema.Ref == nil {
+		if homes.format && writesNone(principal.schema.Schema, "format") {
+			held |= keyBit("format")
+		}
+		if homes.elements && writesNone(principal.schema.Schema, itemsGroup...) {
+			held |= keySetOf(itemsGroup...)
+		}
 	}
 	held |= homes.textKeeps
 	unread := unreadKeys(schema, homes.reads(schema)|readElsewhere(schema)|held)
@@ -344,16 +346,12 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	return slices.DeleteFunc(unread, func(key string) bool { return keyWrittenAlike(schema, bs, key) })
 }
 
-// voicedBeside reports whether the node refinementValue's inline principal
-// builds reads the keywords, one keyword or one group, written beside the
-// allOf: the principal writes none of them, so its node takes them off the
-// conjuncts it is read beside (voicedFormat, elementWriter).
-func voicedBeside(refinementValue refinement, keywords ...string) bool {
-	principal := refinementValue.principal
-	if principal == nil || principal.schema.Ref != nil {
-		return false
-	}
-	return !slices.ContainsFunc(keywords, func(keyword string) bool { return hasKey(principal.schema.Schema, keyword) })
+// writesNone reports whether schema writes none of keywords, one keyword or
+// one group: an inline principal writing none of them builds a node taking
+// them off the conjuncts it is read beside (voicedFormat, elementWriter), the
+// keywords beside the allOf among them.
+func writesNone(schema *statement.Schema, keywords ...string) bool {
+	return !slices.ContainsFunc(keywords, func(keyword string) bool { return hasKey(schema, keyword) })
 }
 
 // keptUnion returns the union keywords schema writes beside an allOf that
