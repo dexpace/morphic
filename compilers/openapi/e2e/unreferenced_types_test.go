@@ -7,8 +7,11 @@ import (
 	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -890,9 +893,13 @@ components:
 // payloads (.inf) beside $refs or kept discriminators report
 // openapi/unpreservable-construct without leaving unreferenced anonymous types
 // behind, and that a surviving sibling itemEncoding beside an unpreservable
-// prefixEncoding still reserves and attaches its $ref targets.
+// prefixEncoding still reserves and attaches its $ref targets. Each payload is
+// under a key no object defines: a vendor extension whose value no JSON holds
+// is left out wherever it is kept, so the same constructs writing one compile
+// as their twins without it, every target kept.
 func TestCompile_UnpreservableConstructsStayVerified(t *testing.T) {
 	t.Parallel()
+	const unpreservable = "foo: .inf"
 	spec := `openapi: 3.2.0
 info: {title: t, version: "1"}
 paths:
@@ -905,7 +912,7 @@ paths:
             itemSchema: {type: string}
             prefixEncoding:
               - contentType: text/plain
-                x-bad: .inf
+                ` + unpreservable + `
             itemEncoding:
               contentType: application/json
               headers:
@@ -923,7 +930,7 @@ paths:
               - contentType: text/plain
             itemEncoding:
               contentType: application/json
-              x-bad: .inf
+              ` + unpreservable + `
               headers:
                 X-Item: {schema: {$ref: '#/components/schemas/Holder/$defs/DroppedItem'}}
       responses:
@@ -932,7 +939,7 @@ paths:
     parameters:
       - name: p
         in: query
-        x-bad: .inf
+        ` + unpreservable + `
         schema: {$ref: '#/components/schemas/Holder/$defs/DroppedParam'}
 components:
   schemas:
@@ -951,18 +958,18 @@ components:
       type: object
       not:
         $ref: '#/components/schemas/Holder/$defs/DroppedNot'
-        x-bad: .inf
+        ` + unpreservable + `
     UnpreservableIf:
       type: object
       if:
         $ref: '#/components/schemas/Holder/$defs/DroppedIf'
-        x-bad: .inf
+        ` + unpreservable + `
       then: {required: [a]}
     UnpreservableUnknown:
       type: object
       additionalItems:
         $ref: '#/components/schemas/Holder/$defs/DroppedUnknown'
-        x-bad: .inf
+        ` + unpreservable + `
     PreservableNot:
       type: object
       not:
@@ -971,15 +978,24 @@ components:
       type: string
       discriminator:
         propertyName: kind
-        x-bad: .inf
+        ` + unpreservable + `
         mapping:
           m: '#/components/schemas/Holder/$defs/DroppedDisc'
 `
-	doc, _, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}}, compilers.Options{})
-	require.NoError(t, err)
-	require.NotNil(t, doc)
-	assert.Empty(t, irverify.Verify(doc))
+	compile := func(spec string) *ir.Document {
+		doc, _, err := openapi.New().Compile(t.Context(),
+			[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}}, compilers.Options{})
+		require.NoError(t, err)
+		require.NotNil(t, doc)
+		assert.Empty(t, irverify.Verify(doc))
+		return doc
+	}
+	doc := compile(spec)
+
+	extension := compile(strings.ReplaceAll(spec, unpreservable, "x-bad: .inf"))
+	twin := compile(strings.ReplaceAll(spec, unpreservable, ""))
+	assert.Empty(t, cmp.Diff(twin.Types, extension.Types, cmpopts.EquateEmpty()), "an extension no JSON holds is left out")
+	assert.Contains(t, extension.Types, ir.TypeID("type/anonymous/components/schemas/Holder/$defs/DroppedNot"), "and its construct kept")
 
 	assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/Holder/$defs/KeptItem"))
 	assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/Holder/$defs/KeptNot"))
