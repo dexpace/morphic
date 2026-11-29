@@ -97,6 +97,21 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want:  passed(OracleSequenceOrder),
 		},
 		{
+			// Two declarations give a list and two a string, so the later
+			// wins: p takes D3's list as written and D0's string reversed, a
+			// tie its conflicts state. As written D1's default is refused, in
+			// a report naming p only in its decided entry, and reversed D1
+			// loses with its default, so that report is the tie's to forgive.
+			name: "a refusal of a default, in one order, at a member a tie decided",
+			src: schemas("D0: {type: object, properties: {p: {type: string}}}",
+				"D1: {type: object, properties: {p: {type: array, items: {type: string}, default: ab}}}",
+				"D2: {type: object, properties: {p: {type: string}}}",
+				"D3: {type: object, properties: {p: {type: array, items: {type: string, maxLength: 3}}}}",
+				composes("M0", "D0", "D1", "D2", "D3")),
+			codes: map[string]string{"openapi/degraded-construct": s + "/D1/properties/p", "openapi/conflicting-redeclaration": s + "/D0/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
 			name: "a redeclared property whose types disagree",
 			src: schemas("AB: {allOf: [{properties: {p: {type: string}, q: {type: object, properties: {x: {type: string}}}}}, " +
 				"{properties: {p: {type: integer}, q: {type: object, properties: {y: {type: string}}}}}]}"),
