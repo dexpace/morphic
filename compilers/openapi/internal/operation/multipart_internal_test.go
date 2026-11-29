@@ -506,11 +506,11 @@ func TestPartWalk_DecidesKeysOnlyWhereItReadsEveryDeclaration(t *testing.T) {
 	}
 }
 
-// TestPartWalk_ReadsARefChainToItsBound holds the $ref chain whose sites the
-// walk reads for properties written beside each $ref to maxBodyAliasHops
-// sites: a chain of one fewer is read whole and decides a key, and a chain of
-// as many leaves a key undecided, as a site past the bound may write one.
-func TestPartWalk_ReadsARefChainToItsBound(t *testing.T) {
+// TestPartWalk_ReadsARefChainToItsEnd pins the $ref chain a part walk reads
+// for properties written beside each $ref: a chain of any length is read whole
+// and decides a key, past the 64 sites a walk once stopped at, where a chain
+// of as many left a key undecided.
+func TestPartWalk_ReadsARefChainToItsEnd(t *testing.T) {
 	t.Parallel()
 	chain := func(sites int) string {
 		var b strings.Builder
@@ -520,13 +520,13 @@ func TestPartWalk_ReadsARefChainToItsBound(t *testing.T) {
 		fmt.Fprintf(&b, "    L%d: {type: object, properties: {a: {type: string}}}\n", sites)
 		return b.String()
 	}
-	for sites, decides := range map[int]bool{maxBodyAliasHops - 1: true, maxBodyAliasHops: false} {
+	for _, sites := range []int{63, 64, 200} {
 		lowerer, _ := loweredFor(t, openapitest.ComponentSpec(chain(sites)))
 		js, ok := lowerer.ctx.Doc.Components.Schemas.Get("L0")
 		require.True(t, ok)
 		partWalk := walkBodyParts(lowerer.ctx.Ctx, js)
 		require.Len(t, partWalk.parts, 1, "the walk reads the chain's end at %d sites", sites)
-		assert.Equal(t, decides, partWalk.decidesKeys(), "%d sites", sites)
+		assert.True(t, partWalk.decidesKeys(), "%d sites", sites)
 	}
 }
 
