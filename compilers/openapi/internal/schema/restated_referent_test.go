@@ -17,12 +17,14 @@ import (
 
 // restatedTargets are list targets an entry's items is written beside: each
 // list's items a $ref to an element, the element written plainly, with a note
-// beside it, with a bound, or naming nothing.
+// beside it, with another extension, with a bound, or naming nothing.
 const restatedTargets = `    Flag: {type: string, x-auditable: true}
     Noted: {type: string, x-auditable: true, description: a flag}
+    Extended: {type: string, x-auditable: true, x-other: 1}
     Short: {type: string, x-auditable: true, maxLength: 3}
     Flags: {type: array, items: {$ref: '#/components/schemas/Flag'}}
     NotedFlags: {type: array, items: {$ref: '#/components/schemas/Noted'}}
+    ExtendedFlags: {type: array, items: {$ref: '#/components/schemas/Extended'}}
     ShortFlags: {type: array, items: {$ref: '#/components/schemas/Short'}}
     GhostFlags: {type: array, items: {$ref: '#/components/schemas/Missing'}}
 `
@@ -30,7 +32,7 @@ const restatedTargets = `    Flag: {type: string, x-auditable: true}
 // TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing pins an
 // entry's items beside a $ref principal compared with the referent's items,
 // its own $ref resolved once: where the referent's element writes each key the
-// entry's does alike, and otherwise notes alone, the entry says nothing and
+// entry's does alike, and otherwise notes and extensions alone, the entry says nothing and
 // the property keeps and reports nothing; where either writes a bound the
 // other lacks, or the referent's $ref names nothing, the entry is kept. A $ref
 // naming nothing cuts no read, so none of them is a Model.
@@ -42,11 +44,12 @@ func TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing(t *test
       properties:
         same: {allOf: [{$ref: '#/components/schemas/Flags'}, {items: `+entry+`}]}
         noted: {allOf: [{$ref: '#/components/schemas/NotedFlags'}, {items: `+entry+`}]}
+        extended: {allOf: [{$ref: '#/components/schemas/ExtendedFlags'}, {items: `+entry+`}]}
         narrower: {allOf: [{$ref: '#/components/schemas/Flags'}, {items: {type: string, x-auditable: true, maxLength: 3}}]}
         wider: {allOf: [{$ref: '#/components/schemas/ShortFlags'}, {items: `+entry+`}]}
         ghost: {allOf: [{$ref: '#/components/schemas/GhostFlags'}, {items: `+entry+`}]}
 `))
-	for wire, kept := range map[string]bool{"same": false, "noted": false, "narrower": true, "wider": true, "ghost": true} {
+	for wire, kept := range map[string]bool{"same": false, "noted": false, "extended": false, "narrower": true, "wider": true, "ghost": true} {
 		property := propertyOf(t, doc, "Holder", wire)
 		at := "/components/schemas/Holder/properties/" + wire + "/allOf/1"
 		if !kept {
