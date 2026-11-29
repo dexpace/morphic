@@ -135,16 +135,16 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 		return builtPosition{id: id}, nil
 	}
 	shape := nodeShape(ir.KindPrimitive)
-	if st.of == nil {
-		// Whether the alias is hoisted turns on what it would keep: a finding
-		// needs no node, and stands at the position.
-		cons, kept, findings := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
-		scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, kept, ir.TypeRef{Target: id})
-		findings = append(findings, recordUnread(loweringContext, ts, &scratch.Unmodeled, schema, unread, shape, pointer)...)
-		findings = append(findings, recordSkippedFamilies(loweringContext, scratch, schema, dispatchValue, pointer)...)
-		if !aliasHolds(scratch) {
-			return builtPosition{id: id}, findings
-		}
+	// Whether the alias is hoisted turns on what it would keep, its keeping
+	// run on a scratch alias: a finding needs no node, and stands at the
+	// position. An inline principal's reader keeps what it keeps alike.
+	cons, kept, findings := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
+	at := st.pointer(pointer)
+	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, kept, ir.TypeRef{Target: id})
+	findings = append(findings, recordUnread(loweringContext, ts, &scratch.Unmodeled, schema, unread, shape, pointer)...)
+	findings = append(findings, recordSkippedFamilies(loweringContext, scratch, schema, dispatchValue, pointer)...)
+	if !aliasHolds(scratch) {
+		return builtPosition{id: id}, findings
 	}
 	built, aliasDiags := internAlias(loweringContext, ts, schema, pointer, ir.TypeRef{Target: id}, st)
 	if built.node == nil {

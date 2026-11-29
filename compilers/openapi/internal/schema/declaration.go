@@ -33,6 +33,11 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, declarationFoldedEntries(loweringContext, schema, target, pointer))) {
 		return builtPosition{}, target, unhomedFindings(loweringContext, schema, target, pointer, home)
 	}
+	alias, findings := scratchAlias(loweringContext, schema, target, pointer)
+	findings = append(findings, declarationOn(loweringContext, schema, target, pointer, home, builtPosition{node: alias, id: alias.ID})...)
+	if !aliasHolds(alias) {
+		return builtPosition{}, target, findings
+	}
 	built, ref, diags := hoistDeclarationHome(loweringContext, ts, schema, target, pointer)
 	if built.node != nil {
 		diags = append(diags, declarationOn(loweringContext, schema, target, pointer, home, built)...)

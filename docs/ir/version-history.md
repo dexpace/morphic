@@ -1302,9 +1302,9 @@ it sees. Changes made together in one bump are listed together under it.
   position hoists an alias that would hold nothing either: a `$ref` beside only annotations, unknown
   keywords, a `dependentRequired`, or extensions inside `xml` or `discriminator` whose values no
   JSON value holds (such as `example: .nan`), at `items`, `prefixItems`, `additionalProperties`, a
-  `oneOf` branch or a body, or a schema lowered to a shared primitive beside keywords it does not
-  read whose values no JSON value holds (`required`, `default` or `minimum` on a string, or an
-  unknown keyword), at `items`. What their keepers report stands, once, at the position, as the
-  alias reported it. It names a schema by the titles its statement's conjuncts write, so a title
-  nested in an `allOf` entry whose `$ref` names nothing names no node
-  ([`naming`](../compilers/openapi.md#naming)).
+  `oneOf` branch or a body, or a schema lowered to a shared primitive, itself or through the inline
+  `allOf` entry it refines to, beside keywords it does not read whose values no JSON value holds
+  (`required`, `default` or `minimum` on a string, or an unknown keyword), at `items`. What their
+  keepers report stands, once, at the position, as the alias reported it. It names a schema by the
+  titles its statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref` names
+  nothing names no node ([`naming`](../compilers/openapi.md#naming)).
