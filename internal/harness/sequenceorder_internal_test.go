@@ -112,6 +112,17 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want:  passed(OracleSequenceOrder),
 		},
 		{
+			// Each declaration restricts p to one lifecycle, so p is visible
+			// in none in either order, reported once, at the first written of
+			// the declarations restricting it.
+			name: "two declarations restricting a member to disjoint lifecycles",
+			src: schemas("D0: {type: object, properties: {p: {type: string, readOnly: true}}}",
+				"D1: {type: object, properties: {p: {type: string, writeOnly: true}}}", composes("M0", "D0", "D1")),
+			kept:  []string{`"visibility":{"invisibleInEveryLifecycle":true}`},
+			codes: map[string]string{"openapi/disjoint-visibility": s + "/D0/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
 			name: "a redeclared property whose types disagree",
 			src: schemas("AB: {allOf: [{properties: {p: {type: string}, q: {type: object, properties: {x: {type: string}}}}}, " +
 				"{properties: {p: {type: integer}, q: {type: object, properties: {y: {type: string}}}}}]}"),

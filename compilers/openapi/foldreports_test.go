@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
@@ -151,6 +152,60 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 			if diff := cmp.Diff(tc.want, foldReportsOf(t, tc.src)); diff != "" {
 				t.Errorf("fold reports (-want +got):\n%s", diff)
 			}
+		})
+	}
+}
+
+// TestFoldReports_DisjointVisibilitySitsAtTheFirstWrittenRestriction pins the
+// report of a member its declarations restrict to disjoint lifecycles: it sits
+// at the first written, by source position and not by allOf order, of the
+// declarations writing readOnly or writeOnly true, and its message names them
+// in that order, so either order of the entries draws the same report.
+func TestFoldReports_DisjointVisibilitySitsAtTheFirstWrittenRestriction(t *testing.T) {
+	t.Parallel()
+	restricted := func(name, keyword string) string {
+		return name + ": {type: object, properties: {p: {type: string, " + keyword + ": true}}}"
+	}
+	pointer := func(name string) string { return "/components/schemas/" + name + "/properties/p" }
+	for _, tc := range []struct {
+		name        string
+		schemas     []string
+		entries     []string // M0's allOf as written
+		restricting []string // in the order they are written
+	}{
+		{name: "two declarations", schemas: []string{restricted("D0", "readOnly"), restricted("D1", "writeOnly")},
+			entries: []string{"D0", "D1"}, restricting: []string{"D0", "D1"}},
+		{name: "three declarations, composed out of written order",
+			schemas: []string{restricted("D0", "readOnly"), restricted("D1", "readOnly"), restricted("D2", "writeOnly")},
+			entries: []string{"D2", "D0", "D1"}, restricting: []string{"D0", "D1", "D2"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reversed := slices.Clone(tc.entries)
+			slices.Reverse(reversed)
+			messages := make([]string, 0, 2)
+			for _, entries := range [][]string{tc.entries, reversed} {
+				refs := make([]string, len(entries))
+				for i, entry := range entries {
+					refs[i] = "{$ref: '#/components/schemas/" + entry + "'}"
+				}
+				src := foldSpec(append(slices.Clone(tc.schemas), "M0: {allOf: ["+strings.Join(refs, ", ")+"]}")...)
+				_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
+				require.NoError(t, err)
+				reports := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+					return diagnostic.Code != "openapi/disjoint-visibility"
+				})
+				require.Len(t, reports, 1, "the member must be reported once, with entries %v", entries)
+				assert.Equal(t, pointer(tc.restricting[0]), string(reports[0].Provenance.Pointer), "the site, with entries %v", entries)
+				positions := make([]int, len(tc.restricting))
+				for i, name := range tc.restricting {
+					assert.Contains(t, reports[0].Message, pointer(name), "the message must name each restriction, with entries %v", entries)
+					positions[i] = strings.Index(reports[0].Message, pointer(name))
+				}
+				assert.IsIncreasing(t, positions, "the message must name the restrictions as written, with entries %v", entries)
+				messages = append(messages, reports[0].Message)
+			}
+			assert.Equal(t, messages[0], messages[1], "the message must not follow the order of the entries")
 		})
 	}
 }

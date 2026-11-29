@@ -2101,8 +2101,11 @@ and referent the other, or on inline `allOf` entries that redeclare it — admit
 lowers as declared, to `Visibility{InvisibleInEveryLifecycle: true}`
 ([properties](../ir/properties.md#visibility)), and is reported once, as an
 `openapi/disjoint-visibility` warning at the invisible property or at the schema of the invisible
-header, or for `allOf` at the redeclaration that empties the set (an entry repeating a field already
-invisible reports nothing more). It is not a conflicting redeclaration
+header, or for `allOf` where redeclarations empty the set (an entry repeating a field already
+invisible reports nothing more). That report sits at the first written of the declarations writing
+`readOnly: true` or `writeOnly: true`, in the document listed first and then at the pointer
+sorting first, and its message names each of them by its pointer in that order, so the order of
+the entries decides neither. It is not a conflicting redeclaration
 ([`allof-redeclared-property`](#allof-redeclared-property)), which keeps one declaration over
 another, nor a degraded construct: `InvisibleInEveryLifecycle` states the intersection exactly, and
 the warning says only that no request or response can carry the field. A flag set `false` states
@@ -2114,7 +2117,8 @@ component's is reported at each property that references it.
 - Codes: `openapi/disjoint-visibility`
 - Tests: `schema.TestModel_ReadOnlyAndWriteOnlyTogetherAreVisibleNowhere`,
   `e2e.TestAllOfVisibilityMerge_DisjointRestrictionsAreInvisibleNotAConflict`,
-  `merge.TestFold_AlreadyInvisibleVisibilityIsNotReAnnounced`
+  `merge.TestFold_AlreadyInvisibleVisibilityIsNotReAnnounced`,
+  `openapi.TestFoldReports_DisjointVisibilitySitsAtTheFirstWrittenRestriction`
 
 ### `nullable`
 

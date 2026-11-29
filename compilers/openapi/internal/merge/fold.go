@@ -690,9 +690,10 @@ func (f *folding) ownType(judge typeJudge, i int) bool {
 // admits (mergeVisibility). A promoted redaction brings its marker (secretBy)
 // in either order, and a declared one brings none, whatever else that
 // declaration's marker covers. Declarations that empty a set none had emptied
-// on its own are reported where the last of them is written; nothing is
+// on its own are reported once (reportDisjointVisibility); nothing is
 // discarded, so nothing is kept.
 func (f *folding) foldUse() {
+	emptied := false
 	for i, declaration := range f.decls {
 		f.merged.Required = f.merged.Required || declaration.property.Required
 		f.merged.Secret = f.merged.Secret || declaration.property.Secret
@@ -701,13 +702,40 @@ func (f *folding) foldUse() {
 			continue
 		}
 		visibility := mergeVisibility(f.merged.Visibility, declaration.property.Visibility)
-		if visibility.InvisibleInEveryLifecycle && !f.merged.Visibility.InvisibleInEveryLifecycle && !declaration.property.Visibility.InvisibleInEveryLifecycle {
-			f.note(i, ir.SeverityWarning, diag.DisjointVisibility,
-				"allOf entries restrict field %q to disjoint lifecycles; the merged field is visible in none",
-				f.merged.WireName)
-		}
+		emptied = emptied || visibility.InvisibleInEveryLifecycle && !f.merged.Visibility.InvisibleInEveryLifecycle &&
+			!declaration.property.Visibility.InvisibleInEveryLifecycle
 		f.merged.Visibility = visibility
 	}
+	if emptied {
+		reportDisjointVisibility(f)
+	}
+}
+
+// reportDisjointVisibility reports that the declarations restricting the
+// field's lifecycles, each writing readOnly or writeOnly, leave it visible in
+// none: at the first of them written (writtenBefore), naming each in that
+// order, so no order of the declarations decides where it sits or what it says.
+func reportDisjointVisibility(f *folding) {
+	var restricting []int
+	for i, declaration := range f.decls {
+		if visibility := declaration.property.Visibility; visibility.InvisibleInEveryLifecycle || len(visibility.Only) > 0 {
+			restricting = append(restricting, i)
+		}
+	}
+	slices.SortStableFunc(restricting, func(a, b int) int { return comparePlaces(f.place(a), f.place(b)) })
+	first := restricting[0]
+	named := make([]string, len(restricting))
+	for k, i := range restricting {
+		named[k] = "the declaration at " + f.at(i, first)
+	}
+	named = slices.Compact(named)
+	listed := named[len(named)-1]
+	if len(named) > 1 {
+		listed = strings.Join(named[:len(named)-1], ", ") + " and " + listed
+	}
+	f.note(first, ir.SeverityWarning, diag.DisjointVisibility,
+		"allOf entries restrict field %q to disjoint lifecycles, %s; the merged field is visible in none",
+		f.merged.WireName, listed)
 }
 
 // foldDocs settles the field's title, description and external links, each the
@@ -840,7 +868,13 @@ func (f *folding) foldUnmodeled() {
 // it, or in one document at a pointer sorting first. Two files each holding
 // one schema write the same pointers.
 func writtenBefore(a, b ir.Provenance) bool {
-	return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.Pointer, b.Pointer)) < 0
+	return comparePlaces(a, b) < 0
+}
+
+// comparePlaces orders two places as writtenBefore does: by the document
+// listed first, then by the pointer sorting first.
+func comparePlaces(a, b ir.Provenance) int {
+	return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.Pointer, b.Pointer))
 }
 
 // sameEntry reports whether a and b, the entry two declarations give one key,
