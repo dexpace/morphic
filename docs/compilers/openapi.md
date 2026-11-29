@@ -2873,10 +2873,13 @@ carriers, and a value bound each variant, as the same keyword beside the `allOf`
 with no residue is kept on no variant
 ([models](../ir/models.md#composition-beside-a-union)).
 
-Folding needs no precedence, because an entry that disagrees with any conjunct on one of these, the
-keywords beside the `allOf` among them, folds nothing, in every order: the keywords beside the
-`allOf` stand, and each entry writing that keyword otherwise stays whole, with its report. Two
-keywords a position keeps in one entry, `if` and `then` say, are compared as that entry. A
+Folding needs no precedence, because each keyword folds by its own writers: one every conjunct
+writing it, the keywords beside the `allOf` among them, states alike folds, whatever they say of
+another keyword, and one they write otherwise folds nothing, in every order: the keywords beside the
+`allOf` stand, and each entry writing that keyword otherwise stays whole, with its report, while
+what it writes alike folds. Two keywords a position keeps in one entry, `if` and `then` say, are
+compared as that entry, so a group folds only whole, and beside what disagrees a value rendering to
+no JSON, which reports itself, folds nothing. A
 `deprecated`, `readOnly` or `writeOnly` written `false` disagrees with nothing and lends nothing, as
 it states nothing a `true` elsewhere does not ([`ref-use-site`](#ref-use-site)). Value
 bounds and the counts `minItems` and `maxItems` agree where they meet, as a redeclared field's do
@@ -3044,6 +3047,7 @@ entries: the position lowers from them, and each of their keywords is kept once 
   `openapi/unknown-schema-keyword`, `openapi/unresolved-ref`, `openapi/cyclic-ref`,
   `openapi/unpreservable-construct`
 - Tests: `schema.TestAllOfEntryFolding_AFalseFlagAgreesWithATrue`,
+  `e2e.TestKeywordReach_EntriesAgreeingOnAKeywordFoldItApartFromAnother`,
   `e2e.TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth`,
   `e2e.TestPrincipalApart_AParameterSchemaHoldsBoth`,
   `e2e.TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt`,
@@ -6213,6 +6217,8 @@ written beside a reference that expands is read as one beside a `$ref` is
 - Codes: `openapi/dynamic-ref-expanded`, `openapi/degraded-construct`, `openapi/unresolved-ref`,
   `openapi/cyclic-ref`
 - Tests: `schema.TestDynamicRef_IrreducibleIsKeptAndSaysWhy`,
+  `e2e.TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace`,
+  `e2e.TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone`,
   `schema.TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias`,
   `schema.TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells`,
   `schema.TestDynamicRef_AnAnchorOnlyAnotherDocumentDeclaresIsKept`,
