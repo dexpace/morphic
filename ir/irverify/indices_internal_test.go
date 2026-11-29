@@ -195,6 +195,15 @@ var integerFields = map[string]string{
 	"keywordSlot.count":                  "where a Constraints holds a count keyword, the keyword's own value, not a position",
 	"AliasChainAnswers.answers":          "keyed by where a type sits in its index's own entries, not a position in any IR slice",
 
+	// A value admission reader's walks, which no document holds either.
+	"admissionFrame.next":      "the next edge a value node's walk follows from a type, a count of its own edges",
+	"admissionFrame.discovery": "the order a value node's walk opened a type in, not a position in any IR slice",
+	"admissionFrame.low":       "Tarjan's low-link of a type a value node's walk opened, not a position in any IR slice",
+	"admissionSearch.depth":    "how deep into the value its node lies, a count",
+	"admissionSearch.found":    "how many types a value node's walk has opened, a count",
+	"admissionSearch.open":     "the order a value node's walk opened each type on its stack in, not a position in any IR slice",
+	"verdict.admission":        "a reader's answer, an enumeration, not a position",
+
 	// An ir.Editor's own state, which is no part of a document either.
 	"serviceTree.work": "how many nodes an edit has stepped through, and elements it has built, in the service tree, a count",
 	"idCounts.fields":  "for each struct type, which of its fields an edit's ID check enters, read off the type",

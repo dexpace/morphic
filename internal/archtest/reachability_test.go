@@ -40,6 +40,7 @@ const (
 	aliasChainAPI = "the one alias walk the compiler's settlements, its post-lowering policies and pass read " +
 		"each chain through, which they move onto (GitHub #1994)"
 	keywordAPI     = "a keyword's own reading, which the fold's reports take (GitHub #2208)"
+	admissionAPI   = "the one reader of whether a type admits a value, which the fold and pass ask (GitHub #2208)"
 	compositionAPI = "the composition reach and condensation the member settlement reads (GitHub #1993, GitHub #1995)"
 )
 
@@ -74,7 +75,6 @@ var apiRoots = map[string]string{
 	"ir.Editor.UpdateDocument":                          transformAPI,
 	"ir.ExposedProperties":                              relationAPI,
 	"ir.NewAliasChainIndex":                             aliasChainAPI,
-	"ir.AliasChainIndex.ChainEnd":                       aliasChainAPI,
 	"ir.AliasChainIndex.ChainReaches":                   aliasChainAPI,
 	"ir.AliasChainIndex.NearestSharedLink":              aliasChainAPI,
 	"ir.NewAliasChainAnswers":                           aliasChainAPI,
@@ -82,6 +82,8 @@ var apiRoots = map[string]string{
 	"ir.NewAliasChainSegmentJoins":                      aliasChainAPI,
 	"ir.AliasChainSegmentJoins.JoinBetween":             aliasChainAPI,
 	"ir.SameKeywordValue":                               keywordAPI,
+	"ir.NewValueAdmissionReader":                        admissionAPI,
+	"ir.ValueAdmissionReader.Admits":                    admissionAPI,
 	"ir/irfacts.DocumentFacts.CompositionReaches":       compositionAPI,
 	"ir/irfacts.CompositionStronglyConnectedComponents": compositionAPI,
 	"ir/irfacts.DocumentFacts.Subtypes":                 factAPI,

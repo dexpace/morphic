@@ -1055,7 +1055,7 @@ func (k valueKind) admits(value ir.Value) bool {
 	case k.unjudged:
 		return false
 	case k.format == "":
-		return Admits(k.primitive, value)
+		return ir.PrimitiveAdmits(k.primitive, value)
 	default:
 		inFormat, _ := admitsFormat(k.format, value)
 		return inFormat
@@ -1216,7 +1216,7 @@ func (r registry) admitsAt(ref ir.TypeRef, value ir.Value, depth int) bool {
 	}
 	switch t := td.(type) {
 	case *ir.Primitive:
-		return Admits(t.PrimitiveKind, value)
+		return ir.PrimitiveAdmits(t.PrimitiveKind, value)
 	case *ir.Any:
 		return true
 	case *ir.Enum:
