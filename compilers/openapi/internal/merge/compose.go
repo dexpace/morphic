@@ -78,11 +78,11 @@ func (b *builder) compose(cs []conjunct, pointer jsontext.Pointer) ir.TypeID {
 		ref := ir.TypeRef{Target: conjunct.ref.Target}
 		if hasBase && k == base {
 			composed.Base = &ref
-			brought = append([]jsontext.Pointer{b.f.decls[conjunct.decl].reportAt()}, brought...)
+			brought = append([]jsontext.Pointer{b.f.decls[conjunct.decl].assemblyPointer()}, brought...)
 			continue
 		}
 		composed.Mixins = append(composed.Mixins, ref)
-		brought = append(brought, b.f.decls[conjunct.decl].reportAt())
+		brought = append(brought, b.f.decls[conjunct.decl].assemblyPointer())
 	}
 	return b.mint(pointer, composed, brought)
 }

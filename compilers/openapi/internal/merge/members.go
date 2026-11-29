@@ -275,7 +275,7 @@ func settledAt(model *ir.Model, wire string, deeper bool) jsontext.Pointer {
 func assembledFrom(decls []declaration) []jsontext.Pointer {
 	out := make([]jsontext.Pointer, len(decls))
 	for i, declaration := range decls {
-		out[i] = declaration.reportAt()
+		out[i] = declaration.assemblyPointer()
 	}
 	return out
 }

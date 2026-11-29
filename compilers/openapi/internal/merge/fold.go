@@ -150,11 +150,11 @@ func (d declaration) sites() []ir.Provenance {
 	return []ir.Provenance{d.property.Provenance}
 }
 
-// reportAt is where the model writes d, the entry bringing it or d itself,
-// which places a node the fold assembles from d or mints for it
+// assemblyPointer is where the model writes d, the entry bringing it or d
+// itself, which places a node the fold assembles from d or mints for it
 // (assembledFrom, builder.compose). A report about d sits where d is written
 // (declarationPlace).
-func (d declaration) reportAt() jsontext.Pointer {
+func (d declaration) assemblyPointer() jsontext.Pointer {
 	if d.via != nil {
 		return d.via.at
 	}
