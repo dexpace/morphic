@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -261,6 +262,25 @@ func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position
 	}
 	if !keptFrom(doc, position.at.AppendToken(key)) {
 		assert.Empty(t, cmp.Diff(bare.Types, doc.Types), "keeping nothing, the position lowers as its bare $ref does")
+	}
+}
+
+// TestAliasGate_AFindingAloneHoistsNoAlias holds the gate to what Read keeps
+// rather than what it reports: an example beside a $ref that converts to no
+// value is reported and kept nowhere, so the position lowers as its bare $ref
+// does, and the report stands.
+func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
+	t.Parallel()
+	own := gateDialect{"3.1.0", ""}
+	for _, position := range gatePositions {
+		t.Run(position.name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseFull(t, gateDocument(stringTarget, own, position, "{$ref: '#/components/schemas/T', example: .nan}"))
+			bare, _ := parseFull(t, gateDocument(stringTarget, own, position, "{$ref: '#/components/schemas/T'}"))
+			assert.Empty(t, cmp.Diff(bare.Types, doc.Types), "a finding alone hoists no alias")
+			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, string(position.at.AppendToken("example"))),
+				"the example that converts to no value is reported")
+		})
 	}
 }
 
