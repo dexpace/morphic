@@ -1,0 +1,452 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package ir_test
+
+import (
+	"fmt"
+	"go/constant"
+	"go/types"
+	"math/big"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/ir"
+)
+
+// declaredConstraintKeywords returns every ConstraintKeyword the ir package
+// declares, in value order, which is the order an intersection tries them.
+func declaredConstraintKeywords(t *testing.T) []ir.ConstraintKeyword {
+	t.Helper()
+	var keywords []ir.ConstraintKeyword
+	for c := range irDecls(t).Objects[*types.Const]() {
+		named, isNamed := c.Type().(*types.Named)
+		if !c.Exported() || !isNamed || named.Obj().Name() != "ConstraintKeyword" {
+			continue
+		}
+		value, exact := constant.Uint64Val(c.Val())
+		require.True(t, exact, "%s is an unsigned constant", c.Name())
+		keywords = append(keywords, ir.ConstraintKeyword(value))
+	}
+	require.NotEmpty(t, keywords, "the ir sources declare the keywords Constraints holds")
+	slices.Sort(keywords)
+	return keywords
+}
+
+// bigValOf is text as a BigVal the test owns.
+func bigValOf(t *testing.T, text string) *ir.BigVal {
+	t.Helper()
+	bigVal, err := ir.NewBigVal(text)
+	require.NoError(t, err, "%q is a numeric literal", text)
+	return &bigVal
+}
+
+// intersectionOf intersects each of constraints into the first, left to right.
+func intersectionOf(constraints ...*ir.Constraints) ir.ConstraintIntersection {
+	out := ir.ConstraintIntersectionOf(constraints[0])
+	for _, next := range constraints[1:] {
+		out = out.Intersect(ir.ConstraintIntersectionOf(next))
+	}
+	return out
+}
+
+// assertSameConstraints holds got to want keyword by keyword, a magnitude
+// spelled two ways counting as one value, and UniqueItems beside them.
+func assertSameConstraints(t *testing.T, keywords []ir.ConstraintKeyword, want, got *ir.Constraints, msg string) {
+	t.Helper()
+	for _, keyword := range keywords {
+		assert.True(t, ir.SameKeywordValue(want, got, keyword), "%s: keyword %d, want %+v, got %+v", msg, keyword, want, got)
+	}
+	assert.Equal(t, want != nil && want.UniqueItems, got != nil && got.UniqueItems, "%s: uniqueItems", msg)
+}
+
+// TestConstraintKeyword_EveryKeywordIsOneAPopulatedSetSets holds the
+// declared keywords to the fields Constraints holds: a set with every field
+// set sets each, one with none sets none, and the set less every keyword
+// keeps UniqueItems alone, which is no keyword since it has no absent state.
+func TestConstraintKeyword_EveryKeywordIsOneAPopulatedSetSets(t *testing.T) {
+	t.Parallel()
+	keywords := declaredConstraintKeywords(t)
+	populated := populatedConstraints()
+
+	for _, keyword := range keywords {
+		assert.True(t, populated.SetsKeyword(keyword), "keyword %d", keyword)
+		assert.False(t, (&ir.Constraints{}).SetsKeyword(keyword), "keyword %d", keyword)
+	}
+
+	without := populated.WithoutKeywords(keywords...)
+	assert.Equal(t, &ir.Constraints{UniqueItems: true}, without, "every keyword gone, uniqueItems kept")
+	assert.Equal(t, populatedConstraints(), populated, "WithoutKeywords returns a new value")
+}
+
+// TestConstraintKeyword_WithoutKeywordsLeavesTheOthers pins that a keyword
+// taken out goes alone: the set less pattern keeps its bounds and steps.
+func TestConstraintKeyword_WithoutKeywordsLeavesTheOthers(t *testing.T) {
+	t.Parallel()
+	populated := populatedConstraints()
+
+	without := populated.WithoutKeywords(ir.ConstraintKeywordPattern)
+
+	want := populatedConstraints()
+	want.Pattern = ""
+	assert.Equal(t, want, without)
+	assert.False(t, without.SetsKeyword(ir.ConstraintKeywordPattern))
+	assert.True(t, without.SetsKeyword(ir.ConstraintKeywordPatternMessage))
+}
+
+// TestSameKeywordValue_ReadsOneMagnitudeSpelledTwoWaysAsOne pins what saying
+// one thing of a keyword is: neither set, or one value, 10 and 1e1 included,
+// and never a keyword one side sets and the other leaves out.
+func TestSameKeywordValue_ReadsOneMagnitudeSpelledTwoWaysAsOne(t *testing.T) {
+	t.Parallel()
+	ten, tenSpelledAsPower, eleven := bigValOf(t, "10"), bigValOf(t, "1e1"), bigValOf(t, "11")
+	for name, tc := range map[string]struct {
+		a, b *ir.Constraints
+		same bool
+	}{
+		"neither sets it":         {&ir.Constraints{}, &ir.Constraints{}, true},
+		"a nil set says nothing":  {nil, &ir.Constraints{}, true},
+		"one value":               {&ir.Constraints{Min: ten}, &ir.Constraints{Min: ten}, true},
+		"one magnitude, two ways": {&ir.Constraints{Min: ten}, &ir.Constraints{Min: tenSpelledAsPower}, true},
+		"two magnitudes":          {&ir.Constraints{Min: ten}, &ir.Constraints{Min: eleven}, false},
+		"one side alone":          {&ir.Constraints{Min: ten}, &ir.Constraints{}, false},
+		"another keyword set":     {&ir.Constraints{Max: ten}, &ir.Constraints{}, true},
+	} {
+		assert.Equal(t, tc.same, ir.SameKeywordValue(tc.a, tc.b, ir.ConstraintKeywordMin), name)
+		assert.Equal(t, tc.same, ir.SameKeywordValue(tc.b, tc.a, ir.ConstraintKeywordMin), "%s, swapped", name)
+	}
+}
+
+// TestConstraintIntersection_MeetsEachKeywordAsTheFoldDoes pins the meet of
+// two sets: the largest minimum, the smallest maximum, a length or count the
+// same way, uniqueItems where either says so, a keyword one side sets
+// adopted, and one value of a keyword with no order, with nothing conflicting.
+func TestConstraintIntersection_MeetsEachKeywordAsTheFoldDoes(t *testing.T) {
+	t.Parallel()
+	keywords := declaredConstraintKeywords(t)
+	a := &ir.Constraints{
+		Min: bigValOf(t, "1"), ExclusiveMax: bigValOf(t, "100"), MinLength: new(int64(2)), MaxItems: new(int64(9)),
+		Pattern: "^a", Precision: new(int64(5)), MinProperties: new(int64(1)),
+	}
+	b := &ir.Constraints{
+		Min: bigValOf(t, "3"), Max: bigValOf(t, "50"), ExclusiveMax: bigValOf(t, "70"), MinLength: new(int64(1)),
+		MaxItems: new(int64(4)), Pattern: "^a", Precision: new(int64(5)), UniqueItems: true, MaxProperties: new(int64(8)),
+	}
+	want := &ir.Constraints{
+		Min: bigValOf(t, "3"), Max: bigValOf(t, "50"), ExclusiveMax: bigValOf(t, "70"), MinLength: new(int64(2)),
+		MaxItems: new(int64(4)), Pattern: "^a", Precision: new(int64(5)), UniqueItems: true,
+		MinProperties: new(int64(1)), MaxProperties: new(int64(8)),
+	}
+
+	for name, met := range map[string]ir.ConstraintIntersection{
+		"a then b": intersectionOf(a, b),
+		"b then a": intersectionOf(b, a),
+	} {
+		assert.Empty(t, met.ConflictingKeywords(), name)
+		assertSameConstraints(t, keywords, want, met.Constraints(), name)
+	}
+}
+
+// TestConstraintIntersection_ANilSetSaysNothing pins the intersection of one
+// and of none: nil holds no keyword, so it is the identity, and an
+// intersection holding none gives nil.
+func TestConstraintIntersection_ANilSetSaysNothing(t *testing.T) {
+	t.Parallel()
+	keywords := declaredConstraintKeywords(t)
+	some := &ir.Constraints{Max: bigValOf(t, "5"), Pattern: "^p"}
+
+	assert.Nil(t, ir.ConstraintIntersectionOf(nil).Constraints())
+	assert.Empty(t, ir.ConstraintIntersectionOf(nil).ConflictingKeywords())
+	assertSameConstraints(t, keywords, some, intersectionOf(nil, some).Constraints(), "nil, then a set")
+	assertSameConstraints(t, keywords, some, intersectionOf(some, nil).Constraints(), "a set, then nil")
+}
+
+// TestConstraintIntersection_KeepsTheReceiversValueOfAConflict pins a keyword
+// no one value holds: it is listed, in keyword order, and the set keeps the
+// receiver's value, while the keywords that agree still meet.
+func TestConstraintIntersection_KeepsTheReceiversValueOfAConflict(t *testing.T) {
+	t.Parallel()
+	first := &ir.Constraints{Pattern: "^a", Precision: new(int64(3)), MaxLength: new(int64(9))}
+	second := &ir.Constraints{Pattern: "^b", Precision: new(int64(4)), MaxLength: new(int64(5))}
+
+	met := intersectionOf(first, second)
+
+	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPrecision, ir.ConstraintKeywordPattern},
+		met.ConflictingKeywords(), "in keyword order")
+	constraints := met.Constraints()
+	require.NotNil(t, constraints)
+	assert.Equal(t, "^a", constraints.Pattern, "the receiver's pattern")
+	assert.Equal(t, int64(3), *constraints.Precision, "the receiver's precision")
+	assert.Equal(t, int64(5), *constraints.MaxLength, "an agreeing keyword meets")
+	assert.Equal(t, "^b", intersectionOf(second, first).Constraints().Pattern, "swapped, the other receiver's")
+}
+
+// TestConstraintIntersection_AConflictAbsorbs pins that a refused keyword
+// stays refused whatever is intersected after, the receiver's value too, and
+// that the summary of many distinct patterns lists one keyword, so a chain's
+// summary is one bounded value however many it writes.
+func TestConstraintIntersection_AConflictAbsorbs(t *testing.T) {
+	t.Parallel()
+	met := intersectionOf(&ir.Constraints{Pattern: "^a"}, &ir.Constraints{Pattern: "^b"})
+	for name, next := range map[string]*ir.Constraints{
+		"nothing":               nil,
+		"the receiver's value":  {Pattern: "^a"},
+		"the other value":       {Pattern: "^b"},
+		"a third":               {Pattern: "^c"},
+		"another keyword alone": {MinLength: new(int64(1))},
+	} {
+		after := met.Intersect(ir.ConstraintIntersectionOf(next))
+		assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, after.ConflictingKeywords(), name)
+		assert.Equal(t, "^a", after.Constraints().Pattern, name)
+	}
+
+	many := ir.ConstraintIntersectionOf(nil)
+	for i := range 200 {
+		many = many.Intersect(ir.ConstraintIntersectionOf(&ir.Constraints{Pattern: fmt.Sprintf("^p%d", i)}))
+	}
+	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, many.ConflictingKeywords())
+	assert.Equal(t, "^p0", many.Constraints().Pattern)
+}
+
+// TestConstraintIntersection_ModifiesNeitherSide pins that an intersection is
+// a value: intersecting reads both sides and writes neither, and the set it
+// gives is a copy its caller may change.
+func TestConstraintIntersection_ModifiesNeitherSide(t *testing.T) {
+	t.Parallel()
+	first := &ir.Constraints{Min: bigValOf(t, "1"), Pattern: "^a", MaxLength: new(int64(9))}
+	second := &ir.Constraints{Min: bigValOf(t, "4"), Pattern: "^b", MaxLength: new(int64(3))}
+	left, right := ir.ConstraintIntersectionOf(first), ir.ConstraintIntersectionOf(second)
+
+	met := left.Intersect(right)
+	given := met.Constraints()
+	given.Pattern = "changed"
+	*given.MaxLength = 100
+
+	assert.Equal(t, &ir.Constraints{Min: bigValOf(t, "1"), Pattern: "^a", MaxLength: new(int64(9))}, first)
+	assert.Equal(t, &ir.Constraints{Min: bigValOf(t, "4"), Pattern: "^b", MaxLength: new(int64(3))}, second)
+	assert.Equal(t, first, left.Constraints(), "the receiver holds what it held")
+	assert.Equal(t, "^a", met.Constraints().Pattern, "the intersection holds what it held")
+	assert.Equal(t, int64(3), *met.Constraints().MaxLength)
+	assert.Empty(t, left.ConflictingKeywords(), "the receiver gained no conflict")
+}
+
+// intersectionPool is sets drawn on every keyword an intersection meets
+// differently: bounds, a magnitude spelled two ways, steps whose common
+// multiple neither writes, two patterns, two precisions, uniqueItems, nil.
+func intersectionPool(t *testing.T) []*ir.Constraints {
+	t.Helper()
+	return []*ir.Constraints{
+		nil,
+		{Min: bigValOf(t, "1"), MaxLength: new(int64(9))},
+		{Min: bigValOf(t, "1e0"), Max: bigValOf(t, "5"), UniqueItems: true},
+		{MultipleOf: bigValOf(t, "4"), Pattern: "^a"},
+		{MultipleOf: bigValOf(t, "6"), Precision: new(int64(3))},
+		{MultipleOf: bigValOf(t, "1e1"), Pattern: "^b", MinLength: new(int64(2))},
+		{MultipleOf: bigValOf(t, "0.4"), Precision: new(int64(4)), MaxLength: new(int64(4))},
+		{Pattern: "^a", ExclusiveMin: bigValOf(t, "-2")},
+	}
+}
+
+// TestConstraintIntersection_IsAssociativeAndCommutativeButForAConflict holds
+// the meet to the laws a range's join over jump links needs: every grouping
+// of three sets gives one result, its conflicting values included, and either
+// order of two gives one result but for a conflicting keyword's value.
+func TestConstraintIntersection_IsAssociativeAndCommutativeButForAConflict(t *testing.T) {
+	t.Parallel()
+	keywords := declaredConstraintKeywords(t)
+	pool := intersectionPool(t)
+	for i, a := range pool {
+		for j, b := range pool {
+			ab, ba := intersectionOf(a, b), intersectionOf(b, a)
+			assert.Equal(t, ab.ConflictingKeywords(), ba.ConflictingKeywords(), "%d∩%d against %d∩%d", i, j, j, i)
+			agreeing := slices.DeleteFunc(slices.Clone(keywords), func(keyword ir.ConstraintKeyword) bool {
+				return slices.Contains(ab.ConflictingKeywords(), keyword)
+			})
+			assertSameConstraints(t, agreeing, ab.Constraints(), ba.Constraints(), fmt.Sprintf("%d∩%d against %d∩%d", i, j, j, i))
+			for k, c := range pool {
+				left := ab.Intersect(ir.ConstraintIntersectionOf(c))
+				right := ir.ConstraintIntersectionOf(a).Intersect(intersectionOf(b, c))
+				at := fmt.Sprintf("(%d∩%d)∩%d against %d∩(%d∩%d)", i, j, k, i, j, k)
+				assert.Equal(t, left.ConflictingKeywords(), right.ConflictingKeywords(), at)
+				assertSameConstraints(t, keywords, left.Constraints(), right.Constraints(), at)
+			}
+		}
+	}
+}
+
+// TestConstraintIntersection_ThreeStepsMeetAlikeInEveryOrderAndGrouping pins
+// a step three distinct multipleOf keywords make: their least common multiple,
+// which none writes, in each of the six orders and both groupings.
+func TestConstraintIntersection_ThreeStepsMeetAlikeInEveryOrderAndGrouping(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		steps [3]string
+		want  string
+	}{
+		"integers":               {[3]string{"4", "6", "10"}, "60"},
+		"fractions and a power":  {[3]string{"0.4", "0.6", "1e1"}, "30"},
+		"steps far below a unit": {[3]string{"1e-2000", "3e-2000", "7e-2000"}, "21e-2000"},
+	} {
+		want := &ir.Constraints{MultipleOf: bigValOf(t, tc.want)}
+		for _, order := range [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
+			sets := [3]*ir.Constraints{}
+			for k, at := range order {
+				sets[k] = &ir.Constraints{MultipleOf: bigValOf(t, tc.steps[at])}
+			}
+			left := intersectionOf(sets[0], sets[1], sets[2])
+			right := ir.ConstraintIntersectionOf(sets[0]).Intersect(intersectionOf(sets[1], sets[2]))
+			for grouping, met := range map[string]ir.ConstraintIntersection{"left": left, "right": right} {
+				at := fmt.Sprintf("%s, order %v, grouped %s", name, order, grouping)
+				assert.Empty(t, met.ConflictingKeywords(), at)
+				assert.True(t, ir.SameKeywordValue(want, met.Constraints(), ir.ConstraintKeywordMultipleOf),
+					"%s: %+v", at, met.Constraints())
+			}
+		}
+	}
+}
+
+// TestConstraintIntersection_BoundsAStepByItsNumerator pins the step meet's
+// bound: two 600-digit steps, one twice the other, meet to the larger, as do
+// they beside a third dividing it, in every grouping; steps whose multiple's
+// numerator in lowest terms passes 1,024 digits are refused, 1e2000 beside
+// 3e2000 among them, while 1e2000 written twice is one step.
+func TestConstraintIntersection_BoundsAStepByItsNumerator(t *testing.T) {
+	t.Parallel()
+	ones, twos := strings.Repeat("1", 600), strings.Repeat("2", 600)
+	coprimeA := new(big.Int).Exp(big.NewInt(2), big.NewInt(1730), nil).String()
+	coprimeB := new(big.Int).Exp(big.NewInt(3), big.NewInt(1100), nil).String()
+	require.Greater(t, len(coprimeA)+len(coprimeB), 1025, "their product passes the bound")
+	for name, tc := range map[string]struct {
+		steps []string
+		want  string // "" where the step is refused
+	}{
+		"one 600-digit step twice another":      {[]string{ones, twos}, twos},
+		"the same, the larger first":            {[]string{twos, ones}, twos},
+		"the same, beside a step dividing both": {[]string{ones, "3", twos}, twos},
+		"the same, grouped the other way":       {[]string{"3", twos, ones}, twos},
+		"two steps whose multiple passes":       {[]string{coprimeA, coprimeB}, ""},
+		"the same, beside one":                  {[]string{coprimeA, "1", coprimeB}, ""},
+		"a step whose numerator passes":         {[]string{"1e2000", "3e2000"}, ""},
+		"that step written twice":               {[]string{"1e2000", "1e2000"}, "1e2000"},
+		"one numerator digit past the bound":    {[]string{"1e1024", "3e1024"}, ""},
+		"a multiple of 1,024 numerator digits":  {[]string{"1e1023", "3e1023"}, "3e1023"},
+	} {
+		sets := make([]*ir.Constraints, len(tc.steps))
+		for i, step := range tc.steps {
+			sets[i] = &ir.Constraints{MultipleOf: bigValOf(t, step)}
+		}
+		groupings := map[string]ir.ConstraintIntersection{"left": intersectionOf(sets...)}
+		if len(sets) == 3 {
+			groupings["right"] = ir.ConstraintIntersectionOf(sets[0]).Intersect(intersectionOf(sets[1], sets[2]))
+		}
+		for grouping, met := range groupings {
+			at := name + ", grouped " + grouping
+			if tc.want == "" {
+				assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordMultipleOf}, met.ConflictingKeywords(), at)
+				assert.True(t, ir.SameKeywordValue(sets[0], met.Constraints(), ir.ConstraintKeywordMultipleOf),
+					"%s: the receiver's step is kept", at)
+				continue
+			}
+			assert.Empty(t, met.ConflictingKeywords(), at)
+			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, tc.want)}, met.Constraints(),
+				ir.ConstraintKeywordMultipleOf), at)
+		}
+	}
+}
+
+// stepMeet is the step two multipleOf keywords meet to, and whether they meet.
+func stepMeet(t *testing.T, x, y string) (*ir.Constraints, bool) {
+	t.Helper()
+	met := intersectionOf(&ir.Constraints{MultipleOf: bigValOf(t, x)}, &ir.Constraints{MultipleOf: bigValOf(t, y)})
+	return met.Constraints(), len(met.ConflictingKeywords()) == 0
+}
+
+// TestConstraintIntersection_MeetsTwoStepsToTheirCommonMultiple pins the step
+// two multipleOf keywords make, in both orders: one step that is a multiple of
+// the other, or their least common multiple, at scales far below a unit too;
+// and a refusal for a step that is not positive and for one whose numerator in
+// lowest terms, or whose multiple's, passes 1,024 digits, a step 10^1000001
+// times a digit among them.
+func TestConstraintIntersection_MeetsTwoStepsToTheirCommonMultiple(t *testing.T) {
+	t.Parallel()
+	threes := func(n int) string { return strings.Repeat("3", n) }
+	for _, tc := range []struct {
+		name, x, y string
+		want       string // "" where the pair is refused
+	}{
+		{"one step", "3", "3", "3"},
+		{"one step spelled two ways", "10", "1e1", "10"},
+		{"a multiple of the other", "6", "2", "6"},
+		{"a decimal multiple of the other", "0.25", "0.01", "0.25"},
+		{"two primes", "3", "5", "15"},
+		{"sharing a factor", "4", "6", "12"},
+		{"two decimals", "0.4", "0.6", "1.2"},
+		{"a decimal beside an integer", "0.4", "3", "6"},
+		{"trailing zeros on one side", "30", "4", "60"},
+		{"a shift past the cap", "3e100", "7", "21e100"},
+		{"a shift past the cap, with powers of two to cover", "3e100", "7168", "21e100"},
+		{"far below one", "3e-1000001", "7e-1000002", "21e-1000001"},
+		{"at the bottom of the range", "3e-999999999999999999", "7e-999999999999999999", "21e-999999999999999999"},
+		{"a multiple of 1,024 digits", threes(1023), "7", "2" + threes(1022) + "1"},
+		{"a multiple past 1,024 digits", threes(1024), "7", ""},
+		{"a numerator past 1,024 digits", "3e1000001", "7", ""},
+		{"far apart on either side of one", "3e1000001", "7e-1000001", ""},
+		{"a shift no integer could hold", "3e999999999999999998", "7e-999999999999999999", ""},
+		{"a multiple past what a Decimal holds", "9e999999999999999999", "7", ""},
+		{"a zero step", "0", "2", ""},
+		{"a negative step", "-3", "2", ""},
+	} {
+		for _, pair := range [][2]string{{tc.x, tc.y}, {tc.y, tc.x}} {
+			got, met := stepMeet(t, pair[0], pair[1])
+			at := fmt.Sprintf("%s: %.40s and %.40s", tc.name, pair[0], pair[1])
+			require.Equal(t, tc.want != "", met, at)
+			if met {
+				assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, tc.want)}, got,
+					ir.ConstraintKeywordMultipleOf), "%s: %+v", at, got.MultipleOf)
+			}
+		}
+	}
+}
+
+// TestConstraintIntersection_KeepsAStepItChoseAsWritten pins that a step the
+// other divides is the literal a declaration wrote, so only a number no
+// declaration wrote is spelled by the meet.
+func TestConstraintIntersection_KeepsAStepItChoseAsWritten(t *testing.T) {
+	t.Parallel()
+	for _, pair := range [][2]string{{"6.0", "2"}, {"2", "6.0"}} {
+		got, met := stepMeet(t, pair[0], pair[1])
+		require.True(t, met)
+		assert.Equal(t, ir.BigVal("6.0"), *got.MultipleOf)
+	}
+}
+
+// TestConstraintIntersection_StepsMatchTheIntegerLeastCommonMultiple holds the
+// decimal reading to integers it can be computed from: every pair of small
+// coefficients at every pair of small scales, multiplied up to integers and
+// compared with math/big.
+func TestConstraintIntersection_StepsMatchTheIntegerLeastCommonMultiple(t *testing.T) {
+	t.Parallel()
+	const unit = 3 // past every scale below
+	scaleUp := func(coefficient int64, exponent int) *big.Int {
+		return new(big.Int).Mul(big.NewInt(coefficient), new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(exponent+unit)), nil))
+	}
+	for a := int64(1); a <= 36; a++ {
+		for b := int64(1); b <= 36; b++ {
+			for _, scale := range [][2]int{{0, 0}, {0, 2}, {2, 0}, {-2, 1}, {1, -2}, {-1, -1}} {
+				x, y := scaleUp(a, scale[0]), scaleUp(b, scale[1])
+				lcm := new(big.Int).Mul(new(big.Int).Quo(x, new(big.Int).GCD(nil, nil, x, y)), y)
+				want := fmt.Sprintf("%se-%d", lcm, unit)
+
+				got, met := stepMeet(t, fmt.Sprintf("%de%d", a, scale[0]), fmt.Sprintf("%de%d", b, scale[1]))
+
+				require.True(t, met, "%de%d and %de%d", a, scale[0], b, scale[1])
+				assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, want)}, got,
+					ir.ConstraintKeywordMultipleOf), "%de%d and %de%d make %s", a, scale[0], b, scale[1], want)
+			}
+		}
+	}
+}
