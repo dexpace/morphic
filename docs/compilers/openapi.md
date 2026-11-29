@@ -3453,15 +3453,16 @@ The declarations are read in the order the source writes them, a `$ref` entry's 
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
 is not kept verbatim. A report names a declaration in a document other than the one it stands in
-with that document's name, and one in its own by its pointer alone: where the declaration is
-written, a `$ref` property at the property whatever its value comes through, and a member a part
-settled at the declaration whose identity it keeps. A member written nowhere, as one only a part's
-entries declare, is placed by what its declarations gave it: a report about a field it took from one
-declaration, its title, description, external docs, default, examples, deprecation, XML hints or a
-key kept under `Unmodeled`, sits at, and names, the place where that declaration writes it, the
-first written of those giving the value; a field several give together, its type, its bounds or its
-visibility, belongs to its type, so a report about it sits at the one place that type is written, or
-else at the pointer of the model whose composition settled it. Every report of the fold
+with that document's name, and one in its own by its pointer alone. A report about a field sits at,
+and names, the place that writes the value it speaks of: where a declaration is written, a `$ref`
+property at the property whatever its value comes through, and, for a member a part settled, where
+the declaration it took that field from writes it, for a field it took from one declaration, its
+title, description, external docs, default, examples, deprecation, XML hints or a key kept under
+`Unmodeled`, the first written of those giving the value. A field several declarations give
+together, its type, its bounds or its visibility, belongs to its type: a report about it sits at the
+one place that type is written, or else where the member is written, or, for one written nowhere, as
+a member only a part's entries declare, at the pointer of the model whose composition settled it.
+Every report of the fold
 sits where it names the declaration it is about, in that declaration's document, never at the entry
 bringing it, and names no node beside that place (`Provenance.Node`). It lists what else it concerns
 ([provenance](../ir/provenance.md#related-places)). A report about two declarations lists first the
@@ -3578,7 +3579,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten`,
   `schema.TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten`,
   `schema.TestMembers_ASettledMembersInlineTypeIsNoBaseOfWhatComposesIt`,
-  `schema.TestMembers_AReportNamesABroughtMemberWhereItIsWritten`,
+  `schema.TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes`,
+  `schema.TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten`,
   `schema.TestMembers_ADeclarationASettledModelHoldsKeepsWhereItsTypeIsWritten`,
   `schema.TestMembers_TheSettlementAsksItsContextBeforeEachModel`,
   `schema.TestAllOf_ADefaultIsItsOwnTypesWhicheverDeclarationTheNodeCopies`,

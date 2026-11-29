@@ -54,8 +54,8 @@ type Merger struct {
 	// Walk is the walk that declared the field.
 	Walk FieldDeclarationContext
 	// valueSites, when non-nil, records where the value of each field a fold
-	// takes from one declaration is written (singleSource), for a member
-	// written nowhere, whose reports a fold composing it sites there.
+	// takes from one declaration is written (singleSource), for the member a
+	// settlement folds, whose reports a fold composing it sites there.
 	valueSites map[string]ir.Provenance
 }
 
@@ -140,8 +140,8 @@ type declaration struct {
 	// may be written (Declared.TypeAt), and owner the model declaring it.
 	typeAt []ir.Provenance
 	owner  ir.TypeID
-	// valueAt is, for a member written nowhere that an entry brings, where
-	// the value of each field its fold took from one declaration is written
+	// valueAt is, for a settled member an entry brings, where the value of
+	// each field its fold took from one declaration is written
 	// (Declared.ValueAt), by the field's name in a report.
 	valueAt map[string]ir.Provenance
 }
@@ -507,20 +507,19 @@ func (f *folding) named(irProvenance ir.Provenance, in int) string {
 }
 
 // place is where decls[i] was written, in its own document, as a declaration
-// an entry brings may be written in another: where the declaration is
-// written, a $ref property's at the property, whatever its value comes
-// through, and a member an entry brings at the declaration whose identity it
-// keeps. A member written nowhere, which the model's composition settled
-// (unwrittenOwner), is placed at the one place its type is written, or else
-// at that model, which no model composing that one moves. A source out of
-// range reads as the composing model's document.
+// an entry brings may be written in another, for a report about what several
+// declarations give together, its type, bounds or visibility: where it is
+// written, a $ref property's at the property, and a member an entry brings
+// at the one place its type is written, or else where the member is written,
+// or, written nowhere, as one its model's composition settled
+// (unwrittenOwner), at that model, which no model composing it moves. A
+// source out of range reads as the composing model's document.
 func (f *folding) place(i int) ir.Provenance { return declarationPlace(f.g, f.decls[i]) }
 
-// placeOf is where decls[i] writes field, the field a report is about: where
-// it is written (place), but for a member written nowhere whose own fold took
-// field from one declaration, where that one writes it (declaration.valueAt).
-// A field several declarations give jointly belongs to the type, placed as
-// place places it.
+// placeOf is where decls[i] writes field, the field a report is about: for a
+// settled member whose fold took field from one declaration, where that one
+// writes it (declaration.valueAt), and else where place places it, a field
+// several declarations give jointly belonging to the type.
 func placeOf(f *folding, i int, field string) ir.Provenance {
 	return valuePlace(f.g, f.decls[i], field)
 }
@@ -537,10 +536,12 @@ func valuePlace(g *Merger, declarationValue declaration, field string) ir.Proven
 // reads it, for a declaration no fold holds, as one past the fold's bound.
 func declarationPlace(g *Merger, declarationValue declaration) ir.Provenance {
 	irProvenance := declarationValue.property.Provenance
-	if owner, unwritten := unwrittenOwner(g, declarationValue); unwritten {
-		irProvenance = owner.Provenance
-		if typeAt := declarationValue.typeAt; len(typeAt) == 1 && typeAt[0].Pointer != declarationValue.property.Provenance.Pointer {
-			irProvenance = typeAt[0]
+	if declarationValue.via != nil && len(declarationValue.typeAt) == 1 {
+		irProvenance = declarationValue.typeAt[0]
+	}
+	if irProvenance.Pointer == declarationValue.property.Provenance.Pointer {
+		if owner, unwritten := unwrittenOwner(g, declarationValue); unwritten {
+			irProvenance = owner.Provenance
 		}
 	}
 	return placed(g, irProvenance)

@@ -29,9 +29,9 @@ type RedeclaredWireNameTable map[string]Declared
 type Declared struct {
 	ir.PropertyDecl
 	TypeAt []ir.Provenance
-	// ValueAt is, for a member written nowhere, where the value of each
-	// field its fold took from one declaration is written, by the field's
-	// name in a report (Merger.valueSites).
+	// ValueAt is, for a settled member, where the value of each field its
+	// fold took from one declaration is written, by the field's name in a
+	// report (Merger.valueSites).
 	ValueAt map[string]ir.Provenance
 }
 
@@ -100,11 +100,13 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 	if len(decls) < 2 {
 		return nil
 	}
+	valueSites := map[string]ir.Provenance{}
+	merger.valueSites = valueSites
 	if !slices.ContainsFunc(decls, isBrought) {
 		merged, diags := merger.fold(decls)
 		merger.discardDropped(decls, merged)
 		idx.place(pos, merged)
-		idx.typeAt[merged.WireName] = merger.typeSites(merged, decls)
+		idx.typeAt[merged.WireName], idx.valueAt[merged.WireName] = merger.typeSites(merged, decls), valueSites
 		return deciding(diags, merged.ID)
 	}
 	own := slices.DeleteFunc(slices.Clone(decls), isBrought)
@@ -115,10 +117,8 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 		_, field = fieldSpan(judged)
 	}
 	var assembled []jsontext.Pointer
-	var valueSites map[string]ir.Provenance
 	if !kept {
-		valueSites = map[string]ir.Provenance{}
-		assembled, merger.valueSites = assembledFrom(decls), valueSites
+		assembled = assembledFrom(decls)
 	}
 	merged, diags := merger.foldAt(decls, field, assembled)
 	merger.discardDropped(decls, merged)

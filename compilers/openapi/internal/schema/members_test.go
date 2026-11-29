@@ -305,23 +305,23 @@ func TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten(t *testin
 	}
 }
 
-// TestMembers_AReportNamesABroughtMemberWhereItIsWritten pins what a report
-// says of a member an entry brings settled. A member keeping its first
-// declaration's identity is named where that declaration is written, though
-// another gave its type: a report names the declaration whose say it did not
-// carry, where written, and no longer the place of its type
+// TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes pins what a
+// report about a type says of a member an entry brings settled: where one
+// declaration gave its type, the report names that declaration, not the
+// first the member keeps the identity of, which says another type, as every
+// report names a place writing what it speaks of
 // (docs/compilers/openapi.md#allof-redeclared-property). Where its model's
 // composition built the type of what only its entries declare, nothing is
-// written where the model declares it, so the report names that model. Either
-// way the report sits where it names.
-func TestMembers_AReportNamesABroughtMemberWhereItIsWritten(t *testing.T) {
+// written where the model declares it, so the report names that model.
+// Either way the report sits where it names.
+func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 	t.Parallel()
 	holding := func(schema string) string { return "{type: object, properties: {p: " + schema + "}}" }
 	const composing = "{allOf: [{$ref: '#/components/schemas/M'}, {$ref: '#/components/schemas/C'}]}"
 	for name, tc := range map[string]struct{ part, over string }{
-		"the declaration whose identity it keeps": {
+		"the declaration giving its type": {
 			part: "{allOf: [" + holding("{type: string}") + ", " + holding("{type: integer}") + "]}",
-			over: "/components/schemas/M/allOf/0/properties/p",
+			over: "/components/schemas/M/allOf/1/properties/p",
 		},
 		"the model settling what is written nowhere": {
 			part: "{allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}",
@@ -416,12 +416,31 @@ func TestMembers_RequiresAndTheDiscriminatorFollowTheDeclaredMember(t *testing.T
 	}
 }
 
+// TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten pins a
+// report about a description a member an entry brings lost: M keeps its own
+// declaration's identity, at M/allOf/1, and Base's description, and N's own
+// description overrides it, so the report sits at, and names, Base's
+// declaration, which writes the description, and not M's, which writes none.
+func TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten(t *testing.T) {
+	t.Parallel()
+	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    Base: {type: object, properties: {p: {type: string, description: base}}}\n"+
+			"    M: {allOf: [{$ref: '#/components/schemas/Base'}, {type: object, properties: {p: {type: string}}}]}\n"+
+			"    N: {allOf: [{$ref: '#/components/schemas/M'}, {type: object, properties: {p: {type: string, description: n}}}]}\n"))
+
+	at := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Base/properties/p")
+	require.Len(t, at, 1, "%+v", diags)
+	assert.Contains(t, at[0].Message, "give its description differently; kept the one the declaration at "+
+		"/components/schemas/N/allOf/1/properties/p gives over the one at /components/schemas/Base/properties/p")
+	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/M/allOf/1/properties/p"))
+}
+
 // TestMembers_AModelIsSettledAfterWhatItComposes pins a model composing one
 // whose member a fold settles: it reads that member settled, through an
 // alias entry too, whichever is declared first, so Mid's integer, not its own
-// number, is what Top's string meets. Each conflict sits where Mid writes the
-// member, whose identity it keeps, and no longer where Base writes the
-// integer: a report names the declaration it did not carry where written
+// number, is what Top's string meets. Each conflict sits where Base writes
+// that integer, not where Mid writes the member it keeps the identity of,
+// which says number: a report about a type names a place writing it
 // (docs/compilers/openapi.md#allof-redeclared-property).
 func TestMembers_AModelIsSettledAfterWhatItComposes(t *testing.T) {
 	t.Parallel()
@@ -431,7 +450,7 @@ func TestMembers_AModelIsSettledAfterWhatItComposes(t *testing.T) {
 		"    Aliased:\n      allOf: [{$ref: '#/components/schemas/Mid', description: d}, {type: object, properties: {id: {type: string}}}]\n"
 	for _, order := range []string{base + mid + tops, tops + mid + base} {
 		_, diags := composedDoc(t, order)
-		found := diagsAtPointer(diags, diag.ConflictingRedecl, "/components/schemas/Mid/allOf/1/properties/id")
+		found := diagsAtPointer(diags, diag.ConflictingRedecl, "/components/schemas/Base/properties/id")
 		require.Len(t, found, 2, "%+v", diags)
 		for i, model := range []string{"Aliased", "Top"} {
 			assert.Contains(t, found[i].Message, "type/primitive/integer", model)

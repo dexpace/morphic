@@ -539,11 +539,14 @@ func TestBuiltSites_ReadsNoMoreNodesThanItsBound(t *testing.T) {
 }
 
 // TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes pins how a report
-// names a declaration an entry brings: where it is written, wherever its type
-// is. A member its model's composition settled, at either depth, is written
-// nowhere, so it is named at the one place its type is written, and where
-// that is written at several places, none, or the member's own place, at
-// that model's place, which no entry composing it moves.
+// about what several declarations give together, the type among them, names
+// a declaration an entry brings: at the one place its type is written, as
+// every report names a place writing what it speaks of, and so not at the
+// member's own declaration when another gave its type
+// (docs/compilers/openapi.md#allof-redeclared-property); where its type is
+// written at several places or none, where the member is; and for a member
+// its model's composition settled, at either depth, written nowhere, at that
+// model's place, which no entry composing it moves.
 func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 	t.Parallel()
 	reg := membersRegistry()
@@ -567,7 +570,7 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 		{property: declared("p", "type/primitive/string", "/M/allOf/properties/p")},
 	}}
 
-	for i, want := range []string{"/part/allOf/0/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
+	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
 		"/part", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
 		assert.Equal(t, want, foldingValue.at(i, i), "declaration %d", i)
 	}

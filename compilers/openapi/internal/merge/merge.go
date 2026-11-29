@@ -45,9 +45,9 @@ type ModelPropertyDeclarations struct {
 	// typeAt is where the nodes of the type of each member Settle folded may
 	// be written, by wire name (Merger.typeSites).
 	typeAt map[string][]ir.Provenance
-	// valueAt is, for each member Settle folded that is written nowhere,
-	// where the value of each field its fold took from one declaration is
-	// written, by wire name (Declared.ValueAt).
+	// valueAt is, for each member Settle folded, where the value of each
+	// field its fold took from one declaration is written, by wire name
+	// (Declared.ValueAt).
 	valueAt map[string]map[string]ir.Provenance
 }
 
