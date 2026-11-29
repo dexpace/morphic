@@ -267,8 +267,7 @@ func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position
 // TestAliasGate_AFindingAloneHoistsNoAlias holds the gate to what is kept
 // rather than what is reported (holdFindingAlone): a value no JSON renders,
 // beside a $ref at each gate position, at each minor for a draft's keywords,
-// beside an inline principal's type at items, and beside a $ref to an object,
-// as an annotation that says nothing is.
+// and beside a string's type at items, under an inline principal or not.
 func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/T'"
@@ -305,6 +304,13 @@ func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 				t.Parallel()
 				document := func(principal string) string {
 					return openapitest.ComponentSpecVer(version, "    S: {type: array, items: {allOf: [{type: string"+principal+"}]}}\n")
+				}
+				holdFindingAlone(t, document(", "+spelling), document(""), document(""), "/components/schemas/S/items", true)
+			})
+			t.Run(version+" "+spelling+" at items itself", func(t *testing.T) {
+				t.Parallel()
+				document := func(beside string) string {
+					return openapitest.ComponentSpecVer(version, "    S: {type: array, items: {type: string"+beside+"}}\n")
 				}
 				holdFindingAlone(t, document(", "+spelling), document(""), document(""), "/components/schemas/S/items", true)
 			})
