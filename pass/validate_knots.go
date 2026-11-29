@@ -68,22 +68,24 @@ func (x typeIndex) isUnion(ref *ir.TypeRef) bool {
 }
 
 // leadsToUnion reports whether td is a union, or an alias scalar whose bases
-// reach one within maxAliasHops.
+// reach one, however many there are; a cycle of them reaches none, which the
+// set of scalars read ends.
 func leadsToUnion(doc *ir.Document, td ir.TypeDef) bool {
-	for range maxAliasHops {
+	read := map[*ir.Scalar]bool{}
+	for {
 		switch t := td.(type) {
 		case *ir.Union:
 			return true
 		case *ir.Scalar:
-			if t == nil || t.Base == nil {
+			if t == nil || t.Base == nil || read[t] {
 				return false
 			}
+			read[t] = true
 			td = doc.Types[t.Base.Target]
 		default:
 			return false
 		}
 	}
-	return false
 }
 
 // edgeSink takes the edges eachEdge reads: it counts them, then fills a list

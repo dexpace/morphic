@@ -436,3 +436,19 @@ func TestDocument_MembersFlattensAModelOnceWhateverNamesIt(t *testing.T) {
 	}
 	assert.Equal(t, 1, *flattenings, "the model is flattened once")
 }
+
+// TestDocument_AliasChainsIsOneIndexReadLive pins the index a view's steps
+// read alias chains through, reading the registry as it stands when a chain is
+// first asked, so a node added after the view is built is read.
+func TestDocument_AliasChainsIsOneIndexReadLive(t *testing.T) {
+	t.Parallel()
+	compiledDocumentView := compileddoc.New(&ir.Document{Types: irtest.DocOf(aliasChain("late", 3, "n")...).Types})
+	compiledDocumentView.Types["n"] = irtest.ModelOf("n", func(*ir.Model) {})
+
+	end, nullable, cyclic := compiledDocumentView.AliasChains().ChainEnd("late000")
+
+	assert.Equal(t, ir.TypeID("n"), end)
+	assert.False(t, nullable)
+	assert.False(t, cyclic)
+	assert.Equal(t, compiledDocumentView.Types["n"], compiledDocumentView.Stands("late000"))
+}

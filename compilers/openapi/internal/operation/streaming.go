@@ -40,16 +40,14 @@ func (s streamCandidate) frame(reg ir.TypeRegistry) ir.TypeRef {
 }
 
 // listBehind returns the List id stands for, read through the alias scalars a
-// $ref with siblings hoists, and false where it stands for anything else.
+// $ref with siblings hoists however many there are, and false where it stands
+// for anything else, a cycle of aliases among them (aliasChainOf).
 func listBehind(reg ir.TypeRegistry, id ir.TypeID) (*ir.List, bool) {
-	for range maxBodyAliasHops {
-		base, alias := ir.AliasBase(reg, id)
-		if !alias {
-			break
-		}
-		id = base
-	}
-	list, ok := reg[id].(*ir.List)
+	_, td, _, _ := aliasChainOf(func(id ir.TypeID) (ir.TypeDef, bool) {
+		td, held := reg[id]
+		return td, held
+	}, id)
+	list, ok := td.(*ir.List)
 	return list, ok
 }
 

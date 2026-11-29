@@ -28,10 +28,6 @@ const (
 	shapeAnything
 )
 
-// maxAliasHops bounds how many alias scalars settle follows, so a cycle of
-// aliases ends.
-const maxAliasHops = 64
-
 // primitiveShape is the shape of a primitive of kind primitiveKind. Every kind
 // has one: TestPrimitiveShapes_EveryPrimitiveKindHasARow holds the cases to the
 // kinds ir declares.
@@ -131,14 +127,16 @@ func lesser(a, b *int64) *int64 {
 	return a
 }
 
-// settle follows alias scalars from target for at most maxAliasHops hops,
-// conjoining what each declares into b, and returns the shape the value is, the
-// type the chain ends at, and whether a scalar or list on the way holds an
-// encoding. The type is nil where the chain meets nothing declared or runs past
-// the hops, and the shape then is shapeNotChecked.
+// settle follows alias scalars from target to the end of their chain, however
+// long, conjoining what each declares into b, and returns the shape the value
+// is, the type the chain ends at, and whether a scalar or list on the way holds
+// an encoding. The type is nil where the chain meets nothing declared or meets
+// a scalar twice, and the shape then is shapeNotChecked; the set of scalars
+// read bounds the walk.
 func settle(doc *ir.Document, target ir.TypeID, b *bounds) (shape, ir.TypeDef, bool) {
 	encoded := false
-	for range maxAliasHops {
+	read := map[ir.TypeID]bool{}
+	for !read[target] {
 		td := doc.Types[target]
 		if ir.IsNilTypeDef(td) {
 			return shapeNotChecked, nil, encoded
@@ -150,6 +148,7 @@ func settle(doc *ir.Document, target ir.TypeID, b *bounds) (shape, ir.TypeDef, b
 			if t.Base == nil {
 				return shapeNotChecked, td, encoded
 			}
+			read[target] = true
 			target = t.Base.Target
 		case *ir.Primitive:
 			return primitiveShape(t.PrimitiveKind), td, encoded

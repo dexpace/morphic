@@ -163,26 +163,15 @@ func rawTuple(node func(ir.TypeID) (ir.TypeDef, bool), tuple *ir.Tuple) bool {
 
 // rawBytes reports whether ref ends in bytes that travel raw, through the alias
 // scalars a hoisted position puts over the primitive, none of which re-encodes
-// it: a `format: byte` element is base64 text. The walk is bounded by
-// maxBodyAliasHops.
+// it: a `format: byte` element is base64 text. A chain naming no node or
+// meeting an alias twice ends in none (aliasChainOf).
 func rawBytes(node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef) bool {
-	id := ref.Target
-	for range maxBodyAliasHops {
-		td, found := node(id)
-		if !found {
-			return false
-		}
-		switch t := td.(type) {
-		case *ir.Primitive:
-			return t.PrimitiveKind == ir.PrimitiveBytes
-		case *ir.Scalar:
-			if t.Base == nil || t.Encoding != nil && t.Encoding.Name != "" {
-				return false
-			}
-			id = t.Base.Target
-		default:
-			return false
-		}
+	aliases, td, _, _ := aliasChainOf(node, ref.Target)
+	primitive, isPrimitive := td.(*ir.Primitive)
+	if !isPrimitive || primitive.PrimitiveKind != ir.PrimitiveBytes {
+		return false
 	}
-	return false
+	return !slices.ContainsFunc(aliases, func(scalar *ir.Scalar) bool {
+		return scalar.Encoding != nil && scalar.Encoding.Name != ""
+	})
 }

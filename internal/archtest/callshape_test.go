@@ -153,16 +153,18 @@ var callShapeBaseline = map[string]map[string]int{
 		// ir.AliasChainIndex reads its types through, and the steps and joins
 		// an ir.AliasChainAnswers and an ir.AliasChainSegmentJoins are built of:
 		// designed seams.
-		"compilers/openapi":                    2,
-		"compilers/openapi/internal/merge":     12,
-		"compilers/openapi/internal/promotion": 1,
-		"compilers/openapi/internal/schema":    1,
-		"engine/report":                        1,
-		"internal/census":                      1,
-		"internal/harness":                     1,
-		"ir/irfacts":                           5,
-		"ir/irverify":                          2,
-		"pass":                                 18,
+		"compilers/openapi":                      2,
+		"compilers/openapi/internal/compileddoc": 1,
+		"compilers/openapi/internal/convention":  2,
+		"compilers/openapi/internal/merge":       13,
+		"compilers/openapi/internal/promotion":   1,
+		"compilers/openapi/internal/schema":      1,
+		"engine/report":                          1,
+		"internal/census":                        1,
+		"internal/harness":                       1,
+		"ir/irfacts":                             5,
+		"ir/irverify":                            2,
+		"pass":                                   18,
 	},
 }
 

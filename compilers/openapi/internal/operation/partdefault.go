@@ -166,26 +166,19 @@ type valueReading struct {
 }
 
 // readValue reads the value of type ref as its default content type is keyed
-// (valueReading), through the alias scalars on its chain, noting the encoding
-// the first scalar naming one names, and bounded by maxBodyAliasHops.
+// (valueReading), through the alias scalars on its chain, however long, noting
+// the encoding the first scalar naming one names. A chain naming no node, or
+// meeting an alias twice, reads nothing (aliasChainOf).
 func readValue(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules specrules.EncodingRules, ref ir.TypeRef, encodedBy contentEncoding) valueReading {
-	encoding := ""
-	id := ref.Target
-	for range maxBodyAliasHops {
-		td, found := node(id)
-		if !found {
-			return valueReading{}
-		}
-		if scalar, alias := td.(*ir.Scalar); alias && scalar != nil && scalar.Base != nil {
-			if encoding == "" && scalar.Encoding != nil {
-				encoding = scalar.Encoding.Name
-			}
-			id = scalar.Base.Target
-			continue
-		}
-		return readNode(unions, node, rules, td, encoding, encodedBy)
+	aliases, td, found, cyclic := aliasChainOf(node, ref.Target)
+	if !found || cyclic {
+		return valueReading{}
 	}
-	return valueReading{}
+	encoding := ""
+	if at := slices.IndexFunc(aliases, func(scalar *ir.Scalar) bool { return scalar.Encoding != nil && scalar.Encoding.Name != "" }); at >= 0 {
+		encoding = aliases[at].Encoding.Name
+	}
+	return readNode(unions, node, rules, td, encoding, encodedBy)
 }
 
 // readNode reads td, the node a value's alias chain ends on, encoding being

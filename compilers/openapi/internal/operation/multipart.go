@@ -595,25 +595,28 @@ func catchAllValues(memoizingSchemaReader *statement.MemoizingSchemaReader, s *o
 // admitted, where the part walk reads none: under what s, the end of the chain
 // of $refs js starts, writes that it does not read (writesUnread), past a $ref
 // resolving to nothing, and beside a $ref on the chain, which the walk reads
-// to its end (schemaOf).
+// to its end (schemaOf). A chain returning to a site it read declares what
+// none of its sites shows, so it reads as declaring one; the set of sites read
+// bounds the walk.
 func declaresUnread(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable], s *oas3.Schema) bool {
 	if writesUnread(s, "") {
 		return true
 	}
 	refs := loweringContext.Bindings()
-	for range maxBodyAliasHops {
+	read := map[*oas3.JSONSchema[oas3.Referenceable]]bool{}
+	for {
 		keyword := refs.RefKeyword(js)
 		if keyword == "" {
 			return false
 		}
 		site := js.GetSchema()
-		if refs.End(js) == nil || writesUnread(site, keyword) || admitsMembers(loweringContext.Statements(), site) || len(site.GetAllOf()) > 0 ||
-			len(site.GetOneOf()) > 0 || len(site.GetAnyOf()) > 0 || site.GetProperties().Len() > 0 {
+		if read[js] || refs.End(js) == nil || writesUnread(site, keyword) || admitsMembers(loweringContext.Statements(), site) ||
+			len(site.GetAllOf()) > 0 || len(site.GetOneOf()) > 0 || len(site.GetAnyOf()) > 0 || site.GetProperties().Len() > 0 {
 			return true
 		}
+		read[js] = true
 		js = refs.Declared(js)
 	}
-	return true
 }
 
 // writesUnread reports whether s writes a keyword that can declare a property
@@ -868,32 +871,24 @@ func unionMembers(node func(ir.TypeID) (ir.TypeDef, bool), union *ir.Union) (mem
 // scalar re-encodes (rawBytes), following the alias scalars a hoisted position
 // puts over the primitive, or a list or tuple whose every element is such bytes
 // (rawTuple). A `format: byte` part is base64 text, and a url-encoded body has
-// no file parts. decided is false for a type of a kind it cannot answer for.
-// The walk is bounded by maxBodyAliasHops.
+// no file parts. decided is false for a type of a kind it cannot answer for, or
+// a chain naming no node, and a cycle of aliases is decided as no file.
 func memberFlags(node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
-	id := ref.Target
-	for range maxBodyAliasHops {
-		td, found := node(id)
-		if !found {
-			return false, false, false
-		}
-		switch t := td.(type) {
-		case *ir.List:
-			return true, multipart && rawBytes(node, t.ElementType), true
-		case *ir.Tuple:
-			return true, multipart && rawTuple(node, t), true
-		case *ir.Primitive:
-			return false, multipart && rawBytes(node, ref), true
-		case *ir.Scalar:
-			if t.Base == nil {
-				return false, false, true
-			}
-			id = t.Base.Target
-		default:
-			return false, false, false
-		}
+	_, td, _, cyclic := aliasChainOf(node, ref.Target)
+	switch t := td.(type) {
+	case nil:
+		return false, false, false
+	case *ir.List:
+		return true, multipart && rawBytes(node, t.ElementType), true
+	case *ir.Tuple:
+		return true, multipart && rawTuple(node, t), true
+	case *ir.Primitive:
+		return false, multipart && rawBytes(node, ref), true
+	case *ir.Scalar:
+		return false, false, cyclic || t.Base == nil
+	default:
+		return false, false, false
 	}
-	return false, false, true
 }
 
 // buildPartEncoding assembles the explicit encoding config of the part named
@@ -936,30 +931,39 @@ func schemaIsArray(s *oas3.Schema) bool {
 	return slices.Contains(s.GetType(), oas3.SchemaTypeArray)
 }
 
-// maxBodyAliasHops bounds the alias chains bodyNode, partTypeFlags and the
-// default content type follow over the IR (styleguide bounded-everything
-// rule), which the IR permits to be cyclic, and the $ref chain declaresUnread
-// reads. The composition partMembers reads is ir.FlattenedProperties's to
-// bound: it meets each model and alias once.
-const maxBodyAliasHops = 64
-
-// bodyNode returns the node body stands for past the alias scalars a
-// $ref-with-siblings position hoists, nil where the chain reaches no node or
-// runs past maxBodyAliasHops.
-func bodyNode(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) ir.TypeDef {
-	id := body
-	for range maxBodyAliasHops {
-		td, found := node(id)
-		if !found {
-			return nil
+// aliasChainOf returns the alias scalars the chain from id passes, nearest
+// first, and the type it ends on, read to its end however long it is: found
+// false, and no end, where a link names no node, and cyclic where it meets an
+// alias twice, which ends it on that alias. Each alias is read once, which the
+// set of those read bounds, so a chain the IR permits to be cyclic ends.
+func aliasChainOf(node func(ir.TypeID) (ir.TypeDef, bool), id ir.TypeID) (aliases []*ir.Scalar, end ir.TypeDef, found, cyclic bool) {
+	read := map[ir.TypeID]bool{}
+	for {
+		td, held := node(id)
+		if !held {
+			return aliases, nil, false, false
 		}
 		scalar, alias := td.(*ir.Scalar)
 		if !alias || scalar == nil || scalar.Base == nil {
-			return td
+			return aliases, td, true, false
 		}
-		id = scalar.Base.Target
+		if read[id] {
+			return aliases, td, true, true
+		}
+		read[id] = true
+		aliases, id = append(aliases, scalar), scalar.Base.Target
 	}
-	return nil
+}
+
+// bodyNode returns the node body stands for past the alias scalars a
+// $ref-with-siblings position hoists, nil where the chain reaches no node or
+// meets an alias twice.
+func bodyNode(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) ir.TypeDef {
+	_, td, _, cyclic := aliasChainOf(node, body)
+	if cyclic {
+		return nil
+	}
+	return td
 }
 
 // partEncodingEmpty reports whether a PartEncoding carries no information and can
