@@ -96,13 +96,14 @@ func LowerSpecWith(t *testing.T, src string, policy lowering.Policy) (*ir.Docume
 }
 
 // LowerSpecCountingLands lowers src as LowerSpec does, and returns too how
-// many hop readings were made reading what a $ref lands on.
+// many readings the run's null verdict made of a $ref landing on another, each
+// hop of an alias chain read once.
 func LowerSpecCountingLands(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
 	t.Helper()
 	lowerer, diags := LoweredFor(t, src)
 	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 	doc := lowerer.Document(t)
-	return doc, append(diags, lowerer.Diags.List()...), *landingCount(lowerer.Ctx)
+	return doc, append(diags, lowerer.Diags.List()...), nullVerdictStore(lowerer.Ctx).aliasReads
 }
 
 // LowerSpecCountingNullReads lowers src as LowerSpec does, and returns too how
@@ -118,9 +119,10 @@ func LowerSpecCountingNullReads(t *testing.T, src string) (*ir.Document, []ir.Di
 }
 
 // nullVerdictReads is the count of readings the null verdict of
-// loweringContext's run has made, kept in the run's read-once store. A run
-// keeping no such count answers -1, which no cost row accepts.
-func nullVerdictReads(lowering.Ctx) int { return -1 }
+// loweringContext's run has made, kept in the run's read-once store.
+func nullVerdictReads(loweringContext lowering.Ctx) int {
+	return nullVerdictStore(loweringContext).reads
+}
 
 // NewRawLowerer builds a fixture over a hand-constructed document, bypassing the
 // parser so nil slice/map entries (which the parser panics on) can be exercised.

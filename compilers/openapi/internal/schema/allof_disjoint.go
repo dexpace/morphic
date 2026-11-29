@@ -387,29 +387,11 @@ func unionAtoms(loweringContext lowering.Ctx, keyword string, branches []stateme
 }
 
 // nullShared reports whether the conjuncts of the allOf schema writes may share
-// a null: each may admit it wherever the IR holds it, as mayAdmitNull reads it,
-// so one keeping it out, a union none of whose branches admits it among them,
-// leaves none to share. Where the read passes the walk's budget, which
-// conjuncts it reached would follow their order, so each is read on its own:
-// one that keeps null out within its own budget decides, and otherwise they
-// share it.
+// a null: the schema's verdict admits it wherever the IR holds it, so one
+// keeping it out, a union none of whose branches admits it among them, leaves
+// none to share.
 func nullShared(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	nullsValue := newNulls(loweringContext)
-	nullsValue.variants = true
-	if nullReading := nullsValue.conjunct(loweringContext.Statements().Read(schema), nullSite{}); !nullsValue.conjuncts.Exhausted() {
-		return nullReading.admits(loweringContext)
-	}
-	keepsOut := func(read func(otherNulls *nulls) nullReading) bool {
-		anotherNulls := newNulls(loweringContext)
-		anotherNulls.variants = true
-		return read(&anotherNulls).forbids(loweringContext) && !anotherNulls.conjuncts.Exhausted()
-	}
-	if keepsOut(func(otherNulls *nulls) nullReading { return otherNulls.own(schema) }) {
-		return false
-	}
-	return !slices.ContainsFunc(conjunctsIn(loweringContext, schema), func(b *statement.Statement) bool {
-		return keepsOut(func(otherNulls *nulls) nullReading { return otherNulls.conjunct(b, nullSite{}) })
-	})
+	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext)
 }
 
 // empty reports whether a admits no value by itself, the null included as
@@ -421,13 +403,13 @@ func empty(loweringContext lowering.Ctx, a conjunctAtom) bool {
 	}
 	switch {
 	case a.st != nil:
-		return !mayAdmitNull(loweringContext, a.st, nil)
+		return !nullVerdictOf(loweringContext, a.st).mayAdmit(loweringContext)
 	case a.union != nil:
 		return !slices.ContainsFunc(a.union, func(b statement.Subschema) bool {
-			return mayAdmitNull(loweringContext, loweringContext.Statements().Subschema(b), nil)
+			return nullVerdictOf(loweringContext, loweringContext.Statements().Subschema(b)).mayAdmit(loweringContext)
 		})
 	default:
-		return typeNullVerdict(a.words) != nullAdmitted
+		return typeNullVerdict(a.words) != nullAdmittedByReference
 	}
 }
 
@@ -457,8 +439,42 @@ const unionShape = "the union it lowered as"
 // keyword, and the position lowered as shape.
 func diagUnionsShareNothing(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	comp := allOfComposition{pointer: pointer}
-	comp.disjoint = pairApart(loweringContext, schema)
+	comp.disjoint = pairApartReported(loweringContext, schema)
 	return diagDisjointConjuncts(loweringContext, comp, shape)
+}
+
+// pairApartReported is pairApart for a report, which a null both unions may
+// admit as the null verdict reads it, the policy's among them, leaves
+// unreported: the two share that value.
+func pairApartReported(loweringContext lowering.Ctx, schema *statement.Schema) []string {
+	apart := pairApart(loweringContext, schema)
+	if apart == nil || pairMayShareNull(loweringContext, schema) {
+		return nil
+	}
+	return apart
+}
+
+// pairMayShareNull reports whether every union written for the position
+// schema, beside its allOf or on its inline entries, may admit null as
+// loweringContext's policy reads it (branchesNull).
+func pairMayShareNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema))
+	dep := nullVerdictStore(loweringContext).settled
+	holders := []*statement.Schema{schema}
+	for _, entry := range allOfEntries(loweringContext, schema, "").entries {
+		if entry.schema.Ref == nil && declaresUnion(entry.schema.Schema) {
+			holders = append(holders, entry.schema.Schema)
+		}
+	}
+	for _, holder := range holders {
+		choice := holder.ChoiceKeywords()
+		for _, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
+			if len(branches) > 0 && !branchesNull(loweringContext, branches, dep).mayAdmit(loweringContext) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // keywordRank orders the keywords a disjoint report names a conjunct by: the

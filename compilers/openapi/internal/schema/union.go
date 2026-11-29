@@ -36,8 +36,8 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		ref, diags := Ref(loweringContext, ts, depth, inner, ip)
 		// The null branches say the null, so the reference admits it whatever
 		// the branch it names says, and declares it where theirs or that
-		// branch's own reference does (unionNullReading).
-		declared := ref.Nullable && ref.Inferred == "" || valueNulls(loweringContext, schema).union.declared == nullAdmitted
+		// branch's own reference does (branchesNull).
+		declared := ref.Nullable && ref.Inferred == "" || unionNull(loweringContext, schema).declared == nullAdmittedByReference
 		return builtPosition{}, nullRef(loweringContext, ref.Target, declared, true), append(diags, liftedNullFindings(loweringContext, at, schema, pointer)...)
 	}
 	if allNullUnion(loweringContext, at, schema) {
@@ -94,7 +94,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 // position that is a variant admitting null alone, as a $ref to a schema of
 // null alone is, where position elects one union of a oneOf and an anyOf and
 // what it writes beside that union, the one passed over among it, keeps null
-// out (restForbidsNull): no instance is one of both. It is nil where none is,
+// out (restNull): no instance is one of both. It is nil where none is,
 // where no variant would live, the pair then sharing no value, which its own
 // warning says, or where schema elects no union of a pair
 // (docs/compilers/openapi.md#union-beside-structure).
@@ -115,7 +115,7 @@ func pairDeadNulls(loweringContext lowering.Ctx, position, schema *statement.Sch
 			continue
 		}
 		if dead == nil {
-			if !restForbidsNull(loweringContext, position, schema) {
+			if !restNull(loweringContext, position, schema).forbids(loweringContext) {
 				return nil
 			}
 			dead = make([]bool, len(branches))
@@ -316,35 +316,16 @@ func (u unionAt) branches(loweringContext lowering.Ctx) ([]statement.Subschema, 
 }
 
 // restKeepsNull returns whether what unionAtValue's position writes but
-// unionAtValue's own union keeps null out (restForbidsNull), read on first
-// asking: most unions hold no variant admitting null.
+// unionAtValue's own union keeps null out (restNull), read on first asking:
+// most unions hold no variant admitting null.
 func restKeepsNull(loweringContext lowering.Ctx, unionAtValue unionAt) func() bool {
 	var read, forbids bool
 	return func() bool {
 		if !read {
-			read, forbids = true, restForbidsNull(loweringContext, unionAtValue.schema, unionAtValue.holder)
+			read, forbids = true, restNull(loweringContext, unionAtValue.schema, unionAtValue.holder).forbids(loweringContext)
 		}
 		return forbids
 	}
-}
-
-// restForbidsNull reports whether body keeps null out by what it writes but
-// the union of holder, the union holder passes over among it, as
-// bodyAdmitsNull reads that rest: a rest saying nothing of null keeps none
-// out, and a passed-over union read past the budget decides nothing.
-func restForbidsNull(loweringContext lowering.Ctx, body, holder *statement.Schema) bool {
-	nulls := newNulls(loweringContext)
-	nulls.variants, nulls.rest = true, holder
-	if nulls.conjunct(loweringContext.Statements().Read(body), nullSite{}).forbids(loweringContext) {
-		return true
-	}
-	passed, _ := passedOver(loweringContext, body, holder)
-	if passed == nil {
-		return false
-	}
-	nullsValue := newNulls(loweringContext)
-	nullsValue.variants = true
-	return nullsValue.branchesNull(passed).forbids(loweringContext) && !nullsValue.conjuncts.Exhausted()
 }
 
 // otherCombinator names each union keyword's counterpart, so the branch set

@@ -38,6 +38,9 @@ import (
 func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
 	schema, written := site.set, site.written
 	members := schema.Enum()
+	if typeExcludesEnumMember(schema) {
+		return lowerNullTypedEnum(loweringContext, ts, site)
+	}
 	var diags []ir.Diagnostic
 	build := func(common ir.TypeCommon) ir.TypeDef {
 		// The degenerate list first, then the budget. They cannot both hold — a
@@ -56,7 +59,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			return &ir.Any{TypeCommon: common}
 		}
 		entries := readEnum(members)
-		diags = append(diags, enumRepeats(loweringContext, entries, written)...)
+		diags = append(diags, enumRepeats(loweringContext, schema, entries, written)...)
 		kept, keptDiags := enumEntries(loweringContext, schema, entries, written)
 		diags = append(diags, keptDiags...)
 		members, memberPrimitive, ok := enumMembers(kept, common.ID)
@@ -84,6 +87,52 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		return td, valueSetReads(site.set, td)
 	})
 	return built, diags
+}
+
+// typeExcludesEnumMember reports whether schema writes a type naming null
+// alone beside an enum listing a member that is not null, which the type
+// decides over (docs/compilers/openapi.md#null-alone).
+func typeExcludesEnumMember(schema *statement.Schema) bool {
+	return typeOfNullAlone(schema) && slices.ContainsFunc(schema.Enum(), func(node *yaml.Node) bool { return !isNullValue(node) })
+}
+
+// lowerNullTypedEnum lowers a value set whose type of null alone excludes a
+// member of the enum beside it (typeExcludesEnumMember): the type decides, so
+// it is the node of null alone (lowerNullAlone), the type read and the enum
+// left unread, which keepUnread keeps verbatim, each member it excludes
+// reported where it is written (excludedEnumMembers).
+func lowerNullTypedEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
+	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		td := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
+		return td, valueSetReads(site.set, td)&^keyBit("enum") | keyBit("type")
+	})
+	entries := readEnum(site.set.Enum())
+	return built, slices.Concat(enumRepeats(loweringContext, site.set, entries, site.written), excludedEnumMembers(loweringContext, entries, site.written))
+}
+
+// excludedEnumMembers reports each of entries, the enum written at pointer
+// beside a type of null alone, that is not null: no value of that type, so no
+// instance matches it, the enum being kept verbatim.
+func excludedEnumMembers(loweringContext lowering.Ctx, entries []enumEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+	var diags []ir.Diagnostic
+	for _, enumEntry := range entries {
+		if enumEntry.isNull() {
+			continue
+		}
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer+ids.Ptr("enum", strconv.Itoa(enumEntry.index)),
+			"enum member %s is no value of the declared type null, which JSON Schema conjoins with enum and which decides "+
+				"over it, so no instance matches it; the enum is kept verbatim under Unmodeled", describeEntry(enumEntry)))
+	}
+	return diags
+}
+
+// describeEntry spells an enum entry for a message: its value, or, for one
+// converting to none, its node's text.
+func describeEntry(enumEntry enumEntry) string {
+	if enumEntry.err != nil {
+		return strconv.Quote(enumEntry.node.Value)
+	}
+	return describeValue(enumEntry.val)
 }
 
 // enumEntry is one entry of an enum as written: its node, its index in the
@@ -599,12 +648,15 @@ func enumMemberForm(irValue ir.Value) (ir.PrimitiveKind, string, bool) {
 	}
 }
 
-// enumRepeats reports each entry of the enum at pointer whose value an earlier
-// entry already holds, at the repeat's own pointer. It reads the list as written,
-// so a repeat is reported whether the set lowers to an Enum or a Union, and a
-// repeated null though no member holds one. Values compare by valueKey, so a
-// repeat in an Enum is a member whose ID ends in its occurrence number.
-func enumRepeats(loweringContext lowering.Ctx, entries []enumEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+// enumRepeats reports each entry of schema's enum, written at pointer, whose
+// value an earlier entry already holds, at the repeat's own pointer. It reads
+// the list as written, so a repeat is reported whether the set lowers to an
+// Enum or a Union. A repeated null is reported as what holds it, the
+// reference, which admits null once; where a keyword excludes null, the drop
+// is reported (enumEntries) and the repeat is not. Values compare by
+// valueKey, so a repeat in an Enum is a member whose ID ends in its occurrence
+// number.
+func enumRepeats(loweringContext lowering.Ctx, schema *statement.Schema, entries []enumEntry, pointer jsontext.Pointer) []ir.Diagnostic {
 	firstAt := make(map[string]int, len(entries))
 	var diags []ir.Diagnostic
 	for _, enumEntry := range entries {
@@ -617,9 +669,15 @@ func enumRepeats(loweringContext lowering.Ctx, entries []enumEntry, pointer json
 			firstAt[key] = enumEntry.index
 			continue
 		}
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DuplicateEnumValue,
-			pointer+ids.Ptr("enum", strconv.Itoa(enumEntry.index)),
-			"enum value repeats the entry at index %d; every occurrence is kept", first))
+		at := pointer + ids.Ptr("enum", strconv.Itoa(enumEntry.index))
+		switch {
+		case !enumEntry.isNull():
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DuplicateEnumValue, at,
+				"enum value repeats the entry at index %d; every occurrence is kept", first))
+		case schemaAdmitsNull(loweringContext, schema):
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DuplicateEnumValue, at,
+				"enum value null repeats the entry at index %d; the reference to this position admits null once", first))
+		}
 	}
 	return diags
 }

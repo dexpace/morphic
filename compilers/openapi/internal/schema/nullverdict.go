@@ -1,0 +1,317 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"slices"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+)
+
+// nullVerdicts is the run's null verdicts, by statement, each settled once a
+// run (nullVerdictOf), with the count of readings settling them made and of
+// those reading a reference that lands on another, which only the tests read.
+type nullVerdicts struct {
+	of         map[*statement.Statement]nullReading
+	reads      int
+	aliasReads int
+}
+
+// nullVerdictsKey keys the run's nullVerdicts.
+type nullVerdictsKey struct{}
+
+// nullVerdictStore returns the run's nullVerdicts, made on the first ask.
+func nullVerdictStore(loweringContext lowering.Ctx) *nullVerdicts {
+	return lowering.ReadOncePerRun(loweringContext, nullVerdictsKey{}, func() *nullVerdicts {
+		return &nullVerdicts{of: map[*statement.Statement]nullReading{}}
+	})
+}
+
+// nullVerdictOf returns what st says of null, settled once a run in dependency
+// order (nullWalk): a function of st's own keywords, read in the dialect of the
+// document holding it, and of the verdicts of the schemas it reads for null
+// (nullReadsOf), so it is the same whichever site asks first. No depth cuts
+// it. A nil st says nothing.
+func nullVerdictOf(loweringContext lowering.Ctx, st *statement.Statement) nullReading {
+	if st == nil {
+		return nullReadingAlike(nullSilent)
+	}
+	store := nullVerdictStore(loweringContext)
+	if verdict, ok := store.of[st]; ok {
+		return verdict
+	}
+	walk := nullWalk{c: loweringContext, store: store, index: map[*statement.Statement]int{}}
+	walk.run(st)
+	return store.of[st]
+}
+
+// nullConjuncts returns the conjuncts of st's conjunction: st itself where it
+// writes a reference alone, and otherwise its own keywords, then the entries
+// of its inline allOf as the statement flattens them, the reference it writes
+// beside its keywords first among them (statement.Statement).
+func nullConjuncts(st *statement.Statement) []statement.AllOfConjunct {
+	own := statement.AllOfConjunct{Schema: st.Schema}
+	if st.Ref != nil {
+		return []statement.AllOfConjunct{own}
+	}
+	return slices.Concat([]statement.AllOfConjunct{own}, st.Entries)
+}
+
+// nullTargetOf returns the statement the reference schema writes lands on at
+// its first hop (declaredOf), nil where the chain it starts resolves to no
+// schema, which says nothing of null.
+func nullTargetOf(loweringContext lowering.Ctx, schema *statement.Schema) *statement.Statement {
+	st := loweringContext.Statements().Read(schema)
+	if st.Ref == nil || !st.Ref.Bound || st.Ref.Entry.Chain.Status != reftable.Resolved {
+		return nil
+	}
+	target, _ := declaredOf(loweringContext, st)
+	return target
+}
+
+// nullExpansionOf returns the statement the $dynamicRef or $recursiveRef st
+// writes expands to (dynamicExpansionOf), read for null as a $ref to it is
+// (GitHub #1967), and nil where st expands none.
+func nullExpansionOf(loweringContext lowering.Ctx, st *statement.Statement) *statement.Statement {
+	at, ok := dynamicExpansionOf(loweringContext, st)
+	if !ok {
+		return nil
+	}
+	return loweringContext.Statements().At(at)
+}
+
+// nullReadsOf returns the statements st's verdict reads, in the order
+// readNull reads them: each reference's target, each union branch and each
+// allOf entry a conjunct writes past the flattening depth, by conjunct, and
+// the target of a dynamic reference st expands.
+func nullReadsOf(loweringContext lowering.Ctx, st *statement.Statement) []*statement.Statement {
+	if st.Truth != statement.Stated {
+		return nil
+	}
+	var out []*statement.Statement
+	for _, conjunctValue := range nullConjuncts(st) {
+		switch {
+		case conjunctValue.Ref != nil:
+			if target := nullTargetOf(loweringContext, conjunctValue.Schema); target != nil {
+				out = append(out, target)
+			}
+		case stated(conjunctValue.Schema):
+			choice := conjunctValue.ChoiceKeywords()
+			for _, b := range slices.Concat(choice.OneOf, choice.AnyOf) {
+				out = append(out, loweringContext.Statements().Subschema(b))
+			}
+			if conjunctValue.Capped {
+				for _, b := range conjunctValue.AllOf {
+					out = append(out, loweringContext.Statements().Subschema(b))
+				}
+			}
+		}
+	}
+	if expansion := nullExpansionOf(loweringContext, st); expansion != nil {
+		out = append(out, expansion)
+	}
+	return out
+}
+
+// nullWalk is one walk settling the verdicts a first ask needs, by Tarjan's
+// strongly connected components over the edges nullReadsOf gives, on stacks of
+// its own: it recurses nowhere, and visits each statement it has not settled
+// and each of its edges once, so the schemas the run reads bound it. A
+// component is settled when its root closes, every component it reads settled
+// before it.
+type nullWalk struct {
+	c      lowering.Ctx
+	store  *nullVerdicts
+	index  map[*statement.Statement]int
+	low    []int
+	open   []*statement.Statement
+	frames []nullFrame
+}
+
+// nullFrame is one statement the walk is inside: its place in the order
+// visited, its edges, and the next one to follow.
+type nullFrame struct {
+	st    *statement.Statement
+	at    int
+	edges []*statement.Statement
+	next  int
+}
+
+// run walks from root. Each pass of the loop follows one edge or leaves one
+// statement, so it ends after the statements and edges reached, twice over.
+func (w *nullWalk) run(root *statement.Statement) {
+	w.enter(root)
+	for len(w.frames) > 0 {
+		top := len(w.frames) - 1
+		if frame := &w.frames[top]; frame.next < len(frame.edges) {
+			next := frame.edges[frame.next]
+			frame.next++
+			w.follow(frame.at, next)
+			continue
+		}
+		frame := w.frames[top]
+		w.frames = w.frames[:top]
+		if top > 0 {
+			parent := w.frames[top-1].at
+			w.low[parent] = min(w.low[parent], w.low[frame.at])
+		}
+		if w.low[frame.at] == frame.at {
+			w.settle(&frame)
+		}
+	}
+}
+
+// enter visits st: it is given the next place in the order, pushed open, and
+// its edges read.
+func (w *nullWalk) enter(st *statement.Statement) {
+	at := len(w.low)
+	w.index[st] = at
+	w.low = append(w.low, at)
+	w.open = append(w.open, st)
+	w.frames = append(w.frames, nullFrame{st: st, at: at, edges: nullReadsOf(w.c, st)})
+}
+
+// follow takes the edge from the statement at place from to next: settled
+// already, there is nothing to walk; unvisited, it is entered; still open, it
+// is on from's component.
+func (w *nullWalk) follow(from int, next *statement.Statement) {
+	if _, settled := w.store.of[next]; settled {
+		return
+	}
+	at, seen := w.index[next]
+	if !seen {
+		w.enter(next)
+		return
+	}
+	w.low[from] = min(w.low[from], at)
+}
+
+// settle pops the component whose root is frame's statement and records each
+// member's verdict: one holding more than one statement, or one reading
+// itself, is a cycle (settleNullCycle); any other is read once over its edges,
+// each settled.
+func (w *nullWalk) settle(frame *nullFrame) {
+	from := len(w.open) - 1
+	for w.open[from] != frame.st {
+		from--
+	}
+	members := w.open[from:]
+	if len(members) > 1 || slices.Contains(frame.edges, frame.st) {
+		settleNullCycle(w.c, w.store, members)
+	} else {
+		w.store.of[frame.st] = readNullCounted(w.c, w.store, frame.st, w.store.settled)
+	}
+	w.open = w.open[:from]
+}
+
+// settled is the verdict of st, which the walk settled before reading what
+// reads it.
+func (n *nullVerdicts) settled(st *statement.Statement) nullReading {
+	return n.of[st]
+}
+
+// readNullCounted is readNull's verdict on st over dep, counted in store.
+func readNullCounted(loweringContext lowering.Ctx, store *nullVerdicts, st *statement.Statement, dep func(*statement.Statement) nullReading) nullReading {
+	store.reads++
+	read := readNull(loweringContext, st, nullSkip{}, dep)
+	if read.landsOnReference {
+		store.aliasReads++
+	}
+	return read.verdict()
+}
+
+// settleNullCycle records the verdict of each of members, a strongly
+// connected component, as two least fixpoints taken in turn over answers that
+// only grow: first whether each member forbids null, every member starting
+// not to, then how far each admits it, every member starting silent but one
+// forbidding it, which stays so. A worklist re-reads the readers of a member
+// whose answer changed, so each changes a few times at most and the component
+// settles in time linear in its edges, the same wherever the walk entered it.
+func settleNullCycle(loweringContext lowering.Ctx, store *nullVerdicts, members []*statement.Statement) {
+	cycle := newNullCycle(loweringContext, members)
+	forbidden := cycle.fixpoint(loweringContext, store, func(int) nullReading { return nullReadingAlike(nullSilent) }, keepingForbidden)
+	admitted := cycle.fixpoint(loweringContext, store, func(i int) nullReading { return keepingForbidden(forbidden[i]) },
+		func(read nullReading) nullReading { return read })
+	for i, st := range members {
+		store.of[st] = admitted[i]
+	}
+}
+
+// nullCycle is a component being settled: its members, their places, and the
+// members reading each.
+type nullCycle struct {
+	members []*statement.Statement
+	place   map[*statement.Statement]int
+	readers [][]int
+}
+
+// newNullCycle indexes members and, for each, the members that read it.
+func newNullCycle(loweringContext lowering.Ctx, members []*statement.Statement) nullCycle {
+	cycle := nullCycle{members: members, place: make(map[*statement.Statement]int, len(members)), readers: make([][]int, len(members))}
+	for i, st := range members {
+		cycle.place[st] = i
+	}
+	for i, st := range members {
+		for _, edge := range nullReadsOf(loweringContext, st) {
+			if at, in := cycle.place[edge]; in && !slices.Contains(cycle.readers[at], i) {
+				cycle.readers[at] = append(cycle.readers[at], i)
+			}
+		}
+	}
+	return cycle
+}
+
+// keepingForbidden is read where it forbids null, under each reading, and
+// silent otherwise: the first fixpoint's answer, which only a forbidding
+// verdict passes on.
+func keepingForbidden(read nullReading) nullReading {
+	return nullReading{declared: keepForbidden(read.declared), lenient: keepForbidden(read.lenient)}
+}
+
+// keepForbidden is verdict where it forbids null, and silent otherwise.
+func keepForbidden(verdict nullVerdict) nullVerdict {
+	if verdict == nullForbidden {
+		return nullForbidden
+	}
+	return nullSilent
+}
+
+// fixpoint returns the members' least fixpoint of answer over readNull,
+// starting each at start: each member is read over the component's answers so
+// far and the settled verdicts outside it, and re-read where one it reads
+// changed, until none changes. The second fixpoint starts each member the
+// first found forbidding null forbidding it, so its readNull answers forbid
+// exactly there, and every answer only grows.
+func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullVerdicts, start func(int) nullReading, answer func(nullReading) nullReading) []nullReading {
+	answers := make([]nullReading, len(c.members))
+	pending := make([]bool, len(c.members))
+	work := make([]int, 0, len(c.members))
+	for i := range c.members {
+		answers[i], pending[i] = start(i), true
+		work = append(work, i)
+	}
+	dep := func(st *statement.Statement) nullReading {
+		if at, in := c.place[st]; in {
+			return answers[at]
+		}
+		return store.of[st]
+	}
+	for len(work) > 0 {
+		i := work[len(work)-1]
+		work, pending[i] = work[:len(work)-1], false
+		next := answer(readNullCounted(loweringContext, store, c.members[i], dep))
+		if next == answers[i] {
+			continue
+		}
+		answers[i] = next
+		for _, reader := range c.readers[i] {
+			if !pending[reader] {
+				pending[reader], work = true, append(work, reader)
+			}
+		}
+	}
+	return answers
+}

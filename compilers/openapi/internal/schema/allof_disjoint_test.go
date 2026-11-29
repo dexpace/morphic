@@ -5,6 +5,7 @@ package schema_test
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 	"strings"
 	"testing"
 
@@ -110,8 +111,6 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 			"allOf/0/allOf/0: string, allOf/0/allOf/1: object"},
 		{"a flattened wrapper's own type",
 			`{allOf: [{type: string, allOf: [` + refObj + `]}]}`, "allOf/0/allOf/0: object, allOf/0: string"},
-		{"a null against an object",
-			`{allOf: [{type: "null"}, ` + refObj + `]}`, "allOf/0: null, allOf/1: object"},
 		{"a nullable string against an object",
 			`{allOf: [{$ref: '#/components/schemas/NullStr'}, ` + refObj + `]}`, "allOf/0: string, allOf/1: object"},
 		{"an entry stating nothing goes unnamed",
@@ -301,19 +300,34 @@ func TestAllOf_ComposingADisjointSchemaDrawsNoSecondReport(t *testing.T) {
 	assert.Contains(t, reports[1].Message, "(allOf/0: no value, allOf/1: object)")
 }
 
-// TestAllOf_ANullBesideARefLandingOnFalseIsItsOwnBottom holds a null conjoined
-// with a $ref whose target is `false`: the target reports itself, and the
-// schema, which admits nothing either, draws its own warning beside it naming
-// the target as admitting no value, whatever the target reports.
-func TestAllOf_ANullBesideARefLandingOnFalseIsItsOwnBottom(t *testing.T) {
+// TestAllOf_ANullBesideARefIsTheIdiomOrItsOwnBottom holds a type of null
+// conjoined with one $ref, an object's or one landing on `false`. Under the
+// nullable-inference policy the null widens the reference, so the position is
+// the nullable reference to the target, with no report of its own. With the
+// policy off the two share no value: the schema draws its own warning, naming
+// a `false` target as admitting no value, whatever the target reports.
+func TestAllOf_ANullBesideARefIsTheIdiomOrItsOwnBottom(t *testing.T) {
 	t.Parallel()
-	doc, _ := parseFull(t, disjointSpec(`{allOf: [{type: "null"}, {$ref: '#/components/schemas/No'}]}`, "    No: false\n"))
-
-	assert.True(t, openapitest.HasDiag(doc.Diagnostics, diag.FalseSchema), "the target reports itself: %+v", doc.Diagnostics)
-	reports := disjointReports(doc.Diagnostics)
-	require.Len(t, reports, 1, "%+v", doc.Diagnostics)
-	assert.Equal(t, "/components/schemas/S", string(reports[0].Provenance.Pointer))
-	assert.Contains(t, reports[0].Message, "(allOf/0: null, allOf/1: no value)")
+	for _, tc := range []struct{ target, extra, want string }{
+		{"Obj", "", "(allOf/0: null, allOf/1: object)"},
+		{"No", "    No: false\n", "(allOf/0: null, allOf/1: no value)"},
+	} {
+		spec := disjointSpec(`{allOf: [{type: "null"}, {$ref: '#/components/schemas/`+tc.target+`'}]}`, tc.extra)
+		on, onDiags := compileNullable(t, spec, false)
+		assert.Empty(t, disjointReports(onDiags), "%s: the null widens the reference", tc.target)
+		alias, ok := typeByName(on, "S").(*ir.Scalar)
+		require.True(t, ok, "%s: the position is the reference", tc.target)
+		require.NotNil(t, alias.Base, tc.target)
+		assert.Equal(t, inferred(componentID(tc.target)), *alias.Base, tc.target)
+		off, offDiags := compileNullable(t, spec, true)
+		require.NotNil(t, off)
+		reports := disjointReports(offDiags)
+		require.Len(t, reports, 1, "%+v", offDiags)
+		assert.Equal(t, "/components/schemas/S", string(reports[0].Provenance.Pointer))
+		assert.Contains(t, reports[0].Message, tc.want)
+	}
+	_, diags := compileNullable(t, disjointSpec(`{allOf: [{type: "null"}, {$ref: '#/components/schemas/No'}]}`, "    No: false\n"), true)
+	assert.True(t, openapitest.HasDiag(diags, diag.FalseSchema), "the target reports itself: %+v", diags)
 }
 
 // TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo holds an inline string
@@ -337,26 +351,44 @@ func TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo(t *testing.T) {
 
 // TestAllOf_DisjointConjunctsFollowTheNullableReading holds the report to the
 // reading of null the nullable-inference policy selects: a schema written
-// `nullable: true` beside conjuncts that share no other value admits null while
-// the policy is on, and does not once it is off.
+// `nullable: true` beside inline conjuncts that share no other value admits
+// null while the policy is on, and does not once it is off. Beside two
+// references the policy widens nothing, reading a null as one reference or
+// null, so the report stands under either policy.
 func TestAllOf_DisjointConjunctsFollowTheNullableReading(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpecVer("3.0.3", `    Str: {type: string}
     Obj: {type: object}
     S:
+      allOf: [{type: string}, {type: object}]
+      nullable: true
+    R:
       allOf: [`+refString+`, `+refObj+`]
       nullable: true
 `)
 
 	on, onDiags := compileNullable(t, spec, false)
 	require.NotNil(t, on)
-	assert.Empty(t, disjointReports(onDiags), "the policy reads null in, which both conjuncts then share")
-	assert.True(t, openapitest.HasDiag(onDiags, diag.InferredNullable), "and says it did: %+v", onDiags)
+	assert.Equal(t, []string{"/components/schemas/R"}, reportPointers(disjointReports(onDiags)),
+		"the policy reads null in beside inline conjuncts, which both then share")
+	assert.True(t, openapitest.HasDiagCodeAt(onDiags, diag.InferredNullable, "/components/schemas/S/nullable"), "and says it did: %+v", onDiags)
+	assert.False(t, openapitest.HasDiagCodeAt(onDiags, diag.InferredNullable, "/components/schemas/R/nullable"), "beside two references it reads none in")
 
 	off, offDiags := compileNullable(t, spec, true)
 	require.NotNil(t, off)
-	assert.Len(t, disjointReports(offDiags), 1, "as 3.0 defines nullable, the string and the object share nothing")
+	assert.Equal(t, []string{"/components/schemas/R", "/components/schemas/S"}, reportPointers(disjointReports(offDiags)),
+		"as 3.0 defines nullable, the string and the object share nothing")
 	assert.False(t, openapitest.HasDiag(offDiags, diag.InferredNullable))
+}
+
+// reportPointers is where each of reports sits, sorted.
+func reportPointers(reports []ir.Diagnostic) []string {
+	out := make([]string, 0, len(reports))
+	for _, report := range reports {
+		out = append(out, string(report.Provenance.Pointer))
+	}
+	slices.Sort(out)
+	return out
 }
 
 // TestAllOf_DisjointConjunctsIgnoreDeclarationOrder holds the report to what

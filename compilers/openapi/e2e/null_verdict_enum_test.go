@@ -97,9 +97,9 @@ func TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum(t *testing.T) {
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, pointer), "%s is reported", pointer)
 	}
 
-	mixed, ok := doc.Types[componentID("Mixed")].(*ir.Enum)
-	require.True(t, ok)
-	assert.Len(t, mixed.Members, 2, "every other type lowers its members as written")
+	mixed, ok := doc.Types[componentID("Mixed")].(*ir.Union)
+	require.True(t, ok, "members of two kinds lower to a union of their literals")
+	assert.Len(t, mixed.Variants, 2, "every other type lowers its members as written")
 }
 
 // repeatedNullSpec writes a null repeated in an enum: alone, beside a member,

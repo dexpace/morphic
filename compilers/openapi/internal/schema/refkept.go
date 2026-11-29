@@ -376,13 +376,20 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 		// every set, says them all.
 		return false
 	}
-	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
+	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || saysTheIdiomsNull(admissionReaderValue.c, schema, key) {
 		return true
 	}
 	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
 		return true
 	}
 	return typed.ok && key == "format" && (annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema))
+}
+
+// saysTheIdiomsNull reports whether key, a value keyword schema writes, says
+// the null of a conjunction the nullable-inference policy reads as one
+// reference or null (nullIdiomConjunction), which the reference holds.
+func saysTheIdiomsNull(loweringContext lowering.Ctx, schema *statement.Schema, key string) bool {
+	return (key == "type" || key == "enum" || key == "const") && nullIdiomConjunction(loweringContext, schema) && saysNullAlone(loweringContext, schema)
 }
 
 // restatedByReferent reports whether key, a keyword schema writes as a mapping

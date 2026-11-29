@@ -1073,9 +1073,10 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 	out := make([]conjunct, 0, 1+len(comp.entries))
 	claims := inferredClaims(w.c, schema)
 	own := conjunct{read: w.written(schema, w.nullable), schema: schema, says: saysReadKind(w.c, schema) || claimsAll(w.c, schema, claims), at: -1}
-	if nullIdiom(w.c, schema) {
-		// The null is the reference's, which the policy widens (nulls.widenRef).
-		own.read.kinds, own.says = kindAny, false
+	idiom := nullIdiomConjunction(w.c, schema)
+	if idiom && saysNullAlone(w.c, schema) {
+		// The null is the reference's, which the policy widens (nullIdiomConjunction).
+		own.read, own.says = admitted{kinds: kindAny}, false
 	}
 	out = append(out, own)
 	for i := range comp.entries {
@@ -1086,6 +1087,8 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 		case entry.schema.Ref != nil:
 			read, neutral := w.refConjunct(schema, entry.schema, alone)
 			out = append(out, conjunct{entry: entry, at: i, read: read, schema: bs, neutral: neutral})
+		case idiom && saysNullAlone(w.c, bs):
+			out = append(out, conjunct{entry: entry, at: i, read: admitted{kinds: kindAny}, schema: bs})
 		default:
 			out = append(out, conjunct{entry: entry, at: i, read: inlineConjunct(w, bs), schema: bs,
 				says: saysReadKind(w.c, bs) || declaresUnion(bs) || claimsAll(w.c, bs, claims), form: unionForm(bs)})
@@ -1282,12 +1285,49 @@ func unionsIn(admissionReaderValue *admissionReader, schema *statement.Schema) a
 	return read
 }
 
-// nullIdiom reports whether schema writes beside its $ref a type naming null
-// alone, which the nullable-inference policy reads as that reference or null
-// (docs/compilers/openapi.md#nullable): the null widens the reference rather
-// than conjoining with it, so the type says nothing else of the position.
-func nullIdiom(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return schema.BesideRef != nil && loweringContext.NullableInference.Honours() && writesType(schema) && len(effectiveTypes(schema)) == 0
+// nullIdiomConjunction reports whether the nullable-inference policy reads
+// schema's conjunction as one reference or null, whatever object of it writes
+// the null (docs/compilers/openapi.md#nullable): the policy is on, and the
+// conjunction holds exactly one reference and no union or structure beside it
+// (nullConjunctionRead.widens). Read from the schemas alone, it asks no
+// verdict, which the decision reading it may not.
+func nullIdiomConjunction(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	if !loweringContext.NullableInference.Honours() {
+		return false
+	}
+	st := loweringContext.Statements().Read(schema)
+	references := 0
+	for _, conjunctValue := range nullConjuncts(st) {
+		switch {
+		case conjunctValue.Ref != nil:
+			references++
+		case stated(conjunctValue.Schema) && (declaresUnion(conjunctValue.Schema) || writesStructure(conjunctValue.Schema)):
+			return false
+		}
+	}
+	return references == 1 && nullExpansionOf(loweringContext, st) == nil
+}
+
+// saysNullAlone reports whether schema's own value keywords admit null and no
+// other value, as the policy reads them: a type naming null alone, which
+// decides over an enum beside it, a const of null, or an enum listing null and
+// nothing else. In a conjunction the policy reads as one reference or null
+// (nullIdiomConjunction), such a schema says nothing but that null.
+func saysNullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	if !stated(schema) || typedNull(loweringContext, schema).lenient != nullAdmittedByReference && !nullableTrue(schema) {
+		return false
+	}
+	members := schema.Enum()
+	switch {
+	case enumWritten(schema) && len(members) == 0:
+		return false
+	case typeOfNullAlone(schema):
+		return true
+	case enumWritten(schema):
+		return !slices.ContainsFunc(members, func(node *yaml.Node) bool { return !isNullValue(node) })
+	default:
+		return schema.Const() != nil && isNullValue(schema.Const())
+	}
 }
 
 // saysKind reports whether schema writes what kind of value it admits.

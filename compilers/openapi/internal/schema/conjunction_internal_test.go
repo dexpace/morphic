@@ -10,12 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// TestConjunctsIn_ANilSchemaWritesNone pins the guards of the two readers of
-// what a schema conjoins beside its own keywords: a nil schema writes no
-// reference and no allOf.
+// TestConjunctsIn_ANilSchemaWritesNone pins the guard of the reader of what a
+// schema conjoins beside its own keywords: a nil schema writes no reference
+// and no allOf.
 func TestConjunctsIn_ANilSchemaWritesNone(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	assert.Empty(t, conjunctsIn(lowerer.Ctx, nil))
-	assert.Empty(t, allOfIn(nil))
 }

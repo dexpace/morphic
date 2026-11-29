@@ -4288,9 +4288,8 @@ null where it is or names a union one of whose branches does, as a `$ref` to `{t
 `{type: [integer, 'null']}` or a further such union does, whose null lies on that variant's
 reference rather than on one to the union ([`union-null-variant`](#union-null-variant)), and the
 body admits it by all it writes but the union, its `allOf` entries among it and the union passed
-over for it, which admits null where one of its branches does, in every spelling. That read takes in at
-most 256 schemas, and a body or branch whose read passes them, what it read leaving null in, is
-read as one that may admit null. The bounds of
+over for it, which admits null where one of its branches does, in every spelling. That read is the
+schema's one null verdict, which no depth cuts ([`nullable`](#nullable)). The bounds of
 [`allof-refinement`](#allof-refinement) cut short only what an election compares: a branch whose
 read passes them keeps its kinds, read whole, so a branch over a union of 300 strings is dead as one
 over 100 is; but beside a body that may admit null, whether it admits null is not read, and it
@@ -4575,7 +4574,7 @@ judged as one whose branches declare shape.
   `e2e.TestCompile_AReadPastTheAdmissionCapsKeepsItsKinds`,
   `e2e.TestCompile_ABranchPastTheAdmissionCapsBesideANullableBodyLives`,
   `e2e.TestCompile_ABranchIsDeadWhereItOrItsBodyAdmitsNoNull`,
-  `e2e.TestCompile_ABodyWhoseNullTheWalkCannotFinishMayAdmitIt`,
+  `e2e.TestCompile_ABodyKeepsOutTheNullItsChainKeepsOutAtAnyDepth`,
   `schema.TestAdmission_ACapStopsTheElectionsSummaryAlone`,
   `schema.TestDeadBranch_ReadsABranchPastTheCapsByItsKinds`,
   `e2e.TestCompile_ARestOfAValueSetIsNotSaidToRefuseABranchItAdmits`,
@@ -5848,8 +5847,8 @@ wherever it stands.
 - Cases: `null-alone`, `enum-null-member`, `null-only-union`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestNullAlone_ReadsTheSchemasOwnKeywords`,
-  `schema.TestNullAloneReading_IsTheWholeSchemasReading`,
-  `schema.TestNullAloneReading_ReadsASchemaOnce`,
+  `schema.TestNullAlone_IsTheWholeSchemasReading`,
+  `schema.TestNullVerdictOf_ReadsASchemaOnce`,
   `schema.TestNullBranch_AnEnumPastTheMemberBudgetIsNoNullBranch`,
   `schema.TestLowerNullAlone_EveryPositionNamesAnEnumWithNoMember`,
   `schema.TestLowerNullAlone_IsToldFromTheTopType`,

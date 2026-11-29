@@ -610,9 +610,8 @@ func (k Kind) String() string {
 }
 
 // notesIn returns what schema says of itself, nil for none. It steps past a
-// nil schema, not a nil slot, and is no method of statement.Schema since it,
-// extensionsIn and schema's allOfIn together would take that type past the
-// method cap.
+// nil schema, not a nil slot, and is no method of statement.Schema since it
+// and extensionsIn together would take that type toward the method cap.
 func notesIn(schema *statement.Schema) *statement.Notes {
 	if schema == nil {
 		return nil

@@ -431,7 +431,7 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 	comp := refinementValue.comp
 	comp.disjoint = disjointAtoms(loweringContext, schema, refinedAtoms(loweringContext, schema, refinementValue))
 	if len(comp.disjoint) == 0 {
-		comp.disjoint = pairApart(loweringContext, schema)
+		comp.disjoint = pairApartReported(loweringContext, schema)
 	}
 	if len(comp.disjoint) == 0 && refinementValue.contradicts {
 		comp.disjoint = conjunctsApart(loweringContext, schema)
@@ -456,8 +456,8 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 // allOf is the bottom, the allOf (composing). It is what lower lowers schema
 // by where no entry of the allOf decides the position (dispatchAt), so a
 // reader asking ahead of the build what those keywords build asks it too
-// (buildsModel). The caller reads bottom once, before it (bottomAt), as the
-// null reading asks this dispatch in turn (unionNullReading).
+// (buildsModel). The caller reads bottom once, before it (bottomAt), and hands
+// it to every reader of the dispatch.
 func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
 	dispatchValue := dispatchOf(schema)
 	switch {

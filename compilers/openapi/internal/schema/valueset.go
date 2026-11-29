@@ -143,16 +143,10 @@ func valueSetPrincipal(refinementValue refinement) (allOfEntry, bool) {
 	if allOfEntryValue == nil || allOfEntryValue.schema.Ref != nil {
 		return allOfEntry{}, false
 	}
-	if won := principalDispatch(*allOfEntryValue).won; won == "const" || won == "enum" || won == "" && nullAlone(allOfEntryValue.schema.Schema) {
+	if won := principalDispatch(*allOfEntryValue).won; won == "const" || won == "enum" || won == "" && typeOfNullAlone(allOfEntryValue.schema.Schema) {
 		return *allOfEntryValue, true
 	}
 	return allOfEntry{}, false
-}
-
-// nullAlone reports whether schema writes a type naming null alone, which
-// lowers to the value set of null (lowerNullAlone).
-func nullAlone(schema *statement.Schema) bool {
-	return writesType(schema) && len(effectiveTypes(schema)) == 0
 }
 
 // electedSet names the keyword of the value set refinementValue, a refinement
@@ -259,7 +253,7 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 			return setType{primitive: refSetsType(loweringContext, site, refinementValue.joint), ok: true}
 		}
 	}
-	return setType{primitive: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), ok: nullAlone(site.set)}
+	return setType{primitive: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), ok: typeOfNullAlone(site.set)}
 }
 
 // lowerRefSets lowers schema, written at pointer, whose conjuncts' value sets

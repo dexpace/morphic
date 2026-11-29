@@ -39,29 +39,6 @@ var loweringRecursions = [][]string{
 	// records this as the reason schema, compose and resolve cannot be separated
 	// into packages.
 	schemaRecursion,
-	// The nullability predicate. JSON Schema conjoins keywords, so whether a
-	// schema admits null is decided by its allOf conjuncts as much as by its own
-	// type set, and a conjunct or a $ref lands on a schema asked the same
-	// question. These are not lowerings — they build no node, and their caller
-	// reports what they find — but they live in the same package and the call
-	// graph reads it whole, so the cycle is pinned here with the rest. It is
-	// bounded by an explicit budget (maxNullConjuncts), which is what stops a
-	// self-referential allOf rather than anything in this shape. A $ref's hops
-	// are walked in a loop its chain's length bounds, and a loop of $refs has no
-	// end to walk to. A union's null branch counts only where the union is
-	// distributed, and a branch no instance of an object body satisfies is one
-	// that admits no null, so the walk and that classification ask each other.
-	// That classification reads null on variants (mayAdmitNull), which asks no
-	// union whether it is distributed, so it nests once; so does a oneOf and
-	// an anyOf asked whether each may admit null (pairMayAdmitNull), whose
-	// walk reads variants, and on entries it is read by the walk asking.
-	{
-		"bodyAdmitsNull", "classifyConjoined", "classifyUnionSiblings", "deadBranch", "deadBranches",
-		"distributesUnion", "mayAdmitNull", "nulls.allOf", "nulls.branchesNull", "nulls.conjunct", "nulls.keywords",
-		"nulls.lands", "nulls.ref", "nulls.schema", "nulls.usage", "nulls.valueParts", "nulls.variantsNull",
-		"nulls.widenByEntry", "pairForbidsNull", "pairKeepsNullOut", "pairMayAdmitNull", "unionNullReading",
-		"valueNulls",
-	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item
 	// holding operations of its own (docs/ir/http-binding.md), so the operation
 	// lowering reaches itself through them. Bounded by maxCallbackNesting, the
@@ -620,22 +597,20 @@ func TestLoweringCallGraph_RecordsAHandoffAsAnEdge(t *testing.T) {
 }
 
 // TestLoweringCallGraph_RecordsAMethodEdge holds the graph to the fix for GitHub
-// #224 on the tree rather than on a planted source. The nullability reader's
-// methods call each other through their receiver, round the cycle pinned
-// above, and a graph built from free functions alone described every one of
-// those edges as absent.
-//
-// It names widen as well, which closes no cycle: an edge the graph cannot see
-// is unheld whether or not it currently changes an answer.
+// #224 on the tree rather than on a planted source. The null verdict's walk
+// calls its own methods through its receiver, and a graph built from free
+// functions alone described every one of those edges as absent. None closes a
+// cycle: an edge the graph cannot see is unheld whether or not it currently
+// changes an answer.
 func TestLoweringCallGraph_RecordsAMethodEdge(t *testing.T) {
 	t.Parallel()
 	graph := loweringCallGraph(t)
 
 	edges := [][2]string{
-		{"nulls.schema", "nulls.keywords"},
-		{"nulls.keywords", "nulls.allOf"},
-		{"nulls.allOf", "nulls.conjunct"},
-		{"nulls.schema", "nulls.widen"},
+		{"nullWalk.run", "nullWalk.enter"},
+		{"nullWalk.run", "nullWalk.follow"},
+		{"nullWalk.run", "nullWalk.settle"},
+		{"nullWalk.follow", "nullWalk.enter"},
 	}
 	for _, e := range edges {
 		// Membership is read with a comma-ok rather than require.Contains, which
@@ -662,7 +637,7 @@ func TestLoweringCallGraph_ResolvesAMethodOnAValue(t *testing.T) {
 	graph := loweringCallGraph(t)
 
 	edges := [][2]string{
-		{"composedVariantRef", "nulls.schema"},     // n := newNulls(c)
+		{"settleNullCycle", "nullCycle.fixpoint"},  // cycle := newNullCycle(c, members)
 		{"LowerService", "serviceGroups.finalize"}, // groups := newServiceGroups()
 		{"lowerPathItem", "serviceGroups.place"},   // a *serviceGroups parameter
 		{"lowerWebhooks", "serviceGroups.group"},   // the same, in the other caller
