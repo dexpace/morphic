@@ -52,6 +52,9 @@ type refinement struct {
 	// sharesNoMember marks value sets the read shows share no member, of one
 	// value type: the node is the closed empty Enum of that type (lowerEnum).
 	sharesNoMember bool
+	// besideRef is how a format or content keyword written beside the one
+	// $ref to a scalar reads (besideRefOf), the zero reading for none.
+	besideRef keywordBesideRef
 }
 
 // principalIs reports whether e is the entry the position lowers from: its
@@ -92,6 +95,9 @@ const (
 	// refCut marks one kept by a read a bound cut short, which elected no
 	// entry (cutRead).
 	refCut
+	// refFormatNarrows marks one beside a format that, read over its target's
+	// type, selects a primitive narrower than the target's (besideRefElects).
+	refFormatNarrows
 )
 
 // conjunct is one conjunct's reading, for the election.
@@ -394,6 +400,9 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	// shares it as one whose dialect defines nullable does.
 	admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema)) || loweringContext.NullableInference.Honours()
 	conjuncts, aside := admissionReader.conjuncts(schema, comp, one)
+	if besideRefValue, ok := besideRefDecision(loweringContext, schema, comp, conjuncts); ok {
+		return besideRefValue
+	}
 	if !one && admissionReader.incomplete() && !pastAlone(loweringContext, conjuncts, one) {
 		return cutRead(loweringContext, schema, conjuncts, len(comp.entries), budgetCut(&admissionReader))
 	}

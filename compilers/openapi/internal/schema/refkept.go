@@ -98,6 +98,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			degraded, validation = slices.DeleteFunc(degraded, alike), slices.DeleteFunc(validation, alike)
 		}
 		otherOutcomeKeeps.text, otherOutcomeKeeps.keywords = textBoundsOf(refinedUnread(loweringContext, refinement, schema, typed, homes, standing), homes.numberText)
+		otherOutcomeKeeps.keywords = append(otherOutcomeKeeps.keywords, refinement.besideRef.keptContent(schema)...)
 		otherOutcomeKeeps.keywords, otherOutcomeKeeps.validation = append(otherOutcomeKeeps.keywords, degraded...), validation
 	}
 	collapsed := collapsedPrincipal(loweringContext, refinement, schema)
@@ -371,6 +372,9 @@ func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema 
 // value says no set or union: each is kept as written
 // (docs/compilers/openapi.md#allof-refinement).
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
+	if refinementValue.besideRef.consumes(schema, key) {
+		return true
+	}
 	if (refinementValue.sharesNoMember || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
 		// Sets sharing no member are each kept, though an empty one, within
 		// every set, says them all.
@@ -805,6 +809,10 @@ func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 	case refAround:
 		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, so " +
 			"what its other conjuncts say decides; the $ref is kept verbatim under Unmodeled"
+	case refFormatNarrows:
+		return "the format another conjunct of " + of + " writes, read over this $ref's target's type, selects a " +
+			"primitive narrower than the one the target is rooted at, and one node is rooted at one primitive, so " +
+			"the $ref is kept verbatim under Unmodeled"
 	default:
 		return "the value set of " + of + " narrows this $ref, and one node holds one value set, so the $ref is " +
 			"kept verbatim under Unmodeled; what its target says of the position still reaches it"

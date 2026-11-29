@@ -66,6 +66,9 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		if _, set := valueSetPrincipal(refinement); set || entry.schema.Ref != nil {
 			return boundHomes{}
 		}
+		if twin := refinement.besideRef.twinOf(entry.schema.Schema); twin != "" {
+			return typingHomes(entry.schema.Schema, twinTyping(typingOf(loweringContext, entry.schema.Schema), twin), takes)
+		}
 		return nodeHomes(loweringContext, entry.schema.Schema, principalDispatch(*entry), takes)
 	}
 	dispatch, _ := dispatchAt(loweringContext, schema, pointer)

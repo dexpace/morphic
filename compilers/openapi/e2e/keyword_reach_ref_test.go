@@ -89,7 +89,7 @@ func assertBesideRefOutcome(t *testing.T, tc besideRefCase, use, twin *ir.Scalar
 	switch tc.outcome {
 	case restrictsTheReference:
 		assert.Equal(t, componentID(tc.target), use.Base.Target, "%s: a restriction of the reference", tc.name)
-		assert.Equal(t, twin.Encoding, use.Encoding, "%s: carrying the Encoding the keyword reads as flat", tc.name)
+		assert.Equal(t, twinEncodingAt(twin.Encoding, "Use"), use.Encoding, "%s: carrying the Encoding the keyword reads as flat", tc.name)
 		assert.Empty(t, keptOn(use), tc.name)
 		assert.Empty(t, under, tc.name)
 	case electsTheKeyword:
@@ -107,6 +107,19 @@ func assertBesideRefOutcome(t *testing.T, tc besideRefCase, use, twin *ir.Scalar
 	default:
 		t.Fatalf("%s: no outcome %d", tc.name, tc.outcome)
 	}
+}
+
+// twinEncodingAt returns enc, the twin's Encoding, as written at the component
+// named: a content schema it holds is a node of the position writing it, so
+// the use's stands at its own pointer where the twin's stands at the twin's.
+func twinEncodingAt(enc *ir.Encoding, name string) *ir.Encoding {
+	if enc == nil || enc.Schema == nil {
+		return enc
+	}
+	out, schema := *enc, *enc.Schema
+	schema.Target = ir.TypeID(strings.Replace(string(schema.Target), "/components/schemas/Twin/", "/components/schemas/"+name+"/", 1))
+	out.Schema = &schema
+	return &out
 }
 
 // assertKeptBesideRef holds use to a use of the reference keeping the one
@@ -274,4 +287,41 @@ func pointerTexts[P ~string](pointers []P) []string {
 		out = append(out, string(pointer))
 	}
 	return out
+}
+
+// TestKeywordReach_ARestrictionOfAReferenceStandsAtEveryPosition holds a
+// format selecting no primitive, and the content vocabulary, beside a $ref to
+// a scalar, in both spellings, to the node the flat spelling builds at every
+// place a use is written: a Scalar of the position's own over the reference,
+// carrying the Encoding, a carrier keeping nothing of it. A carrier holds what
+// else the position declares, so the node is hoisted for the Encoding alone.
+func TestKeywordReach_ARestrictionOfAReferenceStandsAtEveryPosition(t *testing.T) {
+	t.Parallel()
+	const target = "I: {type: integer}"
+	const text = "S: {type: string}"
+	for _, tc := range []struct {
+		use, target string
+		want        ir.Encoding
+	}{
+		{"{" + refTo("I") + ", format: uuid}", target, ir.Encoding{Name: "uuid"}},
+		{"{allOf: [{" + refTo("I") + "}, {format: uuid}]}", target, ir.Encoding{Name: "uuid"}},
+		{"{" + refTo("S") + ", contentEncoding: base64}", text, ir.Encoding{Name: "base64"}},
+		{"{allOf: [{" + refTo("S") + "}], contentMediaType: text/plain}", text, ir.Encoding{MediaType: "text/plain"}},
+	} {
+		for _, site := range conjSites {
+			doc, diags := compileUnrefused(t, site.write("3.1.0", tc.use, tc.target))
+			var restriction *ir.Scalar
+			for _, td := range doc.Types {
+				if scalar, ok := td.(*ir.Scalar); ok && string(scalar.Provenance.Pointer) == site.pointer {
+					restriction = scalar
+				}
+			}
+			require.NotNil(t, restriction, "%s at %s: a node of the position's own", tc.use, site.name)
+			require.NotNil(t, restriction.Base, "%s at %s", tc.use, site.name)
+			assert.Equal(t, componentID(strings.SplitN(tc.target, ":", 2)[0]), restriction.Base.Target, "%s at %s", tc.use, site.name)
+			assert.Equal(t, &tc.want, restriction.Encoding, "%s at %s", tc.use, site.name)
+			assert.Empty(t, restriction.Unmodeled, "%s at %s", tc.use, site.name)
+			assert.Empty(t, degradedInfoPointers(diags), "%s at %s: nothing is kept", tc.use, site.name)
+		}
+	}
 }

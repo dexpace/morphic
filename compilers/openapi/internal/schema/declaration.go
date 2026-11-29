@@ -33,7 +33,7 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
 		return builtPosition{}, target, nil
 	}
-	built, ref, diags := hoistDeclarationHome(loweringContext, ts, schema, target, pointer)
+	built, ref, diags := hoistDeclarationHome(loweringContext, ts, schema, target, pointer, nil)
 	if built.node != nil {
 		diags = append(diags, declarationOn(loweringContext, schema, target, pointer, home, &built)...)
 		diags = append(diags, settleNode(loweringContext, schema, target, pointer, &built)...)
@@ -98,11 +98,12 @@ func homesDeclaration(loweringContext lowering.Ctx, schema *statement.Schema, re
 // gives a node of its own, which the position's first lowering builds, so no
 // home turns on declaration order (docs/ir/models.md#composition-beside-a-union).
 func hoistDeclarationHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
+	enc *ir.Encoding,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	// The home stands where its target stood, so it keeps what the reference
 	// said of null, the marker naming a heuristic that read it in included.
 	out := ref
-	built, diags := internReferenceAlias(loweringContext, ts, schema, pointer, ref)
+	built, diags := internReferenceAlias(loweringContext, ts, schema, pointer, ref, enc)
 	out.Target = built.id
 	return built, out, diags
 }
@@ -113,10 +114,11 @@ func hoistDeclarationHome(loweringContext lowering.Ctx, ts *compile.Types, schem
 // model, a position a carrier holds that a $ref naming it reaches among them
 // (usesOneRef); over anything else the alias hoistDeclarationHome builds.
 func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
+	enc *ir.Encoding,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	js := loweringContext.Statements().Read(schema)
 	if kinds, _ := lowersTo(loweringContext, js); kinds != kindObject || ref.Nullable {
-		return hoistDeclarationHome(loweringContext, ts, schema, ref, pointer)
+		return hoistDeclarationHome(loweringContext, ts, schema, ref, pointer, enc)
 	}
 	out := ref
 	built, diags := internOwnNode(loweringContext, ts, js, pointer, ref)
@@ -134,6 +136,7 @@ func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Sche
 		declaresValueConstraints(schema) || hasAnyKey(schema, collectionBoundKeywords) || // internReferenceAlias
 		hasAnyKey(schema, residueKeywords) || // recordResidue
 		declaresContentVocabulary(schema) || // recordUnplacedContent
+		besideRefOf(loweringContext, schema).outcome == besideRefRestricts || // internAliasHolding
 		keepsUnexpandedDynamicRef(loweringContext, schema, pointer) ||
 		keepsUnknownKeywords(loweringContext, schema, pointer)
 }

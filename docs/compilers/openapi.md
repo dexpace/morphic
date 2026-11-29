@@ -2519,6 +2519,26 @@ The principal is chosen from the whole set:
    as a field redeclared the same ways does
    ([`allof-redeclared-property`](#allof-redeclared-property)).
 
+A `format`, or the content vocabulary, one conjunct writes beside the one `$ref` of a conjunction
+whose other conjuncts write no shape but a `type` naming the target's, a `$ref` to a scalar, reads
+as its flat twin, the keyword over the target's JSON type, reads. The target is read through its
+chain of `$ref`s and of the links writing beside one, each link's own reading moving its root or its
+`Encoding`, and no bound of the election's read cuts that chain. A format selecting no primitive of
+its own, as `{type: integer, format: uuid}` selects none, makes the position a `Scalar` whose `Base`
+is the reference and whose `Encoding` is the twin's, as a bound beside a use restricts it, where the
+chain carries no `Encoding`: one of the same name restates it, and one of another name is kept as a
+format no node holds is, since a nearer `Encoding` would replace the target's
+([encodings](../ir/constraints.md#encodings)). A format selecting another primitive over a target
+rooted at the plain primitive of its type, `uuid`, `date-time` or `int64` as text over `string` or
+`int32` over `integer`, or one narrower than a format root, `int32` beside `int64`, elects the
+conjunct writing it: `{allOf: [{$ref: S}, {format: uuid}]}` over `S: {type: string}` is the `uuid`,
+the `$ref` kept under `openapi:$ref`, `degraded_lowering`, with one info at the entry writing it, or
+at the position where it is written beside the format. One selecting the root, or one wider, `int64`
+beside `int32`, says nothing, and one neither within nor wider, `date-time` beside `date`, is kept.
+At a carrier, a property, a parameter or a header, the restriction is a node of the position's own,
+as the flat spelling's `Scalar` is. The content vocabulary reads so beside a target rooted at
+`string` or `bytes` ([`content-vocabulary`](#content-vocabulary)).
+
 No tie goes by the order the conjuncts are written in. Of conjuncts lying within as many others, or
 of inline value sets holding the same values, a union goes before the words, which then bound it,
 and a `oneOf` before an `anyOf`, as [`competing-keywords`](#competing-keywords) elects of one schema
@@ -2699,11 +2719,15 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 
 - Status: partly built: a `format` written beside an `allOf`, or on another entry, whose inline
   principal lowers to a `Scalar` or to a `type` list's scalar variants is kept under
-  `openapi:format`, where the flat spelling gives each scalar its `Encoding` (#2107).
+  `openapi:format`, where the flat spelling gives each scalar its `Encoding` (#2107); and a
+  `format` beside a `$ref` to an `Enum` is kept as at a use, where the flat spelling, the format
+  beside the enum, types the `Enum` the position would lower to.
 - Cases: `allof-refinement`, `allof-entry-infers-array`, `union-joined-value-sets`,
   `kept-ref-unrenderable`
 - Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
+  `e2e.TestKeywordReach_AUUIDBesideARefToAStringIsAUUID`,
   `e2e.TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere`,
   `e2e.TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept`,
   `schema.TestRefinement_AnAnnotationOnlyEntryLandsTyped`,
@@ -6280,11 +6304,18 @@ whose type is no `string`, such as a number's `Scalar` hoisted for its format, a
 verbatim under `no_ir_home`, each under `openapi:<keyword>` and each reported as an info
 `openapi/degraded-construct` at it ([boundaries](../ir/boundaries.md#validation-only-constructs)).
 A `contentEncoding` on a string writing no format names what the string already is, the encoded
-text, so its `Encoding` names no `WireType` ([encodings](../ir/constraints.md#encodings)).
+text, so its `Encoding` names no `WireType` ([encodings](../ir/constraints.md#encodings)). Beside a
+`$ref` to a scalar rooted at `string` or `bytes`, in either spelling, the three lower as a format
+selecting no primitive does there ([`allof-refinement`](#allof-refinement)): the position is a
+`Scalar` over the reference carrying the `Encoding`, keeping nothing. Over a chain carrying an
+`Encoding` of another name the position is the use of the reference, keeping each keyword under
+`degraded_lowering` with one info at the position, worded as for a kept `format`, as the node is a
+`Scalar`.
 
 - Cases: `content-vocabulary`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestContentVocabulary_LowersToEncoding`,
+  `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt`,
   `schema.TestContentVocabulary_KeptWhereNoEncodingHolds`,
   `schema.TestContentVocabulary_ANumberTakesNone`,
   `schema.TestLower_ATypeArraysContentIsTheStringVariants`

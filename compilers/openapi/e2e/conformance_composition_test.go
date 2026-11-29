@@ -394,8 +394,9 @@ func assertAllOfRefinement(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	assert.Empty(t, mode.Unmodeled, "the node the property owns keeps the $ref")
 	unmodeledEntry(t, narrowed.Unmodeled, "openapi:$ref")
 
-	assert.Equal(t, componentID("Port"), properties["width"].Type.Target, "a $ref beats a narrower inline type")
-	unmodeledEntry(t, properties["width"].Unmodeled, "openapi:format")
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInt32), properties["width"].Type.Target,
+		"a format narrowing the primitive the $ref is rooted at elects its conjunct")
+	unmodeledEntry(t, properties["width"].Unmodeled, "openapi:$ref")
 
 	scan := properties["scan"]
 	assert.Equal(t, "A scan", scan.Docs.Description)
