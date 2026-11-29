@@ -129,7 +129,14 @@ func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statem
 	// the value bounds of the kinds its types admit (boundKinds), as st.takes
 	// reads them of the position's schema.
 	cons, diags := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, st.takes(loweringContext, schema))
-	return internAliasHolding(loweringContext, ts, cons, kept, boundsRead(schema, st.takes(loweringContext, schema), nil), st.pointer(pointer), target), diags
+	return internAliasHolding(loweringContext, ts, cons, kept, aliasReads(loweringContext, schema, st), st.pointer(pointer), target), diags
+}
+
+// aliasReads returns what the alias internAlias hoists for schema, standing
+// where st says, reads of it: the value bounds its ConstraintsOf takes. The
+// keeping deciding whether to hoist one asks it too (keepUnreadShared).
+func aliasReads(loweringContext lowering.Ctx, schema *statement.Schema, st stand) keySet {
+	return boundsRead(schema, st.takes(loweringContext, schema), nil)
 }
 
 // internReferenceAlias is internAlias for the home of a declaration whose
