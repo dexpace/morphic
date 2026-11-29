@@ -1308,7 +1308,9 @@ it sees. Changes made together in one bump are listed together under it.
   itself or through the inline `allOf` entry it refines to, beside keywords it does not read whose
   values no JSON value holds (`required`, `default` or `minimum` on a string, or an unknown
   keyword), at `items`. What their keepers report stands, once, at the position, as the node
-  reported it; a use admitting null keeps its `Model`. A schema writing
+  reported it; a use admitting null keeps its `Model`. The home of an expanded dynamic reference to
+  an object, at those positions or a component, is the `Model` composing that object, as a
+  `$ref`'s is, where it was a `Scalar` with that `Base`. A schema writing
   a `oneOf` or `anyOf` beside structural keywords holds a bound an `allOf` entry writes, such as
   `maxItems`, in its node's `Constraints` alone, as its plain twin does, where it also kept it
   under `openapi:maxItems` with a finding

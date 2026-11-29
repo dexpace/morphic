@@ -105,6 +105,9 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement
 	if kinds, _ := lowersTo(loweringContext, js); ref.Nullable || kinds != kindObject || !stated(js.Schema) {
 		return ownAlias(loweringContext, js.Schema, pointer, ref, common)
 	}
+	if _, _, expanded := dynamicExpansion(loweringContext, js.Schema, pointer); expanded {
+		return dynamicModel(loweringContext, js.Schema, pointer, ref, common)
+	}
 	comp := allOfComposition{pointer: pointer, entries: []allOfEntry{{schema: js, pointer: pointer}}}
 	if js.Ref == nil {
 		comp = readAllOf(loweringContext, js.Schema, pointer)
@@ -120,6 +123,19 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement
 		return ownAlias(loweringContext, js.Schema, pointer, ref, common)
 	}
 	return composeModel(loweringContext, ts, TopLevelDepth, js.Schema, pointer, true, common, comp)
+}
+
+// dynamicModel builds of common the Model whose Base is ref, the object an
+// expanded dynamic reference the position schema writes at pointer names, as a
+// $ref naming it has (docs/compilers/openapi.md#dynamic-ref): it holds the
+// bounds a reference's home holds (referenceConstraintsOf), and no Scalar
+// stands over a model.
+func dynamicModel(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, ref ir.TypeRef, common ir.TypeCommon,
+) (ir.TypeDef, keySet, []ir.Diagnostic) {
+	var kept ir.Unmodeled
+	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, ref), ref, pointer)
+	common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, kept)
+	return &ir.Model{TypeCommon: common, Base: new(ref), Constraints: cons}, 0, diags
 }
 
 // ownAlias builds of common the alias over ref buildOwnNode gives the position
