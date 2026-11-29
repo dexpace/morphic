@@ -308,8 +308,9 @@ func TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit(t *testing.T) {
 		for _, name := range []string{"T", "U", "V"} {
 			assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), memberOf(t, doc, name, "f").Type.Target, name)
 		}
-		var conflicts []string
-		for _, pointer := range codedPointers(diags, diag.ConflictingRedecl) {
+		pointers := codedPointers(diags, diag.ConflictingRedecl)
+		conflicts := make([]string, 0, len(pointers))
+		for _, pointer := range pointers {
 			conflicts = append(conflicts, strings.SplitN(strings.TrimPrefix(pointer, "/components/schemas/"), "/", 2)[0])
 		}
 		assert.Equal(t, []string{"W"}, conflicts)

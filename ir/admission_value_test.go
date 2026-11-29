@@ -17,7 +17,7 @@ import (
 func admissionTypes(nodes ...ir.TypeDef) ir.TypeRegistry {
 	registry := ir.TypeRegistry{}
 	for _, kind := range []ir.PrimitiveKind{ir.PrimitiveString, ir.PrimitiveInteger, ir.PrimitiveBool, ir.PrimitiveAny} {
-		registry[ir.PrimitiveTypeID(kind)] = &ir.Primitive{TypeCommon: ir.TypeCommon{ID: ir.PrimitiveTypeID(kind)}, PrimitiveKind: kind}
+		registry[ir.PrimitiveTypeID(kind)] = &ir.Primitive{ID: ir.PrimitiveTypeID(kind), PrimitiveKind: kind}
 	}
 	for _, node := range nodes {
 		registry[node.Common().ID] = node
@@ -48,8 +48,8 @@ func refTo(id ir.TypeID) ir.TypeRef                 { return ir.TypeRef{Target: 
 func nullableTo(id ir.TypeID) ir.TypeRef            { return ir.TypeRef{Target: id, Nullable: true} }
 func primitiveRef(kind ir.PrimitiveKind) ir.TypeRef { return refTo(ir.PrimitiveTypeID(kind)) }
 
-func boolValue(b bool) ir.Value { return ir.Value{Kind: ir.ValueBool, Bool: b} }
-func nullValue() ir.Value       { return ir.Value{Kind: ir.ValueNull} }
+func trueValue() ir.Value { return ir.Value{Kind: ir.ValueBool, Bool: true} }
+func nullValue() ir.Value { return ir.Value{Kind: ir.ValueNull} }
 
 // objectOf is an object value holding each name beside the value after it.
 func objectOf(namesAndValues ...any) ir.Value {
@@ -64,7 +64,7 @@ func objectOf(namesAndValues ...any) ir.Value {
 
 // admissionUnion is a closed union of the variants, exclusive where oneOf.
 func admissionUnion(id ir.TypeID, oneOf bool, variants ...ir.TypeRef) *ir.Union {
-	union := &ir.Union{TypeCommon: ir.TypeCommon{ID: id}, Exclusive: oneOf, Closed: true}
+	union := &ir.Union{ID: id, Exclusive: oneOf, Closed: true}
 	for _, variant := range variants {
 		union.Variants = append(union.Variants, ir.Variant{Type: variant})
 	}
@@ -73,7 +73,7 @@ func admissionUnion(id ir.TypeID, oneOf bool, variants ...ir.TypeRef) *ir.Union 
 
 // aliasOf is an alias scalar over base holding constraints.
 func aliasOf(id ir.TypeID, base ir.TypeRef, constraints *ir.Constraints) *ir.Scalar {
-	return &ir.Scalar{TypeCommon: ir.TypeCommon{ID: id}, Base: &base, Constraints: constraints}
+	return &ir.Scalar{ID: id, Base: &base, Constraints: constraints}
 }
 
 // propertyOf is a property of the model owner, named and typed, required where
@@ -105,9 +105,9 @@ func TestValueAdmissionReader_CountsAUnionsVariants(t *testing.T) {
 		want  ir.Admission
 	}{
 		{"anyOf, one variant admitting", "type/anyOf", textValue("x"), ir.AdmitsYes},
-		{"anyOf, none admitting", "type/anyOf", boolValue(true), ir.AdmitsNo},
+		{"anyOf, none admitting", "type/anyOf", trueValue(), ir.AdmitsNo},
 		{"oneOf, exactly one admitting", "type/oneOf", numberValue("3"), ir.AdmitsYes},
-		{"oneOf, none admitting", "type/oneOf", boolValue(true), ir.AdmitsNo},
+		{"oneOf, none admitting", "type/oneOf", trueValue(), ir.AdmitsNo},
 		{"oneOf, two admitting", "type/overlap", textValue("ab"), ir.AdmitsNo},
 		{"oneOf, one admitting and one refusing by its bound", "type/overlap", textValue("abcd"), ir.AdmitsYes},
 		{"oneOf, a pattern beside a yes", "type/unread", textValue("ab"), ir.AdmitsUnknown},
@@ -183,7 +183,7 @@ func compositionTypes() []ir.TypeDef {
 	integer := primitiveRef(ir.PrimitiveInteger)
 	text := primitiveRef(ir.PrimitiveString)
 	model := func(id ir.TypeID, mode ir.AdditionalMode, base *ir.TypeRef, properties ...ir.Property) *ir.Model {
-		return &ir.Model{TypeCommon: ir.TypeCommon{ID: id}, Base: base, Additional: mode, Properties: properties}
+		return &ir.Model{ID: id, Base: base, Additional: mode, Properties: properties}
 	}
 	b := model("type/B", ir.AdditionalUnspecified, nil, propertyOf("type/B", "a", integer, false))
 	b.AdditionalProperties = &ir.AdditionalProperties{Value: &text}
@@ -216,7 +216,7 @@ func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
 		want  ir.Admission
 	}{
 		{"C refuses a member B's catch-all types as a string", "type/C", objectOf("z", numberValue("1")), ir.AdmitsNo},
-		{"C refuses its own member by B's catch-all", "type/C", objectOf("c", boolValue(true)), ir.AdmitsNo},
+		{"C refuses its own member by B's catch-all", "type/C", objectOf("c", trueValue()), ir.AdmitsNo},
 		{"C admits a member B declares", "type/C", objectOf("a", numberValue("1")), ir.AdmitsYes},
 		{"oneOf [C, D] admits what D alone admits", "type/CorD", objectOf("z", numberValue("1")), ir.AdmitsYes},
 		{"D refuses an object missing its required member", "type/D", objectOf(), ir.AdmitsNo},
@@ -237,9 +237,9 @@ func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
 // counts the model's composition joins (Flattening.MemberCountBounds).
 func TestValueAdmissionReader_ReadsRequiredNamesAndCounts(t *testing.T) {
 	t.Parallel()
-	undeclared := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Undeclared"}, Requires: []string{"q"}}
-	counted := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Counted"}, Constraints: &ir.Constraints{MaxProperties: new(int64(1))}}
-	composing := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Composing"}, Base: new(refTo("type/Counted")),
+	undeclared := &ir.Model{ID: "type/Undeclared", Requires: []string{"q"}}
+	counted := &ir.Model{ID: "type/Counted", Constraints: &ir.Constraints{MaxProperties: new(int64(1))}}
+	composing := &ir.Model{ID: "type/Composing", Base: new(refTo("type/Counted")),
 		Constraints: &ir.Constraints{MinProperties: new(int64(1))}}
 	reader := readerOver(admissionTypes(undeclared, counted, composing), nil)
 	for _, tc := range []struct {
@@ -270,20 +270,20 @@ func TestValueAdmissionReader_AnswersUnknownWhereAFactIsUnread(t *testing.T) {
 	kept := func(reason ir.UnmodeledReason) ir.Unmodeled {
 		return ir.Unmodeled{"openapi:not": {Reason: reason, Value: ir.RawValue(`{"required":["b"]}`)}}
 	}
-	patterned := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Patterned"}, Additional: ir.AdditionalClosed,
+	patterned := &ir.Model{ID: "type/Patterned", Additional: ir.AdditionalClosed,
 		AdditionalProperties: &ir.AdditionalProperties{Patterns: []ir.PatternProperties{{Pattern: "^x", Value: integer}}}}
-	m1 := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/M1"}, Properties: []ir.Property{propertyOf("type/M1", "m", integer, false)}}
-	m2 := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/M2"}, Properties: []ir.Property{propertyOf("type/M2", "n", integer, false)}}
-	overUnion := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/OverUnion"}, Additional: ir.AdditionalClosedAfterComposition,
+	m1 := &ir.Model{ID: "type/M1", Properties: []ir.Property{propertyOf("type/M1", "m", integer, false)}}
+	m2 := &ir.Model{ID: "type/M2", Properties: []ir.Property{propertyOf("type/M2", "n", integer, false)}}
+	overUnion := &ir.Model{ID: "type/OverUnion", Additional: ir.AdditionalClosedAfterComposition,
 		Mixins: []ir.TypeRef{refTo("type/M1orM2")}}
-	notB := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/NotB", Unmodeled: kept(ir.ReasonValidationOnly)},
+	notB := &ir.Model{ID: "type/NotB", Unmodeled: kept(ir.ReasonValidationOnly),
 		Properties: []ir.Property{propertyOf("type/NotB", "a", integer, false), propertyOf("type/NotB", "b", integer, false)}}
-	overNotB := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/OverNotB"}, Base: new(refTo("type/NotB"))}
-	requiresB := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/RequiresB"}, Properties: []ir.Property{propertyOf("type/RequiresB", "b", integer, true)}}
+	overNotB := &ir.Model{ID: "type/OverNotB", Base: new(refTo("type/NotB"))}
+	requiresB := &ir.Model{ID: "type/RequiresB", Properties: []ir.Property{propertyOf("type/RequiresB", "b", integer, true)}}
 	carried := propertyOf("type/Carrier", "p", primitiveRef(ir.PrimitiveString), true)
 	carried.Unmodeled = ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"const":"bad"}`)}}
-	carrier := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Carrier"}, Properties: []ir.Property{carried}}
-	plain := &ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Plain"}, Properties: []ir.Property{propertyOf("type/Plain", "p", primitiveRef(ir.PrimitiveString), true)}}
+	carrier := &ir.Model{ID: "type/Carrier", Properties: []ir.Property{carried}}
+	plain := &ir.Model{ID: "type/Plain", Properties: []ir.Property{propertyOf("type/Plain", "p", primitiveRef(ir.PrimitiveString), true)}}
 	degraded := aliasOf("type/Degraded", primitiveRef(ir.PrimitiveString), nil)
 	degraded.Unmodeled = ir.Unmodeled{"openapi:maxLength": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`3`)}}
 	reader := readerOver(admissionTypes(patterned, m1, m2, overUnion, notB, overNotB, requiresB, carrier, plain, degraded,
@@ -318,9 +318,9 @@ func TestValueAdmissionReader_ReadsATopTypedMemberByItsAliasBounds(t *testing.T)
 	t.Parallel()
 	registry := admissionTypes(
 		aliasOf("type/P", primitiveRef(ir.PrimitiveAny), &ir.Constraints{MinLength: new(int64(5))}),
-		&ir.Model{TypeCommon: ir.TypeCommon{ID: "type/M1"}, Properties: []ir.Property{propertyOf("type/M1", "p", refTo("type/P"), true)}},
-		&ir.Model{TypeCommon: ir.TypeCommon{ID: "type/M2"}, Properties: []ir.Property{propertyOf("type/M2", "p", primitiveRef(ir.PrimitiveString), true)}},
-		&ir.Model{TypeCommon: ir.TypeCommon{ID: "type/Top"}, Properties: []ir.Property{propertyOf("type/Top", "p", primitiveRef(ir.PrimitiveAny), true)}},
+		&ir.Model{ID: "type/M1", Properties: []ir.Property{propertyOf("type/M1", "p", refTo("type/P"), true)}},
+		&ir.Model{ID: "type/M2", Properties: []ir.Property{propertyOf("type/M2", "p", primitiveRef(ir.PrimitiveString), true)}},
+		&ir.Model{ID: "type/Top", Properties: []ir.Property{propertyOf("type/Top", "p", primitiveRef(ir.PrimitiveAny), true)}},
 		admissionUnion("type/M1orM2", true, refTo("type/M1"), refTo("type/M2")),
 	)
 	reader := readerOver(registry, nil)
@@ -392,13 +392,13 @@ func nestedList(depth int) ir.Value {
 // deep is judged and one 65 deep answers unknown.
 func TestValueAdmissionReader_JudgesNoDeeperThanItsBound(t *testing.T) {
 	t.Parallel()
-	nested := &ir.List{TypeCommon: ir.TypeCommon{ID: "type/nested"}, ElementType: refTo("type/listOrText")}
+	nested := &ir.List{ID: "type/nested", ElementType: refTo("type/listOrText")}
 	registry := admissionTypes(nested,
 		admissionUnion("type/listOrText", false, refTo("type/nested"), primitiveRef(ir.PrimitiveString)))
 	reader := readerOver(registry, nil)
 	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/listOrText"), nestedList(64)))
 	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/listOrText"), nestedList(65)))
-	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/nested"), boolValue(true)), "a shallow value is still refused")
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/nested"), trueValue()), "a shallow value is still refused")
 }
 
 // TestValueAdmissionReader_AnswersACycleOfUnionsAlikeInEveryOrder pins the
@@ -414,7 +414,7 @@ func TestValueAdmissionReader_AnswersACycleOfUnionsAlikeInEveryOrder(t *testing.
 		admissionUnion("type/AC", false, refTo("type/A"), refTo("type/C")),
 		admissionUnion("type/CA", false, refTo("type/C"), refTo("type/A")),
 	)
-	for _, value := range []ir.Value{textValue("x"), numberValue("1"), boolValue(true)} {
+	for _, value := range []ir.Value{textValue("x"), numberValue("1"), trueValue()} {
 		answers := map[ir.TypeID]ir.Admission{}
 		for _, id := range []ir.TypeID{"type/AC", "type/CA", "type/A", "type/B", "type/C"} {
 			answers[id] = readerOver(registry, nil).Admits(refTo(id), value)
@@ -473,7 +473,7 @@ func nestedUnionTypes(d int) ir.TypeRegistry {
 		next := refTo(ir.TypeID(fmt.Sprintf("type/L%d", j+1)))
 		for _, side := range []string{"A", "B"} {
 			id := ir.TypeID(fmt.Sprintf("type/%s%d", side, j))
-			registry[id] = &ir.Model{TypeCommon: ir.TypeCommon{ID: id}, Additional: ir.AdditionalClosed, Properties: []ir.Property{
+			registry[id] = &ir.Model{ID: id, Additional: ir.AdditionalClosed, Properties: []ir.Property{
 				propertyOf(id, "x", next, false), propertyOf(id, side, primitiveRef(ir.PrimitiveString), false),
 			}}
 		}

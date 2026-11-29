@@ -373,9 +373,7 @@ func TestFold_AComposedFieldAdoptsWhatItsCompositionAdmits(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			reg := composeRegistry()
-			for id, td := range narrowingRegistry() {
-				reg[id] = td
-			}
+			maps.Copy(reg, narrowingRegistry())
 			reg["type/typed"] = &ir.Model{ID: "type/typed", Provenance: ptrAt("/components/schemas/Typed"),
 				Properties: []ir.Property{{WireName: "x", Type: primitiveRef(ir.PrimitiveInteger)}}}
 			reg["type/typedIn1"] = &ir.Model{ID: "type/typedIn1", Anonymous: true, Provenance: ptrAt(declaredAt(1)),

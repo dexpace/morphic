@@ -52,7 +52,7 @@ func TestFoldIdentity_AMintedNodeIsKeyedOnTheSchemaHoldingItsDeclarations(t *tes
 		require.Equal(t, ir.TypeID(minted), memberOf(t, doc, "S", "r").Type.Target)
 		model, ok := doc.Types[minted].(*ir.Model)
 		require.True(t, ok)
-		var settled []ir.PropertyID
+		settled := make([]ir.PropertyID, 0, len(model.Properties))
 		for _, property := range model.Properties {
 			settled = append(settled, property.ID)
 		}
