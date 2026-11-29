@@ -170,10 +170,9 @@ func (t *titles) words(documentPointer reftable.DocumentPointer, node *yaml.Node
 // its own, else the one the inline conjuncts its statement st lists write
 // between them, as the flattening docs/compilers/openapi.md#allof-classification
 // gives, since a conjunct describes the instance the schema does. A title
-// written beside an entry's $ref is that entry's conjunct's; the schema a $ref
-// names lends none, and an entry the statement reads whole, as one whose $ref
-// names nothing, lends only its own. It is "" where none writes one with a
-// word, and where they write two.
+// written beside an entry's $ref is that entry's conjunct's, whether or not the
+// $ref names a schema; the schema a $ref names lends none. It is "" where none
+// writes one with a word, and where they write two.
 func titleWords(node *yaml.Node, st *statement.Statement) string {
 	if words := ownTitle(node); words != "" {
 		return words

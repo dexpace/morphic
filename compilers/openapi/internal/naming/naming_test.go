@@ -650,7 +650,9 @@ var titleRows = func() []struct{ name, pointer, want string } {
 		{"a title beside a $ref in an allOf", keyed + "/properties/referenced", "beside_a_ref"},
 		{"a title beside a $dynamicRef in an allOf", keyed + "/properties/dynamic", "beside_a_dynamic_ref"},
 		{"a title an allOf entry nests", keyed + "/properties/nested", "deep"},
-		{"a title nested in an entry whose $ref names nothing, read whole", keyed + "/properties/failed", "failed"},
+		// The reference names nothing, so the entry is read as it is without it,
+		// an entry naming no kind whose allOf the flattening reaches.
+		{"a title nested in an entry whose $ref names nothing, read as without it", keyed + "/properties/failed", "deep_title"},
 		{"a title under an allOf written as a mapping", keyed + "/properties/mapped", "mapped"},
 		{"a title a branch's allOf writes is its siblings' too", "/components/schemas/Conjoined/anyOf/0", "variant_0"},
 		{"a $defs entry keeps its key", keyed + "/$defs/Local", "Local"},
