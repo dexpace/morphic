@@ -6,6 +6,9 @@ package schema_test
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/types"
 	"strings"
 	"testing"
 
@@ -17,6 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -26,6 +30,7 @@ type gateDialect struct{ version, dialect string }
 
 // gateDialects are each minor's own dialect and each the dialect table has rows
 // for (specrules' schemaDialects), named in a document of the minor naming it.
+// TestGateDialects_AreTheDeclaredOnes holds the list to both.
 var gateDialects = []gateDialect{
 	{"3.0.3", ""}, {"3.1.0", ""}, {"3.2.0", ""},
 	{"3.1.0", "https://spec.openapis.org/oas/3.1/dialect/base"},
@@ -38,6 +43,68 @@ var gateDialects = []gateDialect{
 	{"3.1.0", "http://json-schema.org/draft-07/schema#"},
 	{"3.1.0", "http://json-schema.org/draft-06/schema#"},
 	{"3.1.0", "http://json-schema.org/draft-04/schema#"},
+}
+
+// TestGateDialects_AreTheDeclaredOnes holds gateDialects to what specrules
+// declares: a minor's own dialect for each Minor constant, and a named one for
+// each id schemaDialects lists, so a dialect added there is written here too.
+func TestGateDialects_AreTheDeclaredOnes(t *testing.T) {
+	t.Parallel()
+	loadedPackage, err := decls.Load("github.com/dexpace/morphic/compilers/openapi/internal/specrules")
+	require.NoError(t, err)
+	minorType, err := loadedPackage.Named("Minor")
+	require.NoError(t, err)
+	var declaredMinors, declaredIDs []string
+	for declared := range loadedPackage.Objects[*types.Const]() {
+		if !types.Identical(declared.Type(), minorType) {
+			continue
+		}
+		value, exact := constant.Uint64Val(declared.Val())
+		require.True(t, exact, declared.Name())
+		declaredMinors = append(declaredMinors, specrules.Minor(value).String())
+	}
+	for _, file := range loadedPackage.Syntax {
+		for _, declaration := range file.Decls {
+			if function, ok := declaration.(*ast.FuncDecl); ok && function.Name.Name == "schemaDialects" {
+				declaredIDs = append(declaredIDs, dialectIDs(t, loadedPackage.Info, function.Body)...)
+			}
+		}
+	}
+	require.NotEmpty(t, declaredMinors, "specrules declares its minors")
+	require.NotEmpty(t, declaredIDs, "schemaDialects declares the dialects")
+
+	var minors, ids []string
+	for _, dialect := range gateDialects {
+		if dialect.dialect != "" {
+			ids = append(ids, dialect.dialect)
+			continue
+		}
+		minor, ok := specrules.ParseMinor(dialect.version)
+		require.True(t, ok, dialect.version)
+		minors = append(minors, minor.String())
+	}
+	assert.ElementsMatch(t, declaredMinors, minors, "a minor's own dialect for each Minor")
+	assert.ElementsMatch(t, declaredIDs, ids, "a named dialect for each schemaDialects lists")
+}
+
+// dialectIDs returns the value of each id field body writes, as the compiler
+// reads the constant.
+func dialectIDs(t *testing.T, info *types.Info, body *ast.BlockStmt) []string {
+	t.Helper()
+	var ids []string
+	ast.Inspect(body, func(node ast.Node) bool {
+		field, ok := node.(*ast.KeyValueExpr)
+		if !ok {
+			return true
+		}
+		if key, named := field.Key.(*ast.Ident); named && key.Name == "id" {
+			value := info.Types[field.Value].Value
+			require.True(t, value != nil && value.Kind() == constant.String, "an id is a string constant")
+			ids = append(ids, constant.StringVal(value))
+		}
+		return true
+	})
+	return ids
 }
 
 // gatePosition is a position a $ref can be written at: in the component S,
