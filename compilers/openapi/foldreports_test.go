@@ -253,8 +253,9 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 			doc, _, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(src)}, compilers.Options{})
 			require.NoError(t, err)
 
-			var sites []string
-			for _, report := range foldReportsOf(t, src) {
+			reports := foldReportsOf(t, src)
+			sites := make([]string, 0, len(reports))
+			for _, report := range reports {
 				sites = append(sites, report.At+" "+report.Related[0])
 			}
 			if tc.at == "" {
