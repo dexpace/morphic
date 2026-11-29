@@ -2442,8 +2442,10 @@ expands, do. So `{allOf: [{$ref: T}], $dynamicRef: '#m'}` and
 `T` where `T` is an object, a use of `T` otherwise, each keeping the `$dynamicRef`. An entry is a
 fact of the composition listing it, so the `allOf`'s only entry, beside nothing its expansion
 cannot carry, stands in place (Core 2020-12 §10.2.1.1): `{allOf: [{$dynamicRef: '#m'}]}` expands
-as `{$dynamicRef: '#m'}` does, with the same report, and a `$ref` naming an entry reads its schema
-alone, so it expands there what the composition listing the entry keeps. One naming no schema is the
+as `{$dynamicRef: '#m'}` does, with the same report, and so does an entry standing in place in such
+an entry, `{allOf: [{allOf: [{$dynamicRef: '#m'}]}]}`, which beside another conjunct is kept as the
+entry it stands for is. Every reader of the composition reads an entry so, and a `$ref` naming an
+entry reads its schema alone, so it expands there what the composition listing the entry keeps. One naming no schema is the
 `$ref` it spells ([`references`](#references)), so it lands on none. A union
 beside the `allOf` sharing no kind with the rest, as in
 `{allOf: [{type: string}], anyOf: [{type: integer}, {type: boolean}]}`, is left out of the reading:

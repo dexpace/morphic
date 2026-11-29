@@ -177,6 +177,45 @@ func TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
 		"/components/schemas/Beside/allOf/1/$dynamicRef"), "beside another conjunct")
 }
 
+// TestKeywordReach_AnEntrysDynamicRefIsReadAsTheCompositionListsIt holds an
+// entry's $dynamicRef to the composition listing it, whatever reads it. Beside
+// a $ref and a oneOf it is kept and masks no kind, so the union's branches are
+// judged against the $ref's array as where the keyword is written beside the
+// allOf, and so where the union and the keyword are entries of an entry. On the
+// one entry of a lone entry it stands in place twice over and expands as on a
+// lone entry, and through such a wrapper beside a $ref it is kept as on an
+// entry there, the position composing the $ref.
+func TestKeywordReach_AnEntrysDynamicRefIsReadAsTheCompositionListsIt(t *testing.T) {
+	t.Parallel()
+	const anchored = "M: {$dynamicAnchor: m, type: string}"
+	const union = "oneOf: [{type: array, maxItems: 5}, {type: boolean}]"
+	doc, _ := compileUnrefused(t, admissionSpec("3.1.0", "", anchored,
+		"T: {type: array, items: {type: string}}",
+		"O: {type: object, properties: {a: {type: string}}}",
+		"OnEntry: {allOf: [{$ref: '#/components/schemas/T'}, {$dynamicRef: '#m'}], "+union+"}",
+		"Beside: {allOf: [{$ref: '#/components/schemas/T'}], $dynamicRef: '#m', "+union+"}",
+		"Wrapped: {allOf: [{allOf: [{$dynamicRef: '#m'}]}, {$ref: '#/components/schemas/O'}]}",
+		"Entry: {allOf: [{$dynamicRef: '#m'}, {$ref: '#/components/schemas/O'}]}",
+		"Nested: {allOf: [{allOf: [{"+union+"}, {$dynamicRef: '#m'}, {$ref: '#/components/schemas/T'}]}]}"))
+	for _, name := range []string{"OnEntry", "Beside", "Nested"} {
+		assert.Equal(t, degradedKept("openapi:$dynamicRef", "openapi:oneOf"), keptOn(kindNode(t, doc, componentID(name))),
+			"%s: the union declares shape beside the array", name)
+	}
+	wrapped, entry := requireModelOf(t, doc, "Wrapped"), requireModelOf(t, doc, "Entry")
+	assert.Equal(t, entry.Base, wrapped.Base, "the wrapper's entry is kept beside the $ref, which the model composes")
+	assert.Equal(t, keptOn(entry), keptOn(wrapped))
+
+	relocate := relocater(conjSites[0].pointer)
+	nested := spelledAt(t, "3.1.0", conjSites[0], "{allOf: [{allOf: [{$dynamicRef: '#m'}]}]}", anchored)
+	nested.doc = relocate(nested.doc)
+	for i := range nested.diags {
+		nested.diags[i] = relocate(nested.diags[i])
+	}
+	slices.Sort(nested.diags)
+	lone := spelledAt(t, "3.1.0", conjSites[0], "{allOf: [{$dynamicRef: '#m'}]}", anchored)
+	assert.Empty(t, cmp.Diff(lone, nested, cmp.AllowUnexported(entryWritten{})), "a lone entry of a lone entry expands as one does")
+}
+
 // TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone holds GitHub #2058's
 // reproduction: a $ref naming an allOf entry that writes a $dynamicRef reads
 // that entry's schema alone, expanded, so a conjunction of it with an object

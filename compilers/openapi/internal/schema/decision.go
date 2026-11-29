@@ -770,7 +770,7 @@ func pairEntries(schema *statement.Schema, conjuncts []conjunct) []*conjunct {
 // pairElected), what the union passed over admits too, as one schema writing
 // both holds both.
 func pairHeld(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts []conjunct, principal *conjunct) admitted {
-	held := heldBy(loweringContext, principal)
+	held := heldBy(loweringContext, schema, principal)
 	unions := pairEntries(schema, conjuncts)
 	if !slices.Contains(unions, principal) || pairElected(loweringContext, schema, unions) != principal {
 		return held
@@ -779,7 +779,7 @@ func pairHeld(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts 
 	if other == principal {
 		other = unions[1]
 	}
-	return held.and(heldBy(loweringContext, other))
+	return held.and(heldBy(loweringContext, schema, other))
 }
 
 // unionEntries returns the conjuncts writing a union where each is an inline
@@ -968,7 +968,7 @@ func restKinds(loweringContext lowering.Ctx, schema *statement.Schema, comp allO
 			rest.conjoinKinds(&own)
 			continue
 		}
-		rest.conjoinKinds(composedEntryAdmission(loweringContext, schema, comp, entry.schema))
+		rest.conjoinKinds(composedEntryAdmission(loweringContext, schema, entry.schema))
 	}
 	rest.settleKinds()
 	return rest.kinds, rest.inferred
@@ -1038,14 +1038,15 @@ func readThrough(conjuncts []conjunct, principal *conjunct) int {
 	return ref
 }
 
-// heldBy returns what the position lowering to the conjunct principal admits:
-// what the node an entry lowers to admits (loweredAs), and what the keywords
-// beside the allOf admit where none is the principal.
-func heldBy(loweringContext lowering.Ctx, principal *conjunct) admitted {
+// heldBy returns what the position schema, lowering to the conjunct
+// principal, admits: what the node an entry lowers to admits as schema's allOf
+// reads it (asLowered, composedEntryAdmission), and what the keywords beside
+// the allOf admit where none is the principal.
+func heldBy(loweringContext lowering.Ctx, schema *statement.Schema, principal *conjunct) admitted {
 	if principal.entry == nil {
 		return principal.read
 	}
-	return loweredAs(loweringContext, principal.entry.schema, principal.read)
+	return asLowered(composedEntryAdmission(loweringContext, schema, principal.entry.schema), principal.read)
 }
 
 // refinableEntries reports whether every entry of comp can be read as a
