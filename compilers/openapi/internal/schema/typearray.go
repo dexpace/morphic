@@ -90,7 +90,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	vhomes := typeHome(schema, st, list.types, takes)
 	switch st {
 	case statement.KindObject:
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, boundHomes{value: takes})
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, boundHomes{value: takes}, list.foldedEntries)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
@@ -102,22 +102,30 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		}
 		return built, 0, diags
 	default:
-		shape := scalarShapeOf(schema, st, variantFormat(schema, st, list.types))
+		shape := scalarShapeOf(schema, st, variantFormat(voicedFormat(schema, list.foldedEntries), st, list.types))
 		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, vhomes) {
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
 		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), vhomes, list.foldedEntries, pointer, stand{held: list.held})
+		if vhomes.numberText && !list.held && built.node != nil {
+			// A variant carrying a number as text keeps the bounds one voice
+			// alone writes too, as one written flat keeps the list's own.
+			keeps := soleVoiceBounds(schema, list.foldedEntries)
+			for _, voice := range list.foldedEntries {
+				bounds := slices.DeleteFunc(declaredConstraints(voice.Node), func(keyword string) bool { return keeps&keyBit(keyword) == 0 })
+				diags = append(diags, keepTextBounds(loweringContext, &built.node.Common().Unmodeled, voice.Node, bounds, pointer)...)
+			}
+		}
 		return built, 0, diags
 	}
 }
 
-// variantFormat returns the format schema writes, for its type array's variant
-// of type st among types: the format where it pairs with st, or with no listed
-// type, since nothing then says which type it describes, and a format validates
-// only the instances of the types it is defined for (JSON Schema Validation
-// 2020-12 §7.1); none where it pairs with another listed type.
-func variantFormat(schema *statement.Schema, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName) string {
-	format := writtenFormat(schema)
+// variantFormat returns format, the one a type array's node takes, for its
+// variant of type st among types: the format where it pairs with st, or with
+// no listed type, since nothing then says which type it describes, and a format
+// validates only the instances of the types it is defined for (JSON Schema
+// Validation 2020-12 §7.1); none where it pairs with another listed type.
+func variantFormat(format string, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName) string {
 	if format == "" || pairs(st, format) {
 		return format
 	}

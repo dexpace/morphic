@@ -18,9 +18,8 @@ import (
 // allOf entry writes land on the node the position owns where no entry decides
 // what it lowers to, and which are kept verbatim: each is read off what builds
 // the node, the position's types, and never off the node it built. A union of
-// types holds a value bound in the node built for the type that takes it, and
-// none of an object's, which the model of a type list builds with no voice, so
-// a bound written for an object there is kept rather than dropped.
+// types holds a value bound in the node built for the type that takes it, an
+// object's in the model, which reads the type list's voices, as written flat.
 func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -29,18 +28,16 @@ func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 		holder string   // the node its folded bounds land on, if not the position's
 		min    string   // the bound that folds there, by Constraints field
 	}{
-		"object variant takes no voice": {
+		"object variant takes a voice's bound": {
 			schema: "{type: [object, array], minProperties: 1, allOf: [{maxProperties: 2}]}",
-			kept:   []string{"openapi:maxProperties"},
+			holder: "/type/0", min: "maxProperties",
 		},
-		"string variant takes its own bound, an object's is kept": {
+		"string variant takes its own bound, the object variant an object's": {
 			schema: "{type: [object, string], allOf: [{minProperties: 2, minLength: 2}]}",
-			kept:   []string{"openapi:minProperties"},
-			holder: "/type/1", min: "minLength",
+			holder: "/type/0", min: "minProperties",
 		},
-		"array variant takes a collection bound": {
+		"array variant takes a collection bound, the object variant an object's": {
 			schema: "{type: [object, array], allOf: [{maxItems: 3, minProperties: 2}]}",
-			kept:   []string{"openapi:minProperties"},
 			holder: "/type/1", min: "maxItems",
 		},
 		"no type to build for lowers to the top type's alias, which holds every bound": {
@@ -72,6 +69,12 @@ func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 		case "minLength":
 			require.NotNil(t, cons.MinLength, name)
 			assert.EqualValues(t, 2, *cons.MinLength, name)
+		case "minProperties":
+			require.NotNil(t, cons.MinProperties, name)
+			assert.EqualValues(t, 2, *cons.MinProperties, name)
+		case "maxProperties":
+			require.NotNil(t, cons.MaxProperties, name)
+			assert.EqualValues(t, 2, *cons.MaxProperties, name)
 		default:
 			require.NotNil(t, cons.MaxItems, name)
 			assert.EqualValues(t, 3, *cons.MaxItems, name)
@@ -79,13 +82,15 @@ func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 	}
 }
 
-// constraintsOf returns the Constraints of td, a Scalar or a List.
+// constraintsOf returns the Constraints of td, a Scalar, a List or a Model.
 func constraintsOf(t *testing.T, td ir.TypeDef) *ir.Constraints {
 	t.Helper()
 	switch n := td.(type) {
 	case *ir.Scalar:
 		return n.Constraints
 	case *ir.List:
+		return n.Constraints
+	case *ir.Model:
 		return n.Constraints
 	default:
 		require.Failf(t, "no constraints", "got %T", td)

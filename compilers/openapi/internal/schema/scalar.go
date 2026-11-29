@@ -29,13 +29,41 @@ import (
 func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, kind statement.JSONSchemaTypeName, pointer jsontext.Pointer,
 	homes boundHomes, st stand,
 ) (builtPosition, keySet, []ir.Diagnostic) {
-	shape := scalarShapeOf(schema, kind, writtenFormat(schema))
+	voices := st.foldedEntries(loweringContext, schema, pointer)
+	shape := scalarShapeOf(schema, kind, voicedFormat(schema, voices))
 	if shape.shared {
 		// The type and the format beside it selected the shared primitive.
 		return builtPosition{id: ts.PrimitiveID(shape.base)}, scalarTypeRead(schema) | shape.read, nil
 	}
-	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(kind)), homes, st.foldedEntries(loweringContext, schema, pointer), pointer, st)
+	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(kind)), homes, voices, pointer, st)
 	return built, 0, diags
+}
+
+// voicedFormat returns the format the node of schema takes, a format reaching
+// any conjunct: the narrowest of those schema and voices, the conjuncts it is
+// read beside, write (formatsNest), a redaction naming no shape
+// (docs/compilers/openapi.md#allof-refinement). A voice whose format nests
+// with no other's writes none here: its conjuncts write it otherwise, so it
+// does not fold (foldingNode).
+func voicedFormat(schema *statement.Schema, voices []annotation.FoldedAllOfEntry) string {
+	narrowest := schema
+	for _, voice := range voices {
+		if writtenFormat(voice.Node) == "" {
+			continue
+		}
+		if writtenFormat(narrowest) == "" || narrowerFormat(voice.Node, narrowest) {
+			narrowest = voice.Node
+		}
+	}
+	return writtenFormat(narrowest)
+}
+
+// narrowerFormat reports whether the format a writes selects a primitive
+// strictly within the one b's selects (writtenFormatPrimitive).
+func narrowerFormat(a, b *statement.Schema) bool {
+	pa, knownA := writtenFormatPrimitive(a)
+	pb, knownB := writtenFormatPrimitive(b)
+	return knownA && knownB && typeformat.Relate(pa, pb) == typeformat.ANarrower
 }
 
 // writtenFormat returns the format schema writes, but for a redaction, which

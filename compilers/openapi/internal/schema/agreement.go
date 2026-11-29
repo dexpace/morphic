@@ -11,6 +11,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,6 +24,9 @@ type agreement struct {
 	first  map[string]foldRendering
 	split  map[string]bool
 	bounds map[string]*boundReading
+	// formats is each writer's format, which agree where they nest
+	// (formatsNest).
+	formats []*statement.Schema
 	// unrendered is, for each conjunct, the entries it writes that render to
 	// no value, which report themselves and agree with nothing.
 	unrendered map[*statement.Schema]map[string]bool
@@ -48,7 +52,7 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 			continue
 		}
 		entries = append(entries, entry)
-		rendered := foldValue(conjunct, entry)
+		rendered := foldValue(a.c, conjunct, entry)
 		if rendered.err != nil {
 			if a.unrendered[conjunct] == nil {
 				a.unrendered[conjunct] = map[string]bool{}
@@ -59,6 +63,9 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 			a.first[entry] = rendered
 		} else if !held.agrees(rendered) {
 			a.split[entry] = true
+		}
+		if entry == "format" {
+			a.formats = append(a.formats, conjunct)
 		}
 		if !isBound(entry) {
 			continue
@@ -103,7 +110,46 @@ func (a *agreement) apart(entry string) bool {
 	if b, ok := a.bounds[entry]; ok && b.meets() {
 		return false
 	}
+	if entry == "format" && formatsNest(a.formats) {
+		return false
+	}
 	return a.split[entry]
+}
+
+// formatsNest reports whether the formats writers write nest: of each two, the
+// primitive one selects lies within the other's (typeformat.Relate), or, where
+// either selects none, they are one format. The narrowest then stands for them
+// all (narrowestFormat), as a narrower bound does for a wider one.
+func formatsNest(writers []*statement.Schema) bool {
+	for i, a := range writers {
+		for _, b := range writers[i+1:] {
+			if !formatsRelate(a, b) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// formatsRelate reports whether the formats a and b write nest (formatsNest).
+func formatsRelate(a, b *statement.Schema) bool {
+	pa, knownA := writtenFormatPrimitive(a)
+	pb, knownB := writtenFormatPrimitive(b)
+	if !knownA || !knownB {
+		return writtenFormat(a) == writtenFormat(b)
+	}
+	rel := typeformat.Relate(pa, pb)
+	return rel == typeformat.Same || rel == typeformat.ANarrower || rel == typeformat.BNarrower
+}
+
+// writtenFormatPrimitive returns the primitive the format schema writes
+// selects, with the one type it declares (formatPrimitive) or, declaring none,
+// beside the type the format is defined for (typelessFormatPrimitive).
+func writtenFormatPrimitive(schema *statement.Schema) (ir.PrimitiveKind, bool) {
+	if primitive, ok := formatPrimitive(schema); ok {
+		return primitive, true
+	}
+	return typelessFormatPrimitive(schema, func(ir.PrimitiveKind) bool { return true })
 }
 
 // boundReading is what the writers of one bound say of it together.

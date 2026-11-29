@@ -15,7 +15,6 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
-	"github.com/dexpace/morphic/ir"
 )
 
 // numberTextPrincipals carry a number as text: a string of a numeric format,
@@ -53,8 +52,8 @@ type textCell struct {
 // entry in either order or on the principal's own entry, at a component and a
 // property, in both declaration orders: kept once, under no_ir_home with the
 // number-as-text info, on the node the flat spelling keeps it on, a type
-// list's text variant where its own entry writes it and else the Union
-// (docs/compilers/openapi.md#string-formats).
+// list's text variant wherever one conjunct alone writes it, as its node reads
+// the list's voices (docs/compilers/openapi.md#string-formats).
 func TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat(t *testing.T) {
 	t.Parallel()
 	n := len(numberTextPrincipals) * len(textBounds) * len(textSpellings) * 2
@@ -91,16 +90,6 @@ func TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat(t *testing.T) {
 			assert.Equal(t, got, backward[cell.component], "the declaration order decides nothing")
 			flat := forward[strings.Replace(cell.component, strings.ReplaceAll(cell.spelling, " ", ""), "flat", 1)]
 			require.Len(t, flat.kept, 1, "the flat spelling keeps it once")
-			if cell.principal == 1 && cell.spelling != "own" {
-				// The type list's text variant holds what its own entry writes, so
-				// one written elsewhere is kept on the Union, where a second
-				// writer of the keyword cannot overwrite it.
-				owner := "document.Types[type/openapi/components/schemas/X].Unmodeled"
-				if cell.property {
-					owner = "document.Types[type/anonymous/components/schemas/X/properties/p].Unmodeled"
-				}
-				flat.kept = []string{owner + " " + string(ir.ReasonNoIRHome)}
-			}
 			assert.Equal(t, flat, got, "kept and reported as the flat spelling is")
 		})
 	}

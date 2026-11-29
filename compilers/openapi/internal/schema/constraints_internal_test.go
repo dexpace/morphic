@@ -133,23 +133,25 @@ func TestCompareCounts_OrdersLiteralsExactly(t *testing.T) {
 
 // TestBoundsHeldAt_DecidesValueCollectionAndNumberText pins that boundsHeldAt
 // decides once which value, collection, and number-as-text bounds a position's
-// own node holds, and that collectionBoundsMetWithFoldedEntries honors
+// own node holds, and which node keywords its builder reads off a voice: a
+// string's format and content vocabulary, a number as text's format, an
+// array's `items` group. collectionBoundsMetWithFoldedEntries honors
 // homes.collection directly.
 func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 
 	str := StandaloneSchema(&oas3.Schema{Type: oas3.NewTypeFromString(oas3.SchemaTypeString)})
-	assert.Equal(t, boundHomes{value: kindString}, boundsHeldAt(lowerer.Ctx, str, "/components/schemas/Str"))
+	assert.Equal(t, boundHomes{value: kindString, format: true, content: true}, boundsHeldAt(lowerer.Ctx, str, "/components/schemas/Str"))
 
 	arr := StandaloneSchema(&oas3.Schema{Type: oas3.NewTypeFromString(oas3.SchemaTypeArray)})
-	assert.Equal(t, boundHomes{collection: true}, boundsHeldAt(lowerer.Ctx, arr, "/components/schemas/Arr"))
+	assert.Equal(t, boundHomes{collection: true, elements: true}, boundsHeldAt(lowerer.Ctx, arr, "/components/schemas/Arr"))
 
 	numText := StandaloneSchema(&oas3.Schema{
 		Type:   oas3.NewTypeFromString(oas3.SchemaTypeString),
 		Format: new("int64"),
 	})
-	assert.Equal(t, boundHomes{numberText: true}, boundsHeldAt(lowerer.Ctx, numText, "/components/schemas/NumText"))
+	assert.Equal(t, boundHomes{numberText: true, format: true}, boundsHeldAt(lowerer.Ctx, numText, "/components/schemas/NumText"))
 
 	js := &oas3.JSONSchema[oas3.Referenceable]{}
 	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{minItems: 2}"), js)

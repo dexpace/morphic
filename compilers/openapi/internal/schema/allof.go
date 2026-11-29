@@ -543,7 +543,7 @@ func compositionResidue(loweringContext lowering.Ctx, comp allOfComposition, i i
 		folded := speaks && !folding.apartAt(loweringContext, entry.schema.Schema, i, keyword) &&
 			folds(loweringContext, entry.schema.Schema, keyword, boundHomes{value: comp.bounds})
 		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || folded ||
-			(conjoined && conjoinedKeyword(keyword)) || (closes && catchAllKeyword(keyword))
+			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword))
 	})
 }
 
@@ -648,12 +648,12 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 	}
 }
 
-// conjoinedKeyword reports whether keyword is one an entry whose union the
-// position lowers gives up to that union: its oneOf or anyOf, and the
-// discriminator it writes, which is the union's where the position lowers it
+// givenToTheUnion reports whether keyword is one an entry whose union the
+// position lowers gives up to that union: the union itself (unionKeyword), and
+// the discriminator, read with the conjunction's union wherever it is written
 // (findEntryUnion).
-func conjoinedKeyword(keyword string) bool {
-	return keyword == "oneOf" || keyword == "anyOf" || keyword == "discriminator"
+func givenToTheUnion(keyword string) bool {
+	return unionKeyword(keyword) || keyword == "discriminator"
 }
 
 // declaresObjectOnly reports whether the entry's declared type is exactly

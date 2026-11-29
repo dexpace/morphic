@@ -797,8 +797,9 @@ func TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper(t *testing.T) {
 // a value bound, an array variant a collection bound, that variant's
 // Constraints hold it, and nothing keeps or reports it, as written flat, a
 // format another listed type pairs with leaving the string variant its text.
-// A bound no variant reads, a string variant carrying a number as text, is
-// kept once on the Union, with its report.
+// A bound a string variant carrying a number as text reads none of is kept
+// once on that variant, with its report, as the variant reads the list's
+// voices and keeps the bound written flat beside the list.
 func TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere(t *testing.T) {
 	t.Parallel()
 	bounds := []struct{ keyword, value, field string }{
@@ -859,7 +860,11 @@ func TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere(t *testing.T) {
 	}
 	assert.Contains(t, strings.Join(func() []string { h, _ := nodes("PairBoth"); return h }(), "\n"), `"min":"1"`)
 	for _, name := range []string{"Unread", "UnreadEntry"} {
-		assert.Equal(t, map[string]string{"openapi:minLength": "7 [no_ir_home]"}, keptOn(t, doc, name), "%s: kept once, on the Union", name)
+		assert.Empty(t, keptOn(t, doc, name), "%s: the Union keeps none", name)
+		variant := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/type/0")]
+		require.NotNil(t, variant, name)
+		require.Contains(t, variant.Common().Unmodeled, "openapi:minLength", "%s: kept once, on the text variant", name)
+		assert.Equal(t, ir.ReasonNoIRHome, variant.Common().Unmodeled["openapi:minLength"].Reason, name)
 		assert.Equal(t, 1, said(name, "minLength"), "%s: and reported once", name)
 	}
 }

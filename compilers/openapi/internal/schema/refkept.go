@@ -21,6 +21,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -276,7 +277,7 @@ func collapsedPrincipal(loweringContext lowering.Ctx, refinementValue refinement
 }
 
 // unionKeyword reports whether keyword is oneOf or anyOf.
-func unionKeyword(keyword string) bool { return keyword == "oneOf" || keyword == "anyOf" }
+func unionKeyword(keyword string) bool { return specrules.SlotOf(keyword) == specrules.SlotChoice }
 
 // isAdditionalProperties reports whether keyword is additionalProperties: the
 // closure no use of a conjunct types, which reads the keywords beside it.
@@ -328,12 +329,31 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 			held |= keyBit(key)
 		}
 	}
+	if homes.format && voicedBeside(refinementValue, "format") {
+		held |= keyBit("format")
+	}
+	if homes.elements && voicedBeside(refinementValue, itemsGroup...) {
+		held |= keySetOf(itemsGroup...)
+	}
+	held |= homes.textKeeps
 	unread := unreadKeys(schema, homes.reads(schema)|readElsewhere(schema)|held)
 	if !standing {
 		return unread
 	}
 	bs := refinementValue.principal.schema.Schema
 	return slices.DeleteFunc(unread, func(key string) bool { return keyWrittenAlike(schema, bs, key) })
+}
+
+// voicedBeside reports whether the node refinementValue's inline principal
+// builds reads the keywords, one keyword or one group, written beside the
+// allOf: the principal writes none of them, so its node takes them off the
+// conjuncts it is read beside (voicedFormat, elementWriter).
+func voicedBeside(refinementValue refinement, keywords ...string) bool {
+	principal := refinementValue.principal
+	if principal == nil || principal.schema.Ref != nil {
+		return false
+	}
+	return !slices.ContainsFunc(keywords, func(keyword string) bool { return hasKey(principal.schema.Schema, keyword) })
 }
 
 // keptUnion returns the union keywords schema writes beside an allOf that
@@ -382,7 +402,13 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
 		return true
 	}
-	return typed.ok && key == "format" && (annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema))
+	if !typed.ok || key != "format" {
+		return false
+	}
+	if paired, ok := typelessFormatPrimitive(schema, func(ir.PrimitiveKind) bool { return true }); ok && narrowsOrIs(typed.primitive, paired) {
+		return true
+	}
+	return annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema)
 }
 
 // restatedByReferent reports whether key, a keyword schema writes as a mapping

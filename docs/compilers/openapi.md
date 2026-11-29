@@ -2547,10 +2547,21 @@ where they are among them, else the entry whose text, its keys sorted, is the le
 its first copy standing for both and the other saying nothing more, so the order written shows only
 in the pointer of the node it lowers to.
 
-A `format` or `items` written with no `type` qualifies a kind and names none, so it decides nothing:
-`{allOf: [{type: integer}, {format: int32}]}` lowers to `integer` with the second entry kept, in
-either order, since no one conjunct says `int32` and a schema built from two would stand at a
-pointer naming neither. Where nothing declares a kind and the kind-inference policy reads the
+A `format` or `items` written with no `type` qualifies a kind and names none, so it elects no
+conjunct, but the node a conjunct builds reads it, as it reads a bound: a `format`, the content
+vocabulary and the `items` group (`items`, `prefixItems` and `additionalItems`, one entry) reach
+any conjunct, so a `Scalar` takes the format and a `List` or a `Tuple` its elements off whichever
+conjunct writes them, the position's own keywords first, each node they build standing where it is
+written. `{allOf: [{type: integer}, {format: int32}]}` lowers to `int32` with nothing kept, in
+either order, as `{type: integer, format: int32}` does, and `{type: array, allOf: [{items: {type:
+string}}]}` to the `List` of strings, its element at `…/allOf/0/items`. Formats agree where they
+nest, the primitive one selects within the other's, and the narrowest stands, as `int32` does beside
+`int64`; two neither of which narrows the other, `int8` beside `uint8`, part, each entry writing
+one kept whole while a `type` they state alike types the node. A bound the node of an inline
+primitive principal takes none of, written beside the `allOf` or on another entry, reaches the
+`Scalar` the position hoists to hold it, as written flat, and a variant of a `type` list carrying a
+number as text keeps the value bounds of the list's other conjuncts as its own. Where nothing
+declares a kind and the kind-inference policy reads the
 position's kinds off its conjuncts' claims ([`shape-applicator`](#shape-applicator)), a conjunct
 whose own keywords claim every one of them names them, as one writing that `type` would:
 `{allOf: [{items: {type: string}}, {minItems: 1}]}` is a use of the `List` its first entry builds,
@@ -4069,7 +4080,9 @@ position admits that type, so `[string, integer]` with `maxLength` and `minimum`
 `[string, boolean]`, the same list's `integer` variant holds no `minimum`, which is kept on the
 union. The `array` variant takes the collection bounds. A variant reads its bounds of what the
 `allOf` beside the list, or the conjunction whose entry writes it, says too, as it reads them of the
-list's own schema, but for the `object` variant, which reads none there (Status). The property or
+list's own schema, the `object` variant its property counts, and a `string` variant carrying a
+number as text keeps verbatim each value bound one such conjunct alone writes, as it keeps the
+list's own. The property or
 parameter carrying the union holds no value bound, each being the variant's it applies to, which a
 bound on the whole value would not say.
 A `format` the table pairs with a listed type is that variant's alone: with `date` the list lowers
@@ -4113,9 +4126,6 @@ and teaching the relation the step would change what it means for every document
   `schema.TestLower_ATypeArraysContentIsTheStringVariants`,
   `schema.TestConstraints_ACountAVariantKeepsIsKeptOnce`,
   `e2e.TestInlinePrincipal_AVariantEntryLowersAsItsFlatSpelling`
-- Status: built. Limits: an object bound an `allOf` entry writes beside the list, or the position
-  writes beside an `allOf` whose entry writes the list, reaches no variant and is kept on the
-  `Union` under its keyword, where the same bound beside the list is the object variant's (#2062).
 
 ### `union-null-variant`
 

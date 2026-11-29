@@ -24,19 +24,21 @@ import (
 // is a map and nothing else (objectNode): its value constraints, those that
 // apply to a value of the kinds takes, the property-set cardinality among them,
 // its own properties and which are required, its catch-all (fillAdditional)
-// and, where discriminated, the discriminator it declares. It reads no
-// annotations: outer frames finish the returned node for every destination.
+// and, where discriminated, the discriminator it declares. The bounds are read
+// of foldedEntries too, the voices of a type list's object variant (#2062). It
+// reads no annotations: outer frames finish the returned node for every
+// destination.
 //
 // Cardinality is read here rather than on lowerComponentSchema's internAlias
 // fallback because an object-shaped schema owns its node before that fallback
 // would run, so the fallback never fires for one (GitHub #129).
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
-	homes boundHomes,
+	homes boundHomes, foldedEntries []annotation.FoldedAllOfEntry,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	held := boundHomes{value: modelTakes(homes.value)}
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, nil, pointer, held)
+		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, foldedEntries, pointer, held)
 		diags = append(diags, consDiags...)
 		model := &ir.Model{TypeCommon: common, Constraints: cons}
 		diags = append(diags, fillModelProperties(loweringContext, ts, depth, newModelFields(loweringContext, ts, model), schema, pointer)...)
