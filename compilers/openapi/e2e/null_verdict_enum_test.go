@@ -48,8 +48,9 @@ components:
 // union's null, as its twin writing the type alone is, and a schema standing
 // alone is the closed Enum with no member behind a nullable reference; not
 // listing it, the schema admits nothing. Either way the members the type
-// excludes are kept verbatim under openapi:enum and each is reported, and
-// every other type keeps its members as written.
+// excludes are kept verbatim and reported: a lifted branch's under its entry
+// key at the union's position, a schema's under openapi:enum. Every other type
+// keeps its members as written.
 func TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, nullTypedEnumSpec)
@@ -62,7 +63,17 @@ func TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum(t *testing.T) {
 		twinAlias, ok := doc.Types[componentID(twin)].(*ir.Scalar)
 		require.True(t, ok, twin)
 		assert.Equal(t, twinAlias.Base, alias.Base, "%s as %s", name, twin)
+		assert.NotContains(t, alias.Unmodeled, "openapi:enum", "%s keeps the branch's enum under its entry key", name)
 	}
+	for _, tc := range []struct{ name, key, excluded string }{
+		{"P", "openapi:oneOf/1", `"a"`}, {"Q", "openapi:anyOf/1", "1"},
+	} {
+		kept, ok := doc.Types[componentID(tc.name)].Common().Unmodeled[tc.key]
+		require.True(t, ok, "%s keeps the lifted branch's enum under %s", tc.name, tc.key)
+		assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason, tc.name)
+		assert.Contains(t, string(kept.Value), tc.excluded, "%s: the member the type excludes is kept", tc.name)
+	}
+	assert.NotContains(t, doc.Types[componentID("X")].Common().Unmodeled, "openapi:enum", "the target keeps nothing of the branch")
 	assert.Equal(t, nullOf(properties["pTwin"].Type), nullOf(properties["p"].Type))
 	assert.Equal(t, nullOf(properties["qTwin"].Type), nullOf(properties["q"].Type))
 

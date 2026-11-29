@@ -149,24 +149,47 @@ func TestNullVerdict_WithThePolicyOffANullAloneBesideAReferenceIsWhatItWrites(t 
 // TestNullVerdict_ThePolicyWidensNothingBesideAUnionOrStructure pins where the
 // policy does not widen, the null then conjoined as JSON Schema conjoins it:
 // beside a union, which conjoins (GitHub #2109's two spellings among them,
-// alike), beside a conjunct writing properties, and where the conjunction
-// holds two references. None is reported as read in.
+// alike), beside a conjunct writing properties, the position's own among
+// them, and where the conjunction holds two references. None is reported as
+// read in.
 func TestNullVerdict_ThePolicyWidensNothingBesideAUnionOrStructure(t *testing.T) {
 	t.Parallel()
 	const union = "anyOf: [{type: object, properties: {y: {type: string}}}, {type: 'null'}]"
 	const pair = "oneOf: [{type: object, properties: {x: {type: string}}}, {type: 'null'}], anyOf: [{type: object}, {type: 'null'}]"
 	spellings := map[string]string{
-		"union flat":             "{" + refTo("T") + ", " + union + "}",
-		"union beside an allOf":  "{allOf: [" + capRef("T") + "], " + union + "}",
-		"pair flat":              "{" + refTo("T") + ", " + pair + "}",
-		"pair beside an allOf":   "{allOf: [" + capRef("T") + "], " + pair + "}",
-		"type beside a union":    "{" + refTo("T") + ", type: [object, 'null'], oneOf: [{required: [a]}, {required: [b]}]}",
-		"type beside properties": "{allOf: [" + capRef("T") + ", {properties: {z: {type: string}}}], type: [object, 'null']}",
-		"two references":         "{allOf: [" + capRef("T") + ", " + capRef("U") + "], type: [object, 'null']}",
+		"union flat":                     "{" + refTo("T") + ", " + union + "}",
+		"union beside an allOf":          "{allOf: [" + capRef("T") + "], " + union + "}",
+		"pair flat":                      "{" + refTo("T") + ", " + pair + "}",
+		"pair beside an allOf":           "{allOf: [" + capRef("T") + "], " + pair + "}",
+		"type beside a union":            "{" + refTo("T") + ", type: [object, 'null'], oneOf: [{required: [a]}, {required: [b]}]}",
+		"type beside properties":         "{allOf: [" + capRef("T") + ", {properties: {z: {type: string}}}], type: [object, 'null']}",
+		"two references":                 "{allOf: [" + capRef("T") + ", " + capRef("U") + "], type: [object, 'null']}",
+		"type beside its own properties": "{" + refTo("T") + ", type: [object, 'null'], properties: {z: {type: string}}}",
 	}
 	nulls, diags := widenedNulls(t, "3.1.0", spellings)
 	for spelling, null := range nulls {
 		assert.Equal(t, refNull{}, null, spelling)
 	}
 	assert.Empty(t, openapitest.PointersOf(diags, diag.InferredNullable), "nothing is read in")
+}
+
+// TestNullVerdict_ANullableBesideAReferenceAndAUnionIsNotWidened pins that, at
+// 3.0, `nullable: true` beside a $ref and a union none of whose branches admits
+// null widens nothing: the union is a conjunct rejecting null, so the
+// reference admits none, under either policy, and no null is read in.
+func TestNullVerdict_ANullableBesideAReferenceAndAUnionIsNotWidened(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{type: object, required: [a]}, {type: object, required: [b]}]"
+	spellings := map[string]string{
+		"flat":            "{" + refTo("T") + ", nullable: true, " + union + "}",
+		"beside an allOf": "{allOf: [" + capRef("T") + "], nullable: true, " + union + "}",
+	}
+	for _, off := range []bool{false, true} {
+		doc, diags := compileNullableVerified(t, widenedHolder("3.0.3", spellings), off)
+		properties := holderProperties(t, doc)
+		for name := range spellings {
+			assert.Equal(t, refNull{}, nullOf(properties[strings.ReplaceAll(name, " ", "_")].Type), "policy off %t: %s", off, name)
+		}
+		assert.Empty(t, openapitest.PointersOf(diags, diag.InferredNullable), "policy off %t: nothing is read in", off)
+	}
 }
