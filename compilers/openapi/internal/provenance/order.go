@@ -13,9 +13,10 @@ import (
 // token: an array index, a decimal with no leading zero, by its number and
 // before any other token, and any other by its text, unescaped, so /allOf/9
 // comes before /allOf/10, a key `a/` before `a~`, and a pointer before every
-// one beneath it.
+// one beneath it. The tokens both open with alike are skipped unread.
 func ComparePointers(a, b jsontext.Pointer) int {
-	rest, other := string(a), string(b)
+	shared := sharedTokens(string(a), string(b))
+	rest, other := string(a[shared:]), string(b[shared:])
 	for rest != "" && other != "" {
 		var token, otherToken string
 		token, rest = nextToken(rest)
@@ -25,6 +26,17 @@ func ComparePointers(a, b jsontext.Pointer) int {
 		}
 	}
 	return cmp.Compare(len(rest), len(other))
+}
+
+// sharedTokens is how many bytes the tokens a and b, two JSON Pointers, open
+// with alike take: up to the `/` starting the token holding their first
+// difference, which escapes no token holds.
+func sharedTokens(a, b string) int {
+	alike := 0
+	for alike < len(a) && alike < len(b) && a[alike] == b[alike] {
+		alike++
+	}
+	return max(strings.LastIndexByte(a[:alike], '/'), 0)
 }
 
 // nextToken splits pointer, a JSON Pointer holding a token, into its first
@@ -49,17 +61,39 @@ func compareTokens(a, b string) int {
 	case bIndex:
 		return 1
 	default:
-		return strings.Compare(unescaped(a), unescaped(b))
+		return compareUnescaped(a, b)
 	}
 }
 
-// unescaped is the text token, a JSON Pointer token, escapes (RFC 6901,
-// section 4).
-func unescaped(token string) string {
-	if !strings.Contains(token, "~") {
-		return token
+// compareUnescaped orders two JSON Pointer tokens, each still escaped, as
+// strings.Compare orders the texts they escape (RFC 6901, section 4), reading
+// each escape where it stands rather than building either text, so a token
+// holding one costs no allocation.
+func compareUnescaped(a, b string) int {
+	for a != "" && b != "" {
+		var aByte, bByte byte
+		aByte, a = nextUnescaped(a)
+		bByte, b = nextUnescaped(b)
+		if aByte != bByte {
+			return cmp.Compare(aByte, bByte)
+		}
 	}
-	return strings.ReplaceAll(strings.ReplaceAll(token, "~1", "/"), "~0", "~")
+	return cmp.Compare(len(a), len(b))
+}
+
+// nextUnescaped splits token, a non-empty escaped JSON Pointer token, into
+// the byte its first character escapes, `~1` escaping `/` and `~0` `~`, and
+// what follows it. A `~` starting no escape stands for itself.
+func nextUnescaped(token string) (byte, string) {
+	if token[0] == '~' && len(token) > 1 {
+		switch token[1] {
+		case '0':
+			return '~', token[2:]
+		case '1':
+			return '/', token[2:]
+		}
+	}
+	return token[0], token[1:]
 }
 
 // isArrayIndex reports whether token is written as RFC 6901 writes an array
