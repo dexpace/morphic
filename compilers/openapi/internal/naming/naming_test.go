@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -798,6 +799,49 @@ components:
 	assert.Equal(t, "tag_line", read.At(reftable.DocumentPointer{Doc: pet, Pointer: "/properties/tag"}))
 	assert.Equal(t, "s", read.At(documentPointerAt("/components/schemas/C/properties/s")),
 		"a title another document's component is named by")
+}
+
+// TestAt_ATitleNamesEachDocumentsSchemaByItsOwn pins that where two documents
+// write a schema at one pointer, titled apart, each is named by its own
+// document's title, and each branch of a oneOf both write at one pointer by
+// the titles its own list writes, whichever document is asked first.
+func TestAt_ATitleNamesEachDocumentsSchemaByItsOwn(t *testing.T) {
+	t.Parallel()
+	tb := table(t, head+`paths: {}
+components:
+  schemas:
+    A: {type: object, properties: {p: {title: Root Title, type: object}}}
+    U: {oneOf: [{title: Same, type: object}, {title: Same, type: object}]}
+    B: {$ref: 'other.yaml#/components/schemas/A'}
+    V: {$ref: 'other.yaml#/components/schemas/U'}
+`, map[string]string{
+		"other.yaml": `components:
+  schemas:
+    A: {type: object, properties: {p: {title: Other Title, type: object}}}
+    U: {oneOf: [{title: Same, type: object}, {title: Lone, type: object}]}
+`,
+	})
+	other := docNamed(t, tb, "other.yaml")
+	type named struct {
+		at   reftable.DocumentPointer
+		want string
+	}
+	forward := []named{
+		{documentPointerAt("/components/schemas/A/properties/p"), "root_title"},
+		{documentPointerAt("/components/schemas/U/oneOf/0"), "variant_0"},
+		{documentPointerAt("/components/schemas/U/oneOf/1"), "variant_1"},
+		{reftable.DocumentPointer{Doc: other, Pointer: "/components/schemas/A/properties/p"}, "other_title"},
+		{reftable.DocumentPointer{Doc: other, Pointer: "/components/schemas/U/oneOf/0"}, "same"},
+		{reftable.DocumentPointer{Doc: other, Pointer: "/components/schemas/U/oneOf/1"}, "lone"},
+	}
+	backward := slices.Clone(forward)
+	slices.Reverse(backward)
+	for order, asked := range map[string][]named{"the source first": forward, "the other document first": backward} {
+		read := naming.New(tb, true)
+		for _, row := range asked {
+			assert.Equal(t, row.want, read.At(row.at), "%s: %v", order, row.at)
+		}
+	}
 }
 
 // TestAt_NamesAHeaderAnEncodingNests pins that a schema under a header of an
