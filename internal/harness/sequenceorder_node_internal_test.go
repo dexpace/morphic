@@ -371,6 +371,29 @@ func TestReportsOf_ReadsAReportAboutOneDeclarationPerMember(t *testing.T) {
 	assert.Len(t, refusal.Related, 2, "the diagnostics handed in are left as they were")
 }
 
+// TestUntied_ComparesTheUntiedModelsPieceOfAReportSaidForTwo pins a report
+// about one declaration, naming no kept place, that the run said once for two
+// models: read a piece per member it decided, a tie deciding one model's
+// member leaves out that model's piece alone, and the other's is compared.
+func TestUntied_ComparesTheUntiedModelsPieceOfAReportSaidForTwo(t *testing.T) {
+	t.Parallel()
+	decided := func(node string) ir.Related {
+		return ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
+	}
+	const (
+		tiedMember   = "property/composed/components/schemas/M/allOf/properties/p"
+		untiedMember = "property/composed/components/schemas/N/allOf/properties/p"
+	)
+	refusal := diagnostic(ir.SeverityInfo, "x/refused", "/components/schemas/D/properties/p", "")
+	refusal.Related = []ir.Related{decided(tiedMember), decided(untiedMember)}
+
+	got := untied(reportsOf([]ir.Diagnostic{refusal}, nil, nil), tieSites{nodes: []string{tiedMember}}, nil)
+
+	require.Len(t, got, 1, "the untied model's piece alone")
+	assert.Equal(t, untiedMember, got[0].node)
+	assert.Equal(t, []ir.Related{decided(untiedMember)}, got[0].raw.Related)
+}
+
 // TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration
 // pins what of a tied member the forms compare beside whether it is required:
 // whether its declaration is secret and where it is visible, in the document
