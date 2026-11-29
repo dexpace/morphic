@@ -2388,7 +2388,8 @@ object alone, the kind-inference policy's reading included, marked as the policy
    its target admits, which the target reports. Value sets sharing no member, of one value type,
    are the closed empty `Enum` of that type, a `const` among them, keeping every set verbatim, the
    one elected, beside the `allOf` or of two inline sets neither within the other, else the one
-   rendering least, among them, under its keyword beside the `allOf` or its entry key:
+   rendering least, among them, each under its keyword where no other writer writes that
+   keyword, else under its entry key:
    `{allOf: [{enum: [a, b]}, {enum: [c, d]}]}` is the closed empty `Enum` of `string` keeping
    both, and so are two `$ref`s whose targets state them, each `$ref` kept. A `const` and an `enum`
    one schema writes are two such sets, flat or on an entry ([`enum-const`](#enum-const)). Kinds
