@@ -199,7 +199,11 @@ func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms
 		return nil
 	}
 	var names []string
-	void, bottom := false, bottomAt(loweringContext, schema)
+	// A false entry leaves the composition no value, as the bottom does, so
+	// the position reports itself beside the entry's own report.
+	void, bottom := false, bottomAt(loweringContext, schema) || slices.ContainsFunc(atoms, func(a conjunctAtom) bool {
+		return a.written != nil && a.written.Truth.ReadsFalse()
+	})
 	for _, a := range atoms {
 		switch {
 		case !empty(loweringContext, a):

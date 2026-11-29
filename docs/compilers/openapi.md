@@ -3815,7 +3815,10 @@ appears, composition included. A `false` conjunct (`allOf: [false, …]`) admits
 composition admits nothing: the composed `Model` is closed and the entry is kept verbatim beside
 it, under `openapi:<path>` as [`allof-inline-residue`](#allof-inline-residue) keys an entry
 (`degraded_lowering`), which is what distinguishes it from a model that merely wrote
-`additionalProperties: false`, and reported as an info `openapi/false-schema` at the entry. What
+`additionalProperties: false`, and reported as an info `openapi/false-schema` at the entry. The
+position, which admits no value, reports itself too, as every bottom does: the warning
+`openapi/unsatisfiable-schema` of [`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts), naming
+the entry as admitting no value. What
 the other entries contributed stays — closing is the nearest shape the IR has, and emptying the
 model would trade one silent loss for another. The model's catch-all keeps only its patterns, as
 beside `additionalProperties: false` ([catch-alls](../ir/models.md#catch-alls)), since the closure
@@ -3828,7 +3831,7 @@ nothing is reported. Where a `oneOf` or `anyOf` beside the `allOf` is distribute
 the entry, and the entry is reported once.
 
 - Cases: `allof-boolean-branch`, `allof-nested-inline`
-- Codes: `openapi/false-schema`
+- Codes: `openapi/false-schema`, `openapi/unsatisfiable-schema`
 - Tests: `schema.TestAllOf_NestedFalseEntryClosesModel`,
   `schema.TestAllOf_FalseEntryBesideUnionClosesEveryVariant`,
   `schema.TestAllOf_FalseEntryClosesTheCatchAllItForbids`,
