@@ -73,8 +73,9 @@ func TestSchema_KeyReadsANullKeywordAsLeftOut(t *testing.T) {
 // TestSchema_KeyTellsAValueEquatingToAbsence pins the says-nothing reading
 // (docs/compilers/openapi.md#null-keywords): a keyword written at the value
 // JSON Schema or OpenAPI equates with its absence, in a dialect defining it,
-// says nothing beside a $ref, and any other value, an applicator's among them,
-// does. A null on a key no dialect defines is a value.
+// is read by no reader, as the keyword left out is, and says nothing beside a
+// $ref, while any other value, an applicator's among them, is read and does.
+// A null on a key no dialect defines is a value.
 func TestSchema_KeyTellsAValueEquatingToAbsence(t *testing.T) {
 	t.Parallel()
 	const draft04 = "http://json-schema.org/draft-04/schema#"
@@ -105,7 +106,8 @@ func TestSchema_KeyTellsAValueEquatingToAbsence(t *testing.T) {
 		a := table.At(component(loweringContext, "A"))
 		for _, keyword := range tc.leftOut {
 			key, read := a.Key(keyword)
-			assert.True(t, read, "%s %s: %s is written", tc.version, tc.named, keyword)
+			assert.False(t, read, "%s %s: %s is read as left out", tc.version, tc.named, keyword)
+			assert.Equal(t, keyword, key.Name, "%s %s: %s is written", tc.version, tc.named, keyword)
 			assert.True(t, key.EquatesToAbsence, "%s %s: %s says nothing", tc.version, tc.named, keyword)
 			assert.False(t, statement.ReadBeside(key, "$ref"), "%s %s: %s says nothing beside a $ref", tc.version, tc.named, keyword)
 		}
