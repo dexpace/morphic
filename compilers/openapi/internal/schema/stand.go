@@ -20,8 +20,10 @@ import (
 // the context, since a $ref to the entry lowers the same schema at its own
 // pointer.
 type stand struct {
-	of    *statement.Schema
-	at    jsontext.Pointer
+	of *statement.Schema
+	at jsontext.Pointer
+	// homes are the bounds the node holds of its position's voices, as
+	// boundsHeldAt decides them in the frame dispatching to the build.
 	homes boundHomes
 	// held says the node is a type list's variant whose principal the position
 	// keeps whole under its entry's key (heldWhole), so it keeps none of its

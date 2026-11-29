@@ -321,6 +321,11 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 			ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 			return built, ref, unionDiags, nullDiags
 		}
+		if st.of == nil {
+			// The union's homes are decided here, the frame dispatching to it,
+			// as lowerPrincipal decides an inline principal's.
+			st.homes = boundsHeldAt(loweringContext, schema, pointer)
+		}
 		built, ref, unionDiags := lowerOneOfAnyOf(loweringContext, ts, depth, schema, pointer, st)
 		return built, ref, unionDiags, nil
 	}
