@@ -1393,9 +1393,11 @@ source's own file name, a pointer read on past a reference object, or another do
 is reported once, as an `openapi/cyclic-ref` error at its least member, in the document that writes
 it, the source's members first and another document's by its location, so the report does not move
 with declaration order. Each member lowers to the top type with no report of its own, and the
-document compiles. An `allOf` whose one entry is a `$ref`, writing nothing but notes (`title`,
-`description` and the other annotations, `$comment` among them), is a link of such a chain, and so
-is one each of whose entries is a `$ref` lying on the loop: a loop closed through such links,
+document compiles. An `allOf` whose one entry is a `$ref`, writing nothing else but what says
+nothing of the instance (notes, `title`, `description` and the other annotations, `$comment` among
+them, identifiers and meta keywords, an `$id`, an anchor, `$schema`, `$vocabulary`, `$defs` or
+`definitions`, and extensions), is a link of such a chain, and so is one each of whose entries is a
+`$ref` lying on the loop: a loop closed through such links,
 `A: {allOf: [{$ref: B}]}` beside `B: {allOf: [{$ref: A}]}` or `B: {$ref: A}`, is the loop a chain of
 bare `$ref`s is, reported and lowered alike, each member keeping what the bare spelling's keeps. A
 loop through a schema writing anything else, or composing a `$ref` off the loop, is a composition
@@ -2386,7 +2388,7 @@ object alone, the kind-inference policy's reading included, marked as the policy
    admits every kind there, so the rest decides: `CY: {allOf: [{$ref: CY}, {type: string,
    maxLength: 3}]}` is a `Scalar` over `string` holding `maxLength`, the `$ref` kept under
    `openapi:$ref` with one info at its entry. An `allOf` whose one entry is a `$ref`, writing
-   nothing but notes, is a link of the reference chain, and so is one every entry of which lies on
+   nothing else but what says nothing of the instance, is a link of the reference chain, and so is one every entry of which lies on
    the loop: a loop all of whose links are such, bare `$ref`s among them, is the loop a chain of
    bare `$ref`s is ([`reference-cycles`](#reference-cycles));
 3. a `$ref` naming nothing beside other conjuncts admits every kind and cuts nothing: the position

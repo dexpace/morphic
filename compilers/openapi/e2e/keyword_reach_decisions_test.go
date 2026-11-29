@@ -272,8 +272,9 @@ func loopWritten(t *testing.T, version string, schemas []string) entryWritten {
 }
 
 // TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop holds GitHub #2042's
-// reproduction: an allOf with one entry, a reference, writing nothing but
-// notes, is a link of a $ref chain, so a closed chain of such links, bare
+// reproduction: an allOf with one entry, a reference, writing nothing else
+// but what says nothing of the instance, notes, identifiers, meta keywords and
+// extensions, is a link of a $ref chain, so a closed chain of such links, bare
 // $refs among them, is the loop a bare $ref chain is, an openapi/cyclic-ref
 // error lowering to the top type, in either declaration order
 // (docs/compilers/openapi.md#reference-cycles).
@@ -290,6 +291,9 @@ func TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
 		{"a self-link", bothVersions, []string{"C: " + link("C")}, []string{"C: {" + ref("C") + "}"}},
 		{"a self-link beside a note", onlyDialect, []string{"C: {allOf: [{" + ref("C") + "}], description: d}"},
 			[]string{"C: {" + ref("C") + ", description: d}"}},
+		{"a self-link beside an anchor, a comment and an extension", onlyDialect,
+			[]string{"C: {allOf: [{" + ref("C") + "}], $anchor: c, $comment: k, x-a: 1}"},
+			[]string{"C: {" + ref("C") + ", $anchor: c, $comment: k, x-a: 1}"}},
 		{"two links", bothVersions, []string{"A: " + link("B"), "B: " + link("A")},
 			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
 		{"a link and a bare $ref", bothVersions, []string{"A: {" + ref("B") + "}", "B: " + link("A")},
@@ -348,7 +352,7 @@ func TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
 
 // TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition holds the
 // other half of GitHub #2042's decision: a cycle through a schema composing a
-// reference off the cycle, or writing anything but notes, is no reference loop
+// reference off the cycle, or writing what says something, is no reference loop
 // but a composition read to its fixpoint, `A` composing `O`, reported by the
 // composition-cycle pass as at the base, in either order of the entries and of
 // the components (docs/ir/models.md#composition).

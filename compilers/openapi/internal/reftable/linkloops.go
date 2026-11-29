@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -17,9 +18,9 @@ import (
 // linkGraph is the graph a loop of links is read over: each position writing
 // a $ref, whose successor is where its hop lands, none where it lands nowhere,
 // and each pure link, a schema writing nothing but an allOf of such positions
-// and notes, whose successors are its entries. links marks the pure links, and
-// order lists every node as the table reads them, so the walk turns on no map
-// order.
+// and keys saying nothing of the instance, whose successors are its entries.
+// links marks the pure links, and order lists every node as the table reads
+// them, so the walk turns on no map order.
 type linkGraph struct {
 	successors map[DocumentPointer][]DocumentPointer
 	links      map[DocumentPointer]bool
@@ -137,14 +138,15 @@ func allOfHolder(site DocumentPointer) (DocumentPointer, bool) {
 
 // pureLinkEntries returns the entries of the schema at holder where it is a
 // pure link: it writes an allOf each entry of which is a position writing a
-// $ref, and nothing else but notes, which say nothing of the instance.
+// $ref, and nothing else but keys saying nothing of the instance
+// (saysNothingOfALink).
 func pureLinkEntries(b *binder, referenceTargetTable *ReferenceTargetTable, holder DocumentPointer) ([]DocumentPointer, bool) {
 	var items []*yaml.Node
 	for _, pair := range b.docs.list[holder.Doc].view.MappingPairs(b.docs.node(holder)) {
 		switch {
 		case pair.Key == "allOf":
 			items = sequenceItems(pair.Val)
-		case specrules.SlotOf(pair.Key) != specrules.SlotNotes:
+		case !saysNothingOfALink(pair.Key):
 			return nil, false
 		}
 	}
@@ -158,6 +160,16 @@ func pureLinkEntries(b *binder, referenceTargetTable *ReferenceTargetTable, hold
 		}
 	}
 	return entries, true
+}
+
+// saysNothingOfALink reports whether key, written beside a link's allOf, says
+// nothing of the instance: a note, an identifier or meta keyword (an `$id`, a
+// `$schema`, an anchor, `$vocabulary`, `$defs`, `definitions`) or an
+// extension. A loop of links writing them is still a loop, and each keeps what
+// it writes as a bare loop's member does (docs/compilers/openapi.md#reference-cycles).
+func saysNothingOfALink(key string) bool {
+	slot := specrules.SlotOf(key)
+	return slot == specrules.SlotNotes || slot == specrules.SlotResource || strings.HasPrefix(key, "x-")
 }
 
 // sequenceItems returns the items of val, its alias followed, where it is a

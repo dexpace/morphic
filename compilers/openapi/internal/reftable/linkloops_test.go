@@ -16,11 +16,12 @@ import (
 
 // TestBind_ALoopOfAllOfLinksIsALoop pins the loops a chain of pure links
 // closes (docs/compilers/openapi.md#reference-cycles): an allOf of $refs
-// writing nothing but notes is a link, so a set of links and bare $refs none
-// of which leads out of it is one loop, reported at its least member, each
-// member's $ref on it and a $ref leading in not, in either declaration order.
-// A link leading out, an entry naming nothing, an entry that is no $ref and a
-// key other than a note each leave no loop.
+// writing nothing else saying anything of the instance, notes, identifiers,
+// meta keywords and extensions aside, is a link, so a set of links and bare
+// $refs none of which leads out of it is one loop, reported at its least
+// member, each member's $ref on it and a $ref leading in not, in either
+// declaration order. A link leading out, an entry naming nothing, an entry
+// that is no $ref and a key saying something each leave no loop.
 func TestBind_ALoopOfAllOfLinksIsALoop(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
@@ -43,6 +44,8 @@ func TestBind_ALoopOfAllOfLinksIsALoop(t *testing.T) {
 		{"every entry on the loop", []string{"A: {allOf: [" + ref("A") + ", " + ref("B") + "]}", "B: {allOf: [" + ref("A") + "]}"},
 			[]jsontext.Pointer{"/components/schemas/A", "/components/schemas/B"},
 			[]jsontext.Pointer{"/components/schemas/A/allOf/0", "/components/schemas/A/allOf/1", "/components/schemas/B/allOf/0"}, nil},
+		{"a self-link writing what says nothing", []string{"C: {allOf: [" + ref("C") + "], $anchor: c, $defs: {D: {}}, x-a: 1, $comment: k}"},
+			[]jsontext.Pointer{"/components/schemas/C"}, []jsontext.Pointer{"/components/schemas/C/allOf/0"}, nil},
 	} {
 		for _, reversed := range []bool{false, true} {
 			table := bound(t, linkSpec(tc.schemas, reversed), self)
@@ -73,8 +76,9 @@ func TestBind_ALoopOfAllOfLinksIsALoop(t *testing.T) {
 
 // TestBind_ASchemaSayingMoreThanALinkClosesNoLoop pins the cycles that stay
 // compositions: a link composing a $ref off the cycle, an entry naming nothing,
-// an inline entry, a key other than a note, and an allOf no entry of which is
-// a $ref each leave the table with no loop.
+// an inline entry, a key saying something of the instance, and an allOf no
+// entry of which is a $ref each leave the table with no loop. An extension
+// says nothing, so it no longer stands among them.
 func TestBind_ASchemaSayingMoreThanALinkClosesNoLoop(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
@@ -83,7 +87,7 @@ func TestBind_ASchemaSayingMoreThanALinkClosesNoLoop(t *testing.T) {
 		"an entry naming nothing":   {"A: {allOf: [" + ref("A") + ", {$ref: '#/nowhere'}]}"},
 		"an inline entry":           {"A: {allOf: [" + ref("A") + ", {type: string}]}"},
 		"a member":                  {"A: {allOf: [" + ref("A") + "], properties: {a: {type: string}}}"},
-		"an extension":              {"A: {allOf: [" + ref("A") + "], x-a: 1}"},
+		"an unevaluated keyword":    {"A: {allOf: [" + ref("A") + "], unevaluatedProperties: false}"},
 		"no $ref entry":             {"A: {allOf: [{type: string}]}"},
 	} {
 		table := bound(t, linkSpec(schemas, false), self)
