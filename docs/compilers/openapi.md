@@ -4988,7 +4988,8 @@ by two primitives; a nullable branch; a construct a branch keeps verbatim for an
 vendor extension, such as a constraint its `Literal` has no home for, which narrows the branch and
 would not narrow a member; a branch whose `Provenance.Inferred` names a heuristic, whose mark no
 member could carry; one fact two places say of one value; and a bound written beside the union,
-which its `Constraints` hold ([`constraints`](#constraints)) and an `Enum` has no field for. A union
+which its `Constraints` hold ([`constraints`](#constraints)) and the pass moves onto no `Enum`,
+whose `Constraints` no compiler fills yet ([enums](../ir/enums.md#bounds)). A union
 of numbers, or of values of several kinds, is outside this rule and stays a union.
 
 - Cases: `string-const-union`
