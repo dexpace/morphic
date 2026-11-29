@@ -33,8 +33,9 @@ type entryValueSet struct {
 }
 
 // entryValueSets are the value sets the cases write: a string enum and const
-// over a string target, an enum outside the values its target holds, and an
-// enum and a const of objects over an object target.
+// over a string target, an enum outside the values its target holds, which
+// shares no member with the target's and so is the closed empty Enum keeping
+// both, and an enum and a const of objects over an object target.
 func entryValueSets() []entryValueSet {
 	stringSchema := "T: {type: string}"
 	obj := "T: {type: object, properties: {a: {type: string}}}"
@@ -43,7 +44,7 @@ func entryValueSets() []entryValueSet {
 		{name: "const", target: stringSchema, keyword: "const: a", only31: true, kind: ir.KindLiteral, check: requireEntryLiteral("a")},
 		{
 			name: "enum outside the target", target: "T: {type: string, enum: [low, mid]}", keyword: "enum: [other]",
-			apart: true, kind: ir.KindEnum, check: requireEntryEnum("other"),
+			apart: true, kind: ir.KindEnum, check: requireEmptyEnumKeeping(`["other"]`),
 		},
 		{name: "object enum", target: obj, keyword: "enum: [{a: x}]", kind: ir.KindUnion, check: requireEntryObjectUnion},
 		{name: "object const", target: obj, keyword: "const: {a: x}", only31: true, kind: ir.KindLiteral, check: requireEntryObjectLiteral},
@@ -59,6 +60,31 @@ func requireEntryEnum(member string) func(t *testing.T, doc *ir.Document, node i
 		require.Len(t, enum.Members, 1)
 		assert.Equal(t, member, enum.Members[0].Value.String)
 		assert.Equal(t, ir.PrimitiveString, enum.ValueType)
+	}
+}
+
+// requireEmptyEnumKeeping holds a node to be the closed empty Enum of strings
+// that value sets sharing no member give, keeping the written set, as JSON,
+// verbatim, alone or inside its entry, beside the $ref it narrows.
+func requireEmptyEnumKeeping(set string) func(t *testing.T, doc *ir.Document, node ir.TypeDef) {
+	return func(t *testing.T, _ *ir.Document, node ir.TypeDef) {
+		t.Helper()
+		enum, ok := node.(*ir.Enum)
+		require.True(t, ok, "an enum")
+		assert.Empty(t, enum.Members)
+		assert.True(t, enum.Closed)
+		assert.Equal(t, ir.PrimitiveString, enum.ValueType)
+		var sets, refs int
+		for key, entry := range enum.Unmodeled {
+			if strings.HasPrefix(key, "openapi:$ref") {
+				refs++
+			}
+			if strings.Contains(string(entry.Value), strings.Trim(set, "[]")) {
+				sets++
+			}
+		}
+		assert.Equal(t, 1, sets, "the written set is kept once: %v", enum.Unmodeled)
+		assert.Equal(t, 1, refs, "the $ref is kept: %v", enum.Unmodeled)
 	}
 }
 

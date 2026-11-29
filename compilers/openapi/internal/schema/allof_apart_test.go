@@ -5,15 +5,13 @@ package schema_test
 
 import (
 	"encoding/json/jsontext"
-	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -43,35 +41,34 @@ func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 	}
 }
 
-// TestAllOf_ValueSetsSharingNoMemberWarnOnce holds the one reading of conjuncts
-// sharing no value, the election's: value sets sharing no member, a format
-// the election reads as excluding a member, and an enum beside the allOf each
-// draw one warning naming every set by its member count, as a contradiction
-// in the kinds does. None is a Model unless its kinds are an object alone: the
-// keywords beside the allOf decide, the top type where they name no kind, and
-// a value set elected before the rest stays elected.
+// TestAllOf_ValueSetsSharingNoMemberWarnOnce holds the report of an allOf
+// whose conjuncts share no value to the election's: value sets sharing no
+// member, a format the election reads as excluding a member, and an enum beside
+// the allOf each draw one warning naming every set by its member count, as a
+// contradiction in the kinds does. Value sets of one value type sharing no
+// member are the closed empty Enum of that type, keeping every set verbatim
+// under its own key, the elected one included; sets of objects, which no Enum
+// holds, compose.
 func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		schema, names, shape string
-		kind                 ir.TypeKind
+		schema, names string
+		valueType     ir.PrimitiveKind
+		kept          []string
 	}{
-		"two enums": {"{allOf: [{enum: [a, b]}, {enum: [c, d]}]}",
-			"allOf/0: 2 values, allOf/1: 2 values", "the top type it lowered as", ir.KindScalar},
-		"two consts": {"{allOf: [{const: 1}, {const: 2}]}",
-			"allOf/0: 1 value, allOf/1: 1 value", "the top type it lowered as", ir.KindScalar},
-		"an enum beside": {"{enum: [a, b], allOf: [{enum: [c, d]}]}",
-			"allOf/0: 2 values, enum: 2 values", "the enum it lowered as", ir.KindEnum},
-		"a format excluding the member": {"{allOf: [{type: number, format: int32}, {type: number, enum: [1.5]}]}",
-			"allOf/1: 1 value, allOf/0: integer of format int32", "the enum it lowered as", ir.KindEnum},
+		"two enums": {"{allOf: [{enum: [a, b]}, {enum: [c, d]}]}", "allOf/0: 2 values, allOf/1: 2 values",
+			ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1"}},
+		"two consts": {"{allOf: [{const: 1}, {const: 2}]}", "allOf/0: 1 value, allOf/1: 1 value",
+			ir.PrimitiveInteger, []string{"openapi:allOf/0", "openapi:allOf/1"}},
+		"an enum beside": {"{enum: [a, b], allOf: [{enum: [c, d]}]}", "allOf/0: 2 values, enum: 2 values",
+			ir.PrimitiveString, []string{"openapi:enum", "openapi:allOf/0"}},
 		"two typed sets": {"{allOf: [{type: string, enum: [a]}, {type: string, enum: [b]}]}",
-			"allOf/0: 1 value, allOf/1: 1 value", "the top type it lowered as", ir.KindScalar},
+			"allOf/0: 1 value, allOf/1: 1 value", ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1"}},
 		"a type beside": {"{type: string, allOf: [{enum: [a]}, {enum: [b]}]}",
-			"allOf/0: 1 value, allOf/1: 1 value, type: string", "the string it lowered as", ir.KindScalar},
-		"two object sets": {"{allOf: [{enum: [{a: 1}]}, {enum: [{b: 2}]}]}",
-			"allOf/0: 1 value, allOf/1: 1 value", "a composition", ir.KindModel},
+			"allOf/0: 1 value, allOf/1: 1 value, type: string", ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1"}},
 		"a format beside": {"{allOf: [{format: uuid}, {enum: [a]}, {enum: [b]}]}",
-			"allOf/1: 1 value, allOf/2: 1 value, allOf/0: format uuid", "the top type it lowered as", ir.KindScalar},
+			"allOf/1: 1 value, allOf/2: 1 value, allOf/0: format uuid", ir.PrimitiveString,
+			[]string{"openapi:allOf/1", "openapi:allOf/2"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -81,22 +78,33 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 			require.Len(t, warnings, 1, "%+v", diags)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/S"), warnings[0].Provenance.Pointer)
 			assert.Contains(t, warnings[0].Message, "share no value ("+tc.names+")")
-			assert.Contains(t, warnings[0].Message, "which "+tc.shape+" cannot state")
 			assert.Len(t, warningsAt(diags), 1, "no other warning: %+v", diags)
-			typeDef := typeByName(doc, "S")
-			require.NotNil(t, typeDef)
-			assert.Equal(t, tc.kind, typeDef.Kind())
-			if scalar, ok := typeDef.(*ir.Scalar); ok && tc.shape == "the top type it lowered as" {
-				require.NotNil(t, scalar.Base)
-				assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveAny), scalar.Base.Target, "no kind is claimed")
-				for i := range strings.Count(tc.schema, "}, {") + 1 {
-					entry := fmt.Sprintf("/components/schemas/S/allOf/%d", i)
-					assert.True(t, slices.ContainsFunc(slices.Collect(maps.Values(scalar.Unmodeled)), func(unmodeledEntry ir.UnmodeledEntry) bool {
-						return strings.HasPrefix(string(unmodeledEntry.Provenance.Pointer), entry)
-					}), "the entry at %s is kept", entry)
-				}
+			enum, ok := typeByName(doc, "S").(*ir.Enum)
+			require.True(t, ok, "the closed empty enum: got %T", typeByName(doc, "S"))
+			assert.Empty(t, enum.Members)
+			assert.True(t, enum.Closed)
+			assert.Equal(t, tc.valueType, enum.ValueType)
+			for _, key := range tc.kept {
+				assert.Contains(t, enum.Unmodeled, key, "every value set is kept under its own key")
 			}
 		})
+	}
+	for name, tc := range map[string]struct {
+		schema, names, shape string
+		kind                 ir.TypeKind
+	}{
+		"a format excluding the member": {"{allOf: [{type: number, format: int32}, {type: number, enum: [1.5]}]}",
+			"allOf/1: 1 value, allOf/0: integer of format int32", "the enum it lowered as", ir.KindEnum},
+		"two object sets": {"{allOf: [{enum: [{a: 1}]}, {enum: [{b: 2}]}]}",
+			"allOf/0: 1 value, allOf/1: 1 value", "a composition", ir.KindModel},
+	} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+tc.schema+"\n"))
+		openapitest.RequireNoErrorDiags(t, diags)
+		warnings := disjointReports(diags)
+		require.Len(t, warnings, 1, "%s: %+v", name, diags)
+		assert.Contains(t, warnings[0].Message, "share no value ("+tc.names+")", name)
+		assert.Contains(t, warnings[0].Message, "which "+tc.shape+" cannot state", name)
+		assert.Equal(t, tc.kind, typeByName(doc, "S").Kind(), name)
 	}
 }
 
@@ -144,25 +152,29 @@ func warningsAt(diags []ir.Diagnostic) []ir.Diagnostic {
 	return out
 }
 
-// TestAllOf_ARefAmongValueSetsSharingNoMemberIsKept holds that a $ref beside
-// value sets sharing no member is no principal, as none of the conjuncts is:
-// the position is the top type, the $ref kept with an info saying why.
+// TestAllOf_ARefAmongValueSetsSharingNoMemberIsKept holds value sets sharing
+// no member, one of them a $ref's target, on entries or beside the $ref: the
+// position is the closed empty Enum of their value type, keeping every set
+// verbatim under its own key, the $ref and the one written beside it among
+// them, with one warning.
 func TestAllOf_ARefAmongValueSetsSharingNoMemberIsKept(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    E: {enum: [a, b]}\n"+
-		"    S: {allOf: [{$ref: '#/components/schemas/E'}, {enum: [c]}, {enum: [d]}]}\n"))
-	require.Len(t, disjointReports(diags), 1, "%+v", diags)
-	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
-	require.True(t, ok, "%T", typeByName(doc, "S"))
-	require.NotNil(t, scalar.Base)
-	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveAny), scalar.Base.Target)
-	assert.Contains(t, scalar.Unmodeled, "openapi:$ref")
-	var why []string
-	for _, diagnostic := range diags {
-		if diagnostic.Provenance.Pointer == "/components/schemas/S/allOf/0" {
-			why = append(why, diagnostic.Message)
-		}
+		"    S: {allOf: [{$ref: '#/components/schemas/E'}, {enum: [c]}, {enum: [d]}]}\n"+
+		"    TwoEnums: {allOf: [{enum: [a, b]}, {enum: [c]}]}\n"+
+		"    Pos: {$ref: '#/components/schemas/E', enum: [other]}\n"))
+	for name, kept := range map[string][]string{
+		"S":        {"openapi:$ref", "openapi:allOf/1", "openapi:allOf/2"},
+		"TwoEnums": {"openapi:allOf/0", "openapi:allOf/1"},
+		"Pos":      {"openapi:$ref", "openapi:enum"},
+	} {
+		enum, ok := typeByName(doc, name).(*ir.Enum)
+		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		assert.Empty(t, enum.Members, name)
+		assert.True(t, enum.Closed, name)
+		assert.Equal(t, ir.PrimitiveString, enum.ValueType, name)
+		assert.Subset(t, unmodeledKeys(enum.Unmodeled), kept, "%s keeps every value set", name)
+		assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name), 1, name)
 	}
-	require.Len(t, why, 1)
-	assert.Contains(t, why[0], "the value sets of this allOf share no member, so no conjunct is the one it lowers from")
+	assert.JSONEq(t, `["other"]`, string(typeByName(doc, "Pos").Common().Unmodeled["openapi:enum"].Value), "Pos keeps its own set")
 }
