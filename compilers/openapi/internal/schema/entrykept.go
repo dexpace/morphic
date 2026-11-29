@@ -52,6 +52,9 @@ type keptEntry struct {
 	// union written beside the allOf says it (lowerCoDeclaredUnion), "" where
 	// the entry's position composes.
 	unionWhy string
+	// setsApart says the position's value sets share no member, which its one
+	// warning reports, so the entry's own reports name none of them.
+	setsApart bool
 }
 
 // CarrierKeepers keep, by keyword, what a carrier has no field for, written by
@@ -364,6 +367,10 @@ func keptEntrySite(loweringContext lowering.Ctx, ts *compile.Types, comp allOfCo
 				return slices.Contains(dropped, jsontext.Pointer("").AppendToken(keyword))
 			})
 			if !told.keptWhole() {
+				if keptEntryValue.setsApart {
+					// What collides is a value set, which the one warning reports.
+					return droppedOf(loweringContext, entry.pointer, dropped)
+				}
 				told.whole = keptWholeBecauseKeywordCannotShareEntry
 			}
 			told.reason = reason
@@ -487,6 +494,9 @@ func claimOwnKeywords(loweringContext lowering.Ctx, ts *compile.Types, claims *a
 			diags = append(diags, keptEntryValue.carried[key](&kept, bs, at)...)
 		case slices.Contains(residueKeywords, key):
 			diags = append(diags, recordResidueKeyword(loweringContext, &kept, bs, key, at)...)
+		case keptEntryValue.setsApart && (key == "enum" || key == "const"):
+			_, keptDiags := preserveSchemaKeyword(loweringContext, &kept, bs, key, ir.ReasonDegradedLowering, at)
+			diags = append(diags, keptDiags...)
 		case writesUnknown(loweringContext, bs, key, at):
 			unknown = append(unknown, key)
 		default:

@@ -51,6 +51,9 @@ type outcomeKeeps struct {
 	// cutBy names the bound that cut the reading of a refinement electing no
 	// entry, reported once at the position for every conjunct kept (cutRead).
 	cutBy string
+	// setsApart marks a refinement whose value sets share no member, which its
+	// one warning reports, so no conjunct keeping one reports it apart.
+	setsApart bool
 }
 
 // wholeRefEntry is one $ref entry of an allOf a refinement keeps whole, the
@@ -75,7 +78,8 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	if !refined {
 		return referenceOutcomeKeeps(loweringContext, schema, target, pointer)
 	}
-	otherOutcomeKeeps := outcomeKeeps{comp: refinement.comp, refined: true, principal: refinement.principal, cutBy: refinement.cutBy}
+	otherOutcomeKeeps := outcomeKeeps{comp: refinement.comp, refined: true, principal: refinement.principal, cutBy: refinement.cutBy,
+		setsApart: refinement.sharesNoMember}
 	if decisionOf(loweringContext, schema).keepsAllOfWhole {
 		otherOutcomeKeeps.keywords, otherOutcomeKeeps.allOfWhole = []string{"allOf"}, true
 		return otherOutcomeKeeps
@@ -531,7 +535,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, cl
 	}
 	var entries annotation.KeptKeywordClaims
 	for _, keptEntryValue := range k.entries {
-		keptEntryValue.carried = carried
+		keptEntryValue.carried, keptEntryValue.setsApart = carried, k.setsApart
 		role := annotation.WritesBeside
 		if lowersFrom(k.principal, keptEntryValue.entry) {
 			role = annotation.WritesLoweredFrom
@@ -604,7 +608,7 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, ts *compi
 	for _, b := range k.refEntries {
 		// A $ref naming nothing is reported where the reference is resolved,
 		// and one a cut read kept once at the position (reportCut).
-		if refKept[b.entry.pointer] && b.vote != refNamesNothing && b.vote != refCut {
+		if refKept[b.entry.pointer] && b.vote != refNamesNothing && b.vote != refCut && !k.setsApart {
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s", keptWhy(k.comp, b, alone)))
 		}
 	}

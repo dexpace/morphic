@@ -883,6 +883,7 @@ func (ledger *settlement) writeEntry(out *ir.Unmodeled, site WritingSite) []ir.D
 	}
 	if ledger.whole[site.Pointer] {
 		_, held, reason := ledger.keywordsOf(site, placedWhole)
+		held = append(held, ledger.readAt(site, held)...)
 		PreserveInto(out, site.EntryKey, entry.Whole, reason, entry.Provenance)
 		if entry.ReportWhole == nil {
 			return nil
@@ -962,6 +963,18 @@ func (ledger *settlement) keywordsOf(site WritingSite, p placement) (all, unrepo
 		reason = ir.ReasonDegradedLowering
 	}
 	return all, unreported, reason
+}
+
+// readAt returns the keywords site's writer reads into the node, but those of
+// named: its entry kept whole holds them too, so its report names them.
+func (ledger *settlement) readAt(site WritingSite, named []string) []string {
+	var out []string
+	for _, i := range ledger.bySite[site.Pointer] {
+		if keyword := ledger.claims[i].Keyword; ledger.claims[i].Read && !slices.Contains(named, keyword) {
+			out = appendNew(out, keyword)
+		}
+	}
+	return out
 }
 
 // claimsAt returns the indices of the claims site holds as p: its own kept

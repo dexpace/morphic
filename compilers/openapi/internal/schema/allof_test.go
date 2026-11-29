@@ -307,7 +307,7 @@ func TestAllOf_EmptyAllOfBesideNonObjectTypeNamesBoth(t *testing.T) {
 `))
 	message := openapitest.DiagMessageAt(t, doc.Diagnostics, diag.UnsatisfiableSchema,
 		ir.SeverityWarning, "/components/schemas/M/allOf/0")
-	assert.Contains(t, message, "the entry (type, allOf) is kept verbatim")
+	assert.Contains(t, message, "the entry (type, nullable, allOf) is kept verbatim", "naming every keyword it holds, the nullable read among them")
 }
 
 // TestAllOf_FalseEntryClosesTheCatchAllItForbids pins that a `false` allOf

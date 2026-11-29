@@ -279,7 +279,12 @@ func requireEntryNodeAt(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, a
 			n++
 		}
 	}
-	assert.Equal(t, 1, n, "one info at the $ref the value set narrows, at %s", at)
+	infos := 1
+	if vs.apart {
+		// Sets sharing no member draw the one warning, and no entry's info.
+		infos = 0
+	}
+	assert.Equal(t, infos, n, "the infos at the $ref the value set narrows, at %s", at)
 }
 
 // TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling holds that where

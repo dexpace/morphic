@@ -45,9 +45,11 @@ func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 // TestAllOf_ValueSetsSharingNoMemberWarnOnce holds the report of an allOf
 // whose conjuncts share no value to the election's: value sets sharing no
 // member, a format the election reads as excluding a member, and an enum beside
-// the allOf each draw one warning naming every set by its member count. Sets of
-// one value type sharing no member are the closed empty Enum of that type,
-// keeping every set under its own key, the elected one included. Two bare
+// the allOf each draw one warning naming every set by its member count, and no
+// entry reports a set it keeps, as the flat twin's sets draw nothing beside
+// the warning. Sets of one value type sharing no member are the closed empty
+// Enum of that type, keeping every set under its own key, the elected one
+// included. Two bare
 // consts are typed number, as {enum: [1, 2]} is: one reader decides a value
 // set's type whichever keyword writes it.
 func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
@@ -61,6 +63,10 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 			ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1"}},
 		"two consts": {"{allOf: [{const: 1}, {const: 2}]}", "allOf/0: 1 value, allOf/1: 1 value",
 			ir.PrimitiveNumber, []string{"openapi:allOf/0", "openapi:allOf/1"}},
+		"three enums": {"{allOf: [{enum: [a]}, {enum: [b]}, {enum: [c]}]}", "allOf/0: 1 value, allOf/1: 1 value, allOf/2: 1 value",
+			ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1", "openapi:allOf/2"}},
+		"an enum and a const": {"{allOf: [{enum: [b]}, {const: a}]}", "allOf/0: 1 value, allOf/1: 1 value",
+			ir.PrimitiveString, []string{"openapi:enum", "openapi:const"}},
 		"an enum beside": {"{enum: [a, b], allOf: [{enum: [c, d]}]}", "allOf/0: 2 values, enum: 2 values",
 			ir.PrimitiveString, []string{"openapi:enum", "openapi:allOf/0"}},
 		"two typed sets": {"{allOf: [{type: string, enum: [a]}, {type: string, enum: [b]}]}",
@@ -80,6 +86,12 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 			assert.Equal(t, jsontext.Pointer("/components/schemas/S"), warnings[0].Provenance.Pointer)
 			assert.Contains(t, warnings[0].Message, "share no value ("+tc.names+")")
 			assert.Len(t, warningsAt(diags), 1, "no other warning: %+v", diags)
+			infos := 0
+			if name == "a format beside" {
+				infos = 1 // the format, which no set is
+			}
+			assert.Len(t, slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool { return d.Severity != ir.SeverityInfo }), infos,
+				"no entry reports a set: %+v", diags)
 			enum, ok := typeByName(doc, "S").(*ir.Enum)
 			require.True(t, ok, "the closed empty enum: got %T", typeByName(doc, "S"))
 			assert.Empty(t, enum.Members)
@@ -191,4 +203,21 @@ func TestAllOf_ARefAmongValueSetsSharingNoMemberIsKept(t *testing.T) {
 		assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name), 1, name)
 	}
 	assert.JSONEq(t, `["other"]`, string(typeByName(doc, "Pos").Common().Unmodeled["openapi:enum"].Value), "Pos keeps its own set")
+}
+
+// TestAllOf_AnEntryKeptWholeNamesTheSetItWrites holds two entries kept whole
+// for an extension they write otherwise, each beside a value set the two share
+// no member of: each report names every keyword its entry holds, the set the
+// reading elected among them, in either order of the entries.
+func TestAllOf_AnEntryKeptWholeNamesTheSetItWrites(t *testing.T) {
+	t.Parallel()
+	const first, second = "{enum: [a], x-k: 1}", "{enum: [b], x-k: 2}"
+	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    Written: {allOf: ["+first+", "+second+"]}\n    Reversed: {allOf: ["+second+", "+first+"]}\n"))
+	for _, name := range []string{"Written", "Reversed"} {
+		for _, at := range []string{"/allOf/0", "/allOf/1"} {
+			pointer := "/components/schemas/" + name + at
+			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, pointer), "the entry (enum, x-k) is kept", pointer)
+		}
+	}
 }

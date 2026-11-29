@@ -51,7 +51,9 @@ func keptHolding(kept ir.Unmodeled, keyword, value string) []string {
 // principal, an empty enum, admits no value beside an entry writing a value set
 // or a union: the principal says none of it, so the position is the closed
 // empty Enum, keeping what the other entry writes once, as written, with the
-// report that it is kept where that entry is written, in both entry orders.
+// report that it is kept where that entry is written, but for a value set,
+// which shares no member with the empty one and is reported by no entry, in
+// both entry orders.
 func TestAllOf_AnEmptyPrincipalSaysNoValueSetOrUnionBesideIt(t *testing.T) {
 	t.Parallel()
 	for name, tc := range emptyPrincipalCases {
@@ -70,7 +72,11 @@ func TestAllOf_AnEmptyPrincipalSaysNoValueSetOrUnionBesideIt(t *testing.T) {
 				assert.True(t, enum.Closed)
 				assert.Len(t, keptHolding(enum.Unmodeled, tc.keyword, tc.value), 1, "kept once, as written: %v", enum.Unmodeled)
 				other := fmt.Sprintf("/components/schemas/S/allOf/%d", 1-empty)
-				assert.Contains(t, openapitest.DiagMessageAt(t, diags, tc.code, ir.SeverityInfo, other), "kept verbatim under Unmodeled")
+				if tc.keyword == "enum" || tc.keyword == "const" {
+					assert.Empty(t, diagsAtPointer(diags, tc.code, other), "a value set sharing no member is reported by no entry")
+				} else {
+					assert.Contains(t, openapitest.DiagMessageAt(t, diags, tc.code, ir.SeverityInfo, other), "kept verbatim under Unmodeled")
+				}
 				assert.Equal(t, []ir.Severity{ir.SeverityWarning},
 					severitiesAt(diags, diag.EmptyEnum, fmt.Sprintf("/components/schemas/S/allOf/%d", empty)), "the empty enum's own warning")
 			})

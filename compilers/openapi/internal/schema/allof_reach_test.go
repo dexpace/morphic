@@ -246,8 +246,9 @@ func TestAllOf_AnElectionPastTheMemberBoundElectsTheValueSet(t *testing.T) {
 // TestAllOf_RefValueSetsSharingNoMemberAreTheClosedEmptyEnum holds two $ref
 // entries whose targets are string value sets sharing no member: the closed
 // empty Enum of strings, keeping each $ref, which stands for its set, under
-// its own key, each with the info that no conjunct is the one it lowers from,
-// and the one warning that no instance satisfies the schema.
+// its own key, and the one warning that no instance satisfies the schema, no
+// entry reporting the set it stands for, as the flat twin's sets draw nothing
+// beside its warning.
 func TestAllOf_RefValueSetsSharingNoMemberAreTheClosedEmptyEnum(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    EA: {enum: [a, c]}
@@ -256,10 +257,7 @@ func TestAllOf_RefValueSetsSharingNoMemberAreTheClosedEmptyEnum(t *testing.T) {
 `))
 
 	openapitest.RequireNoErrorDiags(t, diags)
-	for _, at := range []string{"/components/schemas/R/allOf/0", "/components/schemas/R/allOf/1"} {
-		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
-			"the value sets of this allOf share no member, so no conjunct is the one it lowers from", at)
-	}
+	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "no entry reports its set: %+v", diags)
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/R"}, openapitest.PointersOf(diags, diag.UnsatisfiableSchema))
 	enum, ok := typeByName(doc, "R").(*ir.Enum)
 	require.True(t, ok, "the closed empty enum: got %T", typeByName(doc, "R"))
