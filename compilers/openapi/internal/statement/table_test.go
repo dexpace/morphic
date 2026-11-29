@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -405,4 +406,27 @@ func TestOf_ASchemaUnderAPropertyNamedAllOfIsNoEntry(t *testing.T) {
 	st := table.At(loweringContext.Position("/components/schemas/H/properties/allOf/items"))
 	assert.Nil(t, st.Ref)
 	assert.NotNil(t, st.BesideRef, "the items conjoins, as under any other property")
+}
+
+// TestExpansion_IsAReferenceLandingWhereTheExpansionDoes pins the reference an
+// expanded dynamic reference makes: a schema object writing its keyword alone,
+// bound to the target as a $ref landing there is, listing no entry, and built
+// once for the schema writing it.
+func TestExpansion_IsAReferenceLandingWhereTheExpansionDoes(t *testing.T) {
+	t.Parallel()
+	table, loweringContext := tableOver(t, document("3.1.0",
+		"T: {$dynamicAnchor: t, type: object}",
+		"D: {$dynamicRef: '#t', description: d}",
+	), rulesAt(t, "3.1.0", ""))
+	dynamic := table.At(component(loweringContext, "D"))
+	target := component(loweringContext, "T")
+	value := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "#t"}
+	expansion := table.Expansion(dynamic.Schema, "$dynamicRef", value, target)
+	require.NotNil(t, expansion.Ref)
+	assert.True(t, expansion.Ref.Bound)
+	assert.Equal(t, target, expansion.Ref.Entry.Hop.Target)
+	assert.True(t, expansion.Ref.Entry.Lands(), "it lands as a resolved $ref does")
+	assert.Equal(t, []string{"$dynamicRef"}, keyNames(expansion.Schema))
+	assert.Empty(t, expansion.Entries)
+	assert.Same(t, expansion, table.Expansion(dynamic.Schema, "$dynamicRef", value, target), "built once")
 }

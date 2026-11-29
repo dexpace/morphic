@@ -158,9 +158,10 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 // keeper runs on it twice.
 func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	td, diags := useHome(loweringContext, ts, schema, ref, pointer)
-	diags = slices.Concat(diags, declarationOn(loweringContext, schema, ref, pointer, home, builtPosition{node: td, id: td.Common().ID}),
-		keptOn(loweringContext, ts, schema, ref, pointer, td, nil))
+	td, read, diags := useHome(loweringContext, ts, schema, ref, pointer)
+	built := builtPosition{node: td, id: td.Common().ID, read: read, closesAfterComposition: closedAfterComposition(td)}
+	diags = slices.Concat(diags, declarationOn(loweringContext, schema, ref, pointer, home, built),
+		keptOn(loweringContext, ts, schema, ref, pointer, td, nil, read))
 	_, out, diags := hoistHolding(loweringContext, ts, pointer, ref, td, diags)
 	return out, diags
 }
@@ -172,13 +173,13 @@ func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 // reaches among them (usesOneRef); over anything else the alias holding the
 // bounds a reference's home holds (scratchAlias).
 func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
-) (ir.TypeDef, []ir.Diagnostic) {
+) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	if usesAlias(loweringContext, schema, ref) {
-		return scratchAlias(loweringContext, schema, ref, pointer)
+		alias, diags := scratchAlias(loweringContext, schema, ref, pointer)
+		return alias, 0, diags
 	}
-	td, _, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
+	return buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
 		commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer))
-	return td, diags
 }
 
 // usesAlias reports whether useHome homes the declaration schema, lowered to
