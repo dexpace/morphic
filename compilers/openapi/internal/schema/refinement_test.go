@@ -622,7 +622,9 @@ func TestRefinement_ACollectionBoundLandsAtEveryPosition(t *testing.T) {
 
 // TestRefinement_KeptKeywordsLandAtEveryPosition pins what no reference can
 // hold: a narrower keyword beside the allOf or in an entry, kept verbatim under
-// its own key where the position keeps what it writes, with one report.
+// its own key where the position keeps what it writes, with one report. A
+// keyword saying nothing narrows nothing and is kept nowhere
+// (TestRefinement_AKeywordSayingNothingLowersAsLeftOut).
 func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -648,10 +650,6 @@ func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 		"items narrowing a list": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Names'}, {type: array, items: {type: string, minLength: 1}}]}",
 			key:    "openapi:items", report: "no home for items written on this inline entry",
-		},
-		"a collection bound no field states": {
-			schema: "{allOf: [{$ref: '#/components/schemas/Names'}, {uniqueItems: false}]}",
-			key:    "openapi:uniqueItems", report: "no home for uniqueItems written on this inline entry",
 		},
 		"an overlapping enum": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Mode'}, {enum: [set, put]}]}",
@@ -709,6 +707,43 @@ func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 			assert.Empty(t, withCode(diags, other), "no other report")
 		})
 	}
+}
+
+// TestRefinement_AKeywordSayingNothingLowersAsLeftOut pins an entry writing
+// a keyword at the value OpenAPI 3.0 equates with its absence beside a $ref:
+// the entry says nothing, so at every position the document lowers, keeps and
+// reports as its twin writing an empty entry does.
+func TestRefinement_AKeywordSayingNothingLowersAsLeftOut(t *testing.T) {
+	t.Parallel()
+	const ref = "{$ref: '#/components/schemas/Names'}"
+	twin := compiledText(t, positionsDoc(refinementTargets, "{allOf: ["+ref+", {}]}"))
+	for _, keyword := range []string{
+		"nullable: false", "readOnly: false", "writeOnly: false", "deprecated: false", "uniqueItems: false",
+		"minLength: 0", "minItems: 0", "minProperties: 0", "exclusiveMinimum: false", "exclusiveMaximum: false",
+		"pattern: ''",
+	} {
+		t.Run(keyword, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, twin, compiledText(t, positionsDoc(refinementTargets, "{allOf: ["+ref+", {"+keyword+"}]}")))
+		})
+	}
+}
+
+// compiledText is what src compiles to as text: its types as their JSON
+// encodes them, then each finding's severity, code, pointer and message,
+// sorted.
+func compiledText(t *testing.T, src string) string {
+	t.Helper()
+	doc, diags := parseFull(t, src)
+	raw, err := json.Marshal(doc.Types, json.Deterministic(true))
+	require.NoError(t, err)
+	findings := make([]string, 0, len(diags))
+	for _, diagnostic := range diags {
+		findings = append(findings, fmt.Sprintf("%s %s %s %s", diagnostic.Severity, diagnostic.Code,
+			diagnostic.Provenance.Pointer, diagnostic.Message))
+	}
+	slices.Sort(findings)
+	return string(raw) + "\n" + strings.Join(findings, "\n")
 }
 
 // TestRefinement_SeveralRefsUseTheNarrowest pins two $refs no object can

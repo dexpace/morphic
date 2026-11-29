@@ -444,12 +444,12 @@ func TestNullableInference_AnEntryWidensTheAllOfHoldingIt(t *testing.T) {
 
 	// The `true` beside an entry's $ref is a conjunct of the position, as on an
 	// entry of its own: it folds beside an entry writing none, and an entry
-	// writing `false` disagrees with it, so neither folds.
+	// writing `false`, which at 3.0 equals the keyword left out, writes none.
 	for name, tc := range map[string]struct {
 		entry, description string
 		nullable           bool
 	}{
-		"nullable false": {"{nullable: false, description: d}", "", false},
+		"nullable false": {"{nullable: false, description: d}", "d", true},
 		"none":           {"{description: d}", "d", true},
 	} {
 		src := openapitest.HolderSpec("3.0.3",

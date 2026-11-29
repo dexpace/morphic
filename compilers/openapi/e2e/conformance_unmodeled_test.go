@@ -1696,7 +1696,6 @@ func assertKeywordsAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Dia
 		{"NoObjectVariant", typeByName(doc, "NoObjectVariant"), []string{"properties"}, `a node of kind "union"`},
 		{"NoArrayVariant", typeByName(doc, "NoArrayVariant"), []string{"items", "maxItems"}, `a node of kind "union"`},
 		{"NoRouting", typeByName(doc, "NoRouting"), []string{"discriminator"}, `a node of kind "union"`},
-		{"NoBound", typeByName(doc, "NoBound"), []string{"pattern"}, `a node of kind "union"`},
 	}
 	for _, tc := range kept {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1722,22 +1721,29 @@ func assertKeywordsAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Dia
 	require.True(t, ok)
 	assert.Equal(t, &ir.Constraints{MinLength: new(int64(3))}, bare.Constraints, "a union holds the bound beside it")
 
+	// An empty pattern matches every string, so it says nothing: the union
+	// keeps none of it and nothing reports it.
+	noBound, ok := typeByName(doc, "NoBound").(*ir.Union)
+	require.True(t, ok)
+	assert.Empty(t, noBound.Unmodeled, "an empty pattern is the keyword left out")
+	assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/NoBound"))
+
 	carrier, ok := typeByName(doc, "Carrier").(*ir.Model)
 	require.True(t, ok)
 	dyn, ok := propertyByWire(carrier, "dyn")
 	require.True(t, ok)
 	assert.Equal(t, componentID("Node"), dyn.Type.Target, "a carrier keeps the reference, not an alias")
 	assert.Nil(t, dyn.Constraints, "the anchor is no array, so no collection bound is held")
-	assert.ElementsMatch(t, []string{"openapi:maxItems", "openapi:uniqueItems"}, slices.Collect(maps.Keys(dyn.Unmodeled)))
+	assert.ElementsMatch(t, []string{"openapi:maxItems"}, slices.Collect(maps.Keys(dyn.Unmodeled)),
+		"a false uniqueItems says nothing, so only the bound is kept")
 	assertKept(t, dyn.Unmodeled, []keptEntry{
 		{"openapi:maxItems", "2", "/components/schemas/Carrier/properties/dyn/maxItems"},
-		{"openapi:uniqueItems", "false", "/components/schemas/Carrier/properties/dyn/uniqueItems"},
 	})
-	for _, key := range []string{"openapi:maxItems", "openapi:uniqueItems"} {
-		assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, dyn.Unmodeled, key).Reason, key)
-	}
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, "openapi/degraded-construct", ir.SeverityInfo,
-		"/components/schemas/Carrier/properties/dyn"), "maxItems, uniqueItems")
+	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, dyn.Unmodeled, "openapi:maxItems").Reason)
+	said := openapitest.DiagMessageAt(t, diags, "openapi/degraded-construct", ir.SeverityInfo,
+		"/components/schemas/Carrier/properties/dyn")
+	assert.Contains(t, said, "no home for maxItems declared")
+	assert.NotContains(t, said, "uniqueItems")
 
 	beside := typeByName(doc, "BesideAUnion").Common().Unmodeled
 	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, beside, "openapi:oneOf").Reason)

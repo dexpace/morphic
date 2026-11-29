@@ -599,7 +599,9 @@ func TestCollectionBound_OnAnEntryMeetsInEveryOrder(t *testing.T) {
 // TestCollectionBound_OnAnEntryWithNoFieldStaysWithItsEntry pins the bounds an
 // entry keeps under their own keys, reported at the entry: one ir.Constraints
 // cannot state, and one where the position has no collection to bound, as it
-// is kept beside the type, so the carrier holds none of it.
+// is kept beside the type, so the carrier holds none of it. A false
+// uniqueItems is no such bound: it says nothing
+// (TestCollectionBound_AFalseUniqueItemsSaysNothing).
 func TestCollectionBound_OnAnEntryWithNoFieldStaysWithItsEntry(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Tags'}"
@@ -608,8 +610,6 @@ func TestCollectionBound_OnAnEntryWithNoFieldStaysWithItsEntry(t *testing.T) {
 		written, entry, key, report string
 		held                        *ir.Constraints
 	}{
-		"uniqueItems false": {"{allOf: [" + ref + ", {minItems: 1, uniqueItems: false}]}", "allOf/1", "uniqueItems",
-			"no home for uniqueItems" + noHome, &ir.Constraints{MinItems: new(int64(1))}},
 		"a count past int64": {"{allOf: [" + ref + ", {minItems: 99999999999999999999}]}", "allOf/1", "minItems",
 			"past what a 64-bit integer holds", nil},
 		"a string": {"{type: string, allOf: [{minItems: 1}]}", "allOf/0", "minItems", "no home for minItems" + noHome, nil},
@@ -639,8 +639,8 @@ func TestCollectionBound_OnAnEntryWithNoFieldStaysWithItsEntry(t *testing.T) {
 // TestCollectionBound_BesideAnExpandedDynamicRefReachesWhatThePositionOwns pins
 // the third position that lowers to a reference. What it keeps unread turns on
 // what the reader filled, as a $ref site's does, so a bound the reader cannot
-// state is kept verbatim and reported rather than read as a false 0 or a stated
-// false.
+// state is kept verbatim and reported rather than read as a false 0, and a
+// false uniqueItems, which equals the keyword left out, is kept nowhere.
 func TestCollectionBound_BesideAnExpandedDynamicRefReachesWhatThePositionOwns(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(`    Node:
@@ -661,7 +661,7 @@ func TestCollectionBound_BesideAnExpandedDynamicRefReachesWhatThePositionOwns(t 
 	assert.Empty(t, carried.Unmodeled, "a bound the carrier holds is not also kept")
 	unread := propertyOf(t, doc, "Holder", "unread")
 	assert.Nil(t, unread.Constraints)
-	assert.Equal(t, []string{"openapi:maxItems", "openapi:uniqueItems"}, unmodeledKeys(unread.Unmodeled))
+	assert.Equal(t, []string{"openapi:maxItems"}, unmodeledKeys(unread.Unmodeled))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Holder/properties/unread"))
 	alias, ok := doc.Types["type/anonymous/components/schemas/Element/items"].(*ir.Scalar)
 	require.True(t, ok)
@@ -788,12 +788,14 @@ func TestCollectionBound_BesideAValueBoundReachesOneConstraints(t *testing.T) {
 }
 
 // TestCollectionBound_ALiteralReadExactlyReachesConstraints pins the spellings
-// of a count the parser's model reads as the number they state.
+// of a count the parser's model reads as the number they state. A floor of 0
+// equals the keyword left out, so it says nothing beside the $ref and the
+// alias holds no bound.
 func TestCollectionBound_ALiteralReadExactlyReachesConstraints(t *testing.T) {
 	t.Parallel()
-	for literal, want := range map[string]int64{
-		"0": 0, "1.0": 1, "1e3": 1000, "1e18": 1e18, "0x10": 16, "0o17": 15,
-		"9223372036854775807": 9223372036854775807,
+	for literal, want := range map[string]*int64{
+		"0": nil, "1.0": new(int64(1)), "1e3": new(int64(1000)), "1e18": new(int64(1e18)), "0x10": new(int64(16)),
+		"0o17": new(int64(15)), "9223372036854775807": new(int64(9223372036854775807)),
 	} {
 		t.Run(literal, func(t *testing.T) {
 			t.Parallel()
@@ -803,7 +805,11 @@ func TestCollectionBound_ALiteralReadExactlyReachesConstraints(t *testing.T) {
 
 			alias, ok := typeByName(doc, "S").(*ir.Scalar)
 			require.True(t, ok)
-			assert.Equal(t, &ir.Constraints{MinItems: &want}, alias.Constraints)
+			var held *ir.Constraints
+			if want != nil {
+				held = &ir.Constraints{MinItems: want}
+			}
+			assert.Equal(t, held, alias.Constraints)
 			assert.Empty(t, alias.Unmodeled)
 		})
 	}
@@ -831,8 +837,7 @@ func TestCollectionBound_ASpellingOfYAMLReachesConstraints(t *testing.T) {
 // TestCollectionBound_AReferenceKeepsWhatConstraintsCannotState pins the
 // keeping of unread keywords to what the reader filled, at an alias and at a
 // carrier alike. The parser's model reads a count past int64 as another number,
-// so calling it homed would write a false bound over the verbatim one, and a
-// false uniqueItems has no spelling a plain bool can tell from unset.
+// so calling it homed would write a false bound over the verbatim one.
 func TestCollectionBound_AReferenceKeepsWhatConstraintsCannotState(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -840,7 +845,6 @@ func TestCollectionBound_AReferenceKeepsWhatConstraintsCannotState(t *testing.T)
 		kept           []string
 		held           *ir.Constraints
 	}{
-		{"uniqueItems false", "uniqueItems: false", []string{"openapi:uniqueItems"}, nil},
 		{"integer past int64", "minItems: 99999999999999999999", []string{"openapi:minItems"}, nil},
 		{"one past int64", "minItems: 9223372036854775808", []string{"openapi:minItems"}, nil},
 		{"exponent past int64", "minItems: 1e19", []string{"openapi:minItems"}, nil},
@@ -871,13 +875,14 @@ func TestCollectionBound_AReferenceKeepsWhatConstraintsCannotState(t *testing.T)
 
 // TestCollectionBound_DecidesWhetherAnAliasDecorates pins ir.Decorated to the
 // line the keeping of unread keywords draws: a bound the alias holds says
-// something of the value, and a false uniqueItems, kept verbatim, says nothing.
+// something of the value, and a description says nothing of it. A false
+// uniqueItems hoists no alias at all (TestCollectionBound_AFalseUniqueItemsSaysNothing).
 func TestCollectionBound_DecidesWhetherAnAliasDecorates(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		keyword   string
 		decorates bool
-	}{{"minItems: 1", false}, {"uniqueItems: true", false}, {"uniqueItems: false", true}} {
+	}{{"minItems: 1", false}, {"uniqueItems: true", false}, {"description: d", true}} {
 		t.Run(tc.keyword, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
@@ -890,6 +895,39 @@ func TestCollectionBound_DecidesWhetherAnAliasDecorates(t *testing.T) {
 			assert.Equal(t, tc.decorates, decorates)
 		})
 	}
+}
+
+// TestCollectionBound_AFalseUniqueItemsSaysNothing pins a uniqueItems written
+// false, which equals the keyword left out (Validation 2020-12 §6.4.3): beside
+// a $ref, on an entry beside one and at a list's element it is kept nowhere and
+// reported nowhere, so each position lowers as the same schema without it does.
+func TestCollectionBound_AFalseUniqueItemsSaysNothing(t *testing.T) {
+	t.Parallel()
+	const ref = "{$ref: '#/components/schemas/Tags'"
+	doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
+		"    S: "+ref+", uniqueItems: false}\n"+
+		"    L: {type: array, items: "+ref+", uniqueItems: false}}\n"+
+		"    Holder:\n      type: object\n      properties:\n"+
+		"        beside: "+ref+", uniqueItems: false}\n"+
+		"        entry: {allOf: ["+ref+"}, {minItems: 1, uniqueItems: false}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+
+	alias, ok := typeByName(doc, "S").(*ir.Scalar)
+	require.True(t, ok)
+	assert.Nil(t, alias.Constraints)
+	assert.Empty(t, alias.Unmodeled)
+	list, ok := typeByName(doc, "L").(*ir.List)
+	require.True(t, ok)
+	assert.Equal(t, ir.TypeRef{Target: componentID("Tags")}, list.ElementType, "no alias is hoisted for the element")
+	beside := propertyOf(t, doc, "Holder", "beside")
+	assert.Equal(t, ir.TypeRef{Target: componentID("Tags")}, beside.Type)
+	assert.Nil(t, beside.Constraints)
+	assert.Empty(t, beside.Unmodeled)
+	entry := propertyOf(t, doc, "Holder", "entry")
+	assert.Equal(t, ir.TypeRef{Target: componentID("Tags")}, entry.Type)
+	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, entry.Constraints)
+	assert.Empty(t, entry.Unmodeled)
+	assert.Empty(t, withCode(diags, diag.DegradedConstruct), "nothing is kept, so nothing is reported")
 }
 
 // TestCollectionBound_ACarrierLeavesItToTheNodeItsPositionOwns pins one home per

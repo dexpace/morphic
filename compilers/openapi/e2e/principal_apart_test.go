@@ -58,10 +58,12 @@ var apartCases = []apartCase{
 	{"an array's items", "I: {type: array, items: {allOf: [{type: string, minimum: 1}], minimum: 2}}",
 		"type/anonymous/components/schemas/I/items", map[string]string{"minimum": "2"}, "openapi:allOf/0",
 		map[string]any{"minimum": 1.0}, "/components/schemas/I/items/allOf/0"},
+	// A draft's exclusive flag written false equals the keyword left out, so
+	// the principal's false is no value colliding with the position's true.
 	{"a draft's exclusive flag", "D: {$id: 'https://example.com/d', $schema: " + draft04 +
-		", allOf: [{type: string, minimum: 1, exclusiveMinimum: true}], minimum: 2, exclusiveMinimum: false}", componentID("D"),
-		map[string]string{"minimum": "2", "exclusiveMinimum": "false"}, "openapi:allOf/0",
-		map[string]any{"minimum": 1.0, "exclusiveMinimum": true}, "/components/schemas/D/allOf/0"},
+		", allOf: [{type: string, minimum: 1, exclusiveMinimum: false}], minimum: 2, exclusiveMinimum: true}", componentID("D"),
+		map[string]string{"minimum": "2", "exclusiveMinimum": "true"}, "openapi:allOf/0",
+		map[string]any{"minimum": 1.0}, "/components/schemas/D/allOf/0"},
 }
 
 // TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth pins a
@@ -129,6 +131,41 @@ func TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth(t *testi
 			})
 		}
 	}
+}
+
+// TestPrincipalApart_AFalseExclusiveFlagBesideTheAllOfIsLeftOut pins a draft's
+// exclusiveMinimum the position writes false, which equals the keyword left
+// out, beside a principal writing it true: the false is kept nowhere and the
+// true once, with one report at the entry for what collides. Where that true
+// is kept is not pinned here.
+func TestPrincipalApart_AFalseExclusiveFlagBesideTheAllOfIsLeftOut(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpec("    D: {$id: 'https://example.com/d', $schema: "+draft04+
+		", allOf: [{type: string, minimum: 1, exclusiveMinimum: true}], minimum: 2, exclusiveMinimum: false}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	held := typeByName(doc, "D").Common().Unmodeled
+	assert.Equal(t, "2", string(unmodeledEntry(t, held, "openapi:minimum").Value))
+	trues := 0
+	for key, entry := range held {
+		var value map[string]any
+		if json.Unmarshal(entry.Value, &value) == nil {
+			assert.NotEqual(t, false, value["exclusiveMinimum"], "%s holds no false", key)
+			if value["exclusiveMinimum"] == true {
+				trues++
+			}
+		}
+		if key == "openapi:exclusiveMinimum" && assert.Equal(t, "true", string(entry.Value), "the plain key holds no false") {
+			trues++
+		}
+	}
+	assert.Equal(t, 1, trues, "the principal's true is kept once: %v", held)
+	var said []string
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.DegradedConstruct && strings.Contains(diagnostic.Message, "otherwise than this inline entry") {
+			said = append(said, diagnostic.Message)
+		}
+	}
+	assert.Len(t, said, 1, "one report at the entry")
 }
 
 // TestPrincipalApart_AParameterSchemaHoldsBoth pins the rule at a parameter's

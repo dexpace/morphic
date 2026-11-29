@@ -551,14 +551,6 @@
                 "source": 0,
                 "pointer": "/components/schemas/Carrier/properties/dyn/maxItems"
               }
-            },
-            "openapi:uniqueItems": {
-              "reason": "degraded_lowering",
-              "value": false,
-              "provenance": {
-                "source": 0,
-                "pointer": "/components/schemas/Carrier/properties/dyn/uniqueItems"
-              }
             }
           },
           "provenance": {
@@ -781,16 +773,6 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
-      "unmodeled": {
-        "openapi:pattern": {
-          "reason": "degraded_lowering",
-          "value": "",
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/NoBound/pattern"
-          }
-        }
-      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NoBound"
@@ -1044,7 +1026,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a reference to the type its $dynamicRef expands to, which has no home for maxItems, uniqueItems declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a reference to the type its $dynamicRef expands to, which has no home for maxItems declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Carrier/properties/dyn"
@@ -1080,15 +1062,6 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"union\", which has no home for pattern declared beside it; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/NoBound"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
       "message": "this position lowered to a node of kind \"union\", which has no home for discriminator declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
@@ -1109,7 +1082,7 @@
     {
       "format": "openapi@3.1",
       "path": "keywords-at-every-outcome.yaml",
-      "hash": "894ef2858c68818440809dabd9d876121ac4546a88d9dd33ed1657604eb98d59"
+      "hash": "00e6359d8d29b9782bf432c145d61d9c8629f4e97d33f24af076fa6f319caa5f"
     }
   ]
 }

@@ -195,15 +195,16 @@ func readSources(t *testing.T) []compilers.Source {
 
 // TestUnread_EdgesCompileAsTheyDid pins what the documents readEdges adds
 // compile to, which the keeping of unread keywords decides and the builds'
-// reads must keep: the empty pattern no variant holds is kept on the union, and
-// the type an enum's members all are values of says nothing the Enum does not.
+// reads must keep: the empty pattern, which matches every string, says
+// nothing, so neither a variant nor the union holds it, and the type an enum's
+// members all are values of says nothing the Enum does not.
 func TestUnread_EdgesCompileAsTheyDid(t *testing.T) {
 	t.Parallel()
 	doc, _ := schema.LowerSpec(t, string(readEdges()[0].Data))
 	pattern := doc.Types[ids.DocumentIDNamespace{}.ForPointer(ids.Ptr("components", "schemas", "EmptyPattern"))]
 	require.NotNil(t, pattern)
 	assert.Equal(t, ir.KindUnion, pattern.Kind())
-	assert.Contains(t, pattern.Common().Unmodeled, "openapi:pattern", "no variant holds the empty pattern")
+	assert.NotContains(t, pattern.Common().Unmodeled, "openapi:pattern", "the empty pattern is the keyword left out")
 	enum, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer(ids.Ptr("components", "schemas", "EnumOfTypes"))].(*ir.Enum)
 	require.True(t, ok, "the members are of one kind")
 	assert.Equal(t, ir.PrimitiveString, enum.ValueType)
@@ -211,9 +212,10 @@ func TestUnread_EdgesCompileAsTheyDid(t *testing.T) {
 }
 
 // readEdges returns the documents of what reaches a site keeping unread
-// keywords no document under testdata or core case does: an empty pattern
-// beside a type list whose string variant is a Scalar of its own, and an enum
-// whose members are all values of the several types beside it.
+// keywords no document under testdata or core case does: an empty pattern,
+// which says nothing, beside a type list whose string variant is a Scalar of
+// its own, and an enum whose members are all values of the several types
+// beside it.
 func readEdges() []compilers.Source {
 	const spec = `openapi: 3.1.0
 info: {title: t, version: "1"}

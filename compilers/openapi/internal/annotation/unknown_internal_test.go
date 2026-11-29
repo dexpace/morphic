@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/speakeasy-api/openapi/jsonschema/oas3"
 	soa "github.com/speakeasy-api/openapi/openapi"
 	soavalidation "github.com/speakeasy-api/openapi/validation"
 	"github.com/stretchr/testify/assert"
@@ -18,7 +19,9 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -580,18 +583,28 @@ func TestWritesUnknownKeyword_LeavesWhatIsTaken(t *testing.T) {
 	}
 }
 
-// TestWritesKeywordLeftOut_TellsANullThatStatesNothing pins what a reader
-// listing a schema's keys asks of each: a null for a keyword of the dialect is
-// the keyword left out, while one that is a value stays written, as an
-// instance's, an extension's, and that of a key the census keeps.
-func TestWritesKeywordLeftOut_TellsANullThatStatesNothing(t *testing.T) {
+// TestWritesKeywordLeftOut_TellsAValueThatStatesNothing pins what a reader
+// listing a schema's keys asks of each, read in a dialect: a null for a
+// keyword it defines is the keyword left out, and so is the value a keyword
+// equates with its absence, while any other value stays written, as an
+// instance's null, an extension's, and that of a key no dialect defines, the
+// 3.1 `nullable` among them.
+func TestWritesKeywordLeftOut_TellsAValueThatStatesNothing(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "{title: t, description: null, dependentRequired: ~, const: null, x-e: null, k: null}\n")
+	rules, unread := specrules.Table().SchemaRules("3.1.0", "")
+	require.False(t, unread)
+	s := schemaFromYAML(t, "{title: t, description: null, dependentRequired: ~, const: null, x-e: null, k: null, "+
+		"nullable: null, readOnly: false, writeOnly: true, uniqueItems: false, minLength: 0, minItems: 1, "+
+		"required: [], pattern: '', format: '', additionalProperties: true}\n")
+	read := statement.NewTable(statement.Source{Rules: dialect.NewBuilder(rules).Table()}).
+		Of(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](s)).Schema
 	for key, want := range map[string]bool{
 		"description": true, "dependentRequired": true,
-		"const": false, "x-e": false, "k": false, "title": false, "absent": false,
+		"readOnly": true, "uniqueItems": true, "minLength": true, "required": true, "pattern": true,
+		"const": false, "x-e": false, "k": false, "nullable": false, "title": false, "absent": false,
+		"writeOnly": false, "minItems": false, "format": false, "additionalProperties": false,
 	} {
-		assert.Equal(t, want, WritesKeywordLeftOut(standaloneSchema(s), key), key)
+		assert.Equal(t, want, WritesKeywordLeftOut(read, key), key)
 	}
 }
 

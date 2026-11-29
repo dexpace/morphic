@@ -155,14 +155,15 @@ func assertRawPreservedDates(t *testing.T, doc *ir.Document) {
 }
 
 // assertRefCollectionBounds holds each position to the one home a collection
-// bound written for one use of a shared list has, and the one bound kept
-// unread, verbatim, to the one report the whole document draws.
+// bound written for one use of a shared list has. A uniqueItems written false
+// equals the keyword left out, so it says nothing beside the $ref: that
+// property is the bare reference, and the document draws no report.
 func assertRefCollectionBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	holder, ok := doc.Types[componentID("Holder")].(*ir.Model)
 	require.True(t, ok)
 	minOne, maxThree := &ir.Constraints{MinItems: new(int64(1))}, &ir.Constraints{MaxItems: new(int64(3))}
 
-	for wire, want := range map[string]*ir.Constraints{"plain": nil, "beside": minOne, "nullable": maxThree} {
+	for wire, want := range map[string]*ir.Constraints{"plain": nil, "beside": minOne, "nullable": maxThree, "unstated": nil} {
 		property, found := propertyByWire(holder, wire)
 		require.True(t, found, wire)
 		assert.Equal(t, want, property.Constraints, wire)
@@ -170,8 +171,7 @@ func assertRefCollectionBounds(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	}
 	unstated, found := propertyByWire(holder, "unstated")
 	require.True(t, found)
-	assert.Nil(t, unstated.Constraints)
-	assert.Equal(t, ir.ReasonDegradedLowering, unstated.Unmodeled["openapi:uniqueItems"].Reason)
+	assert.Equal(t, ir.TypeRef{Target: componentID("Tags")}, unstated.Type, "a false uniqueItems lowers as the keyword left out")
 
 	element, ok := doc.Types[componentID("Element")].(*ir.List)
 	require.True(t, ok)
@@ -194,7 +194,7 @@ func assertRefCollectionBounds(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	require.True(t, ok)
 	assert.Equal(t, &ir.Constraints{UniqueItems: true}, body.Constraints)
 
-	assert.Len(t, diags, 1, "only the bound left verbatim is reported: %+v", diags)
+	assert.Empty(t, diags, "nothing is left verbatim, so nothing is reported")
 }
 
 func assertConstraints(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {

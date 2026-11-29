@@ -58,8 +58,8 @@ func typeArrayCases() []typeArrayCase {
 			[]typeArrayVariant{primitive(ir.PrimitiveString), primitive(ir.PrimitiveBool)}, []string{"openapi:minimum"}},
 		{"a collection bound and a string bound", "{type: [array, string], items: {type: string}, minItems: 1, maxLength: 4}",
 			[]typeArrayVariant{node(&ir.Constraints{MinItems: one}), node(&ir.Constraints{MaxLength: new(int64(4))})}, nil},
-		{"an empty pattern, which bounds nothing", "{type: [string, integer], pattern: ''}",
-			[]typeArrayVariant{primitive(ir.PrimitiveString), primitive(ir.PrimitiveInteger)}, []string{"openapi:pattern"}},
+		{"an empty pattern, which says nothing", "{type: [string, integer], pattern: ''}",
+			[]typeArrayVariant{primitive(ir.PrimitiveString), primitive(ir.PrimitiveInteger)}, nil},
 	}
 }
 
