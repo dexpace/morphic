@@ -105,6 +105,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	}
 	foldedEntries := allOfEntryFoldingOf(loweringContext, schema)
 	admissionReader := newAdmissionReader(loweringContext)
+	constElected := electedSet(refinement, schema) == "const"
 	pair := writesUnionPair(schema, refinement.comp)
 	residues := make([][]string, len(refinement.comp.entries))
 	for i, entry := range refinement.comp.entries {
@@ -121,17 +122,40 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
 		case stated(entry.schema.Schema):
 			// The principal's node keeps what it passes over (preserveUnusedCombinator).
-			read := residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.entryFoldsIntoPosition[i], standsHere, collapsed && refinement.principalIs(entry), homes,
-				pair && !refinement.principalIs(entry))
+			read := passingOverEnum(residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.entryFoldsIntoPosition[i], standsHere,
+				collapsed && refinement.principalIs(entry), homes, pair && !refinement.principalIs(entry)), constElected && !refinement.principalIs(entry))
 			residues[i] = unmergedEntryKeys(entry.schema.Schema, lessPattern(read, standsHere && patternBeside(schema, entry.schema.Schema, homes)))
 		}
 	}
 	otherOutcomeKeeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return residues[i] }, foldedEntries, isAdditionalProperties)
-	for i := range otherOutcomeKeeps.entries {
-		otherOutcomeKeeps.entries[i].numberText = homes.numberText
-		otherOutcomeKeeps.entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinement, otherOutcomeKeeps.entries[i], i, pair)
-	}
+	finishEntryKeeps(loweringContext, schema, refinement, otherOutcomeKeeps.entries, homes.numberText, pair, constElected, pointer)
 	return otherOutcomeKeeps
+}
+
+// finishEntryKeeps says of each of entries, what the refinement of schema,
+// written at pointer, keeps of its conjuncts, whether the position's node
+// carries a number as text, why a union it keeps is no variant's, and where
+// constElected says a const elected passes its enum over, the position.
+func finishEntryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, entries []keptEntry, numberText, pair, constElected bool,
+	pointer jsontext.Pointer,
+) {
+	for i := range entries {
+		entries[i].numberText = numberText
+		entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinementValue, entries[i], i, pair)
+		if constElected {
+			entries[i].passedOverAt = pointer
+		}
+	}
+}
+
+// passingOverEnum is read, a reader of what an entry writes, but reading no
+// enum where passed says a const elected elsewhere passes it over, so it is
+// kept as the same enum written beside the const is.
+func passingOverEnum(read func(string) bool, passed bool) func(string) bool {
+	if !passed {
+		return read
+	}
+	return func(key string) bool { return key != "enum" && read(key) }
 }
 
 // entryUnionWhy says why a union keptEntryValue, the entry at index i of the

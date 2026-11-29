@@ -55,6 +55,10 @@ type keptEntry struct {
 	// setsApart says the position's value sets share no member, which its one
 	// warning reports, so the entry's own reports name none of them.
 	setsApart bool
+	// passedOverAt is the position whose elected const passes over an enum the
+	// entry writes, reported there as the same enum written beside it is, ""
+	// where no const is elected.
+	passedOverAt jsontext.Pointer
 }
 
 // CarrierKeepers keep, by keyword, what a carrier has no field for, written by
@@ -532,6 +536,14 @@ func (k keptEntry) claimElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodel
 	switch {
 	case key == "enum" && passesOverEnum(bs):
 		*diags = append(*diags, recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)...)
+	case key == "enum" && k.passedOverAt != "":
+		reports := recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)
+		for i := range reports {
+			if reports[i].Provenance.Pointer == at {
+				reports[i].Provenance = loweringContext.Place().At(k.passedOverAt)
+			}
+		}
+		*diags = append(*diags, reports...)
 	case slices.Contains(contentKeywords, key):
 		*diags = append(*diags, keepContentKeyword(loweringContext, kept, bs, key, at, noEncodingField)...)
 	case slices.Contains(k.validation, key):

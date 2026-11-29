@@ -219,3 +219,36 @@ func TestAllOf_AnEntryKeptWholeNamesTheSetItWrites(t *testing.T) {
 		}
 	}
 }
+
+// TestAllOf_AnEnumAConstElsewherePassesOverIsKeptAsFlat holds an enum the
+// const a position lowers as passes over, written on another conjunct than the
+// const: in either order of the entries, and with either beside the allOf, the
+// position is the const's Literal keeping the enum verbatim under its own key,
+// with the one report at the position the flat twin draws
+// (docs/compilers/openapi.md#competing-keywords).
+func TestAllOf_AnEnumAConstElsewherePassesOverIsKeptAsFlat(t *testing.T) {
+	t.Parallel()
+	spellings := map[string]string{
+		"Flat":        "{enum: [a, b], const: b}",
+		"Entries":     "{allOf: [{enum: [a, b]}, {const: b}]}",
+		"Reversed":    "{allOf: [{const: b}, {enum: [a, b]}]}",
+		"EnumBeside":  "{enum: [a, b], allOf: [{const: b}]}",
+		"ConstBeside": "{const: b, allOf: [{enum: [a, b]}]}",
+	}
+	var lines strings.Builder
+	for name, schema := range spellings {
+		lines.WriteString("    " + name + ": " + schema + "\n")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", lines.String()))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name := range spellings {
+		at := "/components/schemas/" + name
+		literal, ok := typeByName(doc, name).(*ir.Literal)
+		require.True(t, ok, "%s: the const: got %T", name, typeByName(doc, name))
+		assert.Equal(t, []string{"openapi:enum"}, unmodeledKeys(literal.Unmodeled), name)
+		assert.JSONEq(t, `["a","b"]`, string(literal.Unmodeled["openapi:enum"].Value), name)
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
+			"this position declares enum beside its const", name)
+		assert.Len(t, diagsUnder(diags, at), 1, "%s: the one report: %+v", name, diags)
+	}
+}
