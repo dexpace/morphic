@@ -68,7 +68,7 @@ type FieldDeclarationContext interface {
 	// node's TypeCommon names and places the node, and an enum's member IDs:
 	// the lowering's to derive. The fold reads what it mints, so it registers
 	// at once. brought holds where each part of a model composing the
-	// declarations' types, Base first (ComposedOf), was brought, and assembled
+	// declarations' types, Base first (ir.ComposedOf), was brought, and assembled
 	// what a node no schema is written at is assembled from
 	// (folding.assembled); each is nil otherwise.
 	Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID

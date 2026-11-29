@@ -667,8 +667,9 @@ func TestWithBounds_ReadsOnlyTheKindsThatHoldThem(t *testing.T) {
 func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 	t.Parallel()
 	// fine's steps meet a common step another fine one has none with, and
-	// longest, of maxStepDigits digits, meets none.
-	fine, longest := "1."+strings.Repeat("0", 598), "1."+strings.Repeat("0", maxStepDigits-2)+"1"
+	// longest, whose numerator passes the 1,024 digits a step meet reads,
+	// meets none.
+	fine, longest := "1."+strings.Repeat("0", 598), "1"+strings.Repeat("0", 1024)+"1"
 	step := func(value string) *ir.Constraints {
 		multipleOf := ir.BigVal(value)
 		return &ir.Constraints{MultipleOf: &multipleOf}
@@ -712,7 +713,7 @@ func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 // with no conflict.
 func TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T) {
 	t.Parallel()
-	long := "1" + strings.Repeat("3", maxStepDigits/2)
+	long := "1" + strings.Repeat("3", 512)
 	for name, tc := range map[string]struct {
 		sets []*ir.Constraints
 		read func(*ir.Constraints) *ir.BigVal
@@ -752,16 +753,19 @@ func TestKeptValueGivers_NeverNamesTheLosingSet(t *testing.T) {
 }
 
 // TestMeetConstraints_SaysTheDifferenceFromTheValueKept pins the difference a
-// conflict says: from the step every set meets in, whatever their order, and
-// from the step met before it where the sets met after shorten that step to
-// one the lost step meets, as 5 does 1.25 against a step of 1,022 digits.
+// conflict says: from the step every set meets in, whatever their order. A
+// step met after the conflict only makes that step a multiple of the one met
+// before, which the lost step meets no more than that one, as 5 met with 1.25
+// stays 5.
 func TestMeetConstraints_SaysTheDifferenceFromTheValueKept(t *testing.T) {
 	t.Parallel()
 	step := func(value string) *ir.Constraints {
 		multipleOf := ir.BigVal(value)
 		return &ir.Constraints{MultipleOf: &multipleOf}
 	}
-	longest, long := "1"+strings.Repeat("0", maxStepDigits-2)+"7", "1"+strings.Repeat("0", maxStepDigits-3)+"7"
+	// longest's numerator passes the 1,024 digits a step meet reads, so it
+	// meets no other step, and conflicts with every value met after it too.
+	longest := "1" + strings.Repeat("0", 1024) + "7"
 	for name, tc := range map[string]struct {
 		sets []*ir.Constraints
 		want string
@@ -771,8 +775,8 @@ func TestMeetConstraints_SaysTheDifferenceFromTheValueKept(t *testing.T) {
 			want: "conflicting multipleOf (10 and " + longest + ")", kept: "10"},
 		"the same, reversed": {sets: []*ir.Constraints{step("2"), step(longest), step("5")},
 			want: "conflicting multipleOf (10 and " + longest + ")", kept: "10"},
-		"a step shortened to one the lost step meets": {sets: []*ir.Constraints{step("5"), step(long), step("1.25")},
-			want: "conflicting multipleOf (1.25 and " + long + ")", kept: "5"},
+		"a step met after the conflict that no shortening lets it meet": {sets: []*ir.Constraints{step("5"), step(longest), step("1.25")},
+			want: "conflicting multipleOf (5 and " + longest + ")", kept: "5"},
 	} {
 		var said []string
 		met := meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(_, _ int, detail string, _ func(int) bool) {

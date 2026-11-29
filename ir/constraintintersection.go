@@ -1,0 +1,163 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package ir
+
+// ConstraintIntersection is the allOf intersection of [Constraints]: each
+// keyword's intersection where its values agree, and the keywords no one value
+// holds, which stay conflicting whatever is intersected after, each keeping
+// the receiver's value. It is a value: intersecting writes to neither side,
+// and its zero value says nothing. Every reader that meets two sets of bounds
+// meets them through it, so one set of declarations meets alike in every
+// grouping, through an alias chain or written flat.
+type ConstraintIntersection struct {
+	// constraints holds the keywords met so far, nil where none. It is never
+	// written through once built, so intersections share its pointers.
+	constraints *Constraints
+	// conflicting has bit k set for each ConstraintKeyword k no one value
+	// holds.
+	conflicting uint16
+}
+
+// ConstraintIntersectionOf is constraints as an intersection of one; nil says
+// nothing. It copies constraints, which a later change to them leaves alone.
+func ConstraintIntersectionOf(constraints *Constraints) ConstraintIntersection {
+	return ConstraintIntersection{constraints: constraints.copied()}
+}
+
+// Intersect is the intersection of intersection and other, modifying neither:
+// associative, and commutative but for the value a conflicting keyword keeps,
+// which is the receiver's. Each keyword meets as the fold's base meet does:
+// the largest minimum, the smallest maximum, a length or a count the same
+// way, the common multiple of two steps (stepMeet), one value of a keyword
+// with no order, and uniqueItems where either side holds it.
+func (intersection ConstraintIntersection) Intersect(other ConstraintIntersection) ConstraintIntersection {
+	conflicting := intersection.conflicting | other.conflicting
+	switch {
+	case other.constraints == nil:
+		return ConstraintIntersection{constraints: intersection.constraints, conflicting: conflicting}
+	case intersection.constraints == nil:
+		return ConstraintIntersection{constraints: other.constraints, conflicting: conflicting}
+	}
+	met := *intersection.constraints
+	for keyword := range ConstraintKeyword(constraintKeywordCount) {
+		bit := uint16(1) << keyword
+		mine, theirs := met.slotOf(keyword), other.constraints.slotOf(keyword)
+		switch {
+		case !theirs.set():
+		case !mine.set():
+			mine.adopt(theirs)
+		case conflicting&bit == 0 && !mine.meet(theirs):
+			conflicting |= bit
+		}
+	}
+	met.UniqueItems = met.UniqueItems || other.constraints.UniqueItems
+	return ConstraintIntersection{constraints: &met, conflicting: conflicting}
+}
+
+// Constraints is a new value holding every keyword, a conflicting one at the
+// value it keeps, and nil where it holds none.
+func (intersection ConstraintIntersection) Constraints() *Constraints {
+	if intersection.constraints.holdsNothing() {
+		return nil
+	}
+	return intersection.constraints.copied()
+}
+
+// ConflictingKeywords is the keywords no one value holds, in ConstraintKeyword
+// order, and nil where there are none.
+func (intersection ConstraintIntersection) ConflictingKeywords() []ConstraintKeyword {
+	var keywords []ConstraintKeyword
+	for keyword := range ConstraintKeyword(constraintKeywordCount) {
+		if intersection.conflicting&(uint16(1)<<keyword) != 0 {
+			keywords = append(keywords, keyword)
+		}
+	}
+	return keywords
+}
+
+// adopt takes other's value into the unset slot, sharing its pointer, which
+// neither writes through.
+func (slot keywordSlot) adopt(other keywordSlot) {
+	switch {
+	case slot.number != nil:
+		*slot.number = *other.number
+	case slot.count != nil:
+		*slot.count = *other.count
+	default:
+		*slot.text = *other.text
+	}
+}
+
+// meet writes into the slot the value saying what it and other, both set, say,
+// and reports false, leaving its own value, where no one value does.
+func (slot keywordSlot) meet(other keywordSlot) bool {
+	switch {
+	case slot.number != nil:
+		met, ok := slot.numberMeet(*slot.number, *other.number)
+		*slot.number = met
+		return ok
+	case slot.count != nil:
+		met, ok := slot.countMeet(*slot.count, *other.count)
+		*slot.count = met
+		return ok
+	default:
+		return *slot.text == *other.text
+	}
+}
+
+// largerNumber returns the larger of two bounds, the first of one number
+// written twice, and false, with the first, where they have no order.
+func largerNumber(x, y *BigVal) (*BigVal, bool) {
+	order, ordered := compareNumbers(*x, *y)
+	if ordered && order < 0 {
+		return y, true
+	}
+	return x, ordered
+}
+
+// smallerNumber returns the smaller of two bounds, the first of one number
+// written twice, and false, with the first, where they have no order.
+func smallerNumber(x, y *BigVal) (*BigVal, bool) {
+	order, ordered := compareNumbers(*x, *y)
+	if ordered && order > 0 {
+		return y, true
+	}
+	return x, ordered
+}
+
+// commonStep returns the step two multipleOf keywords meet to (stepMeet), and
+// false, with the first, where they meet to none.
+func commonStep(x, y *BigVal) (*BigVal, bool) {
+	step, met := stepMeet(*x, *y)
+	switch {
+	case !met:
+		return x, false
+	case step == *x:
+		return x, true
+	case step == *y:
+		return y, true
+	default:
+		return &step, true
+	}
+}
+
+// largerCount returns the larger of two counts.
+func largerCount(x, y *int64) (*int64, bool) {
+	if *y > *x {
+		return y, true
+	}
+	return x, true
+}
+
+// smallerCount returns the smaller of two counts.
+func smallerCount(x, y *int64) (*int64, bool) {
+	if *y < *x {
+		return y, true
+	}
+	return x, true
+}
+
+// equalCount returns the first of two counts of a keyword with no order, and
+// whether they are one.
+func equalCount(x, y *int64) (*int64, bool) { return x, *x == *y }

@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"cmp"
 	"reflect"
 	"slices"
 
@@ -150,13 +151,13 @@ func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagre
 
 // keptDifference is how lost differs from met, what every set says together,
 // over keyword, so no order of the sets changes it, or else earlier, how it
-// differs from what the sets met before it said: where met holds lost's value
-// though those did not, as a step a later set shortened to one lost meets.
+// differs from what the sets met before it said, should met hold lost's value
+// though those did not. The meet is associative, so a value a set conflicts
+// with stays one it conflicts with whatever is met after, and met holds it
+// for no keyword the meet folds.
 func keptDifference(keyword constraintKeyword, met, lost *ir.Constraints, earlier string) string {
-	if detail, conflict := keyword.differ(met, lost); conflict {
-		return detail
-	}
-	return earlier
+	detail, _ := keyword.differ(met, lost)
+	return cmp.Or(detail, earlier)
 }
 
 // constraintConflict is a set meetConstraints met pinning a keyword otherwise

@@ -71,8 +71,10 @@ func TestAllOf_ABoundTakesItsTightestValueInEitherOrder(t *testing.T) {
 			&ir.Constraints{Min: new(ir.BigVal("2e1000001"))},
 		},
 		{
-			"a step too large for a rational", "{type: number, multipleOf: 1e1000001}", "{type: number, multipleOf: 1e1000002}",
-			&ir.Constraints{MultipleOf: new(ir.BigVal("1e1000002"))},
+			// A step whose numerator passes the 1,024 digits a step meet reads
+			// meets no other, so the scale no rational holds is below one.
+			"a step too fine for a rational", "{type: number, multipleOf: 1e-1000002}", "{type: number, multipleOf: 1e-1000001}",
+			&ir.Constraints{MultipleOf: new(ir.BigVal("1e-1000001"))},
 		},
 		{
 			"multipleOf, one dividing the other", "{type: number, multipleOf: 0.5}", "{type: number, multipleOf: 2}",

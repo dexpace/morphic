@@ -11,7 +11,6 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -332,7 +331,7 @@ func admitsEvery(ir.PrimitiveKind) bool { return true }
 // literalType is the ValueType a Literal of val takes at vs
 // (literalValueType), narrowed where its position refines.
 func (vs valueSetSite) literalType(loweringContext lowering.Ctx, val ir.Value) ir.PrimitiveKind {
-	return vs.valueType(loweringContext, literalValueType(vs.set, val), func(primitiveKind ir.PrimitiveKind) bool { return merge.Admits(primitiveKind, val) })
+	return vs.valueType(loweringContext, literalValueType(vs.set, val), func(primitiveKind ir.PrimitiveKind) bool { return ir.PrimitiveAdmits(primitiveKind, val) })
 }
 
 // valueTypeHoldsFormat reports whether a value set typed primitive holds the

@@ -3434,8 +3434,12 @@ exclusive form are two keywords, each folding alone, and both apply. `multipleOf
 value is a multiple of the other, and otherwise their least common multiple, a number no
 declaration wrote, whose multiples are exactly those both admit. `pattern`, `patternMessage`,
 `precision` and `scale` have no order and no one value saying two of them, so the last declaration
-to set one keeps it, as does `multipleOf` for two steps past 1,024 significant digits between them,
-but for one number spelled two ways, which is one step, or a multiple past what a `BigVal` holds. The title, description, external links, deprecation, XML
+to set one keeps it, as does `multipleOf` for two steps, but for one number spelled two ways, which
+is one step whatever its length, where either's numerator in lowest terms, or their common
+multiple's, passes 1,024 digits, or where a step's digits carry a power of two or of five past the
+4,096th beside that numerator, as `5^5000e-5000` does: bounds every step a meet folds in meets too,
+so steps meet alike in every grouping, and a step past them is refused before its arithmetic is
+read. The title, description, external links, deprecation, XML
 hints and each `Unmodeled` key fold over every declaration, the last to give one keeping it, and a
 declaration giving one differently is reported and kept; of two keeping one `Unmodeled` entry alike,
 the one written first is the field's, in the document listed first and then at the pointer written
@@ -3758,7 +3762,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestTypeJudge_RelateArms`,
   `merge.TestTypeJudge_AdmitsPerNode`,
   `merge.TestAdmitsConstraints_JudgesEachKeyword`,
-  `merge.TestIsMultipleOf_JudgesExactly`,
+  `ir.TestIsMultipleOf_JudgesExactly`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
   `merge.TestClassify_ALiteralOverlapsWhatHoldsValues`,
   `schema.TestAllOf_NonBareNarrowingIsOrderInvariant`,
@@ -3774,13 +3778,13 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `typeformat.TestNarrows_OmitsRoundingContainments`,
   `typeformat.TestRelate_ClassifiesEveryVerdict`,
   `typeformat.TestFormatTable_EveryRowNarrowsItsBareType`,
-  `merge.TestAdmits_JudgesEachKindExactly`,
+  `ir.TestPrimitiveAdmits_JudgesEachKindExactly`,
   `merge.TestAdmitsFormat_JudgesTimeAsAFullTime`,
   `merge.TestAdmitsFormat_SharesNoStringWithAKind`,
   `merge.TestRelateKinds_ReadsAHeldFormatAsAStringFormat`,
   `merge.TestKindOf_TheFirstEncodingDecidesTheFormat`,
   `schema.TestAllOf_ATimeIsJudgedByItsGrammar`,
-  `merge.TestAdmits_ReadsAHugeExponentWithoutMaterializingIt`,
+  `ir.TestPrimitiveAdmits_ReadsAHugeExponentWithoutMaterializingIt`,
   `merge.TestTypeJudge_NullIsJudgedByNullability`,
   `merge.TestFold_ExamplesAreJudgedAsOneKeyword`,
   `merge.TestFold_AnInadmissibleValueIsKeptNotAdopted`,
@@ -3799,8 +3803,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `openapi.TestFoldReports_AStepNamesOneDeclarationInEitherOrder`,
   `merge.TestFold_ABoundTakesItsTightestValueInEveryOrder`,
   `merge.TestFold_AKeywordNoOneValueStatesIsKeptAndReported`,
-  `merge.TestCommonStep_HoldsTheMultiplesOfBoth`,
-  `merge.TestCommonStep_RefusesWhatItCannotRead`,
+  `ir.TestConstraintIntersection_MeetsTwoStepsToTheirCommonMultiple`,
+  `ir.TestConstraintIntersection_BoundsAStepByItsNumerator`,
   `merge.TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes`,
   `merge.TestFold_NodesThatMeetStandOnAMintedNode`,
   `merge.TestFold_TheBoundsOfEveryDeclarationMeetInEveryOrder`,
