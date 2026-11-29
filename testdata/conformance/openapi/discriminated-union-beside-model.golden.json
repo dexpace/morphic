@@ -74,7 +74,7 @@
       },
       "properties": [
         {
-          "id": "property/openapi/components/schemas/Vehicle/type/0/properties/kind",
+          "id": "property/openapi/components/schemas/Vehicle/properties/kind",
           "name": {
             "source": "kind",
             "canonical": "kind"
@@ -97,7 +97,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/Vehicle/type/0/properties/kind"
+            "pointer": "/components/schemas/Vehicle/properties/kind"
           }
         }
       ],

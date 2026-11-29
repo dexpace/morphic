@@ -400,7 +400,7 @@
       },
       "properties": [
         {
-          "id": "property/openapi/components/schemas/ObjectVariant/type/0/properties/a",
+          "id": "property/openapi/components/schemas/ObjectVariant/properties/a",
           "name": {
             "source": "a",
             "canonical": "a"
@@ -423,7 +423,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/ObjectVariant/type/0/properties/a"
+            "pointer": "/components/schemas/ObjectVariant/properties/a"
           }
         }
       ],

@@ -4085,8 +4085,12 @@ other than `null`, in order, each lowered from the same schema as that type alon
 applies to it, and named by it: for `object` or `array` a node hoisted at `<pointer>/type/<index>`,
 and for a scalar type the shared primitive, or a `Scalar` hoisted at that pointer where the variant
 holds what the primitive cannot, a value bound, a format naming an encoding or the content
-vocabulary. The pointer holds a type's name and no schema, so nothing else is interned there.
-Where an `allOf` entry the position lowers from writes the list
+vocabulary. The pointer holds a type's name and no schema, so nothing else is interned there, and
+a variant reads its schema where the schema is written, in the dialect written there, as a node of
+the schema's own does: its properties, the nodes beneath it, what it keeps and what it reports name
+the source's places, never one beneath `<pointer>/type/<index>`, so two variants reading one schema
+share its declarations, and a `$ref` to a schema beneath it, a `contentSchema` among them, reads the
+node the variant reads. Where an `allOf` entry the position lowers from writes the list
 ([`allof-refinement`](#allof-refinement)), `<pointer>` is the position's: the variants are parts of
 the position's node, built from the whole conjunction, where the same keywords written flat there
 put them. A `$ref` to the entry builds a `Union` of its own, its variants under the entry's pointer,

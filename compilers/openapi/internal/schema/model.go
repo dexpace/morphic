@@ -33,11 +33,21 @@ import (
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
 	takes kindSet,
 ) (builtPosition, []ir.Diagnostic) {
+	return lowerModelAt(loweringContext, ts, depth, schema, pointer, pointer, discriminated, takes)
+}
+
+// lowerModelAt is lowerModel for a Model standing at at, a type list's object
+// variant's, while what it reads of schema it reads where schema is written,
+// at pointer, as its properties, kept entries and reports name
+// (docs/compilers/openapi.md#type-arrays).
+func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, discriminated bool,
+	takes kindSet,
+) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	// The Model reads no voice (no folded entry), so takes names the kinds of
 	// its own bounds, of which it holds an object's (modelTakes).
 	held := modelTakes(takes)
-	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, nil, pointer, held)
 		diags = append(diags, consDiags...)
 		model := &ir.Model{TypeCommon: common, Constraints: cons}

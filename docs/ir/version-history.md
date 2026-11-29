@@ -1368,4 +1368,8 @@ it sees. Changes made together in one bump are listed together under it.
   `unevaluatedProperties: false` reaching an `if`, a `dependentSchemas`, a `contains`, an `anyOf` or
   a `oneOf` whose branches may overlap closes no model after composition, the keyword kept, a
   distributed union's once, on the `Union`
-  ([`validation-only`](../compilers/openapi.md#validation-only)).
+  ([`validation-only`](../compilers/openapi.md#validation-only)) A type list's variant reads its
+  schema where it is written, in the dialect written there: the IDs and pointers of the properties
+  and nodes beneath a variant, and of what it keeps and reports, move from beneath
+  `<pointer>/type/<index>` to the places the source writes them, while each variant's own ID stays
+  ([`type-arrays`](../compilers/openapi.md#type-arrays)).
