@@ -264,10 +264,10 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 		// read after it, as a model's own declarations follow what it composes.
 		fields.compose(branch, model.Provenance.Pointer)
 	}
-	base, hasBase := selectAllOfBase(loweringContext, body.comp.entries, model.ID)
+	base, hasBase := selectAllOfBase(loweringContext, body.comp.entries, nil, model.ID)
 	// The variant's entries keep what they write on it alone, settled there.
 	var claims annotation.KeptKeywordClaims
-	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, base, hasBase, &claims)...)
+	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, nil, base, hasBase, &claims)...)
 	claimWritings(loweringContext, ts, &claims, body.schema, body.comp, body.comp.kept, nil)
 	diags = append(diags, settleOn(loweringContext, &model.Unmodeled, &claims, body.comp.pointer)...)
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, body.schema, body.comp.pointer)...)

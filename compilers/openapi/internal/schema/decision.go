@@ -170,6 +170,9 @@ type decision struct {
 	// them, which bottomAt reads with the null the policy adds: the closed
 	// Model with no member keeping each (composeBottom).
 	bottom bool
+	// inferred marks a composition whose kinds the kind-inference policy read
+	// off its conjuncts (conjunctionKinds), as the Model they compose names.
+	inferred bool
 }
 
 // refinementOf decides whether schema, written at pointer, refines rather than
@@ -452,7 +455,7 @@ func (read electionRead) composing(loweringContext lowering.Ctx, admissionReader
 		return principal, decision{}, false
 	}
 	bottom := read.contradicts && bodyKinds(admissionReaderValue, read.conjuncts) == 0 && !emptySet
-	return nil, decision{aside: read.aside, apart: read.names, bottom: bottom}, true
+	return nil, decision{aside: read.aside, apart: read.names, bottom: bottom, inferred: read.inferred}, true
 }
 
 // electionRead is what decide read of a position before it elects the

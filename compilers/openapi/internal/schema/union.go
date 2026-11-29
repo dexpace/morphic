@@ -641,7 +641,7 @@ func variantHint(loweringContext lowering.Ctx, b *statement.Statement, vptr json
 	// The flattened list, as b lowers: a $ref a nested wrapper holds names the
 	// variant as it would written at the top.
 	entries := allOfEntries(loweringContext, b.Schema, vptr).entries
-	base, ok := selectAllOfBase(loweringContext, entries, "")
+	base, ok := selectAllOfBase(loweringContext, entries, b.Schema, "")
 	if !ok || !variantNamesTarget(b.Schema, entries) {
 		return own
 	}

@@ -989,11 +989,15 @@ func assertUnionRestatedBranches(t *testing.T, doc *ir.Document, diags []ir.Diag
 			degraded = append(degraded, string(diagnostic.Provenance.Pointer))
 		}
 	}
-	assert.ElementsMatch(t, []string{"/components/schemas/RenderFormats", "/components/schemas/RenderSelf/allOf/0"}, degraded,
-		"a self-reference is kept with one report at its entry")
+	assert.ElementsMatch(t, []string{"/components/schemas/RenderFormats"}, degraded, "a self-reference is composed, not kept")
+	// The kinds beside a loop of references are read outside every union, so
+	// RenderSelf composes itself as it does without its oneOf.
 	self, ok := doc.Types[componentID("RenderSelf")].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, self.Unmodeled, "openapi:$ref").Reason)
+	require.NotNil(t, self.Base)
+	assert.Equal(t, componentID("RenderSelf"), self.Base.Target)
+	assert.NotContains(t, self.Unmodeled, "openapi:$ref")
+	assert.Equal(t, ir.Inferred("kind-inference"), self.Provenance.Inferred)
 }
 
 // assertUnionRestatedType pins a union beside keywords its branches all say,
