@@ -36,8 +36,9 @@ func TestExportedLists_AreNotShared(t *testing.T) {
 }
 
 // plantedLists hands out a list it holds in each way sharedLists finds, beside
-// a copy, an array returned by value, a closure's return and an unexported
-// function, which it does not.
+// a copy, an array returned by value, a closure's return, an unexported
+// function and one declared without a body, which it does not. Cycle follows
+// two locals assigned each other before the one assigned the list.
 const plantedLists = `package planted
 
 var (
@@ -75,6 +76,16 @@ func Inner() []string {
 }
 
 func unexported() []string { return list[:] }
+
+func Ext() []string
+
+func Cycle() []string {
+	var held []string
+	other := held
+	held = other
+	held = list[:]
+	return held
+}
 `
 
 // TestSharedLists_FindsEachPlant holds sharedLists to plantedLists: each way it
@@ -88,7 +99,7 @@ func TestSharedLists_FindsEachPlant(t *testing.T) {
 	planted, err := (&types.Config{}).Check("planted", fset, []*ast.File{file}, info)
 	require.NoError(t, err)
 	assert.Equal(t, []string{
-		"func Holder.Method", "func Sliced", "func Table", "func ThroughLocal",
+		"func Cycle", "func Holder.Method", "func Sliced", "func Table", "func ThroughLocal",
 		"var ArrayList", "var KeywordSet", "var SliceList",
 	}, sharedLists(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset}))
 }
