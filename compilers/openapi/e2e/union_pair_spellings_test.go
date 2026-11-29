@@ -260,20 +260,18 @@ var pairExcused = map[string]string{
 
 // pairIssues matches the reason of an excuse or an open group: the open issues
 // holding the mechanism, each a question #2011 leaves to another, then why.
-var pairIssues = regexp.MustCompile(`^#(2108|2109|2111|2112)(, #(2108|2109|2111|2112))*: `)
+var pairIssues = regexp.MustCompile(`^#(2108|2111|2112)(, #(2108|2111|2112))*: `)
 
 // pairOpen are the groups, by body and pair, whose spellings split where
 // neither union alone does, each by a mechanism an open issue holds for one
-// union too: a pair beside a scalar body, whose node #2108 decides, and a
-// pair's null beside a $ref, which the nullable-inference policy widens
-// beside the $ref alone (#2109). Each cites its issue and must still split.
+// union too: a pair beside a scalar body, whose node #2108 decides. Each
+// cites its issue and must still split.
 var pairOpen = map[[2]string]string{
-	{"ref to an object", "null through a ref and inline"}: "#2109: the flat spelling's $ref is widened to admit null, the others' not",
-	{"string", "refs on both"}:                            "#2108: the flat spelling is the body's Scalar, the others a Union of the oneOf",
-	{"string or null", "refs on both"}:                    "#2108: the flat spelling is the body's Scalar, the others a Union of the oneOf",
-	{"string or null", "null and a ref"}:                  "#2108: the flat spelling is the body's Scalar, the others a Union of the $ref",
-	{"string", "null and a ref"}:                          "#2108: the flat spelling is the body's Scalar, the others a Union of the $ref",
-	{"string", "a branch that is a union"}:                "#2108: the flat spelling is the body's Scalar, the others a Union of the union",
+	{"string", "refs on both"}:             "#2108: the flat spelling is the body's Scalar, the others a Union of the oneOf",
+	{"string or null", "refs on both"}:     "#2108: the flat spelling is the body's Scalar, the others a Union of the oneOf",
+	{"string or null", "null and a ref"}:   "#2108: the flat spelling is the body's Scalar, the others a Union of the $ref",
+	{"string", "null and a ref"}:           "#2108: the flat spelling is the body's Scalar, the others a Union of the $ref",
+	{"string", "a branch that is a union"}: "#2108: the flat spelling is the body's Scalar, the others a Union of the union",
 	{"string or null", "a branch that is a union"}: "#2108: the flat spelling is the body's Scalar, the others a Union " +
 		"of the union",
 }

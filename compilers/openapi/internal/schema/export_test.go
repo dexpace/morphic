@@ -105,6 +105,23 @@ func LowerSpecCountingLands(t *testing.T, src string) (*ir.Document, []ir.Diagno
 	return doc, append(diags, lowerer.Diags.List()...), *landingCount(lowerer.Ctx)
 }
 
+// LowerSpecCountingNullReads lowers src as LowerSpec does, and returns too how
+// many readings of a schema the run's null verdict made: one for each schema
+// read once from its own keywords and its dependencies' verdicts, and one for
+// each re-read a cycle's fixpoints make (nullVerdictReads).
+func LowerSpecCountingNullReads(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
+	t.Helper()
+	lowerer, diags := LoweredFor(t, src)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	doc := lowerer.Document(t)
+	return doc, append(diags, lowerer.Diags.List()...), nullVerdictReads(lowerer.Ctx)
+}
+
+// nullVerdictReads is the count of readings the null verdict of
+// loweringContext's run has made, kept in the run's read-once store. A run
+// keeping no such count answers -1, which no cost row accepts.
+func nullVerdictReads(lowering.Ctx) int { return -1 }
+
 // NewRawLowerer builds a fixture over a hand-constructed document, bypassing the
 // parser so nil slice/map entries (which the parser panics on) can be exercised.
 func NewRawLowerer(doc *soa.OpenAPI) *Lowerer {
