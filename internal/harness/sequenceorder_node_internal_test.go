@@ -337,6 +337,44 @@ func TestNodeKey_PairsOnlyANodeItsFormTellsByWhatItHolds(t *testing.T) {
 	want := named.raw
 	want.Provenance = ir.Provenance{Node: "type/anonymous/a/allOf/0#held"}
 	assert.Equal(t, diagnosticKey(want), nodeKey(named, tells))
+
+	decided := diagnostic(ir.SeverityInfo, "x/refused", "/a/allOf/0/properties/p", "")
+	decided.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/a/allOf/0/properties/p"}}}
+	want = decided
+	want.Provenance = ir.Provenance{}
+	want.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/a/allOf/0/properties/p#held"}}}
+	assert.Equal(t, diagnosticKey(want), nodeKey(report{raw: decided}, tells), "a member a report lists as decided")
+}
+
+// TestReportsOf_ReadsAReportAboutOneDeclarationPerMember pins which node a
+// report is about: the one its place names, else, for a report naming no kept
+// place, the member it decided, read once per member where it decided several,
+// each listing that member alone; a report naming a kept place is about none
+// beside its place, whatever it decided.
+func TestReportsOf_ReadsAReportAboutOneDeclarationPerMember(t *testing.T) {
+	t.Parallel()
+	decided := func(node string) ir.Related {
+		return ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
+	}
+	refusal := diagnostic(ir.SeverityInfo, "x/refused", "/D/properties/p", "")
+	refusal.Related = []ir.Related{decided("property/M/allOf/1/properties/p"), decided("property/N/allOf/0/properties/p")}
+	pair := refusal
+	pair.Related = append([]ir.Related{{Role: ir.RelatedKept, Provenance: ir.Provenance{Pointer: "/K/properties/p"}}}, refusal.Related...)
+	named := diagnostic(ir.SeverityWarning, "x/node", "/a", "type/M/allOf/1")
+	seqs := sequences{"/M/allOf": 2}
+
+	got := reportsOf([]ir.Diagnostic{refusal, pair, named}, seqs, seqs)
+
+	nodes := make([]string, len(got))
+	for i, reportValue := range got {
+		nodes[i] = reportValue.node
+	}
+	assert.Equal(t, []string{"property/M/allOf/0/properties/p", "property/N/allOf/0/properties/p", "", "type/M/allOf/0"}, nodes,
+		"each member rebased, none for a report naming a kept place, and a named node")
+	assert.Equal(t, []ir.Related{decided("property/M/allOf/1/properties/p")}, got[0].raw.Related, "a member alone")
+	assert.Equal(t, []ir.Related{decided("property/N/allOf/0/properties/p")}, got[1].raw.Related)
+	assert.Equal(t, pair.Related, got[2].raw.Related, "a report naming a kept place is read once")
+	assert.Len(t, refusal.Related, 2, "the diagnostics handed in are left as they were")
 }
 
 // TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration
