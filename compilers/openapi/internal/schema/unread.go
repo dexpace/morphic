@@ -114,14 +114,14 @@ func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *stateme
 		if len(unread) > 0 {
 			diags = recordUnread(loweringContext, ts, &td.Common().Unmodeled, schema, unread, positionShape(td, schema), pointer)
 		}
-		return append(diags, recordSkippedFamilies(loweringContext, td, schema, dispatchValue, pointer)...)
+		return append(diags, recordSkippedFamilies(loweringContext, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
 	}
 	shape := positionShape(td, schema)
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
 	}}
-	diags := keepAround(st, built, schema, pointer, keepingValue)
-	return append(diags, recordSkippedFamilies(loweringContext, td, schema, dispatchValue, pointer)...)
+	diags := keepAround(loweringContext, ts, st, built, schema, pointer, keepingValue)
+	return append(diags, recordSkippedFamilies(loweringContext, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
 }
 
 // keepUnreadShared is keepUnread for a position that lowered to id, a shared
@@ -143,8 +143,8 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
 	}}
-	keptDiags := keepAround(st, &built, schema, pointer, keepingValue)
-	skippedDiags := recordSkippedFamilies(loweringContext, built.node, schema, dispatchValue, pointer)
+	keptDiags := keepAround(loweringContext, ts, st, &built, schema, pointer, keepingValue)
+	skippedDiags := recordSkippedFamilies(loweringContext, &built.node.Common().Unmodeled, schema, dispatchValue, pointer)
 	return built, slices.Concat(aliasDiags, keptDiags, skippedDiags)
 }
 
@@ -218,7 +218,7 @@ func keepUnreadAcross(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	keepingValue := keeping{keys: unreadKeys(schema, read), reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
 	}}
-	return keepAround(st, built, schema, pointer, keepingValue)
+	return keepAround(loweringContext, ts, st, built, schema, pointer, keepingValue)
 }
 
 // isKind reports whether td is a live node of kind typeKind.

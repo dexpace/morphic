@@ -9,7 +9,6 @@ import (
 	"iter"
 	"slices"
 	"strconv"
-	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -188,10 +187,6 @@ type SchemaPositionAnnotationSources struct {
 	// Closure says the node Node lowered to holds its `unevaluatedProperties:
 	// false` as its openness, so no entry keeps it. The zero value keeps it.
 	Closure bool
-	// Leaves names the keywords Node writes that Read keeps no entry of: an
-	// inline allOf entry the position keeps whole writes them alike, and that
-	// entry holds the one writing (docs/compilers/openapi.md#allof-refinement).
-	Leaves []string
 }
 
 // Dialect is what a schema's dialect spells otherwise than JSON Schema
@@ -218,11 +213,6 @@ type FoldedAllOfEntry struct {
 	// (Dialect.Dependencies), which an entry naming its own may, whatever the
 	// position's.
 	Dependencies bool
-	// KeptWhole says the position keeps the entry whole, an Unmodeled entry
-	// holding what it writes, so it writes no Unmodeled entry Read keeps beside
-	// it but one no other voice writes
-	// (docs/compilers/openapi.md#allof-inline-residue).
-	KeptWhole bool
 	// Beside says Node is the position's own schema, read beside the inline
 	// allOf entry its node is built from: what it writes stands before that
 	// entry's, as the keywords beside an allOf do before an entry's.
@@ -285,10 +275,13 @@ type Set struct {
 	// Sensitive is a redaction the site or its referent asks for
 	// (DeclaresRedaction). A type node holds it as Sensitive, and a property or
 	// a parameter as Secret.
-	Sensitive   bool
-	XML         *ir.XMLHints
-	Examples    []ir.Example
-	Unmodeled   ir.Unmodeled
+	Sensitive bool
+	XML       *ir.XMLHints
+	Examples  []ir.Example
+	Unmodeled ir.Unmodeled
+	// Voices are what each folded entry keeps, apart from what the site's
+	// own schema keeps (Unmodeled).
+	Voices      []VoiceKept
 	Unpreserved []ir.Provenance
 }
 
@@ -306,10 +299,9 @@ func DeclaresRedaction(schema *statement.Schema) bool {
 }
 
 // Read reads every site-local annotation at st: what its schema writes at
-// pointer, then what each voice writes at its own. A voice agrees with what
-// spoke before it wherever both write a keyword (schema.foldingAllOfEntries),
-// so an entry is kept once: the site's own, else, where several voices kept
-// apart write it, at pointer, no one writer's (underlay). A voice's unevaluated
+// pointer, and what each voice writes at its own (Set.Voices), each keeping
+// what its schema writes as written flat, for the node's ledger to settle with
+// the other writers of the node (KeptKeywordClaims). A voice's unevaluated
 // keywords fold nowhere (schema.foldEntry): its entry, kept whole, is their one
 // record.
 //
@@ -317,28 +309,8 @@ func DeclaresRedaction(schema *statement.Schema) bool {
 // position attaching annotations makes it apart.
 func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc provenance.Doc) (Set, []ir.Diagnostic) {
 	out, diags := readLocal(st.Node, pointer, doc, true, st.Dialect, st.Closure)
-	for _, key := range leftEntries(st) {
-		if _, kept := out.Unmodeled[key]; kept {
-			delete(out.Unmodeled, key)
-			diags = lessNote(diags, doc.At(pointer), key)
-		}
-	}
-	var underlayValue underlay
-	if len(st.FoldedAllOfEntries) > 0 {
-		underlayValue.own = make(map[string]bool, len(out.Unmodeled))
-		for key := range out.Unmodeled {
-			underlayValue.own[key] = true
-		}
-	}
 	for _, foldedAllOfEntry := range st.FoldedAllOfEntries {
 		foldedEntry, foldedEntryDiags := readLocal(foldedAllOfEntry.Node, foldedAllOfEntry.At, doc, false, Dialect{Dependencies: foldedAllOfEntry.Dependencies}, false)
-		for key := range foldedEntry.Unmodeled {
-			if underlayValue.own[key] {
-				// The site keeps the one writing, and its report says so.
-				foldedEntryDiags = lessNote(foldedEntryDiags, doc.At(foldedAllOfEntry.At), key)
-			}
-		}
-		diags = append(diags, foldedEntryDiags...)
 		out.Unpreserved = append(out.Unpreserved, foldedEntry.Unpreserved...)
 		if out.XML == nil {
 			out.XML = foldedEntry.XML
@@ -346,7 +318,7 @@ func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc prov
 		if len(out.Examples) == 0 {
 			out.Examples = foldedEntry.Examples
 		}
-		out.Unmodeled = underlayValue.add(out.Unmodeled, foldedEntry.Unmodeled, foldedAllOfEntry.KeptWhole, doc.At(pointer))
+		out.Voices = append(out.Voices, VoiceKept{At: foldedAllOfEntry.At, Unmodeled: foldedEntry.Unmodeled, Diags: foldedEntryDiags})
 	}
 	chain := st.Chain()
 	FillCarrierDocs(&out.Docs, chain)
@@ -355,43 +327,12 @@ func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc prov
 	return out, diags
 }
 
-// leftEntries returns the entries Read keeps none of for st.Leaves: the one
-// each keyword is kept under, and the one several keywords fold into, if, then
-// and else or contains and its counts, where the site leaves every one of
-// them it writes.
-func leftEntries(st SchemaPositionAnnotationSources) []string {
-	if len(st.Leaves) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(st.Leaves)+2)
-	for _, keyword := range st.Leaves {
-		out = append(out, EntryKey("", keyword))
-	}
-	left := func(keyword string) bool { return slices.Contains(st.Leaves, keyword) }
-	if _, written, _ := IfThenElseRaw(st.Node); len(written) > 0 && !slices.ContainsFunc(written, func(k string) bool { return !left(k) }) {
-		out = append(out, "openapi:if-then-else")
-	}
-	if _, written, _ := ContainsRaw(st.Node); len(written) > 0 && !slices.ContainsFunc(written, func(k string) bool { return !left(k) }) {
-		out = append(out, "openapi:contains")
-	}
-	return out
-}
-
-// lessNote returns diags less the report validationOnlyAt drew at at for the
-// validation-only entry under key, which its caller keeps no entry of: another
-// writer keeps the one writing, and reports it. An entry of another reason
-// drew none.
-func lessNote(diags []ir.Diagnostic, at ir.Provenance, key string) []ir.Diagnostic {
-	label := strings.TrimPrefix(key, EntryKey("", ""))
-	switch label {
-	case "if-then-else":
-		label = "if/then/else"
-	default:
-	}
-	message := validationOnlyMessage(label)
-	return slices.DeleteFunc(diags, func(diagnostic ir.Diagnostic) bool {
-		return diagnostic.Code == diag.ValidationOnlyKeyword && diagnostic.Provenance.Pointer == at.Pointer && diagnostic.Message == message
-	})
+// VoiceKept is what one voice of a site keeps verbatim, written at At, and the
+// reports of its reading.
+type VoiceKept struct {
+	At        jsontext.Pointer
+	Unmodeled ir.Unmodeled
+	Diags     []ir.Diagnostic
 }
 
 // readLocal reads what schema, written at pointer, says of the position alone:

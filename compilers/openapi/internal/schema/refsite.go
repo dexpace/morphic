@@ -33,24 +33,23 @@ func refSiteRef(loweringContext lowering.Ctx, ts *compile.Types, js *statement.S
 	return ref, append(diags, homeDiags...)
 }
 
-// PreserveRefSiteKeywords keeps, on a carrier's own Unmodeled, the keywords a
+// PreserveRefSiteKeywords claims, on a carrier's ledger, the keywords a
 // position lowered to a reference as a $ref site is declared that the reference
 // cannot hold (referenceOutcomeKeywords): a collapsed union, an expanded
-// $dynamicRef and a refinement. It is schemaBody's other half, the same unread
-// keeping recorded where an annotation.HomeCarrier position keeps everything
-// else its schema declared (GitHub #406). A $ref site writes nothing to keep
-// (refSiteRef), and a schema that lowered to a node of its own had its unread
-// keywords recorded there, so the carrier adds nothing: one home per
-// declaration, as fillPropertyAnnotations draws the line.
-func PreserveRefSiteKeywords(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir.Unmodeled,
-	js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer,
+// $dynamicRef and a refinement, schemaBody's other half where an
+// annotation.HomeCarrier position keeps everything else its schema declared
+// (GitHub #406). A $ref site, or a schema owning a node, writes nothing for the
+// carrier to keep. carried keeps what an entry writes that the carrier has no
+// field for, as the carrier keeps its own.
+func PreserveRefSiteKeywords(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims,
+	js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer, carried CarrierKeepers,
 ) []ir.Diagnostic {
 	// The one check covers an absent position, a boolean one, a $ref site and a
 	// caller passing nil.
 	if js == nil || !stated(js.Schema) || js.Ref != nil || LoweredToOwnNode(loweringContext, pointer, typeRef) {
 		return nil
 	}
-	return keepsAtOutcome(loweringContext, js.Schema, typeRef, pointer).record(loweringContext, ts, unmodeled, js.Schema, pointer, nil, nil)
+	return keepsAtOutcome(loweringContext, js.Schema, typeRef, pointer).record(loweringContext, ts, claims, js.Schema, pointer, nil, "", carried)
 }
 
 // refTypeRef resolves a $ref position to its target's stable ID, carrying the
@@ -496,7 +495,8 @@ func hoistSubSchema(loweringContext lowering.Ctx, ts *compile.Types, decl *state
 	built, ownDiags := internOwnNode(loweringContext, ts, decl, pointer, ref)
 	diags = append(diags, ownDiags...)
 	if built.node != nil && stated(schemaPositionAnnotationSources.Node) {
-		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, built)...)
+		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, &built)...)
+		diags = append(diags, settleNode(loweringContext, schemaPositionAnnotationSources.Node, ref, pointer, &built)...)
 	}
 	return diags
 }

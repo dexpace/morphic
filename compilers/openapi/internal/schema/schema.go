@@ -66,7 +66,8 @@ func lowerComponentSchema(loweringContext lowering.Ctx, ts *compile.Types, js *s
 	built, ownDiags := internOwnNode(loweringContext, ts, js, pointer, ref)
 	diags = append(diags, ownDiags...)
 	if built.node != nil && stated(schemaPositionAnnotationSources.Node) {
-		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, built)...)
+		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, &built)...)
+		diags = append(diags, settleNode(loweringContext, schemaPositionAnnotationSources.Node, ref, pointer, &built)...)
 	}
 	return diags
 }
@@ -249,10 +250,10 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	diags = append(diags, bodyDiags...)
 	if built.node != nil {
 		ownTarget := ir.TypeRef{Target: built.id}
-		declDiags := declarationOn(loweringContext, schema, ownTarget, pointer, home, built)
-		keptDiags := keptOn(loweringContext, ts, schema, ownTarget, pointer, built.node, built.held)
-		settledDiags := settlePrincipalKept(loweringContext, ts, built.held, built.node)
-		return target, slices.Concat(diags, settledDiags, declDiags, keptDiags)
+		declDiags := declarationOn(loweringContext, schema, ownTarget, pointer, home, &built)
+		keptDiags := keptOn(loweringContext, ts, schema, ownTarget, pointer, &built)
+		settledDiags := settleNode(loweringContext, schema, ownTarget, pointer, &built)
+		return target, slices.Concat(diags, declDiags, keptDiags, settledDiags)
 	}
 	// A body kept its unread keywords where its node was built, the only thing
 	// that can say what was read. A revisit finding the own node already built
@@ -263,26 +264,26 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		return target, diags
 	}
 	if !homesDeclaration(loweringContext, schema, target, pointer, home,
-		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, declarationFoldedEntries(loweringContext, schema, target, pointer))) {
+		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
 		return target, diags
 	}
 	homeBuilt, ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer)
 	diags = append(diags, homeDiags...)
 	if homeBuilt.node != nil {
-		declDiags := declarationOn(loweringContext, schema, target, pointer, home, homeBuilt)
-		keptDiags := keptOn(loweringContext, ts, schema, target, pointer, homeBuilt.node, homeBuilt.held)
-		diags = slices.Concat(diags, declDiags, keptDiags)
+		declDiags := declarationOn(loweringContext, schema, target, pointer, home, &homeBuilt)
+		keptDiags := keptOn(loweringContext, ts, schema, target, pointer, &homeBuilt)
+		settledDiags := settleNode(loweringContext, schema, target, pointer, &homeBuilt)
+		diags = slices.Concat(diags, declDiags, keptDiags, settledDiags)
 	}
 	return ref, diags
 }
 
-// keptOn keeps on td, in hand, the node the position s, written at pointer,
+// keptOn claims on built, the node the position s, written at pointer,
 // lowered to target, stands at, what it keeps there: what a lowering to a
 // reference keeps unread and the entries its refinement left (keepsAtOutcome).
 // A carrier keeps them where the position owns no node
 // (PreserveRefSiteKeywords).
-func keptOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, td ir.TypeDef,
-	held *principalKept,
+func keptOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition,
 ) []ir.Diagnostic {
 	keeps := keepsAtOutcome(loweringContext, schema, target, pointer)
 	if !keeps.holdsAny() {
@@ -290,9 +291,9 @@ func keptOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.S
 	}
 	var standing ir.TypeDef
 	if LoweredToOwnNode(loweringContext, pointer, target) {
-		standing = td
+		standing = built.node
 	}
-	return keeps.record(loweringContext, ts, &td.Common().Unmodeled, schema, pointer, standing, held)
+	return keeps.record(loweringContext, ts, &built.claims, schema, pointer, standing, built.shape, nil)
 }
 
 // lowerSchemaBody lowers the body itself, handling the $dynamicRef expansion and
@@ -397,9 +398,9 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 	}
 	switch {
 	case built.node != nil:
-		diags = append(diags, refinedDisjoint(loweringContext, schema, refinement, built.node, built.held)...)
+		diags = append(diags, refinedDisjoint(loweringContext, schema, refinement, built.node, built.shape)...)
 	case !LoweredToOwnNode(loweringContext, pointer, ir.TypeRef{Target: built.id}):
-		diags = append(diags, refinedDisjoint(loweringContext, schema, refinement, nil, nil)...)
+		diags = append(diags, refinedDisjoint(loweringContext, schema, refinement, nil, "")...)
 	}
 	return built, diags
 }
@@ -411,8 +412,8 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 // a composition reports conjuncts sharing no value, standing being the node the
 // position owns, nil where it owns none, and held how its builder names it
 // (refinedShape).
-func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, standing ir.TypeDef, held *principalKept) []ir.Diagnostic {
-	shape := refinedShape(loweringContext, schema, refinementValue.comp, refinementValue.principal, standing, held)
+func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, standing ir.TypeDef, named string) []ir.Diagnostic {
+	shape := refinedShape(loweringContext, schema, refinementValue.comp, refinementValue.principal, standing, named)
 	switch {
 	case unionAside(loweringContext, schema):
 	case refinementValue.contradicts:
@@ -754,22 +755,21 @@ func dispatchOf(schema *statement.Schema) dispatch {
 // It reports what it stored, as the node holds it (keepConjuncts), never what
 // it was handed, so the message cannot claim a keyword that failed to convert.
 // An allOf whose conjuncts share no value draws its warning, stored or not.
-func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, schema *statement.Schema, dispatchValue dispatch, pointer jsontext.Pointer) []ir.Diagnostic {
+func recordSkippedFamilies(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, dispatchValue dispatch, pointer jsontext.Pointer) []ir.Diagnostic {
 	if len(dispatchValue.skipped) == 0 {
 		return nil
 	}
 	var diags []ir.Diagnostic
-	common := td.Common()
 	written := make([]string, 0, len(dispatchValue.skipped))
 	named := make([]string, 0, len(dispatchValue.skipped))
 	for _, keyword := range dispatchValue.skipped {
 		if keyword == "allOf" {
-			conjuncts, as, keptDiags := keepConjuncts(loweringContext, &common.Unmodeled, schema, pointer)
+			conjuncts, as, keptDiags := keepConjuncts(loweringContext, unmodeled, schema, pointer)
 			diags = append(diags, keptDiags...)
 			written, named = append(written, conjuncts...), append(named, as...)
 			continue
 		}
-		stored, storedDiags := preserveSchemaKeyword(loweringContext, &common.Unmodeled, schema, keyword,
+		stored, storedDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword,
 			ir.ReasonDegradedLowering, pointer)
 		diags = append(diags, storedDiags...)
 		if stored {

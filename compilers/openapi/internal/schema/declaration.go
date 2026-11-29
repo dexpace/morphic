@@ -30,30 +30,25 @@ import (
 func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
 	unhomed bool,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
-	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, declarationFoldedEntries(loweringContext, schema, target, pointer))) {
+	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
 		return builtPosition{}, target, nil
 	}
 	built, ref, diags := hoistDeclarationHome(loweringContext, ts, schema, target, pointer)
 	if built.node != nil {
-		diags = append(diags, declarationOn(loweringContext, schema, target, pointer, home, built)...)
+		diags = append(diags, declarationOn(loweringContext, schema, target, pointer, home, &built)...)
+		diags = append(diags, settleNode(loweringContext, schema, target, pointer, &built)...)
 	}
 	return built, ref, diags
 }
 
-// declarationFoldedEntries returns the folded entries of the position schema,
-// written at pointer and lowered to target, each marked where its entry is kept
-// whole.
-func declarationFoldedEntries(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) []annotation.FoldedAllOfEntry {
-	return markKeptWhole(loweringContext, schema, pointer, target, positionFoldedEntries(loweringContext, schema, pointer, target))
-}
-
-// declarationOn writes the declaration schema, written at pointer and lowered
-// to target, on built.node, in hand, the node standing there: its annotations
-// (attachDeclaredAnnotations), and where that node is its home, what binds a
-// use, its folded entries' first (recordFoldedEntryResidue, recordResidue). A
-// carrier keeps the latter itself.
+// declarationOn claims, on built, the node standing at pointer, what the
+// declaration schema, written at pointer and lowered to target, keeps there:
+// its annotations (attachDeclaredAnnotations), and where that node is its
+// home, what binds a use, its folded entries' with its own
+// (recordFoldedEntryResidue, claimResidue). A carrier keeps the latter itself.
+// The frame owning the node settles the claims (settleNode).
 func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
-	built builtPosition,
+	built *builtPosition,
 ) []ir.Diagnostic {
 	if !stated(schema) {
 		// No schema object, so nothing written for a node to keep.
@@ -63,43 +58,21 @@ func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, targe
 	if home != annotation.HomeOwnNode {
 		return diags
 	}
-	diags = append(diags, recordFoldedEntryResidue(loweringContext, built.node, schema, declarationFoldedEntries(loweringContext, schema, target, pointer))...)
-	leaves := leftToWhole(loweringContext, schema, target, pointer)
-	return append(diags, recordResidue(loweringContext, built.node.Common(), schema, pointer, func(keyword string) bool { return slices.Contains(leaves, keyword) })...)
+	diags = append(diags, recordFoldedEntryResidue(loweringContext, &built.claims, schema, pointer, positionFoldedEntries(loweringContext, schema, pointer, target))...)
+	return append(diags, claimResidue(loweringContext, &built.claims, positionSite(pointer), schema, pointer)...)
 }
 
-// leftToWhole returns the keywords schema, written at pointer and lowered to
-// target, writes as the inline principal of its allOf does where it keeps that
-// principal whole, or a wrapper around it: the entry holds the one writing, so
-// no reader of schema keeps it again, but an extension the promotion policy
-// reads, which stays where a promotion finds it
-// (docs/compilers/openapi.md#allof-refinement).
-func leftToWhole(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) []string {
-	if !writesConjuncts(schema) {
-		return nil
+// settleNode settles what the writers of built.node, the node schema, written
+// at pointer and lowered to target, stands for, claimed there, then reads the
+// promotions off what it holds, as a promotion reads the kept entries
+// (promoteNode).
+func settleNode(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition) []ir.Diagnostic {
+	common := built.node.Common()
+	diags := settleOn(loweringContext, &common.Unmodeled, &built.claims, pointer)
+	if !stated(schema) {
+		return diags
 	}
-	refinement, refined := refinementOf(loweringContext, schema, pointer)
-	if !refined || refinement.principal == nil || refinement.principal.schema.Ref != nil {
-		return nil
-	}
-	var alike []string
-	for _, key := range schema.Keys {
-		if keyWrittenAlike(schema, refinement.principal.schema.Schema, key.Name) && !loweringContext.Promoter().Reads(annotation.EntryKey("", key.Name)) {
-			alike = append(alike, key.Name)
-		}
-	}
-	if len(alike) == 0 {
-		return nil
-	}
-	for _, keptEntry := range keepsAtOutcome(loweringContext, schema, target, pointer).entries {
-		if !keptEntry.keptWhole() || !lowersFrom(refinement.principal, keptEntry.entry) {
-			continue
-		}
-		if _, err := annotation.RawFromNode(keptEntry.entry.schema.Node); err == nil {
-			return alike
-		}
-	}
-	return nil
+	return append(diags, promoteNode(loweringContext, schema, pointer, target, built.node)...)
 }
 
 // homesDeclaration reports whether the declaration s, written at pointer and
@@ -282,29 +255,24 @@ func closedAfterComposition(td ir.TypeDef) bool {
 }
 
 // attachDeclaredAnnotations records every annotation schema declares on
-// built.node, in hand, the type node pointer owns, the one structural home they
-// have (ir.TypeCommon).
+// built.node, in hand, the type node pointer owns (ir.TypeCommon), and claims
+// on built what it keeps verbatim there, each voice's apart from the
+// position's (annotation.Read).
 //
-// It reads every declaration's annotations, above lower()'s dispatch: each
-// reaches it through the finishing of the node its position builds
-// (declarationOn) or an alias fallback, so a new lowering destination cannot
-// forget to read them (GitHub #114).
-//
-// A schema whose body reduced to a shared primitive owns no node; its
-// annotations stay with the declaring property (FillPropertyDetail). Only the
-// build of the node converts them, so its conversion diagnostics are drawn
-// once. target says what speaks there (nodeUse).
+// It reads every declaration's annotations, above lower()'s dispatch, through
+// the finishing of the node its position builds (declarationOn) or an alias
+// fallback, so no lowering destination forgets them (GitHub #114). A schema
+// reduced to a shared primitive owns no node; its annotations stay with its
+// carrier (FillPropertyDetail). target says what speaks there (nodeUse).
 func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
-	built builtPosition,
+	built *builtPosition,
 ) []ir.Diagnostic {
 	td := built.node
-	use := nodeUse(loweringContext, schema, pointer, target)
-	site := use.SiteAt(loweringContext, schema, pointer)
-	site.Closure = closureTyped(loweringContext, schema, built)
-	site.Leaves = leftToWhole(loweringContext, schema, target, pointer)
+	site := nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer)
+	site.Closure = closureTyped(loweringContext, schema, *built)
 	a, diags := ReadAnnotations(loweringContext, site, pointer)
 	held, heldDiags := principalDiscriminatorKeys(loweringContext, schema, pointer, target)
-	a.Unmodeled = annotation.MergeUnmodeled(a.Unmodeled, held)
+	kept := annotation.MergeUnmodeled(a.Unmodeled, held)
 	diags = append(diags, heldDiags...)
 
 	common := td.Common()
@@ -318,18 +286,27 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	if a.XML != nil {
 		common.XML = a.XML
 	}
-	common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, a.Unmodeled)
-	// A discriminator kept whole as unread holds the extensions just read out
-	// of it, which the node keeps no second time (GitHub #849).
+	if len(a.Examples) > 0 {
+		common.Examples = a.Examples
+	}
+	diags = append(diags, recordUnplacedContent(loweringContext, &kept, schema, td, pointer)...)
+	diags = append(diags, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
+	diags = append(diags, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, td)...)
+	diags = claimKept(loweringContext, &built.claims, positionSite(pointer), kept, diags)
+	return append(diags, claimVoices(loweringContext, &built.claims, schema, pointer, a.Voices)...)
+}
+
+// promoteNode reads the promotions off what td, the node schema written at
+// pointer and lowered to target stands for, holds once settled: deprecation,
+// redaction and an enum's or a union's openness. A discriminator kept whole as
+// unread holds the extensions read out of it, which the node keeps no second
+// time (GitHub #849).
+func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, td ir.TypeDef) []ir.Diagnostic {
+	common := td.Common()
 	promotion.DropContained(loweringContext.Promoter(), &common.Unmodeled, "openapi:discriminator")
-	dropFoldedIntoWhole(loweringContext, &common.Unmodeled)
-	from := use.fallbackKeys(loweringContext)
-	diags = append(diags, loweringContext.Promoter().Deprecation(common.Unmodeled, from, &common.Deprecation, &common.Provenance)...)
+	from := nodeUse(loweringContext, schema, pointer, target).fallbackKeys(loweringContext)
+	diags := loweringContext.Promoter().Deprecation(common.Unmodeled, from, &common.Deprecation, &common.Provenance)
 	diags = append(diags, loweringContext.Promoter().Redaction(common.Unmodeled, from, &common.Sensitive, &common.Provenance)...)
-	// The openness promotions are applied here rather than where the Enum or
-	// Union is built, for the same reason the deprecation one is: a promotion
-	// reads the preserved Unmodeled entries, and this is the point at which the
-	// declaration's extensions have reached the node's map.
 	switch n := td.(type) {
 	case *ir.Enum:
 		diags = append(diags, promotion.EnumOpenness(loweringContext.Promoter(), common.Unmodeled, &n.Closed, &common.Provenance)...)
@@ -345,12 +322,37 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	default:
 		// Openness is a fact of an enum's or a union's value space alone.
 	}
-	if len(a.Examples) > 0 {
-		common.Examples = a.Examples
+	return diags
+}
+
+// claimVoices claims what each of voices, the folded entries of schema
+// written at pointer, keeps, each as the entry it is: one the position lowers
+// from, or one beside it.
+func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
+	voices []annotation.VoiceKept,
+) []ir.Diagnostic {
+	if len(voices) == 0 {
+		return nil
 	}
-	diags = append(diags, recordUnplacedContent(loweringContext, &common.Unmodeled, schema, td, pointer)...)
-	diags = append(diags, recordUnexpandedDynamicRef(loweringContext, &common.Unmodeled, schema, pointer)...)
-	return append(diags, PreserveUnknownKeywords(loweringContext, &common.Unmodeled, schema, pointer, td, site.Leaves...)...)
+	comp := allOfEntries(loweringContext, schema, pointer)
+	var diags []ir.Diagnostic
+	for _, voice := range voices {
+		diags = append(diags, claimKeptAs(loweringContext, claims, voiceSite(loweringContext, schema, comp, voice.At), voice.Unmodeled, voice.Diags, keptByFold)...)
+	}
+	return diags
+}
+
+// voiceSite is the writing site of the folded entry of comp, the allOf schema
+// writes, written at at: an entry the position lowers from where its
+// refinement's inline principal is it or lies inside it.
+func voiceSite(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, at jsontext.Pointer) annotation.WritingSite {
+	role := annotation.WritesBeside
+	if refinement, refined := refinementOf(loweringContext, schema, comp.pointer); refined {
+		if i := slices.IndexFunc(comp.entries, func(entry allOfEntry) bool { return entry.pointer == at }); i >= 0 && lowersFrom(refinement.principal, comp.entries[i]) {
+			role = annotation.WritesLoweredFrom
+		}
+	}
+	return entrySiteAt(comp, at, role)
 }
 
 // residueKeywords are the keywords a schema can write that bind a *use* of the
@@ -373,8 +375,19 @@ var residueKeywords = []string{"default", "readOnly", "writeOnly"}
 // schema position in the process preserves, silently and for good.
 func ResidueKeywords() []string { return slices.Clone(residueKeywords) }
 
-// recordResidue keeps each declared residue keyword verbatim in
-// common.Unmodeled and reports it at the keyword's own pointer.
+// claimResidue claims each residue keyword schema, written at pointer by
+// site, declares, kept verbatim and reported at the keyword's own pointer
+// (recordResidue).
+func claimResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, schema *statement.Schema,
+	pointer jsontext.Pointer,
+) []ir.Diagnostic {
+	var kept ir.Unmodeled
+	diags := recordResidue(loweringContext, &kept, schema, pointer)
+	return claimKept(loweringContext, claims, site, kept, diags)
+}
+
+// recordResidue keeps each declared residue keyword verbatim in unmodeled and
+// reports it at the keyword's own pointer.
 //
 // The message says the keyword is applied wherever a carrier has a field for
 // it: `default` at every carrier, readOnly/writeOnly at a property or header
@@ -382,23 +395,24 @@ func ResidueKeywords() []string { return slices.Clone(residueKeywords) }
 // declaration's readOnly reaches a referencing parameter only here, on the
 // declaration's own node. A default no ir.Value holds reaches no carrier
 // (residueReach).
-func recordResidue(loweringContext lowering.Ctx, common *ir.TypeCommon, schema *statement.Schema, pointer jsontext.Pointer, left func(string) bool,
-) []ir.Diagnostic {
-	var diags []ir.Diagnostic
+func recordResidue(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	diags := make([]ir.Diagnostic, 0, len(residueKeywords))
 	for _, keyword := range residueKeywords {
-		if left(keyword) {
-			continue
-		}
-		kept, keptDiags := preserveSchemaKeyword(loweringContext, &common.Unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
-		diags = append(diags, keptDiags...)
-		if !kept {
-			continue
-		}
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(keyword),
-			"%s on a type declaration binds a use of the type, not the type; it is kept "+
-				"verbatim under Unmodeled and %s", keyword, residueReach(schema, keyword)))
+		diags = append(diags, recordResidueKeyword(loweringContext, unmodeled, schema, keyword, pointer)...)
 	}
 	return diags
+}
+
+// recordResidueKeyword keeps keyword, a residue keyword schema writes at
+// pointer, as recordResidue keeps each.
+func recordResidueKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer) []ir.Diagnostic {
+	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
+	if !kept {
+		return diags
+	}
+	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(keyword),
+		"%s on a type declaration binds a use of the type, not the type; it is kept "+
+			"verbatim under Unmodeled and %s", keyword, residueReach(schema, keyword)))
 }
 
 // residueReach says where the residue keyword schema writes reaches: each

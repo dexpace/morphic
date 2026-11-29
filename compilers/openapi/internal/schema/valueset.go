@@ -148,11 +148,20 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 	var keptDiags, ownDiags []ir.Diagnostic
 	if built.node != nil {
 		keptDiags = keepUnread(loweringContext, ts, bs, allOfEntryValue.pointer, &built, dispatch, st)
-		holdBuiltAround(st, &built, bs, allOfEntryValue.pointer)
+		builtDiags = holdBuiltAround(loweringContext, ts, st, &built, allOfEntryValue.pointer, builtDiags)
 		// The position's own keywords type the value set as a conjunct does, and
-		// it keeps unread what they leave before the principal keeps its own.
+		// it keeps unread what they leave before the principal keeps its own. A
+		// value set of the other keyword the position writes is one the
+		// principal's election passes over, kept as written beside it.
 		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReads(schema, built.node)}
-		ownDiags = keepUnread(loweringContext, ts, schema, pointer, &ownBuilt, dispatchOf(schema).besideAllOf(), stand{})
+		ownDispatch := dispatchOf(schema).besideAllOf()
+		for _, rival := range []string{"enum", "const"} {
+			if rival != dispatch.won && dispatch.won != "" && hasKey(schema, rival) {
+				ownDispatch.won, ownDispatch.skipped = dispatch.won, append(ownDispatch.skipped, rival)
+				ownBuilt.read &^= keyBit(rival)
+			}
+		}
+		ownDiags = keepUnread(loweringContext, ts, schema, pointer, &ownBuilt, ownDispatch, stand{})
 	}
 	return built, slices.Concat(builtDiags, missingArrayItems(loweringContext, bs, allOfEntryValue.pointer), keptDiags, ownDiags)
 }

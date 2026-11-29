@@ -85,28 +85,28 @@ var loweringRecursions = [][]string{
 // directly and #176's package split is sized by it. Its exported names are how
 // operation lowering enters; the rest stays unexported. Scalar hoisters and
 // encoding readers join via contentSchema, and discriminator lowering, keeping
-// (keepUnreadKeys, settlePrincipalKept), and refReserver.drain join because
-// targets can hoist sub-schemas.
+// (keepUnreadKeys, and the claimant's report of a kept discriminator's routes)
+// and refReserver.drain join because targets can hoist sub-schemas.
 var schemaRecursion = []string{
 	"CarriedRef", "FillPropertyDetail", "PreserveRefSiteKeywords", "Ref", "buildComposedVariant",
-	"buildListedTuple", "buildTuple", "buildUnion",
+	"buildListedTuple", "buildTuple", "buildUnion", "claimKeptEntry", "claimOwnKeywords", "claimWritings",
 	"composeMixin", "composeModel", "composedVariant", "contentSchemaRef", "discriminatorDefault",
 	"discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
-	"fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome", "internOwnNode",
-	"keepApart", "keepFailedRefs", "keepStanding", "keepTagBeside",
+	"fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome",
+	"holdBuiltAround", "internOwnNode", "keepAround", "keepFailedRefs", "keepTagBeside",
 	"keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared",
-	"keptOn", "lower",
+	"keptEntrySite", "keptOn", "lower",
 	"lowerAllOf",
 	"lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
 	"lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion", "lowerModel", "lowerNullOnlyUnion",
 	"lowerOneOfAnyOf", "lowerPrincipal", "lowerPrincipalValueSet", "lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList",
-	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion",
-	"mintUnion", "outcomeKeeps.record", "patternProperties",
-	"preserveUnmergedEntry", "recordEntryUnhomed",
-	"recordKeptEntry", "recordOwnKeywords", "recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
+	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion", "loweredEntrySite",
+	"mintUnion", "outcomeKeeps.claimPositionKeeps", "outcomeKeeps.record", "patternProperties",
+	"preserveUnmergedEntry", "principalSite", "recordEntryUnhomed",
+	"recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
 	"resolveAt", "resolveBeaten", "resolveDiscriminatorRoutes",
 	"resolvePointer", "resolveSchemaRef", "routeEntry", "routesKept",
-	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "settlePrincipalKept", "wholePrincipal",
+	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,

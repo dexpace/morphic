@@ -265,21 +265,12 @@ func (p readThroughAllOfReference) referenceReferentsNearestFirst(loweringContex
 	return use
 }
 
-// UseOf reads what speaks for a carrier holding js at pointer, which lowered to
-// t (readUse), its voices marked where the outcome keeps their entry whole
-// (markKeptWhole).
-func UseOf(loweringContext lowering.Ctx, js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) Use {
-	use := readUse(loweringContext, js, typeRef, pointer)
-	use.FoldedAllOfEntries = markKeptWhole(loweringContext, js.Schema, pointer, typeRef, use.FoldedAllOfEntries)
-	return use
-}
-
-// readUse reads what speaks for a carrier holding js at pointer, which lowered
+// UseOf reads what speaks for a carrier holding js at pointer, which lowered
 // to typeRef: what a $ref names, or what readThroughAllOfReferenceOf reads on
 // through, an inline principal speaking as a folded entry, as its node stands
 // at the position. A composition throughRef reads no $ref through lends
 // nothing: its Model holds what it composes as Base and Mixins.
-func readUse(loweringContext lowering.Ctx, js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) Use {
+func UseOf(loweringContext lowering.Ctx, js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) Use {
 	if js.Ref != nil {
 		use := fallbackAnnotationsOf(loweringContext, declared(loweringContext, js))
 		use.nullable = typeRef.Nullable
@@ -307,7 +298,7 @@ func readUse(loweringContext lowering.Ctx, js *statement.Statement, typeRef ir.T
 // whether a keyword or a key along it deprecates the node, which the node's own
 // member keys then annotate (promotion.Referent.Homes).
 func nodeUse(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef) Use {
-	use := Use{FoldedAllOfEntries: markKeptWhole(loweringContext, schema, pointer, target, positionFoldedEntries(loweringContext, schema, pointer, target))}
+	use := Use{FoldedAllOfEntries: positionFoldedEntries(loweringContext, schema, pointer, target)}
 	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schema, pointer)
 	switch {
 	case !ok:

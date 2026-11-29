@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -52,15 +53,28 @@ func PreserveInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
 func PreserveNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
 	reason ir.UnmodeledReason, prov ir.Provenance,
 ) (bool, []ir.Diagnostic) {
-	raw, err := RawFromNode(node)
+	raw, dropped, err := RenderDroppingExtensions(node)
 	if err != nil {
 		return false, []ir.Diagnostic{unpreservableDiag(key, prov, err)}
 	}
+	diags := droppedExtensionDiags(prov, dropped)
 	if len(raw) == 0 {
-		return false, nil
+		return false, diags
 	}
 	PreserveInto(unmodeled, key, raw, reason, prov)
-	return true, nil
+	return true, diags
+}
+
+// droppedExtensionDiags reports each vendor extension of dropped, pointers
+// from the construct at prov, left out of what kept it (ExtensionDroppedDiag).
+func droppedExtensionDiags(prov ir.Provenance, dropped []jsontext.Pointer) []ir.Diagnostic {
+	diags := make([]ir.Diagnostic, 0, len(dropped))
+	for _, at := range dropped {
+		place := prov
+		place.Pointer += at
+		diags = append(diags, ExtensionDroppedDiag(place))
+	}
+	return diags
 }
 
 // PreserveSchemaKeyword is PreserveNodeInto addressed by keyword: it keeps what
@@ -79,7 +93,15 @@ func PreserveSchemaKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, ke
 	if node == nil || WritesKeywordLeftOut(schema, keyword) {
 		return false, nil
 	}
-	return PreserveNodeInto(unmodeled, EntryKey("", keyword), node, reason, doc.At(pointer+ids.Ptr(keyword)))
+	at := doc.At(pointer + ids.Ptr(keyword))
+	if strings.HasPrefix(keyword, "x-") {
+		if _, err := RawFromNode(node); err != nil {
+			// A vendor extension no JSON holds is left out wherever it is
+			// kept, as the extension reader leaves it out where written.
+			return false, []ir.Diagnostic{ExtensionDroppedDiag(at)}
+		}
+	}
+	return PreserveNodeInto(unmodeled, EntryKey("", keyword), node, reason, at)
 }
 
 // PreserveValidationOnlyKeyword is PreserveSchemaKeyword for a validation-only
@@ -195,50 +217,4 @@ func MergeUnmodeled(dst, src ir.Unmodeled) ir.Unmodeled {
 	}
 	maps.Copy(dst, src)
 	return dst
-}
-
-// underlay is what Read knows of the entries it merged: those the site's own
-// schema keeps (own), and those only a folded entry kept whole wrote (filled).
-type underlay struct {
-	own, filled map[string]bool
-}
-
-// add adds to dst each entry of src, one voice's, it lacks, walking src alone:
-// overlaying the site's map on each voice would cost it all those before it.
-// An entry own keeps stays its. A voice kept whole is no writer of what it
-// folds, which its entry holds: it fills a key no other voice writes, which
-// the first voice kept apart writing it takes. One two voices kept apart write,
-// alike, as voices agree, is no one writer's, so it takes site, and no order of
-// the voices decides where it points
-// (docs/compilers/openapi.md#allof-inline-residue).
-func (u *underlay) add(dst, src ir.Unmodeled, whole bool, site ir.Provenance) ir.Unmodeled {
-	if dst == nil && len(src) > 0 {
-		dst = make(ir.Unmodeled, len(src))
-	}
-	for keyword, entry := range src {
-		held, written := dst[keyword]
-		switch {
-		case !written:
-			dst[keyword] = entry
-			if whole {
-				u.fill(keyword)
-			}
-		case whole || u.own[keyword]:
-		case u.filled[keyword]:
-			dst[keyword] = entry
-			delete(u.filled, keyword)
-		default:
-			held.Provenance = site
-			dst[keyword] = held
-		}
-	}
-	return dst
-}
-
-// fill marks keyword as written by a folded entry kept whole alone.
-func (u *underlay) fill(keyword string) {
-	if u.filled == nil {
-		u.filled = map[string]bool{}
-	}
-	u.filled[keyword] = true
 }

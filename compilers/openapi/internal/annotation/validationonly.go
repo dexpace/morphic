@@ -6,10 +6,12 @@ package annotation
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"slices"
 	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -25,13 +27,26 @@ func IfThenElseRaw(schema *statement.Schema) (ir.RawValue, []string, error) {
 // ContainsRaw combines contains/minContains/maxContains into one raw JSON
 // object, and names the keywords it combines.
 func ContainsRaw(schema *statement.Schema) (ir.RawValue, []string, error) {
+	raw, keys, _, err := containsCombined(schema, false)
+	return raw, keys, err
+}
+
+// containsKept is ContainsRaw for a keeping, which drops a vendor extension
+// no JSON holds (combineKept).
+func containsKept(schema *statement.Schema) (ir.RawValue, []string, []jsontext.Pointer, error) {
+	return containsCombined(schema, true)
+}
+
+// containsCombined is ContainsRaw, drop saying whether it drops what
+// combineKept drops.
+func containsCombined(schema *statement.Schema, drop bool) (ir.RawValue, []string, []jsontext.Pointer, error) {
 	if schema == nil || schema.Array == nil {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	if a := schema.Array; a.Contains == (statement.Subschema{}) && a.MinContains == nil && a.MaxContains == nil {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
-	return combine(schema, "contains", "minContains", "maxContains")
+	return combineKept(schema, drop, "contains", "minContains", "maxContains")
 }
 
 // ExamplesRaw combines example and examples into one raw JSON object, and names
@@ -59,7 +74,7 @@ func unevaluatedRaw(schema *statement.Schema, kept []keptUnevaluated) (ir.RawVal
 	if len(kept) == 0 {
 		return nil, nil, nil
 	}
-	raw, _, err := combine(schema, unevaluatedMembers(kept)...)
+	raw, _, _, err := combineKept(schema, false, unevaluatedMembers(kept)...)
 	names := make([]string, 0, len(kept))
 	for _, keptUnevaluated := range kept {
 		names = append(names, keptUnevaluated.keyword)
@@ -169,12 +184,20 @@ func unevaluatedNote(kept []keptUnevaluated) string {
 // for an entry that could not be kept is attributed as the entry would have
 // been.
 func combine(schema *statement.Schema, keys ...string) (ir.RawValue, []string, error) {
-	members, written, err := presentMembers(schema, keys...)
+	raw, written, _, err := combineKept(schema, false, keys...)
+	return raw, written, err
+}
+
+// combineKept is combine for a keeping, which leaves out each vendor extension
+// a member schema writes that no JSON holds where drop says so, returning those
+// extensions' pointers from schema.
+func combineKept(schema *statement.Schema, drop bool, keys ...string) (ir.RawValue, []string, []jsontext.Pointer, error) {
+	members, written, dropped, err := presentMembers(schema, drop, keys...)
 	if err != nil || len(members) == 0 {
-		return nil, written, err
+		return nil, written, dropped, err
 	}
 	raw, err := jsonObject(members)
-	return raw, written, err
+	return raw, written, dropped, err
 }
 
 // presentMembers collects the given keywords that are present on schema as raw
@@ -186,9 +209,10 @@ func combine(schema *statement.Schema, keys ...string) (ir.RawValue, []string, e
 // member would restate GitHub #144 in miniature. The error names the first such
 // member, and the keywords present are returned in full even then, since the
 // report of the failure is attributed by all of them.
-func presentMembers(schema *statement.Schema, keys ...string) ([]rawMember, []string, error) {
+func presentMembers(schema *statement.Schema, drop bool, keys ...string) ([]rawMember, []string, []jsontext.Pointer, error) {
 	var members []rawMember
 	var present []string
+	var dropped []jsontext.Pointer
 	var failed error
 	for _, k := range keys {
 		node := keyNode(schema, k)
@@ -196,7 +220,10 @@ func presentMembers(schema *statement.Schema, keys ...string) ([]rawMember, []st
 			continue
 		}
 		present = append(present, k)
-		raw, err := RawFromNode(node)
+		raw, left, err := renderMember(node, drop)
+		for _, at := range left {
+			dropped = append(dropped, ids.Ptr(k)+at)
+		}
 		switch {
 		case err == nil:
 			members = append(members, rawMember{key: k, val: raw})
@@ -205,9 +232,19 @@ func presentMembers(schema *statement.Schema, keys ...string) ([]rawMember, []st
 		}
 	}
 	if failed != nil {
-		return nil, present, failed
+		return nil, present, nil, failed
 	}
-	return members, present, nil
+	return members, present, dropped, nil
+}
+
+// renderMember renders node, dropping a vendor extension no JSON holds where
+// drop says so (RenderDroppingExtensions).
+func renderMember(node *yaml.Node, drop bool) (ir.RawValue, []jsontext.Pointer, error) {
+	if drop {
+		return RenderDroppingExtensions(node)
+	}
+	raw, err := RawFromNode(node)
+	return raw, nil, err
 }
 
 // rawMember is one key/raw-JSON pair of a combined validation-only object.
@@ -267,7 +304,8 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 	if schema.LogicKeywords().Not.SchemaValueForm() != statement.Unwritten {
 		keepKeyword("not")
 	}
-	if ite, iteKeys, iteErr := IfThenElseRaw(schema); ite != nil || iteErr != nil {
+	if ite, iteKeys, iteDropped, iteErr := combineKept(schema, true, "if", "then", "else"); ite != nil || iteErr != nil {
+		diags = append(diags, droppedExtensionDiags(doc.At(pointer), iteDropped)...)
 		diags = append(diags, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
 			"openapi:if-then-else", ite, iteErr, validationOnlyMessage("if/then/else"), iteKeys...)...)
 	}
@@ -291,7 +329,8 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 	if schema.ObjectKeywords().PropertyNames.SchemaValueForm() != statement.Unwritten {
 		keepKeyword("propertyNames")
 	}
-	if craw, cKeys, cErr := ContainsRaw(schema); craw != nil || cErr != nil {
+	if craw, cKeys, cDropped, cErr := containsKept(schema); craw != nil || cErr != nil {
+		diags = append(diags, droppedExtensionDiags(doc.At(pointer), cDropped)...)
 		diags = append(diags, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
 			"openapi:contains", craw, cErr, validationOnlyMessage("contains"), cKeys...)...)
 	}
@@ -304,6 +343,51 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 			"openapi:unevaluated", u, uErr, unevaluatedNote(kept), uKeys...)...)
 	}
 	return unmodeled, unpreserved, diags
+}
+
+// ValidationOnlyOf keeps what validationOnlyAt keeps of schema, written at
+// pointer in dialect as the schema at a position, of the keywords residue
+// names: an entry several keywords combine into where it holds one of them
+// (ValidationOnlyKeywordsOf), each reported as written beside an allOf. An
+// unevaluated keyword on an entry is always unread, so none is dropped.
+func ValidationOnlyOf(schema *statement.Schema, residue []string, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect,
+) (ir.Unmodeled, []ir.Provenance, []ir.Diagnostic) {
+	kept, unpreserved, diags := validationOnlyAt(schema, pointer, doc, dialect, true, false)
+	for key := range kept {
+		if !slices.ContainsFunc(ValidationOnlyKeywordsOf(key), func(keyword string) bool { return slices.Contains(residue, keyword) }) {
+			delete(kept, key)
+			diags = lessNote(diags, doc.At(pointer), key)
+		}
+	}
+	return kept, unpreserved, diags
+}
+
+// ValidationOnlyKeywordsOf returns the keywords the validation-only entry under
+// key holds: those it combines, else the one it is kept under.
+func ValidationOnlyKeywordsOf(key string) []string {
+	switch label := strings.TrimPrefix(key, EntryKey("", "")); label {
+	case "if-then-else":
+		return []string{"if", "then", "else"}
+	case "contains":
+		return []string{"contains", "minContains", "maxContains"}
+	case "unevaluated":
+		return []string{"unevaluatedProperties", "unevaluatedItems"}
+	default:
+		return []string{label}
+	}
+}
+
+// lessNote returns diags less the report validationOnlyAt drew at at for the
+// validation-only entry under key, which its caller keeps no entry of.
+func lessNote(diags []ir.Diagnostic, at ir.Provenance, key string) []ir.Diagnostic {
+	label := strings.TrimPrefix(key, EntryKey("", ""))
+	if label == "if-then-else" {
+		label = "if/then/else"
+	}
+	message := validationOnlyMessage(label)
+	return slices.DeleteFunc(diags, func(diagnostic ir.Diagnostic) bool {
+		return diagnostic.Code == diag.ValidationOnlyKeyword && diagnostic.Provenance.Pointer == at.Pointer && diagnostic.Message == message
+	})
 }
 
 // keepCombinedValidationOnly takes the conversion's error alongside its payload

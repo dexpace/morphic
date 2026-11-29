@@ -17,14 +17,16 @@ import (
 
 // builtPosition is what one lowering visit made at its position: the ID it
 // lowered to, and, where this visit built the node there, that node in hand,
-// what an inline principal's readers held back for the outer position, what
-// the build read of the schema, and whether it holds
-// unevaluatedProperties:false as a closure (a Model closed after composition,
-// or a union one of whose own variants is).
+// what an inline principal's readers and build claim of it for the frame
+// owning the node to settle, how its builder names it (shape), what the build
+// read of the schema, and whether it holds unevaluatedProperties:false as a
+// closure (a Model closed after composition, or a union one of whose own
+// variants is).
 type builtPosition struct {
 	node                   ir.TypeDef // nil: found built, a shared primitive, or a reference
-	held                   *principalKept
+	claims                 annotation.KeptKeywordClaims
 	id                     ir.TypeID
+	shape                  string
 	read                   keySet
 	closesAfterComposition bool
 }
@@ -103,11 +105,13 @@ func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statemen
 		return internAlias(loweringContext, ts, js.Schema, pointer, ref, stand{})
 	}
 	var diags []ir.Diagnostic
+	var claims annotation.KeptKeywordClaims
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td, read, modelDiags := composeModel(loweringContext, ts, TopLevelDepth, js.Schema, pointer, true, common, comp)
+		td, read, modelDiags := composeModel(loweringContext, ts, TopLevelDepth, js.Schema, pointer, true, common, comp, &claims)
 		diags = modelDiags
 		return td, read
 	})
+	built.claims.Join(claims)
 	return built, diags
 }
 

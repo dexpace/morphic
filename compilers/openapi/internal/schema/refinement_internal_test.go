@@ -45,18 +45,21 @@ func TestUnionHeld_AReadCutShortSaysNo(t *testing.T) {
 }
 
 // TestRecordFoldedEntryResidue_KeepsWhatItsFoldedEntriesWrite pins the
-// residue a position's foldedEntries write, kept on the node in hand and
-// reported, and nothing where no folded entry speaks.
+// residue a position's foldedEntries write, claimed for the node in hand and
+// reported once it settles, and nothing where no folded entry speaks.
 func TestRecordFoldedEntryResidue_KeepsWhatItsFoldedEntriesWrite(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
 	foldedEntries := []annotation.FoldedAllOfEntry{{Node: schema, At: at}}
 	beside := StandaloneSchema(&oas3.Schema{})
-	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &ir.Model{}, beside, nil), "no voice keeps nothing")
-	node := &ir.Model{}
-	assert.NotEmpty(t, recordFoldedEntryResidue(lowerer.Ctx, node, beside, foldedEntries))
-	assert.Contains(t, node.Unmodeled, "openapi:readOnly", "the node in hand keeps what its voice writes")
-	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &ir.Model{}, schema, foldedEntries), "what the position writes too is the position's")
+	var none annotation.KeptKeywordClaims
+	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &none, beside, at, nil), "no voice keeps nothing")
+	assert.True(t, none.Empty())
+	var claims annotation.KeptKeywordClaims
+	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &claims, beside, at, foldedEntries), "its reports are its claims'")
+	var node ir.Unmodeled
+	assert.NotEmpty(t, settleOn(lowerer.Ctx, &node, &claims, at))
+	assert.Contains(t, node, "openapi:readOnly", "the node in hand keeps what its voice writes")
 }
 
 // componentSchema returns the schema the component name declares.

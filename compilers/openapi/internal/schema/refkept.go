@@ -127,11 +127,28 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			residues[i] = unmergedEntryKeys(entry.schema.Schema, lessPattern(read, standsHere && patternBeside(schema, entry.schema.Schema, homes)))
 		}
 	}
-	otherOutcomeKeeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return residues[i] }, foldedEntries, isAdditionalProperties, refinement.principal)
+	otherOutcomeKeeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return residues[i] }, foldedEntries, isAdditionalProperties)
 	for i := range otherOutcomeKeeps.entries {
 		otherOutcomeKeeps.entries[i].numberText = homes.numberText
+		otherOutcomeKeeps.entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinement.comp, otherOutcomeKeeps.entries[i], i, pair)
 	}
 	return otherOutcomeKeeps
+}
+
+// entryUnionWhy says why a union keptEntryValue, the entry at index i of comp,
+// the allOf schema writes, keeps is no variant's, as the same union written
+// beside the allOf says it (lowerCoDeclaredUnion), "" for none or where a
+// pair's election passes it over (pair), which is reported as what the
+// position lowered to (refinedShape).
+func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, keptEntryValue keptEntry, i int, pair bool) string {
+	switch {
+	case pair || !slices.ContainsFunc(keptEntryValue.own, unionKeyword):
+		return ""
+	case unionApart(loweringContext, schema, comp, i):
+		return "none of its branches shares a kind with the allOf beside it, so no instance satisfies them together"
+	default:
+		return "the body is not a model, so it carries no composition to distribute into"
+	}
 }
 
 // residueRead reports whether a key the entry e of r writes is read where the
@@ -164,10 +181,21 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 			return !set
 		case standsHere:
 			return keyBit(key) != 0 || said(admissionReaderValue, refinementValue, typed, bs, key)
+		case key == "enum" && passesOverEnum(bs):
+			// A conjunct's own election passes its enum over, kept as the same
+			// schema written alone keeps it, whatever the value set says.
+			return false
 		default:
 			return said(admissionReaderValue, refinementValue, typed, bs, key)
 		}
 	}
+}
+
+// passesOverEnum reports whether schema's own election lowers its const and
+// passes over the enum it writes beside it (recordSkippedFamilies).
+func passesOverEnum(schema *statement.Schema) bool {
+	dispatchValue := dispatchOf(schema)
+	return dispatchValue.won == "const" && slices.Contains(dispatchValue.skipped, "enum")
 }
 
 // lowersFrom reports whether allOfEntryValue is an entry the position lowers
@@ -175,8 +203,8 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 // principal, or a wrapper it is an entry of at any depth, out of whose allOf it
 // is flattened. Each is lowered, the principal as the node and a wrapper as the
 // keywords beside the principal's allOf, so what it keeps that another conjunct
-// writes otherwise is held against the node's keys and never keeps it whole
-// (wholePrincipal).
+// writes otherwise is kept under its entry's key and never keeps it whole
+// (annotation.WritesLoweredFrom).
 func lowersFrom(principal *allOfEntry, allOfEntryValue allOfEntry) bool {
 	if principal == nil || principal.schema.Ref != nil {
 		return false
@@ -449,59 +477,86 @@ func unionHeld(admissionReaderValue *admissionReader, refinementValue refinement
 	return key == "anyOf" || (within == 1 && overlaps == 0)
 }
 
-// record keeps k on unmodeled and reports it, standing being the node the
-// position owns, nil where it owns none (refinedShape), and held what the
-// readers of an inline principal standing there keep after it, which it answers
-// where it keeps that principal whole (wholePrincipal). A branch the IR cannot
-// hold is reported by the keeper, and nothing here claims it was kept.
-func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer,
-	standing ir.TypeDef, held *principalKept,
+// record claims on claims what k keeps, standing being the node the position
+// owns, nil where it owns none (refinedShape), named how the builder of an
+// inline principal standing there names it, and carried how the carrier
+// holding the position keeps what it has no field for, nil at a node. A branch
+// the IR cannot hold is reported by the keeper, and nothing here claims it was
+// kept.
+func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
+	standing ir.TypeDef, named string, carried CarrierKeepers,
 ) []ir.Diagnostic {
 	shape := k.shape
 	if k.refined {
-		shape = refinedShape(loweringContext, schema, k.comp, k.principal, standing, held)
+		shape = refinedShape(loweringContext, schema, k.comp, k.principal, standing, named)
 	}
-	keywords, tagged := k.besideTag(standing)
-	diags := recordUnread(loweringContext, ts, unmodeled, schema, keywords, shape, pointer)
-	diags = append(diags, keepTagBeside(loweringContext, ts, unmodeled, schema, tagged, pointer)...)
-	diags = append(diags, keepTextBounds(loweringContext, unmodeled, schema, k.text, pointer)...)
-	for _, key := range k.validation {
-		diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, schema, key, pointer)...)
-	}
-	diags = append(diags, recordNullBranches(loweringContext, unmodeled, k.nulls)...)
+	diags := k.claimPositionKeeps(loweringContext, ts, claims, schema, pointer, standing, shape)
 	diags = append(diags, k.reportCapped(loweringContext)...)
-	kept, keptDiags := keepRefConjuncts(loweringContext, unmodeled, k.refEntries, pointer)
-	diags = append(diags, keptDiags...)
-	for _, b := range k.refEntries {
-		// A $ref naming nothing is reported where the reference is resolved,
-		// and one a cut read kept once at the position (reportCut).
-		if kept[b.entry.pointer] && b.vote != refNamesNothing && b.vote != refCut {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s", keptWhy(k.comp, b)))
-		}
-	}
 	report := func(keptEntryValue keptEntry) ir.Diagnostic {
 		return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(keptEntryValue), keptEntryValue.entry.pointer, "%s", keptEntryWhy(k.comp, keptEntryValue, k.principal == nil, shape))
 	}
-	// The entries the position lowers from are settled first, outermost
-	// first, each held against what those around it keep; their reports stand
-	// where the entries do.
-	lowered := k.lowered()
-	settled := make([][]ir.Diagnostic, len(lowered))
-	whole := false
-	for j, i := range lowered {
-		keptEntry, heldDiags := wholePrincipal(loweringContext, ts, unmodeled, schema, k, k.entries[i], held, whole)
-		whole = whole || keptEntry.keptWhole()
-		settled[j] = append(heldDiags, recordKeptEntry(loweringContext, ts, unmodeled, k.comp, keptEntry, shape, false, report)...)
-	}
-	for i, keptEntry := range k.entries {
-		if j := slices.Index(lowered, i); j >= 0 {
-			diags = append(diags, settled[j]...)
-			continue
+	var entries annotation.KeptKeywordClaims
+	for _, keptEntryValue := range k.entries {
+		keptEntryValue.carried = carried
+		role := annotation.WritesBeside
+		if lowersFrom(k.principal, keptEntryValue.entry) {
+			role = annotation.WritesLoweredFrom
 		}
-		diags = append(diags, recordKeptEntry(loweringContext, ts, unmodeled, k.comp, keptEntry, shape, false, report)...)
+		diags = append(diags, claimKeptEntry(loweringContext, ts, &entries, k.comp, keptEntryValue, role, shape, false, report)...)
 	}
-	dropFoldedIntoWhole(loweringContext, unmodeled)
+	if k.cutBy != "" {
+		entries.DropReports(k.cutReport(pointer))
+	}
+	claimWritings(loweringContext, ts, &entries, schema, k.comp, k.entries, k.principal, slices.Concat(claims.Keywords(), entries.Keywords())...)
+	claims.Join(entries)
 	return k.reportCut(loweringContext, diags, pointer)
+}
+
+// claimPositionKeeps claims what the position schema, written at pointer,
+// keeps of its own beside what it lowered to, shape: its unread keywords, a
+// discriminator beside one the node standing holds, the bounds a number
+// carried as text holds none of, the unions it keeps as validation logic, the
+// null branches a collapsed union lifts and the $ref conjuncts it leaves
+// unlowered, the last reported where written.
+func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
+	pointer jsontext.Pointer, standing ir.TypeDef, shape string,
+) []ir.Diagnostic {
+	position := positionSite(pointer)
+	keywords, tagged := k.besideTag(standing)
+	keepings := []keeping{
+		{keys: keywords, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
+		}},
+		{keys: tagged, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			return keepTagBeside(loweringContext, ts, unmodeled, schema, keys, pointer)
+		}},
+		{keys: k.text, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer)
+		}},
+		{keys: k.validation, reason: ir.ReasonValidationOnly, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			diags := make([]ir.Diagnostic, 0, len(keys))
+			for _, key := range keys {
+				diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, schema, key, pointer)...)
+			}
+			return diags
+		}},
+	}
+	var diags []ir.Diagnostic
+	for _, keepingValue := range keepings {
+		diags = append(diags, claimKeeping(loweringContext, claims, position, schema, keepingValue)...)
+	}
+	var kept ir.Unmodeled
+	keptDiags := recordNullBranches(loweringContext, &kept, k.nulls)
+	refKept, refDiags := keepRefConjuncts(loweringContext, &kept, k.refEntries, pointer)
+	diags = append(diags, claimKept(loweringContext, claims, position, kept, append(keptDiags, refDiags...))...)
+	for _, b := range k.refEntries {
+		// A $ref naming nothing is reported where the reference is resolved,
+		// and one a cut read kept once at the position (reportCut).
+		if refKept[b.entry.pointer] && b.vote != refNamesNothing && b.vote != refCut {
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s", keptWhy(k.comp, b)))
+		}
+	}
+	return diags
 }
 
 // reportCut reports the conjuncts a refinement whose read a bound cut keeps,
@@ -512,13 +567,19 @@ func (k outcomeKeeps) reportCut(loweringContext lowering.Ctx, diags []ir.Diagnos
 	if k.cutBy == "" {
 		return diags
 	}
-	entries := string(pointer) + "/allOf/"
-	diags = slices.DeleteFunc(diags, func(d ir.Diagnostic) bool {
-		return d.Severity == ir.SeverityInfo && d.Code == diag.DegradedConstruct && strings.HasPrefix(string(d.Provenance.Pointer), entries)
-	})
+	diags = slices.DeleteFunc(diags, k.cutReport(pointer))
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
 		"the reading of this allOf's conjuncts passed %s, so none is the one it lowers from: it lowered to what their "+
 			"kinds name, and each conjunct saying more is kept verbatim under Unmodeled", k.cutBy))
+}
+
+// cutReport reports whether a report is one of what a conjunct of the
+// refinement written at pointer keeps, which reportCut's one report stands for.
+func (k outcomeKeeps) cutReport(pointer jsontext.Pointer) func(ir.Diagnostic) bool {
+	entries := string(pointer) + "/allOf/"
+	return func(d ir.Diagnostic) bool {
+		return d.Severity == ir.SeverityInfo && d.Code == diag.DegradedConstruct && strings.HasPrefix(string(d.Provenance.Pointer), entries)
+	}
 }
 
 // reportCapped reports each entry of an allOf k keeps whole that nests past
@@ -535,100 +596,6 @@ func (k outcomeKeeps) reportCapped(loweringContext lowering.Ctx) []ir.Diagnostic
 		}
 	}
 	return diags
-}
-
-// lowered returns the indices of k's entries the position lowers from
-// (lowersFrom), the outermost first: a wrapper before what its allOf holds.
-func (k outcomeKeeps) lowered() []int {
-	var out []int
-	for i, keptEntry := range k.entries {
-		if lowersFrom(k.principal, keptEntry.entry) {
-			out = append(out, i)
-		}
-	}
-	slices.SortStableFunc(out, func(a, b int) int {
-		return cmp.Compare(len(k.entries[a].entry.pointer), len(k.entries[b].entry.pointer))
-	})
-	return out
-}
-
-// wholePrincipal settles keptEntryValue, what the position schema keeps of an
-// entry it lowers from (lowersFrom), with held, what its principal's readers
-// keep after the position (principalKept). Kept whole, the entry holds the
-// principal and what they said: its report names that too, its reason reads it
-// and what the build kept, and held is told, so they keep none; inside says a
-// wrapper around keptEntryValue is, which holds keptEntryValue. An entry no
-// JSON holds is not kept whole: what it keeps is placed keyword by keyword, as
-// keptEntry.apart is, under its own key where unmodeled holds none, else the
-// entry's.
-func wholePrincipal(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir.Unmodeled, schema *statement.Schema, outcomeKeepsValue outcomeKeeps, keptEntryValue keptEntry,
-	held *principalKept, inside bool,
-) (keptEntry, []ir.Diagnostic) {
-	if inside {
-		return keptEntry{entry: keptEntryValue.entry}, nil
-	}
-	if keptEntryValue.keptWhole() {
-		if _, err := annotation.RawFromNode(keptEntryValue.entry.schema.Node); err != nil {
-			// The keeper of the keyword no JSON holds refuses it, where written.
-			keptEntryValue.whole, keptEntryValue.apart = keptApart, keptOf(loweringContext, keptEntryValue)
-		}
-	}
-	if keptEntryValue.keptWhole() {
-		if held == nil {
-			// No reader of the principal keeps a keyword after the position.
-			return keptEntryValue, nil
-		}
-		held.whole = true
-		for _, key := range held.keys {
-			if !slices.Contains(keptEntryValue.residue, key) {
-				keptEntryValue.residue = append(slices.Clip(keptEntryValue.residue), key)
-			}
-		}
-		if len(held.keys) > 0 {
-			keptEntryValue.reason = sharedOf(keptEntryValue.reason, held.reason)
-		}
-		if held.built != "" {
-			keptEntryValue.reason = sharedOf(keptEntryValue.reason, held.built)
-		}
-		return keptEntryValue, nil
-	}
-	if len(keptEntryValue.apart) == 0 {
-		return keptEntryValue, nil
-	}
-	// The principal's readers add to its entry's object after the position; a
-	// wrapper's holds what the wrapper alone keeps, held against what the
-	// position writes even where the principal keeps it after (besideHeld).
-	into, view := &principalKept{}, besideHeld(*unmodeled, schema, keptEntryValue.apart)
-	if keptEntryValue.entry.pointer == outcomeKeepsValue.principal.pointer {
-		held = held.saying(keeping{})
-		into, view = held, *unmodeled
-	}
-	bs := keptEntryValue.entry.schema.Schema
-	plain, apart := heldAgainst(view, outcomeKeepsValue.comp, bs, keptEntryValue.entry.pointer, keptEntryValue.apart)
-	own := slices.Concat(keptEntryValue.own, plain)
-	keptEntryValue.own = slices.DeleteFunc(slices.Clone(keptEntryValue.residue), func(key string) bool { return !slices.Contains(own, key) })
-	i := slices.IndexFunc(outcomeKeepsValue.comp.entries, func(b allOfEntry) bool { return b.pointer == keptEntryValue.entry.pointer })
-	return keptEntryValue, keepApart(loweringContext, ts, outcomeKeepsValue.comp, into, unmodeled, bs, keptEntryValue.entry.pointer, apart, apartReason(loweringContext, schema, outcomeKeepsValue.comp, i, keptEntryValue, apart))
-}
-
-// apartReason is the reason the keywords apart, kept under the entry's key of
-// keptEntryValue, the inline entry at index i of comp, share, else
-// degraded_lowering: each as it is kept on its own (keywordReason), and a value
-// bound where the position's node carries a number as text no_ir_home, as
-// recordOwnKeywords keeps one (keepTextBounds).
-func apartReason(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, i int, keptEntryValue keptEntry, apart []string) ir.UnmodeledReason {
-	var shared ir.UnmodeledReason
-	for n, key := range apart {
-		reason := keywordReason(loweringContext, schema, comp, i, key)
-		if keptEntryValue.numberText && slices.Contains(valueConstraintKeywords, key) {
-			reason = ir.ReasonNoIRHome
-		}
-		if n > 0 {
-			reason = sharedOf(shared, reason)
-		}
-		shared = reason
-	}
-	return shared
 }
 
 // besideTag splits k's unread keywords where standing, the node the position

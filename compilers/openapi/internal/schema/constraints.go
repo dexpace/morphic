@@ -6,6 +6,7 @@ package schema
 import (
 	"cmp"
 	"encoding/json/jsontext"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,21 +33,67 @@ import (
 // (annotation.FoldedAllOfEntry.Beside) before an inline principal's
 // (patternBeside).
 //
-// unmodeled keeps a 3.0 exclusive modifier with no bound beside it (GitHub #286).
+// unmodeled keeps a 3.0 exclusive modifier with no bound beside it (GitHub #286),
+// one entry and one report for the writers writing it alike, the outermost's
+// (residueOnce).
 func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) (*ir.Constraints, []ir.Diagnostic) {
 	takes := homes.value
-	cons, diags := constraintsAt(loweringContext, unmodeled, schema, pointer, boundsFor(takes))
+	residues := make([]writerResidue, 1, 1+len(foldedEntries))
+	cons, diags := constraintsAt(loweringContext, &residues[0].kept, schema, pointer, boundsFor(takes))
+	residues[0].diags, residues[0].at = diags, pointer
 	for _, foldedAllOfEntry := range foldedEntries {
-		foldedConstraints, foldedConstraintDiags := constraintsAt(loweringContext, unmodeled, foldedAllOfEntry.Node, foldedAllOfEntry.At, boundsFor(writerTakes(takes, foldedAllOfEntry.Node)))
-		diags = append(diags, foldedConstraintDiags...)
+		residue := writerResidue{at: foldedAllOfEntry.At, beside: foldedAllOfEntry.Beside}
+		foldedConstraints, foldedConstraintDiags := constraintsAt(loweringContext, &residue.kept, foldedAllOfEntry.Node, foldedAllOfEntry.At, boundsFor(writerTakes(takes, foldedAllOfEntry.Node)))
+		residue.diags = foldedConstraintDiags
+		residues = append(residues, residue)
 		if foldedAllOfEntry.Beside {
 			cons = merge.Constraints(foldedConstraints, cons)
 			continue
 		}
 		cons = merge.Constraints(cons, foldedConstraints)
 	}
+	diags = residueOnce(unmodeled, residues)
 	writers := append([]annotation.FoldedAllOfEntry{{Node: schema, At: pointer}}, foldedEntries...)
 	return cons, append(diags, keepCounts(loweringContext, unmodeled, writers, takes)...)
+}
+
+// writerResidue is what one writer of a node's bounds keeps of them, written
+// at at, the position's own schema where beside says so, with the reports of
+// its reading.
+type writerResidue struct {
+	kept   ir.Unmodeled
+	diags  []ir.Diagnostic
+	at     jsontext.Pointer
+	beside bool
+}
+
+// residueOnce writes on unmodeled what residues keep, a key several write
+// alike, a flag with no bound being written but true, kept once, by the
+// outermost writer, the position's own schema before the others, and reported
+// once, and returns the reports in the order the writers read.
+func residueOnce(unmodeled *ir.Unmodeled, residues []writerResidue) []ir.Diagnostic {
+	order := make([]int, 0, len(residues))
+	for i, residue := range residues {
+		if residue.beside {
+			order = append([]int{i}, order...)
+			continue
+		}
+		order = append(order, i)
+	}
+	for _, i := range order {
+		for _, key := range slices.Sorted(maps.Keys(residues[i].kept)) {
+			if _, held := (*unmodeled)[key]; held {
+				_, residues[i].diags = reportsByKey(ir.Unmodeled{key: residues[i].kept[key]}, residues[i].diags)
+				continue
+			}
+			annotation.PreserveInto(unmodeled, key, residues[i].kept[key].Value, residues[i].kept[key].Reason, residues[i].kept[key].Provenance)
+		}
+	}
+	var diags []ir.Diagnostic
+	for _, residue := range residues {
+		diags = append(diags, residue.diags...)
+	}
+	return diags
 }
 
 // modelTakes returns the kinds of takes whose value bounds a Model or a MapT
@@ -71,7 +118,7 @@ func carriesText(schema *statement.Schema, st statement.JSONSchemaTypeName, form
 // unmodeled, under openapi:<keyword> with no_ir_home, for a position carrying a
 // number as text, whose Constraints hold none (carriesText), with an info at
 // each: those written beside the position's own keywords, and those an inline
-// allOf entry keeps (recordOwnKeywords). The node keeps them, and a carrier of
+// allOf entry keeps (claimOwnKeywords). The node keeps them, and a carrier of
 // it keeps none (CarrierConstraintsOf).
 func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, bounds []string, pointer jsontext.Pointer) []ir.Diagnostic {
 	var diags []ir.Diagnostic

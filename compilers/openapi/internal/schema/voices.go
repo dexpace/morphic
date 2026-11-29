@@ -4,7 +4,6 @@
 package schema
 
 import (
-	"bytes"
 	"encoding/json/jsontext"
 	"slices"
 	"strings"
@@ -53,16 +52,19 @@ func foldEntry(loweringContext lowering.Ctx, schema *statement.Schema, keyword s
 }
 
 // foldRendering is what a conjunct writes for an entry, rendered to compare with
-// another conjunct's. One that cannot be rendered agrees with nothing, which keeps
-// its entry; a keyword may render to nothing, which is no failure.
+// another conjunct's as the node's ledger compares two writings
+// (annotation.CanonicalRendering), read once. One that cannot be rendered agrees
+// with nothing, which keeps its entry; a keyword may render to nothing, which is
+// no failure.
 type foldRendering struct {
-	raw ir.RawValue
-	err error
+	raw       ir.RawValue
+	err       error
+	canonical string
 }
 
 // agrees reports whether r and foldRenderingValue write an entry alike.
 func (r foldRendering) agrees(foldRenderingValue foldRendering) bool {
-	return r.err == nil && foldRenderingValue.err == nil && bytes.Equal(r.raw, foldRenderingValue.raw)
+	return r.err == nil && foldRenderingValue.err == nil && r.canonical == foldRenderingValue.canonical
 }
 
 // foldValue renders what schema writes for entry.
@@ -77,6 +79,9 @@ func foldValue(schema *statement.Schema, entry string) foldRendering {
 		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.ContainsRaw(schema)
 	default:
 		foldRenderingValue.raw, foldRenderingValue.err = annotation.RawFromNode(keyNode(schema, entry))
+	}
+	if foldRenderingValue.err == nil {
+		foldRenderingValue.canonical = annotation.CanonicalRendering(foldRenderingValue.raw)
 	}
 	return foldRenderingValue
 }
@@ -340,38 +345,21 @@ func declaresScoped(loweringContext lowering.Ctx, foldedEntries []annotation.Fol
 	})
 }
 
-// recordFoldedEntryResidue keeps on td, in hand, what binds a use that
-// foldedEntries write (recordResidue), each reported at the keyword it wrote,
-// in FoldedEntriesInOverwriteOrder' order: an entry several write is the
-// nearest folded entry's kept apart, and the schema written at the position
-// records after them.
-func recordFoldedEntryResidue(loweringContext lowering.Ctx, td ir.TypeDef, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry) []ir.Diagnostic {
+// recordFoldedEntryResidue claims what binds a use that foldedEntries, the
+// folded entries of schema written at pointer, write (recordResidue), each
+// reported at the keyword it wrote, each entry its own writer of the node, so
+// the ledger keeps one writing of what several write alike at the nearest.
+func recordFoldedEntryResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
+	foldedEntries []annotation.FoldedAllOfEntry,
+) []ir.Diagnostic {
+	if len(foldedEntries) == 0 {
+		return nil
+	}
+	comp := allOfEntries(loweringContext, schema, pointer)
 	diags := make([]ir.Diagnostic, 0, len(foldedEntries))
-	for _, foldedAllOfEntry := range FoldedEntriesInOverwriteOrder(foldedEntries) {
-		// What schema writes too is schema's to keep and report: one writing,
-		// as the foldedEntries agree. One schema writes as it left out says
-		// nothing, which leaves the entry's to it.
-		diags = append(diags, recordResidue(loweringContext, td.Common(), foldedAllOfEntry.Node, foldedAllOfEntry.At, func(keyword string) bool {
-			return hasKey(schema, keyword) && !annotation.WritesKeywordLeftOut(schema, keyword)
-		})...)
+	for _, foldedAllOfEntry := range foldedEntries {
+		site := voiceSite(loweringContext, schema, comp, foldedAllOfEntry.At)
+		diags = append(diags, claimResidue(loweringContext, claims, site, foldedAllOfEntry.Node, foldedAllOfEntry.At)...)
 	}
 	return diags
-}
-
-// FoldedEntriesInOverwriteOrder returns voices in the order a keeper
-// overwriting what each writes takes them: those kept whole, then the rest,
-// each the last first. The nearest voice kept apart holds a keyword several
-// write, and one kept whole, whose entry holds it (annotation.Voice.KeptWhole),
-// only one no other writes, which that entry then holds alone
-// (dropFoldedIntoWhole).
-func FoldedEntriesInOverwriteOrder(foldedEntries []annotation.FoldedAllOfEntry) []annotation.FoldedAllOfEntry {
-	out := make([]annotation.FoldedAllOfEntry, 0, len(foldedEntries))
-	for _, whole := range []bool{true, false} {
-		for _, foldedAllOfEntry := range slices.Backward(foldedEntries) {
-			if foldedAllOfEntry.KeptWhole == whole {
-				out = append(out, foldedAllOfEntry)
-			}
-		}
-	}
-	return out
 }

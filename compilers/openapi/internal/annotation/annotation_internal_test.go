@@ -55,52 +55,6 @@ func TestAnnotations_DeclarationIgnoresAnyReferent(t *testing.T) {
 	assert.False(t, got.Deprecated)
 }
 
-// TestAnnotations_AFoldedEntryReadsAsTheSiteDoes pins what a foldedEntry
-// lends a site: each annotation it writes, read at its own pointer, under what
-// the site writes itself, and over its referents.
-func TestAnnotations_AFoldedEntryReadsAsTheSiteDoes(t *testing.T) {
-	t.Parallel()
-	node := schemaFromYAML(t, "description: site\nx-site: 1\n")
-	foldedEntry := FoldedAllOfEntry{At: "/p/allOf/1", Node: standaloneSchema(schemaFromYAML(t, `description: voice
-title: voice
-deprecated: true
-format: password
-xml: {name: voiced}
-example: 1
-x-kept: 1
-x-site: 1
-not: {type: string}
-`))}
-	second := FoldedAllOfEntry{At: "/p/allOf/2", Node: standaloneSchema(schemaFromYAML(t, `example: 2
-xml: {name: other}
-x-kept: 2
-$id: 'https://example.com/s'
-discriminator: {propertyName: kind, x-d: 1}
-`))}
-	referent := schemaFromYAML(t, "title: referent\nexternalDocs: {url: 'https://x'}\n")
-
-	got, _ := Read(SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(node), FoldedAllOfEntries: []FoldedAllOfEntry{foldedEntry, second},
-		Referents: []*statement.Schema{standaloneSchema(referent)}}, "/p", sourced(0))
-
-	assert.Equal(t, "site", got.Docs.Description, "the site writes one")
-	assert.Equal(t, "voice", got.Docs.Summary, "a voice is nearer than a referent")
-	assert.Len(t, got.Docs.ExternalDocs, 1, "and a referent speaks where neither does")
-	assert.True(t, got.Deprecated)
-	assert.True(t, got.Sensitive)
-	require.NotNil(t, got.XML)
-	assert.Equal(t, "voiced", got.XML.Name, "the first to write it")
-	require.Len(t, got.Examples, 1, "the first to write them")
-	assert.Equal(t, jsontext.Pointer("/p"), got.Unmodeled["openapi:x-kept"].Provenance.Pointer,
-		"two voices write it, so it is the site's, at the site's pointer")
-	assert.Equal(t, jsontext.Pointer("/p/allOf/1/not"), got.Unmodeled["openapi:not"].Provenance.Pointer,
-		"one voice writes it, at the pointer it is written at")
-	assert.Equal(t, jsontext.Pointer("/p/x-site"), got.Unmodeled["openapi:x-site"].Provenance.Pointer,
-		"the site writes it too, so it stays the site's own")
-	assert.Contains(t, got.Unmodeled, "openapi:not")
-	assert.NotContains(t, got.Unmodeled, "openapi:$id", "a voice's residue keeps what no fold reads")
-	assert.NotContains(t, got.Unmodeled, "openapi:discriminator/x-d")
-}
-
 // TestSchemaPositionAnnotationSources_ChainIsNearestFirst pins the order
 // everything a site falls back to is read in, and that a declaration has no
 // referent in it.
@@ -726,40 +680,4 @@ func standaloneSchema(s *oas3.Schema) *statement.Schema {
 		return nil
 	}
 	return standalone(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](s)).Schema
-}
-
-// TestRead_AKeywordWrittenAlikeIsKeptAndReportedOnce pins one writing two
-// schemas of a site write: an entry the site keeps is the site's alone, so a
-// voice writing it draws no second report, a keyword of several folded in one
-// entry among them; and a keyword the site leaves to an allOf entry its position
-// keeps whole (SchemaPositionAnnotationSources.Leaves) is kept and reported by
-// neither reading here.
-func TestRead_AKeywordWrittenAlikeIsKeptAndReportedOnce(t *testing.T) {
-	t.Parallel()
-	const written = "not: {type: string}\nif: {type: string}\nthen: {minLength: 1}\nx-a: 1\n"
-	site := standaloneSchema(schemaFromYAML(t, written))
-	foldedEntry := FoldedAllOfEntry{At: "/p/allOf/0", Node: standaloneSchema(schemaFromYAML(t, written+"propertyNames: {maxLength: 3}\n"))}
-
-	got, diags := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: site, FoldedAllOfEntries: []FoldedAllOfEntry{foldedEntry}}, "/p", sourced(0))
-	assert.Contains(t, got.Unmodeled, "openapi:not")
-	assert.Contains(t, got.Unmodeled, "openapi:if-then-else")
-	assert.Equal(t, jsontext.Pointer("/p/allOf/0/propertyNames"), got.Unmodeled["openapi:propertyNames"].Provenance.Pointer)
-	at := map[jsontext.Pointer]int{}
-	for _, diagnostic := range diags {
-		at[diagnostic.Provenance.Pointer]++
-	}
-	assert.Equal(t, map[jsontext.Pointer]int{"/p": 2, "/p/allOf/0": 1}, at, "the site reports its two, the voice the one it alone writes")
-
-	got, diags = Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: site, Leaves: []string{"not", "x-a", "title", "if"}}, "/p", sourced(0))
-	assert.NotContains(t, got.Unmodeled, "openapi:not")
-	assert.NotContains(t, got.Unmodeled, "openapi:x-a")
-	assert.Contains(t, got.Unmodeled, "openapi:if-then-else", "an entry of several keywords is kept while it leaves but one")
-	assert.Len(t, diags, 1)
-
-	both := standaloneSchema(schemaFromYAML(t, written+"contains: {type: string}\nminContains: 2\n"))
-	got, diags = Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: both, Leaves: []string{"if", "then", "contains", "minContains"}}, "/p", sourced(0))
-	assert.NotContains(t, got.Unmodeled, "openapi:if-then-else", "and left where it leaves every one it writes")
-	assert.NotContains(t, got.Unmodeled, "openapi:contains")
-	assert.Contains(t, got.Unmodeled, "openapi:not")
-	assert.Len(t, diags, 1)
 }

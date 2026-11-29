@@ -35,21 +35,24 @@ import (
 func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool, mixin *unionAt,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
+	var claims annotation.KeptKeywordClaims
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// The one flattened list; the readers composeModel calls take it, not
 		// schema.
-		td, read, modelDiags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, readAllOf(loweringContext, schema, pointer))
+		td, read, modelDiags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, readAllOf(loweringContext, schema, pointer), &claims)
 		diags = modelDiags
 		diags = append(diags, composeMixin(loweringContext, ts, depth, td, mixin, pointer)...)
 		return td, read
 	})
+	built.claims.Join(claims)
 	return built, diags
 }
 
 // composeModel builds the Model of schema, written at pointer, composing comp,
-// its flattened conjuncts, and returns what it read of schema.
+// its flattened conjuncts, claiming on claims what its entries keep beside it,
+// and returns what it read of schema.
 func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
-	discriminated bool, common ir.TypeCommon, comp allOfComposition,
+	discriminated bool, common ir.TypeCommon, comp allOfComposition, claims *annotation.KeptKeywordClaims,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	if decisionOf(loweringContext, schema).bottom {
 		return composeBottom(loweringContext, common, comp, pointer)
@@ -64,7 +67,8 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	diags = append(diags, diagDisjointConjuncts(loweringContext, comp, composedShape)...)
 	fields := newModelFields(loweringContext, ts, model)
 	base, hasBase := selectAllOfBase(loweringContext, comp.entries, common.ID)
-	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, base, hasBase)...)
+	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, base, hasBase, claims)...)
+	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil)
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 	requireMembers(model, compositionRequired(schema.ObjectKeywords().Required, comp))
 	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, schema, comp)...)
@@ -203,7 +207,7 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 		comp.conjoins = unionAt.at
 	}
 	comp.kept = entryKeeps(loweringContext, schema, comp, func(i int) []string { return compositionResidue(loweringContext, comp, i) },
-		allOfEntryFolding{entryFoldsIntoPosition: comp.entryFoldsIntoPosition, rebased: comp.rebased}, catchAllKeyword, nil)
+		allOfEntryFolding{entryFoldsIntoPosition: comp.entryFoldsIntoPosition, rebased: comp.rebased}, catchAllKeyword)
 	return comp
 }
 
@@ -300,7 +304,7 @@ func compositionRequired(own []string, comp allOfComposition) []string {
 // of their own at its pointer, merged as above, a oneOf or anyOf among them
 // lowering as on any entry (docs/ir/models.md#composition-entries).
 func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, fields modelFields, comp allOfComposition,
-	base int, hasBase bool,
+	base int, hasBase bool, claims *annotation.KeptKeywordClaims,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var failed []int
@@ -309,7 +313,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 		switch {
 		case entry.schema.Ref == nil:
 			diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
-			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, model, comp, i)...)
+			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, claims, comp, i)...)
 		case composesRef(loweringContext, entry):
 			refDiags, resolved := fillRefEntry(loweringContext, ts, fields, entry, hasBase && i == base)
 			diags = append(diags, refDiags...)
@@ -320,7 +324,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 			uncomposed = append(uncomposed, wholeRefEntry{entry: entry})
 		}
 	}
-	apart, failedDiags := keepFailedRefs(loweringContext, ts, model, comp, failed)
+	apart, failedDiags := keepFailedRefs(loweringContext, ts, claims, comp, failed)
 	diags = append(diags, failedDiags...)
 	return append(diags, keepUncomposedRefs(loweringContext, ts, model, comp.pointer, apart, uncomposed)...)
 }
@@ -465,11 +469,11 @@ func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, comp allOf
 // says: each keyword under its own key and reason, or the entry whole under a
 // key comp gives it, so sibling entries never overwrite one another
 // (docs/compilers/openapi.md#allof-inline-residue).
-func preserveUnmergedEntry(loweringContext lowering.Ctx, ts *compile.Types, model *ir.Model, comp allOfComposition, i int) []ir.Diagnostic {
+func preserveUnmergedEntry(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, comp allOfComposition, i int) []ir.Diagnostic {
 	keptEntryValue := comp.kept[i]
 	disjoint := len(comp.disjoint) > 0
 	warn := entryExcludesObject(keptEntryValue.entry.schema.Schema) && !disjoint
-	return recordKeptEntry(loweringContext, ts, &model.Unmodeled, comp, keptEntryValue, nodeShape(ir.KindModel), warn, func(otherKeptEntry keptEntry) ir.Diagnostic {
+	return claimKeptEntry(loweringContext, ts, claims, comp, keptEntryValue, annotation.WritesBeside, nodeShape(ir.KindModel), warn, func(otherKeptEntry keptEntry) ir.Diagnostic {
 		return diagUnmergedEntry(loweringContext, otherKeptEntry, disjoint)
 	})
 }

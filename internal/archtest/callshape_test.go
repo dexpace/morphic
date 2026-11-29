@@ -64,6 +64,12 @@ var callShapeBaseline = map[string]map[string]int{
 		"engine":        2,
 		"engine/reader": 6,
 	},
+	"compilers/openapi/internal/annotation": {
+		// A node's ledger settles what its writers claim and calls back each
+		// claimant's keeping of what it keeps plain and each entry's report of
+		// what its key holds, whole or apart: designed seams, one kind.
+		"compilers/openapi/internal/schema": 14,
+	},
 	"compilers/openapi/internal/lowering": {
 		// ReadOncePerRun and Settled each call the function they are handed before
 		// they return: immediate callbacks. operation's are a union's file reading
@@ -118,8 +124,10 @@ var callShapeBaseline = map[string]map[string]int{
 	"compilers/openapi/internal/schema": {
 		// LowerComponentSchemas ranges over the statements of the component
 		// schemas the run hands it, read as it asks for each: a traversal
-		// callback.
-		"compilers/openapi": 1,
+		// callback. A parameter's CarrierKeepers keep what an entry of its
+		// schema writes that the parameter has no field for: a designed seam.
+		"compilers/openapi":                    1,
+		"compilers/openapi/internal/operation": 1,
 	},
 	"engine/internal/atomicfile": {
 		// Replace calls the fill it is handed before it returns: an immediate

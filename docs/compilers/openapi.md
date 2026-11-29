@@ -2777,8 +2777,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestPrincipalKept_ThePositionNamesTheNodeAsItsPrincipalDoes`,
   `schema.TestPrincipalKept_AKeywordAlikeIsOneWritingForEveryReader`,
   `schema.TestPrincipalKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds`,
-  `schema.TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper`,
-  `annotation.TestRead_AKeywordWrittenAlikeIsKeptAndReportedOnce`
+  `schema.TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper`
 
 ### `allof-beside-ref`
 
@@ -3003,10 +3002,8 @@ entries: the position lowers from them, and each of their keywords is kept once 
   `schema.TestPrincipalKept_AValueThatCannotRenderIsRefusedAsWrittenFlat`,
   `schema.TestPrincipalKept_AWholeEntryThatCannotRenderIsKeptByKeyword`,
   `schema.TestPrincipalKept_AFailedKeepingLeavesWhatItsReportsName`,
-  `schema.TestKeepApart_AnObjectThatCannotRenderIsReportedAndClaimsNothing`,
   `schema.TestPrincipalKept_WhatABuildKeepsIsHeldAgainstThePositions`,
   `schema.TestPrincipalKept_AFoldedEntriesBuildKeepStaysThePositions`,
-  `schema.TestKeepBuilt_AKeyNoKeywordNamesHeldOtherwiseIsAnInvariantBroken`,
   `schema.TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce`,
   `schema.TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce`,
   `e2e.TestPrincipalWhole_AKeptValueIsKeptOnceAndReportedOnce`,
@@ -3039,8 +3036,6 @@ entries: the position lowers from them, and each of their keywords is kept once 
   `schema.TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason`,
   `schema.TestEntryKeptReason_ABoundOnANumberAsTextIsKeptAsBesideIt`,
   `schema.TestEntryKeptReason_AnUnevaluatedKeywordKeepsItsEntryValidationOnly`,
-  `annotation.TestUnderlayAdd_TheSiteOwnsWhatSeveralWrite`,
-  `annotation.TestUnderlayAdd_AFoldedEntryKeptWholeWritesForNoOne`,
   `schema.TestEntryKeptOnce_AKeywordAnEntryKeptWholeSharesIsKeptInsideItAlone`,
   `schema.TestEntryKeptOnce_AtACarrierTheEntryKeptWholeHoldsItsOwn`,
   `schema.TestEntryKeptOnce_APromotedKeyStaysBesideTheEntryKeptWhole`,

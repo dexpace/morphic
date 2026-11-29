@@ -35,11 +35,10 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		// The node keeps the content vocabulary the entry writes where it holds
 		// none, as the entry's own node would (recordUnplacedContent).
 		keeping := unplacedContent(loweringContext, entry.schema.Schema, built.node, entry.pointer)
-		diags = append(diags, keepAround(st, &built, entry.schema.Schema, entry.pointer, keeping)...)
-		// What the principal's build kept on the node itself is held back while
-		// the position writes, the last of the principal's to leave and the
-		// first kept again.
-		holdBuiltAround(st, &built, entry.schema.Schema, entry.pointer)
+		diags = append(diags, keepAround(loweringContext, ts, st, &built, entry.schema.Schema, entry.pointer, keeping)...)
+		// What the principal's build kept on the node itself is claimed with
+		// the reports it drew, for the frame owning the node to settle.
+		diags = holdBuiltAround(loweringContext, ts, st, &built, entry.pointer, diags)
 	} else {
 		built.id = ref.Target
 	}
@@ -63,10 +62,10 @@ func resolveBeaten(loweringContext lowering.Ctx, ts *compile.Types, refinementVa
 // as comp's subject names them; electing none lowers by the keywords beside
 // them (undecidedShape); an inline principal is named as written alone: the
 // reference it collapses or expands to (referenceOutcomeKeywords), its node as
-// its builder names it (held), else the node standing or the
+// its builder names it (named), else the node standing or the
 // shared primitive.
 func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, principal *allOfEntry, standing ir.TypeDef,
-	held *principalKept,
+	named string,
 ) string {
 	switch {
 	case principal == nil:
@@ -86,7 +85,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	} else if _, shape := referenceOutcomeKeywords(loweringContext, principal.schema.Schema, principal.pointer); shape != "" {
 		return shape
 	}
-	if named := held.named(); named != "" {
+	if named != "" {
 		return named
 	}
 	if standing != nil {

@@ -185,7 +185,7 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 	})
 	if st.of != nil && built.node != nil {
 		// The text bounds of a principal are kept once its position has written.
-		diags = append(diags, keepAround(st, &built, schema, pointer, textBounds(loweringContext, schema, text, pointer))...)
+		diags = append(diags, keepAround(loweringContext, ts, st, &built, schema, pointer, textBounds(loweringContext, schema, text, pointer))...)
 	}
 	return built, diags
 }
