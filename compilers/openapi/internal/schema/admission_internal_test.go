@@ -146,7 +146,7 @@ func TestAdmissionOf_AgreesWithAReadOfItsOwn(t *testing.T) {
 			admission := admissionOf(lowerer.Ctx, st)
 			former := newAdmissionReader(lowerer.Ctx)
 			want := former.formerWhole(st)
-			if admission.cut || admission.reads > maxAdmissionReads || admission.members > maxAdmissionMembers || former.incomplete() {
+			if admission.reads > maxAdmissionReads || admission.members > maxAdmissionMembers || former.incomplete() {
 				return
 			}
 			compared++
@@ -185,9 +185,6 @@ func TestAdmissionOf_ACycleReadsAlikeWhicheverStatementIsAskedFirst(t *testing.T
 		return out
 	}
 	want := readAll("Beside")
-	lowerer, _ := LoweredFor(t, spec)
-	reaches := admissionOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(lowerer.Doc.Components.Schemas.GetOrZero("Reaches")))
-	assert.False(t, reaches.cut, "a schema reaching the cycle is no cut read")
 	for _, first := range []string{"Reaches", "K0", "K31", "K63"} {
 		assert.Equal(t, want, readAll(first), "asked %s first", first)
 	}

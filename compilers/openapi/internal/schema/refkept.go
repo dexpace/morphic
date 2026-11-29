@@ -472,11 +472,12 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, un
 	diags = append(diags, k.reportCapped(loweringContext)...)
 	kept, keptDiags := keepRefConjuncts(loweringContext, unmodeled, k.refEntries, pointer)
 	diags = append(diags, keptDiags...)
+	alone := usesOneRef(loweringContext, schema, k.comp)
 	for _, b := range k.refEntries {
 		// A $ref naming nothing is reported where the reference is resolved,
 		// and one a cut read kept once at the position (reportCut).
 		if kept[b.entry.pointer] && b.vote != refNamesNothing && b.vote != refCut {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s", keptWhy(k.comp, b)))
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s", keptWhy(k.comp, b, alone)))
 		}
 	}
 	report := func(keptEntryValue keptEntry) ir.Diagnostic {
@@ -501,14 +502,28 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, un
 		diags = append(diags, recordKeptEntry(loweringContext, ts, unmodeled, k.comp, keptEntry, shape, false, report)...)
 	}
 	dropFoldedIntoWhole(loweringContext, unmodeled)
-	return k.reportCut(loweringContext, diags, pointer)
+	return k.reportCut(loweringContext, diags, pointer, keptBeside(*unmodeled, pointer))
+}
+
+// keptBeside returns the keywords written beside the allOf at pointer that
+// unmodeled keeps, each under its own key, sorted.
+func keptBeside(unmodeled ir.Unmodeled, pointer jsontext.Pointer) []string {
+	var out []string
+	for key, entry := range unmodeled {
+		if keyword := strings.TrimPrefix(key, "openapi:"); entry.Provenance.Pointer == pointer+ids.Ptr(keyword) {
+			out = append(out, keyword)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // reportCut reports the conjuncts a refinement whose read a bound cut keeps,
-// diags their reports where written, as one info at pointer naming the bound:
-// each is kept because the bound stopped their comparison, which is one fact
-// of the position (docs/compilers/openapi.md#allof-refinement).
-func (k outcomeKeeps) reportCut(loweringContext lowering.Ctx, diags []ir.Diagnostic, pointer jsontext.Pointer) []ir.Diagnostic {
+// diags their reports where written, as one info at pointer naming the bound
+// and beside, the keywords kept beside the allOf: each is kept because the
+// bound stopped their comparison, which is one fact of the position
+// (docs/compilers/openapi.md#allof-refinement).
+func (k outcomeKeeps) reportCut(loweringContext lowering.Ctx, diags []ir.Diagnostic, pointer jsontext.Pointer, beside []string) []ir.Diagnostic {
 	if k.cutBy == "" {
 		return diags
 	}
@@ -516,14 +531,17 @@ func (k outcomeKeeps) reportCut(loweringContext lowering.Ctx, diags []ir.Diagnos
 	diags = slices.DeleteFunc(diags, func(d ir.Diagnostic) bool {
 		return d.Severity == ir.SeverityInfo && d.Code == diag.DegradedConstruct && strings.HasPrefix(string(d.Provenance.Pointer), entries)
 	})
-	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
-		"the reading of this allOf's conjuncts passed %s, so none is the one it lowers from: it lowered to what their "+
-			"kinds name, and each conjunct saying more is kept verbatim under Unmodeled", k.cutBy))
+	message := "the reading of this allOf's conjuncts passed " + k.cutBy + ", so none is the one it lowers from: it lowered to " +
+		"what their kinds name, and each conjunct saying more is kept verbatim under Unmodeled"
+	if len(beside) > 0 {
+		message += ", " + strings.Join(beside, ", ") + " declared beside it among them"
+	}
+	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer, "%s", message))
 }
 
 // reportCapped reports each entry of an allOf k keeps whole that nests past
 // the flattening depth, where written, as a composition reports it
-// (unmergedWhy).
+// (unmergedWhy), naming what else it writes, which the allOf kept holds.
 func (k outcomeKeeps) reportCapped(loweringContext lowering.Ctx) []ir.Diagnostic {
 	if !k.allOfWhole {
 		return nil
@@ -531,7 +549,8 @@ func (k outcomeKeeps) reportCapped(loweringContext lowering.Ctx) []ir.Diagnostic
 	var diags []ir.Diagnostic
 	for _, entry := range k.comp.entries {
 		if entry.capped {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, entry.pointer, "%s", unmergedWhy(nil, entry)))
+			written := unmergedEntryKeys(entry.schema.Schema, func(string) bool { return false })
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, entry.pointer, "%s", unmergedWhy(written, entry)))
 		}
 	}
 	return diags
@@ -747,9 +766,14 @@ func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ref
 }
 
 // keptWhy words why a refinement keeps a $ref entry, naming the schema
-// writing its conjuncts as comp's subject does.
-func keptWhy(comp allOfComposition, b wholeRefEntry) string {
+// writing its conjuncts as comp's subject does; alone marks a use of that
+// one $ref saying nothing more (usesOneRef).
+func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 	of := comp.subject()
+	if b.vote == refAround && alone {
+		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, and " +
+			"nothing beside it says more, so the position is the top type; the $ref is kept verbatim under Unmodeled"
+	}
 	switch b.vote {
 	case refInferredApart:
 		return "the kind-inference policy reads this $ref's target as kinds leaving out one the rest of " + of +

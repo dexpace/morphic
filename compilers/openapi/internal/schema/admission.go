@@ -33,13 +33,12 @@ type admission struct {
 	// refuses while admitting others (narrowedWithin), so admits holds every
 	// instance of a kind only where partial does not hold it.
 	partial kindSet
-	// cut marks a statement on or reaching a cycle of conjunct edges, a $ref
-	// landing on no schema or a value set no reading converts; loose one
-	// meeting a keyword the read does not follow that could refuse a kind
-	// (looseIn), a $dynamicRef the bindings read as no $ref among them, so
-	// admits may claim more than the schema admits; inferred one whose kinds
-	// are its claims, nothing it declares naming a kind.
-	cut, loose, inferred bool
+	// loose marks a statement meeting a keyword the read does not follow that
+	// could refuse a kind (looseIn), a $dynamicRef the bindings read as no
+	// $ref among them, so admits may claim more than the schema admits;
+	// inferred one whose kinds are its claims, nothing it declares naming a
+	// kind.
+	loose, inferred bool
 	// reads and members are the schemas and value-set members the read takes
 	// in, each counted per path and held to one past a reader's cap.
 	reads, members int
@@ -86,7 +85,6 @@ func (r *admission) settleKinds() {
 // and reports whether r is still within both caps. One past either stops
 // (past).
 func (r *admission) addChildReadCostAndCheckCaps(child *admission) bool {
-	r.cut = r.cut || child.cut
 	r.loose = r.loose || child.loose
 	r.reads = min(r.reads+child.reads, maxAdmissionReads+1)
 	r.members = min(r.members+child.members, maxAdmissionMembers+1)
@@ -154,15 +152,10 @@ func (w *admissionWalk) settleCycle(members []*statement.Statement) {
 			break
 		}
 	}
-	// A cycle of $refs writing nothing else never reaches a schema: it names
-	// none, as a $ref landing on no schema does.
-	namesNone := !slices.ContainsFunc(members, func(member *statement.Statement) bool {
-		return member.Ref == nil || slices.ContainsFunc(member.Keys, func(key statement.Key) bool { return statement.ReadBeside(key, member.Ref.Keyword) })
-	})
 	for _, member := range members {
 		settled := w.store.read[member]
 		settled.admitted = admitted{kinds: settled.admitted.kinds, items: settled.admitted.items}
-		settled.reads, settled.members, settled.cut = 1, 0, settled.cut || namesNone
+		settled.reads, settled.members = 1, 0
 	}
 }
 
@@ -385,7 +378,8 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 	admissionValue.words = admissionValue.admits
 	switch {
 	case st.Ref != nil && len(edges) == 0:
-		admissionValue.cut = true
+		// A $ref landing on no schema admits every kind and cuts nothing
+		// (docs/compilers/openapi.md#allof-refinement).
 	case st.Ref != nil:
 		admissionValue.conjoin(w.store.read[edges[0]])
 	case len(edges) > 0:
@@ -393,7 +387,6 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 		admissionValue.admits &= target.admits
 		admissionValue.partial |= target.partial
 		admissionValue.conjoinKinds(target)
-		admissionValue.cut = admissionValue.cut || target.cut
 		admissionValue.loose = admissionValue.loose || target.loose
 	}
 	admissionValue.settleKinds()

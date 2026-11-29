@@ -323,6 +323,12 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	// of it, which the node keeps no second time (GitHub #849).
 	promotion.DropContained(loweringContext.Promoter(), &common.Unmodeled, "openapi:discriminator")
 	dropFoldedIntoWhole(loweringContext, &common.Unmodeled)
+	if isKind(td, ir.KindModel) && bottomAt(loweringContext, schema) {
+		// The bottom keeps each entry whole, one writing a $ref among them
+		// (composeBottom), so what an entry's fold kept beside it is kept once,
+		// inside the entry.
+		promotion.DropContained(loweringContext.Promoter(), &common.Unmodeled)
+	}
 	from := use.fallbackKeys(loweringContext)
 	diags = append(diags, loweringContext.Promoter().Deprecation(common.Unmodeled, from, &common.Deprecation, &common.Provenance)...)
 	diags = append(diags, loweringContext.Promoter().Redaction(common.Unmodeled, from, &common.Sensitive, &common.Provenance)...)

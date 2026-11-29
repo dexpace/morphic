@@ -173,7 +173,7 @@ func bodyKindInferred(loweringContext lowering.Ctx, schema *statement.Schema) bo
 // on no kind the kind-inference policy read.
 func admitsObjectsAlone(loweringContext lowering.Ctx, st *statement.Statement) bool {
 	admission := admissionOf(loweringContext, st)
-	return !admission.inferred && !admission.cut && admission.kinds&^kindObject == 0
+	return !admission.inferred && admission.kinds&^kindObject == 0
 }
 
 // composedVariant synthesizes the Model for one distributed variant: the
@@ -294,9 +294,6 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 // whole list on no node the variant names; else none, since a model composes
 // only models.
 func branchReferent(loweringContext lowering.Ctx, b *statement.Statement) (variant ir.TypeID, unpacked, composes bool) {
-	if admissionOf(loweringContext, b).cut {
-		return "", false, true
-	}
 	if kinds, _ := lowersTo(loweringContext, b); kinds == kindObject {
 		return "", false, true
 	}

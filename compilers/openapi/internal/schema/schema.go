@@ -450,6 +450,8 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 // (buildsModel).
 func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema) dispatch {
 	dispatchValue := dispatchOf(schema)
+	// The dispatch reads the bottom's kinds alone, as the null the policy
+	// reads (bottomAt) is read through this dispatch.
 	switch decision := decisionOf(loweringContext, schema); {
 	case decision.refines:
 		return dispatchValue.besideAllOf()

@@ -45,11 +45,7 @@ func boundKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet 
 	if !stated(schema) || !writesBound(loweringContext, schema) {
 		return own
 	}
-	admission := admissionOf(loweringContext, loweringContext.Statements().Read(schema))
-	if admission.cut {
-		return own
-	}
-	return admission.kinds
+	return admissionOf(loweringContext, loweringContext.Statements().Read(schema)).kinds
 }
 
 // writesBound reports whether s, or an inline entry of its flattened allOf,

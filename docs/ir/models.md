@@ -368,9 +368,9 @@ lowers to, a value set's or any other, standing at the position's own pointer an
 bounds of the conjunction, and an alias only where the position writes what no carrier holds. A
 read the compiler cuts short at a bound elects nothing from what it let in: what the conjuncts
 say decides, and the position is what their kinds name, never a `Model` unless those are an object
-alone. Value sets sharing no member are the closed empty `Enum` of their one value type, and
-conjuncts whose kinds share none the closed `Model` with no member a `false` schema lowers to,
-keeping each conjunct verbatim, as the OpenAPI compiler's rule says. A union written beside the
+alone. Value sets sharing no member are the closed empty `Enum` of their one value type keeping
+every set verbatim, and conjuncts whose kinds share none the closed `Model` with no member a
+`false` schema lowers to, keeping each conjunct verbatim, as the OpenAPI compiler's rule says. A union written beside the
 `allOf` is one more conjunct, as one on an entry is, unless it shares no kind with the rest, when it
 is kept beside what the rest lowers to.
 At `cloudflare/api-schemas` @`319dc756` that is 517 of the 3,654 positions lowering an `allOf`, 408 of

@@ -149,10 +149,15 @@ func readWords(read admitted) string {
 
 // contradictionShape describes what the refinement refinementValue of schema,
 // whose conjuncts share no value, lowered as, for diagDisjointConjuncts: the
-// value set elected before them, else the union an inline principal writes,
+// closed empty Enum of sets sharing no member, else the value set elected
+// before them, else the union an inline principal writes,
 // else what the keywords beside the allOf write, a family or a type, else the
 // top type, where they write neither.
 func contradictionShape(refinementValue refinement, schema *statement.Schema) string {
+	if refinementValue.sharesNoMember {
+		// The set elected lowers to the closed empty Enum, a const among them.
+		return "the enum it lowered as"
+	}
 	if won := electedSet(refinementValue, schema); won != "" {
 		return "the " + won + " it lowered as"
 	}
@@ -167,12 +172,12 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 
 // disjointAtoms names what each of atoms, the conjuncts of the allOf schema
 // writes, admits where they share no value, and returns nil where they share
-// one (docs/compilers/openapi.md#allof-disjoint-conjuncts), a null among them
-// where every conjunct may admit it (nullShared). A read cut short decides nothing,
-// and a conjunct admitting nothing whose schema reports it where it is written
-// leaves the report to it. One conjunct contradicts nothing, so a lone
-// `type: "null"` beside what takes its null away draws nil too, but one
-// admitting nothing by itself is named, as nothing else reports it.
+// one (docs/compilers/openapi.md#allof-disjoint-conjuncts), a null every
+// conjunct may admit among them (nullShared). A read cut short decides nothing.
+// A conjunct admitting nothing whose schema reports it where it is written
+// leaves the report to it, but at the bottom, schema's own lowering. One
+// conjunct contradicts nothing, so a lone `type: "null"` beside what takes its
+// null away draws nil too, but one admitting nothing by itself is named.
 func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms []conjunctAtom) []string {
 	joint := anyInstance
 	for _, a := range atoms {
@@ -188,14 +193,14 @@ func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms
 		return nil
 	}
 	var names []string
-	void := false
+	void, bottom := false, bottomAt(loweringContext, schema)
 	for _, a := range atoms {
 		switch {
 		case !empty(loweringContext, a):
 			if a.admits != anyInstance {
 				names = append(names, a.name+": "+instanceWords(a.admits))
 			}
-		case a.written != nil && toldWhereWritten(loweringContext, a.written):
+		case !bottom && a.written != nil && toldWhereWritten(loweringContext, a.written):
 			return nil
 		default:
 			names, void = append(names, a.name+": "+noValue), true
@@ -237,12 +242,12 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 		case entry.wrapper:
 			out = append(out, conjunctAtom{name: name, admits: declaredInstanceTypes(entry.schema.Schema), words: entry.schema.Schema})
 		case entry.split:
-			out = append(out, conjunctAtom{name: name + "/$ref", admits: admission.admits, st: entry.schema, cut: admission.cut, written: ref})
+			out = append(out, conjunctAtom{name: name + "/$ref", admits: admission.admits, st: entry.schema, written: ref})
 		case passed != nil && entry.schema.Ref == nil:
 			out = append(out, electedAtom(loweringContext, schema, entry, name, ref))
 			out = append(out, unionAtoms(loweringContext, name+"/"+key, passed)...)
 		default:
-			a := conjunctAtom{name: name, admits: admission.admits, st: entry.schema, cut: admission.cut || entry.capped, written: ref}
+			a := conjunctAtom{name: name, admits: admission.admits, st: entry.schema, cut: entry.capped, written: ref}
 			if entry.schema.Truth.ReadsFalse() {
 				a.written = entry.schema
 			}
@@ -367,7 +372,6 @@ func unionAtoms(loweringContext lowering.Ctx, keyword string, branches []stateme
 	for _, b := range branches {
 		admission := admissionOf(loweringContext, loweringContext.Statements().Subschema(b))
 		atom.admits |= admission.admits
-		atom.cut = atom.cut || admission.cut
 	}
 	return []conjunctAtom{atom}
 }

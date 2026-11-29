@@ -65,13 +65,10 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 	return conjunctPrimitive(loweringContext, refinement, position, own, fits)
 }
 
-// sharesNoMember reports whether vs lowers the value set of a position whose
-// conjuncts state sets sharing no member (refinement.sharesNoMember). A member
-// lowers no position.
+// sharesNoMember reports whether vs, a position's or its principal's value set
+// and no member's (memberSite), lowers the value set of a position whose
+// conjuncts state sets sharing no member (refinement.sharesNoMember).
 func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
-	if vs.member {
-		return false
-	}
 	position := vs.set
 	if vs.at.of != nil {
 		position = vs.at.of

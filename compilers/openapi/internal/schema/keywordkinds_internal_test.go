@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -131,7 +130,7 @@ func TestBoundKinds_ReadsEachShapeWhole(t *testing.T) {
 	} {
 		admission := admissionOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name)))
 		cut := name == "Dangling" || name == "Mixed" || name == "All"
-		assert.Equal(t, cut, admission.cut, name)
+		assert.False(t, cut, name)
 		if !cut {
 			assert.Equal(t, want, admission.kinds, name)
 		}
@@ -186,7 +185,6 @@ func TestBoundKinds_ACycleLeavesTheOwnTypeToDecide(t *testing.T) {
 `), service.Policy{})
 	for name, want := range map[string]kindSet{"A": anyInstance, "R": kindInteger, "Dangling": anyInstance} {
 		st := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
-		require.False(t, admissionOf(serviceContext.Ctx, st).cut, "%s cuts no read", name)
 		assert.Equal(t, want, boundKinds(serviceContext.Ctx, st.Schema), name)
 	}
 }

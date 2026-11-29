@@ -51,7 +51,7 @@ func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	discriminated bool, common ir.TypeCommon, comp allOfComposition,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
-	if decisionOf(loweringContext, schema).bottom {
+	if bottomAt(loweringContext, schema) {
 		return composeBottom(loweringContext, common, comp, pointer)
 	}
 	if _, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema)); inferred {
@@ -88,23 +88,36 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 // composeBottom builds the bottom of an allOf whose conjuncts' kinds share
 // none, written at pointer: the closed Model with no member a `false` schema
 // lowers to, which reads none of the keywords beside the allOf, so each is kept
-// under its own key, and keeps each entry written there, inline whole under its
-// entry key and a $ref as a refinement keeps one it passes over
-// (docs/compilers/openapi.md#allof-refinement). The conjuncts sharing no value
-// are reported at pointer.
+// under its own key, and keeps each entry written there whole under its entry
+// key, a $ref written beside nothing else as a refinement keeps one it passes
+// over (docs/compilers/openapi.md#allof-refinement). The conjuncts sharing no
+// value are reported at pointer.
 func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allOfComposition, pointer jsontext.Pointer) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	model := &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}
 	diags := diagDisjointConjuncts(loweringContext, comp, composedShape)
+	whole := map[jsontext.Pointer]bool{}
+	for _, entry := range comp.entries {
+		if entry.schema.Ref == nil && entry.pointer.Parent() == pointer+"/allOf" {
+			whole[entry.pointer] = true
+		}
+	}
 	var refs []wholeRefEntry
 	for _, entry := range comp.entries {
 		switch {
 		case entry.pointer != pointer && entry.pointer.Parent() != pointer+"/allOf":
 			// A flattened wrapper's entries are kept with it; a $ref beside the
 			// keywords is an entry at the position itself.
-		case entry.schema.Ref != nil:
+		case entry.schema.Ref != nil && !whole[entry.pointer]:
 			refs = append(refs, wholeRefEntry{entry: entry})
-		default:
-			_, keptDiags := preserveNode(loweringContext, &model.Unmodeled, comp.entryKey(entry.pointer), entry.schema.Node, ir.ReasonDegradedLowering, entry.pointer)
+		case entry.schema.Ref == nil:
+			node := entry.schema.Node
+			if entry.schema.WrittenBeside != nil {
+				// An entry writing a $ref beside other keys is kept once, as
+				// written, its reference among them.
+				node = heldAt(loweringContext, entry.pointer).Node
+			}
+			_, keptDiags := preserveNode(loweringContext, &model.Unmodeled, comp.entryKey(entry.pointer),
+				withoutUnconvertibleExtensions(node), ir.ReasonDegradedLowering, entry.pointer)
 			diags = append(diags, keptDiags...)
 		}
 	}
@@ -333,7 +346,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 // models (docs/compilers/openapi.md#allof-classification).
 func composesRef(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) bool {
 	target, _ := declaredOf(loweringContext, allOfEntryValue.schema)
-	if target == nil || admissionOf(loweringContext, target).cut {
+	if target == nil {
 		return true
 	}
 	if kinds, _ := lowersTo(loweringContext, target); kinds == kindObject {

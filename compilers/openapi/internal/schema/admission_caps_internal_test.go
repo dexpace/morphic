@@ -36,7 +36,6 @@ func TestAdmission_ACapStopsTheElectionsSummaryAlone(t *testing.T) {
 		"AtMembersSummed": {within: true, kinds: kindString}, "PastMembersSummed": {kinds: kindString},
 	} {
 		admission := admissionOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name)))
-		assert.Equal(t, want.cut, admission.cut, "%s: cut", name)
 		assert.Equal(t, want.within, admission.within(), "%s: within the caps", name)
 		assert.Equal(t, want.kinds, admission.kinds, "%s: the kinds it lowers to", name)
 		assert.Equal(t, want.within && !want.admitsEvery, admission.admitted.kinds != kindAny, "%s: the summary an election compares", name)
