@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"testing"
@@ -12,8 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irfacts"
 )
 
 // freshPartEachLevel is n levels, each A(i) composing A(i-1) and a part X(i)
@@ -79,4 +83,83 @@ func TestRunAliasChainIndex_IsOneIndexPerRun(t *testing.T) {
 	assert.Equal(t, ir.TypeID("type/b"), end)
 	assert.False(t, nullable)
 	assert.False(t, cyclic)
+}
+
+// TestMembers_AModelMintedThisRoundIsComposedOfItsParts pins the reach a fold
+// asks of a node another fold of the same round minted, which the round's
+// index may not hold, read from its own edges and those of each minted node
+// they name: M1 folds f into a model composing A and B; N and M2, composing M1
+// and redeclaring f as A and as Z, keep it, as it is composed of A and of Z
+// through A; M3, redeclaring it as D, which it is not composed of, folds a
+// model composing both; and M4 one composing that and E. Nothing is reported.
+func TestMembers_AModelMintedThisRoundIsComposedOfItsParts(t *testing.T) {
+	t.Parallel()
+	refining := func(name, part, field string) string {
+		return fmt.Sprintf("    %s: {allOf: [{$ref: '#/components/schemas/%s'}, {type: object, properties: {f: {$ref: '#/components/schemas/%s'}}}]}\n",
+			name, part, field)
+	}
+	doc, diags, _ := settledUnder(t, `    Z: {type: object, properties: {z: {type: string}}}
+    A: {allOf: [{$ref: '#/components/schemas/Z'}], type: object, properties: {a: {type: string}}}
+    B: {type: object, properties: {b: {type: string}}}
+    D: {type: object, properties: {d: {type: string}}}
+    E: {type: object, properties: {e: {type: string}}}
+    M1: {allOf: [{type: object, properties: {f: {$ref: '#/components/schemas/A'}}}, {type: object, properties: {f: {$ref: '#/components/schemas/B'}}}]}
+`+refining("N", "M1", "A")+refining("M2", "M1", "Z")+refining("M3", "M2", "D")+refining("M4", "M3", "E"), budget.Unbounded())
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	fieldOf := func(name string) ir.TypeID {
+		flat := ir.FlattenedProperties(doc.Types, componentType(name))
+		member, ok := flatMember(flat, "f")
+		require.True(t, ok, name)
+		return member.Property.Type.Target
+	}
+	composes := func(name string, parts ...ir.TypeID) {
+		t.Helper()
+		model, ok := doc.Types[fieldOf(name)].(*ir.Model)
+		require.True(t, ok, "%s's f is a model: %s", name, fieldOf(name))
+		for _, part := range parts {
+			assert.True(t, irfacts.New(doc).CompositionReaches(model.ID, part), "%s's f composes %s", name, part)
+		}
+	}
+	composes("M1", componentType("A"), componentType("B"))
+	assert.Equal(t, fieldOf("M1"), fieldOf("N"), "N keeps M1's, composed of A")
+	assert.Equal(t, fieldOf("M1"), fieldOf("M2"), "M2 keeps M1's, composed of Z")
+	composes("M3", fieldOf("M1"), componentType("D"))
+	composes("M4", fieldOf("M3"), componentType("E"))
+	for _, diagnostic := range diags {
+		assert.NotContains(t, []string{"N", "M1", "M2", "M3", "M4"}, strings.TrimPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"),
+			"%+v", diagnostic)
+	}
+}
+
+// componentType is the ID of the component schema name.
+func componentType(name string) ir.TypeID {
+	return ir.TypeID("type/openapi/components/schemas/" + name)
+}
+
+// TestMembers_ASelfComposingModelIsCutWhereItsReadRunsOut pins the one read a
+// model's own composition still costs where it composes itself, a component of
+// one: read as it stands, charged its composition, so a run of no reads cuts it
+// there, reported at the model.
+func TestMembers_ASelfComposingModelIsCutWhereItsReadRunsOut(t *testing.T) {
+	t.Parallel()
+	_, diags, _ := settledUnder(t, "    A: {allOf: [{$ref: '#/components/schemas/A'}, {type: object, properties: {x: {type: integer}}}], "+
+		"properties: {x: {type: number}}}\n", budget.AtMost(0))
+
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/A"}, openapitest.PointersOf(diags, diag.BudgetExceeded), "%+v", diags)
+}
+
+// TestModelFields_ASourceNoDocumentRecordsIsNotPlaced pins a site whose Source
+// no document the compile read records: no node stands there and it admits
+// nothing, exactly or not.
+func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
+	t.Parallel()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    A: {type: string}\n"))
+	fields := modelFields{c: lowerer.Ctx, ts: lowerer.Types}
+	at := ir.Provenance{Source: 7, Pointer: "/components/schemas/A"}
+
+	assert.False(t, fields.Interned(at))
+	admits, exact := fields.Admits(at, merge.InstanceString)
+	assert.False(t, admits)
+	assert.False(t, exact)
 }

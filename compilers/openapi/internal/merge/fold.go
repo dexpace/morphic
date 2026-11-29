@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
@@ -35,10 +34,12 @@ type Merger struct {
 	// Sources names the documents a declaration's Provenance.Source indexes,
 	// so a report names the one an entry brought a declaration from (at).
 	Sources []ir.SourceInfo
-	// Reads is what remains of the run's reads, which telling whether one part's
-	// declaration stands within another's composition spends (ownership); nil
-	// reads without bound.
-	Reads *budget.Budget
+	// AliasChainIndex is the run's index of its alias chains, over the
+	// registry its settlements receive, and AliasChainReadings what merge reads
+	// of them through it: each built once a run, so a chain many models' folds
+	// read is read once.
+	AliasChainIndex    *ir.AliasChainIndex
+	AliasChainReadings *AliasChainReadings
 	// PrunedDiagnostics, when non-nil, records alternate messages for drop
 	// diagnostics naming an anonymous losing TypeID so post-settlement pruning
 	// can substitute them if and only if that TypeID is actually removed.
@@ -72,20 +73,24 @@ type FieldDeclarationContext interface {
 	// what a node no schema is written at is assembled from
 	// (folding.assembled); each is nil otherwise.
 	Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID
-	// Interned reports whether a node stands at pointer, which only the
-	// finished registry can answer.
-	Interned(pointer jsontext.Pointer) bool
-	// Alike reports whether what is written at a and at b reads each $ref it
-	// writes against one base, so the same text there says the same: under an
+	// Interned reports whether a node stands at the pointer at names, read in
+	// at's own document, which only the finished registry can answer.
+	Interned(at ir.Provenance) bool
+	// IsComposedOf reports whether id is composed of target: a path of one
+	// edge or more along ir.ComposedOf leads from one to the other, at any
+	// depth.
+	IsComposedOf(id, target ir.TypeID) bool
+	// Alike reports whether what is written at a and at b, each read in its own
+	// document, reads each $ref it writes against one base, so the same text there says the same: under an
 	// $id naming another URI, a $ref spelled alike names another schema. The
 	// fold asks it only of text writing one (annotation.WritesReference).
 	Alike(a, b ir.Provenance) bool
-	// Admits reports whether the schema written at a node's provenance admits
-	// every instance of kind, so the structure it lowered to admits each value
-	// of another type of that kind: `properties` alone constrains objects and
-	// admits a string (docs/compilers/openapi.md#allof-redeclared-property),
-	// while a bound or a value set beside it refuses some integers, so it
-	// admits integers but not every one. It is exact where the read follows all
+	// Admits reports whether the schema written at a node's provenance, read
+	// in its own document and dialect, admits every instance of kind, so the
+	// structure it lowered to admits each value of another type of that kind:
+	// `properties` alone admits a string
+	// (docs/compilers/openapi.md#allof-redeclared-property), while a bound
+	// beside it refuses some integers. It is exact where the read follows all
 	// the source writes; one it cannot place, or one writing what the read does
 	// not follow but which could refuse a value of some kind, is not, and
 	// decides nothing.
@@ -117,7 +122,12 @@ func (g *Merger) resolve(id ir.TypeID) (ir.TypeDef, bool) {
 // judgeAt is the judgment over g's registry of two declarations whose types
 // are written at a and b (declaration.sites).
 func (g *Merger) judgeAt(a, b []ir.Provenance) typeJudge {
-	return typeJudge{resolve: g.resolve, sites: declarationSites{walk: g.Walk, written: [2][]ir.Provenance{a, b}}}
+	return typeJudge{registry: g.registry(), sites: declarationSites{walk: g.Walk, written: [2][]ir.Provenance{a, b}}}
+}
+
+// registry is what g's judgments read of the registry and its alias chains.
+func (g *Merger) registry() registry {
+	return registry{resolve: g.resolve, readings: g.AliasChainReadings}
 }
 
 // declaration is one declaration of a field, as the walk lowered it, and how
@@ -352,7 +362,7 @@ func newFolding(merger *Merger, decls []declaration, field jsontext.Pointer) *fo
 // its type (drop).
 func (f *folding) foldType() {
 	target := f.meetField()
-	f.merged.Type = f.pos.null(registry{f.g.resolve}, func(i int) bool { return f.cone[i] }, 0)
+	f.merged.Type = f.pos.null(f.g.registry(), func(i int) bool { return f.cone[i] }, 0)
 	f.merged.Type.Target = target
 	for i := range f.decls {
 		if !f.cone[i] {
@@ -668,7 +678,7 @@ func metOrNil(a, b *ir.Constraints) *ir.Constraints {
 // writing another is reported and kept. Refusing first means a value the field
 // takes is kept whichever order the declarations come in.
 func (f *folding) foldValues() {
-	nullable := f.merged.Type.Nullable || registry{f.g.resolve}.isAnyType(f.merged.Type)
+	nullable := f.merged.Type.Nullable || f.g.registry().isAnyType(f.merged.Type)
 	takesDefault := make([]bool, len(f.decls))
 	takesExamples := make([]bool, len(f.decls))
 	for i, declaration := range f.decls {
@@ -940,7 +950,7 @@ func (f *folding) foldUnmodeled() {
 		declaration := f.decls[i]
 		given := declaration.property.Unmodeled
 		if f.cone[i] && declaration.property.Type.Target != f.merged.Type.Target {
-			given = narrowedUnmodeled(registry{f.g.resolve}, declaration.property.Type.Target, given)
+			given = narrowedUnmodeled(f.g.registry(), declaration.property.Type.Target, given)
 		}
 		for _, key := range slices.Sorted(maps.Keys(given)) {
 			entry := given[key]

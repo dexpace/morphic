@@ -9,7 +9,6 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/ir"
 )
@@ -296,8 +295,8 @@ func isBrought(declarationValue declaration) bool { return declarationValue.via 
 // a distributed variant shares with its siblings is not, and no schema between
 // the two stands as a node of its own (Merger.carriedApart).
 func (idx *ModelPropertyDeclarations) heldAlone(merger Merger, declarationValue declaration) bool {
-	model, at := idx.m.Provenance.Pointer, declarationValue.property.Provenance.Pointer
-	return model.Contains(at) && !merger.carriedApart(at, model)
+	model, at := idx.m.Provenance.Pointer, declarationValue.property.Provenance
+	return model.Contains(at.Pointer) && !merger.carriedApart(at, model)
 }
 
 // place writes property as the model's property at pos, or appends it where pos
@@ -345,9 +344,8 @@ type candidate struct {
 // (parts), and the one declaration each name its parts leave one of. A
 // declaration two parts bring is read once, at the first, and one within
 // another's composition is left out: the model composing it narrows it there
-// already. A part on a cycle may hold the model's own declaration, which the
-// model reads as its own, not brought. Names are read in order, as their walks
-// spend the run's reads (ownership).
+// already (leftOf). A part on a cycle may hold the model's own declaration,
+// which the model reads as its own, not brought.
 func (idx *ModelPropertyDeclarations) brought(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable) (map[string][]declaration, RedeclaredWireNameTable) {
 	parts := idx.parts()
 	byWire := map[string][]candidate{}
@@ -358,10 +356,9 @@ func (idx *ModelPropertyDeclarations) brought(merger Merger, tables map[ir.TypeI
 			}
 		}
 	}
-	owners := newOwnership(registry{merger.resolve}, merger.Reads)
 	out, inherited := map[string][]declaration{}, RedeclaredWireNameTable{}
 	for _, wire := range slices.Sorted(maps.Keys(byWire)) {
-		left := owners.left(byWire[wire])
+		left := leftOf(merger.Walk, byWire[wire])
 		for _, cd := range left {
 			out[wire] = append(out[wire], broughtDeclaration(cd.decl, &parts[cd.part]))
 		}
@@ -372,114 +369,24 @@ func (idx *ModelPropertyDeclarations) brought(merger Merger, tables map[ir.TypeI
 	return out, inherited
 }
 
-// ownership is what one settlement reads of the models its parts' declarations
-// come from: how far each one's composition reaches (reaching), through alias
-// scalars, Base and Mixins, read once per model however many names and
-// candidates ask of it, and only as far as a question needs. Each type it
-// reads is charged to reads, the run's, so no fixed depth decides an answer: a
-// walk the reads cut short leaves a candidate in, and the settlement reports
-// the cut.
-type ownership struct {
-	r     registry
-	reads *budget.Budget
-	walks map[ir.TypeID]*ownerWalk
-}
-
-// newOwnership returns the ownership one settlement reads through
-// registryValue, charging reads, which nil leaves without bound, as a Merger
-// naming none does.
-func newOwnership(registryValue registry, reads *budget.Budget) ownership {
-	if reads == nil {
-		reads = new(budget.Budget)
-	}
-	return ownership{r: registryValue, reads: reads, walks: map[ir.TypeID]*ownerWalk{}}
-}
-
-// ownerWalk is how far one model's composition has been read breadth first:
-// the types it reaches, those queued once, and those whose parts are yet to
-// read.
-type ownerWalk struct {
-	reached, queued map[ir.TypeID]bool
-	queue           []ir.TypeID
-}
-
-// reaching returns the types owner's composition reaches, read until it
-// reaches each of owners but owner, ends, or the reads run out. A hierarchy
-// composing a shared base at every level answers at its first level; one
-// composing at every level a model redeclaring a name it holds reads its whole
-// depth at each, its depth squared, until the reads run out (GitHub #1993).
-func (o ownership) reaching(owner ir.TypeID, owners map[ir.TypeID]bool) map[ir.TypeID]bool {
-	ownerWalkValue, read := o.walks[owner]
-	if !read {
-		ownerWalkValue = &ownerWalk{reached: map[ir.TypeID]bool{}, queued: map[ir.TypeID]bool{owner: true}, queue: []ir.TypeID{owner}}
-		o.walks[owner] = ownerWalkValue
-	}
-	missing := len(owners) - 1 - len(reachedOthers(ownerWalkValue.reached, owners, owner))
-	for len(ownerWalkValue.queue) > 0 && missing > 0 {
-		td, ok := o.r.resolve(ownerWalkValue.queue[0])
-		ownerWalkValue.queue = ownerWalkValue.queue[1:]
-		if !ok {
-			continue
-		}
-		parts := ir.ComposedOf(td)
-		if !o.reads.Spend(1 + len(parts)) {
-			ownerWalkValue.queue = nil
-			break
-		}
-		for _, part := range parts {
-			if !ownerWalkValue.reached[part] && part != owner && owners[part] {
-				missing--
-			}
-			ownerWalkValue.reached[part] = true
-			if !ownerWalkValue.queued[part] {
-				ownerWalkValue.queued[part] = true
-				ownerWalkValue.queue = append(ownerWalkValue.queue, part)
-			}
-		}
-	}
-	return ownerWalkValue.reached
-}
-
-// reachedOthers returns the members of owners but owner that reached holds,
-// reading the smaller of the two.
-func reachedOthers(reached, owners map[ir.TypeID]bool, owner ir.TypeID) []ir.TypeID {
-	small, large := reached, owners
-	if len(owners) < len(reached) {
-		small, large = owners, reached
-	}
-	var out []ir.TypeID
-	for id := range small {
-		if id != owner && large[id] {
-			out = append(out, id)
-		}
-	}
-	return out
-}
-
-// left returns cs, one name's candidates in part order, but those it reads
+// leftOf returns cs, one name's candidates in part order, but those it reads
 // elsewhere: one an earlier part brings, or one whose model another
 // candidate's composes without being composed by it in turn, as two models on
-// a cycle each compose the other. Each model's composition is read once, in
-// the order of their IDs, so the candidates cost their number, not its square,
-// and the reads run out at the same model in every run.
-func (o ownership) left(cs []candidate) []candidate {
+// a cycle each compose the other. The walk answers what composes what
+// (FieldDeclarationContext.IsComposedOf) at any depth, so no cut decides
+// which candidates stand.
+func leftOf(walk FieldDeclarationContext, cs []candidate) []candidate {
 	type key struct {
 		owner ir.TypeID
 		id    ir.PropertyID
 	}
-	owners, brought := map[ir.TypeID]bool{}, map[key]bool{}
+	var owners []ir.TypeID
 	for _, cd := range cs {
-		owners[cd.decl.Owner] = true
-	}
-	reach, composers := map[ir.TypeID]map[ir.TypeID]bool{}, map[ir.TypeID][]ir.TypeID{}
-	if len(owners) > 1 {
-		for _, owner := range slices.Sorted(maps.Keys(owners)) {
-			reach[owner] = o.reaching(owner, owners)
-			for _, part := range reachedOthers(reach[owner], owners, owner) {
-				composers[part] = append(composers[part], owner)
-			}
+		if !slices.Contains(owners, cd.decl.Owner) {
+			owners = append(owners, cd.decl.Owner)
 		}
 	}
+	brought := map[key]bool{}
 	var out []candidate
 	for _, cd := range cs {
 		keyValue := key{owner: cd.decl.Owner, id: cd.decl.Property.ID}
@@ -487,8 +394,10 @@ func (o ownership) left(cs []candidate) []candidate {
 			continue
 		}
 		brought[keyValue] = true
-		within := func(by ir.TypeID) bool { return !reach[cd.decl.Owner][by] }
-		if !slices.ContainsFunc(composers[cd.decl.Owner], within) {
+		within := func(by ir.TypeID) bool {
+			return by != cd.decl.Owner && walk.IsComposedOf(by, cd.decl.Owner) && !walk.IsComposedOf(cd.decl.Owner, by)
+		}
+		if !slices.ContainsFunc(owners, within) {
 			out = append(out, cd)
 		}
 	}
@@ -498,7 +407,7 @@ func (o ownership) left(cs []candidate) []candidate {
 // parts returns the types the model composes (ir.ComposedOf), each with the
 // entry naming it: the first the walk met, or one at the model, read first,
 // where none does. A type written twice brings its declarations once
-// (ownership.left).
+// (leftOf).
 func (idx *ModelPropertyDeclarations) parts() []composedEntry {
 	var out []composedEntry
 	for _, target := range ir.ComposedOf(idx.m) {

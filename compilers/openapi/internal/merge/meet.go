@@ -46,7 +46,7 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 	}
 	all := append([]member{base}, partners...)
 	nodes := make([]ir.TypeDef, len(all))
-	reg := registry{b.f.g.resolve}
+	reg := b.f.g.registry()
 	for k, member := range all {
 		td, ok := reg.resolve(member.ref.Target)
 		if !ok {
@@ -213,7 +213,7 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 		base, partners := position.meeting(all)
 		target = b.meetNode(base, partners, pointer, depth+1)
 	}
-	ref := position.null(registry{b.f.g.resolve}, all, depth+1)
+	ref := position.null(b.f.g.registry(), all, depth+1)
 	ref.Target = target
 	return ref
 }

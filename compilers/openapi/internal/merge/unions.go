@@ -4,8 +4,6 @@
 package merge
 
 import (
-	"slices"
-
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -43,11 +41,15 @@ func unionArms(typeJudgeValue typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeR
 // which the variants do not say, so a type within one of them is not shown to
 // be within td, and a field taking it would lose them.
 func boundsBeside(registryValue registry, td ir.TypeDef) bool {
-	chain, end := registryValue.aliasChain(td)
-	if union, ok := end.(*ir.Union); ok && union.Constraints != nil {
+	if union, ok := registryValue.unaliased(td).(*ir.Union); ok && union.Constraints != nil {
 		return true
 	}
-	return slices.ContainsFunc(chain, func(scalar *ir.Scalar) bool { return scalar.Constraints != nil })
+	scalar, alias := td.(*ir.Scalar)
+	if !alias || scalar.Base == nil {
+		return false
+	}
+	bounded, read := registryValue.chains().bounded.AnswerFor(scalar.Base.Target)
+	return scalar.Constraints != nil || read && bounded
 }
 
 // byVariants relates a type to union, an untagged union, where against is the

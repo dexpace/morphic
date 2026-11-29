@@ -83,6 +83,19 @@ type registry struct {
 	// resolve looks a type up in the registry: Merger.resolve, which a test
 	// counts the reads of.
 	resolve func(ir.TypeID) (ir.TypeDef, bool)
+	// readings are the run's readings of its alias chains, which every alias
+	// walk reads through (Merger.AliasChainReadings).
+	readings *AliasChainReadings
+}
+
+// chains returns the readings r reads alias chains through: the run's, or,
+// for a registry naming none, readings of its own over resolve, which read
+// each chain afresh.
+func (r registry) chains() *AliasChainReadings {
+	if r.readings != nil {
+		return r.readings
+	}
+	return NewAliasChainReadings(r.resolve, ir.NewAliasChainIndex(r.resolve), nil)
 }
 
 // declarationSites is where the two declarations a judgment compares were
@@ -248,35 +261,13 @@ func (j typeJudge) within(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeD
 	return j.composes(a.Target, b.Target) || (saysOnlyObject(bt) && instanceKind(j.unaliased(at)) == ir.KindModel)
 }
 
-// maxComposedParts bounds the types composes reads for one question. Stopping
-// early only misses a narrowing, which leaves two types for the field to
-// compose, and that loses nothing.
-const maxComposedParts = 64
-
 // composes reports whether id is composed of target: a chain of alias scalars,
 // Base and Mixins leads from one to the other, and every value of the first is
 // a value of what it composes. A folded field names no such link, so the answer
-// follows no fold. The walk reads at most maxComposedParts types.
-func (r registry) composes(id, target ir.TypeID) bool {
-	seen := map[ir.TypeID]bool{id: true}
-	queue := []ir.TypeID{id}
-	for len(queue) > 0 && len(seen) <= maxComposedParts {
-		td, ok := r.resolve(queue[len(queue)-1])
-		queue = queue[:len(queue)-1]
-		if !ok {
-			continue
-		}
-		for _, part := range ir.ComposedOf(td) {
-			if part == target {
-				return true
-			}
-			if !seen[part] {
-				seen[part] = true
-				queue = append(queue, part)
-			}
-		}
-	}
-	return false
+// follows no fold. The walk answers it (FieldDeclarationContext.IsComposedOf),
+// from an index a run builds once a round, so no depth decides it.
+func (j typeJudge) composes(id, target ir.TypeID) bool {
+	return j.sites.walk.IsComposedOf(id, target)
 }
 
 // bothModels returns a and b as models, and false where either is not one.
@@ -350,26 +341,42 @@ func (j typeJudge) classify(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 // topAt reads an alias of `{}`, since a type replacing it would lose it. Any
 // other structure is disjoint from the other type.
 func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, depth int, other JSONInstanceKind) relation {
-	chain, end := j.aliasChain(td)
-	if !isStructural(end) || !sourceAdmits(j.sites.walk, end.Common().Provenance, other) {
-		return relDisjoint
-	}
 	// A $ref carries the docs, deprecation and redaction of what it reaches
 	// down to the property, so a field's own type the declaration written at
 	// sites reached through one may hold them; one written there keeps them on
 	// itself alone (docs/ir/annotations.md#what-a-reference-carries-down).
 	carried := depth == 0 && !hoistedAt(td, sites)
-	saysNothing := structureAddsNothingBeyondBase(end, carried && len(chain) == 0)
-	for k, scalar := range chain {
-		if !sourceAdmits(j.sites.walk, scalar.Provenance, other) {
+	scalar, alias := td.(*ir.Scalar)
+	if !alias || scalar.Base == nil {
+		if !isStructural(td) || !sourceAdmits(j.sites.walk, td.Common().Provenance, other) {
 			return relDisjoint
 		}
-		saysNothing = saysNothing && aliasAddsNothingBeyondBase(scalar, carried && k == 0)
+		return narrowerUnlessSaid(structureAddsNothingBeyondBase(td, carried))
 	}
+	below, read := chainsAsking(j.registry, j.sites.walk).admissionOf(other).AnswerFor(scalar.Base.Target)
+	if !read || !below.admits || !sourceAdmits(j.sites.walk, scalar.Provenance, other) {
+		return relDisjoint
+	}
+	return narrowerUnlessSaid(below.saysNothing && aliasAddsNothingBeyondBase(scalar, carried))
+}
+
+// narrowerUnlessSaid is the other type's verdict against a structure admitting
+// every instance of its kind: narrower where the structure says nothing else,
+// and overlapping where it says more, which a type replacing it would lose.
+func narrowerUnlessSaid(saysNothing bool) relation {
 	if !saysNothing {
 		return relOverlap
 	}
 	return secondTypeIsNarrower
+}
+
+// chainsAsking returns the readings registryValue reads alias chains through,
+// the run's, or for a registry naming none readings of its own asking walk.
+func chainsAsking(registryValue registry, walk FieldDeclarationContext) *AliasChainReadings {
+	if registryValue.readings != nil {
+		return registryValue.readings
+	}
+	return NewAliasChainReadings(registryValue.resolve, ir.NewAliasChainIndex(registryValue.resolve), walk)
 }
 
 // sourceAdmits reports whether the source written at at admits every instance
@@ -500,30 +507,10 @@ func acrossInstances(a, b relation) relation {
 func saysItsValues(td ir.TypeDef) bool { return isLiteral(td) || isStructural(td) }
 
 // unaliased returns the type td stands for: td itself, or what a chain of alias
-// scalars ends in (aliasChain).
+// scalars ends in (docs/ir/scalars.md#aliases), td where the chain repeats a
+// type or names one the registry lacks.
 func (r registry) unaliased(td ir.TypeDef) ir.TypeDef {
-	_, end := r.aliasChain(td)
-	return end
-}
-
-// aliasChain returns the alias scalars a chain from td leads through, in order,
-// and the type it ends in: td itself where td is no alias
-// (docs/ir/scalars.md#aliases). The chain is bounded against a malformed
-// registry, as kindOf's is.
-func (r registry) aliasChain(td ir.TypeDef) ([]*ir.Scalar, ir.TypeDef) {
-	var chain []*ir.Scalar
-	for range maxTypeResolveDepth {
-		scalar, alias := td.(*ir.Scalar)
-		if !alias || scalar.Base == nil {
-			return chain, td
-		}
-		next, ok := r.resolve(scalar.Base.Target)
-		if !ok {
-			return chain, td
-		}
-		chain, td = append(chain, scalar), next
-	}
-	return chain, td
+	return r.chains().endOf(td)
 }
 
 // againstKind judges td, which ends in no primitive kind and is no structure
@@ -785,22 +772,15 @@ func isTop(td ir.TypeDef) bool {
 // keeps what is written beside its $ref itself. Any other alias holds nothing
 // but where it was declared, so no type replacing it loses anything.
 func (r registry) topAt(td ir.TypeDef, depth int) bool {
-	carried := depth == 0
-	for range maxTypeResolveDepth {
-		scalar, alias := td.(*ir.Scalar)
-		if !alias {
-			return isTop(td)
-		}
-		if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar, carried) {
-			return false
-		}
-		next, ok := r.resolve(scalar.Base.Target)
-		if !ok {
-			return false
-		}
-		td, carried = next, false
+	scalar, alias := td.(*ir.Scalar)
+	if !alias {
+		return isTop(td)
 	}
-	return false
+	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar, depth == 0) {
+		return false
+	}
+	top, read := r.chains().top.AnswerFor(scalar.Base.Target)
+	return read && top
 }
 
 // aliasAddsNothingBeyondBase reports whether the alias scalar holds nothing but
@@ -1015,9 +995,9 @@ func (j typeJudge) memberHolding(typeRef, irTypeRef ir.TypeRef, rel relation) (h
 // composedBeside reports whether the fold composes typeRef and irTypeRef beside
 // each other: each a model, a map or a union, and one of them a model
 // (position.composition).
-func (j typeJudge) composedBeside(typeRef, irTypeRef ir.TypeRef) bool {
-	xn, xok := j.composable(typeRef)
-	yn, yok := j.composable(irTypeRef)
+func (r registry) composedBeside(typeRef, irTypeRef ir.TypeRef) bool {
+	xn, xok := r.composable(typeRef)
+	yn, yok := r.composable(irTypeRef)
 	_, xModel := xn.(*ir.Model)
 	_, yModel := yn.(*ir.Model)
 	return xok && yok && (xModel || yModel)
@@ -1067,12 +1047,6 @@ func byNull(a, b ir.TypeRef) relation {
 		return firstTypeIsNarrower
 	}
 }
-
-// maxTypeResolveDepth bounds the Base chain kindOf follows (styleguide
-// bounded-recursion rule). A scalar Base chain is far shorter than this in a
-// well-formed document, so the cap only guards a pathological or malformed
-// registry.
-const maxTypeResolveDepth = 64
 
 // valueKind is what the judgment reads a type's values as: the primitive kind
 // the type ends in, and the held format that narrows it, if any. A held format
@@ -1159,56 +1133,20 @@ func formatAgainst(f string, valueKindValue valueKind) relation {
 // primitive kind (a model, union, list, tuple, literal, external, or a
 // base-less opaque scalar). A Scalar leads to the type its values travel as
 // (travelsAs), and the first Encoding met decides how the kind reached is read
-// (kindUnder). The chain is bounded against a malformed registry.
-//
-// An Enum resolves via its ValueType (docs/ir/enums.md). A Literal is left
-// unresolved: a ValueNumber literal spans integer, number, float and decimal,
-// so no one kind stands for it.
+// (kindUnder). Each type a walk passes is read once a run
+// (AliasChainReadings.kindAt). An Enum resolves via its ValueType
+// (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber literal
+// spans integer, number, float and decimal.
 func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
-	id := ref.Target
-	var first *ir.Encoding
-	for range maxTypeResolveDepth {
-		td, ok := r.resolve(id)
-		if !ok {
-			return valueKind{}, false
-		}
-		switch t := td.(type) {
-		case *ir.Primitive:
-			return kindUnder(first, t.PrimitiveKind), true
-		case *ir.Enum:
-			return valueKind{primitive: t.ValueType}, true
-		case *ir.Scalar:
-			if t.Base == nil {
-				return valueKind{}, false
-			}
-			if first == nil {
-				first = t.Encoding
-			}
-			id = r.travelsAs(t)
-		default:
-			return valueKind{}, false
-		}
+	link := r.chains().kindAt(ref.Target)
+	switch {
+	case !link.ok:
+		return valueKind{}, false
+	case link.enum:
+		return valueKind{primitive: link.primitive}, true
+	default:
+		return kindUnder(link.encoding, link.primitive), true
 	}
-	return valueKind{}, false
-}
-
-// travelsAs returns the type the values of scalar are instances of: its Base,
-// but for a Base its Encoding's WireType does not spell, whose values then
-// travel as that type, as an instant written as its seconds is a number. A Base
-// the WireType spells keeps its own kind, as bytes written as a base64 string
-// do.
-func (r registry) travelsAs(scalar *ir.Scalar) ir.TypeID {
-	if scalar.Encoding == nil || scalar.Encoding.WireType == nil {
-		return scalar.Base.Target
-	}
-	base, baseOK := r.resolve(scalar.Base.Target)
-	wire, wireOK := r.resolve(scalar.Encoding.WireType.Target)
-	bp, baseIsPrimitive := base.(*ir.Primitive)
-	wp, wireIsPrimitive := wire.(*ir.Primitive)
-	if !baseOK || !wireOK || !baseIsPrimitive || !wireIsPrimitive || spelledIn(bp.PrimitiveKind, wp.PrimitiveKind) {
-		return scalar.Base.Target
-	}
-	return scalar.Encoding.WireType.Target
 }
 
 // spelledIn reports whether JSON writes a value of primitiveKind as an instance

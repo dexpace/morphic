@@ -75,15 +75,17 @@ var callShapeBaseline = map[string]map[string]int{
 		// they return: immediate callbacks. operation's are a union's file reading
 		// and the store of what parts read of unions.
 		"compilers/openapi/internal/operation": 2,
-		"compilers/openapi/internal/schema":    26,
+		"compilers/openapi/internal/schema":    27,
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
-		// merge.FieldDeclarationContext: Alike three times, Admits once, Mint
-		// once and Interned once. merge.DeclarationConstructRenderer, a lazy
-		// render of a declaration nobody may keep. And the predicate SelectBase
-		// calls before it returns, an immediate callback.
-		"compilers/openapi/internal/schema": 8,
+		// merge.FieldDeclarationContext: Alike three times, IsComposedOf three
+		// times, Admits once, Mint once and Interned once.
+		// merge.DeclarationConstructRenderer, a lazy render of a declaration
+		// nobody may keep. The predicate SelectBase calls before it returns, an
+		// immediate callback. And the lookup merge.AliasChainReadings reads
+		// types through, at seven sites: a designed seam.
+		"compilers/openapi/internal/schema": 18,
 	},
 	"compilers/openapi/internal/nodeview": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal
@@ -148,9 +150,13 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 	"ir": {
 		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
-		// ir.AliasChainIndex reads its types through: a designed seam.
+		// ir.AliasChainIndex reads its types through, and the steps and joins
+		// an ir.AliasChainAnswers and an ir.AliasChainSegmentJoins are built of:
+		// designed seams.
 		"compilers/openapi":                    2,
+		"compilers/openapi/internal/merge":     12,
 		"compilers/openapi/internal/promotion": 1,
+		"compilers/openapi/internal/schema":    1,
 		"engine/report":                        1,
 		"internal/census":                      1,
 		"internal/harness":                     1,
