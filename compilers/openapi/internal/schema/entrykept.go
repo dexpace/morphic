@@ -424,12 +424,24 @@ func keyIndex(schema *statement.Schema, keyword string) int {
 // otherwiseReport reports the keywords apart, which an inline entry of comp
 // the position lowers from, written at pointer, writes otherwise than another
 // writer keeps them, kept under its entry's key, which every carrier's key
-// ends in, so the report names the entry's path.
+// ends in, so the report names the entry's path. It names those writers as
+// written: the keywords beside the allOf, where they write one, else its
+// other entries.
 func otherwiseReport(loweringContext lowering.Ctx, comp allOfComposition, apart []string, pointer jsontext.Pointer) ir.Diagnostic {
+	position := heldAt(loweringContext, comp.pointer).Schema
+	beside := slices.ContainsFunc(apart, func(key string) bool { return hasKey(position, key) })
+	elsewhere := slices.ContainsFunc(apart, func(key string) bool { return !hasKey(position, key) })
+	writers, differ := "the keywords beside "+comp.subject(), "otherwise than"
+	switch {
+	case !beside:
+		writers, differ = "the other entries of "+comp.subject(), "differently from"
+	case elsewhere:
+		writers += " and its other entries"
+	}
 	return loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
-		"the keywords beside %s write %s otherwise than this inline entry, and one Unmodeled entry under a keyword holds "+
-			"one value; the entry's are kept verbatim under Unmodeled under the key naming it, %s, the rest of it lowered",
-		comp.subject(), strings.Join(apart, ", "), comp.entryPath(pointer))
+		"%s write %s %s this inline entry, and one Unmodeled entry under a keyword holds one value; the entry's are "+
+			"kept verbatim under Unmodeled under the key naming it, %s, the rest of it lowered",
+		writers, strings.Join(apart, ", "), differ, comp.entryPath(pointer))
 }
 
 // claimOwnKeywords claims each keyword of k.own, written at site, under its
