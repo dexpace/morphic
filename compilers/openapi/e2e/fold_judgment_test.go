@@ -357,8 +357,8 @@ func TestFoldJudgment_AFieldsCompositionElectsItsBaseAsAWrittenAllOfDoes(t *test
 func TestValueAdmission_PassJudgesUnionsAndModelsOnACompiledDocument(t *testing.T) {
 	t.Parallel()
 	spec := admissionSpec("3.1.0", "",
-		"S1: {properties: {bar: {type: integer}}, required: [bar]}",
-		"S2: {properties: {foo: {type: string}}, required: [foo]}",
+		"Bars: {properties: {bar: {type: integer}}, required: [bar]}",
+		"Foos: {properties: {foo: {type: string}}, required: [foo]}",
 		"B: {type: object, properties: {a: {type: integer}}, additionalProperties: {type: string}}",
 		"C: {allOf: [{$ref: '#/components/schemas/B'}], properties: {c: {type: boolean}}}",
 		"D: {type: object, required: [z], properties: {z: {type: integer}}}",
@@ -378,9 +378,9 @@ func TestValueAdmission_PassJudgesUnionsAndModelsOnACompiledDocument(t *testing.
 		"H: {type: object, properties: {"+strings.Join([]string{
 			"u: {oneOf: [{type: string}, {type: integer}], default: true}",
 			"ui: {oneOf: [{type: string}, {type: integer}], default: 3}",
-			"s: {oneOf: [{$ref: '#/components/schemas/S1'}, {$ref: '#/components/schemas/S2'}], default: {bar: 2}}",
-			"sboth: {oneOf: [{$ref: '#/components/schemas/S1'}, {$ref: '#/components/schemas/S2'}], default: {foo: x, bar: 2}}",
-			"snone: {oneOf: [{$ref: '#/components/schemas/S1'}, {$ref: '#/components/schemas/S2'}], default: {}}",
+			"s: {oneOf: [{$ref: '#/components/schemas/Bars'}, {$ref: '#/components/schemas/Foos'}], default: {bar: 2}}",
+			"sboth: {oneOf: [{$ref: '#/components/schemas/Bars'}, {$ref: '#/components/schemas/Foos'}], default: {foo: x, bar: 2}}",
+			"snone: {oneOf: [{$ref: '#/components/schemas/Bars'}, {$ref: '#/components/schemas/Foos'}], default: {}}",
 			"cz: {$ref: '#/components/schemas/C', default: {z: 1}}",
 			"cc: {$ref: '#/components/schemas/C', default: {c: true}}",
 			"ucd: {oneOf: [{$ref: '#/components/schemas/C'}, {$ref: '#/components/schemas/D'}], default: {z: 1}}",
