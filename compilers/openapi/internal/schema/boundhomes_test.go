@@ -133,3 +133,21 @@ func TestRefinement_AnOwnedNodeHoldsTheSameWhicheverIsDeclaredFirst(t *testing.T
 		assert.Empty(t, cmp.Diff(first.Types, second.Types), name)
 	}
 }
+
+// TestRefinement_ABodyBesideAKeptUnionHoldsTheBoundsItsEntriesFold pins that an
+// array written beside a oneOf kept verbatim holds the bound its allOf entry
+// writes as well as its own: the union holds no bound, so the body's own types
+// decide where its entries' bounds land, at 3.0 as at 3.1.
+func TestRefinement_ABodyBesideAKeptUnionHoldsTheBoundsItsEntriesFold(t *testing.T) {
+	t.Parallel()
+	const schema = "    F: {type: array, uniqueItems: true, items: {type: string}," +
+		" oneOf: [{items: {maxLength: 2}}, {minItems: 4}], allOf: [{maxItems: 9}]}\n"
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, schema))
+		openapitest.RequireNoErrorDiags(t, diags)
+		require.Equal(t, string(ir.ReasonValidationOnly), unionReading(doc, "F"), "%s: the union is kept verbatim", version)
+		cons := constraintsOf(t, typeByName(doc, "F"))
+		require.NotNil(t, cons, version)
+		assert.Equal(t, ir.Constraints{MaxItems: new(int64(9)), UniqueItems: true}, *cons, version)
+	}
+}
