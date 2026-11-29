@@ -121,12 +121,14 @@ func TestRefConjunction_ACarrierOfAnAllOfOfOneRefReadsItsTargetsDocs(t *testing.
 	assert.Equal(t, params[0].Docs, params[1].Docs, "the parameter reads the docs alike in either spelling")
 }
 
-// TestRefConjunction_AKeywordBesideAValueSetIsKeptOnceOnItsNode holds that a
-// keyword no Enum holds, written beside a value set narrowing a $ref, is kept
-// once on the Enum the position lowers to, whether the value set is written
-// beside the $ref, beside an allOf of it or on an entry of that allOf, at a
-// component and at a property.
-func TestRefConjunction_AKeywordBesideAValueSetIsKeptOnceOnItsNode(t *testing.T) {
+// TestRefConjunction_ABoundBesideAValueSetIsHeldOnItsNode holds that a bound
+// of the value kind, written beside a value set narrowing a $ref, is held once
+// in the Constraints of the Enum the position lowers to (GitHub #2004), and the
+// beaten $ref kept once on it, whether the value set is written beside the
+// $ref, beside an allOf of it or on an entry of that allOf, at a component and
+// at a property. Where the $ref is read beside a value set turns on the
+// keyword-reach decisions.
+func TestRefConjunction_ABoundBesideAValueSetIsHeldOnItsNode(t *testing.T) {
 	t.Parallel()
 	for name, schema := range map[string]string{
 		"beside the $ref":   "{" + refTo("Str") + ", enum: [a, b], pattern: '^a'}",
@@ -142,9 +144,9 @@ func TestRefConjunction_AKeywordBesideAValueSetIsKeptOnceOnItsNode(t *testing.T)
 			}
 			enum, ok := kindNode(t, doc, id).(*ir.Enum)
 			require.True(t, ok, at)
-			assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:pattern"}, slices.Collect(maps.Keys(enum.Unmodeled)), at)
-			assert.JSONEq(t, `"^a"`, string(enum.Unmodeled["openapi:pattern"].Value), at)
-			assert.Equal(t, 2, degradedInfosUnder(diags, site.pointer), "%s: one report for each keyword kept", at)
+			assert.ElementsMatch(t, []string{"openapi:$ref"}, slices.Collect(maps.Keys(enum.Unmodeled)), at)
+			assert.Equal(t, &ir.Constraints{Pattern: "^a"}, enum.Constraints, at)
+			assert.Equal(t, 1, degradedInfosUnder(diags, site.pointer), "%s: one report, for the $ref kept", at)
 		}
 	}
 }

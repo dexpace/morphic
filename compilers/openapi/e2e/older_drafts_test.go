@@ -154,11 +154,12 @@ func TestOlderDrafts_ATypeListsArrayVariantIsTheTupleWritten(t *testing.T) {
 }
 
 // TestOlderDrafts_ATupleIsReadInTheDialectWhereItIsWritten pins a draft's tuple
-// beneath a type list's array variant, which stands at a pointer of its own, to
-// the dialect of the resource it is written in: the variant's items, a draft 7
-// resource of its own, is the Tuple it is under a type array, and so is the
-// variant of a type list a draft 7 allOf entry writes, which stands under the
-// position's pointer, though the document reads 2020-12.
+// beneath a type list's array variant to the dialect of the resource it is
+// written in: the variant's items, a draft 7 resource of its own, is the Tuple
+// it is under a type array, at the pointer where it is written rather than
+// beneath the variant's (GitHub #1888), and so is the variant of a type list a
+// draft 7 allOf entry writes, which stands under the position's pointer,
+// though the document reads 2020-12.
 func TestOlderDrafts_ATupleIsReadInTheDialectWhereItIsWritten(t *testing.T) {
 	t.Parallel()
 	const items = "items: {$id: 'https://example.com/%s', $schema: " + draft07 + ", type: array, items: [{type: string}]}"
@@ -169,7 +170,7 @@ func TestOlderDrafts_ATupleIsReadInTheDialectWhereItIsWritten(t *testing.T) {
 			", type: [string, array], items: [{type: string}]}, {description: d}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, id := range []ir.TypeID{
-		"type/anonymous/components/schemas/Variant/type/1/items", "type/anonymous/components/schemas/Array/items", "type/anonymous/components/schemas/Entry/type/1",
+		"type/anonymous/components/schemas/Variant/items", "type/anonymous/components/schemas/Array/items", "type/anonymous/components/schemas/Entry/type/1",
 	} {
 		tuple, ok := doc.Types[id].(*ir.Tuple)
 		require.True(t, ok, "%s is the tuple its resource writes", id)

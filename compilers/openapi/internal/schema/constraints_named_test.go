@@ -760,10 +760,10 @@ func TestConstraints_ABoundIsReadTheSameInEitherDeclarationOrder(t *testing.T) {
 
 // TestConstraints_AReferenceLandingOnAPropertyReadsItsNode pins a $ref naming a
 // property's own schema, a union's or an enum's with a bound beside it: the
-// bound is on the node the property owns, in the Union's Constraints or the
-// Enum's Unmodeled, which the property and the landing both reach through
-// their references, neither holding a copy, whichever of the two is declared
-// first (GitHub #1924, #1988).
+// bound is on the node the property owns, in the Union's or the Enum's
+// Constraints (GitHub #2004), which the property and the landing both reach
+// through their references, neither holding a copy, whichever of the two is
+// declared first (GitHub #1924, #1988).
 func TestConstraints_AReferenceLandingOnAPropertyReadsItsNode(t *testing.T) {
 	t.Parallel()
 	const holder = "    H: {type: object, properties: {u: {oneOf: [{type: string}, {type: integer}], minLength: 1}, " +
@@ -784,7 +784,8 @@ func TestConstraints_AReferenceLandingOnAPropertyReadsItsNode(t *testing.T) {
 		assert.Nil(t, propertyOf(t, doc, "H", "u").Constraints)
 		enum, ok := doc.Types["type/anonymous/components/schemas/H/properties/e"].(*ir.Enum)
 		require.True(t, ok, "got %T", doc.Types["type/anonymous/components/schemas/H/properties/e"])
-		assert.Contains(t, enum.Unmodeled, "openapi:minLength")
+		assert.Equal(t, want, enum.Constraints)
+		assert.NotContains(t, enum.Unmodeled, "openapi:minLength")
 		assert.Nil(t, propertyOf(t, doc, "H", "e").Constraints)
 		for _, name := range []string{"qu", "qe"} {
 			property := propertyOf(t, doc, "A", name)

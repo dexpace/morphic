@@ -350,6 +350,7 @@ func TestConstraints_AModifierATypeCannotTakeIsKeptUnread(t *testing.T) {
 // node holds those its kind takes, a Scalar hoisted for its format, a Model and
 // a union alike, so each bound is written once. The Union a type list lowers to
 // holds none, its variants holding each (docs/compilers/openapi.md#type-arrays),
+// but the Union of literals a mixed enum lowers to holds them (GitHub #2004),
 // and neither does one beside which no branch takes the bound.
 func TestConstraints_ACarrierOwningItsNodeHoldsNoBound(t *testing.T) {
 	t.Parallel()
@@ -359,7 +360,7 @@ func TestConstraints_ACarrierOwningItsNodeHoldsNoBound(t *testing.T) {
 		"{oneOf: [{type: string}, {type: integer}], maxLength: 3}":     {MaxLength: new(int64(3))},
 		"{type: [string, integer], maxLength: 3, minimum: 1}":          nil,
 		"{type: [string, integer], format: x-mine, maxLength: 3}":      nil,
-		"{type: [string, integer], enum: [a, 1], maxLength: 3}":        nil,
+		"{type: [string, integer], enum: [a, 1], maxLength: 3}":        {MaxLength: new(int64(3))},
 		"{oneOf: [{type: string}, {type: integer}], minProperties: 1}": nil,
 	} {
 		doc, diags := parseFull(t, atEverySite("3.1.0", schema))
@@ -378,9 +379,10 @@ func TestConstraints_ACarrierOwningItsNodeHoldsNoBound(t *testing.T) {
 // TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome pins a value bound
 // written beside a union, a value set or a branch folding into either, at every
 // site atEverySite writes: a oneOf or anyOf holds it in its Union's
-// Constraints, whether or not its branches list values, and an Enum, a Literal
-// or the Union of literals a mixed enum lowers to keeps it verbatim, once, with
-// one report. A carrier holds none either way (GitHub #1924, #1988).
+// Constraints, whether or not its branches list values, an Enum in its own and
+// the Union of literals a mixed enum lowers to in its Union's (GitHub #2004),
+// and a Literal keeps it verbatim, once, with one report. A carrier holds none
+// either way (GitHub #1924, #1988).
 func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -389,6 +391,9 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 		// kept is the key the node keeps the bound under where it holds none,
 		// reported once at the site's pointer and under, naming bound.
 		kept, under, bound string
+		// besides holds words of the one info the lowering draws at the site
+		// apart from any bound, where it draws one.
+		besides string
 	}{
 		{schema: "{oneOf: [{type: string}, {type: integer}], minLength: 1}", held: &ir.Constraints{MinLength: new(int64(1))}},
 		{schema: "{anyOf: [{type: string}, {type: 'null'}, {type: integer}], minLength: 1}", held: &ir.Constraints{MinLength: new(int64(1))}},
@@ -397,10 +402,10 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 		{schema: "{oneOf: [{enum: [a, bb]}, {type: integer}], maxLength: 1}", held: &ir.Constraints{MaxLength: new(int64(1))}},
 		{schema: "{oneOf: [{const: a}, {const: bb}], maxLength: 1}", held: &ir.Constraints{MaxLength: new(int64(1))}},
 		{schema: "{anyOf: [{const: 1}, {enum: [2, 3]}], maximum: 1}", held: &ir.Constraints{Max: new(ir.BigVal("1"))}},
-		{schema: "{type: string, enum: [a, bb], minLength: 1}", kept: "minLength", bound: "minLength"},
-		{schema: "{type: [string, 'null'], enum: [a, null], minLength: 1}", kept: "minLength", bound: "minLength"},
+		{schema: "{type: string, enum: [a, bb], minLength: 1}", held: &ir.Constraints{MinLength: new(int64(1))}},
+		{schema: "{type: [string, 'null'], enum: [a, null], minLength: 1}", held: &ir.Constraints{MinLength: new(int64(1))}},
 		{schema: "{const: abc, minLength: 1}", kept: "minLength", bound: "minLength"},
-		{schema: "{enum: [a, 1], minLength: 1}", kept: "minLength", bound: "minLength"},
+		{schema: "{enum: [a, 1], minLength: 1}", held: &ir.Constraints{MinLength: new(int64(1))}, besides: "union of literals"},
 		{schema: "{type: string, enum: [a, bb], allOf: [{maxLength: 9}]}", kept: "maxLength", under: "/allOf/0", bound: "maxLength"},
 	} {
 		doc, diags := parseFull(t, atEverySite("3.1.0", tc.schema))
@@ -411,7 +416,11 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 				assert.Equal(t, tc.held, heldBounds(site.node), "%s: %s", tc.schema, site.pointer)
 				assert.Empty(t, site.node.Common().Unmodeled, "%s: %s", tc.schema, site.pointer)
 				assert.Nil(t, site.held, "%s: the carrier at %s", tc.schema, site.pointer)
-				assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, site.pointer), "%s: %s", tc.schema, site.pointer)
+				reported := diagsAtPointer(diags, diag.DegradedConstruct, site.pointer)
+				if tc.besides != "" && len(reported) == 1 && strings.Contains(reported[0].Message, tc.besides) {
+					reported = nil
+				}
+				assert.Empty(t, reported, "%s: %s", tc.schema, site.pointer)
 				continue
 			}
 			assert.Nil(t, site.held, "%s: the carrier at %s", tc.schema, site.pointer)

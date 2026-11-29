@@ -70,10 +70,10 @@ func TestLower_TupleRest(t *testing.T) {
 			consts: &ir.Constraints{MinItems: i64(3), MaxItems: i64(1), UniqueItems: true},
 		},
 		{
-			name: "unevaluatedItems is kept and the rest read from items alone",
+			// Nothing beside it evaluates an element past the head, so it lowers
+			// as items false does (GitHub #1883).
+			name: "a live unevaluatedItems false closes the tuple past its head",
 			body: head + "      unevaluatedItems: false\n",
-			rest: "type/primitive/any",
-			kept: []string{"openapi:unevaluated"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

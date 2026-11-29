@@ -7,8 +7,6 @@
 package e2e_test
 
 import (
-	"maps"
-	"slices"
 	"strings"
 	"testing"
 
@@ -78,11 +76,11 @@ func TestStringConstUnion_NormalizesToItsEnumSpelling(t *testing.T) {
 }
 
 // TestStringConstUnion_ABoundBesideTheSetKeepsTheUnion pins a bound written
-// beside a union of string consts: the Union holds it, which an Enum has no
-// field for, so pass.ConstUnions leaves the union, while the enum spelling's
-// Enum keeps the bound verbatim. Neither carrier holds it, each leaving it to
-// the node it names (docs/compilers/openapi.md#string-const-union, GitHub
-// #1924, #1988).
+// beside a union of string consts: the Union holds it, and pass.ConstUnions
+// leaves the union, while the enum spelling's Enum holds the bound in its own
+// Constraints (GitHub #2004). Neither carrier holds it, each leaving it to the
+// node it names (docs/compilers/openapi.md#string-const-union, GitHub #1924,
+// #1988).
 func TestStringConstUnion_ABoundBesideTheSetKeepsTheUnion(t *testing.T) {
 	t.Parallel()
 	doc := compileComponentSpec(t, openapitest.ComponentSpec(`
@@ -108,7 +106,8 @@ func TestStringConstUnion_ABoundBesideTheSetKeepsTheUnion(t *testing.T) {
 	for _, id := range []ir.TypeID{componentID("Enum"), "type/anonymous/components/schemas/H/properties/e"} {
 		enum, ok := got.Types[id].(*ir.Enum)
 		require.True(t, ok, "%s is an enum, got %T", id, got.Types[id])
-		assert.Equal(t, []string{"openapi:maxLength"}, slices.Sorted(maps.Keys(enum.Unmodeled)), id)
+		assert.Equal(t, want, enum.Constraints, id)
+		assert.Empty(t, enum.Unmodeled, id)
 	}
 	model, ok := typeByName(got, "H").(*ir.Model)
 	require.True(t, ok)

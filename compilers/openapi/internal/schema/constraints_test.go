@@ -1141,6 +1141,8 @@ func heldBounds(td ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.Union:
 		return n.Constraints
+	case *ir.Enum:
+		return n.Constraints
 	default:
 		return nil
 	}
