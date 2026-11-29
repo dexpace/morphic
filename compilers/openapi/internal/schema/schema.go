@@ -580,11 +580,6 @@ func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 	if len(typingValue.types) > 1 {
 		return lowerTypeList(loweringContext, ts, depth, schema, pointer, typingValue, st)
 	}
-	if declaresUnion(schema) {
-		// Lowering a structural body beside an unmodeled union: boundsHeldAt
-		// saw the union, so compute the body's typing homes directly.
-		homes = typingHomes(schema, typingValue, st.takes(loweringContext, schema))
-	}
 	var built builtPosition
 	var shared keySet
 	var diags []ir.Diagnostic
