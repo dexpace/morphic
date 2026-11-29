@@ -6021,14 +6021,18 @@ An expanded reference lowers to a `TypeRef` whose `Target` is the ID of the type
 names, the one a `$ref` to that position resolves to: a named source component's, or the type that
 position's pointer gives in its document's namespace ([identity](../ir/identity.md#across-documents)),
 built once, from the declaration there, whichever reference asks for it first. No node is minted or
-copied per use, so which reference or declaration lowers first decides nothing, and one written alone
-at a position no carrier holds is the type of the position it names, as a `$ref` there would be,
-with no alias hoisted between. Its `Nullable` is what the keywords beside the reference admit, as
-beside a `$ref`; what its target admits is not read yet. Likewise a `$ref` whose one other keyword
-is one a reader other than the census of unknown keywords takes, `definitions` under draft-04,
-draft-06 or draft-07 or `$recursiveAnchor` under 2019-09, lowers to its target at `items`,
-`prefixItems`, an `allOf` entry, `additionalProperties`, a `oneOf` branch or a body, with no alias
-holding only its `Base` between.
+copied per use, so which reference or declaration lowers first decides nothing, and one at a
+position no carrier holds, written alone or beside only keywords no node holds (`$anchor`,
+`$comment`, `$defs`, `$dynamicAnchor`, a `nullable` in a 3.1 or 3.2 document, `definitions` under
+draft-04, draft-06 or draft-07, `$recursiveAnchor` under 2019-09), is the type of the position it
+names, as a `$ref` there would be, with no alias hoisted between, at `items`, `prefixItems`,
+`additionalProperties`, a `oneOf` branch or a body. Its `Nullable` is what the keywords beside the
+reference admit, as beside a `$ref`, so a `nullable` beside it stays on the reference; what its
+target admits is not read yet. A `$ref`, or a `$dynamicRef` naming a JSON pointer, whose one other
+keyword is `definitions` under draft-04, draft-06 or draft-07 or `$recursiveAnchor` under 2019-09
+lowers to its target the same way at those positions and at an `allOf` entry, and a component
+written so over an object is the `Model` whose `Base` is its target that a component writing an
+annotation beside the `$ref` is, where it was a `Scalar` with that `Base`: its own ID changes kind.
 
 A reference is irreducible — and is then kept verbatim under `openapi:$dynamicRef` or
 `openapi:$recursiveRef` (`degraded_lowering`) with an info `openapi/degraded-construct` at it naming

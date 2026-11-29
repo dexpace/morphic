@@ -1287,12 +1287,17 @@ it sees. Changes made together in one bump are listed together under it.
   nil) holds the bounds an enum's schema writes of the kinds of value its `ValueType` holds, closed
   or open ([enums](./enums.md#bounds)), and `ir/bound-of-another-kind` holds an enum to them. No
   compiler writes either yet. A consumer pinned to 0.73.0 refuses a document carrying either member.
-  The OpenAPI compiler lowers an expanded dynamic reference written alone at a position no carrier
-  holds to the type of the position it names, as a `$ref` there is, where an alias holding only its
-  `Base` stood ([`dynamic-ref`](../compilers/openapi.md#dynamic-ref)). A `$ref` whose one other
-  keyword is `definitions` under draft-04, draft-06 or draft-07, or `$recursiveAnchor` under
-  2019-09, lowers to its target the same way at `items`, `prefixItems`, an `allOf` entry,
-  `additionalProperties`, a `oneOf` branch or a body
-  ([`unknown-keys`](../compilers/openapi.md#unknown-keys)). It names a schema by the titles
-  its statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref` names nothing
-  names no node ([`naming`](../compilers/openapi.md#naming)).
+  The OpenAPI compiler lowers an expanded dynamic reference at a position no carrier holds to the
+  type of the position it names, as a `$ref` there is, where an alias holding only its `Base` stood:
+  written alone, or beside only keywords no node holds (`$anchor`, `$comment`, `$defs`,
+  `$dynamicAnchor`, a `nullable` in a 3.1 or 3.2 document, which stays on the reference,
+  `definitions` under draft-04, draft-06 or draft-07, `$recursiveAnchor` under 2019-09), at `items`,
+  `prefixItems`, `additionalProperties`, a `oneOf` branch or a body
+  ([`dynamic-ref`](../compilers/openapi.md#dynamic-ref)). A `$ref`, or a `$dynamicRef` naming a JSON
+  pointer, whose one other keyword is `definitions` under draft-04, draft-06 or draft-07 or
+  `$recursiveAnchor` under 2019-09 lowers to its target the same way there and at an `allOf` entry.
+  That changes what a component's own ID holds: a component written so over an object is now the
+  `Model` whose `Base` is its target, as one writing an annotation beside its `$ref` is, where it
+  was a `Scalar` with that `Base` ([`unknown-keys`](../compilers/openapi.md#unknown-keys)). It names
+  a schema by the titles its statement's conjuncts write, so a title nested in an `allOf` entry
+  whose `$ref` names nothing names no node ([`naming`](../compilers/openapi.md#naming)).
