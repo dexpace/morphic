@@ -36,7 +36,7 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		// The node keeps the content vocabulary the entry writes where it holds
 		// none, as the entry's own node would (recordUnplacedContent).
 		keeping := unplacedContent(loweringContext, entry.schema.Schema, built.node, entry.pointer)
-		diags = append(diags, keepAround(st, &built, entry.schema.Schema, entry.pointer, keeping)...)
+		deferKeep(&built, deferredKeep{st: st, schema: entry.schema.Schema, pointer: entry.pointer, keeping: keeping, afterBuilt: true})
 		// What the principal's build kept on the node itself is held back while
 		// the position writes, the last of the principal's to leave and the
 		// first kept again.
