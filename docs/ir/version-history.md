@@ -1308,5 +1308,6 @@ it sees. Changes made together in one bump are listed together under it.
   `Enum` with no member, a `const` beside an `enum` on one schema among them, and conjuncts whose
   kinds share none, sets sharing no member that type no `Enum` among them, a closed `Model` with
   no member ([`allof-refinement`](../compilers/openapi.md#allof-refinement),
-  [`enum-const`](../compilers/openapi.md#enum-const)). A `$dynamicRef` kept as the `$ref` it spells
-  is kept under `openapi:$dynamicRef`, not `openapi:$ref`.
+  [`enum-const`](../compilers/openapi.md#enum-const)). Every `$dynamicRef` kept as the `$ref` it
+  spells, one resolving and one naming nothing alike, is kept under `openapi:$dynamicRef`, not
+  `openapi:$ref`, at its entry's pointer as before.
