@@ -100,7 +100,7 @@ func TestEntryKeeps_ReadsEachWrittenKeyOnce(t *testing.T) {
 
 // writtenApartOf is the definition writtenApartKeys answers for one key, read
 // the plain way: the writers of key in order, one walk of the composition each.
-func writtenApartOf(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, key string, kepts [][]string) bool {
+func writtenApartOf(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, key string) bool {
 	var raws []ir.RawValue
 	if hasKey(schema, key) {
 		raw, err := annotation.RawFromNode(keyNode(schema, key))
@@ -109,9 +109,8 @@ func writtenApartOf(loweringContext lowering.Ctx, schema *statement.Schema, comp
 		}
 		raws = append(raws, raw)
 	}
-	for i, entry := range comp.entries {
-		if (entry.schema.Ref != nil && !failedRef(loweringContext, entry)) || !stated(entry.schema.Schema) || !hasKey(entry.schema.Schema, key) ||
-			(kepts != nil && !slices.Contains(kepts[i], key)) {
+	for _, entry := range comp.entries {
+		if (entry.schema.Ref != nil && !failedRef(loweringContext, entry)) || !stated(entry.schema.Schema) || !hasKey(entry.schema.Schema, key) {
 			continue
 		}
 		raw, err := annotation.RawFromNode(keyNode(entry.schema.Schema, key))
@@ -125,7 +124,7 @@ func writtenApartOf(loweringContext lowering.Ctx, schema *statement.Schema, comp
 
 // TestWrittenApartKeys_AnswersWhatTheirWritersWrite pins writtenApartKeys to
 // the plain reading of its definition, writtenApartOf, for every kept key of
-// shapes that vary who writes it, with what, and who keeps it: alike and
+// shapes that vary who writes it and with what: alike and
 // otherwise, by the allOf's own schema, by an entry that writes it null, by one
 // whose value cannot be rendered, and beside a $ref naming nothing.
 func TestWrittenApartKeys_AnswersWhatTheirWritersWrite(t *testing.T) {
@@ -147,19 +146,14 @@ func TestWrittenApartKeys_AnswersWhatTheirWritersWrite(t *testing.T) {
 				t.Parallel()
 				loweringContext, schema, comp, kepts := keptOfShape(t, keptShape(len(entries), top, func(i int) string { return entries[i] }))
 				var reads budget.Budget
-				writers, keepers := writtenApartKeys(loweringContext, schema, comp, kepts, &reads)
-				wantKeepers := map[string]bool{}
+				writers := writtenApartKeys(loweringContext, schema, comp, kepts, &reads)
 				wantWriters := map[string]bool{}
-				for i, kept := range kepts {
+				for _, kept := range kepts {
 					for _, key := range kept {
-						wantWriters[key] = writtenApartOf(loweringContext, schema, comp, key, nil)
-						if failedRef(loweringContext, comp.entries[i]) {
-							wantKeepers[key] = writtenApartOf(loweringContext, schema, comp, key, kepts)
-						}
+						wantWriters[key] = writtenApartOf(loweringContext, schema, comp, key)
 					}
 				}
 				assert.Equal(t, wantWriters, writers, "the writers of each kept key")
-				assert.Equal(t, wantKeepers, keepers, "the writers among the entries keeping it")
 			})
 		}
 	}

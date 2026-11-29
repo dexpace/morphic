@@ -106,16 +106,12 @@ func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 	for i, keptEntry := range out {
 		kepts[i] = keptOf(loweringContext, keptEntry)
 	}
-	apart, apartKept := writtenApartKeys(loweringContext, schema, comp, kepts, new(budget.Budget))
+	apartHere := writtenApartKeys(loweringContext, schema, comp, kepts, new(budget.Budget))
 	held := map[string]int{}
 	for i, keptEntry := range out {
 		kept := kepts[i]
 		if len(kept) == 0 {
 			continue
-		}
-		apartHere := apart
-		if failedRef(loweringContext, keptEntry.entry) {
-			apartHere = apartKept
 		}
 		var otherwise []string
 		if lowersFrom(principal, keptEntry.entry) {
@@ -200,33 +196,28 @@ func markKeptWhole(loweringContext lowering.Ctx, schema *statement.Schema, point
 // writtenApartKeys returns which of the keywords the entries of comp keep,
 // kepts by index, their writers write apart: otherwise than one another, or in
 // a value that cannot be rendered. The writers are schema and the inline
-// entries (and $refs naming nothing) writing the key; among keepers, as a $ref
-// naming nothing is asked, only the entries keeping it, as no merge or fold of
-// another entry parts it. Each writer is read once whatever it keeps: reads is
-// charged a step for each key asked of.
+// entries (and $refs naming nothing) writing the key. A $ref naming nothing
+// keeps only what its entry does not split off beside it, keywords no reading
+// reads, which every inline entry writing one keeps too, so its writers are its
+// keepers. Each writer is read once whatever it keeps: reads is charged a step
+// for each key asked of.
 func writtenApartKeys(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, kepts [][]string,
 	reads *budget.Budget,
-) (writers, keepers map[string]bool) {
-	asked, askedKeepers := writtenKeys{}, writtenKeys{}
-	for i, kept := range kepts {
-		failed := len(kept) > 0 && failedRef(loweringContext, comp.entries[i])
+) map[string]bool {
+	asked := writtenKeys{}
+	for _, kept := range kepts {
 		for _, key := range kept {
 			asked[key] = keyWrite{}
-			if failed {
-				askedKeepers[key] = keyWrite{}
-			}
 		}
 	}
 	asked.readWriter(schema, reads)
-	askedKeepers.readWriter(schema, reads)
-	for i, entry := range comp.entries {
+	for _, entry := range comp.entries {
 		if (entry.schema.Ref != nil && !failedRef(loweringContext, entry)) || !stated(entry.schema.Schema) {
 			continue
 		}
 		asked.readWriter(entry.schema.Schema, reads)
-		askedKeepers.readKept(entry.schema.Schema, kepts[i], reads)
 	}
-	return asked.apart(), askedKeepers.apart()
+	return asked.apart()
 }
 
 // keyWrite is what the writers of one key met so far write: the first one's
@@ -250,20 +241,6 @@ func (w writtenKeys) readWriter(bs *statement.Schema, reads *budget.Budget) {
 		reads.Spend(1)
 		if _, asked := w[key.Name]; asked {
 			w.note(bs, key.Name)
-		}
-	}
-}
-
-// readKept notes of each of kept, the keys an entry bs keeps, that w asks of,
-// what bs writes, where it writes it.
-func (w writtenKeys) readKept(bs *statement.Schema, kept []string, reads *budget.Budget) {
-	if len(w) == 0 {
-		return
-	}
-	for _, key := range kept {
-		reads.Spend(1)
-		if _, asked := w[key]; asked {
-			w.note(bs, key)
 		}
 	}
 }
@@ -685,18 +662,14 @@ func besideRef(allOfEntryValue allOfEntry) bool {
 type entryNames struct{ lead, this, kept, where string }
 
 // namesOf returns how a report names e: as an inline entry, or as the
-// conjunct written beside its $ref where it is one (besideRef), a keyword of
-// an entry whose own $ref names nothing being written beside that $ref.
+// conjunct written beside its $ref where it is one (besideRef), which holds
+// every keyword an entry writes beside a $ref, one naming nothing included.
 func namesOf(allOfEntryValue allOfEntry) entryNames {
-	entryNamesValue := entryNames{lead: "inline allOf entry", this: "this inline entry", kept: "the entry", where: "on this inline entry"}
 	if besideRef(allOfEntryValue) {
-		entryNamesValue = entryNames{lead: "conjunct beside this allOf entry's $ref", this: "the conjunct beside this $ref",
+		return entryNames{lead: "conjunct beside this allOf entry's $ref", this: "the conjunct beside this $ref",
 			kept: "the conjunct", where: "beside this $ref"}
 	}
-	if allOfEntryValue.schema.Ref != nil {
-		entryNamesValue.where = "beside this $ref, which names nothing"
-	}
-	return entryNamesValue
+	return entryNames{lead: "inline allOf entry", this: "this inline entry", kept: "the entry", where: "on this inline entry"}
 }
 
 // keepEntryDynamicRef keeps the dynamic reference keyword the inline entry bs
