@@ -18,15 +18,19 @@ import (
 // error: pruning changes no verdict. Reports alike but for what they decided
 // are one, said where the first is, saying how many models it holds at and
 // listing every member by ascending ID, so no order the models settled in
-// shows. Every other report stays, in order. It reuses diags' array.
+// shows. Every other report stays, in order. It reuses diags' array, and
+// lists the members types holds only once a report decides one.
 func ReportOnce(diags []ir.Diagnostic, types ir.TypeRegistry) []ir.Diagnostic {
-	held := heldMembers(types)
+	var held map[string]string
 	said := map[ir.DiagnosticKey]*foldReport{}
 	out := diags[:0]
 	for _, diagnostic := range diags {
 		if !slices.ContainsFunc(diagnostic.Related, isDecided) {
 			out = append(out, diagnostic)
 			continue
+		}
+		if held == nil {
+			held = heldMembers(types)
 		}
 		members := slices.DeleteFunc(decided(diagnostic), func(related ir.Related) bool {
 			_, isHeld := held[related.Provenance.Node]
