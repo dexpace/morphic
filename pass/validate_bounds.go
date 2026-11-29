@@ -14,9 +14,9 @@ import (
 type shape uint8
 
 const (
-	// shapeNotChecked is a type the checks read no further: an enum, a literal,
-	// a union, an external type, a scalar with no base, and one nothing
-	// declares.
+	// shapeNotChecked is a type the checks read no further: an enum, whose
+	// values enumFits judges, a literal, a union, an external type, a scalar
+	// with no base, and one nothing declares.
 	shapeNotChecked shape = iota
 	shapeNumber
 	shapeInteger
@@ -132,14 +132,15 @@ func lesser(a, b *int64) *int64 {
 }
 
 // settle follows alias scalars from target for at most maxAliasHops hops,
-// conjoining what each declares into b, and returns the shape the value is, the
-// type the chain ends at, and whether a scalar or list on the way holds an
-// encoding. The type is nil where the chain meets nothing declared or runs past
-// the hops, and the shape then is shapeNotChecked.
-func settle(doc *ir.Document, target ir.TypeID, b *bounds) (shape, ir.TypeDef, bool) {
+// conjoining what each declares into b, an enum's bounds and the member counts
+// of a model's whole composition among them (memberCounts), and returns the
+// shape the value is, the type the chain ends at, and whether a scalar or list
+// on the way holds an encoding. The type is nil where the chain meets nothing
+// declared or runs past the hops, and the shape then is shapeNotChecked.
+func (r *boundReader) settle(target ir.TypeID, b *bounds) (shape, ir.TypeDef, bool) {
 	encoded := false
 	for range maxAliasHops {
-		td := doc.Types[target]
+		td := r.doc.Types[target]
 		if ir.IsNilTypeDef(td) {
 			return shapeNotChecked, nil, encoded
 		}
@@ -160,11 +161,14 @@ func settle(doc *ir.Document, target ir.TypeID, b *bounds) (shape, ir.TypeDef, b
 			b.and(t.Constraints)
 			return shapeList, td, encoded
 		case *ir.Model:
-			b.and(t.Constraints)
+			b.and(r.memberCounts(target, t))
 			return shapeObject, td, encoded
 		case *ir.MapT:
 			b.and(t.Constraints)
 			return shapeObject, td, encoded
+		case *ir.Enum:
+			b.and(t.Constraints)
+			return shapeNotChecked, td, encoded
 		case *ir.Any:
 			return shapeAnything, td, encoded
 		default:
@@ -231,14 +235,14 @@ func (b *bounds) describe(shapeValue shape) string {
 // has none of its own (a list, a tuple, a model, a map). It is told where the
 // contradiction completes: the chain alone already admitting no value is the
 // type that holds the first part's to tell, so it is left to it.
-func unsatisfiable(doc *ir.Document, own *ir.Constraints, target ir.TypeID, self shape) string {
+func (r *boundReader) unsatisfiable(own *ir.Constraints, target ir.TypeID, self shape) string {
 	if own == nil {
 		return ""
 	}
 	var b bounds
 	shapeValue := self
 	if shapeValue == shapeNotChecked {
-		shapeValue, _, _ = settle(doc, target, &b)
+		shapeValue, _, _ = r.settle(target, &b)
 	}
 	if b.empty(shapeValue) {
 		return ""
@@ -257,31 +261,115 @@ func unsatisfiable(doc *ir.Document, own *ir.Constraints, target ir.TypeID, self
 // range holds: ir.Decimal compares and does no arithmetic.
 func checkBounds(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
+	reader := newBoundReader(doc)
 	for _, id := range live {
 		td := doc.Types[id]
-		if why := typeUnsatisfiable(doc, td); why != "" {
+		if why := reader.typeUnsatisfiable(id, td); why != "" {
 			diags = append(diags, diagAt("pass/bounds-admit-no-value", why,
 				string(id), td.Common().Provenance))
 		}
 	}
 	var keys []ir.PropertyID
 	eachPosition(doc, live, &keys, func(positionValue *position) {
-		if why := unsatisfiable(doc, positionValue.own, positionValue.typ.Target, shapeNotChecked); why != "" {
+		if why := reader.unsatisfiable(positionValue.own, positionValue.typ.Target, shapeNotChecked); why != "" {
 			diags = append(diags, diagAt("pass/bounds-admit-no-value", why, positionValue.node, positionValue.from))
 		}
 	})
 	return diags
 }
 
-// typeUnsatisfiable is unsatisfiable for the bounds td declares itself: read
-// with the chain typeBounds names, or, for a union, kind by kind
-// (unionUnsatisfiable).
-func typeUnsatisfiable(doc *ir.Document, td ir.TypeDef) string {
-	if union, isUnion := td.(*ir.Union); isUnion {
-		return unionUnsatisfiable(union.Constraints)
+// typeUnsatisfiable is unsatisfiable for the bounds td, the type id names,
+// declares itself: read with the chain typeBounds names, for a union kind by
+// kind (unionUnsatisfiable), and for a model across its composition
+// (modelUnsatisfiable).
+func (r *boundReader) typeUnsatisfiable(id ir.TypeID, td ir.TypeDef) string {
+	switch t := td.(type) {
+	case *ir.Union:
+		return unionUnsatisfiable(t.Constraints)
+	case *ir.Model:
+		return r.modelUnsatisfiable(id, t)
+	default:
+		own, target, self := typeBounds(td)
+		return r.unsatisfiable(own, target, self)
 	}
-	own, target, self := typeBounds(td)
-	return unsatisfiable(doc, own, target, self)
+}
+
+// boundReader reads the bounds the types of one document declare for its
+// checks, holding the member counts of each model's composition it has joined
+// (memberCounts), so one join is read once a check.
+type boundReader struct {
+	doc *ir.Document
+	// joined holds each join read, by the type naming its model.
+	joined map[ir.TypeID]*ir.Constraints
+	// counted says a model of doc writes a member count: where none does,
+	// every join is its model's own, so no composition is read.
+	counted bool
+}
+
+// newBoundReader returns the reader of doc's bounds.
+func newBoundReader(doc *ir.Document) *boundReader {
+	reader := &boundReader{doc: doc}
+	for _, td := range doc.Types {
+		model, isModel := td.(*ir.Model)
+		if isModel && model != nil && model.Constraints != nil && (model.Constraints.MinProperties != nil || model.Constraints.MaxProperties != nil) {
+			reader.counted = true
+			break
+		}
+	}
+	return reader
+}
+
+// memberCounts returns the member counts an instance of model, the type id
+// names, meets: those of every model its composition joins along Base and
+// Mixins, read through alias scalars (ir.Flattening.MemberCountBounds), and
+// the model's own where it composes none or no model writes one, as that join
+// then is its own.
+func (r *boundReader) memberCounts(id ir.TypeID, model *ir.Model) *ir.Constraints {
+	if !r.counted || model.Base == nil && len(model.Mixins) == 0 {
+		return model.Constraints
+	}
+	if joined, read := r.joined[id]; read {
+		return joined
+	}
+	if r.joined == nil {
+		r.joined = map[ir.TypeID]*ir.Constraints{}
+	}
+	joined := ir.FlattenedProperties(r.doc.Types, id).MemberCountBounds
+	r.joined[id] = joined
+	return joined
+}
+
+// modelUnsatisfiable returns what the member counts an instance of model, the
+// type id names, meets (memberCounts) leave no object of, or "" where they
+// leave one, or where a model it composes, read through alias scalars, already
+// leaves none, which that model tells, as a chain's first part is left to the
+// type holding it.
+func (r *boundReader) modelUnsatisfiable(id ir.TypeID, model *ir.Model) string {
+	var b bounds
+	b.and(r.memberCounts(id, model))
+	if !b.empty(shapeObject) {
+		return ""
+	}
+	for _, part := range ir.ComposedOf(model) {
+		var composed bounds
+		composed.and(r.partCounts(part))
+		if composed.empty(shapeObject) {
+			return ""
+		}
+	}
+	return b.describe(shapeObject)
+}
+
+// partCounts returns the member counts an instance of the model part names,
+// through alias scalars, meets, nil where it names none.
+func (r *boundReader) partCounts(part ir.TypeID) *ir.Constraints {
+	var b bounds
+	_, td, _ := r.settle(part, &b)
+	model, isModel := td.(*ir.Model)
+	if !isModel || model == nil {
+		return nil
+	}
+	return &ir.Constraints{MinProperties: b.minProperties, MaxProperties: b.maxProperties}
 }
 
 // unionShapes are the shapes a union's own bounds are judged for, one per kind
@@ -307,8 +395,8 @@ func unionUnsatisfiable(own *ir.Constraints) string {
 }
 
 // typeBounds returns the bounds td declares, and the chain they are read with:
-// the base of a scalar, or the shape of a list, tuple, model or map, whose
-// bounds apply to it alone.
+// the base of a scalar, or the shape of a list, tuple, map or enum, whose
+// bounds apply to it alone, an enum's to the values its ValueType holds.
 func typeBounds(td ir.TypeDef) (*ir.Constraints, ir.TypeID, shape) {
 	switch t := td.(type) {
 	case *ir.Scalar:
@@ -319,13 +407,14 @@ func typeBounds(td ir.TypeDef) (*ir.Constraints, ir.TypeID, shape) {
 		return t.Constraints, "", shapeList
 	case *ir.Tuple:
 		return t.Constraints, "", shapeList
-	case *ir.Model:
-		return t.Constraints, "", shapeObject
 	case *ir.MapT:
 		return t.Constraints, "", shapeObject
+	case *ir.Enum:
+		return t.Constraints, "", primitiveShape(t.ValueType)
 	default:
 		// no other type declares bounds a value is read against with a chain;
-		// a union's are judged kind by kind (typeUnsatisfiable)
+		// a union's are judged kind by kind and a model's across its
+		// composition (typeUnsatisfiable)
 	}
 	return nil, "", shapeNotChecked
 }

@@ -14,8 +14,10 @@ import (
 // TestValidate_AnEnumsBoundsAreRead holds pass.Validate to the bounds an Enum
 // holds (GitHub #2004): a default an open enum does not list is judged by its
 // kind and against the enum's bounds, refused only past them or of another
-// kind; a closed enum refuses one it does not list, within its bounds or not;
-// and an enum whose own bounds cross admits no value, closed or open.
+// kind; a closed enum refuses one it does not list, within its bounds or not,
+// and a listed value past its bounds, as the IR's admission reader does; a
+// flags enum's unlisted value is not judged; and an enum whose own bounds
+// cross admits no value, closed or open.
 func TestValidate_AnEnumsBoundsAreRead(t *testing.T) {
 	t.Parallel()
 	members := []ir.EnumMember{{ID: "enum-member/a", Value: *text("a")}, {ID: "enum-member/bb", Value: *text("bb")}}
@@ -25,8 +27,11 @@ func TestValidate_AnEnumsBoundsAreRead(t *testing.T) {
 	upToFour := lengths(0, 4)
 	at := func(value *ir.Value, target ir.TypeID) *ir.Document {
 		doc := modelOf(property("property/a/c", ir.TypeRef{Target: target}, defaulted(value)))
+		flags := enumOf("type/flags", false, nil)
+		flags.Flags = true
 		for _, td := range []ir.TypeDef{
 			enumOf("type/open", false, upToFour), enumOf("type/bare", false, nil), enumOf("type/closed", true, upToFour),
+			enumOf("type/tight", true, lengths(0, 1)), flags,
 		} {
 			doc.Types[td.Common().ID] = td
 		}
@@ -44,6 +49,8 @@ func TestValidate_AnEnumsBoundsAreRead(t *testing.T) {
 		{"an unlisted value of an open enum with no bounds", at(text("anything"), "type/bare"), ""},
 		{"a value of another kind for an open enum", at(number("1"), "type/open"), "default is a number"},
 		{"an unlisted value within a closed enum's bounds", at(text("ccc"), "type/closed"), "default is not a member of enum type/closed"},
+		{"a listed value past the enum's bounds", at(text("bb"), "type/tight"), "default lies outside the bounds declared for it"},
+		{"an unlisted value of a flags enum, which may combine members", at(text("a|bb"), "type/flags"), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

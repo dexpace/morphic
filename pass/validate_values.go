@@ -15,7 +15,7 @@ import (
 // the place declares, the bounds it declares beside it, and whether its value
 // is written in an encoding of its own.
 type valueSite struct {
-	doc *ir.Document
+	reader *boundReader
 	// node and from place a finding at the entity that holds the value.
 	node string
 	from ir.Provenance
@@ -37,14 +37,15 @@ type valueSite struct {
 // alone, such as a content's examples (#1949), is listed in docs/ir/values.md.
 func checkValues(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
+	reader := newBoundReader(doc)
 	for _, id := range live {
 		typeCommon := doc.Types[id].Common()
-		site := valueSite{doc: doc, node: string(id), from: typeCommon.Provenance, ref: ir.TypeRef{Target: id}, typeLevel: true}
+		site := valueSite{reader: reader, node: string(id), from: typeCommon.Provenance, ref: ir.TypeRef{Target: id}, typeLevel: true}
 		diags = site.appendExamples(diags, typeCommon.Examples)
 	}
 	var keys []ir.PropertyID
 	eachPosition(doc, live, &keys, func(positionValue *position) {
-		site := valueSite{doc: doc, node: positionValue.node, from: positionValue.from, ref: positionValue.typ, own: positionValue.own, encoded: positionValue.encoded}
+		site := valueSite{reader: reader, node: positionValue.node, from: positionValue.from, ref: positionValue.typ, own: positionValue.own, encoded: positionValue.encoded}
 		if why := site.fits(positionValue.def); why != "" {
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
 		}
@@ -52,7 +53,7 @@ func checkValues(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
 	})
 	var params []ir.ParameterID
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		diags = appendScenarioValues(diags, doc, &operation, &params)
+		diags = appendScenarioValues(diags, reader, &operation, &params)
 	})
 	return diags
 }
@@ -86,14 +87,14 @@ func exampleLabel(ex *ir.Example, i int) string {
 // what they stand for does not admit: each input parameter, against the
 // parameter of its ID, and the content of the error a scenario ends in, against
 // the error's type. params holds the sorted IDs of one input.
-func appendScenarioValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir.Operation, params *[]ir.ParameterID) []ir.Diagnostic {
+func appendScenarioValues(diags []ir.Diagnostic, reader *boundReader, operation *ir.Operation, params *[]ir.ParameterID) []ir.Diagnostic {
 	for i := range operation.Examples {
 		ex := &operation.Examples[i]
 		if ex.Input != nil {
-			diags = appendInputValues(diags, doc, operation, ex, i, params)
+			diags = appendInputValues(diags, reader, operation, ex, i, params)
 		}
 		if ex.Error != nil {
-			site := valueSite{doc: doc, node: string(operation.ID), from: operation.Provenance, ref: ex.Error.Type}
+			site := valueSite{reader: reader, node: string(operation.ID), from: operation.Provenance, ref: ex.Error.Type}
 			if why := site.fits(&ex.Error.Content); why != "" {
 				diags = append(diags, site.finding("pass/example-outside-type",
 					"scenario "+exampleLabel(ex, i)+" error "+why))
@@ -107,7 +108,7 @@ func appendScenarioValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir
 // operation, whose value the parameter's type does not admit, in the order of
 // their IDs. An input naming a parameter operation does not declare is skipped:
 // pass/param-binding-mismatch has it.
-func appendInputValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir.Operation, ex *ir.Example, i int,
+func appendInputValues(diags []ir.Diagnostic, reader *boundReader, operation *ir.Operation, ex *ir.Example, i int,
 	params *[]ir.ParameterID,
 ) []ir.Diagnostic {
 	*params = (*params)[:0]
@@ -120,7 +121,7 @@ func appendInputValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir.Op
 		if pm == nil {
 			continue
 		}
-		site := valueSite{doc: doc, node: string(operation.ID), from: operation.Provenance, ref: pm.Type, own: pm.Constraints}
+		site := valueSite{reader: reader, node: string(operation.ID), from: operation.Provenance, ref: pm.Type, own: pm.Constraints}
 		value := ex.Input.Params[id]
 		if why := site.fits(&value); why != "" {
 			diags = append(diags, site.finding("pass/example-outside-type",
@@ -150,7 +151,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	}
 	var b bounds
 	b.and(s.own)
-	sh, td, enc := settle(s.doc, s.ref.Target, &b)
+	sh, td, enc := s.reader.settle(s.ref.Target, &b)
 	if td == nil || sh == shapeAnything {
 		return ""
 	}
@@ -160,11 +161,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	case *ir.Union, *ir.External:
 		return ""
 	case *ir.Enum:
-		if slices.ContainsFunc(t.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) }) ||
-			(value.Kind == ir.ValueNull && nullOK) {
-			return ""
-		}
-		return "is not a member of enum " + string(target)
+		return s.enumFits(t, value, target, enc, &b)
 	case *ir.Literal:
 		if same(&t.Value, value) || (value.Kind == ir.ValueNull && nullOK) {
 			return ""
@@ -183,6 +180,33 @@ func (s *valueSite) fits(value *ir.Value) string {
 		return ""
 	}
 	return fitsShape(value, sh, target, &b)
+}
+
+// enumFits returns why value is no value of enum, the type target names, or ""
+// where it is one (docs/ir/enums.md#bounds): a member it lists, or a value of
+// its ValueType an open enum takes, each within the bounds b holds, the enum's
+// own among them. A closed enum refuses any other, and a flags enum, which may
+// combine members, is not judged further, nor is a value written in an
+// encoding. Null is a member only where the site's reference admits it.
+func (s *valueSite) enumFits(enum *ir.Enum, value *ir.Value, target ir.TypeID, encoded bool, b *bounds) string {
+	nullOK := s.ref.Nullable || s.typeLevel
+	sh := primitiveShape(enum.ValueType)
+	listed := slices.ContainsFunc(enum.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) })
+	switch {
+	case value.Kind == ir.ValueNull && nullOK:
+		return ""
+	case !listed && (enum.Closed || value.Kind == ir.ValueNull):
+		return "is not a member of enum " + string(target)
+	case !listed && enum.Flags, s.encoded || encoded, sh == shapeNotChecked:
+		return ""
+	case listed:
+		if outside(value, sh, b) {
+			return "lies outside the bounds declared for it"
+		}
+		return ""
+	default:
+		return fitsShape(value, sh, target, b)
+	}
 }
 
 // fitsShape returns why value, which is not null, is no value of shape sh, the

@@ -30,7 +30,7 @@ func shapesDoc(properties ...ir.Property) *ir.Document {
 		&ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/list"}},
 		&ir.Scalar{ID: "type/loop-a", Base: &ir.TypeRef{Target: "type/loop-b"}},
 		&ir.Scalar{ID: "type/loop-b", Base: &ir.TypeRef{Target: "type/loop-a"}},
-		&ir.Enum{ID: "type/mixed", ValueType: ir.PrimitiveString, Members: []ir.EnumMember{
+		&ir.Enum{ID: "type/mixed", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{
 			{ID: "enum-member/null", Value: *null()}, {ID: "enum-member/flag", Value: ir.Value{Kind: ir.ValueBool, Bool: true}},
 			{ID: "enum-member/symbol", Value: ir.Value{Kind: ir.ValueSymbol, String: "sym"}},
 			{ID: "enum-member/bytes", Value: ir.Value{Kind: ir.ValueBytes, Bytes: []byte("ab")}},
