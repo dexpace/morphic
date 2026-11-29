@@ -869,6 +869,62 @@ func TestCollectionBound_AReferenceKeepsWhatConstraintsCannotState(t *testing.T)
 	}
 }
 
+// TestCollectionBound_AReferenceHoldsWhereItsTypesAdmitAnArray pins what the
+// alias or carrier of a position lowered to a reference holds of the
+// collection bounds it writes, and what it keeps verbatim. An expanded
+// $dynamicRef, a collapsed union, a $ref principal and a $ref beside a bound
+// hold them where the types they admit include an array, whether or not an
+// allOf principal builds the position; a collapsed union over an object keeps
+// them.
+func TestCollectionBound_AReferenceHoldsWhereItsTypesAdmitAnArray(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpec(
+		"    L: {type: array, items: {type: string}}\n"+
+			"    O: {type: object}\n"+
+			"    E1: {$dynamicRef: '#/components/schemas/L', maxItems: 3, uniqueItems: true}\n"+
+			"    E2: {oneOf: [{$ref: '#/components/schemas/L'}, {type: 'null'}], maxItems: 2, uniqueItems: true}\n"+
+			"    E3: {allOf: [{$ref: '#/components/schemas/L'}], maxItems: 2, uniqueItems: true}\n"+
+			"    E4: {oneOf: [{$ref: '#/components/schemas/O'}, {type: 'null'}], maxItems: 2}\n"+
+			"    E5: {$ref: '#/components/schemas/L', maxItems: 2, minimum: 1}\n"+
+			"    E6: {type: object, properties: {p: {oneOf: [{$ref: '#/components/schemas/L'}, {type: 'null'}], minItems: 1}}}\n"+
+			"    E7: {type: array, items: {oneOf: [{$ref: '#/components/schemas/L'}, {type: 'null'}], maxItems: 4}}\n"+
+			"    E8: {allOf: [{$ref: '#/components/schemas/L'}, {maxItems: 3}], minItems: 1}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+
+	type bounds func() (*ir.Constraints, ir.Unmodeled)
+	alias := func(id ir.TypeID) bounds {
+		return func() (*ir.Constraints, ir.Unmodeled) {
+			scalar, ok := doc.Types[id].(*ir.Scalar)
+			require.True(t, ok, "%s is an alias", id)
+			return scalar.Constraints, scalar.Unmodeled
+		}
+	}
+	carrier := func() (*ir.Constraints, ir.Unmodeled) {
+		property := propertyOf(t, doc, "E6", "p")
+		return property.Constraints, property.Unmodeled
+	}
+	const component = "type/openapi/components/schemas/"
+	for _, tc := range []struct {
+		name string
+		read bounds
+		held *ir.Constraints
+		kept []string
+	}{
+		{"an expanded $dynamicRef", alias(component + "E1"), &ir.Constraints{MaxItems: new(int64(3)), UniqueItems: true}, nil},
+		{"a collapsed union", alias(component + "E2"), &ir.Constraints{MaxItems: new(int64(2)), UniqueItems: true}, nil},
+		{"a $ref principal", alias(component + "E3"), &ir.Constraints{MaxItems: new(int64(2)), UniqueItems: true}, nil},
+		{"a collapsed union over an object", alias(component + "E4"), nil, []string{"openapi:maxItems"}},
+		{"a $ref beside a bound", alias(component + "E5"), &ir.Constraints{MaxItems: new(int64(2))}, []string{"openapi:minimum"}},
+		{"a collapsed union a property carries", carrier, &ir.Constraints{MinItems: new(int64(1))}, nil},
+		{"a collapsed union as items", alias("type/anonymous/components/schemas/E7/items"), &ir.Constraints{MaxItems: new(int64(4))}, nil},
+		{"a $ref principal beside a bound", alias(component + "E8"), &ir.Constraints{MaxItems: new(int64(3)), MinItems: new(int64(1))}, nil},
+	} {
+		held, unmodeled := tc.read()
+		assert.Equal(t, tc.held, held, tc.name)
+		assert.Equal(t, tc.kept, unmodeledKeys(unmodeled), tc.name)
+	}
+}
+
 // TestCollectionBound_DecidesWhetherAnAliasDecorates pins ir.Decorated to the
 // line the keeping of unread keywords draws: a bound the alias holds says
 // something of the value, and a false uniqueItems, kept verbatim, says nothing.
