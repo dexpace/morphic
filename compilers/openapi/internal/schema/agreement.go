@@ -34,6 +34,9 @@ func newAgreement(loweringContext lowering.Ctx) *agreement {
 
 // write records what conjunct writes for the position and returns its entries,
 // rendering each once: the first writer's is compared with every later one's.
+// An extension no JSON holds folds, to be left out with its warning where its
+// fold keeps it, and is compared with nothing, as every keeping leaves it out
+// (annotation.ExtensionNoJSONHolds), so it cannot set two writers apart.
 func (a *agreement) write(conjunct *statement.Schema) []string {
 	var entries []string
 	var cons *ir.Constraints
@@ -45,6 +48,9 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 			continue
 		}
 		entries = append(entries, entry)
+		if annotation.ExtensionNoJSONHolds(conjunct, keyword) {
+			continue
+		}
 		rendered := foldValue(conjunct, entry)
 		if held, ok := a.first[entry]; !ok {
 			a.first[entry] = rendered

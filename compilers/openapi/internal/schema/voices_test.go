@@ -509,16 +509,22 @@ func TestAllOfEntryFolding_AnExampleRenderingNothingStillAgrees(t *testing.T) {
 }
 
 // TestAllOfEntryFolding_AValueThatWillNotRenderAgreesWithNothing pins two
-// entries writing one value no JSON holds: neither can be shown to say what the
-// other does, so neither folds, and each is reported as the whole entry it
-// could not keep.
+// entries writing one value no JSON holds under a key no dialect defines:
+// neither can be shown to say what the other does, so neither folds, and each
+// is refused at its keyword. An extension no JSON holds is left out wherever
+// it is kept, so two entries writing one fold as their twin without it does,
+// agreeing on the rest.
 func TestAllOfEntryFolding_AValueThatWillNotRenderAgreesWithNothing(t *testing.T) {
 	t.Parallel()
-	const bad = "{x-t: " + unpreservableValue + "}"
+	const bad = "{foo: " + unpreservableValue + "}"
 	_, diags := parseFull(t, foldedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+bad+", "+bad+"]}"))
-	for _, at := range []string{"/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2"} {
-		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, at), at)
-	}
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/S/allOf/1/foo", "/components/schemas/S/allOf/2/foo"},
+		openapitest.PointersOf(diags, diag.UnpreservableConstruct))
+
+	const extension = "{description: d" + unconvertibleExtension + "}"
+	doc := requireKeptWithoutExtension(t, parseFull, foldedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+extension+", "+extension+"]}"),
+		unconvertibleExtension, "/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2")
+	assert.Equal(t, "d", typeByName(doc, "S").Common().Docs.Description, "the entries agree on the rest, so they fold")
 }
 
 // TestAllOfEntryFolding_KeywordsOneEntryHoldsDisagreeAsOne pins the keywords a
