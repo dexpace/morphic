@@ -1658,8 +1658,8 @@ inline conjuncts of its `allOf` write between them, each describing the same ins
 write one set of words, and none where they write two: a title written beside a branch's `$ref` or
 `$dynamicRef` is that branch's own, the schema a `$ref` names lends none, and a branch's own `allOf`
 is read through, as [`allof-classification`](#allof-classification) flattens it, the schema's
-statement listing the conjuncts: an entry the statement reads whole, as one whose `$ref` names
-nothing, lends its own title alone. A title is read whole, one that is a sentence giving all its
+statement listing the conjuncts: a `$ref` entry lends none, one naming nothing among them, and the
+keywords written beside it lend their title as an inline entry's do. A title is read whole, one that is a sentence giving all its
 words, and as the parser reads a string, so one under `!!binary` or a local tag names nothing. It names nothing where the document names the schema by a
 key: a component schema, and a `$defs` or `definitions` entry, which keep their keys. It names
 nothing at an `allOf` entry, named as its holder, and nothing where its words are a component
@@ -2904,7 +2904,7 @@ them, writes otherwise, where one `Unmodeled` entry under the keyword holds one 
 consumed keywords included, so the source stays reconstructable rather than having to be reassembled
 from two places, but for an entry writing a `$ref` beside its keywords: that is two conjuncts, and
 what is kept whole is the rest, the entry less its `$ref`, which lowers or is kept as any `$ref`
-conjunct is, while one whose `$ref` names no schema, read whole, keeps its `$ref` inside. The inline
+conjunct is, one whose `$ref` names no schema among them. The inline
 principal, which the position lowers from, is lowered and not kept whole for this last cause. What
 it keeps is held against what the position keeps, which is written first, as the flat spelling
 writes it: a keyword whose own key `openapi:<keyword>` is free is kept there, as written flat; one
@@ -3030,9 +3030,7 @@ entries: the position lowers from them, and each of their keywords is kept once 
   `e2e.TestKeptEntryKeyword_AKeywordWrittenAlikeBesideTheAllOfIsKeptAsThere`,
   `schema.TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce`,
   `schema.TestEntryKept_AnEntryOfAnUndecidedAllOfIsReportedAgainstTheKeywordsBesideIt`,
-  `schema.TestEntryKept_AFailedRefKeepsItsReferenceAndEachKeywordBesideIt`,
-  `schema.TestEntryKept_FailedRefsAreKeptByTheirReferenceInEitherOrder`,
-  `schema.TestEntryKept_AFailedRefIsKeptWholeWhereItsKeywordsCannotBeKeptApart`,
+  `schema.TestEntryKept_AFailedRefLowersAsItsEntryWithoutIt`,
   `e2e.TestKeptFailedRef_EveryKeyBesideAFailedRefIsKeptAndTheFailureReportedOnce`,
   `e2e.TestKeptFailedRef_SeveralFailedRefsAreKeptByAscendingReferenceText`,
   `e2e.TestKeptFailedRef_ARefInsideAnEntryOrAtAnItemIsKept`,
@@ -3542,7 +3540,6 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFieldSpan_NamesEachSetOfDeclarations`,
   `merge.TestFold_AFieldAnotherModelCarriesTakesAnIdentityOfItsOwn`,
   `merge.TestPropertyIndex_ADiscriminatorFollowsItsFieldToANewIdentity`,
-  `e2e.TestAllOf_ACollisionPastTheFlatteningDepthIsRefused`,
   `merge.TestSelectBase_ChoosesAsTheRuleSays`,
   `schema.TestAllOf_AFieldRedeclaredAsTwoModelsComposesThem`,
   `schema.TestAllOf_AComposedFieldKeepsADiscriminatedBase`,

@@ -450,10 +450,25 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 // (buildsModel).
 func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema) dispatch {
 	dispatchValue := dispatchOf(schema)
-	if decisionOf(loweringContext, schema).refines {
+	switch decision := decisionOf(loweringContext, schema); {
+	case decision.refines:
 		return dispatchValue.besideAllOf()
+	case decision.bottom:
+		return dispatchValue.composing()
+	default:
+		return dispatchValue
 	}
-	return dispatchValue
+}
+
+// composing returns d with the allOf winning, every other family it picked
+// or passed over kept beside it, as where the conjuncts' kinds share none the
+// allOf is the bottom, which no value set beside it decides
+// (docs/compilers/openapi.md#allof-refinement).
+func (d dispatch) composing() dispatch {
+	if d.won == "allOf" {
+		return d
+	}
+	return dispatch{won: "allOf", skipped: slices.DeleteFunc(append([]string{d.won}, d.skipped...), func(f string) bool { return f == "allOf" })}
 }
 
 // lowersTypeArray reports whether s, written at pointer, lowers by its type list

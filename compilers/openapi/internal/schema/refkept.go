@@ -120,9 +120,6 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		switch {
 		case entry.schema.Ref != nil:
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
-			// Nothing reads what a $ref naming nothing is written beside, so
-			// it is kept as the same entry without the $ref keeps it.
-			residues[i] = failedRefResidue(loweringContext, entry)
 		case stated(entry.schema.Schema):
 			// The principal's node keeps what it passes over (preserveUnusedCombinator).
 			read := residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.entryFoldsIntoPosition[i], standsHere, collapsed && refinement.principalIs(entry), homes,

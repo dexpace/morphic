@@ -416,7 +416,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	if principal == nil && (contradicts || kinds == kindObject && !one) {
 		principal = composingElected(loweringContext, &admissionReader, schema, conjuncts, contradicts)
 		if principal == nil && !apart {
-			return decision{aside: aside, apart: names, bottom: contradicts && bodyKinds(&admissionReader, conjuncts) == 0}
+			return decision{aside: aside, apart: names, bottom: contradicts && bodyKinds(&admissionReader, conjuncts) == 0 && !statesEmptySet(conjuncts)}
 		}
 	}
 	read := electionRead{schema: schema, comp: comp, conjuncts: conjuncts, joint: joint, kinds: kinds, inferred: inferred,
@@ -473,8 +473,9 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 // whether the kind-inference policy read them (lowersTo). A conjunct leading
 // round a loop of references or naming nothing admits every kind
 // (refConjunct), so beside one the kinds are those joint, what the other
-// conjuncts admit together, declares, else what the policy reads off schema's
-// own keywords (claimedKinds), as for the same schema without it.
+// conjuncts admit together, declares, else what the policy reads off them
+// (restKinds) or off schema's own keywords (claimedKinds), as for the same
+// schema without it.
 func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, joint admitted, conjuncts []conjunct) (kindSet, bool) {
 	st := loweringContext.Statements().Read(schema)
 	kinds, inferred := lowersTo(loweringContext, st)
@@ -484,7 +485,13 @@ func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, jo
 	if declared := joint.kinds &^ kindNull; declared != anyInstance {
 		return declared, false
 	}
-	if claims := claimedKinds(loweringContext, schema); claims != 0 && kinds == anyInstance {
+	if kinds != anyInstance {
+		return kinds, inferred
+	}
+	if rest, restInferred := restKinds(loweringContext, schema, allOfEntries(loweringContext, schema, "")); rest != anyInstance {
+		return rest, restInferred
+	}
+	if claims := claimedKinds(loweringContext, schema); claims != 0 {
 		return claims, true
 	}
 	return kinds, inferred
@@ -504,6 +511,14 @@ func bodyKinds(admissionReaderValue *admissionReader, conjuncts []conjunct) kind
 		kinds &= read.kinds
 	}
 	return kinds
+}
+
+// statesEmptySet reports whether an inline conjunct states a value set with
+// no member, `enum: []`, which is the closed empty Enum rather than the bottom.
+func statesEmptySet(conjuncts []conjunct) bool {
+	return slices.ContainsFunc(conjuncts, func(cj conjunct) bool {
+		return (cj.entry == nil || cj.entry.schema.Ref == nil) && cj.read.fixed && len(cj.read.values) == 0 && len(cj.read.joined) == 0
+	})
 }
 
 // sharesNoMember reports whether joint, what the conjuncts admit together, is

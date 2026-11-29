@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"slices"
 	"strconv"
-	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -186,34 +185,10 @@ func (t *MemoizingSchemaReader) flatten(st *Statement) {
 // (docs/compilers/openapi.md#ref-use-site). A reference merged in past
 // nodeview.MergeDepthLimit, which no key of s names, conjoins as any does.
 func conjoins(schema *Schema) bool {
-	if schema.Truth != Stated || schema.Ref == nil || failedEntry(schema) {
+	if schema.Truth != Stated || schema.Ref == nil {
 		return false
 	}
 	return slices.ContainsFunc(schema.Keys, func(key Key) bool { return ReadBeside(key, schema.Ref.Keyword) })
-}
-
-// failedEntry reports whether schema, writing a reference, is an allOf entry
-// whose reference the bindings read as ending on no schema. Such an entry is
-// read whole: nothing reads what it writes beside the reference, which the
-// composition keeps as the entry wrote it
-// (docs/compilers/openapi.md#allof-inline-residue). Written anywhere else, the
-// same object conjoins, as `{allOf: [{$ref: …}], …}` does.
-func failedEntry(schema *Schema) bool {
-	if !schema.Ref.Bound || schema.Ref.Entry.Chain.Status == reftable.Resolved {
-		return false
-	}
-	at := string(schema.At.Pointer)
-	i := strings.LastIndexByte(at, '/')
-	if i < 0 || !strings.HasSuffix(at[:i], "/allOf") {
-		return false
-	}
-	// An entry's last token is its index: an items, a not or a property
-	// under a property named allOf is no entry. The schema package reads an
-	// entry off a pointer too, by a parse of its own that takes no signed
-	// index where this one does (writtenAsEntry). Neither knows how the
-	// schema is reached; a statement saying so replaces both (GitHub #2058).
-	_, err := strconv.Atoi(at[i+1:])
-	return err == nil
 }
 
 // refKey returns the place in schema, which writes a reference, of the key

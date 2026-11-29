@@ -149,6 +149,11 @@ func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schem
 	comp := allOfEntries(loweringContext, schema, "")
 	n := len(comp.entries)
 	out := allOfEntryFolding{entryFoldsIntoPosition: make([]bool, n), addsKeywordNoEarlierEntryWrites: make([]bool, n), rebased: make([]bool, n)}
+	if decisionOf(loweringContext, schema).r.cutBy != "" {
+		// A read a bound cut keeps each conjunct saying something verbatim,
+		// as their comparison was cut (cutRead).
+		return out
+	}
 	writes := make([][]string, n)
 	ids := idWrappers(comp)
 	for i, entry := range comp.entries {
