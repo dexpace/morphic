@@ -424,23 +424,22 @@ func bothWays(t *testing.T, src string) (first, second *ir.Document, perm permut
 }
 
 // generatedRedeclarations is how many documents
-// TestSequenceOrderInvariant_FindsOnlyARealDependenceInGeneratedRedeclarations
+// TestSequenceOrderInvariant_FindsNoDependenceInGeneratedRedeclarations
 // writes, and generatedSeed the seed it writes them from.
 const (
 	generatedRedeclarations = 200
 	generatedSeed           = 1996
 )
 
-// TestSequenceOrderInvariant_FindsOnlyARealDependenceInGeneratedRedeclarations
-// holds the oracle, over documents several models redeclare members in
-// (redeclarations), to finding only what a second reading of the two compiles
-// shows is no reported tie: a member naming, by the order of its entries, one
-// of two nodes written alike (namesAlikeNodesByOrder), which no rule lets
-// follow that order (GitHub #2099). Every other document passes, the ties
-// their conflicts report forgiven. It also holds that most documents draw a
-// conflict and that some write a member alike at two nodes, so they reach
-// both readings.
-func TestSequenceOrderInvariant_FindsOnlyARealDependenceInGeneratedRedeclarations(t *testing.T) {
+// TestSequenceOrderInvariant_FindsNoDependenceInGeneratedRedeclarations holds
+// documents several models redeclare members in (redeclarations) to no order
+// dependence: the oracle passes each, the ties their conflicts report
+// forgiven, and a second reading of the two compiles finds no member naming,
+// by the order of its entries, one of two nodes written alike
+// (namesAlikeNodesByOrder), since a member names the least of them (GitHub
+// #2099). It also holds that most documents draw a conflict and that some
+// write a member alike at two nodes, so they reach both readings.
+func TestSequenceOrderInvariant_FindsNoDependenceInGeneratedRedeclarations(t *testing.T) {
 	rng := rand.New(rand.NewPCG(generatedSeed, generatedSeed))
 	conflicting, alike := 0, 0
 	for i := range generatedRedeclarations {
@@ -459,13 +458,12 @@ func TestSequenceOrderInvariant_FindsOnlyARealDependenceInGeneratedRedeclaration
 		got := sequenceOrderInvariant(context.Background(), "spec.json", data, true)
 
 		// A document reading the same reversed has nothing to permute.
-		if got == passed(OracleSequenceOrder) || got == declined(OracleSequenceOrder, DeclineNothingToPermute) {
+		if got == declined(OracleSequenceOrder, DeclineNothingToPermute) {
 			continue
 		}
-		require.True(t, got.Found(), "document %d: %+v", i, got)
+		assert.Equal(t, passed(OracleSequenceOrder), got, "document %d: %s\n%s", i, got.Detail, data)
 		first, second, perm := bothWays(t, string(data))
-		assert.True(t, namesAlikeNodesByOrder(first, second, perm), "document %d is found and holds no member naming alike nodes by order: %s\n%s",
-			i, got.Detail, data)
+		assert.False(t, namesAlikeNodesByOrder(first, second, perm), "document %d holds a member naming alike nodes by order:\n%s", i, data)
 	}
 	assert.Greater(t, conflicting, generatedRedeclarations/2, "most documents must draw a conflict between declarations")
 	assert.Greater(t, alike, generatedRedeclarations/10, "the documents must write members alike at two nodes")

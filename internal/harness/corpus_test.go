@@ -188,11 +188,7 @@ func knownInvalid() map[string]bool {
 // not what differs, so until then it also stands for any other finding of its
 // oracle on that fixture.
 func knownFindings() map[string][]harness.Outcome {
-	return map[string][]harness.Outcome{
-		// A model composed from a field's declarations takes the last one's
-		// name hint, so swapping allOf entries renames it (#1921).
-		filepath.FromSlash("../../testdata/conformance/openapi/allof-redeclared-models.yaml"): {harness.OutcomeSequenceOrderDependent},
-	}
+	return map[string][]harness.Outcome{}
 }
 
 // knownDeclines lists the fixtures some oracle asks nothing of, each beside the
