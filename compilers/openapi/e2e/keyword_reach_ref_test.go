@@ -1,0 +1,277 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package e2e_test
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/ir"
+)
+
+// scalarTargets are the named scalars a format or a content keyword is
+// written beside a $ref to: plain primitives, a string carrying an encoding of
+// its own, and format primitives.
+var scalarTargets = []string{
+	"S: {type: string, maxLength: 36}",
+	"I: {type: integer}",
+	"SX: {type: string, format: x-other}",
+	"SU: {type: string, format: uuid}",
+	"I64: {type: integer, format: int64}",
+	"I32: {type: integer, format: int32}",
+	"D: {type: string, format: date}",
+}
+
+// besideRefOutcome is how a use beside a $ref to a scalar lowers: as a
+// restriction of the reference carrying the keyword's Encoding, rooted at the
+// primitive the keyword selects with the reference kept, as the reference
+// alone, or as at the base, keeping the keyword.
+type besideRefOutcome int
+
+const (
+	restrictsTheReference besideRefOutcome = iota
+	electsTheKeyword
+	saysNothing
+	keepsTheKeyword
+)
+
+// besideRefCase is one use, what its keyword reads as written flat over the
+// target's JSON type, the component it names, the outcome, and where its one
+// report is drawn when it draws one.
+type besideRefCase struct {
+	name, use, twin, target string
+	outcome                 besideRefOutcome
+	reportAt                string
+}
+
+// assertBesideRef compiles each case's use and twin beside the scalar targets,
+// in version and in both declaration orders, and holds the use to its outcome.
+func assertBesideRef(t *testing.T, version string, cases []besideRefCase) {
+	t.Helper()
+	for _, tc := range cases {
+		schemas := append(slices.Clone(scalarTargets), "Use: "+tc.use, "Twin: "+tc.twin)
+		t.Run(tc.name, func(t *testing.T) {
+			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+				doc, diags := compileUnrefused(t, admissionSpec(version, "", schemas...))
+				use, ok := kindNode(t, doc, componentID("Use")).(*ir.Scalar)
+				require.True(t, ok, "%s: a use of a scalar is a scalar", tc.name)
+				require.NotNil(t, use.Base, tc.name)
+				twin, ok := kindNode(t, doc, componentID("Twin")).(*ir.Scalar)
+				require.True(t, ok, "%s: the twin is a scalar", tc.name)
+				require.NotNil(t, twin.Base, tc.name)
+				assertBesideRefOutcome(t, tc, use, twin, diags)
+			})
+		})
+	}
+}
+
+// assertBesideRefOutcome holds use to the outcome tc names, against twin, the
+// keyword written flat over the target's JSON type.
+func assertBesideRefOutcome(t *testing.T, tc besideRefCase, use, twin *ir.Scalar, diags []ir.Diagnostic) {
+	t.Helper()
+	reports := degradedInfoPointers(diags)
+	var under []string
+	for _, pointer := range reports {
+		if strings.HasPrefix(string(pointer), "/components/schemas/Use") {
+			under = append(under, string(pointer))
+		}
+	}
+	switch tc.outcome {
+	case restrictsTheReference:
+		assert.Equal(t, componentID(tc.target), use.Base.Target, "%s: a restriction of the reference", tc.name)
+		assert.Equal(t, twin.Encoding, use.Encoding, "%s: carrying the Encoding the keyword reads as flat", tc.name)
+		assert.Empty(t, keptOn(use), tc.name)
+		assert.Empty(t, under, tc.name)
+	case electsTheKeyword:
+		assert.Equal(t, twin.Base.Target, use.Base.Target, "%s: rooted at the primitive the keyword selects", tc.name)
+		assert.Equal(t, twin.Encoding, use.Encoding, tc.name)
+		assert.Equal(t, degradedKept("openapi:$ref"), keptOn(use), "%s: the reference kept as a beaten conjunct", tc.name)
+		assert.Equal(t, []string{tc.reportAt}, under, "%s: one report, where the $ref is written", tc.name)
+	case saysNothing:
+		assert.Equal(t, componentID(tc.target), use.Base.Target, "%s: the reference alone", tc.name)
+		assert.Nil(t, use.Encoding, tc.name)
+		assert.Empty(t, keptOn(use), tc.name)
+		assert.Empty(t, under, tc.name)
+	case keepsTheKeyword:
+		assertKeptBesideRef(t, tc, use, diags, under)
+	default:
+		t.Fatalf("%s: no outcome %d", tc.name, tc.outcome)
+	}
+}
+
+// assertKeptBesideRef holds use to a use of the reference keeping the one
+// keyword written beside it, for want of a home, with one report saying so in
+// the words a kept format draws: the shape is a Scalar, so no report says it
+// has no Encoding field.
+func assertKeptBesideRef(t *testing.T, tc besideRefCase, use *ir.Scalar, diags []ir.Diagnostic, under []string) {
+	t.Helper()
+	assert.Equal(t, componentID(tc.target), use.Base.Target, "%s: a use of the reference", tc.name)
+	assert.Nil(t, use.Encoding, tc.name)
+	kept := keptOn(use)
+	require.Len(t, kept, 1, "%s: the keyword kept", tc.name)
+	for key, reason := range kept {
+		assert.Equal(t, ir.ReasonDegradedLowering, reason, "%s: %s is kept for want of a home", tc.name, key)
+		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, tc.reportAt)
+		assert.Contains(t, message, "no home for "+strings.TrimPrefix(key, "openapi:"), tc.name)
+		assert.NotContains(t, message, "no Encoding field", "%s: the shape is a Scalar", tc.name)
+	}
+	assert.Equal(t, []string{tc.reportAt}, under, tc.name)
+}
+
+// TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin holds a format
+// on a conjunct beside a $ref to a scalar to what its flat twin, the format
+// over the target's JSON type, reads: a format selecting no primitive of its
+// own restricts the reference with its Encoding unless the target carries
+// another; one selecting another primitive over a plain one, or a narrower
+// format primitive, is elected and the reference kept as a beaten conjunct; one
+// the target's primitive already is, or a wider one, says nothing; and one
+// neither within nor wider than the target's is kept as at the base
+// (docs/compilers/openapi.md#allof-refinement).
+func TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T) {
+	t.Parallel()
+	entry := func(target, format string) string {
+		return "{allOf: [{$ref: '#/components/schemas/" + target + "'}, {format: " + format + "}]}"
+	}
+	first := func(target, format string) string {
+		return "{allOf: [{format: " + format + "}, {$ref: '#/components/schemas/" + target + "'}]}"
+	}
+	at := func(i int) string { return fmt.Sprintf("/components/schemas/Use/allOf/%d", i) }
+	cases := []besideRefCase{
+		{"an encoding name over an integer", entry("I", "uuid"), "{type: integer, format: uuid}", "I", restrictsTheReference, ""},
+		{"an unknown format over a string", entry("S", "x-fmt"), "{type: string, format: x-fmt}", "S", restrictsTheReference, ""},
+		{"an encoding of another name", entry("SX", "x-fmt"), "{type: string, format: x-fmt}", "SX", keepsTheKeyword, at(1)},
+		{"uuid over a string", entry("S", "uuid"), "{type: string, format: uuid}", "S", electsTheKeyword, at(0)},
+		{"uuid over a string, the $ref last", first("S", "uuid"), "{type: string, format: uuid}", "S", electsTheKeyword, at(1)},
+		{"int32 over an integer", entry("I", "int32"), "{type: integer, format: int32}", "I", electsTheKeyword, at(0)},
+		{"an int64 as text over a string", entry("S", "int64"), "{type: string, format: int64}", "S", electsTheKeyword, at(0)},
+		{"a restated primitive", entry("SU", "uuid"), "{type: string, format: uuid}", "SU", saysNothing, ""},
+		{"a narrower format primitive", entry("I64", "int32"), "{type: integer, format: int32}", "I64", electsTheKeyword, at(0)},
+		{"a wider format primitive", entry("I32", "int64"), "{type: integer, format: int64}", "I32", saysNothing, ""},
+		{"a format primitive neither within nor wider", entry("D", "date-time"), "{type: string, format: date-time}", "D",
+			keepsTheKeyword, at(1)},
+	}
+	for _, version := range bothVersions {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			assertBesideRef(t, version, cases)
+		})
+	}
+	t.Run("beside the $ref", func(t *testing.T) {
+		t.Parallel()
+		beside := func(target, format string) string {
+			return "{$ref: '#/components/schemas/" + target + "', format: " + format + "}"
+		}
+		assertBesideRef(t, "3.1.0", []besideRefCase{
+			{"an encoding name over an integer", beside("I", "uuid"), "{type: integer, format: uuid}", "I", restrictsTheReference, ""},
+			{"uuid over a string", beside("S", "uuid"), "{type: string, format: uuid}", "S", electsTheKeyword,
+				"/components/schemas/Use"},
+		})
+	})
+}
+
+// TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt holds
+// `contentEncoding`, `contentMediaType` and `contentSchema` beside a $ref to a
+// string, or beside an allOf of one, to a restriction of the reference
+// carrying the Encoding they read as flat over a string, with nothing kept,
+// where the base keeps them under no_ir_home as written on a shape with no
+// Encoding field (GitHub #2326); beside a target carrying an encoding of
+// another name they are kept for want of a home, reported as a format there
+// is.
+func TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt(t *testing.T) {
+	t.Parallel()
+	const ref = "$ref: '#/components/schemas/"
+	assertBesideRef(t, "3.1.0", []besideRefCase{
+		{"contentEncoding", "{" + ref + "S', contentEncoding: base64}", "{type: string, contentEncoding: base64}", "S",
+			restrictsTheReference, ""},
+		{"contentEncoding beside an allOf", "{allOf: [{" + ref + "S'}], contentEncoding: base64}",
+			"{type: string, contentEncoding: base64}", "S", restrictsTheReference, ""},
+		{"contentMediaType", "{" + ref + "S', contentMediaType: text/plain}", "{type: string, contentMediaType: text/plain}", "S",
+			restrictsTheReference, ""},
+		{"contentSchema", "{" + ref + "S', contentMediaType: application/json, contentSchema: {type: object}}",
+			"{type: string, contentMediaType: application/json, contentSchema: {type: object}}", "S", restrictsTheReference, ""},
+		{"an encoding of another name", "{" + ref + "SX', contentEncoding: base64}", "{type: string, contentEncoding: base64}", "SX",
+			keepsTheKeyword, "/components/schemas/Use"},
+	})
+}
+
+// TestKeywordReach_AUUIDBesideARefToAStringIsAUUID holds GitHub #2107's
+// minimal form of the golden spec's three sites: a property whose allOf
+// conjoins a $ref to a string with an entry writing `format: uuid` is a uuid,
+// the reference kept once as a beaten conjunct with one report at its entry,
+// where the base keeps the format.
+func TestKeywordReach_AUUIDBesideARefToAStringIsAUUID(t *testing.T) {
+	t.Parallel()
+	const property = "{type: string, allOf: [{$ref: '#/components/schemas/U'}, {format: uuid, readOnly: true, type: string}]}"
+	schemas := []string{
+		"U: {type: string, maxLength: 36}",
+		"P: {type: object, properties: {id: " + property + "}}",
+		"F: {type: object, properties: {id: {type: string, maxLength: 36, format: uuid}}}",
+	}
+	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+		doc, diags := compileUnrefused(t, admissionSpec("3.0.3", "", schemas...))
+		requireErrorsAndWarnings(t, diags, nil)
+		p, f := modelPropertyType(t, doc, "P", "id"), modelPropertyType(t, doc, "F", "id")
+		assert.Equal(t, rootPrimitive(t, doc, f), rootPrimitive(t, doc, p), "P's id is the uuid F's is")
+		var refs []unmodeledSite
+		for _, site := range unmodeledSites(doc) {
+			if strings.Contains(site.path, "components/schemas/P") && site.key == "openapi:$ref" {
+				refs = append(refs, site)
+			}
+		}
+		require.Len(t, refs, 1, "the reference is kept once")
+		assert.Equal(t, ir.ReasonDegradedLowering, refs[0].entry.Reason)
+		assert.Contains(t, string(refs[0].entry.Value), "#/components/schemas/U")
+		assert.Empty(t, cmp.Diff([]string{"/components/schemas/P/properties/id/allOf/0"}, pointerTexts(degradedInfoPointers(diags))))
+	})
+}
+
+// modelPropertyType returns the type the property wire of the model named
+// refers to.
+func modelPropertyType(t *testing.T, doc *ir.Document, model, wire string) ir.TypeID {
+	t.Helper()
+	holder, ok := kindNode(t, doc, componentID(model)).(*ir.Model)
+	require.True(t, ok, "%s is a model", model)
+	for _, property := range holder.Properties {
+		if property.WireName == wire {
+			return property.Type.Target
+		}
+	}
+	require.Failf(t, "no property", "%s declares no %s", model, wire)
+	return ""
+}
+
+// rootPrimitive follows id through the Bases of scalars to the node no scalar
+// restricts, bounded by the document's size.
+func rootPrimitive(t *testing.T, doc *ir.Document, id ir.TypeID) ir.TypeID {
+	t.Helper()
+	seen := map[ir.TypeID]bool{}
+	for !seen[id] {
+		seen[id] = true
+		scalar, ok := doc.Types[id].(*ir.Scalar)
+		if !ok || scalar.Base == nil {
+			return id
+		}
+		id = scalar.Base.Target
+	}
+	require.Failf(t, "a loop of bases", "%s", slices.Sorted(maps.Keys(seen)))
+	return ""
+}
+
+// pointerTexts renders pointers for a comparison with literals.
+func pointerTexts[P ~string](pointers []P) []string {
+	out := make([]string, 0, len(pointers))
+	for _, pointer := range pointers {
+		out = append(out, string(pointer))
+	}
+	return out
+}

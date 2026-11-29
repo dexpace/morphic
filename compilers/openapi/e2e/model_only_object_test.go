@@ -94,22 +94,28 @@ func TestModelOnlyObject_AnUnreadableConstIsNoConjunct(t *testing.T) {
 
 // TestModelOnlyObject_PastTheMemberBoundWhatIsLeftDecides holds a $ref whose
 // target's members pass the read's bound: beside an entry saying nothing past
-// its kind it is the reference alone, and beside one saying more it is a use
-// of the kind both admit, each conjunct kept verbatim with one report at the
-// schema, never a Model.
+// its kind it is the reference alone, and beside a format it lowers as its
+// flat twin, the format beside the target's enum, never a Model.
 func TestModelOnlyObject_PastTheMemberBoundWhatIsLeftDecides(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseVerified(t, admissionSpec("3.1.0", "", bigEnum(4097),
+	big := bigEnum(4097)
+	twin := "FTwin" + strings.TrimSuffix(strings.TrimPrefix(big, "Big"), "}") + ", format: uuid}"
+	doc, _ := parseVerified(t, admissionSpec("3.1.0", "", big, twin,
 		"S: {allOf: [{$ref: '#/components/schemas/Big'}, {type: string}]}",
 		"F: {allOf: [{$ref: '#/components/schemas/Big'}, {format: uuid}]}",
 	))
 	requireComponentScalar(t, doc, "S", componentID("Big"))
-	f := requireComponentScalar(t, doc, "F", ir.PrimitiveTypeID(ir.PrimitiveString))
-	assert.Len(t, f.Unmodeled, 2, "each conjunct left is kept: %v", f.Unmodeled)
-	for key, entry := range f.Unmodeled {
-		assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, key)
+	f, flat := kindNode(t, doc, componentID("F")), kindNode(t, doc, componentID("FTwin"))
+	require.Equal(t, flat.Kind(), f.Kind(), "F lowers as its flat twin")
+	if flatEnum, ok := flat.(*ir.Enum); ok {
+		fEnum, ok := f.(*ir.Enum)
+		require.True(t, ok)
+		assert.Equal(t, flatEnum.ValueType, fEnum.ValueType)
+		assert.Len(t, fEnum.Members, len(flatEnum.Members))
 	}
-	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, diag.DegradedConstruct, "/components/schemas/F"))
+	_, keeps := flat.Common().Unmodeled["openapi:format"]
+	_, kept := f.Common().Unmodeled["openapi:format"]
+	assert.Equal(t, keeps, kept, "F keeps its format where its twin does")
 }
 
 // TestModelOnlyObject_AChainOfRefsBesideNotesIsAliases holds a chain of 299

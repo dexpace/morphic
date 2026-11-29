@@ -465,8 +465,10 @@ func TestAllOfEntryFolding_ADisagreementIsReportedAsOne(t *testing.T) {
 		})
 	}
 
-	_, diags := parseFull(t, openapitest.ComponentSpec(
-		"    Str: {type: string}\n    T: {allOf: [{$ref: '#/components/schemas/Str'}, {format: uuid}, {description: d}]}\n"))
+	// A format beside a $ref to a string carrying an encoding of another name
+	// is kept, as a nearer Encoding would replace the target's.
+	_, diags := parseFull(t, openapitest.ComponentSpec("    Str: {type: string, format: x-other}\n"+
+		"    T: {allOf: [{$ref: '#/components/schemas/Str'}, {format: x-fmt}, {description: d}]}\n"))
 	got := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/T/allOf/1")
 	assert.Contains(t, got, "has no home for format written on this inline entry", "nothing was disagreed on")
 

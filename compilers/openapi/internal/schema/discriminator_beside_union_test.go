@@ -312,15 +312,25 @@ func TestDiscriminatorBesideUnion_UnreachableBranchesAreNoRoute(t *testing.T) {
 
 // TestDiscriminatorBesideUnion_CyclicRouteMoves pins that a route whose
 // hierarchy loops without reaching Pet is no subtype, and the check ends. A
-// loop admits every kind and cuts nothing, so it composes nothing and no
-// composition cycle is reported.
+// loop of allOf links is a reference loop, reported once at its least member,
+// the top type, so it composes nothing and no composition cycle is reported,
+// in either declaration order.
 func TestDiscriminatorBesideUnion_CyclicRouteMoves(t *testing.T) {
 	t.Parallel()
 	pet := petWith("{propertyName: kind, mapping: {loop: '#/components/schemas/Loop'}}")
 	rest := subtypes +
 		"    Loop: {allOf: [{$ref: '#/components/schemas/LoopB'}]}\n" +
 		"    LoopB: {allOf: [{$ref: '#/components/schemas/Loop'}]}\n"
-	for _, doc := range discriminatedOrdersTold(t, "3.1.0", pet, rest, nil) {
+	for _, src := range []string{pet + rest, rest + pet} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", src))
+		var errs []string
+		for _, diagnostic := range diags {
+			if diagnostic.Severity == ir.SeverityError {
+				errs = append(errs, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
+			}
+		}
+		assert.Equal(t, []string{diag.CyclicRef + " /components/schemas/Loop"}, errs, "the one error is the loop's")
+		assert.Empty(t, irtest.DiagCodes(validated(t, doc)), "the document must validate")
 		assertMoved(t, doc, `"loop"`)
 	}
 }

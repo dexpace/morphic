@@ -194,6 +194,7 @@ func conformanceCases() []conformanceCase {
 		{"allof-position-constraints", assertAllOfPositionConstraints},
 		{"allof-refinement", assertAllOfRefinement},
 		{"allof-entry-infers-array", assertAllOfEntryInfersArray},
+		{"silent-applicator", assertSilentApplicator},
 		{"ref-use-bound-keywords", assertRefUseBoundKeywords},
 		{"allof-value-set-beside-entry", assertAllOfValueSetBesideEntry},
 		{"union-joined-value-sets", assertUnionJoinedValueSets},
