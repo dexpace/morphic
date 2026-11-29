@@ -573,12 +573,12 @@ const (
 	// keeps. Matching the expressions to path parameters is #640's.
 	InvalidPathKey = "openapi/invalid-path-key"
 	// InferredNullable reports a null the nullable-inference policy reads in
-	// where the document's version does not: a `nullable: true` in a 3.1 or 3.2
-	// schema, beside a $ref, in a 3.0 schema with no type beside it or a keyword
-	// that excludes null, or on an allOf entry another conjunct contradicts, at
-	// the keyword; or keywords beside a $ref that admit null over a target that
-	// does not, at the schema writing them. Each is reported once, and each
-	// reference whose null rests on it is marked Inferred
+	// where the version does not: a `nullable: true` in a 3.1 or 3.2 schema,
+	// beside one $ref, in a 3.0 schema with no type beside it or a keyword or
+	// union excluding null, or on an allOf entry another conjunct contradicts,
+	// at the keyword; or value keywords admitting null beside one $ref over a
+	// target that does not, at the object writing them. Each is reported once,
+	// and each reference whose null rests on it is marked Inferred
 	// (docs/compilers/openapi.md#nullable). Info: the reading is the document's
 	// evident intent, and the mark keeps the declared one.
 	InferredNullable = "openapi/inferred-nullable"

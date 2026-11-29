@@ -16,16 +16,14 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestCompile_AVariantIsReadWithEverySchemaHoldingItsUnion holds that a field
-// declared as a list, a nullable list or a string beside one whose union of an
-// object, an array and a string sits in an allOf entry of an object, one or
-// two entries deep, beside a typed entry, under a null or beside a null branch,
-// is judged against what the object admits: no variant is an array or a
-// string, so the merge does not compare the two and keeps the later with its
-// own null, in both entry and component orders, at 3.0 and 3.1. A union none
-// of whose branches admits null takes away the null beside it, which at 3.0
-// the nullable-inference policy keeps, marked inferred. The holder warns of
-// its dead branches.
+// TestCompile_AVariantIsReadWithEverySchemaHoldingItsUnion holds that a list,
+// a nullable list or a string beside a union of an object, an array and a
+// string on an allOf entry of an object, one or two entries deep, beside a
+// typed entry, under a null or beside a null branch, is judged against what the
+// object admits: no variant is an array or a string, so the merge keeps the
+// later with its own null, in both orders, at 3.0 and 3.1. A union admitting no
+// null takes the null beside it away, which the policy keeps at 3.0, marked
+// inferred. The holder warns of dead branches.
 func TestCompile_AVariantIsReadWithEverySchemaHoldingItsUnion(t *testing.T) {
 	t.Parallel()
 	const union = "{anyOf: [{type: object}, {type: array, items: {}}, {type: string}]}"

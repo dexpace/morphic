@@ -2135,8 +2135,14 @@ names `null`, and only where the keywords beside agree: an `enum` admits null on
 beside it, and one not listing it takes a `type: [string, "null"]` back out; an `allOf` admits null
 only where every conjunct does, the null sitting on the reference that names the composition rather
 than on its `Base` or a `Mixin`; a `$ref` admits it only where the keywords beside it and what it
-lands on both do, read one hop at a time so that an alias's own keywords count; and a union's
-variant that admits null is marked on that variant's reference. Whether a property must be present
+lands on both do, read one hop at a time so that an alias's own keywords count, and so does a
+`$dynamicRef` or `$recursiveRef` the position expands, by its target; a union admits it where a
+branch does and takes it away where none does, its null on the reference where a branch written in
+place admits null alone ([`union-null-variant`](#union-null-variant)), and on a variant's reference
+where another branch admits it. Each schema has one such verdict, read once a run from its own
+keywords, in the dialect of the document holding it, and the verdicts of the schemas it reads, in
+dependency order, a cycle settled whole as the null it admits, and no depth cuts it, so a chain of
+`allOf`s to null admits null at every link. Whether a property must be present
 is `Property.Required`, apart from this ([properties](../ir/properties.md)), so required and
 nullable make four distinct lowerings. A union of one branch and `null` collapses to a nullable
 reference ([`union-null-variant`](#union-null-variant)).
@@ -2148,17 +2154,26 @@ keyword. Documents written to 3.0.0's looser wording, or carried to 3.1, still
 use it to say that a schema admits null, and write `{$ref: T, type: [object, "null"]}` for the
 nullable reference that `{$ref: T, nullable: true}` was meant to be. So the nullable-inference
 policy, on by default, reads such a null as widening what it is written on rather than conjoining
-with it: `nullable: true` admits null for the whole schema it is written on, whatever else that
-schema says, and keywords beside a `$ref` that admit null by themselves admit it for the whole
-reference, and a `nullable: true` on an inline `allOf` entry writing no `properties` admits it for
-the whole schema holding the `allOf`, a `type` beside the `allOf` included, as beside the `allOf` it
-does ([`allof-inline-residue`](#allof-inline-residue)). A `type` without `null` beside a `$ref` still
-narrows what it lands on, and a `type: [T, "null"]` on a conjunct of an `allOf` conjoins with the
-rest. A reference whose null only that reading admits names `nullable-inference` in
+with it. Where the conjunction a schema writes, its own keywords and its inline `allOf` entries,
+holds exactly one reference, a `nullable: true` or value keywords admitting null that any object of
+it writes make it that reference or null, in every spelling: `{$ref: T, K}`, `{allOf: [{$ref: T}],
+K}`, `{allOf: [{$ref: T}, {K}]}` and `{$ref: T, allOf: [{K}]}` alike. A union, or a `properties`,
+`items`, `prefixItems`, `additionalProperties` or `patternProperties`, that any object of the
+conjunction writes, the position's own included, conjoins with the reference and widens nothing,
+and so do two references; notes, extensions and bounds beside it stop nothing. A `type: "null"`, a
+`const: null` or an `enum: [null]` beside the one reference is then that nullable reference, the
+keyword said by it and kept nowhere. Where the conjunction holds no reference, `nullable: true`
+admits null for the whole schema it is written on, whatever else that schema says, a union beside
+it none of whose branches admits null among it, and a `nullable: true` on an inline `allOf` entry
+writing no `properties` admits it for the whole schema holding the `allOf`, a `type` beside the
+`allOf` included, as beside the `allOf` it does ([`allof-inline-residue`](#allof-inline-residue)).
+A `type` without `null` beside a `$ref` still narrows what it lands on, and a `type: [T, "null"]` on
+a conjunct of an `allOf` holding no reference conjoins with the rest. A reference whose null only that reading admits names `nullable-inference` in
 `TypeRef.Inferred` (invariant 6), so `Nullable` with no marker is the declared reading, and each
 such null is reported once as an info `openapi/inferred-nullable`, at the `nullable` keyword or, for
-keywords beside a `$ref`, at the schema that writes them, saying why its version does not admit it,
-whatever references its schema. The policy is the Go option `Options.NullableInference`, whose
+keywords beside a `$ref`, at the object that writes them, saying why its version does not admit it,
+naming what it is written beside: the type it lacks, an `enum`, a `const`, a union by its keyword,
+an `allOf` entry, or the `$ref`, whatever references its schema. The policy is the Go option `Options.NullableInference`, whose
 `Disabled` reads the keywords only as their version defines them, and the text option
 `nullable-inference`, which `false` turns off. A `nullable` in a 3.1 or 3.2 schema that the policy
 does not read is a keyword its dialect does not define, kept verbatim under `openapi:nullable`
@@ -2182,9 +2197,6 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
 `$ref` the keyword is a later minor's construct, warned of as one
 ([`later-version-construct`](#later-version-construct)), so it draws no second warning there.
 
-- Status: partly built: under the nullable-inference policy a union with a null branch written
-  beside a `$ref` widens the reference, and the same union beside an `allOf` of the `$ref` does not,
-  so the two spellings give it a different null (#2109).
 - Cases: `nullable-30`, `nullable-31-ref`, `nullable-enum-31`, `nullability-four-states`,
   `nullability-conjunction`, `nullable-keyword-30`, `nullable-keyword-31`
 - Codes: `openapi/inferred-nullable`, `openapi/unknown-schema-keyword`, `openapi/validation`
@@ -2202,7 +2214,19 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
   `schema.TestNullableTrue_PastTheMergeBoundOnlyAListedKeyStates`,
   `e2e.TestNullable_AValueThePolicyDoesNotReadIsKeptAtOpenAPI31`,
   `e2e.TestNullable_AValueNoPolicyReadsIsKeptOnANullBranch`,
-  `e2e.TestNullable_OpenAPI30KeepsNoValueAsAnUnknownKeyword`
+  `e2e.TestNullable_OpenAPI30KeepsNoValueAsAnUnknownKeyword`,
+  `e2e.TestNullVerdict_AChainOfAllOfReferencesToNullAdmitsItAtEveryLink`,
+  `e2e.TestNullVerdict_ACycleKeepsTheNullItAdmits`,
+  `e2e.TestNullVerdict_OneUnionAdmittingNoNullTakesItAway`,
+  `e2e.TestNullVerdict_ANullableBesideAUnionAdmittingNoNullIsInferred`,
+  `e2e.TestNullVerdict_ThePolicyWidensAReferenceAlikeInEverySpelling`,
+  `e2e.TestNullVerdict_AValueKeywordOfNullAloneBesideAReferenceIsTheNullableReference`,
+  `e2e.TestNullVerdict_ThePolicyWidensNothingBesideAUnionOrStructure`,
+  `e2e.TestNullVerdict_ANullableBesideAReferenceAndAUnionIsNotWidened`,
+  `e2e.TestNullVerdict_AnExpandedDynamicRefReadsItsTargetsNull`,
+  `e2e.TestNullVerdict_EachSchemasNullableIsReadInItsOwnDocumentsDialect`,
+  `schema.TestNullVerdict_ReadsGrowLinearlyWithTheSchemasRead`,
+  `schema.TestNullableInference_WhyNamesTheUnionOrEntryTheNullIsBeside`
 
 ### `schema-examples`
 
@@ -4116,8 +4140,9 @@ and teaching the relation the step would change what it means for every document
 ### `union-null-variant`
 
 A null branch of a `oneOf` or `anyOf` is one written inline whose own keywords admit `null` alone
-([`null-alone`](#null-alone)), whatever spells it: `type: "null"`, an `enum` of `null` alone,
-`const: null`, or 3.0's `{type: object, enum: [null], nullable: true}`. It is no variant, of a union
+([`null-alone`](#null-alone)), whatever spells it: `type: "null"`, beside an `enum` listing `null`
+among other values or not, an `enum` of `null` alone, `const: null`, or 3.0's
+`{type: object, enum: [null], nullable: true}`. It is no variant, of a union
 lowered alone, on an `allOf` entry as at the position, or of one distributed across a body beside it
 ([`union-beside-structure`](#union-beside-structure)), since it would lower on its own to the `Enum`
 with no member whose one value the reference's `Nullable` bit states, so the union's reference
@@ -4143,6 +4168,7 @@ values living.
 A null branch writing a key beside `type`, `enum`, `const`, and a `nullable` its dialect or the
 nullable-inference policy reads, such as a `description`, is kept whole under
 `openapi:<combinator>/<index>`, the branch's path from the schema, with the reason `no_ir_home`,
+or `degraded_lowering` where its `enum` lists members its type excludes ([`null-alone`](#null-alone)),
 since the `null` is typed exactly and only what the branch says of it has no field: on the `Union`
 the branches leave, or, where they collapse, where the position keeps what else the collapse cannot
 hold, below. It is reported as an info `openapi/degraded-construct` at the branch. A `nullable`
@@ -5086,14 +5112,15 @@ lacks each whose members are a text the value travels as, `byte` and `http-date`
 member does not fit it, as none is a value of `binary`'s `bytes`, is kept verbatim under
 `openapi:format` (`degraded_lowering`), with an info `openapi/degraded-construct` at the schema, but
 for `password`, which is a redaction ([`password`](#password)). A member that no declared `type`
-admits, as `"a"` under `type: integer` or under `type: "null"`, matches no instance either, and is
+admits, as `"a"` under `type: integer`, matches no instance either, and is
 reported as an `openapi/unsatisfiable-schema` warning at it; a `!!binary` member is the string of its
 text to the `type`, as the rest of the compiler reads a value's kind, and `bytes`, a format of
 string, to the `ValueType`. Such a member is kept, the members lowering as written and the `type`
 kept verbatim under `openapi:type` (`degraded_lowering`) with the info at the schema: the document
 contradicts itself, as unquoted numbers under `type: string` do, and keeping either side alone would
-guess which statement it means, where keeping both loses nothing. A `type` beside an `Enum` with no
-member types no value, and draws nothing. An enumeration an `Enum` cannot hold — a list or object
+guess which statement it means, where keeping both loses nothing. A `type` of `null` alone decides
+over its `enum` instead ([`null-alone`](#null-alone)). A `type` beside an `Enum` with no member types
+no value, and draws nothing. An enumeration an `Enum` cannot hold — a list or object
 member, or members of different kinds — lowers to a `Union` of `Literal`s over its entries but
 `null` instead, reported as an info `openapi/degraded-construct` at the schema, and a member whose
 value cannot convert makes the enumeration such a union, its own variant the top type, reported as
@@ -5102,7 +5129,9 @@ can match two variants: an entry it holds repeats, or one lowered to the top typ
 to a closed `Enum` with no members, a position accepting no value, reported as an
 `openapi/empty-enum` warning. An entry repeating an earlier entry's value, compared as JSON Schema
 compares instances, is kept, each occurrence a member of its own ([enums](../ir/enums.md)), and
-reported as an `openapi/duplicate-enum-value` warning at the repeat. An `enum` past
+reported as an `openapi/duplicate-enum-value` warning at the repeat; a repeated `null` is reported
+there as what holds it, the reference, which admits null once, and where a keyword excludes null,
+only the drop is. An `enum` past
 `Limits.MaxEnumMembers` lowers to the top type, with an `openapi/budget-exceeded` error at the
 schema. A `const` lowers to a `Literal` of its value, whose `ValueType` is read as an enum's is,
 from the type and format the value fits, else the type, else the value's own kind
@@ -5135,7 +5164,8 @@ lowered first.
   `enum-null-member`, `literal-const`
 - Codes: `openapi/empty-enum`, `openapi/duplicate-enum-value`, `openapi/degraded-construct`,
   `openapi/unsatisfiable-schema`, `openapi/budget-exceeded`
-- Tests: `schema.TestEnum_HeterogeneousBecomesUnionWithBadValue`,
+- Tests: `e2e.TestNullVerdict_ARepeatedNullIsReportedAsWhatHoldsIt`,
+  `schema.TestEnum_HeterogeneousBecomesUnionWithBadValue`,
   `schema.TestEnum_NonScalarAndMidListMismatch`, `schema.TestEnum_NullIsNeverAMember`,
   `schema.TestEnum_NullAgreesWithTheOneOfSpelling`,
   `schema.TestEnum_ValueTypeReadsTheFormatItsMembersFit`,
@@ -5825,10 +5855,14 @@ A schema whose own keywords leave it no value but `null` lowers, at its own posi
 the reference naming it admits `null` where the schema does ([`nullable`](#nullable)): a position
 admitting `null` and nothing else is a nullable reference to that `Enum`, and one admitting nothing
 is a reference to it that is not. Its own keywords leave it `null` alone where it writes no `$ref`,
-`allOf`, `oneOf`, `anyOf` or `$dynamicRef`, an `enum` it writes lists `null` and nothing else,
-within the `Limits.MaxEnumMembers` past which an `enum` lowers to the top type, and it writes a
-`const`, such an `enum`, or a `type` naming `null` and no other type, as `type: "null"` and
-`type: ["null"]` do. An `enum` and a `const` lower so by [`enum-const`](#enum-const). A `type`
+`allOf`, `oneOf`, `anyOf`, `$dynamicRef` or `enum: []`, and it writes a `type` naming `null` and no
+other type, as `type: "null"` and `type: ["null"]` do, an `enum` listing `null` and nothing else,
+within the `Limits.MaxEnumMembers` past which an `enum` lowers to the top type, or a `const`. A
+`type` of `null` alone decides over an `enum` beside it: listing `null`, the schema admits `null`
+alone, and not listing it, nothing; either way the members the type excludes are kept verbatim,
+under `openapi:enum` (`degraded_lowering`) where the schema lowers at its own position and in the
+branch kept whole under its entry key where it is a union's null branch, each reported as an
+`openapi/unsatisfiable-schema` warning at the member. An `enum` and a `const` lower so by [`enum-const`](#enum-const). A `type`
 naming only `null`, with neither beside it, lowers so too, not to the top type behind a nullable
 reference, which admits every value: `{anyOf: [{}, {type: "null"}]}` lowers to that, and a consumer
 could not tell the two apart. The `Enum`'s `ValueType` is what the schema's `type` and `format`
@@ -5845,7 +5879,7 @@ branch of `null` alone, written in place, is that union's `null` rather than a v
 wherever it stands.
 
 - Cases: `null-alone`, `enum-null-member`, `null-only-union`
-- Codes: `openapi/degraded-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unsatisfiable-schema`
 - Tests: `schema.TestNullAlone_ReadsTheSchemasOwnKeywords`,
   `schema.TestNullAlone_IsTheWholeSchemasReading`,
   `schema.TestNullVerdictOf_ReadsASchemaOnce`,
@@ -5853,7 +5887,10 @@ wherever it stands.
   `schema.TestLowerNullAlone_EveryPositionNamesAnEnumWithNoMember`,
   `schema.TestLowerNullAlone_IsToldFromTheTopType`,
   `schema.TestLowerNullAlone_KeepsWhatTheEnumCannotHold`,
-  `schema.TestRefinement_ANullOnlyEntryIsTheNull`
+  `schema.TestRefinement_ANullOnlyEntryIsTheNull`,
+  `schema.TestEnum_ATypeOfNullAloneDecidesOverItsMembers`,
+  `schema.TestNullAlone_ALiftedBranchKeepsTheMembersItsTypeExcludes`,
+  `e2e.TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum`
 
 ## 7. Schemas: keywords beyond the shape
 
