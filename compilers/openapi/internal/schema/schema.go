@@ -439,27 +439,38 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 	if refinement, refines := refinementOf(loweringContext, schema, pointer); refines && refinement.principal != nil {
 		return dispatch{}, false
 	}
-	return ownDispatch(loweringContext, schema), true
+	return ownDispatch(loweringContext, schema, bottomAt(loweringContext, schema)), true
 }
 
 // ownDispatch returns the dispatch among the keywords schema writes itself: its
 // own (dispatchOf), or, where its allOf refines, that of the keywords beside
-// the allOf, as if none were written (besideAllOf). It is what lower lowers
-// schema by where no entry of the allOf decides the position (dispatchAt), so a
+// the allOf, as if none were written (besideAllOf), or, where bottom says its
+// allOf is the bottom, the allOf (composing). It is what lower lowers schema
+// by where no entry of the allOf decides the position (dispatchAt), so a
 // reader asking ahead of the build what those keywords build asks it too
-// (buildsModel).
-func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema) dispatch {
+// (buildsModel). The caller reads bottom first: the null the
+// nullable-inference policy reads (bottomAt) is read through this dispatch
+// (unionBodyDispatch), so reading it here would recurse.
+func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
 	dispatchValue := dispatchOf(schema)
-	// The dispatch reads the bottom's kinds alone, as the null the policy
-	// reads (bottomAt) is read through this dispatch.
-	switch decision := decisionOf(loweringContext, schema); {
-	case decision.refines:
+	switch {
+	case decisionOf(loweringContext, schema).refines:
 		return dispatchValue.besideAllOf()
-	case decision.bottom:
+	case bottom:
 		return dispatchValue.composing()
 	default:
 		return dispatchValue
 	}
+}
+
+// unionBodyDispatch is the dispatch of the keywords beside schema's union, as
+// the null reading asks what they build (unionNullReading): with the bottom
+// its conjuncts' kinds alone decide, as the policy's null (nullShared) is read
+// through it. So beside a union whose branches declare shape and an unread
+// value set, a pair sharing only the policy's null distributes the union where
+// its twin, admitting the null in its own dialect, keeps it.
+func unionBodyDispatch(loweringContext lowering.Ctx, schema *statement.Schema) dispatch {
+	return ownDispatch(loweringContext, schema, decisionOf(loweringContext, schema).bottom)
 }
 
 // composing returns d with the allOf winning, every other family it picked

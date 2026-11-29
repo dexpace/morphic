@@ -43,7 +43,7 @@ func hasUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schema) bo
 	}
 	// A oneOf and an anyOf sharing no value lower as the body beside them
 	// where it is no Model (unionPairApart), whatever their branches say.
-	return !unionBranchesDeclareShape(loweringContext, schema) || pairSharesNoValue(loweringContext, schema) && !ownDispatch(loweringContext, schema).buildsModel(loweringContext, schema)
+	return !unionBranchesDeclareShape(loweringContext, schema) || pairSharesNoValue(loweringContext, schema) && !unionBodyDispatch(loweringContext, schema).buildsModel(loweringContext, schema)
 }
 
 // restatableKeywords are the keywords beside a union that its branches can say
@@ -184,7 +184,7 @@ func classifyUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schem
 	if unionAside(loweringContext, schema) {
 		return unionSharesNoKind
 	}
-	if !ownDispatch(loweringContext, schema).buildsModel(loweringContext, schema) {
+	if !unionBodyDispatch(loweringContext, schema).buildsModel(loweringContext, schema) {
 		if pairSharesNoValue(loweringContext, schema) {
 			return unionPairApart
 		}
@@ -367,7 +367,7 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 			return built, diags
 		case pairSharesNoValue(loweringContext, schema):
 			return built, append(diags, diagUnionsShareNothing(loweringContext, schema, pointer, "its body alone")...)
-		case writesBothUnions(schema) || !ownDispatch(loweringContext, schema).buildsModel(loweringContext, schema):
+		case writesBothUnions(schema) || !unionBodyDispatch(loweringContext, schema).buildsModel(loweringContext, schema):
 			// Two sharing only a null the body keeps out share no value with it,
 			// and a union sharing no kind with a body that is no Model none.
 			return built, append(diags, diagUnionApartFromBody(loweringContext, schema, pointer)...)
