@@ -122,10 +122,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
 		case stated(entry.schema.Schema):
 			// The principal's node keeps what it passes over (preserveUnusedCombinator).
-			speaks := func(key string) bool {
-				return foldedEntries.entryFoldsIntoPosition[i] && !foldedEntries.apartAt(loweringContext, entry.schema.Schema, i, key)
-			}
-			read := residueRead(loweringContext, &admissionReader, refinement, typed, entry, speaks, standsHere, collapsed && refinement.principalIs(entry), homes,
+			read := residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.folds(loweringContext, entry.schema.Schema, i), standsHere, collapsed && refinement.principalIs(entry), homes,
 				pair && !refinement.principalIs(entry))
 			residues[i] = unmergedEntryKeys(entry.schema.Schema, lessPattern(read, standsHere && patternBeside(schema, entry.schema.Schema, homes)))
 		}

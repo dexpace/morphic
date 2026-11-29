@@ -130,12 +130,11 @@ func foldingAllOfEntries(loweringContext lowering.Ctx, schema *statement.Schema)
 
 // allOfEntryFolding is what a schema's allOf says for the position holding it:
 // whether each entry of the flattened list folds a keyword, whether it lends a
-// use what s and the folding entries before it do not, a keyword none of them
-// writes, and whether what it folds writes a relative $ref it reads against
-// another base than the position does (readsAtPosition), so nothing it writes
-// folds. apart holds, for each entry, the entries of foldEntry it writes that
-// another conjunct writes otherwise, none of which folds, nil for one writing
-// none: the rest fold, keyword by keyword or group by group
+// use a keyword s and the folding entries before it do not write, and whether
+// what it folds writes a relative $ref read against another base than the
+// position's (readsAtPosition), so nothing it writes folds. apart holds, per
+// entry, the entries of foldEntry its conjuncts write otherwise, which do not
+// fold, nil for none: the rest fold, keyword by keyword or group by group
 // (docs/compilers/openapi.md#allof-inline-residue).
 type allOfEntryFolding struct {
 	entryFoldsIntoPosition          []bool
@@ -152,6 +151,14 @@ func (f allOfEntryFolding) apartAt(loweringContext lowering.Ctx, schema *stateme
 	}
 	entry, fold := foldEntry(loweringContext, schema, keyword)
 	return fold && f.apart[i][entry]
+}
+
+// folds returns whether the entry at index i, writing schema, folds a key: it
+// folds, and its conjuncts write the key alike (apartAt).
+func (f allOfEntryFolding) folds(loweringContext lowering.Ctx, schema *statement.Schema, i int) func(string) bool {
+	return func(key string) bool {
+		return f.entryFoldsIntoPosition[i] && !f.apartAt(loweringContext, schema, i, key)
+	}
 }
 
 // foldsWhole reports whether the entry at index i folds every keyword it
@@ -230,7 +237,13 @@ func foldingNode(loweringContext lowering.Ctx, schema *statement.Schema, i int, 
 	if folding.apart[i] == nil {
 		return entry
 	}
-	return loweringContext.Statements().Without(entry, func(keyword string) bool { return folding.apartAt(loweringContext, entry, i, keyword) })
+	var apart []string
+	for _, key := range entry.Keys {
+		if folding.apartAt(loweringContext, entry, i, key.Name) {
+			apart = append(apart, key.Name)
+		}
+	}
+	return loweringContext.Statements().Without(entry, apart)
 }
 
 // idWrappers returns where the flattened wrappers of comp writing an

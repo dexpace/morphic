@@ -229,18 +229,13 @@ func ownCollectionConstraints(schema *statement.Schema) *ir.Constraints {
 
 // missingArrayItems reports a 3.0 position, schema written at pointer, whose
 // conjunction states type array where no conjunct writes items, which 3.0
-// requires and 2020-12 leaves optional (GitHub #650): once, at the position,
-// for the conjunction (docs/compilers/openapi.md#missing-array-items). The
-// lowering is alike in every dialect, so only this tells the document.
-//
-// It reads the declaration, never what it lowered to, so an array lowering to
-// a tuple or an enum is held to the rule as a List is, a 3.0 prefixItems
-// among them (docs/compilers/openapi.md#later-version-construct). `items: {}`
-// is silent, as is a list, read off the raw node, which no documented parser
-// behaviour models. A $ref's target holds the position's elements where
-// admission's reading of the conjunction finds an items there, which neither
-// items: true nor a union's branches give; a subschema kept verbatim never
-// reaches it.
+// requires and 2020-12 leaves optional (GitHub #650): once, at the position
+// (docs/compilers/openapi.md#missing-array-items). It reads the declaration,
+// never what it lowered to, so a tuple or an enum of arrays is held to the
+// rule as a List is. `items: {}` is silent, as is a list, read off the raw
+// node. A $ref's target holds the elements where admission's reading of the
+// conjunction finds an items there, which neither items: true nor a union's
+// branches give.
 func missingArrayItems(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	if !loweringContext.SchemaRules().RequiredWhen("items", "type", string(statement.KindArray)) {
 		return nil

@@ -26,16 +26,15 @@ type linkGraph struct {
 	order      []DocumentPointer
 }
 
-// closeLinkLoops records each loop a chain of pure links closes, bare $refs
-// among them (docs/compilers/openapi.md#reference-cycles): a set of the
-// graph's nodes, a pure link among them, each of which leads only to another
-// of them, which no $ref leaving it ever leads out of, so it never reaches a
-// schema. Each is a loop as a chain of bare $refs is, and every chain into it
-// ends there as one into such a chain does. A chain of bare $refs alone is the
-// chains' own to close (closeLoop). Only the pass that stands reads them
-// (run), and it stops where its budget runs out or its context is done.
-func (b *binder) closeLinkLoops(referenceTargetTable *ReferenceTargetTable) {
-	graph, read := b.linkGraphOf(referenceTargetTable)
+// closeLinkLoops records each loop a chain of pure links closes in the pass
+// b, bare $refs among them (docs/compilers/openapi.md#reference-cycles): a set
+// of the graph's nodes, a pure link among them, none of which leads out of it,
+// so it never reaches a schema. Each is a loop as a chain of bare $refs is, and
+// every chain into it ends there as one into such a chain does. A loop of bare
+// $refs alone is the chains' own (closeLoop). Only the pass that stands reads
+// them (run).
+func closeLinkLoops(b *binder, referenceTargetTable *ReferenceTargetTable) {
+	graph, read := linkGraphOf(b, referenceTargetTable)
 	if !read || len(graph.links) == 0 {
 		return
 	}
@@ -97,7 +96,7 @@ func endsOnLinkLoop(chain Chain, site DocumentPointer, onLoop map[DocumentPointe
 // each node a step of the work, and reports whether the work let it read them
 // all: a budget running out on the way leaves the graph unread. A table
 // holding no allOf entry has no link, and its graph costs nothing.
-func (b *binder) linkGraphOf(referenceTargetTable *ReferenceTargetTable) (linkGraph, bool) {
+func linkGraphOf(b *binder, referenceTargetTable *ReferenceTargetTable) (linkGraph, bool) {
 	graph := linkGraph{successors: map[DocumentPointer][]DocumentPointer{}, links: map[DocumentPointer]bool{}}
 	seen := map[DocumentPointer]bool{}
 	for site := range referenceTargetTable.entries {
@@ -109,7 +108,7 @@ func (b *binder) linkGraphOf(referenceTargetTable *ReferenceTargetTable) (linkGr
 		return graph, true
 	}
 	for _, holder := range slices.SortedFunc(maps.Keys(seen), b.docs.compare) {
-		if entries, ok := b.pureLinkEntries(referenceTargetTable, holder); ok {
+		if entries, ok := pureLinkEntries(b, referenceTargetTable, holder); ok {
 			graph.successors[holder], graph.links[holder] = entries, true
 		}
 	}
@@ -139,7 +138,7 @@ func allOfHolder(site DocumentPointer) (DocumentPointer, bool) {
 // pureLinkEntries returns the entries of the schema at holder where it is a
 // pure link: it writes an allOf each entry of which is a position writing a
 // $ref, and nothing else but notes, which say nothing of the instance.
-func (b *binder) pureLinkEntries(referenceTargetTable *ReferenceTargetTable, holder DocumentPointer) ([]DocumentPointer, bool) {
+func pureLinkEntries(b *binder, referenceTargetTable *ReferenceTargetTable, holder DocumentPointer) ([]DocumentPointer, bool) {
 	var items []*yaml.Node
 	for _, pair := range b.docs.list[holder.Doc].view.MappingPairs(b.docs.node(holder)) {
 		switch {

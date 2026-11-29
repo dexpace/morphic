@@ -241,7 +241,7 @@ func run(b *binder) *ReferenceTargetTable {
 		}
 	}
 	if !b.stale {
-		b.closeLinkLoops(referenceTargetTable)
+		closeLinkLoops(b, referenceTargetTable)
 	}
 	b.placeLoops()
 	return referenceTargetTable

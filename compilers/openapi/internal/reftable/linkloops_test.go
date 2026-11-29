@@ -51,7 +51,7 @@ func TestBind_ALoopOfAllOfLinksIsALoop(t *testing.T) {
 			if use, ok := table.Entry(documentPointerAt("/components/schemas/U")); ok {
 				assert.Equal(t, reftable.Resolved, use.Chain.Status, "%s: a $ref no loop holds keeps its chain", tc.name)
 			}
-			var members []jsontext.Pointer
+			members := make([]jsontext.Pointer, 0, len(loop.Members))
 			for _, member := range loop.Members {
 				members = append(members, member.Pointer)
 			}
@@ -98,7 +98,7 @@ func TestBind_ALoopOfBareRefsBesideALinkIsReportedOnce(t *testing.T) {
 	t.Parallel()
 	table := bound(t, linkSpec([]string{"A: {$ref: '#/components/schemas/B'}", "B: {$ref: '#/components/schemas/A'}",
 		"C: {allOf: [{$ref: '#/components/schemas/C'}]}"}, false), self)
-	var sites []reftable.DocumentPointer
+	sites := make([]reftable.DocumentPointer, 0, len(table.Loops()))
 	for _, loop := range table.Loops() {
 		sites = append(sites, loop.Site)
 	}

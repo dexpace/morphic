@@ -64,17 +64,18 @@ type withoutKey struct {
 	keys   string
 }
 
-// Without returns schema read less each of its keys names reports, nil where
-// it reports none: a copy holding the other keys, their slots read from the
-// parser's model as a schema written with those keys alone would be, its node
-// a mapping of them, and a statement of its own listing no entry. A reader
-// handed it reads none of the keys left out, as an allOf entry folding only the
-// keywords its conjuncts agree on is read (docs/compilers/openapi.md#allof-inline-residue).
-// It is built once per schema and set of keys.
-func (t *MemoizingSchemaReader) Without(schema *Schema, names func(string) bool) *Schema {
+// Without returns schema read less each key names, schema itself where it
+// writes none of them: a copy holding the other keys, their slots read from
+// the parser's model as a schema written with those keys alone would be, its
+// node a mapping of them, and a statement of its own listing no entry. A reader
+// handed it reads none of the keys left out, as an allOf entry folding only
+// what its conjuncts agree on is read
+// (docs/compilers/openapi.md#allof-inline-residue). It is built once per
+// schema and set of keys.
+func (t *MemoizingSchemaReader) Without(schema *Schema, names []string) *Schema {
 	var left []string
 	for _, key := range schema.Keys {
-		if names(key.Name) {
+		if slices.Contains(names, key.Name) {
 			left = append(left, key.Name)
 		}
 	}
@@ -87,9 +88,10 @@ func (t *MemoizingSchemaReader) Without(schema *Schema, names func(string) bool)
 	}
 	less := *schema
 	less.of, less.Ref, less.BesideRef, less.WrittenBeside = nil, nil, nil, nil
-	less.Keys = slices.DeleteFunc(slices.Clone(schema.Keys), func(key Key) bool { return names(key.Name) })
-	less.Extensions = slices.DeleteFunc(slices.Clone(schema.Extensions), func(extension Extension) bool { return names(extension.Name) })
-	less.Unknown = slices.DeleteFunc(slices.Clone(schema.Unknown), names)
+	named := func(name string) bool { return slices.Contains(left, name) }
+	less.Keys = slices.DeleteFunc(slices.Clone(schema.Keys), func(key Key) bool { return named(key.Name) })
+	less.Extensions = slices.DeleteFunc(slices.Clone(schema.Extensions), func(extension Extension) bool { return named(extension.Name) })
+	less.Unknown = slices.DeleteFunc(slices.Clone(schema.Unknown), named)
 	less.partial = true
 	index(&less)
 	content := make([]*yaml.Node, 0, 2*len(less.Keys))
@@ -99,8 +101,7 @@ func (t *MemoizingSchemaReader) Without(schema *Schema, names func(string) bool)
 	less.Node = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content}
 	less.Kinds, less.Values, less.Format, less.Number, less.Text = nil, nil, nil, nil, nil
 	less.Array, less.Object, less.Choice, less.Logic, less.Notes = nil, nil, nil, nil, nil
-	// A schema writing a key is a stated one the parser read.
-	fill(&less, Parsed(&less))
+	fillListed(&less)
 	less.of = &Statement{Schema: &less}
 	t.without[key] = &less
 	return &less

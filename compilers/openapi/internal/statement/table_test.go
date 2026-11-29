@@ -421,11 +421,11 @@ func TestWithout_ReadsTheSchemaLessTheKeysNamed(t *testing.T) {
 		rulesAt(t, "3.1.0", ""))
 	schema := table.At(component(loweringContext, "A")).Schema
 	require.NotNil(t, schema)
-	assert.Same(t, schema, table.Without(schema, func(string) bool { return false }), "a schema naming none is itself")
+	assert.Same(t, schema, table.Without(schema, []string{"format"}), "a schema writing none of the keys is itself")
 
-	named := func(key string) bool { return key == "description" || key == "x-a" }
+	named := []string{"x-a", "description"}
 	less := table.Without(schema, named)
-	assert.Same(t, less, table.Without(schema, named), "built once")
+	assert.Same(t, less, table.Without(schema, []string{"description", "x-a"}), "built once")
 	assert.Equal(t, []string{"type", "minLength", "title"}, keyNames(less))
 	assert.Empty(t, statement.Parsed(less).GetDescription(), "the parser's value less the keyword")
 	assert.Equal(t, "t", statement.Parsed(less).GetTitle())

@@ -103,10 +103,7 @@ func expandsInPlace(loweringContext lowering.Ctx, schema *statement.Schema) bool
 	if !placed || declaresDynamicRef(schema) || !entryInPlace(schema) {
 		return false
 	}
-	in, ok := lowering.InDocument(loweringContext, at.Doc)
-	if !ok {
-		return false
-	}
+	in, _ := lowering.InDocument(loweringContext, at.Doc)
 	_, _, expanded := dynamicExpansion(in, schema, at.Pointer)
 	return expanded
 }

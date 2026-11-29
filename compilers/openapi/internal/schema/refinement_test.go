@@ -2443,3 +2443,22 @@ func TestRefinement_AnEntryReadAgainstAnotherBaseFoldsNothing(t *testing.T) {
 		openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Holder/properties/f/allOf/1"),
 		"reads its $refs against another base")
 }
+
+// TestRefinement_ALoopBesideAnIdentifierIsTheTopTypeKeepingIt pins a self-link
+// writing an identifier beside its allOf: it writes more than notes, so it is
+// no link of a reference chain and closes no reference loop, while it says
+// nothing more than its $ref, which leads round back to it, so the position is
+// the top type keeping the $ref, with one info saying so
+// (docs/compilers/openapi.md#allof-refinement).
+func TestRefinement_ALoopBesideAnIdentifierIsTheTopTypeKeepingIt(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    CX: {allOf: [{$ref: '#/components/schemas/CX'}], $anchor: cx}\n"))
+	assert.Empty(t, openapitest.PointersOf(diags, diag.CyclicRef), "no reference loop")
+	scalar, ok := typeByName(doc, "CX").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "CX"))
+	require.NotNil(t, scalar.Base)
+	assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target)
+	assert.Contains(t, scalar.Unmodeled, "openapi:$ref")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/CX/allOf/0"),
+		"nothing beside it says more, so the position is the top type")
+}

@@ -181,6 +181,12 @@ func fill(schema *Schema, m *oas3.Schema) {
 	}
 }
 
+// fillListed fills the slots of schema, a stated schema the parser read, from
+// its model less every keyword its keys do not list (listedOnly).
+func fillListed(schema *Schema) {
+	fill(schema, listedOnly(schema.m.GetSchema(), schema))
+}
+
 // fillNode reads key, a key of a slot open in schema, into the field the
 // statement keeps as the node it was written as, which its row of fillKeywords
 // sets: a numeric bound, which the model holds as a float, and a keyword the
