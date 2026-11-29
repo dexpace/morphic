@@ -383,8 +383,9 @@ func TestAdmissionReader_ARememberedSetStillSpends(t *testing.T) {
 	assert.True(t, short.incomplete())
 }
 
-// TestAdmissionReader_AnUnreadableSetIsRememberedAsUnread pins that a set no reader could
-// read cuts every read of it, the first and those after.
+// TestAdmissionReader_AnUnreadableSetIsRememberedAsUnread pins that a set no
+// reader could read is no conjunct of the reading: it cuts no read of it, the
+// first or those after, which read the schema by what else it writes.
 func TestAdmissionReader_AnUnreadableSetIsRememberedAsUnread(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    E: {type: string, enum: [a, b]}\n"))
@@ -393,7 +394,7 @@ func TestAdmissionReader_AnUnreadableSetIsRememberedAsUnread(t *testing.T) {
 	for range 2 {
 		admissionReader := newAdmissionReader(lowerer.Ctx)
 		admissionReader.written(StatedIn(lowerer, s), admissionReader.nullable)
-		assert.True(t, admissionReader.incomplete())
+		assert.False(t, admissionReader.incomplete(), "the unreadable set cuts nothing")
 	}
 }
 

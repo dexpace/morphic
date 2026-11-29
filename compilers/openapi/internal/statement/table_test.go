@@ -374,21 +374,24 @@ func TestOf_AReferenceMergedPastTheBoundConjoins(t *testing.T) {
 	assert.Same(t, st.BesideRef, st.Entries[0].Schema)
 }
 
-// TestOf_AnEntryWhoseReferenceEndsNowhereIsReadWhole pins that an allOf entry
-// writing a $ref the bindings read as naming nothing beside other keys is
-// listed whole, its reference and its keys one entry, while the same spelling
-// written as a component is the conjunction of the two.
-func TestOf_AnEntryWhoseReferenceEndsNowhereIsReadWhole(t *testing.T) {
+// TestOf_AnEntryWhoseReferenceEndsNowhereConjoins pins that an allOf entry
+// writing a $ref the bindings read as naming nothing beside other keys is the
+// conjunction of the two, as the same spelling written as a component is: the
+// reference admits every kind and cuts nothing, so it is no entry read whole
+// but two conjuncts at the entry, the reference and the keys beside it.
+func TestOf_AnEntryWhoseReferenceEndsNowhereConjoins(t *testing.T) {
 	t.Parallel()
 	spec := document("3.1.0", "S: {allOf: [{$ref: '#/components/schemas/Ghost', description: d}]}",
 		"G: {$ref: '#/components/schemas/Ghost', description: d}")
 	table, loweringContext := tableOver(t, spec, rulesAt(t, "3.1.0", ""))
 	st := table.At(component(loweringContext, "S"))
-	require.Len(t, st.Entries, 1)
-	entry := st.Entries[0].Schema
-	require.NotNil(t, entry.Ref, "the entry is read as written")
-	assert.Nil(t, entry.BesideRef)
-	assert.Equal(t, []string{"$ref", "description"}, keyNames(entry))
+	require.Len(t, st.Entries, 2, "the reference and the keys beside it")
+	written := make([][]string, 0, len(st.Entries))
+	for _, entry := range st.Entries {
+		require.NotNil(t, entry.Schema)
+		written = append(written, keyNames(entry.Schema))
+	}
+	assert.ElementsMatch(t, [][]string{{"$ref"}, {"description"}}, written)
 	schemaStatement := table.At(component(loweringContext, "G"))
 	assert.Nil(t, schemaStatement.Ref)
 	assert.NotNil(t, schemaStatement.BesideRef, "a component conjoins")
