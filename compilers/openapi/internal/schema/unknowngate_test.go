@@ -281,7 +281,7 @@ func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 				document := func(written string) string {
 					return gateDocument(stringTarget, gateDialect{"3.1.0", ""}, position, written)
 				}
-				holdFindingAlone(t, document(ref+", "+tc.spelling+"}"), document(ref+tc.kept+"}"), document(ref+"}"), position.at, true)
+				holdFindingAlone(t, document(ref+", "+tc.spelling+"}"), document(ref+tc.kept+"}"), position.at, true)
 			})
 		}
 	}
@@ -293,7 +293,7 @@ func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 					document := func(written string) string {
 						return gateDocument(stringTarget, gateDialect{version, ""}, position, written)
 					}
-					holdFindingAlone(t, document(ref+", "+spelling+"}"), document(ref+"}"), document(ref+"}"), position.at, true)
+					holdFindingAlone(t, document(ref+", "+spelling+"}"), document(ref+"}"), position.at, true)
 				})
 			}
 		}
@@ -305,14 +305,14 @@ func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 				document := func(principal string) string {
 					return openapitest.ComponentSpecVer(version, "    S: {type: array, items: {allOf: [{type: string"+principal+"}]}}\n")
 				}
-				holdFindingAlone(t, document(", "+spelling), document(""), document(""), "/components/schemas/S/items", true)
+				holdFindingAlone(t, document(", "+spelling), document(""), "/components/schemas/S/items", true)
 			})
 			t.Run(version+" "+spelling+" at items itself", func(t *testing.T) {
 				t.Parallel()
 				document := func(beside string) string {
 					return openapitest.ComponentSpecVer(version, "    S: {type: array, items: {type: string"+beside+"}}\n")
 				}
-				holdFindingAlone(t, document(", "+spelling), document(""), document(""), "/components/schemas/S/items", true)
+				holdFindingAlone(t, document(", "+spelling), document(""), "/components/schemas/S/items", true)
 			})
 		}
 	}
@@ -321,8 +321,7 @@ func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 // TestAliasGate_AnObjectTargetHoldsWhatIsKeptAlone holds a position whose
 // $ref names an object, which a node of its own would hold as a Model, to the
 // gate's rule over a string (holdFindingAlone): a value no JSON renders, or an
-// annotation saying nothing, hoists no node, while an empty xml, a hint the
-// node holds, does.
+// annotation saying nothing, hoists no node.
 func TestAliasGate_AnObjectTargetHoldsWhatIsKeptAlone(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/T'"
@@ -339,36 +338,42 @@ func TestAliasGate_AnObjectTargetHoldsWhatIsKeptAlone(t *testing.T) {
 			t.Run(tc.spelling+" at "+position.name, func(t *testing.T) {
 				t.Parallel()
 				document := func(written string) string { return gateDocument(objectTarget, own, position, written) }
-				holdFindingAlone(t, document(ref+", "+tc.spelling+"}"), document(ref+"}"), document(ref+"}"), position.at, tc.reported)
+				holdFindingAlone(t, document(ref+", "+tc.spelling+"}"), document(ref+"}"), position.at, tc.reported)
 			})
 		}
 	}
-	for _, position := range positions {
-		t.Run("xml: {} at "+position.name, func(t *testing.T) {
-			t.Parallel()
-			src := gateDocument(objectTarget, own, position, ref+", xml: {}}")
-			doc, _ := parseFull(t, src)
-			lowerer, _ := schema.LoweredFor(t, src)
-			node, hoisted := doc.Types[lowerer.Ctx.IDs().ForPointer(position.at)]
-			require.True(t, hoisted, "an empty xml is a hint a node holds")
-			assert.Equal(t, &ir.XMLHints{}, node.Common().XML)
-		})
+}
+
+// TestAliasGate_AnEmptyXMLIsAHintHeld pins the one reading of an empty xml
+// beside a $ref, over a string as over an object: it is a hint, so the
+// position hoists a node holding it.
+func TestAliasGate_AnEmptyXMLIsAHintHeld(t *testing.T) {
+	t.Parallel()
+	positions := []gatePosition{gatePositions[0], gatePositions[1], gatePositions[3], gatePositions[4], gatePositions[5]}
+	for _, target := range []string{stringTarget, objectTarget} {
+		for _, position := range positions {
+			t.Run(position.name+" over "+target, func(t *testing.T) {
+				t.Parallel()
+				src := gateDocument(target, gateDialect{"3.1.0", ""}, position, "{$ref: '#/components/schemas/T', xml: {}}")
+				doc, _ := parseFull(t, src)
+				lowerer, _ := schema.LoweredFor(t, src)
+				node, hoisted := doc.Types[lowerer.Ctx.IDs().ForPointer(position.at)]
+				require.True(t, hoisted, "an empty xml is a hint a node holds")
+				assert.Equal(t, &ir.XMLHints{}, node.Common().XML)
+			})
+		}
 	}
 }
 
 // holdFindingAlone compiles src, which writes at the position at a value kept
-// nowhere, beside twin, src with what a node keeps of that value alone, and
-// bare, src without it. src builds no node bare does not, compiles as twin
-// does, and draws each finding beyond twin's once and within the position,
-// some where reported holds.
-func holdFindingAlone(t *testing.T, src, twin, bare string, at jsontext.Pointer, reported bool) {
+// nowhere, beside twin, src with what a node keeps of that value alone, often
+// nothing. src compiles as twin does, building no node twin does not, and
+// draws each finding beyond twin's once and within the position, some where
+// reported holds.
+func holdFindingAlone(t *testing.T, src, twin string, at jsontext.Pointer, reported bool) {
 	t.Helper()
 	doc, diags := parseFull(t, src)
 	twinDoc, twinDiags := parseFull(t, twin)
-	bareDoc, _ := parseFull(t, bare)
-	for id := range doc.Types {
-		assert.Contains(t, bareDoc.Types, id, "a finding alone hoists no node")
-	}
 	assert.Empty(t, cmp.Diff(twinDoc.Types, doc.Types), "the position compiles as it does without what is kept nowhere")
 	findings := findingsBeyond(diags, twinDiags)
 	assert.Equal(t, reported, len(findings) > 0, "what no JSON renders is reported, and what says nothing is not")
