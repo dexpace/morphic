@@ -51,7 +51,10 @@ func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	discriminated bool, common ir.TypeCommon, comp allOfComposition,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
-	if admissionOf(loweringContext, loweringContext.Statements().Read(schema)).inferred {
+	if decisionOf(loweringContext, schema).bottom {
+		return composeBottom(loweringContext, common, comp, pointer)
+	}
+	if _, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema)); inferred {
 		// No conjunct declares the kind: the model is one by the
 		// kind-inference policy's reading of their shape keywords.
 		common.Provenance.Inferred = ir.JoinInferred(common.Provenance.Inferred, lowering.KindInferenceHeuristic)
@@ -80,6 +83,33 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	diags = append(diags, tagDiags...)
 	deferSubtypeTag(loweringContext, ts, tag, common.ID, pointer)
 	return objectNode(model), modelReads(schema, model, comp.bounds), diags
+}
+
+// composeBottom builds the bottom of an allOf whose conjuncts' kinds share
+// none, written at pointer: the closed Model with no member a `false` schema
+// lowers to, which reads none of the keywords beside the allOf, so each is kept
+// under its own key, and keeps each entry written there, inline whole under its
+// entry key and a $ref as a refinement keeps one it passes over
+// (docs/compilers/openapi.md#allof-refinement). The conjuncts sharing no value
+// are reported at pointer.
+func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allOfComposition, pointer jsontext.Pointer) (ir.TypeDef, keySet, []ir.Diagnostic) {
+	model := &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}
+	diags := diagDisjointConjuncts(loweringContext, comp, composedShape)
+	var refs []wholeRefEntry
+	for _, entry := range comp.entries {
+		switch {
+		case entry.pointer != pointer && entry.pointer.Parent() != pointer+"/allOf":
+			// A flattened wrapper's entries are kept with it; a $ref beside the
+			// keywords is an entry at the position itself.
+		case entry.schema.Ref != nil:
+			refs = append(refs, wholeRefEntry{entry: entry})
+		default:
+			_, keptDiags := preserveNode(loweringContext, &model.Unmodeled, comp.entryKey(entry.pointer), entry.schema.Node, ir.ReasonDegradedLowering, entry.pointer)
+			diags = append(diags, keptDiags...)
+		}
+	}
+	_, refDiags := keepRefConjuncts(loweringContext, &model.Unmodeled, refs, pointer)
+	return model, 0, append(diags, refDiags...)
 }
 
 // allOfEntry is one inline-or-ref entry of an allOf composition after nested

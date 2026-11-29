@@ -1,0 +1,138 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+)
+
+// entriesCut decides schema, whose allOf's entries comp an election cannot
+// compare: one nests past the flattening depth, which cuts the read of the
+// kinds themselves, so the position is the top type keeping its allOf whole;
+// or there are more than maxRefinedConjuncts, so what the conjuncts say
+// decides (cutRead). An entry reading false leaves the composition, which
+// keeps it (applyFalseEntries).
+func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, one bool) decision {
+	switch {
+	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):
+		return decision{}
+	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.capped }):
+		return decision{refines: true, principalAt: -1, refAt: -1, keepsAllOfWhole: true,
+			r: refinement{votes: make([]refCandidacy, len(comp.entries)), joint: admitted{kinds: kindAny}, held: admitted{kinds: kindAny}}}
+	}
+	admissionReader := newAdmissionReader(loweringContext)
+	admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema))
+	conjuncts, _ := admissionReader.conjuncts(schema, comp, one)
+	return cutRead(loweringContext, schema, conjuncts, len(comp.entries), "the "+strconv.Itoa(maxRefinedConjuncts)+" conjuncts one election compares")
+}
+
+// cutRead decides schema, whose reading of its conjuncts the bound named
+// cut short, by what they say, electing nothing from what the bound let in
+// (docs/compilers/openapi.md#allof-refinement). The kinds are read whole. A
+// value set an inline conjunct alone states is elected by its keyword, as
+// beside the allOf. Else a conjunct writing nothing past its kinds says
+// nothing: one left is the position, as if written alone; none or several
+// left, the position is what the kinds name, keeping each one left, unless
+// the kinds are an object alone or none, where they compose.
+func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts []conjunct, entries int, bound string) decision {
+	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
+	whole := admitted{kinds: kinds}
+	left := saying(conjuncts)
+	if set := soleValueSet(loweringContext, conjuncts); set != nil {
+		left = []*conjunct{set}
+		admissionReader := newAdmissionReader(loweringContext)
+		whole = competingSet(&admissionReader, set.schema)
+	}
+	if len(left) != 1 && (kinds&^kindNull == 0 || kinds&^kindNull == kindObject) {
+		// Kinds sharing none, null aside, compose as at the base, which
+		// reports them, read whole whatever the bound cut.
+		return decision{}
+	}
+	refinementValue := refinement{votes: make([]refCandidacy, entries), joint: whole, held: whole}
+	principalAt := -1
+	switch {
+	case len(left) == 1:
+		principalAt = left[0].at
+	case len(left) > 1:
+		refinementValue.cutBy, refinementValue.kindsNamed = bound, true
+	default:
+		refinementValue.kindsNamed = true
+	}
+	refAt := -1
+	for _, cj := range conjuncts {
+		if cj.entry == nil || cj.entry.schema.Ref == nil {
+			continue
+		}
+		if cj.at == principalAt {
+			refAt = cj.at
+		} else if principalAt < 0 {
+			refinementValue.votes[cj.at] = refCut
+		}
+	}
+	return decision{r: refinementValue, principalAt: principalAt, refAt: refAt, refines: true}
+}
+
+// saying returns the conjuncts that write something past their kinds, which
+// a cut read cannot weigh: each $ref, and each inline conjunct or the keywords
+// beside the allOf writing a keyword the reading reads (statement.ReadBeside)
+// other than a type, a nullable, a note or an extension. Those writing
+// nothing past their kinds say nothing the kinds do not.
+func saying(conjuncts []conjunct) []*conjunct {
+	var out []*conjunct
+	for i := range conjuncts {
+		cj := &conjuncts[i]
+		if cj.entry != nil && cj.entry.schema.Ref != nil || writesPastKinds(cj.schema, cj.entry == nil) {
+			out = append(out, cj)
+		}
+	}
+	return out
+}
+
+// writesPastKinds reports whether schema writes a keyword the reading reads
+// other than its kinds, a note or an extension; own marks the keywords beside
+// an allOf, whose allOf is the conjunction itself.
+func writesPastKinds(schema *statement.Schema, own bool) bool {
+	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
+		switch {
+		case !statement.ReadBeside(key, ""), own && key.Name == "allOf":
+			return false
+		case key.Name == "type", key.Name == "nullable", strings.HasPrefix(key.Name, "x-"):
+			return false
+		default:
+			return !slices.Contains(noteKeywords, key.Name)
+		}
+	})
+}
+
+// soleValueSet returns the one inline conjunct stating a value set some
+// reading converts, the keywords beside the allOf among them, and nil where
+// none or several do.
+func soleValueSet(loweringContext lowering.Ctx, conjuncts []conjunct) *conjunct {
+	var set *conjunct
+	for i := range conjuncts {
+		cj := &conjuncts[i]
+		if cj.entry != nil && cj.entry.schema.Ref != nil || !enumWritten(cj.schema) && cj.schema.Const() == nil ||
+			writesUnreadValueSet(loweringContext, cj.schema) {
+			continue
+		}
+		if set != nil {
+			return nil
+		}
+		set = cj
+	}
+	return set
+}
+
+// budgetCut names the cap admissionReaderValue's read went past.
+func budgetCut(admissionReaderValue *admissionReader) string {
+	if admissionReaderValue.members.Exhausted() {
+		return "the " + strconv.Itoa(maxAdmissionMembers) + " value-set members one reading takes in"
+	}
+	return "the " + strconv.Itoa(maxAdmissionReads) + " schemas one reading takes in"
+}

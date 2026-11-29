@@ -343,8 +343,8 @@ naming that pointer gives the same one, whichever lowering interns the node.
 `Base` and `Mixins` name the referents a composition of objects composes: a `$ref` entry is one
 only where the schema it lands on lowers to an object alone, null aside, or, where that schema's
 `type` list holds an object, through the object variant its union holds, so no `Model` names a base
-or a mixin known to be no object: one whose own read is cut short, as over `$ref`s leading round a
-loop, composes as written. In JSON Schema any schema may be a conjunct: `allOf: [{$ref: Pet},
+or a mixin known to be no object: one naming no schema, as a cycle of `$ref`s writing nothing else
+does, composes as written, its reference kept. In JSON Schema any schema may be a conjunct: `allOf: [{$ref: Pet},
 {$ref: Tags}]` is legal and, `Tags` being a list, admits no instance, so it composes `Pet` and keeps
 the `$ref` to `Tags` verbatim under `openapi:$ref` with an info, as it keeps one to a `Scalar`, an
 `Enum`, a union admitting another kind or the top type: no entry the source wrote is dropped,
@@ -365,7 +365,12 @@ one of whose conjuncts states a value set, which is elected before a composition
 compiler's rule [`allof-refinement`](../compilers/openapi.md#allof-refinement) keeps composing: a
 reference to its `$ref`, of several the one lying within more conjuncts, the node an inline entry
 lowers to, a value set's or any other, standing at the position's own pointer and holding the
-bounds of the conjunction, and an alias only where the position writes what no carrier holds. A union written beside the
+bounds of the conjunction, and an alias only where the position writes what no carrier holds. A
+read the compiler cuts short at a bound elects nothing from what it let in: what the conjuncts
+say decides, and the position is what their kinds name, never a `Model` unless those are an object
+alone. Value sets sharing no member are the closed empty `Enum` of their one value type, and
+conjuncts whose kinds share none the closed `Model` with no member a `false` schema lowers to,
+keeping each conjunct verbatim, as the OpenAPI compiler's rule says. A union written beside the
 `allOf` is one more conjunct, as one on an entry is, unless it shares no kind with the rest, when it
 is kept beside what the rest lowers to.
 At `cloudflare/api-schemas` @`319dc756` that is 517 of the 3,654 positions lowering an `allOf`, 408 of

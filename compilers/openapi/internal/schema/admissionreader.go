@@ -353,15 +353,16 @@ type memberSet struct {
 // valueSet reads the members of an enum or a const. Reading them is remembered,
 // so a shared enum costs its members once and not at each position naming it, but
 // spending is not: a read's verdict turns on what it spends, so a remembered set
-// must cut a read as reading it would, or lowering order would decide.
+// must cut a read as reading it would, or lowering order would decide. A set no
+// reading converts is no conjunct of the reading, which it leaves every kind
+// (docs/compilers/openapi.md#allof-refinement).
 func (w *admissionReader) valueSet(key valueSetOf, members []*yaml.Node) admitted {
 	if !w.members.Spend(len(members)) {
 		return admitted{fixed: true}
 	}
 	set := memberSetOf(w.c, key, members)
 	if set.unread {
-		w.cut = true
-		w.members.Exhaust()
+		return admitted{kinds: kindAny}
 	}
 	return admitted{kinds: set.kinds, fixed: true, values: set.values}
 }
@@ -373,15 +374,17 @@ func memberSetOf(loweringContext lowering.Ctx, key valueSetOf, members []*yaml.N
 }
 
 // valueKinds returns the kinds the enum and the const schema writes leave, null
-// aside: every kind where it writes neither, and none for a set no reading
-// converts, which cuts the read (readOwn).
+// aside: every kind where it writes neither, or one no reading converts, which
+// is no conjunct of the reading (valueSet).
 func valueKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
 	kinds := anyInstance
-	if enumWritten(schema) {
-		kinds &= memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum()).kinds
+	if set := memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum()); enumWritten(schema) && !set.unread {
+		kinds &= set.kinds
 	}
 	if constant := schema.Const(); constant != nil {
-		kinds &= memberSetOf(loweringContext, valueSetOf{schema, "const"}, []*yaml.Node{constant}).kinds
+		if set := memberSetOf(loweringContext, valueSetOf{schema, "const"}, []*yaml.Node{constant}); !set.unread {
+			kinds &= set.kinds
+		}
 	}
 	return kinds
 }

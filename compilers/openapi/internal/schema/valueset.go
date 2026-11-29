@@ -65,6 +65,21 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 	return conjunctPrimitive(loweringContext, refinement, position, own, fits)
 }
 
+// sharesNoMember reports whether vs lowers the value set of a position whose
+// conjuncts state sets sharing no member (refinement.sharesNoMember). A member
+// lowers no position.
+func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
+	if vs.member {
+		return false
+	}
+	position := vs.set
+	if vs.at.of != nil {
+		position = vs.at.of
+	}
+	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
+	return refines && refinement.sharesNoMember
+}
+
 // valueSetPrincipal returns the inline principal of refinementValue that lowers
 // to a value set, an enum, a const or a type of null alone, whose node stands
 // at the position, and false where refinementValue's principal is none, a $ref,

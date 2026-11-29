@@ -1300,4 +1300,10 @@ it sees. Changes made together in one bump are listed together under it.
   aside, leaves the position the reference where an anonymous `Model` whose `Base` is the referent
   stood, and an entry's keyword restating the referent's same keyword is neither kept nor reported
   ([`allof-classification`](../compilers/openapi.md#allof-classification),
-  [`allof-refinement`](../compilers/openapi.md#allof-refinement)).
+  [`allof-refinement`](../compilers/openapi.md#allof-refinement)). An `allOf` lowers to a `Model`
+  only where the kinds it reads are an object alone: a read cut short at a bound, a loop of
+  references, a `$ref` naming nothing or a value set no reading converts now leave what the other
+  conjuncts say, a `Scalar`, `List`, `Union` or `Enum` where a `Model` stood; an `allOf` nested past
+  the flattening depth is the top type keeping it whole; value sets sharing no member are a closed
+  `Enum` with no member, and conjuncts whose kinds share none a closed `Model` with no member
+  ([`allof-refinement`](../compilers/openapi.md#allof-refinement)).

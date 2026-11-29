@@ -524,6 +524,7 @@
         "source": 0,
         "pointer": "/components/schemas/Disjoint"
       },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -1397,24 +1398,6 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Disjoint"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "another conjunct of this allOf writes a keyword this inline entry keeps otherwise, and one Unmodeled entry under that keyword holds one value; the entry (type) is kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Disjoint/allOf/0"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "another conjunct of this allOf writes a keyword this inline entry keeps otherwise, and one Unmodeled entry under that keyword holds one value; the entry (type) is kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Disjoint/allOf/1"
       }
     },
     {

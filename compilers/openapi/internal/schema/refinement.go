@@ -101,22 +101,28 @@ const primitiveKinds = kindString | kindNumber | kindBoolean
 // undecidedTypes returns the types s lowers by where its allOf refines electing
 // no entry: the kinds its conjuncts admit together, null aside (lowersTo), and
 // where they state value sets of the members those share (sharedKinds), in one
-// order whatever the order written. It returns none where those are none, as
-// for sets sharing no member, or hold an object or an array, whose shape no
-// entry was elected to give, every kind among them, or the kind-inference
-// policy read them, as it reads only those: the position is then the top
-// type. The decision turns on no pointer (decisionAt).
+// order whatever the order written. It returns none, the top type, where those
+// are none, every kind, or read by the kind-inference policy, or hold an
+// object or an array no entry was elected to shape, but for a read a bound cut,
+// which names its kinds (cutRead). The decision turns on no pointer.
 func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []statement.JSONSchemaTypeName {
 	decision := decisionOf(loweringContext, schema)
-	if !decision.refines || decision.principalAt >= 0 {
+	if !decision.refines || decision.principalAt >= 0 || decision.keepsAllOfWhole {
 		return nil
 	}
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	kinds &= sharedKinds(decision.r.joint) &^ kindNull
-	if kinds == 0 || kinds&^primitiveKinds != 0 || inferred {
+	named := decision.r.kindsNamed && kinds != anyInstance
+	if kinds == 0 || !named && (kinds&^primitiveKinds != 0 || inferred) {
 		return nil
 	}
 	var out []statement.JSONSchemaTypeName
+	if kinds&kindObject != 0 {
+		out = append(out, statement.KindObject)
+	}
+	if kinds&kindArray != 0 {
+		out = append(out, statement.KindArray)
+	}
 	if kinds&kindString != 0 {
 		out = append(out, statement.KindString)
 	}

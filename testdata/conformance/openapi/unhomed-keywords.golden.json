@@ -92,6 +92,17 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
+        "openapi:$ref": {
+          "reason": "degraded_lowering",
+          "value": "#/components/schemas/RefTargetObj",
+          "targets": {
+            "": "type/openapi/components/schemas/RefTargetObj"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/AllOfWithScalarType/allOf/0"
+          }
+        },
         "openapi:type": {
           "reason": "degraded_lowering",
           "value": "string",
@@ -105,10 +116,7 @@
         "source": 0,
         "pointer": "/components/schemas/AllOfWithScalarType"
       },
-      "base": {
-        "target": "type/openapi/components/schemas/RefTargetObj",
-        "nullable": false
-      },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false

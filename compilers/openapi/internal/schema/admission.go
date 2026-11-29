@@ -119,12 +119,51 @@ func (r *admission) past(child *admission) {
 	r.admitted = admitted{kinds: kindAny, items: items}
 }
 
-// cycleRead is what a statement on a cycle of conjunct edges reads as: cut,
-// whichever of its statements the read entered at, and past every reader's
-// cap.
-func cycleRead() *admission {
+// cycleSeed is where the reading of a statement on a cycle of conjunct edges
+// starts: every kind, which a loop admits there, so the reading is the
+// greatest fixpoint (settleCycle).
+func cycleSeed() *admission {
 	return &admission{admitted: admitted{kinds: kindAny}, admits: anyInstance, words: anyInstance, kinds: anyInstance,
-		firm: anyInstance, partial: anyInstance, cut: true, reads: maxAdmissionReads + 1}
+		firm: anyInstance, reads: 1}
+}
+
+// kindBits is the number of JSON instance kinds a kindSet tells apart.
+const kindBits = 7
+
+// settleCycle reads members, a cycle of conjunct edges, to the greatest
+// fixpoint: each starts at every kind (cycleSeed) and is read over its edges
+// (readOne) until no member's kinds narrow, a loop admitting every kind there
+// (docs/compilers/openapi.md#allof-refinement). Each pass but the last
+// narrows a member's declared or admitted kinds or widens its claims, so it
+// ends within the passes kindBits allows each. A member's values are not
+// compared: what it admits is its kinds alone.
+func (w *admissionWalk) settleCycle(members []*statement.Statement) {
+	edges := make([][]*statement.Statement, len(members))
+	for i, member := range members {
+		edges[i] = conjunctsOf(w.c, member)
+		w.store.read[member] = cycleSeed()
+	}
+	for range 3*kindBits*len(members) + 1 {
+		changed := false
+		for i, member := range members {
+			next, previous := w.readOne(member, edges[i]), w.store.read[member]
+			changed = changed || next.firm != previous.firm || next.admits != previous.admits || next.claims != previous.claims
+			w.store.read[member] = next
+		}
+		if !changed {
+			break
+		}
+	}
+	// A cycle of $refs writing nothing else never reaches a schema: it names
+	// none, as a $ref landing on no schema does.
+	namesNone := !slices.ContainsFunc(members, func(member *statement.Statement) bool {
+		return member.Ref == nil || slices.ContainsFunc(member.Keys, func(key statement.Key) bool { return statement.ReadBeside(key, member.Ref.Keyword) })
+	})
+	for _, member := range members {
+		settled := w.store.read[member]
+		settled.admitted = admitted{kinds: settled.admitted.kinds, items: settled.admitted.items}
+		settled.reads, settled.members, settled.cut = 1, 0, settled.cut || namesNone
+	}
 }
 
 // admissionsIn keys a run's admissions. A statement the bindings do not place
@@ -304,9 +343,7 @@ func (w *admissionWalk) settle(admissionFrameValue *admissionFrame) {
 	}
 	members := w.open[from:]
 	if len(members) > 1 || slices.Contains(admissionFrameValue.edges, admissionFrameValue.st) {
-		for _, schemaStatement := range members {
-			w.store.read[schemaStatement] = cycleRead()
-		}
+		w.settleCycle(members)
 	} else {
 		admission := w.readOne(admissionFrameValue.st, admissionFrameValue.edges)
 		w.store.read[admissionFrameValue.st] = admission
@@ -375,7 +412,6 @@ func (w *admissionWalk) readOwn(st *statement.Statement) *admission {
 	if !admissionValue.within() {
 		admissionValue.past(admissionValue)
 	}
-	admissionValue.cut = own.members.Exhausted()
 	admissionValue.loose = declaresDynamicRef(st.Schema) && st.Ref == nil || looseIn(st.Schema)
 	return admissionValue
 }

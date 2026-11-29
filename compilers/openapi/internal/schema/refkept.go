@@ -45,6 +45,12 @@ type outcomeKeeps struct {
 	// principal, nil for none, describes it (refinedShape).
 	refined   bool
 	principal *allOfEntry
+	// allOfWhole marks an allOf kept whole, past the flattening depth, each
+	// entry nesting past it reported where written (entriesCut).
+	allOfWhole bool
+	// cutBy names the bound that cut the reading of a refinement electing no
+	// entry, reported once at the position for every conjunct kept (cutRead).
+	cutBy string
 }
 
 // wholeRefEntry is one $ref entry of an allOf a refinement keeps whole, the
@@ -74,7 +80,11 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		}
 		return outcomeKeepsValue
 	}
-	otherOutcomeKeeps := outcomeKeeps{comp: refinement.comp, refined: true, principal: refinement.principal}
+	otherOutcomeKeeps := outcomeKeeps{comp: refinement.comp, refined: true, principal: refinement.principal, cutBy: refinement.cutBy}
+	if decisionOf(loweringContext, schema).keepsAllOfWhole {
+		otherOutcomeKeeps.keywords, otherOutcomeKeeps.allOfWhole = []string{"allOf"}, true
+		return otherOutcomeKeeps
+	}
 	typed := refinedValueType(loweringContext, refinement, schema, pointer)
 	homes := homesAt(loweringContext, schema, target, pointer)
 	standing := standsAtPosition(loweringContext, refinement, target, pointer)
@@ -110,6 +120,9 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		switch {
 		case entry.schema.Ref != nil:
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
+			// Nothing reads what a $ref naming nothing is written beside, so
+			// it is kept as the same entry without the $ref keeps it.
+			residues[i] = failedRefResidue(loweringContext, entry)
 		case stated(entry.schema.Schema):
 			// The principal's node keeps what it passes over (preserveUnusedCombinator).
 			read := residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.entryFoldsIntoPosition[i], standsHere, collapsed && refinement.principalIs(entry), homes,
@@ -329,7 +342,7 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
 		return true
 	}
-	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) {
+	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
 		return true
 	}
 	return typed.ok && key == "format" && (annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema))
@@ -366,6 +379,18 @@ func restatedByReferent(loweringContext lowering.Ctx, refinementValue refinement
 	text, err := annotation.RawFromNode(written)
 	keywordAt := reftable.DocumentPointer{Doc: writtenAt.Doc, Pointer: writtenAt.Pointer + ids.Ptr(key)}
 	return err == nil && readAlikeAt(loweringContext, keywordAt, targetAt, text)
+}
+
+// restatesReferentKinds reports whether key is a type schema writes naming
+// exactly the kinds the referent of refinementValue's $ref principal declares
+// (typeNamesOnly), which narrows nothing that reference admits, however far
+// its read went.
+func restatesReferentKinds(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, key string) bool {
+	principal := refinementValue.principal
+	if key != "type" || principal == nil || principal.schema.Ref == nil {
+		return false
+	}
+	return typeNamesOnly(schema, declaredKinds(loweringContext, principal.schema))
 }
 
 // restates reports whether pairs, what a keyword's mapping writes, say what
@@ -447,10 +472,13 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, un
 		diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, schema, key, pointer)...)
 	}
 	diags = append(diags, recordNullBranches(loweringContext, unmodeled, k.nulls)...)
+	diags = append(diags, k.reportCapped(loweringContext)...)
 	kept, keptDiags := keepRefConjuncts(loweringContext, unmodeled, k.refEntries, pointer)
 	diags = append(diags, keptDiags...)
 	for _, b := range k.refEntries {
-		if kept[b.entry.pointer] {
+		// A $ref naming nothing is reported where the reference is resolved,
+		// and one a cut read kept once at the position (reportCut).
+		if kept[b.entry.pointer] && b.vote != refNamesNothing && b.vote != refCut {
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s", keptWhy(k.comp, b)))
 		}
 	}
@@ -476,6 +504,39 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, un
 		diags = append(diags, recordKeptEntry(loweringContext, ts, unmodeled, k.comp, keptEntry, shape, false, report)...)
 	}
 	dropFoldedIntoWhole(loweringContext, unmodeled)
+	return k.reportCut(loweringContext, diags, pointer)
+}
+
+// reportCut reports the conjuncts a refinement whose read a bound cut keeps,
+// diags their reports where written, as one info at pointer naming the bound:
+// each is kept because the bound stopped their comparison, which is one fact
+// of the position (docs/compilers/openapi.md#allof-refinement).
+func (k outcomeKeeps) reportCut(loweringContext lowering.Ctx, diags []ir.Diagnostic, pointer jsontext.Pointer) []ir.Diagnostic {
+	if k.cutBy == "" {
+		return diags
+	}
+	entries := string(pointer) + "/allOf/"
+	diags = slices.DeleteFunc(diags, func(d ir.Diagnostic) bool {
+		return d.Severity == ir.SeverityInfo && d.Code == diag.DegradedConstruct && strings.HasPrefix(string(d.Provenance.Pointer), entries)
+	})
+	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
+		"the reading of this allOf's conjuncts passed %s, so none is the one it lowers from: it lowered to what their "+
+			"kinds name, and each conjunct saying more is kept verbatim under Unmodeled", k.cutBy))
+}
+
+// reportCapped reports each entry of an allOf k keeps whole that nests past
+// the flattening depth, where written, as a composition reports it
+// (unmergedWhy).
+func (k outcomeKeeps) reportCapped(loweringContext lowering.Ctx) []ir.Diagnostic {
+	if !k.allOfWhole {
+		return nil
+	}
+	var diags []ir.Diagnostic
+	for _, entry := range k.comp.entries {
+		if entry.capped {
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, entry.pointer, "%s", unmergedWhy(nil, entry)))
+		}
+	}
 	return diags
 }
 
@@ -709,6 +770,9 @@ func keptWhy(comp allOfComposition, b wholeRefEntry) string {
 	case refApart:
 		return "the value sets of " + of + " share no member, so no conjunct is the one it lowers from, and the " +
 			"$ref is kept verbatim under Unmodeled"
+	case refAround:
+		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, so " +
+			"what its other conjuncts say decides; the $ref is kept verbatim under Unmodeled"
 	default:
 		return "the value set of " + of + " narrows this $ref, and one node holds one value set, so the $ref is " +
 			"kept verbatim under Unmodeled; what its target says of the position still reaches it"

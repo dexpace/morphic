@@ -418,7 +418,7 @@ func TestChooseConjunctToLowerFrom_WalksOnlyTheSetItNarrows(t *testing.T) {
 		admissionReader := newAdmissionReader(lowerer.Ctx)
 		total := 0
 		admissionReader.walked = func(n int) { total += n }
-		conjuncts, _ := admissionReader.conjuncts(StatedIn(lowerer, s), allOfEntries(lowerer.Ctx, StatedIn(lowerer, s), ""))
+		conjuncts, _ := admissionReader.conjuncts(StatedIn(lowerer, s), allOfEntries(lowerer.Ctx, StatedIn(lowerer, s), ""), false)
 		principal := admissionReader.chooseConjunctToLowerFrom(conjuncts, []*conjunct{&conjuncts[1]})
 		require.NotNil(t, principal.entry)
 		require.Nil(t, statement.ParsedAt(principal.entry.schema).GetSchema().Ref, "the narrowing is elected")
@@ -448,7 +448,7 @@ func TestChooseConjunctToLowerFrom_ComparesEachPairOnce(t *testing.T) {
 			lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    T: {allOf: ["+strings.Join(entries, ", ")+"]}\n"))
 			schema := StatedIn(lowerer, componentSchema(t, lowerer, "T"))
 			admissionReader := newAdmissionReader(lowerer.Ctx)
-			conjuncts, _ := admissionReader.conjuncts(schema, allOfEntries(lowerer.Ctx, schema, ""))
+			conjuncts, _ := admissionReader.conjuncts(schema, allOfEntries(lowerer.Ctx, schema, ""), false)
 			compared := 0
 			admissionReader.compared = func() { compared++ }
 			admissionReader.chooseConjunctToLowerFrom(conjuncts, nil)

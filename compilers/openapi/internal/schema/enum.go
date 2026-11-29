@@ -65,12 +65,18 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			diags = append(diags, enumDiags...)
 			return def
 		}
-		return &ir.Enum{
+		enum := &ir.Enum{
 			TypeCommon: common,
 			ValueType:  site.enumType(loweringContext, func(primitiveKind ir.PrimitiveKind) bool { return enumMembersAre(members, primitiveKind) }, memberPrimitive),
 			Members:    members,
 			Closed:     true,
 		}
+		if site.sharesNoMember(loweringContext) {
+			// The sets the conjuncts state share no member: no value of the
+			// type satisfies the position (refinement.sharesNoMember).
+			enum.Members = nil
+		}
+		return enum
 	}
 	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := build(common)
