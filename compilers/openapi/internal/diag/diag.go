@@ -470,8 +470,10 @@ const (
 	// UnhomedConstruct reports documentation a use writes beside a $ref where
 	// the position has no docs to hold it, a callback's or a parameter's or
 	// header's content entry's, kept verbatim on the node the use lowers to
-	// (docs/compilers/openapi.md#reference-object-siblings). Info: nothing is
-	// lost, and the entry leaves when the field arrives.
+	// (docs/compilers/openapi.md#reference-object-siblings), and a format kept
+	// beside a contentEncoding naming another encoding, at the format
+	// (docs/compilers/openapi.md#string-formats). Info: nothing is lost, and
+	// the entry leaves when the field arrives.
 	UnhomedConstruct = "openapi/unhomed-construct"
 	// PartlessFormBody reports a multipart/form-data or url-encoded body whose
 	// schema stands for no object, so it names no part to send

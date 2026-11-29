@@ -5604,15 +5604,19 @@ under `number`, whose `Encoding` is `string`, a number written as the text of it
 `Encoding.Name` is the format as written, case kept, with no `WireType`, since the compiler knows no
 registry of formats beyond these, and the table leaves out `time`, RFC 3339's `full-time`, because
 it carries an offset and the `time` primitive holds none
-([primitives](../ir/primitives.md#offsets)). A `contentEncoding` beside such a format, a numeric or
-an unknown one names the encoding instead; where the two name different encodings the format is
-kept verbatim under `openapi:format` (`no_ir_home`) with an info `openapi/degraded-construct` at it.
-A format of the first kind so kept leaves the primitive and the `WireType` it selects in place,
-while a numeric format so kept selects no base, since the string is then that encoding's text and
-not a number's:
-`{type: string, format: int64, contentEncoding: base64}` lowers to a `Scalar` over `string` under
+([primitives](../ir/primitives.md#offsets)). A `contentEncoding` beside a format names the encoding
+instead; where the format names another encoding, or reads a value from the text, it is kept
+verbatim under `openapi:format` (`no_ir_home`) with an info `openapi/unhomed-construct` at it. A
+format reading a value from the text, an instant's, a date's, a time's, a duration's, `uuid`'s,
+`uri`'s, `http-date`'s, a string `unixtime`'s or a number's written as its text, so kept selects no
+base: the string is then that encoding's text, whose content once decoded is binary data (JSON Schema
+Validation 2020-12 §8.3), while a format describes the text it is written on (§7.3), so
+`{type: string, format: date-time, contentEncoding: base64}` and
+`{type: string, format: int64, contentEncoding: base64}` each lower to a `Scalar` over `string` under
 `base64` with no `WireType`, as the encoding alone does
-([`content-vocabulary`](#content-vocabulary)). A scalar hoisted for its format carries the bounds
+([`content-vocabulary`](#content-vocabulary)). A format whose base is `bytes` keeps it, and the
+`WireType` it selects: `{type: string, format: byte, contentEncoding: base64url}` is `bytes` under
+`base64url`, its format kept. A scalar hoisted for its format carries the bounds
 written beside it, but for a number carried as text, whose `Constraints` speak of the number
 ([constraints](../ir/constraints.md#constraints)): a length or a `pattern` bounds its text and a
 numeric bound no string instance, so each value bound written beside it is kept verbatim under
@@ -5629,12 +5633,14 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
 ([`type-arrays`](#type-arrays)).
 
 - Cases: `encoding-byte`, `scalar-format`
-- Codes: `openapi/degraded-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unhomed-construct`
 - Tests: `schema.TestLower_ATypeArraysFormatIsTheVariantsItPairsWith`,
   `schema.TestScalar_UnknownFormatPerBaseType`,
   `schema.TestScalar_EncodedFormatPairings`,
   `schema.TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt`,
   `schema.TestScalar_AnEncodedFormatBesideContentEncodingReadsTheText`,
+  `e2e.TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString`,
+  `e2e.TestContentEncoding_ABytesFormatKeepsBytes`,
   `schema.TestScalar_ANumberAsTextIsItsNumberOnAString`,
   `schema.TestScalar_ANumberAsTextKeepsItsBoundsVerbatim`,
   `e2e.TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat`,

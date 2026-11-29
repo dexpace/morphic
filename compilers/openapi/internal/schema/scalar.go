@@ -73,6 +73,11 @@ func scalarShapeOf(schema *statement.Schema, st statement.JSONSchemaTypeName, fo
 		key += "/" + format
 		read = keyBit("format")
 	}
+	if st == statement.KindString && encodedText(schema, format) {
+		// The string is the encoded text, which the format does not describe:
+		// the base stays the text, and encodingName keeps the format.
+		return scalarShape{base: ir.PrimitiveString, format: format, read: read}
+	}
 	if row, encoded := typeformat.LookupEncoded(key); encoded {
 		return scalarShape{base: row.Primitive, format: row.Encoding, wire: wireOf(row), read: read}
 	}
@@ -84,6 +89,34 @@ func scalarShapeOf(schema *statement.Schema, st statement.JSONSchemaTypeName, fo
 		return scalarShape{base: baseForType(st), format: format, read: read}
 	}
 	return scalarShape{base: primitive, shared: !takesContent(typeKinds(st)) || !declaresContentVocabulary(schema), read: read}
+}
+
+// encodedText reports whether format, written on a string, reads its value
+// from the text (formatReadsText), and a contentEncoding beside it names an
+// encoding of another name: the string is then that encoding's text, whose
+// content once decoded is binary data (JSON Schema Validation 2020-12 §8.3),
+// so a format describing the text names no value it holds (§7.3).
+func encodedText(schema *statement.Schema, format string) bool {
+	own, reads := formatReadsText(format)
+	return reads && contentOverridesFormat(schema, own)
+}
+
+// formatReadsText returns the encoding name format, written on a string, gives
+// the value it reads from the text, the format itself where it gives none, and
+// whether it reads one: an instant, a date, a time, a duration, a uuid or a url
+// the table pairs with a string, http-date and a string unixtime, and a number
+// written as its text. A format whose base is bytes reads none, nor does one
+// the tables do not know.
+func formatReadsText(format string) (string, bool) {
+	key := string(statement.KindString) + "/" + format
+	if row, encoded := typeformat.LookupEncoded(key); encoded {
+		return row.Encoding, row.Primitive != ir.PrimitiveBytes
+	}
+	if primitive, known := typeformat.Lookup(key); known {
+		return format, primitive != ir.PrimitiveBytes
+	}
+	_, number := typeformat.Lookup(string(statement.KindNumber) + "/" + format)
+	return numberTextEncoding, number
 }
 
 // wireOf returns the primitive row's value travels as, the WireType of the
@@ -234,12 +267,18 @@ func encodingName(loweringContext lowering.Ctx, schema *statement.Schema, format
 	}
 	at := pointer + ids.Ptr("format")
 	kept, diags := preserveSchemaKeyword(loweringContext, &common.Unmodeled, schema, "format", ir.ReasonNoIRHome, pointer)
-	if kept {
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
-			"format and contentEncoding both name an encoding and ir.Encoding holds one; "+
-				"contentEncoding %q is lowered and format is kept verbatim under Unmodeled", content))
+	if !kept {
+		return content, diags
 	}
-	return content, diags
+	if encodedText(schema, formatName) {
+		return content, append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
+			"format %q reads a value from the text, which beside contentEncoding %q is that encoding's text, "+
+				"its content once decoded binary data; the base stays string and format is kept verbatim under Unmodeled",
+			formatName, content))
+	}
+	return content, append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
+		"format and contentEncoding both name an encoding and ir.Encoding holds one; "+
+			"contentEncoding %q is lowered and format is kept verbatim under Unmodeled", content))
 }
 
 // contentOverridesFormat reports whether schema's contentEncoding names an
