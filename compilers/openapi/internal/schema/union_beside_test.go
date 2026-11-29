@@ -494,9 +494,10 @@ func TestAllOf_ADiscriminatedEntryUnionDistributesAsBeside(t *testing.T) {
 // TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes pins a
 // union on an allOf entry whose schema's discriminator routes to a branch
 // composing the schema (docs/compilers/openapi.md#union-beside-structure): the
-// union is kept under its keyword, and the discriminator on the model only where
-// every type it routes to is a subtype, as beside the union, else kept verbatim
-// and reported, so the document validates in either declaration order.
+// union is kept under its keyword. Mixed's entry routing to Cat, no subtype, is
+// kept alone, its routes to itself and Puppy typed; ByName, routing Cat by its
+// name, keeps its discriminator verbatim. The document validates in either
+// declaration order.
 func TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes(t *testing.T) {
 	t.Parallel()
 	for _, doc := range discriminatedOrders(t, "3.1.0", `    Mixed:
@@ -515,14 +516,20 @@ func TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes(t *testi
       allOf: [{$ref: '#/components/schemas/ByName'}, {type: object, properties: {age: {type: integer}}}]
     Cat: {type: object, properties: {kind: {type: string}, meow: {type: boolean}}}
 `) {
-		for _, name := range []string{"Mixed", "ByName"} {
-			model, ok := typeByName(doc, name).(*ir.Model)
-			require.True(t, ok, "%s is a hierarchy's base; got %T", name, typeByName(doc, name))
-			assert.Nil(t, model.Discriminator, "%s routes to Cat, no subtype of it, by a mapping or by name", name)
-			assert.Contains(t, model.Unmodeled, "openapi:discriminator", name)
-			assert.Contains(t, model.Unmodeled, "openapi:oneOf", "%s: the union is kept under its keyword", name)
-			assert.True(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.DegradedConstruct, "/components/schemas/"+name+"/discriminator"))
-		}
+		mixed, ok := typeByName(doc, "Mixed").(*ir.Model)
+		require.True(t, ok, "Mixed is a hierarchy's base; got %T", typeByName(doc, "Mixed"))
+		require.NotNil(t, mixed.Discriminator, "Mixed keeps the routes to itself and Puppy")
+		assert.Equal(t, map[string]ir.TypeID{"Puppy": componentID("Puppy"), "Mixed": componentID("Mixed")}, mixed.Discriminator.Mapping)
+		assert.NotContains(t, mixed.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
+		assert.Contains(t, mixed.Unmodeled, "openapi:oneOf", "Mixed: the union is kept under its keyword")
+		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"), 1,
+			"the entry routing to Cat, no subtype, is kept alone and reported")
+		byName, ok := typeByName(doc, "ByName").(*ir.Model)
+		require.True(t, ok, "ByName is a hierarchy's base; got %T", typeByName(doc, "ByName"))
+		assert.Nil(t, byName.Discriminator, "ByName routes to Cat, no subtype of it, by name")
+		assert.Contains(t, byName.Unmodeled, "openapi:discriminator")
+		assert.Contains(t, byName.Unmodeled, "openapi:oneOf", "ByName: the union is kept under its keyword")
+		assert.True(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.DegradedConstruct, "/components/schemas/ByName/discriminator"))
 	}
 }
 

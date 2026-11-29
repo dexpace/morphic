@@ -156,8 +156,8 @@ func TestAllOf_ExtensionSubtypeIsTaggedOnlyByAMapping(t *testing.T) {
 			pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 			require.True(t, ok, "Pet lowers to a model")
 			require.NotNil(t, pet.Discriminator)
-			assert.Empty(t, cmp.Diff(map[string]ir.TypeID{"cat": cat}, pet.Discriminator.Mapping),
-				"the base's mapping names the subtype's own node (-want +got)")
+			assert.Empty(t, cmp.Diff(map[string]ir.TypeID{"cat": cat, "Pet": componentID("Pet")}, pet.Discriminator.Mapping),
+				"the base's mapping names the subtype's own node, and the concrete base by its name (-want +got)")
 		})
 	}
 }
@@ -216,8 +216,9 @@ func TestAllOf_InlineSubtypeDiscriminatorValueFromMapping(t *testing.T) {
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok, "Pet should be a model")
 	require.NotNil(t, pet.Discriminator)
-	assert.Equal(t, map[string]ir.TypeID{"woofer": kennelDog}, pet.Discriminator.Mapping,
-		"the base's own mapping resolves the same inline subtype the tag was read from")
+	assert.Equal(t, map[string]ir.TypeID{"woofer": kennelDog, "Dog": componentID("Dog"), "Pet": componentID("Pet")},
+		pet.Discriminator.Mapping,
+		"the base's own mapping resolves the same inline subtype the tag was read from, beside the routes names give")
 }
 
 // TestAllOf_DiscriminatorValueFromDistantMapping pins the mapping-key spelling of
