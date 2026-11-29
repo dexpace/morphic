@@ -35,7 +35,7 @@ var emptyConjuncts = []emptyConjunct{
 		}},
 	{"an inline empty enum", bothVersions, nil,
 		[]string{"{enum: []}", "{type: string}", "{type: integer}"},
-		[]wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C", contains: []string{disjoint, ": no value", "string", "integer"}}}},
+		[]wantFinding{{code: diag.EmptyEnum, pointer: "/components/schemas/C/allOf/{0}"}}},
 	{"a lone inline conjunct", bothVersions, nil,
 		[]string{"{type: string, enum: [1]}"},
 		[]wantFinding{
@@ -77,13 +77,12 @@ var emptyConjuncts = []emptyConjunct{
 var bothVersions = []string{"3.0.3", "3.1.0"}
 
 // TestCompile_AnEmptyConjunctIsReportedWhereNothingElseSaysSo holds that an
-// allOf one of whose conjuncts admits no value is reported at the schema,
-// naming it "no value", where nothing else says so: an inline empty enum, and
-// a $ref to a schema whose type and union share nothing. An inline value set
-// outside its own type lowers the position, so the report names its type and
-// its set, as beside the allOf. A `false` entry, or a $ref to a schema whose
-// value set or empty enum is reported, says so itself, and the allOf draws
-// nothing more. Each holds at both versions, in every order.
+// allOf one of whose conjuncts admits no value is reported once: a $ref to a
+// schema whose type and union share nothing at the schema, an inline empty
+// enum, elected as beside the allOf, by its own warning where written, and an
+// inline value set outside its own type by a report naming both. A `false`
+// entry, or a $ref to a schema whose value set or empty enum is reported, says
+// so itself. Each holds at both versions, in every order.
 func TestCompile_AnEmptyConjunctIsReportedWhereNothingElseSaysSo(t *testing.T) {
 	t.Parallel()
 	for _, tc := range emptyConjuncts {

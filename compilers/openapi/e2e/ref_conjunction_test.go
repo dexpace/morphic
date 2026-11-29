@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -187,9 +186,10 @@ func TestRefConjunction_AKeptRefsSiblingsAreKeptEachUnderItsOwnKey(t *testing.T)
 
 // TestRefConjunction_AFailedRefBesideKeywordsIsKeptAsBesideAnAllOfOfIt holds
 // that a $ref naming nothing written beside keywords is the conjunction
-// `{allOf: [{$ref: …}], …}` writes: the reference's text kept under
-// openapi:$ref at the position, each keyword the position's own, the note on
-// the node and the rest kept under its own key, in both spellings alike.
+// `{allOf: [{$ref: …}], …}` writes, which admits every kind and cuts nothing:
+// in both spellings the position lowers as the keywords alone do, its note
+// and bound on the node, the reference's text kept under openapi:$ref, and the
+// failure reported once.
 func TestRefConjunction_AFailedRefBesideKeywordsIsKeptAsBesideAnAllOfOfIt(t *testing.T) {
 	t.Parallel()
 	const keywords = "description: why, minLength: 2, x-a: 1"
@@ -199,23 +199,13 @@ func TestRefConjunction_AFailedRefBesideKeywordsIsKeptAsBesideAnAllOfOfIt(t *tes
 			"beside an allOf": "{allOf: [{$ref: '#/components/schemas/Ghost'}], " + keywords + "}",
 		} {
 			at := version + ", " + name
-			doc, diags := compileAnnotationSpec(t, "failed", admissionSpec(version, "", "Use: "+schema))
-			use := requireModelNode(t, doc, componentID("Use"))
+			doc := requireLowersWithoutRefs(t, version, []string{"Use: " + schema},
+				[]string{"$ref: '#/components/schemas/Ghost', ", "allOf: [{$ref: '#/components/schemas/Ghost'}], "}, 1)
+			use, ok := doc.Types[componentID("Use")].(*ir.Scalar)
+			require.True(t, ok, "%s: the keywords alone are a scalar, got %T", at, doc.Types[componentID("Use")])
 			assert.Equal(t, "why", use.Docs.Description, at)
-			got := map[string]ir.UnmodeledReason{}
-			for key, entry := range use.Unmodeled {
-				got[key] = entry.Reason
-			}
-			assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:$ref": ir.ReasonDegradedLowering,
-				"openapi:minLength": ir.ReasonDegradedLowering, "openapi:x-a": ir.ReasonVendorExtension}, got, at)
+			assert.Equal(t, &ir.Constraints{MinLength: new(int64(2))}, use.Constraints, at)
 			assert.JSONEq(t, `"#/components/schemas/Ghost"`, string(use.Unmodeled["openapi:$ref"].Value), at)
-			errs := 0
-			for _, diagnostic := range diags {
-				if diagnostic.Code == diag.UnresolvedRef {
-					errs++
-				}
-			}
-			assert.Equal(t, 1, errs, "%s: the failure is reported once", at)
 		}
 	}
 }

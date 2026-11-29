@@ -4,6 +4,8 @@
 package e2e_test
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
@@ -346,4 +348,75 @@ func TestModelOnlyObject_ACycleWritingObjectKeywordsComposesAsThePolicyReads(t *
 		require.True(t, ok, "%s composes: got %T", name, typeByName(doc, name))
 		assert.True(t, markedKindInference(model), "%s names the kind-inference policy", name)
 	}
+}
+
+// withoutRefs is doc as its types' JSON encodes it, each kept $ref taken out
+// of every node's and member's Unmodeled entries, alone or inside an entry's
+// object, then diags but the unresolved references' and the later-version
+// warnings of keywords beside one, by severity, code and pointer, sorted; and
+// how many references it took out.
+func withoutRefs(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) (string, int) {
+	t.Helper()
+	refs := 0
+	strip := func(kept ir.Unmodeled) {
+		for key, entry := range kept {
+			if strings.HasPrefix(key, "openapi:$ref") {
+				refs++
+				delete(kept, key)
+				continue
+			}
+			var members map[string]jsontext.Value
+			if json.Unmarshal(entry.Value, &members) != nil || members["$ref"] == nil {
+				continue
+			}
+			refs++
+			delete(members, "$ref")
+			raw, err := json.Marshal(members, json.Deterministic(true))
+			require.NoError(t, err)
+			entry.Value = raw
+			kept[key] = entry
+		}
+	}
+	for _, td := range doc.Types {
+		strip(td.Common().Unmodeled)
+		if model, isModel := td.(*ir.Model); isModel {
+			for _, property := range model.Properties {
+				strip(property.Unmodeled)
+			}
+		}
+	}
+	raw, err := json.Marshal(doc.Types, json.Deterministic(true))
+	require.NoError(t, err)
+	var findings []string
+	for _, d := range diags {
+		if d.Code != diag.UnresolvedRef && d.Code != diag.LaterVersionConstruct {
+			findings = append(findings, string(d.Severity)+" "+d.Code+" "+string(d.Provenance.Pointer))
+		}
+	}
+	slices.Sort(findings)
+	return string(raw) + "\n" + strings.Join(findings, "\n"), refs
+}
+
+// requireLowersWithoutRefs requires the document of version writing schemas
+// to lower as the same document with each of refs, a $ref and the separator
+// after it as written, taken out, keeping the references it took out, n of
+// them, and drawing an unresolved-reference error; it returns the document
+// as compiled, its references kept.
+func requireLowersWithoutRefs(t *testing.T, version string, schemas, refs []string, n int) *ir.Document {
+	t.Helper()
+	twinSchemas := slices.Clone(schemas)
+	for i := range twinSchemas {
+		for _, ref := range refs {
+			twinSchemas[i] = strings.ReplaceAll(twinSchemas[i], ref, "")
+		}
+	}
+	stripped, diags := parseFull(t, admissionSpec(version, "", schemas...))
+	twin, twinDiags := parseFull(t, admissionSpec(version, "", twinSchemas...))
+	assert.NotEmpty(t, withCodeOf(diags, diag.UnresolvedRef), "each $ref naming nothing draws its error")
+	got, kept := withoutRefs(t, stripped, diags)
+	want, _ := withoutRefs(t, twin, twinDiags)
+	assert.Equal(t, want, got, "lowers as %v", twinSchemas)
+	assert.Equal(t, n, kept, "each reference kept once")
+	doc, _ := parseFull(t, admissionSpec(version, "", schemas...))
+	return doc
 }

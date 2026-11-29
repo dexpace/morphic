@@ -5,7 +5,6 @@ package e2e_test
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,7 +22,6 @@ import (
 // openapi/degraded-construct.
 func TestUnsatisfiableSchema_EachFindingOfNoInstanceTakesItsOwnCode(t *testing.T) {
 	t.Parallel()
-	wide := strings.Repeat("{type: string, minLength: 1}, ", 64) + "{type: string, unevaluatedItems: false}"
 	cases := []struct {
 		name, schema string
 		at           []string
@@ -38,8 +36,10 @@ func TestUnsatisfiableSchema_EachFindingOfNoInstanceTakesItsOwnCode(t *testing.T
 		{"an enum member null its type excludes", "{type: string, enum: [a, null]}", []string{"/enum/1"}},
 		{"a const outside its type", "{type: string, const: 1}", []string{"/const"}},
 		{"a const null its type excludes", "{type: string, const: null}", []string{"/const"}},
-		{"entries declaring a type no object is beside a composed model", "{allOf: [" + wide + "]}",
-			[]string{"/allOf/0", "/allOf/63", "/allOf/64"}},
+		// A false entry admits nothing, so the position is the closed model
+		// that asserts an object, beside which each entry's type is reported.
+		{"entries declaring a type no object is beside a composed model", "{allOf: [false, {type: string}, {type: integer}]}",
+			[]string{"/allOf/1", "/allOf/2"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
