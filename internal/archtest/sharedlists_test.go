@@ -57,15 +57,40 @@ var (
 
 type Keywords []string
 
+type Chain struct {
+	Next *Chain
+	Name string
+}
+
+type inner struct{ List []string }
+
+type wrapper struct{ inner }
+
+type Settings struct{ List []string }
+
+var (
+	settings = Settings{List: []string{"a"}}
+	arrayed  = struct{ Names [1]string }{}
+)
+
 var (
 	SliceList     = []string{"a"}
 	ArrayList     = [...]string{"a"}
 	KeywordSet    = map[string]bool{"a": true}
 	PointerToList = &list
 	Count         = len(list)
+	Planted       = struct{ List []string }{List: []string{"a"}}
+	Nested        = struct{ Inner struct{ List []string } }{}
+	Pointed       = &struct{ List []string }{}
+	Embedded      = wrapper{}
+	Arrayed       = struct{ Names [1]string }{}
+	Hidden        = struct{ list []string }{}
+	Linked        = Chain{}
 )
 
 func Sliced() []string { return list[:] }
+
+func Shared() Settings { return settings }
 
 func Table() map[string]bool { return table }
 
@@ -145,6 +170,10 @@ func Copied() []string { return append([]string(nil), list[:]...) }
 
 func Array() [1]string { return list }
 
+func Built() Settings { return Settings{List: []string{"a"}} }
+
+func ArrayInside() struct{ Names [1]string } { return arrayed }
+
 func Received() []string { return <-channel }
 
 func Inner() []string {
@@ -188,9 +217,10 @@ func TestSharedLists_FindsEachPlant(t *testing.T) {
 	assert.Equal(t, []string{
 		"func Address", "func Appended", "func Converted", "func Cycle", "func Declared", "func Dereferenced",
 		"func Field", "func Holder.Method", "func Imported", "func Indexed", "func Looked", "func Named",
-		"func Ranged", "func Several", "func Sliced", "func Table", "func Taken", "func ThroughCall",
-		"func ThroughLocal", "func ThroughMethod",
-		"var ArrayList", "var KeywordSet", "var PointerToList", "var SliceList",
+		"func Ranged", "func Several", "func Shared", "func Sliced", "func Table", "func Taken",
+		"func ThroughCall", "func ThroughLocal", "func ThroughMethod",
+		"var ArrayList", "var Arrayed", "var Embedded", "var KeywordSet", "var Nested", "var Planted",
+		"var Pointed", "var PointerToList", "var SliceList",
 	}, sharedLists(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset}))
 }
 
@@ -240,20 +270,42 @@ func sharedLists(loadedPackage *decls.Package) []string {
 }
 
 // listType reports whether a value of type held shares a list it points at: a
-// slice, a map, an array where array holds, as it does for a variable rather
-// than a returned value, which copies one, or a pointer to any of the three.
-func listType(held types.Type, array bool) bool {
-	if pointer, ok := held.Underlying().(*types.Pointer); ok {
-		held, array = pointer.Elem(), true
+// slice, a map, an array where stored holds, as it does for a variable or a
+// pointee rather than a returned value, which copies one, a struct with such a
+// field another package can reach, or a pointer to any of them. A struct is
+// read once for each stored, which bounds a recursive type.
+func listType(held types.Type, stored bool) bool {
+	type read struct {
+		structure *types.Struct
+		stored    bool
 	}
-	switch held.Underlying().(type) {
-	case *types.Slice, *types.Map:
-		return true
-	case *types.Array:
-		return array
-	default:
-		return false
+	seen := map[read]bool{}
+	var shares func(types.Type, bool) bool
+	shares = func(held types.Type, stored bool) bool {
+		if pointer, ok := held.Underlying().(*types.Pointer); ok {
+			held, stored = pointer.Elem(), true
+		}
+		switch value := held.Underlying().(type) {
+		case *types.Slice, *types.Map:
+			return true
+		case *types.Array:
+			return stored
+		case *types.Struct:
+			if seen[read{value, stored}] {
+				return false
+			}
+			seen[read{value, stored}] = true
+			for field := range value.Fields() {
+				if (field.Exported() || field.Embedded()) && shares(field.Type(), stored) {
+					return true
+				}
+			}
+			return false
+		default:
+			return false
+		}
 	}
+	return shares(held, stored)
 }
 
 // assignment is one value a local variable is assigned: value, or where value
