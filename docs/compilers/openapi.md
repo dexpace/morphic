@@ -3453,10 +3453,11 @@ The declarations are read in the order the source writes them, a `$ref` entry's 
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
 is not kept verbatim. A report names a declaration in a document other than the one it stands in
-with that document's name, and one in its own by its pointer alone, a member a part settled by the
-one place its type is written, or by its first declaration where its type is written at several
-places or none, and one that would so be named where nothing is written, as a member only a part's
-entries declare, by the pointer of the model whose composition settled it. Every report of the fold
+with that document's name, and one in its own by its pointer alone: where the declaration is
+written, a `$ref` property at the property whatever its value comes through, and a member a part
+settled at the declaration whose identity it keeps, or, where it keeps none and nothing is written,
+as a member only a part's entries declare, at the one place its type is written, or else at the
+pointer of the model whose composition settled it. Every report of the fold
 sits where it names the declaration it is about, in that declaration's document, never at the entry
 bringing it, and names no node beside that place (`Provenance.Node`). It lists what else it concerns
 ([provenance](../ir/provenance.md#related-places)). A report about two declarations lists first the

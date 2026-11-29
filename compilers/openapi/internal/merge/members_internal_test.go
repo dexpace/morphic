@@ -539,13 +539,11 @@ func TestBuiltSites_ReadsNoMoreNodesThanItsBound(t *testing.T) {
 }
 
 // TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes pins how a report
-// names a declaration an entry brings. One a part settled names its first
-// declaration whichever gave its type, so the report names the one place its
-// type is written; where its type is written at several places or none, the
-// member's own place; and where the place it would name is the member's own
-// and its model's composition settled it there, at either depth, the place of
-// that model, since no schema is written there, which no entry composing it
-// moves.
+// names a declaration an entry brings: where it is written, wherever its type
+// is. A member its model's composition settled, at either depth, is written
+// nowhere, so it is named at the one place its type is written, and where
+// that is written at several places, none, or the member's own place, at
+// that model's place, which no entry composing it moves.
 func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 	t.Parallel()
 	reg := membersRegistry()
@@ -569,7 +567,7 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 		{property: declared("p", "type/primitive/string", "/M/allOf/properties/p")},
 	}}
 
-	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
+	for i, want := range []string{"/part/allOf/0/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
 		"/part", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
 		assert.Equal(t, want, foldingValue.at(i, i), "declaration %d", i)
 	}

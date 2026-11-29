@@ -493,24 +493,23 @@ func (f *folding) named(irProvenance ir.Provenance, in int) string {
 }
 
 // place is where decls[i] was written, in its own document, as a declaration
-// an entry brings may be written in another. A member an entry brings settled
-// names its first declaration, which need not say what the member does, so
-// its place is the one place its type is written, or, where that is the
-// member's own and no schema is written there (unwrittenOwner), the place of
-// the model whose composition settled it, which no model composing that one
-// moves. A source out of range reads as the composing model's document.
+// an entry brings may be written in another: where the declaration is
+// written, a $ref property's at the property, whatever its value comes
+// through, and a member an entry brings at the declaration whose identity it
+// keeps. A member written nowhere, which the model's composition settled
+// (unwrittenOwner), is placed at the one place its type is written, or else
+// at that model, which no model composing that one moves. A source out of
+// range reads as the composing model's document.
 func (f *folding) place(i int) ir.Provenance { return declarationPlace(f.g, f.decls[i]) }
 
 // declarationPlace is where declarationValue was written, as folding.place
 // reads it, for a declaration no fold holds, as one past the fold's bound.
 func declarationPlace(g *Merger, declarationValue declaration) ir.Provenance {
 	irProvenance := declarationValue.property.Provenance
-	if declarationValue.via != nil && len(declarationValue.typeAt) == 1 {
-		irProvenance = declarationValue.typeAt[0]
-	}
-	if irProvenance.Pointer == declarationValue.property.Provenance.Pointer {
-		if owner, unwritten := unwrittenOwner(g, declarationValue); unwritten {
-			irProvenance = owner.Provenance
+	if owner, unwritten := unwrittenOwner(g, declarationValue); unwritten {
+		irProvenance = owner.Provenance
+		if typeAt := declarationValue.typeAt; len(typeAt) == 1 && typeAt[0].Pointer != declarationValue.property.Provenance.Pointer {
+			irProvenance = typeAt[0]
 		}
 	}
 	if irProvenance.Source == g.Doc.Source || irProvenance.Source < 0 || irProvenance.Source >= len(g.Sources) {
