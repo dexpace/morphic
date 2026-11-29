@@ -114,8 +114,8 @@ func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statemen
 // internAlias interns a Scalar at pointer whose Base is target, so a component
 // (or a sibling-carrying schema) whose body lowered to a shared or referenced
 // target still owns a resolvable node at its own TypeID. It carries the value
-// constraints schema writes that the types the position admits take
-// (boundKinds), and the exclusive modifier no Constraints field holds, for the
+// constraints schema writes of the kinds its position's homes take
+// (aliasHomes), and the exclusive modifier no Constraints field holds, for the
 // reason hoistScalar records.
 func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
 	st stand,
@@ -125,11 +125,19 @@ func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statem
 	if st.of != nil {
 		foldedEntries = st.foldedEntries(loweringContext, schema, pointer)
 	}
-	// The position's visit built no node, so its homes are homesAt's for one:
-	// the value bounds of the kinds its types admit (boundKinds), as st.takes
-	// reads them of the position's schema.
-	cons, diags := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, st.takes(loweringContext, schema))
+	homes := aliasHomes(loweringContext, schema, pointer, target, st)
+	cons, diags := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes.value)
 	return internAliasHolding(loweringContext, ts, cons, kept, st.pointer(pointer), target), diags
+}
+
+// aliasHomes returns the homes of the alias over target hoisted for schema,
+// written at pointer and standing where st says: those homesAt gives the
+// position, whose visit built no node.
+func aliasHomes(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, st stand) boundHomes {
+	if st.of != nil {
+		return homesAt(loweringContext, st.of, target, st.at)
+	}
+	return homesAt(loweringContext, schema, target, pointer)
 }
 
 // internReferenceAlias is internAlias for the home of a declaration whose

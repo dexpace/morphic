@@ -129,7 +129,8 @@ func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *stateme
 func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, id ir.TypeID,
 	dispatchValue dispatch, shared keySet, st stand,
 ) (builtPosition, []ir.Diagnostic) {
-	unread := unreadKeys(schema, shared|boundsRead(schema, st.takes(loweringContext, schema), nil)|readElsewhere(schema)|dispatchValue.handled())
+	homes := aliasHomes(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
+	unread := unreadKeys(schema, shared|boundsRead(schema, homes.value, nil)|readElsewhere(schema)|dispatchValue.handled())
 	if len(unread) == 0 && len(dispatchValue.skipped) == 0 {
 		return builtPosition{id: id}, nil
 	}

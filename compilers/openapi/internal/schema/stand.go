@@ -71,15 +71,6 @@ func (st stand) foldedEntries(loweringContext lowering.Ctx, schema *statement.Sc
 	return out
 }
 
-// takes returns the kinds whose value bounds the node of schema takes
-// (boundKinds): those its position admits.
-func (st stand) takes(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
-	if st.of == nil {
-		return boundKinds(loweringContext, schema)
-	}
-	return boundKinds(loweringContext, st.of)
-}
-
 // standsAtPosition reports whether r's principal is inline and built the node
 // the position written at pointer owns, having lowered to target: its unread
 // keywords were kept on that node (keepsAtOutcome), and what that node holds is
