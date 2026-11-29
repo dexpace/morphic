@@ -1393,7 +1393,13 @@ source's own file name, a pointer read on past a reference object, or another do
 is reported once, as an `openapi/cyclic-ref` error at its least member, in the document that writes
 it, the source's members first and another document's by its location, so the report does not move
 with declaration order. Each member lowers to the top type with no report of its own, and the
-document compiles. A YAML anchor recursive in itself would run the parser out of stack, so a source
+document compiles. An `allOf` whose one entry is a `$ref`, writing nothing but notes (`title`,
+`description` and the other annotations, `$comment` among them), is a link of such a chain, and so
+is one each of whose entries is a `$ref` lying on the loop: a loop closed through such links,
+`A: {allOf: [{$ref: B}]}` beside `B: {allOf: [{$ref: A}]}` or `B: {$ref: A}`, is the loop a chain of
+bare `$ref`s is, reported and lowered alike, each member keeping what the bare spelling's keeps. A
+loop through a schema writing anything else, or composing a `$ref` off the loop, is a composition
+read to its fixpoint ([`allof-refinement`](#allof-refinement)), not such a loop. A YAML anchor recursive in itself would run the parser out of stack, so a source
 holding one is refused before the parser reads it, as an `openapi/cyclic-ref` error, and compiles to
 no Document; so is an overlay's patched tree. A document an external reference reads that holds one
 fails each reference naming it instead, as it fails the source's other refusals
@@ -1420,7 +1426,10 @@ compile proceeds.
   `reftable.TestBind_ReportsALoopOfDefinitionsAtItsLeastMember`,
   `e2e.TestCompile_MergeChainPastBoundStillCompiles`, `reftable.TestBind_AnswersAlikeInEitherOrder`,
   `e2e.TestReferenceObjects_ALoopIsReportedOnceAtItsLeastMember`,
-  `e2e.TestReferenceObjects_AReadNeedingItselfIsUnresolved`
+  `e2e.TestReferenceObjects_AReadNeedingItselfIsUnresolved`,
+  `e2e.TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop`,
+  `e2e.TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink`,
+  `e2e.TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition`
 
 ## 2. The document and what it keeps
 
@@ -2376,8 +2385,10 @@ object alone, the kind-inference policy's reading included, marked as the policy
 2. a `$ref` beside other conjuncts that leads round a loop of references back to the position
    admits every kind there, so the rest decides: `CY: {allOf: [{$ref: CY}, {type: string,
    maxLength: 3}]}` is a `Scalar` over `string` holding `maxLength`, the `$ref` kept under
-   `openapi:$ref` with one info at its entry. A loop alone is the top type keeping it, its info
-   saying so;
+   `openapi:$ref` with one info at its entry. An `allOf` whose one entry is a `$ref`, writing
+   nothing but notes, is a link of the reference chain, and so is one every entry of which lies on
+   the loop: a loop all of whose links are such, bare `$ref`s among them, is the loop a chain of
+   bare `$ref`s is ([`reference-cycles`](#reference-cycles));
 3. a `$ref` naming nothing beside other conjuncts admits every kind and cuts nothing: the position
    lowers as the same schema with the `$ref` removed does, keeping the `$ref` verbatim, a
    `$dynamicRef` under `openapi:$dynamicRef` as any `$dynamicRef` is kept, and what its
@@ -2720,7 +2731,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `e2e.TestAllOfCompose_AModelKeywordOnAKindThatIsNoObjectIsKept`,
   `e2e.TestAllOfCompose_EntriesClaimingTwoKindsAreNotAModel`,
   `e2e.TestAllOfCompose_SeveralRefsThatAreNoObjectUseTheNarrower`,
-  `e2e.TestAllOfCompose_ASelfReferenceIsTheTopTypeKeepingIt`,
+  `e2e.TestAllOfCompose_ASelfReferenceIsAReferenceLoop`,
   `e2e.TestAllOfCompose_AFormBodyOfAStringBesideMembersIsAString`,
   `e2e.TestAllOfCompose_ATargetNamingAKindWithAnUnexpandedDynamicRefIsUsed`,
   `e2e.TestAllOfCompose_APickAmongSeveralReadsNoOrder`, `e2e.TestAllOfCompose_APositionUsedTwiceLowersAsOnce`,

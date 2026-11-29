@@ -232,9 +232,16 @@ func run(b *binder) *ReferenceTargetTable {
 		for more := true; more && !b.work.over(); more = b.find.walkPending() {
 			b.settle(referenceTargetTable)
 		}
-		if b.work.over() || !goOn(b) {
+		if b.work.over() {
+			b.placeLoops()
+			return referenceTargetTable
+		}
+		if !goOn(b) {
 			break
 		}
+	}
+	if !b.stale {
+		b.closeLinkLoops(referenceTargetTable)
 	}
 	b.placeLoops()
 	return referenceTargetTable
