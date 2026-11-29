@@ -35,21 +35,17 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	}
 	alias, findings := scratchAlias(loweringContext, schema, target, pointer)
 	findings = append(findings, declarationOn(loweringContext, schema, target, pointer, home, builtPosition{node: alias, id: alias.ID})...)
-	if !nodeHolds(alias) {
-		return builtPosition{}, target, findings
-	}
-	built, ref, diags := hoistDeclarationHome(loweringContext, ts, schema, target, pointer)
-	if built.node != nil {
-		diags = append(diags, declarationOn(loweringContext, schema, target, pointer, home, built)...)
-	}
-	return built, ref, diags
+	return hoistHolding(loweringContext, ts, pointer, target, alias, findings)
 }
 
-// scratchAlias builds the alias hoistDeclarationHome would intern over target
-// for the declaration schema, written at pointer, on no registry, holding the
-// bounds that alias holds, with its build's findings. Its keepers run on it to
-// tell whether the alias would hold anything (nodeHolds): whether a position
-// takes an alias turns on what they keep, not on which keys it writes.
+// scratchAlias builds, on no registry, the alias over target that is the home
+// of the declaration schema, written at pointer, where its lowering left it no
+// node: holding the bounds a reference's home holds (referenceConstraintsOf),
+// with its build's findings. A position that reached a shared node with one
+// written had its alias hoisted by the keeping of unread keywords first, so
+// this reads none it also keeps. Its keepers run on it before it is judged
+// (hoistHolding): whether a position takes an alias turns on what they keep,
+// not on which keys it writes.
 func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) (*ir.Scalar, []ir.Diagnostic) {
 	var kept ir.Unmodeled
 	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
@@ -119,7 +115,7 @@ func leftToWhole(loweringContext lowering.Ctx, schema *statement.Schema, target 
 }
 
 // homesDeclaration reports whether the declaration s, written at pointer and
-// lowered to ref, takes a node of its own (hoistDeclarationHome): its lowering
+// lowered to ref, may take a node of its own (hoistHolding): its lowering
 // left it none and it wrote something only a node can hold
 // (declaresPositionScoped; GitHub #116), since a shared node must never carry
 // one declaration's annotations. One owning its node keeps it, checked after
@@ -152,19 +148,6 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 	site.Leaves = leftToWhole(loweringContext, schema, target, pointer)
 	_, diags := ReadAnnotations(loweringContext, site, pointer)
 	return diags
-}
-
-// hoistDeclarationHome interns the alias over ref a declaration homesDeclaration
-// gives a node of its own, which the position's first lowering builds, so no
-// home turns on declaration order (docs/ir/models.md#composition-beside-a-union).
-func hoistDeclarationHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
-) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
-	// The home stands where its target stood, so it keeps what the reference
-	// said of null, the marker naming a heuristic that read it in included.
-	out := ref
-	built, diags := internReferenceAlias(loweringContext, ts, schema, pointer, ref)
-	out.Target = built.id
-	return built, out, diags
 }
 
 // hoistUseHome hoists the home of the declaration schema, written at pointer,
@@ -214,7 +197,7 @@ func usesAlias(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.Ty
 func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
 	dialect := dialectIn(loweringContext.Rules().At(loweringContext.Position(pointer)), schema)
 	return annotation.ReadKeeps(schema, dialect) || // attachDeclaredAnnotations
-		declaresBound(schema) || // internReferenceAlias
+		declaresBound(schema) || // scratchAlias
 		hasAnyKey(schema, residueKeywords) || // recordResidue
 		declaresContentVocabulary(schema) || // recordUnplacedContent
 		keepsUnexpandedDynamicRef(loweringContext, schema, pointer) ||

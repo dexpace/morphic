@@ -138,24 +138,31 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	// Whether the alias is hoisted turns on what it would keep, its keeping
 	// run on a scratch alias: a finding needs no node, and stands at the
 	// position. An inline principal's reader keeps what it keeps alike.
-	cons, kept, findings := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
+	cons, kept, boundsDiags := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
 	at := st.pointer(pointer)
 	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, kept, ir.TypeRef{Target: id})
-	findings = append(findings, recordUnread(loweringContext, ts, &scratch.Unmodeled, schema, unread, shape, pointer)...)
-	findings = append(findings, recordSkippedFamilies(loweringContext, scratch, schema, dispatchValue, pointer)...)
+	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, ts, &scratch.Unmodeled, schema, unread, shape, pointer),
+		recordSkippedFamilies(loweringContext, scratch, schema, dispatchValue, pointer))
+	if st.of == nil {
+		built, _, diags := hoistHolding(loweringContext, ts, at, ir.TypeRef{Target: id}, scratch, findings)
+		return built, diags
+	}
 	if !nodeHolds(scratch) {
 		return builtPosition{id: id}, findings
 	}
-	built, aliasDiags := internAlias(loweringContext, ts, schema, pointer, ir.TypeRef{Target: id}, st)
+	// Standing for an inline principal's position, the alias keeps what is
+	// unread once that position has written (keepAround), so the scratch only
+	// says whether it holds anything, and the alias holds its bounds alone.
+	built := internAliasHolding(loweringContext, ts, cons, kept, at, ir.TypeRef{Target: id})
 	if built.node == nil {
-		return built, aliasDiags
+		return built, nil
 	}
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
 	}}
 	keptDiags := keepAround(st, &built, schema, pointer, keepingValue)
 	skippedDiags := recordSkippedFamilies(loweringContext, built.node, schema, dispatchValue, pointer)
-	return built, slices.Concat(aliasDiags, keptDiags, skippedDiags)
+	return built, slices.Concat(boundsDiags, keptDiags, skippedDiags)
 }
 
 // nodeShape describes a node of kind k, for that same diagnostic.

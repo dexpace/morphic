@@ -171,17 +171,17 @@ func modelHolds(model *ir.Model) bool {
 }
 
 // hoistHolding registers td, the node a dry run built and finished to stand at
-// pointer over ref, where it holds anything (nodeHolds), and returns the
-// reference the position resolves to: ref retargeted to td, or ref itself
-// where td holds nothing. findings are what td's build and keepers reported,
-// which stand at the position either way, but on a revisit finding a node
-// registered there, whose first visit reported them.
+// pointer over ref, where it holds anything (nodeHolds), and returns what the
+// visit built and the reference the position resolves to: ref retargeted to
+// td, or ref itself where td holds nothing. findings are what td's build and
+// keepers reported, which stand at the position either way, but on a revisit
+// finding a node registered there, whose first visit reported them.
 func hoistHolding(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, ref ir.TypeRef, td ir.TypeDef,
 	findings []ir.Diagnostic,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	if !nodeHolds(td) {
 		forgetDiscarded(loweringContext, td)
-		return builtPosition{}, ref, findings
+		return builtPosition{id: ref.Target}, ref, findings
 	}
 	built := internNode(loweringContext, ts, pointer, func(ir.TypeCommon) (ir.TypeDef, keySet) { return td, 0 })
 	// The home stands where its target stood, so it keeps what the reference
@@ -239,18 +239,6 @@ func aliasHomes(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 		return homesAt(loweringContext, st.of, target, st.at)
 	}
 	return homesAt(loweringContext, schema, target, pointer)
-}
-
-// internReferenceAlias is internAlias for the home of a declaration whose
-// unread keywords left it no node, which also holds the collection bounds s
-// writes. A position that reached a shared node with one written had its alias
-// hoisted by the keeping of unread keywords first, so this reads none it also
-// keeps.
-func internReferenceAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
-) (builtPosition, []ir.Diagnostic) {
-	var kept ir.Unmodeled
-	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
-	return internAliasHolding(loweringContext, ts, cons, kept, pointer, target), diags
 }
 
 // internAliasHolding interns the alias over target, holding cons, the bounds

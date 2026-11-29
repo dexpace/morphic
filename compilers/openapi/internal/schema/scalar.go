@@ -142,8 +142,8 @@ func baseForType(st statement.JSONSchemaTypeName) ir.PrimitiveKind {
 //
 // The node carries the value constraints schema and foldedEntries, the
 // position's, write that apply to the kinds homes names, because owning a node
-// is what stops hoistDeclarationHome hoisting the alias that would otherwise
-// carry them: that fallback resolves to whatever node the pointer already owns.
+// is what stops homeDeclaration hoisting the alias that would otherwise carry
+// them: that fallback resolves to whatever node the pointer already owns.
 // A scalar hoisted for its format must not lose the bounds written beside it
 // (invariant 2).
 func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, shape scalarShape, withContent bool, homes boundHomes,
