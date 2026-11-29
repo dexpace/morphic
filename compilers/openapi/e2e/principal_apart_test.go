@@ -133,39 +133,48 @@ func TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth(t *testi
 	}
 }
 
-// TestPrincipalApart_AFalseExclusiveFlagBesideTheAllOfIsLeftOut pins a draft's
-// exclusiveMinimum the position writes false, which equals the keyword left
-// out, beside a principal writing it true: the false is kept nowhere and the
-// true once, with one report at the entry for what collides. Where that true
-// is kept is not pinned here.
-func TestPrincipalApart_AFalseExclusiveFlagBesideTheAllOfIsLeftOut(t *testing.T) {
+// TestPrincipalApart_AnExclusiveFlagSettlesWithItsBound pins a boolean
+// exclusive flag, at 3.0 and under draft 4, which modifies the bound beside
+// it: the principal's true is kept with its own bound, apart from the outer
+// bound, so the plain keys read alone state the position's inclusive bound,
+// and the position's false says nothing, beside a principal or alone. Under
+// which entry key the pair is kept is not pinned here.
+func TestPrincipalApart_AnExclusiveFlagSettlesWithItsBound(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpec("    D: {$id: 'https://example.com/d', $schema: "+draft04+
-		", allOf: [{type: string, minimum: 1, exclusiveMinimum: true}], minimum: 2, exclusiveMinimum: false}\n"))
-	openapitest.RequireNoErrorDiags(t, diags)
-	held := typeByName(doc, "D").Common().Unmodeled
-	assert.Equal(t, "2", string(unmodeledEntry(t, held, "openapi:minimum").Value))
-	trues := 0
-	for key, entry := range held {
-		var value map[string]any
-		if json.Unmarshal(entry.Value, &value) == nil {
-			assert.NotEqual(t, false, value["exclusiveMinimum"], "%s holds no false", key)
-			if value["exclusiveMinimum"] == true {
-				trues++
+	for _, tc := range []struct{ name, version, dialect, bound, flag string }{
+		{"3.0 minimum", "3.0.3", "", "minimum", "exclusiveMinimum"},
+		{"3.0 maximum", "3.0.3", "", "maximum", "exclusiveMaximum"},
+		{"draft-04 minimum", "3.1.0", "http://json-schema.org/draft-04/schema#", "minimum", "exclusiveMinimum"},
+		{"draft-04 maximum", "3.1.0", "http://json-schema.org/draft-04/schema#", "maximum", "exclusiveMaximum"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseFull(t, inDialect(admissionSpec(tc.version, "",
+				"D: {allOf: [{type: string, "+tc.bound+": 1, "+tc.flag+": true}], "+tc.bound+": 2, "+tc.flag+": false}",
+				"L: {type: string, "+tc.bound+": 2, "+tc.flag+": false}",
+			), tc.dialect))
+			openapitest.RequireNoErrorDiags(t, diags)
+			held := typeByName(doc, "D").Common().Unmodeled
+			assert.Equal(t, "2", string(unmodeledEntry(t, held, "openapi:"+tc.bound).Value), "the plain key holds the outer bound")
+			assert.NotContains(t, held, "openapi:"+tc.flag, "no flag beside the outer bound: the plain keys mean the inclusive 2")
+			pairs := 0
+			for key, entry := range held {
+				var whole map[string]any
+				if key == "openapi:"+tc.bound || json.Unmarshal(entry.Value, &whole) != nil {
+					continue
+				}
+				assert.NotEqual(t, false, whole[tc.flag], "%s holds no false", key)
+				if whole[tc.flag] == true {
+					assert.Equal(t, 1.0, whole[tc.bound], "%s keeps the true with its own bound", key)
+					pairs++
+				}
 			}
-		}
-		if key == "openapi:exclusiveMinimum" && assert.Equal(t, "true", string(entry.Value), "the plain key holds no false") {
-			trues++
-		}
+			assert.Equal(t, 1, pairs, "the principal's pair is kept once, whole: %v", held)
+			lone := typeByName(doc, "L").Common().Unmodeled
+			assert.NotContains(t, lone, "openapi:"+tc.flag, "a lone false says nothing")
+			assert.Equal(t, "2", string(unmodeledEntry(t, lone, "openapi:"+tc.bound).Value))
+		})
 	}
-	assert.Equal(t, 1, trues, "the principal's true is kept once: %v", held)
-	var said []string
-	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.DegradedConstruct && strings.Contains(diagnostic.Message, "otherwise than this inline entry") {
-			said = append(said, diagnostic.Message)
-		}
-	}
-	assert.Len(t, said, 1, "one report at the entry")
 }
 
 // TestPrincipalApart_AParameterSchemaHoldsBoth pins the rule at a parameter's
