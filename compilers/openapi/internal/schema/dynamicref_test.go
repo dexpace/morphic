@@ -923,6 +923,41 @@ func TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias(t *testing.T) {
 	}
 }
 
+// TestDynamicRef_ContentBesideAnExpandedReferenceIsKept pins the content
+// vocabulary written beside an expanded dynamic reference: the position has no
+// Encoding to hold contentMediaType and contentEncoding, so an alias over the
+// expansion's target keeps both verbatim and reports each, at each position
+// and in each spelling TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias
+// asks.
+func TestDynamicRef_ContentBesideAnExpandedReferenceIsKept(t *testing.T) {
+	t.Parallel()
+	const tree = "/components/schemas/Tree/properties/"
+	positions := []string{tree + "items/items", tree + "map/additionalProperties", tree + "tuple/prefixItems/0", tree + "branch/oneOf/0"}
+	properties := "properties: {items: {type: array, items: %[1]s}, map: {type: object, additionalProperties: %[1]s}, " +
+		"tuple: {type: array, prefixItems: [%[1]s]}, branch: {oneOf: [%[1]s, {type: integer}]}}"
+	const content = ", contentMediaType: text/plain, contentEncoding: base64}"
+	for _, tc := range []struct{ name, version, head, ref string }{
+		{"3.1", "3.1.0", "$dynamicAnchor: node", `{$dynamicRef: "#node"` + content},
+		{"3.2", "3.2.0", "$dynamicAnchor: node", `{$dynamicRef: "#node"` + content},
+		{"2019-09", "3.1.0", d2019 + ", $id: 'https://example.com/tree', $recursiveAnchor: true", "{$recursiveRef: '#'" + content},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer(tc.version,
+				"    Tree: {"+tc.head+", type: object, "+fmt.Sprintf(properties, tc.ref)+"}\n"))
+			for _, pointer := range positions {
+				alias := reachedAs[*ir.Scalar](t, doc, pointer)
+				require.NotNil(t, alias.Base, pointer)
+				assert.Equal(t, componentID("Tree"), alias.Base.Target, "%s: the alias is over the expansion's target", pointer)
+				assert.Equal(t, []string{"openapi:contentEncoding", "openapi:contentMediaType"}, unmodeledKeys(alias.Unmodeled), pointer)
+				for _, keyword := range []string{"contentEncoding", "contentMediaType"} {
+					assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, pointer+"/"+keyword), "%s: %s is reported", pointer, keyword)
+				}
+			}
+		})
+	}
+}
+
 // reachedAs returns the node the position at pointer lowered to, held to the
 // kind T.
 func reachedAs[T ir.TypeDef](t *testing.T, doc *ir.Document, pointer string) T {
