@@ -81,6 +81,22 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want:  passed(OracleSequenceOrder),
 		},
 		{
+			// D1's and D2's lists, set apart by D2's deprecation, overlap and
+			// hold as many declarations, so the later wins: D1 loses as
+			// written, its default with it, and D2 reversed, where D1 gives
+			// its default up to D0's. So D1 holds the tie's report in one
+			// order and the default's in the other, which agree but for what
+			// each kept and says, and p takes [a] in either order.
+			name: "a tie whose report leaves a declaration that reports its default reversed",
+			src: schemas("D0: {type: object, properties: {p: {type: array, items: {type: string}, default: [a]}}}",
+				"D1: {type: object, properties: {p: {type: array, maxItems: 5, items: {type: string}, default: [b]}}}",
+				"D2: {type: object, properties: {p: {type: array, maxItems: 5, items: {type: string}, deprecated: true}}}",
+				composes("M0", "D0", "D1", "D2")),
+			kept:  []string{`"default":{"kind":"list","list":[{"kind":"string","string":"a"}]}`},
+			codes: map[string]string{"openapi/degraded-construct": s + "/D1/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
 			name: "a redeclared property whose types disagree",
 			src: schemas("AB: {allOf: [{properties: {p: {type: string}, q: {type: object, properties: {x: {type: string}}}}}, " +
 				"{properties: {p: {type: integer}, q: {type: object, properties: {y: {type: string}}}}}]}"),
