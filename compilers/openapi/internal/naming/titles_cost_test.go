@@ -133,3 +133,19 @@ func TestAt_NamesABranchBeneathTitledBranchesInAllocationsLinearInItsDepth(t *te
 	assert.LessOrEqual(t, four-two, 2.5*(two-one), "allocations at depths %d, %d and %d: %v, %v and %v",
 		n, 2*n, 4*n, one, two, four)
 }
+
+// TestAt_NamesANestingOfTitledBranchesInAllocationsLinearInItsDepth holds what
+// naming every branch of a nesting of titled oneOf branches allocates, the
+// outermost first, to linear growth in its depth, by the rule above. A walk
+// that allocates at each branch it passes on the way down, to name it by its
+// position or to ask whether its title spells a position's name, grows with
+// the square. Not parallel: the count is process-wide.
+func TestAt_NamesANestingOfTitledBranchesInAllocationsLinearInItsDepth(t *testing.T) {
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	const n = 16
+	one, two, four := namingAllocations(t, nestedBranches, n), namingAllocations(t, nestedBranches, 2*n),
+		namingAllocations(t, nestedBranches, 4*n)
+	assert.LessOrEqual(t, four-two, 2.5*(two-one), "allocations at depths %d, %d and %d: %v, %v and %v",
+		n, 2*n, 4*n, one, two, four)
+}
