@@ -422,7 +422,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	apart := contradicts && joint.fixed && joint.kinds&^kindNull != 0 && kinds != kindObject
 	var names []string
 	if contradicts {
-		names = apartNames(schema, comp, conjuncts, joint, false)
+		names = apartNames(schema, comp, conjuncts, joint, emptySetApart(joint, conjuncts))
 	}
 	read := electionRead{schema: schema, comp: comp, conjuncts: conjuncts, joint: joint, kinds: kinds, inferred: inferred,
 		one: one, aside: aside, contradicts: contradicts, apart: apart, names: names}
@@ -476,7 +476,7 @@ type electionRead struct {
 func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *admissionReader, principal *conjunct) decision {
 	conjuncts := read.conjuncts
 	votes, electable := voteRefs(loweringContext, conjuncts, read.kinds, read.inferred, len(read.comp.entries))
-	undecided, empty := principal == nil && read.apart, read.contradicts && sharesNoMember(read.joint)
+	undecided, empty := principal == nil && read.apart, read.contradicts && (sharesNoMember(read.joint) || emptySetApart(read.joint, conjuncts))
 	switch {
 	case undecided && empty && leastSet(conjuncts) != nil:
 		principal, undecided = leastSet(conjuncts), false
@@ -552,8 +552,34 @@ func bottomAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // a const and an enum sharing no member state none (ownSetsApart).
 func statesEmptySet(conjuncts []conjunct) bool {
 	return slices.ContainsFunc(conjuncts, func(cj conjunct) bool {
-		return (cj.entry == nil || cj.entry.schema.Ref == nil) && enumWritten(cj.schema) && len(cj.schema.Enum()) == 0
+		return (cj.entry == nil || cj.entry.schema.Ref == nil) && writesEmptyEnum(cj.schema)
 	})
+}
+
+// emptySetApart reports whether joint, what conjuncts admit together, is value
+// sets sharing no member where one is `enum: []`, which shares none with any
+// set (statesEmptySet): the closed empty Enum keeping every set, as sets of
+// one value type sharing none lower (sharesNoMember), whatever the others
+// hold. One set alone shares no member with nothing.
+func emptySetApart(joint admitted, conjuncts []conjunct) bool {
+	return setsStated(conjuncts) > 1 && joint.fixed && joint.size() == 0 && statesEmptySet(conjuncts)
+}
+
+// setsStated counts the conjuncts stating a value set, a $ref's target's
+// among them.
+func setsStated(conjuncts []conjunct) int {
+	sets := 0
+	for _, cj := range conjuncts {
+		if cj.read.fixed {
+			sets++
+		}
+	}
+	return sets
+}
+
+// writesEmptyEnum reports whether schema writes `enum: []`.
+func writesEmptyEnum(schema *statement.Schema) bool {
+	return enumWritten(schema) && len(schema.Enum()) == 0
 }
 
 // pairsBottom reports whether an inline conjunct writes a const and an enum
@@ -894,7 +920,10 @@ func setElected(admissionReaderValue *admissionReader, schema *statement.Schema,
 		if !cj.read.reachable() {
 			cj.read = competingSet(admissionReaderValue, bs)
 		}
-		if cj.read.fixed && (cj.read.reachable() || cj.entry != nil && len(cj.read.values) == 0) {
+		// `enum: []` beside the allOf is a set only beside another set
+		// (emptySetApart); alone it is the dispatch's (competing keywords).
+		besideEmpty := cj.entry == nil && writesEmptyEnum(bs) && setsStated(conjuncts) > 1
+		if cj.read.fixed && (cj.read.reachable() || (cj.entry != nil || besideEmpty) && len(cj.read.values) == 0) {
 			sets = append(sets, cj)
 		}
 	}

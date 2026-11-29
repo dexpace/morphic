@@ -203,11 +203,17 @@ func describeValue(irValue ir.Value) string {
 func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCommon) (ir.TypeDef, []ir.Diagnostic) {
 	diags := []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.EmptyEnum, site.written,
 		"enum declares no member, so this position accepts no value; lowered as a closed enum with no members")}
-	return &ir.Enum{
+	enum := &ir.Enum{
 		TypeCommon: common,
 		ValueType:  site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny),
 		Closed:     true,
-	}, diags
+	}
+	if site.sharesNoMember(loweringContext) {
+		// Elected among sets sharing no member, it is kept as every set is
+		// (emptySetApart).
+		diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
+	}
+	return enum, diags
 }
 
 // enumMembers converts the entries enumEntries kept into scalar members,

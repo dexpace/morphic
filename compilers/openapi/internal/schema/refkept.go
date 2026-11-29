@@ -334,8 +334,14 @@ func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema 
 // branches it restates (unionHeld), the $ref principal's referent writes it
 // alike (restatedByReferent), or it is a format the value set it lowered
 // to, typed, holds in its ValueType, that format's primitive or a narrower one,
-// or a redaction. A type that ValueType holds, its values hold too.
+// or a redaction. A type that ValueType holds, its values hold too. No value
+// set is said where the sets share no member.
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
+	if refinementValue.sharesNoMember && (key == "enum" || key == "const") {
+		// Sets sharing no member are each kept, though an empty one, within
+		// every set, says them all.
+		return false
+	}
 	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
 		return true
 	}
