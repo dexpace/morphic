@@ -216,8 +216,9 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 // TestFoldReports_AStepNamesOneDeclarationInEitherOrder pins what a fold of
 // steps reports, its entries in either order. A step too long to meet any
 // other, beside 5 and 2, which meet in 10, names the first written of those
-// two as kept, though the entries meet them in another order. Two spellings of
-// one long step are one value, no conflict, spelled as the first written.
+// two as kept and the 10 kept, in one message, though the entries meet them in
+// another order. Two spellings of one long step are one value, no conflict,
+// spelled as the first written.
 func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 	t.Parallel()
 	long := "1" + strings.Repeat("3", 512)
@@ -231,19 +232,22 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 		}
 		return "M: {allOf: [" + strings.Join(refs, ", ") + "]}"
 	}
+	tooLong := "1" + strings.Repeat("0", 1022) + "7"
 	for _, tc := range []struct {
 		name     string
 		schemas  []string
 		entries  []string
 		at, kept string
+		says     string
 		step     ir.BigVal
 	}{
 		{name: "a step met after the conflict", entries: []string{"D0", "D1", "D2"}, at: "/components/schemas/D1/properties/f",
-			kept: "kept /components/schemas/D0/properties/f", step: "10",
-			schemas: []string{stepSchema("D0", "5"), stepSchema("D1", "1"+strings.Repeat("0", 1022)+"7"), stepSchema("D2", "2")}},
+			kept: "kept /components/schemas/D0/properties/f", says: "conflicting multipleOf (10 and " + tooLong + ")", step: "10",
+			schemas: []string{stepSchema("D0", "5"), stepSchema("D1", tooLong), stepSchema("D2", "2")}},
 		{name: "one long step spelled two ways", entries: []string{"D1", "D2"}, step: ir.BigVal(long),
 			schemas: []string{stepSchema("D1", long), stepSchema("D2", long+".0")}},
 	} {
+		said := map[bool][]string{}
 		for _, reversed := range []bool{false, true} {
 			entries := slices.Clone(tc.entries)
 			if reversed {
@@ -257,6 +261,8 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 			sites := make([]string, 0, len(reports))
 			for _, report := range reports {
 				sites = append(sites, report.At+" "+report.Related[0])
+				said[reversed] = append(said[reversed], report.Message)
+				assert.Contains(t, report.Message, tc.says, "%s, reversed %v", tc.name, reversed)
 			}
 			if tc.at == "" {
 				assert.Empty(t, sites, "%s, reversed %v", tc.name, reversed)
@@ -269,6 +275,7 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 			require.NotNil(t, composed.Properties[0].Constraints, tc.name)
 			assert.Equal(t, tc.step, *composed.Properties[0].Constraints.MultipleOf, "%s, reversed %v", tc.name, reversed)
 		}
+		assert.Equal(t, said[false], said[true], "%s: the reports say the same in either order", tc.name)
 	}
 }
 

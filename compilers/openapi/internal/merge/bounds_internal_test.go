@@ -750,3 +750,37 @@ func TestKeptValueGivers_NeverNamesTheLosingSet(t *testing.T) {
 	assert.False(t, agrees(0), "the losing set")
 	assert.True(t, agrees(1))
 }
+
+// TestMeetConstraints_SaysTheDifferenceFromTheValueKept pins the difference a
+// conflict says: from the step every set meets in, whatever their order, and
+// from the step met before it where the sets met after shorten that step to
+// one the lost step meets, as 5 does 1.25 against a step of 1,022 digits.
+func TestMeetConstraints_SaysTheDifferenceFromTheValueKept(t *testing.T) {
+	t.Parallel()
+	step := func(value string) *ir.Constraints {
+		multipleOf := ir.BigVal(value)
+		return &ir.Constraints{MultipleOf: &multipleOf}
+	}
+	longest, long := "1"+strings.Repeat("0", maxStepDigits-2)+"7", "1"+strings.Repeat("0", maxStepDigits-3)+"7"
+	for name, tc := range map[string]struct {
+		sets []*ir.Constraints
+		want string
+		kept ir.BigVal
+	}{
+		"the step every set meets in": {sets: []*ir.Constraints{step("5"), step(longest), step("2")},
+			want: "conflicting multipleOf (10 and " + longest + ")", kept: "10"},
+		"the same, reversed": {sets: []*ir.Constraints{step("2"), step(longest), step("5")},
+			want: "conflicting multipleOf (10 and " + longest + ")", kept: "10"},
+		"a step shortened to one the lost step meets": {sets: []*ir.Constraints{step("5"), step(long), step("1.25")},
+			want: "conflicting multipleOf (1.25 and " + long + ")", kept: "5"},
+	} {
+		var said []string
+		met := meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(_, _ int, detail string, _ func(int) bool) {
+			said = append(said, detail)
+		})
+
+		assert.Equal(t, []string{tc.want}, said, name)
+		require.NotNil(t, met, name)
+		assert.Equal(t, tc.kept, *met.MultipleOf, name)
+	}
+}

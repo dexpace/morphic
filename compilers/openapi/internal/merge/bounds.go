@@ -113,9 +113,9 @@ func withBounds(td ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 // nothing. A value two sets spell differently takes the spelling of the first
 // written (before) of those giving it. A keyword no one value states keeps the
 // last set's value, where a spec writes the specialization, and disagree hears,
-// once the sets are met, of each earlier set pinning it otherwise: that set's
-// index, a set the value was kept from, the difference, and which sets give
-// the value kept (keptValueGivers). No set is written to.
+// once the sets are met, of each earlier set pinning it otherwise: its index,
+// a set the value was kept from, how it differs from that value
+// (keptDifference), and which sets give it (keptValueGivers). None is written.
 func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagree func(i, kept int, detail string, agrees func(j int) bool)) *ir.Constraints {
 	setBy := make([]int, len(constraintKeywords))
 	var kept *ir.Constraints
@@ -141,10 +141,22 @@ func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagre
 	}
 	spellAsWrittenFirst(kept, sets, before)
 	for _, conflict := range conflicts {
-		by, agrees := keptValueGivers(sets, constraintKeywords[conflict.keyword], kept, conflict.lost, setBy[conflict.keyword])
-		disagree(conflict.lost, by, conflict.detail, agrees)
+		keyword := constraintKeywords[conflict.keyword]
+		by, agrees := keptValueGivers(sets, keyword, kept, conflict.lost, setBy[conflict.keyword])
+		disagree(conflict.lost, by, keptDifference(keyword, kept, sets[conflict.lost], conflict.detail), agrees)
 	}
 	return kept
+}
+
+// keptDifference is how lost differs from met, what every set says together,
+// over keyword, so no order of the sets changes it, or else earlier, how it
+// differs from what the sets met before it said: where met holds lost's value
+// though those did not, as a step a later set shortened to one lost meets.
+func keptDifference(keyword constraintKeyword, met, lost *ir.Constraints, earlier string) string {
+	if detail, conflict := keyword.differ(met, lost); conflict {
+		return detail
+	}
+	return earlier
 }
 
 // constraintConflict is a set meetConstraints met pinning a keyword otherwise

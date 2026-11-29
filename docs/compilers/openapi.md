@@ -3707,6 +3707,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestMeetConstraints_NamesWhatGivesTheValueMet`,
   `merge.TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt`,
   `merge.TestKeptValueGivers_NeverNamesTheLosingSet`,
+  `merge.TestMeetConstraints_SaysTheDifferenceFromTheValueKept`,
   `openapi.TestFoldReports_AStepNamesOneDeclarationInEitherOrder`,
   `merge.TestFold_ABoundTakesItsTightestValueInEveryOrder`,
   `merge.TestFold_AKeywordNoOneValueStatesIsKeptAndReported`,
