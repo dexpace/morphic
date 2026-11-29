@@ -84,10 +84,10 @@ const maxMemberAliasHops = 64
 // bound each model left settles its own declarations alone.
 const maxMemberReads = 1 << 24
 
-// Settle settles each noted model, saying once a conflict every model composing
-// its two declarations draws alike (merge.ReportOnce).
+// Settle settles each noted model. What every model composing a member's
+// declarations reports alike is said once after pruning (merge.ReportOnce).
 func (k settleMembers) Settle(ctx context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	return merge.ReportOnce(k.inRounds(ctx, reg))
+	return k.inRounds(ctx, reg)
 }
 
 // inRounds settles each noted model in rounds, each round in settleOrder, so

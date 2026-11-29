@@ -3442,17 +3442,21 @@ is not kept verbatim. A report names a declaration in a document other than the 
 with that document's name, and one in its own by its pointer alone, a member a part settled by the
 one place its type is written, or by its first declaration
 where its type is written at several places or none, and one that would so be named where nothing is
-written, as a member only a part's entries declare, by the entry bringing it. A report about a
-declaration an entry brings sits at that entry, naming the member in its `Provenance.Node`, but for
-an `openapi/conflicting-redeclaration`, which sits where it names the declaration that lost, in that
-declaration's document: every model composing the two draws it alike, so the run reports it once,
-saying how many models compose both and naming no member, or naming the member where one model
-does. It lists what else it concerns ([provenance](../ir/provenance.md#related-places)): the place
-of the declaration it kept, as its message names it, and then every member it decided, one model's
-or each of several, in ascending order of their IDs, a conflict among a model's own declarations
-included. A consumer counting the warnings counts one per pair of declarations, member and outcome, two
-models keeping opposite declarations of one pair reporting one each, where it counted one per model
-composing them, each at the entry bringing the declaration that lost. A member the model declares
+written, as a member only a part's entries declare, by the pointer of the model whose composition
+settled it. Every report of the fold sits where it names the declaration it is about, in that
+declaration's document, never at the entry bringing it, and names no node beside that place
+(`Provenance.Node`). It lists what else it concerns
+([provenance](../ir/provenance.md#related-places)). A report about two declarations lists first the
+place of the one whose say the field kept, as its message names it: of the declarations giving what
+that one gives, the one written first, in the document listed first and then at the pointer sorting
+first, so no order of the entries decides which it names. A refusal, about one declaration, lists
+none. Each then lists every member it decided, one model's or each of several, in ascending order of
+their IDs. Every model composing the declarations draws a report alike, so the run says it once,
+after pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)): a member pruning
+removed leaves the list, a report left deciding none goes, since the document no longer holds what
+it decided, and reports alike but for the members they decided are one, saying how many models it
+holds at. A consumer counting the warnings counts one per pair of declarations, member and outcome,
+two models keeping opposite declarations of one pair reporting one each. A member the model declares
 itself keeps the identity of the first of its own declarations, unless another model holds that
 declaration too, as a node interned at the `allOf` entry writing it does, or as the variants of a
 distributed union share their body's; that one, and one only entries declare, the model declares in
@@ -3482,7 +3486,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `allof-redeclared-bounds`
 - Codes: `openapi/conflicting-redeclaration`, `openapi/degraded-construct`, `openapi/budget-exceeded`
 - Tests: `merge.TestFold_NullabilityIntersectsWhenTargetsAgree`,
-  `merge.TestReportOnce_SaysEachConflictOnce`,
+  `merge.TestReportOnce_SaysEachFoldReportOnce`,
+  `openapi.TestFoldReports_SitAtTheDeclarationAndAreSaidOnce`,
   `e2e.TestConflictOnce_IsReportedOncePerPairOfDeclarations`,
   `e2e.TestConflictOnce_AModelsOwnDeclarationsListTheMember`,
   `e2e.TestConflictOnce_InlineCompositionsAtOperationsAreOneReport`,

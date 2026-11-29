@@ -1291,4 +1291,10 @@ it sees. Changes made together in one bump are listed together under it.
   holds to that position's type, as a `$ref` there is, where an alias holding only its `Base` stood
   ([`dynamic-ref`](../compilers/openapi.md#dynamic-ref)). It names a schema by the titles its
   statement's conjuncts write, so a title nested in an `allOf` entry whose `$ref` names nothing names
-  no node ([`naming`](../compilers/openapi.md#naming)).
+  no node ([`naming`](../compilers/openapi.md#naming)). Its member fold's reports each sit where the
+  declaration they are about is written, never at the `allOf` entry bringing it, and name no node in
+  `Provenance.Node`; each lists every member it decided as `decided`, and one about two declarations
+  names as `kept` the first written of those agreeing with the one kept, so no order of the entries
+  decides it. Reports alike but for those members are said once, after pruning, and one left
+  deciding none goes
+  ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).

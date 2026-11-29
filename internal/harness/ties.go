@@ -24,9 +24,9 @@ import (
 type decision struct{ member, lost, kept, says string }
 
 // fact is a decision, the report stating it, its two places as written, not
-// erased, which tell two entries of one allOf apart, and keptBy, the node the
-// declaration at keptAt names as its compile holds it (keptTypes), empty where
-// it reads none. A conflict between two declarations is such a report
+// erased, which tell two entries of one allOf apart, and keptBy, what an
+// untied member's fact is compared by beside its lost place (keptPlaces). A
+// member fold's report about two declarations is such a report
 // (ir.RelatedKept, ir.RelatedDecided), said once for every model composing
 // them, so it states a fact per member it lists.
 type fact struct {
@@ -97,10 +97,10 @@ func sayingOf(diagnostic ir.Diagnostic, member ir.Provenance, written sequences)
 // tiedBy returns, sorted, the members a tie decided: each one a fact of a,
 // the source as written, says lost one place and kept another, while a fact
 // of b, the source reversed, says it lost that other and kept the first, the
-// two reports saying the same beside those places. Two places only an erased
-// index tells apart, entries of one allOf, are mirrored where they are as
-// written. Nothing else of the two compiles is read: a tie is what the
-// compiler reports as one in both orders.
+// two reports saying the same beside those places. Entries of one allOf, which
+// only an erased index tells apart, are mirrored where they are as written. A
+// tie is what the compiler reports as one in both orders, and only a message,
+// not read, says what it is over (GitHub #2125).
 func tiedBy(a, b []fact) []string {
 	mirrored, exactly := make(map[decision]bool, len(b)), make(map[decision]bool, len(b))
 	for _, fact := range b {
@@ -118,23 +118,39 @@ func tiedBy(a, b []fact) []string {
 	return slices.Compact(tied)
 }
 
+// codeConflictingRedeclaration is the code of a member fold's report of two
+// declarations that cannot both hold (tiedByConflictsAlone).
+const codeConflictingRedeclaration = "openapi/conflicting-redeclaration"
+
+// tiedByConflictsAlone returns the members of tied, sorted, that no tie a
+// report other than a conflict states decides (tiedBy over a and b without
+// their conflicts). A conflict decides what a member takes of two declarations
+// that cannot both hold. Any other report carrying a pair is about what the
+// member folds over every declaration, its docs, deprecation and XML hints
+// among them, which such a tie decides (statedOf). Only its message says which
+// detail it is about, so a tie over a default, an example or a type the two
+// declarations share values of stands for those too (GitHub #2125).
+func tiedByConflictsAlone(tied []string, a, b []fact) []string {
+	isConflict := func(factValue fact) bool { return factValue.report.rebased.Code == codeConflictingRedeclaration }
+	byOthers := tiedBy(slices.DeleteFunc(slices.Clone(a), isConflict), slices.DeleteFunc(slices.Clone(b), isConflict))
+	return slices.DeleteFunc(slices.Clone(tied), func(member string) bool {
+		_, decided := slices.BinarySearch(byOthers, member)
+		return decided
+	})
+}
+
 // unpairedFacts returns the reports of a and of b stating a fact the other
 // side does not, of a member no tie decided (tied, sorted): facts pair one to
-// one by member, lost place, what the report says, and the node kept
-// (keptTypes), since of agreeing declarations of one node a report names the
-// one written last, while copies at distinct nodes keep the declaration of the
-// node sorting first in either order
-// (docs/compilers/openapi.md#allof-redeclared-property); one read as none pairs
-// with any. A tied member's facts are not compared, so a third declaration's
-// report dropped in one order passes.
+// one by member, lost place, what the report says, and the place kept or the
+// node a fold minted (keptPlaces). A tied member's facts are not compared, so
+// a third declaration's report dropped in one order passes.
 func unpairedFacts(a, b []fact, tied []string) (left, right []report) {
 	return factsWithout(a, b, tied), factsWithout(b, a, tied)
 }
 
 // factsWithout returns, once each and in order, the reports of a stating a
 // fact of an untied member left once each fact of b takes one of a of its
-// member, lost place and what its report says beside its places, kept by a
-// declaration naming the same node, or where either reads none (pairing).
+// member, lost place and what its report says beside its places, and keptBy.
 func factsWithout(a, b []fact, tied []string) []report {
 	type lost struct{ member, at, says string }
 	open := map[lost][]string{}
@@ -149,7 +165,7 @@ func factsWithout(a, b []fact, tied []string) []report {
 		if _, isTied := slices.BinarySearch(tied, fact.member); isTied {
 			continue
 		}
-		if i := pairing(open[key], fact.keptBy); i >= 0 {
+		if i := slices.Index(open[key], fact.keptBy); i >= 0 {
 			open[key] = slices.Delete(open[key], i, i+1)
 			continue
 		}
@@ -161,30 +177,20 @@ func factsWithout(a, b []fact, tied []string) []report {
 	return out
 }
 
-// pairing returns the index, in kept, the nodes the other side's open facts
-// were kept by, of the one a fact kept by keptBy pairs with: that node, or
-// else one where either side reads none, or -1 for none.
-func pairing(kept []string, keptBy string) int {
-	if i := slices.Index(kept, keptBy); i >= 0 {
-		return i
-	}
-	return slices.IndexFunc(kept, func(t string) bool { return t == "" || keptBy == "" })
-}
-
-// keptTypes returns facts, each with keptBy set to the node the declaration at
-// its kept place names, as held, its compile's members, reads it, or the node
-// the member takes where the fold minted it: of declarations that meet, each
+// keptPlaces returns facts, each with keptBy set to its kept place, erased: of
+// the declarations agreeing with the one kept, a report names the first
+// written, in either order, which only the index of an entry of a reversed
+// allOf tells apart (docs/compilers/openapi.md#allof-redeclared-property).
+// Where the fold minted the node the member takes, as held, its compile's
+// members, reads it, keptBy is that node: of declarations that meet, each
 // holding as many, the later wins, so which one a report names follows the
-// order (docs/compilers/openapi.md#allof-redeclared-property). So a report on
-// such a member naming a declaration it dropped as kept passes. Whether a node
-// admits null is not read: the field admits null where every declaration
-// folded into it does, whichever the report names.
-func keptTypes(facts []fact, held map[string]held) []fact {
+// order, and a report there naming as kept a declaration the fold dropped
+// passes.
+func keptPlaces(facts []fact, held map[string]held) []fact {
 	out := slices.Clone(facts)
 	for i := range out {
-		heldValue := held[out[i].member]
-		out[i].keptBy = heldValue.named[pointerOf(out[i].keptAt)]
-		if takes, _, _ := strings.Cut(heldValue.takes, " "); out[i].keptBy != "" && composed(takes) {
+		out[i].keptBy = out[i].kept
+		if takes, _, _ := strings.Cut(held[out[i].member].takes, " "); composed(takes) {
 			out[i].keptBy = takes
 		}
 	}
@@ -192,12 +198,12 @@ func keptTypes(facts []fact, held map[string]held) []fact {
 }
 
 // held is what a document shows of one member that folds declarations: the
-// type it takes, the type each declaration it overrides names, by that
-// declaration's pointer, and the node each names, by the same. A type is its
-// target, erased, and whether it admits null.
+// type it takes, and the type each declaration it overrides names, by that
+// declaration's pointer. A type is its target, erased, and whether it admits
+// null.
 type held struct {
-	takes       string
-	said, named map[string]string
+	takes string
+	said  map[string]string
 }
 
 // heldBy maps the ID, erased in seqs, of each member of doc's models' shapes
@@ -209,9 +215,8 @@ func heldBy(doc *ir.Document, seqs, from sequences) map[string]held {
 	if doc == nil {
 		return out
 	}
-	nodeOf := func(property *ir.Property) string { return erase(string(property.Type.Target), seqs) }
 	typeOf := func(property *ir.Property) string {
-		return nodeOf(property) + " " + strconv.FormatBool(property.Type.Nullable)
+		return erase(string(property.Type.Target), seqs) + " " + strconv.FormatBool(property.Type.Nullable)
 	}
 	for id, td := range doc.Types {
 		if _, isModel := td.(*ir.Model); !isModel {
@@ -221,11 +226,9 @@ func heldBy(doc *ir.Document, seqs, from sequences) map[string]held {
 			if flatProperty.Owner != id || len(flatProperty.Overridden) == 0 {
 				continue
 			}
-			heldValue := held{takes: typeOf(flatProperty.Property), said: make(map[string]string, len(flatProperty.Overridden)),
-				named: make(map[string]string, len(flatProperty.Overridden))}
+			heldValue := held{takes: typeOf(flatProperty.Property), said: make(map[string]string, len(flatProperty.Overridden))}
 			for _, propertyDecl := range flatProperty.Overridden {
-				at := rebase(string(propertyDecl.Property.Provenance.Pointer), from)
-				heldValue.said[at], heldValue.named[at] = typeOf(propertyDecl.Property), nodeOf(propertyDecl.Property)
+				heldValue.said[rebase(string(propertyDecl.Property.Provenance.Pointer), from)] = typeOf(propertyDecl.Property)
 			}
 			out[erase(string(flatProperty.Property.ID), seqs)] = heldValue
 		}
@@ -271,12 +274,12 @@ func pointerOf(place string) string {
 // statedAlone returns the members of stated, sorted, that no other tie
 // reaches in doc: none a moved report names or sits over (moved), and none
 // overriding a declaration a tie decided (tied, every tied node, sorted),
-// which reads what that tie decided. A tie between two declarations that
-// disagree decides what the member takes of them, not its docs, deprecation,
-// name or XML hints (rewriter.statedOf), which fold over every declaration, two
-// giving one differently drawing a report of their own
-// (docs/compilers/openapi.md#allof-redeclared-property). IDs are erased in
-// seqs, doc's coordinates; a nil doc removes none.
+// which reads what that tie decided. A conflict decides what the member takes
+// of two declarations, not its docs, deprecation, name or XML hints
+// (rewriter.statedOf), which fold over every declaration, two giving one
+// differently drawing a report of their own, a tie of another code
+// (tiedByConflictsAlone, docs/compilers/openapi.md#allof-redeclared-property).
+// IDs are erased in seqs, doc's coordinates; a nil doc removes none.
 func statedAlone(stated []string, moved tieSites, tied []string, doc *ir.Document, seqs sequences) []string {
 	if len(stated) == 0 || doc == nil {
 		return stated

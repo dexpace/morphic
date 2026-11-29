@@ -113,8 +113,9 @@ func withBounds(td ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 // nothing. A keyword no one value states keeps the last set's value, where a
 // spec writes the specialization, and disagree hears of each earlier set
 // pinning it otherwise: that set's index, the index the value was kept from,
-// and the difference. No set is written to.
-func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail string)) *ir.Constraints {
+// the difference, and which sets give that keyword the value kept. No set is
+// written to.
+func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail string, agrees func(j int) bool)) *ir.Constraints {
 	setBy := make([]int, len(constraintKeywords))
 	var kept *ir.Constraints
 	for i, constraints := range slices.Backward(sets) {
@@ -122,7 +123,7 @@ func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail s
 			continue
 		}
 		if k, detail, conflict := constraintsConflict(kept, constraints); conflict {
-			disagree(i, setBy[k], detail)
+			disagree(i, setBy[k], detail, givesAlike(sets, constraintKeywords[k], setBy[k]))
 		}
 		for k, kw := range constraintKeywords {
 			if kw.set(constraints) && (kept == nil || !kw.set(kept)) {
@@ -137,6 +138,18 @@ func meetConstraints(sets []*ir.Constraints, disagree func(i, kept int, detail s
 		kept = Constraints(kept, constraints)
 	}
 	return kept
+}
+
+// givesAlike is which of sets give keyword the value sets[kept] gives it: those
+// setting it to a value no conflict parts from that one.
+func givesAlike(sets []*ir.Constraints, keyword constraintKeyword, kept int) func(j int) bool {
+	return func(j int) bool {
+		if sets[j] == nil || !keyword.set(sets[j]) {
+			return false
+		}
+		_, conflict := keyword.differ(sets[j], sets[kept])
+		return !conflict
+	}
 }
 
 // nodeBounds returns the constraints on the node ref names.

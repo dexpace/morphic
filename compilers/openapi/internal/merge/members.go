@@ -10,7 +10,6 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/ir"
 )
@@ -92,8 +91,7 @@ func (idx *ModelPropertyDeclarations) members(shared map[string]bool, inherited 
 // the walk met first (heldAlone), so two at different depths follow their
 // order (GitHub #1931). Any other takes an identity in the composed namespace
 // (composedMember), placed by where its declarations are written
-// (assembledFrom). Where an entry brings a declaration, each report names the
-// member (naming).
+// (assembledFrom). Each report lists the member it decided (deciding).
 func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []declaration) []ir.Diagnostic {
 	if len(decls) < 2 {
 		return nil
@@ -130,7 +128,7 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 	}
 	idx.place(pos, merged)
 	idx.typeAt[merged.WireName] = merger.typeSites(merged, decls)
-	return deciding(naming(diags, merged.ID), merged.ID)
+	return deciding(diags, merged.ID)
 }
 
 // discardDropped records any TypeID a declaration in decls carried that merged
@@ -315,26 +313,13 @@ func (idx *ModelPropertyDeclarations) place(pos int, property ir.Property) {
 	idx.m.Properties[pos] = property
 }
 
-// naming returns diags, each naming id, the property the fold decided, as the
-// node it locates (ir.Provenance.Node): a report about an entry's declaration
-// sits where the model writes the entry, which is not where the property is.
-func naming(diags []ir.Diagnostic, id ir.PropertyID) []ir.Diagnostic {
-	for i := range diags {
-		diags[i].Provenance.Node = string(id)
-	}
-	return diags
-}
-
-// deciding returns diags, each conflict between two declarations listing id,
-// the property the fold decided, among what it concerns (ir.RelatedDecided):
-// every model composing the two draws the report, and the run says it once
-// for all of them (ReportOnce), where one node named beside its place could
-// not say which.
+// deciding returns diags, each listing id, the property the fold decided,
+// among what it concerns (ir.RelatedDecided): every model composing the
+// declarations a report is about draws it alike, and the run says it once for
+// all of them (ReportOnce), where one node named beside its place could not
+// say which.
 func deciding(diags []ir.Diagnostic, id ir.PropertyID) []ir.Diagnostic {
 	for i := range diags {
-		if diags[i].Code != diag.ConflictingRedecl {
-			continue
-		}
 		diags[i].Related = append(diags[i].Related, ir.Related{
 			Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: string(id)},
 		})

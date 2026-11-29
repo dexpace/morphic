@@ -97,8 +97,9 @@ func own(wire string, target ir.TypeID, n string) func(idx *ModelPropertyDeclara
 // TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart pins a member two
 // entries declare apart, in either entry order: the model declares the later's
 // at <model>/allOf/properties/<name> in the composed namespace, reports where
-// the one that lost is written, naming the property, and keeps nothing, the
-// loser staying declared on its model.
+// the one that lost is written, listing the property as what it decided and
+// naming no node beside its place, and keeps nothing, the loser staying
+// declared on its model.
 func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 	t.Parallel()
 	id := ids.DocumentIDNamespace{}.ComposedProperty("/M/allOf/properties/p")
@@ -120,7 +121,8 @@ func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 		require.Len(t, diags, 1, "%v", tc)
 		assert.Equal(t, diag.ConflictingRedecl, diags[0].Code)
 		assert.Equal(t, tc.lost, diags[0].Provenance.Pointer)
-		assert.Equal(t, string(id), diags[0].Provenance.Node)
+		assert.Empty(t, diags[0].Provenance.Node)
+		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: string(id)}})
 	}
 }
 
@@ -323,7 +325,8 @@ func TestFold_ABroughtDeclarationPastTheBoundStaysOnItsModel(t *testing.T) {
 // declaration too, as a node interned at the allOf entry writing it does, or it
 // is written outside the model's schema, as the body a distributed variant
 // shares is; then one in the composed namespace. The conflict over the entry's
-// declaration sits where that is written either way, naming the member.
+// declaration sits where that is written either way, listing the member as
+// what it decided.
 func TestPropertyIndex_KeepsTheIdentityOfTheDeclarationItHoldsAlone(t *testing.T) {
 	t.Parallel()
 	const composedAt jsontext.Pointer = "/M/allOf/properties/p"
@@ -355,7 +358,9 @@ func TestPropertyIndex_KeepsTheIdentityOfTheDeclarationItHoldsAlone(t *testing.T
 		assert.Equal(t, ir.TypeID("type/primitive/string"), property.Type.Target, "%s: the own declaration, written later", name)
 		require.Len(t, diags, 1, name)
 		assert.Equal(t, jsontext.Pointer("/B/p"), diags[0].Provenance.Pointer, name)
-		assert.Equal(t, string(property.ID), diags[0].Provenance.Node, name)
+		assert.Empty(t, diags[0].Provenance.Node, name)
+		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedDecided,
+			Provenance: ir.Provenance{Source: ir.NoSource, Node: string(property.ID)}}, name)
 	}
 }
 
@@ -536,8 +541,9 @@ func TestBuiltSites_ReadsNoMoreNodesThanItsBound(t *testing.T) {
 // declaration whichever gave its type, so the report names the one place its
 // type is written; where its type is written at several places or none, the
 // member's own place; and where the place it would name is the member's own
-// and its model's composition settled it there, at either depth, the entry
-// bringing it, since no schema is written there.
+// and its model's composition settled it there, at either depth, the place of
+// that model, since no schema is written there, which no entry composing it
+// moves.
 func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 	t.Parallel()
 	reg := membersRegistry()
@@ -561,9 +567,9 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 		{property: declared("p", "type/primitive/string", "/M/allOf/properties/p")},
 	}}
 
-	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/M/allOf/0", "/M/allOf/0", "/part/allOf/1/p",
-		"/M/allOf/0", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
-		assert.Equal(t, want, foldingValue.at(i), "declaration %d", i)
+	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
+		"/part", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
+		assert.Equal(t, want, foldingValue.at(i, i), "declaration %d", i)
 	}
 }
 

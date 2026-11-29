@@ -64,8 +64,8 @@ func composing(names ...string) string {
 // TestConflictOnce_IsReportedOncePerPairOfDeclarations pins how often a
 // conflict between two declarations is reported (GitHub #2059): once, however
 // many models compose both, where the declaration that lost is written,
-// saying how many models compose them and naming no member, or naming the
-// member where one model does. Each distinct conflict stays: two pairs, one
+// saying how many models compose them, and naming no node beside its place
+// however many do. Each distinct conflict stays: two pairs, one
 // pair over two members, one member between two pairs, and one pair two models
 // fold to opposite outcomes. Each report lists where the declaration it kept
 // is written and the member every model composing the pair decided, in order.
@@ -76,8 +76,8 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 		failure = "/components/schemas/Failure/properties/success"
 	)
 	type report struct {
-		at, node, says, kept string
-		decided              []string
+		at, says, kept string
+		decided        []string
 	}
 	member := func(model int, field string) string {
 		return fmt.Sprintf("property/composed/components/schemas/M%d/allOf/properties/%s", model, field)
@@ -97,7 +97,7 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 		"one model": {
 			models: []string{composing("Common", "Failure")},
 			want: []report{{
-				at: common + "success", node: member(0, "success"), kept: failure,
+				at: common + "success", kept: failure,
 				says:    "over the one at " + common + "success, which stays declared on its model",
 				decided: []string{member(0, "success")},
 			}},
@@ -134,11 +134,11 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 			models: []string{composing("Common", "Failure"), composing("Failure", "Common")},
 			want: []report{
 				{
-					at: common + "success", node: member(0, "success"), kept: failure,
+					at: common + "success", kept: failure,
 					says: "kept what the declaration at " + failure + " says", decided: []string{member(0, "success")},
 				},
 				{
-					at: failure, node: member(1, "success"), kept: common + "success",
+					at: failure, kept: common + "success",
 					says: "kept what the declaration at " + common + "success says", decided: []string{member(1, "success")},
 				},
 			},
@@ -155,7 +155,7 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 		require.Len(t, got, len(tc.want), "%s: %+v", name, got)
 		for i, report := range tc.want {
 			assert.Equal(t, report.at, string(got[i].Provenance.Pointer), name)
-			assert.Equal(t, report.node, got[i].Provenance.Node, name)
+			assert.Empty(t, got[i].Provenance.Node, name)
 			assert.Contains(t, got[i].Message, report.says, name)
 			kept, decided := concerns(t, got[i])
 			assert.Equal(t, ir.Provenance{Pointer: jsontext.Pointer(report.kept)}, kept, name)

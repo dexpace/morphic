@@ -238,25 +238,35 @@ func TestFold_AMeetingNoNodeHoldsKeepsTheWinner(t *testing.T) {
 // TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept pins a detail two
 // declarations meeting the winner each add, differently: the minted node takes
 // the later's, and the earlier is reported, naming the detail as a document
-// spells it, and kept, its narrower element still adopted.
+// spells it, and kept, its narrower element still adopted. The report names
+// as kept the first written of the declarations giving the detail kept, so a
+// fourth agreeing with the third, written after it, changes nothing.
 func TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept(t *testing.T) {
 	t.Parallel()
-	reg := meetRegistry()
-	reg["type/ints-min"] = &ir.List{ID: "type/ints-min", Anonymous: true, Provenance: ptrAt(declaredAt(0)),
-		ElementType: primitiveRef(ir.PrimitiveInteger), Constraints: &ir.Constraints{MinItems: new(int64(1))}}
-	stubbed, recorded := stubMerger(reg)
+	for name, targets := range map[string][]ir.TypeID{
+		"three declarations": {"type/ints-min", "type/i32s-one", "type/i32s-other"},
+		"a fourth agreeing":  {"type/ints-min", "type/i32s-one", "type/i32s-other", "type/i32s-other-again"},
+	} {
+		reg := meetRegistry()
+		reg["type/ints-min"] = &ir.List{ID: "type/ints-min", Anonymous: true, Provenance: ptrAt(declaredAt(0)),
+			ElementType: primitiveRef(ir.PrimitiveInteger), Constraints: &ir.Constraints{MinItems: new(int64(1))}}
+		reg["type/i32s-other-again"] = &ir.List{ID: "type/i32s-other-again", Anonymous: true,
+			Provenance: ptrAt(declaredAt(3)), Docs: ir.Docs{Description: "other"}, ElementType: primitiveRef(ir.PrimitiveInt32)}
+		stubbed, recorded := stubMerger(reg)
 
-	got := stubbed.fold(declsOf("type/ints-min", "type/i32s-one", "type/i32s-other"))
+		got := stubbed.fold(declsOf(targets...))
 
-	list, ok := reg[got.Type.Target].(*ir.List)
-	require.True(t, ok)
-	assert.Equal(t, "other", list.Docs.Description)
-	assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType)
-	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, list.Constraints)
-	require.Len(t, *recorded, 1)
-	assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer)
-	assert.Contains(t, (*recorded)[0].Message, "give the docs of a type", "the detail is named as a document spells it")
-	assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(1)))
+		list, ok := reg[got.Type.Target].(*ir.List)
+		require.True(t, ok, name)
+		assert.Equal(t, "other", list.Docs.Description, name)
+		assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, name)
+		assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, list.Constraints, name)
+		require.Len(t, *recorded, 1, name)
+		assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer, name)
+		assert.Equal(t, []ir.Related{{Role: ir.RelatedKept, Provenance: ptrAt(declaredAt(2))}}, (*recorded)[0].Related, name)
+		assert.Contains(t, (*recorded)[0].Message, "give the docs of a type", "the detail is named as a document spells it: %s", name)
+		assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(1)), name)
+	}
 }
 
 // TestFold_EnumsListingSharedValuesApartKeepTheWinner pins two enums listing

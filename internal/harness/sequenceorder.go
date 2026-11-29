@@ -65,7 +65,8 @@ func diffSequenceInvariants(first *ir.Document, firstDiags []ir.Diagnostic, seco
 	ties.nodes = slices.Compact(slices.Sorted(slices.Values(slices.Concat(ties.nodes, tied))))
 	ties = settledFrom(settledFrom(ties, first, perm.written), second, perm.moved)
 	ties = prunedByTie(ties, first, second, perm)
-	ties.stated = statedAlone(statedAlone(tied, moved, ties.nodes, first, perm.written), moved, ties.nodes, second, perm.moved)
+	conflicted := tiedByConflictsAlone(tied, stated, restated)
+	ties.stated = statedAlone(statedAlone(conflicted, moved, ties.nodes, first, perm.written), moved, ties.nodes, second, perm.moved)
 	left, right = untied(left, ties, perm.written), untied(right, ties, perm.written)
 	refused := oneRefusal(first, second)
 	var forms []string
@@ -77,7 +78,7 @@ func diffSequenceInvariants(first *ir.Document, firstDiags []ir.Diagnostic, seco
 		}
 	}
 	written, reversed := heldBy(first, perm.written, nil), heldBy(second, perm.moved, perm.moved)
-	onlyStated, onlyRestated := unpairedFacts(keptTypes(stated, written), keptTypes(restated, reversed), ties.nodes)
+	onlyStated, onlyRestated := unpairedFacts(keptPlaces(stated, written), keptPlaces(restated, reversed), ties.nodes)
 	var found []string
 	if unpaired := renderUnpaired(append(left, onlyStated...), append(right, onlyRestated...)); unpaired != "" {
 		found = append(found, "diagnostics depend on sequence order (-as-written +reversed):\n"+unpaired)
@@ -191,13 +192,12 @@ func formDecline(err error) Decline {
 }
 
 // report is one diagnostic as the comparison reads it, in the coordinates of
-// the source as written: as diagnosticKey renders it, the same with every
-// index of a reversed sequence erased, and with no pointer where it names a
-// node, its pointer and its node; rebased, the diagnostic in those
-// coordinates, what else it concerns too; and raw, the diagnostic in its own
-// compile's coordinates. A report naming the node it decided is told apart by that
-// node: it sits at the declaration the order made lose, which a nested allOf
-// can place at another depth.
+// the source as written: as diagnosticKey renders it, each member it decided
+// erased (decidedErased), the same with every index of a reversed sequence
+// erased, and with no pointer where it names a node, its pointer and its node;
+// rebased, the diagnostic in those coordinates, what else it concerns too; and
+// raw, the diagnostic in its own compile's coordinates. A report naming a node
+// is told apart by that node alone, wherever it sits.
 type report struct {
 	key, erased, pointer, node string
 	rebased, raw               ir.Diagnostic
@@ -209,8 +209,8 @@ type report struct {
 // (tiedBy), which is not compared wherever it sits, the erased pointer of each
 // tied member (settledFrom), at or beneath which only what its fold mints is
 // left out (rewriter.minted), the models holding a member a tie decided, whose
-// reports follow it, and the tied members a stated tie alone decided
-// (statedAlone), whose docs are compared.
+// reports follow it, and the tied members conflicts alone decided
+// (tiedByConflictsAlone, statedAlone), whose docs are compared.
 type tieSites struct{ pointers, nodes, members, holders, stated []string }
 
 // reportsOf reads diags, rebasing each pointer and node from the coordinates
@@ -238,10 +238,25 @@ func reportsOf(diags []ir.Diagnostic, from, written sequences) []report {
 			provenance := &irDiagnostic.Related[i].Provenance
 			provenance.Pointer, provenance.Node = jsontext.Pointer(erase(string(provenance.Pointer), written)), erase(provenance.Node, written)
 		}
-		out = append(out, report{key: diagnosticKey(diagnostic), erased: diagnosticKey(irDiagnostic), pointer: string(diagnostic.Provenance.Pointer),
-			node: diagnostic.Provenance.Node, rebased: diagnostic, raw: raw})
+		out = append(out, report{key: diagnosticKey(decidedErased(diagnostic, written)), erased: diagnosticKey(irDiagnostic),
+			pointer: string(diagnostic.Provenance.Pointer), node: diagnostic.Provenance.Node, rebased: diagnostic, raw: raw})
 	}
 	return out
+}
+
+// decidedErased is diagnostic with each member it lists as decided
+// (ir.RelatedDecided) named with every index of a reversed sequence, written,
+// erased. A member a model brings is named by its first declaration, which the
+// reversal moves to another entry of that model's allOf (GitHub #1931), so
+// only the erased node names it in both orders.
+func decidedErased(diagnostic ir.Diagnostic, written sequences) ir.Diagnostic {
+	diagnostic.Related = slices.Clone(diagnostic.Related)
+	for i, related := range diagnostic.Related {
+		if related.Role == ir.RelatedDecided {
+			diagnostic.Related[i].Provenance.Node = erase(related.Provenance.Node, written)
+		}
+	}
+	return diagnostic
 }
 
 // movedReports pairs what one compile reports, a, and the other, b, does not, a
@@ -478,7 +493,10 @@ func appendPruned(dst []string, doc *ir.Document, rebaseFrom, eraseSeqs sequence
 }
 
 // difference returns the reports of a that b does not hold and those of b
-// that a does not, as multisets of their keys, each sorted by key.
+// that a does not, as multisets of their keys, each sorted by key. A key holds
+// no message, which alone says what a fold report's declarations disagree
+// over, so two reports of one place, kept place and member, one over a type
+// and one over a bound, are one here (GitHub #2125).
 func difference(a, b []report) (onlyA, onlyB []report) {
 	return without(a, b), without(b, a)
 }

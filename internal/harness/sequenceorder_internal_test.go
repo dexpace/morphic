@@ -71,6 +71,16 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want:  passed(OracleSequenceOrder),
 		},
 		{
+			// The refusal names the member it decided, which takes the ID of
+			// its first declaration, so the member's ID follows the order
+			// while the refusal does not move.
+			name: "a default the narrower declaration refuses, of a member its first declaration names",
+			src: schemas("AB: {allOf: [{type: object, properties: {p: {type: number, default: 1.5}}}, " +
+				"{type: object, properties: {p: {type: integer}}}]}"),
+			codes: map[string]string{"openapi/degraded-construct": s + "/AB/allOf/0/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
 			name: "a redeclared property whose types disagree",
 			src: schemas("AB: {allOf: [{properties: {p: {type: string}, q: {type: object, properties: {x: {type: string}}}}}, " +
 				"{properties: {p: {type: integer}, q: {type: object, properties: {y: {type: string}}}}}]}"),
@@ -642,6 +652,12 @@ var (
 	fixtureAgreeing = schemas(composesAll("W", "alpha", "beta", "gamma"),
 		"alpha: {type: object, properties: {p: {type: string}}}", "beta: {type: object, properties: {p: {type: integer}}}",
 		"gamma: {type: object, properties: {p: {type: string}}}")
+	// fixtureDocsBeside: AB composing alpha and beta, whose p disagree in
+	// their types and in their descriptions, so two reports tie the member
+	// alike: one over the types, a conflict, and one over the docs.
+	fixtureDocsBeside = schemas(composesAll("AB", "alpha", "beta"),
+		"alpha: {type: object, properties: {p: {type: string, description: a}}}",
+		"beta: {type: object, properties: {p: {type: integer, description: b}}}")
 	// fixtureMeeting: W composing alpha, beta and gamma, where alpha's and
 	// gamma's lists meet in one the fold mints, so beta's p loses in either
 	// order, and its report keeps whichever list is written later.
@@ -1078,8 +1094,8 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 		},
 		{
 			// W's p loses beta's declaration in either order, and its report
-			// keeps gamma's as written and alpha's reversed, which name one
-			// type. Naming beta's, of another type, in one order is found.
+			// keeps alpha's, the first written of the two agreeing, in either
+			// order. Naming beta's, of another type, in one order is found.
 			name: "a report naming as kept, in one order, a declaration of another type",
 			src:  fixtureAgreeing,
 			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
@@ -1101,6 +1117,51 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			found:    true,
 			contains: []string{"diagnostics depend on sequence order", `kept\x00/components/schemas/beta/properties/p`},
 			not:      []string{"document depends on sequence order"},
+		},
+		{
+			// Naming gamma's, which names the type alpha's does, in one order
+			// is found too: the place kept is compared, not its type.
+			name: "a report naming as kept, in one order, another declaration of the type kept",
+			src:  fixtureAgreeing,
+			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
+				if !reversed {
+					return doc, diags, nil
+				}
+				out := slices.Clone(diags)
+				renamed := 0
+				for i, diagnostic := range out {
+					if len(diagnostic.Related) == 2 && strings.Contains(diagnostic.Related[1].Provenance.Node, "/W/") {
+						out[i].Related = slices.Clone(diagnostic.Related)
+						out[i].Related[0].Provenance.Pointer = "/components/schemas/gamma/properties/p"
+						renamed++
+					}
+				}
+				require.Equal(t, 1, renamed, "the fixture must report W's p alone")
+				return doc, out, nil
+			},
+			found:    true,
+			contains: []string{"diagnostics depend on sequence order", `kept\x00/components/schemas/gamma/properties/p`},
+			not:      []string{"document depends on sequence order"},
+		},
+		{
+			// AB's p takes the description of the declaration whose type it
+			// takes in each order, which a report other than the conflict
+			// states. Without it the conflict alone ties the member, which
+			// decides its type and not its docs, so the docs are compared.
+			name: "a docs tie one order does not state",
+			src:  fixtureDocsBeside,
+			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
+				if !reversed {
+					return doc, diags, nil
+				}
+				out := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+					return diagnostic.Code == "openapi/degraded-construct"
+				})
+				require.Len(t, out, len(diags)-1, "the fixture must report the docs once")
+				return doc, out, nil
+			},
+			found:    true,
+			contains: []string{"document depends on sequence order", `"description": "a"`, "flattened shape depends on sequence order"},
 		},
 		{
 			// The stated limit: where W's p takes the list the fold mints, its
@@ -1415,7 +1476,8 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 // passes, so a finding above is the plant's.
 func TestSequenceOrderInvariant_UnplantedFixturesPass(t *testing.T) {
 	for name, src := range map[string]string{"X": fixtureX, "Y": fixtureY, "Z": fixtureZ, "Beneath": fixtureBeneath, "BeneathKept": fixtureBeneathKept, "Agreeing": fixtureAgreeing, "Meeting": fixtureMeeting,
-		"mixins": fixtureMixins, "kept": fixtureKept, "swap": fixtureSwap, "beside": fixtureBeside,
+		"docs beside": fixtureDocsBeside,
+		"mixins":      fixtureMixins, "kept": fixtureKept, "swap": fixtureSwap, "beside": fixtureBeside,
 		"three": fixtureThree, "trade": fixtureTrade, "far": fixtureFar, "loser": fixtureLoser,
 		"outvoted": fixtureOutvoted, "group": fixtureGroup, "brought": fixtureBrought} {
 		t.Run(name, func(t *testing.T) {

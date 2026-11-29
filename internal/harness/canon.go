@@ -286,10 +286,10 @@ func (r *rewriter) foldedOf(o map[string]any, depth int) []byte {
 }
 
 // statedOf writes what else of o, a tied node, folds over every declaration,
-// where a stated tie alone decided it (tieSites.stated): its deprecation, docs,
-// name and XML hints. Such a tie decides none of them; two declarations giving
-// one differently draw a report of their own, which moves with the order and so
-// reaches the member as another tie.
+// where conflicts alone tied it (tieSites.stated): its deprecation, docs, name
+// and XML hints. A conflict decides none of them; two declarations giving one
+// differently draw a report of their own, a tie that decides them
+// (tiedByConflictsAlone).
 func (r *rewriter) statedOf(o map[string]any, depth int) []byte {
 	id, _ := o["id"].(string)
 	if !r.stated[erase(id, r.seqs)] {

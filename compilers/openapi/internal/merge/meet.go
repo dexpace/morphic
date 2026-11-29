@@ -239,7 +239,9 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		others[k] = *td.Common()
 	}
 	typeCommon := built.Common()
-	*typeCommon = adopt(*typeCommon, others, b.f.g.Walk, func(k int, field string) { b.differ(all[k+1].decl, field) })
+	*typeCommon = adopt(*typeCommon, others, b.f.g.Walk, func(lost, kept int, field string, agrees func(k int) bool) {
+		b.differ(all[lost+1].decl, all[kept+1].decl, field, agreeingDeclarations(all[1:], agrees))
+	})
 	if list, ok := built.(*ir.List); ok && list.Encoding == nil {
 		b.adoptEncoding(list, all, nodes)
 	}
@@ -250,33 +252,54 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 // nodes[1:] give, reporting each later list giving another as adopt reports a
 // field.
 func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef) {
+	keptFrom := 0
+	encodes := func(k int) bool {
+		other, ok := nodes[k].(*ir.List)
+		return ok && other.Encoding != nil && reflect.DeepEqual(other.Encoding, list.Encoding)
+	}
 	for k, td := range nodes[1:] {
 		other, ok := td.(*ir.List)
 		switch {
 		case !ok || other.Encoding == nil:
 		case list.Encoding == nil:
-			list.Encoding = other.Encoding
+			list.Encoding, keptFrom = other.Encoding, k+1
 		case !reflect.DeepEqual(list.Encoding, other.Encoding):
-			b.differ(all[k+1].decl, "encoding")
+			b.differ(all[k+1].decl, all[keptFrom].decl, "encoding", agreeingDeclarations(all, encodes))
 		}
 	}
 }
 
 // disagree is folding.disagree, heard only where the build is not a dry run.
-func (b *builder) disagree(i, kept int, detail string) {
+func (b *builder) disagree(i, kept int, detail string, agrees func(j int) bool) {
 	if !b.dry {
-		b.f.disagree(i, kept, detail)
+		b.f.disagree(i, kept, detail, agrees)
 	}
 }
 
 // differ reports at declaration decl that it gives what field names of a type
-// the field holds otherwise than one before it, keeping it verbatim.
-func (b *builder) differ(decl int, field string) {
+// the field holds otherwise than declaration kept, whose value the type keeps,
+// as do the declarations agrees names, and keeps decl verbatim.
+func (b *builder) differ(decl, kept int, field string, agrees func(j int) bool) {
 	if b.dry {
 		return
 	}
 	b.f.lost[decl] = true
-	b.f.note(decl, ir.SeverityInfo, diag.DegradedConstruct,
-		"declarations of field %q give the %s of a type it holds differently; kept the one a later "+
-			"declaration gives over the one at %s, which %s", b.f.merged.WireName, field, b.f.at(decl), b.f.decls[decl].keptAs())
+	keptBy := keptDeclaration(b.f, kept, agrees)
+	notePair(b.f, decl, keptBy, ir.SeverityInfo, diag.DegradedConstruct, fmt.Sprintf(
+		"declarations of field %q give the %s of a type it holds differently; kept the one the declaration at %s "+
+			"gives over the one at %s, which %s", b.f.merged.WireName, field, b.f.at(keptBy, decl), b.f.at(decl, decl),
+		b.f.decls[decl].keptAs()))
+}
+
+// agreeingDeclarations is which declarations agrees, read over the members
+// all lists by their index there, names: those a member of all stands for.
+func agreeingDeclarations(all []member, agrees func(k int) bool) func(j int) bool {
+	return func(j int) bool {
+		for k, memberValue := range all {
+			if memberValue.decl == j && agrees(k) {
+				return true
+			}
+		}
+		return false
+	}
 }

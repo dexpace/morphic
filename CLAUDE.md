@@ -405,16 +405,19 @@ assertion shapes:
   `sequenceorder.go`), and all at or beneath a report the reversal moves that carries no pair. Of a
   tied member it compares what its fold settles from every declaration alike: whether it is
   required or secret and where it is visible, and its deprecation, docs, name and XML hints where
-  a stated tie alone decided it (`statedAlone`). So a
+  conflicts alone tied it (`statedAlone`), since a tie any other report carrying a pair states, a
+  docs report among them, decides what the member folds over every declaration. So a
   dependence of a member settled from a tied one that the tie does not explain passes, #2099's
   among them where it lands on such a member, though #2099's own documents are found. Of a
-  member no tie decided, a report's kept place is compared by the node its
-  declaration names, since of agreeing declarations of one node it names the one written last,
-  while copies at distinct nodes keep the declaration of the node sorting first in either order,
-  and not where the compile reads no declaration there; where the member takes a node the fold
-  minted, it is compared by that node, since of declarations that meet the later wins, so a report
-  there naming as kept a declaration the fold dropped passes. A tied member taking in each order the type
-  its report says lost is found; one taking the same type in both orders passes.
+  member no tie decided, a report's kept place is compared as it stands, erased, since of
+  agreeing declarations it names the first written, whichever the order; where the member takes a
+  node the fold minted, it is compared by that node, since of declarations that meet the later
+  wins, so a report there naming as kept a declaration the fold dropped passes. A tied member
+  taking in each order the type its report says lost is found; one taking the same type in both
+  orders passes.
+  No report's message is read, and it alone says what the declarations disagree over, so a tie
+  over a bound and one over a type at the same places are one, and a tie over one detail decides
+  every detail a member folds (#2125).
   Both compile at the default limits, so an order dependence among a listed collection's elements,
   in any other sequence or another order of one, or in a verdict at another limit (#1519) needs its
   own two-order diff. A targeted case still earns its place when it pins one lowering, because the
