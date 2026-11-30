@@ -694,7 +694,7 @@ func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 			want: []heard{{lost: 1, kept: 2, agreeing: []int{0, 2}}}},
 	} {
 		var got []heard
-		meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(lost, kept int, _ string, agrees func(j int) bool) {
+		meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(lost, kept int, _, _ string, agrees func(j int) bool) {
 			said := heard{lost: lost, kept: kept}
 			for j := range tc.sets {
 				if agrees(j) {
@@ -727,7 +727,7 @@ func TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T) {
 			before := func(i, j int) bool { return i == writtenFirst && j != writtenFirst }
 			conflicts := 0
 
-			met := meetConstraints(tc.sets, before, func(int, int, string, func(int) bool) { conflicts++ })
+			met := meetConstraints(tc.sets, before, func(int, int, string, string, func(int) bool) { conflicts++ })
 
 			require.NotNil(t, met, name)
 			assert.Equal(t, *tc.read(tc.sets[writtenFirst]), *tc.read(met), "%s, set %d written first", name, writtenFirst)
@@ -743,9 +743,7 @@ func TestKeptValueGivers_NeverNamesTheLosingSet(t *testing.T) {
 	t.Parallel()
 	step := &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}
 	sets := []*ir.Constraints{step, step}
-	multipleOf := constraintKeywords[slices.IndexFunc(constraintKeywords, func(keyword constraintKeyword) bool { return keyword.set(step) })]
-
-	by, agrees := keptValueGivers(sets, multipleOf, step, 0, 1)
+	by, agrees := keptValueGivers(sets, ir.ConstraintKeywordMultipleOf, step, 0, 1)
 
 	assert.Equal(t, 1, by)
 	assert.False(t, agrees(0), "the losing set")
@@ -779,7 +777,7 @@ func TestMeetConstraints_SaysTheDifferenceFromTheValueKept(t *testing.T) {
 			want: "conflicting multipleOf (5 and " + longest + ")", kept: "5"},
 	} {
 		var said []string
-		met := meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(_, _ int, detail string, _ func(int) bool) {
+		met := meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(_, _ int, _, detail string, _ func(int) bool) {
 			said = append(said, detail)
 		})
 

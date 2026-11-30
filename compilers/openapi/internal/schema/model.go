@@ -138,25 +138,38 @@ func (f modelFields) compose(target ir.TypeID, at jsontext.Pointer) {
 	membersOf(f.c).note(f)
 }
 
-// Interned reports whether a node stands at pointer of the model's document
-// (merge.FieldDeclarationContext.Interned).
-func (f modelFields) Interned(pointer jsontext.Pointer) bool {
-	_, ok := f.ts.Lookup(f.c.IDs().Coordinate(pointer))
+// Interned reports whether a node stands at the pointer at names, in at's own
+// document (merge.FieldDeclarationContext.Interned).
+func (f modelFields) Interned(at ir.Provenance) bool {
+	in, placed := lowering.InDocumentOf(f.c, at)
+	if !placed {
+		return false
+	}
+	_, ok := f.ts.Lookup(in.IDs().Coordinate(at.Pointer))
 	return ok
 }
 
-// place returns where provenance is in the bindings' table, read at f.c's
-// position for its pointer, as the model's own document holds it, and false for
-// a site in another document, such as a component a $ref there reached.
-func (f modelFields) place(provenance ir.Provenance) (reftable.DocumentPointer, bool) {
-	return f.c.Position(provenance.Pointer), provenance.Source == f.c.Place().At(provenance.Pointer).Source
+// IsComposedOf reports whether id is composed of target, as the round's reach
+// index answers (merge.FieldDeclarationContext.IsComposedOf;
+// members.isComposedOf).
+func (f modelFields) IsComposedOf(id, target ir.TypeID) bool {
+	return membersOf(f.c).isComposedOf(id, target)
+}
+
+// place returns the context reading provenance's own document, and where
+// provenance is in the bindings' table, and false for a Source no document
+// the compile read records (lowering.InDocumentOf), so a site is read alike
+// whichever model's walk asks.
+func (f modelFields) place(provenance ir.Provenance) (lowering.Ctx, reftable.DocumentPointer, bool) {
+	in, placed := lowering.InDocumentOf(f.c, provenance)
+	return in, in.Position(provenance.Pointer), placed
 }
 
 // Alike is merge.FieldDeclarationContext.Alike. A site place does not place, or
 // one whose base the bindings cannot tell, is no match.
 func (f modelFields) Alike(a, b ir.Provenance) bool {
 	base := func(provenance ir.Provenance) (string, bool) {
-		at, placed := f.place(provenance)
+		_, at, placed := f.place(provenance)
 		uri, known := f.c.Bindings().Table().Base(at)
 		return uri, placed && known
 	}
@@ -166,26 +179,26 @@ func (f modelFields) Alike(a, b ir.Provenance) bool {
 }
 
 // Admits is merge.FieldDeclarationContext.Admits: the schema written at
-// provenance admits every instance of kind, as the run reads what its statement
-// admits (admissionOf), its value sets, unions and the keywords beside a $ref
-// among them, and no keyword it takes in refuses some instance of kind
-// (narrowedWithin), a variant read with every schema holding it
+// provenance, read in its own document and dialect, admits every instance of
+// kind, as the run reads what its statement admits (admissionOf), and no
+// keyword it takes in refuses some instance of kind (narrowedWithin), a
+// variant read with every schema holding it
 // (variantHolders). A site place does not place, one holding no schema object,
 // and a read cut short or meeting a keyword it does not follow that could
 // refuse a kind (looseIn) are not exact, which keeps the verdict a structure
 // had before its source was read.
 func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKind) (admits, exact bool) {
-	at, placed := f.place(provenance)
+	in, at, placed := f.place(provenance)
 	if !placed {
 		return false, false
 	}
-	st := f.c.Statements().At(at)
+	st := in.Statements().At(at)
 	if st.Truth != statement.Stated {
 		return false, false
 	}
 	kinds, partial, inexact := anyInstance, kindSet(0), false
-	for _, read := range variantHolders(f.c, at, st) {
-		admission := admissionOf(f.c, read)
+	for _, read := range variantHolders(in, at, st) {
+		admission := admissionOf(in, read)
 		kinds, partial, inexact = kinds&admission.admits, partial|admission.partial, inexact || admission.loose
 	}
 	if inexact {
@@ -274,6 +287,23 @@ func instanceKinds(kind merge.JSONInstanceKind) kindSet {
 // schema is written is placed by the positions it is assembled from
 // (assembled).
 func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
+	id := f.Stage(pointer, node, assembled)
+	f.ts.Register(id, node)
+	membersOf(f.c).mint(id)
+	if model, ok := node.(*ir.Model); ok {
+		minted := newModelFields(f.c, f.ts, model)
+		for i, part := range ir.ComposedOf(model) {
+			minted.compose(part, brought[i])
+		}
+	}
+	return id
+}
+
+// Stage places node as Mint does, at the ID of a node no schema occupies
+// (ids.ComposedType), and returns that ID, registering and noting nothing
+// (merge.FieldDeclarationContext.Stage). A node it placed at pointer already is
+// placed alike: its members are beneath that ID.
+func (f modelFields) Stage(pointer jsontext.Pointer, node ir.TypeDef, assembled []jsontext.Pointer) ir.TypeID {
 	id := f.c.IDs().ComposedType(pointer)
 	site, common := commonFor(f.c, id, pointer), node.Common()
 	site.Provenance = f.c.Place().At(pointer, assembled...)
@@ -283,13 +313,6 @@ func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, as
 		enum.Members = membersBeneath(enum.Members, from, func(tail string) ir.EnumMemberID {
 			return f.c.IDs().ComposedMember(pointer, tail)
 		})
-	}
-	f.ts.Register(id, node)
-	if model, ok := node.(*ir.Model); ok {
-		minted := newModelFields(f.c, f.ts, model)
-		for i, part := range ir.ComposedOf(model) {
-			minted.compose(part, brought[i])
-		}
 	}
 	return id
 }

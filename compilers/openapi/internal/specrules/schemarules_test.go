@@ -216,3 +216,28 @@ func TestSchemaRules_AdmitsEmptyListWhereNoCountRequiresAnEntry(t *testing.T) {
 	empty, _ := specrules.Spec{}.SchemaRules("3.0.3", "")
 	assert.True(t, empty.AdmitsEmptyList("required"), "rows holding no rules require nothing")
 }
+
+// TestSchemaRules_ReadAlikeAtOneMinorInOneDialect pins when two sets of rows
+// read a schema alike: built twice for one minor and dialect, or for two
+// spellings naming one, they do; across minors, across dialects, and beside
+// the zero rows, which read alike only with the zero rows, they do not.
+func TestSchemaRules_ReadAlikeAtOneMinorInOneDialect(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		a, b specrules.SchemaRules
+		want bool
+	}{
+		{"one minor, built twice", rulesOf("3.1.0", ""), rulesOf("3.1.0", ""), true},
+		{"one minor, two patches", rulesOf("3.0.3", ""), rulesOf("3.0.0", ""), true},
+		{"two minors", rulesOf("3.0.3", ""), rulesOf("3.1.0", ""), false},
+		{"the minor's own dialect named", rulesOf("3.1.0", ""), rulesOf("3.1.0", draft2020), true},
+		{"two dialects", rulesOf("3.1.0", ""), rulesOf("3.1.0", draft04), false},
+		{"two drafts", rulesOf("3.1.0", draft2019), rulesOf("3.1.0", draft04), false},
+		{"the zero rows beside rows", specrules.SchemaRules{}, rulesOf("3.1.0", ""), false},
+		{"rows beside the zero rows", rulesOf("3.1.0", ""), specrules.SchemaRules{}, false},
+		{"the zero rows twice", specrules.SchemaRules{}, specrules.SchemaRules{}, true},
+	} {
+		assert.Equal(t, tc.want, tc.a.ReadsAlike(tc.b), tc.name)
+	}
+}

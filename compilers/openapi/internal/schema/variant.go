@@ -268,10 +268,9 @@ func composedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		// what it says of null is read off it, reported where the policy reads one.
 		def, diags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, "", false, common)
 		ts.Register(id, def)
-		nulls := newNulls(loweringContext)
-		nullReading := nulls.conjunct(b, siteAt(vptr))
-		ref := composedVariantRef(loweringContext, id, body.schema, nullReading.declared == nullAdmitted, nullReading.lenient == nullAdmitted)
-		return ref, closedAfterComposition(def), append(diags, nulls.findings(loweringContext)...)
+		verdict := nullVerdictOf(loweringContext, b)
+		ref := composedVariantRef(loweringContext, id, body.schema, verdict.declared == nullAdmittedByReference, verdict.lenient == nullAdmittedByReference)
+		return ref, closedAfterComposition(def), append(diags, nullFindings(loweringContext, b, siteAt(vptr))...)
 	}
 	// The branch lowers through the ordinary schema path, at its own pointer, so
 	// it keeps whatever it declares beside the $ref and a reference to that
@@ -429,10 +428,9 @@ func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, annotation.HomeOwnNode, &built)...)
 	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, &built)...)
 	ts.Register(common.ID, built.node)
-	nulls := newNulls(loweringContext)
-	nullReading := nulls.conjunct(b, siteAt(vptr))
-	ref := composedVariantRef(loweringContext, common.ID, body.schema, nullReading.declared == nullAdmitted, nullReading.lenient == nullAdmitted)
-	return ref, closes, append(diags, nulls.findings(loweringContext)...)
+	verdict := nullVerdictOf(loweringContext, b)
+	ref := composedVariantRef(loweringContext, common.ID, body.schema, verdict.declared == nullAdmittedByReference, verdict.lenient == nullAdmittedByReference)
+	return ref, closes, append(diags, nullFindings(loweringContext, b, siteAt(vptr))...)
 }
 
 // kindVariant is the variant of kind of the branch b written at vptr, a list
@@ -480,9 +478,8 @@ func composedVariantRef(loweringContext lowering.Ctx, id ir.TypeID, body *statem
 	if !declared && !lenient {
 		return ir.TypeRef{Target: id}
 	}
-	nulls := newNulls(loweringContext)
-	nullReading := nulls.schema(body, nullSite{})
-	return nullRef(loweringContext, id, declared && nullReading.declared != nullForbidden, lenient && nullReading.lenient != nullForbidden)
+	verdict := nullVerdictOf(loweringContext, loweringContext.Statements().Read(body))
+	return nullRef(loweringContext, id, declared && verdict.declared != nullForbidden, lenient && verdict.lenient != nullForbidden)
 }
 
 // buildComposedVariant assembles the variant Model itself, composing branch,

@@ -284,11 +284,12 @@ func TestUnion_AOneOfRefusesANullItsBranchesShare(t *testing.T) {
 	}
 }
 
-// TestUnion_AOneOfReadPastTheNullWalkRefusesNothing holds a oneOf whose third
-// branch the null walk cannot finish, beside a string admitting null, to a
-// oneOf refusing no null: what the walk left unread may keep null out, so the
-// reference admits null and nothing is reported of it.
-func TestUnion_AOneOfReadPastTheNullWalkRefusesNothing(t *testing.T) {
+// TestUnion_AOneOfReadsALongBranchToItsEnd holds a oneOf whose third branch
+// is a chain of 300 allOf references ending on a string, beside a string
+// admitting null, to the null verdict, which no depth cuts: the chain keeps
+// null out, the two format branches leave it in, so the oneOf refuses it, the
+// reference admits none, and the one warning names those two branches.
+func TestUnion_AOneOfReadsALongBranchToItsEnd(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
 	var written strings.Builder
@@ -302,10 +303,10 @@ func TestUnion_AOneOfReadPastTheNullWalkRefusesNothing(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	holder, ok := typeByName(doc, "Holder").(*ir.Model)
 	require.True(t, ok)
-	assert.True(t, openapitest.PropertiesByWire(holder.Properties)["p"].Type.Nullable, "a cut read refuses no null")
-	for _, diagnostic := range warningsUnder(diags, "Past") {
-		assert.NotContains(t, diagnostic.Message, "null matches", diagnostic.Message)
-	}
+	assert.False(t, openapitest.PropertiesByWire(holder.Properties)["p"].Type.Nullable, "the oneOf refuses the null")
+	warned := warningsUnder(diags, "Past")
+	require.Len(t, warned, 1)
+	assert.Contains(t, warned[0].Message, "null matches 2 of the 3 branches of this oneOf (oneOf/0, oneOf/1)")
 }
 
 // TestUnionBeside_ADeadBranchBesideAnObjectOrAStringIsNamedByWhatTheBodyAdmits

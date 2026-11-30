@@ -28,8 +28,9 @@ func UseDocs[T, S any, R interface {
 	if _, ok := b.Reference(ref); !ok {
 		return docs
 	}
-	written := []*yaml.Node{writtenAs(ref)}
-	for _, hop := range Hops[T, S](b, ref) {
+	hops := Hops[T, S](b, ref)
+	written := append(make([]*yaml.Node, 0, 1+len(hops)), writtenAs(ref))
+	for _, hop := range hops {
 		written = append(written, writtenAs(hop.Ref))
 	}
 	for _, node := range slices.Backward(written) {

@@ -51,14 +51,14 @@ func distributedOver(t *testing.T, doc *ir.Document, id ir.TypeID) map[ir.TypeID
 }
 
 // TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing holds
-// a closure beside a union of objects each requiring a member its own object
-// does not declare: no branch lives, so the position is the closed model
-// keeping the union, with one warning naming each member, as beside `type:
-// object`, under either kind-inference policy and in both branch orders. A
-// `nullable: true` beside it, which at 3.0 has no effect beside no type and
-// draws the load's warning, is read by the nullable-inference policy as
-// admitting null, so that position is null alone, the dead branches named at
-// the union.
+// a closure written beside a union of objects each requiring a member the
+// closure's own object does not declare: the closure refuses that member, so
+// no branch lives, and the position is the closed model keeping the union,
+// with one warning naming each branch's member, as with `type: object` beside
+// them, under either kind policy and in both branch orders. A `nullable: true`
+// beside it, of no effect at 3.0 beside no type and warned of, the
+// nullable-inference policy reads as null for the whole conjunction, which the
+// position then admits alone, the refused branches reported at the union.
 func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -73,25 +73,21 @@ func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *t
 				for _, off := range []bool{false, true} {
 					inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 						doc, diags := compileKindInference(t, "closure", admissionSpec(version, "", schemas...), off)
+						closed := []string{"Closed", "Typed"}
+						requirePolicyNullAlone(t, doc)
 						var findings []wantFinding
-						for _, name := range []string{"Closed", "Nullable", "Typed"} {
-							at := "/components/schemas/" + name
-							if name == "Nullable" {
-								at += "/oneOf"
-							}
-							findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema, pointer: at, contains: []string{"a", "b"}})
+						for _, name := range closed {
+							findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema,
+								pointer: "/components/schemas/" + name, contains: []string{"a", "b", "additionalProperties"}})
 						}
+						// The refused branches alone are reported, at the union: the position admits the policy's null.
+						findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Nullable/oneOf",
+							contains: []string{"a", "b", "additionalProperties", "so no instance satisfies them"}})
 						if version == "3.0.3" {
 							findings = append(findings, wantFinding{code: "openapi/validation/validation-no-effect", pointer: "/components/schemas/Nullable/nullable"})
 						}
 						requireErrorsAndWarnings(t, diags, findings)
-						for _, name := range []string{"Closed", "Nullable", "Typed"} {
-							if name == "Nullable" {
-								enum, isEnum := kindNode(t, doc, componentID(name)).(*ir.Enum)
-								require.True(t, isEnum, "the policy leaves %s null alone", name)
-								assert.Empty(t, enum.Members)
-								continue
-							}
+						for _, name := range closed {
 							model, ok := kindNode(t, doc, componentID(name)).(*ir.Model)
 							require.True(t, ok, "%s is its closed body", name)
 							assert.Equal(t, ir.AdditionalClosed, model.Additional, name)
@@ -103,6 +99,18 @@ func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *t
 			})
 		}
 	}
+}
+
+// requirePolicyNullAlone holds Nullable, whose `nullable: true` the policy
+// reads as null for the whole conjunction no branch of which lives, to that
+// null alone: the closed Enum with no member keeping the union.
+func requirePolicyNullAlone(t *testing.T, doc *ir.Document) {
+	t.Helper()
+	enum, ok := kindNode(t, doc, componentID("Nullable")).(*ir.Enum)
+	require.True(t, ok, "Nullable admits the policy's null alone")
+	assert.True(t, enum.Closed)
+	assert.Empty(t, enum.Members)
+	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:oneOf"])
 }
 
 // TestKindInference_ACatchAllBesideAUnionOfObjectsDistributes holds a catch-all

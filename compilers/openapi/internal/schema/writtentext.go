@@ -13,16 +13,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// sameText reports whether a and b, both written in one document, write the
-// same JSON, read against one base where it writes a relative $ref: under an
-// $id naming another URI, the same spelling resolves elsewhere. A copy in
-// another document is read apart: its $refs resolve against that document, and
-// its dialect may differ (docs/compilers/openapi.md#openapi-versions). A schema
-// placed nowhere, a nil one among them, is written alike with none.
+// sameText reports whether a and b write the same JSON and say one thing by
+// it, each read in its own document (readAlikeAt): two copies in two
+// documents restate each other where they read alike, and not where a
+// reference they write lands apart. A schema placed nowhere, a nil one among
+// them, is written alike with none.
 func sameText(loweringContext lowering.Ctx, a, b *statement.Statement) bool {
 	at, placed := siteOf(a.Schema)
 	bt, placedB := siteOf(b.Schema)
-	if !placed || !placedB || at.Doc != bt.Doc {
+	if !placed || !placedB {
 		return false
 	}
 	text := writtenText(loweringContext, a)
@@ -35,10 +34,12 @@ func sameText(loweringContext lowering.Ctx, a, b *statement.Statement) bool {
 }
 
 // readAlikeAt reports whether text, written alike at a and at b, says the same
-// at both (sameText): both sites are in one document, and where text writes a
-// $ref, they read it against one base.
+// at both, each read in its own document: the two read schemas alike
+// (specrules.SchemaRules.ReadsAlike), and each reference text writes, which a
+// relative URI resolves against the base it is read against, lands on one
+// target from both (referencesLandAlike), as it does under one base.
 func readAlikeAt(loweringContext lowering.Ctx, a, b reftable.DocumentPointer, text ir.RawValue) bool {
-	if a.Doc != b.Doc {
+	if !loweringContext.Rules().At(a).ReadsAlike(loweringContext.Rules().At(b)) {
 		return false
 	}
 	if !annotation.WritesReference(text) {
@@ -46,7 +47,30 @@ func readAlikeAt(loweringContext lowering.Ctx, a, b reftable.DocumentPointer, te
 	}
 	base, known := loweringContext.Bindings().Table().Base(a)
 	other, knownB := loweringContext.Bindings().Table().Base(b)
-	return known && knownB && base == other
+	if known && knownB && base == other {
+		return true
+	}
+	return referencesLandAlike(loweringContext, a, b, text)
+}
+
+// referencesLandAlike reports whether each reference text writes, read where a
+// and where b write it, resolves to one target from both, as the reference
+// table resolved the one written at each (reftable.ReferenceTargetTable.Entry).
+// A reference the table holds no resolved entry for at either, as one written
+// as data, and text whose references cannot all be read, land nowhere it can
+// compare.
+func referencesLandAlike(loweringContext lowering.Ctx, a, b reftable.DocumentPointer, text ir.RawValue) bool {
+	sites, read := annotation.ReferenceSites(text)
+	table := loweringContext.Bindings().Table()
+	for _, site := range sites {
+		atA, heldA := table.Entry(reftable.DocumentPointer{Doc: a.Doc, Pointer: a.Pointer + site})
+		atB, heldB := table.Entry(reftable.DocumentPointer{Doc: b.Doc, Pointer: b.Pointer + site})
+		if !heldA || !heldB || atA.Hop.Status != reftable.Resolved || atB.Hop.Status != reftable.Resolved ||
+			atA.Keyword != atB.Keyword || atA.Hop.Target != atB.Hop.Target {
+			return false
+		}
+	}
+	return read
 }
 
 // textOf keys what writtenText rendered of one schema.

@@ -32,7 +32,16 @@ func (x *DocumentFacts) WalkStepsLeft() (subtype, exposure int64) {
 
 // AliasTargetsOf exposes the registry-wide alias index to the external tests:
 // what each alias scalar of types stands for.
-func AliasTargetsOf(types ir.TypeRegistry) map[ir.TypeID]ir.TypeID { return newAliasTargets(types) }
+func AliasTargetsOf(types ir.TypeRegistry) map[ir.TypeID]ir.TypeID {
+	targets := newAliasTargets(types)
+	out := map[ir.TypeID]ir.TypeID{}
+	for id := range types {
+		if _, alias := ir.AliasBase(types, id); alias {
+			out[id] = targets.target(id)
+		}
+	}
+	return out
+}
 
 // Parts exposes how the type graph reads td: the types it holds, composes,
 // aliases and names as field arguments.

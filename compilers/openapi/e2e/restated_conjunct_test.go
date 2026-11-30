@@ -74,8 +74,9 @@ func TestRestatedConjunct_ATypeNamingWhatTheReferenceAdmitsSaysNothing(t *testin
 // kind a referent admits only by the kind-inference policy, each say
 // something, so the position composes a Model of its own. That Model holds
 // nothing but its Base, so it stands only where a carrier holds the position,
-// whose own node the carrier's keywords never fill, and elsewhere the
-// position lowers as its bare $ref does
+// whose own node the carrier's keywords never fill, or where the use admits
+// null, as the nullable-inference policy reads the type naming null beside
+// the one reference, and elsewhere the position lowers as its bare $ref does
 // (docs/compilers/openapi.md#allof-classification).
 func TestRestatedConjunct_ATypeSayingMoreIsAConjunct(t *testing.T) {
 	t.Parallel()
@@ -87,7 +88,8 @@ func TestRestatedConjunct_ATypeSayingMoreIsAConjunct(t *testing.T) {
 		doc, _ := parseVerified(t, conjunctionSpec("3.1.0", schema, targets...))
 		for _, at := range conjunctionPositions[1:] {
 			carried := strings.Contains(string(at), "/properties/") || strings.Contains(string(at), "/parameters/")
-			assert.Equal(t, !carried, componentID(referent) == usedAt(t, doc, at), "%s at %s", schema, at)
+			widened := referent == "Obj"
+			assert.Equal(t, !carried && !widened, componentID(referent) == usedAt(t, doc, at), "%s at %s", schema, at)
 		}
 	}
 }

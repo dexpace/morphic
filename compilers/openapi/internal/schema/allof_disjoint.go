@@ -386,29 +386,11 @@ func unionAtoms(loweringContext lowering.Ctx, keyword string, branches []stateme
 }
 
 // nullShared reports whether the conjuncts of the allOf schema writes may share
-// a null: each may admit it wherever the IR holds it, as mayAdmitNull reads it,
-// so one keeping it out, a union none of whose branches admits it among them,
-// leaves none to share. Where the read passes the walk's budget, which
-// conjuncts it reached would follow their order, so each is read on its own:
-// one that keeps null out within its own budget decides, and otherwise they
-// share it.
+// a null: the schema's verdict admits it wherever the IR holds it, so one
+// keeping it out, a union none of whose branches admits it among them, leaves
+// none to share.
 func nullShared(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	nullsValue := newNulls(loweringContext)
-	nullsValue.variants = true
-	if nullReading := nullsValue.conjunct(loweringContext.Statements().Read(schema), nullSite{}); !nullsValue.conjuncts.Exhausted() {
-		return nullReading.admits(loweringContext)
-	}
-	keepsOut := func(read func(otherNulls *nulls) nullReading) bool {
-		anotherNulls := newNulls(loweringContext)
-		anotherNulls.variants = true
-		return read(&anotherNulls).forbids(loweringContext) && !anotherNulls.conjuncts.Exhausted()
-	}
-	if keepsOut(func(otherNulls *nulls) nullReading { return otherNulls.own(schema) }) {
-		return false
-	}
-	return !slices.ContainsFunc(conjunctsIn(loweringContext, schema), func(b *statement.Statement) bool {
-		return keepsOut(func(otherNulls *nulls) nullReading { return otherNulls.conjunct(b, nullSite{}) })
-	})
+	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext)
 }
 
 // empty reports whether a admits no value by itself, the null included as
@@ -420,13 +402,13 @@ func empty(loweringContext lowering.Ctx, a conjunctAtom) bool {
 	}
 	switch {
 	case a.st != nil:
-		return !mayAdmitNull(loweringContext, a.st, nil)
+		return !nullVerdictOf(loweringContext, a.st).mayAdmit(loweringContext)
 	case a.union != nil:
 		return !slices.ContainsFunc(a.union, func(b statement.Subschema) bool {
-			return mayAdmitNull(loweringContext, loweringContext.Statements().Subschema(b), nil)
+			return nullVerdictOf(loweringContext, loweringContext.Statements().Subschema(b)).mayAdmit(loweringContext)
 		})
 	default:
-		return typeNullVerdict(a.words) != nullAdmitted
+		return typeNullVerdict(a.words) != nullAdmittedByReference
 	}
 }
 
@@ -518,7 +500,7 @@ func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) pairR
 			return pairReading{}
 		}
 		admissionReader := newAdmissionReader(loweringContext)
-		admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema))
+		admissionReader.nullable = definesNullableFor(loweringContext, schema)
 		pairReadsValue := pairReads{joint: admitted{kinds: kindAny}}
 		pairReadsValue.read(&admissionReader, "", schema)
 		for _, entry := range comp.entries {

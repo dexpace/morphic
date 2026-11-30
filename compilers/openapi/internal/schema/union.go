@@ -39,8 +39,8 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		ref, diags := Ref(loweringContext, ts, depth, inner, ip)
 		// The null branches say the null, so the reference admits it whatever
 		// the branch it names says, and declares it where theirs or that
-		// branch's own reference does (unionNullReading).
-		declared := ref.Nullable && ref.Inferred == "" || valueNulls(loweringContext, schema).union.declared == nullAdmitted
+		// branch's own reference does (branchesNull).
+		declared := ref.Nullable && ref.Inferred == "" || unionNull(loweringContext, schema).declared == nullAdmittedByReference
 		return builtPosition{}, nullRef(loweringContext, ref.Target, declared, true), append(diags, liftedNullFindings(loweringContext, at, schema, pointer)...)
 	}
 	var buildDiags []ir.Diagnostic
@@ -360,14 +360,18 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 	var branchDiags []ir.Diagnostic
 	if built.node != nil {
 		branchDiags = preserveNullOnlyUnion(loweringContext, built.node, st.position(schema), schema, pointer)
+		branchDiags = append(branchDiags, diagWidenedDead(loweringContext, st.position(schema), st.pointer(pointer))...)
 		if st.of == nil {
 			branchDiags = append(branchDiags, keepEntriesUnread(loweringContext, ts, built.node, schema, pointer, read)...)
 			branchDiags = append(branchDiags, keepEntryUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 		}
 	}
-	// A union leaving null alone names its dead branches, as every union
-	// keeping one does (diagDeadBesideBody).
-	branchDiags = append(branchDiags, diagDeadBesideBody(loweringContext, st.position(schema), st.pointer(pointer))...)
+	if position := st.position(schema); !readElectedUnion(loweringContext, position).widened {
+		// A union leaving null alone names its dead branches, as every union
+		// keeping one does (diagDeadBesideBody); where the policy widens the
+		// conjunction, the node's reading names each union's (diagWidenedDead).
+		branchDiags = append(branchDiags, diagDeadBesideBody(loweringContext, position, st.pointer(pointer))...)
+	}
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 	return built, ref, slices.Concat(diags, branchDiags, nullDiags, liftedNullFindings(loweringContext, st.position(schema), schema, pointer))
 }
@@ -515,35 +519,16 @@ func (u unionAt) branches(loweringContext lowering.Ctx) ([]statement.Subschema, 
 }
 
 // restKeepsNull returns whether what unionAtValue's position writes but
-// unionAtValue's own union keeps null out (restForbidsNull), read on first
-// asking: most unions hold no variant admitting null.
+// unionAtValue's own union keeps null out (restNull), read on first asking:
+// most unions hold no variant admitting null.
 func restKeepsNull(loweringContext lowering.Ctx, unionAtValue unionAt) func() bool {
 	var read, forbids bool
 	return func() bool {
 		if !read {
-			read, forbids = true, restForbidsNull(loweringContext, unionAtValue.schema, unionAtValue.holder)
+			read, forbids = true, restNull(loweringContext, unionAtValue.schema, unionAtValue.holder).forbids(loweringContext)
 		}
 		return forbids
 	}
-}
-
-// restForbidsNull reports whether body keeps null out by what it writes but
-// the union of holder, the union holder passes over among it, as
-// bodyAdmitsNull reads that rest: a rest saying nothing of null keeps none
-// out, and a passed-over union read past the budget decides nothing.
-func restForbidsNull(loweringContext lowering.Ctx, body, holder *statement.Schema) bool {
-	nulls := newNulls(loweringContext)
-	nulls.variants, nulls.rest = true, holder
-	if nulls.conjunct(loweringContext.Statements().Read(body), nullSite{}).forbids(loweringContext) {
-		return true
-	}
-	passed, _ := passedOver(loweringContext, body, holder)
-	if passed == nil {
-		return false
-	}
-	nullsValue := newNulls(loweringContext)
-	nullsValue.variants = true
-	return nullsValue.branchesNull(passed).forbids(loweringContext) && !nullsValue.conjuncts.Exhausted()
 }
 
 // otherCombinator names each union keyword's counterpart, so the branch set

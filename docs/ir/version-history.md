@@ -1347,9 +1347,19 @@ it sees. Changes made together in one bump are listed together under it.
   no member ([`allof-refinement`](../compilers/openapi.md#allof-refinement),
   [`enum-const`](../compilers/openapi.md#enum-const)). Every `$dynamicRef` kept as the `$ref` it
   spells, one resolving and one naming nothing alike, is kept under `openapi:$dynamicRef`, not
-  `openapi:$ref`, at its entry's pointer as before. The OpenAPI compiler fills `Enum.Constraints`
-  with the bounds of the kinds of the values an `enum` lists, closed or open, its position's own and
-  an inline `allOf` entry's folding there, where it kept them verbatim under `openapi:<keyword>` with
+  `openapi:$ref`, at its entry's pointer as before. Every `Scalar`'s `Base.Nullable` is what its own
+  schema admits ([aliases](./scalars.md#aliases)): an alias keeping a union beside a scalar body or a
+  keyword the body does not read, and a restriction such as `{type: string, format: byte, nullable:
+  true}`, carry on `Base` the null their schema admits, marked inferred where only the
+  nullable-inference policy admits it, where their `Base` admitted none. Under that policy a
+  position whose conjunction it reads as admitting null, beside a union none of whose branches
+  shares a value with the rest, is the closed `Enum` with no member, that null alone, where a
+  `Model` stood; a `const: null` or `enum: [null]` beside one `$ref` to a target admitting no null
+  is the nullable reference to it, marked inferred, where a closed empty `Enum` stood; and a
+  reference whose null only the policy reads in names it in `Inferred`, so 29 of the golden spec's
+  references move from a declared null to an inferred one. The OpenAPI compiler fills
+  `Enum.Constraints` with the bounds of the kinds of the values an `enum` lists, closed or open, its
+  position's own and an inline `allOf` entry's folding there, where it kept them verbatim under `openapi:<keyword>` with
   a finding, and the `Union` of literals a mixed `enum` lowers to holds them in its own `Constraints`
   alike; a bound of another kind, and one beside a `const`, stays kept
   ([`constraints`](../compilers/openapi.md#constraints)). `pass.ConstUnions` folds a union of

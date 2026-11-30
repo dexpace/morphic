@@ -4,6 +4,7 @@
 package specrules
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -154,6 +155,20 @@ func dialectOf(minor Minor, id string) (dialectValue dialect, unread bool) {
 // than their minor, ignores the keywords a schema writes beside its `$ref`, as
 // the JSON Schema drafts before 2019-09 do.
 func (r SchemaRules) IgnoresRefFields() bool { return r.rows != nil && r.rows.ignoresRefFields }
+
+// ReadsAlike reports whether r and other read every schema alike: rows of one
+// minor and one dialect, each defining the fields the other does, so a text
+// read by either says one thing. The zero rows read alike only with the zero
+// rows.
+func (r SchemaRules) ReadsAlike(other SchemaRules) bool {
+	if r.rows == nil || other.rows == nil {
+		return r.rows == other.rows
+	}
+	a, b := r.rows, other.rows
+	return a.minor == b.minor && a.draft == b.draft && a.ignoresRefFields == b.ignoresRefFields && a.booleans == b.booleans &&
+		slices.Equal(slices.Sorted(maps.Keys(a.fields)), slices.Sorted(maps.Keys(b.fields))) &&
+		slices.Equal(slices.Sorted(maps.Keys(a.later)), slices.Sorted(maps.Keys(b.later)))
+}
 
 // Later reports whether name is a keyword the rows do not define and the
 // dialect the compiler reads natively does, which it reads as that dialect

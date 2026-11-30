@@ -1,10 +1,6 @@
 # What the presence oracle finds at the cases outside the core that what the core
 # cases find does not explain, and the reason each finding stands: case name,
 # what was found, reason (Reasons).
-3.0.3/object/nullable/secondRef/component/kindOnEntry	changes nothing	entry-nullable
-3.0.3/object/nullable/secondRef/header/kindOnEntry	changes nothing	entry-nullable
-3.0.3/object/nullable/secondRef/parameter/kindOnEntry	changes nothing	entry-nullable
-3.0.3/object/nullable/secondRef/property/kindOnEntry	changes nothing	entry-nullable
 3.1.0/array/const/enum/additionalProperties/constructOnEntry	changes nothing	entry-competing-value-set
 3.1.0/array/const/enum/additionalProperties/inlineConstructOnEntry	changes nothing	entry-competing-value-set
 3.1.0/array/const/enum/anyOfBranch/constructOnEntry	changes nothing	entry-competing-value-set

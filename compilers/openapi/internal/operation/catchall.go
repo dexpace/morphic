@@ -17,11 +17,11 @@ import (
 // key. A part is read as a declared part with no encoding entry is
 // (catchAllReading.part), since OpenAPI keys an Encoding Object by a property's name
 // and a catch-all has none.
-func (k partKeys) settleCatchAlls(reg ir.TypeRegistry, node func(ir.TypeID) (ir.TypeDef, bool)) {
-	holders, _ := memberHolders(node, k.body)
+func (k partKeys) settleCatchAlls(reg ir.TypeRegistry, chains *runChains) {
+	holders, _ := memberHolders(chains, k.body)
 	read := catchAllReading{
 		unions:    partUnionsOf(k.c),
-		node:      node,
+		chains:    chains,
 		multipart: isMultipart(k.mediaType),
 		rules:     service.EncodingRules(k.c),
 		encodedBy: readContentEncoding(k.c, k.catchAllValues),
@@ -36,12 +36,13 @@ func (k partKeys) settleCatchAlls(reg ir.TypeRegistry, node func(ir.TypeID) (ir.
 }
 
 // catchAllReading is what reading one body's catch-all parts shares: the
-// run's reading of the unions parts name, the registry's lookup, the Encoding
-// Object's rows at the document's minor, whether the body is multipart, and
-// what the catch-alls' value schemas write of contentEncoding.
+// run's reading of the unions parts name, the run's readings of its alias
+// chains, the Encoding Object's rows at the document's minor, whether the body
+// is multipart, and what the catch-alls' value schemas write of
+// contentEncoding.
 type catchAllReading struct {
 	unions    *partUnions
-	node      func(ir.TypeID) (ir.TypeDef, bool)
+	chains    *runChains
 	rules     specrules.EncodingRules
 	encodedBy contentEncoding
 	multipart bool
@@ -88,6 +89,6 @@ func (r catchAllReading) value(ref ir.TypeRef) *ir.PartEncoding {
 // Headers are the entry's to state, and a catch-all's part has none.
 func (r catchAllReading) part(ref ir.TypeRef) ir.PartEncoding {
 	var pe ir.PartEncoding
-	pe.RepeatsPerArrayItem, pe.HasFilename, _ = partTypeFlags(r.unions, r.node, ref, r.multipart)
-	return withDefaultContentType(r.unions, r.node, r.rules, &ir.Property{Type: ref}, r.encodedBy, pe)
+	pe.RepeatsPerArrayItem, pe.HasFilename, _ = partTypeFlags(r.unions, r.chains, ref, r.multipart)
+	return withDefaultContentType(r.unions, r.chains, r.rules, &ir.Property{Type: ref}, r.encodedBy, pe)
 }

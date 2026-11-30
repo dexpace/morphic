@@ -282,10 +282,13 @@ func TestUnion_AnEntryElectingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 	obj, ok := typeByName(doc, "Obj").(*ir.Model)
 	require.True(t, ok, "Obj is its object; got %T", typeByName(doc, "Obj"))
 	assert.Equal(t, ir.ReasonValidationOnly, obj.Unmodeled["openapi:anyOf"].Reason, "Obj keeps the anyOf it passes over")
+	var objWarned []string
 	for _, diagnostic := range diags {
-		assert.False(t, diagnostic.Severity == ir.SeverityWarning && strings.Contains(string(diagnostic.Provenance.Pointer), "/Obj"),
-			"Obj warns of nothing: %s", diagnostic.Message)
+		if diagnostic.Severity == ir.SeverityWarning && strings.Contains(string(diagnostic.Provenance.Pointer), "/Obj") {
+			objWarned = append(objWarned, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
+		}
 	}
+	assert.Empty(t, objWarned, "Obj warns of nothing: its object branch lives beside the object")
 	for name, names := range want {
 		var warned []string
 		for _, diagnostic := range diags {

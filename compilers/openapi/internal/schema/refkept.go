@@ -119,7 +119,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	foldedEntries := allOfEntryFoldingOf(loweringContext, schema)
 	admissionReader := newAdmissionReader(loweringContext)
 	constElected := electedSet(refinement, schema) == "const"
-	pair, loopLink := writesUnionPair(schema, refinement.comp), linksALoopAlone(schema, refinement.comp)
+	pair, loopLink := writesUnionPair(schema, refinement.comp), linksALoopAlone(loweringContext, schema, refinement.comp)
 	undecided := undecidedKinds(loweringContext, refinement, schema)
 	residues := make([][]string, len(refinement.comp.entries))
 	for i, entry := range refinement.comp.entries {
@@ -167,8 +167,9 @@ func keepsRef(refinementValue refinement, allOfEntryValue allOfEntry, loopLink b
 // lying on the loop, and schema stating nothing beside them. It keeps none of
 // them, as a bare $ref on a loop keeps none
 // (docs/compilers/openapi.md#reference-cycles).
-func linksALoopAlone(schema *statement.Schema, comp allOfComposition) bool {
-	return statesNothing(schema, 0, false) && !slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return !onLoop(entry.schema) })
+func linksALoopAlone(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) bool {
+	return statesNothing(schema, 0, false, nullableSays(loweringContext, schema, nullIdiomConjunction(loweringContext, schema))) &&
+		!slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return !onLoop(entry.schema) })
 }
 
 // finishEntryKeeps says of each of entries, what the refinement of schema,
@@ -284,9 +285,9 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 			// Encoding for (lowerPrincipal), so the entry keeps none again.
 			return !set
 		case standsHere:
-			return keyBit(key) != 0 || said(admissionReaderValue, refinementValue, typed, bs, key)
+			return keyBit(key) != 0 || said(admissionReaderValue, refinementValue, typed, position, bs, key)
 		default:
-			return said(admissionReaderValue, refinementValue, typed, bs, key)
+			return said(admissionReaderValue, refinementValue, typed, position, bs, key)
 		}
 	}
 }
@@ -452,7 +453,7 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	admissionReader := newAdmissionReader(loweringContext)
 	var held keySet
 	for _, key := range nodeKeywords {
-		if said(&admissionReader, refinementValue, typed, schema, key) {
+		if said(&admissionReader, refinementValue, typed, schema, schema, key) {
 			held |= keyBit(key)
 		}
 	}
@@ -520,15 +521,15 @@ func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded
 }
 
 // said reports whether the principal of refinementValue already says what
-// schema's keyword key does: what it admits holds it, the $ref principal's
-// referent writes it alike (restatedByReferent), or it is a format its value
-// set's ValueType, typed, holds, or a redaction. A node admitting null alone
-// says a read `nullable`. No value set is said where the sets share no member
-// or meet, and a principal admitting no value says no set: each is kept as
-// written. A union is the union reading's to keep (keptUnion, residueRead),
-// never asked here
+// schema's keyword key, written in position's conjunction, does: what it
+// admits holds it, it is the null the policy widens the position's reference
+// by (saysTheIdiomsNull), the referent of a $ref principal writes it alike
+// (restatedByReferent), or it is a format or redaction its value set's
+// ValueType, typed, holds. A node of null alone says a read `nullable`. Sets
+// sharing no member or meeting, and a set beside a principal admitting no
+// value, are kept as written; a union is the union reading's to keep
 // (docs/compilers/openapi.md#allof-refinement).
-func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
+func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, position, schema *statement.Schema, key string) bool {
 	if refinementValue.besideRef.consumes(schema, key) {
 		return true
 	}
@@ -541,7 +542,7 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 		held := refinementValue.held
 		return !held.fixed && held.kinds == kindNull && nullableRead(admissionReaderValue.c, schema)
 	}
-	if admissionReaderValue.holds(refinementValue.held, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
+	if admissionReaderValue.holds(refinementValue.held, schema, key) || saysTheIdiomsNull(admissionReaderValue.c, position, schema, key) {
 		return true
 	}
 	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
@@ -554,6 +555,13 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 		return true
 	}
 	return annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema)
+}
+
+// saysTheIdiomsNull reports whether key, a value keyword schema writes in the
+// conjunction of position, says the null the nullable-inference policy widens
+// position's one reference by (nullIdiomConsumes), which the reference holds.
+func saysTheIdiomsNull(loweringContext lowering.Ctx, position, schema *statement.Schema, key string) bool {
+	return (key == "type" || key == "enum" || key == "const") && nullIdiomConsumes(loweringContext, position, schema)
 }
 
 // restatedByReferent reports whether key, a keyword schema writes as a mapping

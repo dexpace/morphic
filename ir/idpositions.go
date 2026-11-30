@@ -115,8 +115,6 @@ var idPositions = map[string]idRule{
 	"flattener.types":        idElsewhere,
 	"flattener.met":          idRequired,
 	"flattener.unflattened":  idRequired,
-	"flattener.aliasOf":      idRequired,
-	"flattener.aliasEnds":    idRequired,
 	"flattener.sensitivity":  idRequired,
 	"frame.id":               idRequired,
 	// A MemberReader runs that walk, and keeps the models it has read by the ID
@@ -150,13 +148,13 @@ var idPositions = map[string]idRule{
 	// A ValueAdmissionReader's own state and its walks', which no Document
 	// holds: each keyed or listed by an ID a reference or a composition entry
 	// named, never an empty one.
-	"ValueAdmissionReader.nodes":  idRequired,
-	"ValueAdmissionReader.models": idRequired,
-	"modelFacts.composition":      idRequired,
-	"admissionKey.id":             idRequired,
-	"admissionFrame.id":           idRequired,
-	"admissionSearch.open":        idRequired,
-	"admissionSearch.components":  idRequired,
+	"admissionCall.nodes":        idRequired,
+	"admissionCall.models":       idRequired,
+	"modelFacts.composition":     idRequired,
+	"admissionKey.id":            idRequired,
+	"admissionFrame.id":          idRequired,
+	"admissionSearch.open":       idRequired,
+	"admissionSearch.components": idRequired,
 }
 
 // idShape is how a field holds its IDs.
