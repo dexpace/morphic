@@ -5679,7 +5679,8 @@ Validation 2020-12 ยง8.3), while a format describes the text it is written on (ย
 `base64` with no `WireType`, as the encoding alone does
 ([`content-vocabulary`](#content-vocabulary)). A format whose base is `bytes` keeps it, and the
 `WireType` it selects: `{type: string, format: byte, contentEncoding: base64url}` is `bytes` under
-`base64url`, its format kept. A scalar hoisted for its format carries the bounds
+`base64url`, its format kept. The two may be written on different conjuncts of an `allOf`, each
+reaching any conjunct, and lower as written flat, the format kept where it is written. A scalar hoisted for its format carries the bounds
 written beside it, but for a number carried as text, whose `Constraints` speak of the number
 ([constraints](../ir/constraints.md#constraints)): a length or a `pattern` bounds its text and a
 numeric bound no string instance, so each value bound written beside it is kept verbatim under
@@ -5716,6 +5717,7 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
   `schema.TestScalar_AnEncodedFormatBesideContentEncodingReadsTheText`,
   `e2e.TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString`,
   `e2e.TestContentEncoding_ABytesFormatKeepsBytes`,
+  `e2e.TestContentEncoding_OnAnotherConjunctReadsTheFormatAsFlat`,
   `schema.TestScalar_ANumberAsTextIsItsNumberOnAString`,
   `schema.TestScalar_ANumberAsTextKeepsItsBoundsVerbatim`,
   `e2e.TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat`,

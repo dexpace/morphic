@@ -93,7 +93,8 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	list typeArray,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	takes := typeKinds(st) & boundKinds(loweringContext, schema)
-	variantHomes := typeHome(schema, st, list.types, takes)
+	content := contentWriters(schema, pointer, list.foldedEntries).encoding.Node
+	variantHomes := typeHome(schema, content, st, list.types, takes)
 	switch st {
 	case statement.KindObject:
 		built, diags := lowerModelAt(loweringContext, ts, depth, schema, pointer, at, false /* discriminated */, takes, list.foldedEntries)
@@ -108,7 +109,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		}
 		return built, 0, diags
 	default:
-		shape := scalarShapeOf(schema, st, variantFormat(voicedFormat(schema, list.foldedEntries), st, list.types))
+		shape := scalarShapeOf(content, st, variantFormat(voicedFormat(schema, list.foldedEntries), st, list.types))
 		shape.shared = shape.shared && !voicesContent(st, list.foldedEntries)
 		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, variantHomes) {
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil

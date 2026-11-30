@@ -103,10 +103,10 @@ func modelTakes(takes kindSet) kindSet {
 	return takes & kindObject
 }
 
-// carriesText reports whether the Scalar a type st that schema writes lowers
-// to, taking format, carries a number written as its text (scalarShapeOf),
-// whose Constraints would speak of the number rather than the text
-// (docs/ir/constraints.md#constraints).
+// carriesText reports whether the Scalar a type st lowers to, taking format,
+// schema writing the contentEncoding beside it, carries a number written as
+// its text (scalarShapeOf), whose Constraints would speak of the number rather
+// than the text (docs/ir/constraints.md#constraints).
 func carriesText(schema *statement.Schema, st statement.JSONSchemaTypeName, format string) bool {
 	shape := scalarShapeOf(schema, st, format)
 	return shape.format == numberTextEncoding && shape.wire != nil

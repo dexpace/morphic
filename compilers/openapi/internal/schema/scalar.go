@@ -31,7 +31,7 @@ func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	homes boundHomes, st stand,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	voices := st.foldedEntries(loweringContext, schema, pointer)
-	shape := scalarShapeOf(schema, kind, voicedFormat(schema, voices))
+	shape := scalarShapeOf(contentWriters(schema, pointer, voices).encoding.Node, kind, voicedFormat(schema, voices))
 	shape.shared = shape.shared && !voicesContent(kind, voices)
 	if shape.shared {
 		// The type and the format beside it selected the shared primitive.
@@ -49,23 +49,29 @@ func voicesContent(st statement.JSONSchemaTypeName, voices []annotation.FoldedAl
 	})
 }
 
-// voicedFormat returns the format the node of schema takes, a format reaching
-// any conjunct: the narrowest of those schema and voices, the conjuncts it is
-// read beside, write (formatsNest), a redaction naming no shape
-// (docs/compilers/openapi.md#allof-refinement). A voice whose format nests
-// with no other's writes none here: its conjuncts write it otherwise, so it
-// does not fold (foldingNode).
+// voicedFormat returns the format the node of schema takes beside voices, the
+// conjuncts it is read beside (formatWriter).
 func voicedFormat(schema *statement.Schema, voices []annotation.FoldedAllOfEntry) string {
-	narrowest := schema
+	return writtenFormat(formatWriter(schema, "", voices).Node)
+}
+
+// formatWriter returns the writer of the format the node of schema, written
+// at pointer, takes, a format reaching any conjunct: the narrowest of those
+// schema and voices write (formatsNest), a redaction naming no shape, and
+// schema where none writes one (docs/compilers/openapi.md#allof-refinement). A
+// voice whose format nests with no other's writes none here: its conjuncts
+// write it otherwise, so it does not fold (foldingNode).
+func formatWriter(schema *statement.Schema, pointer jsontext.Pointer, voices []annotation.FoldedAllOfEntry) annotation.FoldedAllOfEntry {
+	narrowest := annotation.FoldedAllOfEntry{Node: schema, At: pointer}
 	for _, voice := range voices {
 		if writtenFormat(voice.Node) == "" {
 			continue
 		}
-		if writtenFormat(narrowest) == "" || narrowerFormat(voice.Node, narrowest) {
-			narrowest = voice.Node
+		if writtenFormat(narrowest.Node) == "" || narrowerFormat(voice.Node, narrowest.Node) {
+			narrowest = voice
 		}
 	}
-	return writtenFormat(narrowest)
+	return narrowest
 }
 
 // narrowerFormat reports whether the format a writes selects a primitive
@@ -97,13 +103,14 @@ type scalarShape struct {
 	read keySet
 }
 
-// scalarShapeOf returns what a scalar of type st that schema writes, with
-// format, lowers to: a pairing typeformat.LookupEncoded knows, such as byte, a
-// Scalar over the primitive it names with its encoding and wire type; a pairing
-// neither table lists a Scalar over the type's base keeping the format as its
-// encoding name; and a pairing typeformat.Lookup lists the primitive it
-// selects, shared unless schema writes the content vocabulary for a type that
-// takes it, a string's (keywordKinds).
+// scalarShapeOf returns what a scalar of type st, with format, lowers to,
+// schema writing the contentEncoding beside it, whichever conjunct writes the
+// format: a pairing typeformat.LookupEncoded knows, such as byte, a Scalar over
+// the primitive it names with its encoding and wire type; a pairing neither
+// table lists a Scalar over the type's base keeping the format as its encoding
+// name; and a pairing typeformat.Lookup lists the primitive it selects, shared
+// unless schema writes the content vocabulary for a type that takes it, a
+// string's (keywordKinds).
 func scalarShapeOf(schema *statement.Schema, st statement.JSONSchemaTypeName, format string) scalarShape {
 	key := string(st)
 	var read keySet
@@ -324,7 +331,7 @@ func scalarEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 	if !withContent {
 		return &ir.Encoding{Name: formatName}, nil
 	}
-	name, diags := encodingName(loweringContext, writers.encoding.Node, formatName, common, writers.encoding.At)
+	name, diags := encodingName(loweringContext, writers, formatName, common)
 	content, contentDiags := contentSchemaRef(loweringContext, ts, depth, writers.media.Node, writers.media.At)
 	enc := &ir.Encoding{Name: name, MediaType: writers.media.Node.TextKeywords().ContentMediaType, Schema: content}
 	return enc, append(diags, contentDiags...)
@@ -332,15 +339,16 @@ func scalarEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 
 // contentWriting is where a Scalar reads its content vocabulary: the writer
 // of contentEncoding, and that of contentMediaType with the contentSchema it
-// qualifies, one group.
+// qualifies, one group; and the writer of the format beside them.
 type contentWriting struct {
-	encoding, media annotation.FoldedAllOfEntry
+	encoding, media, format annotation.FoldedAllOfEntry
 }
 
 // contentWriters returns the writers of schema's content vocabulary, written
 // at pointer: schema where it writes a keyword, else the first of voices, the
 // conjuncts it is read beside, writing it, as the content vocabulary reaches
-// any conjunct (docs/compilers/openapi.md#allof-refinement).
+// any conjunct (docs/compilers/openapi.md#allof-refinement); and of the format
+// (formatWriter).
 func contentWriters(schema *statement.Schema, pointer jsontext.Pointer, voices []annotation.FoldedAllOfEntry) contentWriting {
 	own := annotation.FoldedAllOfEntry{Node: schema, At: pointer}
 	writer := func(keywords ...string) annotation.FoldedAllOfEntry {
@@ -357,7 +365,7 @@ func contentWriters(schema *statement.Schema, pointer jsontext.Pointer, voices [
 		}
 		return own
 	}
-	return contentWriting{encoding: writer("contentEncoding"), media: writer("contentMediaType", "contentSchema")}
+	return contentWriting{encoding: writer("contentEncoding"), media: writer("contentMediaType", "contentSchema"), format: formatWriter(schema, pointer, voices)}
 }
 
 // encodingName elects the one name ir.Encoding holds from the two keywords that
@@ -366,8 +374,9 @@ func contentWriters(schema *statement.Schema, pointer jsontext.Pointer, voices [
 // contentEncoding wins: it is the standard keyword, where a format the IR could
 // not place is only parked there. Encoding holds one name, so a format that
 // named a *different* encoding is kept verbatim on the node rather than
-// overwritten away.
-func encodingName(loweringContext lowering.Ctx, schema *statement.Schema, formatName string, common *ir.TypeCommon, pointer jsontext.Pointer) (string, []ir.Diagnostic) {
+// overwritten away, where whichever conjunct of writers writes it.
+func encodingName(loweringContext lowering.Ctx, writers contentWriting, formatName string, common *ir.TypeCommon) (string, []ir.Diagnostic) {
+	schema := writers.encoding.Node
 	content := schema.TextKeywords().ContentEncoding
 	if content == "" || content == formatName {
 		return formatName, nil
@@ -375,8 +384,8 @@ func encodingName(loweringContext lowering.Ctx, schema *statement.Schema, format
 	if !contentOverridesFormat(schema, formatName) {
 		return content, nil
 	}
-	at := pointer + ids.Ptr("format")
-	kept, diags := preserveSchemaKeyword(loweringContext, &common.Unmodeled, schema, "format", ir.ReasonNoIRHome, pointer)
+	at := writers.format.At + ids.Ptr("format")
+	kept, diags := preserveSchemaKeyword(loweringContext, &common.Unmodeled, writers.format.Node, "format", ir.ReasonNoIRHome, writers.format.At)
 	switch {
 	case !kept:
 		// No JSON value holds it, which the keep reported.

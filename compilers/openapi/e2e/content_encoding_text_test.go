@@ -127,3 +127,31 @@ func infoCodesAt(diags []ir.Diagnostic, pointer string) []string {
 	}
 	return out
 }
+
+// TestContentEncoding_OnAnotherConjunctReadsTheFormatAsFlat holds a format and
+// a contentEncoding written on different conjuncts of an allOf to the schema
+// writing both flat, in every order and at every site: the string is the
+// encoding's text, the format kept verbatim where it is written with its
+// info, the bounds those of the text, and nothing else kept or reported.
+func TestContentEncoding_OnAnotherConjunctReadsTheFormatAsFlat(t *testing.T) {
+	t.Parallel()
+	assertLowersAsFlat(t, []flatTwin{
+		{"a format read from the text", "{type: string, format: date-time, contentEncoding: base64}", onlyDialect, []string{
+			"{allOf: [{type: string, format: date-time}, {contentEncoding: base64}]}",
+			"{allOf: [{contentEncoding: base64}, {type: string, format: date-time}]}",
+			"{allOf: [{type: string, format: date-time}], contentEncoding: base64}",
+			"{allOf: [{type: string, contentEncoding: base64}, {format: date-time}]}",
+		}},
+		{"a format naming an encoding", "{type: string, format: x-fmt, contentEncoding: base64}", onlyDialect, []string{
+			"{allOf: [{type: string, format: x-fmt}, {contentEncoding: base64}]}",
+			"{allOf: [{type: string, contentEncoding: base64}, {format: x-fmt}]}",
+		}},
+		{"a number as text and its bounds", "{type: string, format: int64, contentEncoding: base64, maxLength: 3}", onlyDialect, []string{
+			"{allOf: [{type: string, format: int64, maxLength: 3}, {contentEncoding: base64}]}",
+			"{allOf: [{type: string, format: int64, maxLength: 3}], contentEncoding: base64}",
+		}},
+		{"a type list's text variant", "{type: [string, boolean], format: int64, contentEncoding: base64, maxLength: 3}", onlyDialect, []string{
+			"{allOf: [{type: [string, boolean], format: int64, maxLength: 3}, {contentEncoding: base64}]}",
+		}},
+	}, reachSites())
+}
