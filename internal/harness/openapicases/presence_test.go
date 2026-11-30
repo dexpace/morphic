@@ -129,8 +129,8 @@ func keywords(t *testing.T) []string {
 // oracle asks to its neighbours: the case leaving the construct out (remapping
 // apart spellings to the remaining construct's spelling, empty entry spellings
 // to wrap, body-split spellings without a row second to inline, and row seconds
-// to that row's case), and for a carried keyword the case writing its other
-// value. The none construct and a keyword's other value name none. A second is
+// to that row's case), compared relocated where so remapped, and for a carried
+// keyword the case writing its other value. The none construct and a keyword's other value name none. A second is
 // held at one position (alone).
 func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {
 	cases := openapicases.New()
@@ -182,6 +182,8 @@ func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {
 			absent[5] = spellingIndex("wrap")
 		}
 		assert.Equal(t, absent, doc.Absent, "%v", at)
+		assert.Equal(t, absent[5] != at[5] && doc.Equal != nil && !doc.Replaces, doc.RelocateAbsent,
+			"%v: a neighbour in another spelling is compared relocated", at)
 		assert.Equal(t, doc.Carried, doc.Reason == "", "%v: a keyword nothing carries says why", at)
 		if doc.Replaces {
 			replaced = append(replaced, axes[1].Values[at[1]].Name+"/"+name)

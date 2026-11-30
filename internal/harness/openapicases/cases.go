@@ -250,7 +250,8 @@ func (c cases) unit(at []int, versionValue version, targetValue target) (written
 // something carries there, its other value. The none construct and a keyword's
 // other value name none. Leaving the construct out maps apart spellings to the
 // remaining construct's spelling, empty entry spellings to wrap, body-split
-// spellings without a row second to inline, and row seconds to that row's case.
+// spellings without a row second to inline, and row seconds to that row's case;
+// one in another spelling is compared relocated (CaseDocument.RelocateAbsent).
 // A keyword the target's body writes already is replaced (CaseDocument.Replaces).
 func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targetValue target, unit written, at []int) {
 	if at[2] == 0 || (at[2]-1)%2 != 0 {
@@ -272,6 +273,7 @@ func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targe
 		doc.Other = slices.Concat(at[:2], []int{at[2] + 1}, at[3:])
 	}
 	doc.Replaces = slices.ContainsFunc(targetValue.body, func(memberValue member) bool { return memberValue.name == construct.keyword })
+	doc.RelocateAbsent = doc.Absent[5] != at[5] && doc.Equal != nil && !doc.Replaces
 }
 
 // absentSpelling returns the spelling index of the case leaving the construct
