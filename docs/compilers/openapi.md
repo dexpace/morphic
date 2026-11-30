@@ -3195,21 +3195,17 @@ description or a deprecation, the two meet in a `const` holding that too (below)
 examples overlaps it, since nothing shows the `const` admits them. Two
 enums, two `const`s or two `Scalar`s equal in every field but where they were declared (IDs, names,
 whether hoisted inline, and the provenance of the node and of what it keeps under `Unmodeled`) are
-one type, whether written inline at the field's own declarations, as the same declaration written
-twice, or declared elsewhere, a component or a schema a `$ref` reaches in this document or another;
-the one refusing null is the narrower where only the other admits it. Nodes alike form classes over
-the whole document, the nodes the judgment proves alike joined whatever their notes, and a fold names
-for the node it chooses its class's representative: the component written first
-(`provenance.ComparePointers`), or the node written first where the class holds none. So which
-declarations a tie elsewhere lets reach a fold never moves the node a member names. A model
-composing another, which a settlement may yet change, and a node a fold mints belong to no class. A
-declaration the model holds naming a node declared apart that the field does not name, at the field
-or at a part of it, is kept verbatim beside the field under its pointer below the schema holding
-every declaration, with an `openapi/degraded-construct` info, as one position keeps each `$ref` of
-its `allOf` it does not name. Two nodes are one type only where what the two keep under `Unmodeled`
-writes no relative `$ref`, or both read it against one base where each is written: under an `$id`
-naming another URI, or in another document, a `$ref` spelled alike names another schema, so nothing
-shows the two admit the same values, and they overlap.
+one type where both were written inline at the field's own declarations, in their document, as the
+same declaration written twice; a node declared elsewhere, a component or a schema a `$ref` reaches
+in this document or another, wins over an inline copy of itself in either order, and two such nodes,
+declared apart, are one type too: the field names the least target, or the one refusing null where
+the other admits it, and a declaration the model holds naming the other, at the field or at a part
+of it, is kept verbatim beside the field under its pointer below the schema holding every
+declaration, with an `openapi/degraded-construct` info, as one position keeps each `$ref` of its
+`allOf` it does not name. Two nodes are one type, or one gives way to the other, only where what the
+two keep under `Unmodeled` writes no relative `$ref`, or both read it against one base where each is
+written: under an `$id` naming another URI, or in another document, a `$ref` spelled alike names
+another schema, so nothing shows the two admit the same values, and they overlap.
 Two `const`s of different values share none, so they are disjoint. Two enums of one closedness,
 bit-flag reading and fallback, whose members holding one value say the same of it, are judged by
 the values they hold: sharing none, they are disjoint, whatever their value types. Of two value
@@ -3225,8 +3221,8 @@ Two models alike in every member but where they and what they name were declared
 properties in the same order, each with the same wire name, required flag, visibility, docs,
 constraints, values and kept text, and the same catch-all, composition and discriminator, its tag
 read by position) are judged the same way where every type they name relates to the other's as the
-same type, or as that rule relates the two models: a component and an inline copy of itself, a
-nested object included, are one type, as are two inline copies. A property keeping a
+same type, or as that rule relates the two models: a component wins over an inline copy of itself,
+a nested object included, in either order, and two inline copies are one type. A property keeping a
 relative `$ref` makes them one only under one base, as above. Two components alike are one type, as
 above, and models alike in all but a type that relates otherwise are no copies, so they compose as
 two models do (below). One judgment compares at most 64 pairs of models member by
@@ -3869,10 +3865,6 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestAllOf_ARefToAnInlineNodeIsDeclaredApart`,
   `e2e.TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType`,
   `e2e.TestFoldJudgment_AlikeComponentsUnderTwoBasesOverlap`,
-  `e2e.TestFoldJudgment_AlikeNodesNameTheirClassRepresentative`,
-  `merge.TestAlikeClasses_NameTheLeastComponentOfEachClass`,
-  `merge.TestAlikeClasses_JudgePastTheirBudgetNoFurther`,
-  `merge.TestAlikeClasses_BuildInStepsLinearInTheirNodes`,
   `schema.TestAllOf_ACopyANarrowingKeptIsStillACopy`,
   `schema.TestAllOf_AListOfAComponentWinsOverAListOfItsCopy`,
   `schema.TestAllOf_ARefToASiblingFieldIsDeclaredApart`,

@@ -93,10 +93,11 @@ func alikeRegistry() map[ir.TypeID]ir.TypeDef {
 
 // TestTypeJudge_ModelsAlikeAreCopies pins GitHub #1083's verdicts, each in both
 // orders: two models alike in every member are judged as two identical nodes
-// are, one type, a component and an inline copy of itself or two inline
-// copies or two components, where each type they name, a nested object
-// included, is judged the same way. A model differing in a member, or naming a
-// type that relates otherwise, is unrelated.
+// are, a component winning over an inline copy of itself and two inline copies
+// being one type, where each type they name, a nested object included, is
+// judged the same way. A model differing in a member, or naming a type that
+// relates otherwise, is unrelated, and two components alike are one type too,
+// declared apart, where what they name is one type, nested objects included.
 func TestTypeJudge_ModelsAlikeAreCopies(t *testing.T) {
 	t.Parallel()
 	reg := alikeRegistry()
@@ -105,12 +106,12 @@ func TestTypeJudge_ModelsAlikeAreCopies(t *testing.T) {
 		a, b ir.TypeID
 		want relation
 	}{
-		{"a component, then an inline copy", "type/Owner", "type/copy1", relSame},
-		{"an inline copy, then a component", "type/copy0", "type/Owner", relSame},
+		{"a component, then an inline copy", "type/Owner", "type/copy1", firstTypeIsNarrower},
+		{"an inline copy, then a component", "type/copy0", "type/Owner", secondTypeIsNarrower},
 		{"two inline copies", "type/copy0", "type/copy1", relSame},
 		{"two components alike, naming one nested type", "type/Home", "type/House", relSame},
 		{"two components alike, each nesting its own object", "type/Owner", "type/Twin", relSame},
-		{"a copy naming a component where the other names a copy", "type/copy0", "type/copy1-addr", relSame},
+		{"a copy naming a component where the other names a copy", "type/copy0", "type/copy1-addr", relUnrelated},
 		{"a copy with one more property", "type/copy0", "type/copy1-more", relUnrelated},
 		{"a copy requiring a property the other does not", "type/copy0", "type/copy1-required", relUnrelated},
 		{"a copy whose member is narrower", "type/copy0", "type/copy1-uuid", relUnrelated},

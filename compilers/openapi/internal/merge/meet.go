@@ -42,7 +42,7 @@ func (b *builder) mint(pointer jsontext.Pointer, node ir.TypeDef, brought []json
 // it is built beside one partner alone.
 func (b *builder) meetNode(base member, partners []member, pointer jsontext.Pointer, depth int) ir.TypeID {
 	if len(partners) == 0 {
-		return b.f.g.AlikeClasses.Representative(base.ref.Target)
+		return base.ref.Target
 	}
 	all := append([]member{base}, partners...)
 	nodes := make([]ir.TypeDef, len(all))
@@ -69,7 +69,7 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 	}
 	built = b.adoptInto(built, all, nodes)
 	if reused, ok := reusedNode(built, all, nodes); ok {
-		return b.f.g.AlikeClasses.Representative(reused)
+		return reused
 	}
 	if enum, ok := built.(*ir.Enum); ok && len(enum.Members) == 0 {
 		b.keepValueSets(enum, all)
@@ -289,7 +289,7 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 		base, partners := position.meeting(all, unheldCopy(b.f, position))
 		target = b.meetNode(base, partners, pointer, depth+1)
 		if !b.dry {
-			markApart(b.f, position, all, target, depth+1)
+			markApart(b.f, position, all, depth+1)
 		}
 	}
 	ref := position.null(b.f.g.registry(), all, depth+1)

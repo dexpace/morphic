@@ -20,7 +20,6 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // TestAllOf_AnInadmissibleBroadValueIsKeptInEitherOrder pins that the broader
@@ -296,11 +295,10 @@ func TestAllOf_TwoEqualListsRefuseANullTheMergeDoesNotAdmit(t *testing.T) {
 }
 
 // TestAllOf_IdenticalNodesAreOneType compiles a field written twice with the
-// same enum, const or format, in either order, beside components P and Q
-// written alike. Every one of them is one class, whose representative is P,
-// the component written first: two inline copies, or one and P, name P with no
-// diagnostic and nothing kept, and P and Q name P with an info and Q's $ref
-// kept verbatim.
+// same enum, const or format, in either order. Two inline copies are one type,
+// and a component wins over an inline copy of itself: no diagnostic and nothing
+// kept. Two components declared alike are one type too, the least, in either
+// order: an info, with the other's $ref kept verbatim.
 func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 	t.Parallel()
 	for _, body := range []string{
@@ -320,7 +318,7 @@ func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 				win   ir.TypeID // the type that stands
 				same  bool
 			}{
-				{[2]string{body, body}, componentID("P"), true},
+				{[2]string{body, body}, "type/anonymous/components/schemas/T/allOf/0/properties/v", true},
 				{[2]string{p, body}, componentID("P"), true},
 				{[2]string{body, p}, componentID("P"), true},
 				{[2]string{p, q}, componentID("P"), false},
@@ -355,28 +353,25 @@ func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 
 // TestAllOf_ARefToAnInlineNodeIsDeclaredApart compiles a field redeclared as
 // a $ref to a node written inline elsewhere (X/properties/c), in either order.
-// That node was declared apart from the field, as a component is, and is one
-// class with an inline copy of itself and with its twin (X/properties/d), no
-// component among them: the field names the one written first, the copy where
-// the field writes one, in either order, with an info and the $ref naming
-// another kept verbatim.
+// That node was declared apart from the field, as a component is: it wins over
+// an inline copy of itself, and with a $ref to its twin (X/properties/d) it is
+// one type, the least, in either order: an info, with the other's $ref kept
+// verbatim.
 func TestAllOf_ARefToAnInlineNodeIsDeclaredApart(t *testing.T) {
 	t.Parallel()
 	const enum = "{type: string, enum: [a, b]}"
 	extra := "    X: {type: object, properties: {c: " + enum + ", d: " + enum + "}}\n"
 	c, d := "{$ref: '#/components/schemas/X/properties/c'}", "{$ref: '#/components/schemas/X/properties/d'}"
 	at := func(p string) ir.TypeID { return ir.TypeID("type/anonymous/components/schemas/X/properties/" + p) }
-	copyAt := func(entry int) ir.TypeID {
-		return ir.TypeID(fmt.Sprintf("type/anonymous/components/schemas/T/allOf/%d/properties/v", entry))
-	}
 	for i, tc := range []struct {
 		order [2]string
 		win   ir.TypeID
+		same  bool
 	}{
-		{[2]string{c, enum}, copyAt(1)},
-		{[2]string{enum, c}, copyAt(0)},
-		{[2]string{c, d}, at("c")},
-		{[2]string{d, c}, at("c")},
+		{[2]string{c, enum}, at("c"), true},
+		{[2]string{enum, c}, at("c"), true},
+		{[2]string{c, d}, at("c"), false},
+		{[2]string{d, c}, at("c"), false},
 	} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec(extra, tc.order[0], tc.order[1]))
 		model, ok := doc.Types[componentID("T")].(*ir.Model)
@@ -384,6 +379,11 @@ func TestAllOf_ARefToAnInlineNodeIsDeclaredApart(t *testing.T) {
 		require.Len(t, model.Properties, 1, "order %d", i)
 		property := model.Properties[0]
 		assert.Equal(t, tc.win, property.Type.Target, "order %d", i)
+		if tc.same {
+			assert.Empty(t, diags, "order %d", i)
+			assert.Empty(t, property.Unmodeled, "order %d", i)
+			continue
+		}
 		require.Len(t, diags, 1, "order %d", i)
 		assert.Equal(t, diag.DegradedConstruct, diags[0].Code, "order %d", i)
 		assert.Len(t, property.Unmodeled, 1, "the other $ref is kept (order %d)", i)
@@ -446,8 +446,7 @@ func TestAllOf_AListOfAComponentWinsOverAListOfItsCopy(t *testing.T) {
 // TestAllOf_ARefToASiblingFieldIsDeclaredApart compiles a field v redeclared as
 // a $ref to its entry's sibling field vx and as an inline copy of vx, in either
 // order. vx's pointer begins with v's but is not under it, so vx was declared
-// apart: the two are one class, whose representative is the copy, written at
-// v, before vx, and the declaration naming vx is kept and reported.
+// apart and wins in both orders with nothing reported or kept.
 func TestAllOf_ARefToASiblingFieldIsDeclaredApart(t *testing.T) {
 	t.Parallel()
 	const enum = "{type: string, enum: [a, b]}"
@@ -470,10 +469,9 @@ func TestAllOf_ARefToASiblingFieldIsDeclaredApart(t *testing.T) {
 			}
 		}
 		require.NotNil(t, property, "order %d", i)
-		copied := fmt.Sprintf("type/anonymous/components/schemas/T/allOf/%d/properties/v", 1-i)
-		assert.Equal(t, ir.TypeID(copied), property.Type.Target, "order %d", i)
-		assert.Equal(t, []string{diag.DegradedConstruct}, irtest.DiagCodes(diags), "order %d", i)
-		assert.Len(t, property.Unmodeled, 1, "the $ref is kept: order %d", i)
+		assert.Equal(t, ir.TypeID("type/anonymous"+vx), property.Type.Target, "order %d", i)
+		assert.Empty(t, diags, "order %d", i)
+		assert.Empty(t, property.Unmodeled, "order %d", i)
 	}
 }
 

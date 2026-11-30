@@ -44,10 +44,6 @@ type Merger struct {
 	// (NewFoldValueAdmissionReader), over the registry the run's readings
 	// read: a fold adopts a value where it says yes.
 	ValueAdmissionReader *ir.ValueAdmissionReader
-	// AlikeClasses is the run's classes of alike nodes (NewAlikeClasses),
-	// whose representative a fold names for whichever node of a class it
-	// chooses; nil names the node chosen.
-	AlikeClasses *AlikeClasses
 	// PrunedDiagnostics, when non-nil, records alternate messages for drop
 	// diagnostics naming an anonymous losing TypeID so post-settlement pruning
 	// can substitute them if and only if that TypeID is actually removed.
@@ -419,7 +415,7 @@ func (f *folding) foldType() {
 		}
 	}
 	if len(f.conjuncts) == 0 {
-		markApart(f, f.pos, func(i int) bool { return f.cone[i] }, target, 0)
+		markApart(f, f.pos, func(i int) bool { return f.cone[i] }, 0)
 	}
 	f.typeAt = f.g.typeSites(f.merged, f.decls)
 }
@@ -442,7 +438,7 @@ func (f *folding) meetField() ir.TypeID {
 		for _, member := range partners {
 			f.cone[member.decl] = false
 		}
-		return f.g.AlikeClasses.Representative(base.ref.Target)
+		return base.ref.Target
 	}
 	return b.meetNode(base, partners, f.field, 0)
 }
