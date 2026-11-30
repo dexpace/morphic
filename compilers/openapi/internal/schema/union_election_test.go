@@ -211,25 +211,27 @@ func TestUnion_TwoUnionsSharingNoValueBesideAScalarKeepBoth(t *testing.T) {
 // of an object and a $ref to a string and an anyOf of that $ref alone, beside
 // a string, beside the allOf and on two entries in either order: the oneOf is
 // elected, both declaring shape, though the anyOf's kinds are the body's; its
-// object branch shares no kind with the string, so it is dead, the Union of
-// its $ref keeping it, and the anyOf is kept as degraded_lowering.
+// object branch shares no kind with the string, so it is dead, and the one
+// live branch, its $ref, is the position's node, keeping it, with the anyOf
+// kept as degraded_lowering.
 func TestUnion_TwoUnionEntriesBesideABodyElectByCompetingKeywords(t *testing.T) {
 	t.Parallel()
 	const oneOf = "oneOf: [{type: object, properties: {x: {type: string}}}, {$ref: '#/components/schemas/Kstr'}]"
 	const anyOf = "anyOf: [{$ref: '#/components/schemas/Kstr'}]"
-	doc, _ := schema.LowerSpec(t, openapitest.ComponentSpec(`    Kstr: {type: string}
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    Kstr: {type: string}
     Beside: {allOf: [{type: string}], `+oneOf+`, `+anyOf+`}
     TwoEntries: {allOf: [{type: string}, {`+oneOf+`}, {`+anyOf+`}]}
     AnyOfFirst: {allOf: [{type: string}, {`+anyOf+`}, {`+oneOf+`}]}
 `))
-	for _, name := range []string{"Beside", "TwoEntries", "AnyOfFirst"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s is a Union", name)
-		assert.True(t, union.Exclusive, "%s elects the oneOf", name)
-		assert.Len(t, union.Variants, 1, name)
-		assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:oneOf"].Reason, "%s keeps its dead branch", name)
-		require.Contains(t, union.Unmodeled, "openapi:anyOf", name)
-		assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:anyOf"].Reason, name)
+	for name, oneOfAt := range map[string]string{"Beside": "", "TwoEntries": "/allOf/1", "AnyOfFirst": "/allOf/2"} {
+		node, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s is its one live branch's node; got %T", name, typeByName(doc, name))
+		assert.Equal(t, &ir.TypeRef{Target: componentID("Kstr")}, node.Base, name)
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name+oneOfAt+"/oneOf"),
+			"%s elects the oneOf, whose object branch is dead", name)
+		assert.Equal(t, ir.ReasonDegradedLowering, node.Unmodeled["openapi:oneOf"].Reason, "%s keeps its dead branch", name)
+		require.Contains(t, node.Unmodeled, "openapi:anyOf", name)
+		assert.Equal(t, ir.ReasonDegradedLowering, node.Unmodeled["openapi:anyOf"].Reason, name)
 	}
 }
 

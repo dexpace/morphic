@@ -4505,7 +4505,10 @@ body's names no shape (bounds, patterns, notes) or restates it, a `$ref` and any
 declaring one. Where one does, the live branches are a `Union` of their nodes, each conjoined with
 the body's one kind, a branch writing more than that kind's scalar reads kept on its own node, and
 the body's bounds on `Union.Constraints`: `{type: string, anyOf: [{format: ipv4}, {format: ipv6}]}`
-is a `Union` of the two encodings. Where none does, the body's node keeps the union, at a property a
+is a `Union` of the two encodings. Where one branch alone lives, it is the choice the union leaves,
+so the position is that branch's node so conjoined, a `Scalar` over it holding the body's bounds,
+and no `Union` of one variant: `{type: string, oneOf: [{type: integer}, {format: uuid}]}` is
+`uuid`, keeping the union as below. Where none does, the body's node keeps the union, at a property a
 node of its own in every spelling. The union holding a dead branch is kept once,
 `degraded_lowering`, and else `validation_only`. Beside a union of an object and another kind the
 body distributes by kind: an object branch's variant composes the body's keywords that apply to
@@ -4823,6 +4826,7 @@ judged as one whose branches declare shape.
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
+  `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
   `schema.TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat`,
   `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
