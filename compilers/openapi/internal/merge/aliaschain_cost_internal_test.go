@@ -132,7 +132,8 @@ func TestAliasChainReadings_AViewUpToASharedLinkReadsLinearly(t *testing.T) {
 
 // TestAliasChainReadings_AreBuiltOncePerRun pins that the readings a run's
 // Mergers share are the run's: a second Merger over the same readings reads
-// no link the first read.
+// no link the first read, only a few nodes, the ends of chains among them,
+// which a reading reads as it is asked.
 func TestAliasChainReadings_AreBuiltOncePerRun(t *testing.T) {
 	t.Parallel()
 	reg := usesOfOneChain(100)
@@ -159,5 +160,5 @@ func TestAliasChainReadings_AreBuiltOncePerRun(t *testing.T) {
 	settle("second", second)
 
 	require.Greater(t, first, 100, "the first fold reads the chain")
-	assert.LessOrEqual(t, reads-first, 10, "the second reads a few nodes, not the chain the first settled: %d, then %d", first, reads-first)
+	assert.LessOrEqual(t, reads-first, 20, "the second reads a few nodes, not the chain the first settled: %d, then %d", first, reads-first)
 }

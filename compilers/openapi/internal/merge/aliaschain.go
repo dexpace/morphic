@@ -11,11 +11,13 @@ import (
 
 // AliasChainReadings is what merge reads of a run's alias chains, each read
 // once for the run however many models and fields read it: its memos over an
-// ir.AliasChainIndex, one per question, the kind each type's values are read
-// as, and the joins of what the aliases between two add, which view reads. A
-// run builds one and every Merger of the run reads it (Merger.AliasChainReadings),
-// so it holds nothing one model's fold decides. Like its index, it is not safe
-// for concurrent use.
+// ir.AliasChainIndex, one per question, where each kind walk ends, and the
+// joins of what the aliases between two add, which view reads. A run builds
+// one and every Merger of the run reads it (Merger.AliasChainReadings), so it
+// holds nothing one model's fold decides. It holds only what
+// compile/alias-base-rewritten guards: of the node a chain ends on, its ID and
+// kind, a primitive's kind and nothing a settlement may rewrite, which is read
+// when asked. Like its index, it is not safe for concurrent use.
 type AliasChainReadings struct {
 	node  func(ir.TypeID) (ir.TypeDef, bool)
 	index *ir.AliasChainIndex
@@ -29,11 +31,11 @@ type AliasChainReadings struct {
 	top     *ir.AliasChainAnswers[bool]
 	bounded *ir.AliasChainAnswers[bool]
 	adds    *ir.AliasChainSegmentJoins[aliasAdds]
-	// admits holds, by kind of instance, what a chain says of an instance of
-	// that kind (againstOtherInstance), each built on first use.
+	// admits holds, by kind of instance, what a chain's aliases say of an
+	// instance of that kind (admissionThrough), each built on first use.
 	admits [InstanceNull + 1]*ir.AliasChainAnswers[instanceAdmission]
-	// kinds is the kind each type's values are read as, by the type a walk
-	// starts at (registry.kindOf), and views the joins view reads.
+	// kinds is where the kind walk from each type ends, by the type it starts
+	// at (registry.kindOf), and views the joins view reads.
 	kinds map[ir.TypeID]kindLink
 	views *ir.AliasChainSegmentJoins[aliasView]
 }
@@ -69,24 +71,26 @@ func joinAdds(near, far aliasAdds) aliasAdds {
 	return aliasAdds{null: near.null || far.null, says: near.says || far.says}
 }
 
-// instanceAdmission is what a chain says of an instance of one kind, read from
-// one link to its end: whether its end is a structure and every site from that
-// link down admits every instance of the kind (FieldDeclarationContext.Admits),
-// and whether each of them says nothing beyond its Base, none carried.
+// instanceAdmission is what a chain says of an instance of one kind: whether
+// every site of it admits every instance of the kind
+// (FieldDeclarationContext.Admits), its end a structure, and whether each of
+// them says nothing beyond its Base, none carried.
 type instanceAdmission struct {
 	admits, saysNothing bool
 }
 
-// admissionOf returns the readings' answers for an instance of kind, built on
-// first use.
+// admissionOf returns the readings' answers for an instance of kind, read from
+// one link through the aliases of its chain, built on first use. A chain's end
+// answers as admitting and saying nothing here: its own answer is read when
+// asked (admissionThrough), since a settlement may rewrite what a model end
+// holds.
 func (readings *AliasChainReadings) admissionOf(kind JSONInstanceKind) *ir.AliasChainAnswers[instanceAdmission] {
 	if answers := readings.admits[kind]; answers != nil {
 		return answers
 	}
 	answers := ir.NewAliasChainAnswers(readings.index,
-		func(_ ir.TypeID, typeDef ir.TypeDef) instanceAdmission {
-			admits := isStructural(typeDef) && sourceAdmits(readings.walk, typeDef.Common().Provenance, kind)
-			return instanceAdmission{admits: admits, saysNothing: admits && structureAddsNothingBeyondBase(typeDef, false)}
+		func(ir.TypeID, ir.TypeDef) instanceAdmission {
+			return instanceAdmission{admits: true, saysNothing: true}
 		},
 		func(scalar *ir.Scalar, next instanceAdmission) instanceAdmission {
 			if !next.admits || !sourceAdmits(readings.walk, scalar.Provenance, kind) {
@@ -96,6 +100,23 @@ func (readings *AliasChainReadings) admissionOf(kind JSONInstanceKind) *ir.Alias
 		})
 	readings.admits[kind] = answers
 	return answers
+}
+
+// admissionThrough returns what the chain from id says of an instance of
+// kind: what its aliases say, read once a run, and what the node it ends on
+// says, read as it stands now. It is false where the chain repeats a type or
+// names one the registry lacks.
+func (readings *AliasChainReadings) admissionThrough(id ir.TypeID, kind JSONInstanceKind) (instanceAdmission, bool) {
+	aliases, read := readings.admissionOf(kind).AnswerFor(id)
+	if !read || !aliases.admits {
+		return instanceAdmission{}, read
+	}
+	end, _, _ := readings.index.ChainEnd(id)
+	node, held := readings.node(end)
+	if !held || ir.IsNilTypeDef(node) || !isStructural(node) || !sourceAdmits(readings.walk, node.Common().Provenance, kind) {
+		return instanceAdmission{}, true
+	}
+	return instanceAdmission{admits: true, saysNothing: aliases.saysNothing && structureAddsNothingBeyondBase(node, false)}, true
 }
 
 // endOf returns the node td stands for: td itself where it is no alias, else
@@ -117,20 +138,19 @@ func (readings *AliasChainReadings) endOf(td ir.TypeDef) ir.TypeDef {
 	return node
 }
 
-// kindLink is what one type a kind walk passes says (registry.kindOf): the
-// kind the walk from it ends in, where it ends in one, read as an enum's
-// values or a primitive's, and the first Encoding the walk meets on the way,
-// which decides how a primitive's values are read.
+// kindLink is where the kind walk from one type ends (registry.kindOf): the
+// type it ends on, none where it ends in no kind, and the first Encoding it
+// meets on the way, which decides how a primitive's values are read. What the
+// end is, a primitive or an enum, is read when asked (kindLinkAtEnd).
 type kindLink struct {
-	primitive ir.PrimitiveKind
-	enum, ok  bool
-	encoding  *ir.Encoding
+	end      ir.TypeID
+	encoding *ir.Encoding
 }
 
-// kindAt returns what the kind walk from id reads, each type it passes kept as
-// the start of a walk of its own, so a chain is walked once for the run. A walk
-// meeting a type it passed already, or one the registry lacks, ends in no
-// kind.
+// kindAt returns where the kind walk from id ends, each type it passes kept
+// as the start of a walk of its own, so a chain is walked once for the run. A
+// walk meeting a type it passed already, a Scalar with no Base, or one the
+// registry lacks, ends on none.
 func (readings *AliasChainReadings) kindAt(id ir.TypeID) kindLink {
 	if link, read := readings.kinds[id]; read {
 		return link
@@ -150,7 +170,7 @@ func (readings *AliasChainReadings) kindAt(id ir.TypeID) kindLink {
 		}
 		scalar, isScalar := td.(*ir.Scalar)
 		if !isScalar {
-			end = kindLinkAtEnd(td)
+			end = kindLink{end: id}
 			readings.kinds[id] = end
 			break
 		}
@@ -163,7 +183,7 @@ func (readings *AliasChainReadings) kindAt(id ir.TypeID) kindLink {
 		id = readings.travelsAs(scalar)
 	}
 	for i, scalar := range slices.Backward(path) {
-		if end.ok && scalar.Encoding != nil {
+		if end.end != "" && scalar.Encoding != nil {
 			end.encoding = scalar.Encoding
 		}
 		readings.kinds[ids[i]] = end
@@ -174,16 +194,21 @@ func (readings *AliasChainReadings) kindAt(id ir.TypeID) kindLink {
 	return end
 }
 
-// kindLinkAtEnd is what a kind walk reads of td, the first type it meets that
-// is no Scalar: a primitive's kind, an enum's value type, or no kind.
-func kindLinkAtEnd(td ir.TypeDef) kindLink {
+// kindLinkAtEnd is what a kind walk reads of the type id it ended on, as that
+// type stands: a primitive's kind, or an enum's value type, and false for any
+// other type, or none.
+func (readings *AliasChainReadings) kindLinkAtEnd(id ir.TypeID) (primitive ir.PrimitiveKind, enum, ok bool) {
+	td, held := readings.node(id)
+	if !held || ir.IsNilTypeDef(td) {
+		return "", false, false
+	}
 	switch t := td.(type) {
 	case *ir.Primitive:
-		return kindLink{primitive: t.PrimitiveKind, ok: true}
+		return t.PrimitiveKind, false, true
 	case *ir.Enum:
-		return kindLink{primitive: t.ValueType, enum: true, ok: true}
+		return t.ValueType, true, true
 	default:
-		return kindLink{}
+		return "", false, false
 	}
 }
 

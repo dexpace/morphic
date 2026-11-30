@@ -506,3 +506,27 @@ func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 	}
 	assert.True(t, marginalGrowthHolds(costs), "lookups at depths 4, 8 and 16: %v", costs)
 }
+
+// TestValueAdmissionReader_ReadsAModelAsItStandsAtEachCall pins what one
+// reader holds between calls: an alias chain's facts, and nothing of a model a
+// compiler may still settle. After a first judgment through an alias, a member
+// required since, an entry kept on the model since, and a model registered in
+// its place since, are each read by the next call.
+func TestValueAdmissionReader_ReadsAModelAsItStandsAtEachCall(t *testing.T) {
+	t.Parallel()
+	model := &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "a", primitiveRef(ir.PrimitiveString), false)}}
+	registry := admissionTypes(model, aliasOf("type/M-alias", refTo("type/M"), nil))
+	reader := readerOver(registry, nil)
+	value := objectOf("a", textValue("x"))
+	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/M-alias"), value))
+
+	model.Properties = append(model.Properties, propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true))
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/M-alias"), value), "a member required since")
+
+	model.Properties = model.Properties[:1]
+	model.Unmodeled = ir.Unmodeled{"not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{}`)}}
+	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/M-alias"), value), "an entry kept since")
+
+	registry["type/M"] = &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true)}}
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/M-alias"), value), "a model registered in its place since")
+}

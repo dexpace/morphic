@@ -160,3 +160,49 @@ func TestSettleCompositionCycle_FoldsInTheOrderTheDeclarationsAreWritten(t *test
 		assert.Equal(t, ir.TypeID("type/primitive/string"), idOf(t, reg, id).Type.Target, "%s takes the one written last", id)
 	}
 }
+
+// TestAgainstOtherInstance_ReadsAModelEndAsItStandsWhenAsked pins what the
+// run's readings hold of a model a chain ends on: nothing a settlement may
+// rewrite. After a first judgment through the alias, a settlement keeping an
+// entry on the model leaves it saying more than a structure, and one moving
+// its provenance under a site admitting no string leaves it disjoint; each
+// later judgment sees it.
+func TestAgainstOtherInstance_ReadsAModelEndAsItStandsWhenAsked(t *testing.T) {
+	t.Parallel()
+	model := &ir.Model{ID: "type/obj", Provenance: ptrAt("/untyped/obj")}
+	reg := ir.TypeRegistry{
+		"type/obj":   model,
+		"type/alias": &ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/obj"}, Provenance: ptrAt("/untyped/alias")},
+	}
+	stubbed, _ := stubMerger(reg)
+	judgment := stubbed.judgeAt(nil, nil)
+	assert.Equal(t, secondTypeIsNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString))
+
+	model.Unmodeled = ir.Unmodeled{"x-kept": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`1`)}}
+	assert.Equal(t, relOverlap, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString), "an entry kept since")
+
+	model.Provenance = ptrAt("/typed/obj")
+	assert.Equal(t, relDisjoint, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString), "a site moved since")
+}
+
+// TestKindOf_ReadsAnEnumEndAsItStandsWhenAsked pins the kind walk's memo: it
+// holds where a chain ends, and the enum it ends on is read when asked, so a
+// value type set after a first walk is the one a later walk reads.
+func TestKindOf_ReadsAnEnumEndAsItStandsWhenAsked(t *testing.T) {
+	t.Parallel()
+	enum := &ir.Enum{ID: "type/E", ValueType: ir.PrimitiveString}
+	reg := ir.TypeRegistry{
+		"type/E":       enum,
+		"type/E-alias": &ir.Scalar{ID: "type/E-alias", Base: &ir.TypeRef{Target: "type/E"}},
+	}
+	stubbed, _ := stubMerger(reg)
+	registryValue := stubbed.registry()
+	kind, ok := registryValue.kindOf(ir.TypeRef{Target: "type/E-alias"})
+	require.True(t, ok)
+	assert.Equal(t, ir.PrimitiveString, kind.primitive)
+
+	enum.ValueType = ir.PrimitiveInteger
+	kind, ok = registryValue.kindOf(ir.TypeRef{Target: "type/E-alias"})
+	require.True(t, ok)
+	assert.Equal(t, ir.PrimitiveInteger, kind.primitive, "the value type set since")
+}

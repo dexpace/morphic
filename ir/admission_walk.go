@@ -66,7 +66,7 @@ func (call *admissionCall) judgeNode(id TypeID, value *Value, depth int) verdict
 
 // push opens the type id: its own verdict and its edges.
 func (search *admissionSearch) push(id TypeID) {
-	node := search.call.reader.nodeOf(id)
+	node := search.call.nodeOf(id)
 	local, edges := search.call.localVerdict(id, node, search.value, search.depth)
 	search.frames = append(search.frames, admissionFrame{
 		id: id, node: node, edges: edges, local: local, discovery: search.found, low: search.found,

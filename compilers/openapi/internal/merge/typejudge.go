@@ -353,7 +353,7 @@ func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, de
 		}
 		return narrowerUnlessSaid(structureAddsNothingBeyondBase(td, carried))
 	}
-	below, read := chainsAsking(j.registry, j.sites.walk).admissionOf(other).AnswerFor(scalar.Base.Target)
+	below, read := chainsAsking(j.registry, j.sites.walk).admissionThrough(scalar.Base.Target, other)
 	if !read || !below.admits || !sourceAdmits(j.sites.walk, scalar.Provenance, other) {
 		return relDisjoint
 	}
@@ -1138,14 +1138,16 @@ func formatAgainst(f string, valueKindValue valueKind) relation {
 // (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber literal
 // spans integer, number, float and decimal.
 func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
-	link := r.chains().kindAt(ref.Target)
+	readings := r.chains()
+	link := readings.kindAt(ref.Target)
+	primitive, enum, ok := readings.kindLinkAtEnd(link.end)
 	switch {
-	case !link.ok:
+	case !ok:
 		return valueKind{}, false
-	case link.enum:
-		return valueKind{primitive: link.primitive}, true
+	case enum:
+		return valueKind{primitive: primitive}, true
 	default:
-		return kindUnder(link.encoding, link.primitive), true
+		return kindUnder(link.encoding, primitive), true
 	}
 }
 

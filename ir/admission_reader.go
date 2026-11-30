@@ -21,18 +21,16 @@ const maxAdmitsDepth = 64
 // ValueAdmissionReader judges values against the types one lookup finds: yes
 // only where it has read every fact the IR holds about the type that bears on
 // the value, no where one of those facts refuses it, and unknown otherwise. It
-// reads each alias chain's facts, and each model's composition, once for the
-// life of the reader, and is not safe for concurrent use.
+// reads each alias chain's facts once for the life of the reader, and each
+// node and model's composition once an Admits call, since what a model holds
+// may change between calls while a compiler settles its members. It is not
+// safe for concurrent use.
 type ValueAdmissionReader struct {
 	node             func(TypeID) (TypeDef, bool)
 	aliasChains      *AliasChainIndex
 	sourceVocabulary SourceVocabularyAdmissionReader
 	// chains holds what each alias chain adds to the type it ends on.
 	chains *AliasChainAnswers[*aliasChainFacts]
-	// nodes holds each node node has found, nil where it found none.
-	nodes map[TypeID]TypeDef
-	// models holds what each model judged reads of its composition.
-	models map[TypeID]*modelFacts
 }
 
 // NewValueAdmissionReader returns a reader over the types node finds, reading
@@ -42,10 +40,7 @@ type ValueAdmissionReader struct {
 // unknown.
 func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *AliasChainIndex,
 	sourceVocabulary SourceVocabularyAdmissionReader) *ValueAdmissionReader {
-	reader := &ValueAdmissionReader{
-		node: node, aliasChains: aliasChains, sourceVocabulary: sourceVocabulary,
-		nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{},
-	}
+	reader := &ValueAdmissionReader{node: node, aliasChains: aliasChains, sourceVocabulary: sourceVocabulary}
 	reader.chains = NewAliasChainAnswers(aliasChains,
 		func(TypeID, TypeDef) *aliasChainFacts { return &aliasChainFacts{} }, addAliasFacts)
 	return reader
@@ -55,27 +50,27 @@ func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *Ali
 // from a union's variant, never from a Base on an alias chain, and the top
 // type a chain ends on admits it whatever ref says.
 func (reader *ValueAdmissionReader) Admits(ref TypeRef, value Value) Admission {
-	call := admissionCall{reader: reader, memo: map[admissionKey]verdict{}}
+	call := admissionCall{reader: reader, memo: map[admissionKey]verdict{}, nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{}}
 	return call.judgeRef(ref, &value, 0).admission
 }
 
-// nodeOf returns the node at id, reading it once for the life of the reader,
-// nil where there is none.
-func (reader *ValueAdmissionReader) nodeOf(id TypeID) TypeDef {
-	if typeDef, read := reader.nodes[id]; read {
+// nodeOf returns the node at id, reading it once for the call, nil where
+// there is none.
+func (call *admissionCall) nodeOf(id TypeID) TypeDef {
+	if typeDef, read := call.nodes[id]; read {
 		return typeDef
 	}
-	typeDef, held := reader.node(id)
+	typeDef, held := call.reader.node(id)
 	if !held || IsNilTypeDef(typeDef) {
 		typeDef = nil
 	}
-	reader.nodes[id] = typeDef
+	call.nodes[id] = typeDef
 	return typeDef
 }
 
 // lookup is nodeOf in the form a flattening reads.
-func (reader *ValueAdmissionReader) lookup(id TypeID) (TypeDef, bool) {
-	typeDef := reader.nodeOf(id)
+func (call *admissionCall) lookup(id TypeID) (TypeDef, bool) {
+	typeDef := call.nodeOf(id)
 	return typeDef, typeDef != nil
 }
 
@@ -88,10 +83,14 @@ type admissionKey struct {
 
 // admissionCall is one Admits call's state: the answers its walks have
 // settled, by type and value node, so a type reached by two paths is judged
-// once against each node.
+// once against each node, and the nodes and models' compositions it has read.
 type admissionCall struct {
 	reader *ValueAdmissionReader
 	memo   map[admissionKey]verdict
+	// nodes holds each node the call has read, nil where the lookup found none.
+	nodes map[TypeID]TypeDef
+	// models holds what each model judged reads of its composition.
+	models map[TypeID]*modelFacts
 }
 
 // judgeRef judges the value node value, depth levels into the value, against
