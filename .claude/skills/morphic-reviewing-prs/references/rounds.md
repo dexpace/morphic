@@ -19,10 +19,10 @@ a `baseRefName` read before the retarget still names the deleted branch, take
 `.claude/skills/morphic-shipping-prs/references/merging-main.md#merge-a-landed-bases-final-head`.
 Before the PR exists, as before a branch's first push, the base is the branch it will target, `$h`
 the branch, the worktree is added at the branch's head, and `<N>` is the number the push checklist
-in `morphic-shipping-prs` derives. Where the PR is open and, after the fetch,
-`git log --oneline "refs/rv<session>/<N>..$h"` lists commits, the worktree is added at `$h`, the
-first `--is-ancestor` check still holding the fetched ref, and the gate cell stays unreached until a
-push gives that head a run
+in `morphic-shipping-prs` derives. Where the PR is open and
+`git log --oneline "refs/rv<session>/<N>..$h"` lists commits after the fetch, the worktree is added
+at `$h`, the first `--is-ancestor` check still holding the fetched ref, and the gate cell stays
+unreached until a push gives that head a run
 (`references/rounds.md#unfinished-run-leaves-its-cell-unreached`).
 
 Each round reviews the tree as it will land, in a throwaway worktree
@@ -69,9 +69,9 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 
 - **Rule.** Fetch the PR's head into a ref only your session names and add the worktree from it,
   never from `FETCH_HEAD`, which another fetch in its checkout replaces. The worktree's `HEAD` is
-  the PR's `headRefOid` before any merge, or `$h` for unpushed commits, and after merging both the
-  setup's `--is-ancestor` checks exit 0. "Already up to date" from both merges marks a wrong fetch
-  only when the first check fails, as a head holding `main` does too.
+  the PR's `headRefOid` before any merge, or `$h` for unpushed commits, and after the merges both
+  `--is-ancestor` checks exit 0. "Already up to date" from both merges marks a wrong fetch only when
+  the first check fails, as a head holding `main` prints it too.
 - **Why.** A worktree added at `FETCH_HEAD` after the PR's fetch held `main`'s head, and the merge
   of `main` printed "Already up to date" (#1464); a correct no-op printed the same and failed a
   check by both parents (#1605).
