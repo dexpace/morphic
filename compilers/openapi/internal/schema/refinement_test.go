@@ -1493,7 +1493,6 @@ func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 		"two table formats":    {"{type: string, format: date}", "{type: string, format: uuid}", ir.PrimitiveString, nil},
 		"a format and a bare wider one": {"{type: integer, format: int32}", "{type: integer, format: uint32}",
 			ir.PrimitiveInteger, nil},
-		"an overlap of value sets": {"{enum: [a, b]}", "{enum: [b, c]}", ir.PrimitiveString, nil},
 		"two element types": {"{type: array, items: {type: string}}", "{type: array, items: {type: integer}}",
 			ir.PrimitiveAny, nil},
 		"a value set reaching past a type": {"{type: string}", "{enum: [a, 1]}", ir.PrimitiveString,
@@ -2466,14 +2465,15 @@ func TestRefinement_DeclaredBeforeItsTarget(t *testing.T) {
 	assert.Equal(t, componentID("Late"), items.ElementType.Target)
 }
 
-// TestRefinement_TheValueSetWithinMostOthersWins pins the election past a value set
-// within every other: none is here, and the one within the most others wins, in
-// either order, what holds it consumed and the one overlapping it kept.
-func TestRefinement_TheValueSetWithinMostOthersWins(t *testing.T) {
+// TestRefinement_ValueSetsNoneWithinEveryOtherMeet pins the election past a
+// value set within every other: none is here, so, in either order, the
+// position is the Enum of the members every set holds, each set kept, though
+// one lies within more of the others than another does.
+func TestRefinement_ValueSetsNoneWithinEveryOtherMeet(t *testing.T) {
 	t.Parallel()
-	for entries, overlapping := range map[string]string{
-		"{enum: [a, b, c]}, {enum: [a, b]}, {enum: [b, c, d]}": "openapi:allOf/2",
-		"{enum: [b, c, d]}, {enum: [a, b]}, {enum: [a, b, c]}": "openapi:allOf/0",
+	for _, entries := range []string{
+		"{enum: [a, b, c]}, {enum: [a, b]}, {enum: [b, c, d]}",
+		"{enum: [b, c, d]}, {enum: [a, b]}, {enum: [a, b, c]}",
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Holder:\n      type: object\n"+
 			"      properties:\n        f: {allOf: ["+entries+"]}\n"))
@@ -2481,10 +2481,11 @@ func TestRefinement_TheValueSetWithinMostOthersWins(t *testing.T) {
 		property := propertyOf(t, doc, "Holder", "f")
 		en, ok := doc.Types[property.Type.Target].(*ir.Enum)
 		require.True(t, ok, "%s: got %T", entries, doc.Types[property.Type.Target])
-		assert.Len(t, en.Members, 2, entries)
+		require.Len(t, en.Members, 1, entries)
+		assert.Equal(t, "b", en.Members[0].Value.String, entries)
 		assert.Empty(t, property.Unmodeled, "%s: the node the position owns keeps what it keeps", entries)
-		assert.Equal(t, []string{overlapping}, slices.Sorted(maps.Keys(en.Unmodeled)),
-			"%s: it holds the narrower set, and keeps the one overlapping it", entries)
+		assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1", "openapi:allOf/2"}, slices.Sorted(maps.Keys(en.Unmodeled)),
+			"%s: it keeps every set", entries)
 	}
 }
 

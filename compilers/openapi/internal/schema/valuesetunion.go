@@ -1,0 +1,106 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+)
+
+// maxValueSetSchemas bounds the schemas pureValueSets reads of one union, its
+// branches and the unions they nest.
+const maxValueSetSchemas = 256
+
+// readValueSetUnion is the reading of elected, the union the conjunction c
+// elects, where every branch of it is a value set (pureValueSets) and rest,
+// the rest of c, states one: the union is one value-set conjunct, the union
+// of its branches' members, a oneOf's those one branch alone holds. Where the rest's members all satisfy it, it says
+// nothing; else the body's node holds what the two share, the closed empty
+// Enum where they share none, each branch sharing no member dead
+// (docs/compilers/openapi.md#allof-refinement). It returns false for any
+// other union, which the branches' kinds decide.
+func readValueSetUnion(loweringContext lowering.Ctx, c conjunction, elected conjunctionUnion, rest conjunctionRest) (unionReading, bool) {
+	if !rest.set.fixed || len(c.passed()) > 0 || !pureValueSets(loweringContext, elected.branches()) {
+		return unionReading{}, false
+	}
+	admissionReaderValue := newAdmissionReader(loweringContext)
+	union := admissionReaderValue.union(elected.branches())
+	if elected.keyword == "oneOf" {
+		union = admissionReaderValue.matchedOnce(elected.branches(), union)
+	}
+	if admissionReaderValue.incomplete() || !union.fixed {
+		return unionReading{}, false
+	}
+	out := unionReading{dead: make([]bool, len(elected.branches())), lifted: -1}
+	if admissionReaderValue.setWithin(rest.set, union) {
+		out.standing = unionSaysNothing
+		return out, true
+	}
+	for i, b := range elected.branches() {
+		out.dead[i] = admissionReaderValue.of(loweringContext.Statements().Subschema(b)).and(rest.set).size() == 0
+	}
+	out.standing, out.setMeet, out.meets = unionKeptByBody, rest.set.and(union), true
+	return out, true
+}
+
+// pureValueSets reports whether every one of branches is a value set: an
+// inline schema writing an enum, a const or a union of such schemas, and
+// beside them only notes, extensions and keys written as left out. A read
+// past maxValueSetSchemas is none.
+func pureValueSets(loweringContext lowering.Ctx, branches []statement.Subschema) bool {
+	pending := slices.Clone(branches)
+	for read := 0; len(pending) > 0; read++ {
+		if read == maxValueSetSchemas {
+			return false
+		}
+		st := loweringContext.Statements().Subschema(pending[len(pending)-1])
+		pending = pending[:len(pending)-1]
+		if st.Ref != nil || !stated(st.Schema) || !writesValueSetOnly(st.Schema) {
+			return false
+		}
+		choice := st.ChoiceKeywords()
+		pending = append(pending, choice.OneOf...)
+		pending = append(pending, choice.AnyOf...)
+	}
+	return true
+}
+
+// writesValueSetOnly reports whether schema writes an enum, a const or a
+// union, and nothing beside them but notes, extensions and keys written as
+// left out.
+func writesValueSetOnly(schema *statement.Schema) bool {
+	sets := false
+	for _, key := range schema.Keys {
+		switch {
+		case key.Name == "enum", key.Name == "const", key.Name == "oneOf", key.Name == "anyOf":
+			sets = true
+		case slices.Contains(noteKeywords, key.Name), strings.HasPrefix(key.Name, "x-"), annotation.WritesKeywordLeftOut(schema, key.Name):
+		default:
+			return false
+		}
+	}
+	return sets
+}
+
+// matchedOnce is union, what branches admit together, less each member more
+// than one of them holds, which a oneOf refuses.
+func (w *admissionReader) matchedOnce(branches []statement.Subschema, union admitted) admitted {
+	held := map[string]int{}
+	for _, b := range branches {
+		for key := range w.of(w.c.Statements().Subschema(b)).members {
+			held[key]++
+		}
+	}
+	out := admitted{kinds: union.kinds, fixed: true, values: map[string]kindSet{}}
+	for key, kind := range union.members {
+		if held[key] == 1 {
+			out.values[key] = kind
+		}
+	}
+	return out
+}

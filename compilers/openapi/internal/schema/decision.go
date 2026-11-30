@@ -59,6 +59,10 @@ type refinement struct {
 	// emptyEnumType types the `enum: []` elected beside consts sharing a
 	// value, by what they share (emptyEnumBeside), "" for no such election.
 	emptyEnumType ir.PrimitiveKind
+	// meet marks value sets that share members, none lying within every
+	// other: the node is the Enum of what they share, as a flat enum of
+	// those members lowers, every set kept (setsMeet).
+	meet bool
 }
 
 // principalIs reports whether e is the entry the position lowers from: its
@@ -542,8 +546,14 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 	case principal == nil:
 		principal = admissionReader.chooseConjunctToLowerFrom(conjuncts, electable)
 	}
+	meet := !read.contradicts && setsMeet(admissionReader, conjuncts, read.joint, principal)
+	if meet {
+		// The members the sets share stand in the order the least of them
+		// writes, so no order of the conjuncts decides it.
+		principal = leastSet(conjuncts)
+	}
 	refinementValue := refinement{votes: votes, joint: read.joint, held: heldBy(loweringContext, read.schema, principal),
-		contradicts: read.contradicts, sharesNoMember: empty, emptyEnumType: read.emptyEnumType}
+		contradicts: read.contradicts, sharesNoMember: empty, emptyEnumType: read.emptyEnumType, meet: meet}
 	refAt := readThrough(conjuncts, principal)
 	markBeaten(admissionReader, refinementValue.votes, electable, principal, read.contradicts, undecided)
 	markNullAlone(admissionReader.c, read.schema, refinementValue.votes, electable, principal)
@@ -796,6 +806,30 @@ func markBeaten(admissionReaderValue *admissionReader, votes []refCandidacy, ele
 			votes[cj.at] = refOutsideSet
 		}
 	}
+}
+
+// setsMeet reports whether conjuncts, admitting joint together, state value
+// sets inline that share members, none lying within every other, and no $ref
+// target states one or is principal: the position is then the Enum of the
+// members they share, as a flat enum of them lowers
+// (docs/compilers/openapi.md#allof-refinement).
+func setsMeet(admissionReaderValue *admissionReader, conjuncts []conjunct, joint admitted, principal *conjunct) bool {
+	if !joint.fixed || joint.size() == 0 || principal.entry != nil && principal.entry.schema.Ref != nil {
+		return false
+	}
+	var sets []admitted
+	for _, cj := range conjuncts {
+		switch {
+		case !cj.read.fixed:
+		case cj.entry != nil && cj.entry.schema.Ref != nil:
+			return false
+		default:
+			sets = append(sets, cj.read)
+		}
+	}
+	return len(sets) > 1 && !slices.ContainsFunc(sets, func(set admitted) bool {
+		return !slices.ContainsFunc(sets, func(other admitted) bool { return !admissionReaderValue.setWithin(set, other) })
+	})
 }
 
 // markNullAlone marks each of electable, the $ref conjuncts of schema, as of

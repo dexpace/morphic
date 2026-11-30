@@ -214,6 +214,10 @@ const (
 	// branch declaring shape against it, or one no other standing takes: the
 	// body's node keeps it.
 	unionKeptByBody
+	// unionSaysNothing marks a union of value sets every member of the rest's
+	// value set satisfies: the position is the rest, the union neither kept
+	// nor reported (readValueSetUnion).
+	unionSaysNothing
 )
 
 // unionReadingOf keys what readElectedUnion read of one schema.
@@ -242,6 +246,11 @@ type unionReading struct {
 	// index of the null branch whose null the policy lifts, -1 for none.
 	widened bool
 	lifted  int
+	// setMeet is what the rest's value set and a union of value sets share,
+	// where meets marks it the members the body's node holds
+	// (readValueSetUnion).
+	setMeet admitted
+	meets   bool
 }
 
 // readElectedUnion is schema's unionReading, read once a run.
@@ -253,6 +262,9 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 			return unionReading{}
 		}
 		rest := restOfConjunction(loweringContext, schema, c)
+		if reading, ok := readValueSetUnion(loweringContext, c, elected, rest); ok {
+			return reading
+		}
 		out := unionReading{dead: make([]bool, len(elected.branches())), restObject: rest.kinds&kindObject != 0}
 		// A union nothing conjoins with is read against no rest: each branch
 		// is a variant, a null one its null.
@@ -485,6 +497,9 @@ type conjunctionRest struct {
 	// passed over does.
 	passedNull bool
 	inferred   bool
+	// set is what the rest admits outside every union, a value set where it
+	// states one (readValueSetUnion).
+	set admitted
 }
 
 // restOfConjunction is what the conjunction c of schema admits outside the
@@ -518,7 +533,7 @@ func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c
 	}
 	// What the body writes inline keeps null out however deep its $refs run.
 	bodyNull := read.kinds&kindNull != 0 || inline.kinds&kindNull != 0 && nullReadCut(loweringContext, schema, c)
-	bodyKinds := read.kinds
+	bodyKinds, set := read.kinds, read
 	passedNull := true
 	for _, passed := range c.passed() {
 		union := admissionReader.union(passed.branches())
@@ -532,7 +547,7 @@ func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c
 	if bodyNull && len(c.passed()) == 0 {
 		kinds |= kindNull
 	}
-	return conjunctionRest{kinds: kinds, bodyKinds: bodyKinds, bodyNull: bodyNull, passedNull: passedNull, inferred: inferred}
+	return conjunctionRest{kinds: kinds, bodyKinds: bodyKinds, bodyNull: bodyNull, passedNull: passedNull, inferred: inferred, set: set}
 }
 
 // leniencyAdmitsNull reports whether the nullable-inference policy reads null

@@ -86,6 +86,40 @@ func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 	return ownSetsApart(loweringContext, vs.set) == setsEmpty
 }
 
+// meet returns what the value sets vs's position states share where none
+// lies within every other: its conjuncts' (refinement.meet), or its rest's
+// and a union of value sets beside it (readValueSetUnion), that first; and
+// false where they do not.
+func (vs valueSetSite) meet(loweringContext lowering.Ctx) (admitted, bool) {
+	if vs.member {
+		return admitted{}, false
+	}
+	position := vs.set
+	if vs.at.of != nil {
+		position = vs.at.of
+	}
+	if reading := readElectedUnion(loweringContext, position); reading.meets {
+		return reading.setMeet, true
+	}
+	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
+	return refinement.joint, refines && refinement.meet
+}
+
+// enumMembers returns the members of the enum vs's set writes the node holds:
+// each, but where the position's value sets meet (meet), those they share of
+// the kinds every conjunct leaves.
+func (vs valueSetSite) enumMembers(loweringContext lowering.Ctx) []*yaml.Node {
+	members := vs.set.Enum()
+	shared, meets := vs.meet(loweringContext)
+	if !meets {
+		return members
+	}
+	return slices.DeleteFunc(slices.Clone(members), func(member *yaml.Node) bool {
+		key, kind, keyed := memberOf(member)
+		return !keyed || !shared.hasMember(key) || kind&shared.kinds == 0
+	})
+}
+
 // setsApart is how the const and the enum one schema writes stand, where
 // they share no member (ownSetsApart).
 type setsApart uint8

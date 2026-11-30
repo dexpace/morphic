@@ -60,14 +60,10 @@ func TestRefinementUndecided_ThePositionIsTheKindsItsEntriesAdmit(t *testing.T) 
 		primitive ir.PrimitiveKind
 	}{
 		"two formats":                   {"{type: string, format: email}", "{type: string, format: uuid}", ir.PrimitiveString},
-		"two overlapping enums":         {"{enum: [a, b]}", "{enum: [b, c]}", ir.PrimitiveString},
 		"two type lists sharing a kind": {"{type: [string, integer]}", "{type: [string, boolean]}", ir.PrimitiveString},
 		"two integer formats":           {"{type: integer, format: int32}", "{type: integer, format: uint32}", ir.PrimitiveInteger},
-		"two sets of fractions":         {"{enum: [1.5, 2.5]}", "{enum: [2.5, 3.5]}", ir.PrimitiveNumber},
 		"two type lists sharing a flag": {"{type: [boolean, string], format: a}", "{type: [boolean, integer], format: b}",
 			ir.PrimitiveBool},
-		"two enums sharing a flag alone": {"{enum: [true, a]}", "{enum: [true, b]}", ir.PrimitiveBool},
-		"two enums sharing an integer":   {"{enum: [1, true, x]}", "{enum: [1, false, y]}", ir.PrimitiveInteger},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -88,14 +84,12 @@ func TestRefinementUndecided_ThePositionIsTheKindsItsEntriesAdmit(t *testing.T) 
 }
 
 // TestRefinementUndecided_SeveralSharedKindsAreTheirUnion pins two type lists
-// sharing two kinds, and two value sets holding members of two: the position
-// is the Union of those primitives, in one order whichever order the entries
-// are written in, holding both entries.
+// sharing two kinds: the position is the Union of those primitives, in one
+// order whichever order the entries are written in, holding both entries.
 func TestRefinementUndecided_SeveralSharedKindsAreTheirUnion(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string][2]string{
 		"type lists": {"{type: [string, integer, boolean], format: a}", "{type: [string, integer, 'null'], format: b}"},
-		"value sets": {"{enum: [a, 1, x]}", "{enum: [a, 1, y]}"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

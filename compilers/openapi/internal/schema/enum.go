@@ -36,13 +36,19 @@ import (
 // of null alone is an Enum with no member.
 func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
 	schema, written := site.set, site.written
-	members := schema.Enum()
+	members := site.enumMembers(loweringContext)
 	var diags []ir.Diagnostic
 	build := func(common ir.TypeCommon) ir.TypeDef {
 		// The degenerate list first, then the budget. They cannot both hold — a
 		// member count of zero exceeds no positive budget — so the order decides
 		// nothing, but reading the empty case beside the members it lacks is
 		// clearer than reading it after a bound on how many there may be.
+		if _, meets := site.meet(loweringContext); meets && len(members) == 0 {
+			// The value sets share no member: no value satisfies the position.
+			enum := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
+			diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
+			return enum
+		}
 		if len(members) == 0 {
 			def, emptyDiags := emptyEnum(loweringContext, site, common)
 			diags = append(diags, emptyDiags...)
@@ -74,6 +80,10 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			// The sets the conjuncts state share no member: no value of the
 			// type satisfies the position (refinement.sharesNoMember).
 			enum.Members = nil
+			diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
+		}
+		if _, meets := site.meet(loweringContext); meets {
+			// The node holds what the sets share, so each set is kept.
 			diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
 		}
 		return enum
@@ -344,6 +354,10 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 		return nullConst(loweringContext, ts, site)
 	}
 	if err == nil && site.sharesNoMember(loweringContext) {
+		return emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
+	}
+	if shared, meets := site.meet(loweringContext); err == nil && meets && shared.size() == 0 {
+		// A union of value sets beside the const holds no member of it.
 		return emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
 	}
 	if err == nil && ownSetsApart(loweringContext, site.set) == setsEnumEmpty {

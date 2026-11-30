@@ -231,6 +231,9 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 			return true
 		case standsHere && unionKeyword(key):
 			return !set
+		case unionKeyword(key) && readElectedUnion(loweringContext, position).standing == unionSaysNothing:
+			// A union of value sets the rest's members all satisfy says nothing.
+			return true
 		case unionKeyword(key):
 			// A union the position does not lower from is kept, as the
 			// union reading decides it (keptUnionReason), whatever the
@@ -446,7 +449,8 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 	if refinementValue.besideRef.consumes(schema, key) {
 		return true
 	}
-	if (refinementValue.sharesNoMember || !refinementValue.held.reachable() && refinementValue.emptyEnumType == "") && (key == "enum" || key == "const") {
+	if (refinementValue.sharesNoMember || refinementValue.meet || !refinementValue.held.reachable() && refinementValue.emptyEnumType == "") &&
+		(key == "enum" || key == "const") {
 		// Sets sharing no member are each kept, though an empty one, within
 		// every set, says them all where it alone leaves none (emptyEnumBeside).
 		return false

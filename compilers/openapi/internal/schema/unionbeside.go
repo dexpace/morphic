@@ -160,6 +160,9 @@ const (
 	// body that is no Model: each branch takes the body's keywords of its kinds
 	// (composedVariant).
 	unionSplitByKind
+	// unionSaidByBody marks a union of value sets every member of the body's
+	// value set satisfies: it says nothing, so the body lowers alone.
+	unionSaidByBody
 )
 
 // classifyUnionSiblings picks the lowering of the union the conjunction of
@@ -183,6 +186,8 @@ func classifyUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schem
 		return unionConjoinedBranches
 	case unionKeptByBody:
 		return keptByBody(loweringContext, schema, reading)
+	case unionSaysNothing:
+		return unionSaidByBody
 	case unionBesideAModel, unionByKind:
 	}
 	unionAtValue, _ := electedUnionAt(loweringContext, schema, pointer)
@@ -292,6 +297,9 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 		}
 		// The one report of conjuncts sharing no value reads the union as one.
 		return built, append(diags, diagNoLiveBranch(loweringContext, schema, pointer)...)
+	case unionSaidByBody:
+		built, bodyDiags, afterDiags := lower(loweringContext, ts, depth, schema, pointer, st)
+		return built, append(bodyDiags, afterDiags...)
 	case unionHierarchyBase:
 		return beside(ir.ReasonDegradedLowering,
 			"the discriminator beside it routes to branches composing this schema, its subtypes, which distributing them into a union would undo")
