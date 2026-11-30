@@ -826,11 +826,17 @@ func assertDiscriminatedUnionDistributed(t *testing.T, doc *ir.Document, diags [
 // the union redeclaring the tag as a string included; none where the names are
 // them; a discriminator for an undeclared union whose variants each require a
 // property pinned to a distinct string; and none where a pinned value is no
-// string or no variant need carry the property.
+// string or no variant need carry the property. A union whose routes it leaves
+// to the document, its inline variants named by nothing, has each noted as one
+// no route reaches.
 func assertDiscriminatorInferred(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	found, err := pass.Validate(t.Context(), doc)
 	require.NoError(t, err)
-	assert.Empty(t, found)
+	require.Len(t, found, 2, "%v", found)
+	for _, finding := range found {
+		assert.Equal(t, "pass/discriminator-unrouted-variant", finding.Code)
+		assert.Equal(t, string(componentID("Overlapping")), finding.Provenance.Node)
+	}
 
 	format := unionNamed(t, doc, "Format")
 	require.NotNil(t, format.Discriminator)
