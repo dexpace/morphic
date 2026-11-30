@@ -94,3 +94,61 @@ func TestUnionBesideBody_OneLiveBranchIsThePosition(t *testing.T) {
 		}
 	}
 }
+
+// nullBranch is a branch admitting null alone as version spells it.
+func nullBranch(version string) string {
+	if version == "3.0.3" {
+		return "type: object, enum: [null], nullable: true"
+	}
+	return "type: 'null'"
+}
+
+// TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject holds that a union of
+// null branches alone beside an object keeping null out lowers, in every
+// spelling and at 3.0 and 3.1, with the nullable-inference policy on, to the
+// object's Model behind a reference admitting null that the policy marks, its
+// members staying members, the union said and the branch's info at it, with no
+// warning; what a branch writes beside its null, and a union passed over, are
+// kept on the Model. With the policy off the null branch is dead: the Model
+// keeps the union, and the schema draws the warning that no instance
+// satisfies it.
+func TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject(t *testing.T) {
+	t.Parallel()
+	const object = "type: object, properties: {a: {type: string}}"
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		null := nullBranch(version)
+		rows := conjunctionRows(map[string][2]string{
+			"Lone":       {object, "oneOf: [{" + null + "}]"},
+			"Described":  {object, "oneOf: [{" + null + ", description: none}]"},
+			"PassedOver": {object, "oneOf: [{" + null + "}], anyOf: [{" + null + "}, {type: object, required: [a]}]"},
+		})
+		for policy, options := range policies {
+			t.Run(version+"/"+policy, func(t *testing.T) {
+				t.Parallel()
+				readings := compileSpellingRowsWith(t, options, version, nil, rows)
+				requireSpellingsAlike(t, readings, rows, "Flat")
+				for _, row := range []string{"Lone", "Described", "PassedOver"} {
+					flat := readings[false][row]["Flat"]["component"]
+					require.Equal(t, ir.KindModel, flat.View.Kind, "%s is its object", row)
+					assert.Equal(t, []string{"a"}, flat.View.Properties, "%s: its members stay members", row)
+					if policy == "off" {
+						assert.False(t, flat.View.Nullable, row)
+						assert.Equal(t, ir.ReasonDegradedLowering, flat.View.Kept["openapi:oneOf"], "%s keeps its union", row)
+						assert.Contains(t, flat.Findings, "warning "+diag.UnsatisfiableSchema, row)
+						continue
+					}
+					assert.True(t, flat.View.Nullable, "%s admits the lifted null", row)
+					assert.NotContains(t, flat.View.Kept, "openapi:oneOf", "%s: the lifted union is said", row)
+					assert.Contains(t, flat.Findings, "info "+diag.InferredNullable, row)
+					assert.NotContains(t, flat.Findings, "warning "+diag.UnsatisfiableSchema, row)
+				}
+				if policy == "on" {
+					described := readings[false]["Described"]["Flat"]["component"].View
+					assert.Equal(t, ir.ReasonNoIRHome, described.Kept["openapi:oneOf/0"], "the branch's description is kept")
+					passed := readings[false]["PassedOver"]["Flat"]["component"].View
+					assert.Contains(t, passed.Kept, "openapi:anyOf", "the union passed over is kept")
+				}
+			})
+		}
+	}
+}

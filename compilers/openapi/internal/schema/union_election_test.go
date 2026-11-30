@@ -267,7 +267,8 @@ func TestUnion_TwoShapelessUnionsSharingNoValueBesideTheirBodyWarn(t *testing.T)
 // anyOf, read as its own keywords and the union it elects, by the null that
 // union admits where it admits null alone, whatever the union it passes over
 // admits. Beside an object, which keeps null out, the nullable-inference
-// policy lifts that null, so the position is null alone and warns of nothing.
+// policy lifts that null onto the reference to the object's Model, which keeps
+// the union passed over and warns of nothing.
 func TestUnion_AnEntryElectingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {allOf: [{type: string}, {oneOf: [{type: 'null'}], anyOf: [{type: string}]}]}
@@ -278,9 +279,9 @@ func TestUnion_AnEntryElectingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 		"Str":  "(allOf/0: string, allOf/1: null, allOf/1/anyOf: string)",
 		"Nest": "(allOf/0: string, allOf/1/allOf/0: null, allOf/1/allOf/0/anyOf: string)",
 	}
-	obj, ok := typeByName(doc, "Obj").(*ir.Enum)
-	require.True(t, ok, "Obj is null alone; got %T", typeByName(doc, "Obj"))
-	assert.Empty(t, obj.Members)
+	obj, ok := typeByName(doc, "Obj").(*ir.Model)
+	require.True(t, ok, "Obj is its object; got %T", typeByName(doc, "Obj"))
+	assert.Equal(t, ir.ReasonValidationOnly, obj.Unmodeled["openapi:anyOf"].Reason, "Obj keeps the anyOf it passes over")
 	for _, diagnostic := range diags {
 		assert.False(t, diagnostic.Severity == ir.SeverityWarning && strings.Contains(string(diagnostic.Provenance.Pointer), "/Obj"),
 			"Obj warns of nothing: %s", diagnostic.Message)

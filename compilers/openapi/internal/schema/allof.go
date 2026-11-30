@@ -14,6 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
@@ -647,6 +648,7 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 	folding := comp.folding()
 	speaks := folding.entryFoldsIntoPosition != nil && folding.entryFoldsIntoPosition[i]
 	conjoined := comp.conjoins != "" && entry.pointer == comp.conjoins
+	liftedAt, lifted := liftedEntryUnion(loweringContext, position, comp.pointer)
 	closes := comp.closer.entryAt(entry.pointer)
 	homes := comp.homes
 	homes.value |= splitTakes(loweringContext, position)
@@ -656,8 +658,21 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 		consumed := mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) && (!objectKeys.has(keyword) || !noObject)
 		return consumed || folded || typeRead && keyword == "type" ||
 			keyword == "discriminator" && routesUnion(loweringContext, position, entry.schema.Schema) ||
-			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword))
+			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword)) ||
+			keyword == lifted && entry.pointer+ids.Ptr(keyword) == liftedAt
 	})
+}
+
+// liftedEntryUnion returns where the union position's conjunction elects is
+// written, position standing at pointer, and its keyword, where an inline
+// entry of its allOf writes it and its null branches lift onto the reference
+// to the body (unionLiftsNull), which says all of it; "" where none is.
+func liftedEntryUnion(loweringContext lowering.Ctx, position *statement.Schema, pointer jsontext.Pointer) (jsontext.Pointer, string) {
+	elected, ok := readConjunction(loweringContext, position).electedUnion()
+	if !ok || elected.holder == position || readElectedUnion(loweringContext, position).standing != unionLiftsNull {
+		return "", ""
+	}
+	return pointer + elected.rel + ids.Ptr(elected.keyword), elected.keyword
 }
 
 // diagUnmergedEntry builds the diagnostic announcing the entry k keeps whole,

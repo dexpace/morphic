@@ -271,7 +271,7 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 			return true
 		case standsHere && unionKeyword(key):
 			return !set
-		case unionKeyword(key) && readElectedUnion(loweringContext, position).standing == unionSaysNothing:
+		case unionKeyword(key) && unionSaid(readElectedUnion(loweringContext, position).standing):
 			// A union of value sets the rest's members all satisfy says nothing.
 			return true
 		case unionKeyword(key):

@@ -4487,15 +4487,19 @@ one admitting null alone is no object: where every branch shares no kind with it
 `{type: 'null', anyOf: [{type: string}, {type: integer}]}` or beside the 3.0 null written as
 `{type: object, enum: [null], nullable: true}`, the position is the closed empty `Enum` the body is,
 keeping the union once, and the one warning names the dead branches at the union keyword, as beside
-any body that is no object alone (below), at every version and in every spelling. Where no branch
-lives and the nullable-inference policy reads the conjunction as admitting null, by a null branch
-beside a body keeping null out, whose null it lifts, or a `nullable: true` the position or an entry
-writing no properties writes, the position is null alone too: the closed empty `Enum` behind a
-reference the policy marks, keeping the union, a lifted branch drawing the info
-`openapi/inferred-nullable`, and the dead branches named at the union keyword. With the policy off,
-such a null branch shares no value with the body and is dead, so
-`{type: object, properties: …, oneOf: [{type: 'null'}]}` is the `Model` keeping the union, with the
-one warning at the schema.
+any body that is no object alone (below), at every version and in every spelling. Where every
+branch is a null branch beside an object body keeping null out, the nullable-inference policy lifts
+its null onto the body: `{type: object, properties: …, oneOf: [{type: 'null'}]}` is the `Model`
+behind a reference the policy marks, its members its own and the union said, with the info
+`openapi/inferred-nullable` at the branch and no warning, keeping what a branch writes beside its
+null as [`union-null-variant`](#union-null-variant) keeps it, and a union passed over as beside
+any body. Where no branch lives and the policy reads the conjunction as admitting null otherwise,
+by such a null branch beside a dead one or a `nullable: true` the position or an entry writing no
+properties writes, the position is null alone too: the closed empty `Enum` behind a reference the
+policy marks, keeping the union, a lifted branch drawing that info, and the dead branches named at
+the union keyword. With the policy off, such a null branch shares no value with the body and is
+dead, so `{type: object, properties: …, oneOf: [{type: 'null'}]}` is the `Model` keeping the union,
+with the one warning at the schema.
 
 Beside a body that is no object alone (a scalar, an array, a `type` list holding no object), a
 branch sharing no kind with the body, a null one where the body keeps null out among them, is dead:
@@ -4827,6 +4831,7 @@ judged as one whose branches declare shape.
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
   `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
+  `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,
   `schema.TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat`,
   `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,

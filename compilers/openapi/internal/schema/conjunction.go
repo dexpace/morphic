@@ -239,6 +239,10 @@ const (
 	// value set satisfies: the position is the rest, the union neither kept
 	// nor reported (readValueSetUnion).
 	unionSaysNothing
+	// unionLiftsNull marks a union of null branches alone beside an object
+	// body keeping null out, which the nullable-inference policy lifts: the
+	// position is the body behind a reference admitting null, the union said.
+	unionLiftsNull
 )
 
 // unionReadingOf keys what readElectedUnion read of one schema.
@@ -321,13 +325,20 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		default:
 			out.standing, out.kind = bodyStanding(loweringContext, schema, elected, fates, out.dead)
 		}
-		out.widened = out.widened && out.standing == unionLeavesNullAlone
+		out.widened = out.widened && (out.standing == unionLeavesNullAlone || out.standing == unionLiftsNull)
 		// A union distributed over a body holds null on its variants, each
 		// as its branch does, so it refuses none on the reference.
 		out.refusesNull = elected.keyword == "oneOf" && !holdsNullOnVariants(out.standing) && !out.nullTwice &&
 			rest.kinds&kindNull != 0 && rest.kinds&^kindNull != anyInstance && len(oneOfLeavesNullTwice(loweringContext, elected.branches(), out.dead)) > 1
 		return out
 	})
+}
+
+// unionSaid reports whether a union standing so says nothing the node its
+// position lowers to does not: the members of the rest's value set all
+// satisfy it, or its null branches lift onto the reference to the body.
+func unionSaid(standing unionStanding) bool {
+	return standing == unionSaysNothing || standing == unionLiftsNull
 }
 
 // holdsNullOnVariants reports whether a union standing so holds null on its
@@ -360,8 +371,9 @@ func oneOfLeavesNullTwice(loweringContext lowering.Ctx, branches []statement.Sub
 // where no branch of it lives, out holding its dead branches and whether the
 // policy widens the conjunction, alone whether nothing conjoins with it and
 // rest what does, and unionNoneElected where a branch lives. A union leaving
-// null alone is the null type, as one the policy widens to admit null is; a
-// null two branches of a oneOf admit matches both, so the oneOf refuses it.
+// null alone is the null type, as one the policy widens to admit null is,
+// but for one of null branches alone it lifts onto the body; a null two
+// branches of a oneOf admit matches both, so the oneOf refuses it.
 func deadStanding(fates branchFates, out unionReading, keyword string, alone bool, rest conjunctionRest) (unionStanding, bool) {
 	switch {
 	case fates.live:
@@ -374,6 +386,10 @@ func deadStanding(fates branchFates, out unionReading, keyword string, alone boo
 		// A body admitting null alone is no object, so the body keeps the
 		// union and its dead branches are reported at it.
 		return unionKeptByBody, false
+	case out.widened && fates.lifted && !slices.Contains(out.dead, true):
+		// Every branch is a null the policy lifts, so none narrows the body:
+		// the position is the body, its null the reference's.
+		return unionLiftsNull, false
 	case out.widened:
 		return unionLeavesNullAlone, false
 	default:

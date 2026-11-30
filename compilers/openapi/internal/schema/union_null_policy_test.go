@@ -71,14 +71,14 @@ func TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion(t *testing.T) {
 	}
 }
 
-// TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives holds a conjunction the
-// nullable-inference policy reads as admitting null while no branch of its
-// union lives, at 3.0 and 3.1 and in every spelling: a null branch beside an
-// object keeping null out, alone or beside a dead branch, a restating one
-// among them, and a `nullable: true` beside an object. With the policy on, the
-// position is null alone behind a reference the policy marks, dead branches
-// named at the union; with it off, the null branch is dead, so the object body
-// keeps the union with the warning that no instance satisfies the schema
+// TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives holds a null branch
+// beside an object keeping null out, alone, restating the object or beside a
+// dead branch, at 3.0 and 3.1 in every spelling. With the nullable-inference
+// policy on, null branches alone lift onto the reference to the object's
+// Model, which the policy marks and which keeps what a branch writes beside
+// its null, with no warning; beside a dead branch the position is null alone,
+// the dead branch named at the union. With the policy off the null branch is
+// dead: the object keeps the union, warning at the schema
 // (docs/compilers/openapi.md#union-beside-structure).
 func TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives(t *testing.T) {
 	t.Parallel()
@@ -122,18 +122,25 @@ func TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives(t *testing.T) {
 						assert.False(t, properties["p"+row+name].Type.Nullable, label)
 						continue
 					}
-					enum, isEnum := typeByName(doc, row+name).(*ir.Enum)
-					require.True(t, isEnum, "%s is null alone; got %T", label, typeByName(doc, row+name))
-					assert.Empty(t, enum.Members, label)
 					ref := properties["p"+row+name].Type
 					assert.True(t, ref.Nullable, label)
 					assert.Equal(t, lowering.NullableInferenceHeuristic, ref.Inferred, label)
 					assert.True(t, openapitest.HasDiagCodeAt(diags, diag.InferredNullable,
 						"/components/schemas/"+row+name+spelling[1]+"/oneOf/0"), "%s: the policy's null is said at its branch", label)
 					if !union.dead {
+						model, isModel := typeByName(doc, row+name).(*ir.Model)
+						require.True(t, isModel, "%s is its object body behind the lifted null; got %T", label, typeByName(doc, row+name))
+						assert.Len(t, model.Properties, 1, "%s: its members stay members", label)
+						assert.NotContains(t, model.Unmodeled, "openapi:oneOf", "%s: the lifted union is said", label)
+						if row == "Restating" {
+							assert.Equal(t, ir.ReasonNoIRHome, model.Unmodeled["openapi:oneOf/0"].Reason, "%s keeps what its null branch writes", label)
+						}
 						assert.Empty(t, warned, label)
 						continue
 					}
+					enum, isEnum := typeByName(doc, row+name).(*ir.Enum)
+					require.True(t, isEnum, "%s is null alone; got %T", label, typeByName(doc, row+name))
+					assert.Empty(t, enum.Members, label)
 					require.Len(t, warned, 1, label)
 					assert.Equal(t, "/components/schemas/"+row+name+spelling[1]+"/oneOf", string(warned[0].Provenance.Pointer), label)
 				}
@@ -357,23 +364,24 @@ func TestUnion_ANullBranchBesideALiveOneIsDeadWithThePolicyOff(t *testing.T) {
 }
 
 // TestUnion_ThePolicysNullIsSaidToBeThePolicys holds the info of a position the
-// nullable-inference policy leaves null alone to where its null comes from: a
-// 3.0 `nullable: true` over the position, or a null branch the policy lifts,
-// never a branch sharing null with the rest, which none does.
+// nullable-inference policy leaves null alone to where its null comes from, a
+// 3.0 `nullable: true` over the position, never a branch sharing null with the
+// rest, which none does; a null branch the policy lifts onto an object is said
+// at the branch, the position no enum.
 func TestUnion_ThePolicysNullIsSaidToBeThePolicys(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Nullable: {type: object, nullable: true, properties: {a: {type: string}}, oneOf: [{type: string}]}
     Lifted: {type: object, properties: {a: {type: string}}, oneOf: [{type: object, enum: [null], nullable: true}]}
 `))
-	for name, said := range map[string]string{"Nullable": "reads its nullable: true", "Lifted": "reads its null branch"} {
-		var told []string
-		for _, diagnostic := range diags {
-			if string(diagnostic.Provenance.Pointer) == "/components/schemas/"+name && strings.Contains(diagnostic.Message, "enum with no member") {
-				told = append(told, diagnostic.Message)
-			}
+	told := map[string][]string{}
+	for _, diagnostic := range diags {
+		if name, ok := strings.CutPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"); ok && strings.Contains(diagnostic.Message, "enum with no member") {
+			told[name] = append(told[name], diagnostic.Message)
 		}
-		require.Len(t, told, 1, name)
-		assert.Contains(t, told[0], said, name)
-		assert.NotContains(t, told[0], "but null,", name)
 	}
+	require.Len(t, told["Nullable"], 1)
+	assert.Contains(t, told["Nullable"][0], "reads its nullable: true")
+	assert.NotContains(t, told["Nullable"][0], "but null,")
+	assert.Empty(t, told["Lifted"], "the lifted null leaves the object its Model")
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.InferredNullable, "/components/schemas/Lifted/oneOf/0"))
 }
