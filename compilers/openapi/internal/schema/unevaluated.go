@@ -89,11 +89,21 @@ func readUnevaluatedReach(loweringContext lowering.Ctx, schema *statement.Schema
 
 // writesUntypedEvaluator reports whether schema writes an evaluator of
 // locations the IR does not type into the node an unevaluated keyword reads
-// over: an if, a dependentSchemas, a contains, an anyOf, or a oneOf whose
-// branches may overlap (oneOfExclusive).
+// over: an if, a dependentSchemas, a contains, an anyOf, a oneOf whose
+// branches may overlap (oneOfExclusive), a dynamic reference the bindings do
+// not read as a $ref, whose target the walk cannot see, or an allOf whose
+// entries a cut read or the flattening depth keeps whole, unread.
 func writesUntypedEvaluator(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	if hasKey(schema, "if") || hasKey(schema, "dependentSchemas") || hasKey(schema, "contains") {
 		return true
+	}
+	if declaresDynamicRef(schema) && loweringContext.Statements().Read(schema).Ref == nil {
+		return true
+	}
+	if len(schema.AllOf) > 0 {
+		if decision := decisionOf(loweringContext, schema); decision.keepsAllOfWhole || decision.r.cutBy != "" {
+			return true
+		}
 	}
 	choice := schema.ChoiceKeywords()
 	return len(choice.AnyOf) > 0 || len(choice.OneOf) > 0 && !oneOfExclusive(loweringContext, choice.OneOf)

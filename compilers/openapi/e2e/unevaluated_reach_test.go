@@ -45,7 +45,8 @@ func unevaluatedRef(name string) string { return "{$ref: '#/components/schemas/"
 // #1904's reproductions to one rule: an unevaluated keyword whose every
 // evaluator is one the IR types lowers as its twin, keeping nothing.
 // unevaluatedItems false is a Tuple with no Rest beside a prefixItems and else a
-// List of the false schema's node, minted in a namespace of its own;
+// List of the false schema's own node, which a $ref to that schema reads too,
+// declared before the array or after it;
 // unevaluatedItems S is the rest S; and
 // unevaluatedProperties S is the model's catch-all S, beside an own
 // patternProperties and one an inline entry writes alike.
@@ -54,6 +55,7 @@ func TestUnevaluated_ATypedReachIsLoweredAsItsTwin(t *testing.T) {
 	schemas := append(slices.Clone(unevaluatedTargets),
 		"Pair: {type: array, prefixItems: [{type: string}, {type: integer}], unevaluatedItems: false}",
 		"Empty: {type: array, unevaluatedItems: false}",
+		"FalseRef: {type: object, properties: {e: {$ref: '#/components/schemas/Empty/unevaluatedItems'}}}",
 		"PairS: {type: array, prefixItems: [{type: string}], unevaluatedItems: {type: integer}}",
 		"ListS: {type: array, unevaluatedItems: {type: integer}}",
 		"OwnS: {type: object, properties: {a: {type: integer}}, unevaluatedProperties: {type: string}}",
@@ -77,7 +79,11 @@ func TestUnevaluated_ATypedReachIsLoweredAsItsTwin(t *testing.T) {
 		require.True(t, ok, "Empty is a list")
 		falseNode, ok := kindNode(t, doc, empty.ElementType.Target).(*ir.Model)
 		require.True(t, ok, "its element is the false schema's node")
-		assertMintedInItsOwnNamespace(t, doc, empty.ElementType.Target)
+		assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Empty/unevaluatedItems"), empty.ElementType.Target,
+			"the element is the schema's own node")
+		named, found := propertyByWire(requireModelOf(t, doc, "FalseRef"), "e")
+		require.True(t, found)
+		assert.Equal(t, empty.ElementType.Target, named.Type.Target, "a $ref to the schema reads the same node")
 		assert.Equal(t, ir.AdditionalClosed, falseNode.Additional)
 		assert.Empty(t, falseNode.Properties)
 		listS, ok := kindNode(t, doc, componentID("ListS")).(*ir.List)
@@ -185,17 +191,6 @@ func TestUnevaluated_AnInertOrComposedReachIsKeptAsAtTheBase(t *testing.T) {
 		assert.Nil(t, requireModelOf(t, doc, "X").AdditionalProperties, "X takes no catch-all of its own")
 		assert.Equal(t, ir.AdditionalClosedAfterComposition, requireModelOf(t, doc, "BranchPatterns").Additional)
 	})
-}
-
-// assertMintedInItsOwnNamespace holds id, a node the lowering mints, to a
-// namespace the document declares for types and no pointer's own ID takes,
-// neither a component's nor an anonymous position's.
-func assertMintedInItsOwnNamespace(t *testing.T, doc *ir.Document, id ir.TypeID) {
-	t.Helper()
-	space, _, found := strings.Cut(strings.TrimPrefix(string(id), "type/"), "/")
-	require.True(t, found, "%s names a namespace", id)
-	assert.NotContains(t, []string{"openapi", "anonymous"}, space, "%s is minted apart from every pointer's own ID", id)
-	assert.Contains(t, doc.IDSpaces[ir.IDKindType], space, "the document declares %s's namespace", id)
 }
 
 // requireTupleOf returns the component named, which is a Tuple.

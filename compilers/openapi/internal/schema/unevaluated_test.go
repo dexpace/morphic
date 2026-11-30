@@ -37,7 +37,9 @@ func manyBranches(n int) string {
 // a reach past maxUnevaluatedReach schemas or branches is read as meeting
 // an evaluator the IR does not type, which keeps the keyword, as do a oneOf
 // whose branches share a tag value, require tags of other names or land on
-// nothing. Branches requiring disjoint tags close their variants.
+// nothing, a dynamic reference the walk cannot follow, or an allOf kept whole
+// past the flattening depth. Branches requiring disjoint tags close their
+// variants.
 func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 	t.Parallel()
 	const body = "type: object, properties: {k: {type: string}}, "
@@ -54,12 +56,16 @@ func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 			"{type: object, properties: {t: {enum: [a]}}, required: [t]}], unevaluatedProperties: false}", true},
 		{"branches requiring tags of other names", "{" + body + "oneOf: [{type: object, properties: {t: {const: a}}, required: [t]}, " +
 			"{type: object, properties: {u: {const: b}, t: false}, required: [u, t]}], unevaluatedProperties: false}", true},
+		{"an unexpanded dynamic reference", "{allOf: [{$dynamicRef: '#node'}, {type: object, properties: {k: {type: string}}}], unevaluatedProperties: false}", true},
+		{"an allOf past the flattening depth", "{allOf: [{$ref: '#/components/schemas/Deep'}, {type: object, properties: {k: {type: string}}}], unevaluatedProperties: false}", true},
 		{"a branch landing on nothing", "{" + body + "oneOf: [{$ref: '#/components/schemas/Missing'}, " +
 			"{type: object, properties: {t: {const: b}}, required: [t]}], unevaluatedProperties: false}", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    O: {type: object, properties: {o: {type: string}}}\n    S: "+tc.schema+"\n"))
+			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    O: {type: object, properties: {o: {type: string}}}\n"+
+				"    N: {$dynamicAnchor: node, type: object, properties: {n: {type: string}}}\n"+
+				"    Deep: "+strings.Repeat("{allOf: [", 40)+"{type: object}"+strings.Repeat("]}", 40)+"\n    S: "+tc.schema+"\n"))
 			node := typeByName(doc, "S")
 			require.NotNil(t, node)
 			_, kept := node.Common().Unmodeled["openapi:unevaluated"]
