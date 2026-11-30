@@ -125,21 +125,23 @@ func TestFold_ATieGoesToTheLaterAndIsReported(t *testing.T) {
 }
 
 // TestFold_ADroppedFirstDeclarationIsKept pins that the declaration whose
-// identity the field keeps can lose its type like any other: it is reported
-// and kept verbatim at its own pointer.
+// identity the field keeps, the one written at the shortest pointer
+// (identityDeclaration), can lose its type like any other: it is reported and
+// kept verbatim at its own pointer.
 func TestFold_ADroppedFirstDeclarationIsKept(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(narrowingRegistry())
-	first := kindDecl(ir.PrimitiveString, nil)
+	elected := kindDecl(ir.PrimitiveString, nil)
+	elected.property.Provenance = ptrAt("/k/s")
 
-	got := stubbed.fold([]declaration{first, kindDecl(ir.PrimitiveInt32, nil), kindDecl(ir.PrimitiveNumber, nil)})
+	got := stubbed.fold([]declaration{elected, kindDecl(ir.PrimitiveInt32, nil), kindDecl(ir.PrimitiveNumber, nil)})
 
 	assert.Equal(t, primitiveRef(ir.PrimitiveInt32), got.Type)
-	assert.Equal(t, first.property.Provenance, got.Provenance, "the field keeps the first declaration's identity")
+	assert.Equal(t, elected.property.Provenance, got.Provenance, "the field keeps the elected declaration's identity")
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
-	assert.Equal(t, jsontext.Pointer("/k/string"), (*recorded)[0].Provenance.Pointer)
-	assert.Equal(t, ir.RawValue(`{"k":"string"}`), got.Unmodeled[losingDeclarationKey+"/k/string"].Value)
+	assert.Equal(t, jsontext.Pointer("/k/s"), (*recorded)[0].Provenance.Pointer)
+	assert.Equal(t, ir.RawValue(`{"k":"string"}`), got.Unmodeled[losingDeclarationKey+"/k/s"].Value)
 }
 
 // TestFold_AConstraintConflictNamesTheDeclarationKeptFrom pins where a

@@ -224,8 +224,8 @@ func (d declaration) keptAs() string {
 // fold returns the property decls make together under allOf intersection
 // (docs/compilers/openapi.md#allof-redeclared-property), and what it reports.
 // decls is every declaration of one wire name, at least two, in declaration
-// order; the field keeps the first one's identity unless another model carries
-// that declaration (identify). Declaration order decides only a tie, reported,
+// order; the field keeps the identity of the one identityDeclaration elects
+// unless another model carries that declaration (identify). Declaration order decides only a tie, reported,
 // which goes to the later declaration as the flattening's override does. What
 // a declaration says that the field does not carry is reported at that
 // declaration, which is kept verbatim beside the field.
@@ -234,9 +234,9 @@ func (d declaration) keptAs() string {
 // maxFoldDeclarations of them (judgedFirst, keepUnjudged).
 func (g *Merger) fold(decls []declaration) (ir.Property, []ir.Diagnostic) {
 	judged, _ := judgedFirst(g, decls)
-	schema, field := fieldSpan(judged)
-	merged, diags := g.foldAt(decls, field, nil)
-	g.identify(&merged, schema, field)
+	schema, key := fieldSpan(judged)
+	merged, diags := g.foldAt(decls, key, nil)
+	g.identify(&merged, judged, schema, key)
 	return merged, diags
 }
 
@@ -415,7 +415,7 @@ func (f *folding) meetField() ir.TypeID {
 		return b.compose(f.conjuncts, f.field)
 	}
 	cone := func(i int) bool { return f.cone[i] }
-	base, partners := f.pos.meeting(cone)
+	base, partners := f.pos.meeting(cone, f.unheldCopy(f.pos))
 	dry := builder{f: f, dry: true}
 	dry.meetNode(base, partners, f.field, 0)
 	if dry.failed {
@@ -425,6 +425,24 @@ func (f *folding) meetField() ir.TypeID {
 		return base.ref.Target
 	}
 	return b.meetNode(base, partners, f.field, 0)
+}
+
+// unheldCopy reports, of the members of p, whether member k is written by a
+// declaration the model holds alone, at a node hoisted there (hoistedAt), that
+// says what the winner's node does not, its notes: nothing but this field holds
+// that node, so what it says the node the field takes must hold. A node another
+// model's declaration brings stays there, one declared apart stands where it
+// was declared, and a copy saying all the winner's does adds nothing.
+func (f *folding) unheldCopy(p position) func(k int) bool {
+	return func(k int) bool {
+		declaration := f.decls[p.members[k].decl]
+		td, ok := f.g.resolve(p.members[k].ref.Target)
+		if declaration.via != nil || !ok || !hoistedAt(td, declaration.sites()) {
+			return false
+		}
+		winner, held := f.g.resolve(p.members[p.winner].ref.Target)
+		return !held || !reflect.DeepEqual(siteless(*td.Common()), siteless(*winner.Common()))
+	}
 }
 
 // PrunedDiagnostic pairs a drop diagnostic's full message (naming an anonymous

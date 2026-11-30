@@ -5,6 +5,7 @@ package merge
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,11 +25,12 @@ func declaredIn(pointers ...jsontext.Pointer) []declaration {
 }
 
 // TestFieldSpan_NamesEachSetOfDeclarations pins the one key that tells two folds
-// apart. A model and a wrapper it flattens can share a first declaration or a
-// last one, so neither names a field: the declaration that last widened the
-// schema holding them all does, and it is one the source wrote. Each pair of
-// rows sharing a first or a last differs in that. It reads tokens, so an index
-// that prefixes another is no ancestor, and a property named allOf is no allOf.
+// apart: the narrowest schema holding every declaration, then
+// allOf/properties and the name, which no schema is written at. A model and a
+// wrapper it flattens hold different sets in different schemas, so their keys
+// differ, and the key is a function of the set, so no order of the
+// declarations moves it. It reads tokens, so an index that prefixes another is
+// no ancestor, and a property named allOf is no allOf.
 func TestFieldSpan_NamesEachSetOfDeclarations(t *testing.T) {
 	t.Parallel()
 	const (
@@ -43,27 +45,30 @@ func TestFieldSpan_NamesEachSetOfDeclarations(t *testing.T) {
 		name   string
 		decls  []jsontext.Pointer
 		schema jsontext.Pointer
-		field  jsontext.Pointer
 	}{
-		{"two entries", []jsontext.Pointer{a, b}, "/s", b},
-		{"an entry and the schema's own", []jsontext.Pointer{a, "/s/properties/p"}, "/s", "/s/properties/p"},
-		{"two entries of a wrapper", []jsontext.Pointer{in, on}, "/s/allOf/0", on},
-		{"that wrapper, then a later entry", []jsontext.Pointer{in, on, b}, "/s", b},
-		{"an entry, then a wrapper", []jsontext.Pointer{a, x, y}, "/s", x},
-		{"that wrapper alone", []jsontext.Pointer{x, y}, "/s/allOf/1", y},
-		{"two wrappers", []jsontext.Pointer{in, on, x, y}, "/s", x},
-		{"a wrapper's own beside its entry", []jsontext.Pointer{in, "/s/allOf/0/properties/p"}, "/s/allOf/0", "/s/allOf/0/properties/p"},
-		{"an index prefixing another", []jsontext.Pointer{"/s/allOf/1/properties/p", "/s/allOf/10/properties/p"}, "/s", "/s/allOf/10/properties/p"},
+		{"two entries", []jsontext.Pointer{a, b}, "/s"},
+		{"an entry and the schema's own", []jsontext.Pointer{a, "/s/properties/p"}, "/s"},
+		{"two entries of a wrapper", []jsontext.Pointer{in, on}, "/s/allOf/0"},
+		{"that wrapper, then a later entry", []jsontext.Pointer{in, on, b}, "/s"},
+		{"an entry, then a wrapper", []jsontext.Pointer{a, x, y}, "/s"},
+		{"that wrapper alone", []jsontext.Pointer{x, y}, "/s/allOf/1"},
+		{"two wrappers", []jsontext.Pointer{in, on, x, y}, "/s"},
+		{"a wrapper's own beside its entry", []jsontext.Pointer{in, "/s/allOf/0/properties/p"}, "/s/allOf/0"},
+		{"an index prefixing another", []jsontext.Pointer{"/s/allOf/1/properties/p", "/s/allOf/10/properties/p"}, "/s"},
 		{
 			"a schema under a property named allOf",
 			[]jsontext.Pointer{"/s/properties/allOf/allOf/0/properties/p", "/s/properties/allOf/allOf/1/properties/p"},
-			"/s/properties/allOf", "/s/properties/allOf/allOf/1/properties/p",
+			"/s/properties/allOf",
 		},
-		{"a declaration inside what the first spans", []jsontext.Pointer{"/s/properties/p", a}, "/s", "/s/properties/p"},
+		{"a declaration inside what the first spans", []jsontext.Pointer{"/s/properties/p", a}, "/s"},
 	} {
-		schema, field := fieldSpan(declaredIn(tc.decls...))
-		assert.Equal(t, tc.schema, schema, tc.name)
-		assert.Equal(t, tc.field, field, tc.name)
+		reversed := slices.Clone(tc.decls)
+		slices.Reverse(reversed)
+		for _, decls := range [][]jsontext.Pointer{tc.decls, reversed} {
+			schema, key := fieldSpan(declaredIn(decls...))
+			assert.Equal(t, tc.schema, schema, tc.name)
+			assert.Equal(t, tc.schema+"/allOf/properties/p", key, tc.name)
+		}
 	}
 }
 

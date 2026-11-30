@@ -184,8 +184,13 @@ func (idx *ModelPropertyDeclarations) take(merger Merger, merged ir.Property, as
 		pos, own = fieldValue.pos, fieldValue.decls
 	}
 	inferred := merged.Provenance.Inferred
-	if len(own) > 0 && idx.heldAlone(merger, own[0]) {
-		merged.ID, merged.Provenance = own[0].property.ID, own[0].property.Provenance
+	var elected ir.Property
+	if len(own) > 0 {
+		judged, _ := judgedFirst(&merger, own)
+		elected = identityDeclaration(judged).property
+	}
+	if len(own) > 0 && idx.heldAlone(merger, elected) {
+		merged.ID, merged.Provenance = elected.ID, elected.Provenance
 	} else {
 		field := composedMember(merger.IDs, idx.m, wire)
 		merged.ID, merged.Provenance = merger.IDs.ComposedProperty(field), merger.Doc.At(field, assembled...)

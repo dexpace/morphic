@@ -68,7 +68,9 @@ func (p position) holds(i, j int) bool {
 // type is within every other, it is the intersection and wins whatever the
 // order; where types meet, each holds the other, and the winner's node takes
 // what each it meets adds (builder). Otherwise the position keeps the type that
-// loses the fewest members, and each it loses is reported.
+// loses the fewest members, and each it loses is reported. Of the winner's
+// copies, the members of the same type, the one standing for them all wins
+// (leastOfItsCopies), so no order of them decides which node the field names.
 func (p position) widestCone() int {
 	best, widest := 0, 0
 	for i := range p.members {
@@ -80,6 +82,20 @@ func (p position) widestCone() int {
 		}
 		if width > widest || (width == widest && (p.rel[i][best] != relSame || p.stands(i, best))) {
 			best, widest = i, width
+		}
+	}
+	return p.leastOfItsCopies(best)
+}
+
+// leastOfItsCopies returns, of winner and every member whose type is the same
+// as its, the one standing for the rest (stands): the least target, which a
+// tie in the loop above may have passed over where a copy came before a member
+// of another type it then lost to.
+func (p position) leastOfItsCopies(winner int) int {
+	best := winner
+	for k := range p.members {
+		if p.rel[winner][k] == relSame && p.members[k].ref.Target < p.members[best].ref.Target {
+			best = k
 		}
 	}
 	return best
@@ -96,12 +112,17 @@ func (p position) stands(i, j int) bool {
 }
 
 // meeting returns the winner and each other member of the cone whose type
-// meets its (relMeet), the members a node holding them all is built of, the
-// later first: what two give differently is the first's (builder.adoptInto).
-func (p position) meeting(cone func(k int) bool) (member, []member) {
+// meets its (relMeet), or is a copy of it whose node nothing else holds
+// (unheldCopy), the members a node holding them all is built of, the later
+// first: what two give differently is the first's (builder.adoptInto). A copy
+// differing in its notes alone gives them to that node, so no note is lost.
+func (p position) meeting(cone, unheldCopy func(k int) bool) (member, []member) {
 	var partners []member
 	for k, member := range slices.Backward(p.members) {
-		if k != p.winner && cone(k) && p.rel[p.winner][k] == relMeet {
+		if k == p.winner || !cone(k) {
+			continue
+		}
+		if rel := p.rel[p.winner][k]; rel == relMeet || rel == relSame && member.ref.Target != p.members[p.winner].ref.Target && unheldCopy(k) {
 			partners = append(partners, member)
 		}
 	}

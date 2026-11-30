@@ -68,10 +68,46 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 		return base.ref.Target
 	}
 	built = b.adoptInto(built, all, nodes)
-	if reflect.DeepEqual(built, nodes[0]) {
-		return all[0].ref.Target
+	if reused, ok := reusedNode(built, all, nodes); ok {
+		return reused
 	}
 	return b.mint(pointer, built, nil)
+}
+
+// reusedNode returns the least target of the members all whose node, of nodes,
+// is built but for where it was declared (sitelessCopy), and false where none
+// is: the meet names a node a declaration already gives rather than minting a
+// copy of it, whichever declaration lists it first.
+func reusedNode(built ir.TypeDef, all []member, nodes []ir.TypeDef) (ir.TypeID, bool) {
+	var reused ir.TypeID
+	for k, td := range nodes {
+		if target := all[k].ref.Target; (reused == "" || target < reused) && sitelessCopy(built, td) {
+			reused = target
+		}
+	}
+	return reused, reused != ""
+}
+
+// sitelessCopy reports whether a and b are nodes of one kind equal but for
+// where each was declared (siteless) and their enum members' IDs, notes
+// included, so naming one in the other's place loses nothing.
+func sitelessCopy(a, b ir.TypeDef) bool {
+	av, bv := reflect.ValueOf(a), reflect.ValueOf(b)
+	if av.Type() != bv.Type() {
+		return false
+	}
+	x, y := reflect.New(av.Type().Elem()).Elem(), reflect.New(bv.Type().Elem()).Elem()
+	x.Set(av.Elem())
+	y.Set(bv.Elem())
+	x.FieldByName("TypeCommon").Set(reflect.ValueOf(siteless(*a.Common())))
+	y.FieldByName("TypeCommon").Set(reflect.ValueOf(siteless(*b.Common())))
+	if members := x.FieldByName("Members"); members.IsValid() {
+		xm, _ := reflect.TypeAssert[[]ir.EnumMember](members)
+		ym, _ := reflect.TypeAssert[[]ir.EnumMember](y.FieldByName("Members"))
+		members.Set(reflect.ValueOf(idless(xm)))
+		y.FieldByName("Members").Set(reflect.ValueOf(idless(ym)))
+	}
+	return reflect.DeepEqual(x.Interface(), y.Interface())
 }
 
 // build returns nodes[0] holding what each of nodes[1:] adds: its members built
@@ -210,7 +246,7 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 				return ms[position.winner].ref
 			}
 		}
-		base, partners := position.meeting(all)
+		base, partners := position.meeting(all, b.f.unheldCopy(position))
 		target = b.meetNode(base, partners, pointer, depth+1)
 	}
 	ref := position.null(b.f.g.registry(), all, depth+1)
@@ -240,12 +276,29 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 	}
 	typeCommon := built.Common()
 	*typeCommon = adopt(*typeCommon, others, b.f.g.Walk, func(lost, kept int, field string, agrees func(k int) bool) {
-		b.differ(all[lost+1].decl, all[kept+1].decl, field, agreeingDeclarations(all[1:], agrees))
+		b.differ(all[lost+1].decl, all[kept+1].decl, field, agreeingDeclarations(all, func(k int) bool {
+			return k == kept+1 || k > 0 && agrees(k-1)
+		}))
 	})
+	b.keepExamples(typeCommon.Examples, all, nodes)
 	if list, ok := built.(*ir.List); ok && list.Encoding == nil {
 		b.adoptEncoding(list, all, nodes)
 	}
 	return built
+}
+
+// keepExamples reports, as adoptInto reports a field, each of nodes[1:] giving
+// examples otherwise than the built node keeps, built: no node adopts another's
+// examples, which nothing shows it admits, so they are kept verbatim with
+// their declaration. Only a copy of the node built from (meeting) can give
+// any, as examples only one node gives leave two nodes no meet.
+func (b *builder) keepExamples(built []ir.Example, all []member, nodes []ir.TypeDef) {
+	gives := func(k int) bool { return k == 0 || sameExamples(nodes[k].Common().Examples, built) }
+	for k, td := range nodes[1:] {
+		if examples := td.Common().Examples; len(examples) > 0 && !sameExamples(examples, built) {
+			b.differ(all[k+1].decl, all[0].decl, "examples", agreeingDeclarations(all, gives))
+		}
+	}
 }
 
 // adoptEncoding sets on list, a list giving no encoding, the first one

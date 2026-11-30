@@ -38,8 +38,9 @@ func (j typeJudge) enums(a, b *ir.Enum) relation {
 	case !related, aWithin && bWithin && (kinds == bothNodesHoldPart || !ordered):
 		return relUnrelated
 	}
-	detail, adoptable := j.detailOf(extras{Common: a.TypeCommon}, extras{Common: b.TypeCommon})
-	return verdict(holding{a: aWithin, b: bWithin}.and(kinds), detail, adoptable && ordered)
+	detail := j.detailOf(extras{Common: a.TypeCommon}, extras{Common: b.TypeCommon})
+	detail.adoptable = detail.adoptable && ordered
+	return verdict(holding{a: aWithin, b: bWithin}.and(kinds), detail)
 }
 
 // valueTypeHolding is the holding of two enums' value types: the narrower says
@@ -166,8 +167,7 @@ func (j typeJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) relatio
 	if !scalarSaysOnlyFormat(&bare) {
 		return relOverlap
 	}
-	detail, adoptable := j.detailOf(extras{Common: lit.TypeCommon}, extras{Common: scalar.TypeCommon})
-	return verdict(holding{a: true}, detail, adoptable)
+	return verdict(holding{a: true}, j.detailOf(extras{Common: lit.TypeCommon}, extras{Common: scalar.TypeCommon}))
 }
 
 // bothEnums returns a and b as enums, and false where either is not one.

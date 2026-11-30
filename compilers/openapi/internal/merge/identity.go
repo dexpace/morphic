@@ -4,51 +4,97 @@
 package merge
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
+	"strconv"
+	"strings"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/ir"
 )
 
 // fieldSpan returns the narrowest schema holding every declaration of a field,
-// and the declaration that names the field: the last to widen that schema, so
-// the first outside the entry holding decls[0]. A model and a wrapper it
-// flattens can share a first or a last declaration while folding different sets,
-// but not this one: a wrapper's is never its own first, and an enclosing fold's
-// is at most the wrapper's first. Folds of one set reach the same declaration.
-// Past the flattening depth a model can miss what its wrapper reads, and
-// Register refuses that collision.
-func fieldSpan(decls []declaration) (schema, field jsontext.Pointer) {
-	field = decls[0].property.Provenance.Pointer
-	schema = schemaOf(field)
+// and the key the nodes a fold of them mints stand under:
+// <schema>/allOf/properties/<name>, which no schema is written at, since an
+// allOf holds entries by index. Both are functions of the set of declarations,
+// so no order of them moves a minted node. A model and a wrapper it flattens
+// folding different sets hold them in different schemas, so they key apart.
+func fieldSpan(decls []declaration) (schema, key jsontext.Pointer) {
+	schema = schemaOf(decls[0].property.Provenance.Pointer)
 	for _, declaration := range decls[1:] {
-		held := declaration.property.Provenance.Pointer
-		if schema.Contains(held) {
-			continue
-		}
-		for !schema.Contains(held) {
+		for held := declaration.property.Provenance.Pointer; !schema.Contains(held); {
 			schema = schemaOf(schema)
 		}
-		field = held
 	}
-	return schema, field
+	return schema, schema + ids.Ptr("allOf", "properties", decls[0].property.WireName)
 }
 
 // schemaOf returns the schema a property or an allOf entry at pointer is
 // written in, two tokens above either.
 func schemaOf(pointer jsontext.Pointer) jsontext.Pointer { return pointer.Parent().Parent() }
 
-// identify gives merged an identity of its own, named for field, where a model
-// holding its first declaration without the others would otherwise share it: a
-// $ref to an allOf entry makes one. That is a minted identity, so it takes a
-// namespace of its own (docs/ir/identity.md#the-id-grammar). Otherwise the field
-// keeps the first declaration's, which the walk has already handed out. schema
-// holds every declaration (fieldSpan).
-func (g *Merger) identify(merged *ir.Property, schema, field jsontext.Pointer) {
-	if !g.carriedApart(merged.Provenance, schema) {
-		return
+// identityDeclaration returns the declaration of decls whose identity the
+// field keeps: the one whose pointer, its allOf indices erased
+// (withoutAllOfIndices), is shortest, then least so erased, then least as
+// written, then of the least document, so no order of the declarations moves
+// the field's ID.
+func identityDeclaration(decls []declaration) declaration {
+	best := decls[0]
+	for _, candidate := range decls[1:] {
+		if compareIdentity(candidate.property.Provenance, best.property.Provenance) < 0 {
+			best = candidate
+		}
 	}
-	merged.ID = g.IDs.ComposedProperty(field)
-	merged.Provenance.Pointer = field
+	return best
+}
+
+// compareIdentity orders two declarations' provenances as identityDeclaration
+// reads them.
+func compareIdentity(a, b ir.Provenance) int {
+	erasedA, erasedB := withoutAllOfIndices(a.Pointer), withoutAllOfIndices(b.Pointer)
+	return cmp.Or(cmp.Compare(len(erasedA), len(erasedB)), strings.Compare(erasedA, erasedB),
+		strings.Compare(string(a.Pointer), string(b.Pointer)), cmp.Compare(a.Source, b.Source))
+}
+
+// withoutAllOfIndices returns pointer with the index after each allOf token
+// dropped, so a declaration's place among the entries does not count.
+func withoutAllOfIndices(pointer jsontext.Pointer) string {
+	var erased strings.Builder
+	afterAllOf := false
+	for token := range pointer.Tokens() {
+		if _, err := strconv.Atoi(token); afterAllOf && err == nil {
+			afterAllOf = false
+			continue
+		}
+		afterAllOf = token == "allOf"
+		erased.WriteString(string(ids.Ptr(token)))
+	}
+	return erased.String()
+}
+
+// identify gives merged the identity of the declaration identityDeclaration
+// elects, or one of its own, named and placed at key, where a node stands
+// between that declaration and schema, which holds every declaration
+// (fieldSpan): a model holding it without the others would otherwise share it,
+// as a $ref to an allOf entry makes one. That is a minted identity, so it takes
+// a namespace of its own (docs/ir/identity.md#the-id-grammar), placed by the
+// declarations it is assembled from.
+func (g *Merger) identify(merged *ir.Property, decls []declaration, schema, key jsontext.Pointer) {
+	elected, inferred := identityDeclaration(decls).property, merged.Provenance.Inferred
+	merged.ID, merged.Provenance = elected.ID, elected.Provenance
+	if g.carriedApart(elected.Provenance, schema) {
+		merged.ID, merged.Provenance = g.IDs.ComposedProperty(key), g.Doc.At(key, declarationPointers(decls)...)
+	}
+	merged.Provenance.Inferred = inferred
+}
+
+// declarationPointers returns where each of decls is written.
+func declarationPointers(decls []declaration) []jsontext.Pointer {
+	out := make([]jsontext.Pointer, len(decls))
+	for i, declaration := range decls {
+		out[i] = declaration.property.Provenance.Pointer
+	}
+	return out
 }
 
 // carriedApart reports whether a node stands at a schema inside whole that holds

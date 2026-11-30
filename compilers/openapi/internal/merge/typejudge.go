@@ -673,28 +673,15 @@ func sameNodes(a, b ir.TypeRef, aHoisted, bHoisted bool) relation {
 	}
 }
 
-// sameNode reports whether a and b are two Literal, Enum or Scalar nodes equal
-// but for what names their site (the ID, the naming, whether it was hoisted,
-// and the provenance of the node and of what it keeps under Unmodeled) and
-// their members' IDs: one declaration written twice, hoisted to two nodes.
+// sameNode reports whether a and b are two Literal, Enum, Scalar, List or
+// MapT nodes equal but for what names their site and what says nothing of
+// their values (unjudgedCommon), and their members' IDs: one declaration
+// written twice, hoisted to two nodes, or two declarations saying one thing of
+// their values.
 func sameNode(a, b ir.TypeDef) bool {
 	switch x := a.(type) {
-	case *ir.Literal:
-		literal, ok := b.(*ir.Literal)
-		if !ok {
-			return false
-		}
-		x2, y2 := *x, *literal
-		x2.TypeCommon, y2.TypeCommon = siteless(x.TypeCommon), siteless(literal.TypeCommon)
-		return reflect.DeepEqual(x2, y2)
-	case *ir.Scalar:
-		scalar, ok := b.(*ir.Scalar)
-		if !ok {
-			return false
-		}
-		x2, y2 := *x, *scalar
-		x2.TypeCommon, y2.TypeCommon = siteless(x.TypeCommon), siteless(scalar.TypeCommon)
-		return reflect.DeepEqual(x2, y2)
+	case *ir.Literal, *ir.Scalar, *ir.List, *ir.MapT:
+		return sameBesideCommon(x, b)
 	case *ir.Enum:
 		enum, ok := b.(*ir.Enum)
 		return ok && sameEnum(*x, *enum)
@@ -703,11 +690,36 @@ func sameNode(a, b ir.TypeDef) bool {
 	}
 }
 
+// sameBesideCommon reports whether a and b are nodes of one kind equal but for
+// what their TypeCommon says beside their values (unjudgedCommon). It reads
+// copies, writing to neither node.
+func sameBesideCommon(a, b ir.TypeDef) bool {
+	av, bv := reflect.ValueOf(a), reflect.ValueOf(b)
+	if av.Type() != bv.Type() {
+		return false
+	}
+	x, y := reflect.New(av.Type().Elem()).Elem(), reflect.New(bv.Type().Elem()).Elem()
+	x.Set(av.Elem())
+	y.Set(bv.Elem())
+	x.FieldByName("TypeCommon").Set(reflect.ValueOf(unjudgedCommon(*a.Common())))
+	y.FieldByName("TypeCommon").Set(reflect.ValueOf(unjudgedCommon(*b.Common())))
+	return reflect.DeepEqual(x.Interface(), y.Interface())
+}
+
 // sameEnum compares two enums as sameNode does, members by position.
 func sameEnum(enum, irEnum ir.Enum) bool {
-	enum.TypeCommon, irEnum.TypeCommon = siteless(enum.TypeCommon), siteless(irEnum.TypeCommon)
+	enum.TypeCommon, irEnum.TypeCommon = unjudgedCommon(enum.TypeCommon), unjudgedCommon(irEnum.TypeCommon)
 	enum.Members, irEnum.Members = idless(enum.Members), idless(irEnum.Members)
 	return reflect.DeepEqual(enum, irEnum)
+}
+
+// unjudgedCommon returns typeCommon as a verdict on values reads it: siteless,
+// with its notes and examples cleared and its kept use-bound keywords dropped
+// (judgedEntries), none of which says anything of what the node admits.
+func unjudgedCommon(typeCommon ir.TypeCommon) ir.TypeCommon {
+	typeCommon = siteless(typeCommon)
+	typeCommon.Docs, typeCommon.Examples, typeCommon.Unmodeled = ir.Docs{}, nil, judgedEntries(typeCommon.Unmodeled)
+	return typeCommon
 }
 
 // siteless returns typeCommon with what names where its node was declared
@@ -938,11 +950,11 @@ func (j typeJudge) scalars(a, b *ir.Scalar) relation {
 		return relUnrelated
 	}
 	values := boundsHolding(a.Constraints, b.Constraints)
-	detail, adoptable := j.detailOf(extras{Common: a.TypeCommon}, extras{Common: b.TypeCommon})
-	if values == bothNodesHoldPart && detail != bothNodesHoldPart {
+	detail := j.detailOf(extras{Common: a.TypeCommon}, extras{Common: b.TypeCommon})
+	if values == bothNodesHoldPart && detail.besideNotes != bothNodesHoldPart {
 		return relUnrelated
 	}
-	return verdict(values, detail, adoptable)
+	return verdict(values, detail)
 }
 
 // boundsHolding is the holding of two nodes' bounds (boundsRelation).
@@ -975,8 +987,7 @@ func (j typeJudge) tuples(a, b *ir.Tuple, depth int) relation {
 		}
 		values = values.and(holding)
 	}
-	detail, adoptable := j.detailOf(extras{Common: a.TypeCommon}, extras{Common: b.TypeCommon})
-	return verdict(values, detail, adoptable)
+	return verdict(values, j.detailOf(extras{Common: a.TypeCommon}, extras{Common: b.TypeCommon}))
 }
 
 // memberHolding is the holding of typeRef and irTypeRef, two members of
@@ -1020,8 +1031,7 @@ func (j typeJudge) contained(ae, be ir.TypeRef, ax, bx extras, depth int) relati
 		return rel
 	}
 	values := member.and(boundsHolding(ax.Constraints, bx.Constraints))
-	detail, adoptable := j.detailOf(ax, bx)
-	return verdict(values, detail, adoptable)
+	return verdict(values, j.detailOf(ax, bx))
 }
 
 // admitsEmpty reports whether a container with extrasValue admits the empty

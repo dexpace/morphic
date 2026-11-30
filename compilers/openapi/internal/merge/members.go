@@ -91,8 +91,8 @@ func (idx *ModelPropertyDeclarations) members(shared map[string]bool, inherited 
 // the model's property at pos, or appends one where pos is -1. A member only
 // the model declares keeps its identity (Merger.fold), and so does one it
 // declares beside an entry's where no other model holds the own declaration
-// the walk met first (heldAlone), so two at different depths follow their
-// order (GitHub #1931). Any other takes an identity in the composed namespace
+// identityDeclaration elects (heldAlone), so no order of them moves it (GitHub
+// #1931). Any other takes an identity in the composed namespace
 // (composedMember), placed by where its declarations are written
 // (assembledFrom). Each report lists the member it decided (deciding).
 func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []declaration) []ir.Diagnostic {
@@ -109,11 +109,16 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 		return deciding(diags, merged.ID)
 	}
 	own := slices.DeleteFunc(slices.Clone(decls), isBrought)
-	field := composedMember(merger.IDs, idx.m, decls[0].property.WireName)
-	kept := len(own) > 0 && idx.heldAlone(merger, own[0])
-	if kept {
+	var field jsontext.Pointer
+	var elected ir.Property
+	if len(own) > 0 {
 		judged, _ := judgedFirst(&merger, own)
+		elected = identityDeclaration(judged).property
 		_, field = fieldSpan(judged)
+	}
+	kept := len(own) > 0 && idx.heldAlone(merger, elected)
+	if !kept {
+		field = composedMember(merger.IDs, idx.m, decls[0].property.WireName)
 	}
 	var assembled []jsontext.Pointer
 	if !kept {
@@ -123,7 +128,7 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 	merger.discardDropped(decls, merged)
 	inferred := merged.Provenance.Inferred
 	if kept {
-		merged.ID, merged.Provenance = own[0].property.ID, own[0].property.Provenance
+		merged.ID, merged.Provenance = elected.ID, elected.Provenance
 	} else {
 		merged.ID, merged.Provenance = merger.IDs.ComposedProperty(field), merger.Doc.At(field, assembled...)
 	}
@@ -289,13 +294,13 @@ func assembledFrom(decls []declaration) []jsontext.Pointer {
 // which another model holds.
 func isBrought(declarationValue declaration) bool { return declarationValue.via != nil }
 
-// heldAlone reports whether no model but this one holds declarationValue, its
-// own declaration, so the member it decides may keep declarationValue's
-// identity: declarationValue is written inside the model's schema, as the body
-// a distributed variant shares with its siblings is not, and no schema between
-// the two stands as a node of its own (Merger.carriedApart).
-func (idx *ModelPropertyDeclarations) heldAlone(merger Merger, declarationValue declaration) bool {
-	model, at := idx.m.Provenance.Pointer, declarationValue.property.Provenance
+// heldAlone reports whether no model but this one holds declared, its own
+// declaration, so the member it decides may keep declared's identity: declared
+// is written inside the model's schema, as the body a distributed variant
+// shares with its siblings is not, and no schema between the two stands as a
+// node of its own (Merger.carriedApart).
+func (idx *ModelPropertyDeclarations) heldAlone(merger Merger, declared ir.Property) bool {
+	model, at := idx.m.Provenance.Pointer, declared.Provenance
 	return model.Contains(at.Pointer) && !merger.carriedApart(at, model)
 }
 

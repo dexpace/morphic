@@ -236,36 +236,52 @@ func TestFold_AMeetingNoNodeHoldsKeepsTheWinner(t *testing.T) {
 }
 
 // TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept pins a detail two
-// declarations meeting the winner each add, differently: the minted node takes
-// the later's, and the earlier is reported, naming the detail as a document
-// spells it, and kept, its narrower element still adopted. The report names
-// as kept the first written of the declarations giving the detail kept, so a
-// fourth agreeing with the third, written after it, changes nothing.
+// declarations meeting the winner each add, differently. The two are copies
+// differing in a note, so the minted node takes the least copy's, whatever
+// their order (GitHub #2099), and the other is reported, naming the detail as
+// a document spells it, and kept, its narrower element still adopted. The
+// report names as kept the first written of the declarations giving the detail
+// kept, so a fourth agreeing with it, written after the other, changes nothing.
 func TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept(t *testing.T) {
 	t.Parallel()
 	for name, targets := range map[string][]ir.TypeID{
 		"three declarations": {"type/ints-min", "type/i32s-one", "type/i32s-other"},
-		"a fourth agreeing":  {"type/ints-min", "type/i32s-one", "type/i32s-other", "type/i32s-other-again"},
+		"a fourth agreeing":  {"type/ints-min", "type/i32s-one", "type/i32s-other", "type/i32s-one-again"},
 	} {
-		reg := meetRegistry()
-		reg["type/ints-min"] = &ir.List{ID: "type/ints-min", Anonymous: true, Provenance: ptrAt(declaredAt(0)),
-			ElementType: primitiveRef(ir.PrimitiveInteger), Constraints: &ir.Constraints{MinItems: new(int64(1))}}
-		reg["type/i32s-other-again"] = &ir.List{ID: "type/i32s-other-again", Anonymous: true,
-			Provenance: ptrAt(declaredAt(3)), Docs: ir.Docs{Description: "other"}, ElementType: primitiveRef(ir.PrimitiveInt32)}
-		stubbed, recorded := stubMerger(reg)
+		for _, order := range [][]ir.TypeID{targets, {targets[0], targets[2], targets[1]}} {
+			reg := meetRegistry()
+			reg["type/ints-min"] = &ir.List{ID: "type/ints-min", Anonymous: true, Provenance: ptrAt(declaredAt(0)),
+				ElementType: primitiveRef(ir.PrimitiveInteger), Constraints: &ir.Constraints{MinItems: new(int64(1))}}
+			reg["type/i32s-one-again"] = &ir.List{ID: "type/i32s-one-again", Anonymous: true,
+				Provenance: ptrAt(declaredAt(3)), Docs: ir.Docs{Description: "one"}, ElementType: primitiveRef(ir.PrimitiveInt32)}
+			placeAtDeclarations(reg, order)
+			stubbed, recorded := stubMerger(reg)
 
-		got := stubbed.fold(declsOf(targets...))
+			got := stubbed.fold(declsOf(order...))
 
-		list, ok := reg[got.Type.Target].(*ir.List)
-		require.True(t, ok, name)
-		assert.Equal(t, "other", list.Docs.Description, name)
-		assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, name)
-		assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, list.Constraints, name)
-		require.Len(t, *recorded, 1, name)
-		assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer, name)
-		assert.Equal(t, []ir.Related{{Role: ir.RelatedKept, Provenance: ptrAt(declaredAt(2))}}, (*recorded)[0].Related, name)
-		assert.Contains(t, (*recorded)[0].Message, "give the docs of a type", "the detail is named as a document spells it: %s", name)
-		assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(1)), name)
+			list, ok := reg[got.Type.Target].(*ir.List)
+			require.True(t, ok, name)
+			assert.Equal(t, "one", list.Docs.Description, name)
+			assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, name)
+			assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, list.Constraints, name)
+			other := declaredAt(slices.Index(order, "type/i32s-other"))
+			require.Len(t, *recorded, 1, name)
+			assert.Equal(t, other, (*recorded)[0].Provenance.Pointer, name)
+			kept := declaredAt(slices.Index(order, "type/i32s-one"))
+			assert.Equal(t, []ir.Related{{Role: ir.RelatedKept, Provenance: ptrAt(kept)}}, (*recorded)[0].Related, name)
+			assert.Contains(t, (*recorded)[0].Message, "give the docs of a type", "the detail is named as a document spells it: %s", name)
+			assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(other), name)
+		}
+	}
+}
+
+// placeAtDeclarations writes each anonymous node of targets at the declaration
+// declsOf gives it, so the node is hoisted there.
+func placeAtDeclarations(reg map[ir.TypeID]ir.TypeDef, targets []ir.TypeID) {
+	for i, target := range targets {
+		if typeCommon := reg[target].Common(); typeCommon.Anonymous {
+			typeCommon.Provenance = ptrAt(declaredAt(i))
+		}
 	}
 }
 

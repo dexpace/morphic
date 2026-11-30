@@ -381,9 +381,12 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a narrower element lacking detail the broader holds", "type/list-i32", "type/list-int-described", relMeet},
 		{"a narrower element lacking examples the broader gives", "type/list-i32", "type/list-int-exampled", relOverlap},
 		{"two lists of one element, one described", "type/list-i32", "type/list-i32-described", relOverlap},
-		{"two hoisted lists of one element, one described", "type/list-i32-h1", "type/list-i32-h-described", relOverlap},
+		// A description says nothing of a value (GitHub #1889), so two hoisted
+		// copies differing in one are one type, and two declared apart overlap
+		// as two alike do.
+		{"two hoisted lists of one element, one described", "type/list-i32-h1", "type/list-i32-h-described", relSame},
 		{"a narrower element lacking what the broader keeps", "type/list-i32", "type/list-int-kept", relMeet},
-		{"two opaque scalars, one described", "type/scalar-opaque", "type/scalar-opaque-doc", relUnrelated},
+		{"two opaque scalars, one described", "type/scalar-opaque", "type/scalar-opaque-doc", relOverlap},
 		{"an enum within another", "type/enum-str", "type/enum-ab", firstTypeIsNarrower},
 		{"an enum within another saying its shared member otherwise", "type/enum-str", "type/enum-ab-doc", relOverlap},
 		{"two lists of lists whose elements meet", "type/lists-min", "type/lists-max", relMeet},
@@ -435,7 +438,7 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"an alias of a list against one it meets", "type/alias-list-i32-min", "type/list-i32-max", relMeet},
 		{"an alias of a time scalar holding a bound a time meets", "type/lit-time", "type/alias-scalar-time", firstTypeIsNarrower},
 		{"an alias of a time holding docs a time scalar gives otherwise", "type/alias-lit-time-doc", "type/scalar-time-doc", relOverlap},
-		{"two aliases of one list saying it otherwise, judged as two scalars", "type/alias-list-i32-min", "type/alias-list-i32-min-doc", relUnrelated},
+		{"two aliases of one list saying it otherwise, judged as two scalars", "type/alias-list-i32-min", "type/alias-list-i32-min-doc", relOverlap},
 		{"a time against an alias of a time scalar the view cannot read", "type/lit-time", "type/alias-time-ref", relOverlap},
 		{"two enums differing in closedness", "type/enum-str", "type/enum-str-closed", relOverlap},
 		{"an alias of the top type against the top it stands for", "type/alias-doc-scalar-any", "type/scalar-any", firstTypeIsNarrower},
