@@ -147,22 +147,22 @@ func TestPartUnions_KeepsADefaultContentTypeByAllItTurnsOn(t *testing.T) {
 		"type/tags":   &ir.List{ID: "type/tags", ElementType: ir.TypeRef{Target: "type/text"}},
 		"type/nested": &ir.List{ID: "type/nested", ElementType: ir.TypeRef{Target: "type/tags"}},
 	}
-	chains := chainsOver(reg)
 	v31, v32 := specrules.Table().EncodingRules("3.1.0"), specrules.Table().EncodingRules("3.2.0")
-	part := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) func(*testing.T, *partUnions) []string {
-		return func(t *testing.T, partUnionsValue *partUnions) []string {
+	type reading = func(*testing.T, *partUnions, *runChains) []string
+	part := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) reading {
+		return func(t *testing.T, partUnionsValue *partUnions, chains *runChains) []string {
 			t.Helper()
 			types, ok := partUnionsValue.partDefault(chains, rules, &ir.Property{Type: ir.TypeRef{Target: of}}, by)
 			require.True(t, ok, "the values of a part of %s are read", of)
 			return types
 		}
 	}
-	item := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) func(*testing.T, *partUnions) []string {
-		return func(_ *testing.T, partUnionsValue *partUnions) []string {
+	item := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) reading {
+		return func(_ *testing.T, partUnionsValue *partUnions, chains *runChains) []string {
 			return partUnionsValue.itemDefault(chains, rules, ir.TypeRef{Target: of}, by)
 		}
 	}
-	for name, pair := range map[string][2]func(*testing.T, *partUnions) []string{
+	for name, pair := range map[string][2]reading{
 		"a part and an item of one list":   {part("type/tags", v32, unencoded), item("type/tags", v32, unencoded)},
 		"an item under two minors' rules":  {item("type/tags", v31, unencoded), item("type/tags", v32, unencoded)},
 		"an item encoded and not":          {item("type/text", v31, unencoded), item("type/text", v31, encoded)},
@@ -171,12 +171,13 @@ func TestPartUnions_KeepsADefaultContentTypeByAllItTurnsOn(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			alone := pair[1](t, newPartUnions())
-			require.NotEqual(t, pair[0](t, newPartUnions()), alone, "the two readings differ")
+			chains := chainsOver(reg)
+			alone := pair[1](t, newPartUnions(), chains)
+			require.NotEqual(t, pair[0](t, newPartUnions(), chains), alone, "the two readings differ")
 
 			shared := newPartUnions()
-			pair[0](t, shared)
-			assert.Equal(t, alone, pair[1](t, shared), "the second reading takes its own answer")
+			pair[0](t, shared, chains)
+			assert.Equal(t, alone, pair[1](t, shared, chains), "the second reading takes its own answer")
 		})
 	}
 }

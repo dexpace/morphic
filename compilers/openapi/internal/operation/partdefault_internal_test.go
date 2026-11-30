@@ -59,7 +59,6 @@ func defaultsRegistry() ir.TypeRegistry {
 func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 	t.Parallel()
 	reg := defaultsRegistry()
-	chains := chainsOver(reg)
 	const (
 		octet = "application/octet-stream"
 		text  = "text/plain"
@@ -107,6 +106,7 @@ func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			chains := chainsOver(reg)
 			for version, want := range map[string]string{"3.0.3": tc.v30, "3.1.0": tc.v31, "3.2.0": tc.v32} {
 				got := defaultContentType(newPartUnions(), chains, specrules.Table().EncodingRules(version), []ir.TypeRef{{Target: tc.value}}, tc.encodedBy)
 				if want == "" {
@@ -117,7 +117,7 @@ func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 			}
 		})
 	}
-	rules := specrules.Table().EncodingRules("3.1.0")
+	chains, rules := chainsOver(reg), specrules.Table().EncodingRules("3.1.0")
 	assert.Equal(t, []string{"text/plain"}, defaultContentType(newPartUnions(), chains, rules,
 		[]ir.TypeRef{{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, {Target: ir.PrimitiveTypeID(ir.PrimitiveBool)}}, unencoded),
 		"values of one row take it")
