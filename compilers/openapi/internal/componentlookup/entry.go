@@ -31,22 +31,25 @@ func Object[T, S any, R interface {
 }
 
 // ObjectAt is Object with the position declaring what it returns, and use for
-// an inline entry, which declares its own object where it is written. It notes
-// in scope.Reached each position of the source the chain passes, its end
-// included: the declarations the IR carries through their uses.
+// an inline entry, which declares its own object where it is written, and the
+// chain's hops (Hops), read once for a caller that reads them too: none for an
+// inline entry or one that resolves to nothing. It notes in scope.Reached each
+// position of the source the chain passes, its end included: the declarations
+// the IR carries through their uses.
 func ObjectAt[T, S any, R interface {
 	*S
 	Referenced[T]
-}](scope Scope, ref R, use reftable.DocumentPointer) (*T, reftable.DocumentPointer) {
+}](scope Scope, ref R, use reftable.DocumentPointer) (*T, reftable.DocumentPointer, []Hop[R]) {
 	obj, reference := objectAt[T, S](scope.Bindings, ref)
 	if obj == nil || reference == nil {
-		return obj, use
+		return obj, use, nil
 	}
-	for _, hop := range Hops[T, S](scope.Bindings, ref) {
+	hops := Hops[T, S](scope.Bindings, ref)
+	for _, hop := range hops {
 		scope.Reached.noteSource(hop.At)
 	}
 	scope.Reached.noteSource(reference.Chain.End)
-	return obj, reference.Chain.End
+	return obj, reference.Chain.End, hops
 }
 
 // objectAt is Object with the table's entry for ref's Reference Object, or nil
