@@ -16,7 +16,8 @@ import (
 // and its alias chains: the registry and its lookup, the run's index of its
 // chains (schema.RunAliasChainIndex), and, over it, the first encoding a
 // scalar of each alias's chain names, each chain read once for the run. Of a
-// chain's end it holds only the ID, reading the node when asked.
+// chain's end it holds only the ID, reading the node when asked. Like its
+// index, it is not safe for concurrent use.
 type runChains struct {
 	reg       ir.TypeRegistry
 	lookup    func(ir.TypeID) (ir.TypeDef, bool)

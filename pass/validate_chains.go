@@ -8,7 +8,8 @@ import "github.com/dexpace/morphic/ir"
 // aliasChains is what a Validate run reads of a document's alias chains, each
 // read once for the run however many values and positions read it: an index
 // over the document's types, and for each alias the bounds and encodings of
-// the aliases from it to its chain's end.
+// the aliases from it to its chain's end. Like its index, it is not safe for
+// concurrent use.
 type aliasChains struct {
 	types   ir.TypeRegistry
 	index   *ir.AliasChainIndex
