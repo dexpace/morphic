@@ -494,7 +494,7 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 	comp := refinementValue.comp
 	comp.disjoint = disjointAtoms(loweringContext, schema, refinedAtoms(loweringContext, schema, refinementValue))
 	if len(comp.disjoint) == 0 {
-		comp.disjoint = pairApartReported(loweringContext, schema)
+		comp.disjoint = pairApart(loweringContext, schema)
 	}
 	if len(comp.disjoint) == 0 && refinementValue.contradicts {
 		comp.disjoint = conjunctsApart(loweringContext, schema)

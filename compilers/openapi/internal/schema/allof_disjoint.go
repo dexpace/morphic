@@ -439,42 +439,8 @@ const unionShape = "the union it lowered as"
 // keyword, and the position lowered as shape.
 func diagUnionsShareNothing(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	comp := allOfComposition{pointer: pointer}
-	comp.disjoint = pairApartReported(loweringContext, schema)
+	comp.disjoint = pairApart(loweringContext, schema)
 	return diagDisjointConjuncts(loweringContext, comp, shape)
-}
-
-// pairApartReported is pairApart for a report, which a null both unions may
-// admit as the null verdict reads it, the policy's among them, leaves
-// unreported: the two share that value.
-func pairApartReported(loweringContext lowering.Ctx, schema *statement.Schema) []string {
-	apart := pairApart(loweringContext, schema)
-	if apart == nil || pairMayShareNull(loweringContext, schema) {
-		return nil
-	}
-	return apart
-}
-
-// pairMayShareNull reports whether every union written for the position
-// schema, beside its allOf or on its inline entries, may admit null as
-// loweringContext's policy reads it (branchesNull).
-func pairMayShareNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema))
-	dep := nullVerdictStore(loweringContext).settled
-	holders := []*statement.Schema{schema}
-	for _, entry := range allOfEntries(loweringContext, schema, "").entries {
-		if entry.schema.Ref == nil && declaresUnion(entry.schema.Schema) {
-			holders = append(holders, entry.schema.Schema)
-		}
-	}
-	for _, holder := range holders {
-		choice := holder.ChoiceKeywords()
-		for _, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
-			if len(branches) > 0 && !branchesNull(loweringContext, branches, dep).mayAdmit(loweringContext) {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // keywordRank orders the keywords a disjoint report names a conjunct by: the
