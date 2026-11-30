@@ -90,16 +90,19 @@ func readUnevaluatedReach(loweringContext lowering.Ctx, schema *statement.Schema
 // writesUntypedEvaluator reports whether the schema reached writes an
 // evaluator of locations the IR does not type into the node an unevaluated
 // keyword reads over: an if, a dependentSchemas, a contains, an anyOf, a oneOf
-// whose branches may overlap (oneOfExclusive), a dynamic reference read as no
-// $ref, whose target the walk cannot see (composedReach.expands), or an allOf
-// whose entries a cut read or the flattening depth keeps whole, unread.
+// whose branches may overlap (oneOfExclusive), a dynamic reference the
+// bindings read as no $ref and that expands nowhere the walk reads it
+// (composedReach.expansion), whose target it cannot see, or an allOf whose
+// entries a cut read or the flattening depth keeps whole, unread.
 func writesUntypedEvaluator(loweringContext lowering.Ctx, reached composedReach) bool {
 	schema := reached.schema
 	if hasKey(schema, "if") || hasKey(schema, "dependentSchemas") || hasKey(schema, "contains") {
 		return true
 	}
-	if declaresDynamicRef(schema) && !reached.expands(loweringContext) {
-		return true
+	if declaresDynamicRef(schema) && loweringContext.Statements().Read(schema).Ref == nil {
+		if _, expanded := reached.expansion(loweringContext); !expanded {
+			return true
+		}
 	}
 	if len(schema.AllOf) > 0 {
 		if decision := decisionOf(loweringContext, schema); decision.keepsAllOfWhole || decision.r.cutBy != "" {
@@ -289,29 +292,30 @@ type composedReach struct {
 	entryApart bool
 }
 
-// expands reports whether the dynamic reference r's schema writes lowers as
-// a reference to a node the walk can read: the bindings read it as a $ref,
-// or, r reached anywhere but as an entry apart, it expands read alone
-// (dynamicExpansionOf), as its $ref twin lands.
-func (r composedReach) expands(loweringContext lowering.Ctx) bool {
-	return r.target(loweringContext) != nil
+// expansion returns the statement a dynamic reference r's schema writes, which
+// the bindings read as no $ref, expands to where r is reached, as its $ref
+// twin lands: anywhere but as an entry apart, where it expands read alone
+// (dynamicExpansionOf); and false where it expands to none.
+func (r composedReach) expansion(loweringContext lowering.Ctx) (*statement.Statement, bool) {
+	if r.entryApart {
+		return nil, false
+	}
+	at, expanded := dynamicExpansionOf(loweringContext, loweringContext.Statements().Read(r.schema))
+	if !expanded {
+		return nil, false
+	}
+	return loweringContext.Statements().At(at), true
 }
 
 // target returns the statement r's own reference lands on: its $ref's first
-// hop (declaredOf), else, r reached anywhere but as an entry apart, where a
-// dynamic reference it writes expands to (dynamicExpansionOf); nil for none.
+// hop (declaredOf), else where a dynamic reference it writes expands to
+// (expansion); nil for none.
 func (r composedReach) target(loweringContext lowering.Ctx) *statement.Statement {
-	st := loweringContext.Statements().Read(r.schema)
-	if target, _ := declaredOf(loweringContext, st); target != nil {
+	if target, _ := declaredOf(loweringContext, loweringContext.Statements().Read(r.schema)); target != nil {
 		return target
 	}
-	if r.entryApart {
-		return nil
-	}
-	if at, expanded := dynamicExpansionOf(loweringContext, st); expanded {
-		return loweringContext.Statements().At(at)
-	}
-	return nil
+	expanded, _ := r.expansion(loweringContext)
+	return expanded
 }
 
 // evaluatesPastTheFlattening reports whether the schema r reaches evaluates
