@@ -50,10 +50,17 @@ type boundHomes struct {
 func (h boundHomes) reads(schema *statement.Schema) keySet {
 	out := boundsRead(schema, h.value, nil)
 	if h.collection {
-		out |= collectionReads(schema) &^ keyBit("uniqueItems")
-		if referenceHolds(schema, "uniqueItems") {
-			out |= keyBit("uniqueItems")
-		}
+		out |= heldCollectionReads(schema)
+	}
+	return out
+}
+
+// heldCollectionReads returns the collection bounds of schema a field states,
+// uniqueItems only where it holds it, true (referenceHolds).
+func heldCollectionReads(schema *statement.Schema) keySet {
+	out := collectionReads(schema) &^ keyBit("uniqueItems")
+	if referenceHolds(schema, "uniqueItems") {
+		out |= keyBit("uniqueItems")
 	}
 	return out
 }
@@ -347,13 +354,14 @@ func ownBound(loweringContext lowering.Ctx, schema *statement.Schema, keyword st
 // its position admits: none of a value set's, the value bounds of the types a
 // Scalar built for each type its lowering names (typingOf) takes, the
 // collection bounds of an array's List or Tuple, a type list's variant's among
-// them, a union's of oneOf or anyOf the value bounds alone, and an object's
-// property counts, which lowerModel reads of a type list's voices.
+// them, a union's of oneOf or anyOf the value bounds alone where the union is
+// the node, none beside it (hasUnionSiblings), and an object's property
+// counts, which lowerModel reads of a type list's voices.
 func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchValue dispatch, takes kindSet) boundHomes {
 	if dispatchValue.won == "const" || dispatchValue.won == "enum" {
 		return boundHomes{}
 	}
-	if declaresUnion(schema) {
+	if declaresUnion(schema) && !hasUnionSiblings(loweringContext, schema, bottomAt(loweringContext, schema)) {
 		return boundHomes{value: takes}
 	}
 	return typingHomes(schema, typingOf(loweringContext, schema), takes)
@@ -367,13 +375,13 @@ func typingHomes(schema *statement.Schema, typingValue typing, takes kindSet) bo
 	}
 	var homes boundHomes
 	for _, st := range typingValue.types {
-		h := typeHome(schema, st, typingValue.types, takes)
-		homes.value |= h.value
-		homes.collection = homes.collection || h.collection
-		homes.numberText = homes.numberText || h.numberText
-		homes.elements = homes.elements || h.elements
-		homes.format = homes.format || h.format
-		homes.content = homes.content || h.content
+		typeHomes := typeHome(schema, st, typingValue.types, takes)
+		homes.value |= typeHomes.value
+		homes.collection = homes.collection || typeHomes.collection
+		homes.numberText = homes.numberText || typeHomes.numberText
+		homes.elements = homes.elements || typeHomes.elements
+		homes.format = homes.format || typeHomes.format
+		homes.content = homes.content || typeHomes.content
 	}
 	return homes
 }

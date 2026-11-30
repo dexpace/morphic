@@ -306,7 +306,8 @@ func (w *admissionReader) written(schema *statement.Schema, nullable bool) admit
 
 // writtenKinds reads a schema's `type`, with the null a `nullable: true` adds
 // to it, beside a $ref as anywhere, where the dialect defines the keyword, as
-// nullable says. A schema writing none, a null `type` among them (writesType),
+// nullable says, each word as a schema writing it alone lowers it
+// (loweredTypeKinds). A schema writing none, a null `type` among them (writesType),
 // admits every kind, whatever shape keywords it writes: each passes an
 // instance of another kind (docs/compilers/openapi.md#shape-applicator).
 func writtenKinds(schema *statement.Schema, nullable bool) kindSet {
@@ -315,7 +316,7 @@ func writtenKinds(schema *statement.Schema, nullable bool) kindSet {
 	}
 	var out kindSet
 	for _, jsonSchemaTypeName := range schema.Types() {
-		out |= kindOfType(jsonSchemaTypeName)
+		out |= loweredTypeKinds(jsonSchemaTypeName)
 	}
 	if nullable && nullableTrue(schema) {
 		out |= kindNull

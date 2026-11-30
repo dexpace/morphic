@@ -53,7 +53,7 @@ func claimKeeping(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 	if len(keepingValue.keys) == 0 {
 		return nil
 	}
-	keeper := &annotation.KeptKeywordKeeping{Keep: keepingValue.keep}
+	keeper := &annotation.KeptKeywordKeeping{Keep: keepingValue.keep, KeepAtPosition: keepingValue.keepAtPosition}
 	for _, keyword := range keepingValue.keys {
 		node := keyNode(schema, keyword)
 		if node == nil {
@@ -215,6 +215,22 @@ func claimWritings(loweringContext lowering.Ctx, ts *compile.Types, claims *anno
 		if claimWritten(loweringContext, claims, site, entry.schema.Schema, keywords, met.consumedFrom(entry.schema.Schema)) {
 			claims.AddEntry(loweredEntrySite(loweringContext, ts, comp, entry, site))
 		}
+	}
+}
+
+// recordFoldedEntry records on claims the entry of comp written at site, a
+// folded entry claiming what its fold keeps, as written: of several entries
+// keeping a value alike, the settlement reports it at the one whose entry as
+// written sorts first, so the order of entries written otherwise decides
+// nothing (docs/compilers/openapi.md#allof-inline-residue). A folded entry
+// keeps nothing another writer writes otherwise, which keeps its entry, so
+// its record words no apart report. An entry comp does not hold is recorded
+// by no one.
+func recordFoldedEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, comp allOfComposition, site annotation.WritingSite) {
+	if site.Order >= 0 {
+		entry := comp.entries[site.Order]
+		whole, _ := renderedWhole(entry.schema.Node)
+		claims.AddEntry(annotation.KeptEntry{Site: site, Whole: whole, Provenance: loweringContext.Place().At(entry.pointer)})
 	}
 }
 

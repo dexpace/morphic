@@ -82,6 +82,55 @@ func appendRelatedViolations(vs []Violation, related reflect.Value, at ir.WalkPa
 	})
 }
 
+// checkDecidedNodes asserts each related entry of a document's findings saying
+// the finding decided a node names one the document holds: a type of its
+// registry, or a property one of its models declares
+// (docs/ir/provenance.md#related-places). A node pruning removed or no stage
+// minted leaves a consumer listing what a finding decided with nothing to
+// read. An entry naming no node is ir/related-names-no-node's. The nodes are
+// listed only once a document's findings decide one.
+func checkDecidedNodes(doc *ir.Document) []Violation {
+	var vs []Violation
+	var held map[string]bool
+	for i, diagnostic := range doc.Diagnostics {
+		for j, related := range diagnostic.Related {
+			node := related.Provenance.Node
+			if related.Role != ir.RelatedDecided || node == "" {
+				continue
+			}
+			if held == nil {
+				held = heldNodes(doc)
+			}
+			if held[node] {
+				continue
+			}
+			vs = append(vs, Violation{
+				Code:    "ir/related-decided-unresolved",
+				Message: "diagnostic says it decided node " + strconv.Quote(node) + ", which the document does not hold",
+				Path:    ir.DocumentPath + ".Diagnostics[" + strconv.Itoa(i) + "].Related[" + strconv.Itoa(j) + "].Provenance",
+			})
+		}
+	}
+	return vs
+}
+
+// heldNodes is the set of the nodes a finding may decide that doc holds: each
+// type of its registry, and each property its models declare.
+func heldNodes(doc *ir.Document) map[string]bool {
+	held := make(map[string]bool, len(doc.Types))
+	for id, td := range doc.Types {
+		held[string(id)] = true
+		model, isModel := td.(*ir.Model)
+		if !isModel || ir.IsNilTypeDef(td) {
+			continue
+		}
+		for _, property := range model.Properties {
+			held[string(property.ID)] = true
+		}
+	}
+	return held
+}
+
 // appendWriterViolation reports a WrittenBy that names no overlay writing into
 // src (docs/ir/provenance.md): 0 says src wrote it, and any other index must be
 // an overlay entry of sources other than src itself, since only an overlay

@@ -512,16 +512,22 @@ func TestAllOfEntryFolding_AnExampleRenderingNothingStillAgrees(t *testing.T) {
 }
 
 // TestAllOfEntryFolding_AValueThatWillNotRenderAgreesWithNothing pins two
-// entries writing one value no JSON holds: neither can be shown to say what the
-// other does, so neither folds, and each is reported as the whole entry it
-// could not keep.
+// entries writing one value no JSON holds under a key no dialect defines:
+// neither can be shown to say what the other does, so neither folds, and each
+// is refused at its keyword. An extension no JSON holds is left out wherever
+// it is kept, so two entries writing one fold as their twin without it does,
+// agreeing on the rest.
 func TestAllOfEntryFolding_AValueThatWillNotRenderAgreesWithNothing(t *testing.T) {
 	t.Parallel()
-	const bad = "{x-t: " + unpreservableValue + "}"
+	const bad = "{foo: " + unpreservableValue + "}"
 	_, diags := parseFull(t, foldedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+bad+", "+bad+"]}"))
-	for _, at := range []string{"/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2"} {
-		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, at), at)
-	}
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/S/allOf/1/foo", "/components/schemas/S/allOf/2/foo"},
+		openapitest.PointersOf(diags, diag.UnpreservableConstruct))
+
+	const extension = "{description: d" + unconvertibleExtension + "}"
+	doc := requireKeptWithoutExtension(t, parseFull, foldedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+extension+", "+extension+"]}"),
+		unconvertibleExtension, "/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2")
+	assert.Equal(t, "d", typeByName(doc, "S").Common().Docs.Description, "the entries agree on the rest, so they fold")
 }
 
 // TestAllOfEntryFolding_KeywordsOneEntryHoldsDisagreeAsOne pins the keywords a
@@ -602,7 +608,8 @@ func TestFoldedAllOfEntries_AnUnevaluatedKeywordStaysWithItsEntry(t *testing.T) 
 // TestAllOfEntryFolding_AUseBindingKeywordReachesItsCarrierOrItsNode pins
 // readOnly and default on an entry: a carrier holds them as beside the allOf, a
 // union distributed across it or not, and with no carrier a node the position
-// owns keeps them verbatim, reported at the keyword.
+// owns keeps them verbatim, two entries writing one alike at the nearest,
+// reported at the position, as order alone tells the two apart.
 func TestAllOfEntryFolding_AUseBindingKeywordReachesItsCarrierOrItsNode(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Base: {type: object, properties: {id: {type: string}}}
@@ -630,7 +637,7 @@ func TestAllOfEntryFolding_AUseBindingKeywordReachesItsCarrierOrItsNode(t *testi
 	entry, ok := bare.Unmodeled["openapi:readOnly"]
 	require.True(t, ok, "got %v", bare.Unmodeled)
 	assert.Equal(t, "/components/schemas/Bare/allOf/1/readOnly", string(entry.Provenance.Pointer), "the nearest of the two")
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Bare/allOf/1/readOnly"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Bare"))
 }
 
 // TestFoldedAllOfEntries_APromotedExtensionReadsFromAnEntry pins a key the

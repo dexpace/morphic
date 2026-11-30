@@ -477,7 +477,6 @@ func TestRefinement_DisjointConjunctsStayAComposition(t *testing.T) {
 		warns  int
 	}{
 		"two kinds":        {"{allOf: [{type: integer}, {type: string}]}", 1},
-		"a null alone":     {"{allOf: [{type: string, nullable: true}, {type: integer, nullable: true}]}", 2},
 		"an object beside": {"{allOf: [{$ref: '#/components/schemas/Owner'}, {type: string}]}", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -487,6 +486,89 @@ func TestRefinement_DisjointConjunctsStayAComposition(t *testing.T) {
 			require.True(t, ok, "no value satisfies it, so nothing refines: got %T", typeByName(doc, "Disj"))
 			assert.NotEmpty(t, model.Unmodeled, "each entry is kept")
 			assert.Equal(t, tc.warns, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning))
+		})
+	}
+}
+
+// TestRefinement_AnInlinePrincipalReportsInOrder pins the order of what an
+// allOf lowered from an inline entry reports. The entry's own findings, a
+// keyword its node has no home for, come before the position's, the null a 3.0
+// nullable infers, whether the nullable is written on another entry or beside
+// the allOf. Among the entry's own, what its node's readers keep comes before
+// the content vocabulary that node holds none of, and a bound a number written
+// as text cannot hold before what the node has no home for; a value set's
+// entry reports before the position too, in the settlement's order.
+func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
+	t.Parallel()
+	const entry = "/components/schemas/P/allOf/0"
+	nullableFindings := func(nullable string) []string {
+		return []string{
+			"warning openapi/validation/validation-no-effect " + nullable,
+			"info " + diag.DegradedConstruct + " " + entry,
+			"info " + diag.InferredNullable + " " + nullable,
+		}
+	}
+	for name, tc := range map[string]struct {
+		version, schema string
+		want            []string
+		// messages, where set, names a phrase of each finding's message, in
+		// order, telling apart two findings want spells alike.
+		messages []string
+	}{
+		"a nullable on another entry": {
+			version: "3.0.3", schema: "{allOf: [{type: string, maxItems: 2}, {nullable: true}]}",
+			want: nullableFindings("/components/schemas/P/allOf/1/nullable"),
+		},
+		"a nullable beside the allOf": {
+			version: "3.0.3", schema: "{nullable: true, allOf: [{type: string, maxItems: 2}]}",
+			want: nullableFindings("/components/schemas/P/nullable"),
+		},
+		"items and contentMediaType on an integer entry": {
+			version: "3.1.0", schema: "{allOf: [{type: integer, contentMediaType: text/plain, items: {type: string}, not: {const: 3}}], description: d}",
+			want: []string{
+				"info " + diag.DegradedConstruct + " " + entry,
+				"info " + diag.DegradedConstruct + " " + entry + "/contentMediaType",
+				"info " + diag.ValidationOnlyKeyword + " " + entry,
+			},
+		},
+		"a number written as text at items": {
+			version: "3.1.0", schema: "{type: array, items: {allOf: [{type: string, format: int64, maxLength: 3, required: [a]}], unknownWord: 4}}",
+			want: []string{
+				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0/maxLength",
+				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
+				"info " + diag.UnknownSchemaKeyword + " /components/schemas/P/items/unknownWord",
+			},
+		},
+		"a number written as text with content and items": {
+			version: "3.1.0", schema: `{allOf: [{type: string, format: int64, maximum: 5, items: {type: string}, contentMediaType: text/plain, not: {const: "3"}}]}`,
+			want: []string{
+				"info " + diag.DegradedConstruct + " " + entry + "/maximum",
+				"info " + diag.DegradedConstruct + " " + entry,
+				"info " + diag.ValidationOnlyKeyword + " " + entry,
+			},
+		},
+		"a value set at items": {
+			version: "3.1.0", schema: "{type: array, items: {allOf: [{enum: [a, b], maxLength: 3, minimum: 1}], maxLength: 5}}",
+			want: []string{
+				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
+				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
+				"info " + diag.DegradedConstruct + " /components/schemas/P/items",
+			},
+			messages: []string{"write maxLength otherwise", "no home for minimum", "no home for maxLength"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, diags := parseFull(t, openapitest.ComponentSpecVer(tc.version, "    P: "+tc.schema+"\n"))
+			got := make([]string, 0, len(diags))
+			for _, diagnostic := range diags {
+				got = append(got, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer))
+			}
+			assert.Equal(t, tc.want, got)
+			for i, message := range tc.messages {
+				require.Less(t, i, len(diags))
+				assert.Contains(t, diags[i].Message, message, "finding %d", i)
+			}
 		})
 	}
 }
@@ -792,8 +874,7 @@ func TestRefinement_ReachesNoFurtherThanItCanRead(t *testing.T) {
 		"a false target": {
 			schemas: "    No: false\n    S: {allOf: [{$ref: '#/components/schemas/No'}, {type: string}]}\n",
 		},
-		"a type no schema defines": {schemas: "    S: {allOf: [{type: file}]}\n", errs: true},
-		"a false entry":            {schemas: "    S: {allOf: [{type: string}, false]}\n"},
+		"a false entry": {schemas: "    S: {allOf: [{type: string}, false]}\n"},
 		"a target narrowing an object": {
 			schemas: "    S: {allOf: [{$ref: '#/components/schemas/Owner'}, {type: object}]}\n",
 		},
@@ -1428,7 +1509,8 @@ func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 // TestRefinement_AlikeConjunctsPartOnWhatTheirNodeReads pins ties between
 // conjuncts admitting alike, in either order: the one writing a keyword its
 // node reads from it alone is the principal, keeping nothing; two writing such
-// keywords otherwise elect neither, the string both admit keeping both; a union written
+// keywords otherwise elect neither, the string both admit taking each from its
+// writer, the type both write kept once; a union written
 // twice is one, kept nowhere; and words beside the allOf tying with an entry
 // stand for the position, the entry folding, so a value set there is the
 // position's own node.
@@ -1444,10 +1526,10 @@ func TestRefinement_AlikeConjunctsPartOnWhatTheirNodeReads(t *testing.T) {
 		reports int
 	}{
 		"one writes content": {"", "{type: string}", "{type: string, contentEncoding: base64}", 0, false, "", 0},
-		// The type both write alike is kept once; each content keyword is
-		// reported at itself, and each entry's type at the entry.
+		// Each content keyword reaches the node off its writer, a Scalar of its
+		// own, and the type both write alike is one report.
 		"each writes other": {"", "{type: string, contentEncoding: base64}", "{type: string, contentMediaType: text/plain}",
-			3, false, ir.PrimitiveTypeID(ir.PrimitiveString), 4},
+			0, false, "type/anonymous/components/schemas/Holder/properties/f", 1},
 		"a union written twice":  {"", union, union, 0, false, "", 0},
 		"words beside the allOf": {"type: string, ", "{type: string, description: d}", "{type: string, minLength: 1}", 0, false, "", 0},
 		"a set beside the allOf": {"enum: [a, b], ", "{enum: [b, a]}", "{enum: [a, b], description: d}", 0, false,
@@ -2168,18 +2250,22 @@ func TestRefinement_DecidingSchemaIsAskedOfAWholeChain(t *testing.T) {
 }
 
 // TestRefinement_ItemsItCannotRenderRestateNothing pins the comparison of two
-// `items`, one of which holds what no JSON renders: neither restates the other,
-// in either order, and the one elected is the list at the position, its element
-// the one written beside what no JSON renders.
+// `items`, one of which holds an extension no JSON renders: in either order the
+// list at the position takes the string the two write, no alias standing for
+// what is kept nowhere, and the extension's finding stands once, at the items
+// writing it.
 func TestRefinement_ItemsItCannotRenderRestateNothing(t *testing.T) {
 	t.Parallel()
 	bad := "{type: array, items: {type: string, x-t: " + unpreservableValue + "}}"
 	good := "{type: array, items: {type: string}}"
 	for i, entries := range []string{bad + ", " + good, good + ", " + bad} {
-		doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+entries+"]}\n"))
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+entries+"]}\n"))
 		list, ok := typeByName(doc, "S").(*ir.List)
 		require.True(t, ok, "got %T", typeByName(doc, "S"))
-		assert.Equal(t, ir.TypeID(fmt.Sprintf("type/anonymous/components/schemas/S/allOf/%d/items", i)), list.ElementType.Target, entries)
+		assert.Equal(t, ir.TypeID("type/primitive/string"), list.ElementType.Target, entries)
+		badItems := jsontext.Pointer(fmt.Sprintf("/components/schemas/S/allOf/%d/items", i))
+		assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous"+badItems), entries)
+		assert.Equal(t, []jsontext.Pointer{badItems}, openapitest.PointersOf(diags, diag.DegradedConstruct), entries)
 	}
 }
 

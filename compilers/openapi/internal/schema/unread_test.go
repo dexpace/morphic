@@ -132,10 +132,10 @@ func TestUnhomedKeywords_PickedLoweringKeepsWhatItCannotRead(t *testing.T) {
 		kind       ir.TypeKind
 		kept       []string
 	}{
-		// The conjuncts share only null, so no report names them and the allOf
-		// composes, as one sharing no value does.
-		{"non-object type beside allOf", "{allOf: [{type: object, nullable: true, required: [a]}], type: string, nullable: true}",
-			ir.KindModel, []string{"openapi:type"}},
+		// The conjuncts share only null, so the position is the null type, as
+		// `{type: 'null'}` is, which homes no required.
+		{"non-object type beside allOf", "{allOf: [{type: object, nullable: true}], type: string, nullable: true, required: [a]}",
+			ir.KindEnum, []string{"openapi:required"}},
 		{"object type beside allOf", "{allOf: [{$ref: '#/components/schemas/BaseObj'}], type: object}",
 			ir.KindModel, nil},
 		// The value fits the type and format, so the literal's ValueType holds both.

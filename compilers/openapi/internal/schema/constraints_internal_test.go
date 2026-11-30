@@ -33,7 +33,7 @@ func TestConstraintsOf_NonSchemaInputs(t *testing.T) {
 		Standalone(oas3.NewJSONSchemaFromReference("#/components/schemas/Other")).Schema,
 	} {
 		var kept ir.Unmodeled
-		cons, diags := ConstraintsOf(lowerer.Ctx, &kept, schema, nil, "/p", boundHomes{value: anyInstance})
+		cons, diags := ConstraintsOf(lowerer.Ctx, &kept, schema, nil, "/p", anyInstance)
 		assert.Nil(t, cons)
 		assert.Empty(t, diags)
 		assert.Empty(t, kept)
@@ -70,7 +70,7 @@ func TestConstraintsOf_EmptyRefSchema(t *testing.T) {
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	js := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{Ref: new(references.Reference(""))})
 	var kept ir.Unmodeled
-	cons, diags := ConstraintsOf(lowerer.Ctx, &kept, Standalone(js).Schema, nil, "/p", boundHomes{value: anyInstance})
+	cons, diags := ConstraintsOf(lowerer.Ctx, &kept, Standalone(js).Schema, nil, "/p", anyInstance)
 	assert.Nil(t, cons)
 	assert.Empty(t, diags)
 	assert.Empty(t, kept)

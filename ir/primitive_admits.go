@@ -1,0 +1,148 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package ir
+
+import "strconv"
+
+// Bounds of the fixed-width integers, as the decimal literals inRange compares.
+const (
+	int8Min   = "-128"
+	int8Max   = "127"
+	int16Min  = "-32768"
+	int16Max  = "32767"
+	int32Min  = "-2147483648"
+	int32Max  = "2147483647"
+	int64Min  = "-9223372036854775808"
+	int64Max  = "9223372036854775807"
+	uint8Max  = "255"
+	uint16Max = "65535"
+	uint32Max = "4294967295"
+	uint64Max = "18446744073709551615"
+)
+
+// The IEEE 754 formats PrimitiveAdmits judges against: decimal128's digit
+// budget and exponent range, and the width of each binary float.
+const (
+	decimal128Digits    = 34
+	decimal128MaxMsdExp = 6144
+	decimal128MinLowExp = -6176
+	float32Bits         = 32
+	float64Bits         = 64
+)
+
+// PrimitiveAdmits reports whether value is a value of the primitive kind
+// primitiveKind, judged exactly, the one primitive admission check: a bounded
+// read of a number rather than a conversion, so an exponent no machine type
+// holds is refused, not overflowed. A kind with no judge, bytes or one ir does
+// not declare, admits nothing, which keeps a value off a field it cannot be
+// shown to fit (primitiveJudged).
+//
+// A null is not judged here: whether null is a value depends on the
+// reference's nullability, not on a kind.
+func PrimitiveAdmits(primitiveKind PrimitiveKind, value Value) bool {
+	switch primitiveKind {
+	case PrimitiveAny:
+		return true
+	case PrimitiveBool:
+		return value.Kind == ValueBool
+	case PrimitiveString:
+		return value.Kind == ValueString
+	case PrimitiveInt8:
+		return inRange(value, int8Min, int8Max)
+	case PrimitiveInt16:
+		return inRange(value, int16Min, int16Max)
+	case PrimitiveInt32:
+		return inRange(value, int32Min, int32Max)
+	case PrimitiveInt64:
+		return inRange(value, int64Min, int64Max)
+	case PrimitiveUint8:
+		return inRange(value, "0", uint8Max)
+	case PrimitiveUint16:
+		return inRange(value, "0", uint16Max)
+	case PrimitiveUint32:
+		return inRange(value, "0", uint32Max)
+	case PrimitiveUint64:
+		return inRange(value, "0", uint64Max)
+	case PrimitiveInteger:
+		decimal, ok := decimalOf(value)
+		return ok && decimal.IsInt()
+	case PrimitiveNumber, PrimitiveFloat, PrimitiveDecimal:
+		_, ok := decimalOf(value)
+		return ok
+	case PrimitiveDecimal128:
+		return admitsDecimal128(value)
+	case PrimitiveFloat32:
+		return admitsFloat(value, float32Bits)
+	case PrimitiveFloat64:
+		return admitsFloat(value, float64Bits)
+	case PrimitiveDate:
+		return value.Kind == ValueString && parses("2006-01-02", value.String)
+	case PrimitiveTime:
+		return value.Kind == ValueString && ParsesRFC3339(value.String, RFC3339PartialTime)
+	case PrimitiveDatetime:
+		return value.Kind == ValueString && ParsesRFC3339(value.String, RFC3339LocalDateTime)
+	case PrimitiveDatetimeOffset:
+		return value.Kind == ValueString && ParsesRFC3339(value.String, RFC3339DateTime)
+	case PrimitiveUUID:
+		return value.Kind == ValueString && isUUID(value.String)
+	case PrimitiveURL:
+		return value.Kind == ValueString && isAbsoluteURI(value.String)
+	case PrimitiveDuration:
+		return value.Kind == ValueString && isDuration(value.String)
+	case PrimitiveBytes:
+		return false
+	default:
+		return false
+	}
+}
+
+// decimalOf reads value as a number, reporting false for any other kind of
+// value and for a number no Decimal holds: reading that as zero would admit it
+// everywhere.
+func decimalOf(value Value) (Decimal, bool) {
+	if value.Kind != ValueNumber {
+		return Decimal{}, false
+	}
+	decimal, err := value.Number.Decimal()
+	return decimal, err == nil
+}
+
+// inRange reports whether value is an integral number from lo to hi inclusive.
+// An end that reads as no number admits nothing.
+func inRange(value Value, lo, hi BigVal) bool {
+	decimal, ok := decimalOf(value)
+	low, lowErr := lo.Decimal()
+	high, highErr := hi.Decimal()
+	return ok && lowErr == nil && highErr == nil && decimal.IsInt() && decimal.Cmp(low) >= 0 && decimal.Cmp(high) <= 0
+}
+
+// admitsDecimal128 reports whether value fits IEEE 754 decimal128: at most 34
+// significant digits, the leading one no higher than 10^6144 and the last no
+// lower than 10^-6176.
+func admitsDecimal128(value Value) bool {
+	decimal, ok := decimalOf(value)
+	if !ok {
+		return false
+	}
+	if decimal.Sign() == 0 {
+		return true
+	}
+	digits := int64(len(decimal.Digits()))
+	lowest := decimal.Exponent() - (digits - 1)
+	return digits <= decimal128Digits && decimal.Exponent() <= decimal128MaxMsdExp && lowest >= decimal128MinLowExp
+}
+
+// admitsFloat reports whether value rounds to a finite value of a binary float
+// of the given width, which strconv settles exactly: rounding is allowed, as
+// OpenAPI floats round, and a magnitude at or past the point where
+// round-to-nearest overflows is a range error. The float it returns is not
+// kept, so no value passes through one.
+func admitsFloat(value Value, bits int) bool {
+	decimal, ok := decimalOf(value)
+	if !ok {
+		return false
+	}
+	_, err := strconv.ParseFloat(decimal.String(), bits)
+	return err == nil
+}

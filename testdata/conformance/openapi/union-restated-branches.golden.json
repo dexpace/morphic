@@ -1500,17 +1500,6 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:$ref": {
-          "reason": "degraded_lowering",
-          "value": "#/components/schemas/RenderSelf",
-          "targets": {
-            "": "type/openapi/components/schemas/RenderSelf"
-          },
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/RenderSelf/allOf/0"
-          }
-        },
         "openapi:oneOf": {
           "reason": "validation_only",
           "value": [
@@ -1538,7 +1527,8 @@
       },
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/RenderSelf"
+        "pointer": "/components/schemas/RenderSelf",
+        "inferred": "kind-inference"
       },
       "properties": [
         {
@@ -1596,6 +1586,10 @@
           }
         }
       ],
+      "base": {
+        "target": "type/openapi/components/schemas/RenderSelf",
+        "nullable": false
+      },
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -1830,15 +1824,6 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RenderConjoined"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "the schema this $ref names is not an object alone, and a model composes only models, so the $ref is kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/RenderSelf/allOf/0"
       }
     },
     {

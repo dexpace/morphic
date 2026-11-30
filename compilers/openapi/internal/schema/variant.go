@@ -41,7 +41,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	unionAtValue.deadRoutes = deadRoutesOf(loweringContext, unionAtValue)
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		comp := readAllOf(loweringContext, schema, pointer)
-		body := composedBody{schema: schema, comp: comp, homes: boundHomes{value: comp.bounds},
+		body := composedBody{schema: schema, comp: comp, homes: comp.homes,
 			foldedEntries: positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: bodyKindInferred(loweringContext, schema), union: unionAtValue}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, body.comp, composedShape)...)
 		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer)...)
@@ -54,7 +54,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 			})
 		diags = append(diags, unionDiags...)
 		// Each variant composes the body, reading its members and its bounds.
-		return def, objectKeys | typeReadAs(schema, statement.KindObject) | boundsRead(schema, body.comp.bounds, nil)
+		return def, objectKeys | typeReadAs(schema, statement.KindObject) | boundsRead(schema, body.comp.homes.value, nil)
 	})
 	if built.node != nil {
 		built.closesAfterComposition = variantCloses
@@ -84,7 +84,7 @@ func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth in
 	if unionAtValue.disc != nil && unionAtValue.discAt == pointer && tagLocated(unionAtValue.disc, nil) {
 		dispatch.said = append(dispatch.said, "discriminator")
 	}
-	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, stand{})
+	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, stand{}, registeredAtBuild)
 	if dispatch.won != "allOf" {
 		// A discriminator routes to schema through the allOf naming its
 		// ancestor (subtypeDiscriminatorValue), so no other election composes
@@ -256,7 +256,9 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	branch ir.TypeID, composes bool, common ir.TypeCommon,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	kinds, _ := lowersTo(loweringContext, b)
-	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, boundHomes{value: body.homes.value & kinds})
+	// The distributing position's homes, carried on body, of the kinds the
+	// variant admits.
+	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, body.homes.value&kinds)
 	model := &ir.Model{TypeCommon: common, Constraints: cons}
 	fields := newModelFields(loweringContext, ts, model)
 	if composes {
@@ -264,10 +266,10 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 		// read after it, as a model's own declarations follow what it composes.
 		fields.compose(branch, model.Provenance.Pointer)
 	}
-	base, hasBase := selectAllOfBase(loweringContext, body.comp.entries, model.ID)
+	base, hasBase := selectAllOfBase(loweringContext, body.comp.entries, nil, model.ID)
 	// The variant's entries keep what they write on it alone, settled there.
 	var claims annotation.KeptKeywordClaims
-	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, base, hasBase, &claims)...)
+	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, nil, base, hasBase, &claims)...)
 	claimWritings(loweringContext, ts, &claims, body.schema, body.comp, body.comp.kept, nil, textVoices{})
 	diags = append(diags, settleOn(loweringContext, &model.Unmodeled, &claims, body.comp.pointer)...)
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, body.schema, body.comp.pointer)...)

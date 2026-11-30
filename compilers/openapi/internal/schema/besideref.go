@@ -545,7 +545,11 @@ func (r keywordBesideRef) keptContent(schema *statement.Schema) []string {
 // declares, and returns the use of it, which keeps what target says of null.
 func restrictedUse(loweringContext lowering.Ctx, ts *compile.Types, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding) ir.TypeRef {
 	out := target
-	out.Target = internAliasHolding(loweringContext, ts, aliasHolding{enc: enc}, pointer, target).id
+	out.Target = internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		alias := aliasHolding(common, nil, nil, target)
+		alias.Encoding = enc
+		return alias, 0
+	}).id
 	return out
 }
 

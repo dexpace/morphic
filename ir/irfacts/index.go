@@ -35,6 +35,8 @@ type DocumentFacts struct {
 	usage           map[ir.TypeID]UsageFlags
 	componentsOnce  sync.Once
 	components      *components
+	compositionOnce sync.Once
+	composition     *composition
 	correlationOnce sync.Once
 	correlation     *correlations
 	partialOnce     sync.Once

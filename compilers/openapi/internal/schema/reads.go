@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -148,10 +147,16 @@ func readBeside(schema *statement.Schema, td ir.TypeDef) keySet {
 }
 
 // referenceReads returns what the alias or carrier of a position schema lowered
-// to a reference reads (referenceConstraintsOf, CarrierConstraintsOf): the
-// value bounds the types it admits take, and where they admit an array its
-// collection bounds (boundHomes.reads).
-func referenceReads(loweringContext lowering.Ctx, schema *statement.Schema) keySet {
-	takes := boundKinds(loweringContext, schema)
-	return boundHomes{value: takes, collection: takes&kindArray != 0}.reads(schema)
+// to a reference reads (referenceConstraintsOf, CarrierConstraintsOf), of
+// homes, homesAt's for that position: the value bounds of homes.value, and the
+// collection bounds schema writes itself where a reference holds them
+// (referenceHoldsCollection). That asks of the position's own bounds what
+// homes.collection asks of its voices', so it reads homes.value, not
+// homes.collection.
+func referenceReads(schema *statement.Schema, homes boundHomes) keySet {
+	out := boundsRead(schema, homes.value, nil)
+	if referenceHoldsCollection(homes) {
+		out |= heldCollectionReads(schema)
+	}
+	return out
 }

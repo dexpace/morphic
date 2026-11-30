@@ -1,0 +1,76 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema_test
+
+import (
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/ir"
+)
+
+// nullTwin is the twin of conjuncts admitting null alone together, at a
+// component and at a property, in a document of version 3.1.
+const nullTwin = `    S: {type: 'null'}
+    H: {type: object, properties: {p: {type: 'null'}}}
+`
+
+// TestNullJoint_ConjunctsSharingOnlyNullLowerAsTheirTwin holds conjuncts whose
+// types share null alone, each spelling in every order, at a component and at
+// a property: no Model composes and no report says they share no value, the
+// IR is the one `{type: 'null'}` lowers to, and nothing is reported, as for
+// the twin (docs/compilers/openapi.md#allof-refinement).
+func TestNullJoint_ConjunctsSharingOnlyNullLowerAsTheirTwin(t *testing.T) {
+	t.Parallel()
+	twin, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", nullTwin))
+	for name, tc := range map[string]struct{ version, schema string }{
+		"3.1 entries":          {"3.1.0", "{allOf: [{type: [string, 'null']}, {type: [integer, 'null']}]}"},
+		"3.1 entries reversed": {"3.1.0", "{allOf: [{type: [integer, 'null']}, {type: [string, 'null']}]}"},
+		"3.0 entries":          {"3.0.3", "{allOf: [{type: string, nullable: true}, {type: integer, nullable: true}]}"},
+		"3.0 entries reversed": {"3.0.3", "{allOf: [{type: integer, nullable: true}, {type: string, nullable: true}]}"},
+		"beside":               {"3.1.0", "{type: [string, 'null'], allOf: [{type: [integer, 'null']}]}"},
+		"beside after":         {"3.1.0", "{allOf: [{type: [integer, 'null']}], type: [string, 'null']}"},
+		"three entries":        {"3.1.0", "{allOf: [{type: [string, 'null']}, {type: [integer, 'null', boolean]}, {type: [boolean, 'null']}]}"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer(tc.version,
+				"    S: "+tc.schema+"\n    H: {type: object, properties: {p: "+tc.schema+"}}\n"))
+			assert.Empty(t, cmp.Diff(twin.Types, doc.Types), "the IR of the twin")
+			assert.Equal(t, twinDiags, diags, "the twin's reports, which are none")
+		})
+	}
+}
+
+// TestNullJoint_ARefSharingOnlyNullIsKept holds a $ref beside an entry, the two
+// sharing null alone: the position is the null type, and the $ref, a use of no
+// target there, is kept with the one info saying why, in either order.
+func TestNullJoint_ARefSharingOnlyNullIsKept(t *testing.T) {
+	t.Parallel()
+	for _, schema := range []string{
+		"{allOf: [{$ref: '#/components/schemas/NS'}, {type: [integer, 'null']}]}",
+		"{allOf: [{type: [integer, 'null']}, {$ref: '#/components/schemas/NS'}]}",
+	} {
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    NS: {type: [string, 'null']}\n    S: "+schema+"\n"))
+		enum, ok := typeByName(doc, "S").(*ir.Enum)
+		if !assert.True(t, ok, "%s: got %T", schema, typeByName(doc, "S")) {
+			continue
+		}
+		assert.Equal(t, ir.PrimitiveAny, enum.ValueType, schema)
+		assert.Equal(t, []string{"openapi:$ref"}, unmodeledKeys(enum.Unmodeled), schema)
+		infos := 0
+		for _, diagnostic := range diags {
+			assert.NotEqual(t, ir.SeverityWarning, diagnostic.Severity, "%s: %s", schema, diagnostic.Message)
+			if diagnostic.Code == diag.DegradedConstruct {
+				infos++
+				assert.Contains(t, diagnostic.Message, "admit null alone together", schema)
+			}
+		}
+		assert.Equal(t, 1, infos, schema)
+	}
+}

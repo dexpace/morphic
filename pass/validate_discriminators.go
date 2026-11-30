@@ -95,10 +95,9 @@ func checkDiscriminatorProperty(facts *irfacts.DocumentFacts, model *ir.Model) [
 }
 
 // checkMapping validates every routing target a discriminator names — each
-// wire-value mapping entry and the Default an unrecognized tag falls back to.
-// All of them must resolve in the registry and satisfy member. Default names
-// the type an instance deserializes into, so it is held to the same claim as a
-// mapping entry.
+// wire-value mapping entry, each decode-only route, and the Default an
+// unrecognized tag falls back to. Each names the type an instance
+// deserializes into, so each must resolve in the registry and satisfy member.
 //
 // A target that resolves nowhere is reported here and again by
 // checkDanglingRefs, deliberately: ir/dangling-type-ref says the document is
@@ -108,28 +107,39 @@ func checkDiscriminatorProperty(facts *irfacts.DocumentFacts, model *ir.Model) [
 func checkMapping(doc *ir.Document, discriminator *ir.Discriminator, where string, read *mappingReads,
 	member func(ir.TypeID) bool,
 ) []ir.Diagnostic {
-	var diags []ir.Diagnostic
-	// Asked in ascending key order, sorted in read's list, so map iteration
-	// reaches neither the output nor the questions member asks.
-	read.keys = read.keys[:0]
-	for key := range discriminator.Mapping {
-		read.keys = append(read.keys, key)
-	}
-	slices.Sort(read.keys)
-	for _, key := range read.keys {
-		target := discriminator.Mapping[key]
-		if target == "" {
-			continue // it names nothing to route to, which checkEmptyRefs reports alone
-		}
-		if legal, why := mappingTarget(doc, target, member); !legal {
-			diags = append(diags, missingVariant(fmt.Sprintf("mapping %q", key), where, target, why))
-		}
-	}
+	diags := checkRoutes(doc, discriminator.Mapping, "mapping", where, read, member)
+	diags = append(diags, checkRoutes(doc, discriminator.DecodeOnlyRoutes, "decode-only route", where, read, member)...)
 	if discriminator.Default == "" {
 		return diags
 	}
 	if legal, why := mappingTarget(doc, discriminator.Default, member); !legal {
 		diags = append(diags, missingVariant("default", where, discriminator.Default, why))
+	}
+	return diags
+}
+
+// checkRoutes reports each target routes maps a wire value to that is no legal
+// target (mappingTarget), labelling its position as a route of kind, such as
+// "mapping", keyed by its wire value.
+func checkRoutes(doc *ir.Document, routes map[string]ir.TypeID, kind, where string, read *mappingReads,
+	member func(ir.TypeID) bool,
+) []ir.Diagnostic {
+	var diags []ir.Diagnostic
+	// Asked in ascending key order, sorted in read's list, so map iteration
+	// reaches neither the output nor the questions member asks.
+	read.keys = read.keys[:0]
+	for key := range routes {
+		read.keys = append(read.keys, key)
+	}
+	slices.Sort(read.keys)
+	for _, key := range read.keys {
+		target := routes[key]
+		if target == "" {
+			continue // it names nothing to route to, which checkEmptyRefs reports alone
+		}
+		if legal, why := mappingTarget(doc, target, member); !legal {
+			diags = append(diags, missingVariant(fmt.Sprintf("%s %q", kind, key), where, target, why))
+		}
 	}
 	return diags
 }

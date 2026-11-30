@@ -285,8 +285,8 @@ func assertInlineBranchHint(t *testing.T, doc *ir.Document) {
 // however the contradiction is spelled, a `type` beside the allOf against a
 // $ref, two $refs, or an inline entry against a $ref. The inline entry keeps
 // its residue as an info, so one contradiction is one warning; a pair that
-// shares a null draws nothing; and no lowering changes, since the report is all
-// the case adds.
+// shares null alone is the null type, drawing no such warning; and no lowering
+// changes, since the report is all the case adds.
 func assertAllOfDisjointConjuncts(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	for _, name := range []string{"OwnType", "TwoRefs", "Inline"} {
 		assert.Equal(t, []ir.Severity{ir.SeverityWarning},
@@ -295,8 +295,11 @@ func assertAllOfDisjointConjuncts(t *testing.T, doc *ir.Document, diags []ir.Dia
 	}
 	assert.Empty(t, diagsAt(diags, diag.DegradedConstruct, "/components/schemas/Inline/allOf/1"),
 		"the bottom keeps the inline entry whole, and the schema's warning is its one report")
-	assert.Empty(t, diagsAt(diags, diag.DegradedConstruct, "/components/schemas/SharedNull"),
+	assert.Empty(t, diagsAt(diags, diag.UnsatisfiableSchema, "/components/schemas/SharedNull"),
 		"a null both conjuncts admit is a value they share")
+	sharedNull, ok := doc.Types[componentID("SharedNull")].(*ir.Enum)
+	require.True(t, ok, "null alone together is the null type")
+	assert.Empty(t, sharedNull.Members)
 
 	ownType, ok := doc.Types[componentID("OwnType")].(*ir.Model)
 	require.True(t, ok, "the conjuncts share no value, so the allOf composes")
@@ -990,11 +993,15 @@ func assertUnionRestatedBranches(t *testing.T, doc *ir.Document, diags []ir.Diag
 			degraded = append(degraded, string(diagnostic.Provenance.Pointer))
 		}
 	}
-	assert.ElementsMatch(t, []string{"/components/schemas/RenderFormats", "/components/schemas/RenderSelf/allOf/0"}, degraded,
-		"a self-reference is kept with one report at its entry")
+	assert.ElementsMatch(t, []string{"/components/schemas/RenderFormats"}, degraded, "a self-reference is composed, not kept")
+	// The kinds beside a loop of references are read outside every union, so
+	// RenderSelf composes itself as it does without its oneOf.
 	self, ok := doc.Types[componentID("RenderSelf")].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, self.Unmodeled, "openapi:$ref").Reason)
+	require.NotNil(t, self.Base)
+	assert.Equal(t, componentID("RenderSelf"), self.Base.Target)
+	assert.NotContains(t, self.Unmodeled, "openapi:$ref")
+	assert.Equal(t, ir.Inferred("kind-inference"), self.Provenance.Inferred)
 }
 
 // assertUnionRestatedType pins a union beside keywords its branches all say,

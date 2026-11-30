@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -656,4 +657,134 @@ func TestWithBounds_ReadsOnlyTheKindsThatHoldThem(t *testing.T) {
 
 	assert.Nil(t, boundsOf(model))
 	assert.Same(t, model, withBounds(model, &ir.Constraints{}))
+}
+
+// TestMeetConstraints_NamesWhatGivesTheValueMet pins which sets a conflict
+// names as giving the value it parts from: those giving the step every set
+// meets in, though a set met after the conflict moved it, a step that one is
+// a multiple of giving another, or, where none gives it alone, as 6 met from 2
+// and 3, every set but the losing one stating multipleOf, in any order.
+func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
+	t.Parallel()
+	// fine's steps meet a common step another fine one has none with, and
+	// longest, whose numerator passes the 1,024 digits a step meet reads,
+	// meets none.
+	fine, longest := "1."+strings.Repeat("0", 598), "1"+strings.Repeat("0", 1024)+"1"
+	step := func(value string) *ir.Constraints {
+		multipleOf := ir.BigVal(value)
+		return &ir.Constraints{MultipleOf: &multipleOf}
+	}
+	type heard struct {
+		lost, kept int
+		agreeing   []int
+	}
+	for name, tc := range map[string]struct {
+		sets []*ir.Constraints
+		want []heard
+	}{
+		"the set giving the step met": {sets: []*ir.Constraints{step("1e-599"), step(fine + "3"), step(fine + "1")},
+			want: []heard{{lost: 1, kept: 2, agreeing: []int{2}}}},
+		"the same, reversed": {sets: []*ir.Constraints{step(fine + "1"), step(fine + "3"), step("1e-599")},
+			want: []heard{{lost: 0, kept: 1, agreeing: []int{1}}}},
+		"none giving it alone": {sets: []*ir.Constraints{step(longest), nil, step("2"), step("3")},
+			want: []heard{{lost: 0, kept: 3, agreeing: []int{2, 3}}}},
+		"a step met after the conflict": {sets: []*ir.Constraints{step("5"), step(longest), step("2")},
+			want: []heard{{lost: 1, kept: 2, agreeing: []int{0, 2}}}},
+		"the same, reversed, meeting the other first": {sets: []*ir.Constraints{step("2"), step(longest), step("5")},
+			want: []heard{{lost: 1, kept: 2, agreeing: []int{0, 2}}}},
+	} {
+		var got []heard
+		meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(lost, kept int, _ string, agrees func(j int) bool) {
+			said := heard{lost: lost, kept: kept}
+			for j := range tc.sets {
+				if agrees(j) {
+					said.agreeing = append(said.agreeing, j)
+				}
+			}
+			got = append(got, said)
+		})
+		assert.Equal(t, tc.want, got, name)
+	}
+}
+
+// TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt pins the spelling
+// a value two sets spell differently takes: the first written's, whatever
+// their order, and for two steps of one number too long to meet as steps,
+// with no conflict.
+func TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T) {
+	t.Parallel()
+	long := "1" + strings.Repeat("3", 512)
+	for name, tc := range map[string]struct {
+		sets []*ir.Constraints
+		read func(*ir.Constraints) *ir.BigVal
+	}{
+		"a bound": {sets: []*ir.Constraints{{Min: new(ir.BigVal("1.50"))}, {Min: new(ir.BigVal("1.5"))}},
+			read: func(constraints *ir.Constraints) *ir.BigVal { return constraints.Min }},
+		"a long step": {sets: []*ir.Constraints{{MultipleOf: new(ir.BigVal(long + ".0"))}, {MultipleOf: new(ir.BigVal(long))}},
+			read: func(constraints *ir.Constraints) *ir.BigVal { return constraints.MultipleOf }},
+	} {
+		for _, writtenFirst := range []int{0, 1} {
+			before := func(i, j int) bool { return i == writtenFirst && j != writtenFirst }
+			conflicts := 0
+
+			met := meetConstraints(tc.sets, before, func(int, int, string, func(int) bool) { conflicts++ })
+
+			require.NotNil(t, met, name)
+			assert.Equal(t, *tc.read(tc.sets[writtenFirst]), *tc.read(met), "%s, set %d written first", name, writtenFirst)
+			assert.Zero(t, conflicts, name)
+		}
+	}
+}
+
+// TestKeptValueGivers_NeverNamesTheLosingSet pins that a conflict names no set
+// as giving the kept value that is the one losing it, though that set gives
+// the value too.
+func TestKeptValueGivers_NeverNamesTheLosingSet(t *testing.T) {
+	t.Parallel()
+	step := &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}
+	sets := []*ir.Constraints{step, step}
+	multipleOf := constraintKeywords[slices.IndexFunc(constraintKeywords, func(keyword constraintKeyword) bool { return keyword.set(step) })]
+
+	by, agrees := keptValueGivers(sets, multipleOf, step, 0, 1)
+
+	assert.Equal(t, 1, by)
+	assert.False(t, agrees(0), "the losing set")
+	assert.True(t, agrees(1))
+}
+
+// TestMeetConstraints_SaysTheDifferenceFromTheValueKept pins the difference a
+// conflict says: from the step every set meets in, whatever their order. A
+// step met after the conflict only makes that step a multiple of the one met
+// before, which the lost step meets no more than that one, as 5 met with 1.25
+// stays 5.
+func TestMeetConstraints_SaysTheDifferenceFromTheValueKept(t *testing.T) {
+	t.Parallel()
+	step := func(value string) *ir.Constraints {
+		multipleOf := ir.BigVal(value)
+		return &ir.Constraints{MultipleOf: &multipleOf}
+	}
+	// longest's numerator passes the 1,024 digits a step meet reads, so it
+	// meets no other step, and conflicts with every value met after it too.
+	longest := "1" + strings.Repeat("0", 1024) + "7"
+	for name, tc := range map[string]struct {
+		sets []*ir.Constraints
+		want string
+		kept ir.BigVal
+	}{
+		"the step every set meets in": {sets: []*ir.Constraints{step("5"), step(longest), step("2")},
+			want: "conflicting multipleOf (10 and " + longest + ")", kept: "10"},
+		"the same, reversed": {sets: []*ir.Constraints{step("2"), step(longest), step("5")},
+			want: "conflicting multipleOf (10 and " + longest + ")", kept: "10"},
+		"a step met after the conflict that no shortening lets it meet": {sets: []*ir.Constraints{step("5"), step(longest), step("1.25")},
+			want: "conflicting multipleOf (5 and " + longest + ")", kept: "5"},
+	} {
+		var said []string
+		met := meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(_, _ int, detail string, _ func(int) bool) {
+			said = append(said, detail)
+		})
+
+		assert.Equal(t, []string{tc.want}, said, name)
+		require.NotNil(t, met, name)
+		assert.Equal(t, tc.kept, *met.MultipleOf, name)
+	}
 }

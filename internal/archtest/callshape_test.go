@@ -66,9 +66,10 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 	"compilers/openapi/internal/annotation": {
 		// A node's ledger settles what its writers claim and calls back each
-		// claimant's keeping of what it keeps plain and each entry's report of
-		// what its key holds, whole or apart: designed seams, one kind.
-		"compilers/openapi/internal/schema": 15,
+		// claimant's keeping of what it keeps plain, as written or for the
+		// position to report, and each entry's report of what its key holds,
+		// whole or apart: designed seams, one kind.
+		"compilers/openapi/internal/schema": 16,
 	},
 	"compilers/openapi/internal/lowering": {
 		// ReadOncePerRun and Settled each call the function they are handed before

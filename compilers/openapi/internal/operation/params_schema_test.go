@@ -810,6 +810,41 @@ components:
 	}
 }
 
+// TestParameter_AnEntryWritingXMLOtherwiseKeepsItAsTheParameterDoes pins an
+// allOf entry of a parameter's schema writing xml otherwise than the schema
+// beside it, or than another entry: each entry is kept whole under its own
+// key, with the reason the parameter keeps its own xml for, as no field of
+// ir.Parameter holds xml hints.
+func TestParameter_AnEntryWritingXMLOtherwiseKeepsItAsTheParameterDoes(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:
+    get:
+      operationId: get
+      parameters:
+        - {name: beside, in: query, schema: {allOf: [{$ref: '#/components/schemas/Str'}, {xml: {name: a}}], xml: {name: b}}}
+        - {name: entries, in: query, schema: {allOf: [{$ref: '#/components/schemas/Str'}, {xml: {name: a}}, {xml: {name: b}}]}}
+      responses: {"200": {description: ok}}
+components:
+  schemas:
+    Str: {type: string}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	operation := openapitest.FindOperation(t, doc, "get")
+	for source, want := range map[string]map[string]string{
+		"beside":  {"openapi:schema/allOf/1": `{"xml":{"name":"a"}}`, "openapi:schema/xml": `{"name":"b"}`},
+		"entries": {"openapi:schema/allOf/1": `{"xml":{"name":"a"}}`, "openapi:schema/allOf/2": `{"xml":{"name":"b"}}`},
+	} {
+		param, ok := openapitest.ParamBySource(operation, source)
+		require.True(t, ok, source)
+		got := map[string]string{}
+		for key, entry := range param.Unmodeled {
+			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, "%s: %s", source, key)
+			got[key] = string(entry.Value)
+		}
+		assert.Equal(t, want, got, source)
+	}
+}
+
 // TestParameter_ADefaultReadsOnlyWhereTheNarrowingTakesIt pins a parameter's default
 // across a value set narrowing its $ref, as a property's reads.
 func TestParameter_ADefaultReadsOnlyWhereTheNarrowingTakesIt(t *testing.T) {

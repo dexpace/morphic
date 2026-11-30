@@ -335,13 +335,14 @@ func assertAllOfInlineResidue(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		diagsAt(diags, "openapi/validation-only-keyword", "/components/schemas/Narrowed/allOf/1"),
 		"an entry that only narrows the model is info")
 
-	contradicted, ok := doc.Types[componentID("Contradicted")].(*ir.Model)
-	require.True(t, ok)
-	entry = unmodeledEntry(t, contradicted.Unmodeled, "openapi:allOf/1")
+	contradicted, ok := doc.Types[componentID("Contradicted")].(*ir.Enum)
+	require.True(t, ok, "entries sharing only null are the null type")
+	entry = unmodeledEntry(t, contradicted.Unmodeled, "openapi:maxLength")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
-		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/Contradicted/allOf/1"),
-		"an entry excluding object contradicts the composed model and is a warning")
+	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
+		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/Contradicted/allOf/1"),
+		"what the entry keeps is reported where written")
+	assert.Empty(t, diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/Contradicted/allOf/1"))
 
 	rebased, ok := doc.Types[componentID("Rebased")].(*ir.Model)
 	require.True(t, ok)
@@ -1718,7 +1719,7 @@ func assertKeywordsAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Dia
 	}{
 		{"Bare", typeByName(doc, "Bare"), []string{"format"}, `a node of kind "union"`},
 		{"Dist", typeByName(doc, "Dist"), []string{"format", "maxItems"}, "a union of models"},
-		{"Dyn", typeByName(doc, "Dyn"), []string{"discriminator", "format"}, "$dynamicRef expands to"},
+		{"Dyn", typeByName(doc, "Dyn"), []string{"format"}, `a node of kind "model"`},
 		{"NoObjectVariant", typeByName(doc, "NoObjectVariant"), []string{"properties"}, `a node of kind "union"`},
 		{"NoArrayVariant", typeByName(doc, "NoArrayVariant"), []string{"items", "maxItems"}, `a node of kind "union"`},
 		{"NoRouting", typeByName(doc, "NoRouting"), []string{"discriminator"}, `a node of kind "union"`},

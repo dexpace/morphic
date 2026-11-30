@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -650,7 +651,9 @@ var titleRows = func() []struct{ name, pointer, want string } {
 		{"a title beside a $ref in an allOf", keyed + "/properties/referenced", "beside_a_ref"},
 		{"a title beside a $dynamicRef in an allOf", keyed + "/properties/dynamic", "beside_a_dynamic_ref"},
 		{"a title an allOf entry nests", keyed + "/properties/nested", "deep"},
-		{"a title nested in an entry whose $ref names nothing, read whole", keyed + "/properties/failed", "failed"},
+		// The reference names nothing, so the entry is read as it is without it,
+		// an entry naming no kind whose allOf the flattening reaches.
+		{"a title nested in an entry whose $ref names nothing, read as without it", keyed + "/properties/failed", "deep_title"},
 		{"a title under an allOf written as a mapping", keyed + "/properties/mapped", "mapped"},
 		{"a title a branch's allOf writes is its siblings' too", "/components/schemas/Conjoined/anyOf/0", "variant_0"},
 		{"a $defs entry keeps its key", keyed + "/$defs/Local", "Local"},
@@ -727,6 +730,28 @@ func TestTitle_IsTheNameATitleGives(t *testing.T) {
 	assert.Empty(t, title)
 }
 
+// TestTitle_ReadsAnInvalidPointerByItsTokens pins that a pointer spelt as no
+// valid one is, here without its leading '/', reads the titles on the way to
+// it as the valid pointer spelling the same tokens does.
+func TestTitle_ReadsAnInvalidPointerByItsTokens(t *testing.T) {
+	t.Parallel()
+	valid := naming.New(table(t, titlesSpec, nil), true)
+	invalid := naming.New(table(t, titlesSpec, nil), true)
+	titled := 0
+	for _, tc := range titleRows {
+		spelt := documentPointerAt(strings.TrimPrefix(tc.pointer, "/"))
+		require.False(t, spelt.Pointer.IsValid(), tc.name)
+		wantTitle, wantTitled := valid.Title(documentPointerAt(tc.pointer))
+		title, ok := invalid.Title(spelt)
+		assert.Equal(t, wantTitle, title, tc.name)
+		assert.Equal(t, wantTitled, ok, tc.name)
+		if ok {
+			titled++
+		}
+	}
+	assert.Positive(t, titled, "the rows name some position by its title")
+}
+
 // TestAt_ATitleNamesAlikeInEitherOrder pins that the names two branches titled
 // alike fall back to, and a lone title, are the same whichever branch is asked
 // first and whichever the list writes first.
@@ -776,6 +801,49 @@ components:
 	assert.Equal(t, "tag_line", read.At(reftable.DocumentPointer{Doc: pet, Pointer: "/properties/tag"}))
 	assert.Equal(t, "s", read.At(documentPointerAt("/components/schemas/C/properties/s")),
 		"a title another document's component is named by")
+}
+
+// TestAt_ATitleNamesEachDocumentsSchemaByItsOwn pins that where two documents
+// write a schema at one pointer, titled apart, each is named by its own
+// document's title, and each branch of a oneOf both write at one pointer by
+// the titles its own list writes, whichever document is asked first.
+func TestAt_ATitleNamesEachDocumentsSchemaByItsOwn(t *testing.T) {
+	t.Parallel()
+	tb := table(t, head+`paths: {}
+components:
+  schemas:
+    A: {type: object, properties: {p: {title: Root Title, type: object}}}
+    U: {oneOf: [{title: Same, type: object}, {title: Same, type: object}]}
+    B: {$ref: 'other.yaml#/components/schemas/A'}
+    V: {$ref: 'other.yaml#/components/schemas/U'}
+`, map[string]string{
+		"other.yaml": `components:
+  schemas:
+    A: {type: object, properties: {p: {title: Other Title, type: object}}}
+    U: {oneOf: [{title: Same, type: object}, {title: Lone, type: object}]}
+`,
+	})
+	other := docNamed(t, tb, "other.yaml")
+	type named struct {
+		at   reftable.DocumentPointer
+		want string
+	}
+	forward := []named{
+		{documentPointerAt("/components/schemas/A/properties/p"), "root_title"},
+		{documentPointerAt("/components/schemas/U/oneOf/0"), "variant_0"},
+		{documentPointerAt("/components/schemas/U/oneOf/1"), "variant_1"},
+		{reftable.DocumentPointer{Doc: other, Pointer: "/components/schemas/A/properties/p"}, "other_title"},
+		{reftable.DocumentPointer{Doc: other, Pointer: "/components/schemas/U/oneOf/0"}, "same"},
+		{reftable.DocumentPointer{Doc: other, Pointer: "/components/schemas/U/oneOf/1"}, "lone"},
+	}
+	backward := slices.Clone(forward)
+	slices.Reverse(backward)
+	for order, asked := range map[string][]named{"the source first": forward, "the other document first": backward} {
+		read := naming.New(tb, true)
+		for _, row := range asked {
+			assert.Equal(t, row.want, read.At(row.at), "%s: %v", order, row.at)
+		}
+	}
 }
 
 // TestAt_NamesAHeaderAnEncodingNests pins that a schema under a header of an

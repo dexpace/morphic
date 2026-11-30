@@ -21,7 +21,7 @@ import (
 // tables themselves rather than through the walk.
 var registryChecks = []func(*ir.Document) []Violation{
 	checkRegistryKeys, checkIDs, checkMemberIDs, checkPrimitiveIDs, checkPrimitiveKinds, checkAuthKinds, checkModelEnums, checkVersions, checkEnumMemberKinds,
-	checkUnresolvedSchemes, checkOAuthScopes, checkUnions, checkDiscriminatorRoutes, checkMaps, checkMapKeys, checkCatchAlls,
+	checkUnresolvedSchemes, checkOAuthScopes, checkUnions, checkDiscriminatorRoutes, checkDecidedNodes, checkMaps, checkMapKeys, checkCatchAlls,
 	checkBoundKinds, checkRequires, checkVersion, checkDocument,
 }
 

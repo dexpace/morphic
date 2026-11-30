@@ -11,7 +11,6 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -64,6 +63,9 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 	if !refines {
 		return own
 	}
+	if own == ir.PrimitiveAny && refinement.emptyEnumType != "" {
+		own = refinement.emptyEnumType
+	}
 	return conjunctPrimitive(loweringContext, refinement, position, own, fits)
 }
 
@@ -98,6 +100,10 @@ const (
 	// setsEmpty marks sets of one value type a primitive names: the closed
 	// empty Enum of that type (emptyConstSet).
 	setsEmpty
+	// setsEnumEmpty marks `enum: []` beside a const it lies within: the closed
+	// empty Enum the const's value types, the empty enum the one fact
+	// (emptyEnumBesideConst).
+	setsEnumEmpty
 	// setsBottom marks sets of lists, of objects or of differing value types,
 	// which type no Enum: the bottom a false schema lowers to (ownSetsBottom).
 	setsBottom
@@ -117,6 +123,9 @@ func ownSetsApart(loweringContext lowering.Ctx, schema *statement.Schema) setsAp
 	enumSet := memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum())
 	if constSet.unread || enumSet.unread || constSet.kinds&kindNull != 0 {
 		return setsShare
+	}
+	if len(schema.Enum()) == 0 {
+		return setsEnumEmpty
 	}
 	for key := range constSet.values {
 		if _, shared := enumSet.values[key]; shared {
@@ -182,14 +191,15 @@ func principalDispatch(allOfEntryValue allOfEntry) dispatch {
 // stands for the position whichever conjunct decides it
 // (docs/compilers/openapi.md#allof-refinement). What allOfEntryValue writes
 // beside its set that the node has no field for is kept on it, each keyword at
-// its own pointer, as on any node a schema lowers to.
+// its own pointer, as on any node a schema lowers to. What the position keeps
+// unread of its own keywords is returned apart, ownDiags, reported after what
+// the principal keeps (settleNode).
 func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, allOfEntryValue allOfEntry, pointer jsontext.Pointer,
-) (builtPosition, []ir.Diagnostic) {
+) (built builtPosition, diags, ownDiags []ir.Diagnostic) {
 	bs := allOfEntryValue.schema.Schema
 	dispatch := principalDispatch(allOfEntryValue)
 	st := stand{of: schema, at: pointer}
 	site := valueSetSite{set: bs, written: allOfEntryValue.pointer, at: st}
-	var built builtPosition
 	var builtDiags []ir.Diagnostic
 	switch dispatch.won {
 	case "const":
@@ -199,7 +209,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 	default:
 		built = lowerNullAlone(loweringContext, ts, site)
 	}
-	var keptDiags, ownDiags []ir.Diagnostic
+	var keptDiags []ir.Diagnostic
 	if built.node != nil {
 		keptDiags = keepUnread(loweringContext, ts, bs, allOfEntryValue.pointer, &built, dispatch, st)
 		builtDiags = holdBuiltAround(loweringContext, ts, st, &built, allOfEntryValue.pointer, builtDiags)
@@ -210,9 +220,14 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReads(schema, built.node)}
 		ownDispatch := dispatchOf(schema).besideAllOf()
 		apart := site.sharesNoMember(loweringContext)
+		refinementValue, _ := refinementOf(loweringContext, schema, pointer)
 		for _, rival := range []string{"enum", "const"} {
 			switch {
 			case !hasKey(schema, rival):
+			case refinementValue.emptyEnumType != "":
+				// The empty enum elected says the const beside it
+				// (emptyEnumBeside), which is neither kept nor passed over.
+				ownBuilt.read |= keyBit(rival)
 			case apart:
 				// Sets sharing no member are each kept, the position's as its
 				// node holds none of their members, and none passed over.
@@ -225,7 +240,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		}
 		ownDiags = append(ownDiags, keepUnread(loweringContext, ts, schema, pointer, &ownBuilt, ownDispatch, stand{})...)
 	}
-	return built, slices.Concat(builtDiags, keptDiags, ownDiags)
+	return built, slices.Concat(builtDiags, keptDiags), ownDiags
 }
 
 // setType is the ValueType of the Enum or Literal a refinement's value set
@@ -331,7 +346,7 @@ func admitsEvery(ir.PrimitiveKind) bool { return true }
 // literalType is the ValueType a Literal of val takes at vs
 // (literalValueType), narrowed where its position refines.
 func (vs valueSetSite) literalType(loweringContext lowering.Ctx, val ir.Value) ir.PrimitiveKind {
-	return vs.valueType(loweringContext, literalValueType(vs.set, val), func(primitiveKind ir.PrimitiveKind) bool { return merge.Admits(primitiveKind, val) })
+	return vs.valueType(loweringContext, literalValueType(vs.set, val), func(primitiveKind ir.PrimitiveKind) bool { return ir.PrimitiveAdmits(primitiveKind, val) })
 }
 
 // valueTypeHoldsFormat reports whether a value set typed primitive holds the

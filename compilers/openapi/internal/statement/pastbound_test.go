@@ -328,7 +328,7 @@ func TestRead_PastTheMergeBoundEachReaderReadsNeither(t *testing.T) {
 			"type: array, unevaluatedItems: false", ""}},
 		{"annotation.inertBeside, additionalProperties", keywordSample{"3.1.0", "{additionalProperties: true}",
 			"type: object, unevaluatedProperties: false", ""}},
-		{"schema.declaresValidationOnly", keywordSample{"3.1.0", "{not: {type: integer}}", "type: string", ""}},
+		{"annotation.ReadKeeps", keywordSample{"3.1.0", "{not: {type: integer}}", "type: string", ""}},
 		{"schema.bodyReading.keysRestate", keywordSample{"3.1.0", "{properties: {a: {type: string}}}",
 			"allOf: [{$ref: '#/components/schemas/L'}]", "L: {type: object, properties: {a: {type: string}}}"}},
 		{"schema.keepUnread", keywordSample{"3.1.0", "{required: [a], additionalProperties: false}",

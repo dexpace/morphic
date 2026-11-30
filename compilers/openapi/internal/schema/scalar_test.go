@@ -511,7 +511,7 @@ func TestContentVocabulary_LowersToEncoding(t *testing.T) {
 
 // TestContentVocabulary_KeepsTheBoundsWrittenBesideIt pins that hoisting a node
 // for the content vocabulary does not cost the position its value constraints.
-// Owning a node is what stops hoistDeclarationHome hoisting the alias that
+// Owning a node is what stops homeDeclaration hoisting the alias that
 // carries them, so the node the content vocabulary lands on has to carry them
 // itself — otherwise adding contentEncoding to a bounded string deletes its
 // bounds, which is a lossy lowering nothing reports (invariant 2).

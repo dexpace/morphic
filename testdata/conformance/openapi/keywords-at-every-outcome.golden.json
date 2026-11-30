@@ -623,7 +623,7 @@
       "inputOnly": false
     },
     "type/openapi/components/schemas/Dyn": {
-      "kind": "scalar",
+      "kind": "model",
       "id": "type/openapi/components/schemas/Dyn",
       "name": {
         "source": "Dyn",
@@ -633,16 +633,6 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:discriminator": {
-          "reason": "degraded_lowering",
-          "value": {
-            "propertyName": "kind"
-          },
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/Dyn/discriminator"
-          }
-        },
         "openapi:format": {
           "reason": "degraded_lowering",
           "value": "uuid",
@@ -659,7 +649,14 @@
       "base": {
         "target": "type/openapi/components/schemas/Node",
         "nullable": false
-      }
+      },
+      "abstract": false,
+      "positional": false,
+      "discriminator": {
+        "propertyName": "kind",
+        "inferred": false
+      },
+      "inputOnly": false
     },
     "type/openapi/components/schemas/Homed": {
       "kind": "union",
@@ -1008,7 +1005,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a reference to the type its $dynamicRef expands to, which has no home for discriminator, format declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"model\", which has no home for format declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Dyn"

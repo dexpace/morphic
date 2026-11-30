@@ -29,10 +29,13 @@ import (
 // Cardinality is read here, as an object-shaped schema owns its node before
 // lowerComponentSchema's internAlias fallback would run (GitHub #129).
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
-	homes boundHomes, foldedEntries []annotation.FoldedAllOfEntry,
+	takes kindSet, foldedEntries []annotation.FoldedAllOfEntry,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	held := boundHomes{value: modelTakes(homes.value)}
+	// takes names the kinds of the bounds schema and foldedEntries, the voices
+	// a type list's object variant reads, write, of which the Model holds an
+	// object's (modelTakes).
+	held := modelTakes(takes)
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, foldedEntries, pointer, held)
 		diags = append(diags, consDiags...)
@@ -45,7 +48,7 @@ func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 			diags = append(diags, discDiags...)
 			model.Discriminator = discriminator
 		}
-		return objectNode(model), modelReads(schema, model, held.value)
+		return objectNode(model), modelReads(schema, model, held)
 	})
 	return built, diags
 }
@@ -263,7 +266,7 @@ func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, as
 	f.ts.Register(id, node)
 	if model, ok := node.(*ir.Model); ok {
 		minted := newModelFields(f.c, f.ts, model)
-		for i, part := range merge.ComposedOf(model) {
+		for i, part := range ir.ComposedOf(model) {
 			minted.compose(part, brought[i])
 		}
 	}

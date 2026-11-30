@@ -20,8 +20,10 @@ import (
 // the context, since a $ref to the entry lowers the same schema at its own
 // pointer.
 type stand struct {
-	of    *statement.Schema
-	at    jsontext.Pointer
+	of *statement.Schema
+	at jsontext.Pointer
+	// homes are the bounds the node holds of its position's voices, as
+	// boundsHeldAt decides them in the frame dispatching to the build.
 	homes boundHomes
 	// held says the node is a type list's variant whose principal the position
 	// keeps whole under its entry's key (heldWhole), so it keeps none of its
@@ -70,15 +72,6 @@ func (st stand) foldedEntries(loweringContext lowering.Ctx, schema *statement.Sc
 		}
 	}
 	return out
-}
-
-// takes returns the kinds whose value bounds the node of schema takes
-// (boundKinds): those its position admits.
-func (st stand) takes(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
-	if st.of == nil {
-		return boundKinds(loweringContext, schema)
-	}
-	return boundKinds(loweringContext, st.of)
 }
 
 // standsAtPosition reports whether r's principal is inline and built the node
