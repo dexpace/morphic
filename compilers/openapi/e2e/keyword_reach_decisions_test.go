@@ -177,6 +177,45 @@ func TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
 		"/components/schemas/Beside/allOf/1/$dynamicRef"), "beside another conjunct")
 }
 
+// TestKeywordReach_AnEntrysDynamicRefIsReadAsTheCompositionListsIt holds an
+// entry's $dynamicRef to the composition listing it, whatever reads it. Beside
+// a $ref and a oneOf it is kept and masks no kind, so the union's branches are
+// judged against the $ref's array as where the keyword is written beside the
+// allOf, and so where the union and the keyword are entries of an entry. On the
+// one entry of a lone entry it stands in place twice over and expands as on a
+// lone entry, and through such a wrapper beside a $ref it is kept as on an
+// entry there, the position composing the $ref.
+func TestKeywordReach_AnEntrysDynamicRefIsReadAsTheCompositionListsIt(t *testing.T) {
+	t.Parallel()
+	const anchored = "M: {$dynamicAnchor: m, type: string}"
+	const union = "oneOf: [{type: array, maxItems: 5}, {type: boolean}]"
+	doc, _ := compileUnrefused(t, admissionSpec("3.1.0", "", anchored,
+		"T: {type: array, items: {type: string}}",
+		"O: {type: object, properties: {a: {type: string}}}",
+		"OnEntry: {allOf: [{$ref: '#/components/schemas/T'}, {$dynamicRef: '#m'}], "+union+"}",
+		"Beside: {allOf: [{$ref: '#/components/schemas/T'}], $dynamicRef: '#m', "+union+"}",
+		"Wrapped: {allOf: [{allOf: [{$dynamicRef: '#m'}]}, {$ref: '#/components/schemas/O'}]}",
+		"Entry: {allOf: [{$dynamicRef: '#m'}, {$ref: '#/components/schemas/O'}]}",
+		"Nested: {allOf: [{allOf: [{"+union+"}, {$dynamicRef: '#m'}, {$ref: '#/components/schemas/T'}]}]}"))
+	for _, name := range []string{"OnEntry", "Beside", "Nested"} {
+		assert.Equal(t, degradedKept("openapi:$dynamicRef", "openapi:oneOf"), keptOn(kindNode(t, doc, componentID(name))),
+			"%s: the union declares shape beside the array", name)
+	}
+	wrapped, entry := requireModelOf(t, doc, "Wrapped"), requireModelOf(t, doc, "Entry")
+	assert.Equal(t, entry.Base, wrapped.Base, "the wrapper's entry is kept beside the $ref, which the model composes")
+	assert.Equal(t, keptOn(entry), keptOn(wrapped))
+
+	relocate := relocater(conjSites[0].pointer)
+	nested := spelledAt(t, "3.1.0", conjSites[0], "{allOf: [{allOf: [{$dynamicRef: '#m'}]}]}", anchored)
+	nested.doc = relocate(nested.doc)
+	for i := range nested.diags {
+		nested.diags[i] = relocate(nested.diags[i])
+	}
+	slices.Sort(nested.diags)
+	lone := spelledAt(t, "3.1.0", conjSites[0], "{allOf: [{$dynamicRef: '#m'}]}", anchored)
+	assert.Empty(t, cmp.Diff(lone, nested, cmp.AllowUnexported(entryWritten{})), "a lone entry of a lone entry expands as one does")
+}
+
 // TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone holds GitHub #2058's
 // reproduction: a $ref naming an allOf entry that writes a $dynamicRef reads
 // that entry's schema alone, expanded, so a conjunction of it with an object
@@ -233,8 +272,10 @@ func loopWritten(t *testing.T, version string, schemas []string) entryWritten {
 }
 
 // TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop holds GitHub #2042's
-// reproduction: an allOf with one entry, a reference, writing nothing but
-// notes, is a link of a $ref chain, so a closed chain of such links, bare
+// reproduction: an allOf with one entry, a reference, writing nothing else
+// but what says nothing of the instance, notes, identifiers, meta keywords,
+// extensions and keywords at the value their dialect equates with their
+// absence, is a link of a $ref chain, so a closed chain of such links, bare
 // $refs among them, is the loop a bare $ref chain is, an openapi/cyclic-ref
 // error lowering to the top type, in either declaration order
 // (docs/compilers/openapi.md#reference-cycles).
@@ -251,12 +292,20 @@ func TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
 		{"a self-link", bothVersions, []string{"C: " + link("C")}, []string{"C: {" + ref("C") + "}"}},
 		{"a self-link beside a note", onlyDialect, []string{"C: {allOf: [{" + ref("C") + "}], description: d}"},
 			[]string{"C: {" + ref("C") + ", description: d}"}},
+		{"a self-link beside an anchor, a comment and an extension", onlyDialect,
+			[]string{"C: {allOf: [{" + ref("C") + "}], $anchor: c, $comment: k, x-a: 1}"},
+			[]string{"C: {" + ref("C") + ", $anchor: c, $comment: k, x-a: 1}"}},
 		{"two links", bothVersions, []string{"A: " + link("B"), "B: " + link("A")},
 			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
 		{"a link and a bare $ref", bothVersions, []string{"A: {" + ref("B") + "}", "B: " + link("A")},
 			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
 		{"a reference into a self-link", bothVersions, []string{"R: {" + ref("C") + "}", "C: " + link("C")},
 			[]string{"R: {" + ref("C") + "}", "C: {" + ref("C") + "}"}},
+		{"two links beside keywords at their absent value", onlyDialect,
+			[]string{"A: {allOf: [{" + ref("B") + "}], uniqueItems: false}", "B: {allOf: [{" + ref("A") + "}], minLength: 0}"},
+			[]string{"A: {" + ref("B") + ", uniqueItems: false}", "B: {" + ref("A") + ", minLength: 0}"}},
+		{"a self-link beside a boolean bound at its absent value", []string{"3.0.3"},
+			[]string{"C: {allOf: [{" + ref("C") + "}], exclusiveMinimum: false}"}, []string{"C: {" + ref("C") + "}"}},
 	} {
 		for _, version := range tc.versions {
 			t.Run(tc.name+"/"+version, func(t *testing.T) {
@@ -309,7 +358,7 @@ func TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
 
 // TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition holds the
 // other half of GitHub #2042's decision: a cycle through a schema composing a
-// reference off the cycle, or writing anything but notes, is no reference loop
+// reference off the cycle, or writing what says something, is no reference loop
 // but a composition read to its fixpoint, `A` composing `O`, reported by the
 // composition-cycle pass as at the base, in either order of the entries and of
 // the components (docs/ir/models.md#composition).
@@ -346,4 +395,36 @@ func TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition(t *testing
 			})
 		})
 	}
+}
+
+// TestKeywordReach_ATypeListOnAnEntryIsReadAsBesideTheAllOf holds GitHub
+// #2039's comment: a type list naming an object, null aside, on an inline
+// entry of a composition restates the composed Model as the same list beside
+// the allOf does, so neither keeps it, in either declaration order, and the
+// null it admits is read alike, a use of either admitting null where every
+// conjunct does (docs/compilers/openapi.md#allof-inline-residue).
+func TestKeywordReach_ATypeListOnAnEntryIsReadAsBesideTheAllOf(t *testing.T) {
+	t.Parallel()
+	schemas := []string{
+		"T: {type: object, properties: {a: {type: string}}}",
+		"Wrap: {allOf: [{$ref: '#/components/schemas/T'}], type: [object, 'null']}",
+		"Entry: {allOf: [{$ref: '#/components/schemas/T'}, {type: [object, 'null']}]}",
+		"H: {type: object, properties: {n: {allOf: [{properties: {a: {type: string}}}, {type: [object, 'null']}]}, " +
+			"w: {allOf: [{properties: {a: {type: string}}}], type: [object, 'null']}}}",
+	}
+	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+		doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
+		for _, name := range []string{"Wrap", "Entry"} {
+			model := requireModelOf(t, doc, name)
+			require.NotNil(t, model.Base, name)
+			assert.Equal(t, componentID("T"), model.Base.Target, name)
+			assert.Empty(t, keptOn(model), "%s keeps nothing", name)
+			assert.Zero(t, degradedInfosAt(diags, name), name)
+		}
+		holder := requireModelOf(t, doc, "H")
+		require.Len(t, holder.Properties, 2)
+		for _, property := range holder.Properties {
+			assert.True(t, property.Type.Nullable, "%s admits null", property.Name.Source)
+		}
+	})
 }

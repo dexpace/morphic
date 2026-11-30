@@ -24,6 +24,13 @@ type Flattening struct {
 	// union writes it. What such a conjunct contributes is no property, so its
 	// consumer lowers it.
 	Unflattened []TypeID
+	// MemberCountBounds is the join of the MinProperties and MaxProperties of
+	// the model and of every model it composes along Base and Mixins, read
+	// through alias scalars: the largest minimum and the smallest maximum, an
+	// instance meeting the bounds of each. Implements is no part, and a union
+	// the composition names joins none. nil where none of them writes one. It
+	// is derived, and each model's Constraints keep what its own schema writes.
+	MemberCountBounds *Constraints
 }
 
 // FlatProperty is one member of a [Flattening]: the declaration it takes, the
@@ -74,6 +81,14 @@ func FlattenedProperties(types TypeRegistry, root TypeID) Flattening {
 	return flattenerValue.flatten(root)
 }
 
+// flattenedPropertiesOver is [FlattenedProperties] over the types node finds,
+// read through the alias chains aliases holds, so a run reading many
+// flattenings over one lookup reads each chain once.
+func flattenedPropertiesOver(node func(TypeID) (TypeDef, bool), aliases *AliasChainIndex, root TypeID) Flattening {
+	flattenerValue := flattener{node: node, aliases: aliases}
+	return flattenerValue.flatten(root)
+}
+
 // What a flattener's met holds for a type that is not a model on the walk's
 // way: a model it has read, and an entry's target that names no model.
 const (
@@ -88,6 +103,11 @@ const aliasOnChain = -1
 // flattener is the state of one [FlattenedProperties] walk.
 type flattener struct {
 	types TypeRegistry
+	// node is the lookup a flattening over no registry reads in its place, and
+	// aliases the index it reads alias chains through; both nil in a walk of a
+	// registry.
+	node    func(TypeID) (TypeDef, bool)
+	aliases *AliasChainIndex
 	// met numbers each model the walk has met in the order it met them, until
 	// it reads the model, and marks each entry target naming no model.
 	met map[TypeID]int
@@ -144,25 +164,67 @@ type frame struct {
 
 // flatten is [FlattenedProperties] over f's registry.
 func (f *flattener) flatten(root TypeID) Flattening {
-	if !f.read(root) {
+	id, read := f.read(root)
+	if !read {
 		return Flattening{}
 	}
-	return f.result()
+	out := f.result()
+	out.MemberCountBounds = f.memberCountBounds(id)
+	return out
 }
 
-// read walks the model root names, read through alias scalars, and reports
-// false where it names no model, which has no member to read.
-func (f *flattener) read(root TypeID) bool {
+// read walks the model root names, read through alias scalars, and returns its
+// ID, and false where it names no model, which has no member to read.
+func (f *flattener) read(root TypeID) (TypeID, bool) {
 	id := f.resolve(root)
-	model, ok := f.types[id].(*Model)
+	model, ok := f.typeAt(id).(*Model)
 	if !ok || model == nil {
-		return false
+		return "", false
 	}
 	if f.narrow != nil {
 		f.narrow.root = id
 	}
 	f.walk(id, model)
-	return true
+	return id, true
+}
+
+// typeAt returns the node the registry, or the lookup in its place, holds at
+// id, nil where it holds none.
+func (f *flattener) typeAt(id TypeID) TypeDef {
+	if f.node == nil {
+		return f.types[id]
+	}
+	typeDef, _ := f.node(id)
+	return typeDef
+}
+
+// memberCountBounds joins the member counts of the model root and of every
+// model it composes ([ComposedOf]), each once, read through the alias memo
+// the walk filled. It charges no step, so the steps a flattening counts are
+// those of its members alone.
+func (f *flattener) memberCountBounds(root TypeID) *Constraints {
+	steps := f.steps
+	joined := ConstraintIntersection{}
+	seen := map[TypeID]bool{root: true}
+	queue := []TypeID{root}
+	for len(queue) > 0 {
+		model, _ := f.typeAt(queue[0]).(*Model)
+		queue = queue[1:]
+		if model.Constraints != nil {
+			joined = joined.Intersect(ConstraintIntersectionOf(&Constraints{
+				MinProperties: model.Constraints.MinProperties, MaxProperties: model.Constraints.MaxProperties,
+			}))
+		}
+		for _, part := range ComposedOf(model) {
+			id := f.resolve(part)
+			if next, isModel := f.typeAt(id).(*Model); isModel && next != nil && !seen[id] {
+				seen[id] = true
+				queue = append(queue, id)
+			}
+		}
+	}
+	f.steps = steps
+	return joined.Constraints()
 }
 
 // walk reads the model id names and every model it composes in layout order.
@@ -256,7 +318,7 @@ func (f *flattener) parent(target TypeID, from *frame) (TypeID, *Model, bool) {
 	if f.narrow != nil {
 		target, id = f.substitute(target, id)
 	}
-	model, ok := f.types[id].(*Model)
+	model, ok := f.typeAt(id).(*Model)
 	if !ok || model == nil {
 		if _, marked := f.met[target]; !marked {
 			f.met[target] = metUnflattened
@@ -282,6 +344,11 @@ func (f *flattener) parent(target TypeID, from *frame) (TypeID, *Model, bool) {
 // the cycle's scalars, which is no model either way. Each scalar is read once
 // per walk.
 func (f *flattener) resolve(id TypeID) TypeID {
+	if f.aliases != nil {
+		f.steps++
+		end, _, _ := f.aliases.ChainEnd(id)
+		return end
+	}
 	var path []TypeID
 	cur := id
 	for {
@@ -411,7 +478,7 @@ func (f *flattener) sensitive(id TypeID) bool {
 			break
 		}
 
-		td := f.types[id]
+		td := f.typeAt(id)
 		if IsNilTypeDef(td) {
 			break
 		}

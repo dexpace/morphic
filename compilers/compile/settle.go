@@ -5,6 +5,7 @@ package compile
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
@@ -54,18 +55,20 @@ func (t *Types) queue(settlements *[]Settlement, verb string, settlement Settlem
 
 // settle takes every Settlement once, those QueueSettlementBeforeDeferredOnes
 // queued before those Defer queued, each kind in the order queued, and returns
-// their diagnostics; Finish calls it once every promised node is built. It
-// checks ctx before each settlement and stops once it is done, leaving a
-// registry the caller must not assemble. A settlement leaving the registry any
-// size but the one its Register calls account for is refused and left standing,
-// a compiler bug, not a recovery. A swap of one node for another keeps the
-// count, so the references it leaves dangling are left to pass.Validate and
-// irverify.
+// their diagnostics, then an AliasBaseRewritten error for each alias that, or
+// whose node named, differs from its copy (aliasCopies); Finish calls it once
+// every promised node is built. It checks ctx before each settlement and stops
+// once it is done, leaving a registry the caller must not assemble. A
+// settlement changing the registry's size otherwise than its Register calls do
+// is refused, a compiler bug; a swap of one node for another leaves its
+// dangling references to pass.Validate and irverify.
 func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	t.settled = true
 	pending := slices.Concat(t.completing, t.pending)
 	t.completing, t.pending = nil, nil
 	diags := make([]ir.Diagnostic, 0, len(pending))
+	copies := aliasCopies{named: map[ir.TypeID]ir.TypeID{}, encoded: map[ir.TypeID]string{}}
+	copies.copyAliases(t.reg, slices.Collect(maps.Keys(t.reg)))
 	for _, settlement := range pending {
 		if ctx.Err() != nil {
 			return diags
@@ -77,6 +80,14 @@ func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 				"a settlement rewrites nodes the registry holds, and adds one only through Register",
 				settlement, before, after, t.minted-minted)
 		}
+		copies.copyAliases(t.reg, t.registered)
+		t.registered = t.registered[:0]
+	}
+	for _, alias := range copies.rewritten(t.reg) {
+		diags = append(diags, ir.NewDiagnostic(ir.SeverityError, AliasBaseRewritten,
+			"internal: a settlement rewrote the alias "+string(alias)+", or what a reading of its chain takes from "+
+				"the node its Base names, which every reader of an alias chain reads once for the settlements",
+			ir.Provenance{Source: ir.NoSource}))
 	}
 	return diags
 }

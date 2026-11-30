@@ -274,7 +274,7 @@
       "inputOnly": false
     },
     "type/openapi/components/schemas/SharedNull": {
-      "kind": "model",
+      "kind": "enum",
       "id": "type/openapi/components/schemas/SharedNull",
       "name": {
         "source": "SharedNull",
@@ -284,7 +284,18 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:$ref": {
+        "openapi:$ref/0": {
+          "reason": "degraded_lowering",
+          "value": "#/components/schemas/NullableObj",
+          "targets": {
+            "": "type/openapi/components/schemas/NullableObj"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/SharedNull/allOf/1"
+          }
+        },
+        "openapi:$ref/1": {
           "reason": "degraded_lowering",
           "value": "#/components/schemas/NullableStr",
           "targets": {
@@ -300,13 +311,9 @@
         "source": 0,
         "pointer": "/components/schemas/SharedNull"
       },
-      "base": {
-        "target": "type/openapi/components/schemas/NullableObj",
-        "nullable": false
-      },
-      "abstract": false,
-      "positional": false,
-      "inputOnly": false
+      "valueType": "any",
+      "closed": true,
+      "flags": false
     },
     "type/openapi/components/schemas/Str": {
       "kind": "scalar",
@@ -427,10 +434,19 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the schema this $ref names is not an object alone, and a model composes only models, so the $ref is kept verbatim under Unmodeled",
+      "message": "the conjuncts of this allOf admit null alone together, so the position is the enum with no member a schema of null alone lowers to, a use of no target; the $ref is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/SharedNull/allOf/0"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "the conjuncts of this allOf admit null alone together, so the position is the enum with no member a schema of null alone lowers to, a use of no target; the $ref is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/SharedNull/allOf/1"
       }
     }
   ],
@@ -438,7 +454,7 @@
     {
       "format": "openapi@3.0",
       "path": "allof-disjoint-conjuncts.yaml",
-      "hash": "3f427829d58c4759ac8938e5eaddf24edf00e8a9d7855e9d5783c30de789978b"
+      "hash": "381c68bf6a83128ef8e1eceb6fa61d6cfebebc7be24aecac51b88766968463e7"
     }
   ]
 }

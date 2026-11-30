@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -55,6 +56,13 @@ type keptEntry struct {
 	// union written beside the allOf says it (lowerCoDeclaredUnion), "" where
 	// the entry's position composes.
 	unionWhy string
+	// setsApart says the position's value sets share no member, which its one
+	// warning reports, so the entry's own reports name none of them.
+	setsApart bool
+	// passedOverAt is the position whose elected const passes over an enum the
+	// entry writes, reported there as the same enum written beside it is, ""
+	// where no const is elected.
+	passedOverAt jsontext.Pointer
 }
 
 // CarrierKeepers keep, by keyword, what a carrier has no field for, written by
@@ -159,16 +167,16 @@ func keptOf(loweringContext lowering.Ctx, keptEntryValue keptEntry) []string {
 
 // consumedByRule reports whether key, a key bs writes at pointer, is one the
 // dialect reads as a target or drops, beside an allOf and on its entry alike:
-// $comment, $anchor, $dynamicAnchor and $defs, or a draft's twin of one, but
-// where the dialect bs is read in defines no such keyword
-// (docs/compilers/openapi.md#dialect-keywords).
+// one scoped to its own object (specrules.KeywordReachOf) that says nothing of
+// the instance (statement.ReadBeside), a comment, an anchor or the schemas a
+// reference reaches, but where the dialect bs is read in defines no such
+// keyword (docs/compilers/openapi.md#dialect-keywords).
 func consumedByRule(loweringContext lowering.Ctx, bs *statement.Schema, key string, pointer jsontext.Pointer) bool {
-	switch TwinKeyword(loweringContext, bs, key) {
-	case "$comment", "$anchor", "$dynamicAnchor", "$defs":
-		return !writesUnknown(loweringContext, bs, key, pointer)
-	default:
+	written, ok := bs.Key(key)
+	if !ok || rulesOf(loweringContext, bs).KeywordReachOf(key) != specrules.KeywordReachOwnObject || statement.ReadBeside(written, "") {
 		return false
 	}
+	return !writesUnknown(loweringContext, bs, key, pointer)
 }
 
 // wholeCauseOf returns why the inline entry at index i of comp, leaving residue
@@ -180,7 +188,7 @@ func wholeCauseOf(loweringContext lowering.Ctx, comp allOfComposition, i int, re
 ) wholeCause {
 	entry := comp.entries[i]
 	switch {
-	case slices.ContainsFunc(residue, closure) || slices.ContainsFunc(residue, unevaluatedKeyword):
+	case slices.ContainsFunc(residue, closure) || slices.ContainsFunc(residue, scopedConstraint(rulesOf(loweringContext, entry.schema.Schema))):
 		return keptWholeBecauseOfClosure
 	case entry.capped || slices.Contains(residue, "allOf"):
 		return keptWholeBecauseAllOfNotFlattened
@@ -213,10 +221,20 @@ func failedRefResidue(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) 
 	return unmergedEntryKeys(allOfEntryValue.schema.Schema, func(key string) bool { return key == keyword || key == "required" })
 }
 
-// unevaluatedKeyword reports whether keyword is an unevaluated one, which on an
-// entry holds the instance to what that entry alone evaluates.
-func unevaluatedKeyword(keyword string) bool {
-	return keyword == "unevaluatedProperties" || keyword == "unevaluatedItems"
+// scopedConstraint returns whether a keyword, read with rules, constrains the
+// instance and is scoped to its own object (specrules.KeywordReachOf): an
+// unevaluated one, which on an entry holds the instance to what that entry
+// alone evaluates. Identifiers and comments are scoped so too and constrain
+// nothing, and a key the rows do not define is kept where written.
+func scopedConstraint(rules specrules.SchemaRules) func(string) bool {
+	return func(keyword string) bool {
+		switch specrules.SlotOf(keyword) {
+		case specrules.SlotResource, specrules.SlotNotes, specrules.SlotUnknown:
+			return false
+		default:
+			return (rules.Defines(keyword) || rules.Later(keyword)) && rules.KeywordReachOf(keyword) == specrules.KeywordReachOwnObject
+		}
+	}
 }
 
 // readsElsewhere reports whether a keyword the inline entry allOfEntryValue of
@@ -326,6 +344,10 @@ func keptEntrySite(loweringContext lowering.Ctx, ts *compile.Types, comp allOfCo
 				return slices.Contains(dropped, jsontext.Pointer("").AppendToken(keyword))
 			})
 			if !told.keptWhole() {
+				if keptEntryValue.setsApart {
+					// What collides is a value set, which the one warning reports.
+					return droppedOf(loweringContext, entry.pointer, dropped)
+				}
 				told.whole = keptWholeBecauseKeywordCannotShareEntry
 			}
 			told.reason = reason
@@ -390,9 +412,10 @@ func keyIndex(schema *statement.Schema, keyword string) int {
 // written: the keywords beside the allOf, where they write one, else its
 // other entries.
 func otherwiseReport(loweringContext lowering.Ctx, comp allOfComposition, apart []string, pointer jsontext.Pointer) ir.Diagnostic {
-	position := heldAt(loweringContext, comp.pointer).Schema
-	beside := slices.ContainsFunc(apart, func(key string) bool { return hasKey(position, key) })
-	elsewhere := slices.ContainsFunc(apart, func(key string) bool { return !hasKey(position, key) })
+	position, entry := heldAt(loweringContext, comp.pointer).Schema, heldAt(loweringContext, pointer).Schema
+	written := func(key string) bool { return hasKey(position, boundUnitOf(entry, key)) }
+	beside := slices.ContainsFunc(apart, written)
+	elsewhere := slices.ContainsFunc(apart, func(key string) bool { return !written(key) })
 	writers, differ := "the keywords beside "+comp.subject(), "otherwise than"
 	switch {
 	case !beside:
@@ -404,6 +427,18 @@ func otherwiseReport(loweringContext lowering.Ctx, comp allOfComposition, apart 
 		"%s write %s %s this inline entry, and one Unmodeled entry under a keyword holds one value; the entry's are "+
 			"kept verbatim under Unmodeled under the key naming it, %s, the rest of it lowered",
 		writers, strings.Join(apart, ", "), differ, comp.entryPath(pointer))
+}
+
+// boundUnitOf returns the keyword key, written on schema, settles with: the
+// bound a boolean exclusive flag modifies (boundModifiedBy), which writes it
+// as one unit, and key itself for any other.
+func boundUnitOf(schema *statement.Schema, key string) string {
+	if node := keyNode(schema, key); node != nil {
+		if bound := boundModifiedBy(key, node); bound != "" {
+			return keptKeyword(bound)
+		}
+	}
+	return key
 }
 
 // claimOwnKeywords claims each keyword of k.own, written at site, under its
@@ -436,6 +471,9 @@ func claimOwnKeywords(loweringContext lowering.Ctx, ts *compile.Types, claims *a
 			diags = append(diags, keptEntryValue.carried[key](&kept, bs, at)...)
 		case slices.Contains(residueKeywords, key):
 			diags = append(diags, recordResidueKeyword(loweringContext, &kept, bs, key, at)...)
+		case keptEntryValue.setsApart && (key == "enum" || key == "const"):
+			_, keptDiags := preserveSchemaKeyword(loweringContext, &kept, bs, key, ir.ReasonDegradedLowering, at)
+			diags = append(diags, keptDiags...)
 		case writesUnknown(loweringContext, bs, key, at):
 			unknown = append(unknown, key)
 		default:
@@ -450,10 +488,15 @@ func claimOwnKeywords(loweringContext lowering.Ctx, ts *compile.Types, claims *a
 			return keepTextBounds(loweringContext, unmodeled, bs, keys, at)
 		}})...)
 	where := namesOf(keptEntryValue.entry).where
-	return append(diags, claimKeeping(loweringContext, claims, site, bs, keeping{keys: unhomed, reason: ir.ReasonDegradedLowering,
-		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return recordEntryUnhomed(loweringContext, ts, unmodeled, keptEntryValue.entry, keys, shape, where, warn)
-		}})...)
+	unhomedKeeping := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+		return recordEntryUnhomed(loweringContext, ts, unmodeled, keptEntryValue.entry, keys, shape, where, warn)
+	}}
+	if !warn {
+		unhomedKeeping.keepAtPosition = func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+			return recordEntryUnhomed(loweringContext, ts, unmodeled, keptEntryValue.entry, keys, shape, "", false)
+		}
+	}
+	return append(diags, claimKeeping(loweringContext, claims, site, bs, unhomedKeeping)...)
 }
 
 // claimElsewhere keeps on kept what key, a keyword k keeps, is
@@ -466,6 +509,14 @@ func (k keptEntry) claimElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodel
 	switch {
 	case key == "enum" && passesOverEnum(bs):
 		*diags = append(*diags, recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)...)
+	case key == "enum" && k.passedOverAt != "":
+		reports := recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)
+		for i := range reports {
+			if reports[i].Provenance.Pointer == at {
+				reports[i].Provenance = loweringContext.Place().At(k.passedOverAt)
+			}
+		}
+		*diags = append(*diags, reports...)
 	case slices.Contains(contentKeywords, key):
 		*diags = append(*diags, keepContentKeyword(loweringContext, kept, bs, key, at, noEncodingField)...)
 	case slices.Contains(k.validation, key):
@@ -586,13 +637,18 @@ func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, bs *st
 // no home the position lowered to, shape, holds, as degraded_lowering
 // (keepUnreadKeys), and reports them in one finding at the entry, where says how
 // they are written: a warning where warn says e declares a type no object is,
-// which the composed model asserts it is.
+// which the composed model asserts it is. A where of "" words them as written
+// beside the allOf (recordUnread), for keywords several entries keep alike,
+// which the node reports at its position.
 func recordEntryUnhomed(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir.Unmodeled, allOfEntryValue allOfEntry, unhomed []string,
 	shape, where string, warn bool,
 ) []ir.Diagnostic {
 	kept, diags := keepUnreadKeys(loweringContext, ts, unmodeled, allOfEntryValue.schema.Schema, unhomed, allOfEntryValue.pointer)
 	if len(kept) == 0 {
 		return diags
+	}
+	if where == "" {
+		return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, allOfEntryValue.pointer, unreadReport, shape, strings.Join(kept, ", ")))
 	}
 	if warn {
 		return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, allOfEntryValue.pointer,

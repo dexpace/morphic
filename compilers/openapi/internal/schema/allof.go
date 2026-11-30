@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -31,9 +32,13 @@ import (
 // not Unmodeled (GitHub #407). A composition that leaves only a
 // catch-all is a map, as a plain object's is (objectNode). Where discriminated is
 // false, a union the model composes, mixin where not nil, took s's discriminator
-// (lowerSubtypeUnion).
+// (lowerSubtypeUnion). when may defer registering it (composeOneReference).
 func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool, mixin *unionAt,
+	when registration,
 ) (builtPosition, []ir.Diagnostic) {
+	if built, diags, composed := composeOneReference(loweringContext, ts, depth, schema, pointer, discriminated, mixin, when); composed {
+		return built, diags
+	}
 	var diags []ir.Diagnostic
 	var claims annotation.KeptKeywordClaims
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
@@ -48,6 +53,52 @@ func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	return built, diags
 }
 
+// registration is when a node the walk builds is registered: at its build, as
+// a node is wherever a revisit may meet it, or once the frame lowering its
+// position has finished it and judged what it holds (schemaBody, hoistHolding).
+type registration bool
+
+const (
+	registeredAtBuild      registration = false
+	registeredWhenFinished registration = true
+)
+
+// composeOneReference builds, on no registry, the Model schema, written at
+// pointer, composes where it is one reference and what is written beside it
+// (composesOneReference), when is registeredWhenFinished and no union is mixed
+// in, for the frame lowering the position to register it where it holds
+// anything (schemaBody). It reports false where it builds none.
+func composeOneReference(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
+	mixin *unionAt, when registration,
+) (builtPosition, []ir.Diagnostic, bool) {
+	if when != registeredWhenFinished || mixin != nil {
+		return builtPosition{}, nil, false
+	}
+	comp := readAllOf(loweringContext, schema, pointer)
+	if !composesOneReference(loweringContext, schema, comp) {
+		return builtPosition{}, nil, false
+	}
+	common := commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer)
+	built := builtPosition{id: common.ID, pending: true}
+	td, read, diags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, comp, &built.claims)
+	built.node, built.read, built.closesAfterComposition = td, read, closedAfterComposition(td)
+	return built, diags, true
+}
+
+// composesOneReference reports whether comp, the conjuncts of schema, is one
+// $ref and what is written beside it, lowering to an object alone, whose Model
+// holds nothing but its Base where the keywords beside keep nothing: that
+// position then lowers as the reference alone does, and a node built for it
+// elsewhere is that same Model (buildOwnNode). A read cut short composes
+// whatever it holds.
+func composesOneReference(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) bool {
+	if len(comp.entries) != 1 || comp.entries[0].schema.Ref == nil {
+		return false
+	}
+	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
+	return kinds == kindObject
+}
+
 // composeModel builds the Model of schema, written at pointer, composing comp,
 // its flattened conjuncts, claiming on claims what its entries keep beside it,
 // and returns what it read of schema.
@@ -57,19 +108,22 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	if bottomAt(loweringContext, schema) {
 		return composeBottom(loweringContext, common, comp, pointer)
 	}
-	if _, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema)); inferred {
+	if _, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema)); inferred || decisionOf(loweringContext, schema).inferred {
 		// No conjunct declares the kind: the model is one by the
-		// kind-inference policy's reading of their shape keywords.
+		// kind-inference policy's reading of their shape keywords, those
+		// outside every union where a $ref beside them admits every kind.
 		common.Provenance.Inferred = ir.JoinInferred(common.Provenance.Inferred, lowering.KindInferenceHeuristic)
 	}
-	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), pointer, boundHomes{value: comp.bounds})
+	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), pointer, comp.homes.value)
 	model := &ir.Model{TypeCommon: common, Constraints: cons}
 	diags = append(diags, diagDisjointConjuncts(loweringContext, comp, composedShape)...)
 	fields := newModelFields(loweringContext, ts, model)
-	base, hasBase := selectAllOfBase(loweringContext, comp.entries, common.ID)
-	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, base, hasBase, claims)...)
-	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil)
-	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
+	base, hasBase := selectAllOfBase(loweringContext, comp.entries, schema, common.ID)
+	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, schema, base, hasBase, claims)...)
+	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil, textVoices{})
+	if !propertiesRestated(loweringContext, schema, comp) {
+		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
+	}
 	requireMembers(model, compositionRequired(schema.ObjectKeywords().Required, comp))
 	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, schema, comp)...)
 	diags = append(diags, diagComposedClosure(loweringContext, model, schema, comp)...)
@@ -87,7 +141,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	model.DiscriminatorValue = tag.value
 	diags = append(diags, tagDiags...)
 	deferSubtypeTag(loweringContext, ts, tag, common.ID, pointer)
-	return objectNode(model), modelReads(schema, model, comp.bounds), diags
+	return objectNode(model), modelReads(schema, model, comp.homes.value), diags
 }
 
 // composeBottom builds the bottom of an allOf whose conjuncts' kinds share
@@ -102,7 +156,7 @@ func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allO
 	diags := diagDisjointConjuncts(loweringContext, comp, composedShape)
 	whole := map[jsontext.Pointer]bool{}
 	for _, entry := range comp.entries {
-		if entry.schema.Ref == nil && entry.pointer.Parent() == pointer+"/allOf" {
+		if entry.schema.Ref == nil && entry.pointer.Parent() == pointer+"/allOf" && !dropsAllBeside(entry) {
 			whole[entry.pointer] = true
 		}
 	}
@@ -114,7 +168,7 @@ func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allO
 			// keywords is an entry at the position itself.
 		case entry.schema.Ref != nil && !whole[entry.pointer]:
 			refs = append(refs, wholeRefEntry{entry: entry})
-		case entry.schema.Ref == nil:
+		case entry.schema.Ref == nil && !dropsAllBeside(entry):
 			node := entry.schema.Node
 			if entry.schema.WrittenBeside != nil {
 				// An entry writing a $ref beside other keys is kept once, as
@@ -128,6 +182,24 @@ func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allO
 	}
 	_, refDiags := keepRefConjuncts(loweringContext, &model.Unmodeled, refs, pointer)
 	return model, 0, append(diags, refDiags...)
+}
+
+// dropsAllBeside reports whether entry is what an allOf entry writes beside a
+// $ref (besideRef) and writes only vendor extensions no JSON holds
+// (annotation.ExtensionNoJSONHolds), which every keeping leaves out, so the
+// entry reads as its twin writing the $ref alone.
+func dropsAllBeside(entry allOfEntry) bool {
+	return besideRef(entry) && !slices.ContainsFunc(entry.schema.Keys, func(key statement.Key) bool {
+		return !annotation.ExtensionNoJSONHolds(entry.schema.Schema, key.Name)
+	})
+}
+
+// writesBeside reports whether the $ref entry of a written at pointer writes
+// beside its reference anything a keeping holds (dropsAllBeside).
+func (a allOfComposition) writesBeside(pointer jsontext.Pointer) bool {
+	return slices.ContainsFunc(a.entries, func(entry allOfEntry) bool {
+		return entry.pointer == pointer && besideRef(entry) && !dropsAllBeside(entry)
+	})
 }
 
 // allOfEntry is one inline-or-ref entry of an allOf composition after nested
@@ -176,10 +248,12 @@ type allOfComposition struct {
 	// distributing it across its variants (entryUnion), whose merge consumes it,
 	// and empty where no entry's is.
 	conjoins jsontext.Pointer
-	// bounds is the kinds whose value bounds the Model composing the entries
-	// reads, those of the types the position admits (boundKinds) that it takes
-	// (modelTakes), so an entry's bound folds where they take it.
-	bounds kindSet
+	// homes are the bounds the Model composing the entries holds of its
+	// voices, decided here once: the value bounds of the types the position
+	// admits (boundKinds) that it takes (modelTakes), read alike by the Model,
+	// the keeping of its entries' residue (folds) and the variants it composes
+	// (composedBody), so an entry's bound folds where they take it.
+	homes boundHomes
 	// closer names the schema object whose additionalProperties and
 	// patternProperties the Model composing the entries types (closerOf).
 	closer closure
@@ -238,7 +312,7 @@ func (a allOfComposition) entryIndex(pointer jsontext.Pointer) (int, bool) {
 func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) allOfComposition {
 	comp := allOfEntries(loweringContext, schema, pointer)
 	comp.disjoint = disjointNames(loweringContext, schema, comp)
-	comp.bounds = modelTakes(boundKinds(loweringContext, schema))
+	comp.homes = boundHomes{value: modelTakes(boundKinds(loweringContext, schema))}
 	comp.closer = closerOf(schema, comp)
 	if allOfDecides(loweringContext, schema) {
 		allOfEntryFolding := allOfEntryFoldingOf(loweringContext, schema)
@@ -345,17 +419,20 @@ func compositionRequired(own []string, comp allOfComposition) []string {
 // of their own at its pointer, merged as above, a oneOf or anyOf among them
 // lowering as on any entry (docs/ir/models.md#composition-entries).
 func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, fields modelFields, comp allOfComposition,
-	base int, hasBase bool, claims *annotation.KeptKeywordClaims,
+	position *statement.Schema, base int, hasBase bool, claims *annotation.KeptKeywordClaims,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var failed []int
 	var uncomposed []wholeRefEntry
+	restated := propertiesRestated(loweringContext, position, comp)
 	for i, entry := range comp.entries {
 		switch {
 		case entry.schema.Ref == nil:
-			diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
+			if !restated {
+				diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
+			}
 			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, claims, comp, i, nodeShape(ir.KindModel))...)
-		case composesRef(loweringContext, entry):
+		case composesRef(loweringContext, entry, position):
 			refDiags, resolved := fillRefEntry(loweringContext, ts, fields, entry, hasBase && i == base)
 			diags = append(diags, refDiags...)
 			if !resolved {
@@ -370,16 +447,46 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 	return append(diags, keepUncomposedRefs(loweringContext, ts, model, comp.pointer, apart, uncomposed)...)
 }
 
+// propertiesRestated reports whether the properties position and comp's
+// inline entries write all restate those of the referent of comp's one $ref
+// (restatesReferentProperties), beside no union the composition distributes:
+// they say nothing the Base does not, wherever written, so no member folds
+// from them (docs/compilers/openapi.md#allof-refinement).
+func propertiesRestated(loweringContext lowering.Ctx, position *statement.Schema, comp allOfComposition) bool {
+	ref := oneQuietRef(comp)
+	if ref == nil || position == nil || declaresUnion(position) {
+		return false
+	}
+	writers := []*statement.Schema{position}
+	for _, entry := range comp.entries {
+		if entry.schema.Ref == nil {
+			writers = append(writers, entry.schema.Schema)
+		}
+	}
+	restated := false
+	for _, written := range writers {
+		if len(written.ObjectKeywords().Properties) == 0 {
+			continue
+		}
+		if !restatesReferentProperties(loweringContext, ref, written) {
+			return false
+		}
+		restated = true
+	}
+	return restated
+}
+
 // composesRef reports whether the $ref entry allOfEntryValue is a Base or a
 // Mixin of the composition: the schema it lands on lowers to an object alone,
 // null aside (lowersTo), or to the union of a type list holding an object,
-// whose object variant it composes (objectVariant). One landing on no schema
-// is handed to fillRefEntry, which resolves nothing and leaves it to
-// keepFailedRefs. A model composes only models
+// whose object variant it composes (objectVariant), or it leads round a loop
+// of references back to position, nil for none, whose Model this is. One
+// landing on no schema is handed to fillRefEntry, which resolves nothing and
+// leaves it to keepFailedRefs. A model composes only models
 // (docs/compilers/openapi.md#allof-classification).
-func composesRef(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) bool {
+func composesRef(loweringContext lowering.Ctx, allOfEntryValue allOfEntry, position *statement.Schema) bool {
 	target, _ := declaredOf(loweringContext, allOfEntryValue.schema)
-	if target == nil {
+	if target == nil || position != nil && leadsBackTo(loweringContext, allOfEntryValue.schema, position) {
 		return true
 	}
 	if kinds, _ := lowersTo(loweringContext, target); kinds == kindObject {
@@ -542,12 +649,14 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 	speaks := folding.entryFoldsIntoPosition != nil && folding.entryFoldsIntoPosition[i]
 	conjoined := comp.conjoins != "" && entry.pointer == comp.conjoins
 	closes := comp.closer.entryAt(entry.pointer)
+	homes := comp.homes
+	homes.value |= splitTakes(loweringContext, position)
 	return unmergedEntryKeys(entry.schema.Schema, func(keyword string) bool {
 		folded := speaks && !folding.apartAt(loweringContext, entry.schema.Schema, i, keyword) &&
-			folds(loweringContext, entry.schema.Schema, keyword, boundHomes{value: comp.bounds | splitTakes(loweringContext, position)})
+			folds(loweringContext, entry.schema.Schema, keyword, homes)
 		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || folded || typeRead && keyword == "type" ||
 			keyword == "discriminator" && routesUnion(loweringContext, position, entry.schema.Schema) ||
-			(conjoined && conjoinedKeyword(keyword)) || (closes && catchAllKeyword(keyword))
+			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword))
 	})
 }
 
@@ -646,27 +755,18 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 	case "required":
 		return true // requireMembers lands these on m
 	case "type":
-		return declaresObjectOnly(bs) // a bare `object` only restates the composed Model
+		return typeReadAs(bs, statement.KindObject) != 0 // an `object`, null aside, restates the composed Model
 	default:
 		return false
 	}
 }
 
-// conjoinedKeyword reports whether keyword is one an entry whose union the
-// position lowers gives up to that union: its oneOf or anyOf, and the
-// discriminator it writes, which is the union's where the position lowers it
+// givenToTheUnion reports whether keyword is one an entry whose union the
+// position lowers gives up to that union: the union itself (unionKeyword), and
+// the discriminator, read with the conjunction's union wherever it is written
 // (electedUnionAt).
-func conjoinedKeyword(keyword string) bool {
-	return keyword == "oneOf" || keyword == "anyOf" || keyword == "discriminator"
-}
-
-// declaresObjectOnly reports whether the entry's declared type is exactly
-// `object`, which the composed ir.Model already restates so the merge loses
-// nothing by reading it. A set — `[object, "null"]` included — says more than
-// that, and the more is what the merge would drop.
-func declaresObjectOnly(bs *statement.Schema) bool {
-	types := bs.Types()
-	return len(types) == 1 && types[0] == statement.KindObject
+func givenToTheUnion(keyword string) bool {
+	return unionKeyword(keyword) || keyword == "discriminator"
 }
 
 // entryExcludesObject reports whether the entry declares a type set with no
@@ -676,22 +776,22 @@ func entryExcludesObject(bs *statement.Schema) bool {
 }
 
 // selectAllOfBase returns the index into entries, the conjuncts of the
-// composition whose node is id, of the one that becomes Model.Base, and false
-// when none qualifies (multiple non-hierarchy refs stay Mixins): of the $refs
-// the composition takes (composesRef), the one, or of several, of those whose
+// composition of position whose node is id, of the one that becomes
+// Model.Base, and false when none qualifies (multiple non-hierarchy refs stay
+// Mixins): of the $refs the composition takes (composesRef), the one, or of several, of those whose
 // $ref lands on a schema taking part in a discriminator hierarchy
 // (inHierarchy), one whose hierarchy's mapping routes id before one whose does
 // not, then the one whose reference text is the least, so no order written
 // decides.
-func selectAllOfBase(loweringContext lowering.Ctx, entries []allOfEntry, id ir.TypeID) (int, bool) {
+func selectAllOfBase(loweringContext lowering.Ctx, entries []allOfEntry, position *statement.Schema, id ir.TypeID) (int, bool) {
 	refIdxs := make([]int, 0, len(entries))
 	for i, entry := range entries {
-		if entry.schema.Ref != nil && composesRef(loweringContext, entry) {
+		if entry.schema.Ref != nil && composesRef(loweringContext, entry, position) {
 			refIdxs = append(refIdxs, i)
 		}
 	}
 	// Ranked by whether the hierarchy routes id, by reference text, then by
-	// pointer, for a $ref written twice.
+	// where the entry is written, for a $ref written twice.
 	// Only a target in a hierarchy can be elected, so only its routes are read:
 	// a walk of the ancestors per $ref costs a wide composition naming no
 	// hierarchy a walk of the whole graph each.
@@ -704,7 +804,7 @@ func selectAllOfBase(loweringContext lowering.Ctx, entries []allOfEntry, id ir.T
 		_, a := refSpelling(entries[i].schema)
 		_, b := refSpelling(entries[j].schema)
 		return cmp.Or(compareTrueFirst(routes[i], routes[j]), strings.Compare(a, b),
-			strings.Compare(string(entries[i].pointer), string(entries[j].pointer)))
+			provenance.ComparePointers(entries[i].pointer, entries[j].pointer))
 	})
 	return merge.SelectBase(refIdxs, func(i int) bool {
 		target := refBranchTarget(loweringContext, entries[i].schema)

@@ -87,8 +87,10 @@ func TestInternNode_DerivesTheIDAndInternsOnce(t *testing.T) {
 // TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt pins that
 // internNode returns the node it built in hand on the first visit, with what
 // its build read and whether it closes after composition, and nil on every
-// later visit, so frames finish the node as the stack unwinds before any other
-// lowering reads it and a later visit writes nothing.
+// later visit, so frames finish the node as the stack unwinds and a later
+// visit writes nothing. That no other lowering reads the node before then is
+// held by TestRegistryReads_HeldToTheBaseline (internal/archtest): this
+// package's one read of the registry returns an ID, never a node.
 func TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})

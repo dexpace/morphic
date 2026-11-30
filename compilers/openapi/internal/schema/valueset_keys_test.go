@@ -22,8 +22,6 @@ import (
 func TestAllOf_DisjointValueSetsTakeTheirWritersKeys(t *testing.T) {
 	t.Parallel()
 	for schema, want := range map[string]map[string]string{
-		"{enum: [], allOf: [{const: [1]}]}":                  {"openapi:enum": `[]`, "openapi:const": `[1]`},
-		"{const: [1], allOf: [{enum: []}]}":                  {"openapi:const": `[1]`, "openapi:enum": `[]`},
 		"{enum: [a, b], allOf: [{const: c}]}":                {"openapi:enum": `["a","b"]`, "openapi:const": `"c"`},
 		"{const: c, allOf: [{enum: [a, b]}]}":                {"openapi:const": `"c"`, "openapi:enum": `["a","b"]`},
 		"{allOf: [{enum: []}, {description: d}], enum: [1]}": {"openapi:enum": `[1]`, "openapi:allOf/0": `{"enum":[]}`},

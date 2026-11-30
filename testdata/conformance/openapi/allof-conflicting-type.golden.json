@@ -406,7 +406,23 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
-      }
+      },
+      "related": [
+        {
+          "role": "kept",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/1/properties/id"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/Described/allOf/0/properties/id"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
@@ -415,7 +431,23 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
-      }
+      },
+      "related": [
+        {
+          "role": "kept",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/1/properties/id"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/Described/allOf/0/properties/id"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
@@ -424,7 +456,23 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
-      }
+      },
+      "related": [
+        {
+          "role": "kept",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/1/properties/id"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/Described/allOf/0/properties/id"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
@@ -433,7 +481,23 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
-      }
+      },
+      "related": [
+        {
+          "role": "kept",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/1/properties/id"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/Described/allOf/0/properties/id"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
@@ -442,7 +506,23 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
-      }
+      },
+      "related": [
+        {
+          "role": "kept",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/1/properties/id"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/Described/allOf/0/properties/id"
+          }
+        }
+      ]
     },
     {
       "severity": "warning",
@@ -476,7 +556,23 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Overlapping/allOf/0/properties/n"
-      }
+      },
+      "related": [
+        {
+          "role": "kept",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Overlapping/allOf/1/properties/n"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/Overlapping/allOf/0/properties/n"
+          }
+        }
+      ]
     },
     {
       "severity": "warning",

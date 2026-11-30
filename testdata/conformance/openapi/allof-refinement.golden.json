@@ -1179,7 +1179,7 @@
           },
           "wireName": "width",
           "type": {
-            "target": "type/openapi/components/schemas/Port",
+            "target": "type/primitive/int32",
             "nullable": false
           },
           "required": false,
@@ -1194,12 +1194,15 @@
           "secret": false,
           "docs": {},
           "unmodeled": {
-            "openapi:format": {
+            "openapi:$ref": {
               "reason": "degraded_lowering",
-              "value": "int32",
+              "value": "#/components/schemas/Port",
+              "targets": {
+                "": "type/openapi/components/schemas/Port"
+              },
               "provenance": {
                 "source": 0,
-                "pointer": "/components/schemas/Zone/properties/width/allOf/1/format"
+                "pointer": "/components/schemas/Zone/properties/width/allOf/0"
               }
             }
           },
@@ -1390,7 +1393,7 @@
         "source": 0,
         "pointer": "/components/schemas/Port80/allOf/1/const",
         "position": {
-          "line": 122,
+          "line": 123,
           "column": 19
         }
       }
@@ -1416,10 +1419,10 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this allOf lowered to a use of one of its allOf conjuncts, which has no home for format written on this inline entry; kept verbatim under Unmodeled",
+      "message": "the format another conjunct of this allOf writes, read over this $ref's target's type, selects a primitive narrower than the one the target is rooted at, and one node is rooted at one primitive, so the $ref is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Zone/properties/width/allOf/1"
+        "pointer": "/components/schemas/Zone/properties/width/allOf/0"
       }
     },
     {
@@ -1450,21 +1453,21 @@
       }
     },
     {
-      "severity": "warning",
-      "code": "openapi/unsatisfiable-schema",
-      "message": "2 of the 3 branches of this anyOf share no value with the rest of the schema (anyOf/1: number, anyOf/2: boolean), so no instance satisfies them: the anyOf is kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Needle/allOf/0/anyOf"
-      }
-    },
-    {
       "severity": "info",
       "code": "openapi/degraded-construct",
       "message": "this allOf lowered to a node of kind \"scalar\", which has no home for anyOf written on this inline entry; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Needle/allOf/0"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "2 of the 3 branches of this anyOf share no value with the rest of the schema (anyOf/1: number, anyOf/2: boolean), so no instance satisfies them: the anyOf is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Needle/allOf/0/anyOf"
       }
     },
     {
@@ -1490,7 +1493,7 @@
     {
       "format": "openapi@3.0",
       "path": "allof-refinement.yaml",
-      "hash": "5630abd1668492a6550728c61a22e86b9329b667b150bc0a9429fa435d80dd3a"
+      "hash": "cc55c5e69a0ca2daff1782b1dfb872813255e6f507c8a5db55bf735e4e7716e2"
     }
   ]
 }

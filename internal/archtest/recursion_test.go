@@ -92,29 +92,31 @@ var loweringRecursions = [][]string{
 // schemaRecursion is the largest of them, named because the design refers to it
 // directly and #176's package split is sized by it. Its exported names are how
 // operation lowering enters; the rest stays unexported. Scalar hoisters and
-// encoding readers join via contentSchema, and discriminator lowering, keeping
+// encoding readers join via contentSchema, as does the Encoding a restriction
+// of a reference carries (restrictionEncoding), and discriminator lowering, keeping
 // (keepUnreadKeys, and the claimant's report of a kept discriminator's routes)
 // and refReserver.drain join because targets can hoist sub-schemas.
 var schemaRecursion = []string{
 	"CarriedRef", "FillPropertyDetail", "PreserveRefSiteKeywords", "Ref", "buildComposedVariant",
-	"buildListedTuple", "buildTuple", "buildUnion", "claimKeptEntry", "claimOwnKeywords",
-	"claimWritings", "composeMixin", "composeModel", "composedVariant", "conjoinedVariant",
-	"contentSchemaRef", "discriminatorDefault", "discriminatorMapping", "fillAdditional", "fillAllOf",
-	"fillCatchAll", "fillComposedAdditional", "fillModelProperties", "fillRefEntry", "finishUnread",
-	"hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome", "holdBuiltAround",
-	"internOwnNode", "keepAround", "keepEntriesUnread", "keepEntryResidue", "keepFailedRefs",
-	"keepTagBeside", "keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys",
-	"keepUnreadShared", "keptEntrySite", "keptOn", "lower", "lowerAllOf", "lowerArray",
-	"lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion", "lowerConjunctionUnion",
-	"lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion", "lowerModel",
-	"lowerNullOnlyUnion", "lowerOneOfAnyOf", "lowerPrincipal", "lowerPrincipalValueSet",
-	"lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList", "lowerTypeVariant", "lowerTyped",
-	"lowerTyping", "lowerUnion", "loweredEntrySite", "mintUnion", "outcomeKeeps.claimPositionKeeps",
-	"outcomeKeeps.record", "patternProperties", "preserveUnmergedEntry", "principalSite",
-	"recordEntryUnhomed", "recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
-	"resolveAt", "resolveBeaten", "resolveDiscriminatorRoutes", "resolvePointer", "resolveSchemaRef",
+	"buildListedTuple", "buildOwnNode", "buildTuple", "buildUnion", "claimKeptEntry",
+	"claimOwnKeywords", "claimWritings", "composeExpansion", "composeMixin", "composeModel",
+	"composeOneReference", "composedVariant", "conjoinedVariant", "contentSchemaRef",
+	"discriminatorDefault", "discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll",
+	"fillComposedAdditional", "fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute",
+	"hoistScalar", "hoistSubSchema", "hoistUseHome", "holdBuiltAround", "internOwnNode", "keepAround",
+	"keepEntriesUnread", "keepEntryResidue", "keepFailedRefs", "keepTagBeside", "keepTextAround",
+	"keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared",
+	"keptEntrySite", "keptOn", "lower", "lowerAllOf", "lowerArray", "lowerBesideUnmodeledUnion",
+	"lowerCoDeclaredUnion", "lowerConjunctionUnion", "lowerDiscriminator", "lowerDispatched",
+	"lowerDistributedUnion", "lowerModel", "lowerNullOnlyUnion", "lowerOneOfAnyOf", "lowerPrincipal",
+	"lowerPrincipalValueSet", "lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList",
+	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion", "loweredEntrySite", "mintUnion",
+	"outcomeKeeps.claimPositionKeeps", "outcomeKeeps.keepPastWholePrincipal", "outcomeKeeps.record",
+	"patternProperties", "preserveUnmergedEntry", "principalSite", "recordEntryUnhomed",
+	"recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef", "resolveAt", "resolveBeaten",
+	"resolveDiscriminatorRoutes", "resolvePointer", "resolveSchemaRef", "restrictionEncoding",
 	"routeEntry", "routesKept", "scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed",
-	"splitVariant",
+	"splitVariant", "useHome",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,

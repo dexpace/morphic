@@ -87,37 +87,47 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	list typeArray,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	takes := typeKinds(st) & boundKinds(loweringContext, schema)
-	vhomes := typeHome(schema, st, list.types, takes)
+	variantHomes := typeHome(schema, st, list.types, takes)
 	switch st {
 	case statement.KindObject:
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, boundHomes{value: takes})
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, takes, list.foldedEntries)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, pointer, list.foldedEntries, vhomes)
+		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, pointer, list.foldedEntries, variantHomes)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	default:
-		shape := scalarShapeOf(schema, st, variantFormat(schema, st, list.types))
-		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, vhomes) {
+		shape := scalarShapeOf(schema, st, variantFormat(voicedFormat(schema, list.foldedEntries), st, list.types))
+		shape.shared = shape.shared && !voicesContent(st, list.foldedEntries)
+		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, variantHomes) {
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
-		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), vhomes, list.foldedEntries, pointer, stand{held: list.held})
+		var text textVoices
+		if variantHomes.numberText && !list.held {
+			text = textVoiceBounds(loweringContext, schema, list.foldedEntries)
+			variantHomes.textYields = text.yields
+		}
+		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), variantHomes, list.foldedEntries, pointer, stand{held: list.held})
+		if built.node != nil {
+			// A variant carrying a number as text keeps the value its list and
+			// voices meet in, as one written flat keeps the list's own.
+			diags = append(diags, text.keep(loweringContext, &built.node.Common().Unmodeled, list.foldedEntries, pointer)...)
+		}
 		return built, 0, diags
 	}
 }
 
-// variantFormat returns the format schema writes, for its type array's variant
-// of type st among types: the format where it pairs with st, or with no listed
-// type, since nothing then says which type it describes, and a format validates
-// only the instances of the types it is defined for (JSON Schema Validation
-// 2020-12 §7.1); none where it pairs with another listed type.
-func variantFormat(schema *statement.Schema, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName) string {
-	format := writtenFormat(schema)
+// variantFormat returns format, the one a type array's node takes, for its
+// variant of type st among types: the format where it pairs with st, or with
+// no listed type, since nothing then says which type it describes, and a format
+// validates only the instances of the types it is defined for (JSON Schema
+// Validation 2020-12 §7.1); none where it pairs with another listed type.
+func variantFormat(format string, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName) string {
 	if format == "" || pairs(st, format) {
 		return format
 	}
@@ -143,7 +153,7 @@ func pairs(st statement.JSONSchemaTypeName, format string) bool {
 // reported where hoistScalar reads it.
 func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) bool {
 	var kept ir.Unmodeled
-	cons, _ := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes)
+	cons, _ := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes.value)
 	return cons != nil || len(kept) > 0
 }
 

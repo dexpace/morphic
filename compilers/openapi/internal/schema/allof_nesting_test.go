@@ -326,7 +326,7 @@ func TestAllOf_NestedWrapperWithResidueKeptVerbatim(t *testing.T) {
 		{"discriminator", "discriminator: {propertyName: kind}", "discriminator", false},
 		{"oneOf", "oneOf: [{type: string}]", "oneOf", false},
 		{"unevaluatedProperties false", "unevaluatedProperties: false", "unevaluatedProperties", true},
-		{"type set with null", `type: [object, "null"]`, "type", false},
+		{"type set with an array", `type: [object, array]`, "type", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

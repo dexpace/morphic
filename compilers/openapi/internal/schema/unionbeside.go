@@ -517,7 +517,8 @@ func diagUnresolvedBranches(loweringContext lowering.Ctx, schema *statement.Sche
 func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	reason ir.UnmodeledReason, why string, st stand,
 ) (builtPosition, []ir.Diagnostic) {
-	built, diags := lower(loweringContext, ts, depth, schema, pointer, st)
+	built, bodyDiags, disjointDiags := lower(loweringContext, ts, depth, schema, pointer, st)
+	diags := slices.Concat(bodyDiags, disjointDiags)
 	if built.node == nil && !LoweredToOwnNode(loweringContext, st.pointer(pointer), ir.TypeRef{Target: built.id}) {
 		// The structural body reduced to a shared/aliased target; hoist an alias
 		// so the preserved union attaches to a node this pointer owns, never to a

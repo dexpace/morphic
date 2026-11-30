@@ -24,11 +24,9 @@ type emptyPrincipalCase struct {
 }
 
 // emptyPrincipalCases are the other entries the empty principal says nothing
-// of: a const of a list, a number or an object, a second enum, and a union.
+// of: a second enum and a union. A const it lies within it says
+// (TestEmptyEnum_BesideAConstIsTheClosedEmptyEnumOfItsValue).
 var emptyPrincipalCases = map[string]emptyPrincipalCase{
-	"a list const":       {"{const: [1]}", "const", "[1]", diag.DegradedConstruct},
-	"a number const":     {"{const: 1}", "const", "1", diag.DegradedConstruct},
-	"an object const":    {"{const: {a: 1}}", "const", `{"a":1}`, diag.DegradedConstruct},
 	"a second enum":      {"{enum: [1]}", "enum", "[1]", diag.DegradedConstruct},
 	"an enum of lists":   {"{enum: [[1]]}", "enum", "[[1]]", diag.DegradedConstruct},
 	"an anyOf":           {"{anyOf: [{type: string}, {type: integer}]}", "anyOf", `[{"type":"string"},{"type":"integer"}]`, diag.ValidationOnlyKeyword},
@@ -51,7 +49,9 @@ func keptHolding(kept ir.Unmodeled, keyword, value string) []string {
 // principal, an empty enum, admits no value beside an entry writing a value set
 // or a union: the principal says none of it, so the position is the closed
 // empty Enum, keeping what the other entry writes once, as written, with the
-// report that it is kept where that entry is written, in both entry orders.
+// report that it is kept where that entry is written, but for a value set,
+// which shares no member with the empty one and is reported by no entry, in
+// both entry orders.
 func TestAllOf_AnEmptyPrincipalSaysNoValueSetOrUnionBesideIt(t *testing.T) {
 	t.Parallel()
 	for name, tc := range emptyPrincipalCases {
@@ -70,7 +70,11 @@ func TestAllOf_AnEmptyPrincipalSaysNoValueSetOrUnionBesideIt(t *testing.T) {
 				assert.True(t, enum.Closed)
 				assert.Len(t, keptHolding(enum.Unmodeled, tc.keyword, tc.value), 1, "kept once, as written: %v", enum.Unmodeled)
 				other := fmt.Sprintf("/components/schemas/S/allOf/%d", 1-empty)
-				assert.Contains(t, openapitest.DiagMessageAt(t, diags, tc.code, ir.SeverityInfo, other), "kept verbatim under Unmodeled")
+				if tc.keyword == "enum" || tc.keyword == "const" {
+					assert.Empty(t, diagsAtPointer(diags, tc.code, other), "a value set sharing no member is reported by no entry")
+				} else {
+					assert.Contains(t, openapitest.DiagMessageAt(t, diags, tc.code, ir.SeverityInfo, other), "kept verbatim under Unmodeled")
+				}
 				assert.Equal(t, []ir.Severity{ir.SeverityWarning},
 					severitiesAt(diags, diag.EmptyEnum, fmt.Sprintf("/components/schemas/S/allOf/%d", empty)), "the empty enum's own warning")
 			})
@@ -108,24 +112,5 @@ func TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept(t *testing.T) {
 				diagnostic.Code != diag.EmptyEnum && strings.Contains(diagnostic.Message, "enum")
 		}
 		assert.True(t, reported, "%s: the kept set is reported: %+v", entries, diags)
-	}
-}
-
-// TestAllOf_AnEmptyEnumAndAConstApartAreTheClosedEmptyEnum holds an empty enum
-// and a const, one beside the allOf and the other on its entry, either way:
-// the two share no member, so the position is the closed empty Enum, keeping
-// both sets, with the warning that no instance satisfies it.
-func TestAllOf_AnEmptyEnumAndAConstApartAreTheClosedEmptyEnum(t *testing.T) {
-	t.Parallel()
-	for _, schema := range []string{"{enum: [], allOf: [{const: [1]}]}", "{const: [1], allOf: [{enum: []}]}"} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"\n"))
-		openapitest.RequireNoErrorDiags(t, diags)
-		enum, ok := typeByName(doc, "S").(*ir.Enum)
-		require.True(t, ok, "%s: the closed empty enum: got %T", schema, typeByName(doc, "S"))
-		assert.Empty(t, enum.Members, schema)
-		assert.True(t, enum.Closed, schema)
-		assert.Len(t, keptHolding(enum.Unmodeled, "const", "[1]"), 1, "%s: the const is kept: %v", schema, enum.Unmodeled)
-		assert.Len(t, keptHolding(enum.Unmodeled, "enum", "[]"), 1, "%s: the empty enum is kept: %v", schema, enum.Unmodeled)
-		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, severitiesAt(diags, diag.UnsatisfiableSchema, "/components/schemas/S"), schema)
 	}
 }

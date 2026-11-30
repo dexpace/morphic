@@ -59,14 +59,16 @@ func readBody(loweringContext lowering.Ctx, schema *statement.Schema) *bodyReadi
 // bodyWithoutUnions is what schema's conjunction admits outside every union
 // it writes, as admissionReaderValue reads it: schema's own keywords, each
 // inline entry of its flattened allOf by its own, and each $ref entry as what
-// it lowers to (lowered), whose target's unions are its own.
+// it lowers to as schema's allOf lists it (composedEntryAdmission), whose
+// target's unions are its own.
 func bodyWithoutUnions(admissionReaderValue *admissionReader, schema *statement.Schema) admitted {
 	read := writtenLowered(admissionReaderValue, schema, admissionReaderValue.nullable)
 	for _, entry := range admissionReaderValue.c.Statements().Read(schema).Entries {
 		switch {
 		case !stated(entry.Schema):
 		case entry.Ref != nil:
-			read = read.and(lowered(admissionReaderValue, admissionReaderValue.c.Statements().Read(entry.Schema)))
+			st := admissionReaderValue.c.Statements().Read(entry.Schema)
+			read = read.and(admissionReaderValue.loweredFrom(composedEntryAdmission(admissionReaderValue.c, schema, st)))
 		default:
 			read = read.and(writtenLowered(admissionReaderValue, entry.Schema, admissionReaderValue.nullable))
 		}

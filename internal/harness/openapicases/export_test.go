@@ -19,16 +19,8 @@ func Record(oracle harness.Oracle) (harness.Recorded, error) {
 // its finding stands, which the tests holding each record judge it by.
 func Reasons() map[string]string {
 	return map[string]string{
-		"entry-type-list": "#2039: a type list on an inline allOf entry over an object composition is kept " +
-			"verbatim, where beside the allOf it is read",
 		"split-degraded-reports": "#2072: unread keywords split across the outer schema and an allOf entry " +
 			"draw two openapi/degraded-construct reports, where written together they draw one",
-		"entry-array-items": "#2039: an items or prefixItems split from type: array across allOf entries is " +
-			"not read into the array shape, where written flat it is",
-		"entry-format": "#2107: a format split from type: string across allOf entries or apart from a union " +
-			"is kept verbatim rather than electing the formatted primitive, where written flat it elects it",
-		"entry-content-keyword": "#2210: a contentEncoding, contentMediaType or contentSchema split from " +
-			"type: string across allOf entries is kept verbatim instead of setting the scalar's Encoding",
 		"entry-discriminator": "#2052: a discriminator on an allOf entry is kept verbatim rather than setting " +
 			"the model or union's discriminator, where written flat it sets it",
 		"entry-nullable": "#2109: a 3.0 nullable on an inline allOf entry or split from a union across allOf " +

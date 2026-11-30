@@ -176,7 +176,10 @@ func TestTypesAdmit_ReadsEachTypesKinds(t *testing.T) {
 		{[]statement.JSONSchemaTypeName{statement.KindObject}, []ir.Value{obj}, []ir.Value{list}},
 		{[]statement.JSONSchemaTypeName{statement.KindArray}, []ir.Value{list}, []ir.Value{obj}},
 		{[]statement.JSONSchemaTypeName{statement.KindInteger, statement.KindBoolean}, []ir.Value{one, yes}, []ir.Value{stringValue}},
-		{[]statement.JSONSchemaTypeName{statement.KindInteger, "file"}, []ir.Value{stringValue, one, null}, nil},
+		// A word no dialect defines admits what its scalar lowers over, a string
+		// (baseForType), as the conjunction's kind reading reads it.
+		{[]statement.JSONSchemaTypeName{statement.KindInteger, "file"}, []ir.Value{stringValue, one}, []ir.Value{null, yes}},
+		{[]statement.JSONSchemaTypeName{"file"}, []ir.Value{stringValue, bin}, []ir.Value{one, obj}},
 	} {
 		for _, value := range tc.admits {
 			assert.True(t, typesAdmit(tc.types, value), "%v admits %+v", tc.types, value)

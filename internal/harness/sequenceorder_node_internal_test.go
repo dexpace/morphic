@@ -16,32 +16,32 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestSequenceOrderInvariant_ATieIsHeldToTheNodeItsReportNames plants a
+// TestSequenceOrderInvariant_AMovedReportNamingItsNodeForgivesNothing adds a
 // report that moves with the order and names, in its node, the property it
-// decided: the oracle forgives any difference in that property and finds one
-// in another member of the model.
-func TestSequenceOrderInvariant_ATieIsHeldToTheNodeItsReportNames(t *testing.T) {
-	const tie = "/components/schemas/AB/allOf/1/properties/p"
-	type change func(doc *ir.Document)
+// decided. A moved report ties nothing, and no stated tie decides p, which
+// both entries declare alike, so untied forgives nothing here: a difference in
+// p, in any fact of it, or in another member is found. Where p differs, the
+// report naming it pairs with nothing and is found too; where p is alike, the
+// two orders' reports name one node and pair (sameNodes).
+func TestSequenceOrderInvariant_AMovedReportNamingItsNodeForgivesNothing(t *testing.T) {
+	const moved = "/components/schemas/AB/allOf/1/properties/p"
 	retype := func(doc *ir.Document) { property(t, doc, "p").Type.Target = "type/primitive/integer" }
 	exemplify := func(doc *ir.Document) {
 		property(t, doc, "p").Examples = []ir.Example{{Value: &ir.Value{Kind: ir.ValueString, String: "x"}}}
 	}
 	other := func(doc *ir.Document) { property(t, doc, "alpha").Docs.Description = "reversed" }
-	tests := []struct {
-		name   string
-		change change
-		found  bool
+	for name, tc := range map[string]struct {
+		change      func(doc *ir.Document)
+		reportFound bool
 	}{
-		{name: "a difference in the type of the property it names is forgiven", change: retype},
-		{name: "a difference in any other fact of that property is forgiven", change: exemplify},
-		{name: "a difference in another member is found", change: other, found: true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+		"a difference in the type of the property it names": {change: retype, reportFound: true},
+		"a difference in any other fact of that property":   {change: exemplify, reportFound: true},
+		"a difference in another member":                    {change: other},
+	} {
+		t.Run(name, func(t *testing.T) {
 			plant(t, func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
 				irProperty := property(t, doc, "p")
-				diags = append(slices.Clip(diags), diagnostic(ir.SeverityWarning, "x/tie", tie, string(irProperty.ID)))
+				diags = append(slices.Clip(diags), diagnostic(ir.SeverityWarning, "x/tie", moved, string(irProperty.ID)))
 				if reversed {
 					tc.change(doc)
 				}
@@ -50,12 +50,9 @@ func TestSequenceOrderInvariant_ATieIsHeldToTheNodeItsReportNames(t *testing.T) 
 
 			got := sequenceOrderInvariant(context.Background(), "spec.yaml", []byte(fixtureY), true)
 
-			if !tc.found {
-				assert.Equal(t, passed(OracleSequenceOrder), got)
-				return
-			}
-			require.True(t, got.Found(), "the oracle must find a difference the report does not name: %+v", got)
+			require.True(t, got.Found(), "the oracle must find the difference: %+v", got)
 			assert.Contains(t, got.Detail, "document depends on sequence order")
+			assert.Equal(t, tc.reportFound, strings.Contains(got.Detail, "diagnostics depend on sequence order"), got.Detail)
 		})
 	}
 }
@@ -124,11 +121,11 @@ func settledDoc() *ir.Document {
 // TestSettledFrom_TiesWhatATiedMemberDecides pins the closure of a tie: a
 // member whose flattening overrides a tied one is tied, its pointer joining
 // the tied members', and so is a union whose discriminator was inferred from
-// it, and the model holding it holds a tied member; a member declared beneath
-// where a moved report sits, or at a tied member's pointer, is tied, and one
-// declared beneath a tied member's pointer is not. A declared discriminator,
-// one inferred from a member apart, a member apart, and a document with no
-// tie add nothing.
+// it, and the model holding it holds a tied member; a member declared at a
+// tied member's pointer is tied, and one declared beneath it, or at a pointer
+// no member is declared at, is not. A declared discriminator, one inferred
+// from a member apart, a member apart, and a document with no tie add
+// nothing.
 func TestSettledFrom_TiesWhatATiedMemberDecides(t *testing.T) {
 	t.Parallel()
 	doc := settledDoc()
@@ -137,30 +134,26 @@ func TestSettledFrom_TiesWhatATiedMemberDecides(t *testing.T) {
 
 	assert.Equal(t, []string{"property/AB/p", "property/M/p", "type/inferred"}, got.nodes)
 	assert.Equal(t, []string{"/AB/p", "/M/allOf/properties/p"}, got.members, "where the tied members stand")
-	assert.Empty(t, got.pointers, "no report moved")
 	assert.Equal(t, []string{"type/AB", "type/M"}, got.holders, "the models holding a tied member")
-	bySite := settledFrom(tieSites{pointers: []string{"/AB"}}, doc, nil)
-	assert.Equal(t, []string{"property/AB/p", "property/M/p", "type/inferred"}, bySite.nodes,
-		"a member declared beneath a tie site is tied, as a fold of inline declarations reports where they are")
 	atMember := settledFrom(tieSites{members: []string{"/AB/p"}}, doc, nil)
 	assert.Equal(t, []string{"property/AB/p", "property/M/p", "type/inferred"}, atMember.nodes, "a member declared where a tied member stands is tied")
 	assert.Equal(t, tieSites{members: []string{"/AB"}}, settledFrom(tieSites{members: []string{"/AB"}}, doc, nil),
 		"a member declared beneath a tied member's pointer is written there in either order")
-	assert.Equal(t, tieSites{pointers: []string{"/x"}}, settledFrom(tieSites{pointers: []string{"/x"}}, doc, nil),
-		"a site no member is declared at ties none")
+	assert.Equal(t, tieSites{members: []string{"/x"}}, settledFrom(tieSites{members: []string{"/x"}}, doc, nil),
+		"a pointer no member is declared at ties none")
 	assert.Equal(t, tieSites{nodes: []string{"property/AB/p"}}, settledFrom(tieSites{nodes: []string{"property/AB/p"}}, nil, nil),
 		"a refused compile adds none")
 }
 
-// TestCanonicalForm_LeavesOutANodeATieMints pins a node a registry keys by its
-// ID beneath a tie site: whether a fold mints it follows the tie, so a document
+// TestCanonicalForm_LeavesOutANodeATieMints pins a node a fold mints where a
+// tied member stands: whether the fold mints it follows the tie, so a document
 // holding it reads as one that does not, and without the tie it differs.
 func TestCanonicalForm_LeavesOutANodeATieMints(t *testing.T) {
 	t.Parallel()
 	minted := &ir.Model{ID: "type/composed/M/allOf/properties/p", Provenance: ir.Provenance{Pointer: "/M/allOf/properties/p"}}
 	with := settledDoc()
 	with.Types[minted.ID] = minted
-	ties := tieSites{pointers: []string{"/M/allOf/properties/p"}}
+	ties := tieSites{nodes: []string{"property/M/p"}, members: []string{"/M/allOf/properties/p"}}
 
 	a, err := canonicalForm(with, nil, ties)
 	require.NoError(t, err)
@@ -264,17 +257,18 @@ func TestCanonicalForm_ForgivesANodeATieNamesWhereverItSits(t *testing.T) {
 
 // TestUntied_LeavesOutWhatATieDecided pins which reports one order alone makes
 // are no difference: one naming a tied node or a model holding one, or one at
-// or beneath a tie site, says what a tie decided; any other is a difference.
+// or beneath a tied member's pointer, says what a tie decided; any other is a
+// difference.
 func TestUntied_LeavesOutWhatATieDecided(t *testing.T) {
 	t.Parallel()
-	ties := tieSites{pointers: []string{"/M/allOf/properties/p"}, nodes: []string{"property/M/p"}, members: []string{"/N/q"}, holders: []string{"type/M"}}
+	ties := tieSites{nodes: []string{"property/M/p"}, members: []string{"/M/allOf/properties/p", "/N/q"}, holders: []string{"type/M"}}
 	rs := []report{
 		{key: "tied node", node: "property/M/p", pointer: "/elsewhere"},
 		{key: "holder", node: "type/M", pointer: "/elsewhere"},
-		{key: "at a site", pointer: "/M/allOf/properties/p/items"},
-		{key: "beneath a tied member", pointer: "/N/q/items"},
+		{key: "at a tied member", pointer: "/N/q"},
+		{key: "beneath a tied member", pointer: "/M/allOf/properties/p/items"},
 		{key: "another node", node: "type/Q", pointer: "/Q"},
-		{key: "beside a site", pointer: "/M/allOf/properties/pq"},
+		{key: "beside a tied member", pointer: "/M/allOf/properties/pq"},
 	}
 
 	got := untied(rs, ties, nil)
@@ -283,7 +277,7 @@ func TestUntied_LeavesOutWhatATieDecided(t *testing.T) {
 	for _, report := range got {
 		keys = append(keys, report.key)
 	}
-	assert.Equal(t, []string{"another node", "beside a site"}, keys)
+	assert.Equal(t, []string{"another node", "beside a tied member"}, keys)
 }
 
 // fixtureMinted: both entries declare r as an object of their own, each with a
@@ -337,6 +331,67 @@ func TestNodeKey_PairsOnlyANodeItsFormTellsByWhatItHolds(t *testing.T) {
 	want := named.raw
 	want.Provenance = ir.Provenance{Node: "type/anonymous/a/allOf/0#held"}
 	assert.Equal(t, diagnosticKey(want), nodeKey(named, tells))
+
+	decided := diagnostic(ir.SeverityInfo, "x/refused", "/a/allOf/0/properties/p", "")
+	decided.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/a/allOf/0/properties/p"}}}
+	want = decided
+	want.Provenance = ir.Provenance{}
+	want.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/a/allOf/0/properties/p#held"}}}
+	assert.Equal(t, diagnosticKey(want), nodeKey(report{raw: decided}, tells), "a member a report lists as decided")
+}
+
+// TestReportsOf_ReadsAReportAboutOneDeclarationPerMember pins which node a
+// report is about: the one its place names, else, for a report naming no kept
+// place, the member it decided, read once per member where it decided several,
+// each listing that member alone; a report naming a kept place is about none
+// beside its place, whatever it decided.
+func TestReportsOf_ReadsAReportAboutOneDeclarationPerMember(t *testing.T) {
+	t.Parallel()
+	decided := func(node string) ir.Related {
+		return ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
+	}
+	refusal := diagnostic(ir.SeverityInfo, "x/refused", "/D/properties/p", "")
+	refusal.Related = []ir.Related{decided("property/M/allOf/1/properties/p"), decided("property/N/allOf/0/properties/p")}
+	pair := refusal
+	pair.Related = append([]ir.Related{{Role: ir.RelatedKept, Provenance: ir.Provenance{Pointer: "/K/properties/p"}}}, refusal.Related...)
+	named := diagnostic(ir.SeverityWarning, "x/node", "/a", "type/M/allOf/1")
+	seqs := sequences{"/M/allOf": 2}
+
+	got := reportsOf([]ir.Diagnostic{refusal, pair, named}, seqs, seqs)
+
+	nodes := make([]string, len(got))
+	for i, reportValue := range got {
+		nodes[i] = reportValue.node
+	}
+	assert.Equal(t, []string{"property/M/allOf/0/properties/p", "property/N/allOf/0/properties/p", "", "type/M/allOf/0"}, nodes,
+		"each member rebased, none for a report naming a kept place, and a named node")
+	assert.Equal(t, []ir.Related{decided("property/M/allOf/1/properties/p")}, got[0].raw.Related, "a member alone")
+	assert.Equal(t, []ir.Related{decided("property/N/allOf/0/properties/p")}, got[1].raw.Related)
+	assert.Equal(t, pair.Related, got[2].raw.Related, "a report naming a kept place is read once")
+	assert.Len(t, refusal.Related, 2, "the diagnostics handed in are left as they were")
+}
+
+// TestUntied_ComparesTheUntiedModelsPieceOfAReportSaidForTwo pins a report
+// about one declaration, naming no kept place, that the run said once for two
+// models: read a piece per member it decided, a tie deciding one model's
+// member leaves out that model's piece alone, and the other's is compared.
+func TestUntied_ComparesTheUntiedModelsPieceOfAReportSaidForTwo(t *testing.T) {
+	t.Parallel()
+	decided := func(node string) ir.Related {
+		return ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: node}}
+	}
+	const (
+		tiedMember   = "property/composed/components/schemas/M/allOf/properties/p"
+		untiedMember = "property/composed/components/schemas/N/allOf/properties/p"
+	)
+	refusal := diagnostic(ir.SeverityInfo, "x/refused", "/components/schemas/D/properties/p", "")
+	refusal.Related = []ir.Related{decided(tiedMember), decided(untiedMember)}
+
+	got := untied(reportsOf([]ir.Diagnostic{refusal}, nil, nil), tieSites{nodes: []string{tiedMember}}, nil)
+
+	require.Len(t, got, 1, "the untied model's piece alone")
+	assert.Equal(t, untiedMember, got[0].node)
+	assert.Equal(t, []ir.Related{decided(untiedMember)}, got[0].raw.Related)
 }
 
 // TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration
@@ -370,7 +425,6 @@ func TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration(t
 	sensitive.Types["type/M"].(*ir.Model).Properties[0].Type.Target = "type/S"
 	for how, ties := range map[string]tieSites{
 		"by its ID":                 {nodes: []string{"property/M/p"}},
-		"at a tie site":             {pointers: []string{"/M/allOf/properties/p"}},
 		"by its ID where it stands": {nodes: []string{"property/M/p"}, members: []string{"/M/allOf/properties/p"}},
 	} {
 		a, err := canonicalForm(settledDoc(), nil, ties)
@@ -400,15 +454,13 @@ func TestCanonicalForm_ComparesWhatATiedMembersFoldSettlesFromEveryDeclaration(t
 // of a tied member the forms compare: a member is required where any of its
 // declarations or its model says so, which no tie decides, so two documents
 // differing there differ, in the document and in the shape, by the member's
-// ID and by a tie site alike. A tied node that is no property, as what a
-// member keeps verbatim at a tie site is, is written as the tie alone.
+// ID alone and where it stands alike.
 func TestCanonicalForm_ComparesWhetherATiedMemberIsRequired(t *testing.T) {
 	t.Parallel()
 	required := settledDoc()
 	required.Types["type/M"].(*ir.Model).Properties[0].Required = true
 	for name, ties := range map[string]tieSites{
 		"by its ID":                 {nodes: []string{"property/M/p"}},
-		"at a tie site":             {pointers: []string{"/M/allOf/properties/p"}},
 		"by its ID where it stands": {nodes: []string{"property/M/p"}, members: []string{"/M/allOf/properties/p"}},
 	} {
 		a, err := canonicalForm(settledDoc(), nil, ties)
@@ -419,19 +471,4 @@ func TestCanonicalForm_ComparesWhetherATiedMemberIsRequired(t *testing.T) {
 		assert.NotEqual(t, a.shape, b.shape, name)
 		assert.Contains(t, strings.Join(b.document, "\n"), `"required": true`, name)
 	}
-
-	kept := func(value string) *ir.Document {
-		doc := settledDoc()
-		doc.Types["type/Q"].(*ir.Model).Unmodeled = ir.Unmodeled{"bytes:kept": {
-			Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(value), Provenance: ir.Provenance{Pointer: "/M/allOf/properties/p/items"},
-		}}
-		return doc
-	}
-	ties := tieSites{pointers: []string{"/M/allOf/properties/p"}}
-	a, err := canonicalForm(kept(`1`), nil, ties)
-	require.NoError(t, err)
-	b, err := canonicalForm(kept(`2`), nil, ties)
-	require.NoError(t, err)
-	assert.Equal(t, a.document, b.document)
-	assert.Contains(t, strings.Join(a.document, "\n"), `"reportedTie": "/M/allOf/properties/p/items"`)
 }

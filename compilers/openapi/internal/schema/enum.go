@@ -16,7 +16,6 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -141,17 +140,14 @@ func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries
 }
 
 // typesAdmit reports whether irValue is a value of one of types, read by the
-// JSON kinds the admission reading gives a type and a value (kindOfType,
-// kindOfValue). An empty list declares no type, and a type no schema defines
-// judges nothing, which validation reports; either admits irValue.
+// JSON kinds the admission reading gives a type and a value (loweredTypeKinds,
+// kindOfValue): a type no schema defines, which validation reports, admits the
+// string its scalar lowers over. An empty list declares no type, and admits
+// irValue.
 func typesAdmit(types []statement.JSONSchemaTypeName, irValue ir.Value) bool {
 	var admitted kindSet
 	for _, jsonSchemaTypeName := range types {
-		kindSet := kindOfType(jsonSchemaTypeName)
-		if kindSet == 0 {
-			return true
-		}
-		admitted |= kindSet
+		admitted |= loweredTypeKinds(jsonSchemaTypeName)
 	}
 	return len(types) == 0 || kindOfValue(irValue)&admitted != 0
 }
@@ -201,8 +197,7 @@ func describeValue(irValue ir.Value) string {
 // reference admits null is not settled here: schemaAdmitsNull reads the type
 // keyword at each use site (GitHub #288).
 func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCommon) (ir.TypeDef, []ir.Diagnostic) {
-	diags := []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.EmptyEnum, site.written,
-		"enum declares no member, so this position accepts no value; lowered as a closed enum with no members")}
+	diags := []ir.Diagnostic{emptyEnumFinding(loweringContext, site.written)}
 	enum := &ir.Enum{
 		TypeCommon: common,
 		ValueType:  site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny),
@@ -214,6 +209,30 @@ func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCo
 		diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
 	}
 	return enum, diags
+}
+
+// emptyEnumFinding is the one warning `enum: []`, written at the schema at
+// pointer, draws.
+func emptyEnumFinding(loweringContext lowering.Ctx, pointer jsontext.Pointer) ir.Diagnostic {
+	return loweringContext.DiagAt(ir.SeverityWarning, diag.EmptyEnum, pointer,
+		"enum declares no member, so this position accepts no value; lowered as a closed enum with no members")
+}
+
+// emptyEnumBesideConst lowers the const site's schema writes beside `enum: []`
+// (setsEnumEmpty): the closed Enum with no member the empty enum lowers to,
+// typed as a Literal of val is, the top type where no primitive types it, so
+// the const says nothing more and is neither kept nor reported, and the one
+// warning is the empty enum's (docs/compilers/openapi.md#enum-const).
+func emptyEnumBesideConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, val ir.Value) (builtPosition, []ir.Diagnostic) {
+	valueType := site.literalType(loweringContext, val)
+	if valueType == "" {
+		valueType = ir.PrimitiveAny
+	}
+	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		td := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
+		return td, valueSetReads(site.set, td)
+	})
+	return built, []ir.Diagnostic{emptyEnumFinding(loweringContext, site.written)}
 }
 
 // enumMembers converts the entries enumEntries kept into scalar members,
@@ -281,7 +300,7 @@ func enumMemberPrimitive(entries []enumEntry) (ir.PrimitiveKind, bool) {
 // enumMembersAre asks of the members they lower to.
 func entriesAre(entries []enumEntry, primitive ir.PrimitiveKind) bool {
 	for _, enumEntry := range entries {
-		if !merge.Admits(primitive, enumEntry.val) {
+		if !ir.PrimitiveAdmits(primitive, enumEntry.val) {
 			return false
 		}
 	}
@@ -326,6 +345,9 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 	}
 	if err == nil && site.sharesNoMember(loweringContext) {
 		return emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
+	}
+	if err == nil && ownSetsApart(loweringContext, site.set) == setsEnumEmpty {
+		return emptyEnumBesideConst(loweringContext, ts, site, val)
 	}
 	if err == nil && ownSetsApart(loweringContext, site.set) == setsBottom {
 		return ownSetsBottom(loweringContext, ts, site), nil
@@ -407,6 +429,18 @@ func lowerNullAlone(loweringContext lowering.Ctx, ts *compile.Types, site valueS
 	})
 }
 
+// lowerNullJoint hoists at the site's position the node an allOf whose
+// conjuncts admit null alone together lowers to (decision.nullJoint): the
+// closed Enum with no member `{type: 'null'}` lowers to, typed by no conjunct,
+// as no value of a type any of them names is left
+// (docs/compilers/openapi.md#allof-refinement).
+func lowerNullJoint(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
+	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		td := &ir.Enum{TypeCommon: common, ValueType: ir.PrimitiveAny, Closed: true}
+		return td, valueSetReads(site.set, td)
+	})
+}
+
 // hoistLiteral hoists a single node as a Literal type at the site's position,
 // or falls back to the schemaless top type when the node is structurally
 // unconvertible — never a Literal whose Value lies about being null. It is
@@ -445,7 +479,7 @@ func hoistLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSet
 // object, which no primitive types. A refinement's value set is then typed by
 // every conjunct (valueSetSite.valueType).
 func literalValueType(schema *statement.Schema, val ir.Value) ir.PrimitiveKind {
-	if primitive, ok := declaredPrimitive(schema, func(primitiveKind ir.PrimitiveKind) bool { return merge.Admits(primitiveKind, val) }); ok {
+	if primitive, ok := declaredPrimitive(schema, func(primitiveKind ir.PrimitiveKind) bool { return ir.PrimitiveAdmits(primitiveKind, val) }); ok {
 		return primitive
 	}
 
@@ -557,7 +591,7 @@ func membersTyped(members []ir.EnumMember, schema *statement.Schema) bool {
 // enumMembersAre reports whether every member's value is a value of primitive.
 func enumMembersAre(members []ir.EnumMember, primitive ir.PrimitiveKind) bool {
 	for _, enumMember := range members {
-		if !merge.Admits(primitive, enumMember.Value) {
+		if !ir.PrimitiveAdmits(primitive, enumMember.Value) {
 			return false
 		}
 	}
