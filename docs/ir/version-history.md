@@ -1316,8 +1316,8 @@ it sees. Changes made together in one bump are listed together under it.
   true}`, carry on `Base` the null their schema admits, marked inferred where only the
   nullable-inference policy admits it, where their `Base` admitted none. Under that policy a
   position whose conjunction it reads as admitting null, beside a union none of whose branches
-  shares a value with the rest, is the closed `Enum` with no member, that null alone, where a `Model`
-  stood; a `const: null` or `enum: [null]` beside one `$ref` to a target admitting no null is the
-  nullable reference to it, marked inferred, where a closed empty `Enum` stood; and a reference whose
-  null only the policy reads in names it in `Inferred`, so 29 of the golden spec's references move
-  from a declared null to an inferred one.
+  shares a value with the rest, is the closed `Enum` with no member, that null alone, where a
+  `Model` stood; a `const: null` or `enum: [null]` beside one `$ref` to a target admitting no null
+  is the nullable reference to it, marked inferred, where a closed empty `Enum` stood; and a
+  reference whose null only the policy reads in names it in `Inferred`, so 29 of the golden spec's
+  references move from a declared null to an inferred one.
