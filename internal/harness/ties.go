@@ -5,6 +5,7 @@ package harness
 
 import (
 	"encoding/json/jsontext"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -200,10 +201,11 @@ func keptPlaces(facts []fact, held map[string]held) []fact {
 // held is what a document shows of one member that folds declarations: the
 // type it takes, and the type each declaration it overrides names, by that
 // declaration's pointer. A type is its target, erased, and whether it admits
-// null.
+// null. target is the member's target as its document names it.
 type held struct {
-	takes string
-	said  map[string]string
+	takes  string
+	target ir.TypeID
+	said   map[string]string
 }
 
 // heldBy maps the ID, erased in seqs, of each member of doc's models' shapes
@@ -226,7 +228,10 @@ func heldBy(doc *ir.Document, seqs, from sequences) map[string]held {
 			if flatProperty.Owner != id || len(flatProperty.Overridden) == 0 {
 				continue
 			}
-			heldValue := held{takes: typeOf(flatProperty.Property), said: make(map[string]string, len(flatProperty.Overridden))}
+			heldValue := held{
+				takes: typeOf(flatProperty.Property), target: flatProperty.Property.Type.Target,
+				said: make(map[string]string, len(flatProperty.Overridden)),
+			}
 			for _, propertyDecl := range flatProperty.Overridden {
 				heldValue.said[rebase(string(propertyDecl.Property.Provenance.Pointer), from)] = typeOf(propertyDecl.Property)
 			}
@@ -263,6 +268,90 @@ func contradicted(written, reversed map[string]held, stated []fact, tied []strin
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// alikeByOrder returns a line for each member of written, the compile as
+// written (first), taking in reversed (second) another node saying the same
+// (contentOf): a choice among alike nodes by order. A tie explains
+// it only where it decided the member (tied, sorted), as contentOf reads no
+// bound, default or note a report may set two nodes apart by, or where the
+// member's declarations differ only where a tied or settled member is
+// declared (cascaded): a model composing a tied member's model takes the
+// member as the tie settled it. members are those members' pointers, erased
+// in seqs and sorted.
+func alikeByOrder(first, second *ir.Document, written, reversed map[string]held, tied, members []string, seqs sequences) []string {
+	var out []string
+	for _, member := range slices.Sorted(maps.Keys(written)) {
+		asWritten, reversedValue := written[member], reversed[member]
+		_, isTied := slices.BinarySearch(tied, member)
+		if isTied || reversedValue.target == "" || asWritten.takes == reversedValue.takes ||
+			contentOf(first, asWritten.target, 0) != contentOf(second, reversedValue.target, 0) ||
+			cascaded(asWritten, reversedValue, members, seqs) {
+			continue
+		}
+		out = append(out, member+" takes "+strconv.Quote(asWritten.takes)+" as written and "+strconv.Quote(reversedValue.takes)+
+			" reversed, two nodes saying the same, and no tie changed what its declarations name")
+	}
+	return out
+}
+
+// cascaded reports whether the declarations a member overrides, as written and
+// reversed (held.said, each by its pointer as written), name the same types
+// in both orders but where a member a tie decided or settled is declared
+// (members, erased in seqs and sorted), one at least: the member's choice
+// among them follows that tie. One whose declarations name the same in both
+// is no cascade, so a choice that differs is the order's.
+func cascaded(written, reversed held, members []string, seqs sequences) bool {
+	declarations := maps.Clone(written.said)
+	maps.Copy(declarations, reversed.said)
+	differs := false
+	for _, at := range slices.Sorted(maps.Keys(declarations)) {
+		writtenSays, inWritten := written.said[at]
+		reversedSays, inReversed := reversed.said[at]
+		if inWritten && inReversed && writtenSays == reversedSays {
+			continue
+		}
+		if !atMemberOf(members, at, seqs) {
+			return false
+		}
+		differs = true
+	}
+	return differs
+}
+
+// atMemberOf reports whether the declaration at at, a pointer as written, is a
+// member a tie decided or settled, by its pointer erased in seqs (members,
+// sorted).
+func atMemberOf(members []string, at string, seqs sequences) bool {
+	_, found := slices.BinarySearch(members, erase(at, seqs))
+	return found
+}
+
+// maxContentDepth bounds contentOf's descent through what a model's members
+// and a list's elements name.
+const maxContentDepth = 8
+
+// contentOf is what the node id of doc says, without where it is written: a
+// model's members and a list's elements read through, to maxContentDepth, and
+// any other node by its ID, which a primitive and a component share between
+// the two compiles.
+func contentOf(doc *ir.Document, id ir.TypeID, depth int) string {
+	if depth > maxContentDepth {
+		return "deep"
+	}
+	switch td := doc.Types[id].(type) {
+	case *ir.Model:
+		members := make([]string, len(td.Properties))
+		for i, property := range td.Properties {
+			members[i] = property.WireName + ":" + contentOf(doc, property.Type.Target, depth+1)
+		}
+		slices.Sort(members)
+		return "model{" + strings.Join(members, ",") + "}"
+	case *ir.List:
+		return "list<" + contentOf(doc, td.ElementType.Target, depth+1) + ">"
+	default:
+		return string(id)
+	}
 }
 
 // pointerOf is the pointer of a place placeOf wrote.

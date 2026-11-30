@@ -284,8 +284,8 @@ func TestKeptPlaces_ReadsThePlaceKeptOrTheNodeAFoldMinted(t *testing.T) {
 
 // TestHeldBy_ReadsWhatAMemberTakesAndWhatItsDeclarationsSay pins the reading
 // the winner check rests on: a member its model declares over declarations it
-// overrides, by its erased ID, with its type and each overridden one's by
-// pointer; no member a model only inherits or declares alone, no node that is
+// overrides, by its erased ID, with its type, its target as named, and each
+// overridden one's by pointer; no member a model only inherits or declares alone, no node that is
 // no model, and nothing of a document that did not compile.
 func TestHeldBy_ReadsWhatAMemberTakesAndWhatItsDeclarationsSay(t *testing.T) {
 	t.Parallel()
@@ -295,10 +295,10 @@ func TestHeldBy_ReadsWhatAMemberTakesAndWhatItsDeclarationsSay(t *testing.T) {
 
 	alphaP, betaP := "/components/schemas/alpha/properties/p", "/components/schemas/beta/properties/p"
 	alphaQ, betaQ := "/components/schemas/alpha/properties/q", "/components/schemas/beta/properties/q"
-	heldValue := held{takes: "type/primitive/integer false",
+	heldValue := held{takes: "type/primitive/integer false", target: "type/primitive/integer",
 		said: map[string]string{alphaP: "type/primitive/string false", betaP: "type/primitive/integer false"},
 	}
-	otherHeld := held{takes: "type/primitive/string false",
+	otherHeld := held{takes: "type/primitive/string false", target: "type/primitive/string",
 		said: map[string]string{alphaQ: "type/primitive/string false", betaQ: "type/primitive/string false"},
 	}
 	assert.Equal(t, map[string]held{
@@ -329,8 +329,8 @@ func TestHeldBy_RebasesAReversedCompilesDeclarations(t *testing.T) {
 	got := heldBy(doc, moved, moved)
 
 	assert.Equal(t, map[string]held{"property/M/p": {
-		takes: "type/primitive/string true",
-		said:  map[string]string{"/M/allOf/0/properties/p": "type/primitive/integer true"},
+		takes: "type/primitive/string true", target: "type/primitive/string",
+		said: map[string]string{"/M/allOf/0/properties/p": "type/primitive/integer true"},
 	}}, got)
 }
 
@@ -427,11 +427,11 @@ const (
 // TestSequenceOrderInvariant_FindsNoDependenceInGeneratedRedeclarations holds
 // documents several models redeclare members in (redeclarations) to no order
 // dependence: the oracle passes each, the ties their conflicts report
-// forgiven, and a second reading of the two compiles finds no member naming,
-// by the order of its entries, one of two nodes written alike
-// (namesAlikeNodesByOrder), since a member names the least of them (GitHub
-// #2099). It also holds that most documents draw a conflict and that some
-// write a member alike at two nodes, so they reach both readings.
+// forgiven, among them a member naming, by the order of its entries, one of
+// two nodes written alike only where a tie upstream changed what its
+// declarations name (alikeByOrder), since a member names the least of them
+// (GitHub #2099). It also holds that most documents draw a conflict and that
+// some write a member alike at two nodes, so they reach both readings.
 func TestSequenceOrderInvariant_FindsNoDependenceInGeneratedRedeclarations(t *testing.T) {
 	rng := rand.New(rand.NewPCG(generatedSeed, generatedSeed))
 	conflicting, alike := 0, 0
@@ -455,58 +455,125 @@ func TestSequenceOrderInvariant_FindsNoDependenceInGeneratedRedeclarations(t *te
 			continue
 		}
 		assert.Equal(t, passed(OracleSequenceOrder), got, "document %d: %s\n%s", i, got.Detail, data)
-		first, second, perm := bothWays(t, string(data))
-		assert.False(t, namesAlikeNodesByOrder(first, second, perm), "document %d holds a member naming alike nodes by order:\n%s", i, data)
 	}
 	assert.Greater(t, conflicting, generatedRedeclarations/2, "most documents must draw a conflict between declarations")
 	assert.Greater(t, alike, generatedRedeclarations/10, "the documents must write members alike at two nodes")
 }
 
-// namesAlikeNodesByOrder reports whether a member of one of first's models
-// names, in second, the reversed compile, another node than in first, the two
-// saying the same (said): an order dependence no tie between declarations
-// that disagree explains.
-func namesAlikeNodesByOrder(first, second *ir.Document, perm permutation) bool {
-	for id, td := range first.Types {
-		model, isModel := td.(*ir.Model)
-		other, alsoModel := second.Types[id].(*ir.Model)
-		if !isModel || !alsoModel {
-			continue
-		}
-		for _, property := range model.Properties {
-			i := slices.IndexFunc(other.Properties, func(irProperty ir.Property) bool { return irProperty.WireName == property.WireName })
-			if i < 0 {
-				continue
-			}
-			a, b := property.Type.Target, other.Properties[i].Type.Target
-			if erase(string(a), perm.written) != erase(string(b), perm.moved) && said(first, a, 0) == said(second, b, 0) {
-				return true
-			}
-		}
+// TestAlikeByOrder_ForgivesOnlyACascade holds the oracle's reading of a member
+// naming one of two nodes alike by order on the generated document 115, where
+// M2 composes M0, whose p a tie settles as Obj written and as Alias0p
+// reversed, so M2's p names Obj in one order and C1's copy of it in the
+// other: forgiven as the tie's cascade. With M0's p naming Obj in both orders
+// nothing upstream explains the choice, which only this reading finds; nor
+// where another declaration of M2's p, one no tie decides, names something
+// else reversed.
+func TestAlikeByOrder_ForgivesOnlyACascade(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewPCG(generatedSeed, generatedSeed))
+	var src map[string]any
+	for i := range 116 {
+		src, _ = redeclarations(rng, i)
 	}
-	return false
+	data, err := json.Marshal(src, json.Deterministic(true))
+	require.NoError(t, err)
+	const found = "a member names one of two nodes alike by sequence order:\n" +
+		`property/composed/components/schemas/M2/allOf/properties/p takes "type/openapi/components/schemas/Obj false" as written ` +
+		`and "type/anonymous/components/schemas/C1/properties/p false" reversed, two nodes saying the same, ` +
+		"and no tie changed what its declarations name"
+	model := func(doc *ir.Document, name string) *ir.Model {
+		model, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/"+name)].(*ir.Model)
+		require.True(t, ok, name)
+		require.Equal(t, "p", model.Properties[0].WireName, name)
+		return model
+	}
+	for name, tc := range map[string]struct {
+		plant  func(second *ir.Document)
+		detail func(t *testing.T, detail string)
+	}{
+		"a tie upstream": {plant: func(*ir.Document) {}, detail: func(t *testing.T, detail string) { assert.Empty(t, detail) }},
+		"no tie upstream": {
+			plant: func(second *ir.Document) {
+				model(second, "M0").Properties[0].Type.Target = "type/openapi/components/schemas/Obj"
+			},
+			detail: func(t *testing.T, detail string) { assert.Equal(t, found, detail, "nothing else is found") },
+		},
+		"an untied declaration too": {
+			plant:  func(second *ir.Document) { model(second, "C1").Properties[0].Type.Target = "type/primitive/string" },
+			detail: func(t *testing.T, detail string) { assert.Contains(t, detail, found) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			baseline, why := reencodeMappings(data)
+			require.Empty(t, why)
+			reversed, perm, why := reverseSequences(data)
+			require.Empty(t, why)
+			first, firstDiags, err := compile(context.Background(), "spec.json", baseline, passes())
+			require.NoError(t, err)
+			second, secondDiags, err := compile(context.Background(), "spec.json", reversed, passes())
+			require.NoError(t, err)
+			tc.plant(second)
+
+			detail, _, decline := diffSequenceInvariants(first, firstDiags, second, secondDiags, perm)
+
+			require.Empty(t, decline)
+			tc.detail(t, detail)
+		})
+	}
 }
 
-// said is what the node id names says, without where it is written: a
-// model's members and a list's elements read through, any other node by its
-// ID, which a primitive and a component share between declarations.
-func said(doc *ir.Document, id ir.TypeID, depth int) string {
-	if depth > 8 {
-		return "deep"
-	}
-	switch td := doc.Types[id].(type) {
-	case *ir.Model:
-		members := make([]string, len(td.Properties))
-		for i, property := range td.Properties {
-			members[i] = property.WireName + ":" + said(doc, property.Type.Target, depth+1)
+// TestCascaded_NeedsADeclarationATieDecidedToDiffer pins when a member's
+// declarations, written and reversed, show a tie's cascade: one naming
+// another type in the other order, or written in one order alone, where a
+// member a tie decided or settled is declared, erased; never where none
+// differs, and never where one an untied declaration gives differs too.
+func TestCascaded_NeedsADeclarationATieDecidedToDiffer(t *testing.T) {
+	t.Parallel()
+	seqs := sequences{"/M0/allOf": 2}
+	members := []string{"/M0/allOf/-/properties/p"}
+	tied, untied := "/M0/allOf/1/properties/p", "/C1/properties/p"
+	says := func(declarations ...string) held {
+		heldValue := held{said: map[string]string{}}
+		for i := 0; i < len(declarations); i += 2 {
+			heldValue.said[declarations[i]] = declarations[i+1]
 		}
-		slices.Sort(members)
-		return "model{" + strings.Join(members, ",") + "}"
-	case *ir.List:
-		return "list<" + said(doc, td.ElementType.Target, depth+1) + ">"
-	default:
-		return string(id)
+		return heldValue
 	}
+	for name, tc := range map[string]struct {
+		written, reversed held
+		want              bool
+	}{
+		"nothing differs":                   {says(tied, "obj", untied, "copy"), says(tied, "obj", untied, "copy"), false},
+		"a tied declaration differs":        {says(tied, "obj", untied, "copy"), says(tied, "list", untied, "copy"), true},
+		"an untied one differs too":         {says(tied, "obj", untied, "copy"), says(tied, "list", untied, "text"), false},
+		"a tied one written in one order":   {says(tied, "obj", untied, "copy"), says(untied, "copy"), true},
+		"an untied one written in one only": {says(tied, "obj"), says(tied, "list", untied, "copy"), false},
+	} {
+		assert.Equal(t, tc.want, cascaded(tc.written, tc.reversed, members, seqs), name)
+	}
+}
+
+// TestContentOf_ReadsMembersAndElementsToItsBound pins what contentOf compares
+// of a node: a model's members by wire name, sorted, and a list's elements,
+// each read through to maxContentDepth, past which it says "deep", so a
+// model naming itself ends; any other node is its ID.
+func TestContentOf_ReadsMembersAndElementsToItsBound(t *testing.T) {
+	t.Parallel()
+	text := ir.TypeRef{Target: "type/primitive/string"}
+	doc := &ir.Document{Types: ir.TypeRegistry{
+		"type/M": &ir.Model{ID: "type/M", Properties: []ir.Property{
+			{WireName: "self", Type: ir.TypeRef{Target: "type/M"}}, {WireName: "x", Type: text},
+		}},
+		"type/L": &ir.List{ID: "type/L", ElementType: text},
+	}}
+
+	got := contentOf(doc, "type/M", 0)
+
+	assert.Equal(t, strings.Repeat("model{self:", maxContentDepth+1)+"deep,x:deep"+
+		strings.Repeat("},x:type/primitive/string", maxContentDepth)+"}", got)
+	assert.Equal(t, "list<type/primitive/string>", contentOf(doc, "type/L", 0))
+	assert.Equal(t, "type/primitive/string", contentOf(doc, "type/primitive/string", 0))
 }
 
 // redeclarations writes the i-th generated document, and whether it writes a

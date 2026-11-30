@@ -399,7 +399,9 @@ assertion shapes:
   and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member that a
   report carrying a pair (`ir.RelatedKept`, `ir.RelatedDecided`) decides in each order, the two
   places the other way round and the two reports alike but for them (`tiedBy` in `ties.go`), each
-  member settled from one, each node a tied member's fold mints by its composed key, where the
+  member settled from one, a model's own member overriding a tied declaration among them, as one
+  composing a tied member's model does (the tie's cascade through composition, `settledFrom` in
+  `sequenceorder.go`), each node a tied member's fold mints by its composed key, where the
   member stands or at the fold's key, or at a position beneath either the fold builds a member at
   (`minted` in `canon.go`), each anonymous node present in
   only one order that is reachable through anonymous types from a tied member (`prunedByTie` in
@@ -410,8 +412,10 @@ assertion shapes:
   required or secret and where it is visible, and its deprecation, docs, name and XML hints where
   conflicts alone tied it (`statedAlone`), since a tie any other report carrying a pair states, a
   docs report among them, decides what the member folds over every declaration. So a
-  dependence of a member settled from a tied one that the tie does not explain passes, #2099's
-  among them where it lands on such a member, though #2099's own documents are found. Of a
+  dependence of a member settled from a tied one that the tie does not explain passes, but for a
+  member naming in each order another of two nodes saying the same: that is found unless the
+  cascade explains it, a declaration the member overrides naming another type reversed only where
+  a tied or settled member is declared (`alikeByOrder` and `cascaded` in `ties.go`). Of a
   member no tie decided, a report's kept place is compared as it stands, erased, since of
   agreeing declarations it names the first written, whichever the order; where the member takes a
   node the fold minted, it is compared by that node, since of declarations that meet the later
