@@ -997,7 +997,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for required declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for required declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UntypedRequired"
@@ -1006,7 +1006,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for format declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for format declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UntypedFormat"
@@ -1015,7 +1015,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for discriminator declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for discriminator declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UntypedDiscriminator"
@@ -1033,7 +1033,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for properties declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for properties declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/ScalarWithProperties"
@@ -1051,7 +1051,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for items declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for items declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UnionWithItems"

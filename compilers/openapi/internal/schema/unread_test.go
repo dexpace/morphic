@@ -611,3 +611,19 @@ components:
 	assert.Equal(t, "d", list.Docs.Description)
 	assert.Empty(t, list.Unmodeled)
 }
+
+// TestUnhomedKeywords_AKeptFormatIsReportedOnTheScalarItSettlesOn holds an
+// empty format beside a string, which no primitive holds: it is kept on the
+// Scalar aliasing the string, and its report names that Scalar, the node it
+// settled on, not the primitive the type alone would reach.
+func TestUnhomedKeywords_AKeptFormatIsReportedOnTheScalarItSettlesOn(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: {type: string, format: \"\"}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
+	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	assert.Equal(t, []string{"openapi:format"}, unmodeledKeys(scalar.Unmodeled))
+	reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S")
+	require.Len(t, reports, 1)
+	assert.Contains(t, reports[0].Message, `a node of kind "scalar"`)
+}
