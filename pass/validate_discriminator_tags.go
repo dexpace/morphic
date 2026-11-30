@@ -75,7 +75,7 @@ func checkVariantTags(doc *ir.Document, live []ir.TypeID, union *ir.Union, read 
 		}
 		refuser, why := reading.refuser, reading.why
 		if refuser == "" {
-			refuser, why = read.routedRefuser(doc.Types, discriminator, target, reading.catchAlls)
+			refuser, why = read.routedRefuser(doc.Types, union, target, reading.catchAlls)
 		}
 		if refuser != "" {
 			diags = append(diags, diag(ir.SeverityWarning, "pass/discriminator-variant-refuses-tag",
@@ -143,12 +143,12 @@ func (read *variantTagReads) readParts(types ir.TypeRegistry, live []ir.TypeID, 
 }
 
 // routedRefuser returns the first of catchAlls whose catch-all's value type
-// refuses every tag discriminator routes to variant, and why, or nothing
-// where each admits one or no tag is listed.
-func (read *variantTagReads) routedRefuser(types ir.TypeRegistry, discriminator *ir.Discriminator,
+// refuses every tag the discriminator of union routes to variant, and why, or
+// nothing where each admits one or no tag is listed.
+func (read *variantTagReads) routedRefuser(types ir.TypeRegistry, union *ir.Union,
 	variant ir.TypeID, catchAlls []ir.TypeID,
 ) (ir.TypeID, string) {
-	tags := routedTags(types, discriminator, variant)
+	tags := routedTags(types, union, variant)
 	if len(tags) == 0 {
 		return "", ""
 	}
@@ -174,11 +174,12 @@ func (read *variantTagReads) admits(types ir.TypeRegistry, ref ir.TypeRef, text 
 	return read.admission.Admits(ref, ir.Value{Kind: ir.ValueString, String: text})
 }
 
-// routedTags lists the tags discriminator routes to variant: each key of its
-// Mapping or DecodeOnlyRoutes naming it, and, beside an empty Mapping, the
-// name of its type. It is empty where Default names the variant, which takes
-// every tag no route lists.
-func routedTags(types ir.TypeRegistry, discriminator *ir.Discriminator, variant ir.TypeID) []string {
+// routedTags lists the tags the discriminator of union routes to variant:
+// each key of its Mapping or DecodeOnlyRoutes naming it, and the name its type
+// routes it by (ir.VariantNameRoute). It is empty where Default names the
+// variant, which takes every tag no route lists.
+func routedTags(types ir.TypeRegistry, union *ir.Union, variant ir.TypeID) []string {
+	discriminator := union.Discriminator
 	if discriminator.Default == variant {
 		return nil
 	}
@@ -190,8 +191,8 @@ func routedTags(types ir.TypeRegistry, discriminator *ir.Discriminator, variant 
 			}
 		}
 	}
-	if td := types[variant]; len(discriminator.Mapping) == 0 && !ir.IsNilTypeDef(td) && td.Common().Name.Source != "" {
-		tags = append(tags, td.Common().Name.Source)
+	if name, byName := ir.VariantNameRoute(union, types[variant]); byName {
+		tags = append(tags, name)
 	}
 	return tags
 }

@@ -115,11 +115,13 @@ is a variant's type name (`ir/discriminator-route-repeated`). A mark inside `Map
 a consumer ignoring the mark writes the name, where one ignoring the second map only decodes less.
 
 A variant or subtype no route reaches, no `Mapping` entry, decode-only route or `Default` naming its
-type, nor beside a union's empty `Mapping` the name of its type, is one a decoder reaches only by
-recognizing it. `pass.Validate` reports each as an info, `pass/discriminator-unrouted-variant`, at
-the union or base holding the discriminator: a union's variant, and each model below a base along
-`ir.Supertypes`, at every discriminator above it (#1844). A variant admitting `null` alone carries no
-tag and draws none.
+type, nor beside a union's empty `Mapping` the name of its type, which a type with no name lacks, is
+one a decoder reaches only by recognizing it. `pass.Validate` reports each as an info,
+`pass/discriminator-unrouted-variant`, at the union or base holding the discriminator: a union's
+variant, and each model below a base along `ir.Supertypes`, at every discriminator above it (#1844).
+A variant admitting `null` alone carries no tag and draws none. A variant with no name beside an
+empty `Mapping` is a fact of the source, which validation notes and `irverify` accepts, both reading
+the name route by `ir.VariantNameRoute`.
 
 A model's discriminator holds its whole route table: `Mapping` routes the model and each subtype it
 routes by every tag a writer may use, and `DecodeOnlyRoutes` each other tag the source routes by, so

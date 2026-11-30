@@ -114,8 +114,10 @@ func TestValidate_AVariantRefusingItsTagIsWarnedAsAWarning(t *testing.T) {
 // TestValidate_AVariantNoRouteReachesIsReported pins GitHub #1844: an info at
 // each union variant, or hierarchy subtype, that no route of its
 // discriminator reaches: no Mapping entry, no type name beside a nil Mapping,
-// no decode-only route and no Default. A variant admitting null alone carries
-// no tag and draws none.
+// no decode-only route and no Default. A variant whose type has no name
+// beside a nil Mapping is routed by none, which the verifier accepts as a fact
+// of the source (TestVerify_AVariantWhoseTypeIsUnnamedOrMissingRoutesNoName).
+// A variant admitting null alone carries no tag and draws none.
 func TestValidate_AVariantNoRouteReachesIsReported(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -128,11 +130,10 @@ func TestValidate_AVariantNoRouteReachesIsReported(t *testing.T) {
 			return routedUnion(map[string]ir.TypeID{"y": "type/y"}, ""), "type/y"
 		}, false},
 		{"a variant the default reaches", func() (*ir.Document, ir.TypeID) { return routedUnion(nil, "type/y"), "type/y" }, false},
-		{"a nil mapping routing by type name", func() (*ir.Document, ir.TypeID) {
-			doc := routedUnion(nil, "")
-			doc.Types["type/u"].(*ir.Union).Discriminator.Mapping = nil
-			return doc, "type/y"
-		}, false},
+		{"a nil mapping routing by type name", func() (*ir.Document, ir.TypeID) { return besideNilMapping("Y"), "type/y" }, false},
+		{"a variant whose type has no name beside a nil mapping", func() (*ir.Document, ir.TypeID) {
+			return besideNilMapping(""), "type/y"
+		}, true},
 		{"a variant admitting null alone", func() (*ir.Document, ir.TypeID) {
 			doc := routedUnion(nil, "")
 			// An empty closed enum behind a nullable reference admits null
@@ -177,6 +178,16 @@ func routedUnion(decodeOnly map[string]ir.TypeID, defaultRoute ir.TypeID) *ir.Do
 	return doc
 }
 
+// besideNilMapping is routedUnion with a nil Mapping, type/x named X and
+// type/y named name.
+func besideNilMapping(name string) *ir.Document {
+	doc := routedUnion(nil, "")
+	doc.Types["type/u"].(*ir.Union).Discriminator.Mapping = nil
+	doc.Types["type/x"].Common().Name = ir.Naming{Source: "X", Canonical: "x"}
+	doc.Types["type/y"].Common().Name = ir.Naming{Source: name, Canonical: strings.ToLower(name)}
+	return doc
+}
+
 // routedHierarchy is a base model type/base, abstract, whose discriminator
 // routes its subtype type/a and not its subtype type/b.
 func routedHierarchy() *ir.Document {
@@ -207,6 +218,30 @@ func TestValidate_AnInlineVariantNoEntryRoutesIsReported(t *testing.T) {
 	count, naming := findingsNaming(validated(t, doc), unroutedVariant, "type/anonymous/components/schemas/Pet/oneOf/1")
 	assert.Equal(t, 1, count)
 	assert.Equal(t, 1, naming, "at the inline variant")
+}
+
+// TestValidate_AnInlineVariantBesideNoMappingIsReported is the same fact on
+// a compiled document: a union of inline variants whose discriminator writes
+// no mapping holds a nil Mapping, and a variant with no name is routed by
+// none, each reported once.
+func TestValidate_AnInlineVariantBesideNoMappingIsReported(t *testing.T) {
+	t.Parallel()
+	doc := compiledSchemas(t, `    Pet:
+      discriminator: {propertyName: kind}
+      oneOf:
+        - {type: object, required: [kind], properties: {kind: {type: string}, a: {type: string}}}
+        - {type: object, required: [kind], properties: {kind: {type: string}, b: {type: string}}}
+`)
+	union, ok := doc.Types[componentType("Pet")].(*ir.Union)
+	require.True(t, ok)
+	require.NotNil(t, union.Discriminator)
+	require.Nil(t, union.Discriminator.Mapping, "no route is written")
+	found := validated(t, doc)
+	for _, variant := range []ir.TypeID{"type/anonymous/components/schemas/Pet/oneOf/0", "type/anonymous/components/schemas/Pet/oneOf/1"} {
+		_, naming := findingsNaming(found, unroutedVariant, variant)
+		assert.Equal(t, 1, naming, "at %s", variant)
+	}
+	assert.Len(t, withCode(found, unroutedVariant), 2)
 }
 
 // TestNames_VariantsNamingOneTypeDrawNoCollision pins GitHub #1828: two

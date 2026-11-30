@@ -26,24 +26,26 @@ type routeReads struct {
 
 // checkUnroutedVariants reports, as an info, each variant of union no route
 // of its discriminator reaches: no Mapping entry, decode-only route or Default
-// names its type, beside a Mapping holding an entry, as an empty one routes
-// every variant by the name of its type (docs/ir/models.md#discriminator). A
-// decoder reaches such a variant only by recognizing it. A variant admitting
-// null alone carries no tag, and is left alone.
+// names its type, nor does the name an empty Mapping routes it by
+// (ir.VariantNameRoute), which a type with no name lacks
+// (docs/ir/models.md#discriminator). A decoder reaches such a variant only by
+// recognizing it. A variant admitting null alone carries no tag, and is left
+// alone.
 func checkUnroutedVariants(doc *ir.Document, union *ir.Union, read *routeReads) []ir.Diagnostic {
-	discriminator := union.Discriminator
-	if discriminator == nil || len(discriminator.Mapping) == 0 {
+	if union.Discriminator == nil {
 		return nil
 	}
 	var diags []ir.Diagnostic
-	routed := read.routedBy(discriminator)
+	routed := read.routedBy(union.Discriminator)
 	for _, variant := range union.Variants {
 		target := variant.Type.Target
 		if routed[target] || admitsNullAlone(doc.Types, variant.Type) {
 			continue
 		}
 		routed[target] = true // a type two variants name is reported once
-		diags = append(diags, unroutedVariant("union", union.ID, "variant", target))
+		if _, byName := ir.VariantNameRoute(union, doc.Types[target]); !byName {
+			diags = append(diags, unroutedVariant("union", union.ID, "variant", target))
+		}
 	}
 	return diags
 }
