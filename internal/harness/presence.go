@@ -19,15 +19,13 @@ const (
 )
 
 // present is the presence oracle: it holds a case writing a construct to the
-// case leaving it out and, for a construct the format carries, to the case
-// writing its other value. A carried construct changes the compiled document
-// when written and again when its value changes; one nothing carries changes
-// nothing, and Reason says why. Documents compare less their diagnostics, which
-// a dropped construct can still draw, and their source table, whose hash
-// differs with any text, and where the case leaving the construct out is
-// written in another spelling, relocated (RelocateAbsent). A construct
-// replacing a member its target writes has no case leaving it out, so its two
-// values are compared alone.
+// case leaving it out and, for a carried construct, to the case writing its
+// other value. A carried construct changes the document when written and
+// again with its value; one nothing carries changes nothing, and Reason says
+// why. Documents compare less their diagnostics, which a dropped construct can
+// still draw, and their source table, which any text changes, relocated where
+// RelocateAbsent says. A construct replacing a member its target writes, which
+// leaves no case without it, is held to its other value alone.
 func present(ctx context.Context, shardValue *shard, at []int, doc CaseDocument) Verdict {
 	if doc.Absent == nil {
 		return declined(OraclePresence, DeclineNoConstruct)
