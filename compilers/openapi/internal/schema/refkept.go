@@ -465,12 +465,12 @@ func restatedByReferent(loweringContext lowering.Ctx, refinementValue refinement
 	return err == nil && readAlikeAt(loweringContext, keywordAt, targetAt, text)
 }
 
-// restatesReferentProperties reports whether the properties schema writes on
-// an allOf entry restate those of the schema the $ref statement ref lands on,
-// so they say nothing beside it: the two name the same properties, each
-// written alike, notes included, and read against one base, as two copies are
-// (sameText). The referent's properties are compared whole, so one it names
-// that schema's do not is no restatement
+// restatesReferentProperties reports whether the properties schema writes, on
+// an allOf entry or beside it, restate those of the schema the $ref statement
+// ref lands on, so they say nothing beside it: the two name the same
+// properties, each written alike, notes included, and read against one base,
+// as two copies are (sameText). The referent's properties are compared whole,
+// so one it names that schema's do not is no restatement
 // (docs/compilers/openapi.md#allof-refinement).
 func restatesReferentProperties(loweringContext lowering.Ctx, ref *statement.Statement, schema *statement.Schema) bool {
 	written := schema.ObjectKeywords().Properties
