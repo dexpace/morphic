@@ -84,7 +84,10 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 			_, key, _ := unionBranches(loweringContext, schema, principal.schema.Schema)
 			return "the Union of its " + key
 		}
-	} else if shape, _ := referenceOutcome(loweringContext, principal.schema.Schema, principal.pointer); shape != "" {
+	} else if shape, _ := referenceOutcome(loweringContext, principal.schema.Schema, principal.pointer); shape == expandedShape ||
+		shape == collapsedShape && unionCollapses(loweringContext, schema, principal.schema.Schema) {
+		// A union the position's conjunction leaves null alone or with a dead
+		// branch is no collapse there, however it reads alone.
 		return shape
 	}
 	if named != "" {

@@ -1076,3 +1076,35 @@ func TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive(t *testing.T) {
 	require.NotNil(t, bounded.Constraints)
 	assert.Equal(t, int64(10), *bounded.Constraints.MaxLength)
 }
+
+// TestUnionBeside_AConjoinedBranchKeepsWhatItDeclares holds a branch conjoined
+// with the string beside its union to its own node holding what it declares,
+// as the branch's node would: its docs, deprecation, examples, extensions and
+// a key no dialect defines, and a format's branch writing a description a node
+// of its own rather than the shared primitive
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_AConjoinedBranchKeepsWhatItDeclares(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    U:
+      type: string
+      oneOf:
+        - {minLength: 1, description: dd, deprecated: true, examples: [abc], x-y: 2, foo: 1}
+        - {format: uuid, description: an id}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	union, ok := typeByName(doc, "U").(*ir.Union)
+	require.True(t, ok, "U is the Union of its branches; got %T", typeByName(doc, "U"))
+	require.Len(t, union.Variants, 2)
+	bounded, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Scalar)
+	require.True(t, ok, "the bounded branch is a Scalar of its own")
+	assert.Equal(t, "dd", bounded.Docs.Description)
+	assert.NotNil(t, bounded.Deprecation)
+	assert.Len(t, bounded.Examples, 1)
+	assert.Contains(t, bounded.Unmodeled, "openapi:x-y")
+	assert.Contains(t, bounded.Unmodeled, "openapi:foo")
+	described, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Scalar)
+	require.True(t, ok, "the described format's branch is a node of its own; got %T", doc.Types[union.Variants[1].Type.Target])
+	assert.Equal(t, "an id", described.Docs.Description)
+	require.NotNil(t, described.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveUUID), described.Base.Target)
+}

@@ -162,7 +162,8 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	}
 	shape := scalarShapeOf(b.Schema, kind, writtenFormat(b.Schema))
 	takes := kindOfType(kind)
-	if shape.shared && len(unreadKeys(b.Schema, scalarTypeRead(b.Schema)|shape.read|readElsewhere(b.Schema))) == 0 {
+	if shape.shared && len(unreadKeys(b.Schema, scalarTypeRead(b.Schema)|shape.read|readElsewhere(b.Schema))) == 0 &&
+		!declaresPositionScoped(loweringContext, b.Schema, vptr) {
 		return ts.PrimitiveRef(shape.base), nil
 	}
 	key := composedVariantKey(body, vptr)
@@ -184,6 +185,11 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	diags = append(diags, consDiags...)
 	read := scalarTypeRead(b.Schema) | shape.read | readElsewhere(b.Schema) | nodeBoundsRead(b.Schema, takes, cons, scalar.Unmodeled)
 	diags = append(diags, recordUnread(loweringContext, ts, &scalar.Unmodeled, b.Schema, unreadKeys(b.Schema, read), positionShape(scalar, b.Schema), vptr)...)
+	// The node stands for the branch, so it holds what the branch declares,
+	// as the branch's own node would.
+	built := builtPosition{node: scalar, id: id}
+	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: id}, vptr, annotation.HomeOwnNode, &built)...)
+	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: id}, vptr, &built)...)
 	ts.Register(id, scalar)
 	return ir.TypeRef{Target: id}, diags
 }

@@ -334,10 +334,12 @@ func writesUnionPair(schema *statement.Schema, comp allOfComposition) bool {
 // outcome the same union written alone at a position has
 // (referenceOutcome): the reference says the union, its target the
 // branch and its Nullable the null branches, of which one saying more is kept
-// apart (nullBranchKeeps). A union schema elects over the other of a pair does
-// not collapse (pairedPrincipal).
+// apart (nullBranchKeeps). A union schema elects over the other of a pair,
+// or one its conjunction leaves null alone or with a dead branch, does not
+// collapse (unionCollapses).
 func collapsedPrincipal(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) bool {
-	if refinementValue.principal == nil || refinementValue.principal.schema.Ref != nil || !declaresUnion(refinementValue.principal.schema.Schema) || electsOneOfPair(loweringContext, schema) {
+	if refinementValue.principal == nil || refinementValue.principal.schema.Ref != nil || !declaresUnion(refinementValue.principal.schema.Schema) ||
+		!unionCollapses(loweringContext, schema, refinementValue.principal.schema.Schema) {
 		return false
 	}
 	shape, _ := referenceOutcome(loweringContext, refinementValue.principal.schema.Schema, refinementValue.principal.pointer)

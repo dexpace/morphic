@@ -169,3 +169,23 @@ func TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives(t *testing.T)
 		}
 	}
 }
+
+// TestUnion_ANullAlonePrincipalIsNamedAsTheNodeItIs holds the report of what an
+// entry beside a union principal keeps to what the position lowered to: where
+// the conjunction leaves null alone, the enum of null, never the nullable
+// reference the union written alone collapses to, and where a branch is dead,
+// that union's node.
+func TestUnion_ANullAlonePrincipalIsNamedAsTheNodeItIs(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    M:
+      allOf:
+        - {type: [string, 'null'], allOf: [{minLength: 1}]}
+        - {oneOf: [{type: object, properties: {u: {type: string}}}, {type: 'null'}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	_, isEnum := typeByName(doc, "M").(*ir.Enum)
+	require.True(t, isEnum, "M is null alone")
+	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/M/allOf/0/allOf/0")
+	assert.Contains(t, message, `a node of kind "enum"`)
+	assert.NotContains(t, message, "nullable reference")
+}
