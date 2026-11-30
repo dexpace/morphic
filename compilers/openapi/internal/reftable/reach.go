@@ -14,11 +14,11 @@ import (
 // $dynamicRef's or a discriminator mapping value's, to the resource its hop
 // lands in. A resource evaluation passes through on its way to another is in
 // that one's dynamic scope (JSON Schema 2019-09 §8.2.4.2, 2020-12 §8.2.3.2).
-// nodes numbers each resource an edge leaves or lands on, and edges lists, by
-// number, the resources each leads to, in position order. known is false
-// where a resource on the way was not placed, as a merge past the bound may
-// hide one.
+// known is false where a resource on the way was not placed, as a merge past
+// the bound may hide one.
 type reach struct {
+	// nodes numbers each resource an edge leaves or lands on, and edges lists,
+	// by number, the resources each leads to, in position order.
 	nodes map[DocumentPointer]int
 	edges [][]int
 	work  *work
