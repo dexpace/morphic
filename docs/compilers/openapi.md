@@ -4440,7 +4440,10 @@ node of its own in every spelling. The union holding a dead branch is kept once,
 body distributes by kind: an object branch's variant composes the body's keywords that apply to
 objects, another kind's is a `Scalar` over its branch holding that kind's bounds, or the branch's
 node where no body keyword applies to it, and a branch admitting several kinds is distributed over
-its kinds alike. Such a
+its kinds alike. A body naming no kind, writing a bound a scalar branch takes, beside branches of
+several kinds and no object goes to them so too: `{properties: {a: …}, minLength: 1, oneOf: [{$ref: Arr}, {$ref: Str}]}` is the `Union` of `Arr`
+and a `Scalar` over `Str` holding the `minLength`, and the `properties`, applying to no kind the
+union admits, is kept verbatim once with an info, wherever it is written. Such a
 variant composes nothing, so beside a body that is a map and nothing else it is that map's `MapT`
 ([containers](../ir/containers.md)), the kept branch and the bounds it takes on it. A variant holds
 the bounds written beside the union that the kinds it admits take, its branch's within the body's,

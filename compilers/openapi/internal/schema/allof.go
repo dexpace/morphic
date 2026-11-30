@@ -629,15 +629,16 @@ func preserveUnmergedEntry(loweringContext lowering.Ctx, ts *compile.Types, clai
 }
 
 // compositionResidue returns what the inline entry i of comp, position's allOf,
-// writes that the merge reads nowhere: not its properties and required, what
-// folds where comp says it speaks, the union the position lowers with the type
-// and discriminator it reads (unionReadsType, routesUnion), nor the catch-all
-// of the entry closing the model. A flattened entry's allOf is consumed; a
+// writes that the merge reads nowhere: not its properties and required, but
+// where no variant of a union split by kind composes them (composesNoObject),
+// what folds where comp says it speaks, the union the position lowers with the
+// type and discriminator it reads (unionReadsType, routesUnion), nor the
+// catch-all of the entry closing the model. A flattened entry's allOf is consumed; a
 // boolean entry leaves no residue (applyFalseEntries), and a $ref entry homes
 // its siblings on an alias (fillRefEntry), unless it names nothing
 // (failedRefResidue).
 func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema, comp allOfComposition, i int) []string {
-	typeRead := unionReadsType(loweringContext, position)
+	typeRead, noObject := unionReadsType(loweringContext, position), composesNoObject(loweringContext, position)
 	entry := comp.entries[i]
 	if entry.schema.Truth != statement.Stated {
 		return nil
@@ -654,7 +655,8 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 	return unmergedEntryKeys(entry.schema.Schema, func(keyword string) bool {
 		folded := speaks && !folding.apartAt(loweringContext, entry.schema.Schema, i, keyword) &&
 			folds(loweringContext, entry.schema.Schema, keyword, homes)
-		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || folded || typeRead && keyword == "type" ||
+		consumed := mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) && (!objectKeys.has(keyword) || !noObject)
+		return consumed || folded || typeRead && keyword == "type" ||
 			keyword == "discriminator" && routesUnion(loweringContext, position, entry.schema.Schema) ||
 			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword))
 	})

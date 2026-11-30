@@ -64,7 +64,10 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		diags = append(diags, unionDiags...)
 		// Each variant composes the body, reading its members and its bounds,
 		// a variant split by kind those of its kinds, the type split with them.
-		read := objectKeys | typeReadAs(schema, statement.KindObject) | boundsRead(schema, body.comp.homes.value|splitKinds(loweringContext, body), nil)
+		read := typeReadAs(schema, statement.KindObject) | boundsRead(schema, body.comp.homes.value|splitKinds(loweringContext, body), nil)
+		if !composesNoObject(loweringContext, schema) {
+			read |= objectKeys
+		}
 		if body.byKind {
 			read |= keyBit("type")
 		}
@@ -296,6 +299,20 @@ func composedCommon(loweringContext lowering.Ctx, body composedBody, vptr jsonte
 	common.Provenance = loweringContext.Place().At(key, vptr)
 	common.Name = compile.NamingHint(compile.SubHint(lowering.NameAt(loweringContext, body.comp.pointer), lowering.NameAt(loweringContext, vptr)))
 	return common
+}
+
+// composesNoObject reports whether the union schema's conjunction elects
+// splits its body by kind (unionByKind) and every branch of it splits off
+// (splitsOff): no variant is an object's, so the body's object keywords, a
+// property or a closure, apply to no kind the union admits and are kept.
+func composesNoObject(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	elected, ok := readConjunction(loweringContext, schema).electedUnion()
+	if !ok || readElectedUnion(loweringContext, schema).standing != unionByKind {
+		return false
+	}
+	return !slices.ContainsFunc(elected.branches(), func(b statement.Subschema) bool {
+		return !splitsOff(loweringContext, loweringContext.Statements().Subschema(b))
+	})
 }
 
 // splitsOff reports whether the variant over b, a branch of a union a body is

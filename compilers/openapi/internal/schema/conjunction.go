@@ -421,19 +421,27 @@ func bodyStanding(loweringContext lowering.Ctx, schema *statement.Schema, electe
 			live = append(live, b)
 		}
 	}
-	kinds, _ := restKinds(loweringContext, schema, allOfEntries(loweringContext, schema, ""))
+	kinds, inferred := restKinds(loweringContext, schema, allOfEntries(loweringContext, schema, ""))
+	var liveKinds kindSet
+	for _, b := range live {
+		branchKinds, _ := lowersTo(loweringContext, loweringContext.Statements().Subschema(b))
+		liveKinds |= branchKinds
+	}
+	namesNone := inferred || kinds&^kindNull == anyInstance
 	if kinds&^kindNull == anyInstance {
 		// A body naming no kind lowers to what the live branches admit
 		// (docs/compilers/openapi.md#shape-applicator).
-		kinds = 0
-		for _, b := range live {
-			branchKinds, _ := lowersTo(loweringContext, loweringContext.Statements().Subschema(b))
-			kinds |= branchKinds
-		}
+		kinds = liveKinds
 	}
 	model := kinds&^kindNull == kindObject && !bodyWritesValueSet(loweringContext, schema)
 	switch {
 	case fates.object && (fates.other || !model):
+		return unionByKind, ""
+	case namesNone && !fates.object && !fates.every && liveKinds&kindObject == 0 && severalKinds(liveKinds) &&
+		bodyKeywordsApplyTo(loweringContext, schema, liveKinds&primitiveKinds):
+		// Beside branches of several kinds and no object, a body naming none
+		// and writing a bound a scalar one of them takes goes to each by the
+		// kinds its keywords apply to.
 		return unionByKind, ""
 	case (fates.object || fates.every) && model:
 		// A branch of another kind beside one admitting every kind lives
@@ -445,6 +453,33 @@ func bodyStanding(loweringContext lowering.Ctx, schema *statement.Schema, electe
 		return unionConjoined, kind
 	}
 	return unionKeptByBody, ""
+}
+
+// bodyKeywordsApplyTo reports whether schema or an inline entry of its
+// flattened allOf writes a keyword applying to one of kinds and not to every
+// kind (keywordAppliesTo).
+func bodyKeywordsApplyTo(loweringContext lowering.Ctx, schema *statement.Schema, kinds kindSet) bool {
+	writes := func(writer *statement.Schema) bool {
+		return slices.ContainsFunc(writer.Keys, func(key statement.Key) bool {
+			applies := keywordAppliesTo(key.Name, nil)
+			return applies&^kindNull != anyInstance && applies&kinds != 0
+		})
+	}
+	return writes(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
+		return entry.Ref == nil && stated(entry.Schema) && writes(entry.Schema)
+	})
+}
+
+// severalKinds reports whether kinds, null aside, hold more than one of an
+// object, an array, a string, a number and a boolean.
+func severalKinds(kinds kindSet) bool {
+	count := 0
+	for _, kind := range []kindSet{kindObject, kindArray, kindString, kindNumber, kindBoolean} {
+		if kinds&kind != 0 {
+			count++
+		}
+	}
+	return count > 1
 }
 
 // bodyWritesValueSet reports whether schema or an inline entry of its
