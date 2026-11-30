@@ -216,16 +216,29 @@ var refBodyShared = []string{
 	"TwinFoo: {allOf: [{$ref: '#/components/schemas/B'}, {format: foo}]}",
 	"TwinU: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/U'}]}",
 	"TwinC: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/C'}]}",
+	"TwinBoundedUuid: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5}, {format: uuid}]}",
+	"TwinBoundedDate: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5}, {format: date}]}",
+	"TwinTypedUuid: {allOf: [{$ref: '#/components/schemas/B'}, {type: string}, {format: uuid}]}",
+	"TwinTypedShort: {allOf: [{$ref: '#/components/schemas/B'}, {type: string}, {minLength: 2}]}",
+	"TwinDescribedC: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/C', description: c}]}",
+	"TwinBoundedU: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/U', maxLength: 3}]}",
+}
+
+// refBodyTwins names, for each $ref-body row, the twin of each of its
+// branches: the allOf of the body and that branch, written as a component.
+var refBodyTwins = map[string][]string{
+	"Formats": {"TwinUuid", "TwinFoo"}, "Refs": {"TwinU", "TwinC"}, "Bounded": {"TwinBoundedUuid", "TwinBoundedDate"},
+	"Typed": {"TwinTypedUuid", "TwinTypedShort"}, "RefSiblings": {"TwinDescribedC", "TwinBoundedU"},
 }
 
 // forgiveLaterVersionRefSiblings takes out of a 3.0 document's spellings
-// writing keywords beside the body's $ref, flat and with the union on an
-// entry, the warning that a $ref's siblings are a later version's construct.
+// writing keywords beside a $ref the warning that a $ref's siblings are a
+// later version's construct.
 func forgiveLaterVersionRefSiblings(readings map[bool]map[string]map[string]map[string]spelledPosition) {
 	const later = "warning openapi/later-version-construct"
 	for _, byRow := range readings {
 		for _, bySpelling := range byRow {
-			for _, spelling := range []string{"Flat", "UnionEntry"} {
+			for spelling := range bySpelling {
 				for position, reading := range bySpelling[spelling] {
 					reading.Findings = slices.DeleteFunc(slices.Clone(reading.Findings), func(finding string) bool { return finding == later })
 					bySpelling[spelling][position] = reading
@@ -244,18 +257,22 @@ func sameNode(t *testing.T, want, got bodyView, label string) {
 }
 
 // TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf holds that a union
-// beside a body that is one $ref to a scalar is a Union of the branches, each
-// lowered as the allOf of that $ref and the branch lowers, in every spelling,
+// beside a body holding one $ref to a scalar is a Union of the branches, each
+// lowered as the allOf of the body and the branch lowers, in every spelling,
 // at 3.0 and 3.1: a recognized format the primitive it elects with the $ref
-// kept, an unrecognized one restricting the target, and a $ref branch the one
-// of the two $refs the election keeps as the base with the other kept. The
-// target's bounds stay its own, on no Constraints of the Union.
+// kept, an unrecognized one restricting the target, a $ref branch, one
+// writing beside its $ref too, the one of the two $refs the election keeps,
+// and a type or a bound beside the body's $ref in each variant. The target's
+// bounds stay its own, and the Union holds none of the body's.
 func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
 	const body = "$ref: '#/components/schemas/B'"
 	rows := conjunctionRows(map[string][2]string{
-		"Formats": {body, "oneOf: [{format: uuid}, {format: foo}]"},
-		"Refs":    {body, "anyOf: [{$ref: '#/components/schemas/U'}, {$ref: '#/components/schemas/C'}]"},
+		"Formats":     {body, "oneOf: [{format: uuid}, {format: foo}]"},
+		"Refs":        {body, "anyOf: [{$ref: '#/components/schemas/U'}, {$ref: '#/components/schemas/C'}]"},
+		"Bounded":     {body + ", maxLength: 5", "oneOf: [{format: uuid}, {format: date}]"},
+		"Typed":       {body + ", type: string", "anyOf: [{format: uuid}, {minLength: 2}]"},
+		"RefSiblings": {body, "oneOf: [{$ref: '#/components/schemas/C', description: c}, {$ref: '#/components/schemas/U', maxLength: 3}]"},
 	})
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {
@@ -265,14 +282,13 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 				forgiveLaterVersionRefSiblings(readings)
 			}
 			requireSpellingsAlike(t, readings, rows, "Flat")
-			twins := map[string][]string{"Formats": {"TwinUuid", "TwinFoo"}, "Refs": {"TwinU", "TwinC"}}
-			for row, names := range twins {
+			doc := compileRefTwins(t, version)
+			for row, names := range refBodyTwins {
 				union := readings[false][row]["Flat"]["component"].View
 				require.Equal(t, ir.KindUnion, union.Kind, row)
 				require.Len(t, union.Variants, len(names), row)
-				assert.Empty(t, union.Constraints, "%s: the target's bounds stay its own", row)
-				assert.Empty(t, union.Kept, "%s: each variant conjoins the $ref", row)
-				doc := compileRefTwins(t, version)
+				assert.Empty(t, union.Constraints, "%s: the bounds are the target's and each variant's", row)
+				assert.Empty(t, union.Kept, "%s: each variant conjoins the body", row)
 				for i, name := range names {
 					sameNode(t, viewOfComponent(doc, name, ""), union.Variants[i], row+" "+name)
 				}

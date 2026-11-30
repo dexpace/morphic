@@ -460,7 +460,7 @@ func declaredIn(loweringContext lowering.Ctx, pointer jsontext.Pointer, decl *st
 	// The source's components alone are lowered whole and named by name;
 	// another document's are hoisted where a reference reaches them, as any
 	// other position of it is.
-	if loweringContext.IDs() == (ids.DocumentIDNamespace{}) {
+	if loweringContext.IDs().Source() {
 		if named, state := loweringContext.RefScope().ComponentRef(pointer); state.ByName() {
 			return named, false, state == ids.NamedComponent
 		}

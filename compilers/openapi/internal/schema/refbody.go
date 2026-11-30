@@ -9,59 +9,99 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
 
-// refBody is the one $ref the body of a conjunction is: its statement, written
-// at rel below the position, and the scalar its chain of $refs ends on.
+// refBody is the body of a position's conjunction where it holds one $ref, to
+// a scalar no enum is (refBodyOf): what that chain of $refs ends on, and the
+// Rel of the inline entry writing the union the conjunction elects, empty
+// where the position writes it.
 type refBody struct {
-	st   *statement.Statement
-	rel  jsontext.Pointer
-	root scalarRoot
+	root   scalarRoot
+	holder jsontext.Pointer
 }
 
-// refBodyOf returns the $ref the body of schema's conjunction is, where the
-// body is that one $ref, to a scalar no enum is: schema and its inline entries
-// write no type, value set or keyword of a shape or a narrowing beside the
-// unions, and one entry alone is a $ref, whose chain ends within its bounds on
-// a schema of one primitive kind (scalarChainOf). Its branches are each
-// conjoined with it (refConjoinedVariant).
+// refBodyOf returns the body of schema's conjunction where it holds one $ref,
+// whose chain ends within its bounds on a schema of one primitive kind no enum
+// is (scalarChainOf), and beside it, of a shape, only a type naming that kind
+// and the bounds that kind takes; the union it elects, passing over none,
+// written by schema or by an inline entry of its allOf writing nothing else of
+// a shape. Each live branch of that union is the allOf of the body and itself
+// (refConjoinedVariant).
 func refBodyOf(loweringContext lowering.Ctx, schema *statement.Schema) (refBody, bool) {
-	st, rel, one := oneRefEntry(loweringContext, schema)
+	c := readConjunction(loweringContext, schema)
+	elected, ok := c.electedUnion()
+	if !ok || len(c.passed()) > 0 {
+		return refBody{}, false
+	}
+	holder := elected.rel
+	if elected.holder == schema {
+		holder = ""
+	}
+	ref, one := oneRefEntry(loweringContext, schema, holder)
 	if !one {
 		return refBody{}, false
 	}
-	chain, within := scalarChainOf(loweringContext, st)
-	if !within || !chain.ok || chain.root.enum {
+	chain, within := scalarChainOf(loweringContext, ref)
+	if !within || !chain.ok || chain.root.enum || !writesOnlyBound(schema, chain.root.jsonType) {
 		return refBody{}, false
 	}
-	return refBody{st: st, rel: rel, root: chain.root}, true
+	return refBody{root: chain.root, holder: holder}, true
 }
 
-// oneRefEntry returns the one $ref entry of schema's flattened allOf, its own
-// $ref among them, and where it is written below schema, where schema and its
-// inline entries write nothing beside their unions (writesBesideUnion), and
-// false otherwise.
-func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema) (*statement.Statement, jsontext.Pointer, bool) {
-	if writesBesideUnion(schema) {
-		return nil, "", false
+// oneRefEntry returns the one $ref among the conjuncts of schema's flattened
+// allOf, its own $ref among them, where every other conjunct but holder, a
+// direct entry writing the union and nothing else of a shape, writes nothing
+// of a shape but a type and bounds (writesOnlyBound, read against the $ref's
+// kind by refBodyOf), and false otherwise.
+func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema, holder jsontext.Pointer) (*statement.Statement, bool) {
+	if holder != "" && (strings.Count(string(holder), "/") != 2 || !strings.HasPrefix(string(holder), "/allOf/")) {
+		return nil, false
 	}
-	var st *statement.Statement
-	var rel jsontext.Pointer
+	var ref *statement.Statement
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		switch {
 		case !stated(entry.Schema):
-		case entry.Ref == nil && writesBesideUnion(entry.Schema), entry.Ref != nil && st != nil:
-			return nil, "", false
+		case entry.Rel == holder && holder != "":
+			if writesBesideUnion(entry.Schema) {
+				return nil, false
+			}
+		case entry.Ref != nil && ref != nil, entry.Wrapper, entry.Capped:
+			return nil, false
 		case entry.Ref != nil:
-			st, rel = loweringContext.Statements().Read(entry.Schema), entry.Rel
+			ref = loweringContext.Statements().Read(entry.Schema)
+		case !writesOnlyBound(entry.Schema, ""):
+			return nil, false
 		}
 	}
-	return st, rel, st != nil
+	return ref, ref != nil
+}
+
+// writesOnlyBound reports whether schema writes, of a shape, only a type
+// naming kind, any one where kind is empty, and value bounds, beside notes,
+// extensions, identifiers, a discriminator and its own allOf and unions.
+func writesOnlyBound(schema *statement.Schema, kind statement.JSONSchemaTypeName) bool {
+	return !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
+		switch {
+		case !bodyKeyword(key.Name):
+			return false
+		case key.Name == "type":
+			types := schema.Types()
+			return len(types) != 1 || kind != "" && types[0] != kind
+		default:
+			return !slices.Contains(valueConstraintKeywords, key.Name)
+		}
+	})
+}
+
+// bodyKeyword reports whether a keyword a body writes beside its unions says
+// what each variant conjoins: none of a note, an extension, an identifier, a
+// discriminator, an allOf or a union, which the position's own node keeps.
+func bodyKeyword(name string) bool {
+	return !slices.Contains([]string{"oneOf", "anyOf", "allOf", "discriminator"}, name) && !slices.Contains(noteKeywords, name) &&
+		!strings.HasPrefix(name, "x-") && !strings.HasPrefix(name, "$")
 }
 
 // writesBesideUnion reports whether schema writes a keyword beside its
@@ -69,171 +109,65 @@ func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema) (*state
 // discriminator: a type, a value set, a bound or another keyword saying more
 // of the body.
 func writesBesideUnion(schema *statement.Schema) bool {
-	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
-		switch {
-		case slices.Contains([]string{"oneOf", "anyOf", "allOf", "discriminator"}, key.Name), slices.Contains(noteKeywords, key.Name):
-			return false
-		default:
-			return !strings.HasPrefix(key.Name, "x-") && !strings.HasPrefix(key.Name, "$")
-		}
-	})
+	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool { return bodyKeyword(key.Name) })
 }
 
-// conjoinedRef reports whether entry, of schema's allOf, is the $ref its body
-// is (refBodyOf), which each variant of the union its conjunction elects
-// conjoins with (unionConjoined), so no refinement of schema keeps it.
-func conjoinedRef(loweringContext lowering.Ctx, schema *statement.Schema, entry allOfEntry) bool {
-	if entry.schema.Ref == nil || readElectedUnion(loweringContext, schema).standing != unionConjoined {
+// notBodyKeywords returns the keys schema and its inline entries write that no
+// variant of the union beside its body conjoins (bodyKeyword): its unions,
+// their notes and the rest the position's own node keeps.
+func notBodyKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []string {
+	var out []string
+	writers := []*statement.Schema{schema}
+	for _, entry := range loweringContext.Statements().Read(schema).Entries {
+		if entry.Ref == nil {
+			writers = append(writers, entry.Schema)
+		}
+	}
+	for _, writer := range writers {
+		for _, key := range writer.Keys {
+			if !bodyKeyword(key.Name) && key.Name != "allOf" && !slices.Contains(out, key.Name) {
+				out = append(out, key.Name)
+			}
+		}
+	}
+	return out
+}
+
+// conjoinsRefBody reports whether the union schema's conjunction elects lowers
+// as the Union of its live branches, each conjoined with a body that is one
+// $ref (refBodyOf).
+func conjoinsRefBody(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	if readElectedUnion(loweringContext, schema).standing != unionConjoined {
 		return false
 	}
-	ref, isRef := refBodyOf(loweringContext, schema)
-	return isRef && ref.st == entry.schema
+	_, isRef := refBodyOf(loweringContext, schema)
+	return isRef
+}
+
+// conjoinedEntry reports whether entry, of schema's allOf, is a conjunct of
+// the body each variant of the union schema's conjunction elects conjoins
+// (refConjoinedVariant), so no refinement of schema keeps it: one but the
+// entry writing that union.
+func conjoinedEntry(loweringContext lowering.Ctx, schema *statement.Schema, entry allOfEntry) bool {
+	if !conjoinsRefBody(loweringContext, schema) {
+		return false
+	}
+	elected, _ := readConjunction(loweringContext, schema).electedUnion()
+	return entry.schema.Schema != elected.holder
 }
 
 // refConjoinedVariant is the variant over b, a live branch written at vptr,
-// of a union beside ref, the body's one $ref: what an allOf of that $ref and
-// b lowers to (docs/compilers/openapi.md#union-beside-structure). A $ref
-// branch is one of two $refs (refPairVariant); an inline one's format reads
-// over the target's type as beside any $ref (keywordBesideRef): one electing
-// a narrower primitive is that primitive, the $ref kept, and any other
-// restricts the target. The target's own bounds stay its own.
+// of a union beside body, whose conjunction's body is one $ref (refBodyOf):
+// what the allOf of that body and b lowers to, lowered by the conjunction
+// lowering itself over the two (statement.MemoizingSchemaReader.Conjoined), its
+// node minted at the branch's key (composedVariantKey) in place of the
+// position's own (lowering.Minting). The body's notes stay the position's.
 func refConjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, b *statement.Statement, vptr jsontext.Pointer,
 	body composedBody, ref refBody,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	refAt := body.comp.pointer + ref.rel
-	if b.Ref != nil || b.BesideRef != nil {
-		return refPairVariant(loweringContext, ts, depth, b, vptr, body, ref)
-	}
-	target, diags := Ref(loweringContext, ts, depth, ref.st, refAt)
-	over := formatOverRef(ref, b.Schema)
-	shape := scalarShapeOf(b.Schema, ref.root.jsonType, writtenFormat(b.Schema))
-	takes := kindOfType(ref.root.jsonType)
-	read := scalarTypeRead(b.Schema) | readElsewhere(b.Schema)
-	if over.outcome != besideRefNone && over.outcome != besideRefKept {
-		read |= shape.read
-	}
-	key := composedVariantKey(body, vptr)
-	common := commonFor(loweringContext, loweringContext.IDs().ComposedType(key), vptr)
-	common.Provenance = loweringContext.Place().At(key, vptr)
-	scalar := &ir.Scalar{TypeCommon: common, Base: &ir.TypeRef{Target: target.Target}}
-	switch over.outcome {
-	case besideRefElects:
-		diags = append(diags, electOverRef(loweringContext, ts, depth, scalar, b, vptr, shape, ref, refAt)...)
-	case besideRefRestricts:
-		scalar.Encoding = &ir.Encoding{Name: restrictionName(over)}
-	default: // besideRefNone, besideRefRestates and besideRefKept leave the target the base.
-	}
-	cons, consDiags := ConstraintsOf(loweringContext, &scalar.Unmodeled, b.Schema, nil, vptr, takes)
-	scalar.Constraints = cons
-	diags = append(diags, consDiags...)
-	read |= nodeBoundsRead(b.Schema, takes, cons, scalar.Unmodeled)
-	unread := unreadKeys(b.Schema, read)
-	if over.outcome != besideRefElects && scalar.Encoding == nil && cons == nil && len(unread) == 0 &&
-		!declaresPositionScoped(loweringContext, b.Schema, vptr) {
-		// The branch says nothing the target does not: the variant is it.
-		return target, diags
-	}
-	return ir.TypeRef{Target: scalar.ID}, append(diags, registerConjoined(loweringContext, ts, scalar, b, vptr, unread)...)
-}
-
-// registerConjoined keeps on scalar, the node the branch b written at vptr
-// stands for as a variant, what b writes unread, and what b declares, as the
-// branch's own node would hold it, and registers it.
-func registerConjoined(loweringContext lowering.Ctx, ts *compile.Types, scalar *ir.Scalar, b *statement.Statement, vptr jsontext.Pointer,
-	unread []string,
-) []ir.Diagnostic {
-	diags := recordUnread(loweringContext, ts, &scalar.Unmodeled, b.Schema, unread, positionShape(scalar, b.Schema), vptr)
-	built := builtPosition{node: scalar, id: scalar.ID}
-	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: scalar.ID}, vptr, annotation.HomeOwnNode, &built)...)
-	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: scalar.ID}, vptr, &built)...)
-	ts.Register(scalar.ID, scalar)
-	return diags
-}
-
-// refPairVariant is refConjoinedVariant for b, a $ref branch: of the two
-// $refs, the one lying within the most of the two, a tie going to the least
-// reference text, then to the least text of its entry (narrowestRef), is the
-// base of the variant, and the other is kept verbatim on it, as an allOf of
-// the two keeps it. A branch writing beside its $ref is its own node, as no
-// one entry holds what it writes.
-func refPairVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, b *statement.Statement, vptr jsontext.Pointer,
-	body composedBody, ref refBody,
-) (ir.TypeRef, []ir.Diagnostic) {
-	if b.Ref == nil || writesMoreThanRef(b.Schema) {
-		return Ref(loweringContext, ts, depth, b, vptr)
-	}
-	admissionReaderValue := newAdmissionReader(loweringContext)
-	pair := []conjunct{
-		{entry: &allOfEntry{schema: ref.st, pointer: body.comp.pointer + ref.rel}, read: admissionReaderValue.of(ref.st)},
-		{entry: &allOfEntry{schema: b, pointer: vptr}, at: 1, read: admissionReaderValue.of(b)},
-	}
-	won := narrowestRef(&admissionReaderValue, pair, []*conjunct{&pair[0], &pair[1]})
-	lost := &pair[1-won.at]
-	target, diags := Ref(loweringContext, ts, depth, won.entry.schema, won.entry.pointer)
-	resolveSchemaRef(loweringContext, ts, lost.entry.schema)
-	key := composedVariantKey(body, vptr)
-	common := commonFor(loweringContext, loweringContext.IDs().ComposedType(key), vptr)
-	common.Provenance = loweringContext.Place().At(key, vptr)
-	scalar := &ir.Scalar{TypeCommon: common, Base: &ir.TypeRef{Target: target.Target}}
-	keyword, _ := refSpelling(lost.entry.schema)
-	kept, keptDiags := preserveSchemaKeyword(loweringContext, &scalar.Unmodeled, lost.entry.schema.Schema, keyword, ir.ReasonDegradedLowering, lost.entry.pointer)
-	diags = append(diags, keptDiags...)
-	if kept {
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, vptr,
-			"this branch's $ref and the one it conjoins with each name a target, and a use names one: the one lying within "+
-				"as many of the two or more, a tie going to the least reference text, then to the least text of its entry, is "+
-				"this branch's variant, and the other $ref is kept verbatim under Unmodeled on it"))
-	}
-	ts.Register(scalar.ID, scalar)
-	return ir.TypeRef{Target: scalar.ID}, diags
-}
-
-// formatOverRef is how what b writes of a format or the content vocabulary
-// reads beside ref, as written beside the $ref itself (linkConjuncts.read),
-// and the zero reading, besideRefNone, where b writes none.
-func formatOverRef(ref refBody, b *statement.Schema) keywordBesideRef {
-	link := linkConjuncts{ref: ref.st, refAt: 0, formatAt: -1, encodingAt: -1, mediaAt: -1}
-	text := b.TextKeywords()
-	if writtenFormat(b) != "" {
-		link.format, link.formatAt = b, 1
-	}
-	if text.ContentEncoding != "" {
-		link.encoding, link.encodingAt = b, 1
-	}
-	if text.ContentMediaType != "" || written(text.ContentSchema) {
-		link.media, link.mediaAt = b, 1
-	}
-	if writer, _ := link.writer(); writer == nil || link.formatBesideContent() {
-		return keywordBesideRef{}
-	}
-	return link.read(ref.root)
-}
-
-// electOverRef roots scalar, the variant over b written at vptr beside ref,
-// at the primitive b's format elects over the target's type, shape being b's
-// twin there, and keeps the $ref, written at refAt, verbatim on it, saying
-// why at the branch.
-func electOverRef(loweringContext lowering.Ctx, ts *compile.Types, depth int, scalar *ir.Scalar, b *statement.Statement, vptr jsontext.Pointer,
-	shape scalarShape, ref refBody, refAt jsontext.Pointer,
-) []ir.Diagnostic {
-	enc, diags := scalarEncoding(loweringContext, ts, depth, contentWriters(b.Schema, vptr, nil), shape.format, false, &scalar.TypeCommon)
-	if shape.wire != nil {
-		wireRef := ts.PrimitiveRef(*shape.wire)
-		enc.WireType = &wireRef
-	}
-	if *enc != (ir.Encoding{}) {
-		scalar.Encoding = enc
-	}
-	base := ts.PrimitiveRef(shape.base)
-	scalar.Base = &base
-	keyword, _ := refSpelling(ref.st)
-	kept, keptDiags := preserveSchemaKeyword(loweringContext, &scalar.Unmodeled, ref.st.Schema, keyword, ir.ReasonDegradedLowering, refAt)
-	diags = append(diags, keptDiags...)
-	if kept {
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, vptr,
-			"the format this branch writes, read over the type of the target of the $ref it conjoins with, selects a primitive "+
-				"narrower than the one the target is rooted at, and one node is rooted at one primitive, so the $ref is kept "+
-				"verbatim under Unmodeled on this branch's variant"))
-	}
-	return diags
+	position := body.comp.pointer
+	conjunction := loweringContext.Statements().Conjoined(body.schema, notBodyKeywords(loweringContext, body.schema), ref.holder, b,
+		vptr[len(position):])
+	minting := lowering.Minting(loweringContext, position, composedVariantKey(body, vptr), vptr)
+	return Ref(minting, ts, depth, conjunction, position)
 }

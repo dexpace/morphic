@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"encoding/json/v2"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,71 +15,115 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf holds each variant of a
-// union beside a body that is one $ref to a string to what the allOf of that
-// $ref and its branch lowers to: a format electing a narrower primitive is
-// that primitive keeping the $ref, an unrecognized format restricts the target
-// carrying its Encoding, a bound alone restricts it, and of a $ref branch and
-// the body's, the one the election keeps is the base and the other is kept;
-// a branch writing beside its $ref is its own node. Beside a type or a bound
-// the body is no one $ref.
-func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
-	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string, maxLength: 40}
+// refBodyBranches are the branches the $ref-body rows write beside a body
+// holding one $ref to B, a string: formats electing a narrower primitive or
+// none, bounds, the content vocabulary, $refs, one writing beside its $ref,
+// and a branch restating B.
+var refBodyBranches = []string{
+	"{format: uuid, minLength: 2}", "{format: foo}", "{$ref: '#/components/schemas/U'}", "{$ref: '#/components/schemas/C'}",
+	"{$ref: '#/components/schemas/C', description: c}", "{$ref: '#/components/schemas/U', maxLength: 3}", "{format: byte}",
+	"{contentEncoding: base64}", "{format: email, contentEncoding: base64}", "{type: string}",
+}
+
+// twinSpec writes, beside B, U and C, the position P, the body written with
+// a union of refBodyBranches, and Twin<i>, the allOf of the body and branch i.
+func twinSpec(body string) string {
+	src := `    B: {type: string, maxLength: 40}
     U: {type: string, format: uuid}
     C: {type: string, pattern: '^c'}
-    P:
-      allOf: [{$ref: '#/components/schemas/B'}]
-      oneOf:
-        - {format: uuid, minLength: 2}
-        - {format: foo}
-        - {format: date, minLength: 1}
-        - {$ref: '#/components/schemas/U'}
-        - {$ref: '#/components/schemas/C'}
-        - {$ref: '#/components/schemas/C', description: c}
-        - {format: byte}
-        - {contentEncoding: base64}
-        - {contentMediaType: application/json}
-        - {format: email, contentEncoding: base64}
-    Typed: {allOf: [{$ref: '#/components/schemas/B'}], type: string, oneOf: [{format: uuid}, {format: date}]}
-    Bounded: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 9}], oneOf: [{format: uuid}, {format: date}]}
+    P: {` + body + `, oneOf: [`
+	for i, branch := range refBodyBranches {
+		if i > 0 {
+			src += ", "
+		}
+		src += branch
+	}
+	src += "]}\n"
+	for i, branch := range refBodyBranches {
+		src += "    Twin" + string(rune('0'+i)) + ": {allOf: [{" + body + "}, " + branch + "]}\n"
+	}
+	return src
+}
+
+// nodeView is node as a variant and its twin compare: its JSON with where it
+// stands, its name, its notes and where what it keeps is written left out.
+func nodeView(t *testing.T, node ir.TypeDef) map[string]any {
+	t.Helper()
+	require.NotNil(t, node)
+	raw, err := json.Marshal(node, json.Deterministic(true))
+	require.NoError(t, err)
+	var view map[string]any
+	require.NoError(t, json.Unmarshal(raw, &view))
+	for _, key := range []string{"id", "name", "provenance", "anonymous", "docs"} {
+		delete(view, key)
+	}
+	if kept, ok := view["unmodeled"].(map[string]any); ok {
+		for _, entry := range kept {
+			delete(entry.(map[string]any), "provenance")
+		}
+	}
+	return view
+}
+
+// useOf returns the target twin, a component's node, aliases where it holds
+// nothing beside it, as a component's allOf naming one target lowers.
+func useOf(twin ir.TypeDef) (ir.TypeID, bool) {
+	alias, isScalar := twin.(*ir.Scalar)
+	if !isScalar || alias.Base == nil || alias.Constraints != nil || alias.Encoding != nil || len(alias.Unmodeled) > 0 {
+		return "", false
+	}
+	return alias.Base.Target, true
+}
+
+// TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf holds each variant of a
+// union beside a body holding one $ref to a string to what the allOf of that
+// body and its branch lowers to, written as a component: over a body that is
+// the $ref alone, one writing a bound beside it, on an entry or the $ref's
+// own object, and one writing its type. A
+// variant whose allOf is a use of a shared target is that target; the body's
+// bounds are each variant's and none of the Union's.
+func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{
+		"allOf: [{$ref: '#/components/schemas/B'}]",
+		"allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 9}]",
+		"allOf: [{$ref: '#/components/schemas/B'}], type: string",
+		"$ref: '#/components/schemas/B', maxLength: 9",
+	} {
+		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", twinSpec(body)))
+		openapitest.RequireNoErrorDiags(t, diags)
+		union, ok := typeByName(doc, "P").(*ir.Union)
+		require.True(t, ok, "%s: P is a Union of its conjoined branches; got %T", body, typeByName(doc, "P"))
+		require.Len(t, union.Variants, len(refBodyBranches), body)
+		assert.Nil(t, union.Constraints, "%s: no bound is the Union's", body)
+		for i, variant := range union.Variants {
+			twin := typeByName(doc, "Twin"+string(rune('0'+i)))
+			if use, isUse := useOf(twin); isUse {
+				assert.Equal(t, use, variant.Type.Target, "%s: branch %d is the target its allOf uses", body, i)
+				continue
+			}
+			assert.Equal(t, nodeView(t, twin), nodeView(t, doc.Types[variant.Type.Target]), "%s: branch %d lowers as its allOf", body, i)
+		}
+	}
+}
+
+// TestUnionBeside_ARefBodysNotesStayThePositions holds the notes of a body
+// holding one $ref, its own and its entries', to the Union the position
+// lowers to, each once, and a branch's to the variant conjoining it.
+func TestUnionBeside_ARefBodysNotesStayThePositions(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string}
+    Own: {allOf: [{$ref: '#/components/schemas/B'}], description: d, oneOf: [{format: uuid}, {format: date, description: b}]}
+    Entry: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5, description: e}], oneOf: [{format: uuid}, {format: date}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	union, ok := typeByName(doc, "P").(*ir.Union)
-	require.True(t, ok, "P is a Union of its conjoined branches; got %T", typeByName(doc, "P"))
-	require.Len(t, union.Variants, 10)
-	assert.Nil(t, union.Constraints, "B's bound stays B's")
-	variant := func(i int) *ir.Scalar {
-		t.Helper()
-		node, isScalar := doc.Types[union.Variants[i].Type.Target].(*ir.Scalar)
-		require.True(t, isScalar, "variant %d; got %T", i, doc.Types[union.Variants[i].Type.Target])
-		return node
+	for name, want := range map[string]string{"Own": "d", "Entry": "e"} {
+		union, ok := typeByName(doc, name).(*ir.Union)
+		require.True(t, ok, "%s; got %T", name, typeByName(doc, name))
+		assert.Equal(t, want, union.Docs.Description, name)
+		require.Len(t, union.Variants, 2, name)
+		assert.Empty(t, doc.Types[union.Variants[0].Type.Target].Common().Docs.Description, "%s: the body's notes are no variant's", name)
 	}
-	elected := variant(0)
-	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveUUID), elected.Base.Target)
-	assert.Equal(t, ir.ReasonDegradedLowering, elected.Unmodeled["openapi:$ref"].Reason, "the $ref is kept")
-	assert.Equal(t, int64(2), *elected.Constraints.MinLength)
-	restricted := variant(1)
-	assert.Equal(t, componentID("B"), restricted.Base.Target)
-	require.NotNil(t, restricted.Encoding)
-	assert.Equal(t, "foo", restricted.Encoding.Name)
-	pairs := map[int][2]ir.TypeID{3: {componentID("U"), ""}, 4: {componentID("B"), ""}}
-	for i, want := range pairs {
-		node := variant(i)
-		assert.Equal(t, want[0], node.Base.Target, "variant %d is based on the $ref the election keeps", i)
-		assert.Equal(t, ir.ReasonDegradedLowering, node.Unmodeled["openapi:$ref"].Reason, "variant %d keeps the other", i)
-	}
-	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/P/oneOf/5"), union.Variants[5].Type.Target,
-		"a branch writing beside its $ref is its own node")
-	encoded := variant(6)
-	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveBytes), encoded.Base.Target, "byte elects bytes, carried as a string")
-	require.NotNil(t, encoded.Encoding)
-	assert.NotNil(t, encoded.Encoding.WireType)
-	for i := 7; i < 10; i++ {
-		assert.Equal(t, componentID("B"), variant(i).Base.Target, "variant %d restricts the target", i)
-	}
-	for _, name := range []string{"Typed", "Bounded"} {
-		_, isUnion := typeByName(doc, name).(*ir.Union)
-		assert.False(t, isUnion, "%s's body is no one $ref", name)
-	}
+	own := typeByName(doc, "Own").(*ir.Union)
+	assert.Equal(t, "b", doc.Types[own.Variants[1].Type.Target].Common().Docs.Description, "a branch's notes are its variant's")
 }
