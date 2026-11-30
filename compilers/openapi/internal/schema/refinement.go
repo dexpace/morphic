@@ -62,9 +62,8 @@ func resolveBeaten(loweringContext lowering.Ctx, ts *compile.Types, refinementVa
 // owns, nil for none. Only a $ref principal makes it a use of a conjunct, named
 // as comp's subject names them; electing none lowers by the keywords beside
 // them (undecidedShape); an inline principal is named as written alone: the
-// reference it collapses or expands to (referenceOutcome), its node as
-// its builder names it (named), else the node standing or the
-// shared primitive.
+// reference it collapses or expands to (referenceOutcome), its node as its
+// builder names it (named), else the node standing or the Scalar keeping.
 func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, principal *allOfEntry, standing ir.TypeDef,
 	named string,
 ) string {
@@ -94,7 +93,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	if standing != nil {
 		return nodeShape(standing.Kind())
 	}
-	return nodeShape(ir.KindPrimitive)
+	return nodeShape(ir.KindScalar)
 }
 
 // primitiveKinds are the kinds a primitive holds.

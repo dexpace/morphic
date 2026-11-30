@@ -160,7 +160,9 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	if len(unread) == 0 && len(dispatchValue.skipped) == 0 && !untaken {
 		return builtPosition{id: id}, nil
 	}
-	shape := nodeShape(ir.KindPrimitive)
+	// What is kept settles on the Scalar aliasing the primitive, which the
+	// report names (aliasHolding).
+	shape := nodeShape(ir.KindScalar)
 	// Whether the alias is hoisted turns on what it would keep, its keeping
 	// run on a scratch alias: a finding needs no node, and stands at the
 	// position. An inline principal's reader keeps what it keeps alike.

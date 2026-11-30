@@ -130,8 +130,9 @@ func TestElection_BothKeywordsOnOneEntryDistributeTheOneOf(t *testing.T) {
 // compileSpellingsAlike compiles each spelling at site, its components in both
 // orders, and holds every document equal to the one entry's with the components
 // as declared, read with no allOf entry's index, and returns that document. An
-// info is drawn at each entry a union is kept on (GitHub #2057), so infos are
-// compared as a set.
+// info is drawn at each entry a union is kept on, which the spellings place
+// apart (docs/compilers/openapi.md#allof-inline-residue), so infos are compared
+// as a set.
 func compileSpellingsAlike(
 	t *testing.T, site bothKeywordsSite, version string, spellings map[string]string,
 ) (*ir.Document, []ir.Diagnostic) {

@@ -29,7 +29,7 @@ func Hops[T, S any, R interface {
 	if !ok || reference.Chain.Status != reftable.Resolved {
 		return nil
 	}
-	var hops []Hop[R]
+	hops := make([]Hop[R], 0, max(reference.Chain.Hops-1, 0))
 	for range reference.Chain.Hops - 1 {
 		at := reference.Hop.Target
 		next, ok := b.Table().Reference(at, reference.Kind)

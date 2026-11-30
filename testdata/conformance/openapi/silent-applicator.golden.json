@@ -309,7 +309,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for items declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for items declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Comment"
@@ -318,7 +318,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for items declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for items declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Empty"
@@ -327,7 +327,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for additionalProperties declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for additionalProperties declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/MapComment"
@@ -336,7 +336,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for additionalProperties declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for additionalProperties declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/MapEmpty"

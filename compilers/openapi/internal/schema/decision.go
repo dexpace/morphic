@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"math/bits"
 	"slices"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -251,13 +252,21 @@ func unionAside(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // (docs/compilers/openapi.md#allof-classification).
 func usesOneRef(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) bool {
 	ref := oneQuietRef(comp)
-	if ref == nil || refersBackTo(loweringContext, ref, schema) && !statesNothing(schema, 0, false) {
-		// A $ref whose loop leads back to schema admits every kind there,
-		// so nothing schema writes beside it restates its target.
+	if ref == nil {
+		return false
+	}
+	// A $ref whose loop leads back to schema, or lies on a loop of $refs,
+	// admits every kind there, so nothing written beside it restates its
+	// target: the kinds a loop reads hold what schema itself writes.
+	loopsBack := refersBackTo(loweringContext, ref, schema) || onLoop(ref)
+	if loopsBack && !statesNothing(schema, 0, false) {
 		return false
 	}
 	carried := carriedAt(loweringContext, schema)
-	refKinds := declaredKinds(loweringContext, ref)
+	var refKinds kindSet
+	if !loopsBack {
+		refKinds = declaredKinds(loweringContext, ref)
+	}
 	quiet := func(statementSchema *statement.Schema, restated bool) bool {
 		return statesNothing(statementSchema, refKinds, restated) || carried && bindsUseOnly(loweringContext, statementSchema, refKinds, restated)
 	}
@@ -656,32 +665,49 @@ func setsStated(conjuncts []conjunct) int {
 
 // emptyEnumBeside returns the ValueType of the closed empty Enum the conjuncts
 // lower to where they share no value only for an inline `enum: []` among them:
-// the others state a const and share a value, so the empty enum, within each,
-// is the one fact, typed by the kinds of the members they share (setsPrimitive),
-// as `{type: string, enum: []}` is by its type. It returns "" for any other
-// conjuncts (docs/compilers/openapi.md#enum-const).
+// the others, each an inline const or enum, a $ref to a schema stating a type
+// or a set, or notes, share a value, so the empty enum, within each, is the one
+// fact, typed by the kinds of what they share (setsPrimitive), as
+// `{type: string, enum: []}` is by its type, an inline set kept as written and
+// a $ref's target left to say its own. It returns "" for any other conjuncts
+// (docs/compilers/openapi.md#enum-const).
 func emptyEnumBeside(conjuncts []conjunct) ir.PrimitiveKind {
 	if !statesEmptySet(conjuncts) {
 		return ""
 	}
-	rest, consts := admitted{kinds: kindAny}, 0
+	rest, others := admitted{kinds: kindAny}, 0
 	for _, cj := range conjuncts {
-		inline := cj.entry == nil || cj.entry.schema.Ref == nil
-		switch {
+		switch inline := cj.entry == nil || cj.entry.schema.Ref == nil; {
+		case inline && declaresUnion(cj.schema):
+			// A union's branches its own rules weigh.
+			return ""
 		case inline && writesEmptyEnum(cj.schema):
 			continue
-		case cj.read.fixed && (!inline || cj.schema.Const() == nil):
-			// A set an enum states, or a $ref's target, keeps its own reading.
+		case !inline && !cj.read.fixed && cj.read.kinds == kindAny:
+			// A $ref to a schema stating no kind, one naming nothing or leading
+			// round a loop among them, says nothing the empty enum lies within.
 			return ""
-		case cj.read.fixed:
-			consts++
+		case !inline, cj.read.fixed:
+			others++
+		case !writesNotesOnly(cj.schema):
+			return ""
 		}
 		rest = rest.and(cj.read)
 	}
-	if consts == 0 || !rest.reachable() {
+	if others == 0 || !rest.reachable() {
 		return ""
 	}
 	return setsPrimitive(sharedKinds(rest) & rest.kinds)
+}
+
+// writesNotesOnly reports whether schema writes nothing an instance is held
+// to but the allOf its statement flattens: notes, extensions and keys that say
+// nothing of the instance (statement.ReadBeside).
+func writesNotesOnly(schema *statement.Schema) bool {
+	return !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
+		return statement.ReadBeside(key, "") && (key.Name != "allOf" || len(schema.AllOf) == 0) &&
+			!slices.Contains(noteKeywords, key.Name) && !strings.HasPrefix(key.Name, "x-")
+	})
 }
 
 // setsPrimitive is the primitive an Enum of members of kinds takes, as
@@ -1322,8 +1348,9 @@ func (w *admissionReader) refConjunct(position *statement.Schema, st *statement.
 }
 
 // leadsBackTo reports whether st's $ref, followed through each target that is
-// a use of one $ref saying nothing more (oneRefOf), lands back on position: a
-// loop of references. Each statement is followed once.
+// a use of one $ref saying nothing more (oneRefOf) or a link of one
+// (linkRefOf), lands back on position: a loop of references admitting, by
+// kind, what position writes alone. Each statement is followed once.
 func leadsBackTo(loweringContext lowering.Ctx, st *statement.Statement, position *statement.Schema) bool {
 	seen := map[*statement.Statement]bool{}
 	for target, _ := declaredOf(loweringContext, st); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
@@ -1331,7 +1358,11 @@ func leadsBackTo(loweringContext lowering.Ctx, st *statement.Statement, position
 			return true
 		}
 		seen[target] = true
-		if target = oneRefOf(loweringContext, target); target == nil {
+		next := oneRefOf(loweringContext, target)
+		if next == nil {
+			next = linkRefOf(loweringContext, target)
+		}
+		if target = next; target == nil {
 			return false
 		}
 	}
@@ -1339,9 +1370,9 @@ func leadsBackTo(loweringContext lowering.Ctx, st *statement.Statement, position
 }
 
 // refersBackTo reports whether st's $ref, followed through each target
-// writing a $ref, beside other keys or alone, lands back on position. It
-// asks no target whether it is a use (leadsBackTo), as usesOneRef reads it.
-// Each statement is followed once.
+// writing a $ref, beside other keys or alone, or a link of one (linkRefOf),
+// lands back on position. It asks no target whether it is a use
+// (leadsBackTo), as usesOneRef reads it. Each statement is followed once.
 func refersBackTo(loweringContext lowering.Ctx, st *statement.Statement, position *statement.Schema) bool {
 	seen := map[*statement.Statement]bool{}
 	for target, _ := declaredOf(loweringContext, st); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
@@ -1349,11 +1380,14 @@ func refersBackTo(loweringContext lowering.Ctx, st *statement.Statement, positio
 			return true
 		}
 		seen[target] = true
-		if target.Ref == nil && target.BesideRef == nil {
-			return false
-		}
-		if target.Ref == nil {
+		switch link := linkRefOf(loweringContext, target); {
+		case target.Ref != nil:
+		case target.BesideRef != nil:
 			target = loweringContext.Statements().Read(target.BesideRef)
+		case link != nil:
+			target = link
+		default:
+			return false
 		}
 	}
 	return false
