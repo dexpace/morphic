@@ -31,6 +31,14 @@ func keptSchemaSite(name, version, kind, keyword, wrap, at string) keptSite {
 	return keptSite{name, spec, "/components/schemas/Kept/" + at + "/discriminator/mapping/a"}
 }
 
+// keptDraft07Site is keptSchemaSite at 3.1.0 with Kept's $schema naming JSON
+// Schema draft-07, a dialect defining keywords 2020-12 does not.
+func keptDraft07Site(name, keyword, wrap, at string) keptSite {
+	site := keptSchemaSite(name, "3.1.0", "object", keyword, wrap, at)
+	site.spec = strings.Replace(site.spec, "Kept: {", "Kept: {$schema: 'http://json-schema.org/draft-07/schema#', ", 1)
+	return site
+}
+
 // keptComponentSite declares an unreferenced component of section holding
 // keptDisc as its schema, written by body.
 func keptComponentSite(section, body, at string) keptSite {
@@ -62,7 +70,7 @@ var keptSites = []keptSite{
 	keptSchemaSite("propertyNames", "3.1.0", "object", "propertyNames", "D", "propertyNames"),
 	keptSchemaSite("unevaluatedProperties", "3.1.0", "object", "unevaluatedProperties", "D", "unevaluatedProperties"),
 	keptSchemaSite("unevaluatedItems", "3.1.0", "array", "unevaluatedItems", "D", "unevaluatedItems"),
-	keptSchemaSite("dependencies", "3.1.0", "object", "dependencies", "{p: D}", "dependencies/p"),
+	keptDraft07Site("dependencies at draft-07", "dependencies", "{p: D}", "dependencies/p"),
 	keptComponentSite("headers", "{schema: D}", "schema"),
 	keptComponentSite("parameters", "{name: q, in: query, schema: D}", "schema"),
 	keptComponentSite("requestBodies", "{content: {application/json: {schema: D}}}", "content/application~1json/schema"),
@@ -102,6 +110,28 @@ func TestKeptDiscriminator_ResolvesItsValuesWhereverItIsKept(t *testing.T) {
 			t.Parallel()
 			_, diags := parseFull(t, site.spec)
 			assert.Len(t, diagsAtPointer(diags, diag.UnresolvedRef, site.entry), 1, "reported once at its entry: %v", reported(diags))
+		})
+	}
+}
+
+// TestKeptDiscriminator_ReadsNoValueUnderAKeywordTheDialectLacks pins the
+// other side of the draft-07 row above: 2020-12 defines no dependencies, so
+// nothing under it is a schema, and a discriminator written there, within a
+// not kept whole, has no value read as a reference. Under draft-07 the same
+// value is read.
+func TestKeptDiscriminator_ReadsNoValueUnderAKeywordTheDialectLacks(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		site keptSite
+		want int
+	}{
+		{keptSchemaSite("2020-12", "3.1.0", "object", "not", "{dependencies: {p: D}}", "not/dependencies/p"), 0},
+		{keptDraft07Site("draft-07", "not", "{dependencies: {p: D}}", "not/dependencies/p"), 1},
+	} {
+		t.Run(c.site.name, func(t *testing.T) {
+			t.Parallel()
+			_, diags := parseFull(t, c.site.spec)
+			assert.Len(t, diagsAtPointer(diags, diag.UnresolvedRef, c.site.entry), c.want, "%v", reported(diags))
 		})
 	}
 }

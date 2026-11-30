@@ -5095,6 +5095,7 @@ policy reads ([`extension-promotion`](#extension-promotion)).
   `schema.TestUnplacedDiscriminator_IsKeptAtEveryUnionSite`,
   `schema.TestKeptDiscriminator_ResolvesItsValuesAtEverySite`,
   `schema.TestKeptDiscriminator_ResolvesItsValuesWhereverItIsKept`,
+  `schema.TestKeptDiscriminator_ReadsNoValueUnderAKeywordTheDialectLacks`,
   `schema.TestKeptDiscriminator_ResolvesItsValuesAtEveryOtherKeeper`,
   `schema.TestKeptDiscriminator_AValueALoweringReadsTooIsReportedOnce`,
   `schema.TestKeptDiscriminator_RoutesAValueWhereNoModelHoldsTheSchema`,
