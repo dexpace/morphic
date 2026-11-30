@@ -125,3 +125,39 @@ func TestBesideRef_AContentEncodingBesideATextRootIsTheEncodedString(t *testing.
 	assert.Equal(t, &ir.Encoding{MediaType: "text/plain"}, media.Encoding)
 	assert.Empty(t, media.Unmodeled)
 }
+
+// TestBesideRef_ContentIsReadAcrossConjunctsAndTheTargetChain pins the
+// Encoding the content vocabulary beside a $ref builds as its flat twin's: a
+// contentEncoding elected over a target read from the text takes the media
+// type and content schema its target writes, the content schema the node the
+// target's own lowering names; a restriction of a string takes the media type
+// another conjunct or the target writes; and an entry's contentEncoding beside
+// a target carrying another encoding is kept as a kept format is.
+func TestBesideRef_ContentIsReadAcrossConjunctsAndTheTargetChain(t *testing.T) {
+	t.Parallel()
+	const ref = "$ref: '#/components/schemas/"
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+		"    S: {type: string}\n    SX: {type: string, format: x-other}\n"+
+		"    SM: {type: string, contentMediaType: text/plain}\n"+
+		"    DTS: {type: string, format: date-time, contentMediaType: application/json, contentSchema: {type: object}}\n"+
+		"    Elected: {"+ref+"DTS', contentEncoding: base64}\n"+
+		"    Split: {allOf: [{"+ref+"S'}, {contentMediaType: text/plain}, {contentEncoding: base64}]}\n"+
+		"    Restricted: {"+ref+"SM', contentEncoding: base64}\n"+
+		"    Kept: {allOf: [{"+ref+"SX'}, {contentEncoding: base64}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name, want := range map[string]*ir.Encoding{
+		"Elected":    {Name: "base64", MediaType: "application/json", Schema: &ir.TypeRef{Target: "type/anonymous/components/schemas/DTS/contentSchema"}},
+		"Split":      {Name: "base64", MediaType: "text/plain"},
+		"Restricted": {Name: "base64", MediaType: "text/plain"},
+	} {
+		use, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, name)
+		assert.Equal(t, want, use.Encoding, name)
+	}
+	kept, ok := typeByName(doc, "Kept").(*ir.Scalar)
+	require.True(t, ok)
+	assert.Equal(t, ir.ReasonDegradedLowering, kept.Unmodeled["openapi:contentEncoding"].Reason)
+	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Kept/allOf/1")
+	assert.Contains(t, message, "no home for contentEncoding")
+	assert.NotContains(t, message, "no Encoding field")
+}

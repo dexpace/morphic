@@ -133,6 +133,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	otherOutcomeKeeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return residues[i] }, foldedEntries, isAdditionalProperties)
 	for i := range otherOutcomeKeeps.entries {
 		otherOutcomeKeeps.entries[i].numberText = homes.numberText
+		otherOutcomeKeeps.entries[i].contentKeptBeside = refinement.besideRef.keepsContentOf(otherOutcomeKeeps.entries[i].entry.schema.Schema)
 		otherOutcomeKeeps.entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinement, otherOutcomeKeeps.entries[i], i, pair)
 	}
 	return otherOutcomeKeeps

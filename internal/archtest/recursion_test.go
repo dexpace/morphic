@@ -91,7 +91,7 @@ var loweringRecursions = [][]string{
 var schemaRecursion = []string{
 	"CarriedRef", "FillPropertyDetail", "PreserveRefSiteKeywords", "Ref", "buildComposedVariant",
 	"buildListedTuple", "buildOwnNode", "buildTuple", "buildUnion", "claimKeptEntry", "claimOwnKeywords", "claimWritings",
-	"composeMixin", "composeModel", "composeOneReference", "composedVariant", "contentSchemaRef", "discriminatorDefault",
+	"composeMixin", "composeModel", "composeOneReference", "composedVariant", "contentSchemaRef", "contentWriting.contentSchema", "discriminatorDefault",
 	"discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
 	"fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome",
 	"holdBuiltAround", "internOwnNode", "keepAround", "keepFailedRefs", "keepTagBeside", "keepTextAround",

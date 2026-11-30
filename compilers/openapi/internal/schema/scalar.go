@@ -231,7 +231,13 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 	var text []string
 	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		baseRef := ts.PrimitiveRef(shape.base)
-		enc, encDiags := scalarEncoding(loweringContext, ts, depth, contentWriters(schema, pointer, foldedEntries), shape.format, withContent, &common)
+		writers := contentWriters(schema, pointer, foldedEntries)
+		if chain := besideRefOf(loweringContext, st.position(schema)).electedMedia(); chain != nil && !writesMedia(writers.media.Node) {
+			// The contentEncoding elected beside a $ref reads the target's media
+			// type and content schema, as its flat twin does.
+			writers.media, writers.chained = annotation.FoldedAllOfEntry{Node: chain}, true
+		}
+		enc, encDiags := scalarEncoding(loweringContext, ts, depth, writers, shape.format, withContent, &common)
 		diags = append(diags, encDiags...)
 		if shape.wire != nil {
 			wireRef := ts.PrimitiveRef(*shape.wire)
@@ -332,16 +338,36 @@ func scalarEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		return &ir.Encoding{Name: formatName}, nil
 	}
 	name, diags := encodingName(loweringContext, writers, formatName, common)
-	content, contentDiags := contentSchemaRef(loweringContext, ts, depth, writers.media.Node, writers.media.At)
+	content, contentDiags := writers.contentSchema(loweringContext, ts, depth)
 	enc := &ir.Encoding{Name: name, MediaType: writers.media.Node.TextKeywords().ContentMediaType, Schema: content}
 	return enc, append(diags, contentDiags...)
 }
 
 // contentWriting is where a Scalar reads its content vocabulary: the writer
 // of contentEncoding, and that of contentMediaType with the contentSchema it
-// qualifies, one group; and the writer of the format beside them.
+// qualifies, one group; the writer of the format beside them; and whether
+// that group's writer is the schema a chain of $refs lands on, read where it
+// is written rather than at a conjunct's pointer.
 type contentWriting struct {
 	encoding, media, format annotation.FoldedAllOfEntry
+	chained                 bool
+}
+
+// contentSchema lowers the contentSchema w's media writer writes at depth
+// (contentSchemaRef), one a chain of $refs lands on where it is written, as
+// its own lowering does, so the two name one node.
+func (w contentWriting) contentSchema(loweringContext lowering.Ctx, ts *compile.Types, depth int) (*ir.TypeRef, []ir.Diagnostic) {
+	if !w.chained {
+		return contentSchemaRef(loweringContext, ts, depth, w.media.Node, w.media.At)
+	}
+	cs := loweringContext.Statements().Subschema(w.media.Node.TextKeywords().ContentSchema)
+	at, placed := siteOf(w.media.Node)
+	inDocument, ok := lowering.InDocument(loweringContext, at.Doc)
+	if cs.Truth == statement.Unwritten || !placed || !ok {
+		return nil, nil
+	}
+	ref, diags := Ref(inDocument, ts, depth, cs, at.Pointer+ids.Ptr("contentSchema"))
+	return &ref, diags
 }
 
 // contentWriters returns the writers of schema's content vocabulary, written

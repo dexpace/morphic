@@ -6452,7 +6452,11 @@ conjunct writing it is elected, so the position is a `Scalar` over `string` unde
 the `$ref` is kept as a beaten one is, under `openapi:$ref`, `degraded_lowering`, with one info at
 the entry writing it, or at the position where it is written beside the keyword. Without a
 `contentEncoding`, the flat spelling keeping the primitive, the vocabulary restricts such a
-reference as it does a `string`'s.
+reference as it does a `string`'s. Beside a `$ref` the vocabulary is read as written flat wherever it is
+written: `contentEncoding` on one conjunct and `contentMediaType` with `contentSchema` on another,
+or on the target or a link of its chain, build one `Encoding`, the conjuncts' before the chain's,
+and a chain's `Encoding` naming no encoding, a media type alone, is none of another name. Kept
+beside a target carrying another encoding, an entry's keyword is reported as a kept `format` is.
 
 - Cases: `content-vocabulary`
 - Codes: `openapi/degraded-construct`
@@ -6460,6 +6464,8 @@ reference as it does a `string`'s.
   `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt`,
   `e2e.TestContentEncoding_BesideAReferenceToATextReadScalarLowersAsItsFlatTwin`,
   `schema.TestBesideRef_AContentEncodingBesideATextRootIsTheEncodedString`,
+  `e2e.TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget`,
+  `schema.TestBesideRef_ContentIsReadAcrossConjunctsAndTheTargetChain`,
   `schema.TestContentVocabulary_KeptWhereNoEncodingHolds`,
   `schema.TestContentVocabulary_ANumberTakesNone`,
   `schema.TestLower_ATypeArraysContentIsTheStringVariants`

@@ -171,3 +171,61 @@ func TestContentEncoding_SplitAcrossConjunctsNamingOneTypeLowersAsFlat(t *testin
 		}},
 	}, reachSites())
 }
+
+// TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget
+// holds the content vocabulary beside a $ref to its flat twin wherever it is
+// written: split across conjuncts, or partly on the target or a link of its
+// chain, the Encoding names the contentEncoding with the media type and the
+// content schema written anywhere, over string where the target's value is
+// read from its text, the $ref kept, and as a restriction of a string, nothing
+// kept; no content keyword is reported as having no Encoding field.
+func TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget(t *testing.T) {
+	t.Parallel()
+	const ref = "$ref: '#/components/schemas/"
+	media := &ir.Encoding{Name: "base64", MediaType: "text/plain"}
+	cases := []struct {
+		name, use, refAt string
+		base             ir.TypeID
+		enc              *ir.Encoding
+	}{
+		{"the target's media type", "{" + ref + "DTM', contentEncoding: base64}", "/components/schemas/Use", primitive(ir.PrimitiveString), media},
+		{"a link's media type", "{" + ref + "X', contentEncoding: base64}", "/components/schemas/Use", primitive(ir.PrimitiveString), media},
+		{"the target's content schema", "{" + ref + "DTS', contentEncoding: base64}", "/components/schemas/Use", primitive(ir.PrimitiveString),
+			&ir.Encoding{Name: "base64", MediaType: "application/json", Schema: &ir.TypeRef{Target: "type/anonymous/components/schemas/DTS/contentSchema"}}},
+		{"split across entries", "{allOf: [{" + ref + "DT'}, {contentMediaType: text/plain}, {contentEncoding: base64}]}",
+			"/components/schemas/Use/allOf/0", primitive(ir.PrimitiveString), media},
+		{"split beside the allOf", "{allOf: [{" + ref + "DT'}, {contentMediaType: text/plain}], contentEncoding: base64}",
+			"/components/schemas/Use/allOf/0", primitive(ir.PrimitiveString), media},
+		{"split over a string", "{allOf: [{" + ref + "S'}, {contentMediaType: text/plain}, {contentEncoding: base64}]}", "",
+			componentID("S"), media},
+		{"a string's media type", "{" + ref + "SM', contentEncoding: base64}", "", componentID("SM"), media},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			inBothOrders(t, []string{
+				"DT: {type: string, format: date-time}", "S: {type: string}", "SM: {type: string, contentMediaType: text/plain}",
+				"DTM: {type: string, format: date-time, contentMediaType: text/plain}",
+				"DTS: {type: string, format: date-time, contentMediaType: application/json, contentSchema: {type: object}}",
+				"X: {" + ref + "DT', contentMediaType: text/plain}", "Use: " + tc.use,
+			}, func(t *testing.T, schemas []string) {
+				doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
+				requireErrorsAndWarnings(t, diags, nil)
+				use, ok := kindNode(t, doc, componentID("Use")).(*ir.Scalar)
+				require.True(t, ok)
+				require.NotNil(t, use.Base)
+				assert.Equal(t, tc.base, use.Base.Target)
+				assert.Equal(t, tc.enc, use.Encoding)
+				for _, diagnostic := range diags {
+					assert.NotContains(t, diagnostic.Message, "no Encoding field", "%s", diagnostic.Provenance.Pointer)
+				}
+				if tc.refAt == "" {
+					assert.Empty(t, keptOn(use), "a restriction keeps nothing")
+					return
+				}
+				assert.Equal(t, degradedKept("openapi:$ref"), keptOn(use), "the beaten $ref alone is kept")
+				assert.Equal(t, []string{diag.DegradedConstruct}, infoCodesAt(diags, tc.refAt))
+			})
+		})
+	}
+}

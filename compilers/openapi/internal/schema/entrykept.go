@@ -56,6 +56,10 @@ type keptEntry struct {
 	// union written beside the allOf says it (lowerCoDeclaredUnion), "" where
 	// the entry's position composes.
 	unionWhy string
+	// contentKeptBeside says the entry's content vocabulary is kept beside a
+	// $ref to a target carrying an Encoding of another name, reported as a
+	// kept format is (keywordBesideRef.keepsContentOf).
+	contentKeptBeside bool
 }
 
 // CarrierKeepers keep, by keyword, what a carrier has no field for, written by
@@ -519,7 +523,7 @@ func (k keptEntry) claimElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodel
 	switch {
 	case key == "enum" && passesOverEnum(bs):
 		*diags = append(*diags, recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)...)
-	case slices.Contains(contentKeywords, key):
+	case slices.Contains(contentKeywords, key) && !k.contentKeptBeside:
 		*diags = append(*diags, keepContentKeyword(loweringContext, kept, bs, key, at, noEncodingField)...)
 	case slices.Contains(k.validation, key):
 		*diags = append(*diags, preserveValidationOnlyKeyword(loweringContext, kept, bs, key, at)...)
