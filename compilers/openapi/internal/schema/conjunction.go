@@ -326,13 +326,20 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		default:
 			out.standing, out.kind = bodyStanding(loweringContext, schema, elected, fates, out.dead)
 		}
-		out.widened = out.widened && (out.standing == unionLeavesNullAlone || out.standing == unionLiftsNull)
+		out.widened = out.widened && takesWidenedNull(out.standing)
 		// A union distributed over a body holds null on its variants, each
 		// as its branch does, so it refuses none on the reference.
 		out.refusesNull = elected.keyword == "oneOf" && !holdsNullOnVariants(out.standing) && !out.nullTwice &&
 			rest.kinds&kindNull != 0 && rest.kinds&^kindNull != anyInstance && len(oneOfLeavesNullTwice(loweringContext, elected.branches(), out.dead)) > 1
 		return out
 	})
+}
+
+// takesWidenedNull reports whether a union standing so takes the null the
+// nullable-inference policy reads its conjunction as admitting: one leaving
+// null alone, and one lifting its null branches onto the body.
+func takesWidenedNull(standing unionStanding) bool {
+	return standing == unionLeavesNullAlone || standing == unionLiftsNull
 }
 
 // unionSaid reports whether a union standing so says nothing the node its
