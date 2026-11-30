@@ -170,6 +170,12 @@ func (f modelFields) loweredAt(coordinate string) (ir.TypeID, bool) {
 	return f.ts.Lookup(coordinate)
 }
 
+// Primitive is merge.FieldDeclarationContext.Primitive: the primitive of kind,
+// interned in the compile's registry.
+func (f modelFields) Primitive(kind ir.PrimitiveKind) ir.TypeID {
+	return f.ts.PrimitiveID(kind)
+}
+
 // IsComposedOf reports whether id is composed of target, as the round's reach
 // index answers (merge.FieldDeclarationContext.IsComposedOf;
 // members.isComposedOf).

@@ -134,6 +134,16 @@ func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, asse
 	return common.ID
 }
 
+// Primitive is FieldDeclarationContext.Primitive: the primitive of kind,
+// registered where the stub holds none.
+func (w *stubWalk) Primitive(kind ir.PrimitiveKind) ir.TypeID {
+	id := ir.PrimitiveTypeID(kind)
+	if _, held := w.reg[id]; !held {
+		w.reg[id] = &ir.Primitive{ID: id, PrimitiveKind: kind}
+	}
+	return id
+}
+
 // Stage is FieldDeclarationContext.Stage: the node takes composedAt's ID.
 func (w *stubWalk) Stage(pointer jsontext.Pointer, node ir.TypeDef, _ []jsontext.Pointer) ir.TypeID {
 	node.Common().ID = composedAt(pointer)

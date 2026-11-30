@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -39,14 +40,16 @@ func TestView_ReadsEveryEndThroughOneJoin(t *testing.T) {
 }
 
 // TestBoundsBeside_ReadsEveryAliasOfTheChain pins where a union read through
-// aliases holds bounds of its own: on the union, on the alias judged, or on an
-// alias further down, and nowhere for a chain of aliases saying none.
+// aliases holds bounds of its own applying to a kind: on the union, on the
+// alias judged, or on an alias further down, nowhere for a chain of aliases
+// saying none, and nowhere for one whose bounds bind another kind.
 func TestBoundsBeside_ReadsEveryAliasOfTheChain(t *testing.T) {
 	t.Parallel()
 	maxItems := &ir.Constraints{MaxItems: new(int64(3))}
 	reg := ir.TypeRegistry{
 		"type/U":          &ir.Union{ID: "type/U"},
 		"type/UB":         &ir.Union{ID: "type/UB", Constraints: maxItems},
+		"type/UU":         &ir.Union{ID: "type/UU", Constraints: &ir.Constraints{UniqueItems: true}},
 		"type/U-max":      &ir.Scalar{ID: "type/U-max", Base: &ir.TypeRef{Target: "type/U"}, Constraints: maxItems},
 		"type/U-bare":     &ir.Scalar{ID: "type/U-bare", Base: &ir.TypeRef{Target: "type/U"}},
 		"type/U-over-max": &ir.Scalar{ID: "type/U-over-max", Base: &ir.TypeRef{Target: "type/U-max"}},
@@ -54,9 +57,12 @@ func TestBoundsBeside_ReadsEveryAliasOfTheChain(t *testing.T) {
 	}
 	stubbed, _ := stubMerger(reg)
 	for id, want := range map[ir.TypeID]bool{
-		"type/U": false, "type/UB": true, "type/U-max": true, "type/U-bare": false, "type/U-over-max": true, "type/UB-bare": true,
+		"type/U": false, "type/UB": true, "type/UU": true, "type/U-max": true, "type/U-bare": false, "type/U-over-max": true,
+		"type/UB-bare": true,
 	} {
-		assert.Equal(t, want, boundsBeside(stubbed.registry(), reg[id]), "%s", id)
+		assert.Equal(t, want, boundsBeside(stubbed.registry(), reg[id], typeformat.InstanceArray), "%s against an array", id)
+		assert.False(t, boundsBeside(stubbed.registry(), reg[id], typeformat.InstanceText|typeformat.InstanceInteger),
+			"%s against text or an integer", id)
 	}
 }
 

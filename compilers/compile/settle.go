@@ -19,7 +19,8 @@ import (
 //
 // Settle may rewrite nodes already in reg. It must not remove one, which would
 // leave every reference to it dangling, and it adds one only through Register,
-// which holds a node it mints to a namespace of its own. One settling many
+// which holds a node it mints to a namespace of its own, or PrimitiveRef, which
+// interns a primitive a node it mints names. One settling many
 // nodes asks ctx between them and returns once it is done, as Finish does
 // between settlements.
 type Settlement interface {
@@ -60,8 +61,8 @@ func (t *Types) queue(settlements *[]Settlement, verb string, settlement Settlem
 // whose node named, differs from its copy (aliasCopies); Finish calls it once
 // every promised node is built. It checks ctx before each settlement and stops
 // once it is done, leaving a registry the caller must not assemble. A
-// settlement changing the registry's size otherwise than its Register calls do
-// is refused, a compiler bug; a swap of one node for another leaves its
+// settlement changing the registry's size otherwise than its Register and
+// PrimitiveRef calls do is refused, a compiler bug; a swap of one node for another leaves its
 // dangling references to pass.Validate and irverify.
 func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	t.settled = true
@@ -78,7 +79,7 @@ func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 		diags = append(diags, settlement.Settle(ctx, t.reg)...)
 		if after := len(t.reg); after != before+t.minted-minted {
 			t.refuse("settlement %T changed the registry from %d to %d nodes, having registered %d; "+
-				"a settlement rewrites nodes the registry holds, and adds one only through Register",
+				"a settlement rewrites nodes the registry holds, and adds one only through Register or PrimitiveRef",
 				settlement, before, after, t.minted-minted)
 		}
 		copies.copyAliases(t.reg, t.registered)

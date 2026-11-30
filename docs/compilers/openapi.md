@@ -3511,9 +3511,10 @@ variant of an untagged union is narrower than the union, as is a closed untagged
 variant of which is within a type than that type, since an open one admits a variant it does not
 list; of a `oneOf`, the type must be within one variant alone and disjoint from every other, since
 a `oneOf` refuses a value two variants share. A tagged union holds neither: a discriminator routes
-by a tag a variant's values need not agree with. Nor is a type within a union holding bounds of its
-own, or reached through an alias that holds some, since each bounds the values of its kind
-whichever variant holds them, which the variants do not say. One judgment reads at most 64
+by a tag a variant's values need not agree with. Nor is a type within a union holding a bound of
+its own kind, or reached through an alias that holds one, since each bounds the values of its kind
+whichever variant holds them, which the variants do not say; a bound of another kind, as
+`maxLength` is beside `integer`, says nothing of the type's values. One judgment reads at most 64
 variants, past which the two are unrelated. A structure whose source admits every instance of the
 other's kind is the exception to the disjoint pairs, as `properties` alone constrains objects and
 admits a string, and `{allOf: [{$ref: Obj}], properties: …}` over `Obj: {properties: …}` admits
@@ -3560,10 +3561,19 @@ stands for the rest: in the document listed first, then at the pointer that sort
 token, an index read as a number, then by ID, so no order of the declarations decides which the
 field names, and a declaration the model holds naming another of them, declared apart, is kept as
 above whichever declaration won. A node's notes, its
-examples and a `readOnly` or `writeOnly` it keeps say nothing of what it admits, so two nodes
-differing in them alone are one type; a copy only the model holds that says a note the node the
-field takes does not gives it to a node the merge builds of the two, and one saying a note
-otherwise is reported and kept verbatim, as a meeting reports a detail. A declaration's type within
+examples and a `readOnly` or `writeOnly` it keeps say nothing of what it admits, and neither does a
+bound or a `format` it keeps verbatim that applies to none of the other node's kinds, read by
+`typeformat.InstanceKindsKeywordAppliesTo` (a numeric bound to numbers, a length or a `pattern` to
+strings, an item or property count to arrays or objects, a `format` to the JSON types the format
+table lists it on, or every kind where it lists none), as `minimum` kept beside `type: string` is.
+So two nodes differing in them alone are one type, and neither gives way to the other as a copy
+does, since each keeps what the other lacks; a copy only the model holds that says a note the node
+the field takes does not gives it to a node the merge builds of the two, and one saying a note
+otherwise is reported and kept verbatim, as a meeting reports a detail. A `format` an alias of the
+top type keeps, beside a bare kind it applies to and that the format table pairs it with, meets that
+kind at the format's primitive where the alias keeps nothing else applying to it, no encoding and no
+bound: `{format: uuid}` beside `string` is `uuid`, in either order, holding what else the alias
+says. A declaration's type within
 every other's is the intersection, and it wins whatever the order. Each declaration whose type the
 winner's is the same as or narrower than, or meets, folds into the field, which adopts its shape
 detail; every other one is dropped. So `int32`, `uint32` and `uint16` fold to `uint16` with nothing
@@ -4130,7 +4140,14 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestAllOf_RedeclarationsUnderAnotherBaseStayApart`,
   `schema.TestAllOf_RedeclarationsWritingNoRelativeReferenceFoldUnderAnyBase`,
   `schema.TestAllOf_ACopyOfAComponentUnderAnotherBaseStaysApart`,
-  `e2e.TestExternalContent_ACopyOfAnotherDocumentsComponentStaysApart`
+  `e2e.TestExternalContent_ACopyOfAnotherDocumentsComponentStaysApart`,
+  `merge.TestTypeJudge_AKeptKeywordOfAnotherKindIsInert`,
+  `merge.TestTypeJudge_ACopyKeepingWhatAnotherDoesNotIsNoCopy`,
+  `merge.TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows`,
+  `merge.TestFold_AFormatMeetsTheKindItNarrows`,
+  `merge.TestBoundsBeside_ReadsEveryAliasOfTheChain`,
+  `merge.TestSourceVocabularyAdmission_ReadsAKeptEntryByItsKeyword`,
+  `schema.TestAllOf_AFormatAloneMeetsTheKindItNarrows`
 - Status: partly built: a structure that refuses some kinds only through a `not` or an `if` reads
   as stating its type, so it conflicts with a kind it admits (#1671); two enums of value types neither within the other (`int32` against `uint32`) overlap,
   keeping the later, though they share values, since the IR has no value type for what both admit;

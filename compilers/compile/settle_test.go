@@ -213,10 +213,10 @@ func TestTypes_FinishBuildsPromisesBeforeSettling(t *testing.T) {
 	assert.Equal(t, []ir.Diagnostic{{Code: "built"}, {Code: "settled"}}, diags)
 }
 
-// TestTypes_SettlementMayRegisterWhatItMints pins the one way a settlement adds
-// a node: through Register, which holds it to a minted namespace. A node
-// registered twice counts once, and one more written past Register is still
-// refused beside it.
+// TestTypes_SettlementMayRegisterWhatItMints pins the ways a settlement adds a
+// node: through Register, which holds it to a minted namespace, and through
+// PrimitiveRef, which interns a primitive once. A node registered twice counts
+// once, and one more written past Register is still refused beside it.
 func TestTypes_SettlementMayRegisterWhatItMints(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -235,6 +235,11 @@ func TestTypes_SettlementMayRegisterWhatItMints(t *testing.T) {
 			types.Register("type/minted/a", &ir.Model{ID: "type/minted/a"})
 			reg["type/minted/b"] = &ir.Model{ID: "type/minted/b"}
 		}, 1},
+		{"registered, and a primitive interned", func(types *compile.Types, _ ir.TypeRegistry) {
+			types.Register("type/minted/a", &ir.Model{ID: "type/minted/a"})
+			types.PrimitiveRef(ir.PrimitiveUUID)
+			types.PrimitiveRef(ir.PrimitiveUUID)
+		}, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

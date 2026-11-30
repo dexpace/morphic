@@ -12,11 +12,12 @@ import (
 )
 
 // TestSourceVocabularyAdmission_ReadsAKeptEntryByItsKeyword pins how the fold
-// reads a keyword kept verbatim with no IR home: a length by a string's code
-// points and a numeric bound by a number, each admitting a value of another
-// kind; a pattern or a format unknown; a note, a use-bound keyword, a kept
-// default, the content vocabulary and an extension asserting nothing; and a
-// bound that reads as no count or number, or a key of no keyword, unknown.
+// reads a keyword kept verbatim with no IR home: a value of no kind the
+// keyword applies to admitted, a length by a string's code points and a
+// numeric bound by a number; a pattern or a format unknown; a note, a
+// use-bound keyword, a kept default, the content vocabulary and an extension
+// asserting nothing; and a bound that reads as no count or number, a key of
+// no keyword, or a value no JSON instance spells, unknown.
 func TestSourceVocabularyAdmission_ReadsAKeptEntryByItsKeyword(t *testing.T) {
 	t.Parallel()
 	kept := func(value string) ir.UnmodeledEntry {
@@ -44,7 +45,19 @@ func TestSourceVocabularyAdmission_ReadsAKeptEntryByItsKeyword(t *testing.T) {
 		{"a string beside a numeric bound", "openapi:minimum", "5", stringValue("a"), ir.AdmitsYes},
 		{"a bound that reads as no number", "openapi:exclusiveMinimum", "true", number("1"), ir.AdmitsUnknown},
 		{"a number that reads as no number", "openapi:minimum", "5", ir.Value{Kind: ir.ValueNumber, Number: "1p4"}, ir.AdmitsUnknown},
+		{"a null beside a length", "openapi:maxLength", "1", ir.Value{Kind: ir.ValueNull}, ir.AdmitsYes},
+		{"a bool beside a numeric bound", "openapi:maximum", "0", ir.Value{Kind: ir.ValueBool, Bool: true}, ir.AdmitsYes},
+		{"an object beside a length", "openapi:minLength", "9", ir.Value{Kind: ir.ValueObject}, ir.AdmitsYes},
+		{"a list beside an item count", "openapi:minItems", "9", ir.Value{Kind: ir.ValueList}, ir.AdmitsUnknown},
+		{"a fraction beside a step", "openapi:multipleOf", "0.5", number("1.5"), ir.AdmitsYes},
+		{"an infinity beside a length", "openapi:maxLength", "1", ir.Value{Kind: ir.ValueInfinity}, ir.AdmitsYes},
+		{"a not-a-number beside a maximum", "openapi:maximum", "1", ir.Value{Kind: ir.ValueNaN}, ir.AdmitsUnknown},
+		{"bytes beside a numeric bound", "openapi:minimum", "1", ir.Value{Kind: ir.ValueBytes}, ir.AdmitsUnknown},
+		{"a value of no kind ir names", "openapi:minimum", "1", ir.Value{Kind: "unnamed"}, ir.AdmitsUnknown},
+		{"a number beside a text format", "openapi:format", `"uuid"`, number("1"), ir.AdmitsYes},
+		{"a string beside a text format", "openapi:format", `"uuid"`, stringValue("b"), ir.AdmitsUnknown},
 		{"a pattern", "openapi:pattern", `"^a"`, stringValue("b"), ir.AdmitsUnknown},
+		{"a number beside a pattern", "openapi:pattern", `"^a"`, number("1"), ir.AdmitsYes},
 		{"a format", "openapi:format", `"email"`, stringValue("b"), ir.AdmitsUnknown},
 		{"a note", "openapi:$comment", `"x"`, stringValue("b"), ir.AdmitsYes},
 		{"a use-bound keyword", "openapi:readOnly", "true", stringValue("b"), ir.AdmitsYes},

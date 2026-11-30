@@ -96,7 +96,7 @@ type nodeDetail struct {
 func (j typeJudge) detailOf(a, b extras) nodeDetail {
 	holdingValue, adoptable := fieldHolding(reflect.ValueOf(a.Encoding), reflect.ValueOf(b.Encoding))
 	um, umOK := unmodeledHolding(a.Common.Unmodeled, b.Common.Unmodeled, j.sites.walk)
-	judgedUm, _ := unmodeledHolding(judgedEntries(a.Common.Unmodeled), judgedEntries(b.Common.Unmodeled), j.sites.walk)
+	judgedUm, _ := unmodeledHolding(judgedAgainst(a.Common.Unmodeled, b.Kinds), judgedAgainst(b.Common.Unmodeled, a.Kinds), j.sites.walk)
 	ex, exOK := fieldHolding(reflect.ValueOf(a.Common.Examples), reflect.ValueOf(b.Common.Examples))
 	besideNotes := holdingValue.and(judgedUm)
 	holdingValue, adoptable = holdingValue.and(um).and(ex), adoptable && umOK && exOK && ex == bothNodesHoldPart

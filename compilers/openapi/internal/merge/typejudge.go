@@ -288,7 +288,7 @@ func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef
 	if rel == relSame {
 		// Two distinct nodes alike in member and detail: copies, by the rule
 		// sameNodes states for the others.
-		return j.sites.copies(a, at, b, bt)
+		return j.sites.alikeInValues(a, at, b, bt)
 	}
 	if rel == relUnrelated {
 		return unrelatedNodes(j, a, at, b, bt)
@@ -714,6 +714,26 @@ func (d declarationSites) copies(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt i
 	return sameNodes(a, b, hoistedAt(at, d.written[0]), hoistedAt(bt, d.written[1]))
 }
 
+// alikeInValues relates a and b, two nodes a verdict on their values and
+// detail holds the same (verdict): copies, but where the two keep entries
+// apart, each inert beside the other (judgedAgainst), one type neither a copy
+// of the other, so a node built of both holds what each keeps
+// (position.meeting).
+func (d declarationSites) alikeInValues(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
+	rel := d.copies(a, at, b, bt)
+	if rel == relOverlap || sameKeptEntries(at, bt) {
+		return rel
+	}
+	return byNull(a, b)
+}
+
+// sameKeptEntries reports whether a and b keep alike what a verdict on values
+// reads under Unmodeled (judgedEntries), wherever each was written.
+func sameKeptEntries(a, b ir.TypeDef) bool {
+	ac, bc := siteless(*a.Common()), siteless(*b.Common())
+	return reflect.DeepEqual(judgedEntries(ac.Unmodeled), judgedEntries(bc.Unmodeled))
+}
+
 // keepsReference reports whether td keeps a reference under Unmodeled
 // (annotation.WritesReference), the one text of a node a base reads: what else
 // it holds names nodes by ID, each resolved where it was written, and the nodes
@@ -913,6 +933,9 @@ func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, td ir.TypeDef, bare ir.TypeRe
 	if rel == relSame {
 		return firstTypeIsNarrower
 	}
+	if _, met := formatMeetKind(j.registry, td, bareKind); met {
+		return relMeet
+	}
 	if rel == secondTypeIsNarrower {
 		rel = relOverlap
 	}
@@ -965,11 +988,13 @@ func enumMisses(td ir.TypeDef, kind valueKind, nullable bool) bool {
 // extras is what a list, map or tuple node holds beyond its members: its bounds,
 // its encoding, and its TypeCommon, which detailOf reads but where it was
 // declared. A node kept for two then loses nothing either holds, a deprecation
-// or XML hints included.
+// or XML hints included. Kinds is the JSON instance kinds the node's values
+// are, beside which what the other node keeps may be inert (judgedAgainst).
 type extras struct {
 	Constraints *ir.Constraints
 	Encoding    *ir.Encoding
 	Common      ir.TypeCommon
+	Kinds       typeformat.JSONInstanceKinds
 }
 
 // boundedNodes compares two nodes of a kind that holds bounds: two Scalars of one
@@ -992,15 +1017,15 @@ func (j typeJudge) boundedNodes(at, bt ir.TypeDef, depth int) relation {
 		if !ok {
 			return relUnrelated
 		}
-		return j.contained(a.ElementType, b.ElementType, extras{a.Constraints, a.Encoding, a.TypeCommon},
-			extras{b.Constraints, b.Encoding, b.TypeCommon}, depth)
+		return j.contained(a.ElementType, b.ElementType, extras{a.Constraints, a.Encoding, a.TypeCommon, typeformat.InstanceArray},
+			extras{b.Constraints, b.Encoding, b.TypeCommon, typeformat.InstanceArray}, depth)
 	case *ir.MapT:
 		b, ok := bt.(*ir.MapT)
 		if !ok || !reflect.DeepEqual(a.Key, b.Key) {
 			return relUnrelated
 		}
-		return j.contained(a.Value, b.Value, extras{a.Constraints, nil, a.TypeCommon},
-			extras{b.Constraints, nil, b.TypeCommon}, depth)
+		return j.contained(a.Value, b.Value, extras{a.Constraints, nil, a.TypeCommon, typeformat.InstanceObject},
+			extras{b.Constraints, nil, b.TypeCommon, typeformat.InstanceObject}, depth)
 	case *ir.Tuple:
 		b, ok := bt.(*ir.Tuple)
 		if !ok || depth > 0 {
@@ -1021,7 +1046,8 @@ func (j typeJudge) scalars(a, b *ir.Scalar) relation {
 		return relUnrelated
 	}
 	values := boundsHolding(a.Constraints, b.Constraints)
-	detail := j.detailOf(extras{Common: a.TypeCommon}, extras{Common: b.TypeCommon})
+	kinds := j.scalarKinds(a)
+	detail := j.detailOf(extras{Common: a.TypeCommon, Kinds: kinds}, extras{Common: b.TypeCommon, Kinds: kinds})
 	if values == bothNodesHoldPart && detail.besideNotes != bothNodesHoldPart {
 		return relUnrelated
 	}
@@ -1058,7 +1084,8 @@ func (j typeJudge) tuples(a, b *ir.Tuple, depth int) relation {
 		}
 		values = values.and(holding)
 	}
-	return verdict(values, j.detailOf(extras{Common: a.TypeCommon}, extras{Common: b.TypeCommon}))
+	return verdict(values, j.detailOf(extras{Common: a.TypeCommon, Kinds: typeformat.InstanceArray},
+		extras{Common: b.TypeCommon, Kinds: typeformat.InstanceArray}))
 }
 
 // memberHolding is the holding of typeRef and irTypeRef, two members of

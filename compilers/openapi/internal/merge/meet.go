@@ -62,6 +62,11 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 	if k := slices.IndexFunc(nodes, isLiteral); k > 0 {
 		all[0], all[k], nodes[0], nodes[k] = all[k], all[0], nodes[k], nodes[0]
 	}
+	if _, bare := nodes[0].(*ir.Primitive); bare && len(nodes) == 2 {
+		// A bare kind meets only an alias keeping a format (formatMeetKind),
+		// which the node is built from.
+		all[0], all[1], nodes[0], nodes[1] = all[1], all[0], nodes[1], nodes[0]
+	}
 	built, ok := b.build(all, nodes, pointer, depth)
 	if !ok {
 		b.failed = true
@@ -70,6 +75,9 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 	built = b.adoptInto(built, all, nodes)
 	if reused, ok := reusedNode(built, all, nodes, written); ok {
 		return reused
+	}
+	if scalar, alias := built.(*ir.Scalar); alias && scalar.Base != nil && aliasAddsNothingBeyondBase(scalar, false) {
+		return scalar.Base.Target
 	}
 	if enum, ok := built.(*ir.Enum); ok && len(enum.Members) == 0 {
 		b.keepValueSets(enum, all)
@@ -158,6 +166,9 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 		out := *n
 		return &out, len(nodes) == 2
 	case *ir.Scalar:
+		if bare, ok := nodes[len(nodes)-1].(*ir.Primitive); ok && len(nodes) == 2 {
+			return b.formatMeet(n, bare)
+		}
 		out := *n
 		return &out, sameKind[*ir.Scalar](nodes)
 	case *ir.Union:

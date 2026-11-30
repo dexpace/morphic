@@ -87,6 +87,10 @@ type FieldDeclarationContext interface {
 	// (SettleCompositionCycle). Mint of a node Stage placed at pointer places
 	// it alike.
 	Stage(pointer jsontext.Pointer, node ir.TypeDef, assembled []jsontext.Pointer) ir.TypeID
+	// Primitive returns the ID of the primitive of kind, registering it where
+	// no lowering has: a node the fold builds may name a primitive no
+	// declaration's type names, as a format a meet gives a bare kind does.
+	Primitive(kind ir.PrimitiveKind) ir.TypeID
 	// Interned reports whether a node stands at the pointer at names, read in
 	// at's own document, which only the finished registry can answer.
 	Interned(at ir.Provenance) bool

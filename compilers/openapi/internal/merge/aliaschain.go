@@ -6,6 +6,7 @@ package merge
 import (
 	"slices"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -24,11 +25,11 @@ type AliasChainReadings struct {
 	// document, so its answer is a function of the site and the kind alone.
 	walk FieldDeclarationContext
 	// top answers whether a chain, read from its second link, stands for the
-	// top type (registry.topAt), and bounded whether an alias on it holds
-	// bounds (boundsBeside); adds joins what the aliases between two links add
+	// top type (registry.topAt), and bounded the kinds the bounds an alias on
+	// it holds apply to (boundsBeside); adds joins what the aliases between two links add
 	// beyond their Bases (standsFor).
 	top     *ir.AliasChainAnswers[bool]
-	bounded *ir.AliasChainAnswers[bool]
+	bounded *ir.AliasChainAnswers[typeformat.JSONInstanceKinds]
 	adds    *ir.AliasChainSegmentJoins[aliasAdds]
 	// admits holds, by kind of instance, what a chain's aliases say of an
 	// instance of that kind (admissionThrough), each built on first use.
@@ -46,8 +47,10 @@ func NewAliasChainReadings(node func(ir.TypeID) (ir.TypeDef, bool), index *ir.Al
 	readings := &AliasChainReadings{node: node, index: index, walk: walk, kinds: map[ir.TypeID]kindLink{}}
 	readings.top = ir.NewAliasChainAnswers(index, func(_ ir.TypeID, typeDef ir.TypeDef) bool { return isTop(typeDef) },
 		func(scalar *ir.Scalar, next bool) bool { return next && aliasAddsNothingBeyondBase(scalar, false) })
-	readings.bounded = ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) bool { return false },
-		func(scalar *ir.Scalar, next bool) bool { return next || scalar.Constraints != nil })
+	readings.bounded = ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) typeformat.JSONInstanceKinds { return 0 },
+		func(scalar *ir.Scalar, next typeformat.JSONInstanceKinds) typeformat.JSONInstanceKinds {
+			return next | boundKinds(scalar.Constraints)
+		})
 	readings.adds = ir.NewAliasChainSegmentJoins(index, linkAdds, joinAdds)
 	readings.views = ir.NewAliasChainSegmentJoins(index, linkView, joinViews)
 	return readings
