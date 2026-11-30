@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"encoding/json/jsontext"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -331,5 +332,33 @@ func TestConjunction_UnionsNoElectionPicksAreKept(t *testing.T) {
 	assert.Equal(t, ir.ReasonValidationOnly, passed.Unmodeled["openapi:anyOf"].Reason)
 	for _, variant := range passed.Variants {
 		assert.NotContains(t, doc.Types[variant.Type.Target].Common().Unmodeled, "openapi:anyOf", "no variant keeps it")
+	}
+}
+
+// TestConjunction_ANullOnlyConjunctionIsTheNullType holds a conjunction whose
+// kinds meet in null alone, one conjunct writing a union, to the null type in
+// every spelling: the closed empty Enum a `type: 'null'` lowers to, never a
+// Model, keeping the union once with its one report, an object branch dead
+// beside it among them (docs/compilers/openapi.md#union-null-only).
+func TestConjunction_ANullOnlyConjunctionIsTheNullType(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Entry: {allOf: [{oneOf: [{type: string}, {type: 'null'}]}, {type: [integer, 'null']}]}
+    Beside: {allOf: [{type: [integer, 'null']}], oneOf: [{type: string}, {type: 'null'}]}
+    Flat: {type: [integer, 'null'], oneOf: [{type: string}, {type: 'null'}]}
+    ObjectEntry: {allOf: [{oneOf: [{type: object, properties: {a: {type: string}}}, {type: 'null'}]}, {type: [integer, 'null']}]}
+    ObjectBeside: {allOf: [{type: [integer, 'null']}], oneOf: [{type: object, properties: {a: {type: string}}}, {type: 'null'}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name, at := range map[string]string{
+		"Entry": "/allOf/0/oneOf", "Beside": "/oneOf", "Flat": "/oneOf", "ObjectEntry": "/allOf/0/oneOf", "ObjectBeside": "/oneOf",
+	} {
+		node, ok := typeByName(doc, name).(*ir.Enum)
+		require.True(t, ok, "%s is the null type; got %T", name, typeByName(doc, name))
+		assert.True(t, node.Closed, name)
+		assert.Empty(t, node.Members, name)
+		kept, ok := node.Unmodeled["openapi:oneOf"]
+		require.True(t, ok, "%s keeps its union", name)
+		assert.Equal(t, jsontext.Pointer("/components/schemas/"+name+at), kept.Provenance.Pointer, name)
+		assert.Len(t, node.Unmodeled, 1, "%s keeps the union once", name)
 	}
 }
