@@ -66,8 +66,8 @@ type Discriminator struct {
     Mapping           map[string]TypeID // wire value → the type it routes to: a union's variant, or a
                                         // hierarchy's base or subtype; nil on a union = infer by type
                                         // name, else the routes declared or inferred and the one the
-                                        // source implies to each variant they leave out; a hierarchy
-                                        // routes to each subtype by its DiscriminatorValue
+                                        // source implies to each variant they leave out; on a model,
+                                        // its whole route table
     DecodeOnlyRoutes  map[string]TypeID // wire value → the type it routes to, for each route the
                                         // source gives that Mapping leaves out: a decoder reads it,
                                         // an encoder never writes it; nil or empty = none
@@ -113,11 +113,14 @@ encoder, an example and `irfacts`' variant keys read `Mapping` alone. Each tag h
 `irverify` reports a decode-only key `Mapping` holds, or, beside a union's empty `Mapping`, one that
 is a variant's type name (`ir/discriminator-route-repeated`). A mark inside `Mapping` was rejected:
 a consumer ignoring the mark writes the name, where one ignoring the second map only decodes less.
-The OpenAPI compiler does not fill the field yet (#1863).
 
-A subtype's `DiscriminatorValue` is the tag by which a discriminator on one of its ancestors routes
-to it: a key that discriminator's `Mapping` names it under, or else the name the source routes it
-by. It is empty on a model no one tag routes to, such as one no discriminator routes, as none routes
+A model's discriminator holds its whole route table: `Mapping` routes the model and each subtype it
+routes by every tag a writer may use, and `DecodeOnlyRoutes` each other tag the source routes by, so
+a consumer reads a base's routes from those two maps alone, never from its subtypes. A subtype's
+`DiscriminatorValue` is the tag by which a discriminator on one of its ancestors names it: a key
+that discriminator's `Mapping` names it under, or else the name the source routes it by. It is no
+route of any discriminator, which may route the subtype by another tag, as a base two
+discriminators reach routes it by each one's own. It is empty on a model no one tag routes to, such as one no discriminator routes, as none routes
 a schema composing a discriminated union that does not list it, each of its instances carrying the
 tag of the variant it is ([below](#a-union-a-composition-names)). Where the subtype admits no
 instance carrying the name it is routed by, a heuristic may read the tag off the strings it admits

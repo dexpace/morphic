@@ -1285,8 +1285,16 @@ it sees. Changes made together in one bump are listed together under it.
   ([models](./models.md#discriminator)), and `irverify` reports a tag one discriminator routes by
   two spellings (`ir/discriminator-route-repeated`). `Enum.Constraints` (`constraints`, omitted when
   nil) holds the bounds an enum's schema writes of the kinds of value its `ValueType` holds, closed
-  or open ([enums](./enums.md#bounds)), and `ir/bound-of-another-kind` holds an enum to them. No
-  compiler writes either yet. A consumer pinned to 0.73.0 refuses a document carrying either member.
+  or open ([enums](./enums.md#bounds)), and `ir/bound-of-another-kind` holds an enum to them. A
+  consumer pinned to 0.73.0 refuses a document carrying either member. The OpenAPI compiler writes
+  `DecodeOnlyRoutes`: the name of each variant or subtype an entry routes under another key, each
+  name the discriminator-inference policy replaces, and each name a subtype's tag refuses. A model
+  discriminator's `Mapping` now holds its whole route table, the model's own name and each subtype it
+  routes beside its entries, where a subtype's `DiscriminatorValue` routed it; that field keeps its
+  value and routes nothing. An entry or `defaultMapping` routing to neither the model nor a subtype
+  is kept verbatim apart, the other routes typed, where the whole discriminator was kept
+  ([`discriminator`](../compilers/openapi.md#discriminator)). On the golden spec 245 routes become
+  decode-only, under 45 unions, and nothing else changes.
   The OpenAPI compiler lowers an expanded dynamic reference at a position no carrier holds to the
   type of the position it names, as a `$ref` there is, where an alias holding only its `Base` stood:
   written alone, or beside only keywords no node holds (`$anchor`, `$comment`, `$defs`,

@@ -203,8 +203,11 @@ The designs this was weighed against:
 ## A value no variant recognizes
 
 All four wire shapes decode in one order: the variant the tag or the key names, or the one
-recognition finds; then, on a discriminated union, for a tag that names none or no tag at all, the
-one recognition finds among the variants no tag routes to
+recognition finds; on a discriminated union, a tag is routed by `Discriminator.Mapping`, or by a
+variant's type name where a union's `Mapping` is nil, then by `DecodeOnlyRoutes`, the routes a
+decoder reads and an encoder never writes ([discriminator](../../ir/models.md#discriminator)); then,
+for a tag that names none or no tag at all, the one recognition finds among the variants no tag
+routes to
 ([below](#the-tag-a-variants-value-carries)); then `Discriminator.Default`; then, on an `Open` union
 ([plan policy](../plan/policy.md)), the fallback; and otherwise a coded decode error. A tag that
 names a variant whose body fails to decode is an error either way: the variant is known, and the
@@ -258,9 +261,10 @@ of its variants, which owns the tags of the outer variant its own member admits.
 property the discriminator names, or the tuple element at its `TupleElementIndex`. Where the tag
 sits outside the variant's value, in an `Envelope` or as the one key of a key-tagged union, no
 declaration admits or refuses it, so every tag routing to a variant is its own, a key-tagged
-variant's being its wire name. A polymorphic base routes a subtype by its `DiscriminatorValue` as
-well as by its `Mapping` ([discriminator](../../ir/models.md#discriminator)), and the subtype owns
-each of those its member admits.
+variant's being its wire name. A polymorphic base routes a subtype by its `Mapping`, which holds its
+whole route table, not by the subtype's `DiscriminatorValue`
+([discriminator](../../ir/models.md#discriminator)), and the subtype owns each of those routes its
+member admits. A decode-only route is no tag a variant owns, since no encoder writes it.
 
 - **Encoding.** A variant with one own tag writes it at the tag's member, whatever the value holds
   there, and adds the member where the variant declares none: the variant fixes its tag, so a caller
@@ -280,7 +284,11 @@ each of those its member admits.
 A variant no tag routes to is still a variant some value takes, so decoding finds it by recognition,
 as an untagged union finds a variant ([above](#variant-identity-and-recognition)), among the
 variants no tag routes to, `Default`'s aside, and before `Default` ([a value no variant
-recognizes](#a-value-no-variant-recognizes)). `Default` takes every tag no route names, so tried
+recognizes](#a-value-no-variant-recognizes)). A polymorphic base's subtypes are tried by the length of
+the longest `ir.Supertypes` chain from the subtype to the base, longest first, then by type ID: a
+total order in which a subtype comes before every type it composes, and a type a document adds
+changes no other type's place. So `Pet` ← `Cat` ← `Kitten` and `Pet` ← `Dog`, none of them routed,
+are tried `Kitten`, `Cat`, `Dog`, `Pet`. `Default` takes every tag no route names, so tried
 first it would take each value meant for such a variant, and tried after it still takes what none of
 them admits, recognition holding a value only in a variant that admits it. Without that step no
 value would decode as one: on the golden spec (spec @bc6fad24, morphic @fa253fe19), 5 of the 145
