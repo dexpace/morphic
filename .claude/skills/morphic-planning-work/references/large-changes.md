@@ -202,8 +202,9 @@ ones.
   where its conditions do.
 - **Why.** The two rules above spoke only of a plan's own pull requests, leaving an overlap with
   someone else's unrecorded or coordinated unasked (#2351).
-- **Probe.** `gh pr list --state open --limit 1000 --json number,author,files` lists each pull
-  request outside the plan touching its files; the plan names each.
+- **Probe.** Per open pull request,
+  `gh api --paginate 'repos/{owner}/{repo}/pulls/<N>/files' --jq '.[].filename'` lists its files,
+  which `--json files` cuts at 100; the plan names each one touching its files.
 
 ## Review together the pull requests that touch one fact
 `review-together-what-touches-one-fact`
