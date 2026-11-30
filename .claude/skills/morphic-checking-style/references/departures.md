@@ -212,7 +212,7 @@ the rule here rather than reading it across.
   `idRequired` in `ir/idpositions.go` does. A new enum meets this whatever its neighbours do.
 - **Why.** 44 of 65 enums starting at `iota` did so at an ordinary member saying nothing of their
   zero, and `typemap.Found`'s zero was `Exact`, the value `Lookup` returned beside `false` on a
-  miss (#2305, #2308).
+  miss (#2305, #2308, #2378).
 - **Probe.** `git grep -nE '^[[:space:]]+[[:alnum:]_]+ +[[:alnum:]_.]+ += iota( //.*)?$' -- '*.go' ':!*_test.go' ':!*testdata*'`
   lists each enum starting at zero.
 
