@@ -235,8 +235,9 @@ type unionReading struct {
 	dead       []bool
 	kind       statement.JSONSchemaTypeName
 	standing   unionStanding
-	restObject bool
-	refused    bool
+	// restKinds is what the rest of the conjunction admits beside the union.
+	restKinds kindSet
+	refused   bool
 	// nullTwice marks a oneOf two branches of which share the rest's null
 	// and no other value, so it refuses that null too.
 	nullTwice bool
@@ -265,7 +266,7 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		if reading, ok := readValueSetUnion(loweringContext, c, elected, rest); ok {
 			return reading
 		}
-		out := unionReading{dead: make([]bool, len(elected.branches())), restObject: rest.kinds&kindObject != 0}
+		out := unionReading{dead: make([]bool, len(elected.branches())), restKinds: rest.kinds}
 		// A union nothing conjoins with is read against no rest: each branch
 		// is a variant, a null one its null.
 		alone := len(c.passed()) == 0 && !bodySaysMore(loweringContext, schema, c, elected) &&

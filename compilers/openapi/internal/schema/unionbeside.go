@@ -324,7 +324,7 @@ func noLiveBranchWhy(loweringContext lowering.Ctx, schema *statement.Schema) str
 		return "each of its branches requires a member the closure beside it refuses, or shares no kind with the rest, so no instance satisfies them together"
 	case writesConjuncts(schema) && ownsElectedUnion(loweringContext, schema):
 		return "none of its branches shares a kind with the allOf beside it, so no instance satisfies them together"
-	case readElectedUnion(loweringContext, schema).restObject:
+	case readElectedUnion(loweringContext, schema).restKinds&kindObject != 0:
 		return "none of its branches admits an object its body admits, so no variant conjoining the two would hold a value"
 	default:
 		return "none of its branches shares a kind with the rest of this schema, so no instance satisfies them together"
@@ -372,7 +372,7 @@ func keepOwnUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 func diagDeadBesideBody(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	reading := readElectedUnion(loweringContext, schema)
 	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
-	if !ok || reading.restObject && !reading.widened || !slices.Contains(reading.dead, true) {
+	if !ok || reading.restKinds&kindObject != 0 && !reading.widened || !slices.Contains(reading.dead, true) {
 		return nil
 	}
 	branches, key, _ := unionAtValue.branches(loweringContext)

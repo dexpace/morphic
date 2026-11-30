@@ -204,7 +204,7 @@ func keepStandingDead(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pos
 		return nil
 	}
 	positionPointer := st.pointer(unionAt.at)
-	if readElectedUnion(loweringContext, position).restObject {
+	if readElectedUnion(loweringContext, position).restKinds&kindObject != 0 {
 		// The report names an entry's union by the entry it is written on.
 		reported := unionAt
 		reported.entry = st.of != nil

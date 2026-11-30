@@ -4797,6 +4797,7 @@ judged as one whose branches declare shape.
 - Codes: `openapi/composition-lowering`, `openapi/degraded-construct`, `openapi/unsatisfiable-schema`,
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
+  `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
   `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,
   `schema.TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives`,
