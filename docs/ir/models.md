@@ -114,13 +114,21 @@ encoder, an example and `irfacts`' variant keys read `Mapping` alone. Each tag h
 is a variant's type name (`ir/discriminator-route-repeated`). A mark inside `Mapping` was rejected:
 a consumer ignoring the mark writes the name, where one ignoring the second map only decodes less.
 
+A variant or subtype no route reaches, no `Mapping` entry, decode-only route or `Default` naming its
+type, nor beside a union's empty `Mapping` the name of its type, is one a decoder reaches only by
+recognizing it. `pass.Validate` reports each as an info, `pass/discriminator-unrouted-variant`, at
+the union or base holding the discriminator: a union's variant, and each model below a base along
+`ir.Supertypes`, at every discriminator above it (#1844). A variant admitting `null` alone carries no
+tag and draws none.
+
 A model's discriminator holds its whole route table: `Mapping` routes the model and each subtype it
 routes by every tag a writer may use, and `DecodeOnlyRoutes` each other tag the source routes by, so
 a consumer reads a base's routes from those two maps alone, never from its subtypes. A subtype's
 `DiscriminatorValue` is the tag by which a discriminator on one of its ancestors names it: a key
 that discriminator's `Mapping` names it under, or else the name the source routes it by. It is no
 route of any discriminator, which may route the subtype by another tag, as a base two
-discriminators reach routes it by each one's own. It is empty on a model no one tag routes to, such as one no discriminator routes, as none routes
+discriminators reach routes it by each one's own.
+It is empty on a model no one tag routes to, such as one no discriminator routes, as none routes
 a schema composing a discriminated union that does not list it, each of its instances carrying the
 tag of the variant it is ([below](#a-union-a-composition-names)). Where the subtype admits no
 instance carrying the name it is routed by, a heuristic may read the tag off the strings it admits
