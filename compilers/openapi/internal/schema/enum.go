@@ -65,22 +65,13 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 				n, loweringContext.Limits.MaxEnumMembers.Cap()))
 			return &ir.Any{TypeCommon: common}
 		}
-		entries := readEnum(members)
-		diags = append(diags, enumRepeats(loweringContext, schema, entries, written)...)
-		kept, keptDiags := enumEntries(loweringContext, schema, entries, written)
-		diags = append(diags, keptDiags...)
-		members, memberPrimitive, ok := enumMembers(kept, common.ID)
-		if !ok {
-			union, enumDiags := enumAsUnion(loweringContext, ts, site, common, kept)
-			union.Constraints, enumDiags = withValueSetBounds(loweringContext, site, &union.Unmodeled, takes, enumDiags)
-			diags = append(diags, enumDiags...)
-			return union
-		}
-		enum := &ir.Enum{
-			TypeCommon: common,
-			ValueType:  site.enumType(loweringContext, func(primitiveKind ir.PrimitiveKind) bool { return enumMembersAre(members, primitiveKind) }, memberPrimitive),
-			Members:    members,
-			Closed:     true,
+		entries := readEnum(members, written)
+		diags = append(diags, enumRepeats(loweringContext, schema, entries)...)
+		node, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes)
+		diags = append(diags, nodeDiags...)
+		enum, isEnum := node.(*ir.Enum)
+		if !isEnum {
+			return node
 		}
 		if site.sharesNoMember(loweringContext) {
 			// The sets the conjuncts state share no member: no value of the
@@ -102,6 +93,29 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 	return built, diags
 }
 
+// enumNode builds, of common, the node a value set listing entries lowers to at
+// site: the closed Enum of the entries enumEntries keeps, typed as site types
+// it, whose bounds its caller reads, or, for entries no one Enum holds, the
+// Union of literals over them (enumAsUnion) holding the bounds of takes. An
+// enum and a union of value sets beside a body (lowerValueSetMeet) both lower
+// through it.
+func enumNode(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, common ir.TypeCommon, entries []enumEntry, takes kindSet,
+) (ir.TypeDef, []ir.Diagnostic) {
+	kept, diags := enumEntries(loweringContext, site.set, entries)
+	members, memberPrimitive, ok := enumMembers(kept, common.ID)
+	if !ok {
+		union, unionDiags := enumAsUnion(loweringContext, ts, site, common, kept)
+		union.Constraints, unionDiags = withValueSetBounds(loweringContext, site, &union.Unmodeled, takes, unionDiags)
+		return union, append(diags, unionDiags...)
+	}
+	return &ir.Enum{
+		TypeCommon: common,
+		ValueType:  site.enumType(loweringContext, func(primitiveKind ir.PrimitiveKind) bool { return enumMembersAre(members, primitiveKind) }, memberPrimitive),
+		Members:    members,
+		Closed:     true,
+	}, diags
+}
+
 // typeExcludesEnumMember reports whether schema writes a type naming null
 // alone beside an enum listing a member that is not null, which the type
 // decides over (docs/compilers/openapi.md#null-alone).
@@ -119,20 +133,20 @@ func lowerNullTypedEnum(loweringContext lowering.Ctx, ts *compile.Types, site va
 		td := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
 		return td, valueSetReads(loweringContext, site.set, td)&^keyBit("enum") | keyBit("type")
 	})
-	entries := readEnum(site.set.Enum())
-	return built, slices.Concat(enumRepeats(loweringContext, site.set, entries, site.written), excludedEnumMembers(loweringContext, entries, site.written))
+	entries := readEnum(site.set.Enum(), site.written)
+	return built, slices.Concat(enumRepeats(loweringContext, site.set, entries), excludedEnumMembers(loweringContext, entries))
 }
 
-// excludedEnumMembers reports each of entries, the enum written at pointer
-// beside a type of null alone, that is not null: no value of that type, so no
+// excludedEnumMembers reports each of entries, an enum written beside a type
+// of null alone, that is not null: no value of that type, so no
 // instance matches it, the enum being kept verbatim.
-func excludedEnumMembers(loweringContext lowering.Ctx, entries []enumEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+func excludedEnumMembers(loweringContext lowering.Ctx, entries []enumEntry) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, enumEntry := range entries {
 		if enumEntry.isNull() {
 			continue
 		}
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer+ids.Ptr("enum", strconv.Itoa(enumEntry.index)),
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, enumEntry.at,
 			"enum member %s is no value of the declared type null, which JSON Schema conjoins with enum and which decides "+
 				"over it, so no instance matches it; the enum is kept verbatim under Unmodeled", describeEntry(enumEntry)))
 	}
@@ -194,21 +208,24 @@ func valueSetBoundsRead(set *statement.Schema, td ir.TypeDef, takes kindSet) key
 	}
 }
 
-// enumEntry is one entry of an enum as written: its node, its index in the
-// list, and the value it converts to, or why it converts to none.
+// enumEntry is one entry of a value set as written: its node, where it is
+// written, its index in its list, and the value it converts to, or why it
+// converts to none.
 type enumEntry struct {
 	node  *yaml.Node
 	err   error
 	val   ir.Value
+	at    jsontext.Pointer
 	index int
 }
 
-// readEnum converts each entry of an enum once, for every reader of the list.
-func readEnum(nodes []*yaml.Node) []enumEntry {
+// readEnum converts each entry of the enum written at pointer once, for every
+// reader of the list.
+func readEnum(nodes []*yaml.Node, pointer jsontext.Pointer) []enumEntry {
 	out := make([]enumEntry, 0, len(nodes))
 	for i, node := range nodes {
 		val, err := value.FromNode(node)
-		out = append(out, enumEntry{node: node, err: err, val: val, index: i})
+		out = append(out, enumEntry{node: node, err: err, val: val, at: pointer + ids.Ptr("enum", strconv.Itoa(i)), index: i})
 	}
 	return out
 }
@@ -224,7 +241,7 @@ func (e enumEntry) isNull() bool { return e.err == nil && e.val.Kind == ir.Value
 // admits, kept as written beside the type kept verbatim as unread. An enum of
 // null alone a conjunct beside it excludes is the conjuncts' report instead
 // (nullExcludedOnlyBeside).
-func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries []enumEntry, pointer jsontext.Pointer) ([]enumEntry, []ir.Diagnostic) {
+func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries []enumEntry) ([]enumEntry, []ir.Diagnostic) {
 	admitsNull := slices.ContainsFunc(entries, enumEntry.isNull) && schemaAdmitsNull(loweringContext, schema)
 	reported := !admitsNull && (slices.ContainsFunc(entries, func(e enumEntry) bool { return !e.isNull() }) ||
 		!nullExcludedOnlyBeside(loweringContext, schema))
@@ -232,7 +249,7 @@ func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries
 	kept := make([]enumEntry, 0, len(entries))
 	var diags []ir.Diagnostic
 	for _, enumEntry := range entries {
-		at := pointer + ids.Ptr("enum", strconv.Itoa(enumEntry.index))
+		at := enumEntry.at
 		switch {
 		case enumEntry.isNull():
 			if reported {
@@ -407,15 +424,18 @@ func entriesAre(entries []enumEntry, primitive ir.PrimitiveKind) bool {
 // entry is written at, emitting one info diagnostic. The Union is exclusive where those
 // entries are distinct: otherwise an instance can match two variants.
 func enumAsUnion(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, common ir.TypeCommon, entries []enumEntry) (*ir.Union, []ir.Diagnostic) {
-	diags := []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, site.written,
-		"heterogeneous or non-scalar enum lowered as a union of literals")}
+	why := "heterogeneous or non-scalar enum lowered as a union of literals"
+	if site.unionMembers {
+		why = "the values the branches of this schema's union of value sets list are heterogeneous or non-scalar, " +
+			"so they are lowered as a union of literals"
+	}
+	diags := []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, site.written, "%s", why)}
 	variants := make([]ir.Variant, 0, len(entries))
 	for _, enumEntry := range entries {
-		lptr := site.written + ids.Ptr("enum", strconv.Itoa(enumEntry.index))
-		litBuilt, litDiags := hoistLiteral(loweringContext, ts, site.memberSite(lptr), enumEntry.node)
+		litBuilt, litDiags := memberLiteral(loweringContext, ts, site.memberSite(enumEntry.at), enumEntry)
 		diags = append(diags, litDiags...)
 		variants = append(variants, ir.Variant{
-			Name: compile.NamingHint(lowering.NameAt(loweringContext, lptr)),
+			Name: compile.NamingHint(lowering.NameAt(loweringContext, enumEntry.at)),
 			Type: ir.TypeRef{Target: litBuilt.id},
 		})
 	}
@@ -425,6 +445,21 @@ func enumAsUnion(loweringContext lowering.Ctx, ts *compile.Types, site valueSetS
 		Exclusive:  distinctEntries(entries),
 		Closed:     true,
 	}, diags
+}
+
+// memberLiteral is the Literal of entry, a member of a value set lowered as a
+// Union of literals, at site, its member's: hoisted where it is written
+// (hoistLiteral), but for a member of a union of value sets, typed by the body
+// beside the union where the branch writing it, lowered alone, types it by
+// that branch, minted in the composed namespace at that pointer instead. Every
+// such member converts to a value (branchMembers).
+func memberLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, entry enumEntry) (builtPosition, []ir.Diagnostic) {
+	if !site.unionMembers {
+		return hoistLiteral(loweringContext, ts, site, entry.node)
+	}
+	id := loweringContext.IDs().ComposedType(site.written)
+	ts.Register(id, &ir.Literal{TypeCommon: commonFor(loweringContext, id, site.written), Value: entry.val, ValueType: site.literalType(loweringContext, entry.val)})
+	return builtPosition{id: id}, nil
 }
 
 // lowerConst hoists the const site's schema writes as a Literal of its value
@@ -771,7 +806,7 @@ func enumMemberForm(irValue ir.Value) (ir.PrimitiveKind, string, bool) {
 	}
 }
 
-// enumRepeats reports each entry of schema's enum, written at pointer, whose
+// enumRepeats reports each entry of schema's enum whose
 // value an earlier entry already holds, at the repeat's own pointer. It reads
 // the list as written, so a repeat is reported whether the set lowers to an
 // Enum or a Union. A repeated null is reported as what holds it, the
@@ -779,7 +814,7 @@ func enumMemberForm(irValue ir.Value) (ir.PrimitiveKind, string, bool) {
 // is reported (enumEntries) and the repeat is not. Values compare by
 // valueKey, so a repeat in an Enum is a member whose ID ends in its occurrence
 // number.
-func enumRepeats(loweringContext lowering.Ctx, schema *statement.Schema, entries []enumEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+func enumRepeats(loweringContext lowering.Ctx, schema *statement.Schema, entries []enumEntry) []ir.Diagnostic {
 	firstAt := make(map[string]int, len(entries))
 	var diags []ir.Diagnostic
 	for _, enumEntry := range entries {
@@ -792,7 +827,7 @@ func enumRepeats(loweringContext lowering.Ctx, schema *statement.Schema, entries
 			firstAt[key] = enumEntry.index
 			continue
 		}
-		at := pointer + ids.Ptr("enum", strconv.Itoa(enumEntry.index))
+		at := enumEntry.at
 		switch {
 		case !enumEntry.isNull():
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DuplicateEnumValue, at,

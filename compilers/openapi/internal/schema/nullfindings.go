@@ -51,13 +51,18 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 // liftedFinding is the info at the branch, written under site, whose null the
 // nullable-inference policy lifts for the whole of st (settleUnionNull), where st's
 // verdict admits null that read, what its conjuncts conjoin to, does not; none
-// where it lifts none.
+// where it lifts none, as a union of value sets the body meets lifts none
+// (meetNull).
 func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read nullConjunctionRead, site nullSite) []ir.Diagnostic {
 	if nullVerdictStore(loweringContext).of[st].lenient != nullAdmittedByReference || read.verdict().lenient == nullAdmittedByReference {
 		return nil
 	}
+	reading := readElectedUnion(loweringContext, st.Schema)
+	if reading.standing == unionMeetsBody {
+		return nil
+	}
 	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()
-	at := site.at + elected.rel + ids.Ptr(elected.keyword, strconv.Itoa(readElectedUnion(loweringContext, st.Schema).lifted))
+	at := site.at + elected.rel + ids.Ptr(elected.keyword, strconv.Itoa(reading.lifted))
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", liftedBranchFinding)}
 }
 

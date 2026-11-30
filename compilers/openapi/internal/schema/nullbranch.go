@@ -203,10 +203,10 @@ func liftedNullFindings(loweringContext lowering.Ctx, position, schema *statemen
 	diags := make([]ir.Diagnostic, 0, len(lifted))
 	for _, b := range lifted {
 		diags = append(diags, nullFindings(loweringContext, loweringContext.Statements().Read(b.schema), siteAt(b.at))...)
-		entries := readEnum(b.schema.Enum())
-		diags = append(diags, enumRepeats(loweringContext, b.schema, entries, b.at)...)
+		entries := readEnum(b.schema.Enum(), b.at)
+		diags = append(diags, enumRepeats(loweringContext, b.schema, entries)...)
 		if typeExcludesEnumMember(b.schema) {
-			diags = append(diags, excludedEnumMembers(loweringContext, entries, b.at)...)
+			diags = append(diags, excludedEnumMembers(loweringContext, entries)...)
 		}
 		for _, key := range b.schema.Keys {
 			if annotation.ExtensionNoJSONHolds(b.schema, key.Name) {

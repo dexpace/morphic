@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -355,5 +357,93 @@ func TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits(t *testing.T) {
 					"%s reports a refused member", row)
 			}
 		})
+	}
+}
+
+// flatEnumRows are the unions of value sets beside a body whose members span
+// two kinds or hold null, under a oneOf and an anyOf, each a body, a union and
+// the members a flat enum beside that body lists for them, in every spelling
+// (conjunctionSpellings), and each one's flat twin, a row of its own.
+func flatEnumRows(version string) (rows, twins []spellingRow) {
+	null := stringOrNull(version)
+	cases := map[string][3]string{
+		"MixedOneOf": {"maxLength: 3", "oneOf: [{enum: [a]}, {enum: [1]}]", "[a, 1]"},
+		"MixedAnyOf": {"maxLength: 3", "anyOf: [{enum: [a, 1]}, {enum: [b, 1]}]", "[a, 1, b]"},
+		"NullOneOf":  {null, "oneOf: [{enum: [a]}, {enum: [null]}]", "[a, null]"},
+		"NullAnyOf":  {null, "anyOf: [{enum: [a, null]}, {enum: [b]}]", "[a, null, b]"},
+		"BothOneOf":  {"maxLength: 3", "oneOf: [{enum: [a, null]}, {enum: [1]}]", "[a, null, 1]"},
+		"BothAnyOf":  {"maxLength: 3", "anyOf: [{enum: [a]}, {enum: [1, null]}]", "[a, 1, null]"},
+	}
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		written := cases[name]
+		rows = append(rows, spellingRow{name, conjunctionSpellings(written[0], written[1])})
+		twins = append(twins, spellingRow{"Twin" + name, map[string]string{"Flat": "{" + written[0] + ", enum: " + written[2] + "}"}})
+	}
+	return rows, twins
+}
+
+// asFlatTwin is view as its flat twin's is compared: the union it keeps aside,
+// and each variant's namespace, a Literal minted for a union's member where an
+// enum's own is hoisted.
+func asFlatTwin(view bodyView) bodyView {
+	view.Kept = nil
+	view.Variants = slices.Clone(view.Variants)
+	for i := range view.Variants {
+		view.Variants[i].Space = ""
+	}
+	return view
+}
+
+// withInfo is findings, as findingsBeneath lists them, with info among them
+// once.
+func withInfo(findings []string, info string) []string {
+	infos := []string{info}
+	var others []string
+	for _, finding := range findings {
+		if strings.HasPrefix(finding, "info ") {
+			infos = append(infos, finding)
+			continue
+		}
+		others = append(others, finding)
+	}
+	slices.Sort(infos)
+	return slices.Concat(slices.Compact(infos), others)
+}
+
+// TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum holds that a union
+// whose branches are all value sets, beside a body, lowers as the flat enum of
+// the members the body admits lowers, in every spelling, at 3.0 and 3.1 under
+// either policy, members spanning a string and a number or holding null:
+// two kinds make the Union of literals a mixed enum does, and a null is the
+// reference's as beside an enum listing it. The union is kept once, as
+// validation logic, the findings alike.
+func TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		rows, twins := flatEnumRows(version)
+		for policy, options := range policies {
+			t.Run(version+"/"+policy, func(t *testing.T) {
+				t.Parallel()
+				readings := compileSpellingRowsWith(t, options, version, nil, slices.Concat(rows, twins))
+				requireSpellingsAlike(t, readings, rows, "Flat")
+				for _, row := range rows {
+					for _, position := range []string{"component", "property"} {
+						got := readings[false][row.name]["Flat"][position]
+						want := readings[false]["Twin"+row.name]["Flat"][position]
+						if diff := cmp.Diff(asFlatTwin(want.View), asFlatTwin(got.View)); diff != "" {
+							t.Errorf("%s at the %s lowers as its flat enum (-twin +union):\n%s", row.name, position, diff)
+						}
+						kept := "anyOf"
+						if strings.HasSuffix(row.name, "OneOf") {
+							kept = "oneOf"
+						}
+						assert.Equal(t, withInfo(want.Findings, "info "+diag.ValidationOnlyKeyword), got.Findings,
+							"%s at the %s draws its flat enum's findings and the kept union's", row.name, position)
+						assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + kept: ir.ReasonValidationOnly}, got.View.Kept,
+							"%s keeps its union once", row.name)
+					}
+				}
+			})
+		}
 	}
 }

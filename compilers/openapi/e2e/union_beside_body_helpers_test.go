@@ -39,6 +39,7 @@ type bodyView struct {
 	CatchAll      *bodyView
 	Encoding      string
 	Constraints   string
+	ValueType     ir.PrimitiveKind
 	Members       []string
 	Variants      []bodyView
 	Exclusive     bool
@@ -140,6 +141,7 @@ func describeNode(doc *ir.Document, node ir.TypeDef, depth int, view *bodyView) 
 		for _, member := range typed.Members {
 			view.Members = append(view.Members, fmt.Sprint(member.Value))
 		}
+		view.ValueType = typed.ValueType
 		view.Closed = typed.Closed
 		view.Constraints = constraintsText(typed.Constraints)
 	case *ir.Union:
@@ -153,6 +155,9 @@ func describeNode(doc *ir.Document, node ir.TypeDef, depth int, view *bodyView) 
 		}
 	case *ir.Model:
 		describeModel(typed, nested, view)
+	case *ir.Literal:
+		view.Members = []string{fmt.Sprint(typed.Value)}
+		view.ValueType = typed.ValueType
 	}
 }
 
