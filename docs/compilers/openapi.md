@@ -2567,11 +2567,14 @@ as its flat twin, the keyword over the target's JSON type, reads. The target is 
 chain of `$ref`s and of the links writing beside one, each link's own reading moving its root or its
 `Encoding`, and no bound of the election's read cuts that chain. A target whose `allOf` holds no
 `$ref` is read as its flat twin, `{allOf: [{type: string}, {maxLength: 3}]}` as
-`{type: string, maxLength: 3}`, and a `type` the target or a conjunct writes is read by its kinds
-with `null` set aside, so `{type: [string, 'null']}` reads as `{type: string, nullable: true}`. One
-landing on more than 1024 schemas, its links and its end, is not read, so the keyword is not read
-against the scalar it ends on, and the position draws one `openapi/budget-exceeded` error. A
-format selecting no primitive of its own, as `{type: integer, format: uuid}` selects none, makes
+`{type: string, maxLength: 3}`, its format and content vocabulary read off whichever conjuncts
+write them, so `{allOf: [{type: string}, {format: date-time}, {contentMediaType: text/plain}]}` is
+read as one schema writing all three, and a `type` the target or a conjunct writes is read by its
+kinds with `null` set aside, so `{type: [string, 'null']}` reads as
+`{type: string, nullable: true}`. One landing on more than 1024 schemas, its links and its end, is
+not read, so the keyword is not read against the scalar it ends on, and the position draws one
+`openapi/budget-exceeded` error. A format selecting no primitive of its own, as
+`{type: integer, format: uuid}` selects none, makes
 the position a `Scalar` whose `Base`
 is the reference and whose `Encoding` is the twin's, as a bound beside a use restricts it, where the
 chain carries no `Encoding`: one of the same name restates it, and one of another name is kept as a
