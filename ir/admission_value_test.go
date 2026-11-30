@@ -178,7 +178,8 @@ func TestValueAdmissionReader_JudgesAValueByItsConstraints(t *testing.T) {
 // typing a and, through its catch-all, every other member as a string; C
 // composing it with c; D requiring an integer z; CB, closed after composition
 // over B; BU, closed after composition declaring a; CB2, closed after
-// composition over BU, declaring b; and DB requiring an integer b.
+// composition over BU, declaring b; DB requiring an integer b; and CM, closed
+// after composition over MapS, a map of strings.
 func compositionTypes() []ir.TypeDef {
 	integer := primitiveRef(ir.PrimitiveInteger)
 	text := primitiveRef(ir.PrimitiveString)
@@ -196,6 +197,8 @@ func compositionTypes() []ir.TypeDef {
 		model("type/BU", ir.AdditionalClosedAfterComposition, nil, propertyOf("type/BU", "a", integer, false)),
 		model("type/CB2", ir.AdditionalClosedAfterComposition, new(refTo("type/BU")), propertyOf("type/CB2", "b", integer, false)),
 		model("type/Closed", ir.AdditionalClosed, nil, propertyOf("type/Closed", "a", integer, false)),
+		&ir.MapT{ID: "type/MapS", Value: text},
+		model("type/CM", ir.AdditionalClosedAfterComposition, new(refTo("type/MapS"))),
 		admissionUnion("type/CorD", true, refTo("type/C"), refTo("type/D")),
 		admissionUnion("type/CB2orDB", true, refTo("type/CB2"), refTo("type/DB")),
 	}
@@ -205,7 +208,7 @@ func compositionTypes() []ir.TypeDef {
 // JSON Schema judges its composition: every model it composes along Base
 // admits the object, each by its own closure over the members its own
 // flattening declares none for, and a model closed after composition admits
-// the members some model of its own composition evaluates.
+// the members some model or map of its own composition evaluates.
 func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
 	t.Parallel()
 	reader := readerOver(admissionTypes(compositionTypes()...), nil)
@@ -226,6 +229,9 @@ func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
 		{"so oneOf [CB2, DB] admits it, DB alone matching", "type/CB2orDB", objectOf("b", numberValue("1")), ir.AdmitsYes},
 		{"and beside a member BU declares", "type/CB2orDB", objectOf("a", numberValue("1"), "b", numberValue("1")), ir.AdmitsYes},
 		{"a closed model refuses a member it does not declare", "type/Closed", objectOf("x", numberValue("1")), ir.AdmitsNo},
+		{"CM admits a member the map it composes evaluates", "type/CM", objectOf("z", textValue("s")), ir.AdmitsYes},
+		{"and refuses one the map's catch-all refuses", "type/CM", objectOf("z", numberValue("1")), ir.AdmitsNo},
+		{"BU, composing no catch-all, refuses a member it does not declare", "type/BU", objectOf("z", textValue("s")), ir.AdmitsNo},
 		{"a model refuses what is no object", "type/D", numberValue("1"), ir.AdmitsNo},
 	} {
 		assert.Equal(t, tc.want, reader.Admits(refTo(tc.model), tc.value), "%s", tc.name)

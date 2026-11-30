@@ -17,6 +17,9 @@ type modelFacts struct {
 	// holdsUnion reports that the composition names a union, whose variants
 	// may evaluate a member no model of it declares.
 	holdsUnion bool
+	// holdsMap reports that the composition names a map, whose catch-all
+	// evaluates every member, the map judging its value.
+	holdsMap bool
 }
 
 // modelFactsOf returns the facts of the model at id, read once a call.
@@ -48,6 +51,8 @@ func (call *admissionCall) modelFactsOf(id TypeID) *modelFacts {
 				}
 			case *Union:
 				facts.holdsUnion = true
+			case *MapT:
+				facts.holdsMap = true
 			default:
 			}
 		}
@@ -169,9 +174,14 @@ func (call *admissionCall) closureVerdict(id TypeID, own *modelFacts, field *Fie
 // evaluatedVerdict is whether a member a model closed after composition
 // declares none for is one its own composition evaluates: yes where a model of
 // it holds a catch-all with a value, which then judges the member as that
-// model's closure, unknown where one holds patterns alone or the composition
-// names a union, whose variants may evaluate it, and no otherwise.
+// model's closure, or where it names a map, whose catch-all evaluates every
+// member and judges it as an entry of the composition; unknown where one holds
+// patterns alone or the composition names a union, whose variants may evaluate
+// it; and no otherwise.
 func (call *admissionCall) evaluatedVerdict(own *modelFacts) verdict {
+	if own.holdsMap {
+		return admitted()
+	}
 	judged := refused()
 	for _, id := range own.composition {
 		model, _ := call.nodeOf(id).(*Model)
