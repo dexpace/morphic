@@ -2624,9 +2624,9 @@ declaration's is its carrier or its node. An inline entry's keywords fold as
 a `const` or `items`, on an entry or beside the `allOf`, that the principal already says is consumed,
 so `{allOf: [{$ref: Port}], type: integer}` keeps nothing. A principal admitting no value says no
 value set and no union beside it, though no value escapes it: an `enum` or a `const` an entry
-writes is kept as written, reported at its entry as a keyword its node has no home for, but for
-the `const` an `enum: []` lies within, which that empty enum says ([`enum-const`](#enum-const)),
-and a `oneOf` or
+writes is kept as written, reported at its entry as a keyword its node has no home for, but where
+an `enum: []` lies within it, whose warning is the one report ([`enum-const`](#enum-const)), and
+a `oneOf` or
 `anyOf` on an entry or beside the `allOf` is kept as one the principal does not say is (below). A
 keyword holding a mapping on an entry
 beside a `$ref` principal restates the referent's same keyword, which says it already, where every
@@ -5183,13 +5183,13 @@ with it, their members read as an election reads them, admits no value, flat as 
 it, the closed `Enum` of that type with no member; of lists, of objects or of differing value
 types, which type no `Enum`, the bottom a `false` schema lowers to
 ([`whole-schema-fallbacks`](#whole-schema-fallbacks)), keeping, written flat, each keyword beside
-them under its own key and, on an entry, the entry whole. An `enum: []` beside a `const` lies
-within it, so it is the one fact, flat, on entries or one beside the `allOf`, wherever the `const`
-is written: the closed `Enum` with no member the `const`'s value types, as a `Literal` of it is
-typed, the top type for a value no primitive types, keeping and reporting nothing of the `const`,
-its one report the `openapi/empty-enum` warning where the `enum: []` is written; the conjuncts
-beside a `const` it is elected among stating no `enum` and sharing a value. Each other pair keeps
-the `const` and the `enum`
+them under its own key and, on an entry, the entry whole. An `enum: []` beside a `const` or
+another `enum` lies within it, so it is the one fact, flat, on entries or one beside the `allOf`,
+wherever each is written: the closed `Enum` with no member the other set's values type, as a
+`Literal` of a `const` is typed, the top type for values no primitive types, keeping the other set
+verbatim under its writer's key ([`allof-inline-residue`](#allof-inline-residue)), its one report
+the `openapi/empty-enum` warning where the `enum: []` is written; the sets beside it, each written
+inline, share a value. Each other pair keeps the `const` and the `enum`
 verbatim (`degraded_lowering`) and is reported once, as an `openapi/unsatisfiable-schema` warning in
 place of the info [`competing-keywords`](#competing-keywords) draws: at the schema writing them, but
 where they make the position holding the entry the bottom, the bottom's own, naming the entry as
@@ -5219,7 +5219,7 @@ lowered first.
   `schema.TestEnum_ReportsWhyAFormatStayedVerbatim`,
   `schema.TestScalar_AnEncodedFormatBesideAValueSetLowersAsByteDoes`,
   `schema.TestEnum_NarrowsARedeclaredPrimitiveInEitherOrder`,
-  `schema.TestEmptyEnum_BesideAConstIsTheClosedEmptyEnumOfItsValue`,
+  `schema.TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues`,
   `schema.TestEmptyEnum_BesideAConstTypedByNoPrimitiveIsTheTopType`,
   `schema.TestEnumAsUnion_UnconvertibleMemberBecomesAny`,
   `schema.TestEnumAsUnion_ExclusiveWhereNoInstanceMatchesTwoEntries`,

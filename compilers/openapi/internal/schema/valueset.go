@@ -103,8 +103,8 @@ const (
 	// empty Enum of that type (emptyConstSet).
 	setsEmpty
 	// setsEnumEmpty marks `enum: []` beside a const it lies within: the closed
-	// empty Enum the const's value types, the empty enum the one fact
-	// (emptyEnumBesideConst).
+	// empty Enum the const's value types, the empty enum the one fact, keeping
+	// the const (lowerConst).
 	setsEnumEmpty
 	// setsBottom marks sets of lists, of objects or of differing value types,
 	// which type no Enum: the bottom a false schema lowers to (ownSetsBottom).
@@ -226,11 +226,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		for _, rival := range []string{"enum", "const"} {
 			switch {
 			case !hasKey(schema, rival):
-			case refinementValue.emptyEnumType != "":
-				// The empty enum elected says the const beside it
-				// (emptyEnumBeside), which is neither kept nor passed over.
-				ownBuilt.read |= keyBit(rival)
-			case apart:
+			case apart || refinementValue.emptyEnumType != "":
 				// Sets sharing no member are each kept, the position's as its
 				// node holds none of their members, and none passed over.
 				ownDiags = append(ownDiags, keepElectedSet(loweringContext, &built.node.Common().Unmodeled, standingValueSet(schema, pointer, stand{}), rival)...)

@@ -52,8 +52,11 @@ type outcomeKeeps struct {
 	// entry, reported once at the position for every conjunct kept (cutRead).
 	cutBy string
 	// setsApart marks a refinement whose value sets share no member, which its
-	// one warning reports, so no conjunct keeping one reports it apart.
-	setsApart bool
+	// one warning reports, so no conjunct keeping one reports it apart, and
+	// setsBesideEmpty one whose `enum: []` is the one fact beside sets sharing
+	// a value, each kept as written under the empty enum's one warning
+	// (emptyEnumBeside).
+	setsApart, setsBesideEmpty bool
 }
 
 // wholeRefEntry is one $ref entry of an allOf a refinement keeps whole, the
@@ -79,7 +82,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		return referenceOutcomeKeeps(loweringContext, schema, target, pointer)
 	}
 	otherOutcomeKeeps := outcomeKeeps{comp: refinement.comp, refined: true, principal: refinement.principal, cutBy: refinement.cutBy,
-		setsApart: refinement.sharesNoMember}
+		setsApart: refinement.sharesNoMember, setsBesideEmpty: refinement.emptyEnumType != ""}
 	if decisionOf(loweringContext, schema).keepsAllOfWhole {
 		otherOutcomeKeeps.keywords, otherOutcomeKeeps.allOfWhole = []string{"allOf"}, true
 		return otherOutcomeKeeps
@@ -406,12 +409,12 @@ func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema 
 // alike (restatedByReferent), or it is a format its value set's ValueType,
 // typed, holds, or a redaction. A node admitting null alone says a read
 // `nullable`. No value set is said where the sets share no member, and a
-// principal admitting no value says no set or union, each kept as written,
-// but an `enum: []` beside consts (docs/compilers/openapi.md#allof-refinement).
+// principal admitting no value says no set or union: each is kept as written
+// (docs/compilers/openapi.md#allof-refinement).
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
-	if (refinementValue.sharesNoMember || !refinementValue.held.reachable() && refinementValue.emptyEnumType == "") && (key == "enum" || key == "const") {
+	if (refinementValue.sharesNoMember || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
 		// Sets sharing no member are each kept, though an empty one, within
-		// every set, says them all where it alone leaves none (emptyEnumBeside).
+		// every set, says them all.
 		return false
 	}
 	if key == "nullable" {
@@ -599,7 +602,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, cl
 	}
 	var entries annotation.KeptKeywordClaims
 	for _, keptEntryValue := range k.entries {
-		keptEntryValue.carried, keptEntryValue.setsApart = carried, k.setsApart
+		keptEntryValue.carried, keptEntryValue.setsApart = carried, k.setsApart || k.setsBesideEmpty
 		role := annotation.WritesBeside
 		if lowersFrom(k.principal, keptEntryValue.entry) {
 			role = annotation.WritesLoweredFrom

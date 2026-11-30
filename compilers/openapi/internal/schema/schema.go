@@ -822,7 +822,7 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodele
 	apart := dispatchValue.won == "const" && emptySetNode(td) && setsApartAt(loweringContext, schema)
 	for _, keyword := range dispatchValue.skipped {
 		if keyword == "enum" && dispatchValue.won == "const" && ownSetsApart(loweringContext, schema) == setsEnumEmpty {
-			// The empty enum is the node the const lowered to (emptyEnumBesideConst).
+			// The empty enum is the node the const lowered to (lowerConst).
 			continue
 		}
 		if apart && keyword == "enum" {

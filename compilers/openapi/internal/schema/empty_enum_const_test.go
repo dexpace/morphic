@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,47 +16,58 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestEmptyEnum_BesideAConstIsTheClosedEmptyEnumOfItsValue holds `enum: []`
-// beside `const: a`, flat, on two entries, and one beside the allOf and the
-// other on its entry, each in both orders: the empty enum lies within the
-// const, so the position is the closed empty Enum the const's value types, the
-// IR `{type: string, enum: []}` lowers to, keeping and reporting nothing of the
-// const, and the one finding is the empty enum's, where it is written
-// (docs/compilers/openapi.md#enum-const).
-func TestEmptyEnum_BesideAConstIsTheClosedEmptyEnumOfItsValue(t *testing.T) {
+// emptyBeside is a spelling of `enum: []` beside another value set: where its
+// one finding stands below the schema, and the key and value the other set
+// is kept under.
+type emptyBeside struct{ at, key, kept string }
+
+// TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues holds `enum: []`
+// beside `const: a` or `enum: [a]`, flat, on two entries, and one beside the
+// allOf and the other on its entry, each in both orders: the empty enum lies
+// within the other set, so the position is the closed empty Enum its values
+// type, the node `{type: string, enum: []}` lowers to, keeping the other set
+// verbatim under its writer's key, and the one finding is the empty enum's,
+// where it is written (docs/compilers/openapi.md#enum-const).
+func TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues(t *testing.T) {
 	t.Parallel()
 	twin, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string, enum: []}\n"))
-	for schema, at := range map[string]string{
-		"{enum: [], const: a}":                              "",
-		"{const: a, enum: []}":                              "",
-		"{allOf: [{enum: []}, {const: a}]}":                 "/allOf/0",
-		"{allOf: [{const: a}, {enum: []}]}":                 "/allOf/1",
-		"{const: a, allOf: [{enum: []}]}":                   "/allOf/0",
-		"{allOf: [{enum: []}], const: a}":                   "/allOf/0",
-		"{enum: [], allOf: [{const: a}]}":                   "",
-		"{allOf: [{const: a}], enum: []}":                   "",
-		"{allOf: [{enum: [], const: a}]}":                   "/allOf/0",
-		"{allOf: [{const: a, enum: []}]}":                   "/allOf/0",
-		"{allOf: [{enum: []}, {const: a}], description: d}": "/allOf/0",
+	want, ok := typeByName(twin, "S").(*ir.Enum)
+	require.True(t, ok)
+	for schema, tc := range map[string]emptyBeside{
+		"{enum: [], const: a}":                              {"", "openapi:const", `"a"`},
+		"{const: a, enum: []}":                              {"", "openapi:const", `"a"`},
+		"{allOf: [{enum: []}, {const: a}]}":                 {"/allOf/0", "openapi:const", `"a"`},
+		"{allOf: [{const: a}, {enum: []}]}":                 {"/allOf/1", "openapi:const", `"a"`},
+		"{const: a, allOf: [{enum: []}]}":                   {"/allOf/0", "openapi:const", `"a"`},
+		"{allOf: [{enum: []}], const: a}":                   {"/allOf/0", "openapi:const", `"a"`},
+		"{enum: [], allOf: [{const: a}]}":                   {"", "openapi:const", `"a"`},
+		"{allOf: [{const: a}], enum: []}":                   {"", "openapi:const", `"a"`},
+		"{allOf: [{enum: [], const: a}]}":                   {"/allOf/0", "openapi:const", `"a"`},
+		"{allOf: [{const: a, enum: []}]}":                   {"/allOf/0", "openapi:const", `"a"`},
+		"{allOf: [{enum: []}, {const: a}], description: d}": {"/allOf/0", "openapi:const", `"a"`},
+		"{allOf: [{enum: []}, {enum: [a]}]}":                {"/allOf/0", "openapi:allOf/1", `{"enum": ["a"]}`},
+		"{allOf: [{enum: [a]}, {enum: []}]}":                {"/allOf/1", "openapi:allOf/0", `{"enum": ["a"]}`},
+		"{enum: [], allOf: [{enum: [a]}]}":                  {"", "openapi:allOf/0", `{"enum": ["a"]}`},
+		"{allOf: [{enum: [a]}], enum: []}":                  {"", "openapi:allOf/0", `{"enum": ["a"]}`},
+		"{enum: [a], allOf: [{enum: []}]}":                  {"/allOf/0", "openapi:enum", `["a"]`},
+		"{allOf: [{enum: []}], enum: [a]}":                  {"/allOf/0", "openapi:enum", `["a"]`},
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"\n"))
 		enum, ok := typeByName(doc, "S").(*ir.Enum)
 		require.True(t, ok, "%s: got %T", schema, typeByName(doc, "S"))
-		want, ok := typeByName(twin, "S").(*ir.Enum)
-		require.True(t, ok)
-		got := *enum
-		got.Docs = want.Docs
-		assert.Empty(t, cmp.Diff(want, &got), schema)
+		assert.Empty(t, cmp.Diff(want, enum, cmpopts.IgnoreFields(ir.TypeCommon{}, "Docs", "Unmodeled")), schema)
+		require.Equal(t, []string{tc.key}, unmodeledKeys(enum.Unmodeled), schema)
+		assert.JSONEq(t, tc.kept, string(enum.Unmodeled[tc.key].Value), schema)
 		require.Len(t, diags, 1, "%s: %+v", schema, diags)
 		assert.Equal(t, diag.EmptyEnum, diags[0].Code, schema)
-		assert.Equal(t, "/components/schemas/S"+at, string(diags[0].Provenance.Pointer), schema)
+		assert.Equal(t, "/components/schemas/S"+tc.at, string(diags[0].Provenance.Pointer), schema)
 	}
 }
 
 // TestEmptyEnum_BesideAConstTypedByNoPrimitiveIsTheTopType holds `enum: []`
 // beside a const a primitive types and one none does, flat and beside the
 // allOf: the closed empty Enum is typed as a Literal of the value is, the top
-// type for a list, and keeps nothing of the const.
+// type for a list or an object, and keeps the const as written.
 func TestEmptyEnum_BesideAConstTypedByNoPrimitiveIsTheTopType(t *testing.T) {
 	t.Parallel()
 	for schema, want := range map[string]ir.PrimitiveKind{
@@ -73,7 +85,7 @@ func TestEmptyEnum_BesideAConstTypedByNoPrimitiveIsTheTopType(t *testing.T) {
 		require.True(t, ok, "%s: got %T", schema, typeByName(doc, "S"))
 		assert.Equal(t, want, enum.ValueType, schema)
 		assert.Empty(t, enum.Members, schema)
-		assert.Empty(t, enum.Unmodeled, schema)
+		assert.Equal(t, []string{"openapi:const"}, unmodeledKeys(enum.Unmodeled), schema)
 		assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.EmptyEnum, ir.SeverityWarning), schema)
 		assert.Len(t, diags, 1, "%s: %+v", schema, diags)
 	}

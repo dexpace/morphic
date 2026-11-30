@@ -633,29 +633,30 @@ func setsStated(conjuncts []conjunct) int {
 
 // emptyEnumBeside returns the ValueType of the closed empty Enum the conjuncts
 // lower to where they share no value only for an inline `enum: []` among them:
-// the others state a const and share a value, so the empty enum, within each,
-// is the one fact, typed by the kinds of the members they share (setsPrimitive),
-// as `{type: string, enum: []}` is by its type. It returns "" for any other
-// conjuncts (docs/compilers/openapi.md#enum-const).
+// the others state a const or an enum inline and share a value, so the empty
+// enum, within each, is the one fact, typed by the kinds of the members they
+// share (setsPrimitive), as `{type: string, enum: []}` is by its type, each
+// other set kept as written. It returns "" for any other conjuncts
+// (docs/compilers/openapi.md#enum-const).
 func emptyEnumBeside(conjuncts []conjunct) ir.PrimitiveKind {
 	if !statesEmptySet(conjuncts) {
 		return ""
 	}
-	rest, consts := admitted{kinds: kindAny}, 0
+	rest, sets := admitted{kinds: kindAny}, 0
 	for _, cj := range conjuncts {
 		inline := cj.entry == nil || cj.entry.schema.Ref == nil
 		switch {
 		case inline && writesEmptyEnum(cj.schema):
 			continue
-		case cj.read.fixed && (!inline || cj.schema.Const() == nil):
-			// A set an enum states, or a $ref's target, keeps its own reading.
+		case cj.read.fixed && !inline:
+			// A $ref's target's set keeps its own reading.
 			return ""
 		case cj.read.fixed:
-			consts++
+			sets++
 		}
 		rest = rest.and(cj.read)
 	}
-	if consts == 0 || !rest.reachable() {
+	if sets == 0 || !rest.reachable() {
 		return ""
 	}
 	return setsPrimitive(sharedKinds(rest) & rest.kinds)

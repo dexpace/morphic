@@ -24,9 +24,11 @@ type emptyPrincipalCase struct {
 }
 
 // emptyPrincipalCases are the other entries the empty principal says nothing
-// of: a second enum and a union. A const it lies within it says
-// (TestEmptyEnum_BesideAConstIsTheClosedEmptyEnumOfItsValue).
+// of: a const of a list, a number or an object, a second enum, and a union.
 var emptyPrincipalCases = map[string]emptyPrincipalCase{
+	"a list const":       {"{const: [1]}", "const", "[1]", diag.DegradedConstruct},
+	"a number const":     {"{const: 1}", "const", "1", diag.DegradedConstruct},
+	"an object const":    {"{const: {a: 1}}", "const", `{"a":1}`, diag.DegradedConstruct},
 	"a second enum":      {"{enum: [1]}", "enum", "[1]", diag.DegradedConstruct},
 	"an enum of lists":   {"{enum: [[1]]}", "enum", "[[1]]", diag.DegradedConstruct},
 	"an anyOf":           {"{anyOf: [{type: string}, {type: integer}]}", "anyOf", `[{"type":"string"},{"type":"integer"}]`, diag.ValidationOnlyKeyword},
@@ -93,10 +95,11 @@ func severitiesAt(diags []ir.Diagnostic, code, pointer string) []ir.Severity {
 	return out
 }
 
-// TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept holds an enum written
-// beside an allOf whose principal, an empty enum, admits no value: the
-// principal says no member of it, so it is kept, as written, and reported, in
-// both entry orders.
+// TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept holds an enum beside
+// an allOf whose principal, an empty enum, lies within it: the empty enum is
+// the one fact, so the position is the closed empty Enum the set's values
+// type, keeping the set once, as written, and the empty enum's warning is the
+// one report, in both entry orders (docs/compilers/openapi.md#enum-const).
 func TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept(t *testing.T) {
 	t.Parallel()
 	for _, entries := range []string{"{enum: []}, {description: d}", "{description: d}, {enum: []}"} {
@@ -105,12 +108,9 @@ func TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept(t *testing.T) {
 		enum, ok := typeByName(doc, "S").(*ir.Enum)
 		require.True(t, ok, "%s: got %T", entries, typeByName(doc, "S"))
 		assert.Empty(t, enum.Members, entries)
-		assert.Len(t, keptHolding(enum.Unmodeled, "enum", "[1]"), 1, "%s: kept once, as written: %v", entries, enum.Unmodeled)
-		var reported bool
-		for _, diagnostic := range diags {
-			reported = reported || strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/S") &&
-				diagnostic.Code != diag.EmptyEnum && strings.Contains(diagnostic.Message, "enum")
-		}
-		assert.True(t, reported, "%s: the kept set is reported: %+v", entries, diags)
+		assert.Equal(t, ir.PrimitiveNumber, enum.ValueType, entries)
+		assert.Equal(t, []string{"openapi:enum"}, unmodeledKeys(enum.Unmodeled), "%s: kept once, as written", entries)
+		require.Len(t, diags, 1, "%s: %+v", entries, diags)
+		assert.Equal(t, diag.EmptyEnum, diags[0].Code, entries)
 	}
 }
