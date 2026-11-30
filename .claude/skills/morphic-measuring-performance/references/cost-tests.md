@@ -110,8 +110,8 @@ gives. A clock does none of that reliably; a counter does.
 - **Why.** The budget package is internal to the OpenAPI compiler, so `ir`, `pass`, `irverify` and
   `engine` cannot count through it, and `pass/validate_scaling_test.go` measures allocations,
   which a read-only walk does not move (#2359).
-- **Probe.** `git grep -l 'compilers/openapi/internal/budget"' -- '*.go' | xargs -n1 dirname | sort -u`
-  names no package outside `compilers/openapi` but `internal/archtest`.
+- **Probe.** `go list -e -test -f '{{.ImportPath}} {{.Imports}}' ./... | grep -F compilers/openapi/internal/budget | cut -d' ' -f1`
+  names no package outside `compilers/openapi`.
 
 ## Measure a render through a real walk, not a zero path
 `allocs-miss-a-free-render`
