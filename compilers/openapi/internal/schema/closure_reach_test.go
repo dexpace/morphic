@@ -130,6 +130,32 @@ func TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds(t *testing.T) {
 	assert.Equal(t, int64(9), *own.Constraints.MaxLength)
 }
 
+// TestUnionByKind_NoSourcePointerNamesATypesNode holds that the node a split
+// type list lowers a type to, standing at /type/-/<index> beneath the
+// variant's key, is named by no pointer the source writes: a $ref to it
+// resolves to nothing, reported, at a component and a property alike
+// (docs/ir/identity.md#the-id-grammar).
+func TestUnionByKind_NoSourcePointerNamesATypesNode(t *testing.T) {
+	t.Parallel()
+	const typesNode = "'#/components/schemas/U/oneOf/0/type/-/0'"
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    R: {$ref: `+typesNode+`}
+    H: {type: object, properties: {r: {$ref: `+typesNode+`}}}
+    U:
+      properties: {a: {type: string}}
+      minLength: 3
+      oneOf: [{type: [object, string]}, {type: integer}]
+`))
+	require.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/U/oneOf/0/type/-/0"), "the split stands its object there")
+	for _, at := range []string{"/components/schemas/R", "/components/schemas/H/properties/r"} {
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnresolvedRef, at), "%s names nothing", at)
+	}
+	holder, ok := typeByName(doc, "H").(*ir.Model)
+	require.True(t, ok)
+	require.Len(t, holder.Properties, 1)
+	assert.NotEqual(t, ir.TypeID("type/anonymous/components/schemas/U/oneOf/0/type/-/0"), holder.Properties[0].Type.Target,
+		"no reference reaches the split's node")
+}
+
 // TestClosureReach_EveryBranchRefusedLeavesTheModel holds a union every
 // branch of which requires a member the closure beside it refuses, beside the
 // object or beside an allOf of it: the position is the closed model keeping
