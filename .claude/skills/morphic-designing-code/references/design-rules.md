@@ -21,17 +21,29 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Count a function over a type as one of its methods
 `function-over-a-type-is-its-method`
 
-- **Rule.** A function in a type's package taking it, or a pointer to it, and reading its fields
-  counts toward its method cap, as it could be a method; another package's, such as each lowering
-  over `lowering.Ctx`, counts for none. To leave a type, a function takes the narrower input it
-  reads, as #2081 moved `admission`'s methods to `lowering.Ctx` and a `declarationSet` reader; a
-  method made a function over its type still counts, while `internal/archtest`, counting receivers,
-  stays green. #2377 lists the types over 20.
-- **Why.** `reftable`'s `binder` held 20 methods and 15 functions over it, and a builder near the
+- **Rule.** A function in a type's package taking it, or a pointer to it, as any of its parameters
+  and reading its fields counts toward its method cap, as it could be a method; another package's,
+  such as each lowering over `lowering.Ctx`, counts for none. #2377 lists the types over 20, and
+  `references/design-rules.md#leave-a-type-by-a-narrower-input` says how one sheds a function.
+- **Why.** `reftable`'s `binder` held 20 methods and 15 functions over it (#2365). A count of first
+  parameters alone is evaded by reordering them, and misses 34 of the 40 functions taking
+  `allOfComposition`, each after `lowering.Ctx` (#2377).
+- **Probe.** Beside the receiver count `references/design-rules.md#functional-core` gives, read each
+  function this lists for a field read; one whose signature wraps, or holds a parenthesis, before
+  the type goes unlisted:
+  `git grep -hE '^func [[:alnum:]_]+(\[[^]]*\])?\(([^()]*[ ,])?\*?<Type>(\[[^]]*\])?[,)]' -- ':(glob)<dir>/*.go' ':!*_test.go'`.
+
+## Shed a function from a type by giving it the narrower input it reads
+`leave-a-type-by-a-narrower-input`
+
+- **Rule.** A type over the cap sheds a function by giving it the narrower input it reads, as #2081
+  moved `admission`'s methods to `lowering.Ctx` and a `declarationSet` reader, never by making a
+  method a function over the same type, which still counts while `internal/archtest`, counting
+  receivers, stays green.
+- **Why.** `reftable`'s `binder` held 20 methods beside 15 functions over it, and a builder near the
   cap read that as the convention (#2365).
-- **Probe.** Beside the receiver count `references/design-rules.md#functional-core` gives, those
-  in `<dir>` taking it first:
-  `git grep -hE '^func [[:alnum:]_]+\([[:alnum:]_]+ \*?<Type>[,)]' -- ':(glob)<dir>/*.go' ':!*_test.go' | wc -l`.
+- **Probe.** `references/design-rules.md#function-over-a-type-is-its-method`'s count for the type
+  falls across the change.
 
 ## Share a run-wide holder through one pointer, and say what it changes
 `shared-run-state`
