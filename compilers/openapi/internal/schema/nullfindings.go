@@ -30,7 +30,7 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
 			continue
 		}
-		reader := nullWhy{c: loweringContext, st: st, conjunct: conjunctValue, read: read, dep: store.settled}
+		reader := nullWhy{c: loweringContext, st: st, conjunct: conjunctValue, read: read, verdictOf: store.settled}
 		at := site.at + conjunctValue.Rel
 		if reader.keywordsFinding() {
 			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", reader.besideReferenceFinding()))
@@ -43,13 +43,13 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 }
 
 // nullWhy reads one conjunct of st's conjunction for a null the policy reads
-// in: read is what the conjunction says, and dep the settled verdicts.
+// in: read is what the conjunction says, and verdictOf the settled verdicts.
 type nullWhy struct {
-	c        lowering.Ctx
-	st       *statement.Statement
-	conjunct statement.AllOfConjunct
-	read     nullConjunctionRead
-	dep      func(*statement.Statement) nullReading
+	c         lowering.Ctx
+	st        *statement.Statement
+	conjunct  statement.AllOfConjunct
+	read      nullConjunctionRead
+	verdictOf func(*statement.Statement) nullReading
 }
 
 // own reports whether the conjunct is the keywords st's own object writes.
@@ -77,7 +77,7 @@ func (w nullWhy) nullableFinding() (string, string, bool) {
 		return diag.UnwidenedNullable, unwidenedFinding, w.read.total.lenient != nullAdmittedByReference
 	case w.read.total.declared == nullAdmittedByReference && (w.own() || w.read.references > 0):
 		return "", "", false
-	case w.own(), ownNull(w.c, schema, nullSkip{}, w.dep).declared != nullAdmittedByReference:
+	case w.own(), ownNull(w.c, schema, nullSkip{}, w.verdictOf).declared != nullAdmittedByReference:
 		return diag.InferredNullable, nullableFinding(w.why()), true
 	default:
 		return diag.InferredNullable, anotherConjunctFinding, w.read.total.declared != nullAdmittedByReference
@@ -146,9 +146,9 @@ func (w nullWhy) why() string {
 func (w nullWhy) unionExcludingNull() (string, bool) {
 	choice := w.conjunct.ChoiceKeywords()
 	switch {
-	case len(choice.OneOf) > 0 && branchesNull(w.c, choice.OneOf, w.dep).declared == nullForbidden:
+	case len(choice.OneOf) > 0 && branchesNull(w.c, choice.OneOf, w.verdictOf).declared == nullForbidden:
 		return "oneOf", true
-	case len(choice.AnyOf) > 0 && branchesNull(w.c, choice.AnyOf, w.dep).declared == nullForbidden:
+	case len(choice.AnyOf) > 0 && branchesNull(w.c, choice.AnyOf, w.verdictOf).declared == nullForbidden:
 		return "anyOf", true
 	default:
 		return "", false

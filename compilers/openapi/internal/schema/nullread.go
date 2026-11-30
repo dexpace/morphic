@@ -59,12 +59,12 @@ func (s nullSkip) skips(schema *statement.Schema, keyword string) bool {
 	return s.every || s.schema != nil && s.schema == schema && s.keyword == keyword
 }
 
-// readNull reads st's conjunction (nullConjuncts) for null over dep, the
+// readNull reads st's conjunction (nullConjuncts) for null over verdictOf, the
 // verdicts of the schemas it reads (nullReadsOf): each reference is what it
 // lands on, each other conjunct what its own keywords say (ownNull), the union
 // skip names aside. A statement stating no schema object forbids null where it
 // reads as `false`, and says nothing otherwise.
-func readNull(loweringContext lowering.Ctx, st *statement.Statement, skip nullSkip, dep func(*statement.Statement) nullReading) nullConjunctionRead {
+func readNull(loweringContext lowering.Ctx, st *statement.Statement, skip nullSkip, verdictOf func(*statement.Statement) nullReading) nullConjunctionRead {
 	var read nullConjunctionRead
 	if st.Truth != statement.Stated {
 		if st.Truth.ReadsFalse() {
@@ -81,10 +81,10 @@ func readNull(loweringContext lowering.Ctx, st *statement.Statement, skip nullSk
 	}
 	if expansion != nil {
 		read.references++
-		read.total = dep(expansion)
+		read.total = verdictOf(expansion)
 	}
 	for _, conjunctValue := range conjuncts {
-		read.add(loweringContext, conjunctValue, skip, dep)
+		read.add(loweringContext, conjunctValue, skip, verdictOf)
 	}
 	return read
 }
@@ -92,7 +92,7 @@ func readNull(loweringContext lowering.Ctx, st *statement.Statement, skip nullSk
 // add conjoins conjunctValue, one conjunct of the conjunction r reads, the
 // union skip names left out.
 func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conjunctValue statement.AllOfConjunct, skip nullSkip,
-	dep func(*statement.Statement) nullReading,
+	verdictOf func(*statement.Statement) nullReading,
 ) {
 	switch {
 	case conjunctValue.Ref != nil:
@@ -100,15 +100,15 @@ func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conjunctValue st
 		if target == nil {
 			return
 		}
-		r.total = r.total.conjoin(dep(target))
+		r.total = r.total.conjoin(verdictOf(target))
 		r.landsOnReference = r.landsOnReference || target.Ref != nil
 	case conjunctValue.Truth.ReadsFalse():
 		r.total, r.own = r.total.conjoin(nullReadingAlike(nullForbidden)), r.own.conjoin(nullReadingAlike(nullForbidden))
 	case stated(conjunctValue.Schema):
-		own := ownNull(loweringContext, conjunctValue.Schema, skip, dep)
+		own := ownNull(loweringContext, conjunctValue.Schema, skip, verdictOf)
 		if conjunctValue.Capped {
-			for _, b := range conjunctValue.AllOf {
-				own = own.conjoin(dep(loweringContext.Statements().Subschema(b)))
+			for _, entry := range conjunctValue.AllOf {
+				own = own.conjoin(verdictOf(loweringContext.Statements().Subschema(entry)))
 			}
 		}
 		r.total, r.own = r.total.conjoin(own), r.own.conjoin(own)
@@ -123,8 +123,8 @@ func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conjunctValue st
 // admitting null for its type under the lenient reading, as OpenAPI 3.0.3
 // applies it, a const or enum beside it conjoining as another object's would,
 // and each union it writes but the one skip names (branchesNull).
-func ownNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, dep func(*statement.Statement) nullReading) nullReading {
-	return writtenNull(loweringContext, schema).conjoin(ownUnionsNull(loweringContext, schema, skip, dep))
+func ownNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, verdictOf func(*statement.Statement) nullReading) nullReading {
+	return writtenNull(loweringContext, schema).conjoin(ownUnionsNull(loweringContext, schema, skip, verdictOf))
 }
 
 // writtenNull is what schema's value keywords say of null, read from schema
@@ -141,7 +141,7 @@ func writtenNull(loweringContext lowering.Ctx, schema *statement.Schema) nullRea
 
 // ownUnionsNull is what the unions schema writes but the one skip names say of
 // null, conjoined (branchesNull).
-func ownUnionsNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, dep func(*statement.Statement) nullReading) nullReading {
+func ownUnionsNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, verdictOf func(*statement.Statement) nullReading) nullReading {
 	choice := schema.ChoiceKeywords()
 	out := nullReadingAlike(nullSilent)
 	for _, union := range []struct {
@@ -149,7 +149,7 @@ func ownUnionsNull(loweringContext lowering.Ctx, schema *statement.Schema, skip 
 		branches []statement.Subschema
 	}{{"oneOf", choice.OneOf}, {"anyOf", choice.AnyOf}} {
 		if len(union.branches) > 0 && !skip.skips(schema, union.keyword) {
-			out = out.conjoin(branchesNull(loweringContext, union.branches, dep))
+			out = out.conjoin(branchesNull(loweringContext, union.branches, verdictOf))
 		}
 	}
 	return out
@@ -172,17 +172,17 @@ func writesStructure(schema *statement.Schema) bool {
 // instance (writesStructure).
 var structureKeywords = []string{"properties", "items", "prefixItems", "additionalProperties", "patternProperties"}
 
-// branchesNull is what one union's branches say of null, read over dep, under
-// each reading: forbidden where every branch forbids it; admitted and held by
-// the reference where a branch the union lifts admits it (nullBranch); admitted
-// and held by the variants where another branch admits it; and silent
-// otherwise.
-func branchesNull(loweringContext lowering.Ctx, branches []statement.Subschema, dep func(*statement.Statement) nullReading) nullReading {
+// branchesNull is what one union's branches say of null, read over verdictOf,
+// under each reading: forbidden where every branch forbids it; admitted and
+// held by the reference where a branch the union lifts admits it
+// (nullBranch); admitted and held by the variants where another branch admits
+// it; and silent otherwise.
+func branchesNull(loweringContext lowering.Ctx, branches []statement.Subschema, verdictOf func(*statement.Statement) nullReading) nullReading {
 	declared, lenient := branchesRead{forbid: true}, branchesRead{forbid: true}
-	for _, b := range branches {
-		bs := loweringContext.Statements().Subschema(b)
-		verdict := dep(bs)
-		lifted := inlineBranch(bs) && leavesOnlyNull(loweringContext, bs.Schema) && verdict.admits(loweringContext)
+	for _, branch := range branches {
+		branchStatement := loweringContext.Statements().Subschema(branch)
+		verdict := verdictOf(branchStatement)
+		lifted := inlineBranch(branchStatement) && leavesOnlyNull(loweringContext, branchStatement.Schema) && verdict.admits(loweringContext)
 		declared.add(verdict.declared, lifted)
 		lenient.add(verdict.lenient, lifted)
 	}

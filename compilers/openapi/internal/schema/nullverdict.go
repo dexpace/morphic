@@ -104,12 +104,12 @@ func nullReadsOf(loweringContext lowering.Ctx, st *statement.Statement) []*state
 			}
 		case stated(conjunctValue.Schema):
 			choice := conjunctValue.ChoiceKeywords()
-			for _, b := range slices.Concat(choice.OneOf, choice.AnyOf) {
-				out = append(out, loweringContext.Statements().Subschema(b))
+			for _, branch := range slices.Concat(choice.OneOf, choice.AnyOf) {
+				out = append(out, loweringContext.Statements().Subschema(branch))
 			}
 			if conjunctValue.Capped {
-				for _, b := range conjunctValue.AllOf {
-					out = append(out, loweringContext.Statements().Subschema(b))
+				for _, entry := range conjunctValue.AllOf {
+					out = append(out, loweringContext.Statements().Subschema(entry))
 				}
 			}
 		}
@@ -217,10 +217,10 @@ func (n *nullVerdicts) settled(st *statement.Statement) nullReading {
 	return n.of[st]
 }
 
-// readNullCounted is readNull's verdict on st over dep, counted in store.
-func readNullCounted(loweringContext lowering.Ctx, store *nullVerdicts, st *statement.Statement, dep func(*statement.Statement) nullReading) nullReading {
+// readNullCounted is readNull's verdict on st over verdictOf, counted in store.
+func readNullCounted(loweringContext lowering.Ctx, store *nullVerdicts, st *statement.Statement, verdictOf func(*statement.Statement) nullReading) nullReading {
 	store.reads++
-	read := readNull(loweringContext, st, nullSkip{}, dep)
+	read := readNull(loweringContext, st, nullSkip{}, verdictOf)
 	if read.landsOnReference {
 		store.aliasReads++
 	}
@@ -318,7 +318,7 @@ func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullVerdicts, l
 		answers[i], pending[i] = start(i), true
 		work = append(work, i)
 	}
-	dep := func(st *statement.Statement) nullReading {
+	verdictOf := func(st *statement.Statement) nullReading {
 		if at, in := c.place[st]; in {
 			return answers[at]
 		}
@@ -333,7 +333,7 @@ func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullVerdicts, l
 		}
 		i := work[len(work)-1]
 		work, pending[i] = work[:len(work)-1], false
-		next := answer(readNullCounted(loweringContext, store, c.members[i], dep))
+		next := answer(readNullCounted(loweringContext, store, c.members[i], verdictOf))
 		if next == answers[i] {
 			continue
 		}
