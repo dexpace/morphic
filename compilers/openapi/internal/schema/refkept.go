@@ -403,17 +403,20 @@ func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema 
 // said reports whether the principal of refinementValue already says what
 // schema's keyword key does: what it admits holds it, a union one of whose
 // branches it restates (unionHeld), the $ref principal's referent writes it
-// alike (restatedByReferent), or it is a format the value set it lowered
-// to, typed, holds in its ValueType, that format's primitive or a narrower one,
-// or a redaction. A type that ValueType holds, its values hold too. No value
-// set is said where the sets share no member, and a principal admitting no
-// value says no set or union: each is kept as written
-// (docs/compilers/openapi.md#allof-refinement).
+// alike (restatedByReferent), or it is a format its value set's ValueType,
+// typed, holds, or a redaction. A node admitting null alone says a read
+// `nullable`. No value set is said where the sets share no member, and a
+// principal admitting no value says no set or union, each kept as written,
+// but an `enum: []` beside consts (docs/compilers/openapi.md#allof-refinement).
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
-	if (refinementValue.sharesNoMember || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
+	if (refinementValue.sharesNoMember || !refinementValue.held.reachable() && refinementValue.emptyEnumType == "") && (key == "enum" || key == "const") {
 		// Sets sharing no member are each kept, though an empty one, within
-		// every set, says them all.
+		// every set, says them all where it alone leaves none (emptyEnumBeside).
 		return false
+	}
+	if key == "nullable" {
+		held := refinementValue.held
+		return !held.fixed && held.kinds == kindNull && nullableRead(admissionReaderValue.c, schema)
 	}
 	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
 		return true
@@ -433,6 +436,10 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 // copies are (readAlikeAt), so a copy in another document says something.
 func restatedByReferent(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, key string) bool {
 	principal := refinementValue.principal
+	if key == "properties" && principal != nil && principal.schema.Ref != nil {
+		// A key of properties names a property, no keyword.
+		return restatesReferentProperties(loweringContext, principal.schema, schema)
+	}
 	written := nodeview.Deref(keyNode(schema, key))
 	writtenAt, placed := siteOf(schema)
 	if principal == nil || principal.schema.Ref == nil || written == nil || written.Kind != yaml.MappingNode || !placed {
@@ -456,6 +463,37 @@ func restatedByReferent(loweringContext lowering.Ctx, refinementValue refinement
 	}
 	text, err := annotation.RawFromNode(written)
 	return err == nil && readAlikeAt(loweringContext, keywordAt, targetAt, text)
+}
+
+// restatesReferentProperties reports whether the properties schema writes on
+// an allOf entry restate those of the schema the $ref statement ref lands on,
+// so they say nothing beside it: the two name the same properties, each
+// written alike, notes included, and read against one base, as two copies are
+// (sameText). The referent's properties are compared whole, so one it names
+// that schema's do not is no restatement
+// (docs/compilers/openapi.md#allof-refinement).
+func restatesReferentProperties(loweringContext lowering.Ctx, ref *statement.Statement, schema *statement.Schema) bool {
+	written := schema.ObjectKeywords().Properties
+	if len(written) == 0 {
+		return false
+	}
+	referent, _ := declaredOf(loweringContext, ref)
+	if referent == nil || referent.Truth != statement.Stated {
+		return false
+	}
+	held := referent.ObjectKeywords().Properties
+	if len(held) != len(written) {
+		return false
+	}
+	byName := make(map[string]statement.Subschema, len(held))
+	for _, sub := range held {
+		byName[sub.Name] = sub
+	}
+	statements := loweringContext.Statements()
+	return !slices.ContainsFunc(written, func(sub statement.Subschema) bool {
+		other, named := byName[sub.Name]
+		return !named || !sameText(loweringContext, statements.Subschema(sub), statements.Subschema(other))
+	})
 }
 
 // restatesReferentKinds reports whether key is a type schema writes naming
@@ -555,7 +593,8 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, cl
 	diags := k.claimPositionKeeps(loweringContext, ts, claims, schema, pointer, standing, shape)
 	diags = append(diags, k.reportCapped(loweringContext)...)
 	report := func(keptEntryValue keptEntry) ir.Diagnostic {
-		return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(keptEntryValue), keptEntryValue.entry.pointer, "%s", keptEntryWhy(k.comp, keptEntryValue, k.principal == nil, shape))
+		return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(keptEntryValue), keptEntryValue.entry.pointer, "%s",
+			keptEntryWhy(k.comp, keptEntryValue, shape == undecidedShape, shape))
 	}
 	var entries annotation.KeptKeywordClaims
 	for _, keptEntryValue := range k.entries {
@@ -847,6 +886,9 @@ func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 	case refAround:
 		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, so " +
 			"what its other conjuncts say decides; the $ref is kept verbatim under Unmodeled"
+	case refNullJoint:
+		return "the conjuncts of " + of + " admit null alone together, so the position is the enum with no member " +
+			"a schema of null alone lowers to, a use of no target; the $ref is kept verbatim under Unmodeled"
 	default:
 		return "the value set of " + of + " narrows this $ref, and one node holds one value set, so the $ref is " +
 			"kept verbatim under Unmodeled; what its target says of the position still reaches it"

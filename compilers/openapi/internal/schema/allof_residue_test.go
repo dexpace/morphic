@@ -73,36 +73,30 @@ func TestAllOf_InlineEntryResidueKeptVerbatim(t *testing.T) {
 	assert.NotContains(t, model.Unmodeled, "openapi:not")
 }
 
-// TestAllOf_InlineEntryNonObjectTypeWarns is the worse half of #123: a scalar
-// entry beside an object entry, the two sharing only null, contradicts the
-// ir.Model they compose, which asserts the value is an object the entry says
-// is a string, and no report of conjuncts sharing no value is drawn, since a
-// shared null is a value. Preserving the entry keeps the source recoverable,
-// and the severity says the IR states something wrong rather than merely
-// incomplete.
-func TestAllOf_InlineEntryNonObjectTypeWarns(t *testing.T) {
+// TestAllOf_InlineEntryNonObjectTypeSharingOnlyNullIsTheNull holds a scalar
+// entry beside an object entry, the two sharing only null: no Model asserts an
+// object the scalar entry rules out, the position is the null type, as
+// `{type: 'null'}` is, and what each entry writes the Enum has no field for is
+// kept at the entry with an info, its nullable said by the null the Enum's use
+// admits (docs/compilers/openapi.md#allof-refinement).
+func TestAllOf_InlineEntryNonObjectTypeSharingOnlyNullIsTheNull(t *testing.T) {
 	t.Parallel()
-	spec := openapitest.ComponentSpec(`    T:
+	spec := openapitest.ComponentSpecVer("3.0.3", `    T:
       allOf:
         - {type: object, nullable: true, properties: {a: {type: string}}}
         - {type: string, nullable: true, maxLength: 3}
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "T").(*ir.Model)
-	require.True(t, ok, "the composed node is still a model")
-	require.Len(t, model.Properties, 1, "a scalar entry declares no properties to merge")
-	assert.Equal(t, "a", model.Properties[0].WireName)
-
-	entry, ok := model.Unmodeled["openapi:allOf/1"]
-	require.True(t, ok, "the whole entry is kept verbatim; got %+v", model.Unmodeled)
-	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-	assert.JSONEq(t, `{"type":"string","nullable":true,"maxLength":3}`, string(entry.Value))
-	assert.Contains(t,
-		openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/T/allOf/1"),
-		"declares a type that is not an object")
-	assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/T/allOf/1"), 1,
-		"a contradicted model is a warning, not the info a merely narrowed one gets")
+	enum, ok := typeByName(doc, "T").(*ir.Enum)
+	require.True(t, ok, "the null type: got %T", typeByName(doc, "T"))
+	assert.Empty(t, enum.Members)
+	assert.True(t, enum.Closed)
+	assert.ElementsMatch(t, []string{"openapi:properties", "openapi:maxLength"}, unmodeledKeys(enum.Unmodeled))
+	for _, entry := range []string{"/components/schemas/T/allOf/0", "/components/schemas/T/allOf/1"} {
+		assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, entry), 1, entry)
+	}
+	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning))
 }
 
 // TestAllOf_EntryWrittenByReferenceStillDerivesResidue pins the residue against

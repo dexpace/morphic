@@ -197,8 +197,7 @@ func describeValue(irValue ir.Value) string {
 // reference admits null is not settled here: schemaAdmitsNull reads the type
 // keyword at each use site (GitHub #288).
 func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCommon) (ir.TypeDef, []ir.Diagnostic) {
-	diags := []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.EmptyEnum, site.written,
-		"enum declares no member, so this position accepts no value; lowered as a closed enum with no members")}
+	diags := []ir.Diagnostic{emptyEnumFinding(loweringContext, site.written)}
 	enum := &ir.Enum{
 		TypeCommon: common,
 		ValueType:  site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny),
@@ -210,6 +209,30 @@ func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCo
 		diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
 	}
 	return enum, diags
+}
+
+// emptyEnumFinding is the one warning `enum: []`, written at the schema at
+// pointer, draws.
+func emptyEnumFinding(loweringContext lowering.Ctx, pointer jsontext.Pointer) ir.Diagnostic {
+	return loweringContext.DiagAt(ir.SeverityWarning, diag.EmptyEnum, pointer,
+		"enum declares no member, so this position accepts no value; lowered as a closed enum with no members")
+}
+
+// emptyEnumBesideConst lowers the const site's schema writes beside `enum: []`
+// (setsEnumEmpty): the closed Enum with no member the empty enum lowers to,
+// typed as a Literal of val is, the top type where no primitive types it, so
+// the const says nothing more and is neither kept nor reported, and the one
+// warning is the empty enum's (docs/compilers/openapi.md#enum-const).
+func emptyEnumBesideConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, val ir.Value) (builtPosition, []ir.Diagnostic) {
+	valueType := site.literalType(loweringContext, val)
+	if valueType == "" {
+		valueType = ir.PrimitiveAny
+	}
+	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		td := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
+		return td, valueSetReads(site.set, td)
+	})
+	return built, []ir.Diagnostic{emptyEnumFinding(loweringContext, site.written)}
 }
 
 // enumMembers converts the entries enumEntries kept into scalar members,
@@ -323,6 +346,9 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 	if err == nil && site.sharesNoMember(loweringContext) {
 		return emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
 	}
+	if err == nil && ownSetsApart(loweringContext, site.set) == setsEnumEmpty {
+		return emptyEnumBesideConst(loweringContext, ts, site, val)
+	}
 	if err == nil && ownSetsApart(loweringContext, site.set) == setsBottom {
 		return ownSetsBottom(loweringContext, ts, site), nil
 	}
@@ -399,6 +425,18 @@ func nullConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 func lowerNullAlone(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
 	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
+		return td, valueSetReads(site.set, td)
+	})
+}
+
+// lowerNullJoint hoists at the site's position the node an allOf whose
+// conjuncts admit null alone together lowers to (decision.nullJoint): the
+// closed Enum with no member `{type: 'null'}` lowers to, typed by no conjunct,
+// as no value of a type any of them names is left
+// (docs/compilers/openapi.md#allof-refinement).
+func lowerNullJoint(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
+	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		td := &ir.Enum{TypeCommon: common, ValueType: ir.PrimitiveAny, Closed: true}
 		return td, valueSetReads(site.set, td)
 	})
 }

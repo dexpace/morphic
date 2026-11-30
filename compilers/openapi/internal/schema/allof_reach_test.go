@@ -67,12 +67,12 @@ func withoutCode(diags []ir.Diagnostic, code string) []ir.Diagnostic {
 	return slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool { return d.Code == code })
 }
 
-// TestAllOf_ARefToATypeListHoldingNoObjectIsKept holds a $ref entry landing on
-// a type list that names no object, beside an object entry the two share null
-// with: the list has no object variant to compose, so the $ref is kept verbatim
-// with the info saying why, and no node takes one of the list's variants as its
-// base.
-func TestAllOf_ARefToATypeListHoldingNoObjectIsKept(t *testing.T) {
+// TestAllOf_ARefToATypeListHoldingNoObjectSharingNullIsTheNull holds a $ref
+// entry landing on a type list that names no object, beside an object entry
+// the two share null alone with: the position is the null type, as
+// `{type: 'null'}` is, the $ref kept verbatim with the info saying why, and no
+// node takes one of the list's variants as its base.
+func TestAllOf_ARefToATypeListHoldingNoObjectSharingNullIsTheNull(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    SIN: {type: [string, integer, 'null']}
     P: {allOf: [{$ref: '#/components/schemas/SIN'}, {type: [object, 'null'], properties: {a: {type: string}}}]}
@@ -84,7 +84,9 @@ func TestAllOf_ARefToATypeListHoldingNoObjectIsKept(t *testing.T) {
 	assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 	assert.JSONEq(t, `"#/components/schemas/SIN"`, string(kept.Value))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/P/allOf/0"),
-		"not an object alone")
+		"admit null alone together")
+	_, isEnum := typeByName(doc, "P").(*ir.Enum)
+	assert.True(t, isEnum, "the null type: got %T", typeByName(doc, "P"))
 	for id, td := range doc.Types {
 		if model, isModel := td.(*ir.Model); isModel && model.Base != nil {
 			assert.NotContains(t, string(model.Base.Target), "components/schemas/SIN", "%s composes a variant of the list", id)

@@ -63,6 +63,9 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 	if !refines {
 		return own
 	}
+	if own == ir.PrimitiveAny && refinement.emptyEnumType != "" {
+		own = refinement.emptyEnumType
+	}
 	return conjunctPrimitive(loweringContext, refinement, position, own, fits)
 }
 
@@ -97,6 +100,10 @@ const (
 	// setsEmpty marks sets of one value type a primitive names: the closed
 	// empty Enum of that type (emptyConstSet).
 	setsEmpty
+	// setsEnumEmpty marks `enum: []` beside a const it lies within: the closed
+	// empty Enum the const's value types, the empty enum the one fact
+	// (emptyEnumBesideConst).
+	setsEnumEmpty
 	// setsBottom marks sets of lists, of objects or of differing value types,
 	// which type no Enum: the bottom a false schema lowers to (ownSetsBottom).
 	setsBottom
@@ -116,6 +123,9 @@ func ownSetsApart(loweringContext lowering.Ctx, schema *statement.Schema) setsAp
 	enumSet := memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum())
 	if constSet.unread || enumSet.unread || constSet.kinds&kindNull != 0 {
 		return setsShare
+	}
+	if len(schema.Enum()) == 0 {
+		return setsEnumEmpty
 	}
 	for key := range constSet.values {
 		if _, shared := enumSet.values[key]; shared {
@@ -210,9 +220,14 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReads(schema, built.node)}
 		ownDispatch := dispatchOf(schema).besideAllOf()
 		apart := site.sharesNoMember(loweringContext)
+		refinementValue, _ := refinementOf(loweringContext, schema, pointer)
 		for _, rival := range []string{"enum", "const"} {
 			switch {
 			case !hasKey(schema, rival):
+			case refinementValue.emptyEnumType != "":
+				// The empty enum elected says the const beside it
+				// (emptyEnumBeside), which is neither kept nor passed over.
+				ownBuilt.read |= keyBit(rival)
 			case apart:
 				// Sets sharing no member are each kept, the position's as its
 				// node holds none of their members, and none passed over.

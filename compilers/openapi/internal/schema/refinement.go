@@ -69,6 +69,8 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	named string,
 ) string {
 	switch {
+	case principal == nil && decisionOf(loweringContext, schema).nullJoint:
+		return nodeShape(ir.KindEnum)
 	case principal == nil:
 		return undecidedShape
 	case principal.schema.Ref != nil && comp.subject() == "this schema":

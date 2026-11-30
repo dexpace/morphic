@@ -581,6 +581,9 @@ const (
 	byType typedBy = iota
 	// byNull marks a type naming null alone, which leaves no type to build.
 	byNull
+	// byNullJoint marks the conjuncts of an allOf admitting null alone
+	// together (decision.nullJoint), lowering as `{type: 'null'}` does.
+	byNullJoint
 	// byShape marks an object, an array or both, as the schema's shape keywords
 	// speak of them (untypedKinds).
 	byShape
@@ -612,6 +615,9 @@ func (t typing) object() bool { return len(t.types) == 1 && t.types[0] == statem
 // the one reading of that: lowerTyping builds by it, and a reader asking ahead
 // of the build what will stand there reads it too (nodeHomes, buildsModel).
 func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
+	if decisionOf(loweringContext, schema).nullJoint {
+		return typing{by: byNullJoint}
+	}
 	if types := effectiveTypes(schema); len(types) > 0 {
 		return typing{types: types}
 	}
@@ -647,6 +653,8 @@ func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 		// Every type schema names is null, so its value space is null and nothing
 		// else, which is no schemaless position's (docs/compilers/openapi.md#null-alone).
 		built = lowerNullAlone(loweringContext, ts, standingValueSet(schema, pointer, st))
+	case typingValue.by == byNullJoint:
+		built = lowerNullJoint(loweringContext, ts, standingValueSet(schema, pointer, st))
 	case typingValue.top():
 		built = builtPosition{id: ts.PrimitiveID(ir.PrimitiveAny)}
 	case typingValue.by == byShape && typingValue.object():
@@ -813,6 +821,10 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodele
 	named := make([]string, 0, len(dispatchValue.skipped))
 	apart := dispatchValue.won == "const" && emptySetNode(td) && setsApartAt(loweringContext, schema)
 	for _, keyword := range dispatchValue.skipped {
+		if keyword == "enum" && dispatchValue.won == "const" && ownSetsApart(loweringContext, schema) == setsEnumEmpty {
+			// The empty enum is the node the const lowered to (emptyEnumBesideConst).
+			continue
+		}
 		if apart && keyword == "enum" {
 			diags = append(diags, keepSetApart(loweringContext, td, unmodeled, schema, pointer)...)
 			continue

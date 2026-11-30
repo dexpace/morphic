@@ -420,7 +420,9 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 	for i, entry := range comp.entries {
 		switch {
 		case entry.schema.Ref == nil:
-			diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
+			if !restatesBase(loweringContext, position, comp, entry) {
+				diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
+			}
 			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, claims, comp, i)...)
 		case composesRef(loweringContext, entry, position):
 			refDiags, resolved := fillRefEntry(loweringContext, ts, fields, entry, hasBase && i == base)
@@ -435,6 +437,25 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 	apart, failedDiags := keepFailedRefs(loweringContext, ts, claims, comp, failed)
 	diags = append(diags, failedDiags...)
 	return append(diags, keepUncomposedRefs(loweringContext, ts, model, comp.pointer, apart, uncomposed)...)
+}
+
+// restatesBase reports whether the properties the inline entry
+// allOfEntryValue writes restate those of the referent of comp's one $ref
+// (restatesReferentProperties), the only properties position and comp write,
+// beside no union the composition distributes: they say nothing the Base does
+// not, so no member folds from them (docs/compilers/openapi.md#allof-refinement).
+func restatesBase(loweringContext lowering.Ctx, position *statement.Schema, comp allOfComposition, allOfEntryValue allOfEntry) bool {
+	ref := oneQuietRef(comp)
+	if ref == nil || position == nil || declaresUnion(position) || len(position.ObjectKeywords().Properties) > 0 {
+		return false
+	}
+	writers := 0
+	for _, entry := range comp.entries {
+		if entry.schema.Ref == nil && len(entry.schema.ObjectKeywords().Properties) > 0 {
+			writers++
+		}
+	}
+	return writers == 1 && restatesReferentProperties(loweringContext, ref, allOfEntryValue.schema.Schema)
 }
 
 // composesRef reports whether the $ref entry allOfEntryValue is a Base or a
