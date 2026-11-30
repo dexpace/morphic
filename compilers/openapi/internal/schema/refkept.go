@@ -478,7 +478,8 @@ func restatesReferentProperties(loweringContext lowering.Ctx, ref *statement.Sta
 		return false
 	}
 	referent, _ := declaredOf(loweringContext, ref)
-	if referent == nil || referent.Truth != statement.Stated {
+	if referent == nil || referent.Truth != statement.Stated || referent.Schema == schema {
+		// A schema naming itself restates nothing beside it.
 		return false
 	}
 	held := referent.ObjectKeywords().Properties

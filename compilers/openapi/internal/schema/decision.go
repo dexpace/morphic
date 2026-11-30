@@ -260,7 +260,7 @@ func usesOneRef(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 			return false
 		}
 	}
-	return quiet(schema, false)
+	return quiet(schema, restatesReferentProperties(loweringContext, ref, schema))
 }
 
 // oneQuietRef returns the statement of comp's one $ref entry, and nil where

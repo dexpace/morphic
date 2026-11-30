@@ -121,7 +121,9 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	base, hasBase := selectAllOfBase(loweringContext, comp.entries, schema, common.ID)
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, schema, base, hasBase, claims)...)
 	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil)
-	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
+	if !propertiesRestated(loweringContext, schema, comp) {
+		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
+	}
 	requireMembers(model, compositionRequired(schema.ObjectKeywords().Required, comp))
 	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, schema, comp)...)
 	diags = append(diags, applyFalseEntries(loweringContext, model, comp)...)
@@ -417,10 +419,11 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 	var diags []ir.Diagnostic
 	var failed []int
 	var uncomposed []wholeRefEntry
+	restated := propertiesRestated(loweringContext, position, comp)
 	for i, entry := range comp.entries {
 		switch {
 		case entry.schema.Ref == nil:
-			if !restatesBase(loweringContext, position, comp, entry) {
+			if !restated {
 				diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
 			}
 			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, claims, comp, i)...)
@@ -439,23 +442,33 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 	return append(diags, keepUncomposedRefs(loweringContext, ts, model, comp.pointer, apart, uncomposed)...)
 }
 
-// restatesBase reports whether the properties the inline entry
-// allOfEntryValue writes restate those of the referent of comp's one $ref
-// (restatesReferentProperties), the only properties position and comp write,
-// beside no union the composition distributes: they say nothing the Base does
-// not, so no member folds from them (docs/compilers/openapi.md#allof-refinement).
-func restatesBase(loweringContext lowering.Ctx, position *statement.Schema, comp allOfComposition, allOfEntryValue allOfEntry) bool {
+// propertiesRestated reports whether the properties position and comp's
+// inline entries write all restate those of the referent of comp's one $ref
+// (restatesReferentProperties), beside no union the composition distributes:
+// they say nothing the Base does not, wherever written, so no member folds
+// from them (docs/compilers/openapi.md#allof-refinement).
+func propertiesRestated(loweringContext lowering.Ctx, position *statement.Schema, comp allOfComposition) bool {
 	ref := oneQuietRef(comp)
-	if ref == nil || position == nil || declaresUnion(position) || len(position.ObjectKeywords().Properties) > 0 {
+	if ref == nil || position == nil || declaresUnion(position) {
 		return false
 	}
-	writers := 0
+	writers := []*statement.Schema{position}
 	for _, entry := range comp.entries {
-		if entry.schema.Ref == nil && len(entry.schema.ObjectKeywords().Properties) > 0 {
-			writers++
+		if entry.schema.Ref == nil {
+			writers = append(writers, entry.schema.Schema)
 		}
 	}
-	return writers == 1 && restatesReferentProperties(loweringContext, ref, allOfEntryValue.schema.Schema)
+	restated := false
+	for _, written := range writers {
+		if len(written.ObjectKeywords().Properties) == 0 {
+			continue
+		}
+		if !restatesReferentProperties(loweringContext, ref, written) {
+			return false
+		}
+		restated = true
+	}
+	return restated
 }
 
 // composesRef reports whether the $ref entry allOfEntryValue is a Base or a

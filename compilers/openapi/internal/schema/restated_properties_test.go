@@ -22,7 +22,12 @@ const restatedObj = `    Obj: {type: object, properties: {a: {type: string}, b: 
 // component and at a property.
 func restatedAt(t *testing.T, entry string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	schema := "{allOf: [{$ref: '#/components/schemas/Obj'}, " + entry + "]}"
+	return restatedAs(t, "{allOf: [{$ref: '#/components/schemas/Obj'}, "+entry+"]}")
+}
+
+// restatedAs compiles schema at a component and at a property.
+func restatedAs(t *testing.T, schema string) (*ir.Document, []ir.Diagnostic) {
+	t.Helper()
 	return parseFull(t, openapitest.ComponentSpecVer("3.1.0", restatedObj+"    S: "+schema+
 		"\n    H: {type: object, properties: {p: "+schema+"}}\n"))
 }
@@ -53,6 +58,41 @@ func TestRestatedProperties_AnEntryRestatingTheReferentsSaysNothing(t *testing.T
 			assert.Empty(t, cmp.Diff(twin.Types, doc.Types), entry)
 			assert.Equal(t, twinDiags, diags, entry)
 		}
+	}
+}
+
+// TestRestatedProperties_PropertiesBesideTheAllOfSayNothingToo holds the same
+// restatement written beside the allOf, in either key order, and on both the
+// position and an entry: the keywords beside the allOf are a conjunct as an
+// entry is, so each spelling lowers and reports as its twin without the
+// properties does.
+func TestRestatedProperties_PropertiesBesideTheAllOfSayNothingToo(t *testing.T) {
+	t.Parallel()
+	const props = "properties: {a: {type: string}, b: {type: integer}}"
+	twin, twinDiags := restatedAs(t, "{allOf: [{$ref: '#/components/schemas/Obj'}], type: object}")
+	for _, schema := range []string{
+		"{allOf: [{$ref: '#/components/schemas/Obj'}], type: object, " + props + "}",
+		"{type: object, " + props + ", allOf: [{$ref: '#/components/schemas/Obj'}]}",
+		"{type: object, " + props + ", allOf: [{$ref: '#/components/schemas/Obj'}, {" + props + "}]}",
+	} {
+		doc, diags := restatedAs(t, schema)
+		assert.Empty(t, cmp.Diff(twin.Types, doc.Types), schema)
+		assert.Equal(t, twinDiags, diags, schema)
+	}
+}
+
+// TestRestatedProperties_ASchemaNamingItselfKeepsItsProperties holds a schema
+// whose allOf names itself, directly or through a wrapper, beside the
+// properties it writes: they are what the $ref names, so they restate nothing
+// beside it, and the Model composing itself holds them.
+func TestRestatedProperties_ASchemaNamingItselfKeepsItsProperties(t *testing.T) {
+	t.Parallel()
+	for _, allOf := range []string{"[{$ref: '#/components/schemas/A'}]", "[{allOf: [{$ref: '#/components/schemas/A'}]}]"} {
+		doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+			"    A: {type: object, properties: {a: {type: string}}, allOf: "+allOf+"}\n"))
+		model, ok := typeByName(doc, "A").(*ir.Model)
+		require.True(t, ok, "%s: got %T", allOf, typeByName(doc, "A"))
+		assert.Len(t, model.Properties, 1, allOf)
 	}
 }
 

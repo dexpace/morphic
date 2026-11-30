@@ -2640,7 +2640,10 @@ name the same properties, each written alike, notes included, and the compositio
 too: beside the one `$ref` of `{allOf: [{$ref: Obj}, {type: object, properties: …}]}` restating
 `Obj`'s, the entry says nothing, and the position lowers as `{allOf: [{$ref: Obj}, {type:
 object}]}` does, the reference where a dry run finds its Model holding nothing beside its Base
-([`ref-use-site`](#ref-use-site)); one property written otherwise, by a note too, composes. Two schemas
+([`ref-use-site`](#ref-use-site)), and so do the same `properties` beside the `allOf`, wherever
+every writer of them restates the referent's, the referent is no schema naming itself, and no
+union beside it is distributed; one property
+written otherwise, by a note too, composes. Two schemas
 written alike in one document
 say the same where every relative `$ref` in them reads against one base: under an `$id` naming
 another URI, the same spelling may name another schema, while an absolute one names the same
@@ -2738,6 +2741,8 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestNullJoint_ARefSharingOnlyNullIsKept`,
   `schema.TestRestatedProperties_AnEntryRestatingTheReferentsSaysNothing`,
   `schema.TestRestatedProperties_AnEntrySayingMoreComposes`,
+  `schema.TestRestatedProperties_PropertiesBesideTheAllOfSayNothingToo`,
+  `schema.TestRestatedProperties_ASchemaNamingItselfKeepsItsProperties`,
   `schema.TestRefinement_NamesItsTargetAtEveryPosition`,
   `schema.TestRefinement_KeywordsLandAtEveryPosition`,
   `schema.TestRefinement_KeptKeywordsLandAtEveryPosition`,
