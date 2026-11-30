@@ -426,3 +426,33 @@ func assertEnumsAre(t *testing.T, doc *ir.Document, names ...string) {
 	slices.Sort(want)
 	assert.Equal(t, want, got, "no member is copied")
 }
+
+// TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin
+// holds contentEncoding and contentMediaType beside a $ref to an enum, on an
+// entry or beside the $ref, to their flat twin, the keyword on the enum: an
+// Enum has no Encoding field, so the twin keeps it verbatim, and the use keeps
+// it under the same key and reason, carrying no Encoding
+// (docs/compilers/openapi.md#allof-refinement).
+func TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin(t *testing.T) {
+	t.Parallel()
+	for name, written := range map[string]string{"contentEncoding": "contentEncoding: base64", "contentMediaType": "contentMediaType: text/plain"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseVerified(t, admissionSpec("3.1.0", "", "E: {type: string, enum: [a, b]}",
+				"Twin: {type: string, enum: [a, b], "+written+"}",
+				"Entry: {allOf: [{$ref: '#/components/schemas/E'}, {"+written+"}]}",
+				"Beside: {$ref: '#/components/schemas/E', "+written+"}"))
+			openapitest.RequireNoErrorDiags(t, diags)
+			twin, ok := kindNode(t, doc, componentID("Twin")).(*ir.Enum)
+			require.True(t, ok, "the twin is an Enum")
+			want := keptOn(twin)
+			require.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + name: ir.ReasonNoIRHome}, want, "the twin keeps the keyword")
+			for _, use := range []string{"Entry", "Beside"} {
+				scalar := requireComponentScalar(t, doc, use, componentID("E"))
+				assert.Nil(t, scalar.Encoding, "%s carries no Encoding", use)
+				assert.Equal(t, want, keptOn(scalar), "%s keeps what its twin keeps", use)
+			}
+			assertEnumsAre(t, doc, "E", "Twin")
+		})
+	}
+}

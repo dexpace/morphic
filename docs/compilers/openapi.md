@@ -2544,7 +2544,8 @@ as the flat spelling's `Scalar` is. The content vocabulary reads so beside a tar
 `string` or `bytes` ([`content-vocabulary`](#content-vocabulary)). Beside a `$ref` to an enum of
 one type writing no format or content keyword of its own, any format restricts the reference so,
 its `Encoding` naming the format: the members stay the enum's, and none is copied. One beside an
-enum writing a format is kept, as at any use.
+enum writing a format is kept, as at any use, and the content vocabulary beside an enum as its flat
+twin keeps it on the enum, which has no `Encoding` field: under its own key, `no_ir_home`.
 
 No tie goes by the order the conjuncts are written in. Of conjuncts lying within as many others, or
 of inline value sets holding the same values, a union goes before the words, which then bound it,
@@ -2742,6 +2743,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,
   `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
   `e2e.TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt`,
+  `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin`,
   `e2e.TestKeywordReach_AUUIDBesideARefToAStringIsAUUID`,
   `e2e.TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere`,
   `e2e.TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept`,
