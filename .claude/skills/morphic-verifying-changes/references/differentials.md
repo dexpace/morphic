@@ -173,12 +173,12 @@ whether the answer means anything.
 `memo-across-charged-walks`
 
 - **Rule.** Where a walk charged to a budget reuses a result another walk memoized, the memo records
-  what reading it spent and charges that to each reuse, or the change compiles both orders of the
-  two readers at the first one's spend and one below it, and shows one verdict. A reuse charging
-  nothing lets whether a walk runs out turn on which walk read first.
-- **Why.** The order oracle compiles at default budgets, which no committed spec nears, so a charge
-  turning on order passed it (#1519); a memo reused across charged walks is one such charge
-  (#2348).
+  what reading it spent and charges that to each reuse, since a reuse charging nothing lets whether
+  a walk runs out turn on which walk read first. Otherwise the change shows one verdict by
+  `.claude/skills/morphic-reviewing-prs/references/determinism.md#two-orders-at-every-limit`, at
+  the first reader's spend and one below it.
+- **Why.** The order oracle passes a charge turning on order at default budgets (#1519), and a memo
+  reused across charged walks is one such charge (#2348).
 - **Probe.** Two readers of one memoized target, the first set near its budget: compile both orders
   at that budget and diff the documents and diagnostics.
 
