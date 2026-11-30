@@ -61,7 +61,13 @@ and the bounds the position declares with those of the alias scalars it reaches,
 them. Past those, the value is judged as the one value admission reader judges it
 (`ir.ValueAdmissionReader`), reported only where it says no: a union by its variants, a `Model` by its
 composition, a list's elements and an object's members. The reader holds no source's vocabulary here,
-so a value only an entry kept verbatim would refuse is not reported. A value that is a reference or a
+so a value only an entry kept verbatim would refuse is not reported. Nor does it refuse a value a fact
+it cannot read may admit: one of another kind than a container or a `Model` a heuristic shaped
+(`Provenance.Inferred`), here at the position too; a member a `Model` closed after composition does
+not evaluate where a model of its composition keeps an entry it cannot read, which may evaluate it;
+and an object an `anyOf` refuses only through members its variants, each closed after composition,
+leave unevaluated, which another variant matching it may evaluate. A member a map the composition
+names is evaluated, the map judging its value. A value that is a reference or a
 constructor, a type holding anything (an alias chain ending at the top type included), an external
 type, an unknown type and a position written in an encoding are not judged. The sites are a property's, a parameter's and a header's default and
 examples, a type's own examples (a null one says the example is absent and is not judged), and in an

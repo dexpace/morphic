@@ -71,7 +71,7 @@ func (call *admissionCall) modelFactsOf(id TypeID) *modelFacts {
 // read.
 func (call *admissionCall) modelVerdict(id TypeID, value *Value, depth int) (verdict, []admissionEdge) {
 	if value.Kind != ValueObject {
-		return refused(), nil
+		return kindRefused(call.nodeOf(id)), nil
 	}
 	reader := call.reader
 	facts := call.modelFactsOf(id)
@@ -176,8 +176,9 @@ func (call *admissionCall) closureVerdict(id TypeID, own *modelFacts, field *Fie
 // it holds a catch-all with a value, which then judges the member as that
 // model's closure, or where it names a map, whose catch-all evaluates every
 // member and judges it as an entry of the composition; unknown where one holds
-// patterns alone or the composition names a union, whose variants may evaluate
-// it; and no otherwise.
+// patterns alone, keeps an entry ir cannot read, an applicator that may
+// evaluate it among them, or the composition names a union, whose variants
+// may evaluate it; and no otherwise.
 func (call *admissionCall) evaluatedVerdict(own *modelFacts) verdict {
 	if own.holdsMap {
 		return admitted()
@@ -185,6 +186,9 @@ func (call *admissionCall) evaluatedVerdict(own *modelFacts) verdict {
 	judged := refused()
 	for _, id := range own.composition {
 		model, _ := call.nodeOf(id).(*Model)
+		if keepsUnreadAssertion(model.Unmodeled) {
+			judged = undecided()
+		}
 		switch catchAll := model.AdditionalProperties; {
 		case catchAll == nil:
 		case catchAll.Value != nil:
@@ -196,5 +200,19 @@ func (call *admissionCall) evaluatedVerdict(own *modelFacts) verdict {
 	if own.holdsUnion {
 		return undecided()
 	}
+	if judged.admission == AdmitsNo {
+		judged.unevaluatedOnly = true
+	}
 	return judged
+}
+
+// keepsUnreadAssertion reports whether unmodeled keeps an entry validating what
+// the IR does not model, or a degraded one, which ir reads no further.
+func keepsUnreadAssertion(unmodeled Unmodeled) bool {
+	for _, entry := range unmodeled {
+		if entry.Reason == ReasonValidationOnly || entry.Reason == ReasonDegradedLowering {
+			return true
+		}
+	}
+	return false
 }

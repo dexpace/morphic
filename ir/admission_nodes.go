@@ -184,7 +184,7 @@ func enumVerdict(enum *Enum, value *Value, depth int) verdict {
 // element type admits, held to its bounds and its encoding.
 func (call *admissionCall) listVerdict(list *List, value *Value, depth int) verdict {
 	if value.Kind != ValueList {
-		return refused()
+		return kindRefused(list)
 	}
 	judged := constraintsVerdict(list.Constraints, value, depth)
 	if list.Encoding != nil {
@@ -201,7 +201,7 @@ func (call *admissionCall) listVerdict(list *List, value *Value, depth int) verd
 // held to its bounds.
 func (call *admissionCall) tupleVerdict(tuple *Tuple, value *Value, depth int) verdict {
 	if value.Kind != ValueList {
-		return refused()
+		return kindRefused(tuple)
 	}
 	judged := constraintsVerdict(tuple.Constraints, value, depth)
 	for i := range value.List {
@@ -222,7 +222,7 @@ func (call *admissionCall) tupleVerdict(tuple *Tuple, value *Value, depth int) v
 // type admits, held to its bounds.
 func (call *admissionCall) mapVerdict(mapType *MapT, value *Value, depth int) verdict {
 	if value.Kind != ValueObject {
-		return refused()
+		return kindRefused(mapType)
 	}
 	judged := constraintsVerdict(mapType.Constraints, value, depth)
 	for i := range value.Object {
@@ -239,4 +239,14 @@ func (call *admissionCall) keyVerdict(key *TypeRef, name string, depth int) verd
 		return admitted()
 	}
 	return call.judgeRef(*key, &Value{Kind: ValueString, String: name}, depth+1)
+}
+
+// kindRefused is a container's or a model's verdict on a value of another
+// kind: no, but unknown where a heuristic gave the node its shape
+// (Provenance.Inferred), since the source may admit values of every kind.
+func kindRefused(node TypeDef) verdict {
+	if node.Common().Provenance.Inferred != "" {
+		return undecided()
+	}
+	return refused()
 }

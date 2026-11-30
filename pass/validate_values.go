@@ -144,10 +144,12 @@ func parameterOf(operation *ir.Operation, id ir.ParameterID) *ir.Parameter {
 
 // fits returns why value is no value of the site's type, or "" when it is one
 // or the check leaves it alone: a value that is a reference or a constructor, a
-// type nothing declares, one holding anything or an external type, and a value
-// written in an encoding. Past the membership, null and encoding checks, the
-// type is asked of the run's value admission reader (admitted), which judges a
-// union by its variants and a Model by its composition.
+// type nothing declares, one holding anything or an external type, a value
+// written in an encoding, and one of another kind than a container or model a
+// heuristic shaped (Provenance.Inferred). Past the membership, null and
+// encoding checks, the type is asked of the run's value admission reader
+// (admitted), which judges a union by its variants and a Model by its
+// composition.
 func (s *valueSite) fits(value *ir.Value) string {
 	if value == nil || value.Kind == ir.ValueRefKind || value.Kind == ir.ValueConstructor {
 		return ""
@@ -170,6 +172,9 @@ func (s *valueSite) fits(value *ir.Value) string {
 		return "is not the value of literal " + string(target)
 	default:
 		// a value of any other type is judged by its kind below
+	}
+	if holdsParts(sh) && !admits(sh, value.Kind) && td.Common().Provenance.Inferred != "" {
+		return "" // a heuristic gave the node its kind, so the source may admit every kind, null among them
 	}
 	if value.Kind == ir.ValueNull {
 		return s.fitsNull(value, sh, nullOK)

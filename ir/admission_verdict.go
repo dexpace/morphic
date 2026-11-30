@@ -11,12 +11,15 @@ import (
 	"unicode/utf8"
 )
 
-// verdict is one judgment a [ValueAdmissionReader] makes: its answer, and for
-// a yes whether it rests on a fact no reader read, a kept entry or an encoding
-// with no source vocabulary to ask, which a oneOf counts as unknown.
+// verdict is one judgment a [ValueAdmissionReader] makes: its answer; for a
+// yes whether it rests on a fact no reader read, a kept entry or an encoding
+// with no source vocabulary to ask, which a oneOf counts as unknown; and for a
+// no whether it rests only on members a model closed after composition does
+// not evaluate, which an anyOf's other variants may (unevaluatedOnly).
 type verdict struct {
-	admission Admission
-	unread    bool
+	admission       Admission
+	unread          bool
+	unevaluatedOnly bool
 }
 
 // admitted, refused and undecided are the three answers, a yes resting on no
@@ -33,17 +36,25 @@ func verdictOf(ok bool) verdict {
 	return refused()
 }
 
-// and is both judgments at once: no where either refuses, unknown where
-// either cannot say, and otherwise a yes resting on what either rests on.
+// and is both judgments at once: no where either refuses, resting only on
+// members left unevaluated where every no does, unknown where either cannot
+// say, and otherwise a yes resting on what either rests on.
 func (judged verdict) and(other verdict) verdict {
 	switch {
 	case judged.admission == AdmitsNo || other.admission == AdmitsNo:
-		return refused()
+		return verdict{admission: AdmitsNo,
+			unevaluatedOnly: judged.leftUnevaluatedOrNotNo() && other.leftUnevaluatedOrNotNo()}
 	case judged.admission == AdmitsUnknown || other.admission == AdmitsUnknown:
 		return undecided()
 	default:
 		return verdict{admission: AdmitsYes, unread: judged.unread || other.unread}
 	}
+}
+
+// leftUnevaluatedOrNotNo reports whether judged is no refusal, or one resting
+// only on members left unevaluated.
+func (judged verdict) leftUnevaluatedOrNotNo() bool {
+	return judged.admission != AdmitsNo || judged.unevaluatedOnly
 }
 
 // capped is the judgment where a fact the reader cannot read bears on it: a

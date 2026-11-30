@@ -261,3 +261,32 @@ func TestValidate_NullIsJudgedByAUnionsVariants(t *testing.T) {
 		assert.Equal(t, tc.refused, len(got) == 1, tc.name)
 	}
 }
+
+// TestValidate_AValueOfAnotherKindThanAHeuristicShapeDrawsNothing pins a
+// default of another kind than a model or list a heuristic shaped
+// (Provenance.Inferred): the source may admit every kind, so it draws nothing,
+// while the same node unmarked refuses it, and one of the node's own kind is
+// still judged.
+func TestValidate_AValueOfAnotherKindThanAHeuristicShapeDrawsNothing(t *testing.T) {
+	t.Parallel()
+	shaped := ir.Provenance{Pointer: "/shaped", Inferred: "kind-inference"}
+	for _, tc := range []struct {
+		name    string
+		node    ir.TypeDef
+		value   *ir.Value
+		refused bool
+	}{
+		{"a string against a shaped model", &ir.Model{ID: "type/n", Provenance: shaped}, text("s"), false},
+		{"a string against a shaped list", &ir.List{ID: "type/n", ElementType: stringT, Provenance: shaped}, text("s"), false},
+		{"null against a shaped model", &ir.Model{ID: "type/n", Provenance: shaped}, null(), false},
+		{"null against an unmarked model", &ir.Model{ID: "type/n", Provenance: provAt("type/n")}, null(), true},
+		{"a string against an unmarked model", &ir.Model{ID: "type/n", Provenance: provAt("type/n")}, text("s"), true},
+		{"a list holding no string against a shaped list", &ir.List{ID: "type/n", ElementType: stringT, Provenance: shaped},
+			&ir.Value{Kind: ir.ValueList, List: []ir.Value{*number("1")}}, true},
+	} {
+		doc := admissionDoc(ir.TypeRef{Target: "type/n"}, tc.value)
+		doc.Types["type/n"] = tc.node
+		got := found(t, doc, defaultCode)
+		assert.Equal(t, tc.refused, len(got) == 1, tc.name)
+	}
+}

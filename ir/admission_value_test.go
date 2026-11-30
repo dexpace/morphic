@@ -175,11 +175,13 @@ func TestValueAdmissionReader_JudgesAValueByItsConstraints(t *testing.T) {
 }
 
 // compositionTypes is the composition the model rows judge: B, an open object
-// typing a and, through its catch-all, every other member as a string; C
-// composing it with c; D requiring an integer z; CB, closed after composition
-// over B; BU, closed after composition declaring a; CB2, closed after
-// composition over BU, declaring b; DB requiring an integer b; and CM, closed
-// after composition over MapS, a map of strings.
+// typing a and every other member as a string; C composing it with c; D
+// requiring an integer z; CB, closed after composition over B; BU, closed
+// after composition declaring a; CB2, closed after composition over BU,
+// declaring b; DB requiring an integer b; CM, closed after composition over a
+// map of strings; CK, closed after composition keeping a dependentSchemas;
+// VBar and VBaz, closed after composition over a part requiring bar or baz,
+// and their anyOf and oneOf; and a model a heuristic shaped.
 func compositionTypes() []ir.TypeDef {
 	integer := primitiveRef(ir.PrimitiveInteger)
 	text := primitiveRef(ir.PrimitiveString)
@@ -199,6 +201,16 @@ func compositionTypes() []ir.TypeDef {
 		model("type/Closed", ir.AdditionalClosed, nil, propertyOf("type/Closed", "a", integer, false)),
 		&ir.MapT{ID: "type/MapS", Value: text},
 		model("type/CM", ir.AdditionalClosedAfterComposition, new(refTo("type/MapS"))),
+		&ir.Model{ID: "type/CK", Additional: ir.AdditionalClosedAfterComposition, Properties: []ir.Property{propertyOf("type/CK", "a", integer, false)},
+			Unmodeled: ir.Unmodeled{"openapi:dependentSchemas": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"a":{"properties":{"z":{}}}}`)}}},
+		model("type/BarPart", ir.AdditionalUnspecified, nil, propertyOf("type/BarPart", "bar", text, true)),
+		model("type/BazPart", ir.AdditionalUnspecified, nil, propertyOf("type/BazPart", "baz", text, true)),
+		model("type/VBar", ir.AdditionalClosedAfterComposition, new(refTo("type/BarPart")), propertyOf("type/VBar", "foo", text, false)),
+		model("type/VBaz", ir.AdditionalClosedAfterComposition, new(refTo("type/BazPart")), propertyOf("type/VBaz", "foo", text, false)),
+		admissionUnion("type/AnyV", false, refTo("type/VBar"), refTo("type/VBaz")),
+		admissionUnion("type/OneV", true, refTo("type/VBar"), refTo("type/VBaz")),
+		&ir.Model{ID: "type/Inferred", Provenance: ir.Provenance{Inferred: "kind-inference"},
+			Properties: []ir.Property{propertyOf("type/Inferred", "a", integer, false)}},
 		admissionUnion("type/CorD", true, refTo("type/C"), refTo("type/D")),
 		admissionUnion("type/CB2orDB", true, refTo("type/CB2"), refTo("type/DB")),
 	}
@@ -232,7 +244,16 @@ func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
 		{"CM admits a member the map it composes evaluates", "type/CM", objectOf("z", textValue("s")), ir.AdmitsYes},
 		{"and refuses one the map's catch-all refuses", "type/CM", objectOf("z", numberValue("1")), ir.AdmitsNo},
 		{"BU, composing no catch-all, refuses a member it does not declare", "type/BU", objectOf("z", textValue("s")), ir.AdmitsNo},
+		{"CK, keeping an applicator that may evaluate it, cannot tell", "type/CK", objectOf("a", numberValue("1"), "z", textValue("s")), ir.AdmitsUnknown},
 		{"a model refuses what is no object", "type/D", numberValue("1"), ir.AdmitsNo},
+		{"a model a heuristic shaped cannot tell of another kind", "type/Inferred", textValue("s"), ir.AdmitsUnknown},
+		{"or of null", "type/Inferred", nullValue(), ir.AdmitsUnknown},
+		{"nor of its own kind where a member is refused", "type/Inferred", objectOf("a", textValue("s")), ir.AdmitsNo},
+		{"an anyOf whose variants each leave a member unevaluated cannot tell", "type/AnyV",
+			objectOf("foo", textValue("f"), "bar", textValue("b"), "baz", textValue("z")), ir.AdmitsUnknown},
+		{"a oneOf of them refuses it", "type/OneV", objectOf("foo", textValue("f"), "bar", textValue("b"), "baz", textValue("z")), ir.AdmitsNo},
+		{"an anyOf every variant of which refuses another way refuses", "type/AnyV", objectOf("foo", textValue("f")), ir.AdmitsNo},
+		{"an anyOf a variant of which evaluates every member admits", "type/AnyV", objectOf("foo", textValue("f"), "bar", textValue("b")), ir.AdmitsYes},
 	} {
 		assert.Equal(t, tc.want, reader.Admits(refTo(tc.model), tc.value), "%s", tc.name)
 	}

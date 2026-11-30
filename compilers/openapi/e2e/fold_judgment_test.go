@@ -483,6 +483,11 @@ func TestValueAdmission_PassJudgesUnionsAndModelsOnACompiledDocument(t *testing.
 		"Nullable: {type: [string, 'null'], maxLength: 9}",
 		"MapS: {type: object, additionalProperties: {type: string}}",
 		"CM: {allOf: [{$ref: '#/components/schemas/MapS'}], unevaluatedProperties: false}",
+		"UA: {type: object, properties: {foo: {type: string}}, anyOf: [{properties: {bar: {type: string}}, required: [bar]}, "+
+			"{properties: {baz: {type: string}}, required: [baz]}], unevaluatedProperties: false}",
+		"Dep: {type: object, properties: {foo: {type: string}}, dependentSchemas: {foo: {properties: {bar: {const: bar}}}}, "+
+			"unevaluatedProperties: false}",
+		"Shape: {properties: {t: {type: string}}, required: [t]}",
 		"H: {type: object, properties: {"+strings.Join([]string{
 			"u: {oneOf: [{type: string}, {type: integer}], default: true}",
 			"ui: {oneOf: [{type: string}, {type: integer}], default: 3}",
@@ -504,6 +509,10 @@ func TestValueAdmission_PassJudgesUnionsAndModelsOnACompiledDocument(t *testing.
 			"cm: {$ref: '#/components/schemas/CM', default: {z: s}}",
 			"cmBad: {$ref: '#/components/schemas/CM', default: {z: 1}}",
 			"bu: {$ref: '#/components/schemas/BU', default: {z: s}}",
+			"ua: {$ref: '#/components/schemas/UA', default: {foo: f, bar: b, baz: z}}",
+			"uaNone: {$ref: '#/components/schemas/UA', default: {foo: f}}",
+			"dep: {$ref: '#/components/schemas/Dep', default: {foo: f, bar: bar}}",
+			"shape: {allOf: [{$ref: '#/components/schemas/Shape'}], default: ''}",
 		}, ", ")+"}}")
 	_, diags := compiledAndValidated(t, spec)
 	var refused []string
@@ -513,7 +522,7 @@ func TestValueAdmission_PassJudgesUnionsAndModelsOnACompiledDocument(t *testing.
 		}
 	}
 	slices.Sort(refused)
-	assert.Equal(t, []string{"bu", "cc", "cmBad", "cz", "nul", "sboth", "snone", "tm2", "u"}, refused)
+	assert.Equal(t, []string{"bu", "cc", "cmBad", "cz", "nul", "sboth", "snone", "tm2", "u", "uaNone"}, refused)
 }
 
 // TestValueAdmission_ACycleOfUnionsJudgesAlikeWhereverItIsEntered holds the
