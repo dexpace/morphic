@@ -461,12 +461,12 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 		principal, undecided = leastSet(conjuncts), false
 	case undecided:
 		principal = &conjuncts[0]
-	case principal == nil && nullOnly(read.joint) && nullAloneConjunct(conjuncts) != nil:
-		// The conjuncts meet in null alone: the one saying so is the null
-		// type, whatever a $ref beside it admits besides.
-		principal = nullAloneConjunct(conjuncts)
 	case principal == nil:
-		principal = admissionReader.chooseConjunctToLowerFrom(conjuncts, electable)
+		// Conjuncts meeting in null alone are the null type the one saying so
+		// is, whatever a $ref beside it admits besides.
+		if principal = nullAloneConjunct(conjuncts, read.joint); principal == nil {
+			principal = admissionReader.chooseConjunctToLowerFrom(conjuncts, electable)
+		}
 	}
 	refinementValue := refinement{votes: votes, joint: read.joint, held: heldBy(loweringContext, principal),
 		contradicts: read.contradicts, sharesNoMember: empty}
@@ -479,21 +479,18 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 	return decision{r: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, refines: refines, aside: read.aside}
 }
 
-// nullOnly reports whether joint, what a conjunction's conjuncts admit
-// together, is null alone.
-func nullOnly(joint admitted) bool {
-	return joint.reachable() && joint.kinds == kindNull
-}
-
-// nullAloneConjunct returns the first of conjuncts whose own read admits null
-// alone, nil for none.
-func nullAloneConjunct(conjuncts []conjunct) *conjunct {
-	for i := range conjuncts {
-		if conjuncts[i].read.reachable() && conjuncts[i].read.kinds == kindNull {
-			return &conjuncts[i]
-		}
+// nullAloneConjunct returns, where joint, what conjuncts admit together, is
+// null alone, the first of them whose own read admits null alone, and nil
+// otherwise.
+func nullAloneConjunct(conjuncts []conjunct, joint admitted) *conjunct {
+	at := -1
+	if joint.reachable() && joint.kinds == kindNull {
+		at = slices.IndexFunc(conjuncts, func(cj conjunct) bool { return cj.read.reachable() && cj.read.kinds == kindNull })
 	}
-	return nil
+	if at < 0 {
+		return nil
+	}
+	return &conjuncts[at]
 }
 
 // conjunctionKinds returns the kinds schema lowers to, null aside, and
@@ -1100,12 +1097,11 @@ func idiomWidens(loweringContext lowering.Ctx, st *statement.Statement, expands 
 		switch {
 		case conjunctValue.Ref != nil:
 			references++
-		case conjunctValue.Truth.ReadsFalse():
+		case conjunctValue.Truth.ReadsFalse() || stated(conjunctValue.Schema) &&
+			(conjunctValue.Capped || declaresUnion(conjunctValue.Schema) || writesStructure(conjunctValue.Schema)):
+			// A `false` conjunct keeps null out; a union or structure stops it.
 			return false
-		case !stated(conjunctValue.Schema):
-		case conjunctValue.Capped || declaresUnion(conjunctValue.Schema) || writesStructure(conjunctValue.Schema):
-			return false
-		default:
+		case stated(conjunctValue.Schema):
 			own = own.conjoin(writtenNull(loweringContext, conjunctValue.Schema))
 		}
 	}
