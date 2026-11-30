@@ -59,404 +59,8 @@
     }
   ],
   "types": {
-    "type/anonymous/components/schemas/Many/allOf/0/oneOf/0": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Many/allOf/0/oneOf/0",
-      "name": {
-        "hint": "variant_0"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/0/oneOf/0"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Many/allOf/0/oneOf/0/string:v1",
-          "name": {
-            "source": "v1",
-            "canonical": "v_1"
-          },
-          "value": {
-            "kind": "string",
-            "string": "v1"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Many/allOf/0/oneOf/1": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Many/allOf/0/oneOf/1",
-      "name": {
-        "hint": "variant_1"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/0/oneOf/1"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Many/allOf/0/oneOf/1/string:v2",
-          "name": {
-            "source": "v2",
-            "canonical": "v_2"
-          },
-          "value": {
-            "kind": "string",
-            "string": "v2"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Many/allOf/0/oneOf/2": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Many/allOf/0/oneOf/2",
-      "name": {
-        "hint": "variant_2"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/0/oneOf/2"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Many/allOf/0/oneOf/2/string:v3",
-          "name": {
-            "source": "v3",
-            "canonical": "v_3"
-          },
-          "value": {
-            "kind": "string",
-            "string": "v3"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Many/allOf/0/oneOf/3": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Many/allOf/0/oneOf/3",
-      "name": {
-        "hint": "variant_3"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/0/oneOf/3"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Many/allOf/0/oneOf/3/string:v4",
-          "name": {
-            "source": "v4",
-            "canonical": "v_4"
-          },
-          "value": {
-            "kind": "string",
-            "string": "v4"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Many/allOf/0/oneOf/4": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Many/allOf/0/oneOf/4",
-      "name": {
-        "hint": "variant_4"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/0/oneOf/4"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Many/allOf/0/oneOf/4/string:v5",
-          "name": {
-            "source": "v5",
-            "canonical": "v_5"
-          },
-          "value": {
-            "kind": "string",
-            "string": "v5"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Many/allOf/0/oneOf/5": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Many/allOf/0/oneOf/5",
-      "name": {
-        "hint": "variant_5"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/0/oneOf/5"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Many/allOf/0/oneOf/5/string:v6",
-          "name": {
-            "source": "v6",
-            "canonical": "v_6"
-          },
-          "value": {
-            "kind": "string",
-            "string": "v6"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Many/allOf/0/oneOf/6": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Many/allOf/0/oneOf/6",
-      "name": {
-        "hint": "variant_6"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/0/oneOf/6"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Many/allOf/0/oneOf/6/string:v7",
-          "name": {
-            "source": "v7",
-            "canonical": "v_7"
-          },
-          "value": {
-            "kind": "string",
-            "string": "v7"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Many/allOf/0/oneOf/7": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Many/allOf/0/oneOf/7",
-      "name": {
-        "hint": "variant_7"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/0/oneOf/7"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Many/allOf/0/oneOf/7/string:v8",
-          "name": {
-            "source": "v8",
-            "canonical": "v_8"
-          },
-          "value": {
-            "kind": "string",
-            "string": "v8"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Many/allOf/0/oneOf/8": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Many/allOf/0/oneOf/8",
-      "name": {
-        "hint": "variant_8"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/0/oneOf/8"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Many/allOf/0/oneOf/8/string:v9",
-          "name": {
-            "source": "v9",
-            "canonical": "v_9"
-          },
-          "value": {
-            "kind": "string",
-            "string": "v9"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Many/allOf/0/oneOf/9": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Many/allOf/0/oneOf/9",
-      "name": {
-        "hint": "variant_9"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/0/oneOf/9"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Many/allOf/0/oneOf/9/string:v10",
-          "name": {
-            "source": "v10",
-            "canonical": "v_10"
-          },
-          "value": {
-            "kind": "string",
-            "string": "v10"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Shared/allOf/0/anyOf/0": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Shared/allOf/0/anyOf/0",
-      "name": {
-        "hint": "variant_0"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Shared/allOf/0/anyOf/0"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Shared/allOf/0/anyOf/0/string:a",
-          "name": {
-            "source": "a",
-            "canonical": "a"
-          },
-          "value": {
-            "kind": "string",
-            "string": "a"
-          },
-          "docs": {}
-        },
-        {
-          "id": "enum-member/anonymous/components/schemas/Shared/allOf/0/anyOf/0/string:b",
-          "name": {
-            "source": "b",
-            "canonical": "b"
-          },
-          "value": {
-            "kind": "string",
-            "string": "b"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
-    "type/anonymous/components/schemas/Shared/allOf/0/anyOf/1": {
-      "kind": "enum",
-      "id": "type/anonymous/components/schemas/Shared/allOf/0/anyOf/1",
-      "name": {
-        "hint": "variant_1"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Shared/allOf/0/anyOf/1"
-      },
-      "valueType": "string",
-      "members": [
-        {
-          "id": "enum-member/anonymous/components/schemas/Shared/allOf/0/anyOf/1/string:b",
-          "name": {
-            "source": "b",
-            "canonical": "b"
-          },
-          "value": {
-            "kind": "string",
-            "string": "b"
-          },
-          "docs": {}
-        },
-        {
-          "id": "enum-member/anonymous/components/schemas/Shared/allOf/0/anyOf/1/string:c",
-          "name": {
-            "source": "c",
-            "canonical": "c"
-          },
-          "value": {
-            "kind": "string",
-            "string": "c"
-          },
-          "docs": {}
-        }
-      ],
-      "closed": true,
-      "flags": false
-    },
     "type/openapi/components/schemas/Many": {
-      "kind": "union",
+      "kind": "enum",
       "id": "type/openapi/components/schemas/Many",
       "name": {
         "source": "Many",
@@ -476,118 +80,88 @@
             "source": 0,
             "pointer": "/components/schemas/Many/allOf/1/enum"
           }
+        },
+        "openapi:oneOf": {
+          "reason": "degraded_lowering",
+          "value": [
+            {
+              "enum": [
+                "v1"
+              ]
+            },
+            {
+              "enum": [
+                "v2"
+              ]
+            },
+            {
+              "enum": [
+                "v3"
+              ]
+            },
+            {
+              "enum": [
+                "v4"
+              ]
+            },
+            {
+              "enum": [
+                "v5"
+              ]
+            },
+            {
+              "enum": [
+                "v6"
+              ]
+            },
+            {
+              "enum": [
+                "v7"
+              ]
+            },
+            {
+              "enum": [
+                "v8"
+              ]
+            },
+            {
+              "enum": [
+                "v9"
+              ]
+            },
+            {
+              "enum": [
+                "v10"
+              ]
+            }
+          ],
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Many/allOf/0/oneOf"
+          }
         }
       },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Many"
       },
-      "variants": [
+      "valueType": "string",
+      "members": [
         {
+          "id": "enum-member/openapi/components/schemas/Many/string:v3",
           "name": {
-            "hint": "variant_0"
+            "source": "v3",
+            "canonical": "v_3"
           },
-          "type": {
-            "target": "type/anonymous/components/schemas/Many/allOf/0/oneOf/0",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_1"
-          },
-          "type": {
-            "target": "type/anonymous/components/schemas/Many/allOf/0/oneOf/1",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_2"
-          },
-          "type": {
-            "target": "type/anonymous/components/schemas/Many/allOf/0/oneOf/2",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_3"
-          },
-          "type": {
-            "target": "type/anonymous/components/schemas/Many/allOf/0/oneOf/3",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_4"
-          },
-          "type": {
-            "target": "type/anonymous/components/schemas/Many/allOf/0/oneOf/4",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_5"
-          },
-          "type": {
-            "target": "type/anonymous/components/schemas/Many/allOf/0/oneOf/5",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_6"
-          },
-          "type": {
-            "target": "type/anonymous/components/schemas/Many/allOf/0/oneOf/6",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_7"
-          },
-          "type": {
-            "target": "type/anonymous/components/schemas/Many/allOf/0/oneOf/7",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_8"
-          },
-          "type": {
-            "target": "type/anonymous/components/schemas/Many/allOf/0/oneOf/8",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_9"
-          },
-          "type": {
-            "target": "type/anonymous/components/schemas/Many/allOf/0/oneOf/9",
-            "nullable": false
+          "value": {
+            "kind": "string",
+            "string": "v3"
           },
           "docs": {}
         }
       ],
-      "exclusive": true,
-      "wireTagged": false,
       "closed": true,
-      "inputOnly": false
+      "flags": false
     },
     "type/openapi/components/schemas/Nested": {
       "kind": "enum",
@@ -599,41 +173,6 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
-      "unmodeled": {
-        "openapi:anyOf": {
-          "reason": "degraded_lowering",
-          "value": [
-            {
-              "enum": [
-                "s1",
-                "s2",
-                "s3",
-                "s4",
-                "s5"
-              ]
-            },
-            {
-              "anyOf": [
-                {
-                  "enum": [
-                    "p",
-                    "q"
-                  ]
-                },
-                {
-                  "enum": [
-                    "s1"
-                  ]
-                }
-              ]
-            }
-          ],
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/Nested/allOf/0/anyOf"
-          }
-        }
-      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Nested"
@@ -669,7 +208,7 @@
       "flags": false
     },
     "type/openapi/components/schemas/Shared": {
-      "kind": "union",
+      "kind": "enum",
       "id": "type/openapi/components/schemas/Shared",
       "name": {
         "source": "Shared",
@@ -679,6 +218,27 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
+        "openapi:anyOf": {
+          "reason": "degraded_lowering",
+          "value": [
+            {
+              "enum": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "enum": [
+                "b",
+                "c"
+              ]
+            }
+          ],
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Shared/allOf/0/anyOf"
+          }
+        },
         "openapi:enum": {
           "reason": "degraded_lowering",
           "value": [
@@ -695,32 +255,23 @@
         "source": 0,
         "pointer": "/components/schemas/Shared"
       },
-      "variants": [
+      "valueType": "string",
+      "members": [
         {
+          "id": "enum-member/openapi/components/schemas/Shared/string:b",
           "name": {
-            "hint": "variant_0"
+            "source": "b",
+            "canonical": "b"
           },
-          "type": {
-            "target": "type/anonymous/components/schemas/Shared/allOf/0/anyOf/0",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_1"
-          },
-          "type": {
-            "target": "type/anonymous/components/schemas/Shared/allOf/0/anyOf/1",
-            "nullable": false
+          "value": {
+            "kind": "string",
+            "string": "b"
           },
           "docs": {}
         }
       ],
-      "exclusive": false,
-      "wireTagged": false,
       "closed": true,
-      "inputOnly": false
+      "flags": false
     }
   },
   "servers": {
@@ -740,28 +291,28 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this allOf lowered to a node of kind \"union\", which has no home for enum written on this inline entry; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Shared/allOf/1"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this allOf lowered to a node of kind \"union\", which has no home for enum written on this inline entry; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Many/allOf/1"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
       "message": "this allOf lowered to a node of kind \"enum\", which has no home for anyOf written on this inline entry; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Nested/allOf/0"
+        "pointer": "/components/schemas/Shared/allOf/0"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this allOf lowered to a node of kind \"enum\", which has no home for oneOf written on this inline entry; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Many/allOf/0"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "9 of the 10 branches of this oneOf share no value with the rest of the schema (oneOf/0: string, oneOf/1: string, oneOf/3: string, oneOf/4: string, oneOf/5: string, oneOf/6: string, oneOf/7: string, oneOf/8: string, oneOf/9: string), so no instance satisfies them: the oneOf is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Many/allOf/0/oneOf"
       }
     }
   ],

@@ -206,21 +206,17 @@ func requireEntryScalarOver(t *testing.T, doc *ir.Document, name string, target 
 type entrySpelling struct {
 	name   string
 	schema string
-	ref    int    // the index of the allOf entry holding the $ref, -1 where it is written on the position
-	set    string // the key a value set sharing no member with its target's is kept under
+	ref    int // the index of the allOf entry holding the $ref, -1 where it is written on the position
 }
 
 // entrySpellings writes keyword beside a $ref in an allOf's entry, whether
 // ahead of it or after it or behind another, and beside the allOf.
 func entrySpellings(keyword string) []entrySpelling {
 	return []entrySpelling{
-		{name: "entry after the ref", schema: "{allOf: [" + entryRef + ", {" + keyword + "}]}", ref: 0, set: "openapi:allOf/1"},
-		{name: "entry before the ref", schema: "{allOf: [{" + keyword + "}, " + entryRef + "]}", ref: 1, set: "openapi:allOf/0"},
-		{
-			name: "entry behind another", schema: "{allOf: [{description: d}, " + entryRef + ", {" + keyword + "}]}",
-			ref: 1, set: "openapi:allOf/2",
-		},
-		{name: "beside the allOf", schema: "{allOf: [" + entryRef + "], " + keyword + "}", ref: 0, set: besideKey(keyword)},
+		{name: "entry after the ref", schema: "{allOf: [" + entryRef + ", {" + keyword + "}]}", ref: 0},
+		{name: "entry before the ref", schema: "{allOf: [{" + keyword + "}, " + entryRef + "]}", ref: 1},
+		{name: "entry behind another", schema: "{allOf: [{description: d}, " + entryRef + ", {" + keyword + "}]}", ref: 1},
+		{name: "beside the allOf", schema: "{allOf: [" + entryRef + "], " + keyword + "}", ref: 0},
 	}
 }
 
@@ -231,29 +227,15 @@ func besideKey(keyword string) string {
 	return "openapi:" + name
 }
 
-// keywordName is the name of keyword, one YAML member.
-func keywordName(keyword string) string {
-	return strings.TrimPrefix(besideKey(keyword), "openapi:")
-}
-
-// entryKeptFor is what the node standing at a position keeps, the value set
-// kept under set: the $ref the value set narrows and, where the value set
-// shares no member with its target's, the set the closed empty Enum elects.
-func entryKeptFor(vs entryValueSet, set string) map[string]ir.UnmodeledReason {
+// entryKeptFor is what the node standing at a position keeps: the $ref the
+// value set narrows and, where the value set shares no member with its
+// target's, the set the closed empty Enum elects, under its keyword in every
+// spelling, as no other writer writes that keyword.
+func entryKeptFor(vs entryValueSet) map[string]ir.UnmodeledReason {
 	if vs.apart {
-		return entryKept("openapi:$ref", set)
+		return entryKept("openapi:$ref", besideKey(vs.keyword))
 	}
 	return entryKept("openapi:$ref")
-}
-
-// entryTreeOf is entryTree for doc compiled from vs, its value set kept under
-// set read as kept beside the allOf where vs shares no member with its target.
-func entryTreeOf(t *testing.T, doc *ir.Document, vs entryValueSet) string {
-	t.Helper()
-	if vs.apart {
-		keptSetAsBeside(t, doc, keywordName(vs.keyword))
-	}
-	return entryTree(t, doc)
 }
 
 // entryVersions are the versions of the cases, a 3.1 keyword's among them
@@ -270,10 +252,8 @@ func entryVersions(vs entryValueSet) []string {
 // names stands at the position, holds the value set, and holds the $ref the
 // set narrows under openapi:$ref, which no other node holds and one info
 // reports at the entry writing it. A value set sharing no member with its
-// target's is kept too, under set, the key it is written at.
-func requireEntryNodeAt(
-	t *testing.T, doc *ir.Document, diags []ir.Diagnostic, at jsontext.Pointer, vs entryValueSet, ref int, set string,
-) {
+// target's is kept too, under its keyword (entryKeptFor).
+func requireEntryNodeAt(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, at jsontext.Pointer, vs entryValueSet, ref int) {
 	t.Helper()
 	id := usedAt(t, doc, at)
 	require.Equal(t, entryPositionID(at), id, "the node the position names stands at the position")
@@ -282,7 +262,7 @@ func requireEntryNodeAt(
 	assert.Equal(t, at, node.Common().Provenance.Pointer, "the node is lowered from the position")
 	vs.check(t, doc, node)
 
-	want := entryKeptFor(vs, set)
+	want := entryKeptFor(vs)
 	assert.Equal(t, want, keptOn(node), "what the node keeps at %s", at)
 	entry, held := node.Common().Unmodeled["openapi:$ref"]
 	require.True(t, held, at)
@@ -299,7 +279,12 @@ func requireEntryNodeAt(
 			n++
 		}
 	}
-	assert.Equal(t, 1, n, "one info at the $ref the value set narrows, at %s", at)
+	infos := 1
+	if vs.apart {
+		// Sets sharing no member draw the one warning, and no entry's info.
+		infos = 0
+	}
+	assert.Equal(t, infos, n, "the infos at the $ref the value set narrows, at %s", at)
 }
 
 // TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling holds that where
@@ -321,7 +306,7 @@ func TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling(t *testing.T) {
 						requireErrorsAndWarnings(t, diags, entryWarnings(vs))
 						requireNoEntryIndexedType(t, doc)
 						for _, at := range conjunctionPositions {
-							requireEntryNodeAt(t, doc, diags, at, vs, sp.ref, sp.set)
+							requireEntryNodeAt(t, doc, diags, at, vs, sp.ref)
 						}
 					})
 				})
@@ -334,8 +319,7 @@ func TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling(t *testing.T) {
 // value set and $ref written in the one order and in the other compile to one
 // document but for the index each entry is written at: the nodes keep their
 // IDs, since none stands at an entry, and what is kept is keyed by what it is,
-// but for a value set sharing no member with its target's, which the closed
-// empty Enum keeps under the key of the entry writing it.
+// a value set sharing no member with its target's under its keyword.
 func TestEntryValueSet_TheEntryOrderLeavesTheDocumentAlone(t *testing.T) {
 	t.Parallel()
 	for _, vs := range entryValueSets() {
@@ -346,7 +330,7 @@ func TestEntryValueSet_TheEntryOrderLeavesTheDocumentAlone(t *testing.T) {
 				before := entrySpellings(vs.keyword)[1]
 				first, _ := compileAnnotationSpec(t, "order", conjunctionSpec(version, after.schema, vs.target))
 				second, _ := compileAnnotationSpec(t, "order", conjunctionSpec(version, before.schema, vs.target))
-				assert.Equal(t, entryTreeOf(t, first, vs), entryTreeOf(t, second, vs), "the entry order decided the document")
+				assert.Equal(t, entryTree(t, first), entryTree(t, second), "the entry order decided the document")
 			})
 		}
 	}
@@ -354,9 +338,8 @@ func TestEntryValueSet_TheEntryOrderLeavesTheDocumentAlone(t *testing.T) {
 
 // TestEntryValueSet_TheWrapAndTheEntrySpellingsCompileAlike holds that a value
 // set written beside an allOf over a $ref and one written in an entry after
-// the $ref compile to one document, since both are the one conjunction, but
-// for the key a value set sharing no member with its target's is kept under:
-// its own beside the allOf, its entry's on an entry.
+// the $ref compile to one document, since both are the one conjunction, a
+// value set sharing no member with its target's kept under its keyword in both.
 func TestEntryValueSet_TheWrapAndTheEntrySpellingsCompileAlike(t *testing.T) {
 	t.Parallel()
 	for _, vs := range entryValueSets() {
@@ -366,7 +349,7 @@ func TestEntryValueSet_TheWrapAndTheEntrySpellingsCompileAlike(t *testing.T) {
 				spellings := entrySpellings(vs.keyword)
 				entry, _ := compileAnnotationSpec(t, "alike", conjunctionSpec(version, spellings[0].schema, vs.target))
 				wrap, _ := compileAnnotationSpec(t, "alike", conjunctionSpec(version, spellings[3].schema, vs.target))
-				assert.Equal(t, entryTreeOf(t, wrap, vs), entryTreeOf(t, entry, vs), "the spelling decided the document")
+				assert.Equal(t, entryTree(t, wrap), entryTree(t, entry), "the spelling decided the document")
 			})
 		}
 	}
@@ -530,7 +513,8 @@ func TestEntryValueSet_AnObjectValueSetIsElectedBeforeTheComposition(t *testing.
 // stands at the position: written ahead of the $ref, after it or around it,
 // the documents are one but for the index each entry is written at, where the
 // node stood at whichever copy came first. A value set sharing no member with
-// its target's is kept once, under the key of the copy written first.
+// its target's is one value its two writers write alike, so it is kept once,
+// under its keyword.
 func TestEntryValueSet_AValueSetWrittenTwiceIsOneNodeInEveryOrder(t *testing.T) {
 	t.Parallel()
 	for _, vs := range entryValueSets() {
@@ -539,18 +523,18 @@ func TestEntryValueSet_AValueSetWrittenTwiceIsOneNodeInEveryOrder(t *testing.T) 
 				t.Parallel()
 				set := "{" + vs.keyword + "}"
 				var trees []string
-				for _, order := range []struct{ entries, first string }{
-					{entryRef + ", " + set + ", " + set, "openapi:allOf/1"},
-					{set + ", " + entryRef + ", " + set, "openapi:allOf/0"},
-					{set + ", " + set + ", " + entryRef, "openapi:allOf/0"},
+				for _, entries := range []string{
+					entryRef + ", " + set + ", " + set,
+					set + ", " + entryRef + ", " + set,
+					set + ", " + set + ", " + entryRef,
 				} {
-					doc, diags := compileAnnotationSpec(t, "twice", conjunctionSpec(version, "{allOf: ["+order.entries+"]}", vs.target))
+					doc, diags := compileAnnotationSpec(t, "twice", conjunctionSpec(version, "{allOf: ["+entries+"]}", vs.target))
 					requireErrorsAndWarnings(t, diags, entryWarnings(vs))
 					requireNoEntryIndexedType(t, doc)
 					node := kindNode(t, doc, componentID("Pos"))
 					vs.check(t, doc, node)
-					assert.Equal(t, entryKeptFor(vs, order.first), keptOn(node), order.entries)
-					trees = append(trees, entryTreeOf(t, doc, vs))
+					assert.Equal(t, entryKeptFor(vs), keptOn(node), entries)
+					trees = append(trees, entryTree(t, doc))
 				}
 				assert.Equal(t, trees[0], trees[1], "the order decided the document")
 				assert.Equal(t, trees[0], trees[2], "the order decided the document")

@@ -196,12 +196,12 @@ func TestRefinement_PrimitiveEntriesLowerToTheirMeet(t *testing.T) {
 // TestRefinement_AUnionEntryIsAConjunct pins a oneOf or anyOf written as an
 // allOf entry where the conjuncts admit no object, read as
 // docs/compilers/openapi.md#allof-refinement reads any conjunct. Beside a
-// narrower one it lowers to the meet, at a property as at a component, saying
-// nothing more where a branch says nothing that conjunct does not and, for a
-// oneOf, shares a kind with no other; a branch's bound, pattern or annotation
-// says more, so it stays with its branch. Where it is the narrowest, it is the
-// principal, standing at the position, and where it shares no value with the
-// rest, the allOf composes.
+// narrower one it lowers to the meet, at a property as at a component; a
+// branch sharing no kind with that conjunct is dead, so the union holding it
+// is kept whole, its dead branches reported; a branch's bound, pattern or
+// annotation says more, so it stays with its branch. Where it is the
+// narrowest, it is the principal, standing at the position, and where it
+// shares no value with the rest, the allOf composes.
 func TestRefinement_AUnionEntryIsAConjunct(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", refinementTargets+`    Value:
@@ -239,31 +239,31 @@ func TestRefinement_AUnionEntryIsAConjunct(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, want.Base, value.Base, "Value lowers as ValueString does")
 	assert.Equal(t, want.Constraints, value.Constraints)
-	assert.Empty(t, value.Unmodeled, "the anyOf says nothing the string does not")
-	for _, at := range []string{"/components/schemas/Value", "/components/schemas/Value/allOf/0", "/components/schemas/Value/allOf/1"} {
-		assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, at), at)
-	}
+	// Its number and boolean branches share no kind with the string, so the
+	// anyOf is kept whole, its dead branches reported at it.
+	assert.Equal(t, ir.ReasonDegradedLowering, value.Unmodeled["openapi:anyOf"].Reason)
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Value/allOf/0/anyOf"))
 
 	field := propertyOf(t, doc, "Holder", "value")
-	assert.Equal(t, ir.TypeID("type/primitive/string"), field.Type.Target, "a property lowers to the meet too")
-	require.NotNil(t, field.Constraints)
-	assert.Equal(t, int64(1000), *field.Constraints.MaxLength)
-	assert.Empty(t, field.Unmodeled)
+	node, ok := doc.Types[field.Type.Target].(*ir.Scalar)
+	require.True(t, ok, "a property names the node keeping the union")
+	assert.Equal(t, ir.TypeID("type/primitive/string"), node.Base.Target, "over the meet")
+	assert.Contains(t, node.Unmodeled, "openapi:anyOf")
 
 	beside, ok := typeByName(doc, "BesideDecides").(*ir.Scalar)
 	require.True(t, ok, "BesideDecides is a scalar, not %T", typeByName(doc, "BesideDecides"))
 	assert.Equal(t, ir.TypeID("type/primitive/string"), beside.Base.Target, "the keywords beside the allOf decide it")
-	assert.Empty(t, beside.Unmodeled, "with no principal entry, the anyOf is said all the same")
+	assert.Equal(t, ir.ReasonDegradedLowering, beside.Unmodeled["openapi:anyOf"].Reason, "its integer branch is dead")
 
 	for _, name := range []string{"SameText", "SameRef"} {
-		assert.Empty(t, typeByName(doc, name).Common().Unmodeled, "%s: a branch written as the principal says nothing more", name)
-		assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/"+name+"/allOf/0"), name)
+		assert.Equal(t, ir.ReasonDegradedLowering, typeByName(doc, name).Common().Unmodeled["openapi:oneOf"].Reason,
+			"%s: its integer branch is dead", name)
 	}
 
 	byRef, ok := typeByName(doc, "ByRef").(*ir.Scalar)
 	require.True(t, ok, "ByRef is a use of Str, not %T", typeByName(doc, "ByRef"))
 	assert.Equal(t, componentID("Str"), byRef.Base.Target)
-	assert.Empty(t, byRef.Unmodeled, "Str lies within one branch and shares no kind with another")
+	assert.Contains(t, byRef.Unmodeled, "openapi:oneOf", "Str lies within one branch and shares no kind with the others")
 
 	// The union is kept under its keyword with the reason it has beside the
 	// allOf: validation logic where its branches declare no shape.
@@ -276,9 +276,15 @@ func TestRefinement_AUnionEntryIsAConjunct(t *testing.T) {
 		if name == "TwoMatch" || name == "BothWithin" {
 			reason, code = ir.ReasonValidationOnly, diag.ValidationOnlyKeyword
 		}
+		at := "/components/schemas/" + name + "/allOf/0"
+		if name == "FormatNotHeld" {
+			// Its uuid branch is the Union the position lowers to, which
+			// keeps the union holding the dead integer, reported at it.
+			code, at = diag.UnsatisfiableSchema, at+"/anyOf"
+		}
 		kept := typeByName(doc, name).Common().Unmodeled[key]
 		assert.Equal(t, reason, kept.Reason, "%s keeps the union, which says more", name)
-		assert.True(t, openapitest.HasDiagCodeAt(diags, code, "/components/schemas/"+name+"/allOf/0"), name)
+		assert.True(t, openapitest.HasDiagCodeAt(diags, code, at), name)
 	}
 
 	disjoint, ok := typeByName(doc, "Disjoint").(*ir.Scalar)
@@ -304,9 +310,9 @@ func TestRefinement_AUnionBesideTheAllOfIsAConjunct(t *testing.T) {
 		allOf, union string
 		kept         string // the key the beside spelling keeps its union under, "" for none
 	}{
-		"scalars":             {allOf: "{type: string, maxLength: 10}", union: "anyOf: [{type: string}, {type: number}]"},
+		"scalars":             {allOf: "{type: string, maxLength: 10}", union: "anyOf: [{type: string}, {type: number}]", kept: "openapi:anyOf"},
 		"a union saying more": {allOf: "{type: string, maxLength: 10}", union: "anyOf: [{type: string, minLength: 2}, {type: number}]", kept: "openapi:anyOf"},
-		"a $ref principal":    {allOf: "{$ref: '#/components/schemas/Str'}", union: "anyOf: [{type: string}, {type: number}]"},
+		"a $ref principal":    {allOf: "{$ref: '#/components/schemas/Str'}", union: "anyOf: [{type: string}, {type: number}]", kept: "openapi:anyOf"},
 		"the union winning":   {allOf: "{type: [string, number]}", union: "anyOf: [{type: string, format: uuid}, {type: integer}]"},
 		"a null tie":          {allOf: "{type: [string, 'null']}", union: "anyOf: [{type: string}, {type: 'null'}]"},
 		"a oneOf overlapping": {allOf: "{type: string, maxLength: 10}", union: "oneOf: [{type: string}, {type: string, minLength: 2}, {type: number}]", kept: "openapi:oneOf"},
@@ -321,8 +327,7 @@ func TestRefinement_AUnionBesideTheAllOfIsAConjunct(t *testing.T) {
 				assert.Equal(t, propertyConjunct(t, doc, "branch"), propertyConjunct(t, doc, "beside"), "the property")
 				_, composes := typeByName(doc, "Beside").(*ir.Model)
 				assert.False(t, composes, "no conjunct admits an object")
-				property := propertyOf(t, doc, "Holder", "beside")
-				for _, kept := range []ir.Unmodeled{typeByName(doc, "Beside").Common().Unmodeled, property.Unmodeled} {
+				for _, kept := range []ir.Unmodeled{typeByName(doc, "Beside").Common().Unmodeled, keptAtProperty(t, doc, "beside")} {
 					_, keeps := kept[tc.kept]
 					assert.Equal(t, tc.kept != "", keeps, "the union is kept under %q", tc.kept)
 				}
@@ -331,13 +336,13 @@ func TestRefinement_AUnionBesideTheAllOfIsAConjunct(t *testing.T) {
 	}
 }
 
-// TestRefinement_AUnionThePrincipalSaysIsConsumed pins a oneOf beside an allOf
-// of a string whose string branch says nothing the principal does not and
-// shares no kind with the other: the principal says the union, which is
-// consumed. At 3.1 the component is an alias over the target and the property
-// names it, neither keeping anything, and nothing is reported at either
-// (docs/compilers/openapi.md#allof-refinement).
-func TestRefinement_AUnionThePrincipalSaysIsConsumed(t *testing.T) {
+// TestRefinement_AUnionThePrincipalSaysIsKeptWithItsDeadBranch pins a oneOf
+// beside an allOf of a string whose string branch says nothing the principal
+// does not and whose other branch shares no kind with it: that branch is dead,
+// so the union is kept whole on the alias over the target, the dead branch
+// reported at the union, and at a property the node over the target keeps it
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestRefinement_AUnionThePrincipalSaysIsKeptWithItsDeadBranch(t *testing.T) {
 	t.Parallel()
 	const written = "{allOf: [{$ref: '#/components/schemas/Str'}], oneOf: [{type: string}, {type: boolean}]}"
 	for _, doc := range unionConjunctOrders(t, "    S: "+written+"\n"+
@@ -345,17 +350,14 @@ func TestRefinement_AUnionThePrincipalSaysIsConsumed(t *testing.T) {
 		scalar, ok := typeByName(doc, "S").(*ir.Scalar)
 		require.True(t, ok, "S is an alias over its principal, not %T", typeByName(doc, "S"))
 		assert.Equal(t, componentID("Str"), scalar.Base.Target)
-		assert.Empty(t, scalar.Unmodeled, "the alias keeps nothing")
-		assert.Nil(t, scalar.Constraints, "the alias adds no bound")
+		assert.Equal(t, ir.ReasonDegradedLowering, scalar.Unmodeled["openapi:oneOf"].Reason, "the alias keeps the union")
 		property := propertyOf(t, doc, "Holder", "f")
-		assert.Equal(t, componentID("Str"), property.Type.Target, "the property names the target")
-		assert.Empty(t, property.Unmodeled, "the property keeps nothing")
-		for _, diagnostic := range doc.Diagnostics {
-			at := string(diagnostic.Provenance.Pointer)
-			for _, written := range []string{"/components/schemas/S", "/components/schemas/Holder/properties/f"} {
-				assert.False(t, strings.HasSuffix(at, written) || strings.Contains(at, written+"/"),
-					"nothing is reported at %s: %s %s", written, diagnostic.Code, at)
-			}
+		node, ok := doc.Types[property.Type.Target].(*ir.Scalar)
+		require.True(t, ok, "the property names the node keeping the union")
+		assert.Equal(t, componentID("Str"), node.Base.Target)
+		assert.Contains(t, node.Unmodeled, "openapi:oneOf")
+		for _, at := range []string{"/components/schemas/S/oneOf", "/components/schemas/Holder/properties/f/oneOf"} {
+			assert.True(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.UnsatisfiableSchema, at), "the dead branch is reported at %s", at)
 		}
 	}
 }
@@ -363,8 +365,8 @@ func TestRefinement_AUnionThePrincipalSaysIsConsumed(t *testing.T) {
 // TestRefinement_TheKeywordsBesideWithAUnionLowerAsWithNoAllOf pins an allOf
 // whose principal is the keywords written beside it, a union among them: the
 // position lowers by them as if no allOf were written, a union alone as the
-// union, one beside a kind as that kind with the union kept, never as a model
-// (docs/compilers/openapi.md#allof-refinement).
+// union, one of formats beside a string as the Union of its branches conjoined
+// with it, never as a model (docs/compilers/openapi.md#allof-refinement).
 func TestRefinement_TheKeywordsBesideWithAUnionLowerAsWithNoAllOf(t *testing.T) {
 	t.Parallel()
 	for _, doc := range unionConjunctOrders(t, `    Kind: {type: string, allOf: [{maxLength: 3}], anyOf: [{format: uuid}, {format: email}]}
@@ -373,19 +375,23 @@ func TestRefinement_TheKeywordsBesideWithAUnionLowerAsWithNoAllOf(t *testing.T) 
     UnionAlone: {anyOf: [{type: string, format: uuid}, {type: integer}]}
 `) {
 		for _, name := range []string{"Kind", "Union"} {
-			assert.Equal(t, componentConjunct(doc, name+"Alone"), componentConjunct(doc, name), name)
+			// A variant minted for the position stands under its name.
+			alone := strings.ReplaceAll(componentConjunct(doc, name+"Alone"), "/"+name+"Alone/", "/"+name+"/")
+			assert.Equal(t, alone, componentConjunct(doc, name), name)
 		}
-		assert.Equal(t, ir.ReasonDegradedLowering, typeByName(doc, "Kind").Common().Unmodeled["openapi:anyOf"].Reason)
-		_, isUnion := typeByName(doc, "Union").(*ir.Union)
-		assert.True(t, isUnion, "the union decides the position, got %T", typeByName(doc, "Union"))
+		for _, name := range []string{"Kind", "Union"} {
+			_, isUnion := typeByName(doc, name).(*ir.Union)
+			assert.True(t, isUnion, "the union decides %s, got %T", name, typeByName(doc, name))
+		}
 	}
 }
 
 // TestRefinement_AShapelessUnionBesideIsValidationLogic pins a union beside an
 // allOf that refines to its principal whose branches declare no shape: it narrows
 // the use, as beside any body, so it is kept under validation_only and reported
-// as such, at a component and at a carrier, where on an entry it stays with its
-// entry (docs/compilers/openapi.md#allof-refinement).
+// as such, at a component and at a property, on the node over the target
+// standing there, where on an entry it stays with its entry
+// (docs/compilers/openapi.md#allof-refinement).
 func TestRefinement_AShapelessUnionBesideIsValidationLogic(t *testing.T) {
 	t.Parallel()
 	const union = "oneOf: [{minLength: 1}, {maxLength: 2}]"
@@ -397,8 +403,10 @@ func TestRefinement_AShapelessUnionBesideIsValidationLogic(t *testing.T) {
 		require.True(t, ok, "S is an alias over its principal, not %T", typeByName(doc, "S"))
 		assert.Equal(t, componentID("Str"), scalar.Base.Target)
 		property := propertyOf(t, doc, "Holder", "f")
-		assert.Equal(t, componentID("Str"), property.Type.Target)
-		for at, kept := range map[string]ir.Unmodeled{"/components/schemas/S": scalar.Unmodeled, "/components/schemas/Holder/properties/f": property.Unmodeled} {
+		node, ok := doc.Types[property.Type.Target].(*ir.Scalar)
+		require.True(t, ok, "the property names a node of its own")
+		assert.Equal(t, componentID("Str"), node.Base.Target)
+		for at, kept := range map[string]ir.Unmodeled{"/components/schemas/S": scalar.Unmodeled, "/components/schemas/Holder/properties/f": node.Unmodeled} {
 			assert.Equal(t, ir.ReasonValidationOnly, kept["openapi:oneOf"].Reason, at)
 			assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.ValidationOnlyKeyword, at), 1, at)
 			assert.Empty(t, diagsAtPointer(doc.Diagnostics, diag.DegradedConstruct, at), at)
@@ -435,11 +443,28 @@ func componentConjunct(doc *ir.Document, name string) string {
 	return conjunctShape(doc, ir.TypeRef{Target: componentID(name)}, nil, typeByName(doc, name).Common().Unmodeled)
 }
 
-// propertyConjunct renders what Holder's property wire lowered to.
+// propertyConjunct renders what Holder's property wire lowered to: a node
+// standing at the property by what it is over, as a component is.
 func propertyConjunct(t *testing.T, doc *ir.Document, wire string) string {
 	t.Helper()
 	property := propertyOf(t, doc, "Holder", wire)
+	if scalar, ok := doc.Types[property.Type.Target].(*ir.Scalar); ok && scalar.Base != nil && scalar.Anonymous {
+		base := *scalar.Base
+		base.Nullable = base.Nullable || property.Type.Nullable
+		return conjunctShape(doc, base, scalar.Constraints, scalar.Unmodeled)
+	}
 	return conjunctShape(doc, property.Type, property.Constraints, property.Unmodeled)
+}
+
+// keptAtProperty is what Holder's property wire keeps, on itself or on the
+// node standing at it.
+func keptAtProperty(t *testing.T, doc *ir.Document, wire string) ir.Unmodeled {
+	t.Helper()
+	property := propertyOf(t, doc, "Holder", wire)
+	if node, ok := doc.Types[property.Type.Target]; ok && node.Common().Anonymous {
+		return node.Common().Unmodeled
+	}
+	return property.Unmodeled
 }
 
 // unionKeptKey matches a key a union is kept under, whichever spelling wrote it.
@@ -477,7 +502,6 @@ func TestRefinement_DisjointConjunctsStayAComposition(t *testing.T) {
 		warns  int
 	}{
 		"two kinds":        {"{allOf: [{type: integer}, {type: string}]}", 1},
-		"a null alone":     {"{allOf: [{type: string, nullable: true}, {type: integer, nullable: true}]}", 2},
 		"an object beside": {"{allOf: [{$ref: '#/components/schemas/Owner'}, {type: string}]}", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -498,7 +522,7 @@ func TestRefinement_DisjointConjunctsStayAComposition(t *testing.T) {
 // the allOf. Among the entry's own, what its node's readers keep comes before
 // the content vocabulary that node holds none of, and a bound a number written
 // as text cannot hold before what the node has no home for; a value set's
-// entry reports before the position too.
+// entry reports before the position too, in the settlement's order.
 func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 	t.Parallel()
 	const entry = "/components/schemas/P/allOf/0"
@@ -555,7 +579,7 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items",
 			},
-			messages: []string{"no home for minimum", "write maxLength otherwise", "no home for maxLength"},
+			messages: []string{"write maxLength otherwise", "no home for minimum", "no home for maxLength"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -706,7 +730,9 @@ func TestRefinement_ACollectionBoundLandsAtEveryPosition(t *testing.T) {
 // TestRefinement_KeptKeywordsLandAtEveryPosition pins what no reference can
 // hold: a narrower keyword beside the allOf or in an entry, kept verbatim under
 // its own key where the position keeps what it writes, with one report. A
-// keyword saying nothing narrows nothing and is kept nowhere
+// format narrowing the primitive a $ref's target is rooted at elects its
+// conjunct, so what no node holds is the $ref, kept so. A keyword saying
+// nothing narrows nothing and is kept nowhere
 // (TestRefinement_AKeywordSayingNothingLowersAsLeftOut).
 func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 	t.Parallel()
@@ -720,11 +746,11 @@ func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 	}{
 		"a narrower type beside": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Port'}], type: integer, format: int32}",
-			key:    "openapi:format", report: "no home for format declared beside it",
+			key:    "openapi:$ref", report: "selects a primitive narrower than the one the target is rooted at",
 		},
 		"a format in an entry": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Port'}, {type: integer, format: int32}]}",
-			key:    "openapi:format", report: "no home for format written on this inline entry",
+			key:    "openapi:$ref", report: "selects a primitive narrower than the one the target is rooted at",
 		},
 		"a type narrowing a number": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Num'}, {type: integer}]}",
@@ -873,8 +899,7 @@ func TestRefinement_ReachesNoFurtherThanItCanRead(t *testing.T) {
 		"a false target": {
 			schemas: "    No: false\n    S: {allOf: [{$ref: '#/components/schemas/No'}, {type: string}]}\n",
 		},
-		"a type no schema defines": {schemas: "    S: {allOf: [{type: file}]}\n", errs: true},
-		"a false entry":            {schemas: "    S: {allOf: [{type: string}, false]}\n"},
+		"a false entry": {schemas: "    S: {allOf: [{type: string}, false]}\n"},
 		"a target narrowing an object": {
 			schemas: "    S: {allOf: [{$ref: '#/components/schemas/Owner'}, {type: object}]}\n",
 		},
@@ -1468,7 +1493,6 @@ func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 		"two table formats":    {"{type: string, format: date}", "{type: string, format: uuid}", ir.PrimitiveString, nil},
 		"a format and a bare wider one": {"{type: integer, format: int32}", "{type: integer, format: uint32}",
 			ir.PrimitiveInteger, nil},
-		"an overlap of value sets": {"{enum: [a, b]}", "{enum: [b, c]}", ir.PrimitiveString, nil},
 		"two element types": {"{type: array, items: {type: string}}", "{type: array, items: {type: integer}}",
 			ir.PrimitiveAny, nil},
 		"a value set reaching past a type": {"{type: string}", "{enum: [a, 1]}", ir.PrimitiveString,
@@ -1509,7 +1533,8 @@ func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 // TestRefinement_AlikeConjunctsPartOnWhatTheirNodeReads pins ties between
 // conjuncts admitting alike, in either order: the one writing a keyword its
 // node reads from it alone is the principal, keeping nothing; two writing such
-// keywords otherwise elect neither, the string both admit keeping both; a union written
+// keywords otherwise elect neither, the string both admit taking each from its
+// writer, the type both write kept once; a union written
 // twice is one, kept nowhere; and words beside the allOf tying with an entry
 // stand for the position, the entry folding, so a value set there is the
 // position's own node.
@@ -1525,10 +1550,10 @@ func TestRefinement_AlikeConjunctsPartOnWhatTheirNodeReads(t *testing.T) {
 		reports int
 	}{
 		"one writes content": {"", "{type: string}", "{type: string, contentEncoding: base64}", 0, false, "", 0},
-		// The type both write alike is kept once; each content keyword is
-		// reported at itself, and each entry's type at the entry.
+		// Each content keyword reaches the node off its writer, a Scalar of its
+		// own, and the type both write alike is one report.
 		"each writes other": {"", "{type: string, contentEncoding: base64}", "{type: string, contentMediaType: text/plain}",
-			3, false, ir.PrimitiveTypeID(ir.PrimitiveString), 4},
+			0, false, "type/anonymous/components/schemas/Holder/properties/f", 1},
 		"a union written twice":  {"", union, union, 0, false, "", 0},
 		"words beside the allOf": {"type: string, ", "{type: string, description: d}", "{type: string, minLength: 1}", 0, false, "", 0},
 		"a set beside the allOf": {"enum: [a, b], ", "{enum: [b, a]}", "{enum: [a, b], description: d}", 0, false,
@@ -1938,10 +1963,11 @@ func pointerStrings[P ~string](pointers []P) []string {
 // a target it cannot finish reading cuts the comparison of two conjuncts, and
 // what the conjuncts say decides, never a Model for a string: beside a type
 // saying nothing past its kind the $ref is the position. A format beside it
-// lowers as its flat twin on both sides of a bound, which cuts neither an
-// enum's members nor a chain's root. One read to the last step refines, and one
-// $ref weighed alone refines alike on both sides of each bound
-// (docs/compilers/openapi.md#allof-refinement).
+// reads alike on both sides of a bound: beside the enum the uuid, selecting a
+// primitive, is kept on the use, and beside the chain it lowers as its flat
+// twin. One read to the
+// last step refines, and one $ref weighed alone refines alike on both sides of
+// each bound (docs/compilers/openapi.md#allof-refinement).
 func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, 256, schema.MaxAdmissionReads, "docs/compilers/openapi.md#allof-refinement says so")
@@ -1956,13 +1982,11 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 	}
 	enum := func(members int) string {
 		var b strings.Builder
-		for _, name := range []string{"Big", "FTwin"} {
-			fmt.Fprintf(&b, "    %s:\n      type: string\n      enum:\n", name)
-			for i := range members {
-				fmt.Fprintf(&b, "        - m%d\n", i)
-			}
+		b.WriteString("    Big:\n      type: string\n      enum:\n")
+		for i := range members {
+			fmt.Fprintf(&b, "        - m%d\n", i)
 		}
-		return b.String() + "      format: uuid\n" + uses("Big")
+		return b.String() + uses("Big")
 	}
 	// A link reads the $ref naming it and the schema it lands on.
 	chain := func(links int) string {
@@ -1974,16 +1998,33 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 		fmt.Fprintf(&b, "    C%d: {type: string}\n    FTwin: {type: string, format: uuid}\n", links-1)
 		return b.String()
 	}
-	for name, tc := range map[string]struct{ within, past, target string }{
-		"enum members": {enum(schema.MaxAdmissionMembers), enum(schema.MaxAdmissionMembers + 1), "Big"},
-		"schemas read": {chain(schema.MaxAdmissionReads / 2), chain(schema.MaxAdmissionReads/2 + 1), "C0"},
+	keeps := func(t *testing.T, doc *ir.Document) {
+		t.Helper()
+		f, ok := typeByName(doc, "F").(*ir.Scalar)
+		require.True(t, ok, "F is a use of the reference: got %T", typeByName(doc, "F"))
+		require.NotNil(t, f.Base)
+		assert.Equal(t, componentID("Big"), f.Base.Target)
+		assert.Nil(t, f.Encoding, "no Encoding is named after a recognized format")
+		require.Contains(t, f.Unmodeled, "openapi:format")
+		assert.Equal(t, ir.ReasonDegradedLowering, f.Unmodeled["openapi:format"].Reason)
+	}
+	lowersAsItsTwin := func(t *testing.T, doc *ir.Document) {
+		t.Helper()
+		assertLowersAsItsTwin(t, doc, "F", "FTwin")
+	}
+	for name, tc := range map[string]struct {
+		within, past, target string
+		format               func(*testing.T, *ir.Document)
+	}{
+		"enum members": {enum(schema.MaxAdmissionMembers), enum(schema.MaxAdmissionMembers + 1), "Big", keeps},
+		"schemas read": {chain(schema.MaxAdmissionReads / 2), chain(schema.MaxAdmissionReads/2 + 1), "C0", lowersAsItsTwin},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", tc.within))
 			_, ok := typeByName(doc, "S").(*ir.Scalar)
 			assert.True(t, ok, "at the bound S refines: got %T", typeByName(doc, "S"))
-			assertLowersAsItsTwin(t, doc, "F", "FTwin")
+			tc.format(t, doc)
 			within, ok := typeByName(doc, "One").(*ir.Scalar)
 			require.True(t, ok, "at the bound one $ref refines: got %T", typeByName(doc, "One"))
 			doc, _ = parseFull(t, openapitest.ComponentSpecVer("3.1.0", tc.past))
@@ -1991,7 +2032,7 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 			if assert.True(t, ok, "past it, S is no Model: got %T", typeByName(doc, "S")) && assert.NotNil(t, scalar.Base) {
 				assert.Equal(t, componentID(tc.target), scalar.Base.Target)
 			}
-			assertLowersAsItsTwin(t, doc, "F", "FTwin")
+			tc.format(t, doc)
 			past, ok := typeByName(doc, "One").(*ir.Scalar)
 			require.True(t, ok, "past it, one $ref still refines: got %T", typeByName(doc, "One"))
 			assert.Equal(t, within.Base, past.Base)
@@ -2001,29 +2042,17 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 }
 
 // assertLowersAsItsTwin holds the component name to the node its flat twin
-// lowers to: the same kind over the same base or value type, keeping its
-// format where the twin does.
+// lowers to: a Scalar over what the twin's is over, keeping its format where
+// the twin does.
 func assertLowersAsItsTwin(t *testing.T, doc *ir.Document, name, twin string) {
 	t.Helper()
-	got, want := typeByName(doc, name), typeByName(doc, twin)
-	require.NotNil(t, got, name)
-	require.NotNil(t, want, twin)
-	require.Equal(t, want.Kind(), got.Kind(), "%s lowers as %s", name, twin)
-	switch wantNode := want.(type) {
-	case *ir.Scalar:
-		gotNode, ok := got.(*ir.Scalar)
-		require.True(t, ok, name)
-		assert.Equal(t, wantNode.Base, gotNode.Base, "%s is over what %s is", name, twin)
-	case *ir.Enum:
-		gotNode, ok := got.(*ir.Enum)
-		require.True(t, ok, name)
-		assert.Equal(t, wantNode.ValueType, gotNode.ValueType, "%s holds what %s does", name, twin)
-		assert.Len(t, gotNode.Members, len(wantNode.Members), name)
-	default:
-		t.Fatalf("%s lowered to %T", twin, want)
-	}
-	_, keeps := want.Common().Unmodeled["openapi:format"]
-	_, kept := got.Common().Unmodeled["openapi:format"]
+	got, ok := typeByName(doc, name).(*ir.Scalar)
+	require.True(t, ok, "%s is a Scalar: got %T", name, typeByName(doc, name))
+	want, ok := typeByName(doc, twin).(*ir.Scalar)
+	require.True(t, ok, "%s is a Scalar: got %T", twin, typeByName(doc, twin))
+	assert.Equal(t, want.Base, got.Base, "%s is over what %s is", name, twin)
+	_, keeps := want.Unmodeled["openapi:format"]
+	_, kept := got.Unmodeled["openapi:format"]
 	assert.Equal(t, keeps, kept, "%s keeps its format where %s does", name, twin)
 }
 
@@ -2438,14 +2467,15 @@ func TestRefinement_DeclaredBeforeItsTarget(t *testing.T) {
 	assert.Equal(t, componentID("Late"), items.ElementType.Target)
 }
 
-// TestRefinement_TheValueSetWithinMostOthersWins pins the election past a value set
-// within every other: none is here, and the one within the most others wins, in
-// either order, what holds it consumed and the one overlapping it kept.
-func TestRefinement_TheValueSetWithinMostOthersWins(t *testing.T) {
+// TestRefinement_ValueSetsNoneWithinEveryOtherMeet pins the election past a
+// value set within every other: none is here, so, in either order, the
+// position is the Enum of the members every set holds, each set kept, though
+// one lies within more of the others than another does.
+func TestRefinement_ValueSetsNoneWithinEveryOtherMeet(t *testing.T) {
 	t.Parallel()
-	for entries, overlapping := range map[string]string{
-		"{enum: [a, b, c]}, {enum: [a, b]}, {enum: [b, c, d]}": "openapi:allOf/2",
-		"{enum: [b, c, d]}, {enum: [a, b]}, {enum: [a, b, c]}": "openapi:allOf/0",
+	for _, entries := range []string{
+		"{enum: [a, b, c]}, {enum: [a, b]}, {enum: [b, c, d]}",
+		"{enum: [b, c, d]}, {enum: [a, b]}, {enum: [a, b, c]}",
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Holder:\n      type: object\n"+
 			"      properties:\n        f: {allOf: ["+entries+"]}\n"))
@@ -2453,10 +2483,11 @@ func TestRefinement_TheValueSetWithinMostOthersWins(t *testing.T) {
 		property := propertyOf(t, doc, "Holder", "f")
 		en, ok := doc.Types[property.Type.Target].(*ir.Enum)
 		require.True(t, ok, "%s: got %T", entries, doc.Types[property.Type.Target])
-		assert.Len(t, en.Members, 2, entries)
+		require.Len(t, en.Members, 1, entries)
+		assert.Equal(t, "b", en.Members[0].Value.String, entries)
 		assert.Empty(t, property.Unmodeled, "%s: the node the position owns keeps what it keeps", entries)
-		assert.Equal(t, []string{overlapping}, slices.Sorted(maps.Keys(en.Unmodeled)),
-			"%s: it holds the narrower set, and keeps the one overlapping it", entries)
+		assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1", "openapi:allOf/2"}, slices.Sorted(maps.Keys(en.Unmodeled)),
+			"%s: it keeps every set", entries)
 	}
 }
 
@@ -2531,21 +2562,88 @@ func TestRefinement_AnEntryReadAgainstAnotherBaseFoldsNothing(t *testing.T) {
 		"reads its $refs against another base")
 }
 
-// TestRefinement_ALoopBesideAnIdentifierIsTheTopTypeKeepingIt pins a self-link
-// writing an identifier beside its allOf: it writes more than notes, so it is
-// no link of a reference chain and closes no reference loop, while it says
-// nothing more than its $ref, which leads round back to it, so the position is
-// the top type keeping the $ref, with one info saying so
-// (docs/compilers/openapi.md#allof-refinement).
-func TestRefinement_ALoopBesideAnIdentifierIsTheTopTypeKeepingIt(t *testing.T) {
+// TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop pins a
+// self-reference beside an inline entry writing only a comment: the entry is
+// silent, so the allOf is a link of a reference chain closing on itself, the
+// loop its bare twin `{$ref: CY, $comment: c}` is, one openapi/cyclic-ref
+// error and the top type keeping nothing, with no report of its own
+// (docs/compilers/openapi.md#reference-cycles).
+func TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    CX: {allOf: [{$ref: '#/components/schemas/CX'}], $anchor: cx}\n"))
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    CX: {allOf: [{$ref: '#/components/schemas/CX'}, {$comment: c}]}\n"+
+		"    CY: {$ref: '#/components/schemas/CY', $comment: c}\n"))
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/CX", "/components/schemas/CY"}, openapitest.PointersOf(diags, diag.CyclicRef))
+	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "a loop's member draws no report of its own")
+	for _, name := range []string{"CX", "CY"} {
+		scalar, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s: %T", name, typeByName(doc, name))
+		require.NotNil(t, scalar.Base)
+		assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, name)
+		assert.Empty(t, scalar.Unmodeled, name)
+	}
+}
+
+// TestRefinement_ALoopThroughALinkIsReadByKind pins a loop closing through a
+// link beside a silent entry, no pure link loop while the other member writes a
+// kind: read to its greatest fixpoint by kind, the member writing the kind is
+// it, keeping its $ref with the info that the loop admits every kind there,
+// and the link stands over it, so no kind is lost and no loop is reported
+// (docs/compilers/openapi.md#reference-cycles).
+func TestRefinement_ALoopThroughALinkIsReadByKind(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    NA: {allOf: [{$ref: '#/components/schemas/NB'}, {type: string}]}\n"+
+		"    NB: {allOf: [{$ref: '#/components/schemas/NA'}, true]}\n"))
 	assert.Empty(t, openapitest.PointersOf(diags, diag.CyclicRef), "no reference loop")
-	scalar, ok := typeByName(doc, "CX").(*ir.Scalar)
-	require.True(t, ok, "%T", typeByName(doc, "CX"))
-	require.NotNil(t, scalar.Base)
-	assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target)
-	assert.Contains(t, scalar.Unmodeled, "openapi:$ref")
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/CX/allOf/0"),
-		"nothing beside it says more, so the position is the top type")
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/NA/allOf/0"}, openapitest.PointersOf(diags, diag.DegradedConstruct))
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/NA/allOf/0"),
+		"which admits every kind there, so what its other conjuncts say decides")
+	na, ok := typeByName(doc, "NA").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "NA"))
+	assert.Equal(t, primitive(ir.PrimitiveString), na.Base.Target)
+	assert.Contains(t, na.Unmodeled, "openapi:$ref")
+	nb, ok := typeByName(doc, "NB").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "NB"))
+	assert.Equal(t, componentID("NA"), nb.Base.Target, "the link stands over NA")
+}
+
+// TestRefinement_AnEntryDisagreeingOnADefaultKeepsItsOwn pins an inline entry
+// writing a default otherwise than the keywords beside the allOf, beside a
+// primitive principal: the position's default stands, what the entry writes
+// alike folds, its bound reaching the node, and its default is kept on the
+// node under its entry's key, with one report naming it
+// (docs/compilers/openapi.md#allof-inline-residue).
+func TestRefinement_AnEntryDisagreeingOnADefaultKeepsItsOwn(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    D: {default: a, allOf: [{type: string}, {default: b, maxLength: 3}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	scalar, ok := typeByName(doc, "D").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "D"))
+	require.NotNil(t, scalar.Constraints)
+	require.NotNil(t, scalar.Constraints.MaxLength)
+	assert.EqualValues(t, 3, *scalar.Constraints.MaxLength, "what the entry writes alike folds")
+	assert.Contains(t, unmodeledKeys(scalar.Unmodeled), "openapi:allOf/1", "the entry's default is kept under its key")
+	assert.NotEmpty(t, openapitest.PointersOf(diags, diag.DegradedConstruct))
+}
+
+// TestRefinement_ALoopBesideAnIdentifierIsAReferenceLoop pins a self-link
+// writing an identifier beside its allOf. An identifier says nothing of the
+// instance, so the link is one of a reference chain, as one writing notes is,
+// and closes the loop a bare $ref beside the same identifier closes: one
+// openapi/cyclic-ref at it, the top type, and nothing it keeps of its own
+// (docs/compilers/openapi.md#reference-cycles). It overturns the base's
+// reading, where the identifier made the link a refinement keeping its $ref.
+func TestRefinement_ALoopBesideAnIdentifierIsAReferenceLoop(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    CX: {allOf: [{$ref: '#/components/schemas/CX'}], $anchor: cx}\n    BX: {$ref: '#/components/schemas/BX', $anchor: bx}\n"))
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/BX", "/components/schemas/CX"}, openapitest.PointersOf(diags, diag.CyclicRef))
+	for _, name := range []string{"CX", "BX"} {
+		scalar, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s: %T", name, typeByName(doc, name))
+		require.NotNil(t, scalar.Base)
+		assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, name)
+		assert.Empty(t, scalar.Unmodeled, name)
+	}
+	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "the loop's members report nothing of their own")
 }

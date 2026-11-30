@@ -35,6 +35,7 @@ func lowerUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		list.foldedEntries = st.foldedEntries(loweringContext, schema, pointer)
 		list.held = st.heldWhole(loweringContext, pointer)
+		list.writers = objectWritersBeside(loweringContext, schema, pointer, st)
 		var read keySet
 		variants := make([]ir.Variant, 0, len(types))
 		for i, variantKind := range types {
@@ -72,6 +73,55 @@ type typeArray struct {
 	// held says the position keeps the principal writing the list whole, so a
 	// variant keeps none of its bounds verbatim (stand.held).
 	held bool
+	// writers are the conjuncts beside the list whose members its object
+	// variant composes (objectWritersBeside).
+	writers []objectWriter
+}
+
+// listComposesMembers reports whether the type list refinementValue lowers
+// position by, the inline principal's or else position's own, lists an object
+// whose variant composes what the conjuncts beside it write of key, a
+// `properties` or a `required` (objectWritersBeside).
+func listComposesMembers(loweringContext lowering.Ctx, refinementValue refinement, position *statement.Schema, key string) bool {
+	if key != "properties" && key != "required" {
+		return false
+	}
+	writer := position
+	if principal := refinementValue.principal; principal != nil && principal.schema.Ref == nil {
+		writer = principal.schema.Schema
+	}
+	types := typingOf(loweringContext, writer).types
+	return len(types) > 1 && slices.Contains(types, statement.KindObject)
+}
+
+// objectWriter is a conjunct beside a type list, schema written at at, whose
+// properties and required list the list's object variant composes.
+type objectWriter struct {
+	schema *statement.Schema
+	at     jsontext.Pointer
+}
+
+// objectWritersBeside returns the conjuncts of the type list schema writes at
+// pointer that write object members: the position holding it as an entry,
+// where st names one, and the inline entries of the position's allOf but the
+// list's own, each as its flat twin would merge them, by kind
+// (docs/compilers/openapi.md#type-arrays).
+func objectWritersBeside(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, st stand) []objectWriter {
+	position, at := schema, pointer
+	var out []objectWriter
+	if st.of != nil {
+		position, at = st.of, st.at
+		out = append(out, objectWriter{schema: st.of, at: st.at})
+	}
+	for _, entry := range allOfEntries(loweringContext, position, at).entries {
+		if entry.schema.Ref == nil && entry.schema.Schema != schema {
+			out = append(out, objectWriter{schema: entry.schema.Schema, at: entry.pointer})
+		}
+	}
+	return slices.DeleteFunc(out, func(writer objectWriter) bool {
+		keywords := writer.schema.ObjectKeywords()
+		return len(keywords.Properties) == 0 && len(keywords.Required) == 0
+	})
 }
 
 // lowerTypeVariant lowers the variant of schema's type array that st names, at
@@ -90,7 +140,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	variantHomes := typeHome(schema, st, list.types, takes)
 	switch st {
 	case statement.KindObject:
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, takes)
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, takes, list.foldedEntries, list.writers)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
@@ -102,22 +152,32 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		}
 		return built, 0, diags
 	default:
-		shape := scalarShapeOf(schema, st, variantFormat(schema, st, list.types))
+		shape := scalarShapeOf(schema, st, variantFormat(voicedFormat(schema, list.foldedEntries), st, list.types))
+		shape.shared = shape.shared && !voicesContent(st, list.foldedEntries)
 		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, variantHomes) {
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
+		var text textVoices
+		if variantHomes.numberText && !list.held {
+			text = textVoiceBounds(loweringContext, schema, list.foldedEntries)
+			variantHomes.textYields = text.yields
+		}
 		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), variantHomes, list.foldedEntries, pointer, stand{held: list.held})
+		if built.node != nil {
+			// A variant carrying a number as text keeps the value its list and
+			// voices meet in, as one written flat keeps the list's own.
+			diags = append(diags, text.keep(loweringContext, &built.node.Common().Unmodeled, list.foldedEntries, pointer)...)
+		}
 		return built, 0, diags
 	}
 }
 
-// variantFormat returns the format schema writes, for its type array's variant
-// of type st among types: the format where it pairs with st, or with no listed
-// type, since nothing then says which type it describes, and a format validates
-// only the instances of the types it is defined for (JSON Schema Validation
-// 2020-12 §7.1); none where it pairs with another listed type.
-func variantFormat(schema *statement.Schema, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName) string {
-	format := writtenFormat(schema)
+// variantFormat returns format, the one a type array's node takes, for its
+// variant of type st among types: the format where it pairs with st, or with
+// no listed type, since nothing then says which type it describes, and a format
+// validates only the instances of the types it is defined for (JSON Schema
+// Validation 2020-12 §7.1); none where it pairs with another listed type.
+func variantFormat(format string, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName) string {
 	if format == "" || pairs(st, format) {
 		return format
 	}

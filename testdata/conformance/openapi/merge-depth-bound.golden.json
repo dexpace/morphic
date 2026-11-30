@@ -390,7 +390,7 @@
       }
     },
     "type/openapi/components/schemas/Log": {
-      "kind": "union",
+      "kind": "scalar",
       "id": "type/openapi/components/schemas/Log",
       "name": {
         "source": "Log",
@@ -401,7 +401,7 @@
       "sensitive": false,
       "unmodeled": {
         "openapi:anyOf": {
-          "reason": "validation_only",
+          "reason": "degraded_lowering",
           "value": [
             {
               "type": "string"
@@ -451,42 +451,35 @@
             "source": 0,
             "pointer": "/components/schemas/Log/not"
           }
+        },
+        "openapi:oneOf": {
+          "reason": "degraded_lowering",
+          "value": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Log/oneOf"
+          }
         }
       },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Log"
       },
-      "variants": [
-        {
-          "name": {
-            "hint": "variant_0"
-          },
-          "type": {
-            "target": "type/primitive/string",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "variant_1"
-          },
-          "type": {
-            "target": "type/primitive/integer",
-            "nullable": false
-          },
-          "docs": {}
-        }
-      ],
-      "exclusive": true,
-      "wireTagged": false,
+      "base": {
+        "target": "type/primitive/string",
+        "nullable": false
+      },
       "constraints": {
         "minLength": 1,
         "uniqueItems": false
-      },
-      "closed": true,
-      "inputOnly": false
+      }
     },
     "type/openapi/components/schemas/Obj": {
       "kind": "model",
@@ -1730,15 +1723,6 @@
     },
     {
       "severity": "info",
-      "code": "openapi/inferred-nullable",
-      "message": "nullable: true is read as admitting null under the nullable-inference policy, though the dialect this schema is read in defines no nullable keyword; a reference whose null rests on it is marked inferred",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Doc/nullable"
-      }
-    },
-    {
-      "severity": "info",
       "code": "openapi/degraded-construct",
       "message": "default on a type declaration binds a use of the type, not the type; it is kept verbatim under Unmodeled and applied to a referencing property, header or parameter wherever that carrier has a field for it",
       "provenance": {
@@ -1756,6 +1740,15 @@
       }
     },
     {
+      "severity": "info",
+      "code": "openapi/inferred-nullable",
+      "message": "nullable: true is read as admitting null under the nullable-inference policy, though the dialect this schema is read in defines no nullable keyword; a reference whose null rests on it is marked inferred",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Doc/nullable"
+      }
+    },
+    {
       "severity": "warning",
       "code": "openapi/degraded-construct",
       "message": "the schema merges through `<<` deeper than 64 levels and is read from the keys within them; a keyword merged in past them, or one a source past them outranks, is not read",
@@ -1766,11 +1759,20 @@
     },
     {
       "severity": "info",
-      "code": "openapi/validation-only-keyword",
-      "message": "validation-only keyword \"anyOf\" kept verbatim under Unmodeled",
+      "code": "openapi/degraded-construct",
+      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and the body is not a model, so it carries no composition to distribute into; union branches kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Log"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/1: integer), so no instance satisfies it: the oneOf is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Log/oneOf"
       }
     },
     {

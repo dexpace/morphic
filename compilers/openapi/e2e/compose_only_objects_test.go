@@ -460,12 +460,15 @@ func TestAllOfCompose_AModelKeywordOnAKindThatIsNoObjectIsKept(t *testing.T) {
 // whose keywords speak of an object and of an array do not compose a model:
 // with no type declared, the position is the top type keeping each entry's
 // keyword; beside a type list naming both, it is the union of an object and an
-// array, the keywords kept. Nothing is reported as unsatisfiable.
+// array, the array variant reading the entry's `items` as written beside the
+// list, since a node reads the `items` group off whichever conjunct writes it,
+// and the object variant composing the entry's `properties` as its flat twin
+// does. Nothing is reported as unsatisfiable.
 func TestAllOfCompose_EntriesClaimingTwoKindsAreNotAModel(t *testing.T) {
 	t.Parallel()
 	for _, version := range composeVersions {
 		for _, swapped := range []bool{false, true} {
-			list, propertiesAt, itemsAt := composeEntries(swapped, "{properties: {a: {type: string}}}", "{items: {type: string}}")
+			list, propertiesAt, _ := composeEntries(swapped, "{properties: {a: {type: string}}}", "{items: {type: string}}")
 			schemas := []string{"TwoKinds: {allOf: " + list + "}"}
 			if version == "3.1.0" {
 				schemas = append(schemas, "Listed: {type: [object, array], allOf: "+list+"}")
@@ -488,13 +491,14 @@ func TestAllOfCompose_EntriesClaimingTwoKindsAreNotAModel(t *testing.T) {
 					union, ok := kindNode(t, doc, componentID("Listed")).(*ir.Union)
 					require.True(t, ok, "the type list's union")
 					require.Len(t, union.Variants, 2)
-					assert.Equal(t, ir.KindModel, kindNode(t, doc, union.Variants[0].Type.Target).Kind())
-					assert.Equal(t, ir.KindList, kindNode(t, doc, union.Variants[1].Type.Target).Kind())
-					kept := []string{
-						string(entryPointer("Listed", propertiesAt)) + "/properties", string(entryPointer("Listed", itemsAt)) + "/items",
-					}
-					slices.Sort(kept)
-					assert.Equal(t, kept, keptPointersUnder(doc, "Listed"), "each entry's keyword is kept")
+					model, isModel := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Model)
+					require.True(t, isModel, "the object variant is a model")
+					require.Len(t, model.Properties, 1, "the entry's properties are the object variant's")
+					assert.Equal(t, ir.PropertyID("property/openapi"+string(entryPointer("Listed", propertiesAt))+"/properties/a"), model.Properties[0].ID)
+					list, isList := kindNode(t, doc, union.Variants[1].Type.Target).(*ir.List)
+					require.True(t, isList, "the array variant is a list")
+					assert.Equal(t, primitive(ir.PrimitiveString), list.ElementType.Target, "the entry's items types the list")
+					assert.Empty(t, keptPointersUnder(doc, "Listed"), "each entry's keyword is its kind's variant's")
 				})
 			})
 		}
@@ -1013,8 +1017,10 @@ func findingsUnder(diags []ir.Diagnostic, prefix string) []string {
 // TestAllOfRefine_ATargetInferredNarrowerThanTheDeclaredKindsIsNoPrincipal
 // holds that a $ref whose target the kind-inference policy reads as an object
 // alone is no principal beside a type list or a union declaring a string too:
-// the position is the union its own keywords declare, as the inline spelling
-// is, and the $ref is kept with one info.
+// beside the type list the position is the union its own keywords declare, as
+// the inline spelling is, and the $ref is kept with one info; beside the
+// union of an object and a string, the body distributes by kind, the object
+// variant composing the target and the string variant the branch's node.
 func TestAllOfRefine_ATargetInferredNarrowerThanTheDeclaredKindsIsNoPrincipal(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -1033,10 +1039,19 @@ func TestAllOfRefine_ATargetInferredNarrowerThanTheDeclaredKindsIsNoPrincipal(t 
 			assert.True(t, slices.ContainsFunc(union.Variants, func(variant ir.Variant) bool {
 				return variant.Type.Target == ir.TypeID("type/primitive/string")
 			}), "%s admits the string it declares", name)
-			assert.Equal(t, degradedKept("openapi:$ref"), keptOn(union), name)
-			assert.Equal(t, entryPointer(name, 0), union.Unmodeled["openapi:$ref"].Provenance.Pointer, name)
-			assert.Equal(t, 1, degradedInfosUnder(diags, "/components/schemas/"+name+"/allOf/0"), name)
 		}
+		listUnion, ok := kindNode(t, doc, componentID("TypeListRef")).(*ir.Union)
+		require.True(t, ok)
+		assert.Equal(t, degradedKept("openapi:$ref"), keptOn(listUnion))
+		assert.Equal(t, entryPointer("TypeListRef", 0), listUnion.Unmodeled["openapi:$ref"].Provenance.Pointer)
+		assert.Equal(t, 1, degradedInfosUnder(diags, "/components/schemas/TypeListRef/allOf/0"))
+		byKind, ok := kindNode(t, doc, componentID("UnionRef")).(*ir.Union)
+		require.True(t, ok)
+		assert.Empty(t, keptOn(byKind), "the target is composed, not kept")
+		object := requireModelNode(t, doc, byKind.Variants[0].Type.Target)
+		require.NotNil(t, object.Base)
+		assert.Equal(t, componentID("Unt"), object.Base.Target, "the object variant composes the target")
+		assert.Zero(t, degradedInfosUnder(diags, "/components/schemas/UnionRef"))
 	})
 }
 

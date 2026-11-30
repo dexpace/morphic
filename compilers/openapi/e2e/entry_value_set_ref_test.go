@@ -27,7 +27,7 @@ func TestEntryValueSet_ARefWithTheValueSetBesideItIsTheSameNode(t *testing.T) {
 				requireErrorsAndWarnings(t, diags, entryWarnings(vs))
 				requireNoEntryIndexedType(t, doc)
 				for _, at := range conjunctionPositions {
-					requireEntryNodeAt(t, doc, diags, at, vs, -1, besideKey(vs.keyword))
+					requireEntryNodeAt(t, doc, diags, at, vs, -1)
 				}
 			})
 		})

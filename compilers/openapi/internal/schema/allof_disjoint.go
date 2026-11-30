@@ -114,7 +114,7 @@ func apartNames(schema *statement.Schema, comp allOfComposition, conjuncts []con
 // beside other keys by its own.
 func conjunctName(schema *statement.Schema, comp allOfComposition, cj conjunct) string {
 	switch {
-	case cj.entry != nil && cj.entry.split:
+	case cj.entry != nil && cj.entry.split && comp.writesBeside(cj.entry.pointer):
 		return comp.entryPath(cj.entry.pointer) + "/$ref"
 	case cj.entry != nil:
 		return comp.entryPath(cj.entry.pointer)
@@ -157,9 +157,10 @@ func readWords(read admitted) string {
 // contradictionShape describes what the refinement refinementValue of schema,
 // whose conjuncts share no value, lowered as, for diagDisjointConjuncts: the
 // closed empty Enum of sets sharing no member, else the value set elected
-// before them, else the union an inline principal writes,
-// else what the keywords beside the allOf write, a family or a type, else the
-// top type, where they write neither.
+// before them, else what the keywords beside the allOf write, a family or a
+// type, else the top type, where they write neither. No union is the
+// principal of conjuncts sharing no value: decide reads them so only where
+// none is (unionPrincipal).
 func contradictionShape(refinementValue refinement, schema *statement.Schema) string {
 	if refinementValue.sharesNoMember {
 		// The set elected lowers to the closed empty Enum, a const among them.
@@ -167,9 +168,6 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 	}
 	if won := electedSet(refinementValue, schema); won != "" {
 		return "the " + won + " it lowered as"
-	}
-	if refinementValue.principal != nil && refinementValue.principal.schema.Ref == nil && declaresUnion(refinementValue.principal.schema.Schema) {
-		return unionShape
 	}
 	if kinds := declaredInstanceTypes(schema); kinds != anyInstance {
 		return "the " + instanceWords(kinds) + " it lowered as"
@@ -246,13 +244,13 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 	}
 	for _, entry := range comp.entries {
 		name := comp.entryPath(entry.pointer)
-		admission := composedEntryAdmission(loweringContext, schema, comp, entry.schema)
+		admission := composedEntryAdmission(loweringContext, schema, entry.schema)
 		ref, _ := declaredOf(loweringContext, entry.schema)
 		passed, key := passedOver(loweringContext, schema, entry.schema.Schema)
 		switch {
 		case entry.wrapper:
 			out = append(out, conjunctAtom{name: name, admits: declaredInstanceTypes(entry.schema.Schema), words: entry.schema.Schema})
-		case entry.split:
+		case entry.split && comp.writesBeside(entry.pointer):
 			out = append(out, conjunctAtom{name: name + "/$ref", admits: admission.admits, st: entry.schema, written: ref})
 		case passed != nil && entry.schema.Ref == nil:
 			out = append(out, electedAtom(loweringContext, schema, entry, name, ref))
@@ -336,7 +334,7 @@ func toldWhereWritten(loweringContext lowering.Ctx, st *statement.Statement) boo
 			return true
 		case st.Ref == nil && len(st.AllOf) > 0:
 			return conjunctsShareNothing(loweringContext, st.Schema)
-		case st.Ref == nil && (keepsDeadUnion(loweringContext, st.Schema) || keepsUnionApartFromBody(loweringContext, st.Schema)):
+		case st.Ref == nil && keepsDeadUnion(loweringContext, st.Schema):
 			return true
 		}
 		next, _ := declaredOf(loweringContext, st)
@@ -505,13 +503,6 @@ func pairApart(loweringContext lowering.Ctx, schema *statement.Schema) []string 
 	return pairReadingOf(loweringContext, schema).apart
 }
 
-// pairNullAlone reports whether the oneOf and the anyOf written for the
-// position schema, read as pairApart reads them, admit null and nothing else
-// together, neither admitting null alone by itself.
-func pairNullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return pairReadingOf(loweringContext, schema).nullAlone
-}
-
 // pairReading is what a position's oneOf and anyOf admit together: named
 // apart where nothing, and whether null alone.
 type pairReading struct {
@@ -566,11 +557,9 @@ func (p *pairReads) read(admissionReaderValue *admissionReader, at string, schem
 		read := admissionReaderValue.union(branches)
 		p.joint = p.joint.and(read)
 		p.nullUnion = p.nullUnion || read.reachable() && read.kinds == kindNull
-		word := readWords(read)
-		if !read.reachable() {
-			word = noValue
-		}
-		if word != "" {
+		// A union admitting no value leaves every branch of the other dead,
+		// so no union read here is one (readElectedUnion).
+		if word := readWords(read); word != "" {
 			p.names = append(p.names, strings.TrimPrefix(at+"/"+key, "/")+": "+word)
 		}
 	}

@@ -6,6 +6,8 @@ package schema_test
 import (
 	"go/types"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,9 +34,10 @@ var nodeHoldsIgnores = map[string]string{
 
 // TestNodeHolds_ReadsEveryFieldItDoesNotName holds nodeHolds to every field
 // ir.TypeCommon, ir.Scalar and ir.Model declare, read off the ir package by
-// internal/decls: a node with that one field set holds something, but for the
-// fields nodeHoldsIgnores names. A field added later reddens this until it is
-// read or named there.
+// internal/decls, a struct-typed field member by member, recursively: a node
+// with that one member set holds something, but for the fields
+// nodeHoldsIgnores names. A field or member added later reddens this until
+// it is read or named there.
 func TestNodeHolds_ReadsEveryFieldItDoesNotName(t *testing.T) {
 	t.Parallel()
 	loadedPackage, err := decls.Load("github.com/dexpace/morphic/ir")
@@ -47,22 +50,23 @@ func TestNodeHolds_ReadsEveryFieldItDoesNotName(t *testing.T) {
 	for _, owner := range []string{"TypeCommon", "Scalar", "Model"} {
 		named, err := loadedPackage.Named(owner)
 		require.NoError(t, err)
-		structure, isStruct := named.Underlying().(*types.Struct)
-		require.True(t, isStruct, owner)
-		for field := range structure.Fields() {
-			name := owner + "." + field.Name()
-			seen[name] = true
-			_, ignored := nodeHoldsIgnores[name]
+		for _, path := range memberPaths(t, named, nil) {
+			name := owner + "." + strings.Join(path, ".")
+			seen[owner+"."+path[0]] = true
+			_, ignored := nodeHoldsIgnores[owner+"."+path[0]]
 			for kind, build := range nodes {
 				if owner != "TypeCommon" && owner != kind {
 					continue
 				}
 				node := build()
-				target := reflect.ValueOf(node).Elem()
+				member := reflect.ValueOf(node).Elem()
 				if owner == "TypeCommon" {
-					target = target.FieldByName("TypeCommon")
+					member = member.FieldByName("TypeCommon")
 				}
-				fill(t, target.FieldByName(field.Name()))
+				for _, step := range path {
+					member = member.FieldByName(step)
+				}
+				fill(t, member)
 				assert.Equal(t, !ignored, schema.NodeHolds(node), "%s on a %s", name, kind)
 			}
 		}
@@ -72,8 +76,30 @@ func TestNodeHolds_ReadsEveryFieldItDoesNotName(t *testing.T) {
 	}
 }
 
-// fill sets value, a field of a node, to a value of its type that is not its
-// zero: a struct through its first field.
+// memberPaths returns the path of each member of named's struct, prefix
+// before it, a struct-typed member's own members in its place, recursively,
+// and an embedded one whole, as its own type is walked apart.
+func memberPaths(t *testing.T, named *types.Named, prefix []string) [][]string {
+	t.Helper()
+	structure, isStruct := named.Underlying().(*types.Struct)
+	require.True(t, isStruct, named.Obj().Name())
+	var paths [][]string
+	for field := range structure.Fields() {
+		path := append(slices.Clone(prefix), field.Name())
+		if nested, isNamed := field.Type().(*types.Named); isNamed && !field.Embedded() {
+			if _, nestedStruct := nested.Underlying().(*types.Struct); nestedStruct {
+				paths = append(paths, memberPaths(t, nested, path)...)
+				continue
+			}
+		}
+		paths = append(paths, path)
+	}
+	return paths
+}
+
+// fill sets value, a member of a node that is no struct of its own walked
+// member by member, to a value of its type that is not its zero: an embedded
+// struct through its first field.
 func fill(t *testing.T, value reflect.Value) {
 	t.Helper()
 	switch value.Kind() {

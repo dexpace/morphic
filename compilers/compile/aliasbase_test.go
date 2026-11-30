@@ -4,6 +4,10 @@
 package compile_test
 
 import (
+	"encoding/json/v2"
+	"math"
+	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -286,4 +290,47 @@ func TestTypes_FinishComparesWhatNoEncodingSpells(t *testing.T) {
 
 		assert.Len(t, rewrittenAliases(t, diags), tc.reports, "%s: %+v", name, diags)
 	}
+}
+
+// finishBytes returns the fewest bytes Finish allocates in three runs over an
+// alias whose one example lists entries numbers, and the length of that
+// alias's encoding.
+func finishBytes(t *testing.T, entries int) (allocated, encoded int) {
+	t.Helper()
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	list := ir.Value{Kind: ir.ValueList, List: slices.Repeat([]ir.Value{{Kind: ir.ValueNumber, Number: "12345"}}, entries)}
+	alias := func() ir.TypeDef {
+		scalar := &ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/end"}}
+		scalar.Examples = []ir.Example{{Value: &list}}
+		return scalar
+	}
+	raw, err := json.Marshal(alias(), json.Deterministic(true))
+	require.NoError(t, err)
+	allocated = math.MaxInt
+	for range 3 {
+		types := compile.NewTypes()
+		types.Intern("/end", "type/end", func() ir.TypeDef { return &ir.Model{ID: "type/end"} })
+		types.Intern("/alias", "type/alias", alias)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, diags := types.Finish(t.Context())
+		runtime.ReadMemStats(&after)
+		require.Empty(t, diags)
+		allocated = min(allocated, int(after.TotalAlloc-before.TotalAlloc))
+	}
+	return allocated, len(raw)
+}
+
+// TestTypes_FinishHoldsNoCopyOfAnAliasEncoding pins what the copies of an
+// alias cost: what Finish allocates more for an alias whose example lists a
+// hundred times more entries is under a tenth of what its encoding grows by,
+// as each copy is a digest the encoding streams into, where a copy of the
+// encoding grows with it. It does not run in parallel, since the count is
+// process-wide.
+func TestTypes_FinishHoldsNoCopyOfAnAliasEncoding(t *testing.T) {
+	small, smallEncoded := finishBytes(t, 100)
+	large, largeEncoded := finishBytes(t, 10_000)
+
+	assert.Less(t, large-small, (largeEncoded-smallEncoded)/10,
+		"Finish allocated %d bytes for an encoding of %d, and %d for one of %d", small, smallEncoded, large, largeEncoded)
 }

@@ -54,13 +54,23 @@ var loweringRecursions = [][]string{
 	// That classification reads null on variants (mayAdmitNull), which asks no
 	// union whether it is distributed, so it nests once; so does a oneOf and
 	// an anyOf asked whether each may admit null (pairMayAdmitNull), whose
-	// walk reads variants, and on entries it is read by the walk asking.
+	// walk reads variants, and on entries it is read by the walk asking. The
+	// reading of a conjunction's unions (readElectedUnion) asks whether its
+	// body admits null past what a bounded read sees (nullReadCut), whose walk
+	// reaches the decisions of the schemas it lands on, each of which reads its
+	// own conjunction: a reading begun inside another reads nothing, and each
+	// is read once a run, so the reading nests once. A schema's null asks of
+	// its union reading whether the policy lifts a branch's null (liftNull), and
+	// a decision whether its principal leaves null alone (markNullAlone).
 	{
-		"bodyAdmitsNull", "classifyConjoined", "classifyUnionSiblings", "deadBranch", "deadBranches",
-		"distributesUnion", "mayAdmitNull", "nulls.allOf", "nulls.branchesNull", "nulls.conjunct", "nulls.keywords",
-		"nulls.lands", "nulls.ref", "nulls.schema", "nulls.usage", "nulls.valueParts", "nulls.variantsNull",
-		"nulls.widenByEntry", "pairForbidsNull", "pairKeepsNullOut", "pairMayAdmitNull", "unionNullReading",
-		"valueNulls",
+		"admissionReader.conjuncts", "allOfDecides", "allOfEntryFoldingOf", "branchFate",
+		"classifyUnionSiblings", "decide", "decisionOf", "distributesUnion", "electedBranchFate",
+		"electionRead.elect", "entriesCut", "foldingAllOfEntries", "hasUnionSiblings", "markNullAlone",
+		"mayAdmitNull", "nullReadCut", "nullableFoldingEntries", "nulls.allOf", "nulls.branchesNull",
+		"nulls.conjunct", "nulls.keywords", "nulls.lands", "nulls.liftNull", "nulls.ref", "nulls.schema",
+		"nulls.usage", "nulls.valueParts", "nulls.variantsNull", "nulls.widenByEntry", "pairForbidsNull", "pairKeepsNullOut",
+		"pairMayAdmitNull", "readAllOfEntryFolding", "readElectedUnion", "restOfConjunction",
+		"unionAside", "unionLoweredAlone", "unionNullReading", "unionPrincipal", "valueNulls",
 	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item
 	// holding operations of its own (docs/ir/http-binding.md), so the operation
@@ -84,29 +94,31 @@ var loweringRecursions = [][]string{
 // schemaRecursion is the largest of them, named because the design refers to it
 // directly and #176's package split is sized by it. Its exported names are how
 // operation lowering enters; the rest stays unexported. Scalar hoisters and
-// encoding readers join via contentSchema, and discriminator lowering, keeping
+// encoding readers join via contentSchema, as does the Encoding a restriction
+// of a reference carries (restrictionEncoding), and discriminator lowering, keeping
 // (keepUnreadKeys, and the claimant's report of a kept discriminator's routes)
 // and refReserver.drain join because targets can hoist sub-schemas.
 var schemaRecursion = []string{
 	"CarriedRef", "FillPropertyDetail", "PreserveRefSiteKeywords", "Ref", "buildComposedVariant",
-	"buildListedTuple", "buildOwnNode", "buildTuple", "buildUnion", "claimKeptEntry", "claimOwnKeywords", "claimWritings",
-	"composeMixin", "composeModel", "composeOneReference", "composedVariant", "contentSchemaRef", "discriminatorDefault",
-	"discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
-	"fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome",
-	"holdBuiltAround", "internOwnNode", "keepAround", "keepFailedRefs", "keepTagBeside",
+	"buildListedTuple", "buildOwnNode", "buildTuple", "buildUnion", "claimKeptEntry",
+	"claimOwnKeywords", "claimWritings", "composeExpansion", "composeMixin", "composeModel",
+	"composeOneReference", "composedVariant", "conjoinedVariant", "contentSchemaRef",
+	"discriminatorDefault", "discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll",
+	"fillComposedAdditional", "fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute",
+	"hoistScalar", "hoistSubSchema", "hoistUseHome", "holdBuiltAround", "internOwnNode", "keepAround",
+	"keepEntriesUnread", "keepEntryResidue", "keepFailedRefs", "keepTagBeside", "keepTextAround",
 	"keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared",
-	"keptEntrySite", "keptOn", "lower",
-	"lowerAllOf",
-	"lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
-	"lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion", "lowerModel", "lowerNullOnlyUnion",
-	"lowerOneOfAnyOf", "lowerPrincipal", "lowerPrincipalValueSet", "lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList",
-	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion", "loweredEntrySite",
-	"mintUnion", "outcomeKeeps.claimPositionKeeps", "outcomeKeeps.record", "patternProperties",
-	"preserveUnmergedEntry", "principalSite", "recordEntryUnhomed",
-	"recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
-	"resolveAt", "resolveBeaten", "resolveDiscriminatorRoutes",
-	"resolvePointer", "resolveSchemaRef", "routeEntry", "routesKept",
-	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "useHome",
+	"keptEntrySite", "keptOn", "lower", "lowerAllOf", "lowerArray", "lowerBesideUnmodeledUnion",
+	"lowerCoDeclaredUnion", "lowerConjunctionUnion", "lowerDiscriminator", "lowerDispatched",
+	"lowerDistributedUnion", "lowerModel", "lowerNullOnlyUnion", "lowerOneOfAnyOf", "lowerPrincipal",
+	"lowerPrincipalValueSet", "lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList",
+	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion", "loweredEntrySite", "mintUnion",
+	"outcomeKeeps.claimPositionKeeps", "outcomeKeeps.keepPastWholePrincipal", "outcomeKeeps.record",
+	"patternProperties", "preserveUnmergedEntry", "principalSite", "recordEntryUnhomed",
+	"recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef", "resolveAt", "resolveBeaten",
+	"resolveDiscriminatorRoutes", "resolvePointer", "resolveSchemaRef", "restrictionEncoding",
+	"routeEntry", "routesKept", "scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed",
+	"splitVariant", "useHome",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,

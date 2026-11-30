@@ -6,6 +6,8 @@ package reftable_test
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"math"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -219,6 +221,35 @@ func TestTable_ANameSeveralDocumentsDeclareIsWalkedOncePerName(t *testing.T) {
 		assert.True(t, anchor.Reached, "a resource of the first document declares %s and reaches this one", name)
 		assert.True(t, anchor.Complete, name)
 	}
+}
+
+// TestTable_TheWalksOfManyNamesAllocateWhatOneWalkDoes pins that the walk of
+// each name several documents declare empties and reuses what the walk before
+// it held: the bytes a binding allocates grow about twice with a doubling of
+// the names, where the steps, each name's walk over a graph growing with the
+// names, grow about four times, as the bytes did while each walk held its own.
+// It is not parallel, as the count is the process's, and takes the least of
+// three counts, since anything else allocating only adds to one.
+func TestTable_TheWalksOfManyNamesAllocateWhatOneWalkDoes(t *testing.T) {
+	allocated := func(n int) uint64 {
+		spec, other := dynamicNames(n)
+		cfg := withDocuments(map[string]string{"other.yaml": other})
+		var stats runtime.MemStats
+		least := uint64(math.MaxUint64)
+		for range 3 {
+			src := openapitest.YAMLDocument(t, spec)
+			runtime.ReadMemStats(&stats)
+			before := stats.TotalAlloc
+			table := reftable.Bind(t.Context(), src, cfg)
+			runtime.ReadMemStats(&stats)
+			require.False(t, table.Exhausted(), "n=%d", n)
+			least = min(least, stats.TotalAlloc-before)
+		}
+		return least
+	}
+	a100, a200, a400 := allocated(100), allocated(200), allocated(400)
+	require.Less(t, a100, a200)
+	assert.LessOrEqual(t, a400-a200, 5*(a200-a100)/2, "bytes at 100, 200, 400: %d, %d, %d", a100, a200, a400)
 }
 
 // TestTable_ANameTheBudgetCutsTheWalkOfIsNotKnown pins every cut of the

@@ -96,13 +96,14 @@ func TestStand_ContentVocabularyItsNodeCannotHoldIsKept(t *testing.T) {
 	}
 }
 
-// TestStand_ContentBesideTheAllOfIsKeptBesideThePrincipalsEncoding pins a
-// content keyword the position writes beside an allOf whose inline principal
-// builds a Scalar holding an Encoding of its own: the Encoding is the entry's,
-// so the keyword is kept beside it where it is written, never dropped, where
-// the keywords beside an allOf electing no entry build the Encoding holding it
+// TestStand_ContentBesideTheAllOfReachesThePrincipalsEncoding pins a content
+// keyword the position writes beside an allOf whose inline principal builds a
+// Scalar holding an Encoding of its own: the vocabulary reaches any conjunct,
+// so the Encoding holds what the entry writes and what the position does, as
+// written flat, and nothing is kept, as where the keywords beside an allOf
+// electing no entry build the Encoding
 // (docs/compilers/openapi.md#content-vocabulary).
-func TestStand_ContentBesideTheAllOfIsKeptBesideThePrincipalsEncoding(t *testing.T) {
+func TestStand_ContentBesideTheAllOfReachesThePrincipalsEncoding(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Beside: {allOf: [{type: string, contentEncoding: base64}], contentMediaType: text/plain}\n"+
@@ -116,10 +117,7 @@ func TestStand_ContentBesideTheAllOfIsKeptBesideThePrincipalsEncoding(t *testing
 	sc, ok := typeByName(doc, "Beside").(*ir.Scalar)
 	require.True(t, ok, "Beside is the scalar, not %T", typeByName(doc, "Beside"))
 	require.NotNil(t, sc.Encoding)
-	assert.Equal(t, "base64", sc.Encoding.Name, "the entry's Encoding stands")
-	assert.Empty(t, sc.Encoding.MediaType, "and holds nothing the position writes")
-	kept, held := sc.Unmodeled["openapi:contentMediaType"]
-	require.True(t, held, "the position's keyword is kept")
-	assert.Equal(t, ir.ReasonNoIRHome, kept.Reason)
-	assert.Equal(t, "/components/schemas/Beside/contentMediaType", string(kept.Provenance.Pointer))
+	assert.Equal(t, "base64", sc.Encoding.Name, "the entry's name stands")
+	assert.Equal(t, "text/plain", sc.Encoding.MediaType, "beside the position's media type")
+	assert.Empty(t, sc.Unmodeled, "nothing is kept")
 }

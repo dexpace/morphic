@@ -91,9 +91,10 @@ func TestUnionBesideBody_EverySpellingLowersAlike(t *testing.T) {
 	}
 }
 
-// forgiveLaterVersionBesideRef takes the one finding a 3.0 document's union
-// beside a $ref draws in the flat spelling alone out of that spelling's
-// findings, requiring it there.
+// forgiveLaterVersionBesideRef takes the findings a 3.0 document's union
+// beside a $ref draws in the flat spelling alone, one for each union keyword
+// written beside the $ref, out of that spelling's findings, requiring one
+// there.
 func forgiveLaterVersionBesideRef(t *testing.T, readings map[bool]map[string]map[string]map[string]spelledPosition) {
 	t.Helper()
 	const later = "warning openapi/later-version-construct"
@@ -103,11 +104,10 @@ func forgiveLaterVersionBesideRef(t *testing.T, readings map[bool]map[string]map
 				continue
 			}
 			for position, reading := range bySpelling["Flat"] {
-				at := slices.Index(reading.Findings, later)
-				if !assert.GreaterOrEqual(t, at, 0, "%s at the %s: the flat spelling warns of a later version", row, position) {
+				if !assert.Contains(t, reading.Findings, later, "%s at the %s: the flat spelling warns of a later version", row, position) {
 					continue
 				}
-				reading.Findings = slices.Delete(slices.Clone(reading.Findings), at, at+1)
+				reading.Findings = slices.DeleteFunc(slices.Clone(reading.Findings), func(finding string) bool { return finding == later })
 				bySpelling["Flat"][position] = reading
 			}
 		}
@@ -432,7 +432,8 @@ func TestUnionBesideBody_ADiscriminatorStandsWithItsUnion(t *testing.T) {
 // TestUnionBesideBody_NotesBesideAUnionAreNoBody holds that an allOf of notes
 // alone, or of nothing, beside a union or holding it is no body to distribute:
 // each spelling lowers as the union with the notes written beside it (GitHub
-// #2105).
+// #2105). A $ref to a schema stating nothing is no body either, but nothing
+// reads it, so it is kept verbatim, with its one info, beside that lowering.
 func TestUnionBesideBody_NotesBesideAUnionAreNoBody(t *testing.T) {
 	t.Parallel()
 	shared := []string{
@@ -459,10 +460,39 @@ func TestUnionBesideBody_NotesBesideAUnionAreNoBody(t *testing.T) {
 		{"Typed", map[string]string{"Flat": "{type: object, " + objects + "}", "Beside": "{" + objects + ", allOf: [{type: object}]}"}},
 	}
 	readings := compileSpellingRows(t, shared, rows)
+	forgiveKeptRef(t, readings, "PairEmpty", "Ref")
 	requireSpellingsAlike(t, readings, rows, "Flat")
 	for _, row := range []string{"Pair", "PairEmpty"} {
 		assert.Contains(t, readings[false][row]["Flat"]["component"].Findings, "warning "+diag.UnsatisfiableSchema,
 			"%s: the pair shares no value", row)
+	}
+}
+
+// forgiveKeptRef takes the $ref the spelling of row keeps verbatim, and the
+// one info it draws, out of that spelling's reading, requiring both there.
+// Infos are counted once, so the info stays where the row's flat spelling
+// draws one of its own there.
+func forgiveKeptRef(t *testing.T, readings map[bool]map[string]map[string]map[string]spelledPosition, row, spelling string) {
+	t.Helper()
+	const info = "info " + diag.DegradedConstruct
+	for _, byRow := range readings {
+		for position, reading := range byRow[row][spelling] {
+			if !assert.Equal(t, ir.ReasonDegradedLowering, reading.View.Kept["openapi:$ref"], "%s %s at the %s keeps its $ref", row, spelling, position) {
+				continue
+			}
+			at := slices.Index(reading.Findings, info)
+			if !assert.GreaterOrEqual(t, at, 0, "%s %s at the %s reports its $ref", row, spelling, position) {
+				continue
+			}
+			reading.View.Kept = maps.Clone(reading.View.Kept)
+			delete(reading.View.Kept, "openapi:$ref")
+			if slices.Contains(byRow[row]["Flat"][position].Findings, info) {
+				byRow[row][spelling][position] = reading
+				continue
+			}
+			reading.Findings = slices.Delete(slices.Clone(reading.Findings), at, at+1)
+			byRow[row][spelling][position] = reading
+		}
 	}
 }
 

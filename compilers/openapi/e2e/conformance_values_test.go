@@ -571,11 +571,12 @@ func assertReferenceBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 }
 
 // assertUnionJoinedValueSets holds union-joined-value-sets to
-// docs/compilers/openapi.md#allof-refinement: the value sets of a union's
-// branches are one set to the conjunct beside them, whether the branches share
-// members, nest, or number more than a set joins beside its first. A set lying
-// within what the union admits is the position's, and the union is kept; one
-// that does not leaves the union the position's node, with the set kept.
+// docs/compilers/openapi.md#allof-refinement: a union of value sets is one set
+// to the conjunct beside it, the members of its branches, whether they share
+// members, nest, or number more than a set joins beside its first. Where every
+// member of the set beside it lies within the union, the union says nothing,
+// neither kept nor reported; else the position is the Enum of what the two
+// share, the union kept once, and each branch sharing none named dead.
 func assertUnionJoinedValueSets(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	memberStrings := func(enum *ir.Enum) []string {
 		out := make([]string, 0, len(enum.Members))
@@ -588,17 +589,27 @@ func assertUnionJoinedValueSets(t *testing.T, doc *ir.Document, diags []ir.Diagn
 	nested, ok := typeByName(doc, "Nested").(*ir.Enum)
 	require.True(t, ok, "a set within the nested union's members is the position")
 	assert.Equal(t, []string{"s1", "p"}, memberStrings(nested))
-	assertKeptRaw(t, nested.Unmodeled, "openapi:anyOf", `[{"enum":["s1","s2","s3","s4","s5"]},{"anyOf":[{"enum":["p","q"]},{"enum":["s1"]}]}]`)
+	assert.Empty(t, nested.Unmodeled, "the union says nothing, so nothing is kept")
 
-	shared, ok := typeByName(doc, "Shared").(*ir.Union)
-	require.True(t, ok, "a set outside what the union admits leaves the union the position's")
-	assert.Len(t, shared.Variants, 2)
+	shared, ok := typeByName(doc, "Shared").(*ir.Enum)
+	require.True(t, ok, "the members the set and the union share are the position")
+	assert.Equal(t, []string{"b"}, memberStrings(shared))
 	assertKeptRaw(t, shared.Unmodeled, "openapi:enum", `["b","x"]`)
+	assert.Contains(t, shared.Unmodeled, "openapi:anyOf", "the union is kept once")
 
-	many, ok := typeByName(doc, "Many").(*ir.Union)
-	require.True(t, ok, "the ten branches are the union the position is")
-	assert.Len(t, many.Variants, 10)
+	many, ok := typeByName(doc, "Many").(*ir.Enum)
+	require.True(t, ok, "the one branch the set shares a member with gives the position")
+	assert.Equal(t, []string{"v3"}, memberStrings(many))
 	assertKeptRaw(t, many.Unmodeled, "openapi:enum", `["v3","zz"]`)
+	assert.Contains(t, many.Unmodeled, "openapi:oneOf", "the union is kept once")
+	var dead []string
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.UnsatisfiableSchema {
+			dead = append(dead, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
+		}
+	}
+	require.Len(t, dead, 1, "the dead branches are named once")
+	assert.Contains(t, dead[0], "/components/schemas/Many/allOf/0/oneOf: 9 of the 10 branches")
 
 	assertNoErrorDiags(t, diags)
 }

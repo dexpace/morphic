@@ -87,12 +87,17 @@ func dynamicExpansion(loweringContext lowering.Ctx, schema *statement.Schema, po
 // dynamicWriter returns the schema writing the dynamic reference that schema,
 // written at pointer, expands through, and where it is written: schema itself,
 // or, where schema writes none, the one entry its allOf holds in place, as
-// written at schema (entryInPlace, docs/compilers/openapi.md#dynamic-ref).
+// written at schema (entryInPlace, docs/compilers/openapi.md#dynamic-ref),
+// read so down each such entry, as flattening nests at most
+// statement.MaxFlattenDepth deep.
 func dynamicWriter(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (*statement.Schema, jsontext.Pointer) {
-	if declaresDynamicRef(schema) || !entryInPlace(schema) {
-		return schema, pointer
+	for range statement.MaxFlattenDepth + 1 {
+		if declaresDynamicRef(schema) || !entryInPlace(schema) {
+			break
+		}
+		schema, pointer = loweringContext.Statements().Subschema(schema.AllOf[0]).Schema, pointer+ids.Ptr("allOf", "0")
 	}
-	return loweringContext.Statements().Subschema(schema.AllOf[0]).Schema, pointer + ids.Ptr("allOf", "0")
+	return schema, pointer
 }
 
 // expandsInPlace reports whether schema expands the dynamic reference the one
@@ -356,16 +361,51 @@ func unexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema
 }
 
 // dynamicExpanded reports the expansion of the dynamic reference schema writes
-// at pointer to target, at the keyword it is written as.
+// at pointer to target, at the keyword it is written as, naming the context
+// that reached it where an allOf entry is read alone (readAlone).
 func dynamicExpanded(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeID) ir.Diagnostic {
+	reached := readAlone(loweringContext, schema)
 	schema, pointer = dynamicWriter(loweringContext, schema, pointer)
 	ref, _ := dynamicRefOf(loweringContext, schema, pointer)
 	what := "the one matching $dynamicAnchor in this document"
 	if ref.keyword == "$recursiveRef" {
 		what = "the root of the schema resource it is written in"
 	}
-	return loweringContext.DiagAt(ir.SeverityInfo, diag.DynamicRefExpanded, pointer+ids.Ptr(ref.keyword), "%s expanded to %q, %s",
-		ref.keyword, target, what)
+	return loweringContext.DiagAt(ir.SeverityInfo, diag.DynamicRefExpanded, pointer+ids.Ptr(ref.keyword), "%s%s expanded to %q, %s",
+		ref.keyword, reached, target, what)
+}
+
+// readAlone returns how a report on schema names the context reading it where
+// schema is an allOf entry lowered as a position of its own, which its
+// composition reads as an entry too: as the target of the least $ref landing
+// on it (firstReferrers), or of a reference where no $ref does; "" for any
+// other schema.
+func readAlone(loweringContext lowering.Ctx, schema *statement.Schema) string {
+	at, placed := siteOf(schema)
+	if !placed || at.Pointer.Parent().LastToken() != "allOf" {
+		return ""
+	}
+	if site, ok := firstReferrers(loweringContext)[at]; ok {
+		return fmt.Sprintf(", read alone as the target of the $ref at %q,", site.Pointer)
+	}
+	return ", read alone as the target of a reference,"
+}
+
+// referrersOfRun keys the run's index of the $refs landing on each position.
+type referrersOfRun struct{}
+
+// firstReferrers returns, by the position each lands on, the least site of a
+// $ref the run's table holds landing there, read once a run.
+func firstReferrers(loweringContext lowering.Ctx) map[reftable.DocumentPointer]reftable.DocumentPointer {
+	return lowering.ReadOncePerRun(loweringContext, referrersOfRun{}, func() map[reftable.DocumentPointer]reftable.DocumentPointer {
+		out := map[reftable.DocumentPointer]reftable.DocumentPointer{}
+		for _, entry := range loweringContext.Bindings().Table().Entries() {
+			if _, seen := out[entry.Hop.Target]; entry.Lands() && !seen {
+				out[entry.Hop.Target] = entry.Site
+			}
+		}
+		return out
+	})
 }
 
 // declaresDynamicRef reports whether schema writes a $dynamicRef or a

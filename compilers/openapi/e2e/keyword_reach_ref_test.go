@@ -89,7 +89,7 @@ func assertBesideRefOutcome(t *testing.T, tc besideRefCase, use, twin *ir.Scalar
 	switch tc.outcome {
 	case restrictsTheReference:
 		assert.Equal(t, componentID(tc.target), use.Base.Target, "%s: a restriction of the reference", tc.name)
-		assert.Equal(t, twin.Encoding, use.Encoding, "%s: carrying the Encoding the keyword reads as flat", tc.name)
+		assert.Equal(t, twinEncodingAt(twin.Encoding, "Use"), use.Encoding, "%s: carrying the Encoding the keyword reads as flat", tc.name)
 		assert.Empty(t, keptOn(use), tc.name)
 		assert.Empty(t, under, tc.name)
 	case electsTheKeyword:
@@ -107,6 +107,19 @@ func assertBesideRefOutcome(t *testing.T, tc besideRefCase, use, twin *ir.Scalar
 	default:
 		t.Fatalf("%s: no outcome %d", tc.name, tc.outcome)
 	}
+}
+
+// twinEncodingAt returns enc, the twin's Encoding, as written at the component
+// named: a content schema it holds is a node of the position writing it, so
+// the use's stands at its own pointer where the twin's stands at the twin's.
+func twinEncodingAt(enc *ir.Encoding, name string) *ir.Encoding {
+	if enc == nil || enc.Schema == nil {
+		return enc
+	}
+	out, schema := *enc, *enc.Schema
+	schema.Target = ir.TypeID(strings.Replace(string(schema.Target), "/components/schemas/Twin/", "/components/schemas/"+name+"/", 1))
+	out.Schema = &schema
+	return &out
 }
 
 // assertKeptBesideRef holds use to a use of the reference keeping the one
@@ -274,4 +287,269 @@ func pointerTexts[P ~string](pointers []P) []string {
 		out = append(out, string(pointer))
 	}
 	return out
+}
+
+// TestKeywordReach_ARestrictionOfAReferenceStandsAtEveryPosition holds a
+// format selecting no primitive, and the content vocabulary, beside a $ref to
+// a scalar, in both spellings, to the node the flat spelling builds at every
+// place a use is written: a Scalar of the position's own over the reference,
+// carrying the Encoding, a carrier keeping nothing of it. A carrier holds what
+// else the position declares, so the node is hoisted for the Encoding alone.
+func TestKeywordReach_ARestrictionOfAReferenceStandsAtEveryPosition(t *testing.T) {
+	t.Parallel()
+	const target = "I: {type: integer}"
+	const text = "S: {type: string}"
+	for _, tc := range []struct {
+		use, target string
+		want        ir.Encoding
+	}{
+		{"{" + refTo("I") + ", format: uuid}", target, ir.Encoding{Name: "uuid"}},
+		{"{allOf: [{" + refTo("I") + "}, {format: uuid}]}", target, ir.Encoding{Name: "uuid"}},
+		{"{" + refTo("S") + ", contentEncoding: base64}", text, ir.Encoding{Name: "base64"}},
+		{"{allOf: [{" + refTo("S") + "}], contentMediaType: text/plain}", text, ir.Encoding{MediaType: "text/plain"}},
+	} {
+		for _, site := range conjSites {
+			doc, diags := compileUnrefused(t, site.write("3.1.0", tc.use, tc.target))
+			var restriction *ir.Scalar
+			for _, td := range doc.Types {
+				if scalar, ok := td.(*ir.Scalar); ok && string(scalar.Provenance.Pointer) == site.pointer {
+					restriction = scalar
+				}
+			}
+			require.NotNil(t, restriction, "%s at %s: a node of the position's own", tc.use, site.name)
+			require.NotNil(t, restriction.Base, "%s at %s", tc.use, site.name)
+			assert.Equal(t, componentID(strings.SplitN(tc.target, ":", 2)[0]), restriction.Base.Target, "%s at %s", tc.use, site.name)
+			assert.Equal(t, &tc.want, restriction.Encoding, "%s at %s", tc.use, site.name)
+			assert.Empty(t, restriction.Unmodeled, "%s at %s", tc.use, site.name)
+			assert.Empty(t, degradedInfoPointers(diags), "%s at %s: nothing is kept", tc.use, site.name)
+		}
+	}
+}
+
+// enumTargets are the enums a format is written beside a $ref to: a string's
+// and an integer's, one writing a format of its own, and a link restricting
+// the string's.
+var enumTargets = []string{
+	"E: {type: string, enum: [a, b]}",
+	"IE: {type: integer, enum: [1, 2]}",
+	"EF: {type: string, enum: [a, b], format: date}",
+	"L: {allOf: [{$ref: '#/components/schemas/E'}, {format: email}]}",
+}
+
+// TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt holds a format
+// selecting no primitive, on a conjunct beside a $ref to an enum, to a
+// restriction of the reference carrying an Encoding naming the format, with
+// nothing kept: the members stay the enum's, and the document holds no Enum the
+// targets do not write. One selecting a primitive is kept, and so, through a
+// link restricting the enum, is one of another name, while one of the link's
+// name says nothing; beside an enum writing a format of its own one is kept, as
+// at any use (docs/compilers/openapi.md#allof-refinement).
+func TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt(t *testing.T) {
+	t.Parallel()
+	entry := func(target, beside string) string {
+		return "{allOf: [{$ref: '#/components/schemas/" + target + "'}, " + beside + "]}"
+	}
+	cases := []struct {
+		name, use, target string
+		encoding          *ir.Encoding
+		kept              bool
+	}{
+		{"email on an entry", entry("E", "{format: email}"), "E", &ir.Encoding{Name: "email"}, false},
+		{"email, the $ref last", "{allOf: [{format: email}, {$ref: '#/components/schemas/E'}]}", "E", &ir.Encoding{Name: "email"}, false},
+		{"beside a type naming the enum's", entry("E", "{type: string, format: email}"), "E", &ir.Encoding{Name: "email"}, false},
+		{"an unknown format", entry("E", "{format: x-fmt}"), "E", &ir.Encoding{Name: "x-fmt"}, false},
+		{"an unknown format over an integer enum", entry("IE", "{format: x-int}"), "IE", &ir.Encoding{Name: "x-int"}, false},
+		{"uuid on an entry", entry("E", "{format: uuid}"), "E", nil, true},
+		{"int64 over an integer enum", entry("IE", "{format: int64}"), "IE", nil, true},
+		{"the name a link carries", entry("L", "{format: email}"), "L", nil, false},
+		{"another name than a link carries", entry("L", "{format: hostname}"), "L", nil, true},
+		{"beside an enum writing a format", entry("EF", "{format: uuid}"), "EF", nil, true},
+	}
+	for _, version := range bothVersions {
+		for _, tc := range cases {
+			t.Run(version+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				inBothOrders(t, append(slices.Clone(enumTargets), "Use: "+tc.use), func(t *testing.T, schemas []string) {
+					doc, diags := parseVerified(t, admissionSpec(version, "", schemas...))
+					openapitest.RequireNoErrorDiags(t, diags)
+					link := requireComponentScalar(t, doc, "L", componentID("E"))
+					assert.Equal(t, &ir.Encoding{Name: "email"}, link.Encoding, "the link restricts the enum")
+					use := requireComponentScalar(t, doc, "Use", componentID(tc.target))
+					assert.Equal(t, tc.encoding, use.Encoding)
+					if tc.kept {
+						assert.Equal(t, degradedKept("openapi:format"), keptOn(use), "the format kept, as at any use")
+					} else {
+						assert.Empty(t, keptOn(use))
+					}
+					assertEnumsAre(t, doc, "E", "IE", "EF")
+				})
+			})
+		}
+	}
+}
+
+// TestKeywordReach_AFormatBesideARefToAnEnumRestrictsItAtACarrier holds the
+// restriction where the $ref is written beside the format, and at a property,
+// whose carrier holds what else it declares: the node of the position's own,
+// a Scalar over the enum carrying the Encoding, as at a component.
+func TestKeywordReach_AFormatBesideARefToAnEnumRestrictsItAtACarrier(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseVerified(t, admissionSpec("3.1.0", "", append(slices.Clone(enumTargets),
+		"Beside: {$ref: '#/components/schemas/E', format: email}",
+		"Holder: {type: object, properties: {p: {allOf: [{$ref: '#/components/schemas/E'}, {format: email}]}}}")...))
+	openapitest.RequireNoErrorDiags(t, diags)
+	beside := requireComponentScalar(t, doc, "Beside", componentID("E"))
+	assert.Equal(t, &ir.Encoding{Name: "email"}, beside.Encoding)
+	assert.Empty(t, keptOn(beside))
+	holder, ok := kindNode(t, doc, componentID("Holder")).(*ir.Model)
+	require.True(t, ok)
+	require.Len(t, holder.Properties, 1)
+	property, ok := kindNode(t, doc, holder.Properties[0].Type.Target).(*ir.Scalar)
+	require.True(t, ok, "the property names a node of its own")
+	require.NotNil(t, property.Base)
+	assert.Equal(t, componentID("E"), property.Base.Target)
+	assert.Equal(t, &ir.Encoding{Name: "email"}, property.Encoding)
+	assertEnumsAre(t, doc, "E", "IE", "EF")
+}
+
+// TestKeywordReach_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept holds a
+// format the compiler gives a primitive of its own, one of each kind, beside a
+// $ref to an enum of its type, flat, on an entry or beside the allOf: no
+// Encoding is named after it, and the enum's members are not rooted at it, so
+// the position is the use of the enum keeping the format, degraded_lowering,
+// with one info worded as a kept format's is
+// (docs/compilers/openapi.md#allof-refinement).
+func TestKeywordReach_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept(t *testing.T) {
+	t.Parallel()
+	targets := []string{"E: {type: string, enum: [a, b]}", "IE: {type: integer, enum: [1, 2]}", "NE: {type: number, enum: [1.5, 2]}"}
+	formats := map[string][]string{
+		"E":  {"uuid", "uri", "date-time", "date", "time-local", "duration", "binary", "byte", "http-date", "int64"},
+		"IE": {"int32", "int64", "uint8", "unixtime"},
+		"NE": {"float", "double", "decimal", "int32"},
+	}
+	spellings := map[string]func(target, format string) (use, writer string){
+		"flat": func(target, format string) (string, string) {
+			return "{$ref: '#/components/schemas/" + target + "', format: " + format + "}", "/components/schemas/Use"
+		},
+		"entry": func(target, format string) (string, string) {
+			return "{allOf: [{$ref: '#/components/schemas/" + target + "'}, {format: " + format + "}]}", "/components/schemas/Use/allOf/1"
+		},
+		"beside": func(target, format string) (string, string) {
+			return "{allOf: [{$ref: '#/components/schemas/" + target + "'}], format: " + format + "}", "/components/schemas/Use"
+		},
+	}
+	for _, version := range bothVersions {
+		for spellingName, spell := range spellings {
+			for target, written := range formats {
+				for _, format := range written {
+					t.Run(version+"/"+spellingName+"/"+target+"/"+format, func(t *testing.T) {
+						t.Parallel()
+						use, writer := spell(target, format)
+						doc, diags := parseVerified(t, admissionSpec(version, "", append(slices.Clone(targets), "Use: "+use)...))
+						openapitest.RequireNoErrorDiags(t, diags)
+						scalar := requireComponentScalar(t, doc, "Use", componentID(target))
+						assert.Nil(t, scalar.Encoding, "no Encoding is named after a recognized format")
+						assert.Equal(t, degradedKept("openapi:format"), keptOn(scalar))
+						assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, writer),
+							"has no home for format")
+						assertEnumsAre(t, doc, "E", "IE", "NE")
+					})
+				}
+			}
+		}
+	}
+}
+
+// TestKeywordReach_AFormatBesideARefReadsKindsWithNullAside holds a format
+// beside a $ref whose target, conjunct or position writes a type list naming
+// null to the reading its 3.0 twin, `nullable: true`, gets, and one whose
+// target is spelt through an allOf holding no $ref to its flat twin's: a
+// format selecting no primitive restricts the reference, and uuid elects its
+// writer, keeping the $ref, flat, on an entry or beside the allOf
+// (docs/compilers/openapi.md#allof-refinement).
+func TestKeywordReach_AFormatBesideARefReadsKindsWithNullAside(t *testing.T) {
+	t.Parallel()
+	nullable := map[string]string{"3.0.3": "type: string, nullable: true", "3.1.0": "type: [string, 'null']"}
+	ref := func(target string) string { return "$ref: '#/components/schemas/" + target + "'" }
+	for _, version := range bothVersions {
+		targets := []string{"S: {type: string}", "SN: {" + nullable[version] + "}", "TA: {allOf: [{type: string}, {maxLength: 3}]}"}
+		for _, tc := range []struct {
+			name, use, target string
+			elected           bool
+		}{
+			{"a nullable target, flat", "{" + ref("SN") + ", format: email}", "SN", false},
+			{"a nullable target, on an entry", "{allOf: [{" + ref("SN") + "}, {format: email}]}", "SN", false},
+			{"a nullable target, beside", "{allOf: [{" + ref("SN") + "}], format: email}", "SN", false},
+			{"a nullable target electing uuid", "{allOf: [{" + ref("SN") + "}, {format: uuid}]}", "SN", true},
+			{"a nullable conjunct", "{allOf: [{" + ref("S") + "}, {" + nullable[version] + ", format: email}]}", "S", false},
+			{"a nullable conjunct electing uuid", "{allOf: [{" + ref("S") + "}, {" + nullable[version] + ", format: uuid}]}", "S", true},
+			{"a nullable position", "{allOf: [{" + ref("S") + "}, {format: email}], " + nullable[version] + "}", "S", false},
+			{"a target spelt through allOf, flat", "{" + ref("TA") + ", format: email}", "TA", false},
+			{"a target spelt through allOf, on an entry", "{allOf: [{" + ref("TA") + "}, {format: email}]}", "TA", false},
+			{"a target spelt through allOf, beside", "{allOf: [{" + ref("TA") + "}], format: email}", "TA", false},
+			{"a target spelt through allOf electing uuid", "{allOf: [{" + ref("TA") + "}, {format: uuid}]}", "TA", true},
+		} {
+			t.Run(version+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				doc, diags := parseVerified(t, admissionSpec(version, "", append(slices.Clone(targets), "Use: "+tc.use)...))
+				openapitest.RequireNoErrorDiags(t, diags)
+				if tc.elected {
+					scalar := requireComponentScalar(t, doc, "Use", ir.PrimitiveTypeID(ir.PrimitiveUUID))
+					assert.Equal(t, degradedKept("openapi:$ref"), keptOn(scalar), "the $ref is kept")
+					return
+				}
+				scalar := requireComponentScalar(t, doc, "Use", componentID(tc.target))
+				assert.Equal(t, &ir.Encoding{Name: "email"}, scalar.Encoding, "the format restricts the reference")
+				assert.Empty(t, keptOn(scalar))
+			})
+		}
+	}
+}
+
+// assertEnumsAre holds the Enums doc holds to the components named.
+func assertEnumsAre(t *testing.T, doc *ir.Document, names ...string) {
+	t.Helper()
+	var got []ir.TypeID
+	for id, td := range doc.Types {
+		if _, ok := td.(*ir.Enum); ok {
+			got = append(got, id)
+		}
+	}
+	want := make([]ir.TypeID, 0, len(names))
+	for _, name := range names {
+		want = append(want, componentID(name))
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	assert.Equal(t, want, got, "no member is copied")
+}
+
+// TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin
+// holds contentEncoding and contentMediaType beside a $ref to an enum, on an
+// entry or beside the $ref, to their flat twin, the keyword on the enum: an
+// Enum has no Encoding field, so the twin keeps it verbatim, and the use keeps
+// it under the same key and reason, carrying no Encoding
+// (docs/compilers/openapi.md#allof-refinement).
+func TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin(t *testing.T) {
+	t.Parallel()
+	for name, written := range map[string]string{"contentEncoding": "contentEncoding: base64", "contentMediaType": "contentMediaType: text/plain"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseVerified(t, admissionSpec("3.1.0", "", "E: {type: string, enum: [a, b]}",
+				"Twin: {type: string, enum: [a, b], "+written+"}",
+				"Entry: {allOf: [{$ref: '#/components/schemas/E'}, {"+written+"}]}",
+				"Beside: {$ref: '#/components/schemas/E', "+written+"}"))
+			openapitest.RequireNoErrorDiags(t, diags)
+			twin, ok := kindNode(t, doc, componentID("Twin")).(*ir.Enum)
+			require.True(t, ok, "the twin is an Enum")
+			want := keptOn(twin)
+			require.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + name: ir.ReasonNoIRHome}, want, "the twin keeps the keyword")
+			for _, use := range []string{"Entry", "Beside"} {
+				scalar := requireComponentScalar(t, doc, use, componentID("E"))
+				assert.Nil(t, scalar.Encoding, "%s carries no Encoding", use)
+				assert.Equal(t, want, keptOn(scalar), "%s keeps what its twin keeps", use)
+			}
+			assertEnumsAre(t, doc, "E", "Twin")
+		})
+	}
 }

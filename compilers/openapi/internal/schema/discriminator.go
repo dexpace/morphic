@@ -173,17 +173,17 @@ func routesByName(loweringContext lowering.Ctx, a, schema *statement.Schema) boo
 
 // standingUnion returns the schema writing the union the discriminator a
 // declares stands with: a where it writes one, else the entry of a's allOf
-// whose union a lowers (findEntryUnion), which writes no discriminator of its
-// own beside a's, and nil for none, a hierarchy's base.
+// writing the union a's conjunction elects (readConjunction), which writes no
+// discriminator of its own beside a's, and nil for none, a hierarchy's base.
 func standingUnion(loweringContext lowering.Ctx, a *statement.Schema) *statement.Schema {
 	if declaresUnion(a) {
 		return a
 	}
-	at := entryUnionIndexOf(loweringContext, a)
-	if !at.ok {
+	elected, ok := readConjunction(loweringContext, a).electedUnion()
+	if !ok || elected.holder.Discriminator() != nil {
 		return nil
 	}
-	return allOfEntries(loweringContext, a, "").entries[at.index].schema.Schema
+	return elected.holder
 }
 
 // maxDiscriminatorAncestorDepth bounds how many composition levels
@@ -247,7 +247,7 @@ type composedByOf struct {
 // which a union of its subtypes would no longer be
 // (docs/compilers/openapi.md#union-beside-structure). Such a branch finds s's
 // discriminator among its ancestors' (discriminatedAncestors). Where s writes
-// one, it is the one standing with u (findEntryUnion). Every reader of the
+// one, it is the one standing with u (standingDiscriminator). Every reader of the
 // position asks, so it is read once a run.
 func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, unionAtValue unionAt) bool {
 	discriminator := schema.Discriminator()

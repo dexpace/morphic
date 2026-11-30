@@ -824,7 +824,7 @@ func TestConstraints_ABoundBesideAUnionItsTypeExcludesIsKept(t *testing.T) {
 			}
 		}
 		require.Len(t, bound, 1, at)
-		assert.Contains(t, bound[0], `a node of kind "primitive"`, at)
+		assert.Contains(t, bound[0], `a node of kind "scalar"`, at)
 	}
 }
 

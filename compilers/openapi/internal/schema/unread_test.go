@@ -132,10 +132,10 @@ func TestUnhomedKeywords_PickedLoweringKeepsWhatItCannotRead(t *testing.T) {
 		kind       ir.TypeKind
 		kept       []string
 	}{
-		// The conjuncts share only null, so no report names them and the allOf
-		// composes, as one sharing no value does.
-		{"non-object type beside allOf", "{allOf: [{type: object, nullable: true, required: [a]}], type: string, nullable: true}",
-			ir.KindModel, []string{"openapi:type"}},
+		// The conjuncts share only null, so the position is the null type, as
+		// `{type: 'null'}` is, which homes no required.
+		{"non-object type beside allOf", "{allOf: [{type: object, nullable: true}], type: string, nullable: true, required: [a]}",
+			ir.KindEnum, []string{"openapi:required"}},
 		{"object type beside allOf", "{allOf: [{$ref: '#/components/schemas/BaseObj'}], type: object}",
 			ir.KindModel, nil},
 		// The value fits the type and format, so the literal's ValueType holds both.
@@ -610,4 +610,20 @@ components:
 	assert.Equal(t, "t", list.Docs.Summary)
 	assert.Equal(t, "d", list.Docs.Description)
 	assert.Empty(t, list.Unmodeled)
+}
+
+// TestUnhomedKeywords_AKeptFormatIsReportedOnTheScalarItSettlesOn holds an
+// empty format beside a string, which no primitive holds: it is kept on the
+// Scalar aliasing the string, and its report names that Scalar, the node it
+// settled on, not the primitive the type alone would reach.
+func TestUnhomedKeywords_AKeptFormatIsReportedOnTheScalarItSettlesOn(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: {type: string, format: \"\"}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
+	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	assert.Equal(t, []string{"openapi:format"}, unmodeledKeys(scalar.Unmodeled))
+	reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S")
+	require.Len(t, reports, 1)
+	assert.Contains(t, reports[0].Message, `a node of kind "scalar"`)
 }

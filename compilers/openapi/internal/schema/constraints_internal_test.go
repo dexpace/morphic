@@ -16,6 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -133,23 +134,25 @@ func TestCompareCounts_OrdersLiteralsExactly(t *testing.T) {
 
 // TestBoundsHeldAt_DecidesValueCollectionAndNumberText pins that boundsHeldAt
 // decides once which value, collection, and number-as-text bounds a position's
-// own node holds, and that collectionBoundsMetWithFoldedEntries honors
+// own node holds, and which node keywords its builder reads off a voice: a
+// string's format and content vocabulary, a number as text's format, an
+// array's `items` group. collectionBoundsMetWithFoldedEntries honors
 // homes.collection directly.
 func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 
 	str := StandaloneSchema(&oas3.Schema{Type: oas3.NewTypeFromString(oas3.SchemaTypeString)})
-	assert.Equal(t, boundHomes{value: kindString}, boundsHeldAt(lowerer.Ctx, str, "/components/schemas/Str"))
+	assert.Equal(t, boundHomes{value: kindString, format: true, content: true}, boundsHeldAt(lowerer.Ctx, str, "/components/schemas/Str"))
 
 	arr := StandaloneSchema(&oas3.Schema{Type: oas3.NewTypeFromString(oas3.SchemaTypeArray)})
-	assert.Equal(t, boundHomes{collection: true}, boundsHeldAt(lowerer.Ctx, arr, "/components/schemas/Arr"))
+	assert.Equal(t, boundHomes{collection: true, elements: true}, boundsHeldAt(lowerer.Ctx, arr, "/components/schemas/Arr"))
 
 	numText := StandaloneSchema(&oas3.Schema{
 		Type:   oas3.NewTypeFromString(oas3.SchemaTypeString),
 		Format: new("int64"),
 	})
-	assert.Equal(t, boundHomes{numberText: true}, boundsHeldAt(lowerer.Ctx, numText, "/components/schemas/NumText"))
+	assert.Equal(t, boundHomes{numberText: true, format: true}, boundsHeldAt(lowerer.Ctx, numText, "/components/schemas/NumText"))
 
 	js := &oas3.JSONSchema[oas3.Referenceable]{}
 	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{minItems: 2}"), js)
@@ -160,4 +163,57 @@ func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	got := collectionBoundsMetWithFoldedEntries(nil, entry, boundHomes{collection: true})
 	require.NotNil(t, got)
 	assert.Equal(t, new(int64(2)), got.MinItems)
+}
+
+// TestTextVoiceBounds_WritersMeetingInNoValueGiveNone holds the reading of a
+// text variant's bounds to the fold's: two voices writing patterns no one
+// value holds meet in none, so the variant takes neither, and a bound one
+// voice writes alone it takes from that voice.
+func TestTextVoiceBounds_WritersMeetingInNoValueGiveNone(t *testing.T) {
+	t.Parallel()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", ""+
+		"    L: {type: [string, boolean], format: int64}\n"+
+		"    A: {pattern: a, minLength: 2}\n"+
+		"    B: {pattern: b}\n"))
+	voices := []annotation.FoldedAllOfEntry{
+		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "A"))},
+		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "B"))},
+	}
+	got := textVoiceBounds(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "L")), voices)
+	assert.Equal(t, keyBit("minLength"), got.met)
+	assert.Equal(t, map[string]int{"minLength": 0}, got.kept)
+}
+
+// TestBoundValue_SpellsTheValueABoundStatesInItsOneField pins the value a met
+// bound no writer writes is kept as: a number or a count its field holds, and
+// none where its field is unset, where the pair's other field is set beside
+// it, as a 3.0 bound met with its exclusive modifier, or for a pattern, which
+// meets only one written alike.
+func TestBoundValue_SpellsTheValueABoundStatesInItsOneField(t *testing.T) {
+	t.Parallel()
+	six, four := ir.BigVal("6"), ir.BigVal("4")
+	three := int64(3)
+	for _, tc := range []struct {
+		keyword string
+		cons    ir.Constraints
+		want    string
+	}{
+		{"minimum", ir.Constraints{Min: &six}, "6"},
+		{"minimum", ir.Constraints{Min: &six, ExclusiveMin: &four}, ""},
+		{"exclusiveMinimum", ir.Constraints{ExclusiveMin: &six}, "6"},
+		{"maximum", ir.Constraints{Max: &six}, "6"},
+		{"exclusiveMaximum", ir.Constraints{ExclusiveMax: &six}, "6"},
+		{"multipleOf", ir.Constraints{MultipleOf: &six}, "6"},
+		{"multipleOf", ir.Constraints{}, ""},
+		{"minLength", ir.Constraints{MinLength: &three}, "3"},
+		{"maxLength", ir.Constraints{MaxLength: &three}, "3"},
+		{"minProperties", ir.Constraints{MinProperties: &three}, "3"},
+		{"maxProperties", ir.Constraints{MaxProperties: &three}, "3"},
+		{"maxProperties", ir.Constraints{}, ""},
+		{"pattern", ir.Constraints{Pattern: "a"}, ""},
+	} {
+		got, ok := boundValue(tc.keyword, tc.cons)
+		assert.Equal(t, tc.want != "", ok, "%s %+v", tc.keyword, tc.cons)
+		assert.Equal(t, tc.want, string(got), "%s %+v", tc.keyword, tc.cons)
+	}
 }

@@ -120,6 +120,14 @@
       "sensitive": false,
       "deprecation": {},
       "unmodeled": {
+        "openapi:additionalProperties": {
+          "reason": "degraded_lowering",
+          "value": false,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Derived/additionalProperties"
+          }
+        },
         "openapi:x-team": {
           "reason": "vendor_extension",
           "value": "pets",
@@ -347,6 +355,17 @@
       }
     }
   },
+  "diagnostics": [
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "additionalProperties also applies to id, which the composition brings and its own object does not declare; the model takes it as the closed subtype written, and it is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Derived/additionalProperties"
+      }
+    }
+  ],
   "sources": [
     {
       "format": "openapi@3.1",

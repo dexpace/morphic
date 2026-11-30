@@ -28,7 +28,10 @@ path as an RFC 6901 pointer, and the ID's path is that pointer without its leadi
 full name is one segment, so `acme.v1.UserId` is recorded as `/acme.v1.UserId`. A node a
 lowering *mints* rather than finds takes a namespace of its own, so no pointer a reference can spell
 ever reaches it — the general form of the rule [models](./models.md#composition-beside-a-union)
-states for distributed unions and for the union a routed subtype composes.
+states for distributed unions and for the union a routed subtype composes. A minted key's path may
+name no construct of the source: the variant a position `P` distributes from the union an inline
+entry `k` of its `allOf` writes takes `P/allOf/-/k/` and the rest of its branch's path, and `-`
+names no element of an array (RFC 6901 §4), so no pointer and no other minted key spells it.
 
 ## Across documents
 

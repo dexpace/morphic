@@ -70,10 +70,11 @@ func referenceOutcome(loweringContext lowering.Ctx, schema *statement.Schema, po
 		writer, _ := dynamicWriter(loweringContext, schema, pointer)
 		return expandedShapeOf(writer), 0
 	}
-	if hasUnionSiblings(loweringContext, schema, bottomAt(loweringContext, schema)) {
+	if hasUnionSiblings(loweringContext, schema) {
 		return "", 0
 	}
-	if _, _, collapses := nullUnionCollapse(loweringContext, schema, ""); !collapses {
+	if _, _, collapses := nullUnionCollapse(loweringContext, schema, ""); !collapses || leavesNullAlone(loweringContext, schema, schema) ||
+		leavesDead(loweringContext, schema, schema) {
 		return "", 0
 	}
 	return collapsedShape, keySetOf(branchesSay(loweringContext, schema, schema)...)
@@ -126,6 +127,27 @@ func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *stateme
 	return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
 }
 
+// besideBoundsUntaken reports whether the position principal stands for (st),
+// beside its allOf or on an entry of it other than principal, writes a bound
+// no kind of takes, those the node takes, holds: written flat, the bound is the
+// hoisted alias's, so the alias stands at the position to hold it there too
+// (#2116).
+func besideBoundsUntaken(loweringContext lowering.Ctx, st stand, principal *statement.Schema, takes kindSet) bool {
+	if st.of == nil {
+		return false
+	}
+	untaken := func(writer *statement.Schema) bool {
+		return declaresBound(writer) && boundsRead(writer, anyInstance, nil)&^boundsRead(writer, takes, nil) != 0
+	}
+	if untaken(st.of) {
+		return true
+	}
+	return slices.ContainsFunc(allOfEntries(loweringContext, st.of, st.at).entries, func(entry allOfEntry) bool {
+		bs := entry.schema.Schema
+		return entry.schema.Ref == nil && bs != principal && stated(bs) && untaken(bs)
+	})
+}
+
 // keepUnreadShared is keepUnread for a position that lowered to id, a shared
 // primitive, which read shared of schema: the alias hoisted over it where st
 // says holds what neither read, the alias reading the bounds the types the
@@ -135,10 +157,13 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 ) (builtPosition, []ir.Diagnostic) {
 	homes := aliasHomes(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
 	unread := unreadKeys(schema, shared|boundsRead(schema, homes.value, nil)|readElsewhere(schema)|dispatchValue.handled())
-	if len(unread) == 0 && len(dispatchValue.skipped) == 0 {
+	untaken := besideBoundsUntaken(loweringContext, st, schema, homes.value)
+	if len(unread) == 0 && len(dispatchValue.skipped) == 0 && !untaken {
 		return builtPosition{id: id}, nil
 	}
-	shape := nodeShape(ir.KindPrimitive)
+	// What is kept settles on the Scalar aliasing the primitive, which the
+	// report names (aliasHolding).
+	shape := nodeShape(ir.KindScalar)
 	// Whether the alias is hoisted turns on what it would keep, its keeping
 	// run on a scratch alias: a finding needs no node, and stands at the
 	// position. An inline principal's reader keeps what it keeps alike.
@@ -155,7 +180,9 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	// principal's discriminator declares that reaches no field
 	// (principalDiscriminatorKeys), and whose findings stand where none does.
 	discriminatorKeys, discriminatorDiags := annotation.DiscriminatorKeys(schema, pointer, loweringContext.Place())
-	if !nodeHolds(scratch) && len(discriminatorKeys) == 0 {
+	if !nodeHolds(scratch) && len(discriminatorKeys) == 0 && !untaken {
+		// A bound beside the position no kind of the node takes is the
+		// alias's, as written flat, though its keeping comes after.
 		return builtPosition{id: id}, append(findings, discriminatorDiags...)
 	}
 	// Standing for an inline principal's position, the alias keeps what is
@@ -261,10 +288,12 @@ func recordUnread(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir
 	if len(kept) == 0 || decisionOf(loweringContext, schema).r.cutBy != "" || bottomAt(loweringContext, schema) || ownSetsApart(loweringContext, schema) == setsBottom {
 		return diags
 	}
-	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
-		"this position lowered to %s, which has no home for %s declared beside it; kept verbatim under Unmodeled",
-		shape, strings.Join(kept, ", ")))
+	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer, unreadReport, shape, strings.Join(kept, ", ")))
 }
+
+// unreadReport words the report of keywords a position keeps unread beside
+// the shape it lowered to: the shape, then the keywords.
+const unreadReport = "this position lowered to %s, which has no home for %s declared beside it; kept verbatim under Unmodeled"
 
 // keepUnreadKeys keeps each unhomed keyword s, the schema at pointer, writes
 // verbatim in p as degraded_lowering, reports a collection count no field states

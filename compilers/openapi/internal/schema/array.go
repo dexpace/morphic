@@ -23,29 +23,52 @@ import (
 // lowerArray hoists an array schema, written at pointer, at at, as a Tuple when
 // its `items` is a list its dialect reads as one (listedTuple), or when
 // prefixItems is present, else a List over its item schema, each with the
-// collection bounds it declares met with those foldedEntries write.
+// collection bounds it declares met with those foldedEntries write. The
+// elements are read off the writer of the `items` group (elementWriter).
 func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
 	foldedEntries []annotation.FoldedAllOfEntry, homes boundHomes,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
+	writer, written := elementWriter(schema, pointer, foldedEntries)
 	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons := collectionBoundsMetWithFoldedEntries(ownCollectionConstraints(schema), foldedEntries, homes)
-		if n, tuple := listedTuple(loweringContext, schema); tuple {
-			typeDef, tupleDiags := buildListedTuple(loweringContext, ts, depth, schema, common, pointer, n, cons)
+		if n, tuple := listedTuple(loweringContext, writer); tuple {
+			typeDef, tupleDiags := buildListedTuple(loweringContext, ts, depth, writer, common, written, n, cons)
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
-		if prefix := schema.PrefixItems(); len(prefix) > 0 {
-			typeDef, tupleDiags := buildTuple(loweringContext, ts, depth, schema, common, pointer, prefix, cons)
+		if prefix := writer.PrefixItems(); len(prefix) > 0 {
+			typeDef, tupleDiags := buildTuple(loweringContext, ts, depth, writer, common, written, prefix, cons)
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
-		element, elementDiags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(itemsSchema(schema)), pointer+ids.Ptr("items"))
+		element, elementDiags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(itemsSchema(writer)), written+ids.Ptr("items"))
 		diags = append(diags, elementDiags...)
 		return &ir.List{TypeCommon: common, ElementType: element, Constraints: cons}, read
 	})
 	return built, diags
+}
+
+// elementWriter returns the schema the node of schema, written at pointer,
+// reads its elements off, and where it is written: schema where it writes a
+// keyword of the `items` group, else the first of foldedEntries, its voices,
+// writing one, as the group reaches any conjunct whole
+// (docs/compilers/openapi.md#allof-refinement). A voice writing the group
+// otherwise than another conjunct does not fold it (foldingNode).
+func elementWriter(schema *statement.Schema, pointer jsontext.Pointer, foldedEntries []annotation.FoldedAllOfEntry) (*statement.Schema, jsontext.Pointer) {
+	writes := func(writer *statement.Schema) bool {
+		return slices.ContainsFunc(itemsGroup, func(keyword string) bool { return hasKey(writer, keyword) })
+	}
+	if writes(schema) {
+		return schema, pointer
+	}
+	for _, foldedAllOfEntry := range foldedEntries {
+		if writes(foldedAllOfEntry.Node) {
+			return foldedAllOfEntry.Node, foldedAllOfEntry.At
+		}
+	}
+	return schema, pointer
 }
 
 // listedTuple returns how many schemas schema writes `items` as a list of where

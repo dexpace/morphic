@@ -24,14 +24,14 @@ import (
 func (w *admissionReader) chooseConjunctToLowerFrom(conjuncts []conjunct, refs []*conjunct) *conjunct {
 	for i := range conjuncts {
 		if w.narrowsAll(conjuncts, i, refs) {
-			return untie(w, conjuncts, strongest(narrowingSets(conjuncts, i, refs)))
+			return untie(w, conjuncts, narrowingSets(conjuncts, i, refs))
 		}
 	}
 	if len(refs) > 0 {
 		return narrowestRef(w, conjuncts, refs)
 	}
-	tied := strongest(mostWithin(w, conjuncts))
-	if len(tied) > 1 && tied[0].form == formWords && !admitAlike(w, tied) {
+	tied := mostWithin(w, conjuncts)
+	if len(tied) > 1 && !admitAlike(w, tied) {
 		return &conjuncts[0]
 	}
 	return untie(w, conjuncts, tied)
@@ -78,15 +78,6 @@ func mostWithin(admissionReaderValue *admissionReader, conjuncts []conjunct) []*
 	return tied
 }
 
-// strongest returns those of tied whose form ranks first (conjunctForm).
-func strongest(tied []*conjunct) []*conjunct {
-	top := formWords
-	for _, cj := range tied {
-		top = max(top, cj.form)
-	}
-	return slices.DeleteFunc(tied, func(cj *conjunct) bool { return cj.form != top })
-}
-
 // admitAlike reports whether each of tied lies within every other: what they admit
 // is one, so far as a reading holds it.
 func admitAlike(admissionReaderValue *admissionReader, tied []*conjunct) bool {
@@ -96,33 +87,20 @@ func admitAlike(admissionReaderValue *admissionReader, tied []*conjunct) bool {
 	})
 }
 
-// untie returns which of tied, conjuncts of one form, the position lowers
-// from: the one there is; of words admitting alike, the pick untieWords makes;
-// of unions of one keyword, the first where each is that one schema written
-// again, else none, as no rule ranks their branches, and the keywords beside
-// the allOf decide (docs/compilers/openapi.md#allof-refinement). A tie of no
-// conjunct leaves those keywords too.
+// untie returns which of tied, conjuncts naming their kinds by words, the
+// position lowers from: the one there is, else the pick untieWords makes. A
+// tie of no conjunct leaves the keywords beside the allOf to decide
+// (docs/compilers/openapi.md#allof-refinement). A union is no conjunct of the
+// election: the union reading decides it (readElectedUnion).
 func untie(admissionReaderValue *admissionReader, conjuncts []conjunct, tied []*conjunct) *conjunct {
-	switch {
-	case len(tied) == 0:
+	switch len(tied) {
+	case 0:
 		return &conjuncts[0]
-	case len(tied) == 1:
-		return tied[0]
-	case tied[0].form == formWords:
-		return untieWords(admissionReaderValue, &conjuncts[0], tied)
-	case writtenAlike(admissionReaderValue, tied):
+	case 1:
 		return tied[0]
 	default:
-		return &conjuncts[0]
+		return untieWords(admissionReaderValue, &conjuncts[0], tied)
 	}
-}
-
-// writtenAlike reports whether each of tied is an allOf entry written as the
-// first is (sameText): one schema written several times.
-func writtenAlike(admissionReaderValue *admissionReader, tied []*conjunct) bool {
-	return !slices.ContainsFunc(tied, func(cj *conjunct) bool {
-		return cj.entry == nil || !sameText(admissionReaderValue.c, tied[0].entry.schema, cj.entry.schema)
-	})
 }
 
 // principalKeywords are the keywords a node's build reads from the principal
@@ -165,7 +143,7 @@ func countKeys(schema *statement.Schema, keys []string) int {
 // alike.
 func writesWithin(a, b *statement.Schema) bool {
 	return !slices.ContainsFunc(principalKeywords, func(key string) bool {
-		return hasKey(a, key) && (!hasKey(b, key) || !foldValue(a, key).agrees(foldValue(b, key)))
+		return hasKey(a, key) && (!hasKey(b, key) || !keyRendering(a, key).agrees(keyRendering(b, key)))
 	})
 }
 

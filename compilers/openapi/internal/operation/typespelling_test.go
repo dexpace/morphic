@@ -164,12 +164,10 @@ paths:
 	assert.Contains(t, doc.Unmodeled, "openapi:/paths/~1x/get/parameters/0/content/text~1plain")
 }
 
-// TestPassedOverEntries_NamesOnlyWhatItKept holds the warning to what reached
-// the IR: an entry whose node cannot be kept is reported as unpreservable, and
-// naming it as kept as well would announce a preservation that did not happen.
-func TestPassedOverEntries_NamesOnlyWhatItKept(t *testing.T) {
-	t.Parallel()
-	doc, diags := parseFull(t, openapitest.PathsSpec(`  /x:
+// passedOverSpec is a parameter whose content writes three entries, the second
+// being xml.
+func passedOverSpec(xml string) string {
+	return openapitest.PathsSpec(`  /x:
     get:
       operationId: getX
       parameters:
@@ -177,10 +175,21 @@ func TestPassedOverEntries_NamesOnlyWhatItKept(t *testing.T) {
           in: query
           content:
             application/json: {schema: {type: integer}}
-            application/xml: {x-nan: .nan}
+            application/xml: ` + xml + `
             text/plain: {schema: {type: string}}
       responses: {"200": {description: ok}}
-`))
+`)
+}
+
+// TestPassedOverEntries_NamesOnlyWhatItKept holds the warning to what reached
+// the IR: an entry whose node cannot be kept is reported as unpreservable, and
+// naming it as kept as well would announce a preservation that did not happen.
+// An extension no JSON holds is left out wherever it is kept, so an entry
+// writing one is kept and named as its twin without it is, the extension
+// alone dropped with its own warning.
+func TestPassedOverEntries_NamesOnlyWhatItKept(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, passedOverSpec("{example: .nan}"))
 	_, mediaType, _ := electedParam(t, doc)
 	assert.Equal(t, "application/json", mediaType)
 	assert.Equal(t, []string{"openapi:/paths/~1x/get/parameters/0/content/text~1plain"},
@@ -189,6 +198,15 @@ func TestPassedOverEntries_NamesOnlyWhatItKept(t *testing.T) {
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning,
 		"/paths/~1x/get/parameters/0/content"),
 		`"application/json" is lowered and "text/plain" kept verbatim under the document's Unmodeled`)
+
+	extension, extensionDiags := parseFull(t, passedOverSpec("{x-nan: .nan}"))
+	twin, twinDiags := parseFull(t, passedOverSpec("{}"))
+	assert.Equal(t, twin.Unmodeled, extension.Unmodeled, "the entry is kept as its twin")
+	assert.Contains(t, openapitest.DiagMessageAt(t, extensionDiags, diag.DegradedConstruct, ir.SeverityWarning,
+		"/paths/~1x/get/parameters/0/content/application~1xml"), `extension "x-nan" could not be serialized`)
+	assert.Len(t, extensionDiags, len(twinDiags)+1, "and reported as its twin, but for the extension's warning")
+	_, refused := openapitest.FirstDiag(extensionDiags, diag.UnpreservableConstruct)
+	assert.False(t, refused, "nothing is refused")
 }
 
 // TestPassedOverEntries_QuotesWhatItNames holds the warning to one line that names

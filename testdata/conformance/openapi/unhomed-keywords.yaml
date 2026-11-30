@@ -53,9 +53,11 @@ components:
       items: {type: string}
     # In JSON Schema 2020-12 — and so in OpenAPI 3.1 — $ref is an ordinary
     # keyword and what stands beside it is conjoined with it. The position
-    # lowers to an alias over the target, which has no member set, no value, no
-    # property set and no encoding of its own, so each of these reached no IR
-    # field: the $ref path kept no keyword unread at all until it kept them as the body path does.
+    # lowers to an alias over the target, which has no member set, no value and
+    # no property set of its own, so each of these reached no IR field: the
+    # $ref path kept no keyword unread at all until it kept them as the body
+    # path does. A format selecting no primitive restricts the alias with its
+    # Encoding, as the flat spelling's Scalar carries one.
     # Declared above their targets on purpose: an alias hoisted at a pointer
     # another declaration can also reach must not depend on which arrives first.
     RefFormat: {$ref: '#/components/schemas/RefTargetStr', format: email}
@@ -67,8 +69,8 @@ components:
     # The control: a bound and a description at the identical position always
     # reached the alias's own fields, so neither may acquire an entry now.
     RefConstrained: {$ref: '#/components/schemas/RefTargetStr', minLength: 3, description: kept}
-    # The same keeping at a carrier, which keeps them on itself rather than
-    # hoisting a node: a property's $ref resolves straight to the target.
+    # The same at a carrier: the restriction stands on a node of the
+    # property's own, which carries the Encoding.
     RefCarrier:
       type: object
       properties:

@@ -11,6 +11,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -109,8 +110,8 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement
 	if kinds, _ := lowersTo(loweringContext, js); ref.Nullable || kinds != kindObject || !stated(js.Schema) {
 		return ownAlias(loweringContext, js.Schema, pointer, ref, common)
 	}
-	if _, _, expanded := dynamicExpansion(loweringContext, js.Schema, pointer); expanded {
-		return dynamicModel(loweringContext, js.Schema, pointer, ref, common)
+	if at, _, expanded := dynamicExpansion(loweringContext, js.Schema, pointer); expanded {
+		return composeExpansion(loweringContext, ts, js.Schema, pointer, at, common, claims)
 	}
 	comp := newAllOfComposition(pointer, []allOfEntry{{schema: js, pointer: pointer}})
 	if js.Ref == nil {
@@ -129,17 +130,21 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement
 	return composeModel(loweringContext, ts, TopLevelDepth, js.Schema, pointer, true, common, comp, claims)
 }
 
-// dynamicModel builds of common the Model whose Base is ref, the object an
-// expanded dynamic reference the position schema writes at pointer names, as a
-// $ref naming it has (docs/compilers/openapi.md#dynamic-ref): it holds the
-// bounds a reference's home holds (referenceConstraintsOf), and no Scalar
-// stands over a model.
-func dynamicModel(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, ref ir.TypeRef, common ir.TypeCommon,
+// composeExpansion builds of common the Model composing the object at, which
+// the expanded dynamic reference schema writes at pointer names, itself or on
+// the one entry its allOf holds in place (dynamicWriter), as its $ref twin is
+// composed: the reference is its one entry (statement's Expansion), and every
+// keyword beside it is read as the twin's are, so no Scalar stands over a
+// model and the Model homes what the twin's does, its writers claiming on
+// claims what they keep, for the frame owning it to settle.
+func composeExpansion(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, at reftable.DocumentPointer,
+	common ir.TypeCommon, claims *annotation.KeptKeywordClaims,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
-	var kept ir.Unmodeled
-	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, ref), ref, pointer)
-	common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, kept)
-	return &ir.Model{TypeCommon: common, Base: new(ref), Constraints: cons}, 0, diags
+	writer, writtenAt := dynamicWriter(loweringContext, schema, pointer)
+	written, _ := dynamicRefOf(loweringContext, writer, writtenAt)
+	comp := readAllOf(loweringContext, schema, pointer)
+	comp.entries = []allOfEntry{{schema: loweringContext.Statements().Expansion(writer, written.keyword, written.node, at), pointer: pointer, split: true}}
+	return composeModel(loweringContext, ts, TopLevelDepth, schema, pointer, true, common, comp, claims)
 }
 
 // ownAlias builds of common the alias over ref buildOwnNode gives the position

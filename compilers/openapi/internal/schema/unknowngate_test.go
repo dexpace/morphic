@@ -267,13 +267,15 @@ func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position
 // TestAliasGate_AFindingAloneHoistsNoAlias holds the gate to what is kept
 // rather than what is reported (holdFindingAlone): a value no JSON renders,
 // beside a $ref at each gate position, at each minor for a draft's keywords,
-// and beside a string's type at items, under an inline principal or not.
+// and beside a string's type at items, under an inline principal or not. An
+// extension no JSON holds is left out of what holds it, which then lowers as
+// its twin without it.
 func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/T'"
 	for _, tc := range []struct{ spelling, kept string }{
 		{"example: .nan", ""}, {"unknownWord: .nan", ""}, {"dependentRequired: {a: [.nan]}", ""},
-		{"xml: {x-k: .nan}", ", xml: {}"}, {"discriminator: {propertyName: k, x-k: .nan}", ""},
+		{"xml: {x-k: .nan}", ", xml: {}"}, {"discriminator: {propertyName: k, x-k: .nan}", ", discriminator: {propertyName: k}"},
 	} {
 		for _, position := range gatePositions {
 			t.Run(tc.spelling+" at "+position.name, func(t *testing.T) {

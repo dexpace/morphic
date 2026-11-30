@@ -67,42 +67,95 @@ func reachOf(b *binder, referenceTargetTable *ReferenceTargetTable) reach {
 	return reachValue
 }
 
-// reachers returns whether a resource is reached by an origin other than
-// itself, along the graph's edges, origins being resources. Each resource
-// keeps at most two distinct origins, which is enough to tell one other than
-// itself, so each edge is walked at most twice for each resource it leaves,
-// and each walk is a step of the binding's budget: past it, the walk stops
-// short and the budget says so. A graph not known is not walked.
-func (r reach) reachers(origins []DocumentPointer) func(resource DocumentPointer) bool {
-	held := map[DocumentPointer][]DocumentPointer{}
-	if !r.known {
-		// What no verdict rests on, as it is not known, is not walked.
-		origins = nil
+// reachWalk walks a reach graph from origins (from) and answers, of the last
+// walk, whether another origin reached a resource (reachedByAnother). The next
+// walk empties what the last touched, and only that, so a walk for each of
+// many names grows nothing again and costs what its own steps do.
+type reachWalk struct {
+	graph reach
+	held  map[DocumentPointer]heldOrigins
+	queue []reachVisit
+}
+
+// reachVisit is a resource a walk reached, and the origin it carried there.
+type reachVisit struct{ at, origin DocumentPointer }
+
+// newReachWalk returns a walk of graph that has walked from no origin.
+func newReachWalk(graph reach) *reachWalk {
+	return &reachWalk{graph: graph, held: map[DocumentPointer]heldOrigins{}}
+}
+
+// from walks the graph from origins, resources, forgetting the last walk.
+// Each resource keeps at most two distinct origins, which is enough to tell
+// one other than itself, so each edge is walked at most twice for each
+// resource it leaves, and each walk of one is a step of the binding's budget:
+// past it, the walk stops short and the budget says so. A graph not known is
+// not walked.
+func (w *reachWalk) from(origins []DocumentPointer) {
+	for _, visit := range w.queue {
+		delete(w.held, visit.at)
 	}
-	type visit struct{ at, origin DocumentPointer }
-	var queue []visit
-	add := func(at, origin DocumentPointer) {
-		if len(held[at]) < 2 && !slices.Contains(held[at], origin) {
-			held[at] = append(held[at], origin)
-			queue = append(queue, visit{at: at, origin: origin})
-		}
+	w.queue = w.queue[:0]
+	if !w.graph.known {
+		// What no verdict rests on, as it is not known, is not walked.
+		return
 	}
 	for _, documentPointer := range origins {
-		add(documentPointer, documentPointer)
+		w.add(documentPointer, documentPointer)
 	}
-	for len(queue) > 0 && !r.work.over() {
-		visit := queue[0]
-		queue = queue[1:]
-		for _, next := range r.out[visit.at] {
-			if !r.work.spend(1) {
+	for taken := 0; taken < len(w.queue) && !w.graph.work.over(); taken++ {
+		visit := w.queue[taken]
+		for _, to := range w.graph.out[visit.at] {
+			if !w.graph.work.spend(1) {
 				break
 			}
-			add(next, visit.origin)
+			w.add(to, visit.origin)
 		}
 	}
-	return func(resource DocumentPointer) bool {
-		return slices.ContainsFunc(held[resource], func(documentPointer DocumentPointer) bool { return documentPointer != resource })
+}
+
+// add holds origin at the resource at and queues the visit, unless at holds
+// origin or two origins already. Every resource held is queued, so the queue
+// names what the next walk empties.
+func (w *reachWalk) add(at, origin DocumentPointer) {
+	if grown, added := w.held[at].with(origin); added {
+		w.held[at] = grown
+		w.queue = append(w.queue, reachVisit{at: at, origin: origin})
 	}
+}
+
+// reachedByAnother reports whether the last walk reached resource from an
+// origin other than resource itself.
+func (w *reachWalk) reachedByAnother(resource DocumentPointer) bool {
+	return w.held[resource].other(resource)
+}
+
+// heldOrigins are the distinct origins a reachWalk met at a resource,
+// at most two, in the order it met them: held in place, so a resource costs
+// the walk no allocation of its own.
+type heldOrigins struct {
+	first, second DocumentPointer
+	count         int
+}
+
+// with returns held with origin added, and whether it was added: it is not
+// where held already has two origins, or has origin.
+func (held heldOrigins) with(origin DocumentPointer) (heldOrigins, bool) {
+	switch {
+	case held.count == 0:
+		held.first = origin
+	case held.count == 1 && held.first != origin:
+		held.second = origin
+	default:
+		return held, false
+	}
+	held.count++
+	return held, true
+}
+
+// other reports whether held has an origin other than resource.
+func (held heldOrigins) other(resource DocumentPointer) bool {
+	return held.count > 0 && held.first != resource || held.count > 1 && held.second != resource
 }
 
 // sharedNames returns each $dynamicAnchor name more than one document
@@ -150,6 +203,7 @@ func dynamicReachOf(ids *identifiers, b *bases, reachValue reach, shared map[str
 		res, placed := b.holding(documentPointer)
 		return res.root, placed
 	}
+	walk := newReachWalk(reachValue)
 	for _, name := range slices.Sorted(maps.Keys(shared)) {
 		keys := shared[name]
 		first := map[dynamicKey]DocumentPointer{}
@@ -169,9 +223,9 @@ func dynamicReachOf(ids *identifiers, b *bases, reachValue reach, shared map[str
 		if stopped {
 			origins = nil
 		}
-		reached := reachValue.reachers(origins)
+		walk.from(origins)
 		for _, dynamicKey := range keys {
-			out.by[dynamicKey], out.unknown[dynamicKey] = reached(first[dynamicKey]), !known
+			out.by[dynamicKey], out.unknown[dynamicKey] = walk.reachedByAnother(first[dynamicKey]), !known
 		}
 	}
 	return out

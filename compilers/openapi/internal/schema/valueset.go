@@ -49,8 +49,11 @@ func (vs valueSetSite) pointer() jsontext.Pointer {
 
 // valueType types the node vs lowers to: own, what its set's schema selects,
 // narrowed by every conjunct where its position refines (conjunctPrimitive),
-// fits saying which primitives the values are of. The position is the stand's,
-// else the set's own; a member has none.
+// fits saying which primitives the values are of, but where the conjuncts
+// admit null alone together, a union they elect among them
+// (unionLeavesNullAlone), whose node is typed as `{type: 'null'}` types it
+// (docs/compilers/openapi.md#null-alone). The position is the stand's, else
+// the set's own; a member has none.
 func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
 	if vs.member {
 		return own
@@ -60,8 +63,13 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 		position = vs.at.of
 	}
 	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
-	if !refines {
+	if !refines || refinement.joint.reachable() && sharedKinds(refinement.joint)&refinement.joint.kinds == kindNull ||
+		readElectedUnion(loweringContext, position).standing == unionLeavesNullAlone {
+		// A union the conjunction reads apart leaving null alone does so too.
 		return own
+	}
+	if own == ir.PrimitiveAny && refinement.emptyEnumType != "" {
+		own = refinement.emptyEnumType
 	}
 	return conjunctPrimitive(loweringContext, refinement, position, own, fits)
 }
@@ -83,6 +91,38 @@ func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 	return ownSetsApart(loweringContext, vs.set) == setsEmpty
 }
 
+// meet returns what the value sets vs's position states share where none
+// lies within every other: its conjuncts' (refinement.meet), or its rest's
+// and a union of value sets beside it (readValueSetUnion), that first; and
+// false where they do not. Only an enum's or a const's own lowering asks, so
+// vs is no member's site (memberSite).
+func (vs valueSetSite) meet(loweringContext lowering.Ctx) (admitted, bool) {
+	position := vs.set
+	if vs.at.of != nil {
+		position = vs.at.of
+	}
+	if reading := readElectedUnion(loweringContext, position); reading.meets {
+		return reading.setMeet, true
+	}
+	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
+	return refinement.joint, refines && refinement.meet
+}
+
+// enumMembers returns the members of the enum vs's set writes the node holds:
+// each, but where the position's value sets meet (meet), those they share of
+// the kinds every conjunct leaves.
+func (vs valueSetSite) enumMembers(loweringContext lowering.Ctx) []*yaml.Node {
+	members := vs.set.Enum()
+	shared, meets := vs.meet(loweringContext)
+	if !meets {
+		return members
+	}
+	return slices.DeleteFunc(slices.Clone(members), func(member *yaml.Node) bool {
+		key, kind, keyed := memberOf(member)
+		return !keyed || !shared.hasMember(key) || kind&shared.kinds == 0
+	})
+}
+
 // setsApart is how the const and the enum one schema writes stand, where
 // they share no member (ownSetsApart).
 type setsApart uint8
@@ -97,6 +137,10 @@ const (
 	// setsEmpty marks sets of one value type a primitive names: the closed
 	// empty Enum of that type (emptyConstSet).
 	setsEmpty
+	// setsEnumEmpty marks `enum: []` beside a const it lies within: the closed
+	// empty Enum the const's value types, the empty enum the one fact, keeping
+	// the const (lowerConst).
+	setsEnumEmpty
 	// setsBottom marks sets of lists, of objects or of differing value types,
 	// which type no Enum: the bottom a false schema lowers to (ownSetsBottom).
 	setsBottom
@@ -116,6 +160,9 @@ func ownSetsApart(loweringContext lowering.Ctx, schema *statement.Schema) setsAp
 	enumSet := memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum())
 	if constSet.unread || enumSet.unread || constSet.kinds&kindNull != 0 {
 		return setsShare
+	}
+	if len(schema.Enum()) == 0 {
+		return setsEnumEmpty
 	}
 	for key := range constSet.values {
 		if _, shared := enumSet.values[key]; shared {
@@ -210,10 +257,11 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReads(schema, built.node)}
 		ownDispatch := dispatchOf(schema).besideAllOf()
 		apart := site.sharesNoMember(loweringContext)
+		refinementValue, _ := refinementOf(loweringContext, schema, pointer)
 		for _, rival := range []string{"enum", "const"} {
 			switch {
 			case !hasKey(schema, rival):
-			case apart:
+			case apart || refinementValue.emptyEnumType != "":
 				// Sets sharing no member are each kept, the position's as its
 				// node holds none of their members, and none passed over.
 				ownDiags = append(ownDiags, keepElectedSet(loweringContext, &built.node.Common().Unmodeled, standingValueSet(schema, pointer, stand{}), rival)...)
@@ -353,6 +401,8 @@ func conjunctPrimitive(loweringContext lowering.Ctx, refinementValue refinement,
 	for _, cs := range conjunctSchemas(loweringContext, refinementValue, schema) {
 		if primitive, ok := declaredPrimitive(cs, fits); ok {
 			primitives = append(primitives, primitive)
+		} else if primitive, ok := typelessFormatPrimitive(cs, fits); ok {
+			primitives = append(primitives, primitive)
 		}
 	}
 	for _, primitiveKind := range primitives {
@@ -365,19 +415,41 @@ func conjunctPrimitive(loweringContext lowering.Ctx, refinementValue refinement,
 
 // conjunctSchemas returns the schemas whose keywords r's conjuncts write: s, the
 // keywords beside the allOf, then each entry, a $ref's being what decides what
-// it lands on, read past a chain of $refs and refinements (DecidingSchema).
+// it lands on, read past a chain of $refs and refinements (DecidingSchema), and
+// an inline one's less what its conjuncts write otherwise (foldingNode), so a
+// type two entries state alike types the set where their formats disagree.
 func conjunctSchemas(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) []*statement.Schema {
 	out := []*statement.Schema{schema}
-	for _, entry := range refinementValue.comp.entries {
+	for i, entry := range refinementValue.comp.entries {
 		bs := entry.schema.Schema
 		if entry.schema.Ref != nil {
 			bs = DecidingSchema(loweringContext, refBranchTarget(loweringContext, entry.schema))
+		} else if stated(bs) {
+			bs = foldingNode(loweringContext, schema, i, bs)
 		}
 		if stated(bs) {
 			out = append(out, bs)
 		}
 	}
 	return out
+}
+
+// typelessFormatPrimitive returns the primitive the format schema writes with
+// no type selects beside the type it is defined for, where fits says the
+// values are of it: a format applies to the instances of its type wherever it
+// is written, so on a conjunct it types the set as beside the conjunction's
+// type (docs/compilers/openapi.md#allof-refinement).
+func typelessFormatPrimitive(schema *statement.Schema, fits func(ir.PrimitiveKind) bool) (ir.PrimitiveKind, bool) {
+	format := writtenFormat(schema)
+	if format == "" || writesType(schema) {
+		return "", false
+	}
+	for _, kind := range []statement.JSONSchemaTypeName{statement.KindInteger, statement.KindNumber, statement.KindString, statement.KindBoolean} {
+		if primitive, known := typeformat.Lookup(string(kind) + "/" + format); known && fits(primitive) {
+			return primitive, true
+		}
+	}
+	return "", false
 }
 
 // narrowsOrIs reports whether primitiveKind is irPrimitiveKind or narrower.

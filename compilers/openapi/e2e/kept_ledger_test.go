@@ -104,9 +104,9 @@ func TestLedger_AnEntryKeptWholeIsReportedOnceNamingWhatItHolds(t *testing.T) {
 
 // TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt holds one report
 // per keyword kept, worded as the flat spelling words it: a union kept beside
-// a value set is explained alike on an entry and beside the allOf, and an
-// entry's unknown keywords draw one report each, at the keyword, as written
-// flat.
+// a value set is explained alike on an entry and beside the allOf, its dead
+// branch too, and an entry's unknown keywords draw one report each, at the
+// keyword, as written flat.
 func TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
@@ -120,9 +120,16 @@ func TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt(t *testing.T) {
 		unmodeledKeySet(typeByName(doc, "Entry").Common().Unmodeled))
 	beside := reportsNaming(diags, "/components/schemas/Beside", "oneOf")
 	entry := reportsNaming(diags, "/components/schemas/Entry", "oneOf")
-	if assert.Len(t, beside, 1) && assert.Len(t, entry, 1) {
-		assert.Equal(t, beside[0].Message, entry[0].Message, "one sentence for one reason")
+	messages := func(reports []ir.Diagnostic) []string {
+		out := make([]string, 0, len(reports))
+		for _, report := range reports {
+			out = append(out, report.Message)
+		}
+		slices.Sort(out)
+		return out
 	}
+	assert.Len(t, beside, 2, "the union's keep and its dead branch")
+	assert.Equal(t, messages(beside), messages(entry), "one sentence for one reason")
 
 	flat := diagsAt(diags, diag.UnknownSchemaKeyword, "/components/schemas/Flat/k0a")
 	for _, entry := range []string{"allOf/0/k0", "allOf/1/k1"} {
@@ -178,7 +185,8 @@ func TestLedger_AValueABuildKeepsIsReportedOnceUnderOneKey(t *testing.T) {
 
 // TestLedger_AnEntryKeptWholeTakesItsKeywordsReason holds an entry kept whole
 // for a keyword another writer gives otherwise to the reason that keyword is
-// kept under alone, on that entry or beside the allOf.
+// kept under alone, on that entry or beside the allOf; on a number as text,
+// two patterns, which meet in no value.
 func TestLedger_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 	t.Parallel()
 	paths := "paths:\n  /a:\n    get:\n      parameters:\n" +
@@ -192,8 +200,8 @@ func TestLedger_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 		"PD: {allOf: [{type: string, default: a}], default: b}",
 		"ED: {allOf: [{type: string}, {default: a}], default: b}",
 		"D1: {allOf: [{type: string}, {default: a}]}",
-		"ET: {allOf: [{type: string, format: int64}, {minimum: 1}], minimum: 2}",
-		"T1: {allOf: [{type: string, format: int64}, {minimum: 1}]}",
+		"ET: {allOf: [{type: string, format: int64}, {pattern: a}], pattern: b}",
+		"T1: {allOf: [{type: string, format: int64}, {pattern: a}]}",
 	))
 	alone := func(name, key string) ir.UnmodeledReason {
 		t.Helper()
@@ -204,7 +212,7 @@ func TestLedger_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 		"E":  {"openapi:allOf/1", "E1", "openapi:dependentRequired"},
 		"PD": {"openapi:allOf/0", "D1", "openapi:default"},
 		"ED": {"openapi:allOf/1", "D1", "openapi:default"},
-		"ET": {"openapi:allOf/1", "T1", "openapi:minimum"},
+		"ET": {"openapi:allOf/1", "T1", "openapi:pattern"},
 	} {
 		assert.Equal(t, alone(tc.twin, tc.twinKey), alone(name, tc.key), name)
 	}
