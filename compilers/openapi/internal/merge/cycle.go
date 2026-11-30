@@ -69,14 +69,14 @@ func componentBrought(members []*ModelPropertyDeclarations, merger Merger, table
 	out, inherited := map[string][]declaration{}, RedeclaredWireNameTable{}
 	for _, wire := range slices.Sorted(maps.Keys(byWire)) {
 		candidates := make([]candidate, len(byWire[wire]))
-		for i, cd := range byWire[wire] {
-			candidates[i] = cd.candidate
-			candidates[i].part = i
+		for i, broughtValue := range byWire[wire] {
+			candidates[i] = broughtValue.candidate
+			candidates[i].listed = i
 		}
 		left := leftOf(merger.Walk, candidates)
-		for _, cd := range left {
-			from := byWire[wire][cd.part]
-			out[wire] = append(out[wire], broughtDeclaration(cd.decl, &from.parts[from.part]))
+		for _, leftValue := range left {
+			from := byWire[wire][leftValue.listed]
+			out[wire] = append(out[wire], broughtDeclaration(leftValue.decl, &from.parts[from.part]))
 		}
 		if len(left) == 1 {
 			inherited[wire] = left[0].decl
@@ -126,16 +126,20 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 	step.staged = &stagedMints{FieldDeclarationContext: merger.Walk, nodes: map[ir.TypeID]stagedMint{},
 		registered: merger.registryLookup(), heldAsPart: map[ir.TypeID]bool{}, parts: map[ir.TypeID][]composedPart{}}
 	step.Walk = step.staged
-	so := written[0]
+	folded := written[0]
+	var lostOwn []declaration
 	for _, next := range written[1:] {
-		pair := []declaration{so, next}
+		pair := []declaration{folded, next}
 		valueSites = map[string]ir.Provenance{}
 		step.valueSites = valueSites
-		var stepDiags []ir.Diagnostic
-		merged, stepDiags = step.foldAt(pair, field, assembledFrom(pair))
-		step.discardDropped(pair, merged)
-		diags = append(diags, stepDiags...)
-		so = foldedSoFar(step, merged, pair, valueSites)
+		stepMerged, stepDiags, lost := step.foldAtLosing(pair, field, assembledFrom(pair))
+		step.discardDropped(pair, stepMerged)
+		diags, merged = append(diags, stepDiags...), stepMerged
+		folded = foldedSoFar(step, merged, pair, valueSites)
+		folded.carries, lostOwn = carriedAfter(pair, lost, lostOwn)
+	}
+	for _, own := range lostOwn {
+		diags = append(diags, merger.keepLosingDeclaration(&merged, own.property.Provenance, own.source)...)
 	}
 	diags = append(diags, step.staged.commit(merger, merged)...)
 	assembled, typeSites := assembledFrom(written), merger.typeSites(merged, written)
@@ -145,6 +149,27 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 		diags = deciding(diags, id)
 	}
 	return diags
+}
+
+// carriedAfter returns the own declarations of the component's members the
+// fold of pair carries, the first what the chain folded so far, and lostOwn
+// with those it carried no more: a declaration pair's fold lost something of
+// is kept verbatim, by that fold where the model declares it and after the
+// chain where the first stood for it, as a flat fold keeps each it loses.
+func carriedAfter(pair []declaration, lost []bool, lostOwn []declaration) (carries, lostAfter []declaration) {
+	for i, declarationValue := range pair {
+		standsFor := declarationValue.carries
+		if declarationValue.via == nil {
+			standsFor = []declaration{declarationValue}
+		}
+		switch {
+		case !lost[i]:
+			carries = append(carries, standsFor...)
+		case declarationValue.via != nil:
+			lostOwn = append(lostOwn, standsFor...)
+		}
+	}
+	return carries, lostOwn
 }
 
 // inWrittenOrder returns decls in the order their places are written

@@ -337,6 +337,9 @@ func deciding(diags []ir.Diagnostic, id ir.PropertyID) []ir.Diagnostic {
 type candidate struct {
 	decl Declared
 	part int
+	// listed is where the candidate stands in the list its caller hands
+	// leftOf, so the caller reads what it knows of each candidate left.
+	listed int
 }
 
 // brought returns, by wire name, the declarations the model's parts bring, as

@@ -186,6 +186,11 @@ type declaration struct {
 	// each field its fold took from one declaration is written
 	// (Declared.ValueAt), by the field's name in a report.
 	valueAt map[string]ir.Provenance
+	// carries holds, for what the chain of a cycle's fold has folded so far
+	// (foldedSoFar), the own declarations of the component's members whose
+	// say it carries, which a step it loses keeps verbatim
+	// (SettleCompositionCycle).
+	carries []declaration
 }
 
 // sites is where the nodes of d's type may be written, which tells one
@@ -213,9 +218,10 @@ func (d declaration) assemblyPointer() jsontext.Pointer {
 
 // keptAs says what becomes of d where the field does not carry all it says:
 // kept verbatim beside the field, or left declared on the model holding it,
-// which the flattening still reads.
+// which the flattening still reads. What a cycle's chain folded so far stands
+// for its members' own declarations, which are kept verbatim.
 func (d declaration) keptAs() string {
-	if d.via != nil {
+	if d.via != nil && len(d.carries) == 0 {
 		return "stays declared on its model"
 	}
 	return "is kept verbatim under Unmodeled"
@@ -244,6 +250,14 @@ func (g *Merger) fold(decls []declaration) (ir.Property, []ir.Diagnostic) {
 // field, placed by assembled where no declaration names field
 // (folding.assembled).
 func (g *Merger) foldAt(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (ir.Property, []ir.Diagnostic) {
+	merged, diags, _ := g.foldAtLosing(decls, field, assembled)
+	return merged, diags
+}
+
+// foldAtLosing is foldAt, and which of the declarations it judges, decls but
+// those past maxFoldDeclarations, it lost something of, each of which it keeps
+// verbatim where the model declares it.
+func (g *Merger) foldAtLosing(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (ir.Property, []ir.Diagnostic, []bool) {
 	judged, past := judgedFirst(g, decls)
 	folding := newFolding(g, judged, field)
 	folding.assembled = assembled
@@ -255,7 +269,7 @@ func (g *Merger) foldAt(decls []declaration, field jsontext.Pointer, assembled [
 	folding.foldAnnotations()
 	folding.foldUnmodeled()
 	merged, diags := folding.finish()
-	return merged, append(diags, g.keepUnjudged(&merged, past)...)
+	return merged, append(diags, g.keepUnjudged(&merged, past)...), folding.lost
 }
 
 // maxFoldDeclarations bounds the declarations of one field a fold judges

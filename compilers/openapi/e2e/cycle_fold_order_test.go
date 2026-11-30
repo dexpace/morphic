@@ -177,3 +177,59 @@ func compiledRing(t *testing.T, spec string, order []int, composes map[string][]
 	require.NoError(t, err)
 	return string(raw)
 }
+
+// TestCompile_ARingKeepsEveryLosingDeclarationVerbatim holds rings whose
+// members redeclare id as types no one value holds, scalars and objects among
+// them, written in every order: each member's own declaration the last fold
+// does not carry is kept verbatim on every member's id, as a flat fold keeps
+// each it loses, and no report says a member's declaration stays declared on
+// its model.
+func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
+	t.Parallel()
+	object := func(name string) string { return "{type: object, properties: {" + name + ": {type: string}}}" }
+	for name, tc := range map[string]struct {
+		declarations map[string]string
+		lost         []string
+	}{
+		"three kinds":        {map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}"}, []string{"A", "B"}},
+		"four kinds":         {map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}", "D": "{type: number}"}, []string{"A", "B", "C"}},
+		"three with objects": {map[string]string{"A": object("a"), "B": "{type: string}", "C": object("c")}, []string{"A", "B"}},
+		"four with objects":  {map[string]string{"A": object("a"), "B": "{type: string}", "C": object("c"), "D": "{type: integer}"}, []string{"A", "B", "C"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			schemas := ringOf(tc.declarations)
+			for _, order := range everyOrder(len(schemas)) {
+				var written strings.Builder
+				for _, at := range order {
+					written.WriteString(schemas[at])
+				}
+				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+				openapitest.RequireNoErrorDiags(t, diags)
+				for member := range tc.declarations {
+					model, isModel := typeByName(doc, member).(*ir.Model)
+					require.True(t, isModel, "%v: %s", order, member)
+					require.Len(t, model.Properties, 1, "%v: %s", order, member)
+					var kept []string
+					for key, entry := range model.Properties[0].Unmodeled {
+						assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, "%v: %s keeps %s", order, member, key)
+						kept = append(kept, string(entry.Provenance.Pointer))
+					}
+					slices.Sort(kept)
+					want := make([]string, len(tc.lost))
+					for i, lost := range tc.lost {
+						want[i] = "/components/schemas/" + lost + "/properties/id"
+					}
+					assert.Equal(t, want, kept, "%v: %s keeps every losing declaration verbatim", order, member)
+				}
+				for _, diagnostic := range diags {
+					assert.NotContains(t, diagnostic.Message, "stays declared on its model", "%v: %s", order, diagnostic.Code)
+				}
+				assert.Len(t, conflicts(diags), len(tc.lost), "%v: one report for each losing declaration", order)
+				for _, diagnostic := range conflicts(diags) {
+					assert.Contains(t, diagnostic.Message, "which is kept verbatim under Unmodeled", "%v", order)
+				}
+			}
+		})
+	}
+}
