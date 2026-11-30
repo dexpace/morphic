@@ -4,6 +4,7 @@
 package e2e_test
 
 import (
+	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
 	"slices"
@@ -163,8 +164,13 @@ func TestFoldJudgment_NullAloneIsNarrowerThanAnythingAdmittingNull(t *testing.T)
 		assert.Equal(t, nullType, componentMemberOf(t, doc, "K", "r").Type, "%s: K.r, the later's", nullOnly)
 		var conflicts []string
 		for _, diagnostic := range diags {
-			if diagnostic.Code == diag.ConflictingRedecl {
-				conflicts = append(conflicts, diagnostic.Provenance.Node)
+			if diagnostic.Code != diag.ConflictingRedecl {
+				continue
+			}
+			for _, related := range diagnostic.Related {
+				if related.Role == ir.RelatedDecided {
+					conflicts = append(conflicts, related.Provenance.Node)
+				}
 			}
 		}
 		slices.Sort(conflicts)
@@ -197,6 +203,14 @@ func TestFoldJudgment_TwoValueSetsSharingOnlyNullMeetAtNull(t *testing.T) {
 				assert.Empty(t, enum.Members, version)
 				assert.True(t, enum.Closed, version)
 				assert.Empty(t, fieldComparisonReports(diags), version)
+				for _, entry := range []string{"allOf/0/properties/f", "allOf/1/properties/f"} {
+					kept, held := enum.Unmodeled["openapi:"+entry]
+					if assert.True(t, held, "%s: the set at %s is kept on the enum", version, entry) {
+						assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason, version)
+						assert.Equal(t, jsontext.Pointer("/components/schemas/F/"+entry), kept.Provenance.Pointer, version)
+					}
+				}
+				assert.Len(t, codedPointers(diags, diag.DegradedConstruct), 2, "%s: one info for each set kept", version)
 			})
 		})
 	}

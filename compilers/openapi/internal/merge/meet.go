@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
@@ -71,7 +73,45 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 	if reused, ok := reusedNode(built, all, nodes); ok {
 		return reused
 	}
+	if enum, ok := built.(*ir.Enum); ok && len(enum.Members) == 0 {
+		b.keepValueSets(enum, all, pointer)
+	}
 	return b.mint(pointer, built, nil)
+}
+
+// everyAdmitsNull reports whether every member's reference admits null, so two
+// value sets sharing no other member meet at null alone (typeJudge.nullMeet).
+func everyAdmitsNull(all []member) bool {
+	return !slices.ContainsFunc(all, func(memberValue member) bool { return !memberValue.ref.Nullable })
+}
+
+// keepValueSets keeps on enum, the closed enum of no member value sets
+// sharing null alone meet in, the set each declaration the model holds alone
+// gives, verbatim, as one position keeps each set its allOf writes: under the
+// key its pointer below the schema holding every declaration names, so no two
+// declarations share one, each with an info. A set another model's declaration
+// brings stays there. A dry run keeps nothing.
+func (b *builder) keepValueSets(enum *ir.Enum, all []member, pointer jsontext.Pointer) {
+	if b.dry {
+		return
+	}
+	schema := pointer.Parent().Parent().Parent()
+	for _, memberValue := range all {
+		declaration := b.f.decls[memberValue.decl]
+		if declaration.via != nil {
+			continue
+		}
+		at := declaration.property.Provenance
+		key := annotation.EntryKey("", "") + strings.TrimPrefix(strings.TrimPrefix(string(at.Pointer), string(schema)), "/")
+		for _, diagnostic := range b.f.g.keepVerbatim(&enum.Unmodeled, key, at, declaration.source) {
+			b.f.notes[memberValue.decl] = append(b.f.notes[memberValue.decl], note{sev: diagnostic.Severity, code: diagnostic.Code,
+				message: diagnostic.Message, at: diagnostic.Provenance})
+		}
+		b.f.note(memberValue.decl, ir.SeverityInfo, diag.DegradedConstruct,
+			"field %q admits null alone, the one value the value sets of its declarations share, as a closed enum "+
+				"of no member behind a nullable reference; the set the declaration at %s gives is kept verbatim "+
+				"under Unmodeled at that enum", b.f.merged.WireName, b.f.at(memberValue.decl, memberValue.decl))
+	}
 }
 
 // reusedNode returns the least target of the members all whose node, of nodes,
@@ -132,7 +172,7 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 		out.Members = sharedBy(n.Members, nodes[1:])
 		valueType, narrowest := narrowestValueType(nodes)
 		out.ValueType = valueType
-		return &out, narrowest && len(out.Members) > 0
+		return &out, narrowest && (len(out.Members) > 0 || everyAdmitsNull(all))
 	case *ir.List:
 		out := *n
 		out.ElementType = b.settle(membersOf(all, nodes, func(list *ir.List) ir.TypeRef { return list.ElementType }), pointer+"/items", depth)

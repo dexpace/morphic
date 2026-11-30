@@ -437,13 +437,15 @@ func readOwnAdmission(loweringContext lowering.Ctx, st *statement.Statement) *ad
 	own := admissionReader{c: loweringContext, reads: budget.New(budget.Unbounded()), members: budget.New(budget.Unbounded())}
 	admissionValue := &admission{reads: 1, admitted: own.written(st.Schema, definesNullableAt(loweringContext, st))}
 	admissionValue.firm, admissionValue.claims = ownKinds(loweringContext, st.Schema)
+	logic, exact := logicKinds(loweringContext, st.Schema)
+	admissionValue.firm &= logic
 	admissionValue.admits = admissionValue.firm
 	admissionValue.partial = narrowedWithin(loweringContext.Statements(), st.Schema)
 	admissionValue.members = min(own.members.Spent(), maxAdmissionMembers+1)
 	if !admissionValue.within() {
 		admissionValue.past(admissionValue)
 	}
-	admissionValue.loose = declaresDynamicRef(st.Schema) && st.Ref == nil || looseIn(st.Schema)
+	admissionValue.loose = declaresDynamicRef(st.Schema) && st.Ref == nil || !exact
 	return admissionValue
 }
 
@@ -563,14 +565,62 @@ func refusesNothing(memoizingSchemaReader *statement.MemoizingSchemaReader, sche
 	}
 }
 
-// looseIn reports whether schema writes a keyword the read of what it admits
-// does not follow and that could refuse a value of some kind: a `not`, an `if`
-// or a `dependentSchemas` holding a schema. One written null is the keyword
+// logicKinds returns the kinds schema's logic keywords leave, and whether the
+// read follows all they say (GitHub #1671): a `not` of a schema stating only a
+// type refuses those kinds and no other, and an `if` admits what its `then`
+// or its `else` admits, each absent or stating only a type, whatever the
+// `if` holds, as either branch may apply. A `not` or a branch saying more, and
+// a `dependentSchemas` holding a schema, could refuse a value of some kind the
+// read does not follow, so it is not exact. One written null is the keyword
 // left out (docs/compilers/openapi.md#null-schema), and refuses nothing.
-func looseIn(schema *statement.Schema) bool {
+func logicKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet, bool) {
 	if schema.Logic == nil {
-		return false
+		return anyInstance, true
 	}
 	logic := schema.Logic
-	return written(logic.Not) || written(logic.If) || slices.ContainsFunc(logic.DependentSchemas, written)
+	if slices.ContainsFunc(logic.DependentSchemas, written) {
+		return anyInstance, false
+	}
+	kinds, exact := anyInstance, true
+	if written(logic.Not) {
+		refused, typed := typeOnlyKinds(loweringContext, logic.Not)
+		kinds, exact = kinds&^refused, typed
+	}
+	if written(logic.If) {
+		then, thenTyped := branchKinds(loweringContext, logic.Then)
+		otherwise, elseTyped := branchKinds(loweringContext, logic.Else)
+		kinds, exact = kinds&(then|otherwise), exact && thenTyped && elseTyped
+	}
+	return kinds, exact
+}
+
+// branchKinds returns what an `if`'s branch, sub, admits: every kind where it
+// is left out, else the kinds it states through `type` alone (typeOnlyKinds).
+func branchKinds(loweringContext lowering.Ctx, sub statement.Subschema) (kindSet, bool) {
+	if !written(sub) {
+		return anyInstance, true
+	}
+	return typeOnlyKinds(loweringContext, sub)
+}
+
+// typeOnlyKinds returns the kinds the schema sub holds states through `type`
+// alone, and false where it states anything else that could refuse a value:
+// any key read beside `type` but a note, an identifier or an extension.
+func typeOnlyKinds(loweringContext lowering.Ctx, sub statement.Subschema) (kindSet, bool) {
+	schema := loweringContext.Statements().Subschema(sub).Schema
+	if !stated(schema) || schema.Truncated || schema.Ref != nil {
+		return 0, false
+	}
+	typed := false
+	for _, key := range schema.Keys {
+		if _, read := schema.Key(key.Name); !read || key.Slot == specrules.SlotNotes || key.Slot == specrules.SlotResource {
+			continue
+		}
+		if key.Name != "type" {
+			return 0, false
+		}
+		typed = true
+	}
+	kinds := declaredInstanceTypes(schema)
+	return kinds, typed && kinds != 0
 }

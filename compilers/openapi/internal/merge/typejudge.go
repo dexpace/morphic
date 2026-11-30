@@ -168,6 +168,9 @@ func (j typeJudge) relateAt(a, b ir.TypeRef, depth int) relation {
 	case bTop:
 		return firstTypeIsNarrower
 	}
+	if rel, decided := j.nullAlone(a, at, b, bt); decided {
+		return rel
+	}
 	rel := j.arms(a, at, b, bt, depth)
 	if rel == relUnrelated {
 		rel = unionArms(j, a, at, b, bt, depth)
@@ -175,7 +178,56 @@ func (j typeJudge) relateAt(a, b ir.TypeRef, depth int) relation {
 	if rel == relUnrelated {
 		rel = j.classify(a, at, b, bt, depth)
 	}
-	return j.heldNull(a, at, b, bt, rel)
+	return j.nullMeet(a, at, b, bt, j.heldNull(a, at, b, bt, rel))
+}
+
+// nullAlone relates a type admitting null alone, a nullable reference to a
+// closed enum of no member (admitsNullAlone), to another: within it where the
+// value admission reader says the other admits null, disjoint where it says it
+// does not, and unrelated where it cannot tell (GitHub #1857). It decides
+// nothing where neither or both admit null alone.
+func (j typeJudge) nullAlone(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) (relation, bool) {
+	aAlone, bAlone := j.admitsNullAlone(a, at), j.admitsNullAlone(b, bt)
+	if aAlone == bAlone {
+		return relUnrelated, false
+	}
+	other, flip := b, false
+	if bAlone {
+		other, flip = a, true
+	}
+	rel := relUnrelated
+	switch j.valueAdmission().Admits(other, ir.Value{Kind: ir.ValueNull}) {
+	case ir.AdmitsYes:
+		rel = firstTypeIsNarrower
+	case ir.AdmitsNo:
+		rel = relDisjoint
+	case ir.AdmitsUnknown:
+	}
+	if flip {
+		return rel.flipped(), true
+	}
+	return rel, true
+}
+
+// admitsNullAlone reports whether ref, naming td, admits null and nothing
+// else: it admits null, and td stands for a closed enum of no member.
+func (j typeJudge) admitsNullAlone(ref ir.TypeRef, td ir.TypeDef) bool {
+	enum, ok := j.unaliased(td).(*ir.Enum)
+	return ref.Nullable && ok && enum.Closed && len(enum.Members) == 0
+}
+
+// nullMeet returns rel, but where two value sets sharing no member both admit
+// null through their references: they share null, so they meet at null alone,
+// in a closed enum of no member behind a nullable reference (GitHub #1894).
+func (j typeJudge) nullMeet(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, rel relation) relation {
+	if rel != relDisjoint || !a.Nullable || !b.Nullable {
+		return rel
+	}
+	_, _, both := bothEnums(j.unaliased(at), j.unaliased(bt))
+	if !both {
+		return rel
+	}
+	return relMeet
 }
 
 // heldNull returns rel but where it puts a type admitting null through its alias
