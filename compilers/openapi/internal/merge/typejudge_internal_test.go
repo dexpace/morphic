@@ -448,6 +448,23 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		assert.Equal(t, want.flipped(), typeJudgeValue.relate(ref(tc.b), ref(tc.a)), "%s, swapped", tc.name)
 	}
 
+	// A use admitting null reads the null an alias's link adds: the alias
+	// holds the enum it adds null alone to, and overlaps a kind holding the
+	// enum, whose use admits none.
+	nullableUse := ref("type/alias-enum-str-null")
+	nullableUse.Nullable = true
+	for _, tc := range []struct {
+		name  string
+		other ir.TypeRef
+		want  relation
+	}{
+		{"the enum", ref("type/enum-str"), secondTypeIsNarrower},
+		{"a kind holding it", ref(primitive(ir.PrimitiveString)), relOverlap},
+	} {
+		assert.Equal(t, tc.want, typeJudgeValue.relate(nullableUse, tc.other), "a nullable use of an alias adding null, against %s", tc.name)
+		assert.Equal(t, tc.want.flipped(), typeJudgeValue.relate(tc.other, nullableUse), "%s, swapped", tc.name)
+	}
+
 	nullTwin := ref("type/lit-a-h2")
 	nullTwin.Nullable = true
 	assert.Equal(t, secondTypeIsNarrower, typeJudgeValue.relate(nullTwin, ref("type/lit-a-h1")), "identical hoisted nodes order by null")

@@ -162,10 +162,13 @@ func (e enumEntry) isNull() bool { return e.err == nil && e.val.Kind == ir.Value
 // admit no instance, since JSON Schema conjoins enum with the keywords beside
 // it, and each is reported at itself as a warning: a null where those keywords
 // exclude null, which nothing then holds, and a value no type s declares
-// admits, a type of null included, which is kept as written beside the type
-// kept verbatim as unread.
+// admits, kept as written beside the type kept verbatim as unread. An enum of
+// null alone a conjunct beside it excludes is the conjuncts' report instead
+// (nullExcludedOnlyBeside).
 func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries []enumEntry, pointer jsontext.Pointer) ([]enumEntry, []ir.Diagnostic) {
 	admitsNull := slices.ContainsFunc(entries, enumEntry.isNull) && schemaAdmitsNull(loweringContext, schema)
+	reported := !admitsNull && (slices.ContainsFunc(entries, func(e enumEntry) bool { return !e.isNull() }) ||
+		!nullExcludedOnlyBeside(loweringContext, schema))
 	types := schema.Types()
 	kept := make([]enumEntry, 0, len(entries))
 	var diags []ir.Diagnostic
@@ -173,7 +176,7 @@ func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries
 		at := pointer + ids.Ptr("enum", strconv.Itoa(enumEntry.index))
 		switch {
 		case enumEntry.isNull():
-			if !admitsNull {
+			if reported {
 				diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
 					"enum member null admits no instance: a keyword beside the enum excludes null, and JSON "+
 						"Schema conjoins the two; the member is dropped, and the reference admits no null"))
@@ -432,15 +435,26 @@ func keepElectedSet(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, site 
 // node of null alone (lowerNullAlone), so no Literal holds a null
 // (docs/ir/containers.md#literals). Where a keyword beside the const excludes
 // null, the position admits nothing, which is reported at the const as
-// enumEntries reports such a member.
+// enumEntries reports such a member, and where only a conjunct beside it does,
+// by the report of conjuncts sharing no value (nullExcludedOnlyBeside).
 func nullConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
 	built := lowerNullAlone(loweringContext, ts, site)
-	if schemaAdmitsNull(loweringContext, site.set) {
+	if schemaAdmitsNull(loweringContext, site.set) || nullExcludedOnlyBeside(loweringContext, site.set) {
 		return built, nil
 	}
 	return built, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.written+ids.Ptr("const"),
 		"const null admits no instance: a keyword beside the const excludes null, and JSON Schema "+
 			"conjoins the two; lowered as an enum with no member, and the reference admits no null")}
+}
+
+// nullExcludedOnlyBeside reports whether what keeps null out of schema, a value
+// set of null alone, is a conjunct beside it, its own keywords admitting null:
+// the position's report of conjuncts sharing no value says so, as it says it
+// of a value set of any other value, so the member draws none of its own
+// (docs/compilers/openapi.md#enum-const).
+func nullExcludedOnlyBeside(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema))
+	return !ownNull(loweringContext, schema, nullSkip{}, nullVerdictStore(loweringContext).settled).forbids(loweringContext)
 }
 
 // lowerNullAlone hoists at the site's position the node its schema, whose own

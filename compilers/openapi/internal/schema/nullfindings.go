@@ -15,8 +15,9 @@ import (
 // saying why: none while the policy is off, a null then admitting only what
 // its version says, nor where site is none. Beside a reference, each conjunct
 // stating the null the policy widens the reference by is reported, at its
-// `nullable` or, for value keywords, at the object writing them; holding no
-// reference, each `nullable: true` its version leaves without a null is.
+// `nullable` or, for value keywords, at the object writing them, and so is a
+// `nullable: true` it widens nothing by; holding no reference, each
+// `nullable: true` its version leaves without a null is.
 func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nullSite) []ir.Diagnostic {
 	if !site.ok || !loweringContext.NullableInference.Honours() || st.Truth != statement.Stated {
 		return nil
@@ -34,8 +35,8 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 		if reader.keywordsFinding() {
 			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", reader.besideReferenceFinding()))
 		}
-		if message, ok := reader.nullableFinding(); ok {
-			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, nullableAt(at), "%s", message))
+		if code, message, ok := reader.nullableFinding(); ok {
+			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, code, nullableAt(at), "%s", message))
 		}
 	}
 	return out
@@ -58,32 +59,36 @@ func (w nullWhy) own() bool { return w.conjunct.Rel == "" && w.conjunct.Schema =
 // the value keywords the conjunct writes, which admit null where what the
 // reference lands on does not.
 func (w nullWhy) keywordsFinding() bool {
-	return w.read.references > 0 && w.read.widens() && w.read.typed.lenient == nullAdmittedByReference &&
-		typedNull(w.c, w.conjunct.Schema).lenient.admits() && w.read.total.lenient != nullAdmittedByReference
+	return w.read.references > 0 && w.read.widens() && typedNull(w.c, w.conjunct.Schema).lenient.admits() &&
+		w.read.total.lenient != nullAdmittedByReference
 }
 
-// nullableFinding returns the message of the `nullable: true` the conjunct
-// writes where the policy reads in a null its version leaves out, and false
-// where it reads none in there: beside a reference, where it widens the
-// reference; and holding none, where its version leaves without null the
-// schema it is written on, or the conjunction an entry speaking for it widens.
-func (w nullWhy) nullableFinding() (string, bool) {
+// nullableFinding returns the code and message of a finding at the `nullable:
+// true` the conjunct writes, and false for none: where the policy reads in a
+// null its version leaves out, beside a reference it widens or in a
+// conjunction holding none, and where, beside a reference it widens nothing
+// by, it admits no null at all.
+func (w nullWhy) nullableFinding() (string, string, bool) {
 	schema := w.conjunct.Schema
 	switch {
 	case !nullableTrue(schema):
-		return "", false
-	case w.read.references > 0 && !w.read.widens(), w.read.total.declared == nullAdmittedByReference && (w.own() || w.read.references > 0):
-		return "", false
-	case w.own():
-		return nullableFinding(w.why()), true
-	case ownNull(w.c, schema, nullSkip{}, false, w.dep).declared != nullAdmittedByReference:
-		return nullableFinding(w.why()), true
-	case w.read.references > 0 || w.read.total.declared != nullAdmittedByReference && w.foldsIntoPosition():
-		return anotherConjunctFinding, true
+		return "", "", false
+	case w.read.references > 0 && !w.read.widens():
+		return diag.UnwidenedNullable, unwidenedFinding, w.read.total.lenient != nullAdmittedByReference
+	case w.read.total.declared == nullAdmittedByReference && (w.own() || w.read.references > 0):
+		return "", "", false
+	case w.own(), ownNull(w.c, schema, nullSkip{}, w.dep).declared != nullAdmittedByReference:
+		return diag.InferredNullable, nullableFinding(w.why()), true
 	default:
-		return "", false
+		return diag.InferredNullable, anotherConjunctFinding, w.read.total.declared != nullAdmittedByReference
 	}
 }
+
+// unwidenedFinding is the message of a `nullable: true` beside a reference the
+// nullable-inference policy widens nothing by, which admits no null.
+const unwidenedFinding = "nullable: true admits no null here: a conjunct beside it excludes null, and the " +
+	"nullable-inference policy reads it as widening only a lone reference, beside which no conjunct excludes " +
+	"null or writes a union or structure"
 
 // anotherConjunctFinding is the message of a `nullable: true` on an allOf
 // entry whose own keywords admit null, read in for the whole conjunction
@@ -110,18 +115,6 @@ func (w nullWhy) besideReferenceFinding() string {
 	return "these keywords admit null and what the $ref they conjoin with lands on does not, which JSON Schema " +
 		"conjoins to no null, but the nullable-inference policy reads them as admitting null for the whole " +
 		"reference; a reference whose null rests on them is marked inferred"
-}
-
-// foldsIntoPosition reports whether the conjunct is an entry of st's allOf
-// whose `nullable: true` the policy reads for the whole of st
-// (nullableFoldingEntries).
-func (w nullWhy) foldsIntoPosition() bool {
-	for _, entry := range nullableFoldingEntries(w.c, w.st.Schema) {
-		if entry.schema.Schema == w.conjunct.Schema {
-			return true
-		}
-	}
-	return false
 }
 
 // why says why the declared reading leaves the conjunct's conjunction without

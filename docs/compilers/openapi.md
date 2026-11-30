@@ -2155,20 +2155,23 @@ use it to say that a schema admits null, and write `{$ref: T, type: [object, "nu
 nullable reference that `{$ref: T, nullable: true}` was meant to be. So the nullable-inference
 policy, on by default, reads such a null as widening what it is written on rather than conjoining
 with it. Where the conjunction a schema writes, its own keywords and its inline `allOf` entries,
-holds exactly one reference, a `nullable: true` or value keywords admitting null that any object of
-it writes make it that reference or null, in every spelling: `{$ref: T, K}`, `{allOf: [{$ref: T}],
-K}`, `{allOf: [{$ref: T}, {K}]}` and `{$ref: T, allOf: [{K}]}` alike. A union, or a `properties`,
-`items`, `prefixItems`, `additionalProperties` or `patternProperties`, that any object of the
-conjunction writes, the position's own included, conjoins with the reference and widens nothing,
-and so do two references; notes, extensions and bounds beside it stop nothing. A `type: "null"`, a
-`const: null` or an `enum: [null]` beside the one reference is then that nullable reference, the
-keyword said by it and kept nowhere. Where the conjunction holds no reference, `nullable: true`
-admits null for the whole schema it is written on, whatever else that schema says, a union beside
-it none of whose branches admits null among it, and a `nullable: true` on an inline `allOf` entry
-writing no `properties` admits it for the whole schema holding the `allOf`, a `type` beside the
-`allOf` included, as beside the `allOf` it does ([`allof-inline-residue`](#allof-inline-residue)).
-A `type` without `null` beside a `$ref` still narrows what it lands on, and a `type: [T, "null"]` on
-a conjunct of an `allOf` holding no reference conjoins with the rest. A reference whose null only that reading admits names `nullable-inference` in
+holds exactly one reference, and its other objects admit null together, each read with its own
+`nullable: true` admitting null for it, they make it that reference or null, whichever object
+writes the null, in every spelling: `{$ref: T, K}`, `{allOf: [{$ref: T}], K}`,
+`{allOf: [{$ref: T}, {K}]}` and `{$ref: T, allOf: [{K}]}` alike. Another object excluding null, a
+union, or a `properties`, `items`, `prefixItems`, `additionalProperties` or `patternProperties`
+that any object of the conjunction writes, the position's own included, conjoins with the
+reference and widens nothing, and so do two references; notes, extensions and bounds beside it stop
+nothing. A `type: "null"`, a `const: null` or an `enum: [null]` beside the one reference is then
+that nullable reference, the keyword said by it and kept nowhere. A `nullable: true` beside a
+reference the policy widens nothing by, which then admits no null, is reported as an info
+`openapi/unwidened-nullable` at the keyword. Where the conjunction holds no reference, a
+`nullable: true` any object of it writes, the schema itself or an inline `allOf` entry, admits null
+for the whole conjunction, whatever else it says, a union none of whose branches admits null among
+it, as the flat spelling writing them in one object does
+([`allof-inline-residue`](#allof-inline-residue)). A `type` without `null` beside a `$ref` still
+narrows what it lands on, and a `type: [T, "null"]` on a conjunct of an `allOf` holding no reference
+conjoins with the rest. A reference whose null only that reading admits names `nullable-inference` in
 `TypeRef.Inferred` (invariant 6), so `Nullable` with no marker is the declared reading, and each
 such null is reported once as an info `openapi/inferred-nullable`, at the `nullable` keyword or, for
 keywords beside a `$ref`, at the object that writes them, saying why its version does not admit it,
@@ -2199,7 +2202,8 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
 
 - Cases: `nullable-30`, `nullable-31-ref`, `nullable-enum-31`, `nullability-four-states`,
   `nullability-conjunction`, `nullable-keyword-30`, `nullable-keyword-31`
-- Codes: `openapi/inferred-nullable`, `openapi/unknown-schema-keyword`, `openapi/validation`
+- Codes: `openapi/inferred-nullable`, `openapi/unwidened-nullable`, `openapi/unknown-schema-keyword`,
+  `openapi/validation`
 - Tests: `schema.TestSchemaRef_NullableNormalization`,
   `schema.TestNullableInference_EachShapeReadsByItsVersion`,
   `e2e.TestNullableInference_AKeywordIsReportedOnceAtItself`,
@@ -2226,7 +2230,8 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
   `e2e.TestNullVerdict_AnExpandedDynamicRefReadsItsTargetsNull`,
   `e2e.TestNullVerdict_EachSchemasNullableIsReadInItsOwnDocumentsDialect`,
   `schema.TestNullVerdict_ReadsGrowLinearlyWithTheSchemasRead`,
-  `schema.TestNullableInference_WhyNamesTheUnionOrEntryTheNullIsBeside`
+  `schema.TestNullableInference_WhyNamesTheUnionOrEntryTheNullIsBeside`,
+  `schema.TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported`
 
 ### `schema-examples`
 
@@ -2873,8 +2878,8 @@ position reads as written beside the `allOf`, in a composition and in a refineme
 collection bounds, `format: password` ([`password`](#password)), vendor extensions and
 validation-only keywords ([`validation-only`](#validation-only)) land where the same keyword beside
 the `allOf` lands, each read at the entry's own pointer and reported as that keyword is there,
-which for most is not at all. A `nullable` folds only from an entry writing no `properties`, under
-the nullable-inference policy ([`nullable`](#nullable)). Neither `unevaluatedProperties` nor
+which for most is not at all. A `nullable` folds from any entry under the nullable-inference
+policy, which reads it for the whole conjunction ([`nullable`](#nullable)). Neither `unevaluatedProperties` nor
 `unevaluatedItems` folds, in any form: each applies to what no keyword beside it evaluates (JSON
 Schema 2020-12 §11.2, §11.3), so on an entry it holds the instance to what that entry alone
 evaluates, where beside the `allOf` it would exempt what the position and the other entries
@@ -5154,7 +5159,11 @@ admitting no value. So
 type they share, the `const` lowers as above. A `const: null` lowers as `enum: [null]` does,
 to an `Enum` with no member, its null the reference's, so no `Literal` holds a null
 ([containers](../ir/containers.md#literals)), and where a keyword beside it excludes null it is
-reported as that enum's entry is, at the `const`. A `const` that cannot convert lowers to the top
+reported as that enum's entry is, at the `const`. Where only a conjunct beside it excludes null, as
+a `$ref` to a schema admitting none does, a `const: null` or an `enum` of `null` alone draws no
+finding of its own: the position's report of conjuncts sharing no value says so, as it does of a
+value set of any other value; an `enum` some of whose members are left draws its finding at each
+`null`. A `const` that cannot convert lowers to the top
 type, with an `openapi/degraded-construct` warning at the schema. A value set an `allOf` refines is
 typed by every conjunct ([`allof-refinement`](#allof-refinement)). A `$ref` into a member of such a
 union names the member's `Literal`, the node the enumeration lowers at that position, whichever is

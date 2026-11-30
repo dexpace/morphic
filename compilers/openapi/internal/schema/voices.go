@@ -333,10 +333,11 @@ func disagreed(loweringContext lowering.Ctx, bs *statement.Schema, residue []str
 // folds reports whether an entry that folds consumes keyword: homes says which
 // bounds the position has a field for, of which a value bound is read where the
 // entry's own types take it too (writerTakes), and a `nullable` folds where
-// the policy reads it (nullableRead) and foldsNullable says so.
+// the policy reads it (nullableRead), the null verdict reading it for the
+// conjunction whichever object writes it (docs/compilers/openapi.md#nullable).
 func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, homes boundHomes) bool {
 	if keyword == "nullable" {
-		return loweringContext.NullableInference.Honours() && nullableRead(loweringContext, bs) && foldsNullable(bs)
+		return loweringContext.NullableInference.Honours() && nullableRead(loweringContext, bs)
 	}
 	if slices.Contains(valueConstraintKeywords, keyword) {
 		return taken(writerTakes(homes.value, bs), keyword)
@@ -346,13 +347,6 @@ func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, h
 		return fold && homes.collection
 	}
 	return fold
-}
-
-// foldsNullable reports whether `nullable` on the entry bs speaks for the whole
-// composition: an entry writing properties declares a shape of its own, which
-// its `nullable` reads as describing, so it stays conjoined with the rest.
-func foldsNullable(bs *statement.Schema) bool {
-	return !hasKey(bs, "properties")
 }
 
 // positionFoldedEntries returns the voices of s, written at pointer, as a

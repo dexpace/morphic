@@ -9,33 +9,30 @@ import (
 )
 
 // nullConjunctionRead is what one reading of a statement's conjunction found
-// (readNull): every conjunct conjoined, before the policy widens anything; what
-// the type, const and enum of its conjuncts but its references say together;
-// how many references it holds; whether a conjunct but a reference writes a
-// union, structure or `nullable: true`; whether, holding no reference, it
-// writes a `nullable: true` the policy reads for the whole of it; and whether a
-// reference it holds lands on another.
+// (readNull): every conjunct conjoined, before the policy widens anything; its
+// conjuncts but its references conjoined; how many references it holds;
+// whether a conjunct but a reference writes a union, structure or `nullable:
+// true`; and whether a reference it holds lands on another.
 type nullConjunctionRead struct {
-	total, typed               nullReading
+	total, own                 nullReading
 	references                 int
 	union, structure, nullable bool
-	nullableWhole              bool
 	landsOnReference           bool
 }
 
 // widens reports whether the nullable-inference policy reads the conjunction
 // as admitting null whatever its conjuncts conjoin to
-// (docs/compilers/openapi.md#nullable): holding exactly one reference, beside
-// which a `nullable: true`, or value keywords admitting null together, state a
-// null and no conjunct writes a union or structure, the position's own among
-// them, it is that reference or null, whichever object writes the null;
-// holding none, a `nullable: true` the schema or an entry speaking for it
-// writes admits null for all of it.
+// (docs/compilers/openapi.md#nullable): holding no reference, where any of its
+// objects writes `nullable: true`; holding exactly one, where its other
+// conjuncts admit null together, a `nullable: true` admitting it for the
+// object writing it, and none writes a union or structure, the position's own
+// among them, so it is that reference or null. Two references are no such
+// reference.
 func (r nullConjunctionRead) widens() bool {
 	if r.references == 0 {
-		return r.nullableWhole
+		return r.nullable
 	}
-	return r.references == 1 && !r.union && !r.structure && (r.nullable || r.typed.lenient == nullAdmittedByReference)
+	return r.references == 1 && !r.union && !r.structure && r.own.lenient == nullAdmittedByReference
 }
 
 // verdict is the statement's verdict: its conjuncts conjoined, the lenient
@@ -87,9 +84,6 @@ func readNull(loweringContext lowering.Ctx, st *statement.Statement, skip nullSk
 	for _, conjunctValue := range conjuncts {
 		read.add(loweringContext, conjunctValue, skip, dep)
 	}
-	if read.references == 0 {
-		read.nullableWhole = nullableTrue(st.Schema) || len(nullableFoldingEntries(loweringContext, st.Schema)) > 0
-	}
 	return read
 }
 
@@ -107,15 +101,15 @@ func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conjunctValue st
 		r.total = r.total.conjoin(dep(target))
 		r.landsOnReference = r.landsOnReference || target.Ref != nil
 	case conjunctValue.Truth.ReadsFalse():
-		r.total, r.typed = r.total.conjoin(nullReadingAlike(nullForbidden)), r.typed.conjoin(nullReadingAlike(nullForbidden))
+		r.total, r.own = r.total.conjoin(nullReadingAlike(nullForbidden)), r.own.conjoin(nullReadingAlike(nullForbidden))
 	case stated(conjunctValue.Schema):
-		own := ownNull(loweringContext, conjunctValue.Schema, skip, r.references == 0, dep)
+		own := ownNull(loweringContext, conjunctValue.Schema, skip, dep)
 		if conjunctValue.Capped {
 			for _, b := range conjunctValue.AllOf {
 				own = own.conjoin(dep(loweringContext.Statements().Subschema(b)))
 			}
 		}
-		r.total, r.typed = r.total.conjoin(own), r.typed.conjoin(typedNull(loweringContext, conjunctValue.Schema))
+		r.total, r.own = r.total.conjoin(own), r.own.conjoin(own)
 		r.union = r.union || writesUnionBut(conjunctValue.Schema, skip)
 		r.structure = r.structure || writesStructure(conjunctValue.Schema)
 		r.nullable = r.nullable || nullableTrue(conjunctValue.Schema)
@@ -123,22 +117,15 @@ func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conjunctValue st
 }
 
 // ownNull is what schema, one object of a conjunction, says of null by its own
-// keywords: its type, const and enum (typedNull), and each union it writes but
-// the one skip names (branchesNull). Its `nullable: true` admits null under
-// the lenient reading: for its own keywords whole where the conjunction holds
-// no reference, unions included, as such a schema is read whole; and beside a
-// reference for its type alone, as a union beside one conjoins.
-func ownNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, noReference bool, dep func(*statement.Statement) nullReading) nullReading {
+// keywords: its type, const and enum (typedNull), its `nullable: true`
+// admitting null for them under the lenient reading, and each union it writes
+// but the one skip names (branchesNull).
+func ownNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, dep func(*statement.Statement) nullReading) nullReading {
 	typed := typedNull(loweringContext, schema)
-	nullable := nullableTrue(schema)
-	if nullable {
+	if nullableTrue(schema) {
 		typed.lenient = nullAdmittedByReference
 	}
-	out := typed.conjoin(ownUnionsNull(loweringContext, schema, skip, dep))
-	if nullable && noReference {
-		out.lenient = nullAdmittedByReference
-	}
-	return out
+	return typed.conjoin(ownUnionsNull(loweringContext, schema, skip, dep))
 }
 
 // ownUnionsNull is what the unions schema writes but the one skip names say of
@@ -222,32 +209,4 @@ func (r branchesRead) verdict() nullVerdict {
 	default:
 		return nullSilent
 	}
-}
-
-// nullableFoldingEntriesKey keys what nullableFoldingEntries read of one
-// schema.
-type nullableFoldingEntriesKey struct {
-	schema *statement.Schema
-}
-
-// nullableFoldingEntries returns the entries of s's flattened allOf, each at
-// its pointer under s's, that speak for s, write `nullable: true` and write no
-// properties (foldsNullable). Every use of s asks, so it is read once a run. An
-// entry writing `false` widens nothing, though it speaks where the only `true`
-// beside it is on a $ref entry, which no fold compares.
-func nullableFoldingEntries(loweringContext lowering.Ctx, schema *statement.Schema) []allOfEntry {
-	return lowering.ReadOncePerRun(loweringContext, nullableFoldingEntriesKey{schema}, func() []allOfEntry {
-		if !allOfDecides(loweringContext, schema) {
-			return nil
-		}
-		comp := allOfEntries(loweringContext, schema, "")
-		var out []allOfEntry
-		for i, speaks := range foldingAllOfEntries(loweringContext, schema) {
-			entry := comp.entries[i]
-			if speaks && nullableTrue(entry.schema.Schema) && foldsNullable(entry.schema.Schema) {
-				out = append(out, entry)
-			}
-		}
-		return out
-	})
 }

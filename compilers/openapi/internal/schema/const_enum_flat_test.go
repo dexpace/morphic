@@ -169,7 +169,9 @@ func twinSites(diags []ir.Diagnostic) []string {
 // branches declare shape, beside an unread value set and an allOf whose
 // conjuncts share only the null the nullable-inference policy reads on each:
 // it lowers as its twin admitting that null in its own dialect, the node, what
-// it keeps and what it reports alike but for the policy's own reports.
+// it keeps and what it reports alike but for the policy's own reports and the
+// null the policy reads in for the whole conjunction, which the twin's union
+// keeps out of its enum.
 func TestNullable_AUnionBesideAPolicyNullPairLowersAsItsTwin(t *testing.T) {
 	t.Parallel()
 	const rest = "], enum: [.nan, null], oneOf: [{type: object, properties: {a: {type: string}}}, " +
@@ -189,5 +191,9 @@ func TestNullable_AUnionBesideAPolicyNullPairLowersAsItsTwin(t *testing.T) {
 			assert.Len(t, gotUnion.Variants, len(wantUnion.Variants))
 		}
 	}
-	assert.Equal(t, twinSites(twinDiags), twinSites(policyDiags), "what each reports")
+	const nullMember = "warning " + diag.UnsatisfiableSchema + " /components/schemas/S/enum/1"
+	twinReports := twinSites(twinDiags)
+	require.Contains(t, twinReports, nullMember, "the twin's union keeps the null member out")
+	assert.Equal(t, slices.DeleteFunc(twinReports, func(site string) bool { return site == nullMember }), twinSites(policyDiags),
+		"what each reports but the null the policy reads in")
 }

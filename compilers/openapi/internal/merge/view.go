@@ -214,20 +214,24 @@ func viewOf(end ir.TypeDef, chain []*ir.Scalar, bounds *ir.Constraints) (ir.Type
 	}
 }
 
-// standsFor relates td to the type id names where td is an alias whose chain
-// reaches id: a reference to td reads all id says, and td may say more, so td
-// is within it (firstTypeIsNarrower). A link's null is no value of td: the
-// reference naming td says the position's null, and a declaration never embeds
-// one (docs/ir/scalars.md#aliases). Any other is relUnrelated, for the view to
-// judge, as is a td whose chain does not reach id.
-func (r registry) standsFor(td ir.TypeDef, id ir.TypeID) relation {
+// standsFor relates td, named by a use admitting null where useNullable, to
+// the type id names where td is an alias whose chain reaches id: td reads all
+// id says and may say more, so it is within id (firstTypeIsNarrower), unless a
+// link admits null the use admits too (docs/ir/scalars.md#aliases). Such a
+// chain whose every alias says nothing else (aliasAddsNothingBeyondBase), docs
+// included, adds only null, so id is within td (secondTypeIsNarrower). Any
+// other is relUnrelated, for the view to judge, as is a td whose chain does not
+// reach id.
+func (r registry) standsFor(td ir.TypeDef, id ir.TypeID, useNullable bool) relation {
+	null, says := false, false
 	for range maxTypeResolveDepth {
 		scalar, alias := td.(*ir.Scalar)
 		if !alias || scalar.Base == nil {
 			return relUnrelated
 		}
+		null, says = null || useNullable && scalar.Base.Nullable, says || !aliasAddsNothingBeyondBase(scalar, false)
 		if scalar.Base.Target == id {
-			return firstTypeIsNarrower
+			return addsNull(null, says)
 		}
 		next, ok := r.resolve(scalar.Base.Target)
 		if !ok {
@@ -236,4 +240,25 @@ func (r registry) standsFor(td ir.TypeDef, id ir.TypeID) relation {
 		td = next
 	}
 	return relUnrelated
+}
+
+// addsNull relates an alias chain to the type it reaches by what it adds: one
+// admitting no null is within the type, one adding null alone holds it, and one
+// adding null and more is related to it by neither.
+func addsNull(null, says bool) relation {
+	switch {
+	case !null:
+		return firstTypeIsNarrower
+	case !says:
+		return secondTypeIsNarrower
+	default:
+		return relUnrelated
+	}
+}
+
+// nullThroughChain reports whether a link of td's alias chain admits null, so
+// a use of td admitting null holds it whatever the type it stands for says.
+func (r registry) nullThroughChain(td ir.TypeDef) bool {
+	chain, _ := r.aliasChain(td)
+	return slices.ContainsFunc(chain, func(scalar *ir.Scalar) bool { return scalar.Base.Nullable })
 }

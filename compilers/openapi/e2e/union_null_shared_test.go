@@ -53,10 +53,10 @@ var nullSharedBranches = []struct {
 // sharing no kind with the rest of its allOf shares a null with it only where
 // both admit null: a union no branch of which admits null, beside a rest
 // admitting it, draws once the warning that no instance satisfies the schema,
-// the Model the rest gives keeping the union, and one with a branch admitting
-// null draws none. At both versions, for a oneOf and an anyOf, beside the
-// allOf, on an entry and beside a $ref, the rest inline and a $ref, in both
-// orders of the branches and of the components (GitHub #2055).
+// the rest's Model keeping the union, and one with a branch admitting null
+// draws none, in every spelling, order and version (GitHub #2055). An inline
+// 3.0 rest's `nullable: true` admits null for the whole conjunction under the
+// policy, so the union shares that null.
 func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 	t.Parallel()
 	for _, version := range bothVersions {
@@ -72,7 +72,7 @@ func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 							t.Run(name, func(t *testing.T) {
 								t.Parallel()
 								checkNullShared(t, version, keyword, rest.schema[version], branch.schema[version], ref, spelling,
-									rest.null && branch.null)
+									rest.null && (branch.null || version == "3.0.3" && !ref))
 							})
 						}
 					}

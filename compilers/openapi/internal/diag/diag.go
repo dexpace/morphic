@@ -582,6 +582,13 @@ const (
 	// (docs/compilers/openapi.md#nullable). Info: the reading is the document's
 	// evident intent, and the mark keeps the declared one.
 	InferredNullable = "openapi/inferred-nullable"
+	// UnwidenedNullable reports a `nullable: true` beside a $ref that the
+	// nullable-inference policy widens nothing by, a conjunct beside it
+	// excluding null and the policy widening only a lone reference, so it
+	// admits no null there, at the keyword
+	// (docs/compilers/openapi.md#nullable). Info: the policy reads the keyword,
+	// and the document says what it admits.
+	UnwidenedNullable = "openapi/unwidened-nullable"
 	// UnreadDialect reports a `$schema` on a schema resource root, or a
 	// jsonSchemaDialect, naming a JSON Schema dialect the rule table has no
 	// rows for, at it: the schemas it governs are read in the dialect their

@@ -136,25 +136,6 @@ func TestFoldingAllOfEntries_ReadsASchemaOnce(t *testing.T) {
 	assert.Equal(t, []bool{false, true}, foldingAllOfEntries(lowerer.Ctx, StatedIn(lowerer, s)), "the second ask reads what the first read")
 }
 
-// TestNullableFoldingEntries_ReadsASchemaOnce pins that the entries widening a
-// schema are read once a run, as its allOfEntryFolding is, since every use of
-// the schema asks: its allOf goes after the first read, so only a remembered
-// answer stays.
-func TestNullableFoldingEntries_ReadsASchemaOnce(t *testing.T) {
-	t.Parallel()
-	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(`    Str: {type: string}
-    T: {allOf: [{$ref: '#/components/schemas/Str'}, {nullable: true}]}
-`))
-	s := componentSchema(t, lowerer, "T")
-	first := nullableFoldingEntries(lowerer.Ctx, StatedIn(lowerer, s))
-	require.Len(t, first, 1)
-	assert.Equal(t, jsontext.Pointer("/allOf/1"), first[0].pointer, "each entry at its pointer under the schema's")
-
-	st := lowerer.Ctx.Statements().Read(StatedIn(lowerer, s))
-	st.AllOf, st.Entries = nil, nil
-	assert.Equal(t, first, nullableFoldingEntries(lowerer.Ctx, StatedIn(lowerer, s)), "the second ask reads what the first read")
-}
-
 // TestLendingEntries_LendsEachEntryOnce pins what a use of a wide composition
 // reads: an entry repeating what s or an entry before it writes lends nothing
 // more, so a use pays for each entry once, while one writing a new entry lends it,

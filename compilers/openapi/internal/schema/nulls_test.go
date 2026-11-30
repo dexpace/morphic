@@ -447,12 +447,13 @@ func TestNullableInference_AnEntryWidensTheAllOfHoldingIt(t *testing.T) {
 	// The `true` beside an entry's $ref is a conjunct of the position, as on an
 	// entry of its own: it folds beside an entry writing none, and an entry
 	// writing `false`, which at 3.0 equals the keyword left out, writes none.
+	// The string beside the allOf excludes null, so the policy widens nothing.
 	for name, tc := range map[string]struct {
 		entry, description string
 		nullable           bool
 	}{
-		"nullable false": {"{nullable: false, description: d}", "d", true},
-		"none":           {"{description: d}", "d", true},
+		"nullable false": {"{nullable: false, description: d}", "d", false},
+		"none":           {"{description: d}", "d", false},
 	} {
 		src := openapitest.HolderSpec("3.0.3",
 			"{type: string, allOf: [{$ref: '#/components/schemas/Plain', nullable: true}, "+tc.entry+"]}", "")
@@ -477,10 +478,11 @@ func TestNullableInference_AnEntryWidensTheAllOfHoldingIt(t *testing.T) {
 
 	properties := openapitest.HolderSpec("3.0.3",
 		"{allOf: [{$ref: '#/components/schemas/Pet'}, {nullable: true, properties: {a: {type: string}}}]}", "")
-	doc, _ = compileNullable(t, properties, false)
+	doc, diags = compileNullable(t, properties, false)
 	kept, ok := doc0Model(doc)
 	require.True(t, ok)
-	assert.Contains(t, kept.Unmodeled, "openapi:nullable", "a nullable that folds nothing is kept under its own key")
+	assert.NotContains(t, kept.Unmodeled, "openapi:nullable", "the policy reads the nullable, which widens nothing past the structure")
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnwidenedNullable, "/components/schemas/Holder/properties/p/allOf/1/nullable"))
 
 	off, offDiags := compileNullable(t, src, true)
 	model, ok := doc0Model(off)

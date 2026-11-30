@@ -93,16 +93,78 @@ func TestNullIdiom_AnEmptyEnumBesideAReferenceSaysNoNullAlone(t *testing.T) {
 	}
 }
 
-// TestNullableInference_AnEntryWritingPropertiesWidensNoAllOf pins that an
-// allOf entry writing properties beside its `nullable: true` speaks for no
-// conjunction but its own: its keywords admitting null, nothing is read in for
-// the schema holding it, which another conjunct leaves without null.
-func TestNullableInference_AnEntryWritingPropertiesWidensNoAllOf(t *testing.T) {
+// TestNullableInference_AnEntryWritingPropertiesWidensTheAllOf pins that a
+// `nullable: true` on any object of a conjunction holding no reference, an
+// allOf entry writing properties among them, admits null for the whole of it,
+// as the flat twin writing them in one object does, reported once at the
+// keyword and kept nowhere.
+func TestNullableInference_AnEntryWritingPropertiesWidensTheAllOf(t *testing.T) {
 	t.Parallel()
-	doc, diags := compileNullable(t, openapitest.HolderSpec("3.0.3",
-		"{type: string, allOf: [{nullable: true, enum: [a, null], properties: {x: {type: string}}}]}", ""), false)
-	assert.False(t, holderP(t, doc).Nullable)
-	assert.Empty(t, withCode(diags, diag.InferredNullable))
+	for name, p := range map[string]string{
+		"on an entry": "{type: object, allOf: [{nullable: true, properties: {x: {type: string}}}], oneOf: [{type: object, required: [x]}]}",
+		"flat":        "{type: object, nullable: true, properties: {x: {type: string}}, oneOf: [{type: object, required: [x]}]}",
+	} {
+		doc, diags := compileNullable(t, openapitest.HolderSpec("3.0.3", p, ""), false)
+		ref := holderP(t, doc)
+		assert.True(t, ref.Nullable, name)
+		assert.NotEmpty(t, ref.Inferred, name)
+		assert.NotContains(t, doc.Types[ref.Target].Common().Unmodeled, "openapi:nullable", name)
+		assert.Len(t, withCode(diags, diag.InferredNullable), 1, name)
+	}
+}
+
+// TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported pins
+// the info at a `nullable: true` the policy widens nothing by, beside a $ref
+// and a union, structure, a second reference or a conjunct excluding null: it
+// admits no null there, and says so at the keyword; beside a reference the
+// policy widens, and beside one admitting null, it says nothing of the kind.
+func TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported(t *testing.T) {
+	t.Parallel()
+	const rest = "    X: {type: object, properties: {a: {type: string}}}\n    Y: {type: object}\n    N: {type: [object, 'null']}\n"
+	for _, tc := range []struct {
+		p, at    string
+		reported bool
+	}{
+		{"{$ref: '#/components/schemas/X', nullable: true, oneOf: [{required: [a]}, {required: [b]}]}", "/nullable", true},
+		{"{$ref: '#/components/schemas/X', nullable: true, properties: {b: {type: string}}}", "/nullable", true},
+		{"{allOf: [{$ref: '#/components/schemas/X'}, {$ref: '#/components/schemas/Y'}], nullable: true}", "/nullable", true},
+		{"{allOf: [{$ref: '#/components/schemas/X'}, {type: object}], nullable: true}", "/nullable", true},
+		{"{allOf: [{$ref: '#/components/schemas/X'}, {nullable: true, properties: {b: {}}}]}", "/allOf/1/nullable", true},
+		{"{$ref: '#/components/schemas/X', nullable: true}", "/nullable", false},
+		{"{$ref: '#/components/schemas/N', nullable: true, properties: {b: {type: string}}}", "/nullable", false},
+	} {
+		doc, diags := compileNullable(t, openapitest.HolderSpec("3.1.0", tc.p, rest), false)
+		at := "/components/schemas/Holder/properties/p" + tc.at
+		assert.Equal(t, tc.reported, openapitest.HasDiagCodeAt(diags, diag.UnwidenedNullable, at), tc.p)
+		if tc.reported {
+			assert.False(t, holderP(t, doc).Nullable, tc.p)
+			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityInfo, at), "admits no null here", tc.p)
+		}
+		_, offDiags := compileNullable(t, openapitest.HolderSpec("3.1.0", tc.p, rest), true)
+		assert.Empty(t, withCode(offDiags, diag.UnwidenedNullable), "policy off: %s", tc.p)
+	}
+}
+
+// TestNullIdiom_WithThePolicyOffAValueSetOfNullBesideAReferenceDrawsOneReport
+// pins the one report a value set of null alone draws with the policy off
+// beside a $ref whose target admits no null: the conjuncts' sharing no value,
+// at the schema, and none at the const or the member; an enum some of whose
+// members are left draws its finding at the null, and a type beside the const
+// excluding null draws its finding at the const.
+func TestNullIdiom_WithThePolicyOffAValueSetOfNullBesideAReferenceDrawsOneReport(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ p, at string }{
+		{"{$ref: '#/components/schemas/X', const: null}", ""},
+		{"{$ref: '#/components/schemas/X', enum: [null]}", ""},
+		{"{$ref: '#/components/schemas/S', enum: [a, null]}", "/enum/1"},
+		{"{type: string, const: null}", "/const"},
+	} {
+		_, diags := compileNullable(t, openapitest.HolderSpec("3.1.0", tc.p,
+			"    X: {type: object, properties: {a: {type: string}}}\n    S: {type: string}\n"), true)
+		warnings := withCode(diags, diag.UnsatisfiableSchema)
+		require.Len(t, warnings, 1, "%s: %+v", tc.p, warnings)
+		assert.Equal(t, "/components/schemas/Holder/properties/p"+tc.at, string(warnings[0].Provenance.Pointer), tc.p)
+	}
 }
 
 // TestUnionPair_SharingANullThePolicyReadsIsNotApart pins the report of a
