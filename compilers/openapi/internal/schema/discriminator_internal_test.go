@@ -124,8 +124,9 @@ func TestModelRouteSettlement_ReportsWhatItCannotSettle(t *testing.T) {
 			held := &heldDiscriminator{c: serviceContext.Ctx, model: stored, pointer: "/components/schemas/Ghost",
 				discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-			diags := held.settle(irfacts.New(&ir.Document{Types: reg}), reg)
+			diags, asMap := held.settle(irfacts.New(&ir.Document{Types: reg}), reg)
 
+			assert.Nil(t, asMap)
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
@@ -181,7 +182,9 @@ func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 	held := &heldDiscriminator{c: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
 		discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-	assert.Empty(t, held.settle(irfacts.New(&ir.Document{Types: reg}), reg))
+	diags, asMap := held.settle(irfacts.New(&ir.Document{Types: reg}), reg)
+	assert.Empty(t, diags)
+	assert.Nil(t, asMap, "nothing is swapped again")
 	assert.Same(t, mt, reg["type/pet"], "the map is left in place")
 }
 

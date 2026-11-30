@@ -107,7 +107,9 @@ type modelRouteSettlement struct {
 }
 
 // Settle builds the run's one index of the document's facts and settles each
-// held discriminator in model ID order, asking ctx between them.
+// held discriminator in model ID order, asking ctx between them. A model its
+// settlement leaves a map is swapped for its MapT here, where the registry
+// is written.
 func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
 	*discriminatorFactsCount(s.c)++
 	facts := irfacts.New(&ir.Document{Types: reg})
@@ -116,48 +118,54 @@ func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry) [
 		if ctx.Err() != nil {
 			return diags
 		}
-		diags = append(diags, s.store.held[id].settle(facts, reg)...)
+		settled, asMap := s.store.held[id].settle(facts, reg)
+		diags = append(diags, settled...)
+		if asMap != nil {
+			reg[id] = asMap
+		}
 	}
 	return diags
 }
 
 // settle writes the model's whole route table, keeping verbatim each route to
 // a type that is neither the model nor a subtype of it, and keeps the
-// discriminator whole where no route stays typed.
-func (h *heldDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegistry) []ir.Diagnostic {
+// discriminator whole where no route stays typed. It returns the MapT the
+// model's node is to become where that leaves it a map, nil otherwise.
+func (h *heldDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegistry) ([]ir.Diagnostic, *ir.MapT) {
 	if mt, isMap := reg[h.model.ID].(*ir.MapT); isMap && mt != nil {
-		return nil
+		return nil, nil
 	}
 	if reg[h.model.ID] != ir.TypeDef(h.model) || h.model.Discriminator == nil {
 		return []ir.Diagnostic{h.c.DiagAt(ir.SeverityError, diag.InternalInvariant, h.pointer,
-			"internal: %q is not the model holding the discriminator its lowering stored, so its routes are not settled", h.model.ID)}
+			"internal: %q is not the model holding the discriminator its lowering stored, so its routes are not settled", h.model.ID)}, nil
 	}
 	table := newRouteTable(h, facts, reg)
 	table.judge()
 	if table.lost > 0 && table.empty() {
-		return h.keepWhole(reg)
+		return h.keepWhole()
 	}
 	table.route()
-	return table.keep()
+	return table.keep(), nil
 }
 
 // keepWhole moves the model's discriminator, none of whose routes stays
 // typed, whole to its Unmodeled, which keeps it as every keeper of one does
-// (preserveSchemaKeyword), and swaps a model left a map for its MapT
-// (ir.AsMap), which homes all the model did.
-func (h *heldDiscriminator) keepWhole(reg ir.TypeRegistry) []ir.Diagnostic {
+// (preserveSchemaKeyword), and returns the model's MapT where that leaves it a
+// map (ir.AsMap), which homes all the model did, nil otherwise.
+func (h *heldDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
 	model := h.model
 	kept, diags := preserveSchemaKeyword(h.c, &model.Unmodeled, h.schema, "discriminator", ir.ReasonDegradedLowering, h.pointer)
 	if !kept {
-		return diags
+		return diags, nil
 	}
 	model.Discriminator = nil
-	if mt, isMap := ir.AsMap(model); isMap {
-		reg[model.ID] = mt
-	}
-	return append(diags, h.c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, h.pointer+ids.Ptr("discriminator"),
+	diags = append(diags, h.c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, h.pointer+ids.Ptr("discriminator"),
 		"every route the discriminator gives names a type that is not a subtype of the model holding it, so "+
 			"none stays typed; the discriminator is kept verbatim under Unmodeled"))
+	if mt, isMap := ir.AsMap(model); isMap {
+		return diags, mt
+	}
+	return diags, nil
 }
 
 // routeTable is one model discriminator's routes as its settlement builds
