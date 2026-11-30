@@ -136,9 +136,9 @@ func textHomes(loweringContext lowering.Ctx, homes boundHomes, principal *statem
 ) boundHomes {
 	if content := contentWriters(principal, pointer, voices).encoding.Node; content != principal {
 		homes = typingHomes(principal, content, typingOf(loweringContext, principal), takes)
-		if !homes.numberText {
-			return homes
-		}
+	}
+	if !homes.numberText {
+		return homes
 	}
 	return withTextMet(loweringContext, homes, principal, voices)
 }
