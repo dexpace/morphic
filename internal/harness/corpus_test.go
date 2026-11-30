@@ -165,17 +165,15 @@ func knownInvalid() map[string]bool {
 		// names compare in any case; the case pins that the idempotency policy
 		// then infers no token.
 		filepath.FromSlash("../../testdata/conformance/openapi/idempotency-inference.yaml"): true,
-		// Discriminator mappings naming a schema that is not a variant of the
-		// base: a sub-schema (f08, f13), a component named "" (f31), and a
-		// $defs entry mapped from a base with no composition (defs_at_root,
-		// defs_mapping_unreferenced_target). Each pins where a mapping resolves,
-		// not polymorphism: the compiler lowers the target as a $ref to it would
-		// (#530), and the validate pass reports pass/discriminator-missing-variant.
-		filepath.FromSlash("../../testdata/dangling/openapi/f08-discriminator.yaml"):            true,
+		// Discriminator mappings on a union naming a schema that is not a variant
+		// of it: a sub-schema (f13) and a component named "" (f31). Each pins
+		// where a mapping resolves, not polymorphism: the compiler lowers the
+		// target as a $ref to it would (#530), and the validate pass reports
+		// pass/discriminator-missing-variant. A model's entry naming no subtype is
+		// kept verbatim apart, so its reproducers (f08, defs_at_root,
+		// defs_mapping_unreferenced_target) compile clean.
 		filepath.FromSlash("../../testdata/dangling/openapi/f13-refs.yaml"):                     true,
 		filepath.FromSlash("../../testdata/dangling/openapi/f31-discriminator-empty-name.yaml"): true,
-		filepath.FromSlash("../../testdata/openapi/defs_at_root.yaml"):                          true,
-		filepath.FromSlash("../../testdata/openapi/defs_mapping_unreferenced_target.yaml"):      true,
 		// The other dangling reproducers (f07, f10, f11, f28) intern their
 		// targets and compile clean, so they are absent.
 	}
