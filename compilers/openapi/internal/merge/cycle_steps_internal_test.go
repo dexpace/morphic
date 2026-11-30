@@ -179,7 +179,7 @@ func TestStagedMints_ReadsAStagedNodesCompositionFromItsOwnEdges(t *testing.T) {
 		"type/T": &ir.Model{ID: "type/T"},
 	}
 	staged := &stagedMints{FieldDeclarationContext: &stubWalk{reg: reg}, registered: stubResolve(reg), nodes: map[ir.TypeID]stagedMint{
-		"type/First": {node: &ir.Model{ID: "type/First", Base: &ir.TypeRef{Target: "type/Second"}, Mixins: []ir.TypeRef{{Target: "type/R"}}}},
+		"type/First":  {node: &ir.Model{ID: "type/First", Base: &ir.TypeRef{Target: "type/Second"}, Mixins: []ir.TypeRef{{Target: "type/R"}}}},
 		"type/Second": {node: &ir.Model{ID: "type/Second", Base: &ir.TypeRef{Target: "type/T"}, Mixins: []ir.TypeRef{{Target: "type/First"}}}},
 	}}
 
