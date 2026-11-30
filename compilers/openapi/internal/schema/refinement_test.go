@@ -2557,21 +2557,27 @@ func TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop(t *testing.T
 	}
 }
 
-// TestRefinement_ALoopBackThroughAUseSaysWhatTheLoopAdmits pins the reports
-// of a loop closing through a link beside a silent entry, which is no pure link
-// of a reference chain while the other member writes a kind: each member's
-// $ref leads back to it through uses, nothing beside it says more than the
-// loop's conjuncts, and each is what they admit together, keeping its $ref
-// with an info saying so (docs/compilers/openapi.md#allof-refinement).
-func TestRefinement_ALoopBackThroughAUseSaysWhatTheLoopAdmits(t *testing.T) {
+// TestRefinement_ALoopThroughALinkIsReadByKind pins a loop closing through a
+// link beside a silent entry, no pure link loop while the other member writes a
+// kind: read to its greatest fixpoint by kind, the member writing the kind is
+// it, keeping its $ref with the info that the loop admits every kind there,
+// and the link stands over it, so no kind is lost and no loop is reported
+// (docs/compilers/openapi.md#reference-cycles).
+func TestRefinement_ALoopThroughALinkIsReadByKind(t *testing.T) {
 	t.Parallel()
-	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    NA: {allOf: [{$ref: '#/components/schemas/NB'}, {type: string}]}\n"+
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    NA: {allOf: [{$ref: '#/components/schemas/NB'}, {type: string}]}\n"+
 		"    NB: {allOf: [{$ref: '#/components/schemas/NA'}, true]}\n"))
 	assert.Empty(t, openapitest.PointersOf(diags, diag.CyclicRef), "no reference loop")
-	for _, at := range []string{"/components/schemas/NA/allOf/0", "/components/schemas/NB/allOf/0"} {
-		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
-			"nothing beside it says more, so the position is what the loop's conjuncts admit together", at)
-	}
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/NA/allOf/0"}, openapitest.PointersOf(diags, diag.DegradedConstruct))
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/NA/allOf/0"),
+		"which admits every kind there, so what its other conjuncts say decides")
+	na, ok := typeByName(doc, "NA").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "NA"))
+	assert.Equal(t, primitive(ir.PrimitiveString), na.Base.Target)
+	assert.Contains(t, na.Unmodeled, "openapi:$ref")
+	nb, ok := typeByName(doc, "NB").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "NB"))
+	assert.Equal(t, componentID("NA"), nb.Base.Target, "the link stands over NA")
 }
 
 // TestRefinement_AnEntryDisagreeingOnADefaultKeepsItsOwn pins an inline entry

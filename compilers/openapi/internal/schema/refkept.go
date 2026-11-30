@@ -955,8 +955,8 @@ func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ref
 func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 	of := comp.subject()
 	if b.vote == refAround && alone {
-		return "this $ref leads round a loop of references back to " + of + ", and nothing beside it says more, so " +
-			"the position is what the loop's conjuncts admit together; the $ref is kept verbatim under Unmodeled"
+		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, and " +
+			"nothing beside it says more, so the position is the top type; the $ref is kept verbatim under Unmodeled"
 	}
 	switch b.vote {
 	case refInferredApart:

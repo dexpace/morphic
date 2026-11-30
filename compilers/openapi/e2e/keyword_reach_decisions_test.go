@@ -4,6 +4,7 @@
 package e2e_test
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"regexp"
 	"slices"
@@ -482,6 +483,51 @@ func TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites(t *tes
 				assert.Contains(t, requireComponentScalar(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString)).Unmodeled, "openapi:$ref")
 			})
 		})
+	}
+}
+
+// TestKeywordReach_ALoopThroughALinkIsReadByKind holds a loop closing through
+// a link, spelt alone, beside a silent entry or a note, or nested, while the
+// other member writes a kind beside the allOf or on an entry: no pure link
+// loop, so no openapi/cyclic-ref, and read to its greatest fixpoint by kind,
+// NA is the string keeping its $ref and NB stands over NA, no kind lost, in
+// either declaration order (docs/compilers/openapi.md#reference-cycles).
+func TestKeywordReach_ALoopThroughALinkIsReadByKind(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
+	kinds := map[string]string{
+		"beside":   "NA: {allOf: [{" + ref("NB") + "}], type: string}",
+		"on entry": "NA: {allOf: [{" + ref("NB") + "}, {type: string}]}",
+	}
+	links := []struct {
+		name, link string
+		versions   []string
+	}{
+		{"alone", "NB: {allOf: [{" + ref("NA") + "}]}", bothVersions},
+		{"beside a note entry", "NB: {allOf: [{" + ref("NA") + "}, {description: d}]}", bothVersions},
+		{"beside a note", "NB: {allOf: [{" + ref("NA") + "}], description: d}", bothVersions},
+		{"nested", "NB: {allOf: [{allOf: [{" + ref("NA") + "}]}]}", bothVersions},
+		{"beside true", "NB: {allOf: [{" + ref("NA") + "}, true]}", onlyDialect},
+		{"beside a comment entry", "NB: {allOf: [{" + ref("NA") + "}, {$comment: c}]}", onlyDialect},
+	}
+	for kindName, kind := range kinds {
+		for _, link := range links {
+			for _, version := range link.versions {
+				t.Run(version+"/"+kindName+"/"+link.name, func(t *testing.T) {
+					t.Parallel()
+					inBothOrders(t, []string{kind, link.link}, func(t *testing.T, schemas []string) {
+						doc, diags := parseVerified(t, admissionSpec(version, "", schemas...))
+						requireErrorsAndWarnings(t, diags, nil)
+						assert.Equal(t, []jsontext.Pointer{"/components/schemas/NA/allOf/0"}, degradedInfoPointers(diags))
+						assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
+							"/components/schemas/NA/allOf/0"), "which admits every kind there, so what its other conjuncts say decides")
+						na := requireComponentScalar(t, doc, "NA", ir.PrimitiveTypeID(ir.PrimitiveString))
+						assert.Equal(t, degradedKept("openapi:$ref"), keptOn(na), "NA keeps its $ref")
+						assert.Empty(t, keptOn(requireComponentScalar(t, doc, "NB", componentID("NA"))), "NB stands over NA")
+					})
+				})
+			}
+		}
 	}
 }
 

@@ -1411,7 +1411,11 @@ its `$ref`, and a link stating nothing beside its `$ref`s keeps none of them, as
 none: `{allOf: [{$ref: B}, {$ref: B}]}` is `{$ref: B}`. A loop through a schema writing anything
 else, an entry writing a kind or a member beside its `$ref` among them, as
 `{allOf: [{$ref: B, type: string}]}`, or composing a `$ref` off the loop, is a composition read to
-its fixpoint ([`allof-refinement`](#allof-refinement)), not such a loop. A YAML anchor recursive in
+its fixpoint ([`allof-refinement`](#allof-refinement)), not such a loop. Read by kind, such a loop
+through a link gives each member writing a kind that kind, keeping its `$ref`, and the link stands
+over the member its `$ref` names: `A: {allOf: [{$ref: B}], type: string}` beside
+`B: {allOf: [{$ref: A}, {description: d}]}` makes `A` the `string` and `B` a use of `A`, in every
+spelling of the link. A YAML anchor recursive in
 itself would run the parser out of stack, so a source
 holding one is refused before the parser reads it, as an `openapi/cyclic-ref` error, and compiles to
 no Document; so is an overlay's patched tree. A document an external reference reads that holds one
@@ -1445,7 +1449,9 @@ compile proceeds.
   `e2e.TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition`,
   `e2e.TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink`,
   `e2e.TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites`,
-  `schema.TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop`
+  `e2e.TestKeywordReach_ALoopThroughALinkIsReadByKind`,
+  `schema.TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop`,
+  `schema.TestRefinement_ALoopThroughALinkIsReadByKind`
 
 ## 2. The document and what it keeps
 
