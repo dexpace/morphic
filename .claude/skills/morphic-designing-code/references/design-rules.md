@@ -25,9 +25,9 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   and reading its fields counts toward its method cap, as it could be a method; another package's,
   such as each lowering over `lowering.Ctx`, counts for none. #2377 lists the types over 20, and
   `references/design-rules.md#leave-a-type-by-a-narrower-input` says how one sheds a function.
-- **Why.** `reftable`'s `binder` held 20 methods and 15 functions over it (#2365). A count of first
-  parameters alone is evaded by reordering them, and misses 34 of the 40 functions taking
-  `allOfComposition`, each after `lowering.Ctx` (#2377).
+- **Why.** `reftable`'s `binder` held 20 methods and 15 functions over it (#2365). A first-parameter
+  count is evaded by reordering parameters, and misses 34 of the 40 functions taking
+  `allOfComposition`, 28 of them after `lowering.Ctx` at 4a7a384c9 (#2377).
 - **Probe.** Beside the receiver count `references/design-rules.md#functional-core` gives, read each
   function this lists for a field read; one whose signature wraps, or holds a parenthesis, before
   the type goes unlisted:
