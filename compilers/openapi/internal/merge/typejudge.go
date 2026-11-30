@@ -1226,7 +1226,8 @@ func rewritesText(enc *ir.Encoding, primitiveKind ir.PrimitiveKind) bool {
 // type: a bare primitive by its kind, an Enum by its members, a Literal by its
 // value, a Scalar by its base and its Encoding (encodingAdmits), and a list or
 // map by each member. A Scalar, list or map also holds value to its Constraints
-// (admitsConstraints). Nesting past maxJudgeDepth is refused.
+// (admitsConstraints). Nesting past maxJudgeDepth is refused: a list's or a
+// map's members, never an alias's links (admitsThroughAliases).
 func (r registry) admits(ref ir.TypeRef, value ir.Value) bool { return r.admitsAt(ref, value, 0) }
 
 func (r registry) admitsAt(ref ir.TypeRef, value ir.Value, depth int) bool {
@@ -1252,8 +1253,7 @@ func (r registry) admitsAt(ref ir.TypeRef, value ir.Value, depth int) bool {
 	case *ir.Literal:
 		return sameValue(t.Value, value)
 	case *ir.Scalar:
-		return t.Base != nil && encodingAdmits(t.Encoding, value) && admitsConstraints(t.Constraints, value, depth) &&
-			r.admitsAt(*t.Base, value, depth+1)
+		return r.admitsThroughAliases(t, value, depth)
 	case *ir.List:
 		return value.Kind == ir.ValueList && admitsConstraints(t.Constraints, value, depth) && r.admitsAll(t.ElementType, value.List, depth)
 	case *ir.MapT:
@@ -1262,6 +1262,29 @@ func (r registry) admitsAt(ref ir.TypeRef, value ir.Value, depth int) bool {
 	default:
 		return false
 	}
+}
+
+// admitsThroughAliases reports whether value, no null, is a value of scalar:
+// each alias scalar of its chain lets it through, its Encoding and its
+// Constraints, and the type the chain ends on admits it. The links are read
+// at depth, charging none, however many: a container charges depth, and the
+// index's cyclic answer refuses a chain that repeats an alias.
+func (r registry) admitsThroughAliases(scalar *ir.Scalar, value ir.Value, depth int) bool {
+	if scalar.Base == nil {
+		return false
+	}
+	if _, _, cyclic := r.chainsFrom(scalar.Base.Target).index.ChainEnd(scalar.Base.Target); cyclic {
+		return false
+	}
+	for encodingAdmits(scalar.Encoding, value) && admitsConstraints(scalar.Constraints, value, depth) {
+		next, _ := r.resolve(scalar.Base.Target)
+		alias, isAlias := next.(*ir.Scalar)
+		if !isAlias || alias.Base == nil {
+			return r.admitsAt(*scalar.Base, value, depth)
+		}
+		scalar = alias
+	}
+	return false
 }
 
 // encodingAdmits reports whether a Scalar with the Encoding enc lets value
