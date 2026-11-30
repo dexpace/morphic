@@ -145,54 +145,30 @@ func (p *classPicking) representativeOf(id ir.TypeID, depth int) ir.TypeID {
 		return id
 	}
 	p.visiting[k] = true
-	keys := make([]representativeKey, len(p.classes[k]))
-	for i, member := range p.classes[k] {
-		keys[i] = p.keyOf(member, depth)
-	}
-	least := slices.MinFunc(keys, compareRepresentatives).id
+	least := slices.MinFunc(p.classes[k], func(a, b ir.TypeID) int { return p.compare(a, b, depth) })
 	delete(p.visiting, k)
 	p.picked[k] = least
 	return least
 }
 
-// representativeKey is what a class's representative is chosen by, read once
-// a node (classPicking.keyOf).
-type representativeKey struct {
-	id          ir.TypeID
-	node        ir.TypeDef
-	anonymous   bool
-	written     jsontext.Pointer
-	source      int
-	namesOthers int
-	standsFor   string
-}
-
-// keyOf reads what id is ordered by among its class: whether it is hoisted
-// inline, where it is written, its allOf indices erased
-// (withoutAllOfIndices), its document, and what the nodes it names stand for
-// (namesThrough).
-func (p *classPicking) keyOf(id ir.TypeID, depth int) representativeKey {
-	td, _ := p.g.resolve(id)
-	typeCommon := td.Common()
-	stands, others := p.namesThrough(id, depth)
-	return representativeKey{id: id, node: td, anonymous: typeCommon.Anonymous,
-		written: jsontext.Pointer(withoutAllOfIndices(typeCommon.Provenance.Pointer)), source: typeCommon.Provenance.Source,
-		namesOthers: others, standsFor: stands}
-}
-
-// compareRepresentatives orders two nodes of a class as its representative is
-// chosen, by what the document holds and never by the order of its allOf
-// entries: a named component before any node hoisted inline, then where each
-// is written, its document, the one naming fewer nodes that are not their own
-// class's representative, what those stand for, what it says
-// (erasedContent), read only where all else ties, and its ID.
-func compareRepresentatives(a, b representativeKey) int {
-	order := cmp.Or(compareBool(a.anonymous, b.anonymous), provenance.ComparePointers(a.written, b.written),
-		cmp.Compare(a.source, b.source), cmp.Compare(a.namesOthers, b.namesOthers), strings.Compare(a.standsFor, b.standsFor))
-	if order != 0 {
-		return order
-	}
-	return cmp.Or(strings.Compare(erasedContent(a.node), erasedContent(b.node)), strings.Compare(string(a.id), string(b.id)))
+// compare orders two nodes of a class as its representative is chosen, by
+// what the document holds and never by the order of its allOf entries: a
+// named component before any node hoisted inline, then where each is written,
+// its allOf indices erased (withoutAllOfIndices), its document, then the one
+// naming fewer nodes that are not their own class's representative, what the
+// nodes it names stand for, what it says (erasedContent), and its ID.
+func (p *classPicking) compare(a, b ir.TypeID, depth int) int {
+	at, _ := p.g.resolve(a)
+	bt, _ := p.g.resolve(b)
+	ac, bc := at.Common(), bt.Common()
+	aStands, aNamesOthers := p.namesThrough(a, depth)
+	bStands, bNamesOthers := p.namesThrough(b, depth)
+	return cmp.Or(compareBool(ac.Anonymous, bc.Anonymous),
+		provenance.ComparePointers(jsontext.Pointer(withoutAllOfIndices(ac.Provenance.Pointer)),
+			jsontext.Pointer(withoutAllOfIndices(bc.Provenance.Pointer))),
+		cmp.Compare(ac.Provenance.Source, bc.Provenance.Source), cmp.Compare(aNamesOthers, bNamesOthers),
+		strings.Compare(aStands, bStands), strings.Compare(erasedContent(at), erasedContent(bt)),
+		strings.Compare(string(a), string(b)))
 }
 
 // namesThrough returns what the nodes id names stand for, each its class's

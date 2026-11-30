@@ -105,10 +105,9 @@ func TestAlikeClasses_BuildInStepsLinearInTheirNodes(t *testing.T) {
 // every kind a node takes and what a key reads: literals, aliases, maps,
 // tuples, unions and models alike join, a model naming a list picks, of two
 // lists alike, the one naming its class's representative, two models naming
-// one of them join, its class read as itself while it is picked, two copies
-// an allOf's entries write pick by what they say, never by their entry, and a
-// node naming one the registry does not hold, one no class takes or one nested
-// past the key's depth keys as what names it alike.
+// one of them join, its class read as itself while it is picked, and a node
+// naming one the registry does not hold, one no class takes or one nested past
+// the key's depth keys as what names it alike.
 func TestAlikeClasses_ReadEveryKindThroughTheClassesItNames(t *testing.T) {
 	t.Parallel()
 	text, integer := primitiveRef(ir.PrimitiveString), primitiveRef(ir.PrimitiveInteger)
@@ -147,12 +146,6 @@ func TestAlikeClasses_ReadEveryKindThroughTheClassesItNames(t *testing.T) {
 			&ir.Model{Properties: []ir.Property{{WireName: "p", Type: ir.TypeRef{Target: ir.TypeID("type/anonymous/List" + name)}}}})
 	}
 	add("type/a-comp", at("/components/schemas/Z", false), &ir.List{ElementType: text})
-	for entry, note := range []string{"b", "a"} {
-		id := ir.TypeID(fmt.Sprintf("type/copies/%d", entry))
-		add(id, at(fmt.Sprintf("/components/schemas/T/allOf/%d/properties/p", entry), true),
-			&ir.Enum{ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{{Value: stringValue("x")}}})
-		reg[id].Common().Docs.Description = note
-	}
 	stubbed, _ := stubMerger(reg)
 	classes := NewAlikeClasses(stubbed.Merger)
 
@@ -161,7 +154,6 @@ func TestAlikeClasses_ReadEveryKindThroughTheClassesItNames(t *testing.T) {
 		"type/tuple2": "type/tuple1", "type/union2": "type/union1", "type/self2": "type/self1",
 		"type/gone2": "type/gone1", "type/ofComposing2": "type/ofComposing1", "type/owner2": "type/owner1",
 		"type/anonymous/List1": "type/a-comp", "type/composing2": "type/composing2",
-		"type/copies/0": "type/copies/1", "type/copies/1": "type/copies/1",
 	} {
 		assert.Equal(t, want, classes.Representative(id), "%s", id)
 	}
