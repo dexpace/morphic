@@ -18,11 +18,10 @@ import (
 // whole.
 //
 // Settle may rewrite nodes already in reg. It must not remove one, which would
-// leave every reference to it dangling, and it adds one only through Register,
-// which holds a node it mints to a namespace of its own, or PrimitiveRef, which
-// interns a primitive a node it mints names. One settling many
-// nodes asks ctx between them and returns once it is done, as Finish does
-// between settlements.
+// leave every reference to it dangling, and adds one only through Register,
+// which holds a minted node to a namespace of its own, or PrimitiveRef. One
+// settling many nodes asks ctx between them and returns once it is done, as
+// Finish does between settlements.
 type Settlement interface {
 	Settle(ctx context.Context, reg ir.TypeRegistry) []ir.Diagnostic
 }
@@ -61,9 +60,9 @@ func (t *Types) queue(settlements *[]Settlement, verb string, settlement Settlem
 // whose node named, differs from its copy (aliasCopies); Finish calls it once
 // every promised node is built. It checks ctx before each settlement and stops
 // once it is done, leaving a registry the caller must not assemble. A
-// settlement changing the registry's size otherwise than its Register and
-// PrimitiveRef calls do is refused, a compiler bug; a swap of one node for another leaves its
-// dangling references to pass.Validate and irverify.
+// settlement changing the registry's size otherwise than Register and
+// PrimitiveRef do is refused, a compiler bug; a swap of one node for another
+// leaves its dangling references to pass.Validate and irverify.
 func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	t.settled = true
 	pending := slices.Concat(t.completing, t.pending)
