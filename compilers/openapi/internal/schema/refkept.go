@@ -121,8 +121,11 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		}
 		standsHere := standing && refinement.principalIs(entry)
 		switch {
-		case entry.schema.Ref != nil:
+		case keepsRef(refinement, entry):
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
+		case entry.schema.Ref != nil:
+			// The empty enum within its target is the one fact: the target says
+			// its own (emptyEnumBeside).
 		case stated(entry.schema.Schema):
 			// The principal's node keeps what it passes over (preserveUnusedCombinator).
 			// An enum a const passes over, the conjunct's own or one elected
@@ -137,6 +140,13 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	otherOutcomeKeeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return residues[i] }, foldedEntries, isAdditionalProperties)
 	finishEntryKeeps(loweringContext, schema, refinement, otherOutcomeKeeps.entries, homes.numberText, pair, constElected, pointer)
 	return otherOutcomeKeeps
+}
+
+// keepsRef reports whether the refinement refinementValue keeps the $ref
+// entry allOfEntryValue writes: every one it does not lower from, but beside
+// an empty enum lying within its target, the one fact (emptyEnumBeside).
+func keepsRef(refinementValue refinement, allOfEntryValue allOfEntry) bool {
+	return allOfEntryValue.schema.Ref != nil && refinementValue.emptyEnumType == ""
 }
 
 // finishEntryKeeps says of each of entries, what the refinement of schema,

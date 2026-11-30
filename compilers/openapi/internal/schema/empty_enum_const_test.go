@@ -91,24 +91,110 @@ func TestEmptyEnum_BesideAConstTypedByNoPrimitiveIsTheTopType(t *testing.T) {
 	}
 }
 
-// TestEmptyEnum_BesideSetsSharingNoneOrATargetsSetStaysApart holds `enum: []`
-// beside sets that share no member among themselves, and beside a set a $ref's
-// target states: the empty enum is no one fact there, so every set is kept,
-// the empty one included, under the warning that the conjuncts share no value.
-func TestEmptyEnum_BesideSetsSharingNoneOrATargetsSetStaysApart(t *testing.T) {
+// TestEmptyEnum_BesideSetsSharingNoneStaysApart holds `enum: []` beside sets
+// that share no member among themselves: the empty enum is no one fact there,
+// so every set is kept, the empty one included, under the warning that the
+// conjuncts share no value.
+func TestEmptyEnum_BesideSetsSharingNoneStaysApart(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    SE: {type: string, enum: [a, b]}
-    Apart: {allOf: [{enum: []}, {enum: [a]}, {enum: [b]}]}
-    Target: {allOf: [{enum: []}, {$ref: '#/components/schemas/SE'}]}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Apart: {allOf: [{enum: []}, {enum: [a]}, {enum: [b]}]}\n"))
+	enum, ok := typeByName(doc, "Apart").(*ir.Enum)
+	require.True(t, ok, "got %T", typeByName(doc, "Apart"))
+	assert.Empty(t, enum.Members)
+	assert.ElementsMatch(t, []string{"openapi:allOf/0", "openapi:allOf/1", "openapi:allOf/2"}, unmodeledKeys(enum.Unmodeled))
+	assert.Equal(t, []ir.Severity{ir.SeverityWarning}, severitiesAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Apart"))
+}
+
+// emptyEnumTargets are the schemas an empty enum beside a $ref to them lies within,
+// by name, each with the flat twin typing the closed empty Enum alike.
+var emptyEnumTargets = map[string]struct{ body, twin string }{
+	"S":  {"{type: string}", "{type: string, enum: []}"},
+	"SE": {"{type: string, enum: [a, b]}", "{type: string, enum: []}"},
+	"O":  {"{type: object, properties: {a: {type: string}}}", "{type: object, enum: []}"},
+}
+
+// TestEmptyEnum_BesideARefIsTheClosedEmptyEnumOfItsTarget holds `enum: []`
+// beside a $ref to a schema stating a type or a set, on an entry in either
+// order, beside the allOf and beside the $ref, either key first: the empty
+// enum lies within the target, so the position is the closed empty Enum the
+// target's values or type type, as the flat twin is, the target saying its
+// own, so nothing is kept at the position, and the one finding is the empty
+// enum's, where it is written (docs/compilers/openapi.md#enum-const).
+func TestEmptyEnum_BesideARefIsTheClosedEmptyEnumOfItsTarget(t *testing.T) {
+	t.Parallel()
+	for name, target := range emptyEnumTargets {
+		ref := "{$ref: '#/components/schemas/" + name + "'}"
+		twin, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+target.twin+"\n"))
+		want, ok := typeByName(twin, "S").(*ir.Enum)
+		require.True(t, ok, name)
+		for schema, at := range map[string]string{
+			"{allOf: [" + ref + ", {enum: []}]}":                    "/allOf/1",
+			"{allOf: [{enum: []}, " + ref + "]}":                    "/allOf/0",
+			"{allOf: [" + ref + "], enum: []}":                      "",
+			"{enum: [], allOf: [" + ref + "]}":                      "",
+			"{$ref: '#/components/schemas/" + name + "', enum: []}": "",
+			"{enum: [], $ref: '#/components/schemas/" + name + "'}": "",
+		} {
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    "+name+": "+target.body+"\n    P: "+schema+"\n"))
+			enum, ok := typeByName(doc, "P").(*ir.Enum)
+			require.True(t, ok, "%s: got %T", schema, typeByName(doc, "P"))
+			assert.Empty(t, cmp.Diff(want, enum, cmpopts.IgnoreFields(ir.TypeCommon{}, "ID", "Name", "Provenance")), schema)
+			require.Len(t, diags, 1, "%s: %+v", schema, diags)
+			assert.Equal(t, diag.EmptyEnum, diags[0].Code, schema)
+			assert.Equal(t, "/components/schemas/P"+at, string(diags[0].Provenance.Pointer), schema)
+		}
+	}
+}
+
+// TestEmptyEnum_TheEntrySpellingLowersAsBesideTheAllOf holds the reproduction
+// of GitHub #2066: an empty enum on an allOf entry beside a $ref to an object
+// or a string lowers as the same enum beside the allOf does, the closed empty
+// Enum keeping nothing, with the empty enum's warning alone, and an entry's
+// enum with members is still elected keeping the $ref it narrows.
+func TestEmptyEnum_TheEntrySpellingLowersAsBesideTheAllOf(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    O: {type: object, properties: {a: {type: string}}}
+    S: {type: string}
+    EntryObj: {allOf: [{$ref: '#/components/schemas/O'}, {enum: []}]}
+    WrapObj: {allOf: [{$ref: '#/components/schemas/O'}], enum: []}
+    EntryStr: {allOf: [{$ref: '#/components/schemas/S'}, {enum: []}]}
+    WrapStr: {allOf: [{$ref: '#/components/schemas/S'}], enum: []}
+    EntryFull: {allOf: [{$ref: '#/components/schemas/S'}, {enum: [a]}]}
 `))
-	for name, kept := range map[string][]string{
-		"Apart":  {"openapi:allOf/0", "openapi:allOf/1", "openapi:allOf/2"},
-		"Target": {"openapi:$ref", "openapi:enum"},
-	} {
+	for _, pair := range [][2]string{{"EntryObj", "WrapObj"}, {"EntryStr", "WrapStr"}} {
+		entry, ok := typeByName(doc, pair[0]).(*ir.Enum)
+		require.True(t, ok, "%s: got %T", pair[0], typeByName(doc, pair[0]))
+		wrap, ok := typeByName(doc, pair[1]).(*ir.Enum)
+		require.True(t, ok, "%s: got %T", pair[1], typeByName(doc, pair[1]))
+		assert.Empty(t, cmp.Diff(wrap, entry, cmpopts.IgnoreFields(ir.TypeCommon{}, "ID", "Name", "Provenance")), pair[0])
+		assert.Empty(t, entry.Unmodeled, pair[0])
+	}
+	full, ok := typeByName(doc, "EntryFull").(*ir.Enum)
+	require.True(t, ok, "got %T", typeByName(doc, "EntryFull"))
+	assert.Len(t, full.Members, 1)
+	assert.Equal(t, []string{"openapi:$ref"}, unmodeledKeys(full.Unmodeled))
+	codes := make([]string, 0, len(diags))
+	for _, diagnostic := range diags {
+		codes = append(codes, diagnostic.Code)
+	}
+	assert.ElementsMatch(t, []string{diag.EmptyEnum, diag.EmptyEnum, diag.EmptyEnum, diag.EmptyEnum, diag.DegradedConstruct}, codes,
+		"one empty-enum per empty enum, and the info for EntryFull's narrowed $ref alone")
+}
+
+// TestEmptyEnum_BesideARefStatingNoKindKeepsTheRef holds `enum: []` beside a
+// $ref to a schema stating no kind, and to one naming nothing: the target
+// says nothing the empty enum lies within, so the $ref is kept as written,
+// with its own report.
+func TestEmptyEnum_BesideARefStatingNoKindKeepsTheRef(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Any: {}
+    P: {allOf: [{$ref: '#/components/schemas/Any'}, {enum: []}]}
+    G: {allOf: [{$ref: '#/components/schemas/Missing'}, {enum: []}]}
+`))
+	for _, name := range []string{"P", "G"} {
 		enum, ok := typeByName(doc, name).(*ir.Enum)
 		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
-		assert.Empty(t, enum.Members, name)
-		assert.ElementsMatch(t, kept, unmodeledKeys(enum.Unmodeled), name)
-		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, severitiesAt(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name), name)
+		assert.Equal(t, []string{"openapi:$ref"}, unmodeledKeys(enum.Unmodeled), name)
 	}
+	assert.NotEmpty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/P/allOf/0"))
 }

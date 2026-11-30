@@ -374,6 +374,8 @@ func TestCoDeclaredFamily_EveryPassedOverKeywordIsKept(t *testing.T) {
 // allOf passed over for an enum with no member to what the node keeps of it:
 // the allOf whole where an entry is inline, else each entry's $ref under
 // openapi:$ref, which the report names as the allOf's $refs, not as the allOf.
+// A $ref to a schema stating a type, which the empty enum lies within, is kept
+// nowhere (TestEmptyEnum_BesideARefIsTheClosedEmptyEnumOfItsTarget).
 func TestCoDeclaredFamily_TheReportNamesWhatTheNodeKeeps(t *testing.T) {
 	t.Parallel()
 	const obj, obj2 = "{$ref: '#/components/schemas/Obj'}", "{$ref: '#/components/schemas/Obj2'}"
@@ -382,18 +384,8 @@ func TestCoDeclaredFamily_TheReportNamesWhatTheNodeKeeps(t *testing.T) {
 		keys              []string
 		unresolved        bool
 	}{
-		{name: "an allOf of one $ref", body: "{enum: [], allOf: [" + obj + "]}",
-			keys: []string{"openapi:$ref"}, named: "the $ref of its allOf"},
 		{name: "an allOf of a $ref and an inline entry", body: "{enum: [], allOf: [" + obj + ", {properties: {b: {type: string}}}]}",
 			keys: []string{"openapi:allOf"}, named: "allOf"},
-		{name: "an allOf of two $refs", body: "{enum: [], allOf: [" + obj + ", " + obj2 + "]}",
-			keys: []string{"openapi:$ref/0", "openapi:$ref/1"}, named: "the $refs of its allOf"},
-		{name: "an allOf of one $ref written twice", body: "{enum: [], allOf: [" + obj + ", " + obj + "]}",
-			keys: []string{"openapi:$ref"}, named: "the $refs of its allOf"},
-		{name: "a $ref beside an allOf of one", body: "{enum: [], $ref: '#/components/schemas/Obj', allOf: [" + obj2 + "]}",
-			keys: []string{"openapi:$ref/0", "openapi:$ref/1"}, named: "$ref and the $ref of its allOf"},
-		{name: "an allOf of one $ref beside a type", body: "{type: string, enum: [], allOf: [{$ref: '#/components/schemas/Str'}]}",
-			keys: []string{"openapi:$ref"}, named: "the $ref of its allOf"},
 		{name: "an allOf of one $ref beside a union", body: "{enum: [], oneOf: [" + obj + "], allOf: [" + obj2 + "]}",
 			keys: []string{"openapi:$ref", "openapi:oneOf"}, named: "the $ref of its allOf"},
 		{name: "an allOf of one $ref naming nothing", body: "{enum: [], allOf: [{$ref: '#/components/schemas/Missing'}]}",
