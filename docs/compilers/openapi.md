@@ -3432,16 +3432,18 @@ holds none, so the field holds them. Where the field's type is one declaration's
 merge builds holding the bounds the nodes say together, the bounds stay on that node. `minimum`, `exclusiveMinimum`, `minLength`,
 `minItems` and `minProperties` take their largest value and `maximum`, `exclusiveMaximum`,
 `maxLength`, `maxItems` and `maxProperties` their smallest, by magnitude, a number written two ways
-keeping the last spelling; `uniqueItems` holds where any declaration sets it. A bound and its
+keeping the spelling of the declaration written first; `uniqueItems` holds where any declaration
+sets it. A bound and its
 exclusive form are two keywords, each folding alone, and both apply. `multipleOf` takes whichever
 value is a multiple of the other, and otherwise their least common multiple, a number no
 declaration wrote, whose multiples are exactly those both admit. `pattern`, `patternMessage`,
 `precision` and `scale` have no order and no one value saying two of them, so the last declaration
-to set one keeps it, as does `multipleOf` for two distinct steps where either's numerator in lowest
-terms, or their common multiple's, passes 1,024 digits, or where a step's digits carry a power of two
-or of five past the 4,096th beside that numerator, as `5^5000e-5000` does: bounds every step a meet
-folds in meets too, so steps meet alike in every grouping, and a step past them is refused before
-its arithmetic is read. The title, description, external links, deprecation, XML
+to set one keeps it, as does `multipleOf` for two steps, but for one number spelled two ways, which
+is one step whatever its length, where either's numerator in lowest terms, or their common
+multiple's, passes 1,024 digits, or where a step's digits carry a power of two or of five past the
+4,096th beside that numerator, as `5^5000e-5000` does: bounds every step a meet folds in meets too,
+so steps meet alike in every grouping, and a step past them is refused before its arithmetic is
+read. The title, description, external links, deprecation, XML
 hints and each `Unmodeled` key fold over every declaration, the last to give one keeping it, and a
 declaration giving one differently is reported and kept; of two keeping one `Unmodeled` entry alike,
 the one written first is the field's, in the document listed first and then at the pointer written
@@ -3568,9 +3570,11 @@ bringing it, and names no node beside that place (`Provenance.Node`). It lists w
 ([provenance](../ir/provenance.md#related-places)). A report about two declarations lists first the
 place of the one whose say the field kept, as its message names it: of the declarations giving what
 that one gives, the one written first, in the document listed first and then at the pointer written
-first, as above, so no order of the entries decides which it names. Of a bound several met into a
-value none of them gives alone, as a common step of 6 met from 2 and 3, it is the first written of
-those stating the keyword but the one the field parts from. A refusal, about one
+first, as above, so no order of the entries decides which it names. Of a bound, what it gives is the
+value every declaration meets in, though one met after the conflict moved it, and of a bound several
+met into a value none of them gives alone, as a common step of 6 met from 2 and 3, the place is the
+first written of those stating the keyword. No report names as kept the declaration it parts from.
+A refusal, about one
 declaration, lists none. Each then lists every member it decided, one model's or each of several, in
 ascending order of their IDs. Every model composing the declarations draws a report alike, so the
 run says it once, after pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)): a
@@ -3797,6 +3801,10 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_ADroppedFirstDeclarationIsKept`,
   `merge.TestFold_AConstraintConflictNamesTheDeclarationKeptFrom`,
   `merge.TestMeetConstraints_NamesWhatGivesTheValueMet`,
+  `merge.TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt`,
+  `merge.TestKeptValueGivers_NeverNamesTheLosingSet`,
+  `merge.TestMeetConstraints_SaysTheDifferenceFromTheValueKept`,
+  `openapi.TestFoldReports_AStepNamesOneDeclarationInEitherOrder`,
   `merge.TestFold_ABoundTakesItsTightestValueInEveryOrder`,
   `merge.TestFold_AKeywordNoOneValueStatesIsKeptAndReported`,
   `ir.TestConstraintIntersection_MeetsTwoStepsToTheirCommonMultiple`,
