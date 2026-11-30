@@ -1166,8 +1166,9 @@ func (w *admissionReader) refConjunct(position *statement.Schema, st *statement.
 }
 
 // leadsBackTo reports whether st's $ref, followed through each target that is
-// a use of one $ref saying nothing more (oneRefOf), lands back on position: a
-// loop of references. Each statement is followed once.
+// a use of one $ref saying nothing more (oneRefOf) or a link of one
+// (linkRefOf), lands back on position: a loop of references admitting, by
+// kind, what position writes alone. Each statement is followed once.
 func leadsBackTo(loweringContext lowering.Ctx, st *statement.Statement, position *statement.Schema) bool {
 	seen := map[*statement.Statement]bool{}
 	for target, _ := declaredOf(loweringContext, st); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
@@ -1175,7 +1176,11 @@ func leadsBackTo(loweringContext lowering.Ctx, st *statement.Statement, position
 			return true
 		}
 		seen[target] = true
-		if target = oneRefOf(loweringContext, target); target == nil {
+		next := oneRefOf(loweringContext, target)
+		if next == nil {
+			next = linkRefOf(loweringContext, target)
+		}
+		if target = next; target == nil {
 			return false
 		}
 	}
@@ -1183,7 +1188,7 @@ func leadsBackTo(loweringContext lowering.Ctx, st *statement.Statement, position
 }
 
 // refersBackTo reports whether st's $ref, followed through each target
-// writing a $ref, beside other keys or alone, or an allOf of that one entry,
+// writing a $ref, beside other keys or alone, or a link of one (linkRefOf),
 // lands back on position. It asks no target whether it is a use
 // (leadsBackTo), as usesOneRef reads it. Each statement is followed once.
 func refersBackTo(loweringContext lowering.Ctx, st *statement.Statement, position *statement.Schema) bool {
@@ -1193,12 +1198,12 @@ func refersBackTo(loweringContext lowering.Ctx, st *statement.Statement, positio
 			return true
 		}
 		seen[target] = true
-		switch {
+		switch link := linkRefOf(loweringContext, target); {
 		case target.Ref != nil:
 		case target.BesideRef != nil:
 			target = loweringContext.Statements().Read(target.BesideRef)
-		case len(target.Entries) == 1 && loweringContext.Statements().Read(target.Entries[0].Schema).Ref != nil:
-			target = loweringContext.Statements().Read(target.Entries[0].Schema)
+		case link != nil:
+			target = link
 		default:
 			return false
 		}
