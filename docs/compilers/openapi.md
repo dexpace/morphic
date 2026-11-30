@@ -5635,11 +5635,11 @@ logic; beside one writing patterns alone it closes the model after composition.
   `e2e.TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike`,
   `e2e.TestEntryClosure_AUseRepeatedLeavesTheModelOfTheClosureAlone`,
   `e2e.TestEntryClosure_TheEntryOrderLeavesTheDocumentAlone`
-- Status: partly built: the closure is typed beside an applicator kept verbatim that evaluates a
-  member, an inline `allOf` entry kept whole for its `additionalProperties` or
-  `patternProperties`, `then`, `else` or `dependentSchemas`, so the typed members refuse one the
-  source admits (#1904); and what a target does with a model closed after composition is open, as
-  no emitter rule reads it yet (#1868).
+- Status: partly built: what a target does with a model closed after composition is open, as no
+  emitter rule reads it yet (#1868). A closure after composition beside an applicator kept verbatim
+  that evaluates a member, an `if`, a `dependentSchemas` or an inline `allOf` entry kept whole for
+  its `additionalProperties` among them, is kept with the other unevaluated keywords and closes no
+  model ([`validation-only`](#validation-only)).
 
 ### `required-members`
 
@@ -6468,8 +6468,8 @@ bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
 - Status: partly built: two declarations of one field that each keep a bound meet the fold of
   [`allof-redeclared-property`](#allof-redeclared-property) (#1889). A bound left unread is reported
   at its position, with the other unread keywords, not at the keyword. A bound beside an enum a
-  promotion opens, which bounds the values it does not list, is kept verbatim as a closed one's is
-  (#2004).
+  promotion opens, which bounds the values it does not list, is held in the `Enum`'s `Constraints`
+  as a closed one's is.
 
 ### `validation-only`
 
@@ -6624,12 +6624,13 @@ position no carrier holds, written alone or beside only keywords no node holds (
 draft-04, draft-06 or draft-07, `$recursiveAnchor` under 2019-09), is the type of the position it
 names, as a `$ref` there would be, with no alias hoisted between, at `items`, `prefixItems`,
 `additionalProperties`, a `oneOf` branch or a body. Its `Nullable` is what the keywords beside the
-reference admit, as beside a `$ref`, so a `nullable` beside it stays on the reference; what its
-target admits is not read yet. A `$ref`, or a `$dynamicRef` naming a JSON pointer, whose one other
-keyword is `definitions` under draft-04, draft-06 or draft-07 or `$recursiveAnchor` under 2019-09
-lowers to its target the same way at those positions and at an `allOf` entry, and a component
-written so over an object is the `Model` whose `Base` is its target that a component writing an
-annotation beside the `$ref` is, where it was a `Scalar` with that `Base`: its own ID changes kind.
+reference admit, as beside a `$ref`, so a `nullable` beside it stays on the reference, and what its
+target admits is read through it as through that `$ref` ([`nullable`](#nullable)). A `$ref`, or a
+`$dynamicRef` naming a JSON pointer, whose one other keyword is `definitions` under draft-04,
+draft-06 or draft-07 or `$recursiveAnchor` under 2019-09 lowers to its target the same way at those
+positions and at an `allOf` entry, and a component written so over an object is the `Model` whose
+`Base` is its target that a component writing an annotation beside the `$ref` is, where it was a
+`Scalar` with that `Base`: its own ID changes kind.
 
 A reference is irreducible — and is then kept verbatim under `openapi:$dynamicRef` or
 `openapi:$recursiveRef` (`degraded_lowering`) with an info `openapi/degraded-construct` at it naming
@@ -6712,8 +6713,8 @@ written beside a reference that expands is read as one beside a `$ref` is
   `reftable.TestDynamicAnchor_CountsWhatADocumentDeclares`,
   `reftable.TestDynamicAnchor_SaysWhenTheCountProvesNothing`,
   `reftable.TestRecursiveAnchor_CountsWhatADocumentDeclares`,
-  `reftable.TestResource_NamesTheRootOfAPositionsResource`
-- Status: partly built: an expanded reference reads no null from its target (#1967).
+  `reftable.TestResource_NamesTheRootOfAPositionsResource`,
+  `e2e.TestNullVerdict_AnExpandedDynamicRefReadsItsTargetsNull`
 
 ### `content-vocabulary`
 
