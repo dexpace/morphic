@@ -168,7 +168,7 @@ type bodyJudge struct {
 // what that body admits.
 func bodyJudgeOf(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) bodyJudge {
 	anyID := ir.PrimitiveTypeID(ir.PrimitiveAny)
-	registry := ir.TypeRegistry{anyID: &ir.Primitive{ID: anyID, PrimitiveKind: ir.PrimitiveAny}}
+	judgeNodes := []ir.TypeDef{&ir.Primitive{ID: anyID, PrimitiveKind: ir.PrimitiveAny}}
 	judge := bodyJudge{kinds: rest.kinds}
 	at, _ := siteOf(schema)
 	writers := []*statement.Schema{schema}
@@ -183,13 +183,25 @@ func bodyJudgeOf(loweringContext lowering.Ctx, schema *statement.Schema, rest co
 		if cons == nil {
 			continue
 		}
-		id := ir.TypeID("type/judge/" + strconv.Itoa(i))
-		registry[id] = &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: anyID}, Constraints: cons}
+		id := compile.TypeID("judge", strconv.Itoa(i))
+		judgeNodes = append(judgeNodes, &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: anyID}, Constraints: cons})
 		judge.bounds = append(judge.bounds, ir.TypeRef{Target: id})
 	}
-	node := registryLookup(registry)
+	node := judgeLookup(judgeNodes)
 	judge.reader = ir.NewValueAdmissionReader(node, ir.NewAliasChainIndex(node), nil)
 	return judge
+}
+
+// judgeLookup is the lookup of a judge's own nodes, which stand in no
+// document and so in no type registry.
+func judgeLookup(judgeNodes []ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
+	return func(id ir.TypeID) (ir.TypeDef, bool) {
+		at := slices.IndexFunc(judgeNodes, func(judgeNode ir.TypeDef) bool { return judgeNode.Common().ID == id })
+		if at < 0 {
+			return nil, false
+		}
+		return judgeNodes[at], true
+	}
 }
 
 // refuses reports whether j refuses member: its kind is none the body
