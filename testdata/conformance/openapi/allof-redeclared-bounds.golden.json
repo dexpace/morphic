@@ -178,9 +178,9 @@
         "uniqueItems": false
       }
     },
-    "type/composed/components/schemas/BothListBoundsLowerFirst/allOf/1/properties/p": {
+    "type/composed/components/schemas/BothListBoundsLowerFirst/allOf/properties/p": {
       "kind": "list",
-      "id": "type/composed/components/schemas/BothListBoundsLowerFirst/allOf/1/properties/p",
+      "id": "type/composed/components/schemas/BothListBoundsLowerFirst/allOf/properties/p",
       "name": {
         "hint": "p"
       },
@@ -189,7 +189,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/BothListBoundsLowerFirst/allOf/1/properties/p"
+        "pointer": "/components/schemas/BothListBoundsLowerFirst/allOf/properties/p"
       },
       "elementType": {
         "target": "type/primitive/string",
@@ -201,9 +201,9 @@
         "uniqueItems": false
       }
     },
-    "type/composed/components/schemas/BothListBoundsUpperFirst/allOf/1/properties/p": {
+    "type/composed/components/schemas/BothListBoundsUpperFirst/allOf/properties/p": {
       "kind": "list",
-      "id": "type/composed/components/schemas/BothListBoundsUpperFirst/allOf/1/properties/p",
+      "id": "type/composed/components/schemas/BothListBoundsUpperFirst/allOf/properties/p",
       "name": {
         "hint": "p"
       },
@@ -212,7 +212,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/BothListBoundsUpperFirst/allOf/1/properties/p"
+        "pointer": "/components/schemas/BothListBoundsUpperFirst/allOf/properties/p"
       },
       "elementType": {
         "target": "type/primitive/string",
@@ -224,9 +224,9 @@
         "uniqueItems": false
       }
     },
-    "type/composed/components/schemas/BothMapBounds/allOf/1/properties/p": {
+    "type/composed/components/schemas/BothMapBounds/allOf/properties/p": {
       "kind": "map",
-      "id": "type/composed/components/schemas/BothMapBounds/allOf/1/properties/p",
+      "id": "type/composed/components/schemas/BothMapBounds/allOf/properties/p",
       "name": {
         "hint": "p"
       },
@@ -235,7 +235,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/BothMapBounds/allOf/1/properties/p"
+        "pointer": "/components/schemas/BothMapBounds/allOf/properties/p"
       },
       "value": {
         "target": "type/primitive/string",
@@ -247,9 +247,9 @@
         "maxProperties": 5
       }
     },
-    "type/composed/components/schemas/BothScalarBounds/allOf/1/properties/p": {
+    "type/composed/components/schemas/BothScalarBounds/allOf/properties/p": {
       "kind": "scalar",
-      "id": "type/composed/components/schemas/BothScalarBounds/allOf/1/properties/p",
+      "id": "type/composed/components/schemas/BothScalarBounds/allOf/properties/p",
       "name": {
         "hint": "p"
       },
@@ -258,7 +258,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/BothScalarBounds/allOf/1/properties/p"
+        "pointer": "/components/schemas/BothScalarBounds/allOf/properties/p"
       },
       "base": {
         "target": "type/primitive/string",
@@ -273,9 +273,9 @@
         "name": "x-custom"
       }
     },
-    "type/composed/components/schemas/BothTupleBounds/allOf/1/properties/p": {
+    "type/composed/components/schemas/BothTupleBounds/allOf/properties/p": {
       "kind": "tuple",
-      "id": "type/composed/components/schemas/BothTupleBounds/allOf/1/properties/p",
+      "id": "type/composed/components/schemas/BothTupleBounds/allOf/properties/p",
       "name": {
         "hint": "p"
       },
@@ -284,7 +284,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/BothTupleBounds/allOf/1/properties/p"
+        "pointer": "/components/schemas/BothTupleBounds/allOf/properties/p"
       },
       "elementTypes": [
         {
@@ -513,7 +513,7 @@
           },
           "wireName": "p",
           "type": {
-            "target": "type/composed/components/schemas/BothListBoundsLowerFirst/allOf/1/properties/p",
+            "target": "type/composed/components/schemas/BothListBoundsLowerFirst/allOf/properties/p",
             "nullable": false
           },
           "required": false,
@@ -560,7 +560,7 @@
           },
           "wireName": "p",
           "type": {
-            "target": "type/composed/components/schemas/BothListBoundsUpperFirst/allOf/1/properties/p",
+            "target": "type/composed/components/schemas/BothListBoundsUpperFirst/allOf/properties/p",
             "nullable": false
           },
           "required": false,
@@ -607,7 +607,7 @@
           },
           "wireName": "p",
           "type": {
-            "target": "type/composed/components/schemas/BothMapBounds/allOf/1/properties/p",
+            "target": "type/composed/components/schemas/BothMapBounds/allOf/properties/p",
             "nullable": false
           },
           "required": false,
@@ -654,7 +654,7 @@
           },
           "wireName": "p",
           "type": {
-            "target": "type/composed/components/schemas/BothScalarBounds/allOf/1/properties/p",
+            "target": "type/composed/components/schemas/BothScalarBounds/allOf/properties/p",
             "nullable": false
           },
           "required": false,
@@ -701,7 +701,7 @@
           },
           "wireName": "p",
           "type": {
-            "target": "type/composed/components/schemas/BothTupleBounds/allOf/1/properties/p",
+            "target": "type/composed/components/schemas/BothTupleBounds/allOf/properties/p",
             "nullable": false
           },
           "required": false,

@@ -417,9 +417,9 @@ func assertAllOfConflictingType(t *testing.T, doc *ir.Document, diags []ir.Diagn
 
 // assertAllOfRedeclaredModels pins that a field declared as several models names
 // one minted model composing each declaration, in either entry order, with
-// nothing kept but the one value no declaration's own type can answer for. The
-// composition sits at the declaration naming the field in the composed space,
-// and the conjuncts stay the nodes the source wrote.
+// nothing kept: a value the composition admits is adopted. The
+// composition sits at the fold's key, <model>/allOf/properties/<name>, in the
+// composed space, and the conjuncts stay the nodes the source wrote.
 func assertAllOfRedeclaredModels(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	const schemas = "/components/schemas/"
 	meeting, recording := ir.TypeID("type/openapi"+schemas+"Meeting"), ir.TypeID("type/openapi"+schemas+"Recording")
@@ -428,21 +428,20 @@ func assertAllOfRedeclaredModels(t *testing.T, doc *ir.Document, diags []ir.Diag
 	}
 	for _, tc := range []struct {
 		model, field string
-		naming       string // the allOf entry of the declaration naming the field
 		base         ir.TypeID
 		mixins       []ir.TypeID
 		nullable     bool
 	}{
-		{model: "RefFirst", field: "data", naming: "1", base: meeting, mixins: []ir.TypeID{anonymous("RefFirst", "1")}},
-		{model: "InlineFirst", field: "data", naming: "1", base: meeting, mixins: []ir.TypeID{anonymous("InlineFirst", "0")}},
-		{model: "TwoInline", field: "data", naming: "1", mixins: []ir.TypeID{anonymous("TwoInline", "0"), anonymous("TwoInline", "2")}},
-		{model: "TwoComponents", field: "data", naming: "1", mixins: []ir.TypeID{meeting, recording}, nullable: true},
-		{model: "DiscriminatedBase", field: "pet", naming: "1", base: "type/openapi" + schemas + "Pet", mixins: []ir.TypeID{recording}},
-		{model: "DiscriminatedFirst", field: "pet", naming: "1", base: "type/openapi" + schemas + "Pet", mixins: []ir.TypeID{recording}},
+		{model: "RefFirst", field: "data", base: meeting, mixins: []ir.TypeID{anonymous("RefFirst", "1")}},
+		{model: "InlineFirst", field: "data", base: meeting, mixins: []ir.TypeID{anonymous("InlineFirst", "0")}},
+		{model: "TwoInline", field: "data", mixins: []ir.TypeID{anonymous("TwoInline", "0"), anonymous("TwoInline", "2")}},
+		{model: "TwoComponents", field: "data", mixins: []ir.TypeID{meeting, recording}, nullable: true},
+		{model: "DiscriminatedBase", field: "pet", base: "type/openapi" + schemas + "Pet", mixins: []ir.TypeID{recording}},
+		{model: "DiscriminatedFirst", field: "pet", base: "type/openapi" + schemas + "Pet", mixins: []ir.TypeID{recording}},
 		// The default beside the first declaration's $ref binds that use, which
 		// a property carries, so the declaration is the reference, as one writing
 		// nothing beside its $ref is: the field composes the two components.
-		{model: "KeptDefault", field: "data", naming: "1", mixins: []ir.TypeID{meeting, recording}},
+		{model: "KeptDefault", field: "data", mixins: []ir.TypeID{meeting, recording}},
 	} {
 		owner, ok := doc.Types[ir.TypeID("type/openapi"+schemas+tc.model)].(*ir.Model)
 		require.True(t, ok, tc.model)
@@ -450,7 +449,7 @@ func assertAllOfRedeclaredModels(t *testing.T, doc *ir.Document, diags []ir.Diag
 		property := owner.Properties[0]
 		assert.Equal(t, tc.field, property.WireName, tc.model)
 		assert.Equal(t, tc.nullable, property.Type.Nullable, tc.model)
-		want := ir.TypeID("type/composed" + schemas + tc.model + "/allOf/" + tc.naming + "/properties/" + tc.field)
+		want := ir.TypeID("type/composed" + schemas + tc.model + "/allOf/properties/" + tc.field)
 		require.Equal(t, want, property.Type.Target, tc.model)
 		model, ok := doc.Types[want].(*ir.Model)
 		require.True(t, ok, tc.model)
@@ -488,10 +487,10 @@ func assertAllOfRedeclaredModels(t *testing.T, doc *ir.Document, diags []ir.Diag
 	require.True(t, ok)
 	kept, ok := propertyByWire(owner, "data")
 	require.True(t, ok)
-	assert.Nil(t, kept.Default, "a value is not adopted as the composition's")
-	assert.Contains(t, kept.Unmodeled, "openapi:conflicting-redeclaration"+schemas+"KeptDefault/allOf/0/properties/data")
-	require.Len(t, diags, 1, "only the kept default is reported")
-	assert.Equal(t, schemas+"KeptDefault/allOf/0/properties/data", string(diags[0].Provenance.Pointer))
+	require.NotNil(t, kept.Default, "a value the composition admits is adopted")
+	assert.Equal(t, ir.ValueObject, kept.Default.Kind)
+	assert.Empty(t, kept.Unmodeled, "and nothing is kept")
+	assert.Empty(t, diags, "or reported")
 }
 
 // assertAllOfNarrowingRedeclaration pins that a redeclaration narrowing a bare

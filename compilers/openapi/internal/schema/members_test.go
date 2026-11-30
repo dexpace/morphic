@@ -606,38 +606,39 @@ func TestMembers_AUnionBoundedBesideItIsNotTakenForAVariant(t *testing.T) {
 }
 
 // TestMembers_AModelTheMergeComposesNamesItsMembersApart pins the members a
-// model the merge composes settles, a field's composition and a distributed
-// variant, each at the pointer of the schema written there, which settles a
-// member of that name too: the two are different properties, so each takes an
-// identity of its own, and the document verifies.
+// model the merge composes settles, a field's composition, at the fold's key,
+// and a distributed variant, at the pointer of the schema written there, beside
+// a schema settling a member of that name too: the two are different
+// properties, so each takes an identity of its own, and the document verifies.
 func TestMembers_AModelTheMergeComposesNamesItsMembersApart(t *testing.T) {
 	t.Parallel()
 	const parts = `    X1: {type: object, properties: {y: {type: integer, enum: [1, 2]}}}
     X2: {type: object, properties: {y: {type: number}}}
     X3: {type: object, properties: {y: {type: integer}}}
 `
-	for name, tc := range map[string]struct{ schemas, at string }{
+	for name, tc := range map[string]struct{ schemas, at, composedAt string }{
 		"a field's composition": {schemas: parts + `    A: {type: object, properties: {x: {$ref: '#/components/schemas/X1'}}}
     M:
       allOf: [{$ref: '#/components/schemas/A'}]
       properties:
         x: {allOf: [{$ref: '#/components/schemas/X2'}, {$ref: '#/components/schemas/X3'}]}
-`, at: "components/schemas/M/properties/x"},
+`, at: "components/schemas/M/properties/x", composedAt: "components/schemas/M/allOf/properties/x"},
 		"a distributed variant": {schemas: parts + `    C: {type: object, properties: {w: {type: string}}}
     U:
       allOf: [{$ref: '#/components/schemas/X1'}]
       oneOf:
         - allOf: [{$ref: '#/components/schemas/X2'}, {$ref: '#/components/schemas/X3'}]
         - $ref: '#/components/schemas/C'
-`, at: "components/schemas/U/oneOf/0"},
+`, at: "components/schemas/U/oneOf/0", composedAt: "components/schemas/U/oneOf/0"},
 	} {
 		doc, _ := composedDoc(t, tc.schemas)
 
-		for space, id := range map[string]ir.PropertyID{
-			"anonymous": ir.PropertyID("property/composed/" + tc.at + "/allOf/properties/y"),
-			"composed":  ir.PropertyID("property/composed/" + tc.at + "/allOf/allOf/properties/y"),
-		} {
-			model, ok := doc.Types[ir.TypeID("type/"+space+"/"+tc.at)].(*ir.Model)
+		for space, at := range map[string]string{"anonymous": tc.at, "composed": tc.composedAt} {
+			id := ir.PropertyID("property/composed/" + at + "/allOf/properties/y")
+			if space == "composed" {
+				id = ir.PropertyID("property/composed/" + at + "/allOf/allOf/properties/y")
+			}
+			model, ok := doc.Types[ir.TypeID("type/"+space+"/"+at)].(*ir.Model)
 			require.True(t, ok, "%s: the %s model", name, space)
 			property, ok := openapitest.PropertiesByWire(model.Properties)["y"]
 			require.True(t, ok, "%s: the %s model settles y", name, space)

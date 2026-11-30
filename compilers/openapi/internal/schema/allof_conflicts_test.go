@@ -914,13 +914,12 @@ const redeclaredModelsSpec = `    Meeting:
 `
 
 // composedField returns the model the field wire of the component name composes
-// to, and asserts its ID is the pointer of the declaration naming the field, the
-// component's second allOf entry here, in the composed space, and that it is
-// anonymous and points back at that declaration.
+// to, and asserts its ID is the fold's key, <component>/allOf/properties/<wire>,
+// in the composed space, and that it is anonymous and points back at that key.
 func composedField(t *testing.T, doc *ir.Document, name, wire string) *ir.Model {
 	t.Helper()
 	property := propertyOf(t, doc, name, wire)
-	field := "/components/schemas/" + name + "/allOf/1/properties/" + wire
+	field := "/components/schemas/" + name + "/allOf/properties/" + wire
 	want := ir.TypeID("type/composed" + field)
 	require.Equal(t, want, property.Type.Target)
 	model, ok := doc.Types[want].(*ir.Model)

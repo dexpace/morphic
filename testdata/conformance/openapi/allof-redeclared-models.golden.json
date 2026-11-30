@@ -387,7 +387,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/SharedFirst/allOf/0/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/SharedFirst/allOf/0/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -433,7 +433,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/SharedLast/allOf/1/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/SharedLast/allOf/1/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -654,9 +654,9 @@
       "closed": true,
       "inputOnly": false
     },
-    "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/1/properties/data": {
+    "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -665,7 +665,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/ConstrainedAliasAndModel/allOf/1/properties/data"
+        "pointer": "/components/schemas/ConstrainedAliasAndModel/allOf/properties/data"
       },
       "mixins": [
         {
@@ -681,9 +681,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/DiscriminatedBase/allOf/1/properties/pet": {
+    "type/composed/components/schemas/DiscriminatedBase/allOf/properties/pet": {
       "kind": "model",
-      "id": "type/composed/components/schemas/DiscriminatedBase/allOf/1/properties/pet",
+      "id": "type/composed/components/schemas/DiscriminatedBase/allOf/properties/pet",
       "name": {
         "hint": "pet"
       },
@@ -692,7 +692,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/DiscriminatedBase/allOf/1/properties/pet"
+        "pointer": "/components/schemas/DiscriminatedBase/allOf/properties/pet"
       },
       "base": {
         "target": "type/openapi/components/schemas/Pet",
@@ -708,9 +708,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/DiscriminatedFirst/allOf/1/properties/pet": {
+    "type/composed/components/schemas/DiscriminatedFirst/allOf/properties/pet": {
       "kind": "model",
-      "id": "type/composed/components/schemas/DiscriminatedFirst/allOf/1/properties/pet",
+      "id": "type/composed/components/schemas/DiscriminatedFirst/allOf/properties/pet",
       "name": {
         "hint": "pet"
       },
@@ -719,7 +719,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/DiscriminatedFirst/allOf/1/properties/pet"
+        "pointer": "/components/schemas/DiscriminatedFirst/allOf/properties/pet"
       },
       "base": {
         "target": "type/openapi/components/schemas/Pet",
@@ -735,9 +735,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/InlineFirst/allOf/1/properties/data": {
+    "type/composed/components/schemas/InlineFirst/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/InlineFirst/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/InlineFirst/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -746,7 +746,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/InlineFirst/allOf/1/properties/data"
+        "pointer": "/components/schemas/InlineFirst/allOf/properties/data"
       },
       "base": {
         "target": "type/openapi/components/schemas/Meeting",
@@ -762,9 +762,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/KeptDefault/allOf/1/properties/data": {
+    "type/composed/components/schemas/KeptDefault/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/KeptDefault/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/KeptDefault/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -773,7 +773,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/KeptDefault/allOf/1/properties/data"
+        "pointer": "/components/schemas/KeptDefault/allOf/properties/data"
       },
       "mixins": [
         {
@@ -789,9 +789,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/ListsOfModels/allOf/1/properties/data": {
+    "type/composed/components/schemas/ListsOfModels/allOf/properties/data": {
       "kind": "list",
-      "id": "type/composed/components/schemas/ListsOfModels/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/ListsOfModels/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -800,16 +800,16 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/ListsOfModels/allOf/1/properties/data"
+        "pointer": "/components/schemas/ListsOfModels/allOf/properties/data"
       },
       "elementType": {
-        "target": "type/composed/components/schemas/ListsOfModels/allOf/1/properties/data/items",
+        "target": "type/composed/components/schemas/ListsOfModels/allOf/properties/data/items",
         "nullable": false
       }
     },
-    "type/composed/components/schemas/ListsOfModels/allOf/1/properties/data/items": {
+    "type/composed/components/schemas/ListsOfModels/allOf/properties/data/items": {
       "kind": "model",
-      "id": "type/composed/components/schemas/ListsOfModels/allOf/1/properties/data/items",
+      "id": "type/composed/components/schemas/ListsOfModels/allOf/properties/data/items",
       "name": {
         "hint": "data_item"
       },
@@ -818,7 +818,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/ListsOfModels/allOf/1/properties/data/items"
+        "pointer": "/components/schemas/ListsOfModels/allOf/properties/data/items"
       },
       "mixins": [
         {
@@ -834,9 +834,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/MapThenModel/allOf/1/properties/data": {
+    "type/composed/components/schemas/MapThenModel/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/MapThenModel/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/MapThenModel/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -845,7 +845,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/MapThenModel/allOf/1/properties/data"
+        "pointer": "/components/schemas/MapThenModel/allOf/properties/data"
       },
       "base": {
         "target": "type/openapi/components/schemas/Meeting",
@@ -861,9 +861,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/MapsOfModels/allOf/1/properties/data": {
+    "type/composed/components/schemas/MapsOfModels/allOf/properties/data": {
       "kind": "map",
-      "id": "type/composed/components/schemas/MapsOfModels/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/MapsOfModels/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -872,16 +872,16 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/MapsOfModels/allOf/1/properties/data"
+        "pointer": "/components/schemas/MapsOfModels/allOf/properties/data"
       },
       "value": {
-        "target": "type/composed/components/schemas/MapsOfModels/allOf/1/properties/data/additionalProperties",
+        "target": "type/composed/components/schemas/MapsOfModels/allOf/properties/data/additionalProperties",
         "nullable": false
       }
     },
-    "type/composed/components/schemas/MapsOfModels/allOf/1/properties/data/additionalProperties": {
+    "type/composed/components/schemas/MapsOfModels/allOf/properties/data/additionalProperties": {
       "kind": "model",
-      "id": "type/composed/components/schemas/MapsOfModels/allOf/1/properties/data/additionalProperties",
+      "id": "type/composed/components/schemas/MapsOfModels/allOf/properties/data/additionalProperties",
       "name": {
         "hint": "data_value"
       },
@@ -890,7 +890,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/MapsOfModels/allOf/1/properties/data/additionalProperties"
+        "pointer": "/components/schemas/MapsOfModels/allOf/properties/data/additionalProperties"
       },
       "mixins": [
         {
@@ -906,9 +906,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/ModelThenMap/allOf/1/properties/data": {
+    "type/composed/components/schemas/ModelThenMap/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/ModelThenMap/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/ModelThenMap/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -917,7 +917,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/ModelThenMap/allOf/1/properties/data"
+        "pointer": "/components/schemas/ModelThenMap/allOf/properties/data"
       },
       "base": {
         "target": "type/openapi/components/schemas/Meeting",
@@ -933,9 +933,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/ModelThenUnion/allOf/1/properties/data": {
+    "type/composed/components/schemas/ModelThenUnion/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/ModelThenUnion/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/ModelThenUnion/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -944,7 +944,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/ModelThenUnion/allOf/1/properties/data"
+        "pointer": "/components/schemas/ModelThenUnion/allOf/properties/data"
       },
       "base": {
         "target": "type/openapi/components/schemas/Meeting",
@@ -960,9 +960,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/RefFirst/allOf/1/properties/data": {
+    "type/composed/components/schemas/RefFirst/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/RefFirst/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/RefFirst/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -971,7 +971,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/RefFirst/allOf/1/properties/data"
+        "pointer": "/components/schemas/RefFirst/allOf/properties/data"
       },
       "base": {
         "target": "type/openapi/components/schemas/Meeting",
@@ -987,9 +987,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/RefIntoBranch/allOf/1/properties/data": {
+    "type/composed/components/schemas/RefIntoBranch/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/RefIntoBranch/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/RefIntoBranch/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -998,7 +998,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/RefIntoBranch/allOf/1/properties/data"
+        "pointer": "/components/schemas/RefIntoBranch/allOf/properties/data"
       },
       "mixins": [
         {
@@ -1014,9 +1014,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/SharedFirst/allOf/0/allOf/1/properties/data": {
+    "type/composed/components/schemas/SharedFirst/allOf/0/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/SharedFirst/allOf/0/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/SharedFirst/allOf/0/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -1025,7 +1025,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/SharedFirst/allOf/0/allOf/1/properties/data"
+        "pointer": "/components/schemas/SharedFirst/allOf/0/allOf/properties/data"
       },
       "mixins": [
         {
@@ -1041,9 +1041,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/SharedFirst/allOf/1/properties/data": {
+    "type/composed/components/schemas/SharedFirst/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/SharedFirst/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/SharedFirst/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -1052,7 +1052,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/SharedFirst/allOf/1/properties/data"
+        "pointer": "/components/schemas/SharedFirst/allOf/properties/data"
       },
       "base": {
         "target": "type/openapi/components/schemas/Pet",
@@ -1072,9 +1072,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/SharedLast/allOf/1/allOf/0/properties/data": {
+    "type/composed/components/schemas/SharedLast/allOf/1/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/SharedLast/allOf/1/allOf/0/properties/data",
+      "id": "type/composed/components/schemas/SharedLast/allOf/1/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -1083,7 +1083,34 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/SharedLast/allOf/1/allOf/0/properties/data"
+        "pointer": "/components/schemas/SharedLast/allOf/1/allOf/properties/data"
+      },
+      "mixins": [
+        {
+          "target": "type/openapi/components/schemas/Meeting",
+          "nullable": false
+        },
+        {
+          "target": "type/openapi/components/schemas/Recording",
+          "nullable": false
+        }
+      ],
+      "abstract": false,
+      "positional": false,
+      "inputOnly": false
+    },
+    "type/composed/components/schemas/SharedLast/allOf/properties/data": {
+      "kind": "model",
+      "id": "type/composed/components/schemas/SharedLast/allOf/properties/data",
+      "name": {
+        "hint": "data"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/SharedLast/allOf/properties/data"
       },
       "base": {
         "target": "type/openapi/components/schemas/Pet",
@@ -1103,9 +1130,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/SharedLast/allOf/1/allOf/1/properties/data": {
+    "type/composed/components/schemas/TitledAndModel/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/SharedLast/allOf/1/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/TitledAndModel/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -1114,34 +1141,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/SharedLast/allOf/1/allOf/1/properties/data"
-      },
-      "mixins": [
-        {
-          "target": "type/openapi/components/schemas/Meeting",
-          "nullable": false
-        },
-        {
-          "target": "type/openapi/components/schemas/Recording",
-          "nullable": false
-        }
-      ],
-      "abstract": false,
-      "positional": false,
-      "inputOnly": false
-    },
-    "type/composed/components/schemas/TitledAndModel/allOf/1/properties/data": {
-      "kind": "model",
-      "id": "type/composed/components/schemas/TitledAndModel/allOf/1/properties/data",
-      "name": {
-        "hint": "data"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/TitledAndModel/allOf/1/properties/data"
+        "pointer": "/components/schemas/TitledAndModel/allOf/properties/data"
       },
       "base": {
         "target": "type/openapi/components/schemas/Meeting",
@@ -1157,9 +1157,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/TopAliasFirst/allOf/1/properties/data": {
+    "type/composed/components/schemas/TopAliasFirst/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/TopAliasFirst/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/TopAliasFirst/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -1168,7 +1168,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/TopAliasFirst/allOf/1/properties/data"
+        "pointer": "/components/schemas/TopAliasFirst/allOf/properties/data"
       },
       "mixins": [
         {
@@ -1184,9 +1184,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/TopAliasLast/allOf/1/properties/data": {
+    "type/composed/components/schemas/TopAliasLast/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/TopAliasLast/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/TopAliasLast/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -1195,7 +1195,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/TopAliasLast/allOf/1/properties/data"
+        "pointer": "/components/schemas/TopAliasLast/allOf/properties/data"
       },
       "mixins": [
         {
@@ -1211,9 +1211,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/TuplesOfModels/allOf/1/properties/data": {
+    "type/composed/components/schemas/TuplesOfModels/allOf/properties/data": {
       "kind": "tuple",
-      "id": "type/composed/components/schemas/TuplesOfModels/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/TuplesOfModels/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -1222,11 +1222,11 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/TuplesOfModels/allOf/1/properties/data"
+        "pointer": "/components/schemas/TuplesOfModels/allOf/properties/data"
       },
       "elementTypes": [
         {
-          "target": "type/composed/components/schemas/TuplesOfModels/allOf/1/properties/data/prefixItems/0",
+          "target": "type/composed/components/schemas/TuplesOfModels/allOf/properties/data/prefixItems/0",
           "nullable": false
         }
       ],
@@ -1235,9 +1235,9 @@
         "nullable": false
       }
     },
-    "type/composed/components/schemas/TuplesOfModels/allOf/1/properties/data/prefixItems/0": {
+    "type/composed/components/schemas/TuplesOfModels/allOf/properties/data/prefixItems/0": {
       "kind": "model",
-      "id": "type/composed/components/schemas/TuplesOfModels/allOf/1/properties/data/prefixItems/0",
+      "id": "type/composed/components/schemas/TuplesOfModels/allOf/properties/data/prefixItems/0",
       "name": {
         "hint": "data_0"
       },
@@ -1246,7 +1246,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/TuplesOfModels/allOf/1/properties/data/prefixItems/0"
+        "pointer": "/components/schemas/TuplesOfModels/allOf/properties/data/prefixItems/0"
       },
       "mixins": [
         {
@@ -1262,9 +1262,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/TwoComponents/allOf/1/properties/data": {
+    "type/composed/components/schemas/TwoComponents/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/TwoComponents/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/TwoComponents/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -1273,7 +1273,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/TwoComponents/allOf/1/properties/data"
+        "pointer": "/components/schemas/TwoComponents/allOf/properties/data"
       },
       "mixins": [
         {
@@ -1289,9 +1289,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/TwoInline/allOf/1/properties/data": {
+    "type/composed/components/schemas/TwoInline/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/TwoInline/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/TwoInline/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -1300,7 +1300,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/TwoInline/allOf/1/properties/data"
+        "pointer": "/components/schemas/TwoInline/allOf/properties/data"
       },
       "mixins": [
         {
@@ -1316,9 +1316,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/UnionThenModel/allOf/1/properties/data": {
+    "type/composed/components/schemas/UnionThenModel/allOf/properties/data": {
       "kind": "model",
-      "id": "type/composed/components/schemas/UnionThenModel/allOf/1/properties/data",
+      "id": "type/composed/components/schemas/UnionThenModel/allOf/properties/data",
       "name": {
         "hint": "data"
       },
@@ -1327,7 +1327,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/UnionThenModel/allOf/1/properties/data"
+        "pointer": "/components/schemas/UnionThenModel/allOf/properties/data"
       },
       "base": {
         "target": "type/openapi/components/schemas/Meeting",
@@ -1648,7 +1648,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -1742,7 +1742,7 @@
           },
           "wireName": "pet",
           "type": {
-            "target": "type/composed/components/schemas/DiscriminatedBase/allOf/1/properties/pet",
+            "target": "type/composed/components/schemas/DiscriminatedBase/allOf/properties/pet",
             "nullable": false
           },
           "required": false,
@@ -1789,7 +1789,7 @@
           },
           "wireName": "pet",
           "type": {
-            "target": "type/composed/components/schemas/DiscriminatedFirst/allOf/1/properties/pet",
+            "target": "type/composed/components/schemas/DiscriminatedFirst/allOf/properties/pet",
             "nullable": false
           },
           "required": false,
@@ -1935,7 +1935,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/InlineFirst/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/InlineFirst/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -1982,7 +1982,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/KeptDefault/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/KeptDefault/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -1991,29 +1991,23 @@
           "visibility": {
             "invisibleInEveryLifecycle": false
           },
+          "default": {
+            "kind": "object",
+            "object": [
+              {
+                "name": "id",
+                "value": {
+                  "kind": "string",
+                  "string": "a"
+                }
+              }
+            ]
+          },
           "flatten": false,
           "eventHeader": false,
           "eventPayload": false,
           "secret": false,
           "docs": {},
-          "unmodeled": {
-            "openapi:conflicting-redeclaration/components/schemas/KeptDefault/allOf/0/properties/data": {
-              "reason": "degraded_lowering",
-              "value": {
-                "$ref": "#/components/schemas/Meeting",
-                "default": {
-                  "id": "a"
-                }
-              },
-              "targets": {
-                "/$ref": "type/openapi/components/schemas/Meeting"
-              },
-              "provenance": {
-                "source": 0,
-                "pointer": "/components/schemas/KeptDefault/allOf/0/properties/data"
-              }
-            }
-          },
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/KeptDefault/allOf/0/properties/data"
@@ -2094,7 +2088,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/ListsOfModels/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/ListsOfModels/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2141,7 +2135,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/MapThenModel/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/MapThenModel/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2188,7 +2182,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/MapsOfModels/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/MapsOfModels/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2306,7 +2300,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/ModelThenMap/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/ModelThenMap/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2353,7 +2347,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/ModelThenUnion/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/ModelThenUnion/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2619,7 +2613,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/RefFirst/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/RefFirst/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2659,14 +2653,14 @@
       },
       "properties": [
         {
-          "id": "property/composed/components/schemas/RefIntoBranch/allOf/1/properties/data",
+          "id": "property/composed/components/schemas/RefIntoBranch/allOf/properties/data",
           "name": {
             "source": "data",
             "canonical": "data"
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/RefIntoBranch/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/RefIntoBranch/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2682,7 +2676,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/RefIntoBranch/allOf/1/properties/data"
+            "pointer": "/components/schemas/RefIntoBranch/allOf/properties/data"
           }
         }
       ],
@@ -2706,14 +2700,14 @@
       },
       "properties": [
         {
-          "id": "property/composed/components/schemas/SharedFirst/allOf/1/properties/data",
+          "id": "property/openapi/components/schemas/SharedFirst/allOf/1/properties/data",
           "name": {
             "source": "data",
             "canonical": "data"
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/SharedFirst/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/SharedFirst/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2760,7 +2754,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/SharedLast/allOf/1/allOf/0/properties/data",
+            "target": "type/composed/components/schemas/SharedLast/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2854,7 +2848,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/TitledAndModel/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/TitledAndModel/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2901,7 +2895,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/TopAliasFirst/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/TopAliasFirst/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2950,7 +2944,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/TopAliasLast/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/TopAliasLast/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -2999,7 +2993,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/TuplesOfModels/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/TuplesOfModels/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -3046,7 +3040,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/TwoComponents/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/TwoComponents/allOf/properties/data",
             "nullable": true
           },
           "required": false,
@@ -3140,7 +3134,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/TwoInline/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/TwoInline/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -3187,7 +3181,7 @@
           },
           "wireName": "data",
           "type": {
-            "target": "type/composed/components/schemas/UnionThenModel/allOf/1/properties/data",
+            "target": "type/composed/components/schemas/UnionThenModel/allOf/properties/data",
             "nullable": false
           },
           "required": false,
@@ -3261,26 +3255,6 @@
       }
     }
   },
-  "diagnostics": [
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "the merge cannot show that the type the declarations of field \"data\" merge to admits the default the declaration at /components/schemas/KeptDefault/allOf/0/properties/data gives; not adopted, and that declaration is kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/KeptDefault/allOf/0/properties/data"
-      },
-      "related": [
-        {
-          "role": "decided",
-          "provenance": {
-            "source": -1,
-            "node": "property/openapi/components/schemas/KeptDefault/allOf/0/properties/data"
-          }
-        }
-      ]
-    }
-  ],
   "sources": [
     {
       "format": "openapi@3.1",
