@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -172,6 +173,7 @@ func TestDiscriminatorMapping_InlineTargetResolvesInEitherOrder(t *testing.T) {
 // variant written there does. A component is a declaration of its own and
 // keeps its own node. Each row is compiled base-first and reversed: both must
 // map each tag to the same type, with nothing reported, pass.Validate included.
+// A model base routes itself by its own name beside.
 func TestDiscriminatorMapping_ToAPureRefNamesItsTarget(t *testing.T) {
 	t.Parallel()
 	const subtype = "{allOf: [{$ref: '#/components/schemas/Pet'}], type: object, properties: {woof: {type: string}}}"
@@ -189,7 +191,7 @@ func TestDiscriminatorMapping_ToAPureRefNamesItsTarget(t *testing.T) {
 			name:  "a model base's mapping to a property",
 			base:  fmt.Sprintf(pet, "woofer: '#/components/schemas/Kennel/properties/Dog'"),
 			owner: "    Dog: " + subtype + "\n    Kennel: {type: object, properties: {Dog: {$ref: '#/components/schemas/Dog'}}}\n",
-			want:  map[string]ir.TypeID{"woofer": componentID("Dog")},
+			want:  map[string]ir.TypeID{"woofer": componentID("Dog"), "Pet": componentID("Pet")},
 		},
 		{
 			name: "a union's mapping to its branches",
@@ -205,7 +207,7 @@ func TestDiscriminatorMapping_ToAPureRefNamesItsTarget(t *testing.T) {
 			owner: "    Dog: " + subtype + "\n    Kennel:\n      type: object\n      properties:\n" +
 				"        a: {$ref: '#/components/schemas/Kennel/properties/b'}\n" +
 				"        b: {$ref: '#/components/schemas/Dog'}\n",
-			want: map[string]ir.TypeID{"woofer": componentID("Dog")},
+			want: map[string]ir.TypeID{"woofer": componentID("Dog"), "Pet": componentID("Pet")},
 		},
 		{
 			name: "a union branch naming a component alias",
@@ -296,8 +298,9 @@ func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 				doc, diags := parseFull(t, openapitest.ComponentSpec(spec))
 
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Equal(t, map[string]ir.TypeID{"woofer": tc.want}, discriminatorOf(t, doc, componentID("Pet")).Mapping,
-					"the first is %d $refs above Dog", tc.links)
+				mapping := discriminatorOf(t, doc, componentID("Pet")).Mapping
+				assert.Equal(t, tc.want, mapping["woofer"], "the first is %d $refs above Dog", tc.links)
+				assert.Equal(t, componentID("Pet"), mapping["Pet"], "the base routes itself by its name")
 				dog, ok := doc.Types[componentID("Dog")].(*ir.Model)
 				require.True(t, ok)
 				assert.Equal(t, tc.tag, dog.DiscriminatorValue, "a key, or Dog's name where none reaches it")
@@ -327,6 +330,9 @@ func TestDiscriminatorMapping_ABrokenChainDrawsOnlyItsRefsError(t *testing.T) {
 			"      discriminator: {propertyName: k, mapping: {" + mapping + "}}\n"
 	}
 	top := map[string]ir.TypeID{"a": "type/primitive/any"}
+	// A model's entry is left out, and B routes itself and C, which composes
+	// it, by their names.
+	ownAndC := map[string]ir.TypeID{"B": componentID("B"), "C": componentID("C")}
 	tests := []struct {
 		name, version, owner string
 		blocks               []string
@@ -349,12 +355,12 @@ func TestDiscriminatorMapping_ABrokenChainDrawsOnlyItsRefsError(t *testing.T) {
 			"    B:\n      type: object\n      properties: {k: {type: string}}\n" +
 				"      discriminator: {propertyName: k, mapping: {a: '#/components/schemas/C/allOf/0'}}\n",
 			"    C: {allOf: [" + ref("/components/schemas/C/allOf/0") + ", " + ref("/components/schemas/B") + "]}\n",
-		}, []string{"error openapi/cyclic-ref /components/schemas/C/allOf/0"}, map[string]ir.TypeID{}},
+		}, []string{"error openapi/cyclic-ref /components/schemas/C/allOf/0"}, ownAndC},
 		{"what only the mapping reaches", "3.1.0", "B", []string{
 			model("a: '#/components/schemas/B/$defs/Broken', b: '#/components/schemas/C/allOf/0'"),
 			"    C: {allOf: [" + ref("/components/schemas/Ghost2") + ", " + ref("/components/schemas/B") + "]}\n",
 		}, []string{"error openapi/unresolved-ref /components/schemas/B/$defs/Broken",
-			"error openapi/unresolved-ref /components/schemas/C/allOf/0"}, map[string]ir.TypeID{}},
+			"error openapi/unresolved-ref /components/schemas/C/allOf/0"}, ownAndC},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -416,7 +422,8 @@ func TestDiscriminatorMapping_ThroughARefNamingTheSourceByItsFileName(t *testing
 		doc, diags := parseFull(t, openapitest.ComponentSpec(pet(mapping))+lib)
 		openapitest.RequireNoErrorDiags(t, diags)
 		got := discriminatorOf(t, doc, componentID("Pet")).Mapping
-		assert.Equal(t, map[string]ir.TypeID{"cat": "type/anonymous/x-lib/Cat", "alias": "type/anonymous/x-lib/Cat"}, got, mapping)
+		assert.Equal(t, map[string]ir.TypeID{"cat": "type/anonymous/x-lib/Cat", "alias": "type/anonymous/x-lib/Cat",
+			"Pet": componentID("Pet")}, got, mapping)
 	}
 }
 
@@ -582,6 +589,8 @@ func TestDiscriminatorMapping_NamesTheVariantNamingThePosition(t *testing.T) {
 // mapping entry and a defaultMapping alike. The targets sit under not and if,
 // which no declaration lowers, so the hoist is the only lowering that sees the
 // format each declares beside a model: dropping its findings would lose them.
+// Neither target is a subtype, so each route is kept verbatim on Pet, naming
+// the type it lowered to.
 func TestDiscriminatorMapping_HoistedTargetKeepsItsDiagnostics(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.2.0", `    Pet:
@@ -603,8 +612,8 @@ func TestDiscriminatorMapping_HoistedTargetKeepsItsDiagnostics(t *testing.T) {
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok, "Pet is a model")
 	require.NotNil(t, pet.Discriminator)
-	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Kennel/not"), pet.Discriminator.Mapping["n"])
-	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Kennel/if"), pet.Discriminator.Default)
+	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Kennel/not"), keptRoute(t, pet, "n"))
+	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Kennel/if"), keptRoute(t, pet, ""))
 
 	for _, pointer := range []string{"/components/schemas/Kennel/not", "/components/schemas/Kennel/if"} {
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, pointer),
@@ -687,7 +696,8 @@ func TestDiscriminatorMapping_ToRawTargetsIsOrderInvariant(t *testing.T) {
 					"            - {type: object, properties: {wingspan: {type: number}}}\n",
 			},
 			// A member that is an object is lowered to a literal, which no model
-			// subtypes, so only the resolution is pinned here, not a variant.
+			// subtypes, so its route is kept verbatim on Pet, naming the type
+			// the resolution gives.
 			wants: []wantMapping{{pet, "e", anonymous("components/schemas/Kennel/properties/e/enum/0"), ir.KindLiteral}},
 		},
 		{
@@ -742,6 +752,9 @@ func TestDiscriminatorMapping_ToRawTargetsIsOrderInvariant(t *testing.T) {
 					if want.tag != "" {
 						got = base.Discriminator.Mapping[want.tag]
 					}
+					if want.kind != ir.KindModel {
+						got = keptRoute(t, base, want.tag)
+					}
 					assert.Equal(t, want.target, got, "%s %q", want.base, want.tag)
 
 					target, ok := doc.Types[want.target]
@@ -754,6 +767,21 @@ func TestDiscriminatorMapping_ToRawTargetsIsOrderInvariant(t *testing.T) {
 				"declaring the mapping before or after what names its target must not change the registry")
 		})
 	}
+}
+
+// keptRoute returns the type the route of base's discriminator keyed tag, or
+// its defaultMapping for "", names, where the route is kept verbatim as it
+// reaches no subtype.
+func keptRoute(t *testing.T, base *ir.Model, tag string) ir.TypeID {
+	t.Helper()
+	if tag == "" {
+		entry, ok := base.Unmodeled["openapi:discriminator/defaultMapping"]
+		require.True(t, ok, "the defaultMapping is kept")
+		return entry.Targets[""]
+	}
+	entry, ok := base.Unmodeled[schema.KeptMappingKey]
+	require.True(t, ok, "the entries are kept")
+	return entry.Targets[jsontext.Pointer("/"+tag)]
 }
 
 // discriminatorOf returns the discriminator the model or union id declares.
@@ -823,8 +851,9 @@ var valueFiles = map[string]string{
 // a URI reference written at the discriminator, a fragment or none, to a
 // sibling file, a schema in one, or a schema's $id, read against the resource
 // the discriminator is in, Animal's $id resolving `cat`. A base routes to the
-// subtype, which takes the least key as its tag, and a union to the variant,
-// in either declaration order, and pass.Validate holds every route.
+// subtype, which takes the least key as its tag, and itself by its name, and a
+// union to the variant, in either declaration order, and pass.Validate holds
+// every route.
 func TestDiscriminatorMapping_ReadsAValueNamingNoComponentAsAReference(t *testing.T) {
 	t.Parallel()
 	blocks := []string{`    Pet:
@@ -853,8 +882,9 @@ func TestDiscriminatorMapping_ReadsAValueNamingNoComponentAsAReference(t *testin
 `, "    Tabby2: {$id: 'https://x.test/cat2', type: object, properties: {kind: {type: string}}}\n"}
 	want := map[ir.TypeID]*ir.Discriminator{
 		componentID("Pet"): {Mapping: map[string]ir.TypeID{"f": "type/anonymous@cat.yaml", "g": "type/anonymous@cat.yaml",
-			"x": "type/anonymous@other.yaml/X"}, Default: "type/anonymous@dog.yaml"},
-		componentID("Animal"): {Mapping: map[string]ir.TypeID{"c": componentID("Tabby"), "r": componentID("Tabby")}},
+			"x": "type/anonymous@other.yaml/X", "Pet": componentID("Pet")}, Default: "type/anonymous@dog.yaml"},
+		componentID("Animal"): {Mapping: map[string]ir.TypeID{"c": componentID("Tabby"), "r": componentID("Tabby"),
+			"Animal": componentID("Animal")}},
 		componentID("Pets"): {Mapping: map[string]ir.TypeID{"c": componentID("Tabby2"), "f": "type/anonymous@cat2.yaml",
 			"g": "type/anonymous@cat2.yaml", "y": "type/anonymous@other.yaml/Y"}, Default: "type/anonymous@dog2.yaml"},
 	}
@@ -989,8 +1019,11 @@ func TestDiscriminatorMapping_ReadsThroughAComponentThatIsARef(t *testing.T) {
 		openapitest.RequireNoErrorDiags(t, diags)
 		assert.Empty(t, validated(t, doc), "every route is a subtype or a variant")
 		sub := componentID("Sub")
-		assert.Equal(t, map[string]ir.TypeID{"sub": sub, "sib": sub, "tri": sub, "via": sub},
-			discriminatorOf(t, doc, componentID("Root")).Mapping, "reversed %t", reversed)
+		root := discriminatorOf(t, doc, componentID("Root"))
+		assert.Equal(t, map[string]ir.TypeID{"sub": sub, "sib": sub, "tri": sub, "via": sub, "Root": componentID("Root"),
+			"AliasSub": componentID("AliasSub"), "SiblingSub": componentID("SiblingSub"), "Alias2": componentID("Alias2"),
+			"Alias3": componentID("Alias3"), "Holder": componentID("Holder")}, root.Mapping, "reversed %t", reversed)
+		assert.Equal(t, map[string]ir.TypeID{"Sub": sub}, root.DecodeOnlyRoutes, "reversed %t", reversed)
 		subModel, ok := doc.Types[sub].(*ir.Model)
 		require.True(t, ok)
 		assert.Equal(t, "sib", subModel.DiscriminatorValue)
@@ -1079,9 +1112,11 @@ func TestDiscriminatorMapping_RoutesToTheNearestVariant(t *testing.T) {
 }
 
 // TestDiscriminatorMapping_LeavesAValueNamingNoVariantToValidate pins a value
-// naming a schema that is no variant of its union, or no subtype of its base:
-// the compiler routes to it and reports nothing, as the value names a schema,
-// and pass.Validate reports the route once, in either declaration order.
+// naming a schema that is no variant of its union: the compiler routes to it
+// and reports nothing, as the value names a schema, and pass.Validate reports
+// the route once, in either declaration order. On a base, one naming no
+// subtype is set aside: kept verbatim on the base, reported once where it is
+// written, so validation finds nothing there.
 func TestDiscriminatorMapping_LeavesAValueNamingNoVariantToValidate(t *testing.T) {
 	t.Parallel()
 	blocks := []string{
@@ -1094,17 +1129,16 @@ func TestDiscriminatorMapping_LeavesAValueNamingNoVariantToValidate(t *testing.T
 	}
 	for _, reversed := range []bool{false, true} {
 		doc, diags := parseFull(t, rawSpec("3.1.0", blocks, "", reversed))
-		assert.Empty(t, diags, "the compiler reports nothing")
+		assert.Equal(t, []string{"info " + diag.UnhomedConstruct + " /components/schemas/Base/discriminator/mapping/b"},
+			reportedAt(diags), "the base's entry is set aside, and reported once")
 		assert.Equal(t, componentID("Bird"), discriminatorOf(t, doc, componentID("Pet")).Mapping["b"])
-		assert.Equal(t, componentID("Bird"), discriminatorOf(t, doc, componentID("Base")).Mapping["b"])
+		assert.Equal(t, map[string]ir.TypeID{"Base": componentID("Base")}, discriminatorOf(t, doc, componentID("Base")).Mapping)
 		var got []string
 		for _, diagnostic := range validated(t, doc) {
 			got = append(got, diagnostic.Code+": "+diagnostic.Message)
 		}
-		slices.Sort(got)
 		const missing = "pass/discriminator-missing-variant: discriminator mapping \"b\" on "
 		const bird = " references \"type/openapi/components/schemas/Bird\", which is not a variant of it"
-		assert.Equal(t, []string{missing + string(componentID("Base")) + bird, missing + string(componentID("Pet")) + bird},
-			got, "reversed %t", reversed)
+		assert.Equal(t, []string{missing + string(componentID("Pet")) + bird}, got, "reversed %t", reversed)
 	}
 }

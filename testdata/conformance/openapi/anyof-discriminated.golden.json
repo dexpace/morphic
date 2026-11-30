@@ -269,6 +269,10 @@
           "labelled": "type/openapi/components/schemas/Labelled",
           "named": "type/openapi/components/schemas/Named"
         },
+        "decodeOnlyRoutes": {
+          "Labelled": "type/openapi/components/schemas/Labelled",
+          "Named": "type/openapi/components/schemas/Named"
+        },
         "inferred": false
       },
       "closed": true,

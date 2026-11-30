@@ -204,6 +204,7 @@ func conformanceCases() []conformanceCase {
 		{"discriminator-inheritance", assertDiscriminatorInheritance},
 		{"discriminator-inline-subtype", assertDiscriminatorInlineSubtype},
 		{"discriminator-default-mapping", assertDiscriminatorDefaultMapping},
+		{"discriminator-decode-only", assertDiscriminatorDecodeOnly},
 		{"discriminator-transitive", assertDiscriminatorTransitive},
 		{"discriminator-alias-mapping", assertDiscriminatorAliasMapping},
 		{"discriminated-union-beside-model", assertDiscriminatedUnionBesideModel},

@@ -654,6 +654,9 @@
       "positional": false,
       "discriminator": {
         "propertyName": "kind",
+        "mapping": {
+          "Dyn": "type/openapi/components/schemas/Dyn"
+        },
         "inferred": false
       },
       "inputOnly": false

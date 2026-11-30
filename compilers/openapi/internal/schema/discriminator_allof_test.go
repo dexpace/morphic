@@ -490,8 +490,8 @@ func TestAllOf_DiscriminatorAliasTagIsOrderInvariant(t *testing.T) {
 
 			pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 			require.True(t, ok, "Pet should be a model")
-			assert.Equal(t, map[string]ir.TypeID{"alpha": componentID("Dog"), "zulu": componentID("Dog")},
-				pet.Discriminator.Mapping, "the base keeps both keys")
+			assert.Equal(t, map[string]ir.TypeID{"alpha": componentID("Dog"), "zulu": componentID("Dog"), "Pet": componentID("Pet")},
+				pet.Discriminator.Mapping, "the base keeps both keys, beside its own name")
 
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Dog"),
 				"the election is reported at the subtype: %+v", diags)

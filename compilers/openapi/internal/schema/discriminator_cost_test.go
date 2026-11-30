@@ -16,8 +16,9 @@ import (
 )
 
 // settledModels declares a chain C0 to Cn and n models, each discriminated
-// beside a oneOf whose mapping names the chain's deepest link, GitHub #1008's
-// shape: every model's settlement asks of the whole chain.
+// beside a union of validation-only branches it keeps verbatim, whose mapping
+// names the chain's deepest link, GitHub #1008's shape: every model's
+// settlement asks whether that link is a subtype of it, of the whole chain.
 func settledModels(n int) string {
 	var b strings.Builder
 	b.WriteString("    C0: {type: object, properties: {kind: {type: string}}}\n")
@@ -25,8 +26,9 @@ func settledModels(n int) string {
 		fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}], type: object}\n", i, i-1)
 	}
 	for k := range n {
-		fmt.Fprintf(&b, "    M%d: {type: object, discriminator: {propertyName: kind, mapping: {x: '#/components/schemas/C%d'}}, "+
-			"oneOf: [{$ref: '#/components/schemas/C%d'}, {$ref: '#/components/schemas/C0'}]}\n", k, n, n)
+		fmt.Fprintf(&b, "    M%d: {type: object, properties: {name: {type: string}}, "+
+			"discriminator: {propertyName: kind, mapping: {x: '#/components/schemas/C%d'}}, "+
+			"oneOf: [{required: [kind]}, {required: [x]}]}\n", k, n)
 	}
 	return openapitest.ComponentSpec(b.String())
 }

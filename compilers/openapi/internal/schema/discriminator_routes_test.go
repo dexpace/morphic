@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"encoding/json/jsontext"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 )
@@ -194,6 +196,22 @@ var hierarchyRows = []routeRow{
 		first: petTypeBase + "      discriminator:\n        propertyName: petType\n" +
 			"        mapping: {hound: '#/components/schemas/Hound', Hound: '#/components/schemas/Cat2'}\n",
 		rest: "    Hound: {allOf: [{$ref: '#/components/schemas/Pet'}], properties: {petType: {type: string}}}\n" +
+			"    Cat2: {allOf: [{$ref: '#/components/schemas/Pet'}]}\n",
+		want: map[string]routes{"Pet": {
+			Mapping:    map[string]string{"hound": "Hound", "Hound": "Cat2", "Pet": "Pet"},
+			DecodeOnly: map[string]string{"Cat2": "Cat2"},
+		}},
+		tags: map[string]string{"Hound": "hound", "Cat2": "Hound"},
+	},
+	{
+		// Hound pins hound, which Cat2 admits, its tag a plain string, but
+		// does not pin: only another routed subtype pinning a string keeps it
+		// from mapping, so hound routes to Hound, whose name an entry keys to
+		// Cat2.
+		name: "a string a sibling only admits still maps",
+		first: petTypeBase + "      discriminator:\n        propertyName: petType\n" +
+			"        mapping: {Hound: '#/components/schemas/Cat2'}\n",
+		rest: "    Hound: {allOf: [{$ref: '#/components/schemas/Pet'}], properties: {petType: {const: hound}}}\n" +
 			"    Cat2: {allOf: [{$ref: '#/components/schemas/Pet'}]}\n",
 		want: map[string]routes{"Pet": {
 			Mapping:    map[string]string{"hound": "Hound", "Hound": "Cat2", "Pet": "Pet"},
@@ -494,5 +512,31 @@ func TestDiscriminatorRoutes_ANameTheTagRefusesIsNoMappingKey(t *testing.T) {
 			t.Parallel()
 			assertRouteRow(t, row)
 		})
+	}
+}
+
+// TestDiscriminatorRoutes_KeptEntriesShareOneObject pins where a model keeps
+// the routes it sets aside: every entry routing to neither it nor a subtype
+// under one openapi:discriminator/mapping object, spelled as the source's
+// mapping writes them, each naming the type it lowered to and reported once
+// at its value, and the entries routing to subtypes typed, in either
+// declaration order.
+func TestDiscriminatorRoutes_KeptEntriesShareOneObject(t *testing.T) {
+	t.Parallel()
+	pet := petTypeBase + "      discriminator:\n        propertyName: petType\n" +
+		"        mapping: {a: '#/components/schemas/A', b: B, dog: '#/components/schemas/Dog'}\n"
+	rest := plainDog + "    A: {type: object, properties: {x: {type: string}}}\n    B: {type: object, properties: {y: {type: string}}}\n"
+	for _, doc := range discriminatedOrders(t, "3.1.0", pet, rest) {
+		requireVerified(t, doc)
+		assert.Equal(t, routes{Mapping: map[string]string{"dog": "Dog", "Pet": "Pet"}, DecodeOnly: map[string]string{"Dog": "Dog"}},
+			routesOf(t, doc, "Pet"))
+		kept := typeByName(doc, "Pet").Common().Unmodeled[schema.KeptMappingKey]
+		assert.Equal(t, ir.ReasonNoIRHome, kept.Reason)
+		assert.JSONEq(t, `{"a": "#/components/schemas/A", "b": "B"}`, string(kept.Value))
+		assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/a": componentID("A"), "/b": componentID("B")}, kept.Targets)
+		assert.Equal(t, ir.Provenance{Pointer: "/components/schemas/Pet/discriminator/mapping"}, kept.Provenance)
+		for _, key := range []string{"a", "b"} {
+			assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, "/components/schemas/Pet/discriminator/mapping/"+key), 1)
+		}
 	}
 }

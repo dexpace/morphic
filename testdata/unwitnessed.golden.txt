@@ -25,7 +25,6 @@ member 0 0 ConstructorValue.name
 member 0 0 ConstructorValue.scalar
 member 0 0 Content.schemaFormat
 member 0 0 Deprecation.removalVersion
-member 0 0 Discriminator.decodeOnlyRoutes
 member 0 0 Discriminator.envelope
 member 0 0 Discriminator.envelopeValueName
 member 0 0 Discriminator.tupleElementIndex

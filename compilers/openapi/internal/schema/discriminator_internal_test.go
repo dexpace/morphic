@@ -4,6 +4,8 @@
 package schema
 
 import (
+	"context"
+	"encoding/json/jsontext"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,6 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irfacts"
 )
 
 func TestPropertyIDByName_NotFound(t *testing.T) {
@@ -101,24 +104,27 @@ func TestDiscriminatorMapping_DefsValueNothingInternedIsHoistedAtItsOwnPosition(
 	}
 }
 
-// TestBesideUnionDiscriminator_ReportsWhatItCannotSettle pins that a settlement
-// whose model is missing, nil or no model is announced rather than skipped:
-// the discriminator it was deferred for would otherwise be settled nowhere,
-// unremarked. A nil map is no settled one.
-func TestBesideUnionDiscriminator_ReportsWhatItCannotSettle(t *testing.T) {
+// TestModelRouteSettlement_ReportsWhatItCannotSettle pins that a held
+// discriminator whose model the registry does not hold as stored, or which
+// lost its discriminator, is announced rather than skipped: its routes would
+// otherwise be settled nowhere, unremarked. A nil map is no settled one.
+func TestModelRouteSettlement_ReportsWhatItCannotSettle(t *testing.T) {
 	t.Parallel()
+	stored := &ir.Model{ID: "type/ghost"}
 	for name, reg := range map[string]ir.TypeRegistry{
-		"model missing": {"type/other": &ir.Model{ID: "type/other"}},
-		"no model":      {"type/ghost": &ir.Scalar{ID: "type/ghost"}},
-		"nil model":     {"type/ghost": (*ir.Model)(nil)},
-		"nil map":       {"type/ghost": (*ir.MapT)(nil)},
+		"model missing":          {"type/other": &ir.Model{ID: "type/other"}},
+		"another model":          {"type/ghost": &ir.Model{ID: "type/ghost", Discriminator: &ir.Discriminator{PropertyName: "k"}}},
+		"no model":               {"type/ghost": &ir.Scalar{ID: "type/ghost"}},
+		"nil map":                {"type/ghost": (*ir.MapT)(nil)},
+		"the discriminator gone": {"type/ghost": stored},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-			besideUnionDiscriminatorValue := besideUnionDiscriminator{c: serviceContext.Ctx, pointer: "/components/schemas/Ghost", model: "type/ghost"}
+			held := &heldDiscriminator{c: serviceContext.Ctx, model: stored, pointer: "/components/schemas/Ghost",
+				discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-			diags := besideUnionDiscriminatorValue.Settle(t.Context(), reg)
+			diags := held.settle(irfacts.New(&ir.Document{Types: reg}), reg)
 
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.InternalInvariant, diags[0].Code)
@@ -127,17 +133,42 @@ func TestBesideUnionDiscriminator_ReportsWhatItCannotSettle(t *testing.T) {
 	}
 }
 
-// TestBesideUnionDiscriminator_LeavesASettledMapAlone pins the second
-// settlement for one model: the first moved the discriminator and left a MapT,
-// so the second has nothing to settle and reports nothing.
-func TestBesideUnionDiscriminator_LeavesASettledMapAlone(t *testing.T) {
+// TestModelRouteSettlement_AsksTheContextBetweenModels pins that the run's one
+// settlement of model discriminators asks its context before each model, so a
+// cancelled run settles none: each model keeps the entry routing to no subtype
+// typed, reported nowhere.
+func TestModelRouteSettlement_AsksTheContextBetweenModels(t *testing.T) {
+	t.Parallel()
+	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+	reg := ir.TypeRegistry{"type/other": &ir.Model{ID: "type/other"}}
+	store := &modelDiscriminators{held: map[ir.TypeID]*heldDiscriminator{}}
+	for _, id := range []ir.TypeID{"type/a", "type/b"} {
+		model := &ir.Model{ID: id, Discriminator: &ir.Discriminator{PropertyName: "k", Mapping: map[string]ir.TypeID{"o": "type/other"}}}
+		reg[id] = model
+		store.held[id] = &heldDiscriminator{c: serviceContext.Ctx, model: model, pointer: "/components/schemas/" + jsontext.Pointer(id),
+			discriminator: &statement.Discriminator{PropertyName: "k", Mapping: []statement.MappingEntry{{Value: "o", Target: "Other"}}}}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	assert.Empty(t, modelRouteSettlement{c: serviceContext.Ctx, store: store}.Settle(ctx, reg))
+	for _, id := range []ir.TypeID{"type/a", "type/b"} {
+		assert.Equal(t, map[string]ir.TypeID{"o": "type/other"}, reg[id].(*ir.Model).Discriminator.Mapping, "%s is not settled", id)
+	}
+}
+
+// TestModelRouteSettlement_LeavesASettledMapAlone pins a model a settlement
+// already swapped for its MapT: nothing is left to settle, and nothing is
+// reported.
+func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 	t.Parallel()
 	mt := &ir.MapT{ID: "type/pet", Value: ir.TypeRef{Target: "type/primitive/string"}}
 	reg := ir.TypeRegistry{"type/pet": mt}
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	besideUnionDiscriminatorValue := besideUnionDiscriminator{c: serviceContext.Ctx, pointer: "/components/schemas/Pet", model: "type/pet"}
+	held := &heldDiscriminator{c: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
+		discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-	assert.Empty(t, besideUnionDiscriminatorValue.Settle(t.Context(), reg))
+	assert.Empty(t, held.settle(irfacts.New(&ir.Document{Types: reg}), reg))
 	assert.Same(t, mt, reg["type/pet"], "the map is left in place")
 }
 

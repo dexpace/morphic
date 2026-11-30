@@ -382,7 +382,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		how == unionPassedNull) {
 		// The union stays with its branch, and the discriminator standing with it
 		// on the model, held to its routes as one beside the union is.
-		deferDiscriminatorBesideUnion(loweringContext, ts, schema, unionAt.holder, pointer, built.node)
+		deferDiscriminatorBesideUnion(loweringContext, schema, unionAt.holder, built.node)
 	}
 	if how == unionNoLiveBranch {
 		afterDiags = append(afterDiags, diagDeadEntryUnion(loweringContext, schema, unionAt, pointer)...)

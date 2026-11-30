@@ -352,7 +352,8 @@ func TestMappingTargets_ARawPositionACopyReachesResolvesInEitherOrder(t *testing
 // discriminator inside a path item or a callback that a reference reaches: its
 // mapping is bound at the discriminator's own position under the object the
 // reference names, where the lowering looks it up, so the entry names T and
-// nothing reports it unresolved. A position read with an empty segment before
+// nothing reports it unresolved. T is no subtype, so the discriminator is kept
+// whole, its entry's target T. A position read with an empty segment before
 // the method or the expression matched no lookup (GitHub #886).
 func TestMappingTargets_ADiscriminatorAReferenceReachesIsBoundWhereItSits(t *testing.T) {
 	t.Parallel()
@@ -369,8 +370,15 @@ func TestMappingTargets_ADiscriminatorAReferenceReachesIsBoundWhereItSits(t *tes
 		require.NotNil(t, doc, readCaseValue.name)
 		var mapped []ir.TypeID
 		for _, def := range doc.Types {
-			if model, ok := def.(*ir.Model); ok && model.Discriminator != nil {
-				mapped = append(mapped, model.Discriminator.Mapping["x"])
+			model, ok := def.(*ir.Model)
+			if !ok {
+				continue
+			}
+			// T is no subtype and the position has no name of its own, so no
+			// route stays typed: the discriminator is kept whole, its route to
+			// T among its targets.
+			if kept, whole := model.Unmodeled["openapi:discriminator"]; whole {
+				mapped = append(mapped, kept.Targets["/mapping/x"])
 			}
 		}
 		assert.Equal(t, []ir.TypeID{"type/anonymous/x-lib/T"}, mapped, readCaseValue.name)

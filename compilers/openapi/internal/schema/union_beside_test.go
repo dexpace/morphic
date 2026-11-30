@@ -502,9 +502,9 @@ func TestAllOf_ADiscriminatedEntryUnionDistributesAsBeside(t *testing.T) {
 // union on an allOf entry whose schema's discriminator routes to a branch
 // composing the schema (docs/compilers/openapi.md#union-beside-structure): the
 // union is kept under its keyword. Mixed's entry routing to Cat, no subtype, is
-// kept alone, its routes to itself and Puppy typed; ByName, routing Cat by its
-// name, keeps its discriminator verbatim. The document validates in either
-// declaration order.
+// kept alone, its routes to itself and Puppy typed; ByName's route to Cat by
+// the name its branch names is set aside alike, its routes to itself and Kitten
+// typed. The document validates in either declaration order.
 func TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes(t *testing.T) {
 	t.Parallel()
 	for _, doc := range discriminatedOrders(t, "3.1.0", `    Mixed:
@@ -533,10 +533,12 @@ func TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes(t *testi
 			"the entry routing to Cat, no subtype, is kept alone and reported")
 		byName, ok := typeByName(doc, "ByName").(*ir.Model)
 		require.True(t, ok, "ByName is a hierarchy's base; got %T", typeByName(doc, "ByName"))
-		assert.Nil(t, byName.Discriminator, "ByName routes to Cat, no subtype of it, by name")
-		assert.Contains(t, byName.Unmodeled, "openapi:discriminator")
+		require.NotNil(t, byName.Discriminator, "ByName keeps the routes to itself and Kitten")
+		assert.Equal(t, map[string]ir.TypeID{"Kitten": componentID("Kitten"), "ByName": componentID("ByName")}, byName.Discriminator.Mapping)
+		assert.NotContains(t, byName.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
 		assert.Contains(t, byName.Unmodeled, "openapi:oneOf", "ByName: the union is kept under its keyword")
-		assert.True(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.DegradedConstruct, "/components/schemas/ByName/discriminator"))
+		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, "/components/schemas/ByName/allOf/1/oneOf/1"), 1,
+			"the branch naming Cat, no subtype, routes nothing, and is reported")
 	}
 }
 

@@ -531,7 +531,7 @@ func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, ts *compile.Types, 
 		diags = append(diags, aliasDiags...)
 	}
 	if built.node != nil {
-		deferDiscriminatorBesideUnion(loweringContext, ts, schema, schema, pointer, built.node)
+		deferDiscriminatorBesideUnion(loweringContext, schema, schema, built.node)
 		diags = append(diags, preserveUnionSiblingsAt(loweringContext, &built.node.Common().Unmodeled, schema, pointer, reason, why)...)
 	}
 	return built, diags

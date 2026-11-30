@@ -162,12 +162,13 @@ func TestCompile_ADefaultMappingToADeadBranchIsNoRoute(t *testing.T) {
 	}
 }
 
-// TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesIsKeptWhole holds
-// that where every branch is dead, so the union is kept whole, the
-// discriminator standing with it routes nothing and is kept whole too, as the
-// tree keeps one beside a union it cannot route: on the Model beside the body
-// or the allOf, and with its entry on an entry, with no error.
-func TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesIsKeptWhole(t *testing.T) {
+// TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesKeepsItsOwnRoute
+// holds that where every branch is dead, so the union is kept whole, the
+// discriminator standing with it routes no branch: on an entry it is kept with
+// its entry, and on the Model beside the body or the allOf it routes the
+// model by its own name, its entry naming no subtype kept verbatim apart, with
+// no error.
+func TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesKeepsItsOwnRoute(t *testing.T) {
 	t.Parallel()
 	mapping := ", mapping: {s: '#/components/schemas/Str'}"
 	for _, version := range bothVersions {
@@ -183,10 +184,19 @@ func TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesIsKeptWhole(t *te
 					}
 					model, ok := kindNode(t, doc, componentID("P")).(*ir.Model)
 					require.True(t, ok)
-					assert.Nil(t, model.Discriminator, "the discriminator routes nothing")
-					kept, ok := model.Unmodeled["openapi:discriminator"]
-					require.True(t, ok, "it is kept whole: %v", keptOn(model))
-					assert.Equal(t, strings.TrimSuffix(sp.at, "/mapping/s"), string(kept.Provenance.Pointer))
+					if sp.name == "entry" {
+						assert.Nil(t, model.Discriminator, "the discriminator routes nothing")
+						kept, ok := model.Unmodeled["openapi:discriminator"]
+						require.True(t, ok, "it is kept whole: %v", keptOn(model))
+						assert.Equal(t, strings.TrimSuffix(sp.at, "/mapping/s"), string(kept.Provenance.Pointer))
+						return
+					}
+					require.NotNil(t, model.Discriminator, "P routes itself by its name")
+					assert.Equal(t, map[string]ir.TypeID{"P": componentID("P")}, model.Discriminator.Mapping)
+					kept, ok := model.Unmodeled["openapi:discriminator/mapping"]
+					require.True(t, ok, "the entry is kept apart: %v", keptOn(model))
+					assert.JSONEq(t, `{"s": "#/components/schemas/Str"}`, string(kept.Value))
+					assert.Equal(t, strings.TrimSuffix(sp.at, "/s"), string(kept.Provenance.Pointer))
 				})
 			}
 		}

@@ -656,13 +656,18 @@ func assertDiscriminatorTransitive(t *testing.T, doc *ir.Document, _ []ir.Diagno
 // information since nothing is lost. A key naming a component that is only a
 // $ref routes to what it names, on the base and on a union, whose value naming
 // a schema by its $id resolves too (docs/compilers/openapi.md#discriminator).
+// Such a component composes what it names, so the base routes it by its name.
 func assertDiscriminatorAliasMapping(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok, "the base is a Model")
 	require.NotNil(t, pet.Discriminator)
 	dogID, catID := componentID("Dog"), componentID("Cat")
-	assert.Equal(t, map[string]ir.TypeID{"alpha": dogID, "zulu": dogID, "cat": catID, "kitten": catID},
-		pet.Discriminator.Mapping, "the base keeps every key, a component that is a $ref read through")
+	assert.Equal(t, map[string]ir.TypeID{"alpha": dogID, "zulu": dogID, "cat": catID, "kitten": catID,
+		"Pet": componentID("Pet"), "CatAlias": componentID("CatAlias"), "CatNote": componentID("CatNote")},
+		pet.Discriminator.Mapping, "the base keeps every key, a component that is a $ref read through, and routes itself "+
+			"and each component composing it by its name")
+	assert.Equal(t, map[string]ir.TypeID{"Dog": dogID, "Cat": catID}, pet.Discriminator.DecodeOnlyRoutes,
+		"the names of the subtypes the keys route are decode-only")
 
 	for name, tag := range map[string]string{"Dog": "alpha", "Cat": "cat"} {
 		sub, ok := doc.Types[componentID(name)].(*ir.Model)
@@ -697,6 +702,29 @@ func assertDiscriminatorDefaultMapping(t *testing.T, doc *ir.Document, diags []i
 		"defaultMapping names the variant an unrecognized tag falls back to")
 	assert.Equal(t, componentID("Cat"), pet.Discriminator.Mapping["cat"],
 		"and it is read separately from the mapping")
+}
+
+// assertDiscriminatorDecodeOnly covers Discriminator.DecodeOnlyRoutes: each
+// route the source gives that Mapping leaves out, a name an entry routes under
+// another key, or one a subtype's pinned tag refuses, on a union and on a
+// hierarchy alike, so no tag has two routes.
+func assertDiscriminatorDecodeOnly(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+	require.Len(t, diags, 1, "%+v", diags)
+	assert.Equal(t, diag.InferredDiscriminator, diags[0].Code, "the one report reads Hound's tag off its pin")
+	pets, ok := doc.Types[componentID("Pets")].(*ir.Union)
+	require.True(t, ok, "Pets is a union")
+	require.NotNil(t, pets.Discriminator)
+	assert.Equal(t, map[string]ir.TypeID{"dog": componentID("Dog"), "Cat": componentID("Cat")}, pets.Discriminator.Mapping)
+	assert.Equal(t, map[string]ir.TypeID{"Dog": componentID("Dog")}, pets.Discriminator.DecodeOnlyRoutes,
+		"the name an entry routes under another key is decode-only")
+
+	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
+	require.True(t, ok, "Pet is a model")
+	require.NotNil(t, pet.Discriminator)
+	assert.Equal(t, map[string]ir.TypeID{"Pet": componentID("Pet"), "lab": componentID("Labrador"), "hound": componentID("Hound")},
+		pet.Discriminator.Mapping, "the base's whole route table")
+	assert.Equal(t, map[string]ir.TypeID{"Labrador": componentID("Labrador"), "Hound": componentID("Hound")},
+		pet.Discriminator.DecodeOnlyRoutes, "an entry's subtype and a subtype pinning another tag are routed by their names for a decoder")
 }
 
 // assertDiscriminatedUnionBesideModel pins where a discriminator goes when its
