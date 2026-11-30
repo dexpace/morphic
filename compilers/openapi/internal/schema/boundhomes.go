@@ -13,7 +13,7 @@ import (
 
 // boundHomes says which bounds the position an allOf is written at has a field
 // for, so that an entry writing one folds there: the value bounds that apply to
-// a value of the kinds value (keywordKinds), and the collection bounds; and
+// a value of the kinds value (keywordAppliesTo), and the collection bounds; and
 // whether the node it owns carries a number as text, which holds none of an
 // entry's value bounds (keepTextBounds).
 type boundHomes struct {

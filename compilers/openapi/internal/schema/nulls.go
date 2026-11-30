@@ -601,10 +601,7 @@ func unionNullReading(loweringContext lowering.Ctx, schema *statement.Schema) nu
 		// out of the position, as on two allOf entries (pairKeepsNullOut).
 		return nullReadingAlikeUnderBothPolicies(nullForbidden)
 	}
-	// The null this reading is asked for is read before the dispatch
-	// (bottomAt), so the dispatch it asks of reads the bottom without it.
-	bottom := decisionOf(loweringContext, schema).bottom
-	if out.lenient == nullUnconstrained || hasUnionSiblings(loweringContext, schema, bottom) && !distributesUnion(loweringContext, schema, bottom) {
+	if out.lenient == nullUnconstrained || hasUnionSiblings(loweringContext, schema) && !distributesUnion(loweringContext, schema) {
 		return nullReadingAlikeUnderBothPolicies(nullUnconstrained)
 	}
 	return out
@@ -639,13 +636,13 @@ func pairForbidsNull(nullsValue *nulls, choice statement.Choice) bool {
 // distributesUnion reports whether schema, writing a union beside structural
 // keywords, lowers to a union of models conjoining its body with each branch
 // (classifyUnionSiblings), as read at the position its bindings place it at.
-func distributesUnion(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) bool {
+func distributesUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, placed := siteOf(schema)
 	if !placed {
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return classifyUnionSiblings(in, schema, at.Pointer, bottom) == unionDistributed
+	return classifyUnionSiblings(in, schema, at.Pointer) == unionDistributed
 }
 
 // NullAlone reports whether schema admits null and no other value by its own
@@ -802,7 +799,12 @@ type nullableFoldingEntriesKey struct {
 // beside it is on a $ref entry, which no fold compares.
 func nullableFoldingEntries(loweringContext lowering.Ctx, schema *statement.Schema) []allOfEntry {
 	return lowering.ReadOncePerRun(loweringContext, nullableFoldingEntriesKey{schema}, func() []allOfEntry {
-		if !allOfDecides(loweringContext, schema) {
+		// An allOf no inline entry of which writes `nullable: true` folds none,
+		// and asks its decision nothing: a union reading the null of its body
+		// reads through it (nullReadCut).
+		if !slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
+			return entry.Ref == nil && nullableTrue(entry.Schema)
+		}) || !allOfDecides(loweringContext, schema) {
 			return nil
 		}
 		comp := allOfEntries(loweringContext, schema, "")

@@ -6,7 +6,6 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -20,13 +19,19 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
 )
 
-// TestKeywordKinds_ListsEveryValueBoundAndTheContentVocabulary holds the
-// table's rows to the keywords annotation.Constraints and scalarEncoding read,
-// so a bound added to one list and not to the table, or the reverse, fails here.
-func TestKeywordKinds_ListsEveryValueBoundAndTheContentVocabulary(t *testing.T) {
+// TestKeywordAppliesTo_ReadsEveryValueBoundAndTheContentVocabularyByItsKind
+// holds each keyword annotation.Constraints and scalarEncoding read to a kind
+// narrower than every kind, as the applies-to table reads it, so a bound the
+// table reads as applying to every kind fails here.
+func TestKeywordAppliesTo_ReadsEveryValueBoundAndTheContentVocabularyByItsKind(t *testing.T) {
 	t.Parallel()
-	want := slices.Sorted(slices.Values(slices.Concat(valueConstraintKeywords, contentKeywords)))
-	assert.Equal(t, want, slices.Sorted(maps.Keys(keywordKinds)))
+	for _, keyword := range slices.Concat(valueConstraintKeywords, contentKeywords) {
+		kinds := keywordAppliesTo(keyword, nil)
+		assert.NotZero(t, kinds, keyword)
+		assert.NotEqual(t, kindAny, kinds, keyword)
+	}
+	assert.Equal(t, kindAny, keywordAppliesTo("description", nil))
+	assert.Equal(t, kindString, keywordAppliesTo("format", jsontext.Value(`"uuid"`)))
 }
 
 // TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo holds the table, the groups
@@ -41,7 +46,7 @@ func TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo(t *testing.T) {
 			literal = "'^a'"
 		}
 		s := openapitest.SchemaFromYAML(t.Context(), t, keyword+": "+literal+"\n").GetSchema()
-		kinds := keywordKinds[keyword]
+		kinds := keywordAppliesTo(keyword, nil)
 		read, _, _ := annotation.Constraints(StandaloneSchema(s), boundsFor(kinds), false, "/p", provenance.Doc{})
 		assert.NotNil(t, read, keyword)
 		unread, _, _ := annotation.Constraints(StandaloneSchema(s), boundsFor(anyInstance&^kinds), false, "/p", provenance.Doc{})
@@ -79,10 +84,11 @@ func TestTypeKinds_ReadsOneListedType(t *testing.T) {
 }
 
 // TestTaken_AKeywordTheTableDoesNotListAppliesToEveryKind pins the default of
-// taken: a keyword applying to no kind in particular is read by every reader.
+// taken: a keyword applying to no kind in particular is read by every reader
+// of a kind.
 func TestTaken_AKeywordTheTableDoesNotListAppliesToEveryKind(t *testing.T) {
 	t.Parallel()
-	assert.True(t, taken(0, "description"))
+	assert.True(t, taken(kindBoolean, "description"))
 	assert.False(t, taken(kindString|kindObject, "minimum"))
 	assert.True(t, taken(kindInteger, "minimum"))
 }

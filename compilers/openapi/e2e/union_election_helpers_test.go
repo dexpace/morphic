@@ -101,7 +101,7 @@ func compileInEveryOrder(
 // entryNodes names no allOf entry in a document's JSON: the node that stands
 // at an entry, whichever entry it is, and the key an entry is kept under, are
 // read without the index.
-var entryNodes = regexp.MustCompile(`/?allOf/\d+`)
+var entryNodes = regexp.MustCompile(`/?allOf/(-/)?\d+`)
 
 // withoutEntryIndices is compileInEveryOrder for a tie whose pick shows only
 // in the entry a node stands at: the two orders compare equal once no entry

@@ -177,10 +177,15 @@ func TestFoldedAllOfEntries_KeptAndMetEntriesHoldAtEveryOutcome(t *testing.T) {
 					assert.Contains(t, got, tc.why, path)
 				}
 				assert.Empty(t, typeByName(doc, "S").Common().Docs.Description, "nothing a kept entry writes folds")
+				keeper := typeByName(doc, "S")
 				for _, model := range composedModels(t, doc) {
-					assert.ElementsMatch(t, tc.kept, keptEntries(model), model.ID)
+					if model.ID != keeper.Common().ID {
+						// A distributed union keeps what its entries keep once, on itself.
+						assert.Empty(t, keptEntries(model), model.ID)
+					}
 					assert.Equal(t, tc.cons, model.Constraints, model.ID)
 				}
+				assert.ElementsMatch(t, tc.kept, keptEntries(keeper), keeper.Common().ID)
 			})
 		}
 	}
@@ -206,10 +211,10 @@ func composedModels(t *testing.T, doc *ir.Document) []*ir.Model {
 	return out
 }
 
-// keptEntries returns the path of each allOf entry m keeps whole.
-func keptEntries(model *ir.Model) []string {
+// keptEntries returns the path of each allOf entry node keeps whole.
+func keptEntries(node ir.TypeDef) []string {
 	var out []string
-	for key := range model.Unmodeled {
+	for key := range node.Common().Unmodeled {
 		if path, ok := strings.CutPrefix(key, "openapi:"); ok && strings.HasPrefix(path, "allOf/") {
 			out = append(out, path)
 		}

@@ -335,7 +335,7 @@ func toldWhereWritten(loweringContext lowering.Ctx, st *statement.Statement) boo
 			return true
 		case st.Ref == nil && len(st.AllOf) > 0:
 			return conjunctsShareNothing(loweringContext, st.Schema)
-		case st.Ref == nil && (keepsDeadUnion(loweringContext, st.Schema) || keepsUnionApartFromBody(loweringContext, st.Schema)):
+		case st.Ref == nil && keepsDeadUnion(loweringContext, st.Schema):
 			return true
 		}
 		next, _ := declaredOf(loweringContext, st)
@@ -501,13 +501,6 @@ type pairApartOf struct{ s *statement.Schema }
 // (docs/compilers/openapi.md#competing-keywords).
 func pairApart(loweringContext lowering.Ctx, schema *statement.Schema) []string {
 	return pairReadingOf(loweringContext, schema).apart
-}
-
-// pairNullAlone reports whether the oneOf and the anyOf written for the
-// position schema, read as pairApart reads them, admit null and nothing else
-// together, neither admitting null alone by itself.
-func pairNullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return pairReadingOf(loweringContext, schema).nullAlone
 }
 
 // pairReading is what a position's oneOf and anyOf admit together: named

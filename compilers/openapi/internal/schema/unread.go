@@ -69,10 +69,11 @@ func referenceOutcomeKeywords(loweringContext lowering.Ctx, schema *statement.Sc
 		writer, _ := dynamicWriter(loweringContext, schema, pointer)
 		return unreadByReference(loweringContext, schema, 0), expandedShapeOf(writer)
 	}
-	if hasUnionSiblings(loweringContext, schema, bottomAt(loweringContext, schema)) {
+	if hasUnionSiblings(loweringContext, schema) {
 		return nil, ""
 	}
-	if _, _, collapses := nullUnionCollapse(loweringContext, schema, ""); !collapses {
+	if _, _, collapses := nullUnionCollapse(loweringContext, schema, ""); !collapses || leavesNullAlone(loweringContext, schema, schema) ||
+		leavesDead(loweringContext, schema, schema) {
 		return nil, ""
 	}
 	return unreadByReference(loweringContext, schema, keySetOf(branchesSay(loweringContext, schema, schema)...)), collapsedShape

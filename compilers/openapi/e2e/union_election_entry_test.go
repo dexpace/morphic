@@ -89,13 +89,13 @@ func unionPairSpellings(body, one, anyOf string) map[string]string {
 }
 
 // TestElection_BothKeywordsOnOneEntryDistributeTheOneOf holds that a oneOf
-// and an anyOf written on one inline allOf entry lower as the same two do
-// beside the allOf, on two entries and beside the body's own keywords: at every
-// version, at a component, a property, items and a parameter, over an inline
-// body and a $ref, in either order of the entries, of the keywords and of the
-// components. The position is a Union of the oneOf keeping neither union,
-// each variant composing the body and its branch and keeping the anyOf, as
-// validation logic where its branches declare no shape against the position.
+// and an anyOf on one inline allOf entry lower as the same two do beside the
+// allOf, on two entries and beside the body's own keywords: at every version,
+// at a component, a property, items and a parameter, over an inline body and
+// a $ref, in either order of the entries, keywords and components. The
+// position is a Union of the oneOf keeping the anyOf once, as validation logic
+// where its branches declare no shape, each variant composing the body and
+// its branch and keeping nothing.
 func TestElection_BothKeywordsOnOneEntryDistributeTheOneOf(t *testing.T) {
 	t.Parallel()
 	bodies := []struct{ name, schema string }{
@@ -157,20 +157,20 @@ func compileSpellingsAlike(
 }
 
 // requireDistributedOneOf holds the node at the position at to a Union of the
-// oneOf written on its allOf's entry 1, keeping neither union, whose variants
-// each compose the body, T where ref says so, and the branch, and keep the
-// anyOf for reason.
+// oneOf written on its allOf's entry 1, keeping the anyOf once for reason,
+// whose variants each compose the body, T where ref says so, and the branch,
+// and keep nothing.
 func requireDistributedOneOf(t *testing.T, doc *ir.Document, at jsontext.Pointer, ref bool, reason ir.UnmodeledReason) {
 	t.Helper()
 	union, ok := kindNode(t, doc, entryPositionID(at)).(*ir.Union)
 	require.True(t, ok, "the oneOf distributes")
 	assert.True(t, union.Exclusive)
-	assert.Empty(t, keptOn(union), "the Union keeps neither union")
+	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:anyOf": reason}, keptOn(union), "the Union keeps the anyOf once")
 	require.Len(t, union.Variants, 2)
 	for i, irVariant := range union.Variants {
 		variant, isModel := kindNode(t, doc, irVariant.Type.Target).(*ir.Model)
 		require.True(t, isModel, "variant %d is a model", i)
-		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:anyOf": reason}, keptOn(variant), "variant %d keeps the anyOf", i)
+		assert.Empty(t, keptOn(variant), "variant %d keeps nothing", i)
 		composed := slices.Clone(variant.Mixins)
 		if variant.Base != nil {
 			composed = append(composed, *variant.Base)
@@ -302,8 +302,9 @@ func TestElection_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside(t *
 // at every version and position, where the anyOf alone declares shape, where
 // it admits objects alone beside a oneOf branch of another kind, and where it
 // shares no kind with the body: the union declaring shape is elected, and the
-// other is a conjunct of the rest wherever it is written, which keeps both on
-// the body's Model where it shares no kind with the body.
+// other is a conjunct of the rest wherever it is written, kept once on the
+// Union, which keeps both on the body's Model where it shares no kind with the
+// body.
 func TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten(t *testing.T) {
 	t.Parallel()
 	objects := "[{type: object, properties: {d: {type: string}}}, {type: object, properties: {e: {type: string}}}]"
@@ -319,9 +320,10 @@ func TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten(t *testing.T) {
 				requireErrorsAndWarnings(t, diags, nil)
 				union := requireUnionOf(t, doc, at, 2)
 				assert.False(t, union.Exclusive, "the anyOf is elected")
+				assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, keptOn(union),
+					"the Union keeps the oneOf once")
 				for _, variant := range union.Variants {
-					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly},
-						keptOn(kindNode(t, doc, variant.Type.Target)), "each variant keeps the oneOf")
+					assert.Empty(t, keptOn(kindNode(t, doc, variant.Type.Target)), "no variant keeps it")
 				}
 			}},
 		{"the anyOf refuses a oneOf branch", "[{type: object, properties: {b: {type: string}}}, {type: array}]",
@@ -330,7 +332,8 @@ func TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten(t *testing.T) {
 				t.Helper()
 				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(at)}})
 				union := requireUnionOf(t, doc, at, 1)
-				assert.Equal(t, degradedKept("openapi:oneOf/1"), keptOn(union), "the dead branch is kept on the Union")
+				assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf/1": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonValidationOnly},
+					keptOn(union), "the dead branch and the anyOf are kept on the Union")
 			}},
 		{"the anyOf shares no kind with the body", bothKeywordsOneOf, "[{type: string}, {type: integer}]",
 			[]string{"{type: object, properties: {a: {type: string}}}", entryRef},

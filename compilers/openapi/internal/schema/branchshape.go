@@ -21,7 +21,7 @@ import (
 // (docs/compilers/openapi.md#union-beside-structure).
 var shapelessKeywords = slices.Concat(
 	[]string{"title", "description", "$comment", "deprecated", "examples", "example", "externalDocs"},
-	[]string{"$anchor", "$dynamicAnchor", "$defs"},
+	[]string{"$anchor", "$dynamicAnchor", "$defs", "$schema", "$vocabulary"},
 	[]string{
 		"required", "nullable", "not", "if", "then", "else", "dependentSchemas", "dependentRequired",
 		"propertyNames", "contains", "minContains", "maxContains", "unevaluatedItems",
@@ -45,31 +45,33 @@ type bodyReading struct {
 	own bool
 }
 
-// readBody reads schema, the schema at the position of a union holder writes,
-// for the union's branches to be judged against: holder's own keywords without
-// its oneOf and anyOf, as where schema itself is the holder, so a union is
-// judged by the rest whichever entry writes it. Where holder is an entry,
-// another inline entry's union is no body either, as two unions beside the
-// allOf judge each other by neither.
-func readBody(loweringContext lowering.Ctx, schema, holder *statement.Schema) *bodyReading {
+// readBody reads schema, the schema at the position of a union, for the
+// union's branches to be judged against: what its conjunction admits outside
+// every union it writes, wherever written (bodyWithoutUnions), so a union is
+// judged by the rest whichever conjunct writes it, and two unions judge each
+// other by neither.
+func readBody(loweringContext lowering.Ctx, schema *statement.Schema) *bodyReading {
 	bodyReadingValue := &bodyReading{w: newAdmissionReader(loweringContext), body: schema}
-	bodyReadingValue.held = writtenLowered(&bodyReadingValue.w, schema, bodyReadingValue.w.nullable)
-	for _, b := range conjunctsIn(loweringContext, schema) {
-		if otherEntryUnion(b, schema, holder) {
-			bodyReadingValue.held = bodyReadingValue.held.and(writtenLowered(&bodyReadingValue.w, b.Schema, bodyReadingValue.w.nullable))
-			continue
-		}
-		bodyReadingValue.held = bodyReadingValue.held.and(conjunctWithout(&bodyReadingValue.w, b, holder))
-	}
+	bodyReadingValue.held = bodyWithoutUnions(&bodyReadingValue.w, schema)
 	return bodyReadingValue
 }
 
-// otherEntryUnion reports whether b, a conjunct of schema, is an inline entry
-// writing a union of its own beside holder, another entry of schema, which
-// neither it nor a $ref it writes beside its keywords holds.
-func otherEntryUnion(b *statement.Statement, schema, holder *statement.Schema) bool {
-	return holder != schema && b.Ref == nil && b.BesideRef == nil && b.Schema != holder && declaresUnion(b.Schema) &&
-		!slices.ContainsFunc(b.Entries, func(allOfConjunct statement.AllOfConjunct) bool { return allOfConjunct.Schema == holder })
+// bodyWithoutUnions is what schema's conjunction admits outside every union
+// it writes, as admissionReaderValue reads it: schema's own keywords, each
+// inline entry of its flattened allOf by its own, and each $ref entry as what
+// it lowers to (lowered), whose target's unions are its own.
+func bodyWithoutUnions(admissionReaderValue *admissionReader, schema *statement.Schema) admitted {
+	read := writtenLowered(admissionReaderValue, schema, admissionReaderValue.nullable)
+	for _, entry := range admissionReaderValue.c.Statements().Read(schema).Entries {
+		switch {
+		case !stated(entry.Schema):
+		case entry.Ref != nil:
+			read = read.and(lowered(admissionReaderValue, admissionReaderValue.c.Statements().Read(entry.Schema)))
+		default:
+			read = read.and(writtenLowered(admissionReaderValue, entry.Schema, admissionReaderValue.nullable))
+		}
+	}
+	return read
 }
 
 // readOwnBody reads only what schema itself writes: its own keywords, and its
@@ -107,16 +109,16 @@ func (r *bodyReading) declared() declarationSet {
 // a reading its budget cut short says nothing, so it counts as one that does.
 func unionBranchesDeclareShape(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	choice := schema.ChoiceKeywords()
-	return setsDeclareShape(loweringContext, schema, schema, choice.OneOf, choice.AnyOf)
+	return setsDeclareShape(loweringContext, schema, choice.OneOf, choice.AnyOf)
 }
 
 // setsDeclareShape is unionBranchesDeclareShape for the branches of sets,
-// written by holder, s or an allOf entry of it, judged against s as the body,
-// read without holder's unions; a nil holder reads the conjunction whole. The
-// body's own reading settles first each branch restating what s itself writes
-// (ownRestatements), and only the rest are judged against the whole reading,
-// which they would restate under too, as more declarations admit less.
-func setsDeclareShape(loweringContext lowering.Ctx, schema, holder *statement.Schema, sets ...[]statement.Subschema) bool {
+// written by schema or an allOf entry of it, judged against schema's body,
+// read without any union (readBody). The body's own reading settles first
+// each branch restating what schema itself writes (ownRestatements), and only
+// the rest are judged against the whole reading, which they would restate
+// under too, as more declarations admit less.
+func setsDeclareShape(loweringContext lowering.Ctx, schema *statement.Schema, sets ...[]statement.Subschema) bool {
 	branches := statementsOf(loweringContext, slices.Concat(sets...))
 	if slices.ContainsFunc(branches, func(b *statement.Statement) bool { return referenceOf(loweringContext, b) != nil }) {
 		return true
@@ -125,13 +127,13 @@ func setsDeclareShape(loweringContext lowering.Ctx, schema, holder *statement.Sc
 	var bodyReadingValue *bodyReading
 	body := func() *bodyReading {
 		if bodyReadingValue == nil {
-			bodyReadingValue = readBody(loweringContext, schema, holder)
+			bodyReadingValue = readBody(loweringContext, schema)
 		}
 		return bodyReadingValue
 	}
 	found := false
 	for i, b := range branches {
-		if (settled == nil || !settled[i]) && branchDeclaresShape(loweringContext.Statements(), body, b) {
+		if (settled == nil || !settled[i]) && branchDeclaresShape(loweringContext, body, b) {
 			found = true
 			break
 		}
@@ -153,7 +155,7 @@ func ownRestatements(loweringContext lowering.Ctx, schema *statement.Schema, bra
 	}
 	settled := make([]bool, len(branches))
 	for i, b := range branches {
-		if !branchDeclaresShape(loweringContext.Statements(), body, b) {
+		if !branchDeclaresShape(loweringContext, body, b) {
 			settled[i] = true
 		}
 	}
@@ -169,12 +171,12 @@ func ownRestatements(loweringContext lowering.Ctx, schema *statement.Schema, bra
 // keyword it writes does: bare or beside a repeated `type`, a keyword is judged
 // alike, so restating the body changes no verdict. A branch writing no key
 // judged against the body, `required` alone the commonest, leaves it unread.
-func branchDeclaresShape(memoizingSchemaReader *statement.MemoizingSchemaReader, body func() *bodyReading, b *statement.Statement) bool {
+func branchDeclaresShape(loweringContext lowering.Ctx, body func() *bodyReading, b *statement.Statement) bool {
 	if b.Truth != statement.Stated {
 		return false
 	}
 	writesJudged := slices.ContainsFunc(b.Keys, func(key statement.Key) bool {
-		return judged(memoizingSchemaReader, b.Schema, key.Name)
+		return judged(loweringContext, b.Schema, key.Name)
 	})
 	if !writesJudged {
 		return false
@@ -184,10 +186,10 @@ func branchDeclaresShape(memoizingSchemaReader *statement.MemoizingSchemaReader,
 }
 
 // judged reports whether schema's key is judged against what the body says: it
-// is neither shapeless, its schemas read from memoizingSchemaReader, nor a
-// `type` naming only null, which contributes the null.
-func judged(memoizingSchemaReader *statement.MemoizingSchemaReader, schema *statement.Schema, key string) bool {
-	return !shapeless(memoizingSchemaReader, schema, key) && (key != "type" || len(effectiveTypes(schema)) > 0)
+// is neither shapeless nor a `type` naming only null, which contributes the
+// null.
+func judged(loweringContext lowering.Ctx, schema *statement.Schema, key string) bool {
+	return !shapeless(loweringContext, schema, key) && (key != "type" || len(effectiveTypes(schema)) > 0)
 }
 
 // claim is a schema a branch writes, for itself, a property or an element, or
@@ -256,7 +258,7 @@ func (r *bodyReading) keysRestate(claimValue claim) ([]statement.Subschema, []ne
 	var conjuncts []statement.Subschema
 	for _, key := range claimValue.written.Keys {
 		switch {
-		case !judged(memoizingSchemaReader, claimValue.written.Schema, key.Name):
+		case !judged(r.w.c, claimValue.written.Schema, key.Name):
 		case key.Name == "allOf":
 			conjuncts = claimValue.written.AllOf
 		case key.Name == "properties":
@@ -331,47 +333,25 @@ func (r *bodyReading) lands(claimValue claim) bool {
 
 // shapeless reports whether schema's keyword key declares no shape whatever it
 // holds: a null that reads as the keyword left out, an extension, a keyword
-// shapelessKeywords names, or an unevaluatedProperties other than false, read
-// from memoizingSchemaReader, which is validation logic where false closes the
-// object (docs/ir/boundaries.md#validation-only-constructs).
-func shapeless(memoizingSchemaReader *statement.MemoizingSchemaReader, schema *statement.Schema, key string) bool {
+// shapelessKeywords names, an identifier where nothing beneath it is read
+// against it (namesNoBase), or an unevaluatedProperties other than false,
+// which is validation logic where false closes the object
+// (docs/ir/boundaries.md#validation-only-constructs).
+func shapeless(loweringContext lowering.Ctx, schema *statement.Schema, key string) bool {
 	if annotation.WritesKeywordLeftOut(schema, key) || strings.HasPrefix(key, "x-") || slices.Contains(shapelessKeywords, key) {
 		return true
 	}
-	return key == "unevaluatedProperties" && !memoizingSchemaReader.Subschema(schema.ObjectKeywords().UnevaluatedProperties).Truth.ReadsFalse()
+	if TwinKeyword(loweringContext, schema, key) == "$id" {
+		return namesNoBase(schema)
+	}
+	return key == "unevaluatedProperties" && !loweringContext.Statements().Subschema(schema.ObjectKeywords().UnevaluatedProperties).Truth.ReadsFalse()
 }
 
-// conjunctWithout is what the conjunct b admits, as lowered reads it, but
-// where b is holder or holds it among its flattened entries, nested in an
-// allOf or written beside a $ref: there holder is read by its own keywords,
-// its unions left out, and every other entry as it is.
-func conjunctWithout(admissionReaderValue *admissionReader, b *statement.Statement, holder *statement.Schema) admitted {
-	switch {
-	case b.Schema == holder && b.Ref == nil:
-		return writtenLowered(admissionReaderValue, holder, admissionReaderValue.nullable)
-	case holder != nil && b.BesideRef != nil && holder.WrittenBeside == b.BesideRef:
-		// An entry writing its union beside a $ref is listed as that reference
-		// and the keywords beside it (statement.Table.besideRefOf), the holder.
-		return lowered(admissionReaderValue, admissionReaderValue.c.Statements().Read(b.BesideRef)).and(writtenLowered(admissionReaderValue, holder, admissionReaderValue.nullable))
-	}
-	if holder == nil || !slices.ContainsFunc(b.Entries, func(allOfConjunct statement.AllOfConjunct) bool { return allOfConjunct.Schema == holder }) {
-		return lowered(admissionReaderValue, b)
-	}
-	read := inlineConjunct(admissionReaderValue, b.Schema)
-	for _, allOfConjunct := range b.Entries {
-		st := admissionReaderValue.c.Statements().Read(allOfConjunct.Schema)
-		switch {
-		case allOfConjunct.Schema == holder:
-			read = read.and(writtenLowered(admissionReaderValue, holder, admissionReaderValue.nullable))
-		case allOfConjunct.Wrapper:
-			read = read.and(inlineConjunct(admissionReaderValue, allOfConjunct.Schema))
-		case st.Ref == nil && st.BesideRef == nil && declaresUnion(allOfConjunct.Schema):
-			// Another entry's union is no body of holder's, as beside it
-			// (otherEntryUnion).
-			read = read.and(writtenLowered(admissionReaderValue, allOfConjunct.Schema, admissionReaderValue.nullable))
-		default:
-			read = read.and(lowered(admissionReaderValue, st))
-		}
-	}
-	return read
+// namesNoBase reports whether schema, which writes an identifier, writes no
+// relative reference at any depth: then the base the identifier names is read
+// by nothing, and it declares no shape. One that does names what that
+// reference reaches.
+func namesNoBase(schema *statement.Schema) bool {
+	raw, err := annotation.RawFromNode(schema.Node)
+	return err == nil && !annotation.WritesReference(raw)
 }

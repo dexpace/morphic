@@ -942,7 +942,7 @@ func TestUntypedKinds_ACycleBesideADeclaredObjectIsThatObject(t *testing.T) {
 		variant := doc.Types[union.Variants[0].Type.Target]
 		assert.Equal(t, ir.KindModel, variant.Kind(), "off %v", off)
 		assert.Empty(t, variant.Common().Provenance.Inferred, "off %v: the object is declared, not inferred", off)
-		assert.Contains(t, variant.Common().Unmodeled, "openapi:anyOf", "off %v: the anyOf kept on the variant", off)
+		assert.Contains(t, union.Unmodeled, "openapi:anyOf", "off %v: the anyOf kept once, on the Union", off)
 		assert.NotEqual(t, lowering.KindInferenceHeuristic, td.Common().Provenance.Inferred, "off %v", off)
 	}
 }

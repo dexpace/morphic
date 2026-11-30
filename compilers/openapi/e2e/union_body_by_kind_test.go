@@ -43,7 +43,7 @@ func TestUnionBesideBody_ABodyDistributesByKind(t *testing.T) {
 		require.NotNil(t, object.Base, row)
 		assert.Equal(t, "component A", object.Base.Ref, row)
 		assert.Equal(t, []string{"c"}, object.Properties, row)
-		assert.Contains(t, object.Constraints, `"minProps":1`, row)
+		assert.Contains(t, object.Constraints, `"minProperties":1`, row)
 		assert.NotContains(t, object.Constraints, "minLength", "%s: no string bound on the object", row)
 		assert.Empty(t, view(row).Kept, "%s: nothing is kept", row)
 	}

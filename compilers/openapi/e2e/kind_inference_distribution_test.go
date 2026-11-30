@@ -5,7 +5,6 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -50,31 +50,15 @@ func distributedOver(t *testing.T, doc *ir.Document, id ir.TypeID) map[ir.TypeID
 	return out
 }
 
-// unionAsWritten is the union at id with each variant's node in place of its
-// reference, encoded less the IDs, names and provenance a twin written at
-// another component cannot share.
-func unionAsWritten(t *testing.T, doc *ir.Document, id ir.TypeID) string {
-	t.Helper()
-	union, ok := kindNode(t, doc, id).(*ir.Union)
-	require.True(t, ok, "%s is a union", id)
-	tree := nodeWithoutNames(t, doc, id)
-	variants := make([]any, 0, len(union.Variants))
-	for _, variant := range union.Variants {
-		variants = append(variants, nodeWithoutNames(t, doc, variant.Type.Target))
-	}
-	tree["variants"] = variants
-	raw, err := json.Marshal(tree, json.Deterministic(true))
-	require.NoError(t, err)
-	return string(raw)
-}
-
-// TestKindInference_AClosureBesideAUnionOfObjectsDistributes holds a closure
-// written beside a union of objects with no type: the branches declare the
-// object, so it is the schema writing `type: object` beside them, a union of
-// closed models over each branch, keeping nothing, under either policy and in
-// both branch orders, a `nullable: true` beside it included, which at 3.0 has
-// no effect beside no type and draws the load's warning.
-func TestKindInference_AClosureBesideAUnionOfObjectsDistributes(t *testing.T) {
+// TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing holds
+// a closure written beside a union of objects each requiring a member the
+// closure's own object does not declare: the closure refuses that member, so
+// no branch lives, and the position is the closed model keeping the union,
+// with one warning naming each branch's member, as the schema writing `type:
+// object` beside them is, under either policy and in both branch orders, a
+// `nullable: true` beside it included, which at 3.0 has no effect beside no
+// type and draws the load's warning.
+func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		for _, order := range [][]string{{"A", "B"}, {"B", "A"}} {
@@ -89,24 +73,21 @@ func TestKindInference_AClosureBesideAUnionOfObjectsDistributes(t *testing.T) {
 					inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 						doc, diags := compileKindInference(t, "closure", admissionSpec(version, "", schemas...), off)
 						var findings []wantFinding
+						for _, name := range []string{"Closed", "Nullable", "Typed"} {
+							findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema,
+								pointer: "/components/schemas/" + name, contains: []string{"a", "b", "additionalProperties"}})
+						}
 						if version == "3.0.3" {
-							findings = []wantFinding{{code: "openapi/validation/validation-no-effect", pointer: "/components/schemas/Nullable/nullable"}}
+							findings = append(findings, wantFinding{code: "openapi/validation/validation-no-effect", pointer: "/components/schemas/Nullable/nullable"})
 						}
 						requireErrorsAndWarnings(t, diags, findings)
 						for _, name := range []string{"Closed", "Nullable", "Typed"} {
-							variants := distributedOver(t, doc, componentID(name))
-							assert.ElementsMatch(t, []ir.TypeID{componentID("A"), componentID("B")},
-								slices.Collect(maps.Keys(variants)), name)
-							for base, model := range variants {
-								assert.Equal(t, ir.AdditionalClosed, model.Additional, "%s over %s", name, base)
-								assert.Empty(t, model.Properties, "%s over %s", name, base)
-								assert.False(t, markedKindInference(model), "%s over %s: the branch declares the object", name, base)
-							}
-							assert.Empty(t, keptUnder(doc, jsontext.Pointer("/components/schemas/"+name)), name)
+							model, ok := kindNode(t, doc, componentID(name)).(*ir.Model)
+							require.True(t, ok, "%s is its closed body", name)
+							assert.Equal(t, ir.AdditionalClosed, model.Additional, name)
+							assert.Empty(t, model.Properties, name)
+							assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}, keptOn(model), name)
 						}
-						assert.Equal(t, unionAsWritten(t, doc, componentID("Typed")),
-							strings.ReplaceAll(unionAsWritten(t, doc, componentID("Closed")), "/Closed/", "/Typed/"),
-							"the closure lowers as the same schema writing type: object")
 					})
 				}
 			})
@@ -116,7 +97,8 @@ func TestKindInference_AClosureBesideAUnionOfObjectsDistributes(t *testing.T) {
 
 // TestKindInference_ACatchAllBesideAUnionOfObjectsDistributes holds a catch-all
 // beside a union of objects with no type: a union of two models over its
-// branches, each holding the catch-all's value type.
+// branches, each holding the catch-all's value type, which also applies to
+// the members the branches bring, so it is kept once, with one info.
 func TestKindInference_ACatchAllBesideAUnionOfObjectsDistributes(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -135,7 +117,10 @@ func TestKindInference_ACatchAllBesideAUnionOfObjectsDistributes(t *testing.T) {
 						require.NotNil(t, model.AdditionalProperties.Value, base)
 						assert.Equal(t, primitive(ir.PrimitiveString), model.AdditionalProperties.Value.Target, base)
 					}
-					assert.Empty(t, keptUnder(doc, "/components/schemas/Open"))
+					assert.Equal(t, map[jsontext.Pointer]ir.UnmodeledReason{"/components/schemas/Open/additionalProperties": ir.ReasonDegradedLowering},
+						keptUnder(doc, "/components/schemas/Open"))
+					assert.Equal(t, []jsontext.Pointer{"/components/schemas/Open/additionalProperties"},
+						degradedUnder(diags, "/components/schemas/Open"), "one info, at the keyword")
 				})
 			}
 		})

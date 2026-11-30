@@ -18,8 +18,9 @@ import (
 // union, a $ref naming no schema, the top type, `type: object`) beside a union
 // of two branches (a string, a boolean, a $ref to an object, null), written
 // beside the allOf and on an entry, as a oneOf and an anyOf, to one warning at
-// its own pointer at most, and a dead-branch warning to a rest admitting
-// objects alone (docs/compilers/openapi.md#union-beside-structure).
+// most, and a dead-branch warning to the schema beside a rest admitting
+// objects alone, and to the union keyword beside a rest of another kind
+// (docs/compilers/openapi.md#union-beside-structure).
 func TestCompile_AUnionBesideAnyRestDrawsOneWarningAtMost(t *testing.T) {
 	t.Parallel()
 	rests := map[string]string{
@@ -49,17 +50,17 @@ func TestCompile_AUnionBesideAnyRestDrawsOneWarningAtMost(t *testing.T) {
 	warned := map[string][]string{}
 	for _, diagnostic := range diags {
 		if diagnostic.Severity == ir.SeverityWarning {
-			name := strings.TrimPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/")
+			at := strings.TrimPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/")
+			name, union, _ := strings.Cut(at, "/")
 			warned[name] = append(warned[name], diagnostic.Message)
+			if strings.Contains(diagnostic.Message, "branches") && !strings.HasPrefix(name, "Gunion") {
+				assert.Equal(t, objects[name], union == "", "%s: a dead branch is reported at the schema beside objects alone, "+
+					"else at its union: %s", at, diagnostic.Message)
+			}
 		}
 	}
 	for name, messages := range warned {
 		assert.LessOrEqual(t, len(messages), 1, "%s: %q", name, messages)
-		for _, m := range messages {
-			if strings.Contains(m, "branches") {
-				assert.True(t, objects[name] || strings.HasPrefix(name, "Gunion"), "%s: a dead branch beside a rest of another kind: %s", name, m)
-			}
-		}
 	}
 	assert.NotEmpty(t, warned, "the grid reaches the reports")
 }

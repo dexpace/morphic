@@ -72,6 +72,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 	requireMembers(model, compositionRequired(schema.ObjectKeywords().Required, comp))
 	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, schema, comp)...)
+	diags = append(diags, diagComposedClosure(loweringContext, model, schema, comp)...)
 	diags = append(diags, applyFalseEntries(loweringContext, model, comp)...)
 	if discriminated {
 		discriminator, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
@@ -238,7 +239,7 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	comp := allOfEntries(loweringContext, schema, pointer)
 	comp.disjoint = disjointNames(loweringContext, schema, comp)
 	comp.bounds = modelTakes(boundKinds(loweringContext, schema))
-	comp.closer = closerOf(loweringContext, schema, comp)
+	comp.closer = closerOf(schema, comp)
 	if allOfDecides(loweringContext, schema) {
 		allOfEntryFolding := allOfEntryFoldingOf(loweringContext, schema)
 		comp.entryFoldsIntoPosition, comp.rebased, comp.apart = allOfEntryFolding.entryFoldsIntoPosition, allOfEntryFolding.rebased, allOfEntryFolding.apart
@@ -246,7 +247,7 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	if unionAt, _, ok := entryUnion(loweringContext, schema, pointer); ok {
 		comp.conjoins = unionAt.at
 	}
-	comp.kept = entryKeeps(loweringContext, schema, comp, func(i int) []string { return compositionResidue(loweringContext, comp, i) },
+	comp.kept = entryKeeps(loweringContext, schema, comp, func(i int) []string { return compositionResidue(loweringContext, schema, comp, i) },
 		comp.folding(), catchAllKeyword)
 	return comp
 }
@@ -353,7 +354,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 		switch {
 		case entry.schema.Ref == nil:
 			diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
-			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, claims, comp, i)...)
+			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, claims, comp, i, nodeShape(ir.KindModel))...)
 		case composesRef(loweringContext, entry):
 			refDiags, resolved := fillRefEntry(loweringContext, ts, fields, entry, hasBase && i == base)
 			diags = append(diags, refDiags...)
@@ -510,24 +511,26 @@ func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, comp allOf
 // says: each keyword under its own key and reason, or the entry whole under a
 // key comp gives it, so sibling entries never overwrite one another
 // (docs/compilers/openapi.md#allof-inline-residue).
-func preserveUnmergedEntry(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, comp allOfComposition, i int) []ir.Diagnostic {
+func preserveUnmergedEntry(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, comp allOfComposition, i int, shape string,
+) []ir.Diagnostic {
 	keptEntryValue := comp.kept[i]
 	disjoint := len(comp.disjoint) > 0
 	warn := entryExcludesObject(keptEntryValue.entry.schema.Schema) && !disjoint
-	return claimKeptEntry(loweringContext, ts, claims, comp, keptEntryValue, annotation.WritesBeside, nodeShape(ir.KindModel), warn, func(otherKeptEntry keptEntry) ir.Diagnostic {
+	return claimKeptEntry(loweringContext, ts, claims, comp, keptEntryValue, annotation.WritesBeside, shape, warn, func(otherKeptEntry keptEntry) ir.Diagnostic {
 		return diagUnmergedEntry(loweringContext, otherKeptEntry, disjoint)
 	})
 }
 
-// compositionResidue returns what the inline allOf entry at index i of comp
-// writes that the in-place merge reads nowhere: not its properties and
-// required, nor what folds where comp says it speaks, nor the union the
-// position lowers, nor the catch-all of the entry closing the model. A
-// flattened entry's allOf is consumed: allOfEntries replaced it by its own
-// entries. A boolean entry has no keywords to leave a residue
-// (applyFalseEntries), and a $ref entry homes its siblings on an alias over
-// its target (fillRefEntry), unless it names nothing (failedRefResidue).
-func compositionResidue(loweringContext lowering.Ctx, comp allOfComposition, i int) []string {
+// compositionResidue returns what the inline entry i of comp, position's allOf,
+// writes that the merge reads nowhere: not its properties and required, what
+// folds where comp says it speaks, the union the position lowers with the type
+// and discriminator it reads (unionReadsType, routesUnion), nor the catch-all
+// of the entry closing the model. A flattened entry's allOf is consumed; a
+// boolean entry leaves no residue (applyFalseEntries), and a $ref entry homes
+// its siblings on an alias (fillRefEntry), unless it names nothing
+// (failedRefResidue).
+func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema, comp allOfComposition, i int) []string {
+	typeRead := unionReadsType(loweringContext, position)
 	entry := comp.entries[i]
 	if entry.schema.Truth != statement.Stated {
 		return nil
@@ -541,8 +544,9 @@ func compositionResidue(loweringContext lowering.Ctx, comp allOfComposition, i i
 	closes := comp.closer.entryAt(entry.pointer)
 	return unmergedEntryKeys(entry.schema.Schema, func(keyword string) bool {
 		folded := speaks && !folding.apartAt(loweringContext, entry.schema.Schema, i, keyword) &&
-			folds(loweringContext, entry.schema.Schema, keyword, boundHomes{value: comp.bounds})
-		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || folded ||
+			folds(loweringContext, entry.schema.Schema, keyword, boundHomes{value: comp.bounds | splitTakes(loweringContext, position)})
+		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || folded || typeRead && keyword == "type" ||
+			keyword == "discriminator" && routesUnion(loweringContext, position, entry.schema.Schema) ||
 			(conjoined && conjoinedKeyword(keyword)) || (closes && catchAllKeyword(keyword))
 	})
 }
@@ -651,7 +655,7 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 // conjoinedKeyword reports whether keyword is one an entry whose union the
 // position lowers gives up to that union: its oneOf or anyOf, and the
 // discriminator it writes, which is the union's where the position lowers it
-// (findEntryUnion).
+// (electedUnionAt).
 func conjoinedKeyword(keyword string) bool {
 	return keyword == "oneOf" || keyword == "anyOf" || keyword == "discriminator"
 }

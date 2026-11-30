@@ -186,8 +186,9 @@ func TestAllOf_TwoDiscriminatedBasesElectAndTagAlikeInEitherOrder(t *testing.T) 
 
 // TestAllOf_AClosureBesideARefClosesAsInEverySpelling pins that a closure
 // written beside a $ref, beside an allOf of it, beside the $ref in an entry
-// or on an entry of its own closes the model over the target alike, keeping
-// nothing.
+// or on an entry of its own closes the model over the target alike: it also
+// applies to the member the target brings, so it is kept verbatim under one
+// key, where written, with one info naming that member.
 func TestAllOf_AClosureBesideARefClosesAsInEverySpelling(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    T: {type: object, properties: {a: {type: string}}}
@@ -203,7 +204,9 @@ func TestAllOf_AClosureBesideARefClosesAsInEverySpelling(t *testing.T) {
 		require.NotNil(t, model.Base, name)
 		assert.Equal(t, componentID("T"), model.Base.Target, name)
 		assert.Equal(t, ir.AdditionalClosed, model.Additional, name)
-		assert.Empty(t, model.Unmodeled, name)
+		assert.Equal(t, []string{"openapi:additionalProperties"}, unmodeledKeys(model.Unmodeled), name)
+		at := model.Unmodeled["openapi:additionalProperties"].Provenance.Pointer
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, string(at)), "applies to a", name)
 	}
 }
 

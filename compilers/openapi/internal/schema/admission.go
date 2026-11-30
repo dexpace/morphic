@@ -451,7 +451,7 @@ func readOwnAdmission(loweringContext lowering.Ctx, st *statement.Statement) *ad
 // those its type declares met with those its value sets hold (valueKinds), and
 // claims, those the kind-inference policy reads off its shape keywords
 // (claimedKinds). The walk (readOwnAdmission), restKinds, which reads a schema with its
-// union left out, and restAdmitsObjects take them from here; toldWhereWritten
+// union left out, and the union reading (restOfConjunction) take them from here; toldWhereWritten
 // still meets a schema's type with its value sets in a switch arm of its own.
 func ownKinds(loweringContext lowering.Ctx, schema *statement.Schema) (firm, claims kindSet) {
 	return declaredInstanceTypes(schema) & valueKinds(loweringContext, schema), claimedKinds(loweringContext, schema)

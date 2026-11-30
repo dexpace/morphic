@@ -2791,7 +2791,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestRefinement_ACappedEntryIsTheTopType`,
   `schema.TestRefinement_RawTextIsComparedAgainstOneBase`,
   `schema.TestRefinement_AUnionEntryIsAConjunct`, `schema.TestRefinement_AUnionBesideTheAllOfIsAConjunct`,
-  `schema.TestRefinement_AUnionThePrincipalSaysIsConsumed`,
+  `schema.TestRefinement_AUnionThePrincipalSaysIsKeptWithItsDeadBranch`,
   `schema.TestRefinement_TheKeywordsBesideWithAUnionLowerAsWithNoAllOf`,
   `schema.TestRefinement_AShapelessUnionBesideIsValidationLogic`,
   `schema.TestUse_AUnionBesideAnAllOfReadsThroughOnlyARefinement`,
@@ -2869,8 +2869,8 @@ and a union beside it one more conjunct, and neither changes anything else here:
 `$dynamicRef` it keeps from expanding ([`dynamic-ref`](#dynamic-ref)) or a union kept verbatim
 ([`union-beside-structure`](#union-beside-structure)). Where a union beside the `allOf` or on one of
 its entries distributes, an entry's annotations and what a use binds reach the `Union` and its
-carriers, and a value bound each variant, as the same keyword beside the `allOf` does, and an entry
-with no residue is kept on no variant
+carriers, and a value bound each variant, as the same keyword beside the `allOf` does; an entry's
+residue is kept once, on the `Union`, and on no variant
 ([models](../ir/models.md#composition-beside-a-union)).
 
 Folding needs no precedence, because each keyword folds by its own writers: one every conjunct
@@ -4193,13 +4193,19 @@ one too where both are written, is kept verbatim under `openapi:oneOf` or `opena
 (`degraded_lowering`), with an info `openapi/degraded-construct` at the schema, and what else the
 schema writes that the `Enum` has no field for is kept unread, as beside a schema of `null`
 alone. Wherever the position lowers so, whether the two are written beside an `allOf`, on one of
-its entries or one each on two, a body beside them or none, both are kept that way.
+its entries or one each on two, a body beside them or none, both are kept that way. A union no
+branch of which shares a value with the rest of the position but null, by one branch, or by any of
+an `anyOf`'s, lowers alike, the info saying so; two branches of a `oneOf` sharing that null alone
+both match it, so the `oneOf` refuses it and the position admits no instance
+([`union-beside-structure`](#union-beside-structure)), with one warning
+`openapi/unsatisfiable-schema`.
 
 - Status: partly built: a union of null alone on an `allOf` entry beside that entry's own `type` is
   kept as `validation_only`, where its other spellings keep it as `degraded_lowering` (#2106).
 - Cases: `null-only-union`
-- Codes: `openapi/degraded-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unsatisfiable-schema`
 - Tests: `schema.TestOneOfAnyOf_NullOnlyLowersAsNullAlone`,
+  `schema.TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs`,
   `schema.TestLowerNullAlone_KeepsWhatTheEnumCannotHold`,
   `e2e.TestElection_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere`
 
@@ -4235,7 +4241,7 @@ position distributes one union, so no two such keys meet. It draws an info
 of its own, and the target of a `$ref` it writes is the node it is wherever it is named. A schema
 writing both a `oneOf` and an `anyOf`, beside the body or as one inline entry of its `allOf`,
 distributes the one [`competing-keywords`](#competing-keywords) elects, the one whose branches
-declare shape against the position, its `oneOf` where both do, and each variant keeps the other
+declare shape against the position, its `oneOf` where both do, and the `Union` keeps the other once
 verbatim under its keyword, its provenance where it is written: as `validation_only` where its
 branches declare no shape against the position, the rest of the `allOf` and the entry's own keywords
 among it and neither union, with an info `openapi/validation-only-keyword`, and else as
@@ -4253,10 +4259,33 @@ naming its own keywords and that union. One leaving that rest null alone does th
 branch of the elected union admits null; where one does, the position admits that null and nothing
 else, so it lowers as the body keeping both as `degraded_lowering`, with no warning, and an `allOf`
 of an inline object admitting null composes it, its `Model` standing at the position as the schema
-writing all three flat does. A union none of whose branches shares a kind with a body
-that is no `Model` (a scalar, a `type` list of scalars, an array) admits nothing with it, so the
-position lowers as that body keeping the union as `degraded_lowering`, with that rule's one warning,
-beside the body's keywords, beside an `allOf` of it and on an entry alike. Such a
+writing all three flat does.
+
+One reading of the conjunction decides a position, wherever its unions and its body are written:
+the pair election above; then the elected union's dead branches, read against all else the
+conjunction writes, the union passed over and any rest included; then a union leaving null alone,
+which [`union-null-only`](#union-null-only) lowers; then one every branch of which is dead, a
+choice among no shapes, so the position lowers as its other conjuncts say, keeping the union as
+`degraded_lowering`, with the one warning of
+[`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts) reading the union as a conjunct, at the
+schema; then the shape judgment below. A union nothing conjoins with is read against no rest, each
+branch a variant and a null one its null.
+
+Beside a body that is no object alone (a scalar, an array, a `type` list holding no object), a
+branch sharing no kind with the body, a null one where the body keeps null out among them, is dead:
+no variant, and one warning `openapi/unsatisfiable-schema` at the union keyword names each dead
+branch with what it admits. A live branch declares shape unless every keyword it writes past the
+body's names no shape (bounds, patterns, notes) or restates it, a `$ref` and any `format`
+declaring one. Where one does, the live branches are a `Union` of their nodes, each conjoined with
+the body's one kind, a branch writing more than that kind's scalar reads kept on its own node, and
+the body's bounds on `Union.Constraints`: `{type: string, anyOf: [{format: ipv4}, {format: ipv6}]}`
+is a `Union` of the two encodings. Where none does, the body's node keeps the union, at a property a
+node of its own in every spelling. The union holding a dead branch is kept once,
+`degraded_lowering`, and else `validation_only`. Beside a union of an object and another kind the
+body distributes by kind: an object branch's variant composes the body's keywords that apply to
+objects, another kind's is a `Scalar` over its branch holding that kind's bounds, or the branch's
+node where no body keyword applies to it, and a branch admitting several kinds is distributed over
+its kinds alike. Such a
 variant composes nothing, so beside a body that is a map and nothing else it is that map's `MapT`
 ([containers](../ir/containers.md)), the kept branch and the bounds it takes on it. A variant holds
 the bounds written beside the union that the kinds it admits take, its branch's within the body's,
@@ -4343,8 +4372,8 @@ writes no union of its own, its `allOf` composes rather than refines
 declare shape (below), judged against the rest without any entry's union as two beside the `allOf`
 judge each other by neither, or of several the one written as a `oneOf`, as
 [`competing-keywords`](#competing-keywords) elects the `oneOf` of one schema writing both: each other
-is kept on every variant, whichever is written first. An entry writing both is one such union and
-lowers as a schema writing both does (above), each variant keeping the union it passes over. Where
+is kept once, on the `Union`, whichever is written first. An entry writing both is one such union and
+lowers as a schema writing both does (above), the `Union` keeping the union it passes over. Where
 the rest of the schema writes nothing a variant would carry, no keyword or only those every branch
 says, as beside the union (below), and no `$ref`, other union or `discriminator`, nor an `allOf` on
 the union's own entry, the union stands alone and lowers as written at the position, its entry the
@@ -4363,8 +4392,9 @@ a property set or a `$ref`, written on the union's entry, on another or beside t
 a variant carries, so there the union distributes, one variant included, as beside the same
 keywords. It distributes beside a `discriminator` on another entry or beside the `allOf` too: one
 beside the `allOf` routes the distributed union, though the same union with the `discriminator`
-written beside it is the union standing alone, and one on another entry is that entry's residue,
-kept on each variant; one on the union's own entry routes the union standing alone. The
+written beside it is the union standing alone. The `discriminator` standing with a union is the
+one written beside it, else the one beside the `allOf`, else the first an inline entry writes, each
+routing it as beside it; one on the union's own entry routes the union standing alone. The
 `discriminator` standing with it is the one its entry writes, else the one beside the `allOf`:
 where both write one, nothing says which routes the union, so it is kept as what an entry writes is
 ([`allof-inline-residue`](#allof-inline-residue)), under its keyword where the two are written alike
@@ -4567,7 +4597,7 @@ judged as one whose branches declare shape.
   `schema.TestUnion_ADeadNullBranchOfAPairIsReportedByTheNullKeptOut`,
   `schema.TestUnion_AConstNullPairBesideARefWarnsOnceWhereverWritten`,
   `schema.TestUnion_AUnionPassedOverLeavingTheBodyNullAloneIsApartWhereverWritten`,
-  `schema.TestUnion_APairSharingNullAloneWithANullableBodyIsItsModelWhereverWritten`,
+  `schema.TestUnion_APairSharingNullAloneWithANullableBodyIsNullAloneWhereverWritten`,
   `e2e.TestElection_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody`,
   `e2e.TestElection_AUnionRestatingAScalarBodyIsKeptByTheBody`,
   `e2e.TestElection_AnEntryTypeSharingNoKindWithItsUnionLowersAsBesideTheAllOf`,
@@ -4692,7 +4722,8 @@ Keywords conjoin, so `{const: a, enum: [a, b]}` admits `a` alone rather than bei
 document, and `{oneOf: […], anyOf: […]}` demands both, yet a position lowers to one node.
 Three families compete for it: the value keywords `const`, `enum` and `allOf`, picked in that
 order; the two union combinators, where the one whose branches declare shape against the position
-wins, the `oneOf` where both or neither do; and a parameter's or header's `schema` beside
+wins, the `oneOf` where both or neither do, the one `oneOf` beside several `anyOf`s, and none where
+one keyword is written several times alone; and a parameter's or header's `schema` beside
 its `content`, where `content` wins, since a media-type entry names both a schema and the media type
 serializing it and the IR models both ([`content-parameters`](#content-parameters)). The IR has no
 intersection combinator ([boundaries](../ir/boundaries.md#deliberate-exclusions), as for
@@ -4724,9 +4755,13 @@ once, beside the info, whether or not it writes an `allOf`, and lowers as it wou
 do two sharing only a null that the body beside them keeps out, which leaves them no value with it.
 Whether they share a value is read once for the position, as the election reads its conjuncts,
 value sets included, so `oneOf: [{type: string, enum: [a]}]` and `anyOf: [{type: string, enum: [b]}]`
-share none, and each is named by what it admits, `oneOf: 1 value`; beside a body that is no
-`Model` such a pair lowers as that body in every spelling, keeping both, as two sharing no kind
-do. The two are conjuncts for
+share none, and each is named by what it admits, `oneOf: 1 value`. The elected union's branches
+are read against the one passed over and the body, as
+[`union-beside-structure`](#union-beside-structure) reads dead branches: one sharing no kind with
+them is dead, where every branch is the position lowers as its other conjuncts say, keeping both,
+and where only null survives it is the closed empty `Enum` behind a nullable reference
+([`union-null-only`](#union-null-only)); the union passed over is kept once, on the node the
+position lowers to, a distributed `Union` included. The two are conjuncts for
 null too: the reference to the position admits null only where each may, so
 `{$ref: T, oneOf: [{type: object, properties: {x: {type: string}}}], anyOf: [{type: object},
 {type: 'null'}]}`, over an object `T`, is not nullable and draws no `openapi/inferred-nullable`,
@@ -5166,6 +5201,19 @@ the object's openness is `additionalProperties`' alone, closed for `false` and a
 anything else, and the inert keyword is kept verbatim with it
 ([`validation-only`](#validation-only));
 `{type: object, additionalProperties: {…}, unevaluatedProperties: false}` is a `MapT`.
+
+A closure or a typed catch-all over a `Model` holding members its own schema object does not
+declare, a `$ref` target's, an entry's or a branch's, still types the model, the closed subtype its
+author means, but applies to those members too, so the keyword is also kept verbatim under
+`openapi:additionalProperties` (`degraded_lowering`), with one info `openapi/degraded-construct` at
+the keyword naming them; a `patternProperties` is kept so, with its info, only where a declared
+member matches one of its patterns. Where another conjunct requires a member the closure refuses,
+or the catch-all refuses a required member's type, the position admits no instance: one warning
+`openapi/unsatisfiable-schema` at the keyword in place of the info. A union branch requiring such a
+member is dead ([`union-beside-structure`](#union-beside-structure)). Of two closures, the
+position's own types the model and an entry's is kept under its entry key, with an info. A model a
+`$ref` entry brings, closed by its own closure, that declares no member another conjunct requires
+leaves the position no instance, which one warning at the position says.
 `minProperties` and `maxProperties` lower to the `Model`'s `Constraints`, which bound the property
 set's cardinality as against `Additional`'s openness, or to a `MapT`'s, which bound its entry count,
 and to the node alone: a property, a parameter or a header naming the node holds neither
@@ -5226,7 +5274,7 @@ logic; beside one writing patterns alone it closes the model after composition.
   `schema.TestModel_UnevaluatedPropertiesClosedAfterComposition`,
   `schema.TestAllOf_ACatchAllLeavesAClosureAfterCompositionInert`,
   `annotation.TestClosesAfterComposition_OnlyWhereNoAdditionalPropertiesStandsBeside`,
-  `e2e.TestKindInference_AClosureBesideAUnionOfObjectsDistributes`,
+  `e2e.TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing`,
   `e2e.TestKindInference_ACatchAllBesideAUnionOfObjectsDistributes`,
   `schema.TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel`,
   `schema.TestKeepUnclosing_AClosureBesideAnEntrysMembersIsKeptOnce`,
@@ -5520,8 +5568,8 @@ report naming a union of models.
   `e2e.TestKindInference_EachVariantOfATwoKindUnionIsMarked`,
   `e2e.TestKindInference_ATwoKindUnionIsOneInEitherKeywordOrder`,
   `e2e.TestKindInference_AKindAConjunctNamesIsDeclared`,
-  `e2e.TestKindInference_KeywordsNarrowingAKeptUnionNameNoKind`,
-  `e2e.TestKindInference_APropertySetBesideAUnionOfOtherKindsIsTheTopType`,
+  `e2e.TestKindInference_ObjectKeywordsBesideAnObjectAndAStringDistributeByKind`,
+  `e2e.TestKindInference_APropertySetBesideAUnionOfOtherKindsDistributesByKind`,
   `e2e.TestKindInference_AKindReadThroughAnInferredBranchIsMarked`,
   `e2e.TestKindInference_AVariantComposedOverAnInferredBodyIsMarked`,
   `e2e.TestKindInference_ADeclaredKindDecidesBesideAnEntryTheKeywordsClaim`,
@@ -5533,7 +5581,7 @@ report naming a union of models.
   `e2e.TestKindInference_OnlyAKeywordGivingATypeInfersItsKind`,
   `e2e.TestKindInference_AKeywordTypingNothingStillSpeaksOfItsKind`,
   `e2e.TestKindInference_ANarrowingBesideATypingKeywordStaysOnItsModel`,
-  `e2e.TestKindInference_AClosureBesideAUnionOfObjectsDistributes`,
+  `e2e.TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing`,
   `e2e.TestKindInference_ACatchAllBesideAUnionOfObjectsDistributes`,
   `e2e.TestKindInference_AClosureBesideAUnionOfOtherKindsIsTheTopType`,
   `e2e.TestKindInference_AClosedFormBodyBesideAUnionKeysNoPartItsModelsLack`,
@@ -6006,7 +6054,7 @@ no bound ([`string-formats`](#string-formats)).
   `e2e.TestStringConstUnion_ABoundBesideTheSetKeepsTheUnion`,
   `schema.TestConstraints_ACountATypeCannotTakeIsKeptUnread`,
   `schema.TestConstraints_AModifierATypeCannotTakeIsKeptUnread`,
-  `schema.TestKeywordKinds_ListsEveryValueBoundAndTheContentVocabulary`,
+  `schema.TestKeywordAppliesTo_ReadsEveryValueBoundAndTheContentVocabularyByItsKind`,
   `schema.TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo`,
   `schema.TestDeclaredInstanceTypes_ReadsTheTypesASchemaDeclares`,
   `e2e.TestDialectShapes_AreReportedWhereverTheCheckReadsASchema`,

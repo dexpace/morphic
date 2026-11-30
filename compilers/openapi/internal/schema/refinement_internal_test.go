@@ -443,7 +443,7 @@ func TestChooseConjunctToLowerFrom_WalksOnlyTheSetItNarrows(t *testing.T) {
 func TestChooseConjunctToLowerFrom_ComparesEachPairOnce(t *testing.T) {
 	t.Parallel()
 	for _, entry := range []string{
-		"{oneOf: [{type: string, maxLength: %d}, {type: integer}]}",
+		"{type: string, oneOf: [{maxLength: %d}, {minLength: 1}]}",
 		"{type: string, maxLength: %d}",
 	} {
 		for _, n := range []int{16, 32, 64} {
