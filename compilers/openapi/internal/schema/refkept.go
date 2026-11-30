@@ -277,6 +277,10 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 		case unionKeyword(key) && unionSaid(readElectedUnion(loweringContext, position).standing):
 			// A union of value sets the rest's members all satisfy says nothing.
 			return true
+		case unionKeyword(key) && readElectedUnion(loweringContext, position).membersPastBudget > 0:
+			// One listing more members than the enum budget admits is refused
+			// whole, as an enum past it is (lowerMeetPastBudget).
+			return true
 		case unionKeyword(key):
 			// A union the position does not lower from is kept, as the
 			// union reading decides it (keptUnionReason), whatever the

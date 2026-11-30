@@ -292,6 +292,9 @@ type unionReading struct {
 	// (readValueSetMeet).
 	meetMembers    []unionMember
 	refusedMembers []unionMember
+	// membersPastBudget is how many members such a union's branches write
+	// where the enum budget admits fewer, none read, and zero otherwise.
+	membersPastBudget int
 }
 
 // readElectedUnion is schema's unionReading, read once a run.

@@ -60,9 +60,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			return def
 		}
 		if n := len(members); !loweringContext.Limits.MaxEnumMembers.Admits(n) {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityError, diag.BudgetExceeded, written,
-				"enum declares %d members, past the %d-member budget; lowered as any",
-				n, loweringContext.Limits.MaxEnumMembers.Cap()))
+			diags = append(diags, enumPastBudget(loweringContext, written, n))
 			return &ir.Any{TypeCommon: common}
 		}
 		entries := readEnum(members, written)
@@ -91,6 +89,13 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		return td, valueSetReads(loweringContext, site.set, td) | valueSetBoundsRead(site.set, td, takes)
 	})
 	return built, diags
+}
+
+// enumPastBudget is the error a value set written at pointer, listing n
+// members, more than the enum budget admits, draws where it lowers as any.
+func enumPastBudget(loweringContext lowering.Ctx, pointer jsontext.Pointer, n int) ir.Diagnostic {
+	return loweringContext.DiagAt(ir.SeverityError, diag.BudgetExceeded, pointer,
+		"enum declares %d members, past the %d-member budget; lowered as any", n, loweringContext.Limits.MaxEnumMembers.Cap())
 }
 
 // enumNode builds, of common, the node a value set listing entries lowers to at

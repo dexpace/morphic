@@ -36,14 +36,20 @@ type unionMember struct {
 // conjunct, its members an anyOf's every branch's, a oneOf's those one branch
 // alone holds, which the body judges (bodyJudge). The position is what a flat
 // enum of the members admitted lowers to, a branch holding none dead, a
-// refused member dropped and reported. It returns false where nothing but
-// notes stands beside the union, a member converts to no value, or the members
-// admitted are null alone (docs/compilers/openapi.md#union-null-only).
+// refused member dropped and reported; members past the enum budget none
+// read (lowerMeetPastBudget). It returns false where nothing but notes stands
+// beside the union, a member converts to no value, or the members admitted
+// are null alone (docs/compilers/openapi.md#union-null-only).
 func readValueSetMeet(loweringContext lowering.Ctx, schema *statement.Schema, elected conjunctionUnion, rest conjunctionRest) (unionReading, bool) {
 	if !writesBody(loweringContext, schema, rest) {
 		return unionReading{}, false
 	}
-	members, read := unionMembersOf(loweringContext, elected)
+	sets, written := unionValueSets(loweringContext, elected)
+	if !loweringContext.Limits.MaxEnumMembers.Admits(written) {
+		// No member is converted or judged: the budget bounds that cost.
+		return unionReading{dead: make([]bool, len(elected.branches())), lifted: -1, standing: unionMeetsBody, membersPastBudget: written}, true
+	}
+	members, read := unionMembersOf(elected.keyword, sets)
 	if !read {
 		return unionReading{}, false
 	}
@@ -86,21 +92,40 @@ func writesBody(loweringContext lowering.Ctx, schema *statement.Schema, rest con
 	})
 }
 
-// unionMembersOf returns the members of elected, a union of value sets, in the
-// order its branches write them, each once, JSON equality judging two alike
-// (memberOf): an anyOf's every one, a oneOf's those one branch alone holds. It
-// returns false where a member converts to no value or the read passes
-// maxValueSetSchemas.
-func unionMembersOf(loweringContext lowering.Ctx, elected conjunctionUnion) ([]unionMember, bool) {
-	var all []unionMember
-	holders := map[string]map[int]bool{}
+// unionValueSets returns the schemas of each branch of elected, a union of
+// value sets (branchSchemas), and how many members they write, read with no
+// member converted.
+func unionValueSets(loweringContext lowering.Ctx, elected conjunctionUnion) ([][]valueSetSchema, int) {
+	sets := make([][]valueSetSchema, 0, len(elected.branches()))
+	written := 0
 	for i, b := range elected.branches() {
 		rel := elected.rel + ids.Ptr(elected.keyword, strconv.Itoa(i))
-		branch, read := branchMembers(loweringContext, loweringContext.Statements().Subschema(b), rel, i)
+		branch := branchSchemas(loweringContext, loweringContext.Statements().Subschema(b), rel)
+		for _, set := range branch {
+			written += len(set.st.Enum())
+			if set.st.Const() != nil {
+				written++
+			}
+		}
+		sets = append(sets, branch)
+	}
+	return sets, written
+}
+
+// unionMembersOf returns the members the branches of a union of value sets
+// written under keyword list in sets, their schemas (unionValueSets), in the
+// order they write them, each once, JSON equality judging two alike
+// (memberOf): an anyOf's every one, a oneOf's those one branch alone holds.
+// It returns false where a member converts to no value.
+func unionMembersOf(keyword string, sets [][]valueSetSchema) ([]unionMember, bool) {
+	var all []unionMember
+	holders := map[string]map[int]bool{}
+	for i, branch := range sets {
+		members, read := branchMembers(branch, i)
 		if !read {
 			return nil, false
 		}
-		for _, member := range branch {
+		for _, member := range members {
 			if holders[member.key] == nil {
 				holders[member.key] = map[int]bool{}
 				all = append(all, member)
@@ -108,38 +133,48 @@ func unionMembersOf(loweringContext lowering.Ctx, elected conjunctionUnion) ([]u
 			holders[member.key][i] = true
 		}
 	}
-	if elected.keyword == "oneOf" {
+	if keyword == "oneOf" {
 		all = slices.DeleteFunc(all, func(member unionMember) bool { return len(holders[member.key]) > 1 })
 	}
 	return all, true
 }
 
-// branchMembers returns the members the value-set branch st, written at rel,
-// of index branch, lists in its enum, its const and the unions it nests, at
-// any depth, and false where a member converts to no value.
-func branchMembers(loweringContext lowering.Ctx, st *statement.Statement, rel jsontext.Pointer, branch int) ([]unionMember, bool) {
-	type pending struct {
-		st  *statement.Statement
-		rel jsontext.Pointer
-	}
-	queue := []pending{{st: st, rel: rel}}
-	var out []unionMember
-	// pureValueSets read the union whole within maxValueSetSchemas schemas.
-	for read := 0; len(queue) > 0 && read < maxValueSetSchemas; read++ {
-		next := queue[0]
-		queue = queue[1:]
-		for i, node := range next.st.Enum() {
-			out = append(out, unionMember{node: node, rel: next.rel + ids.Ptr("enum", strconv.Itoa(i)), branch: branch})
-		}
-		if constant := next.st.Const(); constant != nil {
-			out = append(out, unionMember{node: constant, rel: next.rel + ids.Ptr("const"), branch: branch})
-		}
+// valueSetSchema is one schema of a branch of a union of value sets, the
+// branch or a union it nests, and where it is written below the position.
+type valueSetSchema struct {
+	st  *statement.Statement
+	rel jsontext.Pointer
+}
+
+// branchSchemas returns the value-set branch st, written at rel, and the
+// schemas of the unions it nests, at any depth, in the order a breadth-first
+// read meets them, which pureValueSets read whole within maxValueSetSchemas.
+func branchSchemas(loweringContext lowering.Ctx, st *statement.Statement, rel jsontext.Pointer) []valueSetSchema {
+	out := []valueSetSchema{{st: st, rel: rel}}
+	for read := 0; read < len(out) && len(out) < maxValueSetSchemas; read++ {
+		next := out[read]
 		choice := next.st.ChoiceKeywords()
 		for i, b := range choice.OneOf {
-			queue = append(queue, pending{st: loweringContext.Statements().Subschema(b), rel: next.rel + ids.Ptr("oneOf", strconv.Itoa(i))})
+			out = append(out, valueSetSchema{st: loweringContext.Statements().Subschema(b), rel: next.rel + ids.Ptr("oneOf", strconv.Itoa(i))})
 		}
 		for i, b := range choice.AnyOf {
-			queue = append(queue, pending{st: loweringContext.Statements().Subschema(b), rel: next.rel + ids.Ptr("anyOf", strconv.Itoa(i))})
+			out = append(out, valueSetSchema{st: loweringContext.Statements().Subschema(b), rel: next.rel + ids.Ptr("anyOf", strconv.Itoa(i))})
+		}
+	}
+	return out[:min(len(out), maxValueSetSchemas)]
+}
+
+// branchMembers returns the members sets, the schemas of the branch of index
+// branch (branchSchemas), list in their enums and consts, and false where a
+// member converts to no value.
+func branchMembers(sets []valueSetSchema, branch int) ([]unionMember, bool) {
+	var out []unionMember
+	for _, set := range sets {
+		for i, node := range set.st.Enum() {
+			out = append(out, unionMember{node: node, rel: set.rel + ids.Ptr("enum", strconv.Itoa(i)), branch: branch})
+		}
+		if constant := set.st.Const(); constant != nil {
+			out = append(out, unionMember{node: constant, rel: set.rel + ids.Ptr("const"), branch: branch})
 		}
 	}
 	for i := range out {
@@ -209,6 +244,9 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 ) (builtPosition, []ir.Diagnostic) {
 	reading := readElectedUnion(loweringContext, schema)
 	elected, _ := readConjunction(loweringContext, schema).electedUnion()
+	if reading.membersPastBudget > 0 {
+		return lowerMeetPastBudget(loweringContext, ts, schema, pointer, st, elected.keyword, reading.membersPastBudget)
+	}
 	site := standingValueSet(schema, pointer, st)
 	site.unionMembers = true
 	takes := meetBoundKinds(loweringContext, schema, reading.meetMembers)
@@ -232,6 +270,25 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 		diags = append(diags, keepEntriesUnread(loweringContext, ts, built.node, schema, pointer, built.read)...)
 	}
 	return built, append(diags, refusedMembers(loweringContext, pointer, reading.refusedMembers)...)
+}
+
+// lowerMeetPastBudget lowers schema, written at pointer, whose conjunction's
+// union of value sets, written under keyword, lists written members, more
+// than the enum budget admits, as an enum past it lowers (lowerEnum): to the
+// top type, reported, the union read and kept nowhere, since keeping it
+// verbatim costs what the budget refuses.
+func lowerMeetPastBudget(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, st stand,
+	keyword string, written int,
+) (builtPosition, []ir.Diagnostic) {
+	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		top := &ir.Any{TypeCommon: common}
+		return top, valueSetReads(loweringContext, schema, top) | keyBit(keyword)
+	})
+	built, diags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, st, built, 0)
+	if built.node != nil {
+		diags = append(diags, keepEntriesUnread(loweringContext, ts, built.node, schema, pointer, built.read)...)
+	}
+	return built, append([]ir.Diagnostic{enumPastBudget(loweringContext, pointer, written)}, diags...)
 }
 
 // meetBoundKinds is the kinds whose value bounds the node a union of value

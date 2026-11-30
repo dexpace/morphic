@@ -2688,7 +2688,9 @@ the members left lowers to beside the body ([`enum-const`](#enum-const)), the un
 mixed `enum` is, each `Literal` minted in the composed namespace where its member is written, which
 the branch writing it, lowered alone, types by itself; a null member is the reference's, as an `enum`
 listing it makes it, under the version and the policy as they read that `enum`. Where the members
-left are null alone, the position admits null alone ([`union-null-only`](#union-null-only)). Where they admit an object or an array, every kind among them, it is the top type, as no entry
+left are null alone, the position admits null alone ([`union-null-only`](#union-null-only)). Where
+the branches list more members than the enum budget admits, none is read: the position is the top
+type an `enum` past it lowers to, with its error, the union kept nowhere. Where they admit an object or an array, every kind among them, it is the top type, as no entry
 was elected to give that shape and a node of the kind would assert members or items none states.
 An entry's `type` naming exactly the kinds the position is then, null aside, names what its node
 is, so it says nothing beyond it and is neither kept nor reported:
@@ -2904,6 +2906,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits`,
   `e2e.TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits`,
   `e2e.TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum`,
+  `schema.TestLowerComponentSchemas_AUnionOfValueSetsTakesTheEnumBudget`,
   `e2e.TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef`,
   `e2e.TestRefConjunction_AnEntrysValueSetLowersAlikeInEitherOrder`,
   `e2e.TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling`,
