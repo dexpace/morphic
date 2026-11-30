@@ -22,10 +22,10 @@ import (
 
 // TestCompile_AThreeModelCycleMeetsItsEnumsInEveryOrder holds a ring of three
 // models each redeclaring id as an enum, written in each of the six orders.
-// Every step of the cycle's fold mints at the least member's key, and only
-// the last is registered, so each order compiles with no error, every model
-// takes the enum all three meet to, every harness oracle passes, the
-// order-invariance one asking, and the six documents are one.
+// The cycle's fold mints at the least member's key, so each order compiles
+// with no error, every model takes the enum all three meet to, every harness
+// oracle passes, the order-invariance one asking, and the six documents are
+// one.
 func TestCompile_AThreeModelCycleMeetsItsEnumsInEveryOrder(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -96,12 +96,10 @@ func ringOf(declarations map[string]string) []string {
 }
 
 // TestCompile_ARingOfObjectsComposesEveryDeclarationInEveryOrder holds rings
-// whose members each redeclare id as an object, written in every order: a
-// later step of the cycle's fold composing an earlier step's model takes its
-// parts in its place, at every depth, so each order compiles with no error,
-// every harness oracle passes, the order-invariance one asking, the documents
-// are one, and the model at each key composes every member's declaration
-// there, as written.
+// whose members each redeclare id as an object, written in every order: each
+// order compiles with no error, every harness oracle passes, the
+// order-invariance one asking, the documents are one, and the model at each
+// key composes every member's declaration there, as written, at every depth.
 func TestCompile_ARingOfObjectsComposesEveryDeclarationInEveryOrder(t *testing.T) {
 	t.Parallel()
 	object := func(name string) string { return "{type: object, properties: {" + name + ": {type: string}}}" }
@@ -181,10 +179,11 @@ func compiledRing(t *testing.T, spec string, order []int, composes map[string][]
 
 // TestCompile_ARingKeepsEveryLosingDeclarationVerbatim holds rings whose
 // members redeclare id as types no one value holds, scalars and objects among
-// them, written in every order: each member's own declaration the last fold
-// does not carry is kept verbatim on every member's id, as a flat fold keeps
-// each it loses, and no report says a member's declaration stays declared on
-// its model.
+// them, written in every order: each member's own declaration the fold does
+// not carry is kept verbatim on every member's id and reported once, as a flat
+// fold keeps and reports each it loses, and no report says a member's
+// declaration stays declared on its model. A declaration the field meets, as
+// the integer meets the number, is not lost.
 func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 	t.Parallel()
 	object := func(name string) string { return "{type: object, properties: {" + name + ": {type: string}}}" }
@@ -193,7 +192,7 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 		lost         []string
 	}{
 		"three kinds":        {map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}"}, []string{"A", "B"}},
-		"four kinds":         {map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}", "D": "{type: number}"}, []string{"A", "B", "C"}},
+		"four kinds":         {map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}", "D": "{type: number}"}, []string{"A", "C"}},
 		"three with objects": {map[string]string{"A": object("a"), "B": "{type: string}", "C": object("c")}, []string{"A", "B"}},
 		"four with objects":  {map[string]string{"A": object("a"), "B": "{type: string}", "C": object("c"), "D": "{type: integer}"}, []string{"A", "B", "C"}},
 	} {
@@ -207,6 +206,10 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 				}
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
 				openapitest.RequireNoErrorDiags(t, diags)
+				want := make([]string, len(tc.lost))
+				for i, lost := range tc.lost {
+					want[i] = "/components/schemas/" + lost + "/properties/id"
+				}
 				for member := range tc.declarations {
 					model, isModel := typeByName(doc, member).(*ir.Model)
 					require.True(t, isModel, "%v: %s", order, member)
@@ -217,31 +220,32 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 						kept = append(kept, string(entry.Provenance.Pointer))
 					}
 					slices.Sort(kept)
-					want := make([]string, len(tc.lost))
-					for i, lost := range tc.lost {
-						want[i] = "/components/schemas/" + lost + "/properties/id"
-					}
 					assert.Equal(t, want, kept, "%v: %s keeps every losing declaration verbatim", order, member)
 				}
 				for _, diagnostic := range diags {
 					assert.NotContains(t, diagnostic.Message, "stays declared on its model", "%v: %s", order, diagnostic.Code)
 				}
-				assert.Len(t, conflicts(diags), len(tc.lost), "%v: one report for each losing declaration", order)
-				for _, diagnostic := range conflicts(diags) {
-					assert.Contains(t, diagnostic.Message, "which is kept verbatim under Unmodeled", "%v", order)
+				var reported []string
+				for _, diagnostic := range diags {
+					if diagnostic.Code == "openapi/conflicting-redeclaration" || diagnostic.Code == "openapi/degraded-construct" {
+						assert.Contains(t, diagnostic.Message, "which is kept verbatim under Unmodeled", "%v", order)
+						reported = append(reported, string(diagnostic.Provenance.Pointer))
+					}
 				}
+				slices.Sort(reported)
+				assert.Equal(t, want, reported, "%v: one report at each losing declaration", order)
 			}
 		})
 	}
 }
 
 // TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps holds rings each of
-// whose later declarations beats what an earlier step of the cycle's fold
-// kept, written in every order. Each losing declaration is reported once,
-// where it is written, naming the declaration whose say the field keeps and
-// that say, as a flat fold of the same declarations reports it: no report
-// names a declaration a later one beat. Where two enums meet in a node the
-// fold mints, the report names the last, whose type the chain kept.
+// whose later declarations beats an earlier one, written in every order. Each
+// losing declaration is reported once, where it is written, naming the
+// declaration whose say the field keeps and that say, as a flat fold of the
+// same declarations reports it: no report names a declaration a later one
+// beat. Where two enums meet in a node the fold mints, the report names the
+// last, whose type the field keeps.
 func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 	t.Parallel()
 	at := func(name string) string { return "/components/schemas/" + name + "/properties/id" }

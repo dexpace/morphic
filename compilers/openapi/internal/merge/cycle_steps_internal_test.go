@@ -66,12 +66,12 @@ func composedNodes(reg ir.TypeRegistry) []string {
 	return out
 }
 
-// TestSettleCompositionCycle_EachStepMintsAWorkingValue pins a three-model
-// ring whose every step meets two enums apart, as cyc3enum writes it: each
-// step's enum is a working value, so the walk registers one node, the last
-// step's, at the least member's key, every model takes it, holding the values
-// all three meet to, and nothing is reported, whether the Merger reads the
-// run's readings of its chains or none.
+// TestSettleCompositionCycle_EachStepMintsAWorkingValue pins a ring past the
+// bound of one fold whose first steps meet two enums apart, as cyc3enum writes
+// them: each step's enum is a working value, so the walk registers one node,
+// the last step's, at the least member's key, every model takes it, holding
+// the values all three meet to, and nothing is reported, whether the Merger
+// reads the run's readings of its chains or none.
 func TestSettleCompositionCycle_EachStepMintsAWorkingValue(t *testing.T) {
 	t.Parallel()
 	for _, runReadings := range []bool{true, false} {
@@ -84,10 +84,10 @@ func TestSettleCompositionCycle_EachStepMintsAWorkingValue(t *testing.T) {
 			reg[id] = &ir.Enum{ID: id, ValueType: ir.PrimitiveString, Members: members}
 			return id
 		}
-		members := cycleOf(reg,
+		members := cycleOf(reg, pastTheBound(
 			cycleMember{name: "A", next: "B", target: enum("type/enum/A", "a", "b", "c", "d")},
 			cycleMember{name: "B", next: "C", target: enum("type/enum/B", "b", "c", "d", "e")},
-			cycleMember{name: "C", next: "A", target: enum("type/enum/C", "c", "d", "e", "f")})
+			cycleMember{name: "C", next: "A", target: enum("type/enum/C", "c", "d", "e", "f")})...)
 		stubbed, _ := stubMerger(reg)
 		if !runReadings {
 			stubbed.AliasChainIndex, stubbed.AliasChainReadings = nil, nil
@@ -261,13 +261,13 @@ func (w misplacingWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought,
 }
 
 // TestSettleCompositionCycle_ANodeRegisteredApartFromItsStageIsAnError pins
-// the check on the commit of a cycle's fold: a walk registering the last
+// the check on the commit of a chain of folds: a walk registering the last
 // step's node under another ID than it staged it at, which would leave every
 // member naming a node the registry lacks, is an internal error at the key.
 func TestSettleCompositionCycle_ANodeRegisteredApartFromItsStageIsAnError(t *testing.T) {
 	t.Parallel()
 	reg := cycleRegistry()
-	members := closingRangeCycle(reg, 3)
+	members := closingRangeCycle(reg, maxFoldDeclarations+1)
 	stubbed, _ := stubMerger(reg)
 	stubbed.Walk = misplacingWalk{stubWalk: stubbed.walk}
 
@@ -281,7 +281,8 @@ func TestSettleCompositionCycle_ANodeRegisteredApartFromItsStageIsAnError(t *tes
 }
 
 // modelRing builds a ring of the named models in reg, in the order given,
-// each declaring id as a model of a member of its own, named for it.
+// each declaring id as a model of a member of its own, named for it, past the
+// bound of one fold (pastTheBound).
 func modelRing(reg ir.TypeRegistry, names ...string) []*ModelPropertyDeclarations {
 	members := make([]cycleMember, len(names))
 	for i, name := range names {
@@ -289,11 +290,12 @@ func modelRing(reg ir.TypeRegistry, names ...string) []*ModelPropertyDeclaration
 		reg[id] = &ir.Model{ID: id, Properties: []ir.Property{declared(name, "type/primitive/string", "/m/"+name+"/properties/"+name)}}
 		members[i] = cycleMember{name: name, next: names[(i+1)%len(names)], target: id}
 	}
-	return cycleOf(reg, members...)
+	return cycleOf(reg, pastTheBound(members...)...)
 }
 
 // TestSettleCompositionCycle_ARingOfModelsComposesEveryDeclaration pins a
-// ring each member of which redeclares id as a model of its own: a later step
+// ring past the bound of one fold each member of which redeclares id as a
+// model of its own: a later step
 // composing an earlier step's model takes its parts in its place, so the
 // ring's one model composes every member's model, in the order they are
 // written and each once, whatever order the members are handed in, and
@@ -349,17 +351,18 @@ func TestStagedMints_ANodeHoldingTheOneItReplacesIsAnError(t *testing.T) {
 }
 
 // TestSettleCompositionCycle_ARingKeepsWhatItsChainLosesVerbatim pins a ring
-// redeclaring id as a string, an integer and a boolean: the chain's first fold
-// keeps A's declaration, and the second, losing what the first folded, keeps
-// B's, as a flat fold keeps each it loses, every member holding both.
+// past the bound of one fold redeclaring id as a string, an integer and a
+// boolean: the chain's first fold keeps A's declaration, and the second,
+// losing what the first folded, keeps B's, as a flat fold keeps each it loses,
+// every member holding both.
 func TestSettleCompositionCycle_ARingKeepsWhatItsChainLosesVerbatim(t *testing.T) {
 	t.Parallel()
 	reg := cycleRegistry()
 	reg["type/primitive/bool"] = &ir.Primitive{ID: "type/primitive/bool", PrimitiveKind: ir.PrimitiveBool}
-	members := cycleOf(reg,
+	members := cycleOf(reg, pastTheBound(
 		cycleMember{name: "A", next: "B", target: "type/primitive/string"},
 		cycleMember{name: "B", next: "C", target: "type/primitive/integer"},
-		cycleMember{name: "C", next: "A", target: "type/primitive/bool"})
+		cycleMember{name: "C", next: "A", target: "type/primitive/bool"})...)
 
 	diags, _ := settleCycle(reg, members)
 
@@ -482,9 +485,10 @@ func TestStagedMints_ARestagedIDForgetsItsParts(t *testing.T) {
 }
 
 // TestSettleCompositionCycle_ANodeNoLaterFoldKeepsIsNeverRegistered pins the
-// commit of a cycle's fold: a ring meeting two enums, whose node the first
-// step stages, then an integer no value of which they hold, which the last
-// step keeps, registers no node, as nothing the member reaches was staged.
+// commit of a chain of folds: a ring past the bound of one fold meeting two
+// enums, whose node the first step stages, then an integer no value of which
+// they hold, which the last step keeps, registers no node, as nothing the
+// member reaches was staged.
 func TestSettleCompositionCycle_ANodeNoLaterFoldKeepsIsNeverRegistered(t *testing.T) {
 	t.Parallel()
 	reg := cycleRegistry()
@@ -496,10 +500,10 @@ func TestSettleCompositionCycle_ANodeNoLaterFoldKeepsIsNeverRegistered(t *testin
 		reg[id] = &ir.Enum{ID: id, ValueType: ir.PrimitiveString, Members: members}
 		return id
 	}
-	members := cycleOf(reg,
+	members := cycleOf(reg, pastTheBound(
 		cycleMember{name: "A", next: "B", target: enum("type/enum/A", "a", "b", "c")},
 		cycleMember{name: "B", next: "C", target: enum("type/enum/B", "b", "c", "d")},
-		cycleMember{name: "C", next: "A", target: "type/primitive/integer"})
+		cycleMember{name: "C", next: "A", target: "type/primitive/integer"})...)
 	stubbed, _ := stubMerger(reg)
 
 	SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})

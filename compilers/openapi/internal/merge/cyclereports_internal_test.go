@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
@@ -42,11 +43,11 @@ func cycleMemberOrders(members []cycleMember) [][]cycleMember {
 }
 
 // TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps pins a ring
-// of three each of whose later declarations beats what an earlier step kept,
-// handed over in every order: each bound lost is reported where its
-// declaration is written, against the value the field keeps, naming the
-// declaration giving it, and so is each type lost, naming the declaration
-// whose type the chain kept.
+// past the bound of one fold, folding as a chain, each of whose later
+// declarations beats what an earlier step kept, handed over in every order:
+// each bound lost is reported where its declaration is written, against the
+// value the field keeps, naming the declaration giving it, and so is each type
+// lost, naming the declaration whose type the chain kept.
 func TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps(t *testing.T) {
 	t.Parallel()
 	pattern := func(text string) *ir.Constraints { return &ir.Constraints{Pattern: text} }
@@ -85,30 +86,71 @@ func TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps(t *testing.T
 			reg := cycleRegistry()
 			reg["type/primitive/bool"] = &ir.Primitive{ID: "type/primitive/bool", PrimitiveKind: ir.PrimitiveBool}
 
-			diags, _ := settleCycle(reg, cycleOf(reg, order...))
+			diags, _ := settleCycle(reg, cycleOf(reg, pastTheBound(order...)...))
 
 			assert.Equal(t, tc.want, reportsByPlace(t, diags), "%s: %v", name, order)
 		}
 	}
 }
 
-// TestSettleCompositionCycle_ALossTheFieldMeetsIsSaidAsItsStepSaidIt pins a
-// ring of a string, an integer, a boolean and a number: the integer, which a
-// step lost to the boolean, meets the number the field keeps, so a fold of
-// the two reports nothing of it, and its report stands as the step made it,
-// beside the others said against the number.
-func TestSettleCompositionCycle_ALossTheFieldMeetsIsSaidAsItsStepSaidIt(t *testing.T) {
-	t.Parallel()
+// metRing is a ring redeclaring id as a string, an integer, a boolean and a
+// number, the number last written.
+func metRing() []cycleMember {
+	return []cycleMember{
+		{name: "A", next: "B", target: "type/primitive/string"},
+		{name: "B", next: "C", target: "type/primitive/integer"},
+		{name: "C", next: "D", target: "type/primitive/bool"},
+		{name: "D", next: "A", target: "type/primitive/number"},
+	}
+}
+
+// metRegistry is cycleRegistry with the boolean and the number metRing
+// declares.
+func metRegistry() ir.TypeRegistry {
 	reg := cycleRegistry()
 	reg["type/primitive/bool"] = &ir.Primitive{ID: "type/primitive/bool", PrimitiveKind: ir.PrimitiveBool}
 	reg["type/primitive/number"] = &ir.Primitive{ID: "type/primitive/number", PrimitiveKind: ir.PrimitiveNumber}
-	members := cycleOf(reg,
-		cycleMember{name: "A", next: "B", target: "type/primitive/string"},
-		cycleMember{name: "B", next: "C", target: "type/primitive/integer"},
-		cycleMember{name: "C", next: "D", target: "type/primitive/bool"},
-		cycleMember{name: "D", next: "A", target: "type/primitive/number"})
+	return reg
+}
 
-	diags, _ := settleCycle(reg, members)
+// TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost pins
+// metRing, handed over in every order, folding as one flat fold does: the
+// integer meets the number, so the field is an integer, the number is met and
+// not lost, and the string and the boolean are lost to the integer, each
+// reported there and kept verbatim.
+func TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost(t *testing.T) {
+	t.Parallel()
+	disagree := func(detail, lost string) string {
+		return `declarations of field "id" disagree: ` + detail + "; kept what the declaration at /B/properties/id says over the one at /" +
+			lost + "/properties/id, which is kept verbatim under Unmodeled"
+	}
+	for _, order := range cycleMemberOrders(metRing()) {
+		reg := metRegistry()
+
+		diags, _ := settleCycle(reg, cycleOf(reg, order...))
+
+		assert.Equal(t, map[string]string{
+			"/A/properties/id": disagree("incompatible types type/primitive/integer and type/primitive/string", "A"),
+			"/C/properties/id": disagree("incompatible types type/primitive/integer and type/primitive/bool", "C"),
+		}, reportsByPlace(t, diags), "%v", order)
+		property := idOf(t, reg, "type/D")
+		assert.Equal(t, ir.TypeID("type/primitive/integer"), property.Type.Target, "%v", order)
+		assert.ElementsMatch(t, []string{
+			losingDeclarationKey + "/A/properties/id", losingDeclarationKey + "/C/properties/id",
+		}, slices.Collect(maps.Keys(property.Unmodeled)), "%v", order)
+	}
+}
+
+// TestSettleCompositionCycle_PastTheBoundAMetLossIsSaidAsItsStepSaidIt pins
+// metRing past the bound of one fold, folding as a chain: the integer, which a
+// step lost to the boolean, meets the number the chain keeps, so a fold of the
+// two reports nothing of it, and its report stands as the step made it,
+// beside the others said against the number.
+func TestSettleCompositionCycle_PastTheBoundAMetLossIsSaidAsItsStepSaidIt(t *testing.T) {
+	t.Parallel()
+	reg := metRegistry()
+
+	diags, _ := settleCycle(reg, cycleOf(reg, pastTheBound(metRing()...)...))
 
 	disagree := func(detail, kept, lost string) string {
 		return `declarations of field "id" disagree: ` + detail + "; kept what the declaration at /" + kept +

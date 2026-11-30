@@ -112,26 +112,52 @@ func componentOwn(members []*ModelPropertyDeclarations) map[string][]declaration
 }
 
 // settleAcross folds decls, every declaration of one wire name the component
-// holds, where at least two are: a chain of pairwise folds in the order they
-// are written, each folding what the ones before it gave (foldedSoFar), every
-// member taking the last at an identity of its own (take). What a step mints
-// is a working value (stagedMints), so each step mints at the keys the last
-// does, and the registry holds the last fold's nodes alone. Each loss is said
-// against the last fold (chainReports.sayAgainst), and each report lists every
-// member's field as decided.
+// holds, where at least two are, every member taking the result at an identity
+// of its own (take), each report listing every member's field as decided.
+// Declarations that fit one fold's bound (maxFoldDeclarations) fold in one
+// flat fold, as a model's own do, so the cycle keeps and reports what that
+// fold keeps and reports; more fold as a chain of pairwise folds in the order
+// they are written (foldChain).
 func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []declaration) []ir.Diagnostic {
 	if len(decls) < 2 {
 		return nil
 	}
 	written := inWrittenOrder(&merger, decls)
 	wire := written[0].property.WireName
+	field := composedMember(merger.IDs, members[0].m, wire)
+	var merged ir.Property
+	var diags []ir.Diagnostic
+	valueSites := map[string]ir.Provenance{}
+	if len(written) <= maxFoldDeclarations {
+		merger.valueSites = valueSites
+		merged, diags = merger.foldAt(written, field, assembledFrom(written))
+		merger.discardDropped(written, merged)
+	} else {
+		merged, valueSites, diags = foldChain(merger, written, field)
+	}
+	assembled, typeSites := assembledFrom(written), merger.typeSites(merged, written)
+	for _, member := range members {
+		id := member.take(merger, merged, assembled)
+		member.typeAt[wire], member.valueAt[wire] = typeSites, valueSites
+		diags = deciding(diags, id)
+	}
+	return diags
+}
+
+// foldChain folds written, more declarations than one fold judges, as a chain
+// of pairwise folds in the order they are written, each folding what the ones
+// before it gave (foldedSoFar), and returns the last fold's result, where it
+// took each field from one declaration, and what the chain reports. What a
+// step mints is a working value (stagedMints), so each step mints at the keys
+// the last does, and the registry holds the last fold's nodes alone. Each loss
+// is said against the last fold (chainReports.sayAgainst).
+func foldChain(merger Merger, written []declaration, field jsontext.Pointer) (ir.Property, map[string]ir.Provenance, []ir.Diagnostic) {
 	step := merger
 	step.staged = &stagedMints{FieldDeclarationContext: merger.Walk, nodes: map[ir.TypeID]stagedMint{},
 		registered: merger.registryLookup(), heldAsPart: map[ir.TypeID]bool{}, registeredAt: map[ir.TypeID]bool{},
 		parts: map[ir.TypeID][]composedPart{}}
 	step.Walk = step.staged
-	chain := chainFold{step: step, written: written, field: composedMember(merger.IDs, members[0].m, wire), folded: written[0],
-		reports: newChainReports(len(written))}
+	chain := chainFold{step: step, written: written, field: field, folded: written[0], reports: newChainReports(len(written))}
 	for next := 1; next < len(written); next++ {
 		chain.fold(next)
 	}
@@ -140,14 +166,7 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 	for _, own := range chain.lostOwn {
 		diags = append(diags, merger.keepLosingDeclaration(&merged, own.property.Provenance, own.source)...)
 	}
-	diags = append(diags, step.staged.commit(merger, merged)...)
-	assembled, typeSites := assembledFrom(written), merger.typeSites(merged, written)
-	for _, member := range members {
-		id := member.take(merger, merged, assembled)
-		member.typeAt[wire], member.valueAt[wire] = typeSites, chain.valueSites
-		diags = deciding(diags, id)
-	}
-	return diags
+	return merged, chain.valueSites, append(diags, step.staged.commit(merger, merged)...)
 }
 
 // chainFold is the chain of pairwise folds settleAcross settles one wire name
