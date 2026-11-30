@@ -34,6 +34,9 @@ var unionPairsAlone = []struct {
 	variants                            int
 	kept                                ir.UnmodeledReason
 	unsatisfied, null, deadWhole        bool
+	// deadBeside names the oneOf branch the anyOf leaves dead where null
+	// alone survives, reported at the oneOf.
+	deadBeside string
 }{
 	{name: "an anyOf each oneOf branch satisfies", oneOf: pairAloneObjects, anyOf: "[{type: object}]",
 		elected: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering},
@@ -52,7 +55,7 @@ var unionPairsAlone = []struct {
 	{name: "scalars sharing a kind", oneOf: "[{type: string}, {type: integer}]",
 		anyOf: "[{type: string, maxLength: 3}, {type: boolean}]", elected: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, deadWhole: true},
 	{name: "scalars sharing a null alone", oneOf: "[{type: string}, {type: 'null'}]",
-		anyOf: "[{type: integer}, {type: 'null'}]", elected: "null", kept: ir.ReasonDegradedLowering, null: true},
+		anyOf: "[{type: integer}, {type: 'null'}]", elected: "null", kept: ir.ReasonDegradedLowering, null: true, deadBeside: "string"},
 	{name: "objects beside scalars", oneOf: pairAloneObjects, anyOf: "[{type: string}, {type: integer}]",
 		elected: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true},
 	{name: "scalars beside objects", oneOf: "[{type: string}, {type: integer}]", anyOf: pairAloneObjects,
@@ -145,6 +148,10 @@ func TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 							kept["openapi:oneOf"] = ir.ReasonDegradedLowering
 							want = append(want, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(site.at) + "/allOf/0/oneOf",
 								contains: []string{"no value with the rest of the schema"}})
+						case pair.deadBeside != "":
+							index := map[bool]int{false: 0, true: 1}[reversed]
+							want = append(want, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(site.at) + "/allOf/0/oneOf",
+								contains: []string{fmt.Sprintf("oneOf/%d: %s", index, pair.deadBeside)}})
 						}
 						requireErrorsAndWarnings(t, diags, want)
 						requirePairAlone(t, kindNode(t, doc, entryPositionID(site.at)), pair.elected, pair.variants, pair.kept, kept)

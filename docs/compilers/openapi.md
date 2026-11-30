@@ -4384,7 +4384,10 @@ schema writes that the `Enum` has no field for is kept unread, as beside a schem
 alone. Wherever the position lowers so, whether the two are written beside an `allOf`, on one of
 its entries or one each on two, a body beside them or none, both are kept that way. A union no
 branch of which shares a value with the rest of the position but null, by one branch, or by any of
-an `anyOf`'s, lowers alike, the info saying so; two branches of a `oneOf` sharing that null alone
+an `anyOf`'s, lowers alike, from the whole conjunction, the info saying so: the `Enum` is typed by
+no kind, as `{type: 'null'}`'s is, the position's `type` admitting the null says nothing more and is
+kept nowhere, and the branches sharing no value are named in one `openapi/unsatisfiable-schema` at
+the union keyword, in every spelling; two branches of a `oneOf` sharing that null alone
 both match it, so the `oneOf` refuses it and the position admits no instance
 ([`union-beside-structure`](#union-beside-structure)), with one warning
 `openapi/unsatisfiable-schema`. A union of null alone on an `allOf` entry beside that entry's own
@@ -4393,6 +4396,7 @@ both match it, so the `oneOf` refuses it and the position admits no instance
 - Cases: `null-only-union`
 - Codes: `openapi/degraded-construct`, `openapi/unsatisfiable-schema`
 - Tests: `schema.TestOneOfAnyOf_NullOnlyLowersAsNullAlone`,
+  `schema.TestUnion_ANullOnlyOutcomeLowersAsItsNullTwin`,
   `schema.TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs`,
   `schema.TestLowerNullAlone_KeepsWhatTheEnumCannotHold`,
   `e2e.TestElection_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere`

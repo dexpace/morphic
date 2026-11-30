@@ -50,9 +50,9 @@ func (vs valueSetSite) pointer() jsontext.Pointer {
 // valueType types the node vs lowers to: own, what its set's schema selects,
 // narrowed by every conjunct where its position refines (conjunctPrimitive),
 // fits saying which primitives the values are of, but where the conjuncts
-// admit null alone together, a union they elect among them
-// (unionLeavesNullAlone), whose node is typed as `{type: 'null'}` types it
-// (docs/compilers/openapi.md#null-alone). The position is the stand's, else
+// admit null alone together, and where a union they elect leaves null alone
+// (unionLeavesNullAlone), whose node is typed as `{type: 'null'}` types it,
+// by no kind (docs/compilers/openapi.md#null-alone). The position is the stand's, else
 // the set's own; a member has none.
 func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
 	if vs.member {
@@ -62,10 +62,13 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 	if vs.at.of != nil {
 		position = vs.at.of
 	}
+	if readElectedUnion(loweringContext, position).standing == unionLeavesNullAlone {
+		// The conjunction admits null alone, as `{type: 'null'}` does, which
+		// types its node by no kind, whatever kind the body names.
+		return ir.PrimitiveAny
+	}
 	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
-	if !refines || refinement.joint.reachable() && sharedKinds(refinement.joint)&refinement.joint.kinds == kindNull ||
-		readElectedUnion(loweringContext, position).standing == unionLeavesNullAlone {
-		// A union the conjunction reads apart leaving null alone does so too.
+	if !refines || refinement.joint.reachable() && sharedKinds(refinement.joint)&refinement.joint.kinds == kindNull {
 		return own
 	}
 	if own == ir.PrimitiveAny && refinement.emptyEnumType != "" {

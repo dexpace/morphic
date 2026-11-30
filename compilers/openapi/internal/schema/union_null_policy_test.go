@@ -4,6 +4,9 @@
 package schema_test
 
 import (
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -188,4 +191,42 @@ func TestUnion_ANullAlonePrincipalIsNamedAsTheNodeItIs(t *testing.T) {
 	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/M/allOf/0/allOf/0")
 	assert.Contains(t, message, `a node of kind "enum"`)
 	assert.NotContains(t, message, "nullable reference")
+}
+
+// TestUnion_ANullOnlyOutcomeLowersAsItsNullTwin holds a union of an integer
+// and null beside a string admitting null, the 3.1 type list and the 3.0
+// nullable, under either policy and in every spelling, to what `{type:
+// 'null'}` lowers to: the empty Enum typed by no kind, keeping the union and
+// no type, the one warning naming the dead integer branch at the union
+// keyword (docs/compilers/openapi.md#union-null-only).
+func TestUnion_ANullOnlyOutcomeLowersAsItsNullTwin(t *testing.T) {
+	t.Parallel()
+	bodies := map[string][2]string{
+		"3.1.0": {"type: [string, 'null']", "{type: 'null'}"},
+		"3.0.3": {"type: string, nullable: true", "{type: object, enum: [null], nullable: true}"},
+	}
+	for version, written := range bodies {
+		spellings := twinSpellings(written[0], "oneOf: [{type: integer}, "+written[1]+"]")
+		var schemas strings.Builder
+		for name, schema := range spellings {
+			schemas.WriteString("    " + name + ": " + schema + "\n")
+		}
+		for _, off := range []bool{false, true} {
+			doc, diags := schema.LowerSpecWith(t, openapitest.ComponentSpecVer(version, schemas.String()),
+				lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
+			openapitest.RequireNoErrorDiags(t, diags)
+			for name := range spellings {
+				label := fmt.Sprintf("%s %s off=%t", version, name, off)
+				enum, ok := typeByName(doc, name).(*ir.Enum)
+				require.True(t, ok, "%s: got %T", label, typeByName(doc, name))
+				assert.Empty(t, enum.Members, label)
+				assert.Equal(t, ir.PrimitiveAny, enum.ValueType, label)
+				assert.Equal(t, []string{"openapi:oneOf"}, slices.Sorted(maps.Keys(enum.Unmodeled)), label)
+				warned := warningsUnder(diags, name)
+				require.Len(t, warned, 1, label)
+				assert.True(t, strings.HasSuffix(string(warned[0].Provenance.Pointer), "/oneOf"), label)
+				assert.Contains(t, warned[0].Message, "oneOf/0: integer", label)
+			}
+		}
+	}
 }

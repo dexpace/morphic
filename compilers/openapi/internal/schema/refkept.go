@@ -424,6 +424,11 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	if routesUnion(loweringContext, schema, schema) {
 		held |= keyBit("discriminator")
 	}
+	if readElectedUnion(loweringContext, schema).standing == unionLeavesNullAlone {
+		// The position is null alone, which a type beside the union admits
+		// or the policy reads it as admitting: it says nothing more.
+		held |= keySetOf("type", "nullable")
+	}
 	for _, key := range []string{"properties", "required"} {
 		if listComposesMembers(loweringContext, refinementValue, schema, key) {
 			held |= keyBit(key)
