@@ -3691,7 +3691,12 @@ its own, and each report is said once, deciding every model's member; a node the
 working value the next reads, so every fold mints at those keys and the registry holds only the last
 fold's nodes. A fold composing a model an earlier fold composed takes that model's parts in its place,
 at any depth, in the order their declarations are written and each once, so a ring of models
-redeclaring a member as objects gives every model one model composing each declaration.
+redeclaring a member as objects gives every model one model composing each declaration. A later
+fold can overrule what an earlier one kept, so no report names what one fold kept: each declaration
+the chain loses something of is reported as a fold of it and the last fold reports it, where it is
+written, naming the declaration whose say the field keeps and that say, as a flat fold of the same
+declarations reports each it loses. Where that fold reports nothing of it, the field's say meeting
+its own, as a number meets an integer, the report its own fold made stands.
 The declarations are read in the order the source writes them, a `$ref` entry's where the entry is
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
@@ -3847,6 +3852,9 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestMembers_ReadsAPartThroughItsAliasesAndNothingElse`,
   `schema.TestMembers_ReadingAModelNotSettledChargesItsComposition`,
   `schema.TestMembers_ACycleReadsNoMemberAsItStands`,
+  `e2e.TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps`,
+  `merge.TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps`,
+  `merge.TestSettleCompositionCycle_ALossTheFieldMeetsIsSaidAsItsStepSaidIt`,
   `merge.TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth`,
   `schema.TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart`,
   `schema.TestMembers_ABaseComposedBesideItsHierarchyBringsNothingAtAnyDepth`,

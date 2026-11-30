@@ -120,11 +120,11 @@ func withBounds(td ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 // saying what they all do (Constraints), whatever their order; a nil set says
 // nothing. A value two sets spell differently takes the spelling of the first
 // written (before) of those giving it. A keyword no one value states keeps the
-// last set's value, where a spec writes the specialization, and disagree hears,
-// once the sets are met, of each earlier set pinning it otherwise: its index,
-// a set the value was kept from, how it differs from that value
-// (keptDifference), and which sets give it (keptValueGivers). None is written.
-func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagree func(i, kept int, detail string, agrees func(j int) bool)) *ir.Constraints {
+// last set's value, and disagree hears, once the sets are met, of each earlier
+// set pinning it otherwise: its index, a set the value was kept from, the
+// keyword's name, how it differs from that value (keptDifference), and which
+// sets give it (keptValueGivers). None is written.
+func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagree func(i, kept int, field, detail string, agrees func(j int) bool)) *ir.Constraints {
 	var setBy [ir.ConstraintKeywordPatternMessage + 1]int
 	var kept *ir.Constraints
 	var conflicts []constraintConflict
@@ -150,7 +150,8 @@ func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagre
 	kept = spellAsWrittenFirst(kept, sets, before)
 	for _, conflict := range conflicts {
 		by, agrees := keptValueGivers(sets, conflict.keyword, kept, conflict.lost, setBy[conflict.keyword])
-		disagree(conflict.lost, by, keptDifference(conflict.keyword, kept, sets[conflict.lost], conflict.detail), agrees)
+		name, _, _ := keywordValue(sets[conflict.lost], conflict.keyword)
+		disagree(conflict.lost, by, name, keptDifference(conflict.keyword, kept, sets[conflict.lost], conflict.detail), agrees)
 	}
 	return kept
 }

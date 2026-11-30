@@ -113,11 +113,11 @@ func componentOwn(members []*ModelPropertyDeclarations) map[string][]declaration
 
 // settleAcross folds decls, every declaration of one wire name the component
 // holds, where at least two are: a chain of pairwise folds in the order they
-// are written, each folding what the ones before it gave, as a hierarchy folds
-// what the level below it settled (foldedSoFar), every member taking the last
-// at an identity of its own (take). What a step mints is a working value
-// (stagedMints), so each step mints at the keys the last does, and the
-// registry holds the last fold's nodes alone. Each report lists every
+// are written, each folding what the ones before it gave (foldedSoFar), every
+// member taking the last at an identity of its own (take). What a step mints
+// is a working value (stagedMints), so each step mints at the keys the last
+// does, and the registry holds the last fold's nodes alone. Each loss is said
+// against the last fold (chainReports.sayAgainst), and each report lists every
 // member's field as decided.
 func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []declaration) []ir.Diagnostic {
 	if len(decls) < 2 {
@@ -125,38 +125,74 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 	}
 	written := inWrittenOrder(&merger, decls)
 	wire := written[0].property.WireName
-	field := composedMember(merger.IDs, members[0].m, wire)
-	var diags []ir.Diagnostic
-	var merged ir.Property
-	var valueSites map[string]ir.Provenance
 	step := merger
 	step.staged = &stagedMints{FieldDeclarationContext: merger.Walk, nodes: map[ir.TypeID]stagedMint{},
 		registered: merger.registryLookup(), heldAsPart: map[ir.TypeID]bool{}, registeredAt: map[ir.TypeID]bool{},
 		parts: map[ir.TypeID][]composedPart{}}
 	step.Walk = step.staged
-	folded := written[0]
-	var lostOwn []declaration
-	for _, next := range written[1:] {
-		pair := []declaration{folded, next}
-		valueSites = map[string]ir.Provenance{}
-		step.valueSites = valueSites
-		stepMerged, stepDiags, lost := step.foldAtLosing(pair, field, assembledFrom(pair))
-		step.discardDropped(pair, stepMerged)
-		diags, merged = append(diags, stepDiags...), stepMerged
-		folded = foldedSoFar(step, merged, pair, valueSites)
-		folded.carries, lostOwn = carriedAfter(pair, lost, lostOwn)
+	chain := chainFold{step: step, written: written, field: composedMember(merger.IDs, members[0].m, wire), folded: written[0],
+		reports: newChainReports(len(written))}
+	for next := 1; next < len(written); next++ {
+		chain.fold(next)
 	}
-	for _, own := range lostOwn {
+	merged, diags := chain.merged, chain.diags
+	diags = append(diags, chain.reports.sayAgainst(step, chain.folded, written, chain.winner, chain.field)...)
+	for _, own := range chain.lostOwn {
 		diags = append(diags, merger.keepLosingDeclaration(&merged, own.property.Provenance, own.source)...)
 	}
 	diags = append(diags, step.staged.commit(merger, merged)...)
 	assembled, typeSites := assembledFrom(written), merger.typeSites(merged, written)
 	for _, member := range members {
 		id := member.take(merger, merged, assembled)
-		member.typeAt[wire], member.valueAt[wire] = typeSites, valueSites
+		member.typeAt[wire], member.valueAt[wire] = typeSites, chain.valueSites
 		diags = deciding(diags, id)
 	}
 	return diags
+}
+
+// chainFold is the chain of pairwise folds settleAcross settles one wire name
+// by: what it has folded so far, and what its steps keep and report.
+type chainFold struct {
+	step    Merger
+	written []declaration
+	field   jsontext.Pointer
+	// merged is what the last step folded to, valueSites where it took each
+	// field from one declaration, and folded merged as the next step reads it
+	// (foldedSoFar).
+	merged     ir.Property
+	valueSites map[string]ir.Provenance
+	folded     declaration
+	// winner is the index into written of the declaration whose type the
+	// chain kept: each step's winner where it is the declaration the step
+	// folded in, and the one before it otherwise.
+	winner int
+	// lostOwn holds the own declarations of the members the chain carried and
+	// then lost (carriedAfter), diags what keeping each step's losses said,
+	// and reports what the steps noted.
+	lostOwn []declaration
+	diags   []ir.Diagnostic
+	reports chainReports
+}
+
+// fold folds what the chain has folded so far with written[next], keeping
+// what the step loses of a declaration the model declares, and records what
+// it notes (chainReports.record).
+func (chain *chainFold) fold(next int) {
+	pair := []declaration{chain.folded, chain.written[next]}
+	chain.valueSites = map[string]ir.Provenance{}
+	chain.step.valueSites = chain.valueSites
+	stepFolding, _ := chain.step.folded(pair, chain.field, assembledFrom(pair))
+	for i := range pair {
+		chain.diags = append(chain.diags, stepFolding.keepLost(i)...)
+	}
+	chain.merged = stepFolding.merged
+	if stepFolding.winner == 1 {
+		chain.winner = next
+	}
+	chain.reports.record(stepFolding, next)
+	chain.step.discardDropped(pair, chain.merged)
+	chain.folded = foldedSoFar(chain.step, chain.merged, pair, chain.valueSites)
+	chain.folded.carries, chain.lostOwn = carriedAfter(pair, stepFolding.lost, chain.lostOwn)
 }
 
 // carriedAfter returns the own declarations of the component's members the

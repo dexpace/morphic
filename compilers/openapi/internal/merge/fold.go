@@ -247,14 +247,15 @@ func (g *Merger) fold(decls []declaration) (ir.Property, []ir.Diagnostic) {
 // field, placed by assembled where no declaration names field
 // (folding.assembled).
 func (g *Merger) foldAt(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (ir.Property, []ir.Diagnostic) {
-	merged, diags, _ := g.foldAtLosing(decls, field, assembled)
-	return merged, diags
+	folding, past := g.folded(decls, field, assembled)
+	merged, diags := folding.finish()
+	return merged, append(diags, g.keepUnjudged(&merged, past)...)
 }
 
-// foldAtLosing is foldAt, and which of the declarations it judges, decls but
-// those past maxFoldDeclarations, it lost something of, each of which it keeps
-// verbatim where the model declares it.
-func (g *Merger) foldAtLosing(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (ir.Property, []ir.Diagnostic, []bool) {
+// folded runs the fold of decls but those past maxFoldDeclarations, which it
+// returns, to its last setting, its reports noted and not yet said
+// (folding.finish).
+func (g *Merger) folded(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (*folding, []declaration) {
 	judged, past := judgedFirst(g, decls)
 	folding := newFolding(g, judged, field)
 	folding.assembled = assembled
@@ -265,8 +266,7 @@ func (g *Merger) foldAtLosing(decls []declaration, field jsontext.Pointer, assem
 	folding.foldDocs()
 	folding.foldAnnotations()
 	folding.foldUnmodeled()
-	merged, diags := folding.finish()
-	return merged, append(diags, g.keepUnjudged(&merged, past)...), folding.lost
+	return folding, past
 }
 
 // maxFoldDeclarations bounds the declarations of one field a fold judges
@@ -464,7 +464,7 @@ func (f *folding) drop(i int) {
 	switch f.rel[f.winner][i] {
 	case relDisjoint:
 		fullDetail := fmt.Sprintf("incompatible types %s and %s", kept, loser)
-		f.disagree(i, f.winner, fullDetail, typedAs(f, f.winner))
+		f.disagree(i, f.winner, jointField, fullDetail, typedAs(f, f.winner))
 		if anonLoser {
 			prunedDetail := fmt.Sprintf("incompatible types (%s vs the declaration at %s)", kept, f.at(i, i))
 			last := f.notes[i][len(f.notes[i])-1]
@@ -491,12 +491,12 @@ func isAnonymousType(fold *folding, id ir.TypeID) bool {
 func dropDegraded(fold *folding, i int, kept, loser ir.TypeID, anonLoser bool, relation string) {
 	keptBy := keptDeclaration(fold, fold.winner, typedAs(fold, fold.winner), jointField)
 	full := fmt.Sprintf("declarations of field %q give types %s and %s %s; kept the type the declaration at %s gives over the one at %s, which %s",
-		fold.merged.WireName, kept, loser, relation, fold.at(keptBy, i), fold.at(i, i), fold.decls[i].keptAs())
+		fold.merged.WireName, kept, loser, relation, atOf(fold, keptBy, i, jointField), atOf(fold, i, i, jointField), fold.decls[i].keptAs())
 	notePair(fold, i, keptBy, ir.SeverityInfo, diag.DegradedConstruct, full, jointField)
 	if anonLoser {
 		last := fold.notes[i][len(fold.notes[i])-1]
 		pruned := fmt.Sprintf("declarations of field %q give types %s; kept %s (from %s) over the declaration at %s, which %s",
-			fold.merged.WireName, relation, kept, fold.at(keptBy, i), fold.at(i, i), fold.decls[i].keptAs())
+			fold.merged.WireName, relation, kept, atOf(fold, keptBy, i, jointField), atOf(fold, i, i, jointField), fold.decls[i].keptAs())
 		recordPrunedDiagnostic(fold, last.code, last.at, full, pruned, loser)
 	}
 }
@@ -523,16 +523,16 @@ func recordPrunedDiagnostic(fold *folding, code string, at ir.Provenance, full, 
 // entry. A keyword a position writes on its node and its property is met
 // twice, and said once. It names as kept the first written of the
 // declarations agreeing with decls[kept] (keptDeclaration), agrees saying
-// which do.
-func (f *folding) disagree(i, kept int, detail string, agrees func(j int) bool) {
+// which, each placed where it writes field, a bound or the type (placeOf).
+func (f *folding) disagree(i, kept int, field, detail string, agrees func(j int) bool) {
 	f.lost[i] = true
 	if slices.ContainsFunc(f.notes[i], func(noteValue note) bool { return noteValue.detail == detail }) {
 		return
 	}
-	keptBy := keptDeclaration(f, kept, agrees, jointField)
+	keptBy := keptDeclaration(f, kept, agrees, field)
 	notePair(f, i, keptBy, ir.SeverityWarning, diag.ConflictingRedecl, fmt.Sprintf("declarations of field %q disagree: %s; "+
-		"kept what the declaration at %s says over the one at %s, which %s", f.merged.WireName, detail, f.at(keptBy, i),
-		f.at(i, i), f.decls[i].keptAs()), jointField)
+		"kept what the declaration at %s says over the one at %s, which %s", f.merged.WireName, detail, atOf(f, keptBy, i, field),
+		atOf(f, i, i, field), f.decls[i].keptAs()), field)
 	f.notes[i][len(f.notes[i])-1].detail = detail
 }
 
@@ -1068,20 +1068,37 @@ func sameEntry(walk FieldDeclarationContext, a, b ir.UnmodeledEntry) bool {
 
 // finish returns the field and, declaration by declaration, what the fold
 // noted there (note.at), keeping each declaration the model declares that it
-// lost something of verbatim (keepLosingDeclaration).
+// lost something of verbatim (keepLost).
 func (f *folding) finish() (ir.Property, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	for i, declaration := range f.decls {
-		for _, note := range f.notes[i] {
-			diagnostic := diag.Newf(note.sev, note.code, note.at, "%s", note.message)
-			if note.kept != nil {
-				diagnostic.Related = []ir.Related{{Role: ir.RelatedKept, Provenance: *note.kept}}
-			}
-			diags = append(diags, diagnostic)
-		}
-		if f.lost[i] && declaration.via == nil {
-			diags = append(diags, f.g.keepLosingDeclaration(&f.merged, declaration.property.Provenance, declaration.source)...)
-		}
+	for i := range f.decls {
+		diags = appendNoteDiagnostics(diags, f.notes[i]...)
+		diags = append(diags, f.keepLost(i)...)
 	}
 	return f.merged, diags
+}
+
+// keepLost keeps decls[i] verbatim beside the field where the fold lost
+// something of it and the model declares it (keepLosingDeclaration), and
+// returns what keeping it reports.
+func (f *folding) keepLost(i int) []ir.Diagnostic {
+	declaration := f.decls[i]
+	if !f.lost[i] || declaration.via != nil {
+		return nil
+	}
+	return f.g.keepLosingDeclaration(&f.merged, declaration.property.Provenance, declaration.source)
+}
+
+// appendNoteDiagnostics appends to diags what notes say, each where it sits
+// (note.at), naming where the declaration it kept is written where it is about
+// a pair (ir.RelatedKept).
+func appendNoteDiagnostics(diags []ir.Diagnostic, notes ...note) []ir.Diagnostic {
+	for _, note := range notes {
+		diagnostic := diag.Newf(note.sev, note.code, note.at, "%s", note.message)
+		if note.kept != nil {
+			diagnostic.Related = []ir.Related{{Role: ir.RelatedKept, Provenance: *note.kept}}
+		}
+		diags = append(diags, diagnostic)
+	}
+	return diags
 }
