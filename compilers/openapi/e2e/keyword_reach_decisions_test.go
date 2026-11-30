@@ -220,8 +220,9 @@ func TestKeywordReach_AnEntrysDynamicRefIsReadAsTheCompositionListsIt(t *testing
 // reproduction: a $ref naming an allOf entry that writes a $dynamicRef reads
 // that entry's schema alone, expanded, so a conjunction of it with an object
 // shares no value, as the same conjunction naming the anchored string does, in
-// either declaration order. The keyword draws one report per fact: Q keeps it,
-// written beside another conjunct, and the entry read alone expands it.
+// either declaration order. The keyword draws one report per fact, each naming
+// the context reading it: Q keeps it, read as its entry beside another
+// conjunct, and the entry read alone as the $ref's target expands it.
 func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -241,7 +242,11 @@ func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
 			if diagnostic.Provenance.Pointer == "/components/schemas/Q/allOf/1/$dynamicRef" {
 				facts = append(facts, diagnostic.Code)
 				if diagnostic.Code == diag.DegradedConstruct {
-					assert.Contains(t, diagnostic.Message, "beside another conjunct", "Q keeps the keyword")
+					assert.Contains(t, diagnostic.Message, "read as an entry of this allOf, was not expanded because it is written beside another conjunct",
+						"Q keeps the keyword, read as its entry")
+				} else {
+					assert.Contains(t, diagnostic.Message, `read alone as the target of the $ref at "/components/schemas/ViaEntry/allOf/0", expanded to`,
+						"the entry read alone expands it")
 				}
 			}
 		}
@@ -249,6 +254,23 @@ func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
 		assert.Equal(t, []string{diag.DegradedConstruct, diag.DynamicRefExpanded}, facts,
 			"one report that Q keeps the keyword, one that the entry read alone expands it")
 	})
+}
+
+// TestKeywordReach_AnEntryReadAloneByAMappingNamesNoRef holds the report on an
+// allOf entry's $dynamicRef read alone where no $ref lands on the entry, a
+// discriminator's mapping naming it: the expansion is read as the target of a
+// reference, and the composition's report as its entry, so neither contradicts
+// the other (docs/compilers/openapi.md#allof-refinement).
+func TestKeywordReach_AnEntryReadAloneByAMappingNamesNoRef(t *testing.T) {
+	t.Parallel()
+	_, diags := compileUnrefused(t, admissionSpec("3.1.0", "",
+		"M: {$dynamicAnchor: m, type: object, properties: {k: {type: string}}}",
+		"Q: {allOf: [{type: object, properties: {a: {type: string}}}, {$dynamicRef: '#m'}]}",
+		"U: {type: object, properties: {k: {type: string}}, discriminator: {propertyName: k, mapping: {x: '#/components/schemas/Q/allOf/1'}}}"))
+	at := "/components/schemas/Q/allOf/1/$dynamicRef"
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DynamicRefExpanded, ir.SeverityInfo, at),
+		"read alone as the target of a reference, expanded to")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at), "read as an entry of this allOf")
 }
 
 // entryOfLink relocates an allOf's first entry to the schema writing it, so a

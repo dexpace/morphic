@@ -2477,7 +2477,10 @@ cannot carry, stands in place (Core 2020-12 §10.2.1.1): `{allOf: [{$dynamicRef:
 as `{$dynamicRef: '#m'}` does, with the same report, and so does an entry standing in place in such
 an entry, `{allOf: [{allOf: [{$dynamicRef: '#m'}]}]}`, which beside another conjunct is kept as the
 entry it stands for is. Every reader of the composition reads an entry so, and a `$ref` naming an
-entry reads its schema alone, so it expands there what the composition listing the entry keeps. One naming no schema is the
+entry reads its schema alone, so it expands there what the composition listing the entry keeps,
+and each report names the reading that drew it: the keyword kept as an entry of the `allOf`, and
+expanded as the target of the least `$ref` landing on the entry, or of a reference where none does,
+as a discriminator's mapping naming it is. One naming no schema is the
 `$ref` it spells ([`references`](#references)), so it lands on none. A union
 beside the `allOf` sharing no kind with the rest, as in
 `{allOf: [{type: string}], anyOf: [{type: integer}, {type: boolean}]}`, is left out of the reading:
@@ -2793,6 +2796,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `e2e.TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt`,
   `e2e.TestKeywordReach_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept`,
   `e2e.TestKeywordReach_AFormatBesideARefReadsKindsWithNullAside`,
+  `e2e.TestKeywordReach_AnEntryReadAloneByAMappingNamesNoRef`,
   `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin`,
   `e2e.TestKeywordReach_AUUIDBesideARefToAStringIsAUUID`,
   `e2e.TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere`,
