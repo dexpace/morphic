@@ -285,3 +285,25 @@ func TestConjunction_ABoundBesideAKeptUnionOverARefIsReadOnce(t *testing.T) {
 	listed := typeByName(doc, "Listed")
 	assert.Equal(t, ir.ReasonDegradedLowering, listed.Common().Unmodeled["openapi:maxItems"].Reason, "the bound is kept, not dropped")
 }
+
+// TestConjunction_AnEntryUnionNoBranchOfWhichLivesWarnsOnce holds the one
+// warning a union on an allOf entry draws where none of its branches lives: a
+// oneOf whose two null branches share the rest's null, which it refuses, its
+// other branch dead, names the dead one; and one every branch of which
+// requires a member the closure beside the allOf refuses names each branch
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestConjunction_AnEntryUnionNoBranchOfWhichLivesWarnsOnce(t *testing.T) {
+	t.Parallel()
+	_, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    NullTwice: {allOf: [{type: [string, 'null']}, {oneOf: [{type: 'null'}, {enum: [null]}, {type: integer}]}]}
+    Refused: {allOf: [{type: object, properties: {a: {type: string}}}, {oneOf: [{required: [z]}, {required: [y]}]}], additionalProperties: false}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name, words := range map[string]string{
+		"NullTwice": "but its null ones admits a value the rest of the allOf admits (allOf/1/oneOf/2: integer)",
+		"Refused":   "(allOf/1/oneOf/0: z; allOf/1/oneOf/1: y)",
+	} {
+		warned := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name)
+		require.Len(t, warned, 1, name)
+		assert.Contains(t, warned[0].Message, words, name)
+	}
+}

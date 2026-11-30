@@ -248,7 +248,6 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		}
 		rest := restOfConjunction(loweringContext, schema, c)
 		out := unionReading{dead: make([]bool, len(elected.branches())), restObject: rest.kinds&kindObject != 0}
-		restEmpty := rest.bodyKinds == 0
 		// A union nothing conjoins with is read against no rest: each branch
 		// is a variant, a null one its null.
 		alone := len(c.passed()) == 0 && !bodySaysMore(loweringContext, schema, c, elected) &&
@@ -259,21 +258,8 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		var fates branchFates
 		for i, b := range elected.branches() {
 			st := loweringContext.Statements().Subschema(b)
-			fate := branchFate(loweringContext, st, rest)
-			switch {
-			case alone && (nullBranch(loweringContext, st) || fate == branchSharesNull && typesNull(loweringContext, schema)):
-				fate = branchSharesNull
-			case alone || restEmpty:
-				// A branch admitting null alone that the reference does not
-				// lift, a union or a $ref of it, stays a variant of a union
-				// lowered alone, but beside a type naming null.
-				// A rest admitting no value is reported as its conjuncts
-				// sharing none, and kills no branch for its own sake.
-				fate = branchLives
-			case fate != branchIsDead && closureRefuses(loweringContext, closer, st):
-				fate = branchIsDead
-				out.refused = true
-			}
+			fate, refused := electedBranchFate(loweringContext, schema, st, rest, alone, closer)
+			out.refused = out.refused || refused
 			fates.note(loweringContext, st, fate, rest)
 			out.dead[i] = fate == branchIsDead
 		}
@@ -293,6 +279,29 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		}
 		return out
 	})
+}
+
+// electedBranchFate is the fate of st, a branch of the union schema's
+// conjunction elects, read against rest, and whether the closure closer
+// refuses it. Of a union lowered alone, a null branch shares its null, as does
+// one admitting null alone beside a type naming null; another such branch, a
+// union or a $ref of it the reference does not lift, stays a variant. A rest
+// admitting no value is reported as its conjuncts sharing none, and kills no
+// branch for its own sake.
+func electedBranchFate(loweringContext lowering.Ctx, schema *statement.Schema, st *statement.Statement, rest conjunctionRest, alone bool,
+	closer closure,
+) (branchFateKind, bool) {
+	fate := branchFate(loweringContext, st, rest)
+	switch {
+	case alone && (nullBranch(loweringContext, st) || fate == branchSharesNull && typesNull(loweringContext, schema)):
+		return branchSharesNull, false
+	case alone || rest.bodyKinds == 0:
+		return branchLives, false
+	case fate != branchIsDead && closureRefuses(loweringContext, closer, st):
+		return branchIsDead, true
+	default:
+		return fate, false
+	}
 }
 
 // branchFates is what the branches of an elected union are, together: whether

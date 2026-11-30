@@ -107,3 +107,21 @@ func TestConjunctsIn_ANilSchemaWritesNone(t *testing.T) {
 	assert.Empty(t, conjunctsIn(lowerer.Ctx, nil))
 	assert.Empty(t, allOfIn(nil))
 }
+
+// TestConjunction_AUnionTheConjunctionDoesNotElectIsReadAsWritten holds the
+// readers asked of a union their position's conjunction does not elect, a
+// principal's read at another position among them: no kind conjoins it, it
+// stands as written beside its body, and which of its keywords is elected
+// is read off its own branches.
+func TestConjunction_AUnionTheConjunctionDoesNotElectIsReadAsWritten(t *testing.T) {
+	t.Parallel()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    U: {type: string, oneOf: [{format: uuid}, {format: email}]}
+    V: {oneOf: [{required: [a]}], anyOf: [{type: object}, {type: string}]}
+`))
+	position, other := conjunctionSchema(t, lowerer, "U"), conjunctionSchema(t, lowerer, "V")
+	assert.Equal(t, statement.JSONSchemaTypeName(""), conjoinedKind(lowerer.Ctx, position, other))
+	at := standingUnionAt(lowerer.Ctx, other, "/components/schemas/V", stand{of: position})
+	assert.Equal(t, other, at.holder)
+	assert.Equal(t, position, at.schema, "it stands at the position read")
+	assert.True(t, anyOfElected(lowerer.Ctx, position, other), "of V, only the anyOf declares shape")
+}

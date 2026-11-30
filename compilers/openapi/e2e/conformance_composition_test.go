@@ -998,7 +998,7 @@ func assertUnionRestatedBranches(t *testing.T, doc *ir.Document, diags []ir.Diag
 	}
 	formats, ok := doc.Types[componentID("RenderFormats")].(*ir.Union)
 	require.True(t, ok, "RenderFormats' branches conjoin with the string, a Union of the encodings")
-	var encodings []ir.TypeID
+	encodings := make([]ir.TypeID, 0, len(formats.Variants))
 	for _, variant := range formats.Variants {
 		encodings = append(encodings, variant.Type.Target)
 	}
