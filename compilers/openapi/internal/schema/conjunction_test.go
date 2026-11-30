@@ -75,11 +75,12 @@ func TestVariantHint_AUseDeclaringAMemberIsNamedByItsPosition(t *testing.T) {
 	assert.Equal(t, "variant_2", union.Variants[2].Name.Hint, "nor does a member an entry declares")
 }
 
-// TestValueSet_AnEmptyEnumBesideAReferenceKeepsTheReference pins the value set
-// that leaves no value beside a $ref and an allOf, as beside an allOf alone:
-// no set to lower, so the election keeps the conjuncts it passed over, each
-// $ref by reference text, wherever written, and reports both keywords.
-func TestValueSet_AnEmptyEnumBesideAReferenceKeepsTheReference(t *testing.T) {
+// TestValueSet_AnEmptyEnumBesideAReferenceKeepsNothing pins the value set that
+// leaves no value beside a $ref and an allOf of another, each to an object:
+// the empty enum lies within both targets, so it is the one fact, the closed
+// empty Enum each target says its own beside, keeping nothing, with the
+// empty enum's warning alone (docs/compilers/openapi.md#enum-const).
+func TestValueSet_AnEmptyEnumBesideAReferenceKeepsNothing(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
     B: {type: object, properties: {b: {type: string}}}
@@ -87,11 +88,9 @@ func TestValueSet_AnEmptyEnumBesideAReferenceKeepsTheReference(t *testing.T) {
 `))
 	en, ok := typeByName(doc, "S").(*ir.Enum)
 	require.True(t, ok, "got %T", typeByName(doc, "S"))
-	assert.ElementsMatch(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, unmodeledKeys(en.Unmodeled))
-	assert.JSONEq(t, `"#/components/schemas/A"`, string(en.Unmodeled["openapi:$ref/0"].Value))
-	assert.JSONEq(t, `"#/components/schemas/B"`, string(en.Unmodeled["openapi:$ref/1"].Value))
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S"),
-		"declares $ref and allOf beside its enum")
+	assert.Empty(t, en.Unmodeled)
+	require.Len(t, diags, 1, "%+v", diags)
+	assert.Equal(t, diag.EmptyEnum, diags[0].Code)
 }
 
 // useTargetOf is the type td, the node a position owns over what its $ref

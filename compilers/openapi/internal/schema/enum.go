@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"slices"
@@ -228,23 +229,6 @@ func emptyEnumFinding(loweringContext lowering.Ctx, pointer jsontext.Pointer) ir
 		"enum declares no member, so this position accepts no value; lowered as a closed enum with no members")
 }
 
-// emptyEnumBesideConst lowers the const site's schema writes beside `enum: []`
-// (setsEnumEmpty): the closed Enum with no member the empty enum lowers to,
-// typed as a Literal of val is, the top type where no primitive types it, so
-// the const says nothing more and is neither kept nor reported, and the one
-// warning is the empty enum's (docs/compilers/openapi.md#enum-const).
-func emptyEnumBesideConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, val ir.Value) (builtPosition, []ir.Diagnostic) {
-	valueType := site.literalType(loweringContext, val)
-	if valueType == "" {
-		valueType = ir.PrimitiveAny
-	}
-	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
-		return td, valueSetReads(site.set, td)
-	})
-	return built, []ir.Diagnostic{emptyEnumFinding(loweringContext, site.written)}
-}
-
 // enumMembers converts the entries enumEntries kept into scalar members,
 // reporting ok=false for an entry that converts to no value, a non-scalar
 // member or members heterogeneous in kind. No entry kept is an Enum with no
@@ -361,7 +345,11 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 		return emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
 	}
 	if err == nil && ownSetsApart(loweringContext, site.set) == setsEnumEmpty {
-		return emptyEnumBesideConst(loweringContext, ts, site, val)
+		// The empty enum is the one fact, its warning the one report, typed as
+		// a Literal of the const is, the top type where no primitive types it
+		// (docs/compilers/openapi.md#enum-const).
+		built, diags := emptyConstSet(loweringContext, ts, site, cmp.Or(site.literalType(loweringContext, val), ir.PrimitiveAny))
+		return built, append(diags, emptyEnumFinding(loweringContext, site.written))
 	}
 	if err == nil && ownSetsApart(loweringContext, site.set) == setsBottom {
 		return ownSetsBottom(loweringContext, ts, site), nil
@@ -392,8 +380,9 @@ func ownSetsBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 
 // emptyConstSet lowers the const site's schema writes where the sets its
 // position's conjuncts state share no member (refinement.sharesNoMember), or
-// its own const and enum do (setsEmpty): the closed Enum of valueType with no
-// member, keeping the const (keepElectedSet), as an enum there lowers.
+// its own const and enum do (setsEmpty), or its enum is `enum: []`
+// (setsEnumEmpty): the closed Enum of valueType with no member, keeping the
+// const (keepElectedSet), as an enum there lowers.
 func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, valueType ir.PrimitiveKind) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {

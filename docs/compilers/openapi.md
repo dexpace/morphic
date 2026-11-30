@@ -2695,9 +2695,9 @@ declaration's is its carrier or its node. An inline entry's keywords fold as
 a `const` or `items`, on an entry or beside the `allOf`, that the principal already says is consumed,
 so `{allOf: [{$ref: Port}], type: integer}` keeps nothing. A principal admitting no value says no
 value set and no union beside it, though no value escapes it: an `enum` or a `const` an entry
-writes is kept as written, reported at its entry as a keyword its node has no home for, but for
-the `const` an `enum: []` lies within, which that empty enum says ([`enum-const`](#enum-const)),
-and a `oneOf` or
+writes is kept as written, reported at its entry as a keyword its node has no home for, but where
+an `enum: []` lies within it, whose warning is the one report ([`enum-const`](#enum-const)), and
+a `oneOf` or
 `anyOf` on an entry or beside the `allOf` is kept as one the principal does not say is (below). A
 keyword holding a mapping on an entry
 beside a `$ref` principal restates the referent's same keyword, which says it already, where every
@@ -2706,8 +2706,9 @@ writes is a note (`title`, `description`, `example`, `examples`, `deprecated`, `
 `$comment`) or an extension, the referent's keyword being read through its own `$ref` once, and the
 two are read as the copies below are: the two validate alike. So `items: {type: string}` beside a `$ref` to a list whose `items` is a `$ref` to
 `{description: d, type: string}` is consumed, and an `items` adding a bound is kept. A key of
-`properties` names a property, no keyword, so `properties` restate the referent's where the two
-name the same properties, each written alike, notes included, and the composition reads them so
+`properties` names a property, no keyword, so `properties` restate the referent's where each names
+a property the referent's name, written alike, notes included, one the referent alone names left as
+it says, and the composition reads them so
 too: beside the one `$ref` of `{allOf: [{$ref: Obj}, {type: object, properties: …}]}` restating
 `Obj`'s, the entry says nothing, and the position lowers as `{allOf: [{$ref: Obj}, {type:
 object}]}` does, the reference where a dry run finds its Model holding nothing beside its Base
@@ -5313,13 +5314,15 @@ with it, their members read as an election reads them, admits no value, flat as 
 it, the closed `Enum` of that type with no member; of lists, of objects or of differing value
 types, which type no `Enum`, the bottom a `false` schema lowers to
 ([`whole-schema-fallbacks`](#whole-schema-fallbacks)), keeping, written flat, each keyword beside
-them under its own key and, on an entry, the entry whole. An `enum: []` beside a `const` lies
-within it, so it is the one fact, flat, on entries or one beside the `allOf`, wherever the `const`
-is written: the closed `Enum` with no member the `const`'s value types, as a `Literal` of it is
-typed, the top type for a value no primitive types, keeping and reporting nothing of the `const`,
-its one report the `openapi/empty-enum` warning where the `enum: []` is written; the conjuncts
-beside a `const` it is elected among stating no `enum` and sharing a value. Each other pair keeps
-the `const` and the `enum`
+them under its own key and, on an entry, the entry whole. An `enum: []` beside a `const`, another
+`enum`, or a `$ref` to a schema stating a type or a set lies within it, so it is the one fact,
+flat, on entries, beside the `allOf` or beside the `$ref`, wherever each is written: the closed
+`Enum` with no member the other set's values or the target's type type, as a `Literal` of a
+`const` is typed and `{type: string, enum: []}` is, the top type where no primitive types them,
+keeping an inline set verbatim under its writer's key
+([`allof-inline-residue`](#allof-inline-residue)) and nothing of a `$ref`, whose target states its
+own, its one report the `openapi/empty-enum` warning where the `enum: []` is written; the
+conjuncts beside it share a value, write no union, and say nothing else but notes. Each other pair keeps the `const` and the `enum`
 verbatim (`degraded_lowering`) and is reported once, as an `openapi/unsatisfiable-schema` warning in
 place of the info [`competing-keywords`](#competing-keywords) draws: at the schema writing them, but
 where they make the position holding the entry the bottom, the bottom's own, naming the entry as
@@ -5349,8 +5352,11 @@ lowered first.
   `schema.TestEnum_ReportsWhyAFormatStayedVerbatim`,
   `schema.TestScalar_AnEncodedFormatBesideAValueSetLowersAsByteDoes`,
   `schema.TestEnum_NarrowsARedeclaredPrimitiveInEitherOrder`,
-  `schema.TestEmptyEnum_BesideAConstIsTheClosedEmptyEnumOfItsValue`,
+  `schema.TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues`,
   `schema.TestEmptyEnum_BesideAConstTypedByNoPrimitiveIsTheTopType`,
+  `schema.TestEmptyEnum_BesideARefIsTheClosedEmptyEnumOfItsTarget`,
+  `schema.TestEmptyEnum_TheEntrySpellingLowersAsBesideTheAllOf`,
+  `schema.TestEmptyEnum_BesideARefStatingNoKindKeepsTheRef`,
   `schema.TestEnumAsUnion_UnconvertibleMemberBecomesAny`,
   `schema.TestEnumAsUnion_ExclusiveWhereNoInstanceMatchesTwoEntries`,
   `schema.TestNullableInference_AnEnumsNullMemberFollowsTheReadingInForce`,
@@ -6062,7 +6068,10 @@ within the `Limits.MaxEnumMembers` past which an `enum` lowers to the top type, 
 naming only `null`, with neither beside it, lowers so too, not to the top type behind a nullable
 reference, which admits every value: `{anyOf: [{}, {type: "null"}]}` lowers to that, and a consumer
 could not tell the two apart. The `Enum`'s `ValueType` is what the schema's `type` and `format`
-select, as an enumeration's is, the top type where they select none. A keyword the `Enum` has no
+select, as an enumeration's is, the top type where they select none, and no other conjunct of an
+`allOf` narrows it, as none admits a value of a type it names: `{allOf: [{type: [string, 'null']},
+{type: 'null'}]}` is the `Enum` `{type: 'null'}` is, written beside the `allOf` or on an entry, and
+so is its 3.0 spelling with `enum: [null]`. A keyword the `Enum` has no
 field for, such as `properties`, `items`, a `format` or a bound, is kept unread
 ([`shape-applicator`](#shape-applicator)) under `openapi:<keyword>` (`degraded_lowering`), with an
 info `openapi/degraded-construct` at the schema, and the `type` draws nothing, an `Enum` with no
@@ -6084,7 +6093,8 @@ wherever it stands.
   `schema.TestLowerNullAlone_EveryPositionNamesAnEnumWithNoMember`,
   `schema.TestLowerNullAlone_IsToldFromTheTopType`,
   `schema.TestLowerNullAlone_KeepsWhatTheEnumCannotHold`,
-  `schema.TestRefinement_ANullOnlyEntryIsTheNull`
+  `schema.TestRefinement_ANullOnlyEntryIsTheNull`,
+  `schema.TestNullJoint_A30NullEntryLowersAsItsTwin`
 
 ## 7. Schemas: keywords beyond the shape
 
@@ -6180,7 +6190,10 @@ it does any kept under `Unmodeled` ([`allof-redeclared-property`](#allof-redecla
 of two such counts the later declaration's is kept and the other is reported and kept with its
 declaration. A count literal that is no non-negative integer is the rule table's to report
 ([`validation`](#validation)) and reaches no field, nor is it kept. A number carried as text holds
-no bound ([`string-formats`](#string-formats)).
+no bound ([`string-formats`](#string-formats)). A `$ref` landing on no schema with a bound beside
+it, or as the one entry of an `allOf` with a bound beside the `allOf`, cuts nothing: the position
+lowers as the same schema without the `$ref` does, its own `type` deciding the node that holds the
+bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
 
 - Cases: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`
 - Codes: `openapi/invalid-numeric-literal`, `openapi/invalid-exclusive-bound`,
@@ -6268,10 +6281,7 @@ no bound ([`string-formats`](#string-formats)).
   [`allof-redeclared-property`](#allof-redeclared-property) (#1889). A bound left unread is reported
   at its position, with the other unread keywords, not at the keyword. A bound beside an enum a
   promotion opens, which bounds the values it does not list, is kept verbatim as a closed one's is
-  (#2004). A `$ref` landing on no schema with a keyword beside it, or as the one entry of an `allOf`
-  with a keyword beside the `allOf`, makes the position a `Model` with no member, keeping the `$ref`
-  and each keyword a model has no home for, a `type` among them, rather than leaving the position's
-  own `type` to decide (#2091).
+  (#2004).
 
 ### `validation-only`
 

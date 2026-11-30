@@ -56,8 +56,11 @@ type outcomeKeeps struct {
 	// as text the position lowers to meet in (boundHomes.textMet).
 	textMet textVoices
 	// setsApart marks a refinement whose value sets share no member, which its
-	// one warning reports, so no conjunct keeping one reports it apart.
-	setsApart bool
+	// one warning reports, so no conjunct keeping one reports it apart, and
+	// setsBesideEmpty one whose `enum: []` is the one fact beside sets sharing
+	// a value, each kept as written under the empty enum's one warning
+	// (emptyEnumBeside).
+	setsApart, setsBesideEmpty bool
 }
 
 // wholeRefEntry is one $ref entry of an allOf a refinement keeps whole, the
@@ -83,7 +86,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		return referenceOutcomeKeeps(loweringContext, schema, target, pointer)
 	}
 	otherOutcomeKeeps := outcomeKeeps{comp: refinement.comp, refined: true, principal: refinement.principal, cutBy: refinement.cutBy,
-		setsApart: refinement.sharesNoMember}
+		setsApart: refinement.sharesNoMember, setsBesideEmpty: refinement.emptyEnumType != ""}
 	if decisionOf(loweringContext, schema).keepsAllOfWhole {
 		otherOutcomeKeeps.keywords, otherOutcomeKeeps.allOfWhole = []string{"allOf"}, true
 		return otherOutcomeKeeps
@@ -128,8 +131,11 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		}
 		standsHere := standing && refinement.principalIs(entry)
 		switch {
-		case entry.schema.Ref != nil:
+		case keepsRef(refinement, entry):
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
+		case entry.schema.Ref != nil:
+			// The empty enum within its target is the one fact: the target says
+			// its own (emptyEnumBeside).
 		case stated(entry.schema.Schema):
 			// The principal's node keeps what it passes over (preserveUnusedCombinator).
 			// An enum a const passes over, the conjunct's own or one elected
@@ -144,6 +150,13 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	otherOutcomeKeeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return residues[i] }, foldedEntries, isAdditionalProperties)
 	finishEntryKeeps(loweringContext, schema, refinement, otherOutcomeKeeps.entries, homes.numberText, pair, constElected, pointer)
 	return otherOutcomeKeeps
+}
+
+// keepsRef reports whether the refinement refinementValue keeps the $ref
+// entry allOfEntryValue writes: every one it does not lower from, but beside
+// an empty enum lying within its target, the one fact (emptyEnumBeside).
+func keepsRef(refinementValue refinement, allOfEntryValue allOfEntry) bool {
+	return allOfEntryValue.schema.Ref != nil && refinementValue.emptyEnumType == ""
 }
 
 // finishEntryKeeps says of each of entries, what the refinement of schema,
@@ -442,18 +455,17 @@ func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded
 // referent writes it alike (restatedByReferent), or it is a format its value
 // set's ValueType, typed, holds, or a redaction. A node admitting null alone
 // says a read `nullable`. No value set is said where the sets share no member
-// or meet, and a principal admitting no value says no set, each kept as
-// written, but an `enum: []` beside consts. A union is the union reading's to
-// keep (keptUnion, residueRead), never asked here
+// or meet, and a principal admitting no value says no set: each is kept as
+// written. A union is the union reading's to keep (keptUnion, residueRead),
+// never asked here
 // (docs/compilers/openapi.md#allof-refinement).
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
 	if refinementValue.besideRef.consumes(schema, key) {
 		return true
 	}
-	if (refinementValue.sharesNoMember || refinementValue.meet || !refinementValue.held.reachable() && refinementValue.emptyEnumType == "") &&
-		(key == "enum" || key == "const") {
+	if (refinementValue.sharesNoMember || refinementValue.meet || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
 		// Sets sharing no member are each kept, though an empty one, within
-		// every set, says them all where it alone leaves none (emptyEnumBeside).
+		// every set, says them all.
 		return false
 	}
 	if key == "nullable" {
@@ -515,11 +527,10 @@ func restatedByReferent(loweringContext lowering.Ctx, refinementValue refinement
 
 // restatesReferentProperties reports whether the properties schema writes, on
 // an allOf entry or beside it, restate those of the schema the $ref statement
-// ref lands on, so they say nothing beside it: the two name the same
-// properties, each written alike, notes included, and read against one base,
-// as two copies are (sameText). The referent's properties are compared whole,
-// so one it names that schema's do not is no restatement
-// (docs/compilers/openapi.md#allof-refinement).
+// ref lands on, so they say nothing beside it: each names a property the
+// referent's name, written alike, notes included, and read against one base,
+// as two copies are (sameText), a property the referent alone names left as
+// it says (docs/compilers/openapi.md#allof-refinement).
 func restatesReferentProperties(loweringContext lowering.Ctx, ref *statement.Statement, schema *statement.Schema) bool {
 	written := schema.ObjectKeywords().Properties
 	if len(written) == 0 {
@@ -531,9 +542,6 @@ func restatesReferentProperties(loweringContext lowering.Ctx, ref *statement.Sta
 		return false
 	}
 	held := referent.ObjectKeywords().Properties
-	if len(held) != len(written) {
-		return false
-	}
 	byName := make(map[string]statement.Subschema, len(held))
 	for _, sub := range held {
 		byName[sub.Name] = sub
@@ -605,7 +613,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, cl
 	}
 	var entries annotation.KeptKeywordClaims
 	for _, keptEntryValue := range k.entries {
-		keptEntryValue.carried, keptEntryValue.setsApart = carried, k.setsApart
+		keptEntryValue.carried, keptEntryValue.setsApart = carried, k.setsApart || k.setsBesideEmpty
 		role := annotation.WritesBeside
 		if lowersFrom(k.principal, keptEntryValue.entry) {
 			role = annotation.WritesLoweredFrom

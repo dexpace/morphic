@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"math/bits"
 	"slices"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -646,32 +647,49 @@ func setsStated(conjuncts []conjunct) int {
 
 // emptyEnumBeside returns the ValueType of the closed empty Enum the conjuncts
 // lower to where they share no value only for an inline `enum: []` among them:
-// the others state a const and share a value, so the empty enum, within each,
-// is the one fact, typed by the kinds of the members they share (setsPrimitive),
-// as `{type: string, enum: []}` is by its type. It returns "" for any other
-// conjuncts (docs/compilers/openapi.md#enum-const).
+// the others, each an inline const or enum, a $ref to a schema stating a type
+// or a set, or notes, share a value, so the empty enum, within each, is the one
+// fact, typed by the kinds of what they share (setsPrimitive), as
+// `{type: string, enum: []}` is by its type, an inline set kept as written and
+// a $ref's target left to say its own. It returns "" for any other conjuncts
+// (docs/compilers/openapi.md#enum-const).
 func emptyEnumBeside(conjuncts []conjunct) ir.PrimitiveKind {
 	if !statesEmptySet(conjuncts) {
 		return ""
 	}
-	rest, consts := admitted{kinds: kindAny}, 0
+	rest, others := admitted{kinds: kindAny}, 0
 	for _, cj := range conjuncts {
-		inline := cj.entry == nil || cj.entry.schema.Ref == nil
-		switch {
+		switch inline := cj.entry == nil || cj.entry.schema.Ref == nil; {
+		case inline && declaresUnion(cj.schema):
+			// A union's branches its own rules weigh.
+			return ""
 		case inline && writesEmptyEnum(cj.schema):
 			continue
-		case cj.read.fixed && (!inline || cj.schema.Const() == nil):
-			// A set an enum states, or a $ref's target, keeps its own reading.
+		case !inline && !cj.read.fixed && cj.read.kinds == kindAny:
+			// A $ref to a schema stating no kind, one naming nothing or leading
+			// round a loop among them, says nothing the empty enum lies within.
 			return ""
-		case cj.read.fixed:
-			consts++
+		case !inline, cj.read.fixed:
+			others++
+		case !writesNotesOnly(cj.schema):
+			return ""
 		}
 		rest = rest.and(cj.read)
 	}
-	if consts == 0 || !rest.reachable() {
+	if others == 0 || !rest.reachable() {
 		return ""
 	}
 	return setsPrimitive(sharedKinds(rest) & rest.kinds)
+}
+
+// writesNotesOnly reports whether schema writes nothing an instance is held
+// to but the allOf its statement flattens: notes, extensions and keys that say
+// nothing of the instance (statement.ReadBeside).
+func writesNotesOnly(schema *statement.Schema) bool {
+	return !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
+		return statement.ReadBeside(key, "") && (key.Name != "allOf" || len(schema.AllOf) == 0) &&
+			!slices.Contains(noteKeywords, key.Name) && !strings.HasPrefix(key.Name, "x-")
+	})
 }
 
 // setsPrimitive is the primitive an Enum of members of kinds takes, as

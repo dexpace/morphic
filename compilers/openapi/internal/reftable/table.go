@@ -717,10 +717,11 @@ func recursiveAnchorsOf(ids *identifiers, b *bases, reachValue reach) map[DocID]
 		}
 		out[id] = recursiveAnchorsValue
 	}
-	reached := reachValue.reachers(origins)
+	walk := newReachWalk(reachValue)
+	walk.from(origins)
 	for _, recursiveAnchors := range out {
 		for root := range recursiveAnchors.reached {
-			recursiveAnchors.reached[root] = reached(root)
+			recursiveAnchors.reached[root] = walk.reachedByAnother(root)
 		}
 	}
 	return out

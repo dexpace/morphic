@@ -36,6 +36,10 @@ func TestNullJoint_ConjunctsSharingOnlyNullLowerAsTheirTwin(t *testing.T) {
 		"beside":               {"3.1.0", "{type: [string, 'null'], allOf: [{type: [integer, 'null']}]}"},
 		"beside after":         {"3.1.0", "{allOf: [{type: [integer, 'null']}], type: [string, 'null']}"},
 		"three entries":        {"3.1.0", "{allOf: [{type: [string, 'null']}, {type: [integer, 'null', boolean]}, {type: [boolean, 'null']}]}"},
+		"a null entry":         {"3.1.0", "{allOf: [{type: [string, 'null']}, {type: 'null'}]}"},
+		"a null entry first":   {"3.1.0", "{allOf: [{type: 'null'}, {type: [string, 'null']}]}"},
+		"a null entry beside":  {"3.1.0", "{type: [string, 'null'], allOf: [{type: 'null'}]}"},
+		"a null type beside":   {"3.1.0", "{type: 'null', allOf: [{type: [string, 'null']}]}"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -72,5 +76,29 @@ func TestNullJoint_ARefSharingOnlyNullIsKept(t *testing.T) {
 			}
 		}
 		assert.Equal(t, 1, infos, schema)
+	}
+}
+
+// TestNullJoint_A30NullEntryLowersAsItsTwin holds the 3.0 spelling of a
+// conjunct admitting null alone, `enum: [null]` with `nullable: true`, beside
+// a nullable string, in either order: the position is the Enum its twin is,
+// typed by no conjunct (docs/compilers/openapi.md#null-alone).
+func TestNullJoint_A30NullEntryLowersAsItsTwin(t *testing.T) {
+	t.Parallel()
+	const null = "{enum: [null], nullable: true}"
+	twin, _ := parseFull(t, openapitest.ComponentSpecVer("3.0.3", "    S: "+null+"\n"))
+	want, ok := typeByName(twin, "S").(*ir.Enum)
+	if !assert.True(t, ok, "got %T", typeByName(twin, "S")) {
+		return
+	}
+	for _, schema := range []string{
+		"{allOf: [{type: string, nullable: true}, " + null + "]}",
+		"{allOf: [" + null + ", {type: string, nullable: true}]}",
+	} {
+		doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.0.3", "    S: "+schema+"\n"))
+		enum, ok := typeByName(doc, "S").(*ir.Enum)
+		if assert.True(t, ok, "%s: got %T", schema, typeByName(doc, "S")) {
+			assert.Empty(t, cmp.Diff(want, enum), schema)
+		}
 	}
 }
