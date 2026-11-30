@@ -149,8 +149,17 @@ func assertRefSiteKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	for name, model := range map[string]*ir.Model{"RefRequired": required, "RefAdditionalProperties": closed, "RefDiscriminator": discriminated} {
 		require.NotNil(t, model.Base, name)
 		assert.Equal(t, componentID("RefTargetObj"), model.Base.Target, name)
-		assert.Empty(t, model.Unmodeled, name)
 		assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name), name)
+		if name == "RefAdditionalProperties" {
+			// The closure applies to the member the target brings, which its
+			// own object does not declare, so it is also kept, with one info.
+			assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, model.Unmodeled, "openapi:additionalProperties").Reason)
+			assert.Len(t, model.Unmodeled, 1, name)
+			assert.Equal(t, []ir.Severity{ir.SeverityInfo},
+				diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+"/additionalProperties"), name)
+			continue
+		}
+		assert.Empty(t, model.Unmodeled, name)
 	}
 
 	ctl, ok := doc.Types[componentID("RefConstrained")].(*ir.Scalar)
@@ -1376,16 +1385,20 @@ func assertCoDeclaredKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 	anyOf := `[{"type":"number"},{"type":"boolean"}]`
 	both, ok := doc.Types[componentID("BothCombinators")].(*ir.Union)
 	require.True(t, ok, "oneOf becomes the union")
-	assert.Len(t, both.Variants, 2, "with a variant per oneOf branch")
+	require.Len(t, both.Variants, 1, "a variant per oneOf branch sharing a value with the anyOf")
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), both.Variants[0].Type.Target)
 	assertKeptRaw(t, both.Unmodeled, "openapi:anyOf", anyOf)
+	assertKeptRaw(t, both.Unmodeled, "openapi:oneOf", `[{"type":"string"},{"type":"integer"}]`)
+	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
+		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/BothCombinators/oneOf"),
+		"BothCombinators warns of its string branch at the oneOf")
 
-	// Suppressing the {X, null} collapse is what gives this one a node of its
-	// own: collapsing would resolve the position to the shared string primitive,
-	// which must never carry one declaration's keywords.
-	nullable, ok := doc.Types[componentID("NullableWithCombinators")].(*ir.Union)
-	require.True(t, ok, "a co-declared anyOf stops the {X, null} collapse")
-	assert.Len(t, nullable.Variants, 1, "the null branch still lifts off the variant list")
-	assertKeptRaw(t, nullable.Unmodeled, "openapi:anyOf", anyOf)
+	// No branch of the oneOf shares a value with the anyOf, so the position
+	// is the top type, keeping both unions.
+	nullable := doc.Types[componentID("NullableWithCombinators")]
+	require.NotNil(t, nullable)
+	assertKeptRaw(t, nullable.Common().Unmodeled, "openapi:anyOf", anyOf)
+	assertKeptRaw(t, nullable.Common().Unmodeled, "openapi:oneOf", `[{"type":"string"},{"type":"null"}]`)
 
 	for _, at := range []string{
 		"NarrowedEnum/allOf/0", "NarrowedConst/allOf/0", "ConstWithinEnum", "BothCombinators",
@@ -1569,8 +1582,12 @@ func indexByParam(bindings []ir.HTTPParamBinding) map[string]ir.HTTPParamBinding
 func assertMergeDepthBound(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	const code = "openapi/degraded-construct"
 	for _, name := range []string{"Str", "Int", "Arr", "Obj", "Doc", "Enum", "Log", "Disc"} {
-		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, code, "/components/schemas/"+name),
-			"%s: one warning, at the schema", name)
+		// Log's oneOf, an integer branch of which shares no kind with its
+		// string body, is kept by the body's node with an info of its own.
+		warnings := slices.DeleteFunc(diagsAt(diags, code, "/components/schemas/"+name), func(severity ir.Severity) bool {
+			return severity != ir.SeverityWarning
+		})
+		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, warnings, "%s: one warning, at the schema", name)
 	}
 	assert.Len(t, diagsAt(diags, code, ""), 1, "the document's own warning names no position")
 

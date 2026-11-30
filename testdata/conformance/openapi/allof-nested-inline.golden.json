@@ -328,6 +328,16 @@
         "description": "grouped"
       },
       "sensitive": false,
+      "unmodeled": {
+        "openapi:additionalProperties": {
+          "reason": "degraded_lowering",
+          "value": false,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/0/additionalProperties"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described"
@@ -716,13 +726,22 @@
         "source": 0,
         "pointer": "/components/schemas/U"
       }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "additionalProperties also applies to a, b, which the composition brings and its own object does not declare; the model takes it as the closed subtype written, and it is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Described/allOf/0/additionalProperties"
+      }
     }
   ],
   "sources": [
     {
       "format": "openapi@3.1",
       "path": "allof-nested-inline.yaml",
-      "hash": "0a8e7c35fcf7ebfe717d0b6cf66edbb9eb888f48b6059aad4ce7f26c4d3d9945"
+      "hash": "db8eb1308c678e2f62fc4c0bbec1cf426306226bc658302fddd12ef101e5a9ec"
     }
   ]
 }

@@ -43,11 +43,17 @@ func (h boundHomes) reads(schema *statement.Schema) keySet {
 // beside its allOf. A carrier or an alias holds the value bounds the types the
 // position admits take (boundKinds), and collection bounds where it is a use of
 // the principal, a reference (referenceReads), where those types admit an
-// array. A node the position owns holds what the lowering that builds it folds
-// of them (boundsHeldAt).
+// array, as does the alias a position over a $ref principal owns where a union
+// kept beside it needs a node of its own (lowerBesideUnmodeledUnion). Any other
+// node the position owns holds what the lowering that builds it folds of them
+// (boundsHeldAt).
 func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) boundHomes {
-	if !LoweredToOwnNode(loweringContext, pointer, target) {
-		refinement, refined := refinementOf(loweringContext, schema, pointer)
+	refinement, refined := refinementOf(loweringContext, schema, pointer)
+	refPrincipal := refined && refinement.principal != nil && refinement.principal.schema.Ref != nil
+	if _, set := valueSetPrincipal(refinement); refined && set {
+		refPrincipal = false
+	}
+	if !LoweredToOwnNode(loweringContext, pointer, target) || refPrincipal {
 		takes := boundKinds(loweringContext, schema)
 		return boundHomes{value: takes, collection: refined && refinement.principal != nil && takes&kindArray != 0}
 	}

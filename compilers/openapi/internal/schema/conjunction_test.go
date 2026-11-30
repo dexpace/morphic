@@ -239,3 +239,44 @@ func TestUnion_ANoteBesideAVariantsRefRidesOnItsBranchNode(t *testing.T) {
 	assert.Equal(t, componentID("Mixed"), useTargetOf(t, branch))
 	assert.Equal(t, "the mixed variant", branch.Docs.Description)
 }
+
+// TestConjunction_AUnionOfNullAloneIsAVariant pins a union lowered alone whose
+// one branch is itself a union admitting null alone, inline or named: the
+// reference lifts no such branch, so it stays a variant behind a nullable
+// reference, and null is admitted (docs/compilers/openapi.md#union-null-only).
+func TestConjunction_AUnionOfNullAloneIsAVariant(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    N: {anyOf: [{type: 'null'}]}
+    Inline: {anyOf: [{anyOf: [{type: 'null'}]}]}
+    Named: {oneOf: [{$ref: '#/components/schemas/N'}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"Inline", "Named"} {
+		union, ok := typeByName(doc, name).(*ir.Union)
+		require.True(t, ok, "%s stays a union; got %T", name, typeByName(doc, name))
+		require.Len(t, union.Variants, 1, name)
+		assert.True(t, union.Variants[0].Type.Nullable, "%s admits null through its variant", name)
+	}
+}
+
+// TestConjunction_ABoundBesideAKeptUnionOverARefIsReadOnce pins a bound
+// written beside a union one branch of which shares no kind with the $ref to a
+// string it conjoins with, beside the allOf or on its entry: the alias the
+// position owns to keep the union holds the bound, which is not also kept
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestConjunction_ABoundBesideAKeptUnionOverARefIsReadOnce(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    T: {type: string}
+    Beside: {allOf: [{$ref: '#/components/schemas/T'}], minLength: 1, oneOf: [{type: string, maxLength: 5}, {type: boolean}]}
+    Entry: {allOf: [{$ref: '#/components/schemas/T'}, {minLength: 1, oneOf: [{type: string, maxLength: 5}, {type: boolean}]}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"Beside", "Entry"} {
+		node, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s is the alias of T; got %T", name, typeByName(doc, name))
+		require.NotNil(t, node.Constraints, name)
+		assert.Equal(t, int64(1), *node.Constraints.MinLength, name)
+		assert.NotContains(t, node.Unmodeled, "openapi:minLength", "%s reads the bound, so keeps none", name)
+		assert.Contains(t, node.Unmodeled, "openapi:oneOf", name)
+	}
+}

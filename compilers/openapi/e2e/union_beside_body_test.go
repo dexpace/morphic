@@ -470,6 +470,8 @@ func TestUnionBesideBody_NotesBesideAUnionAreNoBody(t *testing.T) {
 
 // forgiveKeptRef takes the $ref the spelling of row keeps verbatim, and the
 // one info it draws, out of that spelling's reading, requiring both there.
+// Infos are counted once, so the info stays where the row's flat spelling
+// draws one of its own there.
 func forgiveKeptRef(t *testing.T, readings map[bool]map[string]map[string]map[string]spelledPosition, row, spelling string) {
 	t.Helper()
 	const info = "info " + diag.DegradedConstruct
@@ -484,6 +486,10 @@ func forgiveKeptRef(t *testing.T, readings map[bool]map[string]map[string]map[st
 			}
 			reading.View.Kept = maps.Clone(reading.View.Kept)
 			delete(reading.View.Kept, "openapi:$ref")
+			if slices.Contains(byRow[row]["Flat"][position].Findings, info) {
+				byRow[row][spelling][position] = reading
+				continue
+			}
 			reading.Findings = slices.Delete(slices.Clone(reading.Findings), at, at+1)
 			byRow[row][spelling][position] = reading
 		}

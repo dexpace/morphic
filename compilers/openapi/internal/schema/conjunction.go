@@ -248,7 +248,7 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		}
 		rest := restOfConjunction(loweringContext, schema, c)
 		out := unionReading{dead: make([]bool, len(elected.branches())), restObject: rest.kinds&kindObject != 0}
-		restEmpty := rest.bodyKinds&^kindNull == 0
+		restEmpty := rest.bodyKinds == 0
 		// A union nothing conjoins with is read against no rest: each branch
 		// is a variant, a null one its null.
 		alone := len(c.passed()) == 0 && !bodySaysMore(loweringContext, schema, c, elected) &&
@@ -261,9 +261,12 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 			st := loweringContext.Statements().Subschema(b)
 			fate := branchFate(loweringContext, st, rest)
 			switch {
-			case alone && (fate == branchSharesNull || nullBranch(loweringContext, st)):
+			case alone && (nullBranch(loweringContext, st) || fate == branchSharesNull && typesNull(loweringContext, schema)):
 				fate = branchSharesNull
 			case alone || restEmpty:
+				// A branch admitting null alone that the reference does not
+				// lift, a union or a $ref of it, stays a variant of a union
+				// lowered alone, but beside a type naming null.
 				// A rest admitting no value is reported as its conjuncts
 				// sharing none, and kills no branch for its own sake.
 				fate = branchLives
@@ -659,6 +662,15 @@ func closureRefuses(loweringContext lowering.Ctx, closer closure, b *statement.S
 	members := newComposedMembers()
 	members.add(loweringContext, b, map[*statement.Schema]bool{})
 	return len(reachOf(loweringContext, closer, members).refused) > 0
+}
+
+// typesNull reports whether schema or an inline entry of its allOf writes a
+// type naming null, which the reference to the position reads as admitting it.
+func typesNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	names := func(writer *statement.Schema) bool { return slices.Contains(writer.Types(), statement.KindNull) }
+	return names(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
+		return entry.Ref == nil && stated(entry.Schema) && names(entry.Schema)
+	})
 }
 
 // bodySaysMore reports whether the body of schema's conjunction c, outside
