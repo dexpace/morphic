@@ -27,7 +27,8 @@ func Reasons() map[string]string {
 			"the Union",
 		"split-degraded-reports": "#2072: unread keywords split across the outer schema and an allOf entry " +
 			"draw two openapi/degraded-construct reports, where written together they draw one",
-		"entry-pattern-properties": "#2210: a patternProperties on an allOf entry is kept verbatim rather " +
+		"entry-pattern-properties": "#2047: a patternProperties on an allOf entry, over a model holding a " +
+			"member another schema object declares that one of its patterns matches, is kept verbatim rather " +
 			"than folded into the model's PatternProperties, where written flat it is folded",
 		"entry-discriminator": "#2052: a discriminator on an allOf entry is kept verbatim rather than setting " +
 			"the model or union's discriminator, where written flat it sets it",
