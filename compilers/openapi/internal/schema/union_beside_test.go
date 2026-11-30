@@ -1284,3 +1284,53 @@ func TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin(t *testing.T) {
 		}
 	}
 }
+
+// TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat holds a
+// discriminator on an allOf entry, the union beside the allOf or on another
+// entry, in either order of the entries, at 3.0 and 3.1, to the flat
+// spelling's Union routed by it; two entries writing it alike to that one, and
+// two disagreeing to none, each entry kept, in either order alike
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{$ref: '#/components/schemas/X'}, {$ref: '#/components/schemas/Y'}]"
+	disc := func(name string) string { return "{discriminator: {propertyName: " + name + "}}" }
+	routed := map[string]string{
+		"Flat":         "{" + union + ", discriminator: {propertyName: kind}}",
+		"OnEntry":      "{" + union + ", allOf: [{description: d}, " + disc("kind") + "]}",
+		"OnEntryFirst": "{" + union + ", allOf: [" + disc("kind") + ", {description: d}]}",
+		"Beside":       "{allOf: [{" + union + "}], discriminator: {propertyName: kind}}",
+		"OnOther":      "{allOf: [{" + union + "}, " + disc("kind") + "]}",
+		"OnOtherFirst": "{allOf: [" + disc("kind") + ", {" + union + "}]}",
+		"Alike":        "{allOf: [{" + union + "}, " + disc("kind") + ", " + disc("kind") + "]}",
+	}
+	apart := map[string]string{
+		"Apart":    "{allOf: [{" + union + "}, " + disc("kind") + ", " + disc("type") + "]}",
+		"ApartRev": "{allOf: [{" + union + "}, " + disc("type") + ", " + disc("kind") + "]}",
+	}
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		written := "    X: {type: object, properties: {kind: {type: string}, type: {type: string}}}\n" +
+			"    Y: {type: object, properties: {kind: {type: string}, type: {type: string}}}\n"
+		for name, schema := range routed {
+			written += "    " + name + ": " + schema + "\n"
+		}
+		for name, schema := range apart {
+			written += "    " + name + ": " + schema + "\n"
+		}
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, written))
+		openapitest.RequireNoErrorDiags(t, diags)
+		for name := range routed {
+			union, ok := typeByName(doc, name).(*ir.Union)
+			require.True(t, ok, "%s %s: got %T", version, name, typeByName(doc, name))
+			require.NotNil(t, union.Discriminator, "%s %s", version, name)
+			assert.Equal(t, "kind", union.Discriminator.PropertyName, "%s %s", version, name)
+			assert.Empty(t, union.Unmodeled, "%s %s keeps nothing", version, name)
+		}
+		for name := range apart {
+			union, ok := typeByName(doc, name).(*ir.Union)
+			require.True(t, ok, "%s %s: got %T", version, name, typeByName(doc, name))
+			assert.Nil(t, union.Discriminator, "%s %s: disagreeing entries route nothing", version, name)
+			assert.Equal(t, []string{"openapi:allOf/1", "openapi:allOf/2"}, slices.Sorted(maps.Keys(union.Unmodeled)), "%s %s", version, name)
+		}
+	}
+}

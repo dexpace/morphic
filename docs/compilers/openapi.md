@@ -4597,8 +4597,9 @@ a property set or a `$ref`, written on the union's entry, on another or beside t
 a variant carries, so there the union distributes, one variant included, as beside the same
 keywords. A `discriminator` carries nothing a variant would: on another entry or beside the `allOf`
 it routes the union standing alone, as written beside the union. The `discriminator` standing with a union is the
-one written beside it, else the one beside the `allOf`, else the first an inline entry writes, each
-routing it as beside it; one on the union's own entry routes the union standing alone. The
+one written beside it, else the one beside the `allOf`, else the one the inline entries write, where
+one writes it or every one writes it alike, each routing it as beside it; entries writing different
+ones route nothing, each kept whole, in whichever order they are written; one on the union's own entry routes the union standing alone. The
 `discriminator` standing with it is the one its entry writes, else the one beside the `allOf`:
 where both write one, nothing says which routes the union, so it is kept as what an entry writes is
 ([`allof-inline-residue`](#allof-inline-residue)), under its keyword where the two are written alike
@@ -4797,6 +4798,8 @@ judged as one whose branches declare shape.
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
+  `schema.TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat`,
+  `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
   `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,
   `schema.TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives`,

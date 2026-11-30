@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"slices"
 
@@ -161,14 +162,34 @@ func standingDiscriminator(loweringContext lowering.Ctx, schema *statement.Schem
 	if disc := schema.Discriminator(); disc != nil {
 		return disc, pointer
 	}
+	var found *statement.Discriminator
+	var at jsontext.Pointer
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil && stated(entry.Schema) {
-			if disc := entry.Discriminator(); disc != nil {
-				return disc, pointer + entry.Rel
+		if entry.Ref == nil && stated(entry.Schema) && entry.Discriminator() != nil {
+			disc := entry.Discriminator()
+			if found != nil && !sameDiscriminator(loweringContext, found, disc) {
+				// Entries disagreeing on it, none stands with the union: each
+				// keeps its own, whatever order they are written in.
+				return nil, ""
+			}
+			if found == nil {
+				found, at = disc, pointer+entry.Rel
 			}
 		}
 	}
-	return nil, ""
+	return found, at
+}
+
+// sameDiscriminator reports whether a and b, two discriminators, write the
+// same JSON in one document, read against one base (readAlikeAt), so either
+// says what the other does.
+func sameDiscriminator(loweringContext lowering.Ctx, a, b *statement.Discriminator) bool {
+	if a == b {
+		return true
+	}
+	text, _ := renderedWhole(a.Node)
+	other, _ := renderedWhole(b.Node)
+	return text != nil && bytes.Equal(text, other) && readAlikeAt(loweringContext, a.At, b.At, text)
 }
 
 // electedUnionAt is the union the conjunction of schema, written at pointer,
@@ -232,9 +253,9 @@ type unionReadingOf struct {
 // closure refused every dead branch, and the one kind a conjoined branch is
 // read as.
 type unionReading struct {
-	dead       []bool
-	kind       statement.JSONSchemaTypeName
-	standing   unionStanding
+	dead     []bool
+	kind     statement.JSONSchemaTypeName
+	standing unionStanding
 	// restKinds is what the rest of the conjunction admits beside the union.
 	restKinds kindSet
 	refused   bool
@@ -736,7 +757,7 @@ func routesUnion(loweringContext lowering.Ctx, schema, writer *statement.Schema)
 		return false
 	}
 	disc, _ := standingDiscriminator(loweringContext, schema, "", elected)
-	return disc == writer.Discriminator()
+	return disc != nil && sameDiscriminator(loweringContext, disc, writer.Discriminator())
 }
 
 // unionCollapses reports whether the union holder writes, elected by the
