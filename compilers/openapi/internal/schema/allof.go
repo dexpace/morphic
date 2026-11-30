@@ -120,7 +120,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	fields := newModelFields(loweringContext, ts, model)
 	base, hasBase := selectAllOfBase(loweringContext, comp.entries, schema, common.ID)
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, schema, base, hasBase, claims)...)
-	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil, textVoices{})
+	claimWritings(loweringContext, claims, schema, comp, comp.kept, nil, textVoices{})
 	if !propertiesRestated(loweringContext, schema, comp) {
 		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 	}
@@ -430,7 +430,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 			if !restated {
 				diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
 			}
-			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, claims, comp, i)...)
+			diags = append(diags, preserveUnmergedEntry(loweringContext, claims, comp, i)...)
 		case composesRef(loweringContext, entry, position):
 			refDiags, resolved := fillRefEntry(loweringContext, ts, fields, entry, hasBase && i == base)
 			diags = append(diags, refDiags...)
@@ -441,7 +441,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 			uncomposed = append(uncomposed, wholeRefEntry{entry: entry})
 		}
 	}
-	apart, failedDiags := keepFailedRefs(loweringContext, ts, claims, comp, failed)
+	apart, failedDiags := keepFailedRefs(loweringContext, claims, comp, failed)
 	diags = append(diags, failedDiags...)
 	return append(diags, keepUncomposedRefs(loweringContext, ts, model, comp.pointer, apart, uncomposed)...)
 }
@@ -617,11 +617,11 @@ func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, comp allOf
 // says: each keyword under its own key and reason, or the entry whole under a
 // key comp gives it, so sibling entries never overwrite one another
 // (docs/compilers/openapi.md#allof-inline-residue).
-func preserveUnmergedEntry(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, comp allOfComposition, i int) []ir.Diagnostic {
+func preserveUnmergedEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, comp allOfComposition, i int) []ir.Diagnostic {
 	keptEntryValue := comp.kept[i]
 	disjoint := len(comp.disjoint) > 0
 	warn := entryExcludesObject(keptEntryValue.entry.schema.Schema) && !disjoint
-	return claimKeptEntry(loweringContext, ts, claims, comp, keptEntryValue, annotation.WritesBeside, nodeShape(ir.KindModel), warn, func(otherKeptEntry keptEntry) ir.Diagnostic {
+	return claimKeptEntry(loweringContext, claims, comp, keptEntryValue, annotation.WritesBeside, nodeShape(ir.KindModel), warn, func(otherKeptEntry keptEntry) ir.Diagnostic {
 		return diagUnmergedEntry(loweringContext, otherKeptEntry, disjoint)
 	})
 }

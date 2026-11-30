@@ -90,7 +90,7 @@ func finishUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 	dispatchValue dispatch, st stand, built builtPosition, shared keySet,
 ) (builtPosition, []ir.Diagnostic) {
 	if built.node != nil {
-		diags := keepUnread(loweringContext, ts, schema, pointer, &built, dispatchValue, st)
+		diags := keepUnread(loweringContext, schema, pointer, &built, dispatchValue, st)
 		return built, diags
 	}
 	if LoweredToOwnNode(loweringContext, st.pointer(pointer), ir.TypeRef{Target: built.id}) {
@@ -106,7 +106,7 @@ func finishUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 //
 // A multipart body keys no part for `properties` the node lacks
 // (docs/compilers/openapi.md#multipart-encoding).
-func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
+func keepUnread(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer,
 	built *builtPosition, dispatchValue dispatch, st stand,
 ) []ir.Diagnostic {
 	td := built.node
@@ -114,15 +114,15 @@ func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *stateme
 	if st.of == nil {
 		var diags []ir.Diagnostic
 		if len(unread) > 0 {
-			diags = recordUnread(loweringContext, ts, &td.Common().Unmodeled, schema, unread, positionShape(td, schema), pointer)
+			diags = recordUnread(loweringContext, &td.Common().Unmodeled, schema, unread, positionShape(td, schema), pointer)
 		}
 		return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
 	}
 	shape := positionShape(td, schema)
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
+		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
-	diags := keepAround(loweringContext, ts, st, built, schema, pointer, keepingValue)
+	diags := keepAround(loweringContext, st, built, schema, pointer, keepingValue)
 	return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
 }
 
@@ -167,7 +167,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	cons, kept, boundsDiags := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
 	at := st.pointer(pointer)
 	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, kept, ir.TypeRef{Target: id})
-	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, ts, &scratch.Unmodeled, schema, unread, shape, pointer),
+	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, &scratch.Unmodeled, schema, unread, shape, pointer),
 		recordSkippedFamilies(loweringContext, scratch, &scratch.Unmodeled, schema, dispatchValue, pointer))
 	if st.of == nil {
 		built, _, diags := hoistHolding(loweringContext, ts, at, ir.TypeRef{Target: id}, scratch, findings)
@@ -190,9 +190,9 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 		return built, nil
 	}
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
+		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
-	keptDiags := keepAround(loweringContext, ts, st, &built, schema, pointer, keepingValue)
+	keptDiags := keepAround(loweringContext, st, &built, schema, pointer, keepingValue)
 	skippedDiags := recordSkippedFamilies(loweringContext, built.node, &built.node.Common().Unmodeled, schema, dispatchValue, pointer)
 	return built, slices.Concat(boundsDiags, keptDiags, skippedDiags)
 }
@@ -252,7 +252,7 @@ const distributedShape = "a union of models conjoining its body with each branch
 // neither it nor a variant read (built.read), nor its lowering accounted for
 // (handled). A discriminator the Union holds is homed there, routing its
 // variants. shape describes the Union.
-func keepUnreadAcross(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, shape string, handled keySet, pointer jsontext.Pointer,
+func keepUnreadAcross(loweringContext lowering.Ctx, schema *statement.Schema, shape string, handled keySet, pointer jsontext.Pointer,
 	st stand, built *builtPosition,
 ) []ir.Diagnostic {
 	union, isUnion := built.node.(*ir.Union)
@@ -265,9 +265,9 @@ func keepUnreadAcross(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 		read |= keyBit("discriminator")
 	}
 	keepingValue := keeping{keys: unreadKeys(schema, read), reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-		return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
+		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
-	return keepAround(loweringContext, ts, st, built, schema, pointer, keepingValue)
+	return keepAround(loweringContext, st, built, schema, pointer, keepingValue)
 }
 
 // isKind reports whether td is a live node of kind typeKind.
@@ -280,8 +280,8 @@ func isKind(td ir.TypeDef, typeKind ir.TypeKind) bool {
 // bound cut the read of schema's allOf, the keywords beside it are a conjunct
 // the bound's one report names (outcomeKeeps.reportCut), and at the bottom
 // (bottomAt, setsBottom), which reads none, its one warning reports them.
-func recordUnread(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir.Unmodeled, schema *statement.Schema, unhomed []string, shape string, pointer jsontext.Pointer) []ir.Diagnostic {
-	kept, diags := keepUnreadKeys(loweringContext, ts, unmodeled, schema, unhomed, pointer)
+func recordUnread(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, unhomed []string, shape string, pointer jsontext.Pointer) []ir.Diagnostic {
+	kept, diags := keepUnreadKeys(loweringContext, unmodeled, schema, unhomed, pointer)
 	if len(kept) == 0 || decisionOf(loweringContext, schema).r.cutBy != "" || bottomAt(loweringContext, schema) || ownSetsApart(loweringContext, schema) == setsBottom {
 		return diags
 	}
@@ -298,10 +298,10 @@ const unreadReport = "this position lowered to %s, which has no home for %s decl
 // it kept, for its caller to report once.
 //
 // It returns the keywords it stored, never the ones it was handed, so no report
-// claims one that failed to convert (GitHub #144). A discriminator it is handed
-// is no node's, so its mapping values are resolved here, as references
-// (resolveDiscriminatorRoutes): every keeping of one comes through here.
-func keepUnreadKeys(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir.Unmodeled, schema *statement.Schema, unhomed []string, pointer jsontext.Pointer) ([]string, []ir.Diagnostic) {
+// claims one that failed to convert (GitHub #144). A discriminator it keeps, or
+// one within a keyword it keeps, is kept whole as it is kept
+// (preserveSchemaKeyword).
+func keepUnreadKeys(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, unhomed []string, pointer jsontext.Pointer) ([]string, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	kept := make([]string, 0, len(unhomed))
 	for _, keyword := range unhomed {
@@ -311,9 +311,6 @@ func keepUnreadKeys(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *
 		if ok {
 			kept = append(kept, keyword)
 		}
-	}
-	if slices.Contains(kept, "discriminator") {
-		diags = append(diags, resolveDiscriminatorRoutes(loweringContext, ts, schema, pointer)...)
 	}
 	counts := slices.DeleteFunc(slices.Clone(kept), func(keyword string) bool {
 		return keyword != "maxItems" && keyword != "minItems" || !keptCount(schema, keyword, countOf(schema, keyword))

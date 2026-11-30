@@ -143,15 +143,14 @@ func (c *Compiler) Compile(ctx context.Context, sources []compilers.Source, opts
 	return out, out.Diagnostics, nil
 }
 
-// withoutRereported drops each lowering report of an unresolved reference that
-// the load phase already reported at the same position.
+// withoutRereported drops each lowering report of an unresolved reference
+// that the load phase made at the same provenance, or that the lowering made
+// there already in the same words.
 //
-// The load phase reports a failure at the $ref, and a cycle once, with the
-// reason. The lowering reports a schema $ref it could not follow at that
-// pointer, and also where the load phase did not, as at a $ref the binding
-// never read. So only a report the load phase made at that exact provenance,
-// in whichever document, is dropped; kept, one failure would read as two
-// (#385).
+// The lowering reports a schema $ref it could not follow, whether or not the
+// load phase reported it, as at a $ref the binding never read; kept, one
+// failure would read as two (#385). A discriminator's mapping value is read by
+// the node holding it and by each keeper keeping it, each wording it alike.
 func withoutRereported(lowered, loaded []ir.Diagnostic) []ir.Diagnostic {
 	reported := make(map[ir.Provenance]bool)
 	for _, diagnostic := range loaded {
@@ -159,11 +158,22 @@ func withoutRereported(lowered, loaded []ir.Diagnostic) []ir.Diagnostic {
 			reported[diagnostic.Provenance] = true
 		}
 	}
+	type said struct {
+		at      ir.Provenance
+		message string
+	}
+	saidByLowering := make(map[said]bool)
 	out := make([]ir.Diagnostic, 0, len(lowered))
 	for _, diagnostic := range lowered {
-		if diagnostic.Code == diag.UnresolvedRef && reported[diagnostic.Provenance] {
+		if diagnostic.Code != diag.UnresolvedRef {
+			out = append(out, diagnostic)
 			continue
 		}
+		key := said{diagnostic.Provenance, diagnostic.Message}
+		if reported[diagnostic.Provenance] || saidByLowering[key] {
+			continue
+		}
+		saidByLowering[key] = true
 		out = append(out, diagnostic)
 	}
 	return out

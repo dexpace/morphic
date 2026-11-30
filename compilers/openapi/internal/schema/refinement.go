@@ -36,10 +36,10 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		// The node keeps the content vocabulary the entry writes where it holds
 		// none, as the entry's own node would (recordUnplacedContent).
 		keeping := unplacedContent(loweringContext, entry.schema.Schema, built.node, entry.pointer)
-		diags = append(diags, keepAround(loweringContext, ts, st, &built, entry.schema.Schema, entry.pointer, keeping)...)
+		diags = append(diags, keepAround(loweringContext, st, &built, entry.schema.Schema, entry.pointer, keeping)...)
 		// What the principal's build kept on the node itself is claimed with
 		// the reports it drew, for the frame owning the node to settle.
-		diags = holdBuiltAround(loweringContext, ts, st, &built, entry.pointer, diags)
+		diags = holdBuiltAround(loweringContext, st, &built, entry.pointer, diags)
 	} else {
 		built.id = ref.Target
 	}

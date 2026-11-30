@@ -251,7 +251,7 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	if built.node != nil {
 		ownTarget := ir.TypeRef{Target: built.id}
 		declDiags := declarationOn(loweringContext, schema, ownTarget, pointer, home, &built)
-		keptDiags := keptOn(loweringContext, ts, schema, ownTarget, pointer, &built, 0)
+		keptDiags := keptOn(loweringContext, schema, ownTarget, pointer, &built, 0)
 		settledDiags := settleNode(loweringContext, schema, ownTarget, pointer, &built)
 		findings := slices.Concat(diags, settledDiags, afterDiags, declDiags, keptDiags)
 		if built.pending {
@@ -311,7 +311,7 @@ func hoistOneReference(loweringContext lowering.Ctx, ts *compile.Types, pointer 
 // reference keeps unread, but what its node's build read, and the entries its
 // refinement left (keepsAtOutcome). A carrier keeps them where the position
 // owns no node (PreserveRefSiteKeywords).
-func keptOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition,
+func keptOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition,
 	read keySet,
 ) []ir.Diagnostic {
 	keeps := keepsAtOutcome(loweringContext, schema, target, pointer)
@@ -328,7 +328,7 @@ func keptOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.S
 	if LoweredToOwnNode(loweringContext, pointer, target) {
 		standing = built.node
 	}
-	return keeps.record(loweringContext, ts, &built.claims, schema, pointer, standing, built.shape, nil)
+	return keeps.record(loweringContext, &built.claims, schema, pointer, standing, built.shape, nil)
 }
 
 // lowerSchemaBody lowers the body itself, handling the $dynamicRef expansion and
