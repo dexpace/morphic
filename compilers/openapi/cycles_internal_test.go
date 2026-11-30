@@ -30,10 +30,11 @@ func cycleModel(id ir.TypeID, pointer jsontext.Pointer, base ir.TypeID, minimum,
 // one report of a cycle of models composing one another whose joined member
 // counts admit no object: at the member written first, whatever its ID, for
 // a cycle of two and a model composing itself, and none for a cycle admitting
-// an object, one writing no count, or a model composing a crossed one.
+// an object, one whose joined minimum equals its maximum among them, one
+// writing no count, or a model composing a crossed one.
 func TestCrossedCompositionCycles_ReportsEachCycleOnceAtItsFirstMember(t *testing.T) {
 	t.Parallel()
-	one, three := new(int64(1)), new(int64(3))
+	one, two, three := new(int64(1)), new(int64(2)), new(int64(3))
 	types := ir.TypeRegistry{}
 	for _, model := range []*ir.Model{
 		cycleModel("type/x/a", "/components/schemas/Z", "type/x/b", three, nil),
@@ -41,6 +42,8 @@ func TestCrossedCompositionCycles_ReportsEachCycleOnceAtItsFirstMember(t *testin
 		cycleModel("type/x/self", "/components/schemas/Self", "type/x/self", three, one),
 		cycleModel("type/x/c", "/components/schemas/C", "type/x/d", one, three),
 		cycleModel("type/x/d", "/components/schemas/D", "type/x/c", nil, nil),
+		cycleModel("type/x/g", "/components/schemas/G", "type/x/h", two, nil),
+		cycleModel("type/x/h", "/components/schemas/H", "type/x/g", nil, two),
 		cycleModel("type/x/e", "/components/schemas/E", "type/x/f", nil, nil),
 		cycleModel("type/x/f", "/components/schemas/F", "type/x/e", nil, nil),
 		cycleModel("type/x/outside", "/components/schemas/Outside", "type/x/self", nil, nil),
