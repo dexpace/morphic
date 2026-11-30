@@ -69,14 +69,14 @@ var callShapeBaseline = map[string]map[string]int{
 		// claimant's keeping of what it keeps plain, as written or for the
 		// position to report, and each entry's report of what its key holds,
 		// whole or apart: designed seams, one kind.
-		"compilers/openapi/internal/schema": 15,
+		"compilers/openapi/internal/schema": 16,
 	},
 	"compilers/openapi/internal/lowering": {
 		// ReadOncePerRun and Settled each call the function they are handed before
 		// they return: immediate callbacks. operation's are a union's file reading
 		// and the store of what parts read of unions.
 		"compilers/openapi/internal/operation": 2,
-		"compilers/openapi/internal/schema":    26,
+		"compilers/openapi/internal/schema":    27,
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through

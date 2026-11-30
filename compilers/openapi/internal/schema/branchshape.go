@@ -59,7 +59,7 @@ func readBody(loweringContext lowering.Ctx, schema, holder *statement.Schema) *b
 			bodyReadingValue.held = bodyReadingValue.held.and(writtenLowered(&bodyReadingValue.w, b.Schema, bodyReadingValue.w.nullable))
 			continue
 		}
-		bodyReadingValue.held = bodyReadingValue.held.and(conjunctWithout(&bodyReadingValue.w, b, holder))
+		bodyReadingValue.held = bodyReadingValue.held.and(conjunctWithout(&bodyReadingValue.w, schema, b, holder))
 	}
 	return bodyReadingValue
 }
@@ -341,11 +341,12 @@ func shapeless(memoizingSchemaReader *statement.MemoizingSchemaReader, schema *s
 	return key == "unevaluatedProperties" && !memoizingSchemaReader.Subschema(schema.ObjectKeywords().UnevaluatedProperties).Truth.ReadsFalse()
 }
 
-// conjunctWithout is what the conjunct b admits, as lowered reads it, but
-// where b is holder or holds it among its flattened entries, nested in an
-// allOf or written beside a $ref: there holder is read by its own keywords,
-// its unions left out, and every other entry as it is.
-func conjunctWithout(admissionReaderValue *admissionReader, b *statement.Statement, holder *statement.Schema) admitted {
+// conjunctWithout is what the conjunct b of schema admits, as lowered reads it
+// and schema's allOf lists it (conjunctAdmission), but where b is holder or
+// holds it among its flattened entries, nested in an allOf or written beside a
+// $ref: there holder is read by its own keywords, its unions left out, and
+// every other entry as it is, beside holder (besideAdmission).
+func conjunctWithout(admissionReaderValue *admissionReader, schema *statement.Schema, b *statement.Statement, holder *statement.Schema) admitted {
 	switch {
 	case b.Schema == holder && b.Ref == nil:
 		return writtenLowered(admissionReaderValue, holder, admissionReaderValue.nullable)
@@ -355,7 +356,7 @@ func conjunctWithout(admissionReaderValue *admissionReader, b *statement.Stateme
 		return lowered(admissionReaderValue, admissionReaderValue.c.Statements().Read(b.BesideRef)).and(writtenLowered(admissionReaderValue, holder, admissionReaderValue.nullable))
 	}
 	if holder == nil || !slices.ContainsFunc(b.Entries, func(allOfConjunct statement.AllOfConjunct) bool { return allOfConjunct.Schema == holder }) {
-		return lowered(admissionReaderValue, b)
+		return admissionReaderValue.loweredFrom(conjunctAdmission(admissionReaderValue.c, schema, b))
 	}
 	read := inlineConjunct(admissionReaderValue, b.Schema)
 	for _, allOfConjunct := range b.Entries {
@@ -370,7 +371,7 @@ func conjunctWithout(admissionReaderValue *admissionReader, b *statement.Stateme
 			// (otherEntryUnion).
 			read = read.and(writtenLowered(admissionReaderValue, allOfConjunct.Schema, admissionReaderValue.nullable))
 		default:
-			read = read.and(lowered(admissionReaderValue, st))
+			read = read.and(admissionReaderValue.loweredFrom(besideAdmission(admissionReaderValue.c, st)))
 		}
 	}
 	return read

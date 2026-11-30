@@ -120,7 +120,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	fields := newModelFields(loweringContext, ts, model)
 	base, hasBase := selectAllOfBase(loweringContext, comp.entries, schema, common.ID)
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, schema, base, hasBase, claims)...)
-	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil)
+	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil, textVoices{})
 	if !propertiesRestated(loweringContext, schema, comp) {
 		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 	}
@@ -240,6 +240,9 @@ type allOfComposition struct {
 	// what the position lowers (allOfDecides).
 	entryFoldsIntoPosition []bool
 	rebased                []bool
+	// apart is, by index, what each entry's conjuncts write otherwise, which
+	// does not fold (allOfEntryFolding.apart).
+	apart []map[string]bool
 	// conjoins is the pointer of the entry whose union the position lowers,
 	// distributing it across its variants (entryUnion), whose merge consumes it,
 	// and empty where no entry's is.
@@ -258,9 +261,10 @@ type allOfComposition struct {
 	kept []keptEntry
 }
 
-// entrySpeaks reports whether the entry at index i folds at the position.
-func (a allOfComposition) entrySpeaks(i int) bool {
-	return a.entryFoldsIntoPosition != nil && a.entryFoldsIntoPosition[i]
+// folding is what a's entries fold at the position, as allOfEntryFoldingOf
+// read it where the allOf decides there.
+func (a allOfComposition) folding() allOfEntryFolding {
+	return allOfEntryFolding{entryFoldsIntoPosition: a.entryFoldsIntoPosition, rebased: a.rebased, apart: a.apart}
 }
 
 // allOfEntries returns the entries of s's allOf as its statement flattens
@@ -311,13 +315,13 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	comp.closer = closerOf(loweringContext, schema, comp)
 	if allOfDecides(loweringContext, schema) {
 		allOfEntryFolding := allOfEntryFoldingOf(loweringContext, schema)
-		comp.entryFoldsIntoPosition, comp.rebased = allOfEntryFolding.entryFoldsIntoPosition, allOfEntryFolding.rebased
+		comp.entryFoldsIntoPosition, comp.rebased, comp.apart = allOfEntryFolding.entryFoldsIntoPosition, allOfEntryFolding.rebased, allOfEntryFolding.apart
 	}
 	if unionAt, _, ok := entryUnion(loweringContext, schema, pointer); ok {
 		comp.conjoins = unionAt.at
 	}
 	comp.kept = entryKeeps(loweringContext, schema, comp, func(i int) []string { return compositionResidue(loweringContext, comp, i) },
-		allOfEntryFolding{entryFoldsIntoPosition: comp.entryFoldsIntoPosition, rebased: comp.rebased}, catchAllKeyword)
+		comp.folding(), catchAllKeyword)
 	return comp
 }
 
@@ -638,12 +642,15 @@ func compositionResidue(loweringContext lowering.Ctx, comp allOfComposition, i i
 	if entry.schema.Ref != nil {
 		return failedRefResidue(loweringContext, entry)
 	}
-	speaks := comp.entrySpeaks(i)
+	folding := comp.folding()
+	speaks := folding.entryFoldsIntoPosition != nil && folding.entryFoldsIntoPosition[i]
 	conjoined := comp.conjoins != "" && entry.pointer == comp.conjoins
 	closes := comp.closer.entryAt(entry.pointer)
 	return unmergedEntryKeys(entry.schema.Schema, func(keyword string) bool {
-		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || (speaks && folds(loweringContext, entry.schema.Schema, keyword, comp.homes)) ||
-			(conjoined && conjoinedKeyword(keyword)) || (closes && catchAllKeyword(keyword))
+		folded := speaks && !folding.apartAt(loweringContext, entry.schema.Schema, i, keyword) &&
+			folds(loweringContext, entry.schema.Schema, keyword, comp.homes)
+		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || folded ||
+			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword))
 	})
 }
 
@@ -742,27 +749,18 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 	case "required":
 		return true // requireMembers lands these on m
 	case "type":
-		return declaresObjectOnly(bs) // a bare `object` only restates the composed Model
+		return typeReadAs(bs, statement.KindObject) != 0 // an `object`, null aside, restates the composed Model
 	default:
 		return false
 	}
 }
 
-// conjoinedKeyword reports whether keyword is one an entry whose union the
-// position lowers gives up to that union: its oneOf or anyOf, and the
-// discriminator it writes, which is the union's where the position lowers it
+// givenToTheUnion reports whether keyword is one an entry whose union the
+// position lowers gives up to that union: the union itself (unionKeyword), and
+// the discriminator, read with the conjunction's union wherever it is written
 // (findEntryUnion).
-func conjoinedKeyword(keyword string) bool {
-	return keyword == "oneOf" || keyword == "anyOf" || keyword == "discriminator"
-}
-
-// declaresObjectOnly reports whether the entry's declared type is exactly
-// `object`, which the composed ir.Model already restates so the merge loses
-// nothing by reading it. A set — `[object, "null"]` included — says more than
-// that, and the more is what the merge would drop.
-func declaresObjectOnly(bs *statement.Schema) bool {
-	types := bs.Types()
-	return len(types) == 1 && types[0] == statement.KindObject
+func givenToTheUnion(keyword string) bool {
+	return unionKeyword(keyword) || keyword == "discriminator"
 }
 
 // entryExcludesObject reports whether the entry declares a type set with no

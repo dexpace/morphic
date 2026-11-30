@@ -4,9 +4,7 @@
 package schema
 
 import (
-	"encoding/json/jsontext"
 	"slices"
-	"strconv"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
@@ -39,6 +37,10 @@ type admission struct {
 	// inferred one whose kinds are its claims, nothing it declares naming a
 	// kind.
 	loose, inferred bool
+	// expands marks a statement whose dynamic reference, or one its allOf's
+	// entry standing in place writes, the read expanded to what it names, read
+	// alone (dynamicExpansionOf).
+	expands bool
 	// reads and members are the schemas and value-set members the read takes
 	// in, each counted per path and held to one past a reader's cap.
 	reads, members int
@@ -107,7 +109,7 @@ func (r *admission) within() bool {
 // schema taken in, and the election reads it as cut short (admissionReader.of). The
 // kinds r admits, declares and lowers to are still read over every edge, each
 // statement once, so they stay whole. The element schema
-// is kept, child's where r holds none, which missingArrayItemsConjoined reads
+// is kept, child's where r holds none, which missingArrayItems reads
 // past a cut.
 func (r *admission) past(child *admission) {
 	items := r.admitted.items
@@ -172,7 +174,10 @@ type admissionsIn struct {
 // settled hold, which they hold to grow with the document and not with its
 // paths.
 type admissions struct {
-	read                  map[*statement.Statement]*admission
+	read map[*statement.Statement]*admission
+	// unexpanded is what an allOf entry writing a dynamic reference admits
+	// read beside another conjunct, which no position expands (unexpanded).
+	unexpanded            map[*statement.Statement]*admission
 	visits, edges, merged int
 }
 
@@ -193,7 +198,7 @@ func admissionOf(loweringContext lowering.Ctx, st *statement.Statement) *admissi
 // reads an unplaced schema in.
 func admissionStore(loweringContext lowering.Ctx) *admissions {
 	return lowering.ReadOncePerRun(loweringContext, admissionsIn{loweringContext.SchemaRules().Defines("nullable")}, func() *admissions {
-		return &admissions{read: map[*statement.Statement]*admission{}}
+		return &admissions{read: map[*statement.Statement]*admission{}, unexpanded: map[*statement.Statement]*admission{}}
 	})
 }
 
@@ -228,26 +233,27 @@ func conjunctsOf(loweringContext lowering.Ctx, st *statement.Statement) []*state
 // dynamicExpansionOf returns the position the $dynamicRef or $recursiveRef st
 // writes names, read at st's own position in its own document, where dynamic
 // scope is static (dynamicTarget), and false where it writes none the bindings
-// do not read as a $ref, names none, or is placed nowhere. One an allOf entry
-// writes names none: no position expands it (keepEntryDynamicRef), so it masks
-// no kind (docs/compilers/openapi.md#allof-refinement).
+// do not read as a $ref, names none, or is placed nowhere. It reads st alone, as
+// a $ref naming it does; the allOf listing st as an entry beside another
+// conjunct reads it unexpanded (admissionWalk.entryAdmission).
 func dynamicExpansionOf(loweringContext lowering.Ctx, st *statement.Statement) (reftable.DocumentPointer, bool) {
 	at, placed := siteOf(st.Schema)
-	if st.Ref != nil || !placed || !declaresDynamicRef(st.Schema) || writtenAsEntry(at.Pointer) {
+	if st.Ref != nil || !placed || !declaresDynamicRef(st.Schema) {
 		return reftable.DocumentPointer{}, false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
 	return dynamicTarget(in, st.Schema, at.Pointer)
 }
 
-// writtenAsEntry reports whether pointer names an entry of an allOf. The
-// statement reads an entry whose reference names nothing off its pointer too,
-// by a parse of its own that takes a signed index where this one takes none
-// (statement.Table's failedEntry). Neither knows how the schema is reached; a
-// statement saying so replaces both (GitHub #2058).
-func writtenAsEntry(pointer jsontext.Pointer) bool {
-	_, err := strconv.ParseUint(pointer.LastToken(), 10, 64)
-	return err == nil && pointer.Parent().LastToken() == "allOf"
+// entryInPlace reports whether the one entry schema's allOf lists stands in
+// place, as written at schema (JSON Schema Core 2020-12 §10.2.1.1): it is
+// schema's only conjunct, and schema writes beside it nothing a dynamic
+// reference's expansion cannot carry (dynamicRefSiblings), so a dynamic
+// reference the entry writes expands as written at schema
+// (docs/compilers/openapi.md#dynamic-ref).
+func entryInPlace(schema *statement.Schema) bool {
+	return len(schema.AllOf) == 1 && schema.BesideRef == nil && schema.Ref == nil && !declaresUnion(schema) &&
+		slices.Equal(siblingKeywords(schema), []string{"allOf"})
 }
 
 // admissionWalk is one walk settling the admissions a first ask needs, by
@@ -359,14 +365,18 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 		return &admission{admitted: admitted{kinds: kindAny}, admits: anyInstance, words: anyInstance, kinds: anyInstance,
 			firm: anyInstance, reads: 1}
 	}
-	admissionValue := w.readOwn(st)
+	admissionValue := readOwnAdmission(w.c, st)
 	choice := st.ChoiceKeywords()
 	conjuncts := len(st.AllOf)
 	if st.BesideRef != nil {
 		conjuncts++
 	}
 	for _, schemaStatement := range edges[:conjuncts] {
-		admissionValue.conjoin(w.store.read[schemaStatement])
+		entry := w.entryAdmission(st, schemaStatement)
+		admissionValue.conjoin(entry)
+		// An entry standing in place expands as written at st, so st expands
+		// what it does, and beside another conjunct is read unexpanded too.
+		admissionValue.expands = admissionValue.expands || entry.expands
 	}
 	edges = edges[conjuncts:]
 	for i, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
@@ -383,24 +393,99 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 	case st.Ref != nil:
 		admissionValue.conjoin(w.store.read[edges[0]])
 	case len(edges) > 0:
-		target := w.store.read[edges[0]]
-		admissionValue.admits &= target.admits
-		admissionValue.partial |= target.partial
-		admissionValue.conjoinKinds(target)
-		admissionValue.loose = admissionValue.loose || target.loose
+		admissionValue.expands = true
+		admissionValue.conjoin(w.store.read[edges[0]])
 	}
 	admissionValue.settleKinds()
 	return admissionValue
 }
 
-// readOwn reads what st's own keywords say: what they admit, the kinds their
-// type and value sets leave, and the members those sets hold.
-func (w *admissionWalk) readOwn(st *statement.Statement) *admission {
-	own := admissionReader{c: w.c, reads: budget.New(budget.Unbounded()), members: budget.New(budget.Unbounded())}
-	admissionValue := &admission{reads: 1, admitted: own.written(st.Schema, definesNullableAt(w.c, st))}
-	admissionValue.firm, admissionValue.claims = ownKinds(w.c, st.Schema)
+// entryAdmission returns what entry, a conjunct st lists, admits as st reads
+// it (entryAdmissionIn): in place where it is st's one entry (entryInPlace).
+func (w *admissionWalk) entryAdmission(st, entry *statement.Statement) *admission {
+	return entryAdmissionIn(w.c, w.store, entryInPlace(st.Schema), entry, w.store.read[entry])
+}
+
+// composedEntryAdmission returns what entry, an entry of the flattened allOf
+// schema writes, admits as schema reads it (entryAdmissionIn): in place where
+// it stands so at schema (standsInPlace).
+func composedEntryAdmission(loweringContext lowering.Ctx, schema *statement.Schema, entry *statement.Statement) *admission {
+	inPlace := standsInPlace(loweringContext, schema, entry.Schema)
+	return entryAdmissionIn(loweringContext, admissionStore(loweringContext), inPlace, entry, admissionOf(loweringContext, entry))
+}
+
+// conjunctAdmission returns what conjunct, one of those holder writes beside
+// its own keywords (conjunctsIn), admits as holder reads it
+// (entryAdmissionIn): in place where it is holder's one entry (entryInPlace).
+func conjunctAdmission(loweringContext lowering.Ctx, holder *statement.Schema, conjunct *statement.Statement) *admission {
+	return entryAdmissionIn(loweringContext, admissionStore(loweringContext), entryInPlace(holder), conjunct, admissionOf(loweringContext, conjunct))
+}
+
+// besideAdmission returns what entry, an entry of a flattened allOf listed
+// beside another conjunct, admits as that allOf reads it (entryAdmissionIn).
+func besideAdmission(loweringContext lowering.Ctx, entry *statement.Statement) *admission {
+	return entryAdmissionIn(loweringContext, admissionStore(loweringContext), false, entry, admissionOf(loweringContext, entry))
+}
+
+// standsInPlace reports whether entry, listed in the flattened allOf schema
+// writes, stands in place at schema: it ends the chain of one-entry allOfs
+// from schema each of which holds its entry in place (entryInPlace), which
+// flattening nests at most statement.MaxFlattenDepth deep.
+func standsInPlace(loweringContext lowering.Ctx, schema, entry *statement.Schema) bool {
+	for depth := 0; depth <= statement.MaxFlattenDepth && entryInPlace(schema); depth++ {
+		schema = loweringContext.Statements().Subschema(schema.AllOf[0]).Schema
+		if schema == entry {
+			return true
+		}
+	}
+	return false
+}
+
+// entryAdmissionIn returns what entry, a conjunct of an allOf, admits as the
+// allOf reads it, read being what it admits alone: an entry whose dynamic
+// reference expands read alone is read unexpanded beside another conjunct, as
+// no position expands it there (keepEntryDynamicRef), and expanded where it
+// stands in place. Each entry's unexpanded reading is read once a run.
+func entryAdmissionIn(loweringContext lowering.Ctx, store *admissions, inPlace bool, entry *statement.Statement, read *admission) *admission {
+	if !read.expands || inPlace {
+		return read
+	}
+	if unexpanded, ok := store.unexpanded[entry]; ok {
+		return unexpanded
+	}
+	unexpanded := readUnexpanded(loweringContext, entry)
+	store.unexpanded[entry] = unexpanded
+	return unexpanded
+}
+
+// readUnexpanded reads what entry, whose dynamic reference expands read alone,
+// admits unexpanded: its own keywords and those of each schema down the chain
+// of entries it holds in place (entryInPlace) to the one writing the
+// reference. An expanding dynamic reference is written beside no other
+// conjunct (dynamicRefSiblings), and each link of the chain writes its one
+// entry and no other conjunct, so their keywords are all the chain says.
+func readUnexpanded(loweringContext lowering.Ctx, entry *statement.Statement) *admission {
+	unexpanded := readOwnAdmission(loweringContext, entry)
+	link := entry
+	for depth := 0; depth <= statement.MaxFlattenDepth && entryInPlace(link.Schema); depth++ {
+		link = loweringContext.Statements().Subschema(link.AllOf[0])
+		own := readOwnAdmission(loweringContext, link)
+		own.settleKinds()
+		unexpanded.conjoin(own)
+	}
+	unexpanded.words = unexpanded.admits
+	unexpanded.settleKinds()
+	return unexpanded
+}
+
+// readOwnAdmission reads what st's own keywords say: what they admit, the
+// kinds their type and value sets leave, and the members those sets hold.
+func readOwnAdmission(loweringContext lowering.Ctx, st *statement.Statement) *admission {
+	own := admissionReader{c: loweringContext, reads: budget.New(budget.Unbounded()), members: budget.New(budget.Unbounded())}
+	admissionValue := &admission{reads: 1, admitted: own.written(st.Schema, definesNullableAt(loweringContext, st))}
+	admissionValue.firm, admissionValue.claims = ownKinds(loweringContext, st.Schema)
 	admissionValue.admits = admissionValue.firm
-	admissionValue.partial = narrowedWithin(w.c.Statements(), st.Schema)
+	admissionValue.partial = narrowedWithin(loweringContext.Statements(), st.Schema)
 	admissionValue.members = min(own.members.Spent(), maxAdmissionMembers+1)
 	if !admissionValue.within() {
 		admissionValue.past(admissionValue)
@@ -412,7 +497,7 @@ func (w *admissionWalk) readOwn(st *statement.Statement) *admission {
 // ownKinds returns the kinds the keywords schema writes itself leave: firm,
 // those its type declares met with those its value sets hold (valueKinds), and
 // claims, those the kind-inference policy reads off its shape keywords
-// (claimedKinds). The walk (readOwn), restKinds, which reads a schema with its
+// (claimedKinds). The walk (readOwnAdmission), restKinds, which reads a schema with its
 // union left out, and restAdmitsObjects take them from here; toldWhereWritten
 // still meets a schema's type with its value sets in a switch arm of its own.
 func ownKinds(loweringContext lowering.Ctx, schema *statement.Schema) (firm, claims kindSet) {
@@ -495,12 +580,13 @@ func narrowedWithin(memoizingSchemaReader *statement.MemoizingSchemaReader, sche
 
 // refusesNothing reports whether the keyword name schema writes refuses no
 // instance of the kind it applies to: a schema applied to each of an instance's
-// parts that states nothing, `true` or `{}`, or a `properties`,
+// parts that states nothing, `true`, `{}` or one writing only identifier and
+// meta keywords, or a `properties`,
 // `patternProperties` or `prefixItems` each of whose schemas states nothing.
 // Any other array or object keyword is read as refusing some.
 func refusesNothing(memoizingSchemaReader *statement.MemoizingSchemaReader, schema *statement.Schema, name string) bool {
 	statesNothing := func(sub statement.Subschema) bool {
-		return sub.SchemaValueForm() == statement.Anything || sub.SchemaValueForm() == statement.Stated && len(memoizingSchemaReader.Subschema(sub).Keys) == 0
+		return sub.SchemaValueForm() == statement.Anything || sub.SchemaValueForm() == statement.Stated && memoizingSchemaReader.Subschema(sub).WritesOnlyIdentifierAndMetaKeywords()
 	}
 	switch name {
 	case "items":

@@ -705,7 +705,9 @@ func TestRefinement_ACollectionBoundLandsAtEveryPosition(t *testing.T) {
 // TestRefinement_KeptKeywordsLandAtEveryPosition pins what no reference can
 // hold: a narrower keyword beside the allOf or in an entry, kept verbatim under
 // its own key where the position keeps what it writes, with one report. A
-// keyword saying nothing narrows nothing and is kept nowhere
+// format narrowing the primitive a $ref's target is rooted at elects its
+// conjunct, so what no node holds is the $ref, kept so. A keyword saying
+// nothing narrows nothing and is kept nowhere
 // (TestRefinement_AKeywordSayingNothingLowersAsLeftOut).
 func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 	t.Parallel()
@@ -719,11 +721,11 @@ func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 	}{
 		"a narrower type beside": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Port'}], type: integer, format: int32}",
-			key:    "openapi:format", report: "no home for format declared beside it",
+			key:    "openapi:$ref", report: "selects a primitive narrower than the one the target is rooted at",
 		},
 		"a format in an entry": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Port'}, {type: integer, format: int32}]}",
-			key:    "openapi:format", report: "no home for format written on this inline entry",
+			key:    "openapi:$ref", report: "selects a primitive narrower than the one the target is rooted at",
 		},
 		"a type narrowing a number": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Num'}, {type: integer}]}",
@@ -891,8 +893,8 @@ func TestRefinement_ReachesNoFurtherThanItCanRead(t *testing.T) {
 // TestRefinement_AReferenceAdmittingEveryKindLeavesTheOthersToDecide pins a
 // $ref beside a string that cuts no read: one leading back to the position, a
 // loop, and one naming nothing each admit every kind, so the string decides,
-// the reference kept verbatim. A cycle of two with nothing beside it admits
-// every kind, so it is no Model.
+// the reference kept verbatim. A cycle of two links with nothing beside them is
+// a reference loop, reported as one, so it is no Model.
 func TestRefinement_AReferenceAdmittingEveryKindLeavesTheOthersToDecide(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -911,10 +913,12 @@ func TestRefinement_AReferenceAdmittingEveryKindLeavesTheOthersToDecide(t *testi
 			assert.Contains(t, scalar.Unmodeled, "openapi:$ref", name)
 		}
 	}
-	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", refinementTargets+
 		"    S: {allOf: [{$ref: '#/components/schemas/R'}]}\n    R: {allOf: [{$ref: '#/components/schemas/S'}]}\n"))
 	_, composed := typeByName(doc, "S").(*ir.Model)
-	assert.False(t, composed, "a cycle of two admits every kind: got %T", typeByName(doc, "S"))
+	assert.False(t, composed, "a reference loop is no Model: got %T", typeByName(doc, "S"))
+	assert.Equal(t, []string{"/components/schemas/R"}, pointerStrings(openapitest.PointersOf(diags, diag.CyclicRef)),
+		"the loop is reported once, at its least member")
 }
 
 // TestRefinement_KindsBeyondAnObjectAreAUse pins each allOf whose kinds are
@@ -1156,9 +1160,9 @@ func TestRefinement_ANarrowedRefStillLowersItsTarget(t *testing.T) {
 // TestRefinement_AValueSetIsTypedByEveryConjunct pins GitHub #1641: the value
 // set a refinement lowers to takes its ValueType from the type and format every
 // conjunct declares, as one schema writing them all gives it, and keeps none of
-// them. Two formats neither of which narrows the other select no one primitive,
-// nor does one the value is not of or one written with no type, so each stays
-// with its entry.
+// them, a format written with no type among them. Two formats neither of which
+// narrows the other select no one primitive, so each stays with its entry while
+// the type both entries state alike folds; and one the value is not of is kept.
 func TestRefinement_AValueSetIsTypedByEveryConjunct(t *testing.T) {
 	t.Parallel()
 	const uuid = `"0b5c6f4e-6b9e-4a77-9f0f-5b0b8d5c1a11"`
@@ -1184,13 +1188,12 @@ func TestRefinement_AValueSetIsTypedByEveryConjunct(t *testing.T) {
 		"a $ref to a refinement": {"{allOf: [{$ref: '#/components/schemas/Port'}, {enum: [80]}]}", ir.PrimitiveInt32,
 			[]string{"openapi:$ref"}},
 		"two formats": {"{allOf: [{type: integer, format: int8}, {type: integer, format: uint8}, {const: 80}]}",
-			ir.PrimitiveNumber, []string{"openapi:allOf/0", "openapi:allOf/1"}},
+			ir.PrimitiveInteger, []string{"openapi:allOf/0", "openapi:allOf/1"}},
 		"a format the value is not of": {"{allOf: [{type: integer, format: int8}, {const: 300}]}", ir.PrimitiveInteger,
 			[]string{"openapi:format"}},
 		"a format a member is not of": {"{allOf: [{type: integer, format: int8}, {enum: [1, 300]}]}", ir.PrimitiveInteger,
 			[]string{"openapi:format"}},
-		"a format with no type": {"{allOf: [{type: integer}, {format: int32}, {const: 80}]}", ir.PrimitiveInteger,
-			[]string{"openapi:format"}},
+		"a format with no type": {"{allOf: [{type: integer}, {format: int32}, {const: 80}]}", ir.PrimitiveInt32, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1506,7 +1509,8 @@ func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 // TestRefinement_AlikeConjunctsPartOnWhatTheirNodeReads pins ties between
 // conjuncts admitting alike, in either order: the one writing a keyword its
 // node reads from it alone is the principal, keeping nothing; two writing such
-// keywords otherwise elect neither, the string both admit keeping both; a union written
+// keywords otherwise elect neither, the string both admit taking each from its
+// writer, the type both write kept once; a union written
 // twice is one, kept nowhere; and words beside the allOf tying with an entry
 // stand for the position, the entry folding, so a value set there is the
 // position's own node.
@@ -1522,10 +1526,10 @@ func TestRefinement_AlikeConjunctsPartOnWhatTheirNodeReads(t *testing.T) {
 		reports int
 	}{
 		"one writes content": {"", "{type: string}", "{type: string, contentEncoding: base64}", 0, false, "", 0},
-		// The type both write alike is one value, so one entry and one report;
-		// each content keyword is reported at itself.
+		// Each content keyword reaches the node off its writer, a Scalar of its
+		// own, and the type both write alike is one report.
 		"each writes other": {"", "{type: string, contentEncoding: base64}", "{type: string, contentMediaType: text/plain}",
-			3, false, ir.PrimitiveTypeID(ir.PrimitiveString), 3},
+			0, false, "type/anonymous/components/schemas/Holder/properties/f", 1},
 		"a union written twice":  {"", union, union, 0, false, "", 0},
 		"words beside the allOf": {"type: string, ", "{type: string, description: d}", "{type: string, minLength: 1}", 0, false, "", 0},
 		"a set beside the allOf": {"enum: [a, b], ", "{enum: [b, a]}", "{enum: [a, b], description: d}", 0, false,
@@ -1595,18 +1599,19 @@ func TestRefinement_DecidedByTheSetInEveryOrder(t *testing.T) {
 }
 
 // TestRefinement_ANoKindConjunctIsNeverThePrincipal pins that a conjunct naming
-// no kind cannot decide what the position is: its `format`, `maxItems` or
-// `items` qualifies a kind, so it stays beside the conjunct that names one, in
-// either order, and the position is no top type. The kind-inference policy
-// reads an `items` as an array where nothing declares a kind, never against a
-// conjunct that does.
+// no kind cannot decide what the position is: its `maxItems` or `items`
+// qualifies a kind it does not hold, so it stays beside the conjunct that
+// names one, in either order, and the position is no top type. The
+// kind-inference policy reads an `items` as an array where nothing declares a
+// kind, never against a conjunct that does. A `format` the kind takes is read
+// off the conjunct writing it, as written beside the kind
+// (TestRefinement_AFormatOnAnEntryTypesTheKindBesideIt).
 func TestRefinement_ANoKindConjunctIsNeverThePrincipal(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		kinded, unkinded string
 		want             ir.TypeID
 	}{
-		"format":   {"{type: integer}", "{format: int32}", "type/primitive/integer"},
 		"maxItems": {"{type: string}", "{maxItems: 2}", "type/primitive/string"},
 		"items":    {"{type: string}", "{items: {type: string}}", "type/primitive/string"},
 	} {
@@ -1621,6 +1626,23 @@ func TestRefinement_ANoKindConjunctIsNeverThePrincipal(t *testing.T) {
 				assert.Len(t, diags, 1, "and reported once: %s", entries)
 			}
 		})
+	}
+}
+
+// TestRefinement_AFormatOnAnEntryTypesTheKindBesideIt pins a `format` on an
+// entry beside one declaring the kind it qualifies: the node reads the format
+// off the conjunct writing it, so the position is the primitive the two select
+// written flat, with nothing kept or reported, in either order.
+func TestRefinement_AFormatOnAnEntryTypesTheKindBesideIt(t *testing.T) {
+	t.Parallel()
+	for _, entries := range []string{"{type: integer}, {format: int32}", "{format: int32}, {type: integer}"} {
+		doc, diags := parseFull(t, openapitest.ComponentSpec("    T: {allOf: ["+entries+"]}\n"))
+		alias, ok := doc.Types[componentID("T")].(*ir.Scalar)
+		require.True(t, ok, "%s: %#v", entries, doc.Types[componentID("T")])
+		require.NotNil(t, alias.Base, entries)
+		assert.Equal(t, primitive(ir.PrimitiveInt32), alias.Base.Target, entries)
+		assert.Empty(t, alias.Unmodeled, entries)
+		assert.Empty(t, diags, entries)
 	}
 }
 
@@ -1891,16 +1913,17 @@ func TestRefinement_ANullOnlyEntryIsTheNull(t *testing.T) {
 	}
 }
 
-// TestRefinement_MissingItemsIsAskedOfTheEntryThatLowers pins
-// docs/compilers/openapi.md#missing-array-items beside a refinement: the entry
-// a list lowers from is held to the rule, and one that only restates a $ref's
-// type lowers nothing.
-func TestRefinement_MissingItemsIsAskedOfTheEntryThatLowers(t *testing.T) {
+// TestRefinement_MissingItemsIsAskedOfTheConjunction pins
+// docs/compilers/openapi.md#missing-array-items beside a refinement: the rule
+// is asked of the conjunction, so an array no conjunct writes `items` for is
+// reported once, at its position, and one whose $ref's target writes them is
+// not.
+func TestRefinement_MissingItemsIsAskedOfTheConjunction(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", refinementTargets+`    Lowers: {allOf: [{type: array}]}
     Restates: {allOf: [{$ref: '#/components/schemas/Names'}, {type: array}]}
 `))
-	assert.Equal(t, []string{"/components/schemas/Lowers/allOf/0"}, pointerStrings(openapitest.PointersOf(diags, diag.MissingArrayItems)))
+	assert.Equal(t, []string{"/components/schemas/Lowers"}, pointerStrings(openapitest.PointersOf(diags, diag.MissingArrayItems)))
 }
 
 // pointerStrings renders pointers for a comparison with literals.
@@ -1915,10 +1938,11 @@ func pointerStrings[P ~string](pointers []P) []string {
 // TestRefinement_PastItsBudgetWhatIsLeftDecides pins the bounds on the reading:
 // a target it cannot finish reading cuts the comparison of two conjuncts, and
 // what the conjuncts say decides, never a Model for a string: beside a type
-// saying nothing past its kind the $ref is the position, and beside a format it
-// is a use of the kind both admit. One read to the last step refines, and one
-// $ref weighed alone refines alike on both sides of each bound
-// (docs/compilers/openapi.md#allof-refinement).
+// saying nothing past its kind the $ref is the position. A format beside it
+// reads alike on both sides of a bound: beside the enum it restricts the
+// reference, and beside the chain it lowers as its flat twin. One read to the
+// last step refines, and one $ref weighed alone refines alike on both sides of
+// each bound (docs/compilers/openapi.md#allof-refinement).
 func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, 256, schema.MaxAdmissionReads, "docs/compilers/openapi.md#allof-refinement says so")
@@ -1946,36 +1970,64 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 		for i := range links - 1 {
 			fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
 		}
-		fmt.Fprintf(&b, "    C%d: {type: string}\n", links-1)
+		fmt.Fprintf(&b, "    C%d: {type: string}\n    FTwin: {type: string, format: uuid}\n", links-1)
 		return b.String()
 	}
-	for name, tc := range map[string]struct{ within, past, target string }{
-		"enum members": {enum(schema.MaxAdmissionMembers), enum(schema.MaxAdmissionMembers + 1), "Big"},
-		"schemas read": {chain(schema.MaxAdmissionReads / 2), chain(schema.MaxAdmissionReads/2 + 1), "C0"},
+	restricts := func(t *testing.T, doc *ir.Document) {
+		t.Helper()
+		f, ok := typeByName(doc, "F").(*ir.Scalar)
+		require.True(t, ok, "F restricts the reference: got %T", typeByName(doc, "F"))
+		require.NotNil(t, f.Base)
+		assert.Equal(t, componentID("Big"), f.Base.Target)
+		assert.Equal(t, &ir.Encoding{Name: "uuid"}, f.Encoding)
+		assert.Empty(t, f.Unmodeled)
+	}
+	lowersAsItsTwin := func(t *testing.T, doc *ir.Document) {
+		t.Helper()
+		assertLowersAsItsTwin(t, doc, "F", "FTwin")
+	}
+	for name, tc := range map[string]struct {
+		within, past, target string
+		format               func(*testing.T, *ir.Document)
+	}{
+		"enum members": {enum(schema.MaxAdmissionMembers), enum(schema.MaxAdmissionMembers + 1), "Big", restricts},
+		"schemas read": {chain(schema.MaxAdmissionReads / 2), chain(schema.MaxAdmissionReads/2 + 1), "C0", lowersAsItsTwin},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", tc.within))
-			for _, name := range []string{"S", "F"} {
-				_, ok := typeByName(doc, name).(*ir.Scalar)
-				assert.True(t, ok, "at the bound %s refines: got %T", name, typeByName(doc, name))
-			}
+			_, ok := typeByName(doc, "S").(*ir.Scalar)
+			assert.True(t, ok, "at the bound S refines: got %T", typeByName(doc, "S"))
+			tc.format(t, doc)
 			within, ok := typeByName(doc, "One").(*ir.Scalar)
 			require.True(t, ok, "at the bound one $ref refines: got %T", typeByName(doc, "One"))
 			doc, _ = parseFull(t, openapitest.ComponentSpecVer("3.1.0", tc.past))
-			for name, base := range map[string]ir.TypeID{"S": componentID(tc.target), "F": primitive(ir.PrimitiveString)} {
-				scalar, ok := typeByName(doc, name).(*ir.Scalar)
-				if assert.True(t, ok, "past it, %s is no Model: got %T", name, typeByName(doc, name)) &&
-					assert.NotNil(t, scalar.Base, name) {
-					assert.Equal(t, base, scalar.Base.Target, name)
-				}
+			scalar, ok := typeByName(doc, "S").(*ir.Scalar)
+			if assert.True(t, ok, "past it, S is no Model: got %T", typeByName(doc, "S")) && assert.NotNil(t, scalar.Base) {
+				assert.Equal(t, componentID(tc.target), scalar.Base.Target)
 			}
+			tc.format(t, doc)
 			past, ok := typeByName(doc, "One").(*ir.Scalar)
 			require.True(t, ok, "past it, one $ref still refines: got %T", typeByName(doc, "One"))
 			assert.Equal(t, within.Base, past.Base)
 			assert.Equal(t, within.Constraints, past.Constraints)
 		})
 	}
+}
+
+// assertLowersAsItsTwin holds the component name to the node its flat twin
+// lowers to: a Scalar over what the twin's is over, keeping its format where
+// the twin does.
+func assertLowersAsItsTwin(t *testing.T, doc *ir.Document, name, twin string) {
+	t.Helper()
+	got, ok := typeByName(doc, name).(*ir.Scalar)
+	require.True(t, ok, "%s is a Scalar: got %T", name, typeByName(doc, name))
+	want, ok := typeByName(doc, twin).(*ir.Scalar)
+	require.True(t, ok, "%s is a Scalar: got %T", twin, typeByName(doc, twin))
+	assert.Equal(t, want.Base, got.Base, "%s is over what %s is", name, twin)
+	_, keeps := want.Unmodeled["openapi:format"]
+	_, kept := got.Unmodeled["openapi:format"]
+	assert.Equal(t, keeps, kept, "%s keeps its format where %s does", name, twin)
 }
 
 // TestRefinement_PastItsConjunctBoundTheConjunctsDecide pins the bound on the
@@ -2480,4 +2532,65 @@ func TestRefinement_AnEntryReadAgainstAnotherBaseFoldsNothing(t *testing.T) {
 	assert.Contains(t,
 		openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Holder/properties/f/allOf/1"),
 		"reads its $refs against another base")
+}
+
+// TestRefinement_ALoopBesideAnEntrySayingNothingIsTheTopTypeKeepingIt pins a
+// self-reference beside an inline entry writing only a comment: two entries
+// make no link of a reference chain, so no reference loop closes, while
+// nothing beside the $ref says more, and it leads round back to the position,
+// so the position is the top type keeping the $ref, with one info saying so
+// (docs/compilers/openapi.md#allof-refinement).
+func TestRefinement_ALoopBesideAnEntrySayingNothingIsTheTopTypeKeepingIt(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    CX: {allOf: [{$ref: '#/components/schemas/CX'}, {$comment: c}]}\n"))
+	assert.Empty(t, openapitest.PointersOf(diags, diag.CyclicRef), "no reference loop")
+	scalar, ok := typeByName(doc, "CX").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "CX"))
+	require.NotNil(t, scalar.Base)
+	assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target)
+	assert.Contains(t, scalar.Unmodeled, "openapi:$ref")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/CX/allOf/0"),
+		"nothing beside it says more, so the position is the top type")
+}
+
+// TestRefinement_AnEntryDisagreeingOnADefaultKeepsItsOwn pins an inline entry
+// writing a default otherwise than the keywords beside the allOf, beside a
+// primitive principal: the position's default stands, what the entry writes
+// alike folds, its bound reaching the node, and its default is kept on the
+// node under its entry's key, with one report naming it
+// (docs/compilers/openapi.md#allof-inline-residue).
+func TestRefinement_AnEntryDisagreeingOnADefaultKeepsItsOwn(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    D: {default: a, allOf: [{type: string}, {default: b, maxLength: 3}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	scalar, ok := typeByName(doc, "D").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "D"))
+	require.NotNil(t, scalar.Constraints)
+	require.NotNil(t, scalar.Constraints.MaxLength)
+	assert.EqualValues(t, 3, *scalar.Constraints.MaxLength, "what the entry writes alike folds")
+	assert.Contains(t, unmodeledKeys(scalar.Unmodeled), "openapi:allOf/1", "the entry's default is kept under its key")
+	assert.NotEmpty(t, openapitest.PointersOf(diags, diag.DegradedConstruct))
+}
+
+// TestRefinement_ALoopBesideAnIdentifierIsAReferenceLoop pins a self-link
+// writing an identifier beside its allOf. An identifier says nothing of the
+// instance, so the link is one of a reference chain, as one writing notes is,
+// and closes the loop a bare $ref beside the same identifier closes: one
+// openapi/cyclic-ref at it, the top type, and nothing it keeps of its own
+// (docs/compilers/openapi.md#reference-cycles). It overturns the base's
+// reading, where the identifier made the link a refinement keeping its $ref.
+func TestRefinement_ALoopBesideAnIdentifierIsAReferenceLoop(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    CX: {allOf: [{$ref: '#/components/schemas/CX'}], $anchor: cx}\n    BX: {$ref: '#/components/schemas/BX', $anchor: bx}\n"))
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/BX", "/components/schemas/CX"}, openapitest.PointersOf(diags, diag.CyclicRef))
+	for _, name := range []string{"CX", "BX"} {
+		scalar, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s: %T", name, typeByName(doc, name))
+		require.NotNil(t, scalar.Base)
+		assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, name)
+		assert.Empty(t, scalar.Unmodeled, name)
+	}
+	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "the loop's members report nothing of their own")
 }

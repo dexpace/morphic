@@ -35,8 +35,10 @@ type apartCase struct {
 var apartCases = []apartCase{
 	{"one keyword", "X1: {allOf: [{type: string, minimum: 1}], minimum: 2}", componentID("X1"),
 		map[string]string{"minimum": "2"}, "openapi:allOf/0", map[string]any{"minimum": 1.0}, "/components/schemas/X1/allOf/0"},
+	// A number as text holds its bounds verbatim, and the two writers meet,
+	// so the node keeps the value they meet in alone.
 	{"a number as text", "X2: {allOf: [{type: string, format: double, minimum: 1}], minimum: 2}", componentID("X2"),
-		map[string]string{"minimum": "2"}, "openapi:allOf/0", map[string]any{"minimum": 1.0}, "/components/schemas/X2/allOf/0"},
+		map[string]string{"minimum": "2"}, "", nil, ""},
 	{"two keywords", "X3: {allOf: [{type: string, minimum: 1, maximum: 5}], minimum: 2, maximum: 6}", componentID("X3"),
 		map[string]string{"minimum": "2", "maximum": "6"}, "openapi:allOf/0", map[string]any{"minimum": 1.0, "maximum": 5.0},
 		"/components/schemas/X3/allOf/0"},
@@ -193,11 +195,13 @@ func TestPrincipalApart_AParameterSchemaHoldsBoth(t *testing.T) {
 // TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt pins the report of
 // a principal's keyword kept under its entry's key where the position owns no
 // node: the parameter keeps it beneath its schema's scope, so the report names
-// the entry's path, which that key ends in, and no key the parameter lacks.
+// the entry's path, which that key ends in, and no key the parameter lacks. The
+// keyword is one no dialect defines, which folds nowhere, so the node's ledger
+// settles the two writings; a keyword that folds is compared by its writers.
 func TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths:\n  /a:\n    get:\n"+
-		"      parameters:\n        - {name: q, in: query, schema: {allOf: [{type: integer, contentEncoding: a}], contentEncoding: b}}\n"+
+		"      parameters:\n        - {name: q, in: query, schema: {allOf: [{type: integer, foo: a}], foo: b}}\n"+
 		"      responses: {'204': {description: ok}}\n")
 	openapitest.RequireNoErrorDiags(t, diags)
 	raw, err := json.Marshal(doc, json.Deterministic(true))

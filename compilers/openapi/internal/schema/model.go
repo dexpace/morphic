@@ -24,21 +24,20 @@ import (
 // is a map and nothing else (objectNode): its value constraints, those that
 // apply to a value of the kinds takes, the property-set cardinality among them,
 // its own properties and which are required, its catch-all (fillAdditional)
-// and, where discriminated, the discriminator it declares. It reads no
-// annotations: outer frames finish the returned node for every destination.
-//
-// Cardinality is read here rather than on lowerComponentSchema's internAlias
-// fallback because an object-shaped schema owns its node before that fallback
-// would run, so the fallback never fires for one (GitHub #129).
+// and, where discriminated, the discriminator it declares, the bounds read of
+// foldedEntries too, a type list's voices. Outer frames finish its annotations.
+// Cardinality is read here, as an object-shaped schema owns its node before
+// lowerComponentSchema's internAlias fallback would run (GitHub #129).
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
-	takes kindSet,
+	takes kindSet, foldedEntries []annotation.FoldedAllOfEntry,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	// The Model reads no voice (no folded entry), so takes names the kinds of
-	// its own bounds, of which it holds an object's (modelTakes).
+	// takes names the kinds of the bounds schema and foldedEntries, the voices
+	// a type list's object variant reads, write, of which the Model holds an
+	// object's (modelTakes).
 	held := modelTakes(takes)
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, nil, pointer, held)
+		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, foldedEntries, pointer, held)
 		diags = append(diags, consDiags...)
 		model := &ir.Model{TypeCommon: common, Constraints: cons}
 		diags = append(diags, fillModelProperties(loweringContext, ts, depth, newModelFields(loweringContext, ts, model), schema, pointer)...)

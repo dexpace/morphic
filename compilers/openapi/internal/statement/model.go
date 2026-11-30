@@ -45,7 +45,7 @@ func Parsed(schema *Schema) *oas3.Schema {
 	if schema == nil {
 		return nil
 	}
-	if schema.Truncated {
+	if schema.Truncated || schema.partial {
 		return listedOnly(schema.m.GetSchema(), schema)
 	}
 	return schema.m.GetSchema()
@@ -179,6 +179,12 @@ func fill(schema *Schema, m *oas3.Schema) {
 			fillNode(schema, key)
 		}
 	}
+}
+
+// fillListed fills the slots of schema, a stated schema the parser read, from
+// its model less every keyword its keys do not list (listedOnly).
+func fillListed(schema *Schema) {
+	fill(schema, listedOnly(schema.m.GetSchema(), schema))
 }
 
 // fillNode reads key, a key of a slot open in schema, into the field the

@@ -23,29 +23,52 @@ import (
 // lowerArray hoists an array schema, written at pointer, at at, as a Tuple when
 // its `items` is a list its dialect reads as one (listedTuple), or when
 // prefixItems is present, else a List over its item schema, each with the
-// collection bounds it declares met with those foldedEntries write.
+// collection bounds it declares met with those foldedEntries write. The
+// elements are read off the writer of the `items` group (elementWriter).
 func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
 	foldedEntries []annotation.FoldedAllOfEntry, homes boundHomes,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
+	writer, written := elementWriter(schema, pointer, foldedEntries)
 	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons := collectionBoundsMetWithFoldedEntries(ownCollectionConstraints(schema), foldedEntries, homes)
-		if n, tuple := listedTuple(loweringContext, schema); tuple {
-			typeDef, tupleDiags := buildListedTuple(loweringContext, ts, depth, schema, common, pointer, n, cons)
+		if n, tuple := listedTuple(loweringContext, writer); tuple {
+			typeDef, tupleDiags := buildListedTuple(loweringContext, ts, depth, writer, common, written, n, cons)
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
-		if prefix := schema.PrefixItems(); len(prefix) > 0 {
-			typeDef, tupleDiags := buildTuple(loweringContext, ts, depth, schema, common, pointer, prefix, cons)
+		if prefix := writer.PrefixItems(); len(prefix) > 0 {
+			typeDef, tupleDiags := buildTuple(loweringContext, ts, depth, writer, common, written, prefix, cons)
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
-		element, elementDiags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(itemsSchema(schema)), pointer+ids.Ptr("items"))
+		element, elementDiags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(itemsSchema(writer)), written+ids.Ptr("items"))
 		diags = append(diags, elementDiags...)
 		return &ir.List{TypeCommon: common, ElementType: element, Constraints: cons}, read
 	})
 	return built, diags
+}
+
+// elementWriter returns the schema the node of schema, written at pointer,
+// reads its elements off, and where it is written: schema where it writes a
+// keyword of the `items` group, else the first of foldedEntries, its voices,
+// writing one, as the group reaches any conjunct whole
+// (docs/compilers/openapi.md#allof-refinement). A voice writing the group
+// otherwise than another conjunct does not fold it (foldingNode).
+func elementWriter(schema *statement.Schema, pointer jsontext.Pointer, foldedEntries []annotation.FoldedAllOfEntry) (*statement.Schema, jsontext.Pointer) {
+	writes := func(writer *statement.Schema) bool {
+		return slices.ContainsFunc(itemsGroup, func(keyword string) bool { return hasKey(writer, keyword) })
+	}
+	if writes(schema) {
+		return schema, pointer
+	}
+	for _, foldedAllOfEntry := range foldedEntries {
+		if writes(foldedAllOfEntry.Node) {
+			return foldedAllOfEntry.Node, foldedAllOfEntry.At
+		}
+	}
+	return schema, pointer
 }
 
 // listedTuple returns how many schemas schema writes `items` as a list of where
@@ -227,47 +250,62 @@ func ownCollectionConstraints(schema *statement.Schema) *ir.Constraints {
 	return cons
 }
 
-// missingArrayItems reports a 3.0 schema that writes type array and no items,
-// which 3.0 requires and 2020-12 leaves optional (GitHub #650). The lowering
-// is alike in every dialect, so only this tells the document.
-//
-// It reads the declaration, never what it lowered to, so an array lowering to
-// a tuple or an enum is held to the rule as a List is, a 3.0 prefixItems
-// among them (docs/compilers/openapi.md#later-version-construct). `items: {}`
-// is silent, as is a list, read off the raw node, which no documented parser
-// behaviour models. missingArrayItemsConjoined reads past a schema's
-// conjuncts; a subschema kept verbatim never reaches it.
+// missingArrayItems reports a 3.0 position, schema written at pointer, whose
+// conjunction states type array where no conjunct writes items, which 3.0
+// requires and 2020-12 leaves optional (GitHub #650): once, at the position
+// (docs/compilers/openapi.md#missing-array-items). It reads the declaration,
+// never what it lowered to, so a tuple or an enum of arrays is held to the
+// rule as a List is. `items: {}` is silent, as is a list, read off the raw
+// node. A $ref's target holds the elements where admission's reading of the
+// conjunction finds an items there, which neither items: true nor a union's
+// branches give.
 func missingArrayItems(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	if !slices.Contains(schema.Types(), statement.KindArray) {
-		return nil
-	}
-	if _, listed := listedItems(schema); listed || written(schema.ArrayKeywords().Items) {
-		return nil
-	}
 	if !loweringContext.SchemaRules().RequiredWhen("items", "type", string(statement.KindArray)) {
 		return nil
 	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.MissingArrayItems, pointer,
-		"OpenAPI 3.0 requires items when type is array, and this schema writes none, "+
-			"so only its other keywords constrain its elements")}
-}
-
-// missingArrayItemsConjoined is missingArrayItems for a schema writing
-// conjuncts beside its keywords (writesConjuncts), a $ref or an allOf, which
-// conjoin with them: a type array there leaves its elements to them, so it is
-// reported only where admission's reading of the conjunction holds them to no
-// items, which neither items: true nor a union's branches do. An items the
-// reading found holds however much of the rest it read, and one cut short
-// before reaching any leaves the keywords held to the rule as they are
-// written.
-func missingArrayItemsConjoined(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	diags := missingArrayItems(loweringContext, schema, pointer)
-	if len(diags) == 0 || !writesConjuncts(schema) {
-		return diags
+	inline := inlineConjuncts(loweringContext, schema)
+	if !slices.ContainsFunc(inline, writesArrayType) || slices.ContainsFunc(inline, writesItems) {
+		return nil
+	}
+	if !writesConjuncts(schema) {
+		return []ir.Diagnostic{missingArrayItemsAt(loweringContext, pointer)}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
 	if admissionReader.of(loweringContext.Statements().Read(schema)).items != nil {
 		return nil
 	}
-	return diags
+	return []ir.Diagnostic{missingArrayItemsAt(loweringContext, pointer)}
+}
+
+// missingArrayItemsAt is the warning missingArrayItems draws at pointer.
+func missingArrayItemsAt(loweringContext lowering.Ctx, pointer jsontext.Pointer) ir.Diagnostic {
+	return loweringContext.DiagAt(ir.SeverityWarning, diag.MissingArrayItems, pointer,
+		"OpenAPI 3.0 requires items when type is array, and this schema writes none, "+
+			"so only its other keywords constrain its elements")
+}
+
+// inlineConjuncts returns schema and each inline entry of its flattened allOf,
+// the schema objects a position writes in place.
+func inlineConjuncts(loweringContext lowering.Ctx, schema *statement.Schema) []*statement.Schema {
+	out := []*statement.Schema{schema}
+	if !writesConjuncts(schema) {
+		return out
+	}
+	for _, entry := range loweringContext.Statements().Read(schema).Entries {
+		if stated(entry.Schema) && entry.Ref == nil {
+			out = append(out, entry.Schema)
+		}
+	}
+	return out
+}
+
+// writesArrayType reports whether schema declares type array.
+func writesArrayType(schema *statement.Schema) bool {
+	return slices.Contains(schema.Types(), statement.KindArray)
+}
+
+// writesItems reports whether schema writes `items`, one schema or a list.
+func writesItems(schema *statement.Schema) bool {
+	_, listed := listedItems(schema)
+	return listed || written(schema.ArrayKeywords().Items)
 }

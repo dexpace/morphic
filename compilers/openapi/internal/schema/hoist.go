@@ -131,17 +131,19 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement
 }
 
 // composeExpansion builds of common the Model composing the object at, which
-// the expanded dynamic reference schema writes at pointer names, as its $ref
-// twin is composed: the reference is its one entry (statement's Expansion),
-// and every keyword beside it is read as the twin's are, so no Scalar stands
-// over a model and the Model homes what the twin's does, its writers claiming
-// on claims what they keep, for the frame owning it to settle.
+// the expanded dynamic reference schema writes at pointer names, itself or on
+// the one entry its allOf holds in place (dynamicWriter), as its $ref twin is
+// composed: the reference is its one entry (statement's Expansion), and every
+// keyword beside it is read as the twin's are, so no Scalar stands over a
+// model and the Model homes what the twin's does, its writers claiming on
+// claims what they keep, for the frame owning it to settle.
 func composeExpansion(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, at reftable.DocumentPointer,
 	common ir.TypeCommon, claims *annotation.KeptKeywordClaims,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
-	written, _ := dynamicRefOf(loweringContext, schema, pointer)
+	writer, writtenAt := dynamicWriter(loweringContext, schema, pointer)
+	written, _ := dynamicRefOf(loweringContext, writer, writtenAt)
 	comp := readAllOf(loweringContext, schema, pointer)
-	comp.entries = []allOfEntry{{schema: loweringContext.Statements().Expansion(schema, written.keyword, written.node, at), pointer: pointer, split: true}}
+	comp.entries = []allOfEntry{{schema: loweringContext.Statements().Expansion(writer, written.keyword, written.node, at), pointer: pointer, split: true}}
 	return composeModel(loweringContext, ts, TopLevelDepth, schema, pointer, true, common, comp, claims)
 }
 

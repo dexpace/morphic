@@ -245,7 +245,7 @@ func falseSchema(loweringContext lowering.Ctx, ts *compile.Types, pointer jsonte
 // what the position keeps beside it.
 func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	diags := missingArrayItemsConjoined(loweringContext, schema, pointer)
+	diags := slices.Concat(missingArrayItems(loweringContext, schema, pointer), scalarChainPastBound(loweringContext, schema, pointer))
 	built, target, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, ts, depth, schema, pointer, stand{})
 	diags = append(diags, bodyDiags...)
 	if built.node != nil {
@@ -268,11 +268,18 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	if LoweredToOwnNode(loweringContext, pointer, target) {
 		return target, diags
 	}
+	enc, encDiags := restrictionEncoding(loweringContext, ts, depth, schema, pointer)
+	diags = append(diags, encDiags...)
+	if home != annotation.HomeOwnNode && enc != nil {
+		// The carrier holds what else the position declares; the Encoding needs
+		// a node.
+		return restrictedUse(loweringContext, ts, target, pointer, enc), diags
+	}
 	if !homesDeclaration(loweringContext, schema, target, pointer, home,
 		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
 		return target, append(diags, unhomedFindings(loweringContext, schema, target, pointer, home)...)
 	}
-	ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer, home)
+	ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer, home, enc)
 	return ref, append(diags, homeDiags...)
 }
 
@@ -567,7 +574,7 @@ func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		if st.of == nil {
 			homes = boundsHeldAt(loweringContext, schema, pointer)
 		}
-		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, typingOf(loweringContext, schema), homes, st)
+		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, twinTyping(typingOf(loweringContext, schema), st.twin), homes, st)
 	}
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatchValue, st, built, 0)
 	return built, slices.Concat(diags, unreadDiags)
@@ -660,7 +667,7 @@ func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 	case typingValue.by == byShape && typingValue.object():
 		// The node asserts an object, as the bounds beside it read it
 		// (boundKinds): one an object does not take is kept.
-		built, diags = lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundKinds(loweringContext, schema))
+		built, diags = lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundKinds(loweringContext, schema), nil)
 	case typingValue.by == byShape:
 		built, diags = lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer), homes)
 	default:
@@ -681,7 +688,7 @@ func lowerTyped(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	switch kind {
 	case statement.KindObject:
 		// An object composes, so no refinement's principal reaches here.
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, kindObject)
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, kindObject, nil)
 		return built, 0, diags
 	case statement.KindArray:
 		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer), homes)

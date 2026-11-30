@@ -411,6 +411,34 @@ func TestOf_ASchemaUnderAPropertyNamedAllOfIsNoEntry(t *testing.T) {
 	assert.NotNil(t, st.BesideRef, "the items conjoins, as under any other property")
 }
 
+// TestWithout_ReadsTheSchemaLessTheKeysNamed pins a schema read less some of
+// its keys: a copy holding the rest, in the order written, its slots read as
+// the parser reads it less those keywords, its extensions less those named,
+// its node a mapping of the rest, and a statement of its own listing no
+// entry, built once; a schema naming none of its keys is itself.
+func TestWithout_ReadsTheSchemaLessTheKeysNamed(t *testing.T) {
+	t.Parallel()
+	table, loweringContext := tableOver(t, document("3.1.0", "A: {type: string, minLength: 2, description: d, title: t, x-a: 1}"),
+		rulesAt(t, "3.1.0", ""))
+	schema := table.At(component(loweringContext, "A")).Schema
+	require.NotNil(t, schema)
+	assert.Same(t, schema, table.Without(schema, []string{"format"}), "a schema writing none of the keys is itself")
+
+	named := []string{"x-a", "description"}
+	less := table.Without(schema, named)
+	assert.Same(t, less, table.Without(schema, []string{"description", "x-a"}), "built once")
+	assert.Equal(t, []string{"type", "minLength", "title"}, keyNames(less))
+	assert.Empty(t, statement.Parsed(less).GetDescription(), "the parser's value less the keyword")
+	assert.Equal(t, "t", statement.Parsed(less).GetTitle())
+	assert.Equal(t, "d", statement.Parsed(schema).GetDescription(), "the schema itself is unchanged")
+	assert.Empty(t, less.Extensions)
+	assert.Equal(t, []statement.JSONSchemaTypeName{statement.KindString}, less.Types())
+	assert.Len(t, less.Node.Content, 6, "a mapping of the three keys left")
+	st := table.Read(less)
+	assert.Same(t, less, st.Schema, "its statement is its own")
+	assert.Empty(t, st.Entries)
+}
+
 // TestExpansion_IsAReferenceLandingWhereTheExpansionDoes pins the reference an
 // expanded dynamic reference makes: a schema object writing its keyword alone,
 // bound to the target as a $ref landing there is, listing no entry, and built

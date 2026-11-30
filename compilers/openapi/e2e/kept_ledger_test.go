@@ -178,7 +178,8 @@ func TestLedger_AValueABuildKeepsIsReportedOnceUnderOneKey(t *testing.T) {
 
 // TestLedger_AnEntryKeptWholeTakesItsKeywordsReason holds an entry kept whole
 // for a keyword another writer gives otherwise to the reason that keyword is
-// kept under alone, on that entry or beside the allOf.
+// kept under alone, on that entry or beside the allOf; on a number as text,
+// two patterns, which meet in no value.
 func TestLedger_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 	t.Parallel()
 	paths := "paths:\n  /a:\n    get:\n      parameters:\n" +
@@ -192,8 +193,8 @@ func TestLedger_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 		"PD: {allOf: [{type: string, default: a}], default: b}",
 		"ED: {allOf: [{type: string}, {default: a}], default: b}",
 		"D1: {allOf: [{type: string}, {default: a}]}",
-		"ET: {allOf: [{type: string, format: int64}, {minimum: 1}], minimum: 2}",
-		"T1: {allOf: [{type: string, format: int64}, {minimum: 1}]}",
+		"ET: {allOf: [{type: string, format: int64}, {pattern: a}], pattern: b}",
+		"T1: {allOf: [{type: string, format: int64}, {pattern: a}]}",
 	))
 	alone := func(name, key string) ir.UnmodeledReason {
 		t.Helper()
@@ -204,7 +205,7 @@ func TestLedger_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 		"E":  {"openapi:allOf/1", "E1", "openapi:dependentRequired"},
 		"PD": {"openapi:allOf/0", "D1", "openapi:default"},
 		"ED": {"openapi:allOf/1", "D1", "openapi:default"},
-		"ET": {"openapi:allOf/1", "T1", "openapi:minimum"},
+		"ET": {"openapi:allOf/1", "T1", "openapi:pattern"},
 	} {
 		assert.Equal(t, alone(tc.twin, tc.twinKey), alone(name, tc.key), name)
 	}

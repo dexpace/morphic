@@ -21,7 +21,7 @@ import (
 // IfThenElseRaw combines the present if/then/else arms into one raw JSON
 // object, and names the arms it combines.
 func IfThenElseRaw(schema *statement.Schema) (ir.RawValue, []string, error) {
-	return combine(schema, "if", "then", "else")
+	return CombinedRaw(schema, "if", "then", "else")
 }
 
 // ContainsRaw combines contains/minContains/maxContains into one raw JSON
@@ -52,7 +52,7 @@ func containsCombined(schema *statement.Schema, drop bool) (ir.RawValue, []strin
 // ExamplesRaw combines example and examples into one raw JSON object, and names
 // the keywords it combines: Set.Examples holds the two as one list.
 func ExamplesRaw(schema *statement.Schema) (ir.RawValue, []string, error) {
-	return combine(schema, "example", "examples")
+	return CombinedRaw(schema, "example", "examples")
 }
 
 // ClosesAfterComposition reports whether schema closes its model once
@@ -177,19 +177,19 @@ func unevaluatedNote(kept []keptUnevaluated) string {
 	}
 }
 
-// combine renders the keys schema writes, of those given, as one raw JSON
+// CombinedRaw renders the keys schema writes, of those given, as one raw JSON
 // object, and names the keys written; nothing written yields no object rather
 // than an empty one. The entry built from it has no position of its own, so
 // those keys are what its provenance is asked about (GitHub #534). They are
 // named beside a conversion error as well, because the report that stands in
 // for an entry that could not be kept is attributed as the entry would have
 // been.
-func combine(schema *statement.Schema, keys ...string) (ir.RawValue, []string, error) {
+func CombinedRaw(schema *statement.Schema, keys ...string) (ir.RawValue, []string, error) {
 	raw, written, _, err := combineKept(schema, false, keys...)
 	return raw, written, err
 }
 
-// combineKept is combine for a keeping, which leaves out each vendor extension
+// combineKept is CombinedRaw for a keeping, which leaves out each vendor extension
 // a member schema writes that no JSON holds where drop says so, returning those
 // extensions' pointers from schema.
 func combineKept(schema *statement.Schema, drop bool, keys ...string) (ir.RawValue, []string, []jsontext.Pointer, error) {

@@ -238,7 +238,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		}
 		ownDiags = append(ownDiags, keepUnread(loweringContext, ts, schema, pointer, &ownBuilt, ownDispatch, stand{})...)
 	}
-	return built, slices.Concat(builtDiags, missingArrayItems(loweringContext, bs, allOfEntryValue.pointer), keptDiags), ownDiags
+	return built, slices.Concat(builtDiags, keptDiags), ownDiags
 }
 
 // setType is the ValueType of the Enum or Literal a refinement's value set
@@ -366,6 +366,8 @@ func conjunctPrimitive(loweringContext lowering.Ctx, refinementValue refinement,
 	for _, cs := range conjunctSchemas(loweringContext, refinementValue, schema) {
 		if primitive, ok := declaredPrimitive(cs, fits); ok {
 			primitives = append(primitives, primitive)
+		} else if primitive, ok := typelessFormatPrimitive(cs, fits); ok {
+			primitives = append(primitives, primitive)
 		}
 	}
 	for _, primitiveKind := range primitives {
@@ -378,19 +380,41 @@ func conjunctPrimitive(loweringContext lowering.Ctx, refinementValue refinement,
 
 // conjunctSchemas returns the schemas whose keywords r's conjuncts write: s, the
 // keywords beside the allOf, then each entry, a $ref's being what decides what
-// it lands on, read past a chain of $refs and refinements (DecidingSchema).
+// it lands on, read past a chain of $refs and refinements (DecidingSchema), and
+// an inline one's less what its conjuncts write otherwise (foldingNode), so a
+// type two entries state alike types the set where their formats disagree.
 func conjunctSchemas(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) []*statement.Schema {
 	out := []*statement.Schema{schema}
-	for _, entry := range refinementValue.comp.entries {
+	for i, entry := range refinementValue.comp.entries {
 		bs := entry.schema.Schema
 		if entry.schema.Ref != nil {
 			bs = DecidingSchema(loweringContext, refBranchTarget(loweringContext, entry.schema))
+		} else if stated(bs) {
+			bs = foldingNode(loweringContext, schema, i, bs)
 		}
 		if stated(bs) {
 			out = append(out, bs)
 		}
 	}
 	return out
+}
+
+// typelessFormatPrimitive returns the primitive the format schema writes with
+// no type selects beside the type it is defined for, where fits says the
+// values are of it: a format applies to the instances of its type wherever it
+// is written, so on a conjunct it types the set as beside the conjunction's
+// type (docs/compilers/openapi.md#allof-refinement).
+func typelessFormatPrimitive(schema *statement.Schema, fits func(ir.PrimitiveKind) bool) (ir.PrimitiveKind, bool) {
+	format := writtenFormat(schema)
+	if format == "" || writesType(schema) {
+		return "", false
+	}
+	for _, kind := range []statement.JSONSchemaTypeName{statement.KindInteger, statement.KindNumber, statement.KindString, statement.KindBoolean} {
+		if primitive, known := typeformat.Lookup(string(kind) + "/" + format); known && fits(primitive) {
+			return primitive, true
+		}
+	}
+	return "", false
 }
 
 // narrowsOrIs reports whether primitiveKind is irPrimitiveKind or narrower.

@@ -62,29 +62,32 @@ func TestKeeping_AValueNoJSONHoldsIsRefusedWhereItIsWritten(t *testing.T) {
 // TestKeeping_ABooleanFlagIsKeptWithItsBound holds the text bounds an inline
 // principal carrying a number as text keeps, at 3.0, beside a bound the
 // position writes otherwise: a boolean exclusive flag is one writing with its
-// bound, kept with it under the entry's key and reported as the position's
-// bound writes it otherwise, though the position writes no flag. A flag no
-// JSON holds modifies no bound, so it is refused where written and its bound
-// settles alone. Keywords one reading keeps apart that the position writes
-// and another entry writes are reported as written by both.
+// bound, meeting the position's in no one value, so kept with it under the
+// entry's key, though the position writes no flag. A flag no JSON holds is
+// refused where written, its bound meeting the position's, as bounds the
+// position and another entry write do; a plain string keeps those apart,
+// reported as written by both.
 func TestKeeping_ABooleanFlagIsKeptWithItsBound(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3",
 		"    S: {allOf: [{type: string, format: int64, minimum: 1, exclusiveMinimum: true, maximum: 9, exclusiveMaximum: true}], minimum: 2, maximum: 10}\n"+
 			"    N: {allOf: [{type: string, format: int64, minimum: 1, exclusiveMinimum: "+unpreservableValue+"}], minimum: 2}\n"+
-			"    T: {allOf: [{type: string, format: int64, minimum: 1, maximum: 9}, {maximum: 8}], minimum: 2}\n"))
+			"    T: {allOf: [{type: string, format: int64, minimum: 1, maximum: 9}, {maximum: 8}], minimum: 2}\n"+
+			"    P: {allOf: [{type: string, minimum: 1, maximum: 9}, {maximum: 8}], minimum: 2}\n"))
 	assert.Equal(t, map[string]string{
 		"openapi:allOf/0": `{"exclusiveMaximum":true,"exclusiveMinimum":true,"maximum":9,"minimum":1} [no_ir_home]`,
 		"openapi:minimum": "2 [no_ir_home]",
 		"openapi:maximum": "10 [no_ir_home]",
 	}, keptOn(t, doc, "S"))
-	assert.Equal(t, map[string]string{"openapi:allOf/0": `{"minimum":1} [no_ir_home]`, "openapi:minimum": "2 [no_ir_home]"}, keptOn(t, doc, "N"))
+	assert.Equal(t, map[string]string{"openapi:minimum": "2 [no_ir_home]"}, keptOn(t, doc, "N"))
+	assert.Equal(t, map[string]string{"openapi:minimum": "2 [no_ir_home]", "openapi:maximum": "8 [no_ir_home]"}, keptOn(t, doc, "T"))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, "/components/schemas/N/allOf/0/exclusiveMinimum"))
 	apart := reportsAt(diags, "/components/schemas/S/allOf/0")
 	require.Len(t, apart, 1)
 	assert.Contains(t, apart[0], "the keywords beside this allOf write exclusiveMaximum, exclusiveMinimum, maximum, minimum otherwise")
 	assert.NotContains(t, apart[0], "other entries", "the allOf has no other entry")
-	both := reportsAt(diags, "/components/schemas/T/allOf/0")
+	assert.Empty(t, reportsAt(diags, "/components/schemas/T/allOf/0"), "the writers meet, so nothing is kept apart")
+	both := reportsAt(diags, "/components/schemas/P/allOf/0")
 	require.Len(t, both, 1)
 	assert.Contains(t, both[0], "the keywords beside this allOf and its other entries write maximum, minimum otherwise")
 }

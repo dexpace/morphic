@@ -377,7 +377,8 @@ func TestAllOf_NullabilityFollowsTheConjuncts(t *testing.T) {
 // TestNullableInference_AnEntryWidensTheAllOfHoldingIt pins `nullable: true` on an
 // inline entry writing no properties: under the policy it says what the keyword
 // beside the allOf says, with one report at the keyword, whichever spelling of the
-// entry admits it, and the declared reading stays conjoined.
+// entry admits it, its conjuncts disagreeing on another keyword or not, and the
+// declared reading stays conjoined.
 func TestNullableInference_AnEntryWidensTheAllOfHoldingIt(t *testing.T) {
 	t.Parallel()
 	const at = "/components/schemas/Holder/properties/p/allOf/1/nullable"
@@ -394,8 +395,9 @@ func TestNullableInference_AnEntryWidensTheAllOfHoldingIt(t *testing.T) {
 		"a wrapper": {"[{$ref: '#/components/schemas/Pet'}, {allOf: [{nullable: true}]}]", "3.0.3", true, ""},
 		"writing properties": {"[{$ref: '#/components/schemas/Pet'}, {nullable: true, properties: {a: {type: string}}}]",
 			"3.0.3", false, ""},
-		"disagreeing": {"[{$ref: '#/components/schemas/Pet'}, {nullable: true, title: a}, {title: b}]", "3.0.3", false, ""},
-		"false":       {"[{$ref: '#/components/schemas/Pet'}, {nullable: false}]", "3.0.3", false, ""},
+		"disagreeing on another keyword": {"[{$ref: '#/components/schemas/Pet'}, {nullable: true, title: a}, {title: b}]", "3.0.3",
+			true, "this schema writes none"},
+		"false": {"[{$ref: '#/components/schemas/Pet'}, {nullable: false}]", "3.0.3", false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -33,7 +33,7 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
 		return builtPosition{}, target, unhomedFindings(loweringContext, schema, target, pointer, home)
 	}
-	alias, findings := scratchAlias(loweringContext, schema, target, pointer)
+	alias, findings := scratchAlias(loweringContext, schema, target, pointer, nil)
 	// The scratch home is settled before it is judged, so what its keepers
 	// claim is what it holds, and the node registered is settled once.
 	scratch := builtPosition{node: alias, id: alias.ID}
@@ -44,16 +44,19 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 
 // scratchAlias builds, on no registry, the alias over target that is the home
 // of the declaration schema, written at pointer, where its lowering left it no
-// node: holding the bounds a reference's home holds (referenceConstraintsOf),
-// with its build's findings. A position that reached a shared node with one
-// written had its alias hoisted by the keeping of unread keywords first, so
-// this reads none it also keeps. Its keepers run on it before it is judged
-// (hoistHolding): whether a position takes an alias turns on what they keep,
-// not on which keys it writes.
-func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) (*ir.Scalar, []ir.Diagnostic) {
+// node: holding the bounds a reference's home holds (referenceConstraintsOf)
+// and enc, a restriction's Encoding (restrictionEncoding), with its build's
+// findings. A position that reached a shared node with one written had its
+// alias hoisted by the keeping of unread keywords first, so this reads none it
+// also keeps. Its keepers run on it before it is judged (hoistHolding):
+// whether a position takes an alias turns on what they keep, not its keys.
+func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding,
+) (*ir.Scalar, []ir.Diagnostic) {
 	var kept ir.Unmodeled
 	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
-	return aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, kept, target), diags
+	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, kept, target)
+	alias.Encoding = enc
+	return alias, diags
 }
 
 // declarationOn claims, on built, the node standing at pointer, what the
@@ -131,8 +134,9 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 // home's findings. The home is built once, on no registry (useHome), so no
 // keeper runs on it twice.
 func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+	enc *ir.Encoding,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	scratch, diags := useHome(loweringContext, ts, schema, ref, pointer)
+	scratch, diags := useHome(loweringContext, ts, schema, ref, pointer, enc)
 	// The home is settled before it is judged (homeDeclaration).
 	diags = slices.Concat(diags, declarationOn(loweringContext, schema, ref, pointer, home, &scratch),
 		keptOn(loweringContext, ts, schema, ref, pointer, &scratch, scratch.read), settleNode(loweringContext, schema, ref, pointer, &scratch))
@@ -145,11 +149,13 @@ func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 // alone the Model composing it, as buildOwnNode builds one, so no Scalar
 // stands over a model, a position a carrier holds that a $ref naming it
 // reaches among them (usesOneRef); over anything else the alias holding the
-// bounds a reference's home holds (scratchAlias).
+// bounds a reference's home holds and enc, a restriction's Encoding
+// (scratchAlias).
 func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
+	enc *ir.Encoding,
 ) (builtPosition, []ir.Diagnostic) {
 	if usesAlias(loweringContext, schema, ref) {
-		alias, diags := scratchAlias(loweringContext, schema, ref, pointer)
+		alias, diags := scratchAlias(loweringContext, schema, ref, pointer, enc)
 		return builtPosition{node: alias, id: alias.ID}, diags
 	}
 	var built builtPosition
@@ -181,6 +187,7 @@ func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Sche
 		declaresBound(schema) || // scratchAlias
 		hasAnyKey(schema, residueKeywords) || // recordResidue
 		declaresContentVocabulary(schema) || // recordUnplacedContent
+		besideRefOf(loweringContext, schema).outcome == besideRefRestricts || // scratchAlias
 		keepsUnexpandedDynamicRef(loweringContext, schema, pointer) ||
 		keepsUnknownKeywords(loweringContext, schema, pointer)
 }

@@ -184,9 +184,11 @@ func reportsByKey(kept ir.Unmodeled, diags []ir.Diagnostic) (map[string][]int, [
 // (claimed) and reads into the node,
 // as the one value its key holds (annotation.KeptKeywordClaim.Read): the
 // position and each inline entry, as principal, the inline principal or nil,
-// says it stands. Each writer is read once.
+// says it stands. Each writer is read once, but for a writing of a bound the
+// value its writers meet in replaces (textVoices.consumedFrom), which the node
+// holds as no value of its own.
 func claimWritings(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition, kept []keptEntry,
-	principal *allOfEntry, claimed ...string,
+	principal *allOfEntry, met textVoices, claimed ...string,
 ) {
 	keywords := map[string]bool{}
 	for _, keyword := range claimed {
@@ -200,7 +202,7 @@ func claimWritings(loweringContext lowering.Ctx, ts *compile.Types, claims *anno
 	if len(keywords) == 0 {
 		return
 	}
-	claimWritten(loweringContext, claims, positionSite(comp.pointer), schema, keywords)
+	claimWritten(loweringContext, claims, positionSite(comp.pointer), schema, keywords, met.consumedFrom(schema))
 	for _, entry := range comp.entries {
 		if !stated(entry.schema.Schema) || entry.schema.Ref != nil && !failedRef(loweringContext, entry) {
 			continue
@@ -210,7 +212,7 @@ func claimWritings(loweringContext lowering.Ctx, ts *compile.Types, claims *anno
 			role = annotation.WritesLoweredFrom
 		}
 		site := entrySiteAt(comp, entry.pointer, role)
-		if claimWritten(loweringContext, claims, site, entry.schema.Schema, keywords) {
+		if claimWritten(loweringContext, claims, site, entry.schema.Schema, keywords, met.consumedFrom(entry.schema.Schema)) {
 			claims.AddEntry(loweredEntrySite(loweringContext, ts, comp, entry, site))
 		}
 	}
@@ -234,13 +236,13 @@ func recordFoldedEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeyw
 
 // claimWritten claims each of keywords schema, written at site, writes, as
 // read into the node (claimWritings): a value written as the keyword left out
-// says nothing, and claims none.
+// says nothing, and claims none, nor does one of replaced.
 func claimWritten(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, schema *statement.Schema,
-	keywords map[string]bool,
+	keywords map[string]bool, replaced keySet,
 ) bool {
 	claimed := false
 	for _, key := range schema.Keys {
-		if !keywords[key.Name] || !hasKey(schema, key.Name) || annotation.WritesKeywordLeftOut(schema, key.Name) {
+		if !keywords[key.Name] || !hasKey(schema, key.Name) || annotation.WritesKeywordLeftOut(schema, key.Name) || replaced&keyBit(key.Name) != 0 {
 			continue
 		}
 		raw, _, err := annotation.RenderDroppingExtensions(key.Node)

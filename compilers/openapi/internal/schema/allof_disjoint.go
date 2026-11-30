@@ -246,7 +246,7 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 	}
 	for _, entry := range comp.entries {
 		name := comp.entryPath(entry.pointer)
-		admission := admissionOf(loweringContext, entry.schema)
+		admission := composedEntryAdmission(loweringContext, schema, entry.schema)
 		ref, _ := declaredOf(loweringContext, entry.schema)
 		passed, key := passedOver(loweringContext, schema, entry.schema.Schema)
 		switch {

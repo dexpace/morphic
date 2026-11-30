@@ -953,8 +953,9 @@ func TestConstraints_ANamedSchemasDynamicReferenceIsReadThrough(t *testing.T) {
 // schema resource, so one under an identifier of its own names no anchor of the
 // document's, which makes it the $ref it spells, resolving nowhere: it admits
 // every kind and cuts nothing, so the top type the position lowers to holds
-// the property count, as one in the document's resource does, which names the
-// array's anchor no entry expands and masks no kind.
+// the property count. One in the document's resource, the allOf's only entry,
+// stands in place and expands as written at the schema, so the position is the
+// array's use keeping the property count, as the flat spelling does.
 func TestConstraints_AnInlineEntryIsReadAtItsOwnPointer(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -963,7 +964,7 @@ func TestConstraints_AnInlineEntryIsReadAtItsOwnPointer(t *testing.T) {
 		model       bool
 		errs        []string
 	}{
-		{name: "in the document's resource", entry: "{$dynamicRef: '#list'}", held: &ir.Constraints{MinProperties: new(int64(1))}},
+		{name: "in the document's resource", entry: "{$dynamicRef: '#list'}"},
 		{name: "in a resource of its own", entry: "{$id: 'https://example.com/inner', $dynamicRef: '#list'}",
 			held: &ir.Constraints{MinProperties: new(int64(1))},
 			errs: []string{"openapi/unresolved-ref at /components/schemas/S/allOf/0"}},

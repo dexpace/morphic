@@ -1139,7 +1139,7 @@
           },
           "wireName": "width",
           "type": {
-            "target": "type/openapi/components/schemas/Port",
+            "target": "type/primitive/int32",
             "nullable": false
           },
           "required": false,
@@ -1154,12 +1154,15 @@
           "secret": false,
           "docs": {},
           "unmodeled": {
-            "openapi:format": {
+            "openapi:$ref": {
               "reason": "degraded_lowering",
-              "value": "int32",
+              "value": "#/components/schemas/Port",
+              "targets": {
+                "": "type/openapi/components/schemas/Port"
+              },
               "provenance": {
                 "source": 0,
-                "pointer": "/components/schemas/Zone/properties/width/allOf/1/format"
+                "pointer": "/components/schemas/Zone/properties/width/allOf/0"
               }
             }
           },
@@ -1350,7 +1353,7 @@
         "source": 0,
         "pointer": "/components/schemas/Port80/allOf/1/const",
         "position": {
-          "line": 122,
+          "line": 123,
           "column": 19
         }
       }
@@ -1376,10 +1379,10 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this allOf lowered to a use of one of its allOf conjuncts, which has no home for format written on this inline entry; kept verbatim under Unmodeled",
+      "message": "the format another conjunct of this allOf writes, read over this $ref's target's type, selects a primitive narrower than the one the target is rooted at, and one node is rooted at one primitive, so the $ref is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Zone/properties/width/allOf/1"
+        "pointer": "/components/schemas/Zone/properties/width/allOf/0"
       }
     },
     {
@@ -1414,7 +1417,7 @@
     {
       "format": "openapi@3.0",
       "path": "allof-refinement.yaml",
-      "hash": "713bb2f11b35c7c602f167337351c41ab83ba6614cac5e1ed75796ce8faf059f"
+      "hash": "55d09e02fce7b6ac7159f9596ac950db7df15b4a171d324756070a2f1d667bc7"
     }
   ]
 }

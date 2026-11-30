@@ -29,7 +29,7 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		ref, diags := schemaRefHomed(loweringContext, ts, depth, entry.schema, entry.pointer, annotation.HomeOwnNode)
 		return builtPosition{id: ref.Target}, diags
 	}
-	st := stand{of: schema, at: pointer, homes: boundsHeldAt(loweringContext, schema, pointer)}
+	st := stand{of: schema, at: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), twin: refinementValue.besideRef.twinOf(entry.schema.Schema)}
 	built, ref, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, st)
 	diags := slices.Concat(bodyDiags, afterDiags)
 	if built.node != nil {
@@ -43,7 +43,7 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 	} else {
 		built.id = ref.Target
 	}
-	return built, slices.Concat(missingArrayItemsConjoined(loweringContext, entry.schema.Schema, entry.pointer), diags)
+	return built, diags
 }
 
 // resolveBeaten resolves each $ref of refinementValue but its principal:

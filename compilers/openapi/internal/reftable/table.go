@@ -16,6 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 )
 
 // MaxSteps bounds the work the load phase lets one table cost: each node
@@ -105,6 +106,10 @@ type DialectRule struct {
 	// the drafts before 2019-09 ignore every keyword beside one.
 	IgnoresRefFields bool
 	NamesNone        bool
+	// Schema is the rows a schema read in the dialect is read with, which read
+	// a key beside a link's allOf as every reader of a schema's keys reads it
+	// (specrules.SchemaRules.ReadsValue). The zero rows define no keyword.
+	Schema specrules.SchemaRules
 }
 
 // ErrEmptyDocument is the failure of Config.Open, or of the tree it returns,
@@ -232,9 +237,16 @@ func run(b *binder) *ReferenceTargetTable {
 		for more := true; more && !b.work.over(); more = b.find.walkPending() {
 			b.settle(referenceTargetTable)
 		}
-		if b.work.over() || !goOn(b) {
+		if b.work.over() {
+			b.placeLoops()
+			return referenceTargetTable
+		}
+		if !goOn(b) {
 			break
 		}
+	}
+	if !b.stale {
+		closeLinkLoops(b, referenceTargetTable)
 	}
 	b.placeLoops()
 	return referenceTargetTable

@@ -242,7 +242,7 @@ func TestAllOfEntryFolding_AFalseFlagAgreesWithATrue(t *testing.T) {
 // TestFoldedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder pins that a
 // keyword two conjuncts write differently has no winner: the keywords beside
 // the allOf stand, and each entry writing another value stays whole, whichever
-// comes first.
+// comes first, folding only what no conjunct writes otherwise.
 func TestFoldedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Base'}"
@@ -284,12 +284,13 @@ func TestFoldedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder(t *testin
 			assert.Len(t, reports, len(tc.kept))
 		})
 	}
-	// A disagreeing entry folds nothing, not only the keyword it disagrees on.
+	// A disagreeing entry folds what no conjunct writes otherwise, and only
+	// that: a keyword folds or not by its own writers.
 	doc, diags := parseFull(t, foldedEntriesDoc("{allOf: ["+ref+", {description: a, title: only}, {description: b}]}"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	irModel, ok := typeByName(doc, "S").(*ir.Model)
 	require.True(t, ok)
-	assert.Empty(t, irModel.Docs.Summary)
+	assert.Equal(t, "only", irModel.Docs.Summary, "a keyword one conjunct alone writes folds")
 	assert.Empty(t, irModel.Docs.Description, "no precedence chooses between two descriptions")
 }
 
@@ -465,8 +466,10 @@ func TestAllOfEntryFolding_ADisagreementIsReportedAsOne(t *testing.T) {
 		})
 	}
 
-	_, diags := parseFull(t, openapitest.ComponentSpec(
-		"    Str: {type: string}\n    T: {allOf: [{$ref: '#/components/schemas/Str'}, {format: uuid}, {description: d}]}\n"))
+	// A format beside a $ref to a string carrying an encoding of another name
+	// is kept, as a nearer Encoding would replace the target's.
+	_, diags := parseFull(t, openapitest.ComponentSpec("    Str: {type: string, format: x-other}\n"+
+		"    T: {allOf: [{$ref: '#/components/schemas/Str'}, {format: x-fmt}, {description: d}]}\n"))
 	got := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/T/allOf/1")
 	assert.Contains(t, got, "has no home for format written on this inline entry", "nothing was disagreed on")
 

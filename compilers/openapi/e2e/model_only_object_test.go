@@ -94,22 +94,28 @@ func TestModelOnlyObject_AnUnreadableConstIsNoConjunct(t *testing.T) {
 
 // TestModelOnlyObject_PastTheMemberBoundWhatIsLeftDecides holds a $ref whose
 // target's members pass the read's bound: beside an entry saying nothing past
-// its kind it is the reference alone, and beside one saying more it is a use
-// of the kind both admit, each conjunct kept verbatim with one report at the
-// schema, never a Model.
+// its kind it is the reference alone, and beside a format a restriction of it
+// carrying the format's Encoding, never a Model. The members stay the target's:
+// the document holds one Enum, and nothing is kept.
 func TestModelOnlyObject_PastTheMemberBoundWhatIsLeftDecides(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseVerified(t, admissionSpec("3.1.0", "", bigEnum(4097),
+	const members = 4097
+	doc, _ := parseVerified(t, admissionSpec("3.1.0", "", bigEnum(members),
 		"S: {allOf: [{$ref: '#/components/schemas/Big'}, {type: string}]}",
 		"F: {allOf: [{$ref: '#/components/schemas/Big'}, {format: uuid}]}",
 	))
 	requireComponentScalar(t, doc, "S", componentID("Big"))
-	f := requireComponentScalar(t, doc, "F", ir.PrimitiveTypeID(ir.PrimitiveString))
-	assert.Len(t, f.Unmodeled, 2, "each conjunct left is kept: %v", f.Unmodeled)
-	for key, entry := range f.Unmodeled {
-		assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, key)
+	f := requireComponentScalar(t, doc, "F", componentID("Big"))
+	assert.Equal(t, &ir.Encoding{Name: "uuid"}, f.Encoding, "F carries the format's Encoding")
+	assert.Empty(t, f.Unmodeled, "F keeps nothing")
+	var enums []ir.TypeID
+	for id, td := range doc.Types {
+		if enum, ok := td.(*ir.Enum); ok {
+			enums = append(enums, id)
+			assert.Len(t, enum.Members, members, "%s holds every member", id)
+		}
 	}
-	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, diag.DegradedConstruct, "/components/schemas/F"))
+	assert.Equal(t, []ir.TypeID{componentID("Big")}, enums, "no member is copied")
 }
 
 // TestModelOnlyObject_AChainOfRefsBesideNotesIsAliases holds a chain of 299

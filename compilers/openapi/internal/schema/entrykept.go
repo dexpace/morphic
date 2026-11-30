@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -39,6 +40,9 @@ type keptEntry struct {
 	// whole is why the entry is kept whole for a cause read before lowering,
 	// keptApart where none is.
 	whole wholeCause
+	// folded says the entry folds what its conjuncts agree on, beside what it
+	// keeps (allOfEntryFolding).
+	folded bool
 	// reason is what the entry kept whole is kept as, the reason its claims
 	// share once the node settles, for its report.
 	reason ir.UnmodeledReason
@@ -115,6 +119,7 @@ func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 			continue
 		}
 		out[i].whole = wholeCauseOf(loweringContext, comp, i, out[i].residue, allOfEntryFoldingValue, closure, kept)
+		out[i].folded = allOfEntryFoldingValue.entryFoldsIntoPosition != nil && allOfEntryFoldingValue.entryFoldsIntoPosition[i]
 		out[i].own = kept
 		for _, key := range kept {
 			if (key == "oneOf" || key == "anyOf") && entryUnionReason(loweringContext, schema, comp, i) == ir.ReasonValidationOnly {
@@ -161,16 +166,16 @@ func keptOf(loweringContext lowering.Ctx, keptEntryValue keptEntry) []string {
 
 // consumedByRule reports whether key, a key bs writes at pointer, is one the
 // dialect reads as a target or drops, beside an allOf and on its entry alike:
-// $comment, $anchor, $dynamicAnchor and $defs, or a draft's twin of one, but
-// where the dialect bs is read in defines no such keyword
-// (docs/compilers/openapi.md#dialect-keywords).
+// one scoped to its own object (specrules.KeywordReachOf) that says nothing of
+// the instance (statement.ReadBeside), a comment, an anchor or the schemas a
+// reference reaches, but where the dialect bs is read in defines no such
+// keyword (docs/compilers/openapi.md#dialect-keywords).
 func consumedByRule(loweringContext lowering.Ctx, bs *statement.Schema, key string, pointer jsontext.Pointer) bool {
-	switch TwinKeyword(loweringContext, bs, key) {
-	case "$comment", "$anchor", "$dynamicAnchor", "$defs":
-		return !writesUnknown(loweringContext, bs, key, pointer)
-	default:
+	written, ok := bs.Key(key)
+	if !ok || rulesOf(loweringContext, bs).KeywordReachOf(key) != specrules.KeywordReachOwnObject || statement.ReadBeside(written, "") {
 		return false
 	}
+	return !writesUnknown(loweringContext, bs, key, pointer)
 }
 
 // wholeCauseOf returns why the inline entry at index i of comp, leaving residue
@@ -182,13 +187,13 @@ func wholeCauseOf(loweringContext lowering.Ctx, comp allOfComposition, i int, re
 ) wholeCause {
 	entry := comp.entries[i]
 	switch {
-	case slices.ContainsFunc(residue, closure) || slices.ContainsFunc(residue, unevaluatedKeyword):
+	case slices.ContainsFunc(residue, closure) || slices.ContainsFunc(residue, scopedConstraint(rulesOf(loweringContext, entry.schema.Schema))):
 		return keptWholeBecauseOfClosure
 	case entry.capped || slices.Contains(residue, "allOf"):
 		return keptWholeBecauseAllOfNotFlattened
 	case allOfEntryFoldingValue.rebased != nil && allOfEntryFoldingValue.rebased[i] || readsElsewhere(loweringContext, comp, entry, kept):
 		return keptWholeBecauseReadAgainstAnotherBase
-	case entry.schema.Ref == nil && (allOfEntryFoldingValue.entryFoldsIntoPosition == nil || !allOfEntryFoldingValue.entryFoldsIntoPosition[i]) && disagreed(loweringContext, entry.schema.Schema, residue):
+	case entry.schema.Ref == nil && !allOfEntryFoldingValue.foldsWhole(i) && disagreed(loweringContext, entry.schema.Schema, residue):
 		return keptWholeBecauseConjunctsDisagree
 	default:
 		return keptApart
@@ -215,10 +220,20 @@ func failedRefResidue(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) 
 	return unmergedEntryKeys(allOfEntryValue.schema.Schema, func(key string) bool { return key == keyword || key == "required" })
 }
 
-// unevaluatedKeyword reports whether keyword is an unevaluated one, which on an
-// entry holds the instance to what that entry alone evaluates.
-func unevaluatedKeyword(keyword string) bool {
-	return keyword == "unevaluatedProperties" || keyword == "unevaluatedItems"
+// scopedConstraint returns whether a keyword, read with rules, constrains the
+// instance and is scoped to its own object (specrules.KeywordReachOf): an
+// unevaluated one, which on an entry holds the instance to what that entry
+// alone evaluates. Identifiers and comments are scoped so too and constrain
+// nothing, and a key the rows do not define is kept where written.
+func scopedConstraint(rules specrules.SchemaRules) func(string) bool {
+	return func(keyword string) bool {
+		switch specrules.SlotOf(keyword) {
+		case specrules.SlotResource, specrules.SlotNotes, specrules.SlotUnknown:
+			return false
+		default:
+			return (rules.Defines(keyword) || rules.Later(keyword)) && rules.KeywordReachOf(keyword) == specrules.KeywordReachOwnObject
+		}
+	}
 }
 
 // readsElsewhere reports whether a keyword the inline entry allOfEntryValue of
@@ -698,7 +713,7 @@ func wholeWhy(keptEntryValue keptEntry) string {
 			"identifier at or above it names another URI, so nothing it writes folds or is kept apart; " + names.kept +
 			" (" + strings.Join(keptEntryValue.residue, ", ") + ") is kept verbatim under Unmodeled"
 	case keptWholeBecauseConjunctsDisagree:
-		return disagreedWhy(keptEntryValue.residue, names)
+		return disagreedWhy(keptEntryValue.residue, names, keptEntryValue.folded)
 	case keptWholeBecauseKeywordCannotShareEntry:
 		return "another conjunct of this allOf writes a keyword " + names.this + " keeps otherwise, and one Unmodeled entry " +
 			"under that keyword holds one value; " + names.kept + " (" + strings.Join(keptEntryValue.residue, ", ") +

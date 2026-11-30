@@ -53,8 +53,8 @@ type textCell struct {
 // entry in either order or on the principal's own entry, at a component and a
 // property, in both declaration orders: kept once, under no_ir_home with the
 // number-as-text info, on the node the flat spelling keeps it on, a type
-// list's text variant where its own entry writes it and else the Union
-// (docs/compilers/openapi.md#string-formats).
+// list's text variant wherever one conjunct alone writes it, as its node reads
+// the list's voices (docs/compilers/openapi.md#string-formats).
 func TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat(t *testing.T) {
 	t.Parallel()
 	n := len(numberTextPrincipals) * len(textBounds) * len(textSpellings) * 2
@@ -91,16 +91,6 @@ func TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat(t *testing.T) {
 			assert.Equal(t, got, backward[cell.component], "the declaration order decides nothing")
 			flat := forward[strings.Replace(cell.component, strings.ReplaceAll(cell.spelling, " ", ""), "flat", 1)]
 			require.Len(t, flat.kept, 1, "the flat spelling keeps it once")
-			if cell.principal == 1 && cell.spelling != "own" {
-				// The type list's text variant holds what its own entry writes, so
-				// one written elsewhere is kept on the Union, where a second
-				// writer of the keyword cannot overwrite it.
-				owner := "document.Types[type/openapi/components/schemas/X].Unmodeled"
-				if cell.property {
-					owner = "document.Types[type/anonymous/components/schemas/X/properties/p].Unmodeled"
-				}
-				flat.kept = []string{owner + " " + string(ir.ReasonNoIRHome)}
-			}
 			assert.Equal(t, flat, got, "kept and reported as the flat spelling is")
 		})
 	}
@@ -143,27 +133,74 @@ func textBoundsKept(t *testing.T, lines []string, cells []textCell) map[string]k
 	return out
 }
 
-// TestNumberText_TwoWritersOfABoundKeepBoth pins a bound two conjuncts write
-// apart from the principal carrying a number as text, beside the allOf and on
-// an entry, or on two entries, and one a type list's own entry and the
-// position both write: each value is kept once, none overwriting another.
-func TestNumberText_TwoWritersOfABoundKeepBoth(t *testing.T) {
+// TestNumberText_TwoWritersOfABoundMeet pins a bound two conjuncts write apart
+// from the principal carrying a number as text, beside the allOf and on an
+// entry, on two entries, on the principal and an entry, on a type list's own
+// entry and the position, and on a position's own string and its entry: the
+// writers meet as any bound's do, and the node keeps the value they meet in
+// once, the writing it replaces nowhere.
+func TestNumberText_TwoWritersOfABoundMeet(t *testing.T) {
 	t.Parallel()
 	const text = "type: string, format: double"
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    E: {allOf: [{"+text+", minimum: 11}, {minimum: 12}]}\n"+
 			"    T: {allOf: [{"+text+"}, {minimum: 21}, {minimum: 22}]}\n"+
 			"    B: {allOf: [{"+text+"}, {minimum: 31}], minimum: 32}\n"+
-			"    L: {allOf: [{type: [string, boolean], format: int64, minimum: 41}], minimum: 42}\n"))
+			"    L: {allOf: [{type: [string, boolean], format: int64, minimum: 41}], minimum: 42}\n"+
+			"    O: {"+text+", minimum: 51, allOf: [{minimum: 52}]}\n"+
+			"    M: {allOf: [{"+text+", maximum: 69}, {maximum: 61}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	sites := unmodeledSites(doc)
-	for _, want := range []string{"11", "12", "21", "22", "31", "32", "41", "42"} {
+	for want, times := range map[string]int{
+		"11": 0, "12": 1, "21": 0, "22": 1, "31": 0, "32": 1, "41": 0, "42": 1, "51": 0, "52": 1, "69": 0, "61": 1,
+	} {
 		var held int
 		for _, site := range sites {
-			if strings.Contains(string(site.entry.Value), `"minimum":`+want) || string(site.entry.Value) == want {
+			if strings.Contains(string(site.entry.Value), "imum\":"+want) || string(site.entry.Value) == want {
 				held++
 			}
 		}
-		assert.Equal(t, 1, held, "minimum %s is kept once", want)
+		assert.Equal(t, times, held, "the bound %s is kept %d times", want, times)
+	}
+	for _, name := range []string{"E", "T", "B", "O", "M"} {
+		for _, diagnostic := range diags {
+			if strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+name+"/") {
+				assert.NotContains(t, diagnostic.Message, "keeps otherwise", "%s: no writer is kept apart", name)
+			}
+		}
+	}
+}
+
+// TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt pins two steps on
+// a number as text, whose common multiple neither writes: the node keeps that
+// multiple, its report naming it, on a string principal, a position's own
+// string and a type list's variant; and two patterns, which meet in no value,
+// kept on their entries with the report that the conjuncts disagree.
+func TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt(t *testing.T) {
+	t.Parallel()
+	const text = "type: string, format: double"
+	doc, diags := parseFull(t, openapitest.ComponentSpec(
+		"    S: {allOf: [{"+text+"}, {multipleOf: 2}, {multipleOf: 3}]}\n"+
+			"    O: {"+text+", multipleOf: 2, allOf: [{multipleOf: 3}]}\n"+
+			"    L: {allOf: [{type: [string, boolean], format: int64}, {multipleOf: 2}, {multipleOf: 3}]}\n"+
+			"    P: {allOf: [{"+text+"}, {pattern: a}, {pattern: b}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name, node := range map[string]ir.TypeID{
+		"S": componentID("S"), "O": componentID("O"), "L": "type/anonymous/components/schemas/L/type/0",
+	} {
+		td, ok := doc.Types[node]
+		require.True(t, ok, name)
+		kept := td.Common().Unmodeled
+		assert.Equal(t, "6", string(unmodeledEntry(t, kept, "openapi:multipleOf").Value), "%s keeps the multiple", name)
+		assert.Equal(t, ir.ReasonNoIRHome, kept["openapi:multipleOf"].Reason, name)
+		assert.Len(t, kept, 1, "%s keeps no writer apart", name)
+		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, string(kept["openapi:multipleOf"].Provenance.Pointer))
+		assert.Contains(t, message, "meet in 6", name)
+	}
+	pattern := typeByName(doc, "P")
+	require.NotNil(t, pattern)
+	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:allOf/1": ir.ReasonNoIRHome, "openapi:allOf/2": ir.ReasonNoIRHome}, keptOn(pattern))
+	for _, at := range []string{"/components/schemas/P/allOf/1", "/components/schemas/P/allOf/2"} {
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at), "disagree", at)
 	}
 }
