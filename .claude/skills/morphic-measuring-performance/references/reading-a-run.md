@@ -132,8 +132,9 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
   rebuild before profiling a cost an in-process profile does not show.
 - **Why.** A head binary built before the last edit to the code under measurement read a cost on a
   union spec that a profile of the fresh tree lacked, and a rebuild matched `main` (#1700, #1701).
-- **Probe.** `go build -o <bin> ./cmd/morphic && <bin> compile -- <spec> >/dev/null && GOMAXPROCS=1 GOGC=off /usr/bin/time -l <bin> compile -- <spec>`,
-  the first run unread (`references/reading-a-run.md#fresh-binary-first-run-unread`).
+- **Probe.** `go build -o <bin> ./cmd/morphic && { <bin> compile -- <spec> >/dev/null 2>&1; GOMAXPROCS=1 GOGC=off /usr/bin/time -l <bin> compile -- <spec>; }`,
+  the first run unread whatever it exits
+  (`references/reading-a-run.md#fresh-binary-first-run-unread`).
 
 ## Run a freshly built binary once, unread, before counting its runs
 `fresh-binary-first-run-unread`
