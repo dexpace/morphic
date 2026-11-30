@@ -6,6 +6,7 @@ package merge
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -233,38 +234,70 @@ func TestSettleCompositionCycle_ANodeRegisteredApartFromItsStageIsAnError(t *tes
 	assert.Contains(t, diags[0].Message, string(composedAt("/C0000/allOf/properties/id")))
 }
 
-// TestSettleCompositionCycle_AStepHoldingTheNodeItReplacesIsAnError pins the
-// guard on a ring of three models each redeclaring id as a model declaring a
-// member of its own: the second step composes the first step's model with the
-// third declaration's, holding as a part the node it replaces at the one key
-// both mint at, so the first is lost. That is reported as an internal error,
-// never left silently naming itself.
-func TestSettleCompositionCycle_AStepHoldingTheNodeItReplacesIsAnError(t *testing.T) {
-	t.Parallel()
-	reg := cycleRegistry()
-	for _, name := range []string{"A", "B", "C"} {
+// modelRing builds a ring of the named models in reg, in the order given,
+// each declaring id as a model of a member of its own, named for it.
+func modelRing(reg ir.TypeRegistry, names ...string) []*ModelPropertyDeclarations {
+	members := make([]cycleMember, len(names))
+	for i, name := range names {
 		id := ir.TypeID("type/m/" + name)
 		reg[id] = &ir.Model{ID: id, Properties: []ir.Property{declared(name, "type/primitive/string", "/m/"+name+"/properties/"+name)}}
+		members[i] = cycleMember{name: name, next: names[(i+1)%len(names)], target: id}
 	}
-	members := cycleOf(reg,
-		cycleMember{name: "A", next: "B", target: "type/m/A"},
-		cycleMember{name: "B", next: "C", target: "type/m/B"},
-		cycleMember{name: "C", next: "A", target: "type/m/C"})
-	stubbed, _ := stubMerger(reg)
+	return cycleOf(reg, members...)
+}
 
-	diags, _ := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+// TestSettleCompositionCycle_ARingOfModelsComposesEveryDeclaration pins a
+// ring each member of which redeclares id as a model of its own: a later step
+// composing an earlier step's model takes its parts in its place, so the
+// ring's one model composes every member's model, in the order they are
+// written and each once, whatever order the members are handed in, and
+// nothing is reported.
+func TestSettleCompositionCycle_ARingOfModelsComposesEveryDeclaration(t *testing.T) {
+	t.Parallel()
+	for name, names := range map[string][]string{
+		"three": {"A", "B", "C"}, "three rotated": {"C", "A", "B"}, "four": {"D", "B", "A", "C"},
+	} {
+		reg := cycleRegistry()
+		members := modelRing(reg, names...)
+		stubbed, _ := stubMerger(reg)
 
-	minted := composedAt("/A/allOf/properties/id")
-	model, ok := reg[minted].(*ir.Model)
-	require.True(t, ok, "%s is a model", minted)
-	require.Contains(t, ir.ComposedOf(model), minted, "the last step's model holds the one it replaced")
-	var internal []ir.Diagnostic
-	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.InternalInvariant {
-			internal = append(internal, diagnostic)
+		diags, _ := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+
+		assert.Empty(t, diags, name)
+		assert.Equal(t, 1, stubbed.walk.minted, "%s: the last step's model alone is registered", name)
+		minted := composedAt("/A/allOf/properties/id")
+		model, ok := reg[minted].(*ir.Model)
+		require.True(t, ok, "%s: %s is a model", name, minted)
+		written := slices.Sorted(slices.Values(names))
+		want := make([]ir.TypeID, len(written))
+		for i, member := range written {
+			want[i] = ir.TypeID("type/m/" + member)
+		}
+		assert.Equal(t, want, ir.ComposedOf(model), "%s: every declaration, as written", name)
+		for _, member := range names {
+			assert.Equal(t, minted, idOf(t, reg, ir.TypeID("type/"+member)).Type.Target, "%s: %s", name, member)
 		}
 	}
-	require.Len(t, internal, 1)
-	assert.Equal(t, ir.SeverityError, internal[0].Severity)
-	assert.Contains(t, internal[0].Message, "holds as a part the node an earlier step staged at "+string(minted))
+}
+
+// TestStagedMints_ANodeHoldingTheOneItReplacesIsAnError pins the guard on a
+// step's working value: a node staged at an ID whose earlier node it holds as
+// a part loses that node, which no other ID can hold, so the commit reports
+// an internal error at it rather than writing a model composing itself.
+func TestStagedMints_ANodeHoldingTheOneItReplacesIsAnError(t *testing.T) {
+	t.Parallel()
+	reg := cycleRegistry()
+	stubbed, _ := stubMerger(reg)
+	staged := &stagedMints{FieldDeclarationContext: stubbed.walk, nodes: map[ir.TypeID]stagedMint{}, registered: stubResolve(reg),
+		heldAsPart: map[ir.TypeID]bool{}, parts: map[ir.TypeID][]composedPart{}}
+	first := staged.Mint("/A/allOf/properties/id", &ir.Model{Mixins: []ir.TypeRef{{Target: "type/primitive/string"}}}, nil, nil)
+	second := staged.Mint("/A/allOf/properties/id", &ir.Model{Mixins: []ir.TypeRef{{Target: first}}}, nil, nil)
+	require.Equal(t, first, second)
+
+	diags := staged.commit(stubbed.Merger, ir.Property{WireName: "id", Type: ir.TypeRef{Target: second}})
+
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
+	assert.Equal(t, ir.SeverityError, diags[0].Severity)
+	assert.Contains(t, diags[0].Message, "holds as a part the node an earlier step staged at "+string(first))
 }

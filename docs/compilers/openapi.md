@@ -3550,7 +3550,9 @@ chain of pairwise folds in the order they are written, every model taking the la
 its own, and each report is said once, deciding every model's member; a node the fold mints stands at
 `<model>/allOf/properties/<name>` for the model of least ID. What each pairwise fold mints is a
 working value the next reads, so every fold mints at those keys and the registry holds only the last
-fold's nodes.
+fold's nodes. A fold composing a model an earlier fold composed takes that model's parts in its place,
+at any depth, in the order their declarations are written and each once, so a ring of models
+redeclaring a member as objects gives every model one model composing each declaration.
 The declarations are read in the order the source writes them, a `$ref` entry's where the entry is
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it

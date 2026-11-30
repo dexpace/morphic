@@ -124,7 +124,7 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 	var valueSites map[string]ir.Provenance
 	step := merger
 	step.staged = &stagedMints{FieldDeclarationContext: merger.Walk, nodes: map[ir.TypeID]stagedMint{},
-		registered: merger.registryLookup(), heldAsPart: map[ir.TypeID]bool{}}
+		registered: merger.registryLookup(), heldAsPart: map[ir.TypeID]bool{}, parts: map[ir.TypeID][]composedPart{}}
 	step.Walk = step.staged
 	so := written[0]
 	for _, next := range written[1:] {
@@ -231,9 +231,11 @@ type stagedMints struct {
 	// registered is the lookup of the registry the cycle settles in.
 	registered func(ir.TypeID) (ir.TypeDef, bool)
 	// heldAsPart marks each ID whose node a step replaced by one holding it
-	// as a part, as a composition of the two holds the one before: no ID is
-	// left to register the one replaced at.
+	// as a part: no ID is left to register the one replaced at.
 	heldAsPart map[ir.TypeID]bool
+	// parts holds, for each model a step composed, the parts it composes,
+	// which a later step composing it takes in its place (composedParts).
+	parts map[ir.TypeID][]composedPart
 }
 
 // stagedMint is one node a step minted and what Mint takes to register it.
@@ -244,14 +246,35 @@ type stagedMint struct {
 }
 
 // Mint places node as the walk's Mint would and holds it, registering
-// nothing (FieldDeclarationContext.Mint).
+// nothing (FieldDeclarationContext.Mint), and forgets the parts a model held
+// at its ID before composed (holdParts).
 func (staged *stagedMints) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
 	id := staged.Stage(pointer, node, assembled)
 	if _, replaces := staged.nodes[id]; replaces && slices.Contains(slices.Collect(ir.TypeEdges(node)), id) {
 		staged.heldAsPart[id] = true
 	}
 	staged.nodes[id] = stagedMint{node: node, pointer: pointer, brought: brought, assembled: assembled}
+	delete(staged.parts, id)
 	return id
+}
+
+// holdParts records parts as what the model a step composed at id composes,
+// for a later step composing it to take in its place. A fold no cycle stages
+// holds none.
+func (staged *stagedMints) holdParts(id ir.TypeID, parts []composedPart) {
+	if staged != nil {
+		staged.parts[id] = parts
+	}
+}
+
+// partsOf returns the parts of the model a step composed at id, and false
+// where id is no model a step staged, or no cycle stages the fold.
+func (staged *stagedMints) partsOf(id ir.TypeID) ([]composedPart, bool) {
+	if staged == nil {
+		return nil, false
+	}
+	parts, held := staged.parts[id]
+	return parts, held
 }
 
 // lookup returns the node a step reads at id: the one staged there, else the
