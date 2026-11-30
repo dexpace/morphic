@@ -1151,7 +1151,7 @@ func TestConstraints_ACountPastTheDecimalRangeIsRefused(t *testing.T) {
 		assert.Equal(t, ir.SeverityError, diagnostic.Severity, "%+v", diagnostic)
 		assert.Equal(t, diag.UnpreservableConstruct, diagnostic.Code, "%+v", diagnostic)
 	}
-	assert.Equal(t, jsontext.Pointer("/components/schemas/S"), diags[0].Provenance.Pointer)
+	assert.Equal(t, jsontext.Pointer("/components/schemas/S/maxLength"), diags[0].Provenance.Pointer, "at the count")
 }
 
 // TestConstraints_ACountTheLoadPhaseRefusesReachesNoField pins a count literal

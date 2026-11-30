@@ -180,7 +180,7 @@ func keepCounts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, writers [
 				continue
 			}
 			ok, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, writer.Node, keyword, ir.ReasonDegradedLowering, writer.At)
-			diags = append(diags, stampConstraintDiags(loweringContext, keptDiags, writer.At)...)
+			diags = append(diags, stampConstraintDiags(loweringContext, keptDiags, writer.At+ids.Ptr(keyword))...)
 			if ok {
 				kept = append(kept, keyword)
 			}

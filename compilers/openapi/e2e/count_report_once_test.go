@@ -18,8 +18,8 @@ import (
 // with one report naming it, whichever reader attempts it first. N, a number
 // carried as text, keeps a count past 64 bits once under no_ir_home with its
 // info; N2, the same with a count past what a BigVal holds, and S, such a count
-// on a node its position owns, each draw the one unpreservable error and keep
-// nothing.
+// on a node its position owns, each draw the one unpreservable error, at the
+// count, and keep nothing.
 func TestCount_AKeptOrRefusedCountIsReportedOnce(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -47,6 +47,7 @@ func TestCount_AKeptOrRefusedCountIsReportedOnce(t *testing.T) {
 			assert.Equal(t, tc.severity, reports[0].Severity)
 			if tc.code != "" {
 				assert.Equal(t, tc.code, reports[0].Code)
+				assert.Equal(t, "/components/schemas/"+tc.name+"/maxLength", string(reports[0].Provenance.Pointer), "refused at the count")
 			}
 			kept := keptUnderKey(doc, "openapi:maxLength")
 			if tc.kept == "" {
