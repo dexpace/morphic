@@ -112,3 +112,33 @@ func TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple(t *testing.T) {
 		assert.Contains(t, message, "meet in 6", name)
 	}
 }
+
+// TestScalar_StepsPastAWholePrincipalKeepEachWriter pins two steps on a number
+// as text meeting in a multiple neither writes, beside an inline principal its
+// conjuncts keep whole: the multiple, claimed on the principal, is held whole
+// with it, so no writer's step is dropped. The principal's stays in its whole
+// entry, the position's is kept under its own key, and each entry's under its
+// entry key with the report that another conjunct writes it otherwise.
+func TestScalar_StepsPastAWholePrincipalKeepEachWriter(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+		"    Beside: {allOf: [{type: string, format: int64, multipleOf: 2, x-k: 1}], multipleOf: 3, x-k: 2}\n"+
+		"    Entries: {allOf: [{type: string, format: int64, x-k: 1}, {multipleOf: 2}, {multipleOf: 3}], x-k: 2}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	held := func(name string) map[string]string {
+		out := map[string]string{}
+		for key, entry := range typeByName(doc, name).Common().Unmodeled {
+			out[key] = string(entry.Value)
+		}
+		return out
+	}
+	beside := held("Beside")
+	assert.JSONEq(t, `{"type":"string","format":"int64","multipleOf":2,"x-k":1}`, beside["openapi:allOf/0"], "the principal's in its whole entry")
+	assert.Equal(t, "3", beside["openapi:multipleOf"], "the position's under its own key")
+	entries := held("Entries")
+	assert.JSONEq(t, `{"multipleOf":2}`, entries["openapi:allOf/1"])
+	assert.JSONEq(t, `{"multipleOf":3}`, entries["openapi:allOf/2"])
+	for _, at := range []string{"/components/schemas/Entries/allOf/1", "/components/schemas/Entries/allOf/2"} {
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at), "keeps otherwise", at)
+	}
+}

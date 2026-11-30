@@ -567,9 +567,46 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, cl
 	if k.cutBy != "" {
 		entries.DropReports(k.cutReport(pointer))
 	}
+	k.keepPastWholePrincipal(loweringContext, ts, &entries, schema, pointer, report)
 	claimWritings(loweringContext, ts, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(claims.Keywords(), entries.Keywords())...)
 	claims.Join(entries)
 	return k.reportCut(loweringContext, diags, pointer, keptBeside(claims, standing, pointer))
+}
+
+// keepPastWholePrincipal claims, where the inline principal's entry is kept
+// whole, each other writing of a bound whose writers meet in a value none of
+// them writes (textVoices.values): that value, claimed on the principal, is
+// held whole with it, so each writing it replaced is kept as written, the
+// position's at the position and an entry's under that entry, as the ledger
+// keeps writers that part, report wording an entry's as it does.
+func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
+	pointer jsontext.Pointer, report func(keptEntry) ir.Diagnostic,
+) {
+	whole := k.principal != nil && slices.ContainsFunc(k.entries, func(keptEntryValue keptEntry) bool {
+		return keptEntryValue.entry.pointer == k.principal.pointer && keptEntryValue.keptWhole()
+	})
+	if !whole {
+		return
+	}
+	for _, keyword := range slices.Sorted(maps.Keys(k.textMet.values)) {
+		for _, writer := range k.textMet.consumed[keyword] {
+			if writer == schema {
+				claimKeeping(loweringContext, claims, positionSite(k.comp.pointer), schema, textBounds(loweringContext, schema, []string{keyword}, pointer))
+				continue
+			}
+			at := slices.IndexFunc(k.comp.entries, func(allOfEntryValue allOfEntry) bool {
+				return allOfEntryValue.schema.Schema == writer && !lowersFrom(k.principal, allOfEntryValue)
+			})
+			if at < 0 {
+				continue
+			}
+			entry := k.comp.entries[at]
+			site := entrySiteAt(k.comp, entry.pointer, annotation.WritesBeside)
+			kept := keptEntry{entry: entry, residue: []string{keyword}, own: []string{keyword}, numberText: true}
+			claims.AddEntry(keptEntrySite(loweringContext, ts, k.comp, kept, site, report))
+			claimKeeping(loweringContext, claims, site, writer, textBounds(loweringContext, writer, []string{keyword}, entry.pointer))
+		}
+	}
 }
 
 // keptBeside returns the keywords written beside the allOf at pointer that
