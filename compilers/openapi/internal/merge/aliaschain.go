@@ -12,12 +12,11 @@ import (
 // AliasChainReadings is what merge reads of a run's alias chains, each read
 // once for the run however many models and fields read it: its memos over an
 // ir.AliasChainIndex, one per question, where each kind walk ends, and the
-// joins of what the aliases between two add, which view reads. A run builds
-// one and every Merger of the run reads it (Merger.AliasChainReadings), so it
-// holds nothing one model's fold decides. It holds only what
-// compile/alias-base-rewritten guards: of the node a chain ends on, its ID and
-// kind, a primitive's kind and nothing a settlement may rewrite, which is read
-// when asked. Like its index, it is not safe for concurrent use.
+// joins of what the aliases between two add, which view reads. Every Merger of
+// a run reads one (Merger.AliasChainReadings). Of a chain's end it holds only
+// what compile/alias-base-rewritten guards, its ID and kind and a primitive's
+// kind, reading the rest when asked. Like its index, it is not safe for
+// concurrent use.
 type AliasChainReadings struct {
 	node  func(ir.TypeID) (ir.TypeDef, bool)
 	index *ir.AliasChainIndex
