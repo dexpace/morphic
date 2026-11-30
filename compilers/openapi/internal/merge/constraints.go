@@ -102,14 +102,6 @@ func keywordValue(constraints *ir.Constraints, keyword ir.ConstraintKeyword) (na
 		return "precision", countText(constraints.Precision), false
 	case ir.ConstraintKeywordScale:
 		return "scale", countText(constraints.Scale), false
-	default:
-		return countOrTextValue(constraints, keyword)
-	}
-}
-
-// countOrTextValue is keywordValue for a length, a count or a text keyword.
-func countOrTextValue(constraints *ir.Constraints, keyword ir.ConstraintKeyword) (name, value string, quoted bool) {
-	switch keyword {
 	case ir.ConstraintKeywordMinLength:
 		return "minLength", countText(constraints.MinLength), false
 	case ir.ConstraintKeywordMaxLength:

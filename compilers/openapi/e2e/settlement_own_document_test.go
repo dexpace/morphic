@@ -17,9 +17,10 @@ import (
 )
 
 // composingS writes a 3.1 M composing S, named by ref, and an object declaring
-// a as own, S's entry first where sFirst is set and the object's otherwise.
-func composingS(ref, own string, sFirst bool) string {
-	entries := []string{"        - $ref: '" + ref + "'\n", "        - type: object\n          properties:\n            a: " + own + "\n"}
+// a as a string, S's entry first where sFirst is set and the object's
+// otherwise.
+func composingS(ref string, sFirst bool) string {
+	entries := []string{"        - $ref: '" + ref + "'\n", "        - type: object\n          properties:\n            a: {type: string}\n"}
 	if !sFirst {
 		slices.Reverse(entries)
 	}
@@ -65,8 +66,8 @@ func TestOwnDocument_AMemberRedeclaredAcrossTwoDocumentsFoldsAsInOne(t *testing.
 	t.Parallel()
 	other := "openapi: 3.1.0\ninfo: {title: o, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S:\n" + sDeclaringAnObjectA
 	for _, sFirst := range []bool{true, false} {
-		want, wantDiags := foldInOneDocument(t, composingS("#/components/schemas/S", "{type: string}", sFirst), sDeclaringAnObjectA)
-		got, diags := foldAcrossDocuments(t, composingS("other.yaml#/components/schemas/S", "{type: string}", sFirst), other)
+		want, wantDiags := foldInOneDocument(t, composingS("#/components/schemas/S", sFirst), sDeclaringAnObjectA)
+		got, diags := foldAcrossDocuments(t, composingS("other.yaml#/components/schemas/S", sFirst), other)
 
 		assert.Equal(t, want.Type.Target, got.Type.Target, "S first %v", sFirst)
 		assert.Equal(t, sortedCodesOf(wantDiags), sortedCodesOf(diags), "S first %v", sFirst)
@@ -111,9 +112,9 @@ func TestOwnDocument_AFalseNullableInA30DocumentReadsByItsOwnDialect(t *testing.
 	other := "openapi: 3.0.3\ninfo: {title: o, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
 		"    S:\n      type: object\n      properties:\n        a: {type: string, nullable: false}\n"
 	for _, sFirst := range []bool{true, false} {
-		want, wantDiags := foldInOneDocument(t, composingS("#/components/schemas/S", "{type: string}", sFirst),
+		want, wantDiags := foldInOneDocument(t, composingS("#/components/schemas/S", sFirst),
 			"      type: object\n      properties:\n        a: {type: string}\n")
-		got, diags := foldAcrossDocuments(t, composingS("other.yaml#/components/schemas/S", "{type: string}", sFirst), other)
+		got, diags := foldAcrossDocuments(t, composingS("other.yaml#/components/schemas/S", sFirst), other)
 
 		assert.Equal(t, want.Type, got.Type, "S first %v", sFirst)
 		assert.Equal(t, sortedCodesOf(wantDiags), sortedCodesOf(diags), "S first %v", sFirst)

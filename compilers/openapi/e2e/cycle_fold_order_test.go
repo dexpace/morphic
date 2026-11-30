@@ -31,8 +31,9 @@ func TestCompile_AThreeModelCycleMeetsItsEnumsInEveryOrder(t *testing.T) {
 		"    C: {allOf: [{$ref: '#/components/schemas/A'}], properties: {id: {type: string, enum: [c, d, e, f]}}}\n",
 	}
 	minted := ir.TypeID("type/composed/components/schemas/A/allOf/properties/id")
-	var types []string
-	for _, order := range [][]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
+	orders := [][]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
+	types := make([]string, 0, len(orders))
+	for _, order := range orders {
 		spec := openapitest.ComponentSpecVer("3.1.0", schemas[order[0]]+schemas[order[1]]+schemas[order[2]])
 
 		result := harness.Check(t.Context(), "spec.yaml", []byte(spec))
@@ -52,7 +53,7 @@ func TestCompile_AThreeModelCycleMeetsItsEnumsInEveryOrder(t *testing.T) {
 		}
 		enum, isEnum := doc.Types[minted].(*ir.Enum)
 		require.True(t, isEnum, "%v: %s", order, minted)
-		var values []string
+		values := make([]string, 0, len(enum.Members))
 		for _, member := range enum.Members {
 			values = append(values, member.Value.String)
 		}

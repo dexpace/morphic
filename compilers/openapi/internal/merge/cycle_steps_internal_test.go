@@ -103,7 +103,7 @@ func TestSettleCompositionCycle_EachStepMintsAWorkingValue(t *testing.T) {
 		}
 		enumNode, ok := reg[minted].(*ir.Enum)
 		require.True(t, ok, "run's readings %t: %s is an enum", runReadings, minted)
-		var values []string
+		values := make([]string, 0, len(enumNode.Members))
 		for _, member := range enumNode.Members {
 			values = append(values, member.Value.String)
 		}
