@@ -304,7 +304,8 @@ func TestPrincipalKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing
 // TestPrincipalKept_ThePositionNamesTheNodeAsItsPrincipalDoes pins the kind a
 // report names where an inline principal's node stands at the position: the
 // report of what the position keeps and the principal's own name it alike, as
-// the same keywords written flat do, a shared primitive's alias a primitive.
+// the same keywords written flat do, a shared primitive's alias the Scalar it
+// is.
 func TestPrincipalKept_ThePositionNamesTheNodeAsItsPrincipalDoes(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpec(
@@ -314,7 +315,7 @@ func TestPrincipalKept_ThePositionNamesTheNodeAsItsPrincipalDoes(t *testing.T) {
 			"    ScalarFlat: {type: string, format: byte, minimum: 1, maxItems: 3}\n"+
 			"    List: {allOf: [{type: array, items: {type: string}, minimum: 1}], minLength: 3}\n"+
 			"    ListFlat: {type: array, items: {type: string}, minimum: 1, minLength: 3}\n"))
-	for name, kind := range map[string]string{"Alias": "primitive", "Scalar": "scalar", "List": "list"} {
+	for name, kind := range map[string]string{"Alias": "scalar", "Scalar": "scalar", "List": "list"} {
 		want := `this position lowered to a node of kind "` + kind + `"`
 		flat := reportsAt(diags, "/components/schemas/"+name+"Flat")
 		require.Len(t, flat, 1, name)
