@@ -125,11 +125,11 @@ ELSEWHERE = {
     "refs": "a git ref",
     "repos": "a GitHub REST API path",
 }
-# A diagnostic code under ir/, pass/ or compile/, such as ir/duplicate-property-id: lowercase words
-# joined by hyphens. No directory there holds a hyphen, and the root holds no compile/, so the shape
-# names no path, and, as with an openapi/ code, the code itself is not looked up: an invented code in
-# that shape passes (#2296).
-DIAGNOSTIC_CODE = re.compile(r"(?:ir|pass|compile)/[a-z0-9]+(?:-[a-z0-9]+)+")
+# A diagnostic code under ir/, pass/, compile/ or engine/, such as ir/duplicate-property-id:
+# lowercase words joined by hyphens. No directory there holds a hyphen, and the root holds no
+# compile/, so the shape names no path, and, as with an openapi/ code, the code itself is not looked
+# up: an invented code in that shape passes (#2296).
+DIAGNOSTIC_CODE = re.compile(r"(?:ir|pass|compile|engine)/[a-z0-9]+(?:-[a-z0-9]+)+")
 # A file named without its directory, such as `sweep.py`; a suffix such as `_test.go` is none.
 BARE_FILE = re.compile(r"[A-Za-z0-9][\w.-]*\.(go|md|py|yaml|yml|json|txt)")
 # A path below the toolchain's src, as path_word leaves one, with GO_ENV_GOROOT folded into $GOROOT
@@ -515,9 +515,9 @@ class Linter:
         skill for its own references/ and scripts/, then to the repository, which holds a scripts/
         of its own, giving the skill's reason when neither holds it, and to the repository
         otherwise. A path is held up to a #entry, a line suffix or its first wildcard, and ./...
-        names the module's packages. A diagnostic code's shape under ir/, pass/ or compile/ is None
-        too, as is a path the tree lacks that names the Go toolchain's sources. The reason names
-        shown, the path as a span wrote it, where p has been read out of that spelling."""
+        names the module's packages. A diagnostic code's shape under ir/, pass/, compile/ or engine/
+        is None too, as is a path the tree lacks that names the Go toolchain's sources. The reason
+        names shown, the path as a span wrote it, where p has been read out of that spelling."""
         if DIAGNOSTIC_CODE.fullmatch(p):
             return None
         rel = LINE_SUFFIX.sub("", p.removeprefix("./").split("#", 1)[0]).split("*", 1)[0]

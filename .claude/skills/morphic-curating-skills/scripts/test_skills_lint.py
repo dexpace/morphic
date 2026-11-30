@@ -217,22 +217,26 @@ class LintTest(unittest.TestCase):
         n = GOOD_SKILL.count("\n") + 1
         self.assertEqual(self.lint()[1], [f"{skill}:{n}: gone/a.go does not exist"])
 
-    def test_a_span_shaped_as_an_ir_pass_or_compile_code_names_no_path(self):
+    def test_a_span_shaped_as_a_diagnostic_code_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # ir and pass are tracked, as in the repository, and no Go file declares any code here.
+        # ir, pass and engine are tracked, as in the repository, and no Go file declares any code
+        # here.
         write(self.root, "ir/a.go", "package ir\n")
         write(self.root, "pass/p.go", "package pass\n")
+        write(self.root, "engine/e.go", "package engine\n")
         good = ("Codes `ir/unresolved-auth-space`, `ir/duplicate-property-id`, "
                 "`pass/example-outside-type`, `ir/2-step`, `compile/registry-refused`,\n"
+                "`engine/unrecognized-format`,\n"
                 "command `grep ir/unresolved-auth-space ir/a.go`, prose ir/unresolved-auth-space, "
                 "pass/example-outside-type.\n")
         bad = ("Not codes: `ir/duplicate-`, `ir/nosuchpkg`, `ir/Bad-Code`, `ir/no-such/a.go`, "
                "`ir/no/such-code`,\n"
                "decorated `./ir/unresolved-auth-space`, `ir/unresolved-auth-space:1`, "
                "[x](ir/unresolved-auth-space),\n"
-               "missing `ir/nope.go`, `pass/gone.go`, `compile/gone.go` and prose pass/nope.go.\n")
+               "missing `ir/nope.go`, `pass/gone.go`, `compile/gone.go`, `engine/gone.go` and "
+               "prose pass/nope.go.\n")
         write(self.root, skill, GOOD_SKILL + good + bad)
-        n = GOOD_SKILL.count("\n") + 3
+        n = GOOD_SKILL.count("\n") + 4
         want = [
             f"{skill}:{n}: ir/duplicate- does not exist",
             f"{skill}:{n}: ir/nosuchpkg does not exist",
@@ -245,6 +249,7 @@ class LintTest(unittest.TestCase):
             f"{skill}:{n + 2}: ir/nope.go does not exist",
             f"{skill}:{n + 2}: pass/gone.go does not exist",
             f"{skill}:{n + 2}: compile/gone.go does not exist",
+            f"{skill}:{n + 2}: engine/gone.go does not exist",
             f"{skill}:{n + 2}: pass/nope.go does not exist",
         ]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
