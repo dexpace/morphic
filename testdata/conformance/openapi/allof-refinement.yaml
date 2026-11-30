@@ -143,13 +143,14 @@ components:
     Mode: {type: string, enum: [get, set], description: What to do}
     Blob: {type: string, format: binary}
     # A union on an entry is a conjunct admitting what its branches do, so this
-    # is the string the second entry says, and the anyOf adds nothing to it.
+    # is the string the second entry says; its number and boolean branches share
+    # no value with it, so the anyOf is kept, warned of at the keyword.
     Needle:
       allOf:
         - anyOf: [{type: string}, {type: number}, {type: boolean}]
         - {type: string, maxLength: 1000}
     # A union written beside the allOf is one of its conjuncts as one on an
-    # entry is, so this is the string Needle is.
+    # entry is, so this is the string Needle is, keeping its anyOf alike.
     NeedleBeside:
       allOf: [{type: string, maxLength: 1000}]
       anyOf: [{type: string}, {type: number}, {type: boolean}]

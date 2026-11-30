@@ -70,7 +70,7 @@ type scalarShape struct {
 // neither table lists a Scalar over the type's base keeping the format as its
 // encoding name; and a pairing typeformat.Lookup lists the primitive it
 // selects, shared unless schema writes the content vocabulary for a type that
-// takes it, a string's (keywordKinds).
+// takes it, a string's (keywordAppliesTo).
 func scalarShapeOf(schema *statement.Schema, st statement.JSONSchemaTypeName, format string) scalarShape {
 	key := string(st)
 	var read keySet
@@ -283,7 +283,7 @@ func contentSchemaRef(loweringContext lowering.Ctx, ts *compile.Types, depth int
 var contentKeywords = []string{"contentEncoding", "contentMediaType", "contentSchema"}
 
 // takesContent reports whether a reader of values of the kinds takes reads the
-// content vocabulary, which applies to a string alone (keywordKinds).
+// content vocabulary, which applies to a string alone (keywordAppliesTo).
 func takesContent(takes kindSet) bool {
 	return taken(takes, "contentEncoding")
 }

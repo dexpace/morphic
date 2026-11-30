@@ -39,6 +39,34 @@ func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) null
 	return readNull(loweringContext, st, nullSkip{schema: holder, keyword: keyword}, nullVerdictStore(loweringContext).settled).verdict()
 }
 
+// bodyNull is what schema says of null outside every union its conjunction
+// holds: its other conjuncts conjoined, each reference what it lands on, and
+// widened where the policy widens the whole conjunction, which a union in it
+// stops (nullConjunctionRead.widens). No depth cuts it.
+func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullReading {
+	st := loweringContext.Statements().Read(schema)
+	nullVerdictOf(loweringContext, st)
+	settled := nullVerdictStore(loweringContext).settled
+	out := readNull(loweringContext, st, nullSkip{every: true}, settled).total
+	if readNull(loweringContext, st, nullSkip{}, settled).widens() {
+		out.lenient = nullAdmittedByReference
+	}
+	return out
+}
+
+// policyWidens reports whether the nullable-inference policy, on, reads
+// schema's whole conjunction, its unions among it, as admitting null whatever
+// they conjoin to (nullConjunctionRead.widens), so each of its unions shares
+// that null.
+func policyWidens(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	if !loweringContext.NullableInference.Honours() {
+		return false
+	}
+	st := loweringContext.Statements().Read(schema)
+	nullVerdictOf(loweringContext, st)
+	return readNull(loweringContext, st, nullSkip{}, nullVerdictStore(loweringContext).settled).widens()
+}
+
 // unionNull is what the unions schema writes say of null, their branches each
 // read for their verdict, conjoined.
 func unionNull(loweringContext lowering.Ctx, schema *statement.Schema) nullReading {

@@ -42,6 +42,9 @@ func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		diags = append(diags, fillModelProperties(loweringContext, ts, depth, newModelFields(loweringContext, ts, model), schema, pointer)...)
 		requireMembers(model, schema.ObjectKeywords().Required)
 		diags = append(diags, fillAdditional(loweringContext, ts, depth, model, schema, pointer)...)
+		// Patterns matching a member the object declares apply to it too.
+		diags = append(diags, diagClosureReach(loweringContext, &model.Unmodeled, closure{schema: schema, at: pointer, own: true},
+			membersOfConjunction(loweringContext, schema))...)
 		if discriminated {
 			discriminator, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
 			diags = append(diags, discDiags...)

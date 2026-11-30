@@ -137,7 +137,7 @@ func TestNullVerdictOf_AUnionBesideABodyReadsItsBranches(t *testing.T) {
 
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
 	st := Standalone(js)
-	require.True(t, hasUnionSiblings(loweringContext, st.Schema, false), "the union stands beside a body")
+	require.True(t, hasUnionSiblings(loweringContext, st.Schema), "the union stands beside a body")
 	assert.Equal(t, nullReadingAlike(nullAdmittedByReference), unionNull(loweringContext, st.Schema), "the null branch is the union's null")
 	assert.Equal(t, nullReadingAlike(nullForbidden), nullVerdictOf(loweringContext, st), "the object type takes it away")
 }

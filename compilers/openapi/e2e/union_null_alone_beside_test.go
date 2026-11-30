@@ -121,9 +121,9 @@ func requireNullAloneUnion(t *testing.T, site bothKeywordsSite, version, keyword
 // holds that a oneOf of an object and null and an anyOf of null alone over a
 // $ref to an object or null, which admit null alone together, lower alike
 // beside the allOf, on one entry, on two in either order and one allOf deeper,
-// in either order of the branches and the components: a use of the body
-// keeping both unions as degraded_lowering, as beside the allOf, the oneOf
-// declaring shape for the two.
+// in either order of the branches and the components: the position admits
+// null alone, the closed empty Enum behind a nullable reference keeping both
+// unions as degraded_lowering, as beside the allOf (GitHub #2111, #2115).
 func TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere(t *testing.T) {
 	t.Parallel()
 	const body = "{$ref: '#/components/schemas/TN'}"
@@ -146,13 +146,32 @@ func TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere
 						one = reversedBranches(t, one)
 					}
 					doc, _ := compileSpellingsAlike(t, site, version, unionPairSpellings(body, one, anyOf))
-					assert.Equal(t, map[string]ir.UnmodeledReason{
-						"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
-					}, keptAtUse(t, doc, site), "the position keeps both unions")
+					requireNullAloneKeepingBoth(t, doc, site)
 				})
 			}
 		}
 	}
+}
+
+// requireNullAloneKeepingBoth holds the position at site to the closed empty
+// Enum of null alone behind a nullable reference, keeping a oneOf and an anyOf
+// as degraded_lowering.
+func requireNullAloneKeepingBoth(t *testing.T, doc *ir.Document, site bothKeywordsSite) {
+	t.Helper()
+	ref := ir.TypeRef{Target: entryPositionID(site.at)}
+	if site.name == "property" {
+		model, ok := kindNode(t, doc, componentID("C")).(*ir.Model)
+		require.True(t, ok)
+		require.Len(t, model.Properties, 1)
+		ref = model.Properties[0].Type
+	}
+	enum, ok := kindNode(t, doc, ref.Target).(*ir.Enum)
+	require.True(t, ok, "the position admits null alone")
+	assert.Empty(t, enum.Members)
+	assert.True(t, enum.Closed)
+	kept := keptOn(enum)
+	assert.Equal(t, ir.ReasonDegradedLowering, kept["openapi:oneOf"], "the Enum keeps the oneOf")
+	assert.Equal(t, ir.ReasonDegradedLowering, kept["openapi:anyOf"], "the Enum keeps the anyOf")
 }
 
 // keptAtUse is what the use of the body at site keeps by reason: the node a

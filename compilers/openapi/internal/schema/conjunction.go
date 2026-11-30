@@ -1,0 +1,701 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"encoding/json/jsontext"
+	"slices"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+)
+
+// conjunctionUnion is one union a position's conjunction writes: the oneOf or
+// anyOf keyword holder writes, holder being the position's schema or an
+// inline entry of its flattened allOf, written rel below the position.
+type conjunctionUnion struct {
+	holder  *statement.Schema
+	rel     jsontext.Pointer
+	keyword string
+}
+
+// branches returns the branches u's keyword lists.
+func (u conjunctionUnion) branches() []statement.Subschema {
+	choice := u.holder.ChoiceKeywords()
+	if u.keyword == "oneOf" {
+		return choice.OneOf
+	}
+	return choice.AnyOf
+}
+
+// conjunctionOf keys what readConjunction read of one schema.
+type conjunctionOf struct {
+	schema *statement.Schema
+}
+
+// conjunction is what one position's schema says beside its unions, read once
+// per run (docs/compilers/openapi.md#union-beside-structure): every union its
+// conjuncts write, in the order the statement lists them, the position's own
+// first, and the one the pair election elects among them, -1 where none is:
+// where none is written, or more than a oneOf and an anyOf, which no rule
+// ranks.
+type conjunction struct {
+	unions  []conjunctionUnion
+	elected int
+}
+
+// electedUnion returns the union c elects, and false where it elects none.
+func (c conjunction) electedUnion() (conjunctionUnion, bool) {
+	if c.elected < 0 {
+		return conjunctionUnion{}, false
+	}
+	return c.unions[c.elected], true
+}
+
+// passed returns the unions c's election passes over, in order: none where it
+// elects none.
+func (c conjunction) passed() []conjunctionUnion {
+	if c.elected < 0 {
+		return nil
+	}
+	return slices.Delete(slices.Clone(c.unions), c.elected, c.elected+1)
+}
+
+// readConjunction is schema's conjunction, read once a run as every reader
+// of the position asks: the position's own unions, then each inline entry's
+// of its flattened allOf, but for an entry writing an unevaluated keyword,
+// whose union holds the instance to what that entry alone evaluates, an entry
+// nested past the flattening depth, whose conjuncts are not read, and an entry
+// written alike an earlier one writing a union, which is that one conjunct
+// written twice (sameText). A $ref entry is a conjunct, and its target's
+// unions its own.
+func readConjunction(loweringContext lowering.Ctx, schema *statement.Schema) conjunction {
+	return lowering.ReadOncePerRun(loweringContext, conjunctionOf{schema}, func() conjunction {
+		c := conjunction{unions: unionsOf(schema, ""), elected: -1}
+		var holders []*statement.Statement
+		for _, entry := range loweringContext.Statements().Read(schema).Entries {
+			if entry.Ref != nil || entry.Capped || !stated(entry.Schema) || writesUnevaluated(entry.Schema) || !declaresUnion(entry.Schema) {
+				continue
+			}
+			st := loweringContext.Statements().Read(entry.Schema)
+			if slices.ContainsFunc(holders, func(holder *statement.Statement) bool { return sameText(loweringContext, holder, st) }) {
+				continue
+			}
+			holders = append(holders, st)
+			c.unions = append(c.unions, unionsOf(entry.Schema, entry.Rel)...)
+		}
+		c.elected = electUnion(loweringContext, schema, c.unions)
+		return c
+	})
+}
+
+// unionsOf returns the oneOf and the anyOf holder writes, in that order, at rel.
+func unionsOf(holder *statement.Schema, rel jsontext.Pointer) []conjunctionUnion {
+	if !stated(holder) {
+		return nil
+	}
+	choice := holder.ChoiceKeywords()
+	var out []conjunctionUnion
+	if len(choice.OneOf) > 0 {
+		out = append(out, conjunctionUnion{holder: holder, rel: rel, keyword: "oneOf"})
+	}
+	if len(choice.AnyOf) > 0 {
+		out = append(out, conjunctionUnion{holder: holder, rel: rel, keyword: "anyOf"})
+	}
+	return out
+}
+
+// writesUnevaluated reports whether schema writes unevaluatedProperties or
+// unevaluatedItems.
+func writesUnevaluated(schema *statement.Schema) bool {
+	return hasKey(schema, "unevaluatedProperties") || hasKey(schema, "unevaluatedItems")
+}
+
+// electUnion returns the index of the union of unions the position schema
+// writes is: the one there is; of a oneOf and an anyOf, wherever each is
+// written, the oneOf, unless only the anyOf's branches declare shape against
+// the position's body, so the oneOf narrows what it declares and types
+// nothing (docs/compilers/openapi.md#competing-keywords); the one oneOf beside
+// several anyOfs; and -1 for none, or for several of one keyword alone.
+func electUnion(loweringContext lowering.Ctx, schema *statement.Schema, unions []conjunctionUnion) int {
+	oneOf, anyOf, oneOfs := -1, -1, 0
+	for i, u := range unions {
+		if u.keyword == "oneOf" {
+			oneOf, oneOfs = i, oneOfs+1
+		} else {
+			anyOf = i
+		}
+	}
+	switch {
+	case len(unions) == 1:
+		return 0
+	case oneOfs != 1:
+		return -1
+	case len(unions) > 2:
+		return oneOf
+	}
+	if !setsDeclareShape(loweringContext, schema, unions[oneOf].branches()) && setsDeclareShape(loweringContext, schema, unions[anyOf].branches()) {
+		return anyOf
+	}
+	return oneOf
+}
+
+// conjunctionUnionAt is the union u of the conjunction of schema, written at
+// pointer, as a lowering reads it, with the discriminator standing with it:
+// the one written beside it, else the one beside the allOf, else the first an
+// inline entry of the allOf writes.
+func conjunctionUnionAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, u conjunctionUnion) unionAt {
+	out := unionAt{holder: u.holder, at: pointer + u.rel, schema: schema, entry: u.holder != schema}
+	out.disc, out.discAt = standingDiscriminator(loweringContext, schema, pointer, u)
+	return out
+}
+
+// standingDiscriminator returns the discriminator standing with u, a union of
+// schema's conjunction written at pointer, and where it is written, nil where
+// none is (conjunctionUnionAt).
+func standingDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, u conjunctionUnion) (*statement.Discriminator, jsontext.Pointer) {
+	if disc := u.holder.Discriminator(); disc != nil {
+		return disc, pointer + u.rel
+	}
+	if disc := schema.Discriminator(); disc != nil {
+		return disc, pointer
+	}
+	for _, entry := range loweringContext.Statements().Read(schema).Entries {
+		if entry.Ref == nil && stated(entry.Schema) {
+			if disc := entry.Discriminator(); disc != nil {
+				return disc, pointer + entry.Rel
+			}
+		}
+	}
+	return nil, ""
+}
+
+// electedUnionAt is the union the conjunction of schema, written at pointer,
+// elects, as conjunctionUnionAt reads it, and false where it elects none.
+func electedUnionAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (unionAt, bool) {
+	elected, ok := readConjunction(loweringContext, schema).electedUnion()
+	if !ok {
+		return unionAt{}, false
+	}
+	return conjunctionUnionAt(loweringContext, schema, pointer, elected), true
+}
+
+// unionStanding is how the union a conjunction elects stands with the rest of
+// it, in the order docs/compilers/openapi.md#union-beside-structure decides:
+// dead branches read, then null alone, then no live branch, then whether the
+// body says anything the union does not, and what kind of body says it.
+type unionStanding uint8
+
+const (
+	// unionNoneElected marks a conjunction electing no union.
+	unionNoneElected unionStanding = iota
+	// unionStandsAlone marks a union that is the position: the body writes
+	// nothing a variant would carry that every branch does not say.
+	unionStandsAlone
+	// unionLeavesNullAlone marks a union no branch of which shares a value
+	// with the rest of the conjunction but null, which every conjunct admits:
+	// the position admits null alone (docs/compilers/openapi.md#union-null-only).
+	unionLeavesNullAlone
+	// unionLeavesNoBranch marks a union every branch of which is dead: no
+	// choice among shapes, so the position lowers as the rest of it.
+	unionLeavesNoBranch
+	// unionBesideAModel marks a union beside a body that is a Model, which
+	// classifyUnionSiblings lowers.
+	unionBesideAModel
+	// unionByKind marks a union of an object and another kind beside a body
+	// that is no Model: each branch takes the body's keywords of its kinds.
+	unionByKind
+	// unionConjoined marks a union beside a body of one kind that is no
+	// object, a live branch declaring shape against it: the Union of the live
+	// branches, each conjoined with that kind.
+	unionConjoined
+	// unionKeptByBody marks a union beside a body that is no object, no live
+	// branch declaring shape against it, or one no other standing takes: the
+	// body's node keeps it.
+	unionKeptByBody
+)
+
+// unionReadingOf keys what readElectedUnion read of one schema.
+type unionReadingOf struct {
+	schema *statement.Schema
+}
+
+// unionReading is what a conjunction decides of the union it elects, read once
+// a run: how it stands, by branch which are dead, sharing no value with the
+// rest of the conjunction (branchFate), whether the rest holds an object,
+// which keeps each dead branch apart rather than the whole union, whether a
+// closure refused every dead branch, and the one kind a conjoined branch is
+// read as.
+type unionReading struct {
+	dead       []bool
+	kind       statement.JSONSchemaTypeName
+	standing   unionStanding
+	restObject bool
+	refused    bool
+	// nullTwice marks a oneOf two branches of which share the rest's null
+	// and no other value, so it refuses that null too.
+	nullTwice bool
+}
+
+// readElectedUnion is schema's unionReading, read once a run.
+func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) unionReading {
+	return lowering.ReadOncePerRun(loweringContext, unionReadingOf{schema}, func() unionReading {
+		c := readConjunction(loweringContext, schema)
+		elected, ok := c.electedUnion()
+		if !ok {
+			return unionReading{}
+		}
+		rest := restOfConjunction(loweringContext, schema, c)
+		out := unionReading{dead: make([]bool, len(elected.branches())), restObject: rest.kinds&kindObject != 0}
+		// A union nothing conjoins with is read against no rest: each branch
+		// is a variant, a null one its null.
+		alone := len(c.passed()) == 0 && !bodySaysMore(loweringContext, schema, c, elected) &&
+			(rest.kinds&kindNull != 0 || !slices.ContainsFunc(elected.branches(), func(b statement.Subschema) bool {
+				return nullBranch(loweringContext, loweringContext.Statements().Subschema(b))
+			}))
+		closer := closerOf(schema, allOfEntries(loweringContext, schema, ""))
+		var fates branchFates
+		for i, b := range elected.branches() {
+			st := loweringContext.Statements().Subschema(b)
+			fate, refused := electedBranchFate(loweringContext, schema, st, rest, alone, closer)
+			out.refused = out.refused || refused
+			fates.note(loweringContext, st, fate, rest)
+			out.dead[i] = fate == branchIsDead
+		}
+		switch {
+		case !fates.live && rest.widened:
+			// The policy reads the whole conjunction or null, so no live
+			// branch leaves that null alone, a oneOf's too (policyWidens).
+			out.standing = unionLeavesNullAlone
+		case !fates.live && fates.nullOnly && (fates.nulls == 1 || elected.keyword == "anyOf" || alone):
+			out.standing = unionLeavesNullAlone
+		case !fates.live && fates.nullOnly:
+			// A null two branches of a oneOf admit matches both, so the oneOf
+			// refuses it.
+			out.standing, out.nullTwice = unionLeavesNoBranch, true
+		case !fates.live && slices.Contains(out.dead, true):
+			out.standing = unionLeavesNoBranch
+		case alone || !bodySaysMore(loweringContext, schema, c, elected):
+			out.standing = unionStandsAlone
+		default:
+			out.standing, out.kind = bodyStanding(loweringContext, schema, elected, fates, out.dead)
+		}
+		return out
+	})
+}
+
+// electedBranchFate is the fate of st, a branch of the union schema's
+// conjunction elects, read against rest, and whether the closure closer
+// refuses it. Of a union lowered alone, a null branch shares its null, as does
+// one admitting null alone beside a type naming null; another such branch, a
+// union or a $ref of it the reference does not lift, stays a variant. A rest
+// admitting no value is reported as its conjuncts sharing none, and kills no
+// branch for its own sake.
+func electedBranchFate(loweringContext lowering.Ctx, schema *statement.Schema, st *statement.Statement, rest conjunctionRest, alone bool,
+	closer closure,
+) (branchFateKind, bool) {
+	fate := branchFate(loweringContext, st, rest)
+	switch {
+	case alone && (nullBranch(loweringContext, st) || fate == branchSharesNull && typesNull(loweringContext, schema)):
+		return branchSharesNull, false
+	case alone || rest.bodyKinds == 0:
+		return branchLives, false
+	case fate != branchIsDead && closureRefuses(loweringContext, closer, st):
+		return branchIsDead, true
+	default:
+		return fate, false
+	}
+}
+
+// branchFates is what the branches of an elected union are, together: whether
+// one lives, one shares only null with the rest, and among the live, whether
+// one shares an object with the rest and not every kind, one every kind, and
+// one another kind than an object.
+type branchFates struct {
+	live, nullOnly, object, every, other bool
+	// nulls counts the branches sharing only null with the rest.
+	nulls int
+}
+
+// note adds b, a branch of fate, to f, rest being what the conjunction admits
+// outside the union.
+func (f *branchFates) note(loweringContext lowering.Ctx, b *statement.Statement, fate branchFateKind, rest conjunctionRest) {
+	switch fate {
+	case branchSharesNull:
+		f.nullOnly = true
+		f.nulls++
+	case branchLives:
+		f.live = true
+		kinds, inferred := lowersTo(loweringContext, b)
+		if kinds&^kindNull == anyInstance || inferred && kinds&rest.kinds&^kindNull == 0 {
+			// A branch admitting every kind declares none, nor does one the
+			// policy alone reads as a kind the rest admits none of: it takes
+			// the body whole.
+			f.every = true
+			return
+		}
+		shared := kinds & rest.kinds &^ kindNull
+		f.object = f.object || shared&kindObject != 0
+		f.other = f.other || shared&^kindObject != 0
+	case branchIsDead, branchLifted:
+	}
+}
+
+// bodyStanding returns how the elected union of schema's conjunction stands
+// beside a body saying more, its branches being fates: by kind where a live
+// branch admits an object and another another kind, or the body is no Model;
+// beside a Model where the body, or the live branches where it names no kind,
+// admit objects alone, null aside, and no value set, and a live branch admits
+// objects or every kind; conjoined with the body's one kind where it declares
+// one, no object, and a live branch declares shape; else kept by the body.
+func bodyStanding(loweringContext lowering.Ctx, schema *statement.Schema, elected conjunctionUnion, fates branchFates, dead []bool,
+) (unionStanding, statement.JSONSchemaTypeName) {
+	var live []statement.Subschema
+	for i, b := range elected.branches() {
+		if !dead[i] {
+			live = append(live, b)
+		}
+	}
+	kinds, _ := restKinds(loweringContext, schema, allOfEntries(loweringContext, schema, ""))
+	if kinds&^kindNull == anyInstance {
+		// A body naming no kind lowers to what the live branches admit
+		// (docs/compilers/openapi.md#shape-applicator).
+		kinds = 0
+		for _, b := range live {
+			branchKinds, _ := lowersTo(loweringContext, loweringContext.Statements().Subschema(b))
+			kinds |= branchKinds
+		}
+	}
+	model := kinds&^kindNull == kindObject && !bodyWritesValueSet(loweringContext, schema)
+	switch {
+	case fates.object && (fates.other || !model):
+		return unionByKind, ""
+	case (fates.object || fates.every) && model:
+		// A branch of another kind beside one admitting every kind lives
+		// only where the policy made the body an object; its variant keeps it.
+		return unionBesideAModel, ""
+	}
+	kind, one := bodyKind(loweringContext, schema)
+	if one && setsDeclareShape(loweringContext, schema, live) {
+		return unionConjoined, kind
+	}
+	return unionKeptByBody, ""
+}
+
+// bodyWritesValueSet reports whether schema or an inline entry of its
+// flattened allOf writes an enum or a const.
+func bodyWritesValueSet(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	writes := func(written *statement.Schema) bool { return enumWritten(written) || written.Const() != nil }
+	return writes(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
+		return entry.Ref == nil && stated(entry.Schema) && writes(entry.Schema)
+	})
+}
+
+// bodyKind returns the one kind, null aside, the body of schema's conjunction
+// declares where it declares one a primitive is: the types schema and its
+// inline entries write, together, and false where they write none, several,
+// an object or an array, or a $ref entry writes the body. A branch is
+// conjoined with that kind (conjoinedVariant).
+func bodyKind(loweringContext lowering.Ctx, schema *statement.Schema) (statement.JSONSchemaTypeName, bool) {
+	declared := declaredInstanceTypes(schema)
+	for _, entry := range loweringContext.Statements().Read(schema).Entries {
+		switch {
+		case !stated(entry.Schema):
+		case entry.Ref != nil:
+			return "", false
+		default:
+			declared &= declaredInstanceTypes(entry.Schema)
+		}
+	}
+	for _, kind := range []statement.JSONSchemaTypeName{statement.KindString, statement.KindNumber, statement.KindInteger, statement.KindBoolean} {
+		if declared&^kindNull == kindOfType(kind) {
+			return kind, true
+		}
+	}
+	return "", false
+}
+
+// conjunctionRest is what the conjunction of a position admits outside the
+// union it elects, as a dead branch is read against it: its kinds, and
+// whether the kind-inference policy read any of them, which then decide
+// nothing.
+type conjunctionRest struct {
+	kinds kindSet
+	// bodyKinds is what the rest admits outside every union.
+	bodyKinds kindSet
+	// bodyNull marks a rest whose keywords, outside every union, admit null:
+	// one keeping null out alone lifts a null branch beside it, which no
+	// passed union keeps out.
+	bodyNull bool
+	// passedNull marks unions passed over each admitting null, as no union
+	// passed over does.
+	passedNull bool
+	// widened marks a conjunction the nullable-inference policy reads as
+	// admitting null whatever its unions say (policyWidens).
+	widened  bool
+	inferred bool
+}
+
+// restOfConjunction is what the conjunction c of schema admits outside the
+// union it elects: schema's own keywords and each inline entry's, by what they
+// write, each $ref entry by what its target admits, and each union c passes
+// over by what its branches admit (docs/compilers/openapi.md#union-beside-structure).
+// A read cut short admits every kind there.
+func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction) conjunctionRest {
+	admissionReader := newAdmissionReader(loweringContext)
+	read := admissionReader.written(schema, admissionReader.nullable)
+	inferred := false
+	for _, entry := range loweringContext.Statements().Read(schema).Entries {
+		switch st := loweringContext.Statements().Read(entry.Schema); {
+		case entry.Capped:
+			// An allOf nested past the flattening depth is read no further,
+			// and a rest cut short decides nothing.
+			return conjunctionRest{kinds: kindAny, bodyKinds: kindAny, bodyNull: true, passedNull: true, inferred: inferred}
+		case !stated(entry.Schema):
+		case entry.Ref != nil:
+			_, targetInferred := lowersTo(loweringContext, st)
+			inferred = inferred || targetInferred
+			read = read.and(admissionReader.of(st))
+		default:
+			read = read.and(admissionReader.written(entry.Schema, admissionReader.nullable))
+		}
+	}
+	// The body's null is its verdict, which no read's cap cuts (bodyNull).
+	bodyAdmitsNull := admitsBodyNull(loweringContext, schema, read.kinds&kindNull != 0)
+	read.kinds &^= kindNull
+	if bodyAdmitsNull {
+		read.kinds |= kindNull
+	}
+	bodyKinds := read.kinds
+	passedNull := true
+	for _, passed := range c.passed() {
+		union := admissionReader.union(passed.branches())
+		passedNull = passedNull && union.kinds&kindNull != 0
+		read = read.and(union)
+	}
+	if admissionReader.incomplete() {
+		return cutRest(loweringContext, schema, bodyAdmitsNull, inferred)
+	}
+	kinds := read.kinds
+	if bodyAdmitsNull && len(c.passed()) == 0 {
+		kinds |= kindNull
+	}
+	return conjunctionRest{kinds: kinds, bodyKinds: bodyKinds, bodyNull: bodyAdmitsNull, passedNull: passedNull,
+		widened: policyWidens(loweringContext, schema), inferred: inferred}
+}
+
+// admitsBodyNull reports whether schema's body, outside every union, admits
+// null as its verdict says (bodyNull), and, where that says nothing of null,
+// as read says, what the body's keywords admit: an empty enum admits nothing,
+// and a schema writing no type admits null.
+func admitsBodyNull(loweringContext lowering.Ctx, schema *statement.Schema, read bool) bool {
+	switch verdict := bodyNull(loweringContext, schema).selected(loweringContext); {
+	case verdict == nullForbidden:
+		return false
+	case verdict.admits():
+		return true
+	default:
+		return read
+	}
+}
+
+// cutRest is the rest of schema's conjunction where its read is cut short: the
+// kinds its own and inline entries' types declare and each $ref entry's target
+// lowers to, and null where the body admits it (bodyNull), which no cut
+// reaches.
+func cutRest(loweringContext lowering.Ctx, schema *statement.Schema, bodyAdmitsNull, inferred bool) conjunctionRest {
+	kinds := declaredInstanceTypes(schema)
+	for _, entry := range loweringContext.Statements().Read(schema).Entries {
+		switch {
+		case !stated(entry.Schema):
+		case entry.Ref != nil:
+			target, _ := lowersTo(loweringContext, loweringContext.Statements().Read(entry.Schema))
+			kinds &= target
+		default:
+			kinds &= declaredInstanceTypes(entry.Schema)
+		}
+	}
+	if bodyAdmitsNull {
+		kinds |= kindNull
+	}
+	return conjunctionRest{kinds: kinds, bodyKinds: kinds, bodyNull: bodyAdmitsNull, passedNull: true,
+		widened: policyWidens(loweringContext, schema), inferred: inferred}
+}
+
+// branchFateKind is how one branch of an elected union stands with the rest of
+// its conjunction.
+type branchFateKind uint8
+
+const (
+	// branchLives marks a branch sharing a kind but null with the rest.
+	branchLives branchFateKind = iota
+	// branchSharesNull marks one sharing only null with the rest, a null
+	// branch among them, where the rest admits null.
+	branchSharesNull
+	// branchIsDead marks one sharing no value with the rest, which no
+	// instance satisfies together with it.
+	branchIsDead
+	// branchLifted marks a null branch beside a body keeping null out, which
+	// is no variant and lifts nothing (docs/compilers/openapi.md#union-null-variant).
+	branchLifted
+)
+
+// branchFate returns how b, a branch of a conjunction's elected union, stands
+// with rest, what the conjunction admits outside it: by the kinds b lowers to
+// (lowersTo), null among them. Kinds the kind-inference policy read, on either
+// side, decide nothing, so such a branch lives; so does one whose read is
+// past the admission's caps where the rest admits null, its own null unread.
+// A null branch shares the rest's null, is dead where a passed union or a body
+// that is no object keeps it out, and is lifted where an object body does.
+func branchFate(loweringContext lowering.Ctx, b *statement.Statement, rest conjunctionRest) branchFateKind {
+	if nullBranch(loweringContext, b) {
+		switch {
+		case rest.kinds&kindNull != 0:
+			return branchSharesNull
+		case rest.bodyNull || !rest.passedNull || rest.kinds&kindObject == 0:
+			// A union passed over keeps the null out, or a body that is no
+			// object shares no kind with it.
+			return branchIsDead
+		default:
+			return branchLifted
+		}
+	}
+	kinds, inferred := lowersTo(loweringContext, b)
+	if inferred || rest.inferred || kinds&rest.kinds&^kindNull != 0 {
+		return branchLives
+	}
+	if rest.kinds&kindNull == 0 {
+		return branchIsDead
+	}
+	if !admissionOf(loweringContext, b).within() || nullVerdictOf(loweringContext, b).mayAdmit(loweringContext) {
+		return branchSharesNull
+	}
+	return branchIsDead
+}
+
+// unionReadsType reports whether the union schema's conjunction elects is
+// lowered with the body's kinds, as the position itself, its live branches
+// conjoined with them, distributed across them or the null they leave alone:
+// then a `type` the body writes is read wherever it is written, as beside the
+// union (docs/compilers/openapi.md#union-beside-structure).
+func unionReadsType(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	switch readElectedUnion(loweringContext, schema).standing {
+	case unionStandsAlone, unionLeavesNullAlone, unionConjoined, unionBesideAModel, unionByKind:
+		return true
+	default:
+		return false
+	}
+}
+
+// routesUnion reports whether writer, schema or an inline entry of its allOf,
+// writes the discriminator standing with the union schema's conjunction
+// elects (standingDiscriminator), which the union's lowering reads where it
+// lowers the union (unionReadsType).
+func routesUnion(loweringContext lowering.Ctx, schema, writer *statement.Schema) bool {
+	elected, ok := readConjunction(loweringContext, schema).electedUnion()
+	if !ok || writer.Discriminator() == nil || !unionReadsType(loweringContext, schema) || unionCollapses(loweringContext, schema, elected.holder) {
+		return false
+	}
+	disc, _ := standingDiscriminator(loweringContext, schema, "", elected)
+	return disc == writer.Discriminator()
+}
+
+// unionCollapses reports whether the union holder writes, elected by the
+// conjunction of position, lowers as the nullable reference to its one
+// non-null branch (nullUnionCollapse): it passes over no other union, and no
+// branch of it is dead.
+func unionCollapses(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
+	_, _, collapses := nullUnionCollapse(loweringContext, holder, "")
+	return collapses && !electsOneOfPair(loweringContext, position) && !leavesDead(loweringContext, position, holder) &&
+		!leavesNullAlone(loweringContext, position, holder)
+}
+
+// splitTakes is the kinds the branches of the union schema's conjunction
+// elects split off by kind take the body's bounds of (splitsOff), none where
+// the body is not split by kind.
+func splitTakes(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
+	elected, ok := readConjunction(loweringContext, schema).electedUnion()
+	if !ok || readElectedUnion(loweringContext, schema).standing != unionByKind {
+		return 0
+	}
+	var out kindSet
+	for _, b := range elected.branches() {
+		if st := loweringContext.Statements().Subschema(b); splitsOff(loweringContext, st) {
+			kinds, _ := lowersTo(loweringContext, st)
+			out |= kinds &^ kindNull
+		}
+	}
+	return out
+}
+
+// closureRefuses reports whether closer, the closure the model of a position
+// takes, refuses a member the branch b requires, b's own or a $ref target's:
+// no instance satisfies the two, so b is dead
+// (docs/compilers/openapi.md#additional-properties).
+func closureRefuses(loweringContext lowering.Ctx, closer closure, b *statement.Statement) bool {
+	if closer.schema == nil {
+		return false
+	}
+	members := newComposedMembers()
+	members.add(loweringContext, b, map[*statement.Schema]bool{})
+	return len(reachOf(loweringContext, closer, members).refused) > 0
+}
+
+// typesNull reports whether schema or an inline entry of its allOf writes a
+// type naming null, which the reference to the position reads as admitting it.
+func typesNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	names := func(writer *statement.Schema) bool { return slices.Contains(writer.Types(), statement.KindNull) }
+	return names(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
+		return entry.Ref == nil && stated(entry.Schema) && names(entry.Schema)
+	})
+}
+
+// bodySaysMore reports whether the body of schema's conjunction c, outside
+// every union, writes what a variant would carry that a branch of the union
+// elected, or one passed over, does not say (branchesSay): a sibling keyword
+// of schema or of an inline entry, or a $ref entry to a schema writing one or a
+// union. A body every branch says all of is no body, where the elected
+// union's branches declare shape against it; one declaring none narrows it
+// (docs/compilers/openapi.md#union-beside-structure).
+func bodySaysMore(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, elected conjunctionUnion) bool {
+	if composedByBranch(loweringContext, schema, unionAt{holder: elected.holder, schema: schema}) {
+		// A discriminator routing to branches composing the body keeps it,
+		// their base, whatever they say.
+		return writesSiblingKeyword(schema)
+	}
+	writers := []*statement.Schema{schema}
+	wrote := false
+	for _, entry := range loweringContext.Statements().Read(schema).Entries {
+		switch {
+		case !stated(entry.Schema):
+		case entry.Ref != nil:
+			// A target is read as an inline writer is: by its shape keywords,
+			// notes and bounds alone naming no body.
+			target, _ := declaredOf(loweringContext, loweringContext.Statements().Read(entry.Schema))
+			if target == nil || !stated(target.Schema) || writesSiblingKeyword(target.Schema) || declaresUnion(target.Schema) {
+				return true
+			}
+		default:
+			writers = append(writers, entry.Schema)
+		}
+	}
+	for _, writer := range writers {
+		siblings := slices.DeleteFunc(siblingKeywords(writer), func(keyword string) bool { return keyword == "allOf" })
+		if writesType(writer) && !slices.Contains(siblings, "type") {
+			// A type naming null alone is a body keeping every other kind out.
+			siblings = append(siblings, "type")
+		}
+		if len(siblings) == 0 {
+			continue
+		}
+		wrote = true
+		for _, u := range c.unions {
+			said := branchesSay(loweringContext, u.holder, writer)
+			if slices.ContainsFunc(siblings, func(keyword string) bool { return !slices.Contains(said, keyword) }) {
+				return true
+			}
+		}
+	}
+	return wrote && !setsDeclareShape(loweringContext, schema, elected.branches())
+}

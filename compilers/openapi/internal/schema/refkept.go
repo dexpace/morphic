@@ -89,7 +89,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	homes := homesAt(loweringContext, schema, target, pointer)
 	standing := standsAtPosition(loweringContext, refinement, target, pointer)
 	if refinement.principal != nil {
-		degraded, validation := keptUnion(loweringContext, refinement, schema)
+		degraded, validation := keptUnion(loweringContext, schema)
 		if standing {
 			// A union the position writes as its standing principal does is
 			// one writing, the principal's (refinedUnread).
@@ -99,6 +99,10 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		}
 		otherOutcomeKeeps.text, otherOutcomeKeeps.keywords = textBoundsOf(refinedUnread(loweringContext, refinement, schema, typed, homes, standing), homes.numberText)
 		otherOutcomeKeeps.keywords, otherOutcomeKeeps.validation = append(otherOutcomeKeeps.keywords, degraded...), validation
+	} else {
+		// The keywords beside the allOf decide, and its own unions, which no
+		// lowering of them reads, are kept as beside a principal.
+		otherOutcomeKeeps.keywords, otherOutcomeKeeps.validation = keptUnion(loweringContext, schema)
 	}
 	collapsed := collapsedPrincipal(loweringContext, refinement, schema)
 	if collapsed {
@@ -123,14 +127,14 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		case stated(entry.schema.Schema):
 			// The principal's node keeps what it passes over (preserveUnusedCombinator).
 			read := residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.folds(loweringContext, entry.schema.Schema, i), standsHere, collapsed && refinement.principalIs(entry), homes,
-				pair && !refinement.principalIs(entry))
+				schema)
 			residues[i] = unmergedEntryKeys(entry.schema.Schema, lessPattern(read, standsHere && patternBeside(schema, entry.schema.Schema, homes)))
 		}
 	}
 	otherOutcomeKeeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return residues[i] }, foldedEntries, isAdditionalProperties)
 	for i := range otherOutcomeKeeps.entries {
 		otherOutcomeKeeps.entries[i].numberText = homes.numberText
-		otherOutcomeKeeps.entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinement, otherOutcomeKeeps.entries[i], i, pair)
+		otherOutcomeKeeps.entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinement, otherOutcomeKeeps.entries[i], pair)
 	}
 	return otherOutcomeKeeps
 }
@@ -143,42 +147,46 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 // no home for, as written beside the allOf, or where a pair's election passes
 // it over (pair), which is reported as what the position lowered to
 // (refinedShape).
-func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, keptEntryValue keptEntry, i int, pair bool) string {
+func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, keptEntryValue keptEntry, pair bool) string {
 	set, isSet := valueSetPrincipal(refinementValue)
 	switch {
 	case pair || !slices.ContainsFunc(keptEntryValue.own, unionKeyword), !isSet || set.pointer != keptEntryValue.entry.pointer:
 		return ""
-	case unionApart(loweringContext, schema, refinementValue.comp, i):
+	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
 		return "none of its branches shares a kind with the allOf beside it, so no instance satisfies them together"
 	default:
 		return "the body is not a model, so it carries no composition to distribute into"
 	}
 }
 
-// residueRead reports whether a key the entry e of r writes is read where the
-// position lowered, leaving no residue: a wrapper's allOf, what folds of what
-// speaks says e folds, what the principal says (said) but a union of a pair (pair,
-// writesUnionPair), and a key of readDomain the principal standing at the
-// position, e where standsHere says so, reads or keeps on its node (keepUnread).
-// A value set's union and content vocabulary are kept, as its node holds
-// neither; another principal's union is its node's, or the collapsed
-// reference's (collapsedPrincipal), and its content vocabulary its own
-// reading's (unplacedContent).
+// residueRead reports whether a key entry e of r writes is read where the
+// position lowered: a wrapper's allOf, what speaks says e folds, what the
+// principal says (said) but a union it does not lower, the type and the
+// discriminator the position's union reads (unionReadsType, routesUnion), and
+// a key of readDomain the principal standing at the position, e where
+// standsHere says so, reads or keeps (keepUnread). A value set's union and
+// content vocabulary are kept; another principal's union is its node's, or the
+// collapsed reference's (collapsedPrincipal), its content its own
+// (unplacedContent).
 func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionReader, refinementValue refinement, typed setType, allOfEntryValue allOfEntry, speaks func(string) bool, standsHere, collapsed bool,
-	homes boundHomes, pair bool,
+	homes boundHomes, position *statement.Schema,
 ) func(string) bool {
+	typeRead := unionReadsType(loweringContext, position)
 	bs := allOfEntryValue.schema.Schema
 	_, set := valueSetPrincipal(refinementValue)
 	return func(key string) bool {
 		switch {
 		case key == "allOf" && allOfEntryValue.wrapper, speaks(key) && folds(loweringContext, bs, key, homes), collapsed && unionKeyword(key):
 			return true
-		case pair && unionKeyword(key):
-			// A union of a pair is kept whatever the principal says, as one
-			// schema writing both keeps the one it passes over.
-			return false
+		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, position, bs):
+			return true
 		case standsHere && unionKeyword(key):
 			return !set
+		case unionKeyword(key):
+			// A union the position does not lower from is kept, as the
+			// union reading decides it (keptUnionReason), whatever the
+			// principal says.
+			return false
 		case standsHere && slices.Contains(contentKeywords, key):
 			// The principal's own reading keeps what its node holds no
 			// Encoding for (lowerPrincipal), so the entry keeps none again.
@@ -328,6 +336,9 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 			held |= keyBit(key)
 		}
 	}
+	if routesUnion(loweringContext, schema, schema) {
+		held |= keyBit("discriminator")
+	}
 	unread := unreadKeys(schema, homes.reads(schema)|readElsewhere(schema)|held)
 	if !standing {
 		return unread
@@ -337,22 +348,22 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 }
 
 // keptUnion returns the union keywords schema writes beside an allOf that
-// lowered to its principal refinementValue, a keyword beside a refinement, that
-// the position keeps: none the principal says (unionHeld) but a union of a pair
-// (writesUnionPair), as validation logic those whose branches declare no shape,
-// as the same union beside any body is, and every other one degraded
-// (docs/compilers/openapi.md#allof-refinement).
-func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) (degraded, validation []string) {
+// lowered to its principal, a keyword beside a refinement, that the position
+// keeps: each, where the union its conjunction elects is written on an entry,
+// under the reason the union reading gives it (keptUnionReason), and none
+// where schema writes that union itself, which its union lowering keeps or
+// lowers (docs/compilers/openapi.md#union-beside-structure).
+func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded, validation []string) {
 	if !declaresUnion(schema) {
 		return nil, nil
 	}
-	shapeless := !unionBranchesDeclareShape(loweringContext, schema)
-	pair := writesUnionPair(schema, refinementValue.comp)
-	admissionReader := newAdmissionReader(loweringContext)
+	if elected, ok := readConjunction(loweringContext, schema).electedUnion(); ok && elected.holder == schema {
+		return nil, nil
+	}
 	for _, key := range []string{"oneOf", "anyOf"} {
 		switch {
-		case !hasKey(schema, key) || !pair && unionHeld(&admissionReader, refinementValue, schema, key):
-		case shapeless:
+		case !hasKey(schema, key):
+		case keptUnionReason(loweringContext, schema, conjunctionUnion{holder: schema, keyword: key}) == ir.ReasonValidationOnly:
 			validation = append(validation, key)
 		default:
 			degraded = append(degraded, key)

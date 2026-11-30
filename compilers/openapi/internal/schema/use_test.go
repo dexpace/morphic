@@ -287,8 +287,10 @@ func TestUse_AUnionBesideAnAllOfReadsThroughOnlyARefinement(t *testing.T) {
     A: {type: object, properties: {a: {type: string}}}
     B: {type: object, properties: {b: {type: string}}}
 `) {
+		// Its number branch is dead, so the union is kept, on the node standing
+		// at the property, which holds what the position writes.
 		refines := propertyOf(t, doc, "Holder", "refines")
-		assert.Equal(t, "mine", refines.Docs.Description, "what the position writes speaks first")
+		assert.Equal(t, "mine", doc.Types[refines.Type.Target].Common().Docs.Description, "what the position writes speaks first")
 		for _, wire := range []string{"refines", "viaRefines"} {
 			property := propertyOf(t, doc, "Holder", wire)
 			require.NotNil(t, property.Default, wire)

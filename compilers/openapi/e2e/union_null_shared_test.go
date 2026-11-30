@@ -51,12 +51,12 @@ var nullSharedBranches = []struct {
 
 // TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt holds that a union
 // sharing no kind with the rest of its allOf shares a null with it only where
-// both admit null: a union no branch of which admits null, beside a rest
-// admitting it, draws once the warning that no instance satisfies the schema,
-// the rest's Model keeping the union, and one with a branch admitting null
-// draws none, in every spelling, order and version (GitHub #2055). An inline
-// 3.0 rest's `nullable: true` admits null for the whole conjunction under the
-// policy, so the union shares that null.
+// both admit null: one no branch of which admits null draws once the warning
+// that no instance satisfies the schema, the Model the rest gives keeping it,
+// and one with a branch admitting null leaves the position null alone, the
+// closed empty Enum keeping it, in every spelling, order and version (GitHub
+// #2055). An inline 3.0 rest's `nullable: true` admits null for the whole
+// conjunction under the policy, so the union shares that null.
 func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 	t.Parallel()
 	for _, version := range bothVersions {
@@ -119,13 +119,11 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 			for _, diagnostic := range diags {
 				assert.NotContains(t, diagnostic.Message, "so no instance satisfies this schema", "null is a value the two share")
 			}
-			if union, ok := typeByName(doc, "P").(*ir.Union); ok {
-				assert.Len(t, union.Variants, 1, "the branch admitting null is the one variant")
-				return
-			}
-			irModel, ok := typeByName(doc, "P").(*ir.Model)
-			require.True(t, ok, "a union whose null branch alone lives keeps it on the Model")
-			assert.Contains(t, keptOn(irModel), "openapi:"+keyword)
+			enum, ok := typeByName(doc, "P").(*ir.Enum)
+			require.True(t, ok, "the position admits null alone")
+			assert.Empty(t, enum.Members)
+			assert.True(t, enum.Closed)
+			assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:"+keyword], "and keeps the union")
 		})
 	}
 }

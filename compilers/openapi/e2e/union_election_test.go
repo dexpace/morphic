@@ -74,8 +74,9 @@ func TestElection_TwoAnyOfEntriesThatDeclareNoShapeAreKeptWhole(t *testing.T) {
 
 // TestElection_ARefIsThePrincipalOverAUnionWhichSaysNothingMoreOfIt holds that
 // an allOf of a $ref to a string and a union of a string and an integer is a
-// use of the $ref, nothing kept and nothing reported, whichever is written
-// first.
+// use of the $ref, whichever is written first: the integer branch shares no
+// kind with the $ref and is dead, reported once at the union, and the union,
+// whose other branch restates the $ref, is kept whole (GitHub #2108).
 func TestElection_ARefIsThePrincipalOverAUnionWhichSaysNothingMoreOfIt(t *testing.T) {
 	t.Parallel()
 	for _, version := range electionVersions {
@@ -86,11 +87,11 @@ func TestElection_ARefIsThePrincipalOverAUnionWhichSaysNothingMoreOfIt(t *testin
 					"{$ref: '#/components/schemas/Zed'}", oneStringInt, "", "Zed: {type: string}")
 				return schemas
 			})
-			requireErrorsAndWarnings(t, diags, nil)
+			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
+				pointer: "/components/schemas/RefAndUnion/allOf/1/oneOf", contains: []string{"oneOf/1: integer"}}})
 
 			use := requireScalarOver(t, doc, "RefAndUnion", componentID("Zed"))
-			assert.Empty(t, keptOn(use))
-			assert.Zero(t, degradedInfosAt(diags, "RefAndUnion"))
+			assert.Equal(t, degradedKept("openapi:oneOf"), keptOn(use))
 		})
 	}
 }
@@ -133,8 +134,10 @@ func TestElection_TwoInlineEntriesTieOnTheOneWritingItems(t *testing.T) {
 // TestElection_BothKeywordsElectTheOneOfWhicheverIsWrittenFirst holds that an
 // allOf of a oneOf and an anyOf, each naming its kinds, lowers to the oneOf
 // whichever entry writes it, in both orders of the entries and of the
-// components: the position is a use of the exclusive union, and the anyOf is
-// kept under its own entry's index with one info there.
+// components: the position is a use of the exclusive union, its string branch
+// dead against the anyOf and reported at the union, which is kept whole, and
+// the anyOf is kept under its own entry's index with one info there (GitHub
+// #2115).
 func TestElection_BothKeywordsElectTheOneOfWhicheverIsWrittenFirst(t *testing.T) {
 	t.Parallel()
 	for _, version := range electionVersions {
@@ -144,13 +147,15 @@ func TestElection_BothKeywordsElectTheOneOfWhicheverIsWrittenFirst(t *testing.T)
 				schemas := pairSchemas(swapped, "OneAny", anyNumberBool, oneStringInt, "")
 				return schemas
 			})
-			requireErrorsAndWarnings(t, diags, nil)
+			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
+				pointer: "/components/schemas/OneAny/allOf/1/oneOf", contains: []string{"oneOf/0: string"}}})
 
 			union := electedUnion(doc, "OneAny")
 			require.NotNil(t, union, "the oneOf is elected, though the anyOf is written first")
 			assert.True(t, union.Exclusive)
-			assert.Equal(t, []ir.TypeID{primitive(ir.PrimitiveString), primitive(ir.PrimitiveInteger)}, variantTargets(union))
-			requireKeptKeys(t, kindNode(t, doc, componentID("OneAny")), "the anyOf, written first", "openapi:anyOf")
+			assert.Equal(t, []ir.TypeID{primitive(ir.PrimitiveInteger)}, variantTargets(union))
+			requireKeptKeys(t, kindNode(t, doc, componentID("OneAny")), "the anyOf, written first, and the oneOf whole",
+				"openapi:anyOf", "openapi:oneOf")
 			requireOneInfoAtEach(t, diags, "OneAny", "the anyOf is reported where it is written", 0)
 		})
 	}
@@ -187,8 +192,8 @@ func TestElection_TwoUnionsOfOneKeywordElectNeither(t *testing.T) {
 
 // TestElection_TwoUnionsBesideABodyDistributeTheOneOf holds that a oneOf and an
 // anyOf whose branches declare objects, each on an entry beside a body, lower
-// to the union of the oneOf whichever is written first, each variant keeping
-// the anyOf under its entry's index.
+// to the union of the oneOf whichever is written first, keeping the anyOf
+// once, no variant keeping it.
 func TestElection_TwoUnionsBesideABodyDistributeTheOneOf(t *testing.T) {
 	t.Parallel()
 	for _, version := range electionVersions {
@@ -204,10 +209,11 @@ func TestElection_TwoUnionsBesideABodyDistributeTheOneOf(t *testing.T) {
 			require.True(t, ok, "the oneOf distributes")
 			assert.True(t, union.Exclusive)
 			require.Len(t, union.Variants, 2)
+			assert.Equal(t, degradedKept("openapi:anyOf"), keptOn(union), "the anyOf, written first, once on the Union")
 			for _, irVariant := range union.Variants {
 				variant := kindNode(t, doc, irVariant.Type.Target)
 				assert.Equal(t, ir.KindModel, variant.Kind())
-				assert.Equal(t, degradedKept("openapi:anyOf"), keptOn(variant), "the anyOf, written first, on each variant")
+				assert.Empty(t, keptOn(variant), "no variant keeps it")
 			}
 		})
 	}

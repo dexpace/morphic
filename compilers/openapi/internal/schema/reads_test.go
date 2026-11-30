@@ -54,7 +54,9 @@ func TestUnread_KeepsWhatNoBuildRead(t *testing.T) {
 // assertNoKeyIsBothReadAndKept holds each node of doc to keeping only what no
 // build read: no key holding schemas that a node keeps verbatim has a node or
 // a property built from what it holds. A builder omitting a key it read would
-// keep a key it typed.
+// keep a key it typed. A model's catch-all over members its own object does not
+// declare is the one key typed and kept both, by design
+// (docs/compilers/openapi.md#additional-properties).
 func assertNoKeyIsBothReadAndKept(t *testing.T, doc *ir.Document) {
 	t.Helper()
 	built := map[string]bool{}
@@ -69,7 +71,7 @@ func assertNoKeyIsBothReadAndKept(t *testing.T, doc *ir.Document) {
 	for id, td := range doc.Types {
 		for _, k := range applicators {
 			entry, kept := td.Common().Unmodeled["openapi:"+k]
-			if !kept {
+			if _, model := td.(*ir.Model); !kept || model && (k == "additionalProperties" || k == "patternProperties") {
 				continue
 			}
 			prefix := string(entry.Provenance.Pointer) + "/"

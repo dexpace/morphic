@@ -66,9 +66,9 @@ func assertAllOfInlineMerge(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // assertAllOfNestedInline pins the flattening of
 // docs/compilers/openapi.md#allof-classification: a nested spelling classifies
 // as the flat one does and keeps each property's own pointer. A wrapper writing
-// nothing else is kept nowhere, and one that also writes a closure reading
-// every member the conjunction declares closes the model and is kept nowhere
-// either.
+// nothing else is kept nowhere, and one that also writes a closure closes the
+// model, the closure also kept, with one info, as it applies to members its
+// own object does not declare (docs/compilers/openapi.md#additional-properties).
 func assertAllOfNestedInline(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	model, ok := doc.Types[componentID("M")].(*ir.Model)
 	require.True(t, ok)
@@ -110,8 +110,13 @@ func assertAllOfNestedInline(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 	require.Len(t, described.Mixins, 2, "the wrapper's refs compose despite its description")
 	assert.Equal(t, componentID("A"), described.Mixins[0].Target)
 	assert.Equal(t, componentID("B"), described.Mixins[1].Target)
-	assert.Equal(t, ir.AdditionalClosed, described.Additional, "the wrapper's closure, reading no member, closes the model")
-	assert.Empty(t, described.Unmodeled, "nothing of the wrapper is kept")
+	assert.Equal(t, ir.AdditionalClosed, described.Additional, "the wrapper's closure closes the model")
+	// The closure applies to a and b, which A and B bring and the wrapper's
+	// own object does not declare, so it is also kept, with one info.
+	closure := unmodeledEntry(t, described.Unmodeled, "openapi:additionalProperties")
+	assert.Equal(t, ir.ReasonDegradedLowering, closure.Reason)
+	assert.Equal(t, jsontext.Pointer("/components/schemas/Described/allOf/0/additionalProperties"), closure.Provenance.Pointer)
+	assert.Len(t, described.Unmodeled, 1, "nothing else of the wrapper is kept")
 	assert.Equal(t, "grouped", described.Docs.Description, "and what it says of the position lands there")
 
 	for _, id := range []ir.TypeID{"type/composed/components/schemas/U/oneOf/0", "type/composed/components/schemas/U/oneOf/1"} {
@@ -125,6 +130,10 @@ func assertAllOfNestedInline(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 	}
 
 	for _, diagnostic := range diags {
+		if diagnostic.Provenance.Pointer == "/components/schemas/Described/allOf/0/additionalProperties" {
+			assert.Equal(t, ir.SeverityInfo, diagnostic.Severity, "the closure's reach is said once")
+			continue
+		}
 		assert.NotEqual(t, diag.DegradedConstruct, diagnostic.Code, "flattening is exact: %+v", diagnostic)
 	}
 }
@@ -352,12 +361,14 @@ func assertAllOfRefinement(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/string"}, needle.Base)
 	require.NotNil(t, needle.Constraints)
 	assert.Equal(t, new(int64(1000)), needle.Constraints.MaxLength)
-	assert.Empty(t, needle.Unmodeled, "the anyOf says nothing the string does not")
+	// Its number and boolean branches share no value with the string, so the
+	// anyOf is kept whole, warned of at the keyword.
+	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, needle.Unmodeled, "openapi:anyOf").Reason)
 	beside, ok := doc.Types[componentID("NeedleBeside")].(*ir.Scalar)
 	require.True(t, ok, "a union beside the allOf is a conjunct too; got %T", doc.Types[componentID("NeedleBeside")])
 	assert.Equal(t, needle.Base, beside.Base)
 	assert.Equal(t, needle.Constraints, beside.Constraints)
-	assert.Empty(t, beside.Unmodeled)
+	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, beside.Unmodeled, "openapi:anyOf").Reason)
 
 	zone, ok := doc.Types[componentID("Zone")].(*ir.Model)
 	require.True(t, ok)
@@ -403,11 +414,13 @@ func assertAllOfRefinement(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 
 	assertRefinedOperation(t, doc)
 	assertRefinedNodes(t, doc)
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning),
-		"only Disjoint is contradicted, and its conjuncts are reported once")
-	assert.Equal(t, []jsontext.Pointer{"/components/schemas/Disjoint", "/components/schemas/Port80/allOf/1/const",
+	assert.Equal(t, 3, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning),
+		"Disjoint is contradicted, its conjuncts reported once, and each Needle's anyOf has dead branches")
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/Disjoint", "/components/schemas/Needle/allOf/0/anyOf",
+		"/components/schemas/NeedleBeside/anyOf", "/components/schemas/Port80/allOf/1/const",
 		"/components/schemas/Zone/properties/owner/allOf/1/nullable"}, warningPointers(diags),
-		"and a const, which 3.1 added, and a nullable on an entry writing no type, which 3.0 gives no effect")
+		"and each anyOf of a Needle at its branches sharing no value with the string, a const, which 3.1 "+
+			"added, and a nullable on an entry writing no type, which 3.0 gives no effect")
 }
 
 // assertRefinedOperation covers the positions an operation holds.
@@ -697,8 +710,8 @@ func assertDiscriminatorDefaultMapping(t *testing.T, doc *ir.Document, diags []i
 // assertDiscriminatedUnionBesideModel pins where a discriminator goes when its
 // union is kept verbatim beside a model. Pet's routes are not subtypes of it,
 // so pass.Validate would reject the discriminator on the model; it moves whole
-// to Unmodeled beside the union. Vehicle, a type array, keeps it on the union
-// its types lower to, whose object variant holds none. Shape's and Animal's
+// to Unmodeled beside the union. Vehicle, a type array, lowers to the union
+// its one object branch leaves, which the discriminator routes. Shape's and Animal's
 // routes are true allOf subtypes, Bird composing its union as a mixin rather
 // than distributing it, so each model keeps it, and the document validates
 // clean.
@@ -737,11 +750,13 @@ func assertDiscriminatedUnionBesideModel(t *testing.T, doc *ir.Document, diags [
 	assert.Equal(t, componentID("Bird"), animal.Discriminator.Mapping["bird"])
 
 	vehicle, ok := doc.Types[componentID("Vehicle")].(*ir.Union)
-	require.True(t, ok, "a multi-typed body lowers to a union")
-	assert.Contains(t, vehicle.Unmodeled, "openapi:discriminator", "kept beside the union it was written for")
-	variant, ok := doc.Types["type/anonymous/components/schemas/Vehicle/type/0"].(*ir.Model)
-	require.True(t, ok)
-	assert.Nil(t, variant.Discriminator, "the object variant does not carry it")
+	require.True(t, ok, "Vehicle lowers to the union of its oneOf")
+	require.Len(t, vehicle.Variants, 1, "no string is a Car, so the oneOf leaves only an object")
+	composedCar := ir.TypeID("type/composed/components/schemas/Vehicle/oneOf/0")
+	assert.Equal(t, composedCar, vehicle.Variants[0].Type.Target)
+	require.NotNil(t, vehicle.Discriminator, "the discriminator stands with the union it was written for")
+	assert.Equal(t, composedCar, vehicle.Discriminator.Mapping["car"])
+	assert.Empty(t, vehicle.Unmodeled, "it keeps nothing verbatim")
 
 	shape, ok := doc.Types[componentID("Shape")].(*ir.Model)
 	require.True(t, ok)
@@ -950,8 +965,9 @@ func assertNegationNot(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 // the one that writes only `required`: one Model with the union kept under
 // validation_only, reported as that and not as a degradation. Branches saying
 // more than a model body distribute it, and more than one that is no model
-// degrade, but where each says its type, as a bare `items` says an array under
-// the kind-inference policy (docs/compilers/openapi.md#union-beside-structure).
+// conjoin with it, a format a Union of the encodings, as a bare `items` says
+// an array under the kind-inference policy
+// (docs/compilers/openapi.md#union-beside-structure).
 func assertUnionRestatedBranches(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	for name, keyword := range map[string]string{
 		"RenderBare": "openapi:oneOf", "Render": "openapi:oneOf", "RenderDocumented": "openapi:anyOf",
@@ -980,16 +996,21 @@ func assertUnionRestatedBranches(t *testing.T, doc *ir.Document, diags []ir.Diag
 		_, isList := doc.Types[variant.Type.Target].(*ir.List)
 		assert.True(t, isList, "each branch is the list its items imply")
 	}
-	formats, ok := doc.Types[componentID("RenderFormats")]
-	require.True(t, ok, "RenderFormats lowers")
-	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, formats.Common().Unmodeled, "openapi:oneOf").Reason)
+	formats, ok := doc.Types[componentID("RenderFormats")].(*ir.Union)
+	require.True(t, ok, "RenderFormats' branches conjoin with the string, a Union of the encodings")
+	encodings := make([]ir.TypeID, 0, len(formats.Variants))
+	for _, variant := range formats.Variants {
+		encodings = append(encodings, variant.Type.Target)
+	}
+	assert.Equal(t, []ir.TypeID{ir.PrimitiveTypeID(ir.PrimitiveDate), ir.PrimitiveTypeID(ir.PrimitiveURL)}, encodings)
+	assert.Empty(t, formats.Unmodeled, "nothing of the union is left unread")
 	var degraded []string
 	for _, diagnostic := range diags {
 		if diagnostic.Code == diag.DegradedConstruct {
 			degraded = append(degraded, string(diagnostic.Provenance.Pointer))
 		}
 	}
-	assert.ElementsMatch(t, []string{"/components/schemas/RenderFormats", "/components/schemas/RenderSelf/allOf/0"}, degraded,
+	assert.ElementsMatch(t, []string{"/components/schemas/RenderSelf/allOf/0"}, degraded,
 		"a self-reference is kept with one report at its entry")
 	self, ok := doc.Types[componentID("RenderSelf")].(*ir.Model)
 	require.True(t, ok)
@@ -1097,9 +1118,10 @@ func assertAllOfUnionBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	}
 	request, ok := doc.Types[componentID("AppRequest")].(*ir.Union)
 	require.True(t, ok)
+	assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, request.Unmodeled, "openapi:anyOf").Reason,
+		"the union that only narrows is kept once, on the Union, as validation logic")
 	for _, variant := range request.Variants {
-		assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, doc.Types[variant.Type.Target].Common().Unmodeled, "openapi:anyOf").Reason,
-			"the union that only narrows is kept on every variant as validation logic")
+		assert.NotContains(t, doc.Types[variant.Type.Target].Common().Unmodeled, "openapi:anyOf", "no variant keeps it")
 	}
 
 	upload := openapitest.FirstOperation(t, doc.Services[0]).Request.Contents[0]

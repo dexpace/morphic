@@ -165,35 +165,28 @@ func twinSites(diags []ir.Diagnostic) []string {
 	return out
 }
 
-// TestNullable_AUnionBesideAPolicyNullPairLowersAsItsTwin holds a union whose
-// branches declare shape, beside an unread value set and an allOf whose
+// TestNullable_AUnionBesideAPolicyNullPairLeavesThatNullAlone holds a union
+// whose branches declare shape, beside an unread value set and an allOf whose
 // conjuncts share only the null the nullable-inference policy reads on each:
-// it lowers as its twin admitting that null in its own dialect, the node, what
-// it keeps and what it reports alike but for the policy's own reports and the
-// null the policy reads in for the whole conjunction, which the twin's union
-// keeps out of its enum.
-func TestNullable_AUnionBesideAPolicyNullPairLowersAsItsTwin(t *testing.T) {
+// the policy reads that null for the whole conjunction, and no branch shares
+// a value with the rest, so the position admits that null alone, the closed
+// empty Enum keeping the union, reported as no instance only by its twin
+// admitting the null in its own dialect, whose union keeps it out.
+func TestNullable_AUnionBesideAPolicyNullPairLeavesThatNullAlone(t *testing.T) {
 	t.Parallel()
 	const rest = "], enum: [.nan, null], oneOf: [{type: object, properties: {a: {type: string}}}, " +
 		"{type: object, properties: {b: {type: string}}}]}\n"
 	policy, policyDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{type: string, nullable: true}, {type: integer, nullable: true}"+rest))
-	twin, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	_, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{type: [string, 'null']}, {type: [integer, 'null']}"+rest))
 
-	got, want := typeByName(policy, "S"), typeByName(twin, "S")
-	require.NotNil(t, got)
-	require.NotNil(t, want)
-	assert.Equal(t, want.Kind(), got.Kind())
-	assert.Equal(t, unmodeledKeys(want.Common().Unmodeled), unmodeledKeys(got.Common().Unmodeled))
-	if wantUnion, isUnion := want.(*ir.Union); isUnion {
-		if gotUnion, ok := got.(*ir.Union); assert.True(t, ok) {
-			assert.Len(t, gotUnion.Variants, len(wantUnion.Variants))
-		}
-	}
-	const nullMember = "warning " + diag.UnsatisfiableSchema + " /components/schemas/S/enum/1"
-	twinReports := twinSites(twinDiags)
-	require.Contains(t, twinReports, nullMember, "the twin's union keeps the null member out")
-	assert.Equal(t, slices.DeleteFunc(twinReports, func(site string) bool { return site == nullMember }), twinSites(policyDiags),
-		"what each reports but the null the policy reads in")
+	enum, ok := typeByName(policy, "S").(*ir.Enum)
+	require.True(t, ok, "got %T", typeByName(policy, "S"))
+	assert.True(t, enum.Closed)
+	assert.Empty(t, enum.Members)
+	assert.Equal(t, []string{"openapi:oneOf"}, unmodeledKeys(enum.Unmodeled))
+	const noInstance = "warning " + diag.UnsatisfiableSchema + " /components/schemas/S/oneOf"
+	assert.Contains(t, twinSites(twinDiags), noInstance, "the twin's union keeps the null out")
+	assert.NotContains(t, twinSites(policyDiags), noInstance, "the policy's null is a value the two share")
 }
