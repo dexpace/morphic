@@ -94,6 +94,31 @@ func TestAllOf_ARefToATypeListHoldingNoObjectSharingNullIsTheNull(t *testing.T) 
 	}
 }
 
+// TestAllOf_ARefToATypeListHoldingNoObjectBesideAUnionIsKept holds the same
+// entries beside a union, whose rules weigh the null they share: the list has
+// no object variant to compose, so the $ref is kept verbatim with the info
+// saying why, and no node takes one of the list's variants as its base.
+func TestAllOf_ARefToATypeListHoldingNoObjectBesideAUnionIsKept(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    SIN: {type: [string, integer, 'null']}
+    P:
+      allOf: [{$ref: '#/components/schemas/SIN'}, {type: [object, 'null'], properties: {a: {type: string}}}]
+      anyOf: [{required: [a]}, {required: [b]}]
+`))
+
+	openapitest.RequireNoErrorDiags(t, diags)
+	kept, ok := typeByName(doc, "P").Common().Unmodeled["openapi:$ref"]
+	require.True(t, ok, "the $ref is kept: %v", typeByName(doc, "P").Common().Unmodeled)
+	assert.JSONEq(t, `"#/components/schemas/SIN"`, string(kept.Value))
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/P/allOf/0"),
+		"not an object alone")
+	for id, td := range doc.Types {
+		if model, isModel := td.(*ir.Model); isModel && model.Base != nil {
+			assert.NotContains(t, string(model.Base.Target), "components/schemas/SIN", "%s composes a variant of the list", id)
+		}
+	}
+}
+
 // TestAllOf_ACappedEntryNotAnObjectNamesItsUnflattenedAllOf holds an entry
 // nested past the flattening depth that declares a string beside the closed
 // composition a `false` entry leaves: its warning that it is no object also

@@ -158,6 +158,24 @@ func TestAllOf_AnEntryNotAnObjectBesideARefSharingNullIsTheNull(t *testing.T) {
 	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning))
 }
 
+// TestAllOf_AnEntryNotAnObjectBesideAModelAndAUnionIsWarnedByKeyword holds the
+// same entries beside a union, whose rules weigh the null the conjuncts share:
+// the model composes the target, and the entry's keywords, kept apart, draw
+// the warning that the entry is no object.
+func TestAllOf_AnEntryNotAnObjectBesideAModelAndAUnionIsWarnedByKeyword(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    O: {type: [object, 'null'], properties: {a: {type: string}}}
+    S:
+      allOf: [{$ref: '#/components/schemas/O'}, {type: [string, 'null'], maxLength: 2}]
+      anyOf: [{required: [a]}, {required: [b]}]
+`))
+
+	_, ok := typeByName(doc, "S").(*ir.Model)
+	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/S/allOf/1"),
+		"declares a type that is not an object, which the composed model asserts it is; type, maxLength, written on it, kept verbatim")
+}
+
 // twinSites is diags as severity, code and pointer, sorted, without the
 // reports the nullable-inference policy draws where it reads a null.
 func twinSites(diags []ir.Diagnostic) []string {
