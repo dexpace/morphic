@@ -371,3 +371,24 @@ components:
 `
 
 const nullableCat = "oneOf: [{$ref: '#/components/schemas/Cat'}, {type: 'null'}]"
+
+// TestCollapsedUnion_AWidenedNullReportsEachUnionsDeadBranches holds a 3.0
+// `nullable: true` beside two unions no branch of which lives, which the
+// nullable-inference policy reads as null for the whole conjunction: the
+// position is that null alone, and each union's dead branches are reported
+// once, at its keyword, the position not, as the policy off reports both.
+func TestCollapsedUnion_AWidenedNullReportsEachUnionsDeadBranches(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3",
+		"    P: {type: object, nullable: true, anyOf: [{type: string}, {type: integer}], oneOf: [{type: boolean}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	_, ok := typeByName(doc, "P").(*ir.Enum)
+	require.True(t, ok, "got %T", typeByName(doc, "P"))
+	var reported []jsontext.Pointer
+	for _, diagnostic := range diagsUnder(diags, "/components/schemas/P") {
+		if diagnostic.Code == diag.UnsatisfiableSchema {
+			reported = append(reported, diagnostic.Provenance.Pointer)
+		}
+	}
+	assert.ElementsMatch(t, []jsontext.Pointer{"/components/schemas/P/anyOf", "/components/schemas/P/oneOf"}, reported)
+}
