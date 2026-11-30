@@ -2553,10 +2553,14 @@ A `format`, or the content vocabulary, one conjunct writes beside the one `$ref`
 whose other conjuncts write no shape but a `type` naming the target's, a `$ref` to a scalar, reads
 as its flat twin, the keyword over the target's JSON type, reads. The target is read through its
 chain of `$ref`s and of the links writing beside one, each link's own reading moving its root or its
-`Encoding`, and no bound of the election's read cuts that chain. One landing on more than 1024
-schemas, its links and its end, is not read, so the keyword is not read against the scalar it ends
-on, and the position draws one `openapi/budget-exceeded` error. A format selecting no primitive of
-its own, as `{type: integer, format: uuid}` selects none, makes the position a `Scalar` whose `Base`
+`Encoding`, and no bound of the election's read cuts that chain. A target whose `allOf` holds no
+`$ref` is read as its flat twin, `{allOf: [{type: string}, {maxLength: 3}]}` as
+`{type: string, maxLength: 3}`, and a `type` the target or a conjunct writes is read by its kinds
+with `null` set aside, so `{type: [string, 'null']}` reads as `{type: string, nullable: true}`. One
+landing on more than 1024 schemas, its links and its end, is not read, so the keyword is not read
+against the scalar it ends on, and the position draws one `openapi/budget-exceeded` error. A
+format selecting no primitive of its own, as `{type: integer, format: uuid}` selects none, makes
+the position a `Scalar` whose `Base`
 is the reference and whose `Encoding` is the twin's, as a bound beside a use restricts it, where the
 chain carries no `Encoding`: one of the same name restates it, and one of another name is kept as a
 format no node holds is, since a nearer `Encoding` would replace the target's
@@ -2570,10 +2574,15 @@ beside `int32`, says nothing, and one neither within nor wider, `date-time` besi
 At a carrier, a property, a parameter or a header, the restriction is a node of the position's own,
 as the flat spelling's `Scalar` is. The content vocabulary reads so beside a target rooted at
 `string` or `bytes` ([`content-vocabulary`](#content-vocabulary)). Beside a `$ref` to an enum of
-one type writing no format or content keyword of its own, any format restricts the reference so,
-its `Encoding` naming the format: the members stay the enum's, and none is copied. One beside an
-enum writing a format is kept, as at any use, and the content vocabulary beside an enum as its flat
-twin keeps it on the enum, which has no `Encoding` field: under its own key, `no_ir_home`.
+one type writing no format or content keyword of its own, a format selecting no primitive of its
+own restricts the reference so, its `Encoding` naming the format: the members stay the enum's, and
+none is copied. One selecting a primitive, `int32` or `int64` over `integer`, `float` over `number`,
+`uuid`, `date-time` or `byte` over `string` among them, is kept as at any use, since no `Encoding`
+is named after a format the compiler gives a primitive
+([type table](../emitters/contract/type-table.md)) and the enum's members are not rooted there. One
+beside an enum writing a format is kept, as at any use, and the content vocabulary beside an enum
+as its flat twin keeps it on the enum, which has no `Encoding` field: under its own key,
+`no_ir_home`.
 
 No tie goes by the order the conjuncts are written in. Of conjuncts lying within as many others, or
 of inline value sets holding the same values, a union goes before the words, which then bound it,
@@ -2782,6 +2791,8 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,
   `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
   `e2e.TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt`,
+  `e2e.TestKeywordReach_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept`,
+  `e2e.TestKeywordReach_AFormatBesideARefReadsKindsWithNullAside`,
   `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin`,
   `e2e.TestKeywordReach_AUUIDBesideARefToAStringIsAUUID`,
   `e2e.TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere`,

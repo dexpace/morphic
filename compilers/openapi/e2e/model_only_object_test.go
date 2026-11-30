@@ -102,11 +102,11 @@ func TestModelOnlyObject_PastTheMemberBoundWhatIsLeftDecides(t *testing.T) {
 	const members = 4097
 	doc, _ := parseVerified(t, admissionSpec("3.1.0", "", bigEnum(members),
 		"S: {allOf: [{$ref: '#/components/schemas/Big'}, {type: string}]}",
-		"F: {allOf: [{$ref: '#/components/schemas/Big'}, {format: uuid}]}",
+		"F: {allOf: [{$ref: '#/components/schemas/Big'}, {format: email}]}",
 	))
 	requireComponentScalar(t, doc, "S", componentID("Big"))
 	f := requireComponentScalar(t, doc, "F", componentID("Big"))
-	assert.Equal(t, &ir.Encoding{Name: "uuid"}, f.Encoding, "F carries the format's Encoding")
+	assert.Equal(t, &ir.Encoding{Name: "email"}, f.Encoding, "F carries the format's Encoding")
 	assert.Empty(t, f.Unmodeled, "F keeps nothing")
 	var enums []ir.TypeID
 	for id, td := range doc.Types {

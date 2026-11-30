@@ -18,8 +18,10 @@ import (
 // cases are written beside: plain primitives, an Encoding a target carries of
 // its own and through a link restricting it, a format primitive, a link
 // electing a number as text, one naming a type its target excludes, a loop of
-// links, an enum with and without a format and a link restricting it, and an
-// object and a const, which are no scalar.
+// links, an enum with and without a format and a link restricting it, a type
+// list naming null, a conjunction holding no $ref naming one scalar kind, and an
+// object, a const and conjunctions naming no kind, two or an object, which are
+// no scalar.
 const besideRefTargets = `    S: {type: string}
     I: {type: integer}
     SX: {type: string, format: x-other}
@@ -38,6 +40,12 @@ const besideRefTargets = `    S: {type: string}
     EnumLink: {allOf: [{$ref: '#/components/schemas/E'}, {format: email}]}
     Obj: {type: object}
     Const: {type: string, const: a}
+    SN: {type: [string, 'null']}
+    Conjoined: {allOf: [{type: string}, {maxLength: 3}]}
+    NoKind: {allOf: [{maxLength: 3}]}
+    TwoKinds: {allOf: [{type: string}, {type: integer}]}
+    ObjectKind: {allOf: [{type: object}]}
+    FalseConjunct: {allOf: [{type: string}, false]}
 `
 
 // TestBesideRef_ReadsEachOutcome holds the reading of a format or content
@@ -66,10 +74,19 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 		"{" + ref("TypedLink") + ", format: uuid}":               besideRefNone,
 		"{" + ref("LoopA") + ", format: uuid}":                   besideRefNone,
 		"{" + ref("S") + ", format: uuid, contentEncoding: b}":   besideRefNone,
-		"{" + ref("E") + ", format: uuid}":                       besideRefRestricts,
+		"{" + ref("E") + ", format: uuid}":                       besideRefKept,
+		"{" + ref("E") + ", format: email}":                      besideRefRestricts,
+		"{" + ref("SN") + ", format: x-fmt}":                     besideRefRestricts,
+		"{" + ref("Conjoined") + ", format: x-fmt}":              besideRefRestricts,
+		"{allOf: [{" + ref("Conjoined") + "}, {format: uuid}]}":  besideRefElects,
+		"{" + ref("NoKind") + ", format: x-fmt}":                 besideRefNone,
+		"{" + ref("TwoKinds") + ", format: x-fmt}":               besideRefNone,
+		"{" + ref("ObjectKind") + ", format: x-fmt}":             besideRefNone,
+		"{" + ref("FalseConjunct") + ", format: x-fmt}":          besideRefNone,
 		"{" + ref("E") + ", contentEncoding: base64}":            besideRefNone,
 		"{" + ref("EnumLink") + ", format: email}":               besideRefRestates,
 		"{" + ref("EnumLink") + ", format: uuid}":                besideRefKept,
+		"{" + ref("EnumLink") + ", format: hostname}":            besideRefKept,
 		"{" + ref("EF") + ", format: uuid}":                      besideRefNone,
 		"{" + ref("Obj") + ", format: uuid}":                     besideRefNone,
 		"{" + ref("Const") + ", format: uuid}":                   besideRefNone,
