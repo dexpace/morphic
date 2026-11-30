@@ -309,11 +309,12 @@ and every diagnostic is true, located, and decided from what actually happened.
 
 - **Rule.** When a change reads a concept the source can spell several ways (nullability as a
   keyword or a null branch, `schema` or `content`, ASCII and non-ASCII twins, case-insensitive
-  tokens in another case, both orders of an adjacency), write one case per spelling and assert
-  identical IR, severities and exit codes.
+  tokens in another case, both orders of an adjacency, a conjunct, branch or target written through
+  a schema that is only a `$ref`, or in 3.1 a `$dynamicRef`, beside its twin naming the target),
+  write one case per spelling and assert identical IR, severities and exit codes.
 - **Why.** The null-spelling fix handled keyword spellings only, so a null `oneOf` branch dropped
   `Nullable` at every reference, and a header written with `content` lowered as untyped (#101,
-  #185).
+  #185). A two-hop `allOf` target lowered closed where its one-hop twin kept `unevaluated` (#2372).
 - **Probe.** Build a table of equivalent spellings and assert identical IR and diagnostic codes
   across it.
 

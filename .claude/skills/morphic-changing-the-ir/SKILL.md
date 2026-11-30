@@ -5,8 +5,8 @@ description: Use when changing anything under ir/ or pass/ (types, codecs, walks
 
 # Changing the IR
 
-The IR is the ABI (`CLAUDE.md`, invariant 1): a change to it is a change to every stage that reads
-it. `docs/ir/README.md` leads to what is normative for its shapes, `CLAUDE.md` gives the Go
+The IR is the ABI (`CLAUDE.md`, invariant 1): a change to it changes every stage reading it.
+`docs/ir/README.md` leads to what is normative for its shapes, `CLAUDE.md` gives the Go
 representation they take, and architecture §2.5 says how a change lands.
 
 ## Before writing it
@@ -20,7 +20,7 @@ representation they take, and architecture §2.5 says how a change lands.
    count that fact (`references/ir-lessons.md#measure-the-premise`).
 4. Weigh designs that differ in that fact, one of them outside the issue's framing
    (`references/ir-lessons.md#weigh-the-framing`), prototyping each emitter mechanism against its
-   layer's requirements (`references/ir-lessons.md#prototype-against-every-requirement`), and write
+   layer's requirements (`references/designing-emitters.md#prototype-against-every-requirement`), and write
    each loser's reason in `docs/ir` beside the winner.
 5. Name the check that will hold it: an `irverify` rule, a codec test or a lint rule, or, for a rule
    in `docs/emitters`, a `T-<n>` in `docs/emitters/testing/mandatory-tests.md` the rule cites.
@@ -61,5 +61,6 @@ Passes: architecture §2.2.
 ## References
 
 - `references/ir-lessons.md`: version bumps, hand lists, namespaces, invariants, field values,
-  flattened members and emitter design rules.
+  flattened members, premises.
+- `references/designing-emitters.md`: emitter design rules.
 - `references/verifier-and-codecs.md`: what the verifier, text predicates and codecs must reach.

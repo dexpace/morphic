@@ -32,12 +32,14 @@ whether the answer means anything.
 `generator-width`
 
 - **Rule.** List the read paths and spellings the claim covers and make the generator write each
-  one: positions past a `$ref`, aliases, merge keys, empty keys, a scalar the parser tags as no
-  string (a plain date or `<<` value, `!!binary`, a local tag), every position kind, both
-  declaration orders, wide documents as well as deep ones. Assert a floor on what was exercised.
+  one: positions past a `$ref` and past a schema that is only one, aliases, merge keys, empty keys,
+  a scalar the parser tags as no string (a plain date or `<<` value, `!!binary`, a local tag),
+  every position kind, both declaration orders, wide documents as well as deep ones. Assert a floor
+  on what was exercised.
 - **Why.** A corpus differential never read through a reference (#774). A generator without `''`
   keys missed 69 regressions (#946). A corpus with no `+` in any fragment reached nothing (#933).
-  Grids writing no plain date left two defects for a later probe (#1226).
+  Grids writing no plain date left two defects for a later probe (#1226). A conjunct walk missed
+  a two-hop chain (#2372).
 - **Probe.** Count the positions passed and the answers given, not only the inputs.
 
 ## Nest a feedback construct at least two levels in its generator
@@ -167,6 +169,19 @@ whether the answer means anything.
   permute (#403).
 - **Probe.** `go run ./cmd/morphic-harness <spec>` and read the row of the oracle in question.
 
+## Charge a budget for a memoized result each walk reuses, or show the verdict order-free
+`memo-across-charged-walks`
+
+- **Rule.** Where a walk charged to a budget reuses a result another walk memoized, the memo records
+  what reading it spent and charges that to each reuse, or the change compiles both orders of the
+  two readers at the first one's spend and one below it, and shows one verdict. A reuse charging
+  nothing lets whether a walk runs out turn on which walk read first.
+- **Why.** The order oracle compiles at default budgets, which no committed spec nears, so a charge
+  turning on order passed it (#1519); a memo reused across charged walks is one such charge
+  (#2348).
+- **Probe.** Two readers of one memoized target, the first set near its budget: compile both orders
+  at that budget and diff the documents and diagnostics.
+
 ## Never compare cmp.Diff text across runs
 `cmp-diff-random`
 
@@ -265,6 +280,17 @@ whether the answer means anything.
 - **Rule.** Sweep every corpus you have, but show that a fix works with inputs that spell the case.
 - **Why.** About two thousand real specs were identical on `main` and a fixing branch, because a few
   dozen wrote the construct at all (#781).
+
+## Sweep a change built on an unmerged one against that change's head too
+`sweep-against-the-unmerged-base`
+
+- **Rule.** A change built on another not yet merged, as a commit on a branch's earlier commits or
+  a stacked branch is, also sweeps against that change's head (`sweep.py -b <its head>`). It claims
+  as its own only what that sweep lists, and quotes the sweep against `main` as the two together.
+- **Why.** Against the branch's earlier base a change listed 68 differing specs, two newly exiting
+  1; against the unmerged change beneath it, 62, and both exits were that change's (#2369).
+- **Probe.** `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py -b <its head> <corpus>`
+  lists a subset of the sweep against `main`, or names each spec only the change moves.
 
 ## Prove the instrument reached its target before reading its result
 `validate-the-instrument-first`

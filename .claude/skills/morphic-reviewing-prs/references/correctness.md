@@ -79,6 +79,19 @@ both builds' results.
   written beside the rewrite shares its blind spots; on #510 the fuzzed pairs covered tens of
   millions of inputs per reader in a minute and made every intended divergence explicit.
 
+## Diff the finding order where a moved report meets another
+`moved-report-order`
+
+- **Rule.** Where a change moves where a report is raised, collected or deduplicated (a return up a
+  frame, another phase, a new dedupe), name each code whose order beside it the move can change,
+  generate the shapes raising both, each kind crossed with the keywords beside it at each position,
+  and diff each shape's diagnostics in order between `$main` and the head. Findings are output in
+  the order reported (`docs/cli.md`), so a difference is a behaviour change the PR body states or
+  the change fixes; a corpus sweep or a sorted-multiset comparison cannot see it.
+- **Why.** Across a refactor, 1,044 of 6,370 generated shapes reported their findings in another
+  order while every committed spec stayed byte-equal (#2356).
+- **Probe.** The generator's count of shapes whose ordered lists differ.
+
 ## Run a query command as a differential
 `query-differential`
 

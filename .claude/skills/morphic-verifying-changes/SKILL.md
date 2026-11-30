@@ -23,7 +23,7 @@ goes to the type that owns the broken state
 | test T catches defect D | plant D in a throwaway worktree (`references/mutation.md#plant-in-a-throwaway-worktree`); the output names T failing, the mutant compiled, and the clean tree passes |
 | this guard or branch matters | force each side (`cond \|\| true`, `cond && false`); a test reddens for each. Coverage cannot see a side that holds no statement |
 | order-independent | swap the declaration order; diff the documents, and the diagnostics as a sorted multiset |
-| no regression against main | `scripts/sweep.py`, or `references/differentials.md#argv-differential` for a change under `cmd/`; each new probe fails on `main`, and a build with the fix broken differs |
+| no regression against main | `scripts/sweep.py`, against an unmerged base's head too (`references/differentials.md#sweep-against-the-unmerged-base`), or `references/differentials.md#argv-differential` for a change under `cmd/`; each new probe fails on `main`, and a build with the fix broken differs |
 | the fixture reaches the check | confirm where it lands: `morphic-harness` names what each oracle declined |
 | a bound of N holds | lower it by one at each site; a test at N and N+1 notices |
 | this test reaches no network | `references/claims.md#no-network-through-a-logging-proxy` |
@@ -38,15 +38,15 @@ goes to the type that owns the broken state
   verdicts.
 - Iterate with `go test` on the packages you touched, and before calling it done take `make gate`
   or CI's run on the final head: `go test` passing is not the coverage gate
-  (`references/toolchain.md#coverage-per-package`), and the gate races nothing
-  (`references/toolchain.md#race-before-done`).
+  (`references/toolchain.md#coverage-per-package`), and the gate neither races
+  (`references/toolchain.md#race-before-done`) nor runs the full schema cases
+  (`references/toolchain.md#cases-before-done`).
 
 ## Script
 
 `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py` compiles a corpus at a base
 and at the working tree, printing each side's exit codes and each spec that differs past its IR
-version. It judges nothing: `references/differentials.md` says what the codes mean, and `--help`
-the options.
+version. It judges nothing: `references/differentials.md` reads the codes.
 
 ## References
 
@@ -58,5 +58,4 @@ the options.
 - `references/checkers.md`: scanners, lint and archtest rules that reach what they claim.
 - `references/mutation.md`: planting defects without fooling yourself.
 - `references/differentials.md`: controls, corpus sweeps and generated inputs.
-- `references/toolchain.md`: Go versions, caching, coverage, test output, ports and shell tools that
-  mislead probes.
+- `references/toolchain.md`: tools, caches and runs that mislead probes.

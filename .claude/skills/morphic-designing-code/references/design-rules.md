@@ -11,12 +11,27 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   accumulators are locals of the function owning it, bar
   `references/design-rules.md#shared-run-state`. A method belongs on a type only when it reads or
   guards that type's own state, and a type nearing the method cap is split by the state its methods
-  read.
+  read (`references/design-rules.md#function-over-a-type-is-its-method`).
 - **Why.** The OpenAPI lowerer reached 159 methods on 13 fields without one long function, and
   dissolving it into functions of an immutable context ended in #217. The cap that now holds it
   counts `compilers/` alone (#1159).
 - **Probe.** For a type outside `compilers/`, against `maxMethodsPerType`:
   `git grep -hE '^func \(([[:alnum:]_]+ )?\*?<Type>(\[[^]]*\])?\) ' -- ':(glob)<dir>/*.go' ':!*_test.go' | wc -l`.
+
+## Count a function over a type as one of its methods
+`function-over-a-type-is-its-method`
+
+- **Rule.** A function taking a type, or a pointer to it, whose body reads the type's fields is one
+  of its methods for the cap, whatever its spelling. To leave the type, a function takes the
+  narrower input it reads, as #2081 moved `admission`'s methods to `lowering.Ctx` and a reader of
+  `declarationSet`; moving a method to a function over the same type grows the surface the cap holds
+  while `internal/archtest`, counting receivers alone, stays green. The types over 20 this way are
+  #2377.
+- **Why.** `reftable`'s `binder` held 20 methods and 15 functions over it, and a builder near the
+  cap read that as the convention (#2365).
+- **Probe.** Beside the receiver count `references/design-rules.md#functional-core` gives, those
+  taking it first, the usual spelling:
+  `git grep -hE '^func [[:alnum:]_]+\([[:alnum:]_]+ \*?<Type>[,)]' -- ':(glob)<dir>/*.go' ':!*_test.go' | wc -l`.
 
 ## Share a run-wide holder through one pointer, and say what it changes
 `shared-run-state`
@@ -55,21 +70,28 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Rule.** A remembered reading's key (`ReadOncePerRun` in
   `compilers/openapi/internal/lowering/lowering.go`) holds everything the reading reads that can
   differ between callers: the context's document, and through it its dialect, as `admissionsIn` in
-  `compilers/openapi/internal/schema/admission.go` keys admissions by the asking dialect.
+  `compilers/openapi/internal/schema/admission.go` keys admissions by the asking dialect. A
+  function or interface the reading is handed is read too: the key holds what its answers vary by,
+  or it answers alike for every caller.
 - **Why.** #1996 keyed an `allOf` decision by schema alone while reading `c.SchemaRules()`, leaking
-  the first caller's dialect across documents (#2093).
+  the first caller's dialect across documents (#2093). `merge` reads through a handed-in
+  `FieldDeclarationContext` answering per asking document, which no `c.` read shows (#2319).
 - **Probe.** List what the reading and its callees read off the context (`git grep -n 'c\.'`) and
-  confirm each item that can differ between callers sits in the key.
+  through parameters or fields of function or interface type; each that can differ between
+  callers sits in the key.
 
 ## Read another node's source schema through bindings, not the registry
 `read-the-source-not-the-registry`
 
 - **Rule.** A lowering deciding one node's fields from another node reads that node's source schema
   through the bindings, not its registry node (`Node`, `NodeAt` in `compilers/compile/types.go`),
-  except the position's own node built before the read.
+  except the position's own node built before the read and a node its build registered before the
+  read at an ID only that build mints, as `variantNodes` in
+  `compilers/openapi/internal/schema/declaration.go` reads the inline variants `buildsVariants`
+  says the schema builds itself. A `$ref`'d variant is another declaration's node.
 - **Why.** A referenced node registers when its own declaration lowers or its build returns, so
   reading the registry made #1977's draft `order-dependent` on a `$ref` cycle (`U`/`C`/`D`/`H`)
-  (#1978).
+  (#1978); whether a build may read its own nodes went unsaid (#2350).
 - **Probe.** `go run ./cmd/morphic-harness <spec>` over a spec declaring the read node after the
   reader, and over #1978's `$ref` cycle.
 
@@ -282,6 +304,20 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (#1000).
 - **Probe.** The triple sweep in every order gives each result and report alike, up to the ties
   the merge reports.
+
+## Stage a stepwise fold's nodes and register them once
+`stage-a-stepwise-fold`
+
+- **Rule.** Where a fold cannot choose from the whole set at once
+  (`references/design-rules.md#fold-the-whole-set`) and runs in steps, each making a node at an ID
+  the type registry holds once, hold each step's node in a working set keyed by that ID, read that
+  set before the registry at every later step, and register once after the last step, so only the
+  final node is registered and one no later step keeps never is.
+- **Why.** A ring of three models each redeclaring `id` as another enum, folded pairwise with each
+  step registered, ended in `compile/registry-refused` and kept the first fold's `b, c, d` where all
+  three meet at `c, d` (#2370).
+- **Probe.** Three declarations in all six orders compile with no `compile/registry-refused` and to
+  one registry; a plant registering each step's node reddens that test.
 
 ## Refuse a callback's whole operation through one choke point
 `refusal-inside-a-callback`

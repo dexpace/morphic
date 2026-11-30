@@ -24,11 +24,25 @@ gives. A clock does none of that reliably; a counter does.
 - **Rule.** Measure at n, 2n and 4n and assert `A(4n)-A(2n) <= 2.5*(A(2n)-A(n))`: fixed cost
   cancels, linear growth gives 2 and quadratic 4. Require the same diagnostics at each size,
   since a refused size runs other code, and pick sizes at which every planted defect still
-  finishes.
+  finishes and the cost expected leaves a margin under the bar
+  (`references/cost-tests.md#n-log-n-reads-near-the-bar`).
 - **Why.** A ratio of totals let a quadratic term hide behind fixed cost at small n, bounds pinned
   to one toolchain's measurement failed on the next, and an oversized row made a mutant run take
   minutes (#999).
 - **Probe.** Plant a quadratic term and time the mutant run; it reddens within seconds.
+
+## Size an n log n cost's marginal growth away from the bar
+`n-log-n-reads-near-the-bar`
+
+- **Rule.** An n log n cost's marginal growth reads `2 + 2 / (log2 n + 2)`: 2.4 at n = 8, 2.25 at
+  n = 64. Pick n of 64 or more where a cost may be n log n, so step growth and noise
+  (`references/cost-tests.md#smooth-step-growth`) keep a margin under 2.5. The bar admits n log n
+  from n = 4, so it holds a linearity claim against quadratic growth alone: against an n log n
+  alternative, count the step itself.
+- **Why.** A sort of keys or a balanced lookup per element sits at 2.5 at n = 4 and fails at n = 2,
+  sizes picked so planted defects finish fast (#2358).
+- **Probe.** `python3.14 -c 'import math; A=lambda n:n*math.log2(n); print([round((A(4*n)-A(2*n))/(A(2*n)-A(n)),3) for n in (2,8,64)])'`
+  prints `[2.667, 2.4, 2.25]`.
 
 ## Average a byte count across a doubling
 `smooth-step-growth`
@@ -81,6 +95,21 @@ gives. A clock does none of that reliably; a counter does.
   `--verify`'s cost (#1119); `leastOf`'s early stop is held through the reader it takes as a
   parameter, by `TestLeastOf_StopsAtOther` (#1435).
 - **Probe.** Remove the shortcut; the count assertion reddens.
+
+## Pin a cost the code gives no budget or seam to count
+`cost-without-a-budget-or-seam`
+
+- **Rule.** Count through, in order: a budget or seam the code has; a seam the change adds that
+  production sets and a test replaces or wraps, as `OnVerify` wraps the engine's verifier, since a
+  parameter only tests set is an option no caller sets
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#no-forwarding-layer`); failing
+  both, no test, but statement counts from a coverage profile at n, 2n and 4n in the PR body
+  (`references/finding-cost.md#attribute-by-statement-counts`), the gap no test holds stated there.
+- **Why.** The budget package is internal to the OpenAPI compiler, so `ir`, `pass`, `irverify` and
+  `engine` cannot count through it, and `pass/validate_scaling_test.go` measures allocations,
+  which a read-only walk does not move (#2359).
+- **Probe.** `git grep -l 'compilers/openapi/internal/budget"' -- '*.go' | xargs -n1 dirname | sort -u` names no
+  package outside `compilers/openapi` but `internal/archtest`.
 
 ## Measure a render through a real walk, not a zero path
 `allocs-miss-a-free-render`

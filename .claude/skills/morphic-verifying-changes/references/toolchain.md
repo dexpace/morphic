@@ -31,6 +31,19 @@
   planted race in every run (#1271).
 - **Probe.** `go test -race -count=1 ./<pkg>` per touched package, or `make race` for the suite.
 
+## Run every schema case before a change that can move one is done
+`cases-before-done`
+
+- **Rule.** A change that can move what a schema case compiles to, anything under
+  `compilers/openapi` or `internal/harness`, runs `make cases` at its final head before it is called
+  done, and its review runs it again on the merged tree as a cell of its own: a pull request's run
+  reaches the core cases alone, and the nightly `make cases` meets a moved finding only after the
+  merge.
+- **Why.** A run of the full cases at a head whose CI was green found 115 stale records, and only
+  the full cases caught a lowering's spelling asymmetry, whose fix moved no core record (#2363).
+- **Probe.** `grep -n 'make cases' .github/workflows/gate.yml` names only the nightly job's step;
+  `make cases` at the head passes.
+
 ## Run long commands in the background with output in a file
 `run-long-commands-in-the-background`
 
@@ -107,12 +120,14 @@
 
 - **Rule.** A script a non-interactive shell starts with `&` inherits SIGINT ignored, and bash
   cannot trap a signal it started ignoring, so an interrupt probe built that way reads alike with
-  the script's `trap ... INT` removed. Start the target through GNU `env --default-signal=INT`, or a
-  launcher resetting the signal, and show the probe bites by the same run with the trap removed.
+  the script's `trap ... INT` removed. Start the target through GNU `env --default-signal=INT`
+  (`genv` on macOS, from Homebrew's `coreutils`), or a launcher resetting the signal, and show the
+  probe bites by the same run with the trap removed.
 - **Why.** Under `bash -c '... & wait'`, an `INT` trap never ran and a script without one survived
   the interrupt (#1382, #1604).
 - **Probe.** `bash -c 'env --default-signal=INT bash -c "trap \"echo trapped\" INT; kill -INT \$\$" & wait'`
-  prints `trapped`; without `env --default-signal=INT` it prints nothing.
+  prints `trapped`; without `env --default-signal=INT` it prints nothing. On macOS spell `env` as
+  `genv`.
 
 ## A test's go children never reach a go wrapper on PATH
 `test-go-children-ignore-path`

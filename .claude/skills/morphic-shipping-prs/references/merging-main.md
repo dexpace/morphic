@@ -50,7 +50,8 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 
 - **Rule.** Before merging a side branch into a PR branch, run
   `python3.14 .claude/skills/morphic-shipping-prs/scripts/subjects.py --base <PR branch> N "<title>"`
-  from the side branch, and reword over-length subjects there before they reach the pushed branch. A
+  from the side branch, and reword over-length subjects there
+  (`references/commits-and-prs.md#reword-an-unpushed-commit`) before they reach the pushed branch. A
   one-commit side branch is measured with ` (#N)` appended, which a merged side commit never lands
   under, so judge its subject's length without it.
 - **Why.** On #1938 (`7e3020458`), `a7fb9cebc` (74 characters) reached the branch through a
@@ -257,12 +258,25 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   PR's conflicts with `main` are the change's. Where a conflict leaves no merged tree, search the
   PR's added lines for each removed name,
   `git diff "$(git merge-base origin/main <pr head>)" <pr head> | grep '^+'`, and report that no
-  test ran on that merge.
+  test ran on that merge; a claim needing a tree takes
+  `references/merging-main.md#claim-on-the-other-heads-tree`.
 - **Why.** Twelve of 26 open PRs conflicted with a head, each conflict their own with `main`, and
   none left a tree to test (#1583).
 - **Probe.** With
   `c() { git merge-tree --write-tree --name-only "$1" "$2" | sed '1d;/^$/,$d' | sort; }`,
   `comm -23 <(c <head> <pr head>) <(c origin/main <pr head>)` prints what the head adds.
+
+## Run a joint claim on the other PR's head where its own conflicts leave no tree
+`claim-on-the-other-heads-tree`
+
+- **Rule.** Where another PR's own conflicts with `main` leave no merged tree and a claim about the
+  two together needs one, apply the head's diff from its merge base, cut to the files the claim
+  reads, onto that PR's head by `git apply -3`, run the claim there, and report the tree as that
+  PR's head, not `main`. Only where the diff does not apply, report that no test ran.
+- **Why.** #2171's body stated a count with #2187 merged in, and #2187 conflicted with `main` in six
+  files #2171 does not touch, while #2171's files applied cleanly to #2187's head (#2366).
+- **Probe.** `git diff "$(git merge-base <head> origin/main)" <head> -- <files> | git apply -3`
+  from a detached worktree of the other PR's head exits 0.
 
 ## Run the skills lint on each trial merge of a skill edit
 `trial-merge-lints-the-skills`

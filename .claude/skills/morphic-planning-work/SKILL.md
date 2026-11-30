@@ -20,8 +20,10 @@ sections below.
   (`.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#follow-recorded-decisions`).
 - **The design** is written when its change is next, against a recorded base
   (`references/large-changes.md#design-against-its-base`), with every decision made in it
-  (`references/large-changes.md#decisions-made-before-the-build`). It decides each fact once and
-  implements each rule once across its spellings
+  (`references/large-changes.md#decisions-made-before-the-build`), each admitting one result
+  (`references/large-changes.md#decision-admits-one-result`), and the tracker searched again
+  before the build (`references/large-changes.md#re-search-the-tracker-before-the-build`). It
+  decides each fact once and implements each rule once across its spellings
   (`.claude/skills/morphic-designing-code/references/design-rules.md#decide-once`,
   `.claude/skills/morphic-designing-code/references/design-rules.md#one-rule-one-implementation`).
 - **Handing work on** points at the design and caps every count
@@ -53,6 +55,8 @@ sections below.
   (`references/large-changes.md#review-together-what-touches-one-fact`).
 - No version is assigned ahead of the merge
   (`references/large-changes.md#no-version-ahead-of-the-merge`).
+- Another contributor's pull request on a shared fact is recorded, and left its author's
+  (`references/large-changes.md#another-contributors-pull-request`).
 
 ## References
 

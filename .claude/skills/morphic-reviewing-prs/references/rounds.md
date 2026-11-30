@@ -19,7 +19,10 @@ a `baseRefName` read before the retarget still names the deleted branch, take
 `.claude/skills/morphic-shipping-prs/references/merging-main.md#merge-a-landed-bases-final-head`.
 Before the PR exists, as before a branch's first push, the base is the branch it will target, `$h`
 the branch, the worktree is added at the branch's head, and `<N>` is the number the push checklist
-in `morphic-shipping-prs` derives.
+in `morphic-shipping-prs` derives. Where the PR is open and `git log --oneline "origin/$h..$h"`
+lists commits, the worktree is added at `$h` after the fetch, the first `--is-ancestor` check still
+holding the fetched ref, and the gate cell stays unreached until a push gives that head a run
+(`references/rounds.md#unfinished-run-leaves-its-cell-unreached`).
 
 Each round reviews the tree as it will land, in a throwaway worktree
 (`references/rounds.md#review-head-in-own-ref`):
@@ -137,8 +140,10 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   what it enforces. For a head behind `main`, list `main`'s commits touching its files
   (`references/rounds.md#recheck-reads-mains-added-lines`), run `go build ./...` on the merged tree,
   and name merging `main` next. Locally, run only what CI cannot: probes, mutants, differentials,
-  measurements, and the skills lint and scripts' tests. Report a running gate, never wait on it; a
-  conflicting PR or unpushed branch has none
+  measurements, `make cases`
+  (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cases-before-done`), and the
+  skills lint and scripts' tests. Report a running gate, never wait on it; a conflicting PR or an
+  unpushed commit has none
   (`references/claims-and-process.md#gate-claim-without-a-run`). Read job logs by
   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#read-a-ci-jobs-log`.
 - **Why.** A local `make gate` on #1278's merged tree failed on a stale linter, then stalled in
@@ -267,7 +272,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   behind the finding and every site of it, and at least two candidates: the smallest change and the
   one at the owner of the broken invariant. Check each against every requirement the mechanism must
   meet
-  (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#prototype-against-every-requirement`),
+  (`.claude/skills/morphic-changing-the-ir/references/designing-emitters.md#prototype-against-every-requirement`),
   and choose by `CLAUDE.md`'s order, correctness first, writing down why the choice wins. Then see
   the test showing the defect fail, the fix make it pass, and the fix reverted make it fail again.
 - **Why.** Three decode mechanisms #1329's rounds proposed in turn each passed a prototype of the
@@ -283,7 +288,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   adds as unreviewed
   (`.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#reread-prose-after-a-redesign`).
   A fix to a mechanism a design document specifies first takes
-  `.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#prototype-against-every-requirement`
+  `.claude/skills/morphic-changing-the-ir/references/designing-emitters.md#prototype-against-every-requirement`
   and its row of `references/design.md#design-review-matrix`. Push a round's fixes once, after
   `references/rounds.md#author-pass-before-hand-off`, by the push checklist from the detached setup,
   then rerun the setup.

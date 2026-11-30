@@ -34,7 +34,9 @@ compiled spec in the worktree is a probe; a package's suite is CI's
    an absence read on its field
    (`.claude/skills/morphic-verifying-changes/references/assertions-and-reach.md#absence-on-the-field`),
    a time limit's outcome raised through a seam
-   (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#limit-outcome-through-a-seam`)
+   (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#limit-outcome-through-a-seam`),
+   a fixture no platform or runner's privilege can bypass
+   (`.claude/skills/morphic-verifying-changes/references/assertions-and-reach.md#environment-independent-tests`)
    and each table row setting up the state it can change
    (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#row-owns-its-state`).
 4. For a check, lint or archtest rule or a gate target the change adds, plant what it must catch and

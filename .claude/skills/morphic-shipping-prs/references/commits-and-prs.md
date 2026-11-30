@@ -111,6 +111,18 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Probe.** With a pushed subject over the cap and a later commit, `subjects.py --pushed` exits 0,
   printing a `pushed commit`; with that commit alone, it exits 1.
 
+## Reword an unpushed commit below the tip through an `amend!` commit
+`reword-an-unpushed-commit`
+
+- **Rule.** To reword an unpushed commit that is not the tip, note the head, then, with nothing
+  staged, run `git commit --allow-empty -m "amend! <its subject>" -m "<its new message>"` and
+  `git rebase --autosquash <its parent>`, which needs no editor from git 2.44. Then see every
+  commit's tree equal its original's and rerun `subjects.py`. A pushed commit is never reworded.
+- **Why.** `subjects.py` refuses an over-length subject on any unpushed commit, yet `--amend`
+  reaches only the tip, `rebase -i` needs an editor, and `--fixup=reword:` refuses `-m` (#2357).
+- **Probe.** `diff <(git log --format=%T <parent>..<noted head>) <(git log --format=%T <parent>..HEAD)`
+  prints nothing; an `amend!` commit carrying a change makes it print.
+
 ## The repository's rule overrides a harness's attribution reminder
 `harness-attribution-yields`
 
@@ -272,7 +284,9 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   states rather than hunk subsets, check that the last tree equals the working tree, and run vet
   and the touched packages' tests in a detached worktree of each commit. An exported helper
   committed before its first caller needs an `apiRoots` entry in `internal/archtest`, which the
-  caller's commit removes.
+  caller's commit removes. A test-first commit
+  (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#test-first-against-a-stand-in`)
+  builds and vets, and only its new tests fail.
 - **Why.** Hunk subsets applied with `git apply --unidiff-zero` produced trees that did not parse
   (#948); a helper split from its caller failed the reachability test on two trees (#1141).
 - **Probe.** `git worktree add --detach <dir> <commit>` for each commit, then `go vet` and the

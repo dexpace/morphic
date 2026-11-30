@@ -44,6 +44,20 @@ yourself. These rules are the ways that reading still lies.
   as a kill, and every verdict after the first was void (#1153). A plant ignoring a call's error
   left the call running, and read as a hole in a PR's central claim (#1233).
 
+## Give each plant run at the same time a copy of its own
+`one-copy-per-concurrent-plant`
+
+- **Rule.** Plants run at the same time each take a worktree or unpacked copy of their own, beside
+  their own `GOCACHE` (`references/mutation.md#mutant-run-owns-its-cache`), or go through
+  `-overlay` where `references/mutation.md#overlay-reaches-the-compiler-alone` lets it reach.
+  `references/mutation.md#one-mutant-per-verdict`'s check holds only in a copy no other worker
+  writes: another worker can plant after it passes, and one worker's restore wipes another's plant
+  mid-run.
+- **Why.** In a scratch module, worker A checked its one plant, worker B planted in another file,
+  and A's run failed both workers' tests (#2362).
+- **Probe.** Plant in two files of one copy and run both tests: each fails, though the first plant's
+  check named one file.
+
 ## Read a kill in the output, never in the exit status
 `read-the-kill-in-the-output`
 
@@ -67,10 +81,11 @@ yourself. These rules are the ways that reading still lies.
   with no `--- FAIL` above it, as one off the test goroutine prints, bar `-timeout`'s
   `test timed out`, is a kill only where its stack passes through the plant, reported with its test
   unnamed.
-- **Why.** In a scratch module, `timeout 5 go test` over a hanging test exited 124 with no `FAIL`
-  line, a panic on another goroutine printed a package `FAIL` alone (#1585), and `-timeout`'s
-  panic held in its stack a function a plant only slowed (go1.27.3).
-- **Probe.** `timeout 5 go test -count=1 ./<hanging package>; echo $?` prints 124 and no `FAIL`.
+- **Why.** A `timeout 5 go test` on a hanging test exited 124 with no `FAIL`, a panic on another
+  goroutine printed a package `FAIL` alone (#1585), and `-timeout`'s panic held in its stack a
+  function a plant only slowed (go1.27.3).
+- **Probe.** `timeout 5 go test -count=1 ./<hanging package>; echo $?` prints 124 and no `FAIL`
+  (`gtimeout` on macOS).
 
 ## Count a table row's kill only from the row run alone
 `a-kill-in-a-row-run-alone`
@@ -100,14 +115,15 @@ yourself. These rules are the ways that reading still lies.
 ## Stop a plant run by each `timeout`'s own pid
 `stop-a-plant-run`
 
-- **Rule.** To stop a plant run before the next restore, signal each `timeout` in it by its own pid:
-  `timeout` moves itself and its command into a process group of their own, so a kill of the run's
-  group leaves `go test` building or testing the tree the restore is about to change. Then see the
-  session empty (`ps -o pid= -s <sid>` prints nothing) before `git reset`.
+- **Rule.** To stop a plant run before the next restore, signal each `timeout` in it by its own pid
+  (`pgrep -x timeout`, `gtimeout` on macOS): it moves itself and its command into a process
+  group of their own, so a kill of the run's group leaves `go test` building or testing the tree the
+  restore is about to change. Then see each one's group empty (`pgrep -g <its pid>` prints nothing)
+  before `git reset`.
 - **Why.** A run's group killed, `timeout` and its `sleep` lived on; a kill of `timeout` itself
-  ended both (#1603).
-- **Probe.** `setsid bash -c 'timeout 25 sleep 24 & wait' &`, then a kill of that session's group:
-  `ps -o pid=,comm= -s <sid>` still lists `timeout` and `sleep`.
+  ended both (#1603). A check by session took `setsid` and `ps -s`, which macOS lacks (#2301).
+- **Probe.** `bash -c 'set -m; bash -c "timeout 25 sleep 24 & wait" & sleep 1; kill -- -$!; sleep 1; pgrep -lf "sleep 24"'`
+  still lists `timeout` and `sleep`.
 
 ## A kill counts only from a test that reaches the plant
 `kill-reaches-the-plant`
