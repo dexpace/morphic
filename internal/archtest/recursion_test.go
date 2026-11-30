@@ -93,7 +93,7 @@ var schemaRecursion = []string{
 	"lowerConjunctionUnion", "lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion",
 	"lowerModel", "lowerModelAt", "lowerNullOnlyUnion", "lowerOneOfAnyOf", "lowerPrincipal",
 	"lowerPrincipalValueSet", "lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList",
-	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion", "loweredEntrySite", "mintUnion",
+	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion", "lowerValueSetMeet", "loweredEntrySite", "mintUnion",
 	"outcomeKeeps.claimPositionKeeps", "outcomeKeeps.keepPastWholePrincipal", "outcomeKeeps.record",
 	"patternProperties", "preserveUnmergedEntry", "principalSite", "recordEntryUnhomed",
 	"recordUnread", "refConjoinedVariant", "refPairVariant", "refReserver.drain", "refSiteRef", "refTypeRef", "registerConjoined", "resolveAt", "resolveBeaten",

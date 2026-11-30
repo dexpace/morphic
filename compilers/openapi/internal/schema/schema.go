@@ -350,6 +350,11 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		ref, nullDiags := schemaNullRef(loweringContext, target, schema, siteAt(pointer))
 		return builtPosition{}, ref, []ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags
 	}
+	if st.of == nil && readElectedUnion(loweringContext, schema).standing == unionMeetsBody {
+		built, diags := lowerValueSetMeet(loweringContext, ts, schema, pointer, st)
+		ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+		return built, ref, diags, nullDiags
+	}
 	if built, ref, diags, afterDiags, lowered := lowerConjunctionUnion(loweringContext, ts, depth, schema, pointer, st); lowered {
 		if st.of == nil {
 			afterDiags = append(afterDiags, diagNullRefusedTwice(loweringContext, schema, pointer)...)

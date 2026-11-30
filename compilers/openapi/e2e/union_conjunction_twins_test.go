@@ -4,6 +4,7 @@
 package e2e_test
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -287,4 +288,72 @@ func compileRefTwins(t *testing.T, version string) *ir.Document {
 	require.NoError(t, err)
 	requireVerifies(t, doc, diags)
 	return doc
+}
+
+// TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits holds that a
+// union whose branches are all value sets, beside a body, is one value-set
+// conjunct in every spelling, at 3.0 and 3.1: the Enum of an anyOf's members,
+// or of those one branch of a oneOf alone holds, JSON equality making 2 and
+// 2.0 one, that the body admits, typed by them, holding the body's bounds. A
+// member the body refuses is dropped and reported; a pattern the value reader
+// reads none of leaves the member in, the bound kept. The union is kept once,
+// as validation logic but beside a branch holding no member, which degrades it.
+func TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits(t *testing.T) {
+	t.Parallel()
+	rows := conjunctionRows(map[string][2]string{
+		"AnyOfStrings": {"type: string", "anyOf: [{enum: [a, b]}, {enum: [b, c]}]"},
+		"OneOfStrings": {"type: string", "oneOf: [{enum: [a, b]}, {enum: [b]}]"},
+		"Numbers":      {"type: number", "oneOf: [{enum: [1, 2]}, {enum: [2.0, 3]}]"},
+		"Refused":      {"type: string, maxLength: 1", "oneOf: [{enum: [a]}, {enum: [bb]}]"},
+		"Bounded":      {"type: number, minimum: 2", "anyOf: [{const: 1}, {enum: [2, 3]}]"},
+		"Pattern":      {"type: string, pattern: '^a'", "anyOf: [{enum: [ab]}, {enum: [b]}]"},
+	})
+	text := func(values ...string) []string {
+		out := make([]string, 0, len(values))
+		for _, v := range values {
+			out = append(out, fmt.Sprint(ir.Value{Kind: ir.ValueString, String: v}))
+		}
+		return out
+	}
+	numbers := func(values ...string) []string {
+		out := make([]string, 0, len(values))
+		for _, v := range values {
+			out = append(out, fmt.Sprint(ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(v)}))
+		}
+		return out
+	}
+	want := map[string]struct {
+		members     []string
+		constraints string
+		kept        ir.UnmodeledReason
+		refused     bool
+	}{
+		"AnyOfStrings": {text("a", "b", "c"), "", ir.ReasonValidationOnly, false},
+		"OneOfStrings": {text("a"), "", ir.ReasonDegradedLowering, false},
+		"Numbers":      {numbers("1", "3"), "", ir.ReasonValidationOnly, false},
+		"Refused":      {text("a"), `{"maxLength":1,"uniqueItems":false}`, ir.ReasonDegradedLowering, true},
+		"Bounded":      {numbers("2", "3"), `{"min":"2","uniqueItems":false}`, ir.ReasonDegradedLowering, true},
+		"Pattern":      {text("ab", "b"), `{"pattern":"^a","uniqueItems":false}`, ir.ReasonValidationOnly, false},
+	}
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			readings := compileSpellingRowsWith(t, openapi.Options{}, version, nil, rows)
+			requireSpellingsAlike(t, readings, rows, "Flat")
+			for row, expected := range want {
+				flat := readings[false][row]["Flat"]["component"]
+				require.Equal(t, ir.KindEnum, flat.View.Kind, row)
+				assert.Equal(t, expected.members, flat.View.Members, row)
+				if expected.constraints != "" {
+					assert.JSONEq(t, expected.constraints, flat.View.Constraints, row)
+				}
+				require.Len(t, flat.View.Kept, 1, "%s keeps the union once", row)
+				for _, reason := range flat.View.Kept {
+					assert.Equal(t, expected.kept, reason, row)
+				}
+				assert.Equal(t, expected.refused, slices.Contains(flat.Findings, "warning "+diag.UnsatisfiableSchema),
+					"%s reports a refused member", row)
+			}
+		})
+	}
 }

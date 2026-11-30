@@ -239,6 +239,10 @@ const (
 	// value set satisfies: the position is the rest, the union neither kept
 	// nor reported (readValueSetUnion).
 	unionSaysNothing
+	// unionMeetsBody marks a union of value sets beside a body stating no
+	// value set: the position is the Enum of its members the body admits
+	// (readValueSetMeet).
+	unionMeetsBody
 	// unionLiftsNull marks a union of null branches alone beside an object
 	// body keeping null out, which the nullable-inference policy lifts: the
 	// position is the body behind a reference admitting null, the union said.
@@ -283,6 +287,11 @@ type unionReading struct {
 	// (readValueSetUnion).
 	setMeet admitted
 	meets   bool
+	// meetMembers are the members of a union of value sets beside a body
+	// stating none that the body admits, and refusedMembers those it refuses
+	// (readValueSetMeet).
+	meetMembers    []unionMember
+	refusedMembers []unionMember
 }
 
 // readElectedUnion is schema's unionReading, read once a run.
@@ -294,7 +303,7 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 			return unionReading{}
 		}
 		rest := restOfConjunction(loweringContext, schema, c)
-		if reading, ok := readValueSetUnion(loweringContext, c, elected, rest); ok {
+		if reading, ok := readValueSetUnion(loweringContext, schema, c, elected, rest); ok {
 			return reading
 		}
 		out := unionReading{dead: make([]bool, len(elected.branches())), restKinds: rest.kinds}
