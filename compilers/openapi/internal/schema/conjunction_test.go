@@ -362,3 +362,22 @@ func TestConjunction_ANullOnlyConjunctionIsTheNullType(t *testing.T) {
 		assert.Len(t, node.Unmodeled, 1, "%s keeps the union once", name)
 	}
 }
+
+// TestConjunction_ANarrowingUnionNoElectionLowersIsValidationLogic holds a
+// union that narrows what its position declares and that the position does
+// not lower from to validation logic: two oneOfs beside a $ref, which elect
+// neither, and an anyOf on an entry beside the oneOf a union written alone
+// elects (docs/compilers/openapi.md#competing-keywords).
+func TestConjunction_ANarrowingUnionNoElectionLowersIsValidationLogic(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
+    BesideRef: {allOf: [{$ref: '#/components/schemas/Str'}, {oneOf: [{maxLength: 3}]}], oneOf: [{minLength: 1}]}
+    OnEntry: {oneOf: [{type: string}, {type: integer}], allOf: [{anyOf: [{minLength: 1}, {maximum: 3}]}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name, key := range map[string]string{"BesideRef": "openapi:oneOf", "OnEntry": "openapi:anyOf"} {
+		assert.Equal(t, ir.ReasonValidationOnly, typeByName(doc, name).Common().Unmodeled[key].Reason, name)
+	}
+	_, isUnion := typeByName(doc, "OnEntry").(*ir.Union)
+	assert.True(t, isUnion, "OnEntry is the union written alone")
+}

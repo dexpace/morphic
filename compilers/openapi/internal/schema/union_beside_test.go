@@ -1055,3 +1055,24 @@ func TestUnionBeside_DeadAndConjoinedBranchesAreKeptAndNamed(t *testing.T) {
 		assert.Contains(t, alone.Unmodeled, key)
 	}
 }
+
+// TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive holds a branch
+// writing a format and a bound beside a string: its variant is a Scalar of the
+// primitive the format selects, holding the bound and no Encoding where the
+// format names none (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Dates: {type: string, oneOf: [{format: date, maxLength: 10}, {format: uuid}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	union, ok := typeByName(doc, "Dates").(*ir.Union)
+	require.True(t, ok, "Dates is the Union of its encodings; got %T", typeByName(doc, "Dates"))
+	require.Len(t, union.Variants, 2)
+	bounded, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Scalar)
+	require.True(t, ok, "the bounded branch is a Scalar of its own")
+	require.NotNil(t, bounded.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveDate), bounded.Base.Target)
+	assert.Nil(t, bounded.Encoding)
+	require.NotNil(t, bounded.Constraints)
+	assert.Equal(t, int64(10), *bounded.Constraints.MaxLength)
+}

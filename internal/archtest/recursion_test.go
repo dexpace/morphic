@@ -62,8 +62,8 @@ var loweringRecursions = [][]string{
 	// is read once a run, so the reading nests once.
 	{
 		"admissionReader.conjuncts", "allOfDecides", "allOfEntryFoldingOf", "branchFate",
-		"classifyUnionSiblings", "decide", "decisionOf", "distributesUnion", "entriesCut",
-		"foldingAllOfEntries", "hasUnionSiblings", "mayAdmitNull", "nullReadCut",
+		"classifyUnionSiblings", "decide", "decisionOf", "distributesUnion", "electedBranchFate",
+		"entriesCut", "foldingAllOfEntries", "hasUnionSiblings", "mayAdmitNull", "nullReadCut",
 		"nullableFoldingEntries", "nulls.allOf", "nulls.branchesNull", "nulls.conjunct",
 		"nulls.keywords", "nulls.lands", "nulls.ref", "nulls.schema", "nulls.usage", "nulls.valueParts",
 		"nulls.variantsNull", "nulls.widenByEntry", "pairForbidsNull", "pairKeepsNullOut",

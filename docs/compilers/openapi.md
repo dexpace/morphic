@@ -4269,7 +4269,11 @@ choice among no shapes, so the position lowers as its other conjuncts say, keepi
 `degraded_lowering`, with the one warning of
 [`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts) reading the union as a conjunct, at the
 schema; then the shape judgment below. A union nothing conjoins with is read against no rest, each
-branch a variant and a null one its null.
+branch a variant and a null one its null. A `type` naming null alone is a body like any other, so
+`{type: 'null', anyOf: [{type: string}, {type: integer}]}` has every branch dead: the closed empty
+`Enum`, keeping the `anyOf`, with that one warning; where the conjuncts' kinds read alike, as beside
+the 3.0 null written as `{type: object, enum: [null], nullable: true}`, the warning names the dead
+branches at the union instead.
 
 Beside a body that is no object alone (a scalar, an array, a `type` list holding no object), a
 branch sharing no kind with the body, a null one where the body keeps null out among them, is dead:

@@ -245,9 +245,9 @@ func TestCollapsedUnion_KeepsItsDiscriminatorAtEveryPosition(t *testing.T) {
 // TestCollapsedUnion_KeepsEveryUnreadKeywordItCannotHold pins that the collapse
 // keeps unread all a $ref site keeps, not a discriminator rule: a format
 // is no more at home on a nullable reference, nor is a collection bound beside
-// a reference to an object, which no array bound reads, while a null type,
-// which the reference's Nullable bit carries, is, so the alias keeps nothing
-// for it.
+// a reference to an object, which no array bound reads. A null type beside
+// the union is a body keeping the object out, so the position is null alone,
+// keeping the union (docs/compilers/openapi.md#union-null-only).
 func TestCollapsedUnion_KeepsEveryUnreadKeywordItCannotHold(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Cat: {type: object, properties: {kind: {type: string}}}
@@ -264,8 +264,42 @@ func TestCollapsedUnion_KeepsEveryUnreadKeywordItCannotHold(t *testing.T) {
 	assert.Regexp(t, "no home for format, maxItems declared", openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct,
 		ir.SeverityInfo, "/components/schemas/Bounded"))
 
-	assert.Empty(t, typeByName(doc, "NullTyped").Common().Unmodeled)
-	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/NullTyped"))
+	nullTyped, ok := typeByName(doc, "NullTyped").(*ir.Enum)
+	require.True(t, ok, "NullTyped is null alone; got %T", typeByName(doc, "NullTyped"))
+	assert.Empty(t, nullTyped.Members)
+	assert.Equal(t, []string{"openapi:oneOf"}, slices.Sorted(maps.Keys(nullTyped.Unmodeled)))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/NullTyped"))
+}
+
+// TestCollapsedUnion_ANullTypeKillsEveryOtherBranch holds a type naming null
+// alone beside a union of other kinds, flat or beside an allOf, and the 3.0
+// null written as a value set, to a body every branch shares no kind with:
+// the position is the closed empty Enum, keeping the union once, with one
+// warning that no instance satisfies it
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestCollapsedUnion_ANullTypeKillsEveryOtherBranch(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		null := "type: 'null'"
+		if version == "3.0.3" {
+			null = "type: object, enum: [null], nullable: true"
+		}
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, `    Flat: {`+null+`, anyOf: [{type: string}, {type: integer}]}
+    Beside: {allOf: [{`+null+`}], anyOf: [{type: string}, {type: integer}]}
+`))
+		openapitest.RequireNoErrorDiags(t, diags)
+		for _, name := range []string{"Flat", "Beside"} {
+			bottom, ok := typeByName(doc, name).(*ir.Enum)
+			require.True(t, ok, "%s %s is the closed empty Enum; got %T", version, name, typeByName(doc, name))
+			assert.True(t, bottom.Closed, name)
+			assert.Empty(t, bottom.Members, name)
+			assert.Equal(t, []string{"openapi:anyOf"}, slices.Sorted(maps.Keys(bottom.Unmodeled)), "%s %s", version, name)
+			warned := slices.DeleteFunc(diagsUnder(diags, "/components/schemas/"+name), func(diagnostic ir.Diagnostic) bool {
+				return diagnostic.Code != diag.UnsatisfiableSchema
+			})
+			assert.Len(t, warned, 1, "%s %s", version, name)
+		}
+	}
 }
 
 // TestCollapsedUnion_WithoutAReadDomainKeywordHoistsNothing pins that the same

@@ -713,6 +713,10 @@ func bodySaysMore(loweringContext lowering.Ctx, schema *statement.Schema, c conj
 	}
 	for _, writer := range writers {
 		siblings := slices.DeleteFunc(siblingKeywords(writer), func(keyword string) bool { return keyword == "allOf" })
+		if writesType(writer) && !slices.Contains(siblings, "type") {
+			// A type naming null alone is a body keeping every other kind out.
+			siblings = append(siblings, "type")
+		}
 		if len(siblings) == 0 {
 			continue
 		}
