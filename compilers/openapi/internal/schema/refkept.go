@@ -374,14 +374,12 @@ func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded
 
 // said reports whether the principal of refinementValue already says what
 // schema's keyword key, written in position's conjunction, does: what it
-// admits holds it, a union one of whose branches it restates (unionHeld), the
-// null the policy widens the position's reference by (saysTheIdiomsNull), the
-// $ref principal's referent writes it alike (restatedByReferent), or it is a
-// format the value set it lowered
-// to, typed, holds in its ValueType, that format's primitive or a narrower one,
-// or a redaction. A type that ValueType holds, its values hold too. No value
-// set is said where the sets share no member, and a principal admitting no
-// value says no set or union: each is kept as written
+// admits holds it, a union branch restates it (unionHeld), it is the null the
+// policy widens the position's reference by (saysTheIdiomsNull), the $ref
+// principal's referent writes it alike (restatedByReferent), or it is a
+// format or redaction the value set typed holds in its ValueType. A type that
+// ValueType holds, its values hold too. Sets sharing no member, and a set or
+// union beside a principal admitting no value, are kept as written
 // (docs/compilers/openapi.md#allof-refinement).
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, position, schema *statement.Schema, key string) bool {
 	if (refinementValue.sharesNoMember || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
