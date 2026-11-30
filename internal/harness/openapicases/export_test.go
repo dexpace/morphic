@@ -29,5 +29,8 @@ func Reasons() map[string]string {
 			"placed apart across allOf entries drops or keeps the passed-over keyword differently",
 		"entry-union-beside-body": "#2108: a oneOf or anyOf split from a body or its bounds across allOf " +
 			"entries lowers to a different carrier or type shape than written flat",
+		"inert-nullable": "#2092: a 3.0 nullable saying nothing of the instance, a true the nullable-inference policy " +
+			"widens nothing by among them, counts as stating something beside an allOf of one $ref, so the position " +
+			"keeps a Model of its own, or a variant its positional hint, where without it the position is that $ref",
 	}
 }
