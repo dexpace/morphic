@@ -39,8 +39,8 @@ gives. A clock does none of that reliably; a counter does.
   (`references/cost-tests.md#smooth-step-growth`) keep a margin under 2.5. The bar admits n log n
   from n = 4, so it holds a linearity claim against quadratic growth alone: against an n log n
   alternative, count the step itself.
-- **Why.** A sort of keys or a balanced lookup per element sits at 2.5 at n = 4 and fails at n = 2,
-  sizes picked so planted defects finish fast (#2358).
+- **Why.** An n log n cost, such as a sort of keys, reads 2.5 at n = 4 and fails at n = 2, sizes
+  a writer picks so planted defects finish fast (#2358).
 - **Probe.** `python3.14 -c 'import math; A=lambda n:n*math.log2(n); print([round((A(4*n)-A(2*n))/(A(2*n)-A(n)),3) for n in (2,8,64)])'`
   prints `[2.667, 2.4, 2.25]`.
 

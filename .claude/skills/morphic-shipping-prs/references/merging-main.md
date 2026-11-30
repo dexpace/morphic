@@ -273,8 +273,8 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   two together needs one, apply the head's diff from its merge base, cut to the files the claim
   reads, onto that PR's head by `git apply -3`, run the claim there, and report the tree as that
   PR's head, not `main`. Only where the diff does not apply, report that no test ran.
-- **Why.** #2171's body stated a count with #2187 merged in, and #2187 conflicted with `main` in six
-  files #2171 does not touch, while #2171's files applied cleanly to #2187's head (#2366).
+- **Why.** A PR's body stated a count with another PR merged in, which conflicted with `main` in six
+  files the first does not touch, while the first's files applied cleanly to its head (#2366).
 - **Probe.** `git diff "$(git merge-base <head> origin/main)" <head> -- <files> | git apply -3`
   from a detached worktree of the other PR's head exits 0.
 
