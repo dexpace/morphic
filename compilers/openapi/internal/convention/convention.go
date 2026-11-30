@@ -124,6 +124,7 @@ type chain struct {
 // chainReadings reads what each alias chain of a document stands over
 // (chain), once for the run however many uses read it, through the
 // document's index of its chains (compileddoc.CompiledDocumentView.AliasChains).
+// Like that index, it is not safe for concurrent use.
 type chainReadings struct {
 	answers *ir.AliasChainAnswers[chainRead]
 }
