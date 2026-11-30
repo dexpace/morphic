@@ -1,7 +1,9 @@
 # Rule format
 
 A rule stays within 150 words by `wc -w`, heading and key included, or becomes two, the first
-citing the second. No narrative, dates or first person, and no count a command beside it does not
-derive, bar a Why's evidence, measured as the Probe asks and pinned by an issue, a merged PR or a
-revision, never an open PR. Cite a rule as `references/<file>.md#<key>`, from another skill by its
-full path.
+citing the second. A cut made to fit the cap never drops a fact the rule's Probe needs or anything
+a closing issue asked for, such as a platform's spelling, a step or an option: when nothing else
+can go, the rule splits. No narrative, dates or first person, and no count a command beside it does
+not derive, bar a Why's evidence, measured as the Probe asks and pinned by an issue, a merged PR or
+a revision, never an open PR. Cite a rule as `references/<file>.md#<key>`, from another skill by
+its full path.
