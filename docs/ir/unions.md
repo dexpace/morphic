@@ -108,7 +108,9 @@ keeps both variants, as it keeps every branch, and `pass.Validate` reports the l
 `pass/exclusive-union-repeated-variant` where the union is exclusive, which then admits less than
 the source seems to say, and as an info `pass/inclusive-union-redundant-variant` where it is not.
 Each case has a code of its own, so a consumer selecting findings by code can take the redundant
-repeat without the one that narrows what the union admits.
+repeat without the one that narrows what the union admits. The two variants share their name
+because they share their type, so the names pass leaves the later out of the union's scope rather
+than report the pair as a collision ([naming](./naming.md#names-one-scope-shares), #1828).
 
 ## Bounds beside a union
 
