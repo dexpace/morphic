@@ -396,7 +396,7 @@ func statesNothing(schema *statement.Schema, refKinds kindSet, restated, saysNul
 func nullableSays(loweringContext lowering.Ctx, schema *statement.Schema, widened bool) bool {
 	honours := loweringContext.NullableInference.Honours()
 	switch {
-	case !definesNullableFor(loweringContext, schema) && !(honours && nullableTrue(schema)):
+	case !definesNullableFor(loweringContext, schema) && (!honours || !nullableTrue(schema)):
 		return true
 	case !nullableTrue(schema):
 		return false
