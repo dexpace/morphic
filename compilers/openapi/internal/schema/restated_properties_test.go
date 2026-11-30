@@ -34,7 +34,8 @@ func restatedAs(t *testing.T, schema string) (*ir.Document, []ir.Diagnostic) {
 
 // TestRestatedProperties_AnEntryRestatingTheReferentsSaysNothing holds an
 // entry whose properties restate those of the $ref beside it, written alike in
-// either order, alone and beside a readOnly the property carries: it says
+// either order, or some of them, alone and beside a readOnly the property
+// carries: it says
 // nothing on the composition, so the position lowers as its twin without the
 // properties does, the Model holding its Base alone at the component and the
 // reference at the property, and reports what the twin does
@@ -45,6 +46,7 @@ func TestRestatedProperties_AnEntryRestatingTheReferentsSaysNothing(t *testing.T
 		"{type: object}": {
 			"{type: object, properties: {a: {type: string}, b: {type: integer}}}",
 			"{type: object, properties: {b: {type: integer}, a: {type: string}}}",
+			"{type: object, properties: {a: {type: string}}}",
 		},
 		"{type: object, readOnly: true}": {
 			"{type: object, readOnly: true, properties: {a: {type: string}, b: {type: integer}}}",
@@ -98,13 +100,16 @@ func TestRestatedProperties_ASchemaNamingItselfKeepsItsProperties(t *testing.T) 
 
 // TestRestatedProperties_AnEntrySayingMoreComposes holds entries beside the
 // $ref whose properties do not restate the referent's: one property of
-// another type, and one differing by a note. Each says something, so the
-// position composes a Model holding the entry's properties beside its Base.
+// another type, one differing by a note, and one the referent lacks, alone or
+// beside one it restates. Each says something, so the position composes a
+// Model holding the entry's properties beside its Base.
 func TestRestatedProperties_AnEntrySayingMoreComposes(t *testing.T) {
 	t.Parallel()
 	for _, entry := range []string{
 		"{type: object, properties: {a: {type: string}, b: {type: string}}}",
 		"{type: object, properties: {a: {type: string, description: d}, b: {type: integer}}}",
+		"{type: object, properties: {c: {type: string}}}",
+		"{type: object, properties: {a: {type: string}, c: {type: string}}}",
 	} {
 		doc, _ := restatedAt(t, entry)
 		for _, name := range []string{"S", "H"} {

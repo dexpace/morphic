@@ -2635,8 +2635,9 @@ writes is a note (`title`, `description`, `example`, `examples`, `deprecated`, `
 `$comment`) or an extension, the referent's keyword being read through its own `$ref` once, and the
 two are read as the copies below are: the two validate alike. So `items: {type: string}` beside a `$ref` to a list whose `items` is a `$ref` to
 `{description: d, type: string}` is consumed, and an `items` adding a bound is kept. A key of
-`properties` names a property, no keyword, so `properties` restate the referent's where the two
-name the same properties, each written alike, notes included, and the composition reads them so
+`properties` names a property, no keyword, so `properties` restate the referent's where each names
+a property the referent's name, written alike, notes included, one the referent alone names left as
+it says, and the composition reads them so
 too: beside the one `$ref` of `{allOf: [{$ref: Obj}, {type: object, properties: …}]}` restating
 `Obj`'s, the entry says nothing, and the position lowers as `{allOf: [{$ref: Obj}, {type:
 object}]}` does, the reference where a dry run finds its Model holding nothing beside its Base
