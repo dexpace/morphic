@@ -4111,11 +4111,8 @@ union. The `array` variant takes the collection bounds. A variant reads its boun
 `allOf` beside the list, or the conjunction whose entry writes it, says too, as it reads them of the
 list's own schema, the `object` variant its property counts, and a `string` variant carrying a
 number as text keeps verbatim each value bound such conjuncts write, as it keeps the list's own.
-Writers of one bound, the list among them, meet as any bound's do, and the variant keeps the
-writing of the value they meet in, the list's before a conjunct's and of conjuncts the first:
-`minimum: 31` on one entry and `minimum: 40` on another keep the `40`. Writers meeting in no value
-one of them writes, two steps whose common multiple neither writes, or in none, two patterns, are
-kept where the position keeps them, reported as writers that disagree. The property or
+Writers of one bound, the list among them, meet as any bound's do
+([`string-formats`](#string-formats)), the variant keeping the value they meet in. The property or
 parameter carrying the union holds no value bound, each being the variant's it applies to, which a
 bound on the whole value would not say.
 A `format` the table pairs with a listed type is that variant's alone: with `date` the list lowers
@@ -5625,9 +5622,15 @@ written beside it, but for a number carried as text, whose `Constraints` speak o
 numeric bound no string instance, so each value bound written beside it is kept verbatim under
 `openapi:<keyword>` (`no_ir_home`) on the `Scalar` alone with an info `openapi/degraded-construct`
 at it, one an inline `allOf` entry writes, and one beside an `allOf` whose inline principal it is,
-the same way ([`allof-inline-residue`](#allof-inline-residue)), both on the `Union` where the
-principal is a type list whose `string` variant carries the number, where the flat spelling keeps
-them on that variant, and neither the `Scalar` nor a property or parameter carrying it holds one. A
+the same way ([`allof-inline-residue`](#allof-inline-residue)), on the `string` variant where the
+principal is a type list carrying the number there, as the flat spelling keeps them, and neither
+the `Scalar` nor a property or parameter carrying it holds one. Writers of one bound, the node's
+own schema among them, meet as any bound's do, and the node keeps the writing of the value they
+meet in, its own schema's before a conjunct's and of conjuncts the first, each other writing kept
+nowhere: `minimum: 31` on one entry and `minimum: 40` on another keep the `40`. Where none writes
+that value, two steps whose common multiple neither writes, the node keeps the value, `6` of `2` and
+`3`, its info naming it; writers meeting in none, two patterns, keep their entries whole, reported
+as conjuncts that disagree. A
 type list whose other listed type pairs with the format leaves its `string` variant the text,
 which reads a length or a `pattern` written beside it or beside an `allOf` whose principal the list
 is, as each variant reads the bounds of its kind there, and nothing keeps or reports them. The table is the same at every minor, and a pairing of `format`
@@ -5638,6 +5641,9 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
 - Cases: `encoding-byte`, `scalar-format`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestLower_ATypeArraysFormatIsTheVariantsItPairsWith`,
+  `e2e.TestNumberText_TwoWritersOfABoundMeet`,
+  `e2e.TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt`,
+  `schema.TestScalar_WritersOfATextVariantsBoundMeet`,
   `schema.TestScalar_UnknownFormatPerBaseType`,
   `schema.TestScalar_EncodedFormatPairings`,
   `schema.TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt`,
@@ -5645,7 +5651,6 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
   `schema.TestScalar_ANumberAsTextIsItsNumberOnAString`,
   `schema.TestScalar_ANumberAsTextKeepsItsBoundsVerbatim`,
   `e2e.TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat`,
-  `e2e.TestNumberText_TwoWritersOfABoundKeepBoth`,
   `schema.TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere`,
   `schema.TestLower_NamedScalarComponentResolves`,
   `merge.TestKindOf_ANumberAsTextIsAString`,

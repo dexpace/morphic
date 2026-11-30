@@ -135,6 +135,18 @@ func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 	return diags
 }
 
+// keepMetTextBound keeps met, the value the writers of the bound keyword meet
+// in that none of them writes, on unmodeled under openapi:<keyword> with
+// no_ir_home, for a node carrying a number as text written at pointer, whose
+// Constraints hold none (keepTextBounds), with an info naming the value.
+func keepMetTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keyword string, met ir.RawValue, pointer jsontext.Pointer) []ir.Diagnostic {
+	at := pointer + ids.Ptr(keyword)
+	annotation.PreserveInto(unmodeled, annotation.EntryKey("", keyword), met, ir.ReasonNoIRHome, loweringContext.Place().At(at))
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
+		"%s bounds no number written as text, whose Constraints speak of the number: a length or a pattern bounds the "+
+			"text, and any other bound no string instance; its writers meet in %s, kept under Unmodeled", keyword, met)}
+}
+
 // exclusiveIsBoolean reports whether schema spells an exclusive bound as a
 // boolean modifying the bound beside it, the shape 3.0's rows and draft 4's
 // give exclusiveMinimum, rather than as the bound itself. A keyword's shape is

@@ -74,18 +74,20 @@ func assertKept(t *testing.T, cases []keptCase) []ir.Diagnostic {
 // of one inline principal keep that the position writes otherwise: one object
 // under the entry's key holds each reader's, none overwriting another's, each
 // reader naming its own in one report at the entry, and the reason is the one
-// they share (docs/compilers/openapi.md#allof-inline-residue).
+// they share (docs/compilers/openapi.md#allof-inline-residue). A bound on a
+// number as text the two write meets as any bound's writers do, the node
+// keeping the value they meet in, so it is no reader's of the entry.
 func TestPrincipalKept_EveryReaderKeepsUnderOneEntryKey(t *testing.T) {
 	t.Parallel()
 	diags := assertKept(t, []keptCase{
 		{name: "TextAndUnread", schema: "{allOf: [{type: string, format: int64, minimum: 1, required: [a]}], minimum: 2, required: [b]}",
 			kept: map[string]string{
-				"openapi:allOf/0":  `{"minimum":1,"required":["a"]} [degraded_lowering]`,
+				"openapi:allOf/0":  `{"required":["a"]} [degraded_lowering]`,
 				"openapi:minimum":  "2 [no_ir_home]",
 				"openapi:required": `["b"] [degraded_lowering]`,
-			}, atEntry: 2, atSelf: 1},
+			}, atEntry: 1, atSelf: 1},
 		{name: "TextAlone", schema: "{allOf: [{type: string, format: int64, minimum: 1}], minimum: 2}",
-			kept: map[string]string{"openapi:allOf/0": `{"minimum":1} [no_ir_home]`, "openapi:minimum": "2 [no_ir_home]"}, atEntry: 1},
+			kept: map[string]string{"openapi:minimum": "2 [no_ir_home]"}},
 		{name: "ContentAndUnread", schema: "{allOf: [{type: integer, contentEncoding: a, required: [a]}], contentEncoding: b, required: [b]}",
 			kept: map[string]string{
 				"openapi:allOf/0":         `{"contentEncoding":"a","required":["a"]} [degraded_lowering]`,
@@ -99,9 +101,9 @@ func TestPrincipalKept_EveryReaderKeepsUnderOneEntryKey(t *testing.T) {
 				"openapi:minimum":  "2 [degraded_lowering]",
 			}, atEntry: 2, atSelf: 1},
 	})
-	entry := reportsAt(diags, "/components/schemas/TextAndUnread/allOf/0")
+	entry := reportsAt(diags, "/components/schemas/ContentAndUnread/allOf/0")
 	require.Len(t, entry, 2)
-	assert.Contains(t, entry[0]+entry[1], "write minimum otherwise")
+	assert.Contains(t, entry[0]+entry[1], "write contentEncoding otherwise")
 	assert.Contains(t, entry[0]+entry[1], "write required otherwise")
 }
 

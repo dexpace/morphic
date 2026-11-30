@@ -41,8 +41,9 @@ func TestScalar_ABoundBesideANumberAsTextPrincipalIsKeptAsItsOwn(t *testing.T) {
 // list's variant carrying a number as text takes of the list and the conjuncts
 // beside it: the writers of a bound meet, and the variant keeps the writing of
 // the value they meet in, the list's or a conjunct's; writers meeting in no
-// value one of them writes, two steps, or in none, two patterns, are kept on
-// the Union as entries, the variant keeping none. A 3.1 numeric exclusive
+// value one of them writes, two steps, keep that value; writers meeting in
+// none, two patterns, are kept on the Union as entries, the variant keeping
+// none. A 3.1 numeric exclusive
 // bound meets apart from its plain twin, and a draft-04 bound with its
 // boolean modifier.
 func TestScalar_WritersOfATextVariantsBoundMeet(t *testing.T) {
@@ -62,7 +63,7 @@ func TestScalar_WritersOfATextVariantsBoundMeet(t *testing.T) {
 		"List":      {"openapi:minimum": "40"},
 		"Exclusive": {"openapi:minimum": "5", "openapi:exclusiveMinimum": "40"},
 		"Draft":     {"openapi:minimum": "40"},
-		"Steps":     {},
+		"Steps":     {"openapi:multipleOf": "6"},
 		"Patterns":  {},
 	} {
 		variant, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/type/0")].(*ir.Scalar)

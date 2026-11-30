@@ -385,7 +385,7 @@ func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, h
 		return loweringContext.NullableInference.Honours() && nullableRead(loweringContext, bs) && foldsNullable(bs)
 	}
 	if slices.Contains(valueConstraintKeywords, keyword) {
-		return homes.textKeeps&keyBit(keyword) != 0 || taken(writerTakes(homes.value, bs), keyword)
+		return (homes.textKeeps|homes.textMet.consumedFrom(bs))&keyBit(keyword) != 0 || taken(writerTakes(homes.value, bs), keyword)
 	}
 	_, fold := foldEntry(loweringContext, bs, keyword)
 	switch {

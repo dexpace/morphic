@@ -183,3 +183,37 @@ func TestTextVoiceBounds_WritersMeetingInNoValueGiveNone(t *testing.T) {
 	assert.Equal(t, keyBit("minLength"), got.met)
 	assert.Equal(t, map[string]int{"minLength": 0}, got.kept)
 }
+
+// TestBoundValue_SpellsTheValueABoundStatesInItsOneField pins the value a met
+// bound no writer writes is kept as: a number or a count its field holds, and
+// none where its field is unset, where the pair's other field is set beside
+// it, as a 3.0 bound met with its exclusive modifier, or for a pattern, which
+// meets only one written alike.
+func TestBoundValue_SpellsTheValueABoundStatesInItsOneField(t *testing.T) {
+	t.Parallel()
+	six, four := ir.BigVal("6"), ir.BigVal("4")
+	three := int64(3)
+	for _, tc := range []struct {
+		keyword string
+		cons    ir.Constraints
+		want    string
+	}{
+		{"minimum", ir.Constraints{Min: &six}, "6"},
+		{"minimum", ir.Constraints{Min: &six, ExclusiveMin: &four}, ""},
+		{"exclusiveMinimum", ir.Constraints{ExclusiveMin: &six}, "6"},
+		{"maximum", ir.Constraints{Max: &six}, "6"},
+		{"exclusiveMaximum", ir.Constraints{ExclusiveMax: &six}, "6"},
+		{"multipleOf", ir.Constraints{MultipleOf: &six}, "6"},
+		{"multipleOf", ir.Constraints{}, ""},
+		{"minLength", ir.Constraints{MinLength: &three}, "3"},
+		{"maxLength", ir.Constraints{MaxLength: &three}, "3"},
+		{"minProperties", ir.Constraints{MinProperties: &three}, "3"},
+		{"maxProperties", ir.Constraints{MaxProperties: &three}, "3"},
+		{"maxProperties", ir.Constraints{}, ""},
+		{"pattern", ir.Constraints{Pattern: "a"}, ""},
+	} {
+		got, ok := boundValue(tc.keyword, tc.cons)
+		assert.Equal(t, tc.want != "", ok, "%s %+v", tc.keyword, tc.cons)
+		assert.Equal(t, tc.want, string(got), "%s %+v", tc.keyword, tc.cons)
+	}
+}

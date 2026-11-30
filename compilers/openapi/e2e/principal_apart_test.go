@@ -35,8 +35,10 @@ type apartCase struct {
 var apartCases = []apartCase{
 	{"one keyword", "X1: {allOf: [{type: string, minimum: 1}], minimum: 2}", componentID("X1"),
 		map[string]string{"minimum": "2"}, "openapi:allOf/0", map[string]any{"minimum": 1.0}, "/components/schemas/X1/allOf/0"},
+	// A number as text holds its bounds verbatim, and the two writers meet,
+	// so the node keeps the value they meet in alone.
 	{"a number as text", "X2: {allOf: [{type: string, format: double, minimum: 1}], minimum: 2}", componentID("X2"),
-		map[string]string{"minimum": "2"}, "openapi:allOf/0", map[string]any{"minimum": 1.0}, "/components/schemas/X2/allOf/0"},
+		map[string]string{"minimum": "2"}, "", nil, ""},
 	{"two keywords", "X3: {allOf: [{type: string, minimum: 1, maximum: 5}], minimum: 2, maximum: 6}", componentID("X3"),
 		map[string]string{"minimum": "2", "maximum": "6"}, "openapi:allOf/0", map[string]any{"minimum": 1.0, "maximum": 5.0},
 		"/components/schemas/X3/allOf/0"},

@@ -6,6 +6,7 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"slices"
+	"strconv"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
@@ -27,12 +28,18 @@ type boundHomes struct {
 	collection bool
 	numberText bool
 	// textKeeps is the value bounds a type list's variant carrying a number as
-	// text takes of the list's voices, the met value kept verbatim
-	// (textVoiceBounds).
+	// text takes of its voices, the met value kept (textVoiceBounds).
 	textKeeps keySet
-	elements  bool
-	format    bool
-	content   bool
+	// textYields is the list's own value bounds such a variant keeps a voice's
+	// value of, or the value they meet in, instead.
+	textYields keySet
+	// textMet is, of a Scalar carrying a number as text, what its writers of
+	// each value bound meet in (textVoiceBounds): which writings the met value
+	// replaces, and the value no writer writes.
+	textMet  textVoices
+	elements bool
+	format   bool
+	content  bool
 }
 
 // reads returns the bounds schema writes that a node holding what h says reads,
@@ -94,9 +101,8 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 			return typingHomes(entry.schema.Schema, twinTyping(typingOf(loweringContext, entry.schema.Schema), twin), takes)
 		}
 		homes := nodeHomes(loweringContext, entry.schema.Schema, principalDispatch(*entry), takes)
-		if homes.numberText && len(effectiveTypes(entry.schema.Schema)) > 1 {
-			voices := stand{of: schema, at: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
-			homes.textKeeps = textVoiceBounds(loweringContext, entry.schema.Schema, voices).met
+		if homes.numberText {
+			homes = withTextMet(loweringContext, homes, entry.schema.Schema, stand{of: schema, at: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer))
 		}
 		return homes
 	}
@@ -104,84 +110,217 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	if refined && refinement.sharesNoMember && dispatch.won == "" {
 		return boundHomes{} // the closed empty Enum of $ref sets (lowerRefSets)
 	}
-	return nodeHomes(loweringContext, schema, dispatch, takes)
+	homes := nodeHomes(loweringContext, schema, dispatch, takes)
+	if homes.numberText && len(effectiveTypes(schema)) == 1 {
+		homes = withTextMet(loweringContext, homes, schema, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}))
+	}
+	return homes
 }
 
-// textVoices is what a type list's variant carrying a number as text takes of
-// the value bounds its list and voices write (textVoiceBounds): those whose
-// writers meet in a value one of them writes, and the voice the variant keeps
-// each from, where the list does not write that value.
+// withTextMet returns homes, those of the node principal builds carrying a
+// number as text, holding what it takes of voices (textVoiceBounds): a type
+// list's variant every bound they meet in, which it keeps itself, and a
+// Scalar the meeting of each bound, each writer the met value says more than
+// consumed, the one writing it kept where it is read.
+func withTextMet(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, voices []annotation.FoldedAllOfEntry) boundHomes {
+	text := textVoiceBounds(loweringContext, principal, voices)
+	if len(effectiveTypes(principal)) > 1 {
+		homes.textKeeps = text.met
+		return homes
+	}
+	if text.met != 0 {
+		homes.textMet = text
+	}
+	return homes
+}
+
+// consumedFrom returns the value bounds schema writes whose writing the value
+// t's writers meet in replaces.
+func (t textVoices) consumedFrom(schema *statement.Schema) keySet {
+	var out keySet
+	for keyword, writers := range t.consumed {
+		if slices.Contains(writers, schema) {
+			out |= keyBit(keyword)
+		}
+	}
+	return out
+}
+
+// textVoices is what a node carrying a number as text takes of the value
+// bounds its own schema, the list, and its voices write (textVoiceBounds):
+// those whose writers meet, the list's a value it does not write replaces,
+// the voice each is kept from where one writes the value, the value they meet
+// in where none does, and each writer stating a value the met one replaces.
 type textVoices struct {
-	met  keySet
-	kept map[string]int
+	met      keySet
+	yields   keySet
+	kept     map[string]int
+	values   map[string]ir.RawValue
+	consumed map[string][]*statement.Schema
 }
 
-// textVoiceBounds returns what a type list's variant carrying a number as text
-// takes of the value bounds list and voices, the conjuncts list is read beside,
-// write (#2117). The writers of each bound meet as any bound's do
-// (boundReading); where they meet in a value one of them writes, the variant
-// keeps that writing, the list's before a voice's and of voices the first.
-// Where they meet in a value none writes, two steps' common multiple, or in
-// none, two patterns, the variant takes none, and the position keeps them.
+// keep keeps on unmodeled, of a type list's variant written at pointer, each
+// bound whose met value t keeps from one of voices or keeps itself, and
+// returns the reports (keepTextBounds, keepMetTextBound).
+func (t textVoices) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, voices []annotation.FoldedAllOfEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+	var diags []ir.Diagnostic
+	for i, voice := range voices {
+		bounds := slices.DeleteFunc(declaredConstraints(voice.Node), func(keyword string) bool {
+			writer, kept := t.kept[keyword]
+			return !kept || writer != i
+		})
+		diags = append(diags, keepTextBounds(loweringContext, unmodeled, voice.Node, bounds, pointer)...)
+	}
+	for _, keyword := range valueConstraintKeywords {
+		if value, met := t.values[keyword]; met {
+			diags = append(diags, keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer)...)
+		}
+	}
+	return diags
+}
+
+// The writers metWriting names beside a voice's index: the list, and none,
+// where the writers meet in a value none of them writes.
+const (
+	listWriter = -1
+	noWriter   = -2
+)
+
+// metWriting is the writing of a bound its writers meet in: the writer, or
+// noWriter and the value, and each other writer stating a value, which the met
+// one replaces.
+type metWriting struct {
+	value    ir.RawValue
+	consumed []int
+	writer   int
+}
+
+// textVoiceBounds returns what a node carrying a number as text takes of the
+// value bounds list and voices, the conjuncts list is read beside, write
+// (#2117). The writers of each bound meet as any bound's do (boundReading),
+// and the node keeps the writing of the value they meet in, the list's before
+// a voice's and of voices the first, or that value where none writes it, as two
+// steps meet in their common multiple. Writers meeting in none, two patterns,
+// give none, and the position keeps them.
 func textVoiceBounds(loweringContext lowering.Ctx, list *statement.Schema, voices []annotation.FoldedAllOfEntry) textVoices {
-	out := textVoices{kept: map[string]int{}}
+	out := textVoices{kept: map[string]int{}, values: map[string]ir.RawValue{}, consumed: map[string][]*statement.Schema{}}
 	listBounds := writtenBounds(loweringContext, list)
 	voiceBounds := make([]*ir.Constraints, len(voices))
 	for i, voice := range voices {
 		voiceBounds[i] = writtenBounds(loweringContext, voice.Node)
 	}
 	for _, keyword := range valueConstraintKeywords {
-		writer, ok := metWriter(loweringContext, keyword, list, listBounds, voices, voiceBounds)
-		switch {
-		case !ok:
-		case writer < 0:
-			out.met |= keyBit(keyword)
+		met, ok := metWriter(loweringContext, keyword, list, listBounds, voices, voiceBounds)
+		if !ok {
+			continue
+		}
+		out.met |= keyBit(keyword)
+		for _, writer := range met.consumed {
+			if writer == listWriter {
+				out.yields |= keyBit(keyword)
+				out.consumed[keyword] = append(out.consumed[keyword], list)
+				continue
+			}
+			out.consumed[keyword] = append(out.consumed[keyword], voices[writer].Node)
+		}
+		switch met.writer {
+		case listWriter:
+		case noWriter:
+			out.values[keyword] = met.value
 		default:
-			out.met |= keyBit(keyword)
-			out.kept[keyword] = writer
+			out.kept[keyword] = met.writer
 		}
 	}
 	return out
 }
 
-// metWriter returns which writer of keyword, of list, whose bounds are
-// listBounds, and voices, whose bounds are voiceBounds, writes the value they
-// all meet in: -1 for list, else the first voice's index, one voice writing it
-// alone being kept as it writes it, and false where no voice writes it or
-// none writes a value all meet in.
+// metWriter returns the writing of keyword that list, whose bounds are
+// listBounds, and voices, whose bounds are voiceBounds, meet in: the list's,
+// the first voice's writing the value they meet in, one voice writing it alone
+// being kept as it writes it, or that value where none writes it; and false
+// where no voice writes it or no one value holds what they write. A writer
+// stating no value, one the reading refused, meets none and is consumed by
+// none.
 func metWriter(loweringContext lowering.Ctx, keyword string, list *statement.Schema, listBounds *ir.Constraints,
 	voices []annotation.FoldedAllOfEntry, voiceBounds []*ir.Constraints,
-) (int, bool) {
+) (metWriting, bool) {
 	var reading boundReading
-	var writers []int
+	var writers, stating []int
+	read := func(writer int, schema *statement.Schema, bounds *ir.Constraints) {
+		writers = append(writers, writer)
+		if own := ownBound(loweringContext, schema, keyword, bounds); own != (ir.Constraints{}) {
+			reading.add(own)
+			stating = append(stating, writer)
+		}
+	}
 	if hasKey(list, keyword) {
-		reading.add(ownBound(loweringContext, list, keyword, listBounds))
-		writers = append(writers, -1)
+		read(listWriter, list, listBounds)
 	}
 	for i, voice := range voices {
 		if slices.Contains(declaredConstraints(voice.Node), keyword) {
-			reading.add(ownBound(loweringContext, voice.Node, keyword, voiceBounds[i]))
-			writers = append(writers, i)
+			read(i, voice.Node, voiceBounds[i])
 		}
 	}
 	switch {
 	case !slices.ContainsFunc(writers, func(writer int) bool { return writer >= 0 }):
-		return 0, false
+		return metWriting{}, false
 	case len(writers) == 1:
-		return writers[0], true // one voice alone, kept as written
+		return metWriting{writer: writers[0]}, true // one voice alone, kept as written
 	case !reading.meets() || reading.met == nil:
-		return 0, false
+		return metWriting{}, false
 	}
-	for _, writer := range writers {
+	for _, writer := range stating {
 		schema, bounds := list, listBounds
 		if writer >= 0 {
 			schema, bounds = voices[writer].Node, voiceBounds[writer]
 		}
 		if own := ownBound(loweringContext, schema, keyword, bounds); merge.Same(&own, reading.met) {
-			return writer, true
+			others := slices.DeleteFunc(slices.Clone(stating), func(other int) bool { return other == writer })
+			return metWriting{writer: writer, consumed: others}, true
 		}
 	}
-	return 0, false
+	value, ok := boundValue(keyword, *reading.met)
+	return metWriting{value: value, writer: noWriter, consumed: stating}, ok
+}
+
+// boundValue returns the value keyword states where cons, a bound's writers
+// met, holds it in its one field, and false where cons holds it beside the
+// other of a pair, as a 3.0 bound met with its exclusive modifier is.
+func boundValue(keyword string, cons ir.Constraints) (ir.RawValue, bool) {
+	number := func(own, other *ir.BigVal) (ir.RawValue, bool) {
+		if own == nil || other != nil {
+			return nil, false
+		}
+		return ir.RawValue(*own), true
+	}
+	count := func(own *int64) (ir.RawValue, bool) {
+		if own == nil {
+			return nil, false
+		}
+		return ir.RawValue(strconv.FormatInt(*own, 10)), true
+	}
+	switch keyword {
+	case "minimum":
+		return number(cons.Min, cons.ExclusiveMin)
+	case "exclusiveMinimum":
+		return number(cons.ExclusiveMin, cons.Min)
+	case "maximum":
+		return number(cons.Max, cons.ExclusiveMax)
+	case "exclusiveMaximum":
+		return number(cons.ExclusiveMax, cons.Max)
+	case "multipleOf":
+		return number(cons.MultipleOf, nil)
+	case "minLength":
+		return count(cons.MinLength)
+	case "maxLength":
+		return count(cons.MaxLength)
+	case "minProperties":
+		return count(cons.MinProperties)
+	case "maxProperties":
+		return count(cons.MaxProperties)
+	default:
+		return nil, false
+	}
 }
 
 // ownBound returns the fields of bounds, what schema writes, the bound keyword

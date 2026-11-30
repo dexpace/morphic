@@ -52,6 +52,9 @@ type outcomeKeeps struct {
 	// cutBy names the bound that cut the reading of a refinement electing no
 	// entry, reported once at the position for every conjunct kept (cutRead).
 	cutBy string
+	// textMet is what the writers of the bounds of the node carrying a number
+	// as text the position lowers to meet in (boundHomes.textMet).
+	textMet textVoices
 }
 
 // wholeRefEntry is one $ref entry of an allOf a refinement keeps whole, the
@@ -88,6 +91,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	}
 	typed := refinedValueType(loweringContext, refinement, schema, pointer)
 	homes := homesAt(loweringContext, schema, target, pointer)
+	otherOutcomeKeeps.textMet = homes.textMet
 	standing := standsAtPosition(loweringContext, refinement, target, pointer)
 	if refinement.principal != nil {
 		degraded, validation := keptUnion(loweringContext, refinement, schema)
@@ -338,7 +342,7 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 			held |= keySetOf(itemsGroup...)
 		}
 	}
-	held |= homes.textKeeps
+	held |= homes.textKeeps | homes.textMet.consumedFrom(schema)
 	unread := unreadKeys(schema, homes.reads(schema)|readElsewhere(schema)|held)
 	if !standing {
 		return unread
@@ -552,7 +556,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, cl
 	if k.cutBy != "" {
 		entries.DropReports(k.cutReport(pointer))
 	}
-	claimWritings(loweringContext, ts, &entries, schema, k.comp, k.entries, k.principal, slices.Concat(claims.Keywords(), entries.Keywords())...)
+	claimWritings(loweringContext, ts, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(claims.Keywords(), entries.Keywords())...)
 	claims.Join(entries)
 	return k.reportCut(loweringContext, diags, pointer, keptBeside(claims, standing, pointer))
 }
