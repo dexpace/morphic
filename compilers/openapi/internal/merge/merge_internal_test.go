@@ -222,10 +222,20 @@ func sitelessNode(node ir.TypeDef) any {
 	return typeDef
 }
 
-// Admits is FieldDeclarationContext.Admits: every kind, exactly, under
-// /untyped.
-func (w *stubWalk) Admits(at ir.Provenance, _ JSONInstanceKind) (admits, exact bool) {
-	return untypedAt(at), true
+// Admits is FieldDeclarationContext.Admits: every instance under /untyped,
+// none under /refusing, and some elsewhere, exactly, and every one inexactly
+// under /loose.
+func (w *stubWalk) Admits(at ir.Provenance, _ JSONInstanceKind) (admits KindAdmission, exact bool) {
+	switch {
+	case untypedAt(at):
+		return AdmitsEveryOfKind, true
+	case strings.HasPrefix(string(at.Pointer), "/loose/"):
+		return AdmitsEveryOfKind, false
+	case strings.HasPrefix(string(at.Pointer), "/refusing/"):
+		return AdmitsNoneOfKind, true
+	default:
+		return AdmitsSomeOfKind, true
+	}
 }
 
 // InDiscriminatorHierarchy is FieldDeclarationContext.InDiscriminatorHierarchy:

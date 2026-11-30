@@ -121,17 +121,31 @@ type FieldDeclarationContext interface {
 	// and deprecation, at the same place, or for one an alias says, anywhere
 	// on the chain. A field taking kept for other drops what it does not.
 	AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool)
-	// Admits reports whether the schema written at a node's provenance, read
-	// in its own document and dialect, admits every instance of kind, so the
-	// structure it lowered to admits each value of another type of that kind:
-	// `properties` alone admits a string
-	// (docs/compilers/openapi.md#allof-redeclared-property), while a bound
-	// beside it refuses some integers. It is exact where the read follows all
-	// the source writes; one it cannot place, or one writing what the read does
-	// not follow but which could refuse a value of some kind, is not, and
-	// decides nothing.
-	Admits(at ir.Provenance, kind JSONInstanceKind) (admits, exact bool)
+	// Admits reports what the schema written at a node's provenance, read in
+	// its own document and dialect, admits of the instances of kind: every
+	// one, as `properties` alone admits a string
+	// (docs/compilers/openapi.md#allof-redeclared-property); none, as `not`
+	// of a type refuses that type's; or some, as a bound refuses some
+	// integers. It is exact where the read follows all the source writes; one
+	// it cannot place, or one writing what the read does not follow but which
+	// could refuse a value of some kind, is not, and decides nothing.
+	Admits(at ir.Provenance, kind JSONInstanceKind) (admits KindAdmission, exact bool)
 }
+
+// KindAdmission is what a schema's source admits of the instances of one
+// kind (FieldDeclarationContext.Admits).
+type KindAdmission uint8
+
+// What a schema's source admits of one kind's instances.
+const (
+	// AdmitsSomeOfKind is a source admitting some instances of the kind and
+	// refusing others, or one whose read cannot tell.
+	AdmitsSomeOfKind KindAdmission = iota
+	// AdmitsEveryOfKind is a source admitting every instance of the kind.
+	AdmitsEveryOfKind
+	// AdmitsNoneOfKind is a source refusing every instance of the kind.
+	AdmitsNoneOfKind
+)
 
 // JSONInstanceKind is a kind of JSON instance, which every value of a type a
 // structure is judged against is (FieldDeclarationContext.Admits).
@@ -1146,6 +1160,9 @@ func (f *folding) foldUnmodeled() {
 		given := declaration.property.Unmodeled
 		if f.cone[i] && declaration.property.Type.Target != f.merged.Type.Target {
 			given = narrowedUnmodeled(f.g.registry(), declaration.property.Type.Target, given)
+		}
+		if !f.cone[i] {
+			given = withoutShapeEntries(declaration.property.Provenance, given)
 		}
 		for _, key := range slices.Sorted(maps.Keys(given)) {
 			entry := given[key]

@@ -217,23 +217,21 @@ func (f modelFields) lowered() loweredNodes {
 	return loweredNodes{at: f.loweredAt, node: registryLookup(membersOf(f.c).reg)}
 }
 
-// Admits is merge.FieldDeclarationContext.Admits: the schema written at
-// provenance, read in its own document and dialect, admits every instance of
-// kind, as the run reads what its statement admits (admissionOf), and no
-// keyword it takes in refuses some instance of kind (narrowedWithin), a
-// variant read with every schema holding it
-// (variantHolders). A site place does not place, one holding no schema object,
-// and a read cut short or meeting a keyword it does not follow that could
-// refuse a kind (looseIn) are not exact, which keeps the verdict a structure
-// had before its source was read.
-func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKind) (admits, exact bool) {
+// Admits is merge.FieldDeclarationContext.Admits: what the schema written at
+// provenance, read in its own document and dialect, admits of the instances of
+// kind, as the run reads its statement (admissionOf), a variant read with every
+// schema holding it (variantHolders), by kindAdmission. A site place does not
+// place, one holding no schema object, and a read cut short or meeting a
+// keyword it does not follow that could refuse a kind (looseIn) are not exact,
+// which keeps the verdict a structure had before its source was read.
+func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKind) (admits merge.KindAdmission, exact bool) {
 	in, at, placed := f.place(provenance)
 	if !placed {
-		return false, false
+		return merge.AdmitsSomeOfKind, false
 	}
 	st := in.Statements().At(at)
 	if st.Truth != statement.Stated {
-		return false, false
+		return merge.AdmitsSomeOfKind, false
 	}
 	kinds, partial, inexact := anyInstance, kindSet(0), false
 	for _, read := range variantHolders(in, at, st) {
@@ -241,10 +239,26 @@ func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKin
 		kinds, partial, inexact = kinds&admission.admits, partial|admission.partial, inexact || admission.loose
 	}
 	if inexact {
-		return false, false
+		return merge.AdmitsSomeOfKind, false
 	}
-	want := instanceKinds(kind)
-	return want != 0 && kinds&want == want && partial&want == 0, true
+	return kindAdmission(kinds, partial, instanceKinds(kind)), true
+}
+
+// kindAdmission is what a read admitting kinds, partial of them in part, admits
+// of the instances want names: every one where it admits them and no keyword
+// it takes in refuses some (narrowedWithin), none where it admits none, and
+// some otherwise, or where want names none, as of the null.
+func kindAdmission(kinds, partial, want kindSet) merge.KindAdmission {
+	switch {
+	case want == 0:
+		return merge.AdmitsSomeOfKind
+	case kinds&want == 0:
+		return merge.AdmitsNoneOfKind
+	case kinds&want == want && partial&want == 0:
+		return merge.AdmitsEveryOfKind
+	default:
+		return merge.AdmitsSomeOfKind
+	}
 }
 
 // variantHolders returns st, written at at, and where st is an entry of a

@@ -3538,10 +3538,20 @@ union of an object and another kind, makes no structure but a refinement
 ([`allof-refinement`](#allof-refinement)). The conflict is reported and the declaration the field
 does not keep is kept verbatim, since a field of either type alone would lose what the other says.
 Where that read meets what it does not follow but which could refuse a value of some kind, a
-`not`, an `if` or a `dependentSchemas` holding a schema, a `$dynamicRef` or a `$recursiveRef` the
-bindings read as no `$ref`, a cycle of conjuncts or a `$ref` landing on no schema, the structure
-reads as stating its type; a `not` or an `if` written `null` is the keyword left out
-([`null-schema`](#null-schema)) and refuses nothing. A value type or a structure of another instance
+`not` or an `if` holding a schema saying more than a type, a `dependentSchemas` holding a schema, a
+`$dynamicRef` or a `$recursiveRef` the bindings read as no `$ref`, a cycle of conjuncts or a `$ref`
+landing on no schema, the structure reads as stating its type; a `not` of a schema stating only a
+type refuses that type's instances alone, an `if` whose `then` and `else` each state only a type
+admits what either admits, and a `not` or an `if` written `null` is the keyword left out
+([`null-schema`](#null-schema)) and refuses nothing. An alias whose chain ends at the top type yet
+says something of its values, as `{not: {type: string}}` lowers to, is judged against a type ending in
+a kind by the same read of its source and of each alias below it: disjoint where one admits no
+instance of the kind, as `{not: {type: integer}}` beside `integer` is, a conflict; the other type
+narrower where each admits every instance and a type replacing the alias loses nothing it says, what
+a node declared apart keeps verbatim staying where it is declared, as `{not: {type: string}}` beside
+`integer` is; and an overlap otherwise. That read takes an `if` as either branch admitting, which
+shows a kind admitted at all and never admitted whole, so an alias keeping one is narrowed by
+nothing. A value type or a structure of another instance
 type is narrower than it, in either order, where it and each alias
 naming it hold no more than an alias of `{}` may to be read as `{}`, and overlaps it otherwise,
 since a type replacing it would lose what it holds. So a structure written at the declaration
@@ -3763,7 +3773,11 @@ model to compose with, an opaque scalar, a node a degraded lowering minted, or m
 that keeps them from composing), since which of them the field keeps then follows declaration
 order. No declaration is dropped without a
 diagnostic. A dropped declaration's `default`, constraints and examples go with
-its type rather than folding onto the winner — they describe the shape that lost, and adopting them
+its type rather than folding onto the winner, and so does each entry its property keeps verbatim
+under `Unmodeled` for want of a home on its type, as `properties` beside an `allOf` lowered to a use
+of one of its entries is, which the declaration kept verbatim holds; one saying something of the
+field, a note, a use-bound keyword or an extension, folds as its docs do. They describe the shape
+that lost, and adopting them
 would leave one field asserting two contradictory things, with nothing downstream comparing a
 value's kind to its property's type; this is keyed on the type being dropped, not on the drop being
 called a conflict. A declaration folded into the field is reported as well where no one value says
@@ -4147,9 +4161,14 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_AFormatMeetsTheKindItNarrows`,
   `merge.TestBoundsBeside_ReadsEveryAliasOfTheChain`,
   `merge.TestSourceVocabularyAdmission_ReadsAKeptEntryByItsKeyword`,
-  `schema.TestAllOf_AFormatAloneMeetsTheKindItNarrows`
-- Status: partly built: a structure that refuses some kinds only through a `not` or an `if` reads
-  as stating its type, so it conflicts with a kind it admits (#1671); two enums of value types neither within the other (`int32` against `uint32`) overlap,
+  `schema.TestAllOf_AFormatAloneMeetsTheKindItNarrows`,
+  `merge.TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits`,
+  `merge.TestFold_ADroppedDeclarationsShapeGoesWithIt`,
+  `schema.TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind`,
+  `e2e.TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit`
+- Status: partly built: a structure whose read takes in an `if` takes it as admitting what either
+  branch admits, though its condition may send every instance of a kind to a branch refusing it,
+  and an alias of the top type keeping an `if` is narrowed by no kind (#1671); two enums of value types neither within the other (`int32` against `uint32`) overlap,
   keeping the later, though they share values, since the IR has no value type for what both admit;
   an alias adding docs to the null it adds is not read as adding null alone, though a reference
   carries an alias's docs to its use, since a use site whose `$ref` chain runs on past the alias

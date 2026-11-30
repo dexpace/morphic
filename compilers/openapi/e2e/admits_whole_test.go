@@ -124,8 +124,9 @@ var typedTargets = []struct {
 // a T admitting no object alone is no structure but a use of T keeping its
 // `properties`, so beside the kind in the other allOf entry it folds as the
 // $ref to T does, the field the same node as D's, which writes the $ref:
-// nothing conflicts, and T's narrowing reaches the field, at 3.0 and 3.1, in
-// both orders of the components and of the entries.
+// nothing conflicts, and T's narrowing reaches the field, as does its
+// `properties`, on the field or in the declaration a fold dropping it keeps,
+// at 3.0 and 3.1, in both orders of the components and of the entries.
 func TestCompile_AnAllOfOverATypedTargetFoldsAsItsRef(t *testing.T) {
 	t.Parallel()
 	for _, tc := range typedTargets {
@@ -147,7 +148,7 @@ func TestCompile_AnAllOfOverATypedTargetFoldsAsItsRef(t *testing.T) {
 						refTarget, _ := redeclaredField(t, doc, diags, "type/openapi/components/schemas/D", "p", "/components/schemas/D")
 						assert.Equal(t, refTarget, target, "the field is what the $ref spelling gives")
 						requireHeld(t, fieldClosure(t, doc, "type/openapi/components/schemas/C", "p"),
-							[][]string{{tc.fact}, {`"openapi:properties"`}})
+							[][]string{{tc.fact}, {`"openapi:properties"`, `"properties":{"a":{"type":"string"}}`}})
 					})
 				})
 			}

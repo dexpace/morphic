@@ -258,9 +258,9 @@ func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef
 	case aBare && bBare:
 		return fromTypeformat(typeformat.Relate(ap.PrimitiveKind, bp.PrimitiveKind))
 	case bBare:
-		return j.nodeAgainstBare(a, at, b, bp.PrimitiveKind)
+		return j.nodeAgainstBare(a, at, j.sites.written[0], depth, b, bp.PrimitiveKind)
 	case aBare:
-		return j.nodeAgainstBare(b, bt, a, ap.PrimitiveKind).flipped()
+		return j.nodeAgainstBare(b, bt, j.sites.written[1], depth, a, ap.PrimitiveKind).flipped()
 	case aFor != relUnrelated && bFor == relUnrelated:
 		return aFor
 	case bFor != relUnrelated && aFor == relUnrelated:
@@ -383,6 +383,8 @@ func (j typeJudge) classify(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 	au, bu := j.unaliased(at), j.unaliased(bt)
 	aSites, bSites := j.sites.written[0], j.sites.written[1]
 	switch {
+	case aok && bok && (ak.primitive == ir.PrimitiveAny) != (bk.primitive == ir.PrimitiveAny):
+		return topAliasAgainstKindNode(j, at, ak, aSites, bt, bk, bSites, depth)
 	case aok && ak.primitive == ir.PrimitiveAny, bok && bk.primitive == ir.PrimitiveAny:
 		return relUnrelated
 	case aok && bok:
@@ -456,12 +458,21 @@ func chainsAsking(registryValue registry, walk FieldDeclarationContext, start ir
 }
 
 // sourceAdmits reports whether the source written at at admits every instance
-// of kind, by a read of walk's that follows all it writes
-// (FieldDeclarationContext.Admits): one that does not decides nothing, and the
-// structure stays disjoint from the other type.
+// of kind (sourceAdmission): where the read cannot tell, the structure stays
+// disjoint from the other type.
 func sourceAdmits(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) bool {
-	admits, exact := walk.Admits(at, kind)
-	return admits && exact
+	return sourceAdmission(walk, at, kind) == AdmitsEveryOfKind
+}
+
+// sourceAdmission is what the source written at at admits of the instances of
+// kind, by a read of walk's (FieldDeclarationContext.Admits): one that does not
+// follow all the source writes decides nothing, read as admitting some.
+func sourceAdmission(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) KindAdmission {
+	admission, exact := walk.Admits(at, kind)
+	if !exact {
+		return AdmitsSomeOfKind
+	}
+	return admission
 }
 
 // primitiveInstance returns the kind of JSON instance a value of primitiveKind
@@ -906,15 +917,17 @@ func isDegraded(td ir.TypeDef) bool {
 	return ok
 }
 
-// nodeAgainstBare compares a Scalar, Enum or Literal (ref, resolved to td)
-// against the bare primitive ref bare, of kind bareKind, from the node's side,
-// a Scalar by its kind and held format (kindOf, relateKinds). Any other node is
-// unrelated. Where an Enum's kind and the bare kind overlap, the pair is
-// disjoint when the bare kind refuses every member, as literalAgainst judges one
-// value, so an enum with no members is disjoint from any such kind. An enum or a
-// literal behind aliases is judged by its members or its value, which the
-// aliases can only narrow.
-func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, td ir.TypeDef, bare ir.TypeRef, bareKind ir.PrimitiveKind) relation {
+// nodeAgainstBare compares a Scalar, Enum or Literal (ref, resolved to td,
+// written at sites, judged at depth) against the bare primitive ref bare, of
+// kind bareKind, from the node's side: a Scalar by its kind and held format
+// (relateKinds), a format it meets the kind at (formatMeetKind), or what its
+// source admits (topAliasAgainstKind). Any other node is unrelated. An Enum
+// overlapping the kind is disjoint from it where the kind refuses every member
+// (literalAgainst), as with no members. An enum or a literal behind aliases is
+// judged by its members or its value, which the aliases only narrow.
+func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, td ir.TypeDef, sites []ir.Provenance, depth int, bare ir.TypeRef,
+	bareKind ir.PrimitiveKind,
+) relation {
 	end := j.unaliased(td)
 	if lit, ok := end.(*ir.Literal); ok {
 		return literalAgainst(lit.Value, valueKind{primitive: bareKind}, bare.Nullable)
@@ -935,6 +948,9 @@ func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, td ir.TypeDef, bare ir.TypeRe
 	}
 	if _, met := formatMeetKind(j.registry, td, bareKind); met {
 		return relMeet
+	}
+	if rel, read := topAliasAgainstKind(j, td, valueKindValue, sites, depth, primitiveInstance(bareKind)); read {
+		return rel
 	}
 	if rel == secondTypeIsNarrower {
 		rel = relOverlap

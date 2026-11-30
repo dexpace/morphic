@@ -60,15 +60,56 @@ func (sourceVocabularyAdmission) AdmitsUnderKeptEntry(key string, entry ir.Unmod
 		return lengthAdmission(keyword, entry.Value, value)
 	case "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf":
 		return numberAdmission(keyword, entry.Value, value)
-	case "$comment", "title", "description", "readOnly", "writeOnly", "default", "example", "examples",
-		"deprecated", "externalDocs", "xml", "contentMediaType", "contentEncoding", "contentSchema":
+	case "default", "example", "examples", "contentMediaType", "contentEncoding", "contentSchema":
 		return ir.AdmitsYes
 	default:
-		if strings.HasPrefix(keyword, "x-") {
+		if fieldNoteKeyword(keyword) {
 			return ir.AdmitsYes
 		}
 		return ir.AdmitsUnknown
 	}
+}
+
+// fieldNoteKeyword reports whether keyword says something of a field rather
+// than of its values: a note, a use-bound keyword or an extension.
+func fieldNoteKeyword(keyword string) bool {
+	switch keyword {
+	case "$comment", "title", "description", "readOnly", "writeOnly", "deprecated", "externalDocs", "xml":
+		return true
+	default:
+		return strings.HasPrefix(keyword, "x-")
+	}
+}
+
+// withoutShapeEntries returns given, what the declaration written at
+// declared, one the field drops, keeps on its property, less each entry
+// describing the type that lost, which goes with it as its default,
+// constraints and examples do (docs/compilers/openapi.md#allof-redeclared-property):
+// a keyword the declaration writes itself, kept under its own key for want of
+// a home on its type, but one saying something of the field
+// (fieldNoteKeyword), which folds as its docs do. What a fold kept of other
+// declarations stays. It writes to no map it was given.
+func withoutShapeEntries(declared ir.Provenance, given ir.Unmodeled) ir.Unmodeled {
+	var out ir.Unmodeled
+	for key, entry := range given {
+		keyword, ok := strings.CutPrefix(key, annotation.EntryKey("", ""))
+		shape := ok && !strings.Contains(keyword, "/") && !fieldNoteKeyword(keyword) && writtenAtOrUnder(entry.Provenance, declared)
+		if shape {
+			continue
+		}
+		if out == nil {
+			out = ir.Unmodeled{}
+		}
+		out[key] = entry
+	}
+	return out
+}
+
+// writtenAtOrUnder reports whether at is declared or a place within it, in its
+// document.
+func writtenAtOrUnder(at, declared ir.Provenance) bool {
+	return at.Source == declared.Source &&
+		(at.Pointer == declared.Pointer || strings.HasPrefix(string(at.Pointer), string(declared.Pointer)+"/"))
 }
 
 // valueInstanceKinds returns the JSON instance kind value is, a number with

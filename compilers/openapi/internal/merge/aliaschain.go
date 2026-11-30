@@ -76,9 +76,10 @@ func joinAdds(near, far aliasAdds) aliasAdds {
 // instanceAdmission is what a chain says of an instance of one kind: whether
 // every site of it admits every instance of the kind
 // (FieldDeclarationContext.Admits), its end a structure, and whether each of
-// them says nothing beyond its Base, none carried.
+// them says nothing beyond its Base, none carried; and whether a site of it
+// admits none.
 type instanceAdmission struct {
-	admits, saysNothing bool
+	admits, saysNothing, none bool
 }
 
 // admissionOf returns the readings' answers for an instance of kind, read from
@@ -95,10 +96,12 @@ func (readings *AliasChainReadings) admissionOf(kind JSONInstanceKind) *ir.Alias
 			return instanceAdmission{admits: true, saysNothing: true}
 		},
 		func(scalar *ir.Scalar, next instanceAdmission) instanceAdmission {
-			if !next.admits || !sourceAdmits(readings.walk, scalar.Provenance, kind) {
-				return instanceAdmission{}
+			admission := sourceAdmission(readings.walk, scalar.Provenance, kind)
+			out := instanceAdmission{none: next.none || admission == AdmitsNoneOfKind}
+			if next.admits && admission == AdmitsEveryOfKind {
+				out.admits, out.saysNothing = true, next.saysNothing && aliasAddsNothingBeyondBase(scalar, false)
 			}
-			return instanceAdmission{admits: true, saysNothing: next.saysNothing && aliasAddsNothingBeyondBase(scalar, false)}
+			return out
 		})
 	readings.admits[kind] = answers
 	return answers
