@@ -303,6 +303,10 @@ func meaningText(td ir.TypeDef, edges []ir.TypeID) (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	edgeTexts := make(map[string]bool, len(edges))
+	for _, edge := range edges {
+		edgeTexts[string(edge)] = true
+	}
 	tokens := newEncodingTokens(raw)
 	var out strings.Builder
 	skipAt := -1
@@ -320,7 +324,7 @@ func meaningText(td ir.TypeDef, edges []ir.TypeID) (string, bool) {
 			// A name is a node's or a member's Naming, an object; an encoding's
 			// or XML hint's name, a string, says what it reads.
 			skipAt = depth
-		case place != verbatimToken && tokenKind == '"' && slices.Contains(edges, ir.TypeID(text)):
+		case place != verbatimToken && tokenKind == '"' && edgeTexts[text]:
 			out.WriteString("\"\x00")
 		default:
 			out.WriteString(tokenKind.String() + text + "\x00")

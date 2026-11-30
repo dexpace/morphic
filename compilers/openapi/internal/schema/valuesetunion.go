@@ -24,9 +24,13 @@ const maxValueSetSchemas = 256
 // Enum where they share none, each branch sharing no member dead
 // (docs/compilers/openapi.md#allof-refinement). It returns false for any
 // other union, which the branches' kinds decide.
-func readValueSetUnion(loweringContext lowering.Ctx, c conjunction, elected conjunctionUnion, rest conjunctionRest) (unionReading, bool) {
-	if !rest.set.fixed || len(c.passed()) > 0 || !pureValueSets(loweringContext, elected.branches()) {
+func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, elected conjunctionUnion, rest conjunctionRest,
+) (unionReading, bool) {
+	if len(c.passed()) > 0 || !pureValueSets(loweringContext, elected.branches()) {
 		return unionReading{}, false
+	}
+	if !rest.set.fixed {
+		return readValueSetMeet(loweringContext, schema, elected, rest)
 	}
 	admissionReaderValue := newAdmissionReader(loweringContext)
 	union := admissionReaderValue.union(elected.branches())

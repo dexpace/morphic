@@ -4,6 +4,7 @@
 package e2e_test
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
@@ -198,5 +200,160 @@ func TestUnionBesideBody_ATypeListBranchIsSplitByKind(t *testing.T) {
 				assert.JSONEq(t, `{"maxLength":5,"uniqueItems":false}`, own.Variants[0].Base.Constraints, "the branch's own bound is kept")
 			})
 		}
+	}
+}
+
+// refBodyShared are the components the $ref-body rows name: the body's
+// scalar, a uuid and a patterned string a branch names, and the allOf of the
+// body and each branch, whose lowering each variant is.
+var refBodyShared = []string{
+	"B: {type: string, maxLength: 40}",
+	"U: {type: string, format: uuid}",
+	"C: {type: string, pattern: '^c'}",
+	"TwinUuid: {allOf: [{$ref: '#/components/schemas/B'}, {format: uuid}]}",
+	"TwinFoo: {allOf: [{$ref: '#/components/schemas/B'}, {format: foo}]}",
+	"TwinU: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/U'}]}",
+	"TwinC: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/C'}]}",
+}
+
+// forgiveLaterVersionRefSiblings takes out of a 3.0 document's spellings
+// writing keywords beside the body's $ref, flat and with the union on an
+// entry, the warning that a $ref's siblings are a later version's construct.
+func forgiveLaterVersionRefSiblings(readings map[bool]map[string]map[string]map[string]spelledPosition) {
+	const later = "warning openapi/later-version-construct"
+	for _, byRow := range readings {
+		for _, bySpelling := range byRow {
+			for _, spelling := range []string{"Flat", "UnionEntry"} {
+				for position, reading := range bySpelling[spelling] {
+					reading.Findings = slices.DeleteFunc(slices.Clone(reading.Findings), func(finding string) bool { return finding == later })
+					bySpelling[spelling][position] = reading
+				}
+			}
+		}
+	}
+}
+
+// sameNode holds got, a variant's view, to want, the view of the node its
+// allOf twin lowers to, in all but where each stands.
+func sameNode(t *testing.T, want, got bodyView, label string) {
+	t.Helper()
+	want.Space, got.Space, want.Nullable, got.Nullable = "", "", false, false
+	assert.Equal(t, want, got, "%s lowers as its allOf twin", label)
+}
+
+// TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf holds that a union
+// beside a body that is one $ref to a scalar is a Union of the branches, each
+// lowered as the allOf of that $ref and the branch lowers, in every spelling,
+// at 3.0 and 3.1: a recognized format the primitive it elects with the $ref
+// kept, an unrecognized one restricting the target, and a $ref branch the one
+// of the two $refs the election keeps as the base with the other kept. The
+// target's bounds stay its own, on no Constraints of the Union.
+func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
+	t.Parallel()
+	const body = "$ref: '#/components/schemas/B'"
+	rows := conjunctionRows(map[string][2]string{
+		"Formats": {body, "oneOf: [{format: uuid}, {format: foo}]"},
+		"Refs":    {body, "anyOf: [{$ref: '#/components/schemas/U'}, {$ref: '#/components/schemas/C'}]"},
+	})
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			readings := compileSpellingRowsWith(t, openapi.Options{}, version, refBodyShared, rows)
+			if version == "3.0.3" {
+				forgiveLaterVersionRefSiblings(readings)
+			}
+			requireSpellingsAlike(t, readings, rows, "Flat")
+			twins := map[string][]string{"Formats": {"TwinUuid", "TwinFoo"}, "Refs": {"TwinU", "TwinC"}}
+			for row, names := range twins {
+				union := readings[false][row]["Flat"]["component"].View
+				require.Equal(t, ir.KindUnion, union.Kind, row)
+				require.Len(t, union.Variants, len(names), row)
+				assert.Empty(t, union.Constraints, "%s: the target's bounds stay its own", row)
+				assert.Empty(t, union.Kept, "%s: each variant conjoins the $ref", row)
+				doc := compileRefTwins(t, version)
+				for i, name := range names {
+					sameNode(t, viewOfComponent(doc, name, ""), union.Variants[i], row+" "+name)
+				}
+			}
+		})
+	}
+}
+
+// compileRefTwins compiles refBodyShared at version.
+func compileRefTwins(t *testing.T, version string) *ir.Document {
+	t.Helper()
+	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{
+		{Path: "twins.yaml", Data: []byte(admissionSpec(version, "", refBodyShared...))},
+	}, compilers.Options{})
+	require.NoError(t, err)
+	requireVerifies(t, doc, diags)
+	return doc
+}
+
+// TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits holds that a
+// union whose branches are all value sets, beside a body, is one value-set
+// conjunct in every spelling, at 3.0 and 3.1: the Enum of an anyOf's members,
+// or of those one branch of a oneOf alone holds, JSON equality making 2 and
+// 2.0 one, that the body admits, typed by them, holding the body's bounds. A
+// member the body refuses is dropped and reported; a pattern the value reader
+// reads none of leaves the member in, the bound kept. The union is kept once,
+// as validation logic but beside a branch holding no member, which degrades it.
+func TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits(t *testing.T) {
+	t.Parallel()
+	rows := conjunctionRows(map[string][2]string{
+		"AnyOfStrings": {"type: string", "anyOf: [{enum: [a, b]}, {enum: [b, c]}]"},
+		"OneOfStrings": {"type: string", "oneOf: [{enum: [a, b]}, {enum: [b]}]"},
+		"Numbers":      {"type: number", "oneOf: [{enum: [1, 2]}, {enum: [2.0, 3]}]"},
+		"Refused":      {"type: string, maxLength: 1", "oneOf: [{enum: [a]}, {enum: [bb]}]"},
+		"Bounded":      {"type: number, minimum: 2", "anyOf: [{const: 1}, {enum: [2, 3]}]"},
+		"Pattern":      {"type: string, pattern: '^a'", "anyOf: [{enum: [ab]}, {enum: [b]}]"},
+	})
+	text := func(values ...string) []string {
+		out := make([]string, 0, len(values))
+		for _, v := range values {
+			out = append(out, fmt.Sprint(ir.Value{Kind: ir.ValueString, String: v}))
+		}
+		return out
+	}
+	numbers := func(values ...string) []string {
+		out := make([]string, 0, len(values))
+		for _, v := range values {
+			out = append(out, fmt.Sprint(ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(v)}))
+		}
+		return out
+	}
+	want := map[string]struct {
+		members     []string
+		constraints string
+		kept        ir.UnmodeledReason
+		refused     bool
+	}{
+		"AnyOfStrings": {text("a", "b", "c"), "", ir.ReasonValidationOnly, false},
+		"OneOfStrings": {text("a"), "", ir.ReasonDegradedLowering, false},
+		"Numbers":      {numbers("1", "3"), "", ir.ReasonValidationOnly, false},
+		"Refused":      {text("a"), `{"maxLength":1,"uniqueItems":false}`, ir.ReasonDegradedLowering, true},
+		"Bounded":      {numbers("2", "3"), `{"min":"2","uniqueItems":false}`, ir.ReasonDegradedLowering, true},
+		"Pattern":      {text("ab", "b"), `{"pattern":"^a","uniqueItems":false}`, ir.ReasonValidationOnly, false},
+	}
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			readings := compileSpellingRowsWith(t, openapi.Options{}, version, nil, rows)
+			requireSpellingsAlike(t, readings, rows, "Flat")
+			for row, expected := range want {
+				flat := readings[false][row]["Flat"]["component"]
+				require.Equal(t, ir.KindEnum, flat.View.Kind, row)
+				assert.Equal(t, expected.members, flat.View.Members, row)
+				if expected.constraints != "" {
+					assert.JSONEq(t, expected.constraints, flat.View.Constraints, row)
+				}
+				require.Len(t, flat.View.Kept, 1, "%s keeps the union once", row)
+				for _, reason := range flat.View.Kept {
+					assert.Equal(t, expected.kept, reason, row)
+				}
+				assert.Equal(t, expected.refused, slices.Contains(flat.Findings, "warning "+diag.UnsatisfiableSchema),
+					"%s reports a refused member", row)
+			}
+		})
 	}
 }

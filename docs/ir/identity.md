@@ -35,7 +35,11 @@ names no element of an array (RFC 6901 §4), so no pointer and no other minted k
 OpenAPI compiler's fold of a field's declarations mints at `<schema>/allOf/properties/<name>` in the
 `composed` namespace, the schema the narrowest holding every declaration, a path no schema is written
 at, so the ID is a function of the set of declarations
-([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
+([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)). The node a
+branch listing several types lowers each type to, where a body split by kind is distributed over
+them, stands at its variant's key and `/type/-/<i>` in the namespace of a node found there, as no
+pointer names a node beneath `type`, a string or a list of strings: a `$ref` to it resolves to
+nothing.
 
 ## Across documents
 

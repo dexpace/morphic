@@ -132,6 +132,8 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		}
 		standsHere := standing && refinement.principalIs(entry)
 		switch {
+		case conjoinedRef(loweringContext, schema, entry):
+			// Each variant of the union conjoins it, as an allOf of the two.
 		case keepsRef(refinement, entry, loopLink):
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
 		case entry.schema.Ref != nil:
