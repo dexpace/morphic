@@ -1,0 +1,202 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package e2e_test
+
+import (
+	"maps"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/ir"
+)
+
+// conjunctionSpellings writes union beside body in the four places a
+// conjunction holds them: flat, the union on an allOf entry beside the body,
+// the body on one beside the union, and each on an entry of its own.
+func conjunctionSpellings(body, union string) map[string]string {
+	return map[string]string{
+		"Flat":        "{" + body + ", " + union + "}",
+		"UnionEntry":  "{" + body + ", allOf: [{" + union + "}]}",
+		"BodyEntry":   "{allOf: [{" + body + "}], " + union + "}",
+		"BothEntries": "{allOf: [{" + body + "}, {" + union + "}]}",
+	}
+}
+
+// conjunctionRows writes each named body and union in every spelling
+// conjunctionSpellings gives.
+func conjunctionRows(cases map[string][2]string) []spellingRow {
+	rows := make([]spellingRow, 0, len(cases))
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		rows = append(rows, spellingRow{name, conjunctionSpellings(cases[name][0], cases[name][1])})
+	}
+	return rows
+}
+
+// policies are the nullable-inference policy on and off, by name.
+var policies = map[string]openapi.Options{
+	"on":  {},
+	"off": {NullableInference: openapi.NullableInference{Disabled: true}},
+}
+
+// stringOrNull is a string admitting null as version spells it.
+func stringOrNull(version string) string {
+	if version == "3.0.3" {
+		return "type: string, nullable: true"
+	}
+	return "type: [string, 'null']"
+}
+
+// TestUnionBesideBody_OneLiveBranchIsThePosition holds that a union beside a
+// string body, one branch of which alone lives, lowers to that branch
+// conjoined with the string, not a Union of one variant, in every spelling, at
+// 3.0 and 3.1, under either policy where the body admits null: a format is its
+// primitive, a branch writing a bound its own node beneath the body's bound,
+// and a $ref the node it names. The union is kept once, as degraded_lowering,
+// with the one warning naming its dead branch.
+func TestUnionBesideBody_OneLiveBranchIsThePosition(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		rows := conjunctionRows(map[string][2]string{
+			"Format":  {"type: string", "oneOf: [{type: integer}, {format: uuid}]"},
+			"Bounded": {"type: string, maxLength: 9", "oneOf: [{type: integer}, {format: uuid, minLength: 2}]"},
+			"Ref":     {"type: string", "anyOf: [{type: boolean}, {$ref: '#/components/schemas/S'}]"},
+			"Null":    {stringOrNull(version), "oneOf: [{type: integer}, {format: uuid}]"},
+		})
+		for policy, options := range policies {
+			t.Run(version+"/"+policy, func(t *testing.T) {
+				t.Parallel()
+				readings := compileSpellingRowsWith(t, options, version, []string{"S: {type: string, description: s}"}, rows)
+				requireSpellingsAlike(t, readings, rows, "Flat")
+				for row, base := range map[string]string{"Format": "uuid", "Ref": "component S", "Null": "uuid"} {
+					view := readings[false][row]["Flat"]["component"].View
+					require.Equal(t, ir.KindScalar, view.Kind, "%s is its one live branch's node, no Union", row)
+					require.NotNil(t, view.Base, row)
+					assert.Equal(t, base, view.Base.Ref, row)
+					assert.Len(t, view.Kept, 1, "%s keeps its union once", row)
+					assert.Equal(t, row == "Null", view.Nullable, "%s admits null as its body does", row)
+				}
+				bounded := readings[false]["Bounded"]["Flat"]["component"].View
+				require.Equal(t, ir.KindScalar, bounded.Kind)
+				assert.JSONEq(t, `{"maxLength":9,"uniqueItems":false}`, bounded.Constraints, "the body's bound is the position's")
+				require.NotNil(t, bounded.Base)
+				assert.JSONEq(t, `{"minLength":2,"uniqueItems":false}`, bounded.Base.Constraints, "the branch's is its own node's")
+				for _, row := range rows {
+					findings := readings[false][row.name]["Flat"]["component"].Findings
+					assert.Contains(t, findings, "warning "+diag.UnsatisfiableSchema, "%s names its dead branch", row.name)
+				}
+			})
+		}
+	}
+}
+
+// nullBranch is a branch admitting null alone as version spells it.
+func nullBranch(version string) string {
+	if version == "3.0.3" {
+		return "type: object, enum: [null], nullable: true"
+	}
+	return "type: 'null'"
+}
+
+// TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject holds that a union of
+// null branches alone beside an object keeping null out lowers, in every
+// spelling and at 3.0 and 3.1, with the nullable-inference policy on, to the
+// object's Model behind a reference admitting null that the policy marks, its
+// members staying members, the union said and the branch's info at it, with no
+// warning; what a branch writes beside its null, and a union passed over, are
+// kept on the Model. With the policy off the null branch is dead: the Model
+// keeps the union, and the schema draws the warning that no instance
+// satisfies it.
+func TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject(t *testing.T) {
+	t.Parallel()
+	const object = "type: object, properties: {a: {type: string}}"
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		null := nullBranch(version)
+		rows := conjunctionRows(map[string][2]string{
+			"Lone":       {object, "oneOf: [{" + null + "}]"},
+			"Described":  {object, "oneOf: [{" + null + ", description: none}]"},
+			"PassedOver": {object, "oneOf: [{" + null + "}], anyOf: [{" + null + "}, {type: object, required: [a]}]"},
+		})
+		for policy, options := range policies {
+			t.Run(version+"/"+policy, func(t *testing.T) {
+				t.Parallel()
+				readings := compileSpellingRowsWith(t, options, version, nil, rows)
+				requireSpellingsAlike(t, readings, rows, "Flat")
+				for _, row := range []string{"Lone", "Described", "PassedOver"} {
+					flat := readings[false][row]["Flat"]["component"]
+					require.Equal(t, ir.KindModel, flat.View.Kind, "%s is its object", row)
+					assert.Equal(t, []string{"a"}, flat.View.Properties, "%s: its members stay members", row)
+					if policy == "off" {
+						assert.False(t, flat.View.Nullable, row)
+						assert.Equal(t, ir.ReasonDegradedLowering, flat.View.Kept["openapi:oneOf"], "%s keeps its union", row)
+						assert.Contains(t, flat.Findings, "warning "+diag.UnsatisfiableSchema, row)
+						continue
+					}
+					assert.True(t, flat.View.Nullable, "%s admits the lifted null", row)
+					assert.NotContains(t, flat.View.Kept, "openapi:oneOf", "%s: the lifted union is said", row)
+					assert.Contains(t, flat.Findings, "info "+diag.InferredNullable, row)
+					assert.NotContains(t, flat.Findings, "warning "+diag.UnsatisfiableSchema, row)
+				}
+				if policy == "on" {
+					described := readings[false]["Described"]["Flat"]["component"].View
+					assert.Equal(t, ir.ReasonNoIRHome, described.Kept["openapi:oneOf/0"], "the branch's description is kept")
+					passed := readings[false]["PassedOver"]["Flat"]["component"].View
+					assert.Contains(t, passed.Kept, "openapi:anyOf", "the union passed over is kept")
+				}
+			})
+		}
+	}
+}
+
+// TestUnionBesideBody_ATypeListBranchIsSplitByKind holds that a branch listing
+// several types beside a body split by kind is distributed over its kinds in
+// every spelling, at 3.1 and 3.2, where a type list is written, and under
+// either policy: its variant is a Union of one node per type, the object's a
+// model composing the body's object keywords, a string's holding the body's
+// string bounds over the branch's own string node, which keeps what the
+// branch writes of strings, and a null listed is the variant's. No string the
+// source admits is left without a variant admitting it.
+func TestUnionBesideBody_ATypeListBranchIsSplitByKind(t *testing.T) {
+	t.Parallel()
+	const body = "properties: {a: {type: string}}, minLength: 3"
+	rows := conjunctionRows(map[string][2]string{
+		"ObjectString": {body, "oneOf: [{type: [object, string]}, {type: integer}]"},
+		"OwnBound":     {body, "oneOf: [{type: [string, integer], maxLength: 5, description: d}, {type: object}]"},
+		"Null":         {body, "oneOf: [{type: [object, string, 'null']}, {type: integer}]"},
+	})
+	for _, version := range []string{"3.1.0", "3.2.0"} {
+		for policy, options := range policies {
+			t.Run(version+"/"+policy, func(t *testing.T) {
+				t.Parallel()
+				readings := compileSpellingRowsWith(t, options, version, nil, rows)
+				requireSpellingsAlike(t, readings, rows, "Flat")
+				for _, row := range []string{"ObjectString", "Null"} {
+					union := readings[false][row]["Flat"]["component"].View
+					require.Equal(t, ir.KindUnion, union.Kind, row)
+					require.Len(t, union.Variants, 2, row)
+					assert.Equal(t, "integer", union.Variants[1].Ref, row)
+					listed := union.Variants[0]
+					assert.Equal(t, row == "Null", listed.Nullable, "%s: the listed null is the variant's", row)
+					require.Equal(t, ir.KindUnion, listed.Kind, "%s: the list is split by its kinds", row)
+					require.Len(t, listed.Variants, 2, row)
+					assert.Equal(t, ir.KindModel, listed.Variants[0].Kind, row)
+					assert.Equal(t, []string{"a"}, listed.Variants[0].Properties, "%s: the object composes the body's members", row)
+					assert.Equal(t, ir.KindScalar, listed.Variants[1].Kind, row)
+					assert.JSONEq(t, `{"minLength":3,"uniqueItems":false}`, listed.Variants[1].Constraints, "%s: the string holds the body's bound", row)
+					assert.Empty(t, union.Kept, "%s keeps nothing: every keyword has its kind", row)
+				}
+				own := readings[false]["OwnBound"]["Flat"]["component"].View.Variants[0]
+				require.Equal(t, ir.KindUnion, own.Kind)
+				require.Len(t, own.Variants, 2)
+				assert.Equal(t, "integer", own.Variants[1].Ref)
+				require.NotNil(t, own.Variants[0].Base, "the string variant is over the branch's own string")
+				assert.JSONEq(t, `{"maxLength":5,"uniqueItems":false}`, own.Variants[0].Base.Constraints, "the branch's own bound is kept")
+			})
+		}
+	}
+}

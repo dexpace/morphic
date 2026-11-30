@@ -118,7 +118,9 @@ func diagComposedClosure(loweringContext lowering.Ctx, model *ir.Model, schema *
 	if comp.closer.own && closedByFalseBesideMembers(comp) {
 		return diags
 	}
-	return append(diags, diagClosureReach(loweringContext, &model.Unmodeled, comp.closer, membersOfConjunction(loweringContext, schema))...)
+	return append(diags, diagClosureReach(loweringContext, &model.Unmodeled, comp.closer, func() composedMembers {
+		return membersOfConjunction(loweringContext, schema)
+	})...)
 }
 
 // keepUnclosing keeps the additionalProperties schema, the position written at

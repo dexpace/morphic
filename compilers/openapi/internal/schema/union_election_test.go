@@ -211,25 +211,27 @@ func TestUnion_TwoUnionsSharingNoValueBesideAScalarKeepBoth(t *testing.T) {
 // of an object and a $ref to a string and an anyOf of that $ref alone, beside
 // a string, beside the allOf and on two entries in either order: the oneOf is
 // elected, both declaring shape, though the anyOf's kinds are the body's; its
-// object branch shares no kind with the string, so it is dead, the Union of
-// its $ref keeping it, and the anyOf is kept as degraded_lowering.
+// object branch shares no kind with the string, so it is dead, and the one
+// live branch, its $ref, is the position's node, keeping it, with the anyOf
+// kept as degraded_lowering.
 func TestUnion_TwoUnionEntriesBesideABodyElectByCompetingKeywords(t *testing.T) {
 	t.Parallel()
 	const oneOf = "oneOf: [{type: object, properties: {x: {type: string}}}, {$ref: '#/components/schemas/Kstr'}]"
 	const anyOf = "anyOf: [{$ref: '#/components/schemas/Kstr'}]"
-	doc, _ := schema.LowerSpec(t, openapitest.ComponentSpec(`    Kstr: {type: string}
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    Kstr: {type: string}
     Beside: {allOf: [{type: string}], `+oneOf+`, `+anyOf+`}
     TwoEntries: {allOf: [{type: string}, {`+oneOf+`}, {`+anyOf+`}]}
     AnyOfFirst: {allOf: [{type: string}, {`+anyOf+`}, {`+oneOf+`}]}
 `))
-	for _, name := range []string{"Beside", "TwoEntries", "AnyOfFirst"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, "%s is a Union", name)
-		assert.True(t, union.Exclusive, "%s elects the oneOf", name)
-		assert.Len(t, union.Variants, 1, name)
-		assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:oneOf"].Reason, "%s keeps its dead branch", name)
-		require.Contains(t, union.Unmodeled, "openapi:anyOf", name)
-		assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:anyOf"].Reason, name)
+	for name, oneOfAt := range map[string]string{"Beside": "", "TwoEntries": "/allOf/1", "AnyOfFirst": "/allOf/2"} {
+		node, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s is its one live branch's node; got %T", name, typeByName(doc, name))
+		assert.Equal(t, &ir.TypeRef{Target: componentID("Kstr")}, node.Base, name)
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name+oneOfAt+"/oneOf"),
+			"%s elects the oneOf, whose object branch is dead", name)
+		assert.Equal(t, ir.ReasonDegradedLowering, node.Unmodeled["openapi:oneOf"].Reason, "%s keeps its dead branch", name)
+		require.Contains(t, node.Unmodeled, "openapi:anyOf", name)
+		assert.Equal(t, ir.ReasonDegradedLowering, node.Unmodeled["openapi:anyOf"].Reason, name)
 	}
 }
 
@@ -265,8 +267,8 @@ func TestUnion_TwoShapelessUnionsSharingNoValueBesideTheirBodyWarn(t *testing.T)
 // anyOf, read as its own keywords and the union it elects, by the null that
 // union admits where it admits null alone, whatever the union it passes over
 // admits. Beside an object, which keeps null out, the nullable-inference
-// policy lifts that null, so the position is null alone, warning only of the
-// branch of the anyOf it passes over that admits no null.
+// policy lifts that null onto the reference to the object's Model, which keeps
+// the union passed over and warns of nothing.
 func TestUnion_AnEntryElectingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {allOf: [{type: string}, {oneOf: [{type: 'null'}], anyOf: [{type: string}]}]}
@@ -277,18 +279,16 @@ func TestUnion_AnEntryElectingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 		"Str":  "(allOf/0: string, allOf/1: null, allOf/1/anyOf: string)",
 		"Nest": "(allOf/0: string, allOf/1/allOf/0: null, allOf/1/allOf/0/anyOf: string)",
 	}
-	obj, ok := typeByName(doc, "Obj").(*ir.Enum)
-	require.True(t, ok, "Obj is null alone; got %T", typeByName(doc, "Obj"))
-	assert.Empty(t, obj.Members)
+	obj, ok := typeByName(doc, "Obj").(*ir.Model)
+	require.True(t, ok, "Obj is its object; got %T", typeByName(doc, "Obj"))
+	assert.Equal(t, ir.ReasonValidationOnly, obj.Unmodeled["openapi:anyOf"].Reason, "Obj keeps the anyOf it passes over")
 	var objWarned []string
 	for _, diagnostic := range diags {
 		if diagnostic.Severity == ir.SeverityWarning && strings.Contains(string(diagnostic.Provenance.Pointer), "/Obj") {
 			objWarned = append(objWarned, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
 		}
 	}
-	require.Len(t, objWarned, 1)
-	assert.Contains(t, objWarned[0], "/components/schemas/Obj/allOf/1/anyOf: 1 of the 2 branches of this anyOf", "the object branch admits no null")
-	assert.Contains(t, objWarned[0], "anyOf/1: object")
+	assert.Empty(t, objWarned, "Obj warns of nothing: its object branch lives beside the object")
 	for name, names := range want {
 		var warned []string
 		for _, diagnostic := range diags {

@@ -46,26 +46,8 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	var buildDiags []ir.Diagnostic
 	conjoined := conjoinedKind(loweringContext, at, schema)
 	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		unionAt := standingUnionAt(loweringContext, schema, pointer, st)
-		def, unionDiags := buildUnion(loweringContext, ts, unionAt, common,
-			func(b *statement.Statement, vptr jsontext.Pointer) ir.TypeRef {
-				ref, refDiags := conjoinedVariant(loweringContext, ts, depth, b, vptr, conjoined, composedBody{schema: at, union: unionAt,
-					comp: allOfComposition{pointer: st.pointer(pointer)}})
-				buildDiags = append(buildDiags, refDiags...)
-				return ref
-			})
-		buildDiags = append(buildDiags, unionDiags...)
-		buildDiags = append(buildDiags, keepStandingDead(loweringContext, &def.Unmodeled, at, unionAt, st)...)
-		if st.of == nil {
-			buildDiags = append(buildDiags, keepEntryUnions(loweringContext, &def.Unmodeled, schema, pointer)...)
-		}
-		cons, consDiags := ConstraintsOf(loweringContext, &def.Unmodeled, schema, st.foldedEntries(loweringContext, schema, pointer), pointer, st.homes.value)
-		def.Constraints = cons
-		buildDiags = append(buildDiags, consDiags...)
-		read := nodeBoundsRead(schema, st.homes.value, def.Constraints, def.Unmodeled)
-		if def.Discriminator != nil {
-			read |= keyBit("discriminator")
-		}
+		def, read, defDiags := buildStandingUnion(loweringContext, ts, depth, schema, pointer, st, conjoined, common)
+		buildDiags = append(buildDiags, defDiags...)
 		return def, read
 	})
 	said := branchesSay(loweringContext, schema, schema)
@@ -80,6 +62,58 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		diags = append(diags, diagUnionsShareNothing(loweringContext, at, pointer, unionShape)...)
 	}
 	return built, ref, slices.Concat(diags, nullDiags, liftedNullFindings(loweringContext, at, schema, pointer))
+}
+
+// buildStandingUnion builds the node schema's union, written at pointer,
+// lowers to where st says it stands, conjoined with kind where that names one
+// (conjoinedKind), and returns it with what it read: the Union of the live
+// branches, or, where one branch alone lives conjoined with kind, that
+// branch's node (buildSoleConjoined). Each holds the value bounds written
+// beside the union and keeps what its dead branches leave.
+func buildStandingUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+	st stand, kind statement.JSONSchemaTypeName, common ir.TypeCommon,
+) (ir.TypeDef, keySet, []ir.Diagnostic) {
+	at := st.position(schema)
+	unionAt := standingUnionAt(loweringContext, schema, pointer, st)
+	var diags []ir.Diagnostic
+	variantType := func(b *statement.Statement, vptr jsontext.Pointer) ir.TypeRef {
+		ref, refDiags := conjoinedVariant(loweringContext, ts, depth, b, vptr, kind, composedBody{schema: at, union: unionAt,
+			comp: allOfComposition{pointer: st.pointer(pointer)}})
+		diags = append(diags, refDiags...)
+		return ref
+	}
+	variants, exclusive, variantDiags := buildVariants(loweringContext, unionAt, &common, variantType)
+	if kind != "" && unionAt.disc == nil && len(variants) == 1 {
+		// One live branch conjoined with the body's kind is the choice the
+		// union leaves, so the position is that branch's node; the reference
+		// to the position holds what it admits of null.
+		scalar := &ir.Scalar{TypeCommon: common, Base: &ir.TypeRef{Target: variants[0].Type.Target}}
+		cons, read, keptDiags := keepBesideStandingUnion(loweringContext, schema, pointer, st, unionAt, &scalar.Unmodeled)
+		scalar.Constraints = cons
+		return scalar, read, slices.Concat(diags, variantDiags, keptDiags)
+	}
+	union, unionDiags := unionOfVariants(loweringContext, ts, unionAt, common, variants, exclusive)
+	cons, read, keptDiags := keepBesideStandingUnion(loweringContext, schema, pointer, st, unionAt, &union.Unmodeled)
+	union.Constraints = cons
+	if union.Discriminator != nil {
+		read |= keyBit("discriminator")
+	}
+	return union, read, slices.Concat(diags, variantDiags, unionDiags, keptDiags)
+}
+
+// keepBesideStandingUnion keeps on unmodeled, the node schema's union unionAt
+// lowered to where st says, what its dead branches leave and what the entries'
+// unions it passes over say, and returns the value bounds written beside the
+// union that node holds, with what it read.
+func keepBesideStandingUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, st stand, unionAt unionAt,
+	unmodeled *ir.Unmodeled,
+) (*ir.Constraints, keySet, []ir.Diagnostic) {
+	diags := keepStandingDead(loweringContext, unmodeled, st.position(schema), unionAt, st)
+	if st.of == nil {
+		diags = append(diags, keepEntryUnions(loweringContext, unmodeled, schema, pointer)...)
+	}
+	cons, consDiags := ConstraintsOf(loweringContext, unmodeled, schema, st.foldedEntries(loweringContext, schema, pointer), pointer, st.homes.value)
+	return cons, nodeBoundsRead(schema, st.homes.value, cons, *unmodeled), append(diags, consDiags...)
 }
 
 // keepEntryUnions keeps on unmodeled, the Union schema, written at pointer,
@@ -554,6 +588,43 @@ type variantTypeFunc func(b *statement.Statement, vptr jsontext.Pointer) ir.Type
 // (docs/ir/unions.md).
 func buildUnion(loweringContext lowering.Ctx, ts *compile.Types, unionAtValue unionAt, common ir.TypeCommon, variantType variantTypeFunc,
 ) (*ir.Union, []ir.Diagnostic) {
+	variants, exclusive, diags := buildVariants(loweringContext, unionAtValue, &common, variantType)
+	node, nodeDiags := unionOfVariants(loweringContext, ts, unionAtValue, common, variants, exclusive)
+	return node, append(diags, nodeDiags...)
+}
+
+// unionOfVariants is the Union of variants, the union unionAtValue's, exclusive where
+// it says, with the discriminator standing with it (buildUnion).
+func unionOfVariants(loweringContext lowering.Ctx, ts *compile.Types, unionAtValue unionAt, common ir.TypeCommon, variants []ir.Variant, exclusive bool,
+) (*ir.Union, []ir.Diagnostic) {
+	node := &ir.Union{
+		TypeCommon: common,
+		Variants:   variants,
+		Exclusive:  exclusive,
+		Closed:     true,
+	}
+	var branchIndexValue *branchIndex
+	if unionAtValue.disc != nil {
+		branchIndexValue = indexBranches(loweringContext, unionAtValue, variants)
+	}
+	disc, diags := lowerDiscriminator(loweringContext, ts, unionAtValue.disc, unionAtValue.discAt, nil, branchIndexValue)
+	node.Discriminator = disc
+	node.WireTagged = disc != nil
+	diags = append(diags, keepEntryDiscriminatorKeys(loweringContext, node, unionAtValue)...)
+	diags = append(diags, keepDeadRoutes(loweringContext, node, unionAtValue)...)
+	diags = append(diags, spellImplicitRoutes(loweringContext, unionAtValue, node, common.Provenance.Pointer)...)
+	deferUnionTags(loweringContext, ts, unionAtValue, node, common.Provenance.Pointer)
+	return node, diags
+}
+
+// buildVariants lowers the variants of the union unionAtValue, one per
+// branch that is one (variantBranch), each by variantType, and keeps on
+// common what the union says beside them: the combinator it passes over
+// (preserveUnusedCombinator) and what its null branches write
+// (liveNullBranchKeeps). It returns the variants and whether they exclude
+// each other.
+func buildVariants(loweringContext lowering.Ctx, unionAtValue unionAt, common *ir.TypeCommon, variantType variantTypeFunc,
+) ([]ir.Variant, bool, []ir.Diagnostic) {
 	branches, key, exclusive := unionAtValue.branches(loweringContext)
 	diags := preserveUnusedCombinator(loweringContext, &common.Unmodeled, unionAtValue, key)
 	diags = append(diags, recordNullBranches(loweringContext, &common.Unmodeled, liveNullBranchKeeps(loweringContext, unionAtValue))...)
@@ -577,25 +648,7 @@ func buildUnion(loweringContext lowering.Ctx, ts *compile.Types, unionAtValue un
 			Type: typeRef,
 		})
 	}
-	node := &ir.Union{
-		TypeCommon: common,
-		Variants:   variants,
-		Exclusive:  exclusive,
-		Closed:     true,
-	}
-	var branchIndexValue *branchIndex
-	if unionAtValue.disc != nil {
-		branchIndexValue = indexBranches(loweringContext, unionAtValue, variants)
-	}
-	disc, discDiags := lowerDiscriminator(loweringContext, ts, unionAtValue.disc, unionAtValue.discAt, nil, branchIndexValue)
-	node.Discriminator = disc
-	node.WireTagged = disc != nil
-	diags = append(diags, discDiags...)
-	diags = append(diags, keepEntryDiscriminatorKeys(loweringContext, node, unionAtValue)...)
-	diags = append(diags, keepDeadRoutes(loweringContext, node, unionAtValue)...)
-	diags = append(diags, spellImplicitRoutes(loweringContext, unionAtValue, node, common.Provenance.Pointer)...)
-	deferUnionTags(loweringContext, ts, unionAtValue, node, common.Provenance.Pointer)
-	return node, diags
+	return variants, exclusive, diags
 }
 
 // liveNullBranchKeeps is nullBranchKeeps for the union unionAtValue, but for

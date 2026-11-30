@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"testing"
 
@@ -150,5 +151,41 @@ func TestClosureRefuses_APatternClosureRefusesNoBranchsMember(t *testing.T) {
 	assert.Len(t, union.Variants, 2)
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, diag.UnsatisfiableSchema, diagnostic.Code, diagnostic.Message)
+	}
+}
+
+// TestDiagClosureReach_AsksForTheMembersOnlyWhereTheClosureReadsThem pins the
+// members a closure reads, which collecting reads the whole composition below
+// the model: asked once of a closure refusing a member or writing patterns,
+// and never of none, nor of one admitting every member (GitHub #1993).
+func TestDiagClosureReach_AsksForTheMembersOnlyWhereTheClosureReadsThem(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, m string
+		asks    int
+	}{
+		{"no closure", "", 0},
+		{"a closure admitting every member", "{type: object, additionalProperties: true}", 0},
+		{"an empty closure", "{type: object, additionalProperties: {}}", 0},
+		{"a closure refusing every member", "{type: object, additionalProperties: false}", 1},
+		{"a closure typing its members", "{type: object, additionalProperties: {type: string}}", 1},
+		{"patterns", "{type: object, patternProperties: {'^x': {}}}", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    M: {type: object}\n    C: "+cmp.Or(tc.m, "{}")+"\n"))
+			var reached closure
+			if tc.m != "" {
+				decl, ok := lowerer.Doc.Components.Schemas.Get("C")
+				require.True(t, ok)
+				reached = closure{schema: lowerer.Ctx.Statements().Of(decl).Schema, at: "/components/schemas/C", own: true}
+			}
+			asks := 0
+			diagClosureReach(lowerer.Ctx, &ir.Unmodeled{}, reached, func() composedMembers {
+				asks++
+				return newComposedMembers()
+			})
+			assert.Equal(t, tc.asks, asks)
+		})
 	}
 }

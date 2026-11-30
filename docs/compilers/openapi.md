@@ -4578,17 +4578,20 @@ one admitting null alone is no object: where every branch shares no kind with it
 `{type: 'null', anyOf: [{type: string}, {type: integer}]}` or beside the 3.0 null written as
 `{type: object, enum: [null], nullable: true}`, the position is the closed empty `Enum` the body is,
 keeping the union once, and the one warning names the dead branches at the union keyword, as beside
-any body that is no object alone (below), at every version and in every spelling. Where no branch
-lives and the nullable-inference policy reads the conjunction as admitting null, by a null branch
-beside a body keeping null out, whose null it lifts, or by its widening ([`nullable`](#nullable)),
-the position is null alone too, keeping the union: the closed empty `Enum` behind a reference the
-policy marks, as every reference to the schema is, a lifted branch drawing the info
-`openapi/inferred-nullable`, and the dead branches of each union, the one elected and any passed
-over, named at its keyword, a branch saying nothing of null, such as `{}`, sharing that null and
-living. With the policy off,
-such a null branch shares no value with the body and is dead, so
-`{type: object, properties: …, oneOf: [{type: 'null'}]}` is the `Model` keeping the union, with the
-one warning at the schema.
+any body that is no object alone (below), at every version and in every spelling. Where every
+branch is a null branch beside an object body keeping null out, the nullable-inference policy lifts
+its null onto the body: `{type: object, properties: …, oneOf: [{type: 'null'}]}` is the `Model`
+behind a reference the policy marks, its members its own and the union said, with the info
+`openapi/inferred-nullable` at the branch and no warning, keeping what a branch writes beside its
+null as [`union-null-variant`](#union-null-variant) keeps it, and a union passed over as beside
+any body. Where no branch lives and the policy reads the conjunction as admitting null otherwise,
+by such a null branch beside a dead one or by its widening ([`nullable`](#nullable)), the position
+is null alone too, keeping the union: the closed empty `Enum` behind a reference the policy marks,
+as every reference to the schema is, a lifted branch drawing that info, and the dead branches of
+each union, the one elected and any passed over, named at its keyword, a branch saying nothing of
+null, such as `{}`, sharing that null and living. With the policy off, such a null branch shares no
+value with the body and is dead, so `{type: object, properties: …, oneOf: [{type: 'null'}]}` is the
+`Model` keeping the union, with the one warning at the schema.
 
 Beside a body that is no object alone (a scalar, an array, a `type` list holding no object), a
 branch sharing no kind with the body, a null one where the body keeps null out among them, is dead:
@@ -4598,13 +4601,21 @@ body's names no shape (bounds, patterns, notes) or restates it, a `$ref` and any
 declaring one. Where one does, the live branches are a `Union` of their nodes, each conjoined with
 the body's one kind, a branch writing more than that kind's scalar reads kept on its own node, and
 the body's bounds on `Union.Constraints`: `{type: string, anyOf: [{format: ipv4}, {format: ipv6}]}`
-is a `Union` of the two encodings. Where none does, the body's node keeps the union, at a property a
+is a `Union` of the two encodings. Where one branch alone lives, it is the choice the union leaves,
+so the position is that branch's node so conjoined, a `Scalar` over it holding the body's bounds,
+and no `Union` of one variant: `{type: string, oneOf: [{type: integer}, {format: uuid}]}` is
+`uuid`, keeping the union as below. Where none does, the body's node keeps the union, at a property a
 node of its own in every spelling. The union holding a dead branch is kept once,
 `degraded_lowering`, and else `validation_only`. Beside a union of an object and another kind the
 body distributes by kind: an object branch's variant composes the body's keywords that apply to
 objects, another kind's is a `Scalar` over its branch holding that kind's bounds, or the branch's
 node where no body keyword applies to it, and a branch admitting several kinds is distributed over
-its kinds alike. A body naming no kind, writing a bound a scalar branch takes, beside branches of
+its kinds alike. A branch listing several types, an object among them or none, is the `Union` of a
+node per type, each the node its list lowers that type to, holding what the list writes of it,
+conjoined with the body's keywords of its kind, the `Union` saying what the list says of itself:
+`{properties: {a: …}, minLength: 3, oneOf: [{type: [object, string]}, {type: integer}]}` is the
+`Union` of the integer and of a model holding `a` and a string holding the `minLength`, so no
+string the schema admits is left without a variant. A body naming no kind, writing a bound a scalar branch takes, beside branches of
 several kinds and no object goes to them so too: `{properties: {a: …}, minLength: 1, oneOf: [{$ref: Arr}, {$ref: Str}]}` is the `Union` of `Arr`
 and a `Scalar` over `Str` holding the `minLength`, and the `properties`, applying to no kind the
 union admits, is kept verbatim once with an info, wherever it is written. Such a
@@ -4915,6 +4926,10 @@ judged as one whose branches declare shape.
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
+  `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
+  `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,
+  `e2e.TestUnionBesideBody_ATypeListBranchIsSplitByKind`,
+  `schema.TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds`,
   `schema.TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat`,
   `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,

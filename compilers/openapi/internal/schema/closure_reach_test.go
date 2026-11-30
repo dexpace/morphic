@@ -85,6 +85,51 @@ func TestUnionByKind_ATypeListBranchSplitsOverItsKinds(t *testing.T) {
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), split.Variants[1].Type.Target, "no body keyword applies to the integer")
 }
 
+// TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds holds a body
+// naming no kind beside a union of a type list of an object and a string and
+// an integer: the list's variant is a Union of its kinds, the object's a model
+// composing the body's member over the list's own object, the string's the
+// body's string bound over the list's own string, keeping its own bound, and
+// the Union saying what the list says; the integer is its primitive. A $ref
+// to the branch lowers it apart, read whole, keeping none of its bounds.
+func TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    R: {$ref: '#/components/schemas/U/oneOf/0'}
+    U:
+      properties: {a: {type: string}}
+      minLength: 3
+      oneOf: [{type: [object, string], maxLength: 9, description: listed}, {type: integer}]
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	branch, ok := doc.Types["type/anonymous/components/schemas/U/oneOf/0"].(*ir.Union)
+	require.True(t, ok, "the $ref'd branch lowers at its own pointer")
+	assert.Empty(t, branch.Unmodeled, "and reads its bounds there")
+	union, ok := typeByName(doc, "U").(*ir.Union)
+	require.True(t, ok, "U distributes by kind; got %T", typeByName(doc, "U"))
+	require.Len(t, union.Variants, 2)
+	assert.Empty(t, union.Unmodeled, "every keyword of the body has its kind's variant")
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), union.Variants[1].Type.Target)
+	split, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Union)
+	require.True(t, ok, "the type list's variant is a Union of its kinds; got %T", doc.Types[union.Variants[0].Type.Target])
+	assert.Equal(t, "listed", split.Docs.Description, "the Union says what the list says")
+	require.Len(t, split.Variants, 2)
+	object, ok := doc.Types[split.Variants[0].Type.Target].(*ir.Model)
+	require.True(t, ok, "the object kind composes the body; got %T", doc.Types[split.Variants[0].Type.Target])
+	require.Len(t, object.Properties, 1)
+	assert.Equal(t, "a", object.Properties[0].Name.Source)
+	require.NotNil(t, object.Base, "over the list's own object")
+	assert.Nil(t, object.Constraints, "the body's string bound is no object's")
+	text, ok := doc.Types[split.Variants[1].Type.Target].(*ir.Scalar)
+	require.True(t, ok, "the string kind holds the body's string bound")
+	require.NotNil(t, text.Constraints)
+	assert.Equal(t, int64(3), *text.Constraints.MinLength)
+	require.NotNil(t, text.Base)
+	own, ok := doc.Types[text.Base.Target].(*ir.Scalar)
+	require.True(t, ok, "over the list's own string, which keeps its bound; got %T", doc.Types[text.Base.Target])
+	require.NotNil(t, own.Constraints)
+	assert.Equal(t, int64(9), *own.Constraints.MaxLength)
+}
+
 // TestClosureReach_EveryBranchRefusedLeavesTheModel holds a union every
 // branch of which requires a member the closure beside it refuses, beside the
 // object or beside an allOf of it: the position is the closed model keeping
