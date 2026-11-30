@@ -378,7 +378,14 @@ func preserveNullOnlyUnion(loweringContext lowering.Ctx, td ir.TypeDef, position
 	// preserveUnusedCombinator, are never reached from this arm, so this is the
 	// only place either combinator gets a home.
 	why := "every branch admits only the null value"
-	if slices.Contains(readElectedUnion(loweringContext, position).dead, true) {
+	switch reading := readElectedUnion(loweringContext, position); {
+	case reading.widened && reading.lifted >= 0:
+		why = "no branch shares a value with the rest of this schema, but the nullable-inference policy reads its null " +
+			"branch as admitting null over the whole position"
+	case reading.widened:
+		why = "no branch shares a value with the rest of this schema, but the nullable-inference policy reads its " +
+			"nullable: true as admitting null over the whole position"
+	case slices.Contains(reading.dead, true):
 		why = "no branch shares a value with the rest of this schema but null"
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,

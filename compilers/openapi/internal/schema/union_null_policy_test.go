@@ -330,3 +330,50 @@ func TestUnion_AOneOfLeadingRoundToItselfIsReadOnce(t *testing.T) {
 		assert.NotNil(t, typeByName(doc, name), name)
 	}
 }
+
+// TestUnion_ANullBranchBesideALiveOneIsDeadWithThePolicyOff holds a null
+// branch beside an object branch that lives, the union flat and beside an
+// allOf of the body: with the policy off, read as written, the null shares no
+// value with the object, so it is no variant, kept under its index with the
+// one warning naming it, and the reference admits no null.
+func TestUnion_ANullBranchBesideALiveOneIsDeadWithThePolicyOff(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{type: 'null'}, {$ref: '#/components/schemas/A'}]"
+	spec := openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {x: {type: string}}}
+    Flat: {type: object, properties: {a: {type: string}}, `+union+`}
+    Beside: {allOf: [{type: object, properties: {a: {type: string}}}], `+union+`}
+`)
+	doc, diags := schema.LowerSpecWith(t, spec, lowering.Policy{NullableInference: lowering.NullableInference{Disabled: true}})
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"Flat", "Beside"} {
+		union, ok := typeByName(doc, name).(*ir.Union)
+		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		assert.Len(t, union.Variants, 1, name)
+		assert.Contains(t, union.Unmodeled, "openapi:oneOf/0", "%s keeps the null branch", name)
+		warned := warningsUnder(diags, name)
+		require.Len(t, warned, 1, name)
+		assert.Contains(t, warned[0].Message, "oneOf/0: null", name)
+	}
+}
+
+// TestUnion_ThePolicysNullIsSaidToBeThePolicys holds the info of a position the
+// nullable-inference policy leaves null alone to where its null comes from: a
+// 3.0 `nullable: true` over the position, or a null branch the policy lifts,
+// never a branch sharing null with the rest, which none does.
+func TestUnion_ThePolicysNullIsSaidToBeThePolicys(t *testing.T) {
+	t.Parallel()
+	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Nullable: {type: object, nullable: true, properties: {a: {type: string}}, oneOf: [{type: string}]}
+    Lifted: {type: object, properties: {a: {type: string}}, oneOf: [{type: object, enum: [null], nullable: true}]}
+`))
+	for name, said := range map[string]string{"Nullable": "reads its nullable: true", "Lifted": "reads its null branch"} {
+		var told []string
+		for _, diagnostic := range diags {
+			if string(diagnostic.Provenance.Pointer) == "/components/schemas/"+name && strings.Contains(diagnostic.Message, "enum with no member") {
+				told = append(told, diagnostic.Message)
+			}
+		}
+		require.Len(t, told, 1, name)
+		assert.Contains(t, told[0], said, name)
+		assert.NotContains(t, told[0], "but null,", name)
+	}
+}
