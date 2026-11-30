@@ -826,9 +826,8 @@ func assertDiscriminatedUnionDistributed(t *testing.T, doc *ir.Document, diags [
 // the union redeclaring the tag as a string included; none where the names are
 // them; a discriminator for an undeclared union whose variants each require a
 // property pinned to a distinct string; and none where a pinned value is no
-// string or no variant need carry the property. A union whose routes it leaves
-// to the document, its inline variants named by nothing, has each noted as one
-// no route reaches.
+// string or no variant need carry the property. A union it leaves to the
+// document, its inline variants named by nothing, has each noted as unrouted.
 func assertDiscriminatorInferred(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	found, err := pass.Validate(t.Context(), doc)
 	require.NoError(t, err)
