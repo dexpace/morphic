@@ -85,7 +85,6 @@ var apiRoots = map[string]string{
 	"ir.NewValueAdmissionReader":                        admissionAPI,
 	"ir.ValueAdmissionReader.Admits":                    admissionAPI,
 	"ir/irfacts.DocumentFacts.CompositionReaches":       compositionAPI,
-	"ir/irfacts.CompositionStronglyConnectedComponents": compositionAPI,
 	"ir/irfacts.DocumentFacts.Subtypes":                 factAPI,
 	"ir/irfacts.DocumentFacts.Usage":                    factAPI,
 	"ir/irfacts.DocumentFacts.Recursive":                factAPI,

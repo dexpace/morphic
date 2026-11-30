@@ -251,13 +251,15 @@ const (
 	// or group (promotion.Promoter, operation.extensionPaths). It marks the lossy
 	// lowerings reported, not every one.
 	DegradedConstruct = "openapi/degraded-construct"
-	// UnsatisfiableSchema reports a schema, a branch or a member of it that no
+	// UnsatisfiableSchema reports a schema, a branch or a member of it no
 	// instance satisfies, at the construct saying so: an allOf whose conjuncts
 	// share no value (schema.diagDisjointConjuncts), a union branch the body beside
 	// it leaves no value (schema.diagDeadBranches), an enum member or a const its
 	// declared type excludes (schema.enumEntries, schema.lowerConst,
 	// schema.nullConst), and an allOf entry declaring a type no object is beside
-	// the model it composes (schema.diagUnmergedEntry, schema.recordEntryUnhomed).
+	// the model it composes (schema.diagUnmergedEntry, schema.recordEntryUnhomed),
+	// and a cycle of models composing one another whose joined member counts
+	// admit no object, at its first member (openapi.crossedCompositionCycles).
 	//
 	// Warning: the document is valid, and what it describes holds no value.
 	UnsatisfiableSchema = "openapi/unsatisfiable-schema"

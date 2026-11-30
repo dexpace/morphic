@@ -1372,4 +1372,6 @@ it sees. Changes made together in one bump are listed together under it.
   schema where it is written, in the dialect written there: the IDs and pointers of the properties
   and nodes beneath a variant, and of what it keeps and reports, move from beneath
   `<pointer>/type/<index>` to the places the source writes them, while each variant's own ID stays
-  ([`type-arrays`](../compilers/openapi.md#type-arrays)).
+  ([`type-arrays`](../compilers/openapi.md#type-arrays)) A cycle of models composing one another
+  whose joined member counts admit no object draws one `openapi/unsatisfiable-schema` warning at its
+  member written first ([`additional-properties`](../compilers/openapi.md#additional-properties)).
