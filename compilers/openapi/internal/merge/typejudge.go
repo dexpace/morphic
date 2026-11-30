@@ -120,8 +120,8 @@ type declarationSites struct {
 	// elsewhere was declared apart.
 	written [2][]ir.Provenance
 	// walk is Merger.Walk, whose Alike says two nodes held alike keeping a
-	// reference are one type only where they read it against one base, and
-	// whose Admits says whether a node's source admits a kind of instance.
+	// reference are one type only where they admit alike, and whose Admits
+	// says whether a node's source admits a kind of instance.
 	walk FieldDeclarationContext
 }
 
@@ -240,7 +240,21 @@ func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef
 		return j.sites.copies(a, at, b, bt)
 	}
 	if rel == relUnrelated {
-		return j.structures(a, at, b, bt)
+		return unrelatedNodes(j, a, at, b, bt)
+	}
+	return rel
+}
+
+// unrelatedNodes relates two nodes j found no relation between in their
+// bounds: by what one says of the other (structures), and where that says
+// nothing either, as copies, by the rule sameNodes states, where the walk
+// shows the types a and b name admit exactly the same values, an alias adding
+// nothing read as its chain's end (FieldDeclarationContext.AdmitsAlike), as
+// an alias of a model and an inline copy of that model do.
+func unrelatedNodes(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
+	rel := j.structures(a, at, b, bt)
+	if rel == relUnrelated && at.Kind() == bt.Kind() && j.sites.walk.AdmitsAlike(a.Target, b.Target) {
+		return j.sites.copies(a, at, b, bt)
 	}
 	return rel
 }
@@ -645,10 +659,10 @@ func hoistedUnder(typeCommon *ir.TypeCommon, at ir.Provenance) bool {
 
 // copies relates a and b, two nodes held alike, by sameNodes, each a copy
 // where it was hoisted at its own declaration. A copy keeping a reference is
-// one type with the other node only where the two read it against one base,
-// each where it is written: elsewhere a $ref spelled alike names another
-// schema, so the two were declared apart, whether the other is a copy or a
-// node declared elsewhere.
+// one type with the other node only where the two admit alike, each read
+// where it is written (FieldDeclarationContext.Alike): elsewhere a $ref
+// spelled alike may name another schema, so the two were declared apart,
+// whether the other is a copy or a node declared elsewhere.
 func (d declarationSites) copies(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
 	aHoisted, bHoisted := hoistedAt(at, d.written[0]), hoistedAt(bt, d.written[1])
 	keeps := (aHoisted || bHoisted) && (keepsReference(at) || keepsReference(bt))

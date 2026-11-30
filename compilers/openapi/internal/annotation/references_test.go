@@ -73,3 +73,22 @@ func TestReferenceSites_NamesEachObjectWritingARelativeReference(t *testing.T) {
 		assert.Equal(t, tc.sites, sites, tc.raw)
 	}
 }
+
+// TestReferenceAlone_IsAnObjectWritingOneReference pins what reads alike in
+// every dialect: an object writing one reference keyword with a string value,
+// and nothing else; a reference beside another keyword, one whose value is no
+// string, another keyword alone, and text that is no object are not.
+func TestReferenceAlone_IsAnObjectWritingOneReference(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]bool{
+		`{"$ref":"#/x"}`:               true,
+		`{"$dynamicRef":"#node"}`:      true,
+		`{"$ref":"#/x","maxLength":3}`: false,
+		`{"$ref":{"a":1}}`:             false,
+		`{"type":"string"}`:            false,
+		`"#/x"`:                        false,
+		`{}`:                           false,
+	} {
+		assert.Equal(t, want, annotation.ReferenceAlone(ir.RawValue(raw)), raw)
+	}
+}

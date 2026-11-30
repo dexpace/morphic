@@ -2763,7 +2763,8 @@ every relative `$ref` in them lands on one target from both, as it does wherever
 against one base. Under an `$id` naming another URI, or in another document, the same spelling may
 name another schema, while an absolute one names the same wherever it is read. So a copy in another
 document restates what it copies where its references land alike, and not where a relative `$ref`
-lands on each document's own schema, nor where one document is 3.0 and the other 3.1. One saying
+lands on each document's own schema, nor where one document is 3.0 and the other 3.1, unless the copy
+writes a `$ref` alone, which every dialect reads alike. One saying
 more is kept under its own keyword, `openapi:<keyword>`, on an entry as beside the `allOf`, each
 reported as an info `openapi/degraded-construct` at the entry or at the position, naming what the
 position lowered to as the same keywords written flat would, the position's report and an inline
@@ -3352,9 +3353,18 @@ one type where both were written inline at the field's own declarations, in thei
 same declaration written twice; a node declared elsewhere, a component or a schema a `$ref` reaches
 in this document or another, wins over an inline copy of itself in either order, and two such nodes
 are two types the source declared apart, which overlap. A copy is one type with the other node, or
-gives way to it, only where what the two keep under `Unmodeled` writes no relative `$ref`, or both
-read it against one base where each is written: under an `$id` naming another URI, or in another
-document, a `$ref` spelled alike names another schema, so the two were declared apart and overlap.
+gives way to it, only where what the two keep under `Unmodeled` writes no relative `$ref`, or the two
+admit exactly the same values, each read in its own document and dialect: on the nodes they lowered
+to, their bounds, encodings, members and value sets, and on what each `$ref` they keep lands on,
+alike where both read it against one base. Under an `$id` naming another URI, or in another
+document, a `$ref` spelled alike may name another schema; where it names one admitting otherwise,
+or that cannot be shown, the two were declared apart and overlap. So is one entry kept under a key
+two declarations give alike: two `not`s writing one `$ref`, in a 3.0 and a 3.1 document, keep one
+entry where the two schemas it names admit alike, and two where they differ in a bound. An alias
+adding nothing to what it names, no bound, encoding, member, value or kept text, nor null, is read
+as its chain's end, and one adding something by what it is in full; two nodes no other rule relates
+are copies, by the rule above, where they admit alike so read: a model, an alias of it adding
+nothing and an inline copy of it are one type, the alias, in every order the three are written.
 Two `const`s of different values share none, so they are disjoint. Two enums of one closedness,
 bit-flag reading and fallback, whose members holding one value say the same of it, are judged by
 the values they hold: sharing none, they are disjoint, whatever their value types. Of two value
@@ -3372,7 +3382,7 @@ constraints, values and kept text, and the same catch-all, composition and discr
 read by position) are judged the same way where every type they name relates to the other's as the
 same type, or as that rule relates the two models: a component wins over an inline copy of itself,
 a nested object included, in either order, and two inline copies are one type. A property keeping a
-relative `$ref` makes them one only under one base, as above. Two components alike were declared
+relative `$ref` makes them one only where they admit alike, as above. Two components alike were declared
 apart, and models alike in all but a type that relates otherwise are no copies, so either pair
 composes as two models do (below). One judgment compares at most 64 pairs of models member by
 member, since a `$ref` to a sibling position adds width at no cost in document size; past that the
@@ -3869,6 +3879,9 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestMembers_ReadsAPartThroughItsAliasesAndNothingElse`,
   `schema.TestMembers_ReadingAModelNotSettledChargesItsComposition`,
   `schema.TestMembers_ACycleReadsNoMemberAsItStands`,
+  `schema.TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike`,
+  `schema.TestSameMeaning_ReferencesOfTwoDialectsReadAlikeWhereTheyMeanAlike`,
+  `schema.TestSameMeaning_AnAliasAndACopyOfItsModelFoldAlikeInEveryOrder`,
   `e2e.TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps`,
   `merge.TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps`,
   `merge.TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost`,

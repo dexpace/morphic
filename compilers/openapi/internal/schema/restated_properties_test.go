@@ -147,6 +147,7 @@ func TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike(t *t
 		"a reference landing alike":          {"3.1.0", "{$ref: 'common.yaml#/components/schemas/X'}", true},
 		"a relative reference landing apart": {"3.1.0", "{$ref: '#/components/schemas/X'}", false},
 		"another dialect":                    {"3.0.3", "{type: string}", false},
+		"a reference alone, another dialect": {"3.0.3", "{$ref: 'common.yaml#/components/schemas/X'}", true},
 	} {
 		other := "openapi: " + tc.version + "\ninfo: {title: o, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
 			"    X: {type: integer}\n    S: {type: object, properties: {a: " + tc.declaration + "}}\n"

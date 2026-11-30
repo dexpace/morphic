@@ -90,11 +90,18 @@ type FieldDeclarationContext interface {
 	// edge or more along ir.ComposedOf leads from one to the other, at any
 	// depth.
 	IsComposedOf(id, target ir.TypeID) bool
-	// Alike reports whether what is written at a and at b, each read in its own
-	// document, reads each $ref it writes against one base, so the same text there says the same: under an
-	// $id naming another URI, a $ref spelled alike names another schema. The
-	// fold asks it only of text writing one (annotation.WritesReference).
+	// Alike reports whether the declarations at a and at b admit exactly the
+	// same values, each read in its own document and dialect, judged on the
+	// nodes they lowered to, or on the text each writes and what each $ref in
+	// it lands on: under an $id naming another URI, or in another document, a
+	// $ref spelled alike may name another schema. Where that cannot be shown
+	// they are not alike. The fold asks it only of nodes or text keeping a
+	// reference (annotation.WritesReference).
 	Alike(a, b ir.Provenance) bool
+	// AdmitsAlike reports whether the nodes a and b admit exactly the same
+	// values, each read where it was written, an alias adding nothing read as
+	// the end of its chain; where that cannot be shown, they do not.
+	AdmitsAlike(a, b ir.TypeID) bool
 	// Admits reports whether the schema written at a node's provenance, read
 	// in its own document and dialect, admits every instance of kind, so the
 	// structure it lowered to admits each value of another type of that kind:
@@ -1059,9 +1066,9 @@ func keepsEntry(f *folding, merged ir.Unmodeled, key string) func(j int) bool {
 }
 
 // sameEntry reports whether a and b, the entry two declarations give one key,
-// are one: written alike, and read against one base where they write a
-// reference (FieldDeclarationContext.Alike), which the same text under another
-// base may read as another schema.
+// are one: written alike, and, where they write a reference, admitting alike
+// where each is written (FieldDeclarationContext.Alike), as the same text may
+// name another schema under another base.
 func sameEntry(walk FieldDeclarationContext, a, b ir.UnmodeledEntry) bool {
 	return bytes.Equal(a.Value, b.Value) && (!annotation.WritesReference(a.Value) || walk.Alike(a.Provenance, b.Provenance))
 }

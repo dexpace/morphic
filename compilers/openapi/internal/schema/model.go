@@ -145,8 +145,14 @@ func (f modelFields) Interned(at ir.Provenance) bool {
 	if !placed {
 		return false
 	}
-	_, ok := f.ts.Lookup(in.IDs().Coordinate(at.Pointer))
+	_, ok := f.loweredAt(in.IDs().Coordinate(at.Pointer))
 	return ok
+}
+
+// loweredAt returns the ID of the node lowered at coordinate, and false where
+// none was (compile.Types.Lookup).
+func (f modelFields) loweredAt(coordinate string) (ir.TypeID, bool) {
+	return f.ts.Lookup(coordinate)
 }
 
 // IsComposedOf reports whether id is composed of target, as the round's reach
@@ -165,17 +171,23 @@ func (f modelFields) place(provenance ir.Provenance) (lowering.Ctx, reftable.Doc
 	return in, in.Position(provenance.Pointer), placed
 }
 
-// Alike is merge.FieldDeclarationContext.Alike. A site place does not place, or
-// one whose base the bindings cannot tell, is no match.
+// Alike is merge.FieldDeclarationContext.Alike: the declarations at a and at
+// b admit exactly the same values, each read in its own document and dialect
+// (sameMeaning), judged on the nodes the settlement's registry holds.
 func (f modelFields) Alike(a, b ir.Provenance) bool {
-	base := func(provenance ir.Provenance) (string, bool) {
-		_, at, placed := f.place(provenance)
-		uri, known := f.c.Bindings().Table().Base(at)
-		return uri, placed && known
-	}
-	ua, okA := base(a)
-	ub, okB := base(b)
-	return okA && okB && ua == ub
+	return newSameMeaning(f.c, f.lowered()).declarations(a, b)
+}
+
+// AdmitsAlike is merge.FieldDeclarationContext.AdmitsAlike, judged on the
+// nodes the settlement's registry holds (sameMeaning).
+func (f modelFields) AdmitsAlike(a, b ir.TypeID) bool {
+	return newSameMeaning(f.c, f.lowered()).admitAlike([][2]ir.TypeID{{a, b}})
+}
+
+// lowered finds the nodes lowered at a coordinate and those the settlement's
+// registry holds, which a judgment of meaning reads.
+func (f modelFields) lowered() loweredNodes {
+	return loweredNodes{at: f.loweredAt, node: registryLookup(membersOf(f.c).reg)}
 }
 
 // Admits is merge.FieldDeclarationContext.Admits: the schema written at
