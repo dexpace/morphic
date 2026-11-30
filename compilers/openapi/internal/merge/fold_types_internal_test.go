@@ -429,7 +429,7 @@ func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 		{"two identical scalars", "type/hex/1", "type/hex/2", true, ""},
 		{"enums that differ in the provenance of an extension", "type/enum/x-ext1", "type/enum/x-ext2", true, ""},
 		{"a named enum against a hoisted copy", "type/enum/x-named", "type/enum/x1", true, "type/enum/x-named"},
-		{"two named enums declared alike", "type/enum/x-named", "type/enum/x-named2", false, ""},
+		{"two named enums declared alike", "type/enum/x-named", "type/enum/x-named2", false, "type/enum/x-named"},
 		{"enums that differ in an extension's value", "type/enum/x-ext1", "type/enum/x-ext-valued", false, ""},
 		{"enums that differ in a description", "type/enum/x1", "type/enum/x-described", true, ""},
 		{"enums that differ in member order", "type/enum/x1", "type/enum/x-reordered", false, ""},

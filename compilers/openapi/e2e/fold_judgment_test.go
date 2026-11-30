@@ -15,9 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/pass"
 )
@@ -266,6 +268,96 @@ func TestFoldJudgment_AliasesDifferingInExamplesAreOneType(t *testing.T) {
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/AName"), componentMemberOf(t, doc, "Pkg", "name").Type.Target)
 		assert.Empty(t, fieldComparisonReports(diags))
 	})
+}
+
+// TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType holds what a fold
+// takes of two components admitting the same values, declared apart: one
+// type, the least target, or the one refusing null, at the field and at a
+// list's elements alike, in either order. Of the declarations the model
+// holds, the one naming the other component is kept verbatim under its
+// pointer below the model, with one info there, and none says the two
+// declarations compare.
+func TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
+	for _, tc := range []struct {
+		name, first, second string
+		want                ir.TypeID
+		element             bool
+		kept                string
+	}{
+		{"two components", ref("Name"), ref("AName"), "type/openapi/components/schemas/AName", false, ref("Name")},
+		{"two lists of them", "{type: array, items: " + ref("Name") + "}", "{type: array, items: " + ref("AName") + "}",
+			"type/openapi/components/schemas/AName", true, ref("Name")},
+		{"one admitting null too", ref("Name"), "{anyOf: [" + ref("AName") + ", {type: 'null'}]}",
+			"type/openapi/components/schemas/Name", false, ref("AName")},
+	} {
+		spec := admissionSpec("3.1.0", "",
+			"AName: {type: string, example: x, description: the name}",
+			"Name: {type: string, example: y, description: the name}",
+			"T: {allOf: [{type: object, properties: {f: "+tc.first+"}}, {type: object, properties: {f: "+tc.second+"}}]}")
+		t.Run(tc.name, func(t *testing.T) {
+			inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+				doc, diags := compiledAndValidated(t, spec)
+				member := componentMemberOf(t, doc, "T", "f")
+				got := member.Type.Target
+				if tc.element {
+					list, ok := doc.Types[got].(*ir.List)
+					require.True(t, ok, "the member is a list")
+					got = list.ElementType.Target
+				}
+				assert.Equal(t, tc.want, got)
+				assert.False(t, member.Type.Nullable)
+				require.Len(t, member.Unmodeled, 1, "one declaration is kept")
+				for key, entry := range member.Unmodeled {
+					written := strings.TrimPrefix(string(entry.Provenance.Pointer), "/components/schemas/T/")
+					assert.Equal(t, "openapi:"+written, key, "kept under its pointer below the model")
+					assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
+					assert.Contains(t, string(entry.Value), strings.Trim(strings.TrimPrefix(tc.kept, "{$ref: "), "'}"))
+					assert.Equal(t, []string{string(entry.Provenance.Pointer)}, codedPointers(diags, diag.DegradedConstruct),
+						"one info, where the kept declaration is written")
+				}
+				assert.Empty(t, fieldComparisonReports(diags))
+			})
+		})
+	}
+}
+
+// TestFoldJudgment_AlikeComponentsUnderTwoBasesOverlap holds the limit of that
+// reading: two components written alike, each keeping a not whose $ref reads
+// against its own document's base, may name two schemas, so nothing shows
+// they admit the same values and they overlap as at the base, in either
+// order: the field keeps the later and the earlier declaration is kept and
+// reported.
+func TestFoldJudgment_AlikeComponentsUnderTwoBasesOverlap(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const written = "{type: string, not: {$ref: '#/components/schemas/A'}}"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte("openapi: 3.1.0\ninfo: {title: O, version: \"1\"}\n"+
+		"paths: {}\ncomponents:\n  schemas:\n    A: {type: string, maxLength: 1}\n    N: "+written+"\n"), 0o600))
+	local, other := "{$ref: '#/components/schemas/N'}", "{$ref: './other.yaml#/components/schemas/N'}"
+	for _, order := range [][2]string{{local, other}, {other, local}} {
+		root := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n" +
+			"    A: {type: string, minLength: 5}\n    N: " + written + "\n    S:\n      allOf:\n" +
+			"        - {type: object, properties: {x: " + order[0] + "}}\n" +
+			"        - {type: object, properties: {x: " + order[1] + "}}\n"
+		path := filepath.Join(dir, "root.yaml")
+		require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
+
+		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
+			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+
+		require.NoError(t, err)
+		openapitest.RequireNoErrorDiags(t, diags)
+		later := ir.TypeID("type/openapi/components/schemas/N")
+		if order[1] == other {
+			later = "type/openapi@other.yaml/components/schemas/N"
+		}
+		got := componentMemberOf(t, doc, "S", "x")
+		assert.Equal(t, later, got.Type.Target, "%v: the later", order)
+		assert.Contains(t, got.Unmodeled, "openapi:conflicting-redeclaration/components/schemas/S/allOf/0/properties/x", "%v", order)
+		assert.Equal(t, []string{"openapi/degraded-construct /components/schemas/S/allOf/0/properties/x"}, fieldComparisonReports(diags), "%v", order)
+	}
 }
 
 // TestFoldJudgment_TwoUnionsAlikeMeetTheirBounds holds GitHub #2041's

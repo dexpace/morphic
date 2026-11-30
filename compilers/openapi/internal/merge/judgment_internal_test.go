@@ -197,7 +197,10 @@ func TestTypeJudge_ModelsComposingOneSetOfPartsAreCopies(t *testing.T) {
 		return hoisted(n, node)
 	}
 	reg := judgeRegistry()
-	reg["type/P"], reg["type/Q"], reg["type/R"] = &ir.Model{ID: "type/P"}, &ir.Model{ID: "type/Q"}, &ir.Model{ID: "type/R"}
+	part := func(id ir.TypeID, member string) *ir.Model {
+		return &ir.Model{ID: id, Properties: []ir.Property{{WireName: member, Type: primitiveRef(ir.PrimitiveString)}}}
+	}
+	reg["type/P"], reg["type/Q"], reg["type/R"] = part("type/P", "p"), part("type/Q", "q"), part("type/R", "r")
 	reg["type/PQ"], reg["type/QP"] = model("type/PQ", 0, "type/P", "type/Q"), model("type/QP", 1, "type/Q", "type/P")
 	reg["type/PR"], reg["type/P1"] = model("type/PR", 1, "type/P", "type/R"), model("type/P1", 1, "type/P")
 	stubbed, _ := stubMerger(reg)

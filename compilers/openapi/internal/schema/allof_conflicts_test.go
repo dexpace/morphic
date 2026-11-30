@@ -1125,7 +1125,8 @@ func TestAllOf_AnAliasIsJudgedAsTheTypeItStandsFor(t *testing.T) {
 // model and what composes it, a model and a bare object, and a bare object and
 // an alias of it each name one type, which is the narrower, with nothing kept
 // and nothing reported. Two aliases of one model each may say more than the
-// model, and two bare objects declared apart are two types, so those compose.
+// model, so those compose, and two bare objects declared apart are one type,
+// the least, the declaration naming the other kept and reported.
 func TestAllOf_ATypeHoldingAnotherTakesTheField(t *testing.T) {
 	t.Parallel()
 	const spec = `    A:
@@ -1179,13 +1180,23 @@ func TestAllOf_ATypeHoldingAnotherTakesTheField(t *testing.T) {
 	for _, tc := range []struct {
 		pair    [2]string
 		reports int
-	}{{[2]string{"Z", "Y"}, 1}, {[2]string{"Bare", "Twin"}, 0}} {
+	}{{[2]string{"Z", "Y"}, 1}} {
 		pair := tc.pair
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(fmt.Sprintf(spec, ref(pair[0]), ref(pair[1]))))
 		openapitest.RequireNoErrorDiags(t, diags)
 		assert.Len(t, diags, tc.reports, pair[0])
 		assert.Equal(t, []ir.TypeRef{{Target: componentID(pair[0])}, {Target: componentID(pair[1])}},
 			composedField(t, doc, "T", "v").Mixins, pair[0])
+	}
+
+	for _, pair := range [][2]string{{"Bare", "Twin"}, {"Twin", "Bare"}} {
+		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(fmt.Sprintf(spec, ref(pair[0]), ref(pair[1]))))
+		openapitest.RequireNoErrorDiags(t, diags)
+		property := propertyOf(t, doc, "T", "v")
+		assert.Equal(t, componentID("Bare"), property.Type.Target, "%v: the least", pair)
+		require.Len(t, diags, 1, "%v", pair)
+		assert.Equal(t, diag.DegradedConstruct, diags[0].Code, "%v", pair)
+		assert.Len(t, property.Unmodeled, 1, "%v: the declaration naming Twin is kept", pair)
 	}
 }
 

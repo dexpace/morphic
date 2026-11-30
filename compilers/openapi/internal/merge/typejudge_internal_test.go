@@ -244,6 +244,8 @@ func aliasesOverNodes(reg map[ir.TypeID]ir.TypeDef) {
 	reg["type/alias-time-ref"].Common().Unmodeled = ir.Unmodeled{"openapi:not": {Value: ir.RawValue(`{"$ref":"n.json"}`)}}
 	reg["type/alias-enum-str-null"] = &ir.Scalar{ID: "type/alias-enum-str-null",
 		Base: &ir.TypeRef{Target: "type/enum-str", Nullable: true}}
+	reg["type/alias-enum-str-null-doc"] = &ir.Scalar{ID: "type/alias-enum-str-null-doc", Docs: ir.Docs{Description: "d"},
+		Base: &ir.TypeRef{Target: "type/enum-str", Nullable: true}}
 	reg["type/enum-str-closed"] = &ir.Enum{ID: "type/enum-str-closed", ValueType: ir.PrimitiveString, Closed: true,
 		Members: []ir.EnumMember{{Value: stringValue("a")}}}
 	reg["type/alias-list-i32-min-doc"].Common().Docs = ir.Docs{Description: "d"}
@@ -324,7 +326,7 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a time against a format with no grammar here", "type/lit-time", "type/scalar-email", relOverlap},
 		{"an enum no member of which is a time", "type/enum-str", "type/scalar-time", relDisjoint},
 		{"an enum with a time member", "type/enum-time", "type/scalar-time", relOverlap},
-		{"two time scalars declared apart", "type/scalar-time", "type/scalar-time-doc", relOverlap},
+		{"two time scalars declared apart, one type", "type/scalar-time", "type/scalar-time-doc", relSame},
 		{"a time scalar against an alias of a date-time", "type/scalar-time", "type/alias-offset", relDisjoint},
 		{"a time scalar against a format with no grammar here", "type/scalar-time", "type/scalar-email", relOverlap},
 		{"a null literal against a bare integer", "type/lit-null", primitive(ir.PrimitiveInteger), relDisjoint},
@@ -351,9 +353,9 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"two different literals", "type/lit-a", "type/lit-x", relDisjoint},
 		{"two identical hoisted literals", "type/lit-a-h1", "type/lit-a-h2", relSame},
 		{"a named enum against a hoisted copy", "type/enum-str", "type/enum-str-h", firstTypeIsNarrower},
-		{"two identical named literals", "type/lit-a", "type/lit-a-twin", relOverlap},
-		{"two identical named enums", "type/enum-str", "type/enum-str-twin", relOverlap},
-		{"two identical named scalars", "type/scalar-str", "type/scalar-str-twin", relOverlap},
+		{"two identical named literals", "type/lit-a", "type/lit-a-twin", relSame},
+		{"two identical named enums", "type/enum-str", "type/enum-str-twin", relSame},
+		{"two identical named scalars", "type/scalar-str", "type/scalar-str-twin", relSame},
 		{"a literal against an enum", "type/lit-a", "type/enum-str", relOverlap},
 		{"a scalar against an enum", "type/scalar-str", "type/enum-str", relOverlap},
 		{"a scalar against a literal", "type/scalar-str", "type/lit-a", relOverlap},
@@ -364,7 +366,7 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a loser-only constraint", "type/list-int-min", "type/list-i32", relMeet},
 		{"a winner-only constraint", "type/list-int", "type/list-i32-min", secondTypeIsNarrower},
 		{"the same constraint on both", "type/list-int-min", "type/list-i32-min", secondTypeIsNarrower},
-		{"two lists alike, declared apart", "type/list-i32", "type/list-i32-twin", relOverlap},
+		{"two lists alike, declared apart", "type/list-i32", "type/list-i32-twin", relSame},
 		{"two hoisted copies of one list", "type/list-i32-h1", "type/list-i32-h2", relSame},
 		{"a list declared apart against a hoisted copy", "type/list-i32", "type/list-i32-h1", firstTypeIsNarrower},
 		{"a map declared apart against a hoisted copy", "type/map-int", "type/map-int-h", firstTypeIsNarrower},
@@ -380,13 +382,12 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a narrower element holding the detail the broader holds", "type/list-i32-described", "type/list-int-described", firstTypeIsNarrower},
 		{"a narrower element lacking detail the broader holds", "type/list-i32", "type/list-int-described", relMeet},
 		{"a narrower element lacking examples the broader gives", "type/list-i32", "type/list-int-exampled", relOverlap},
-		{"two lists of one element, one described", "type/list-i32", "type/list-i32-described", relOverlap},
-		// A description says nothing of a value (GitHub #1889), so two hoisted
-		// copies differing in one are one type, and two declared apart overlap
-		// as two alike do.
+		{"two lists of one element, one described", "type/list-i32", "type/list-i32-described", relSame},
+		// A description says nothing of a value (GitHub #1889), so two nodes
+		// differing in one are one type, hoisted or declared apart.
 		{"two hoisted lists of one element, one described", "type/list-i32-h1", "type/list-i32-h-described", relSame},
 		{"a narrower element lacking what the broader keeps", "type/list-i32", "type/list-int-kept", relMeet},
-		{"two opaque scalars, one described", "type/scalar-opaque", "type/scalar-opaque-doc", relOverlap},
+		{"two opaque scalars, one described", "type/scalar-opaque", "type/scalar-opaque-doc", relSame},
 		{"an enum within another", "type/enum-str", "type/enum-ab", firstTypeIsNarrower},
 		{"an enum within another saying its shared member otherwise", "type/enum-str", "type/enum-ab-doc", relOverlap},
 		{"two lists of lists whose elements meet", "type/lists-min", "type/lists-max", relMeet},
@@ -405,7 +406,7 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a tuple with a rest against one with none", "type/tuple", "type/tuple-rest", relUnrelated},
 		{"two tuples, one rest narrower", "type/tuple-rest", "type/tuple-rest-int", firstTypeIsNarrower},
 		{"two tuples whose rests share no value", "type/tuple-rest", "type/tuple-rest-str", relUnrelated},
-		{"two literals of one value, one described", "type/lit-a", "type/lit-a-doc", relOverlap},
+		{"two literals of one value, one described", "type/lit-a", "type/lit-a-doc", relSame},
 		{"a narrower element keeping a key the broader keeps otherwise", "type/list-i32-kept-other", "type/list-int-kept", relOverlap},
 		{"a tuple against a list", "type/tuple", "type/list-i32", relUnrelated},
 		{"disjoint elements overlap in the empty list", "type/list-str", "type/list-i32", relOverlap},
@@ -438,12 +439,13 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"an alias of a list against one it meets", "type/alias-list-i32-min", "type/list-i32-max", relMeet},
 		{"an alias of a time scalar holding a bound a time meets", "type/lit-time", "type/alias-scalar-time", firstTypeIsNarrower},
 		{"an alias of a time holding docs a time scalar gives otherwise", "type/alias-lit-time-doc", "type/scalar-time-doc", relOverlap},
-		{"two aliases of one list saying it otherwise, judged as two scalars", "type/alias-list-i32-min", "type/alias-list-i32-min-doc", relOverlap},
+		{"two aliases of one list saying it otherwise, judged as two scalars", "type/alias-list-i32-min", "type/alias-list-i32-min-doc", relSame},
 		{"a time against an alias of a time scalar the view cannot read", "type/lit-time", "type/alias-time-ref", relOverlap},
 		{"two enums differing in closedness", "type/enum-str", "type/enum-str-closed", relOverlap},
 		{"an alias of the top type against the top it stands for", "type/alias-doc-scalar-any", "type/scalar-any", firstTypeIsNarrower},
 		{"an alias adding null to an enum against the enum", "type/alias-enum-str-null", "type/enum-str", secondTypeIsNarrower},
 		{"an alias adding null to an enum against a kind holding it", "type/alias-enum-str-null", primitive(ir.PrimitiveString), relOverlap},
+		{"an alias adding null and docs to an enum against its twin", "type/alias-enum-str-null-doc", "type/enum-str-twin", secondTypeIsNarrower},
 	} {
 		want := tc.want
 		assert.Equal(t, want, typeJudgeValue.relate(ref(tc.a), ref(tc.b)), tc.name)
@@ -883,7 +885,7 @@ func TestClassify_ComparesResolvedKinds(t *testing.T) {
 		{"a Base the registry does not hold", "type/dangling", "type/model", relUnrelated},
 		{"a part the registry does not hold beside one that leads there", "type/partly-gone", "type/model", firstTypeIsNarrower},
 		{"an alias of a scalar is within the scalar it stands for", "type/scalar-on", "type/scalar", firstTypeIsNarrower},
-		{"models composing each other", "type/cycle-a", "type/cycle-b", relOverlap},
+		{"models composing each other", "type/cycle-a", "type/cycle-b", relSame},
 		{"a model and a bare object", "type/model", "type/bare", firstTypeIsNarrower},
 		{"a map and a bare object", "type/map", "type/bare", firstTypeIsNarrower},
 		{"an object literal and a bare object", "type/lit-object", "type/bare", firstTypeIsNarrower},
@@ -891,7 +893,7 @@ func TestClassify_ComparesResolvedKinds(t *testing.T) {
 		{"a list and a bare object", "type/list", "type/bare", relDisjoint},
 		{"a list literal and a bare object", "type/lit-list", "type/bare", relDisjoint},
 		{"a union and a bare object", "type/union", "type/bare", relUnrelated},
-		{"two bare objects declared apart", "type/bare", "type/bare-twin", relOverlap},
+		{"two bare objects declared apart", "type/bare", "type/bare-twin", relSame},
 		{"an alias of a bare object and that object", "type/alias-bare", "type/bare", firstTypeIsNarrower},
 		{"a model and an alias of a bare object, which may say more", "type/model", "type/alias-bare", relUnrelated},
 		{"a model and an object with a title", "type/model", "type/bare-titled", relUnrelated},

@@ -9,9 +9,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
@@ -74,7 +72,7 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 		return reused
 	}
 	if enum, ok := built.(*ir.Enum); ok && len(enum.Members) == 0 {
-		b.keepValueSets(enum, all, pointer)
+		b.keepValueSets(enum, all)
 	}
 	return b.mint(pointer, built, nil)
 }
@@ -87,23 +85,20 @@ func everyAdmitsNull(all []member) bool {
 
 // keepValueSets keeps on enum, the closed enum of no member value sets
 // sharing null alone meet in, the set each declaration the model holds alone
-// gives, verbatim, as one position keeps each set its allOf writes: under the
-// key its pointer below the schema holding every declaration names, so no two
-// declarations share one, each with an info. A set another model's declaration
-// brings stays there. A dry run keeps nothing.
-func (b *builder) keepValueSets(enum *ir.Enum, all []member, pointer jsontext.Pointer) {
+// gives, verbatim, as one position keeps each set its allOf writes: under its
+// own key (keptDeclarationKey), each with an info. A set another model's
+// declaration brings stays there. A dry run keeps nothing.
+func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 	if b.dry {
 		return
 	}
-	schema := pointer.Parent().Parent().Parent()
 	for _, memberValue := range all {
 		declaration := b.f.decls[memberValue.decl]
 		if declaration.via != nil {
 			continue
 		}
 		at := declaration.property.Provenance
-		key := annotation.EntryKey("", "") + strings.TrimPrefix(strings.TrimPrefix(string(at.Pointer), string(schema)), "/")
-		for _, diagnostic := range b.f.g.keepVerbatim(&enum.Unmodeled, key, at, declaration.source) {
+		for _, diagnostic := range b.f.g.keepVerbatim(&enum.Unmodeled, keptDeclarationKey(b.f.field, at.Pointer), at, declaration.source) {
 			b.f.notes[memberValue.decl] = append(b.f.notes[memberValue.decl], note{sev: diagnostic.Severity, code: diagnostic.Code,
 				message: diagnostic.Message, at: diagnostic.Provenance})
 		}
@@ -293,6 +288,9 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 		}
 		base, partners := position.meeting(all, unheldCopy(b.f, position))
 		target = b.meetNode(base, partners, pointer, depth+1)
+		if !b.dry {
+			markApart(b.f, position, all, depth+1)
+		}
 	}
 	ref := position.null(b.f.g.registry(), all, depth+1)
 	ref.Target = target

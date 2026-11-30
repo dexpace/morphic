@@ -108,9 +108,10 @@ func TestAliasChainReadings_ManyUsesOfOneChainReadItLinearly(t *testing.T) {
 
 // TestAliasChainReadings_AViewUpToASharedLinkReadsLinearly pins the range a
 // view reads: a model per alias folding a field typed by it beside one typed
-// K, an alias of the chain's far end, reads the aliases between linearly in
-// all, with or without a default on each use, where a view reading link by
-// link reads the square, and every model folds alike.
+// K, an alias of the chain's far end alike to it, reads the aliases between
+// linearly in all, with or without a default on each use, where a view reading
+// link by link reads the square, and every model folds alike, taking its alias,
+// the least of the two.
 func TestAliasChainReadings_AViewUpToASharedLinkReadsLinearly(t *testing.T) {
 	t.Parallel()
 	for name, defaulted := range map[string]int{"no default": -1, "a default on K": 1, "a default on the chain": 0} {
@@ -121,7 +122,7 @@ func TestAliasChainReadings_AViewUpToASharedLinkReadsLinearly(t *testing.T) {
 			reads[k], fields, codes = foldPerUse(t, usesOfOneChain(n), n, "type/K", defaulted)
 
 			for i := 1; i < n; i++ {
-				assert.Equal(t, "type/K", string(fields[i].Type.Target), "%s at %d links: W%d takes K", name, n, i)
+				assert.Equal(t, chainLink(i), fields[i].Type.Target, "%s at %d links: W%d takes its alias", name, n, i)
 				assert.Equal(t, codes[1], codes[i], "%s at %d links: W%d reports as W1 does", name, n, i)
 				assert.Equal(t, fields[1].Default, fields[i].Default, "%s at %d links: W%d's default", name, n, i)
 			}

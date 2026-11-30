@@ -263,6 +263,7 @@ func (g *Merger) foldAt(decls []declaration, field jsontext.Pointer, assembled [
 	folding.foldDocs()
 	folding.foldAnnotations()
 	folding.foldUnmodeled()
+	keepApart(folding)
 	merged, diags := folding.finish()
 	return merged, append(diags, g.keepUnjudged(&merged, past)...)
 }
@@ -357,6 +358,9 @@ type folding struct {
 	// lost marks each declaration something of which the field does not carry.
 	notes [][]note
 	lost  []bool
+	// apart marks each declaration naming, at some position, a node alike to
+	// the one there but declared apart (markApart), kept verbatim (keepApart).
+	apart []bool
 }
 
 // note is one diagnostic the fold reports at a declaration.
@@ -388,7 +392,7 @@ func newFolding(merger *Merger, decls []declaration, field jsontext.Pointer) *fo
 	position := merger.judgePosition(decls, ms, 0)
 	foldingValue := &folding{
 		g: merger, decls: decls, field: field, pos: position, rel: position.rel, winner: position.winner, conjuncts: position.conjuncts,
-		cone: make([]bool, n), notes: make([][]note, n), lost: make([]bool, n), merged: decls[0].property,
+		cone: make([]bool, n), notes: make([][]note, n), lost: make([]bool, n), apart: make([]bool, n), merged: decls[0].property,
 	}
 	foldingValue.merged.Provenance.Inferred = ""
 	for i := range n {
@@ -409,6 +413,9 @@ func (f *folding) foldType() {
 		if !f.cone[i] {
 			f.drop(i)
 		}
+	}
+	if len(f.conjuncts) == 0 {
+		markApart(f, f.pos, func(i int) bool { return f.cone[i] }, 0)
 	}
 	f.typeAt = f.g.typeSites(f.merged, f.decls)
 }

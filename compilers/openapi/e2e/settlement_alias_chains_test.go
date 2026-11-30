@@ -205,21 +205,22 @@ func foldReports(diags []ir.Diagnostic, pointer string, head ir.TypeID) []string
 
 // TestAliasChains_ASharedLinkIsReadAtAnyDepth pins sharedLink and standsFor on
 // a long chain: the fold of a chain's head beside an alias of its far link
-// gives the same field and the same reports at 70 and 200 links as at 60,
-// where past 64 the cut chain read as no alias of the link, so the fold
-// reported types it does not compare.
+// gives the same field, the head, alike to the alias and the least, and the
+// same reports at 70 and 200 links as at 60, where past 64 the cut chain read
+// as no alias of the link, so the fold reported types it does not compare.
 func TestAliasChains_ASharedLinkIsReadAtAnyDepth(t *testing.T) {
 	t.Parallel()
 	const at = "/components/schemas/W/allOf/0/properties/f"
 	control, controlDiags := parseVerified(t, sharedLinkPastSixtyFour(60, 0))
 	want := memberOf(t, modelNamed(t, control, "W"), "f")
+	require.Equal(t, componentID("I59"), want.Type.Target, "the head at 60 links")
 	wantReports := foldReports(controlDiags, at, componentID("I59"))
 	require.NotEmpty(t, wantReports, "the fold reports at 60 links")
 	for _, n := range []int{70, 200} {
 		doc, diags := parseVerified(t, sharedLinkPastSixtyFour(n, 0))
 
-		got := memberOf(t, modelNamed(t, doc, "W"), "f")
-		assert.Equal(t, want.Type.Target, got.Type.Target, "%d links take what 60 do", n)
-		assert.Equal(t, wantReports, foldReports(diags, at, componentID(fmt.Sprintf("I%d", n-1))), "%d links report what 60 do", n)
+		head := componentID(fmt.Sprintf("I%d", n-1))
+		assert.Equal(t, head, memberOf(t, modelNamed(t, doc, "W"), "f").Type.Target, "%d links take the head, as 60 do", n)
+		assert.Equal(t, wantReports, foldReports(diags, at, head), "%d links report what 60 do", n)
 	}
 }

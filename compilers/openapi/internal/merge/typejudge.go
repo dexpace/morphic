@@ -233,13 +233,17 @@ func nullMeet(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Type
 // heldNull returns rel but where it puts a type admitting null through its alias
 // chain (nullThroughChain) within one whose reference admits none: a field
 // holding that type would admit null the other refuses, whatever the field's
-// reference says, so the two overlap.
+// reference says, so the two overlap. Of two read as one type, the one
+// admitting null only so is the broader.
 func (j typeJudge) heldNull(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, rel relation) relation {
+	aNull, bNull := a.Nullable || j.nullThroughChain(at), b.Nullable || j.nullThroughChain(bt)
 	switch {
 	case rel == firstTypeIsNarrower && !b.Nullable && j.nullThroughChain(at):
 		return relOverlap
 	case rel == secondTypeIsNarrower && !a.Nullable && j.nullThroughChain(bt):
 		return relOverlap
+	case rel == relSame && aNull != bNull:
+		return byNull(ir.TypeRef{Nullable: aNull}, ir.TypeRef{Nullable: bNull})
 	default:
 		return rel
 	}
@@ -687,18 +691,16 @@ func hoistedUnder(typeCommon *ir.TypeCommon, at ir.Provenance) bool {
 }
 
 // copies relates a and b, two nodes held alike, by sameNodes, each a copy
-// where it was hoisted at its own declaration. A copy keeping a reference is
-// one type with the other node only where the two read it against one base,
-// each where it is written: elsewhere a $ref spelled alike names another
-// schema, so the two were declared apart, whether the other is a copy or a
-// node declared elsewhere.
+// where it was hoisted at its own declaration. Two nodes keeping a reference
+// admit the same values only where the two read it against one base, each
+// where it is written: elsewhere a $ref spelled alike names another schema,
+// which no reading here compares, so they overlap.
 func (d declarationSites) copies(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
-	aHoisted, bHoisted := hoistedAt(at, d.written[0]), hoistedAt(bt, d.written[1])
-	keeps := (aHoisted || bHoisted) && (keepsReference(at) || keepsReference(bt))
+	keeps := keepsReference(at) || keepsReference(bt)
 	if keeps && !d.walk.Alike(at.Common().Provenance, bt.Common().Provenance) {
 		return relOverlap
 	}
-	return sameNodes(a, b, aHoisted, bHoisted)
+	return sameNodes(a, b, hoistedAt(at, d.written[0]), hoistedAt(bt, d.written[1]))
 }
 
 // keepsReference reports whether td keeps a reference under Unmodeled
@@ -714,20 +716,20 @@ func keepsReference(td ir.TypeDef) bool {
 	return false
 }
 
-// sameNodes judges two nodes sameNode holds equal. Two hoisted copies are one
-// type. A node declared elsewhere, a component or one a $ref reached, wins over
-// a hoisted copy of itself in either order. Two such nodes are two types the
-// source declared apart, so neither is dropped unreported: they overlap.
+// sameNodes judges two nodes sameNode holds equal, so admitting the same
+// values. A node declared elsewhere, a component or one a $ref reached, wins
+// over a hoisted copy of itself in either order. Two hoisted copies are one
+// type, and so are two such nodes declared apart: the field names the least
+// (position.stands), and a declaration naming the other is kept verbatim
+// (folding.apart).
 func sameNodes(a, b ir.TypeRef, aHoisted, bHoisted bool) relation {
 	switch {
-	case aHoisted && bHoisted:
+	case aHoisted == bHoisted:
 		return byNull(a, b)
 	case bHoisted:
 		return firstTypeIsNarrower
-	case aHoisted:
-		return secondTypeIsNarrower
 	default:
-		return relOverlap
+		return secondTypeIsNarrower
 	}
 }
 

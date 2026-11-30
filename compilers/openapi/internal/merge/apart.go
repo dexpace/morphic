@@ -1,0 +1,80 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package merge
+
+import (
+	"encoding/json/jsontext"
+	"strings"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/ir"
+)
+
+// markApart marks each declaration whose member at the position p judges, at
+// depth, is a node declared apart from the winner's yet alike to it
+// (sameNodes): the position names the winner's node, so nothing there names
+// the other, and keepApart keeps that declaration verbatim. held says which
+// members the position's node holds; a dry run marks nothing.
+func markApart(f *folding, p position, held func(k int) bool, depth int) {
+	winner := p.members[p.winner]
+	for k, memberValue := range p.members {
+		if !held(k) || memberValue.ref.Target == winner.ref.Target || !alikeApart(f, p, k, depth) {
+			continue
+		}
+		f.apart[memberValue.decl] = true
+	}
+}
+
+// alikeApart reports whether member k of p names a node declared apart from
+// the winner's (hoistedAt) that admits the same values: the two are one type,
+// or would be but for which of the two admits null.
+func alikeApart(f *folding, p position, k, depth int) bool {
+	memberValue, winner := p.members[k], p.members[p.winner]
+	td, ok := f.g.resolve(memberValue.ref.Target)
+	if !ok || hoistedAt(td, f.decls[memberValue.decl].sites()) {
+		return false
+	}
+	switch p.rel[p.winner][k] {
+	case relSame:
+		return true
+	case firstTypeIsNarrower:
+		winner.ref.Nullable = memberValue.ref.Nullable
+		judge := f.g.judgeAt(f.decls[winner.decl].sites(), f.decls[memberValue.decl].sites())
+		return judge.relateFrom(winner.ref, memberValue.ref, depth) == relSame
+	default:
+		return false
+	}
+}
+
+// keepApart keeps verbatim beside the field each declaration the model holds
+// alone that markApart marked and the fold lost nothing else of, as one
+// position keeps each $ref of its allOf it does not name: under the key its
+// pointer below the schema holding every declaration names
+// (keptDeclarationKey), with an info. One another model's declaration brings
+// stays declared there, naming its node.
+func keepApart(f *folding) {
+	for i, declaration := range f.decls {
+		if !f.apart[i] || f.lost[i] || declaration.via != nil {
+			continue
+		}
+		at := declaration.property.Provenance
+		for _, diagnostic := range f.g.keepVerbatim(&f.merged.Unmodeled, keptDeclarationKey(f.field, at.Pointer), at, declaration.source) {
+			f.notes[i] = append(f.notes[i], note{sev: diagnostic.Severity, code: diagnostic.Code, message: diagnostic.Message,
+				at: diagnostic.Provenance})
+		}
+		f.note(i, ir.SeverityInfo, diag.DegradedConstruct,
+			"field %q names one of two types declared apart that admit the same values; the declaration at %s names "+
+				"the other, and is kept verbatim under Unmodeled", f.merged.WireName, f.at(i, i))
+	}
+}
+
+// keptDeclarationKey is the Unmodeled key a fold keeps the declaration written
+// at at under: its pointer below the schema holding every declaration, which
+// field, the fold's key <schema>/allOf/properties/<name>, names (fieldSpan), so
+// no two declarations of the field share one.
+func keptDeclarationKey(field, at jsontext.Pointer) string {
+	schema := field.Parent().Parent().Parent()
+	return annotation.EntryKey("", "") + strings.TrimPrefix(strings.TrimPrefix(string(at), string(schema)), "/")
+}

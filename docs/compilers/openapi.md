@@ -3197,11 +3197,15 @@ enums, two `const`s or two `Scalar`s equal in every field but where they were de
 whether hoisted inline, and the provenance of the node and of what it keeps under `Unmodeled`) are
 one type where both were written inline at the field's own declarations, in their document, as the
 same declaration written twice; a node declared elsewhere, a component or a schema a `$ref` reaches
-in this document or another, wins over an inline copy of itself in either order, and two such nodes
-are two types the source declared apart, which overlap. A copy is one type with the other node, or
-gives way to it, only where what the two keep under `Unmodeled` writes no relative `$ref`, or both
-read it against one base where each is written: under an `$id` naming another URI, or in another
-document, a `$ref` spelled alike names another schema, so the two were declared apart and overlap.
+in this document or another, wins over an inline copy of itself in either order, and two such nodes,
+declared apart, are one type too: the field names the least target, or the one refusing null where
+the other admits it, and a declaration the model holds naming the other, at the field or at a part
+of it, is kept verbatim beside the field under its pointer below the schema holding every
+declaration, with an `openapi/degraded-construct` info, as one position keeps each `$ref` of its
+`allOf` it does not name. Two nodes are one type, or one gives way to the other, only where what the
+two keep under `Unmodeled` writes no relative `$ref`, or both read it against one base where each is
+written: under an `$id` naming another URI, or in another document, a `$ref` spelled alike names
+another schema, so nothing shows the two admit the same values, and they overlap.
 Two `const`s of different values share none, so they are disjoint. Two enums of one closedness,
 bit-flag reading and fallback, whose members holding one value say the same of it, are judged by
 the values they hold: sharing none, they are disjoint, whatever their value types. Of two value
@@ -3219,9 +3223,9 @@ constraints, values and kept text, and the same catch-all, composition and discr
 read by position) are judged the same way where every type they name relates to the other's as the
 same type, or as that rule relates the two models: a component wins over an inline copy of itself,
 a nested object included, in either order, and two inline copies are one type. A property keeping a
-relative `$ref` makes them one only under one base, as above. Two components alike were declared
-apart, and models alike in all but a type that relates otherwise are no copies, so either pair
-composes as two models do (below). One judgment compares at most 64 pairs of models member by
+relative `$ref` makes them one only under one base, as above. Two components alike are one type, as
+above, and models alike in all but a type that relates otherwise are no copies, so they compose as
+two models do (below). One judgment compares at most 64 pairs of models member by
 member, since a `$ref` to a sibling position adds width at no cost in document size; past that the
 two are unrelated and compose, which loses nothing.
 An alias is narrower than the type it stands for, whatever its kind: a reference to it reads all
@@ -3372,8 +3376,8 @@ names one type holding both, whichever entry comes first, rather than flattening
 property list. Whatever another declaration's type holds adds no conjunct: a `{}` or an alias of it
 read as one, a model saying
 nothing but `type: object` beside one saying more, and a model another declaration composes. Two
-models saying nothing, declared apart, are two types neither of which holds the other, so they
-compose, and an object saying anything else composes too, so what it says stays reachable. Two
+models saying nothing, declared apart, are one type, as two components alike are, and an object
+saying anything else composes, so what it says stays reachable. Two
 aliases of one model are two types, each able to say more than the model, so they compose, and so
 does an alias of a bare object beside another model. Any other type beside them (a kind, a list, a
 degraded node, an alias of `{}` saying something of its values), or maps and unions with no model
@@ -3859,6 +3863,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestTypeJudge_AnEncodedScalarRelatesAsItsValues`,
   `e2e.TestAllOfFold_AnEncodedFormatIsJudgedAsByteIsBesideBinary`,
   `schema.TestAllOf_ARefToAnInlineNodeIsDeclaredApart`,
+  `e2e.TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType`,
+  `e2e.TestFoldJudgment_AlikeComponentsUnderTwoBasesOverlap`,
   `schema.TestAllOf_ACopyANarrowingKeptIsStillACopy`,
   `schema.TestAllOf_AListOfAComponentWinsOverAListOfItsCopy`,
   `schema.TestAllOf_ARefToASiblingFieldIsDeclaredApart`,

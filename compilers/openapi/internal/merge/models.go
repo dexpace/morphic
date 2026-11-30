@@ -28,8 +28,8 @@ func modelPairs() *budget.Budget {
 // they name were declared (modelSkeleton), as the copy rule relates identical
 // nodes (sameNodes): where every type one names relates to the other's as the
 // same type, or as that rule relates the two models, the one it picks loses
-// nothing of the other. Two models declared apart overlap, and so compose. Any
-// other pair is unrelated here, as is one past the judgment's budget.
+// nothing of the other, two declared apart included. Any other pair is
+// unrelated here, as is one past the judgment's budget.
 func (j typeJudge) models(a ir.TypeRef, am *ir.Model, b ir.TypeRef, bm *ir.Model, depth int) relation {
 	if j.modelPairs == nil || !j.modelPairs.Spend(1) {
 		return relUnrelated
