@@ -2202,7 +2202,9 @@ then that nullable reference, the keyword said by it and kept nowhere, where wha
 lands on admits no null; beside a target admitting null it narrows the target to null, as written,
 and the position is the null type keeping the reference. A `nullable: true` beside a
 reference the policy widens nothing by, which then admits no null, is reported as an info
-`openapi/unwidened-nullable` at the keyword. Where the conjunction holds no reference, a
+`openapi/unwidened-nullable` at the keyword, and says nothing of the instance, as `nullable:
+false` does ([`null-keywords`](#null-keywords)), so an `allOf` of one `$ref` beside it is the
+`$ref` alone ([`allof-classification`](#allof-classification)). Where the conjunction holds no reference, a
 `nullable: true` any object of it writes, the schema itself or an inline `allOf` entry, admits null
 for the whole conjunction, whatever else it says, a union none of whose branches admits null among
 it, as the flat spelling writing them in one object does
@@ -2278,7 +2280,8 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
   `schema.TestNullable_AUnionBesideAPolicyNullPairLeavesThatNullAlone`,
   `schema.TestNullVerdict_ReadsGrowLinearlyWithTheSchemasRead`,
   `schema.TestNullableInference_WhyNamesTheUnionOrEntryTheNullIsBeside`,
-  `schema.TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported`
+  `schema.TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported`,
+  `schema.TestAllOf_ANullableSayingNothingLeavesTheUseOfOneRef`
 
 ### `schema-examples`
 
@@ -3806,10 +3809,10 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `allof-redeclared-bounds`
 - Codes: `openapi/conflicting-redeclaration`, `openapi/degraded-construct`, `openapi/budget-exceeded`
 - Tests: `merge.TestFold_NullabilityIntersectsWhenTargetsAgree`,
+  `schema.TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration`,
   `merge.TestReportOnce_SaysEachFoldReportOnce`,
   `openapi.TestFoldReports_SitAtTheDeclarationAndAreSaidOnce`,
   `e2e.TestConflictOnce_IsReportedOncePerPairOfDeclarations`,
-  `schema.TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration`,
   `e2e.TestConflictOnce_AModelsOwnDeclarationsListTheMember`,
   `e2e.TestConflictOnce_InlineCompositionsAtOperationsAreOneReport`,
   `merge.TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict`,

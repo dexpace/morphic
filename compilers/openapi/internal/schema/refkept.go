@@ -119,7 +119,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	foldedEntries := allOfEntryFoldingOf(loweringContext, schema)
 	admissionReader := newAdmissionReader(loweringContext)
 	constElected := electedSet(refinement, schema) == "const"
-	pair, loopLink := writesUnionPair(schema, refinement.comp), linksALoopAlone(schema, refinement.comp)
+	pair, loopLink := writesUnionPair(schema, refinement.comp), linksALoopAlone(loweringContext, schema, refinement.comp)
 	undecided := undecidedKinds(loweringContext, refinement, schema)
 	residues := make([][]string, len(refinement.comp.entries))
 	for i, entry := range refinement.comp.entries {
@@ -167,8 +167,9 @@ func keepsRef(refinementValue refinement, allOfEntryValue allOfEntry, loopLink b
 // lying on the loop, and schema stating nothing beside them. It keeps none of
 // them, as a bare $ref on a loop keeps none
 // (docs/compilers/openapi.md#reference-cycles).
-func linksALoopAlone(schema *statement.Schema, comp allOfComposition) bool {
-	return statesNothing(schema, 0, false) && !slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return !onLoop(entry.schema) })
+func linksALoopAlone(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) bool {
+	return statesNothing(schema, 0, false, nullableSays(loweringContext, schema, nullIdiomConjunction(loweringContext, schema))) &&
+		!slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return !onLoop(entry.schema) })
 }
 
 // finishEntryKeeps says of each of entries, what the refinement of schema,
