@@ -292,6 +292,10 @@ type unionReading struct {
 	// (readValueSetMeet).
 	meetMembers    []unionMember
 	refusedMembers []unionMember
+	// refusedSetMembers are the members of the rest's value set a union of
+	// typed branches beside it refuses, where setMeet holds those it admits
+	// (judgeSetMembers).
+	refusedSetMembers []refusedMember
 }
 
 // readElectedUnion is schema's unionReading, read once a run.
@@ -340,7 +344,7 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		// as its branch does, so it refuses none on the reference.
 		out.refusesNull = elected.keyword == "oneOf" && !holdsNullOnVariants(out.standing) && !out.nullTwice &&
 			rest.kinds&kindNull != 0 && rest.kinds&^kindNull != anyInstance && len(oneOfLeavesNullTwice(loweringContext, elected.branches(), out.dead)) > 1
-		return out
+		return judgeSetMembers(loweringContext, schema, c, elected, rest, out)
 	})
 }
 

@@ -105,14 +105,14 @@ func TestLedger_AnEntryKeptWholeIsReportedOnceNamingWhatItHolds(t *testing.T) {
 // TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt holds one report
 // per keyword kept, worded as the flat spelling words it: a union kept beside
 // a value set is explained alike on an entry and beside the allOf, its dead
-// branch too, and an entry's unknown keywords draw one report each, at the
-// keyword, as written flat.
+// branch and the member of the set it refuses too, and an entry's unknown
+// keywords draw one report each, at the keyword, as written flat.
 func TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
 		"T: {type: string}",
-		"Beside: {allOf: [{$ref: '#/components/schemas/T'}], enum: [a, b], oneOf: [{type: string}, {type: integer}]}",
-		"Entry: {allOf: [{$ref: '#/components/schemas/T'}, {enum: [a, b], oneOf: [{type: string}, {type: integer}]}]}",
+		"Beside: {allOf: [{$ref: '#/components/schemas/T'}], enum: [a, b], oneOf: [{enum: [a]}, {type: integer}]}",
+		"Entry: {allOf: [{$ref: '#/components/schemas/T'}, {enum: [a, b], oneOf: [{enum: [a]}, {type: integer}]}]}",
 		"Flat: {type: object, k0a: 1, k0b: 1, k0c: 1}",
 		"Split: {type: object, allOf: [{k0a: 1, k0b: 1, k0c: 1}, {k1a: 1, k1b: 1, k1c: 1}]}",
 	))
@@ -128,7 +128,7 @@ func TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	assert.Len(t, beside, 2, "the union's keep and its dead branch")
+	assert.Len(t, beside, 3, "the union's keep, its dead branch and the member it refuses")
 	assert.Equal(t, messages(beside), messages(entry), "one sentence for one reason")
 
 	flat := diagsAt(diags, diag.UnknownSchemaKeyword, "/components/schemas/Flat/k0a")

@@ -36,7 +36,7 @@ func TestKeeping_AValueNoJSONHoldsIsRefusedWhereItIsWritten(t *testing.T) {
 		"a discriminator moved beside its union": {openapitest.ComponentSpec(cat + subDog +
 			petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}"+bad+"}")), bad, movedPointer},
 		"an entry's union": {openapitest.ComponentSpecVer("3.1.0", "    T: {type: string}\n"+
-			"    S: {allOf: [{$ref: '#/components/schemas/T'}, {enum: [a, b], oneOf: [{type: string"+bad+"}, {type: integer}]}]}\n"),
+			"    S: {allOf: [{$ref: '#/components/schemas/T'}, {enum: [a, b], oneOf: [{type: string, pattern: '^a'"+bad+"}, {type: integer}]}]}\n"),
 			bad, "/components/schemas/S/allOf/1/oneOf"},
 		"a discriminator beside a union's own": {openapitest.ComponentSpecVer("3.1.0",
 			"    Tag: {allOf: [{oneOf: [{type: string}, {type: integer}], discriminator: {propertyName: a}}], "+

@@ -4836,6 +4836,27 @@ the lowered type does not say. The degradation is that the generated SDK is *und
 admits values the union would reject — which is why the branches must survive for a validating
 emitter to reach.
 
+Beside a value set the position or an inline entry of its `allOf` writes, an `enum` or a `const`,
+where the rest of the conjunction admits no null and no second union is passed over, a union some
+branch of which is no value set ([`allof-refinement`](#allof-refinement)), whether the body would
+keep it or conjoin its branches with the body's kind (above), is judged member by member: the value
+reader judges each member against a `Union` of the branches, as the IR judges a value against a
+type, exclusive for a `oneOf`, so a member satisfies a `oneOf` where exactly one branch admits it
+and every other refuses it, and an `anyOf` where one admits it. A branch is read through its `$ref`s
+to the schema object whose `type`, value set and bounds it writes; a `pattern` or a `format` there,
+a keyword it does not read, such as `not`, an `allOf` or keywords beside a `$ref`, or kinds the
+kind-inference policy read, leave a member unknown. Where every member satisfies the union, it says
+nothing: it is neither kept nor reported, nor are its dead branches, and the position is the value
+set, in every spelling, written flat, bare, beside an `allOf` or on its entry: `{type: string, enum:
+[a, b], oneOf: [{type: string}, {type: integer}]}` is the `Enum` of `a` and `b` keeping nothing.
+Where only some do, the `Enum` the value set lowers to holds those, keeping the `enum` and the union
+as beside any body that is no object, and each member refused draws one
+`openapi/unsatisfiable-schema` warning where it is written: `{enum: [a, b], oneOf: [{type: string},
+{enum: [a]}]}` is the `Enum` of `b`, `a` satisfying two branches. Where a member is unknown, none
+satisfies the union, those that do are of several kinds, a member is written by no such value set,
+or the judgments, a member against a branch each, pass 4096, the union stands as its branches' kinds
+read it.
+
 A schema a `discriminator` on an `allOf` ancestor routes to, by a `mapping` key or by its name as a
 component ([`discriminator-value`](#discriminator-value)), is not distributed either: the route names
 what the schema lowers to, which as a `Union` would be no subtype of that ancestor (`ir.IsSubtype`,
@@ -4963,6 +4984,10 @@ judged as one whose branches declare shape.
 - Codes: `openapi/composition-lowering`, `openapi/degraded-construct`, `openapi/unsatisfiable-schema`,
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
+  `e2e.TestUnionBesideValueSet_TypedBranchesEveryMemberSatisfiesSayNothing`,
+  `e2e.TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing`,
+  `e2e.TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum`,
+  `e2e.TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
   `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
   `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,
