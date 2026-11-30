@@ -899,8 +899,9 @@ func TestAllOf_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 // alias adds to the node it stands for: docs read field by field down its
 // chain; a bound on an open enum, which no node of its kind holds, judged as
 // written; one alias of the top type within the other; and null alone, so the
-// node it stands for is within it, while one adding docs too, or holding null
-// beside a node it would be within, overlaps it. A field keeping a type the
+// node it stands for is within it, while one adding docs too overlaps it, and
+// one holding null beside a node it would be within is within that node, the
+// field admitting null only where both uses do. A field keeping a type the
 // other refuses reports it and keeps that one verbatim.
 func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 	t.Parallel()
@@ -938,7 +939,7 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 		{alias: "NAny", other: "E1", want: componentID("E1"), docs: ir.Docs{Description: "e1"}},
 		{alias: "MN", other: "M", want: componentID("M")},
 		{alias: "LN", other: "L", want: componentID("L")},
-		{alias: "NAny", other: "E3", kept: true},
+		{alias: "NAny", other: "E3", want: componentID("NAny")},
 		// DN and E1 each lend their own description, which the field reports too.
 		{alias: "DN", other: "E1", kept: true, reports: 1},
 	} {

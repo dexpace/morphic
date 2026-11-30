@@ -448,18 +448,23 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		assert.Equal(t, want.flipped(), typeJudgeValue.relate(ref(tc.b), ref(tc.a)), "%s, swapped", tc.name)
 	}
 
-	// A use admitting null reads the null an alias's link adds: the alias
-	// holds the enum it adds null alone to, and overlaps a kind holding the
-	// enum, whose use admits none.
+	// A use admitting null reads the null an alias's link adds, so the alias
+	// holds the enum it adds null alone to, whoever's use admits null. Against
+	// a kind holding the enum, whose use admits none, the alias is within it:
+	// the field admits null only where both uses do (intersectNull), so that
+	// null reaches no meet.
 	nullableUse := ref("type/alias-enum-str-null")
 	nullableUse.Nullable = true
+	nullableEnum := ref("type/enum-str")
+	nullableEnum.Nullable = true
 	for _, tc := range []struct {
 		name  string
 		other ir.TypeRef
 		want  relation
 	}{
 		{"the enum", ref("type/enum-str"), secondTypeIsNarrower},
-		{"a kind holding it", ref(primitive(ir.PrimitiveString)), relOverlap},
+		{"the enum admitting null", nullableEnum, secondTypeIsNarrower},
+		{"a kind holding it", ref(primitive(ir.PrimitiveString)), firstTypeIsNarrower},
 	} {
 		assert.Equal(t, tc.want, typeJudgeValue.relate(nullableUse, tc.other), "a nullable use of an alias adding null, against %s", tc.name)
 		assert.Equal(t, tc.want.flipped(), typeJudgeValue.relate(tc.other, nullableUse), "%s, swapped", tc.name)

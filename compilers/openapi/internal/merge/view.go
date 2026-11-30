@@ -256,9 +256,3 @@ func addsNull(null, says bool) relation {
 	}
 }
 
-// nullThroughChain reports whether a link of td's alias chain admits null, so
-// a use of td admitting null holds it whatever the type it stands for says.
-func (r registry) nullThroughChain(td ir.TypeDef) bool {
-	chain, _ := r.aliasChain(td)
-	return slices.ContainsFunc(chain, func(scalar *ir.Scalar) bool { return scalar.Base.Nullable })
-}

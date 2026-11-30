@@ -148,23 +148,7 @@ func (j typeJudge) relateAt(a, b ir.TypeRef, depth int) relation {
 	if rel == relUnrelated {
 		rel = j.classify(a, at, b, bt, depth)
 	}
-	return j.heldNull(a, at, b, bt, rel)
-}
-
-// heldNull returns rel but where it puts a type admitting null through its
-// alias chain (nullThroughChain), named by a use admitting it too, within one
-// whose reference admits none: a field holding that type admits null the other
-// refuses, so the two overlap. A link's null goes no further than the use's
-// bit (docs/ir/scalars.md#aliases).
-func (j typeJudge) heldNull(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, rel relation) relation {
-	switch {
-	case rel == firstTypeIsNarrower && a.Nullable && !b.Nullable && j.nullThroughChain(at):
-		return relOverlap
-	case rel == secondTypeIsNarrower && b.Nullable && !a.Nullable && j.nullThroughChain(bt):
-		return relOverlap
-	default:
-		return rel
-	}
+	return rel
 }
 
 // arms relates two resolved types, neither the top type nor degraded, that it

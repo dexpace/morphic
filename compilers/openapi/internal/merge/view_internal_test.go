@@ -248,9 +248,6 @@ func TestStandsFor_ReadsOnlyAnAliasChain(t *testing.T) {
 	} {
 		assert.Equal(t, tc.want, registryValue.standsFor(reg[tc.td], tc.id, tc.useNullable), "%s for %s, use nullable %t", tc.td, tc.id, tc.useNullable)
 	}
-	assert.True(t, registryValue.nullThroughChain(reg["type/L-over-null"]), "a link past the first admits null")
-	assert.False(t, registryValue.nullThroughChain(reg["type/L-max-docs"]))
-	assert.False(t, registryValue.nullThroughChain(reg["type/L"]), "no alias")
 	assert.Empty(t, cmp.Diff(nullableAliases(viewRegistry()), reg), "reading writes to no node")
 }
 

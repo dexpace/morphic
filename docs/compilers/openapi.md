@@ -3356,9 +3356,12 @@ nothing of its values: as a field's own type it may hold the docs, deprecation a
 reference carries down to the field ([annotations](../ir/annotations.md#what-a-reference-carries-down)),
 and anywhere else nothing but where it was declared. Two such types lose to neither: what else each
 says decides, so an alias of one is narrower than the other it stands for, and two aliases neither
-standing for the other are not compared. Where `{}` loses, the winner's own null
-admission stands alone, since `{}` admits null yet lowers non-nullable. Two bare primitives compare
-by value domain and spelling (`integer` against `number`, `uuid` against `string`, `int32` against
+standing for the other are not compared. The merged field admits null only where both
+declarations' uses do, so a null an alias's `Base` admits never makes two declarations overlap
+where one use admits none: `{type: string, nullable: true, format: email}` beside `{type: string}`
+is the email `Scalar`, its `Base` admitting its schema's null, named by a use admitting none. Where
+`{}` loses, the winner's own null admission stands alone, since `{}` admits null yet lowers
+non-nullable. Two bare primitives compare by value domain and spelling (`integer` against `number`, `uuid` against `string`, `int32` against
 `int64`). A `Scalar` or `Enum` against a bare primitive wins over a kind it equals or narrows
 (`string` against `format: byte`, or an unknown format over bare `string`), is disjoint from a kind
 of another family, or from another string format where neither is `bytes` (`uuid` against
@@ -3806,6 +3809,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestReportOnce_SaysEachFoldReportOnce`,
   `openapi.TestFoldReports_SitAtTheDeclarationAndAreSaidOnce`,
   `e2e.TestConflictOnce_IsReportedOncePerPairOfDeclarations`,
+  `schema.TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration`,
   `e2e.TestConflictOnce_AModelsOwnDeclarationsListTheMember`,
   `e2e.TestConflictOnce_InlineCompositionsAtOperationsAreOneReport`,
   `merge.TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict`,
