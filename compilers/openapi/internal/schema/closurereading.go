@@ -147,18 +147,21 @@ func compiledPatterns(patternProperties []statement.Subschema) []*regexp.Regexp 
 	return out
 }
 
-// diagClosureReach is what closure, written at pointer, keeps and says of
-// reach, its reach over the members the model it types holds
+// diagClosureReach is what closure keeps and says of its reach over the
+// members the model it types holds
 // (docs/compilers/openapi.md#additional-properties): the model is the closed
 // subtype its author means, so the keyword is also kept verbatim, degraded,
 // on unmodeled, with one info naming what it did not read; where it refuses
 // a required member, one unsatisfiable-schema warning in place of the info. A
 // patternProperties is kept where a declared member matches one of its
 // patterns, and an additionalProperties refusing nothing says nothing.
-func diagClosureReach(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, closure closure, members composedMembers) []ir.Diagnostic {
-	if closure.schema == nil {
+// membersOf is asked only where closure reads members (readsMembers), as it
+// reads the whole composition below the model.
+func diagClosureReach(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, closure closure, membersOf func() composedMembers) []ir.Diagnostic {
+	if !readsMembers(loweringContext, closure) {
 		return nil
 	}
+	members := membersOf()
 	var diags []ir.Diagnostic
 	ap := loweringContext.Statements().Subschema(closure.schema.ObjectKeywords().AdditionalProperties)
 	if typesClosure(ap) {
@@ -169,6 +172,17 @@ func diagClosureReach(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, clo
 		diags = append(diags, keepClosureKeyword(loweringContext, unmodeled, closure, "patternProperties", closureReach{unread: matched})...)
 	}
 	return diags
+}
+
+// readsMembers reports whether closure reads the members its model holds: its
+// schema writes an additionalProperties refusing one (typesClosure) or a
+// patternProperties.
+func readsMembers(loweringContext lowering.Ctx, closure closure) bool {
+	if closure.schema == nil {
+		return false
+	}
+	object := closure.schema.ObjectKeywords()
+	return typesClosure(loweringContext.Statements().Subschema(object.AdditionalProperties)) || len(object.PatternProperties) > 0
 }
 
 // typesClosure reports whether ap, an additionalProperties, refuses a member:
