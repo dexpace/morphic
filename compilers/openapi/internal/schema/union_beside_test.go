@@ -1014,3 +1014,44 @@ components:
 	require.NotNil(t, union.Discriminator)
 	assert.Equal(t, map[string]ir.TypeID{"Dog": union.Variants[1].Type.Target}, union.Discriminator.Mapping)
 }
+
+// TestUnionBeside_DeadAndConjoinedBranchesAreKeptAndNamed holds three
+// readings of a union beside a body: branches writing formats conjoin with a
+// string, a format the IR reads off a string keeping that wire type; a null
+// branch an anyOf beside an object keeps null out is dead, kept under its
+// index and named as null; and the node of null alone keeps what the allOf
+// beside it writes that it reads none of, a $ref among it
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_DeadAndConjoinedBranchesAreKeptAndNamed(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
+    B: {type: object, properties: {b: {type: string}}}
+    Null: {type: 'null'}
+    Wire: {type: string, oneOf: [{format: int64}, {format: uuid}]}
+    DeadNull: {type: object, properties: {a: {type: string}}, oneOf: [{$ref: '#/components/schemas/A'}, {type: 'null', title: n}], anyOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}
+    NullAlone: {allOf: [{$ref: '#/components/schemas/Null'}, true, {description: d, maxLength: 3}], oneOf: [{type: 'null'}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	wire, ok := typeByName(doc, "Wire").(*ir.Union)
+	require.True(t, ok, "Wire is the Union of its encodings; got %T", typeByName(doc, "Wire"))
+	require.Len(t, wire.Variants, 2)
+	encoded, ok := doc.Types[wire.Variants[0].Type.Target].(*ir.Scalar)
+	require.True(t, ok)
+	require.NotNil(t, encoded.Encoding)
+	require.NotNil(t, encoded.Encoding.WireType)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), encoded.Encoding.WireType.Target)
+
+	dead, ok := typeByName(doc, "DeadNull").(*ir.Union)
+	require.True(t, ok, "DeadNull distributes its live branch; got %T", typeByName(doc, "DeadNull"))
+	assert.Len(t, dead.Variants, 1)
+	assert.Contains(t, dead.Unmodeled, "openapi:oneOf/1")
+	warned := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/DeadNull")
+	require.Len(t, warned, 1)
+	assert.Contains(t, warned[0].Message, "oneOf/1: null")
+
+	alone, ok := typeByName(doc, "NullAlone").(*ir.Enum)
+	require.True(t, ok, "NullAlone is null alone; got %T", typeByName(doc, "NullAlone"))
+	for _, key := range []string{"openapi:$ref", "openapi:maxLength", "openapi:oneOf"} {
+		assert.Contains(t, alone.Unmodeled, key)
+	}
+}

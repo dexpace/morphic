@@ -100,10 +100,12 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 	}
 	names := make([]string, 0, len(found))
 	for _, deadBranchAt := range found {
-		kinds, _ := lowersTo(loweringContext, deadBranchAt.st)
 		word := noValue
-		if kinds != 0 {
+		switch kinds, _ := lowersTo(loweringContext, deadBranchAt.st); {
+		case kinds != 0:
 			word = instanceWords(kinds)
+		case mayAdmitNull(loweringContext, deadBranchAt.st, nil):
+			word = "null"
 		}
 		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+word)
 	}
@@ -121,7 +123,7 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 			deadReportValue.some(!bodyAdmitsNull(loweringContext, body, unionAtValue.holder), kept))}
 	}
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
-		deadReportValue.none(loweringContext, body, unionAtValue.holder))}
+		deadReportValue.none(loweringContext, body))}
 }
 
 // deadReport is what diagDeadBranches says of a union: its keyword and
@@ -174,36 +176,18 @@ func (r deadReport) some(forbids, kept bool) string {
 		opening, r.dead, verb, neither, r.listed, pronoun, rest)
 }
 
-// none is the report of a union no branch of which lives, each but its null
-// ones dead: the schema lowers as its body alone, and admits null alone where
-// the body admits null and the union of holder takes it, by its one null
-// branch or by any of them where it is an anyOf.
-func (r deadReport) none(loweringContext lowering.Ctx, body, holder *statement.Schema) string {
-	nulls := len(r.branches) - r.dead
-	forbids := !bodyAdmitsNull(loweringContext, body, holder)
-	if r.on != "" {
-		// What the schema lowers as is the rest of its allOf, whose null a null
-		// branch of the union on the entry takes: the schema read whole.
-		forbids = !mayAdmitNull(loweringContext, loweringContext.Statements().Read(body), nil)
-	}
-	but, none := "", "no instance"
-	if nulls > 0 && !forbids {
+// none is the report of a union on an allOf entry no branch of which lives,
+// each but its null ones dead: the schema lowers as the rest of its allOf. A
+// null branch that rest's null leaves is a oneOf's two sharing it, which the
+// oneOf refuses, so no instance satisfies the schema (readElectedUnion).
+func (r deadReport) none(loweringContext lowering.Ctx, body *statement.Schema) string {
+	but := ""
+	if len(r.branches) > r.dead && mayAdmitNull(loweringContext, loweringContext.Statements().Read(body), nil) {
 		but = " but its null ones"
-		if nulls == 1 {
-			but = " but a null one"
-		}
-		if nulls == 1 || r.key == "anyOf" {
-			none = "no instance but null"
-		}
 	}
-	if r.on != "" {
-		return fmt.Sprintf("none of the %d branches of the %s on %s%s admits a value the rest of the allOf admits "+
-			"(%s), so %s satisfies this schema, which lowers as the rest of the allOf",
-			len(r.branches), r.key, r.on, but, r.listed, none)
-	}
-	opening, either, _ := r.subject(forbids)
-	return fmt.Sprintf("%s none of its %d branches%s admits %s (%s), so %s satisfies this schema, which lowers as "+
-		"its body alone", opening, len(r.branches), but, either, r.listed, none)
+	return fmt.Sprintf("none of the %d branches of the %s on %s%s admits a value the rest of the allOf admits "+
+		"(%s), so no instance satisfies this schema, which lowers as the rest of the allOf",
+		len(r.branches), r.key, r.on, but, r.listed)
 }
 
 // diagDeadEntryUnion is the one warning schema, written at pointer, draws where

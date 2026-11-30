@@ -80,3 +80,58 @@ func TestUnionByKind_ATypeListBranchSplitsOverItsKinds(t *testing.T) {
 	assert.Equal(t, int64(2), *text.Constraints.MinLength)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), split.Variants[1].Type.Target, "no body keyword applies to the integer")
 }
+
+// TestClosureReach_EveryBranchRefusedLeavesTheModel holds a union every
+// branch of which requires a member the closure beside it refuses, beside the
+// object or beside an allOf of it: the position is the closed model keeping
+// the union, with one warning naming each branch and the members it requires
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestClosureReach_EveryBranchRefusedLeavesTheModel(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Flat: {type: object, properties: {a: {type: string}}, additionalProperties: false, oneOf: [{required: [z]}, {required: [y]}]}
+    Beside: {allOf: [{type: object, properties: {a: {type: string}}}], additionalProperties: false, oneOf: [{required: [z]}, {required: [y]}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"Flat", "Beside"} {
+		model, ok := typeByName(doc, name).(*ir.Model)
+		require.True(t, ok, "%s is the closed model; got %T", name, typeByName(doc, name))
+		assert.Equal(t, ir.ReasonDegradedLowering, model.Unmodeled["openapi:oneOf"].Reason, name)
+		warned := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name)
+		require.Len(t, warned, 1, name)
+		assert.Contains(t, warned[0].Message, "oneOf/0: z; oneOf/1: y", name)
+	}
+}
+
+// TestUnionBeside_WhatAnEntryWritesStandsWithTheUnion holds what an inline
+// allOf entry writes beside a union at the schema: its discriminator routes
+// the union, its bound is the string branch's under the split by kind, and
+// its type naming null leaves null alone beside a $ref to null
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_WhatAnEntryWritesStandsWithTheUnion(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Obj: {type: object, properties: {a: {type: string}}}
+    Null: {type: 'null'}
+    Routed: {allOf: [{discriminator: {propertyName: k}}], oneOf: [{$ref: '#/components/schemas/Obj'}]}
+    Split: {allOf: [{minLength: 2}], properties: {p: {type: string}}, oneOf: [{$ref: '#/components/schemas/Obj'}, {type: string}]}
+    NullLeft: {allOf: [{type: ['null']}], oneOf: [{$ref: '#/components/schemas/Null'}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	routed, ok := typeByName(doc, "Routed").(*ir.Union)
+	require.True(t, ok, "Routed is its union; got %T", typeByName(doc, "Routed"))
+	require.NotNil(t, routed.Discriminator)
+	assert.Equal(t, "k", routed.Discriminator.PropertyName)
+
+	split, ok := typeByName(doc, "Split").(*ir.Union)
+	require.True(t, ok, "Split distributes by kind; got %T", typeByName(doc, "Split"))
+	require.Len(t, split.Variants, 2)
+	text, ok := doc.Types[split.Variants[1].Type.Target].(*ir.Scalar)
+	require.True(t, ok, "the string kind holds the entry's bound")
+	require.NotNil(t, text.Constraints)
+	assert.Equal(t, int64(2), *text.Constraints.MinLength)
+	assert.Empty(t, split.Unmodeled, "the bound is read, so nothing is kept")
+
+	nullLeft, ok := typeByName(doc, "NullLeft").(*ir.Enum)
+	require.True(t, ok, "NullLeft is null alone; got %T", typeByName(doc, "NullLeft"))
+	assert.Empty(t, nullLeft.Members)
+	assert.Contains(t, nullLeft.Unmodeled, "openapi:oneOf")
+}

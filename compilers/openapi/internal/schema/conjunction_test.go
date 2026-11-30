@@ -262,13 +262,16 @@ func TestConjunction_AUnionOfNullAloneIsAVariant(t *testing.T) {
 // TestConjunction_ABoundBesideAKeptUnionOverARefIsReadOnce pins a bound
 // written beside a union one branch of which shares no kind with the $ref to a
 // string it conjoins with, beside the allOf or on its entry: the alias the
-// position owns to keep the union holds the bound, which is not also kept
-// (docs/compilers/openapi.md#union-beside-structure).
+// position owns to keep the union holds the bound, which is not also kept. A
+// collection bound beside a $ref to an array, which the alias does not hold,
+// is kept (docs/compilers/openapi.md#union-beside-structure).
 func TestConjunction_ABoundBesideAKeptUnionOverARefIsReadOnce(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    T: {type: string}
     Beside: {allOf: [{$ref: '#/components/schemas/T'}], minLength: 1, oneOf: [{type: string, maxLength: 5}, {type: boolean}]}
     Entry: {allOf: [{$ref: '#/components/schemas/T'}, {minLength: 1, oneOf: [{type: string, maxLength: 5}, {type: boolean}]}]}
+    L: {type: array, items: {type: string}}
+    Listed: {allOf: [{$ref: '#/components/schemas/L'}], maxItems: 3, oneOf: [{type: array, maxItems: 5}, {type: boolean}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Beside", "Entry"} {
@@ -279,4 +282,6 @@ func TestConjunction_ABoundBesideAKeptUnionOverARefIsReadOnce(t *testing.T) {
 		assert.NotContains(t, node.Unmodeled, "openapi:minLength", "%s reads the bound, so keeps none", name)
 		assert.Contains(t, node.Unmodeled, "openapi:oneOf", name)
 	}
+	listed := typeByName(doc, "Listed")
+	assert.Equal(t, ir.ReasonDegradedLowering, listed.Common().Unmodeled["openapi:maxItems"].Reason, "the bound is kept, not dropped")
 }
