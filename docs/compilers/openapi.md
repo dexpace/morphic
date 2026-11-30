@@ -2156,8 +2156,9 @@ nullable reference that `{$ref: T, nullable: true}` was meant to be. So the null
 policy, on by default, reads such a null as widening what it is written on rather than conjoining
 with it. Where the conjunction a schema writes, its own keywords and its inline `allOf` entries,
 holds exactly one reference, and its other objects admit null together, each read with its own
-`nullable: true` admitting null for it, they make it that reference or null, whichever object
-writes the null, in every spelling: `{$ref: T, K}`, `{allOf: [{$ref: T}], K}`,
+`nullable: true` admitting null for its type, as OpenAPI 3.0.3 applies it, a `const` or `enum`
+beside it conjoining as another object's does, they make it that reference or null, whichever
+object writes the null, in every spelling: `{$ref: T, K}`, `{allOf: [{$ref: T}], K}`,
 `{allOf: [{$ref: T}, {K}]}` and `{$ref: T, allOf: [{K}]}` alike. Another object excluding null, a
 union, or a `properties`, `items`, `prefixItems`, `additionalProperties` or `patternProperties`
 that any object of the conjunction writes, the position's own included, conjoins with the

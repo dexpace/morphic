@@ -118,12 +118,13 @@ func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conjunctValue st
 
 // ownNull is what schema, one object of a conjunction, says of null by its own
 // keywords: its type, const and enum (typedNull), its `nullable: true`
-// admitting null for them under the lenient reading, and each union it writes
-// but the one skip names (branchesNull).
+// admitting null for its type under the lenient reading, as OpenAPI 3.0.3
+// applies it, a const or enum beside it conjoining as another object's would,
+// and each union it writes but the one skip names (branchesNull).
 func ownNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, dep func(*statement.Statement) nullReading) nullReading {
 	typed := typedNull(loweringContext, schema)
 	if nullableTrue(schema) {
-		typed.lenient = nullAdmittedByReference
+		typed.lenient = foldNullVerdicts(nullAdmittedByReference, constNullVerdict(schema), enumNullVerdict(schema))
 	}
 	return typed.conjoin(ownUnionsNull(loweringContext, schema, skip, dep))
 }

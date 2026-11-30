@@ -115,12 +115,14 @@ func TestNullableInference_AnEntryWritingPropertiesWidensTheAllOf(t *testing.T) 
 
 // TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported pins
 // the info at a `nullable: true` the policy widens nothing by, beside a $ref
-// and a union, structure, a second reference or a conjunct excluding null: it
+// and a union, structure, a second reference or a conjunct excluding null, an
+// enum beside it in its own object among them, which it does not override: it
 // admits no null there, and says so at the keyword; beside a reference the
 // policy widens, and beside one admitting null, it says nothing of the kind.
 func TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported(t *testing.T) {
 	t.Parallel()
-	const rest = "    X: {type: object, properties: {a: {type: string}}}\n    Y: {type: object}\n    N: {type: [object, 'null']}\n"
+	const rest = "    X: {type: object, properties: {a: {type: string}}}\n    Y: {type: object}\n    N: {type: [object, 'null']}\n" +
+		"    S: {type: string}\n"
 	for _, tc := range []struct {
 		p, at    string
 		reported bool
@@ -130,6 +132,8 @@ func TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported(t 
 		{"{allOf: [{$ref: '#/components/schemas/X'}, {$ref: '#/components/schemas/Y'}], nullable: true}", "/nullable", true},
 		{"{allOf: [{$ref: '#/components/schemas/X'}, {type: object}], nullable: true}", "/nullable", true},
 		{"{allOf: [{$ref: '#/components/schemas/X'}, {nullable: true, properties: {b: {}}}]}", "/allOf/1/nullable", true},
+		{"{$ref: '#/components/schemas/S', nullable: true, enum: [a]}", "/nullable", true},
+		{"{allOf: [{$ref: '#/components/schemas/S'}, {nullable: true}], enum: [a]}", "/allOf/1/nullable", true},
 		{"{$ref: '#/components/schemas/X', nullable: true}", "/nullable", false},
 		{"{$ref: '#/components/schemas/N', nullable: true, properties: {b: {type: string}}}", "/nullable", false},
 	} {
