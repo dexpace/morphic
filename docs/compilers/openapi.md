@@ -2956,7 +2956,9 @@ aside, which the composed `Model` already restates, the `null` read as beside th
 [`allof-classification`](#allof-classification), its `allOf`, and the `oneOf` or `anyOf` the
 position lowers, distributing it across its variants or composing it as a mixin, with the
 `discriminator` the entry writes beside it, which routes it
-([`union-beside-structure`](#union-beside-structure)).
+([`union-beside-structure`](#union-beside-structure)), and, where no union stands with the
+conjunction, the first `discriminator` an entry writes, which the model holds
+([`discriminator`](#discriminator)).
 
 JSON Schema conjoins an `allOf`'s keywords with those beside it, so what an entry writes for the
 position reads as written beside the `allOf`, in a composition and in a refinement
@@ -5019,8 +5021,8 @@ both `no_ir_home` and each naming in its `Targets` the type it lowered to, and a
 union's branch names left unwritten; each draws one info `openapi/unhomed-construct`, at the entry's
 value, the `defaultMapping` or the branch. A discriminator left with no typed route is kept whole
 instead, as [`union-beside-structure`](#union-beside-structure) keeps one. A discriminator an inline
-entry of the `allOf` writes, where no union stands with the conjunction and the conjunction declares
-its `propertyName` as a property, lowers as one written beside the `allOf`, and is the model's. A
+entry of the `allOf` writes, where no union stands with the conjunction, lowers as one written beside
+the `allOf`, whether or not the conjunction declares its `propertyName`, and is the model's. A
 subtype the mapping names under several keys — an alias tag — takes the smallest in byte order as its
 `DiscriminatorValue` ([`discriminator-value`](#discriminator-value)), since the field holds one and a
 mapping's key order is not a property of the document, with every key kept in the base's `Mapping`
@@ -5137,6 +5139,7 @@ policy reads ([`extension-promotion`](#extension-promotion)).
   `schema.TestDiscriminatorRoutes_AnEntryRoutingToNoSubtypeIsKeptOnItsModel`,
   `schema.TestDiscriminatorRoutes_KeptEntriesShareOneObject`,
   `schema.TestDiscriminatorRoutes_AnEntryDiscriminatorLowersAsOneBesideTheAllOf`,
+  `schema.TestDiscriminatorRoutes_AnEntryDiscriminatorNamingNoMemberLowersAsItsTwin`,
   `schema.TestDiscriminatorRoutes_AVariantOfAnotherDocumentIsRoutedAlikeUnderEither`,
   `schema.TestDiscriminatorRoutes_TheChecksReachACompiledDocument`,
   `schema.TestDiscriminatorSettlement_BuildsOneIndexARun`,

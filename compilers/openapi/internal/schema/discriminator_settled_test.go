@@ -163,6 +163,43 @@ func TestDiscriminatorRoutes_AnEntryDiscriminatorLowersAsOneBesideTheAllOf(t *te
 	}
 }
 
+// TestDiscriminatorRoutes_AnEntryDiscriminatorNamingNoMemberLowersAsItsTwin
+// pins GitHub #2052 where the composed model declares no member the
+// discriminator's propertyName names: written on an inline allOf entry, beside
+// the schema's properties or beside an entry writing them, it lowers as its
+// flat twin, the name as written its tag, and routes the subtype composing the
+// model, in either declaration order. Nothing is kept of it, and nothing
+// reported.
+func TestDiscriminatorRoutes_AnEntryDiscriminatorNamingNoMemberLowersAsItsTwin(t *testing.T) {
+	t.Parallel()
+	const disc = "{propertyName: b, mapping: {sub: '#/components/schemas/Sub'}}"
+	const sub = "    Sub: {allOf: [{$ref: '#/components/schemas/Pet'}, {type: object, properties: {c: {type: integer}}}]}\n"
+	want := &ir.Discriminator{PropertyName: "b",
+		Mapping:          map[string]ir.TypeID{"sub": componentID("Sub"), "Pet": componentID("Pet")},
+		DecodeOnlyRoutes: map[string]ir.TypeID{"Sub": componentID("Sub")}}
+	for _, c := range []struct{ name, pet string }{
+		{"flat", "    Pet: {type: object, properties: {a: {type: string}}, discriminator: " + disc + "}\n"},
+		{"on an entry beside the properties", "    Pet: {type: object, properties: {a: {type: string}}, allOf: [{discriminator: " + disc + "}]}\n"},
+		{"on an entry beside an entry declaring them",
+			"    Pet: {allOf: [{type: object, properties: {a: {type: string}}}, {discriminator: " + disc + "}]}\n"},
+		{"on a wrapper entry nesting an allOf",
+			"    Pet: {allOf: [{allOf: [{type: object, properties: {a: {type: string}}}], discriminator: " + disc + "}]}\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			for _, doc := range discriminatedOrders(t, "3.1.0", c.pet, sub) {
+				requireVerified(t, doc)
+				model, ok := typeByName(doc, "Pet").(*ir.Model)
+				require.True(t, ok)
+				assert.Empty(t, cmp.Diff(want, model.Discriminator), "the flat twin's discriminator")
+				assert.Equal(t, map[string]string{"Sub": "sub"}, tagsOf(t, doc, map[string]string{"Sub": ""}))
+				assert.Empty(t, model.Unmodeled, "nothing of the discriminator is kept")
+				assert.Empty(t, doc.Diagnostics, "nothing is reported")
+			}
+		})
+	}
+}
+
 // TestDiscriminatorRoutes_AVariantOfAnotherDocumentIsRoutedAlikeUnderEither
 // pins GitHub #1829: a component name routes only what the entry document's
 // components hold, so a variant whose branch names another document's

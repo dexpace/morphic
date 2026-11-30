@@ -26,9 +26,9 @@ type modelDiscriminatorOf struct {
 
 // modelDiscriminator returns the discriminator the model schema lowers to
 // holds: the one schema writes, else, where no union stands with the
-// conjunction, the first an inline entry of its allOf writes whose
-// propertyName schema or an inline entry declares as a property, which lowers
-// as one written beside the allOf (docs/compilers/openapi.md#discriminator).
+// conjunction, the first an inline entry of its allOf writes, which lowers as
+// one written beside the allOf, whether or not the conjunction declares its
+// propertyName (docs/compilers/openapi.md#discriminator).
 // Its discriminator is nil for none. Every reader of a hierarchy asks, so it
 // is read once a run.
 func modelDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema) writtenDiscriminator {
@@ -46,34 +46,15 @@ func entryDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema) 
 	if declaresUnion(schema) || entryUnionIndexOf(loweringContext, schema).ok {
 		return writtenDiscriminator{}
 	}
-	entries := loweringContext.Statements().Read(schema).Entries
-	for _, entry := range entries {
+	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		if entry.Schema == nil || entry.Ref != nil || declaresUnion(entry.Schema) {
 			continue
 		}
-		discriminator := entry.Discriminator()
-		if discriminator != nil && declaresTagProperty(schema, entries, discriminator.PropertyName) {
+		if discriminator := entry.Discriminator(); discriminator != nil {
 			return writtenDiscriminator{discriminator: discriminator, writer: entry.Schema, rel: entry.Rel}
 		}
 	}
 	return writtenDiscriminator{}
-}
-
-// declaresTagProperty reports whether schema or one of its inline entries
-// declares the property name.
-func declaresTagProperty(schema *statement.Schema, entries []statement.AllOfConjunct, name string) bool {
-	if _, declared := schema.Property(name); declared {
-		return true
-	}
-	for _, entry := range entries {
-		if entry.Schema == nil || entry.Ref != nil {
-			continue
-		}
-		if _, declared := entry.Property(name); declared {
-			return true
-		}
-	}
-	return false
 }
 
 // discriminates reports whether the model schema lowers to holds a
