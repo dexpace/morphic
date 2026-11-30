@@ -1457,8 +1457,9 @@ func TestRefinement_AValueComparesAsAnEnumEntryDoes(t *testing.T) {
 // principal, and in either order the position is the primitive of the kinds
 // they admit together, or the top type where those are an array, keeping both
 // with a report at each: whole where they write one keyword apart, else each
-// keyword under its own key. Beside the allOf, the keywords there decide, as
-// they do wherever no entry is elected.
+// keyword under its own key, but a type naming exactly the primitive, which
+// the node restates. Beside the allOf, the keywords there decide, as they do
+// wherever no entry is elected.
 func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -1467,21 +1468,24 @@ func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 		primitive ir.PrimitiveKind
 		// keys are what it keeps, both entries whole where nil.
 		keys []string
+		// reported is the one entry drawing a report, both where "".
+		reported string
 	}{
-		"two hoisting formats": {"{type: string, format: email}", "{type: string, format: hostname}", ir.PrimitiveString, nil},
-		"two table formats":    {"{type: string, format: date}", "{type: string, format: uuid}", ir.PrimitiveString, nil},
+		"two hoisting formats": {"{type: string, format: email}", "{type: string, format: hostname}", ir.PrimitiveString, nil, ""},
+		"two table formats":    {"{type: string, format: date}", "{type: string, format: uuid}", ir.PrimitiveString, nil, ""},
 		"a format and a bare wider one": {"{type: integer, format: int32}", "{type: integer, format: uint32}",
-			ir.PrimitiveInteger, nil},
-		"an overlap of value sets": {"{enum: [a, b]}", "{enum: [b, c]}", ir.PrimitiveString, nil},
+			ir.PrimitiveInteger, nil, ""},
+		"an overlap of value sets": {"{enum: [a, b]}", "{enum: [b, c]}", ir.PrimitiveString, nil, ""},
 		"two element types": {"{type: array, items: {type: string}}", "{type: array, items: {type: integer}}",
-			ir.PrimitiveAny, nil},
+			ir.PrimitiveAny, nil, ""},
 		"a value set reaching past a type": {"{type: string}", "{enum: [a, 1]}", ir.PrimitiveString,
-			[]string{"openapi:enum", "openapi:type"}},
-		"two type lists": {"{type: [string, boolean]}", "{type: [string, integer]}", ir.PrimitiveString, nil},
+			[]string{"openapi:enum"}, "{enum: [a, 1]}"},
+		"two type lists": {"{type: [string, boolean]}", "{type: [string, integer]}", ir.PrimitiveString, nil, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			for _, entries := range []string{tc.a + ", " + tc.b, tc.b + ", " + tc.a} {
+			for _, order := range [][]string{{tc.a, tc.b}, {tc.b, tc.a}} {
+				entries := strings.Join(order, ", ")
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Holder:\n      type: object\n"+
 					"      properties:\n        f: {allOf: ["+entries+"]}\n"))
 				openapitest.RequireNoErrorDiags(t, diags)
@@ -1492,9 +1496,11 @@ func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 					keys = []string{"openapi:allOf/0", "openapi:allOf/1"}
 				}
 				assert.Equal(t, keys, slices.Sorted(maps.Keys(property.Unmodeled)), entries)
-				assert.Equal(t, []jsontext.Pointer{
-					"/components/schemas/Holder/properties/f/allOf/0", "/components/schemas/Holder/properties/f/allOf/1",
-				}, openapitest.PointersOf(diags, diag.DegradedConstruct), entries)
+				reported := []jsontext.Pointer{"/components/schemas/Holder/properties/f/allOf/0", "/components/schemas/Holder/properties/f/allOf/1"}
+				if tc.reported != "" {
+					reported = []jsontext.Pointer{jsontext.Pointer(fmt.Sprintf("/components/schemas/Holder/properties/f/allOf/%d", slices.Index(order, tc.reported)))}
+				}
+				assert.Equal(t, reported, openapitest.PointersOf(diags, diag.DegradedConstruct), entries)
 			}
 		})
 	}

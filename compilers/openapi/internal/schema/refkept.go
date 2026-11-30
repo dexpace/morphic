@@ -108,9 +108,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	foldedEntries := allOfEntryFoldingOf(loweringContext, schema)
 	admissionReader := newAdmissionReader(loweringContext)
 	pair := writesUnionPair(schema, refinement.comp)
-	if refinement.principal == nil {
-		refinement.held = undecidedHeld(loweringContext, refinement.held, schema)
-	}
+	undecided := undecidedKinds(loweringContext, refinement, schema)
 	residues := make([][]string, len(refinement.comp.entries))
 	for i, entry := range refinement.comp.entries {
 		// A $ref principal keeps what is written beside it on its alias. An
@@ -128,6 +126,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			// The principal's node keeps what it passes over (preserveUnusedCombinator).
 			read := residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.folds(loweringContext, entry.schema.Schema, i), standsHere, collapsed && refinement.principalIs(entry), homes,
 				pair && !refinement.principalIs(entry))
+			read = restatedType(read, entry.schema.Schema, undecided, admissionReader.nullable)
 			residues[i] = unmergedEntryKeys(entry.schema.Schema, lessPattern(read, standsHere && patternBeside(schema, entry.schema.Schema, homes)))
 		}
 	}
@@ -215,21 +214,34 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 	}
 }
 
-// undecidedHeld returns held, what the keywords beside schema's allOf admit
-// where it elects no entry, as the node the position lowers to admits: held to
-// the kinds its conjuncts admit together where it is typed by them
-// (undecidedTypes), so an entry's type naming those restates the node.
-func undecidedHeld(loweringContext lowering.Ctx, held admitted, schema *statement.Schema) admitted {
+// undecidedKinds returns the kinds the node of schema, whose allOf refinement
+// elects no entry, is typed by where its conjuncts type it (undecidedTypes),
+// and none where an entry is elected, the keywords beside the allOf type it,
+// or it is the top type.
+func undecidedKinds(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) kindSet {
+	if refinementValue.principal != nil {
+		return 0
+	}
 	typingValue := typingOf(loweringContext, schema)
-	if typingValue.by != byConjuncts || typingValue.top() {
-		return held
+	if typingValue.by != byConjuncts {
+		return 0
 	}
 	var kinds kindSet
 	for _, st := range typingValue.types {
 		kinds |= typeKinds(st)
 	}
-	held.kinds &= kinds | kindNull
-	return held
+	return kinds
+}
+
+// restatedType returns read, which keys of the entry schema are read, reading
+// too a type naming exactly kinds, those the node of an allOf electing no
+// entry is typed by (undecidedKinds), null aside: the node is what the type
+// names, so it says nothing beyond it. A type naming more is kept.
+func restatedType(read func(string) bool, schema *statement.Schema, kinds kindSet, nullable bool) func(string) bool {
+	if kinds == 0 || !writesType(schema) || writtenKinds(schema, nullable)&^kindNull != kinds {
+		return read
+	}
+	return func(key string) bool { return key == "type" || read(key) }
 }
 
 // passesOverEnum reports whether schema's own election lowers its const and

@@ -2580,6 +2580,11 @@ sets whose shared members another conjunct's kinds exclude admit no value: the t
 warning that they share no value ([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)), where
 sets sharing no member are point 4's. Where they admit an object or an array, every kind among them, it is the top type, as no entry
 was elected to give that shape and a node of the kind would assert members or items none states.
+An entry's `type` naming exactly the kinds the position is then, null aside, names what its node
+is, so it says nothing beyond it and is neither kept nor reported:
+`{allOf: [{type: string, contentEncoding: base64}, {type: string, contentMediaType: text/plain}]}`
+lowers as written flat, and of `{allOf: [{type: string}, {enum: [a, 1]}]}` the `enum` alone is
+kept; a `type` naming more, `[string, integer]` beside a `string`, is kept with its entry.
 Words admitting alike part only where a node reads a
 keyword from its principal alone, `items`, `prefixItems`, `additionalItems` and the content
 vocabulary: of those writing every such keyword another writes, and alike, one is elected, and
