@@ -61,11 +61,10 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		diags = append(diags, keptDiags...)
 		members, memberPrimitive, ok := enumMembers(kept, common.ID)
 		if !ok {
-			def, enumDiags := enumAsUnion(loweringContext, ts, site, common, kept)
-			union, _ := def.(*ir.Union)
+			union, enumDiags := enumAsUnion(loweringContext, ts, site, common, kept)
 			union.Constraints, enumDiags = withValueSetBounds(loweringContext, site, &union.Unmodeled, takes, enumDiags)
 			diags = append(diags, enumDiags...)
-			return def
+			return union
 		}
 		enum := &ir.Enum{
 			TypeCommon: common,
@@ -341,7 +340,7 @@ func entriesAre(entries []enumEntry, primitive ir.PrimitiveKind) bool {
 // enumEntries kept to a Union of Literals, each hoisted at the pointer its
 // entry is written at, emitting one info diagnostic. The Union is exclusive where those
 // entries are distinct: otherwise an instance can match two variants.
-func enumAsUnion(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, common ir.TypeCommon, entries []enumEntry) (ir.TypeDef, []ir.Diagnostic) {
+func enumAsUnion(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, common ir.TypeCommon, entries []enumEntry) (*ir.Union, []ir.Diagnostic) {
 	diags := []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, site.written,
 		"heterogeneous or non-scalar enum lowered as a union of literals")}
 	variants := make([]ir.Variant, 0, len(entries))
