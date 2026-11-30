@@ -152,3 +152,51 @@ func TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject(t *testing.T) {
 		}
 	}
 }
+
+// TestUnionBesideBody_ATypeListBranchIsSplitByKind holds that a branch listing
+// several types beside a body split by kind is distributed over its kinds in
+// every spelling, at 3.1 and 3.2, where a type list is written, and under
+// either policy: its variant is a Union of one node per type, the object's a
+// model composing the body's object keywords, a string's holding the body's
+// string bounds over the branch's own string node, which keeps what the
+// branch writes of strings, and a null listed is the variant's. No string the
+// source admits is left without a variant admitting it.
+func TestUnionBesideBody_ATypeListBranchIsSplitByKind(t *testing.T) {
+	t.Parallel()
+	const body = "properties: {a: {type: string}}, minLength: 3"
+	rows := conjunctionRows(map[string][2]string{
+		"ObjectString": {body, "oneOf: [{type: [object, string]}, {type: integer}]"},
+		"OwnBound":     {body, "oneOf: [{type: [string, integer], maxLength: 5, description: d}, {type: object}]"},
+		"Null":         {body, "oneOf: [{type: [object, string, 'null']}, {type: integer}]"},
+	})
+	for _, version := range []string{"3.1.0", "3.2.0"} {
+		for policy, options := range policies {
+			t.Run(version+"/"+policy, func(t *testing.T) {
+				t.Parallel()
+				readings := compileSpellingRowsWith(t, options, version, nil, rows)
+				requireSpellingsAlike(t, readings, rows, "Flat")
+				for _, row := range []string{"ObjectString", "Null"} {
+					union := readings[false][row]["Flat"]["component"].View
+					require.Equal(t, ir.KindUnion, union.Kind, row)
+					require.Len(t, union.Variants, 2, row)
+					assert.Equal(t, "integer", union.Variants[1].Ref, row)
+					listed := union.Variants[0]
+					assert.Equal(t, row == "Null", listed.Nullable, "%s: the listed null is the variant's", row)
+					require.Equal(t, ir.KindUnion, listed.Kind, "%s: the list is split by its kinds", row)
+					require.Len(t, listed.Variants, 2, row)
+					assert.Equal(t, ir.KindModel, listed.Variants[0].Kind, row)
+					assert.Equal(t, []string{"a"}, listed.Variants[0].Properties, "%s: the object composes the body's members", row)
+					assert.Equal(t, ir.KindScalar, listed.Variants[1].Kind, row)
+					assert.JSONEq(t, `{"minLength":3,"uniqueItems":false}`, listed.Variants[1].Constraints, "%s: the string holds the body's bound", row)
+					assert.Empty(t, union.Kept, "%s keeps nothing: every keyword has its kind", row)
+				}
+				own := readings[false]["OwnBound"]["Flat"]["component"].View.Variants[0]
+				require.Equal(t, ir.KindUnion, own.Kind)
+				require.Len(t, own.Variants, 2)
+				assert.Equal(t, "integer", own.Variants[1].Ref)
+				require.NotNil(t, own.Variants[0].Base, "the string variant is over the branch's own string")
+				assert.JSONEq(t, `{"maxLength":5,"uniqueItems":false}`, own.Variants[0].Base.Constraints, "the branch's own bound is kept")
+			})
+		}
+	}
+}

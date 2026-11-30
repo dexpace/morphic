@@ -4518,7 +4518,12 @@ node of its own in every spelling. The union holding a dead branch is kept once,
 body distributes by kind: an object branch's variant composes the body's keywords that apply to
 objects, another kind's is a `Scalar` over its branch holding that kind's bounds, or the branch's
 node where no body keyword applies to it, and a branch admitting several kinds is distributed over
-its kinds alike. A body naming no kind, writing a bound a scalar branch takes, beside branches of
+its kinds alike. A branch listing several types, an object among them or none, is the `Union` of a
+node per type, each the node its list lowers that type to, holding what the list writes of it,
+conjoined with the body's keywords of its kind, the `Union` saying what the list says of itself:
+`{properties: {a: …}, minLength: 3, oneOf: [{type: [object, string]}, {type: integer}]}` is the
+`Union` of the integer and of a model holding `a` and a string holding the `minLength`, so no
+string the schema admits is left without a variant. A body naming no kind, writing a bound a scalar branch takes, beside branches of
 several kinds and no object goes to them so too: `{properties: {a: …}, minLength: 1, oneOf: [{$ref: Arr}, {$ref: Str}]}` is the `Union` of `Arr`
 and a `Scalar` over `Str` holding the `minLength`, and the `properties`, applying to no kind the
 union admits, is kept verbatim once with an info, wherever it is written. Such a
@@ -4832,6 +4837,8 @@ judged as one whose branches declare shape.
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
   `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
   `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,
+  `e2e.TestUnionBesideBody_ATypeListBranchIsSplitByKind`,
+  `schema.TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds`,
   `schema.TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat`,
   `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
