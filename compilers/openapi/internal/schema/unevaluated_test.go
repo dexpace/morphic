@@ -61,10 +61,13 @@ func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 		{"an allOf past the flattening depth", "{allOf: [{$ref: '#/components/schemas/Deep'}, {type: object, properties: {k: {type: string}}}], unevaluatedProperties: false}", true},
 		{"a branch landing on nothing", "{" + body + "oneOf: [{$ref: '#/components/schemas/Missing'}, " +
 			"{type: object, properties: {t: {const: b}}, required: [t]}], unevaluatedProperties: false}", true},
+		{"a branch whose references loop", "{" + body + "oneOf: [{$ref: '#/components/schemas/Loop'}, " +
+			"{type: object, properties: {t: {const: b}}, required: [t]}], unevaluatedProperties: false}", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    O: {type: object, properties: {o: {type: string}}}\n"+
+				"    Loop: {$ref: '#/components/schemas/Pool'}\n    Pool: {$ref: '#/components/schemas/Loop'}\n"+
 				"    N: {$dynamicAnchor: node, type: object, properties: {n: {type: string}}}\n"+
 				"    Deep: "+strings.Repeat("{allOf: [", 40)+"{type: object}"+strings.Repeat("]}", 40)+"\n    S: "+tc.schema+"\n"))
 			node := typeByName(doc, "S")
