@@ -500,7 +500,7 @@ func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) pairR
 			return pairReading{}
 		}
 		admissionReader := newAdmissionReader(loweringContext)
-		admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema))
+		admissionReader.nullable = definesNullableFor(loweringContext, schema)
 		pairReadsValue := pairReads{joint: admitted{kinds: kindAny}}
 		pairReadsValue.read(&admissionReader, "", schema)
 		for _, entry := range comp.entries {

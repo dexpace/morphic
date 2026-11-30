@@ -161,7 +161,7 @@ func (w *admissionWalk) settleCycle(members []*statement.Statement) {
 }
 
 // admissionsIn keys a run's admissions. A statement the bindings do not place
-// is read in the dialect of the context asking (definesNullableAt), so each
+// is read in the dialect of the context asking (definesNullableFor), so each
 // dialect keeps its own.
 type admissionsIn struct {
 	nullable bool
@@ -435,7 +435,7 @@ func entryAdmissionIn(loweringContext lowering.Ctx, store *admissions, inPlace b
 // kinds their type and value sets leave, and the members those sets hold.
 func readOwnAdmission(loweringContext lowering.Ctx, st *statement.Statement) *admission {
 	own := admissionReader{c: loweringContext, reads: budget.New(budget.Unbounded()), members: budget.New(budget.Unbounded())}
-	admissionValue := &admission{reads: 1, admitted: own.written(st.Schema, definesNullableAt(loweringContext, st))}
+	admissionValue := &admission{reads: 1, admitted: own.written(st.Schema, definesNullableFor(loweringContext, st.Schema))}
 	admissionValue.firm, admissionValue.claims = ownKinds(loweringContext, st.Schema)
 	admissionValue.admits = admissionValue.firm
 	admissionValue.partial = narrowedWithin(loweringContext.Statements(), st.Schema)

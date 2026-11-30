@@ -48,7 +48,7 @@ func (w *admissionReader) formerWhole(js *statement.Statement) admitted {
 	if declaresDynamicRef(js.Schema) && js.Ref == nil {
 		w.reads.Exhaust()
 	}
-	out := w.written(js.Schema, definesNullableAt(w.c, js))
+	out := w.written(js.Schema, definesNullableFor(w.c, js.Schema))
 	for _, b := range conjunctsIn(w.c, js.Schema) {
 		out = out.and(w.formerWhole(b))
 	}
