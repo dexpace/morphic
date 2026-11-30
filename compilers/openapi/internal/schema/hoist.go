@@ -133,6 +133,15 @@ func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statem
 	return internAliasHolding(loweringContext, ts, cons, kept, boundsRead(schema, st.takes(loweringContext, schema), nil), st.pointer(pointer), target), diags
 }
 
+// aliasBase is the Base of the alias a schema's position hoists over target,
+// the node its body lowered to, that position standing where st says: target
+// admitting null where the position's own schema does, as every alias's Base
+// says (docs/ir/scalars.md#aliases), so a body keeping a keyword beside it
+// says of null what one keeping none does.
+func aliasBase(loweringContext lowering.Ctx, schema *statement.Schema, st stand, target ir.TypeID) ir.TypeRef {
+	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(st.position(schema))).ref(loweringContext, target)
+}
+
 // internReferenceAlias is internAlias for the home of a declaration whose
 // unread keywords left it no node, which also holds the collection bounds s
 // writes. A position that reached a shared node with one written had its alias

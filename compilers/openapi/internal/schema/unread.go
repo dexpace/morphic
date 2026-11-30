@@ -136,7 +136,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	if len(unread) == 0 && len(dispatchValue.skipped) == 0 {
 		return builtPosition{id: id}, nil
 	}
-	built, aliasDiags := internAlias(loweringContext, ts, schema, pointer, ir.TypeRef{Target: id}, st)
+	built, aliasDiags := internAlias(loweringContext, ts, schema, pointer, aliasBase(loweringContext, schema, st, id), st)
 	if built.node == nil {
 		return built, aliasDiags
 	}
