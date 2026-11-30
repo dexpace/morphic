@@ -145,6 +145,20 @@ func stringKeyword(name string, slot func(*ir.Constraints) *string) constraintKe
 	}
 }
 
+// Same reports whether a and b say one thing of every keyword the merge folds
+// (constraintKeyword.same), two spellings of one number being one value.
+func Same(a, b *ir.Constraints) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	for _, kw := range constraintKeywords {
+		if !kw.same(a, b) {
+			return false
+		}
+	}
+	return a.UniqueItems == b.UniqueItems
+}
+
 // Meets reports whether one set of constraints says what a and b both do: no
 // keyword both pin to values no one value holds (constraintsConflict), so
 // Constraints folds them losing nothing.

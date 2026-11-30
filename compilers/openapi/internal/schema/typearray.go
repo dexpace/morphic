@@ -107,13 +107,20 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, vhomes) {
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
+		var text textVoices
+		if vhomes.numberText && !list.held {
+			text = textVoiceBounds(loweringContext, schema, list.foldedEntries)
+		}
 		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), vhomes, list.foldedEntries, pointer, stand{held: list.held})
-		if vhomes.numberText && !list.held && built.node != nil {
-			// A variant carrying a number as text keeps the bounds one voice
-			// alone writes too, as one written flat keeps the list's own.
-			keeps := soleVoiceBounds(schema, list.foldedEntries)
-			for _, voice := range list.foldedEntries {
-				bounds := slices.DeleteFunc(declaredConstraints(voice.Node), func(keyword string) bool { return keeps&keyBit(keyword) == 0 })
+		if built.node != nil {
+			// A variant carrying a number as text keeps the value its list and
+			// voices meet in, as one written flat keeps the list's own: a
+			// voice's, kept after the list's, replaces it under its key.
+			for i, voice := range list.foldedEntries {
+				bounds := slices.DeleteFunc(declaredConstraints(voice.Node), func(keyword string) bool {
+					writer, kept := text.kept[keyword]
+					return !kept || writer != i
+				})
 				diags = append(diags, keepTextBounds(loweringContext, &built.node.Common().Unmodeled, voice.Node, bounds, pointer)...)
 			}
 		}

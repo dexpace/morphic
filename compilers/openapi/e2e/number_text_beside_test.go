@@ -134,8 +134,9 @@ func textBoundsKept(t *testing.T, lines []string, cells []textCell) map[string]k
 
 // TestNumberText_TwoWritersOfABoundKeepBoth pins a bound two conjuncts write
 // apart from the principal carrying a number as text, beside the allOf and on
-// an entry, or on two entries, and one a type list's own entry and the
-// position both write: each value is kept once, none overwriting another.
+// an entry, or on two entries: each value is kept once, none overwriting
+// another. One a type list's own entry and the position both write meets as
+// any bound's writers do, its variant keeping the value they meet in alone.
 func TestNumberText_TwoWritersOfABoundKeepBoth(t *testing.T) {
 	t.Parallel()
 	const text = "type: string, format: double"
@@ -146,13 +147,13 @@ func TestNumberText_TwoWritersOfABoundKeepBoth(t *testing.T) {
 			"    L: {allOf: [{type: [string, boolean], format: int64, minimum: 41}], minimum: 42}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	sites := unmodeledSites(doc)
-	for _, want := range []string{"11", "12", "21", "22", "31", "32", "41", "42"} {
+	for want, times := range map[string]int{"11": 1, "12": 1, "21": 1, "22": 1, "31": 1, "32": 1, "41": 0, "42": 1} {
 		var held int
 		for _, site := range sites {
 			if strings.Contains(string(site.entry.Value), `"minimum":`+want) || string(site.entry.Value) == want {
 				held++
 			}
 		}
-		assert.Equal(t, 1, held, "minimum %s is kept once", want)
+		assert.Equal(t, times, held, "minimum %s is kept %d times", want, times)
 	}
 }

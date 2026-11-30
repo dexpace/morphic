@@ -9,6 +9,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -26,7 +27,8 @@ type boundHomes struct {
 	collection bool
 	numberText bool
 	// textKeeps is the value bounds a type list's variant carrying a number as
-	// text keeps of the list's voices verbatim (soleVoiceBounds).
+	// text takes of the list's voices, the met value kept verbatim
+	// (textVoiceBounds).
 	textKeeps keySet
 	elements  bool
 	format    bool
@@ -94,7 +96,7 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		homes := nodeHomes(loweringContext, entry.schema.Schema, principalDispatch(*entry), takes)
 		if homes.numberText && len(effectiveTypes(entry.schema.Schema)) > 1 {
 			voices := stand{of: schema, at: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
-			homes.textKeeps = soleVoiceBounds(entry.schema.Schema, voices)
+			homes.textKeeps = textVoiceBounds(loweringContext, entry.schema.Schema, voices).met
 		}
 		return homes
 	}
@@ -105,28 +107,100 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	return nodeHomes(loweringContext, schema, dispatch, takes)
 }
 
-// soleVoiceBounds returns the value bounds a type list's variant carrying a
-// number as text keeps of voices, the conjuncts list is read beside: each one
-// voice alone writes and list does not, as written flat beside the list it
-// would be (#2117). A bound two writers write stays where the position keeps
-// it, so no writer's value overwrites another's on the variant.
-func soleVoiceBounds(list *statement.Schema, voices []annotation.FoldedAllOfEntry) keySet {
-	var out keySet
+// textVoices is what a type list's variant carrying a number as text takes of
+// the value bounds its list and voices write (textVoiceBounds): those whose
+// writers meet in a value one of them writes, and the voice the variant keeps
+// each from, where the list does not write that value.
+type textVoices struct {
+	met  keySet
+	kept map[string]int
+}
+
+// textVoiceBounds returns what a type list's variant carrying a number as text
+// takes of the value bounds list and voices, the conjuncts list is read beside,
+// write (#2117). The writers of each bound meet as any bound's do
+// (boundReading); where they meet in a value one of them writes, the variant
+// keeps that writing, the list's before a voice's and of voices the first.
+// Where they meet in a value none writes, two steps' common multiple, or in
+// none, two patterns, the variant takes none, and the position keeps them.
+func textVoiceBounds(loweringContext lowering.Ctx, list *statement.Schema, voices []annotation.FoldedAllOfEntry) textVoices {
+	out := textVoices{kept: map[string]int{}}
+	listBounds := writtenBounds(loweringContext, list)
+	voiceBounds := make([]*ir.Constraints, len(voices))
+	for i, voice := range voices {
+		voiceBounds[i] = writtenBounds(loweringContext, voice.Node)
+	}
 	for _, keyword := range valueConstraintKeywords {
-		if hasKey(list, keyword) {
-			continue
-		}
-		writers := 0
-		for _, voice := range voices {
-			if slices.Contains(declaredConstraints(voice.Node), keyword) {
-				writers++
-			}
-		}
-		if writers == 1 {
-			out |= keyBit(keyword)
+		writer, ok := metWriter(loweringContext, keyword, list, listBounds, voices, voiceBounds)
+		switch {
+		case !ok:
+		case writer < 0:
+			out.met |= keyBit(keyword)
+		default:
+			out.met |= keyBit(keyword)
+			out.kept[keyword] = writer
 		}
 	}
 	return out
+}
+
+// metWriter returns which writer of keyword, of list, whose bounds are
+// listBounds, and voices, whose bounds are voiceBounds, writes the value they
+// all meet in: -1 for list, else the first voice's index, one voice writing it
+// alone being kept as it writes it, and false where no voice writes it or
+// none writes a value all meet in.
+func metWriter(loweringContext lowering.Ctx, keyword string, list *statement.Schema, listBounds *ir.Constraints,
+	voices []annotation.FoldedAllOfEntry, voiceBounds []*ir.Constraints,
+) (int, bool) {
+	var reading boundReading
+	var writers []int
+	if hasKey(list, keyword) {
+		reading.add(ownBound(loweringContext, list, keyword, listBounds))
+		writers = append(writers, -1)
+	}
+	for i, voice := range voices {
+		if slices.Contains(declaredConstraints(voice.Node), keyword) {
+			reading.add(ownBound(loweringContext, voice.Node, keyword, voiceBounds[i]))
+			writers = append(writers, i)
+		}
+	}
+	switch {
+	case !slices.ContainsFunc(writers, func(writer int) bool { return writer >= 0 }):
+		return 0, false
+	case len(writers) == 1:
+		return writers[0], true // one voice alone, kept as written
+	case !reading.meets() || reading.met == nil:
+		return 0, false
+	}
+	for _, writer := range writers {
+		schema, bounds := list, listBounds
+		if writer >= 0 {
+			schema, bounds = voices[writer].Node, voiceBounds[writer]
+		}
+		if own := ownBound(loweringContext, schema, keyword, bounds); merge.Same(&own, reading.met) {
+			return writer, true
+		}
+	}
+	return 0, false
+}
+
+// ownBound returns the fields of bounds, what schema writes, the bound keyword
+// fills on its own: boundOf's, but where schema's dialect spells an exclusive
+// bound as a number, a minimum and an exclusiveMinimum fill a field each, and
+// the maximum's likewise.
+func ownBound(loweringContext lowering.Ctx, schema *statement.Schema, keyword string, bounds *ir.Constraints) ir.Constraints {
+	paired := boundOf(keyword, bounds)
+	if exclusiveIsBoolean(loweringContext, schema) {
+		return paired
+	}
+	switch keyword {
+	case "minimum", "maximum":
+		return ir.Constraints{Min: paired.Min, Max: paired.Max}
+	case "exclusiveMinimum", "exclusiveMaximum":
+		return ir.Constraints{ExclusiveMin: paired.ExclusiveMin, ExclusiveMax: paired.ExclusiveMax}
+	default:
+		return paired
+	}
 }
 
 // nodeHomes returns which bounds the node schema lowers to by the dispatch

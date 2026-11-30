@@ -71,18 +71,23 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 			continue
 		}
 		if !read {
-			// A bound no decimal spells, or in the other form than the dialect's,
-			// is the rule table's to report (docs/compilers/openapi.md#constraints).
-			// What else it warns of and keeps, the lowering does where it reads an
-			// entry that folds; an entry kept apart is kept whole instead.
-			// Nothing this reading places is kept, so it places at the zero Doc.
-			cons, _, _ = annotation.Constraints(conjunct, annotation.AllBounds, exclusiveIsBoolean(a.c, conjunct), "", provenance.Doc{})
-			cons = merge.Constraints(cons, heldCollectionBounds(conjunct))
-			read = true
+			cons, read = writtenBounds(a.c, conjunct), true
 		}
 		a.bound(entry).add(boundOf(entry, cons))
 	}
 	return entries
+}
+
+// writtenBounds returns the bounds conjunct writes, read in its dialect
+// (exclusiveIsBoolean), as the writers of each bound meet them. A bound no
+// decimal spells, or in the other form than the dialect's, is the rule table's
+// to report (docs/compilers/openapi.md#constraints). What else it warns of and
+// keeps, the lowering does where it reads an entry that folds; an entry kept
+// apart is kept whole instead. Nothing this reading places is kept, so it
+// places at the zero Doc.
+func writtenBounds(loweringContext lowering.Ctx, conjunct *statement.Schema) *ir.Constraints {
+	cons, _, _ := annotation.Constraints(conjunct, annotation.AllBounds, exclusiveIsBoolean(loweringContext, conjunct), "", provenance.Doc{})
+	return merge.Constraints(cons, heldCollectionBounds(conjunct))
 }
 
 // isBound reports whether entry is a bound whose writers agree by meeting: a

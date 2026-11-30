@@ -4110,8 +4110,12 @@ position admits that type, so `[string, integer]` with `maxLength` and `minimum`
 union. The `array` variant takes the collection bounds. A variant reads its bounds of what the
 `allOf` beside the list, or the conjunction whose entry writes it, says too, as it reads them of the
 list's own schema, the `object` variant its property counts, and a `string` variant carrying a
-number as text keeps verbatim each value bound one such conjunct alone writes, as it keeps the
-list's own. The property or
+number as text keeps verbatim each value bound such conjuncts write, as it keeps the list's own.
+Writers of one bound, the list among them, meet as any bound's do, and the variant keeps the
+writing of the value they meet in, the list's before a conjunct's and of conjuncts the first:
+`minimum: 31` on one entry and `minimum: 40` on another keep the `40`. Writers meeting in no value
+one of them writes, two steps whose common multiple neither writes, or in none, two patterns, are
+kept where the position keeps them, reported as writers that disagree. The property or
 parameter carrying the union holds no value bound, each being the variant's it applies to, which a
 bound on the whole value would not say.
 A `format` the table pairs with a listed type is that variant's alone: with `date` the list lowers
