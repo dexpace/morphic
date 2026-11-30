@@ -34,12 +34,12 @@ func manyBranches(n int) string {
 
 // TestUnevaluated_TheReachIsReadToItsBound pins the reading of what an
 // unevaluated keyword reaches: a schema two entries bring is read once, and
-// a reach past maxUnevaluatedReach schemas or branches is read as meeting
-// an evaluator the IR does not type, which keeps the keyword, as do a oneOf
-// whose branches share a tag value, require tags of other names or land on
-// nothing, a dynamic reference the walk cannot follow, or an allOf kept whole
-// past the flattening depth. Branches requiring disjoint tags close their
-// variants.
+// a reach past maxUnevaluatedReach schemas, a oneOf's branches among them, is
+// read as meeting an evaluator the IR does not type, which keeps the keyword,
+// as do a oneOf whose branches share a tag value, require tags of other names
+// or land on nothing, a dynamic reference the walk cannot follow, or an allOf
+// kept whole past the flattening depth. Branches requiring disjoint tags close
+// their variants.
 func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 	t.Parallel()
 	const body = "type: object, properties: {k: {type: string}}, "
@@ -50,8 +50,9 @@ func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 		{"one schema two entries bring", "{allOf: [{$ref: '#/components/schemas/O'}, {$ref: '#/components/schemas/O'}], unevaluatedProperties: false}", false},
 		{"a reach at the bound", "{allOf: " + manyEntries(255) + ", unevaluatedProperties: false}", false},
 		{"a reach past the bound", "{allOf: " + manyEntries(256) + ", unevaluatedProperties: false}", true},
-		{"branches at the bound", "{" + body + "oneOf: " + manyBranches(256) + ", unevaluatedProperties: false}", false},
-		{"branches past the bound", "{" + body + "oneOf: " + manyBranches(257) + ", unevaluatedProperties: false}", true},
+		{"branches at the bound", "{" + body + "oneOf: " + manyBranches(255) + ", unevaluatedProperties: false}", false},
+		{"branches past the bound", "{" + body + "oneOf: " + manyBranches(256) + ", unevaluatedProperties: false}", true},
+		{"branches past the tag bound", "{" + body + "oneOf: " + manyBranches(257) + ", unevaluatedProperties: false}", true},
 		{"branches sharing a tag value", "{" + body + "oneOf: [{type: object, properties: {t: {enum: [a, c]}}, required: [t]}, " +
 			"{type: object, properties: {t: {enum: [a]}}, required: [t]}], unevaluatedProperties: false}", true},
 		{"branches requiring tags of other names", "{" + body + "oneOf: [{type: object, properties: {t: {const: a}}, required: [t]}, " +
@@ -92,5 +93,57 @@ func TestUnevaluated_ACatchAllReadsTheMembersTheCompositionLeaves(t *testing.T) 
 	assert.NotContains(t, twice.Unmodeled, "openapi:unevaluated")
 	for _, name := range []string{"Entry", "Wide"} {
 		assert.Contains(t, typeByName(doc, name).Common().Unmodeled, "openapi:unevaluated", name)
+	}
+}
+
+// TestUnevaluated_TheReachReadsThroughEachReferenceAndBranch pins the reach
+// of an unevaluated keyword through a schema writing its reference alone, a
+// $ref or an expanded $dynamicRef, in the allOf and the beside spellings and
+// as a catch-all, and through the branches of a oneOf, a branch's chain of
+// references included: an if the reach lands on there keeps the keyword, as
+// written directly; branches requiring disjoint tags through a chain close the
+// model as written directly.
+func TestUnevaluated_TheReachReadsThroughEachReferenceAndBranch(t *testing.T) {
+	t.Parallel()
+	const ref = "$ref: '#/components/schemas/"
+	conditional := "{type: object, required: [k], properties: {k: {const: a}, x: {type: string}}, if: {required: [x]}, then: {properties: {w: {type: integer}}}}"
+	plain := "{type: object, required: [k], properties: {k: {const: a}, x: {type: string}}}"
+	for name, tc := range map[string]struct {
+		branch string
+		kept   map[string]bool
+	}{
+		"an if the reach lands on": {conditional, map[string]bool{
+			"AllOfRef": true, "BesideRef": true, "CatchAll": true, "DynamicRef": true, "Direct": true, "Branches": true, "BranchChain": true,
+		}},
+		"disjoint tags": {plain, map[string]bool{"Branches": false, "BranchChain": false}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+				"    T: "+tc.branch+"\n"+
+				"    TB: {type: object, required: [k], properties: {k: {const: b}, y: {type: string}}}\n"+
+				"    R: {"+ref+"T'}\n    RB: {"+ref+"TB'}\n    DR: {$dynamicRef: '#/components/schemas/T'}\n"+
+				"    Base: {type: object, properties: {z: {type: string}}, oneOf: [{"+ref+"T'}, {"+ref+"TB'}]}\n"+
+				"    BaseChain: {type: object, properties: {z: {type: string}}, oneOf: [{"+ref+"R'}, {"+ref+"RB'}]}\n"+
+				"    AllOfRef: {allOf: [{"+ref+"R'}], unevaluatedProperties: false}\n"+
+				"    BesideRef: {"+ref+"R', unevaluatedProperties: false}\n"+
+				"    CatchAll: {"+ref+"R', unevaluatedProperties: {type: string}}\n"+
+				"    DynamicRef: {allOf: [{"+ref+"DR'}], unevaluatedProperties: false}\n"+
+				"    Direct: {allOf: [{"+ref+"T'}], unevaluatedProperties: false}\n"+
+				"    Branches: {allOf: [{"+ref+"Base'}], unevaluatedProperties: false}\n"+
+				"    BranchChain: {allOf: [{"+ref+"BaseChain'}], unevaluatedProperties: false}\n"))
+			for schema, kept := range tc.kept {
+				model, ok := typeByName(doc, schema).(*ir.Model)
+				require.True(t, ok, schema)
+				_, keeps := model.Unmodeled["openapi:unevaluated"]
+				assert.Equal(t, kept, keeps, "%s keeps the keyword", schema)
+				if kept {
+					assert.Equal(t, ir.AdditionalUnspecified, model.Additional, "%s closes nothing", schema)
+					assert.Nil(t, model.AdditionalProperties, "%s types no catch-all", schema)
+				} else {
+					assert.Equal(t, ir.AdditionalClosedAfterComposition, model.Additional, "%s closes after composition", schema)
+				}
+			}
+		})
 	}
 }

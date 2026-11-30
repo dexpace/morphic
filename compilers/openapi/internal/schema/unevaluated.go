@@ -120,7 +120,8 @@ func oneOfExclusive(loweringContext lowering.Ctx, branches []statement.Subschema
 	}
 	tags := make([]map[string]map[string]kindSet, len(branches))
 	for i, branch := range branches {
-		tags[i] = requiredTags(loweringContext, branchSchema(loweringContext, branch))
+		schema, _ := branchSchema(loweringContext, branch)
+		tags[i] = requiredTags(loweringContext, schema)
 	}
 	for i := range tags {
 		for j := i + 1; j < len(tags); j++ {
@@ -132,17 +133,32 @@ func oneOfExclusive(loweringContext lowering.Ctx, branches []statement.Subschema
 	return true
 }
 
-// branchSchema returns the schema a union branch writes, or the one its $ref
-// lands on, nil for none.
-func branchSchema(loweringContext lowering.Ctx, branch statement.Subschema) *statement.Schema {
+// branchSchema returns the schema a union branch writes, or the one its chain
+// of references lands on, read through each schema writing its reference
+// alone up to maxUnevaluatedReach of them, nil for none; and whether a
+// reference brought it.
+func branchSchema(loweringContext lowering.Ctx, branch statement.Subschema) (*statement.Schema, bool) {
 	st := loweringContext.Statements().Subschema(branch)
 	if st.Ref == nil {
-		return st.Schema
+		return st.Schema, false
 	}
-	if target, _ := declaredOf(loweringContext, st); target != nil {
-		return target.Schema
+	for range maxUnevaluatedReach {
+		target, _ := declaredOf(loweringContext, st)
+		if target == nil {
+			return nil, true
+		}
+		if !writesItsReferenceAlone(target) {
+			return target.Schema, true
+		}
+		st = target
 	}
-	return nil
+	return nil, true
+}
+
+// writesItsReferenceAlone reports whether st is a reference its schema writes
+// nothing beside, so what it stands for is what the reference lands on.
+func writesItsReferenceAlone(st *statement.Statement) bool {
+	return st.Ref != nil && stated(st.Schema) && !slices.ContainsFunc(st.Keys, func(key statement.Key) bool { return key.Name != refKeyword(st) })
 }
 
 // requiredTags returns, for each property schema requires whose own schema
@@ -281,10 +297,20 @@ func (r composedReach) evaluatesPastTheFlattening() bool {
 	return r.composed && (len(object.PatternProperties) > 0 || annotation.ClosesAfterComposition(r.schema))
 }
 
-// brought returns the stated schemas r's conjuncts bring, each composed where
-// r is or a $ref brings it.
+// brought returns the stated schemas r brings, each composed where r is or a
+// reference brings it: what r's own reference lands on, where r writes one
+// alone, its conjuncts and the branches of its oneOf, each of which evaluates
+// the instance too.
 func (r composedReach) brought(loweringContext lowering.Ctx) []composedReach {
 	var out []composedReach
+	if target, _ := declaredOf(loweringContext, loweringContext.Statements().Read(r.schema)); target != nil && stated(target.Schema) {
+		out = append(out, composedReach{schema: target.Schema, composed: true})
+	}
+	for _, branch := range r.schema.ChoiceKeywords().OneOf {
+		if next, viaRef := branchSchema(loweringContext, branch); stated(next) {
+			out = append(out, composedReach{schema: next, composed: r.composed || viaRef})
+		}
+	}
 	for _, conjunct := range loweringContext.Statements().Read(r.schema).Entries {
 		next := conjunct.Schema
 		if conjunct.Ref != nil {
