@@ -5,6 +5,7 @@ package compile
 
 import (
 	"context"
+	"crypto/sha256"
 	"maps"
 	"slices"
 
@@ -55,19 +56,19 @@ func (t *Types) queue(settlements *[]Settlement, verb string, settlement Settlem
 
 // settle takes every Settlement once, those QueueSettlementBeforeDeferredOnes
 // queued before those Defer queued, each kind in the order queued, and returns
-// their diagnostics, then an AliasBaseRewritten error for each alias differing
-// from its copy (aliasCopies); Finish calls it once every promised node is
-// built. It checks ctx before each settlement and stops once it is done,
-// leaving a registry the caller must not assemble. A settlement changing the
-// registry's size otherwise than its Register calls do is refused, a compiler
-// bug; a swap of one node for another leaves its dangling references to
-// pass.Validate and irverify.
+// their diagnostics, then an AliasBaseRewritten error for each alias that, or
+// whose node named, differs from its copy (aliasCopies); Finish calls it once
+// every promised node is built. It checks ctx before each settlement and stops
+// once it is done, leaving a registry the caller must not assemble. A
+// settlement changing the registry's size otherwise than its Register calls do
+// is refused, a compiler bug; a swap of one node for another leaves its
+// dangling references to pass.Validate and irverify.
 func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	t.settled = true
 	pending := slices.Concat(t.completing, t.pending)
 	t.completing, t.pending = nil, nil
 	diags := make([]ir.Diagnostic, 0, len(pending))
-	copies := aliasCopies{named: map[ir.TypeID]ir.TypeID{}, encoded: map[ir.TypeID]string{}}
+	copies := aliasCopies{named: map[ir.TypeID]ir.TypeID{}, encoded: map[ir.TypeID][sha256.Size]byte{}}
 	copies.copyAliases(t.reg, slices.Collect(maps.Keys(t.reg)))
 	for _, settlement := range pending {
 		if ctx.Err() != nil {
@@ -85,8 +86,9 @@ func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	}
 	for _, alias := range copies.rewritten(t.reg) {
 		diags = append(diags, ir.NewDiagnostic(ir.SeverityError, AliasBaseRewritten,
-			"internal: a settlement rewrote the alias "+string(alias)+" or the node its Base names, "+
-				"which every reader of an alias chain reads once for the settlements", ir.Provenance{Source: ir.NoSource}))
+			"internal: a settlement rewrote the alias "+string(alias)+", or what a reading of its chain takes from "+
+				"the node its Base names, which every reader of an alias chain reads once for the settlements",
+			ir.Provenance{Source: ir.NoSource}))
 	}
 	return diags
 }

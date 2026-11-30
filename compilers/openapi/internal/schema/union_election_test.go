@@ -18,8 +18,8 @@ import (
 
 // TestUnion_AnAnyOfAloneDeclaringShapeIsElected pins a oneOf narrowing only
 // what the body declares beside an anyOf of objects of their own, beside an
-// allOf and on one entry of it: the anyOf is distributed, and each variant
-// keeps the oneOf as validation logic, the union passed over being a conjunct
+// allOf and on one entry of it: the anyOf is distributed, and the Union keeps
+// the oneOf once as validation logic, the union passed over being a conjunct
 // of the rest.
 func TestUnion_AnAnyOfAloneDeclaringShapeIsElected(t *testing.T) {
 	t.Parallel()
@@ -35,10 +35,10 @@ func TestUnion_AnAnyOfAloneDeclaringShapeIsElected(t *testing.T) {
 		require.True(t, ok, "%s distributes", name)
 		assert.False(t, union.Exclusive, "%s elects its anyOf", name)
 		require.Len(t, union.Variants, 2)
+		require.Contains(t, union.Unmodeled, "openapi:oneOf", name)
+		assert.Equal(t, ir.ReasonValidationOnly, union.Unmodeled["openapi:oneOf"].Reason, name)
 		for _, variant := range union.Variants {
-			kept := doc.Types[variant.Type.Target].Common().Unmodeled
-			require.Contains(t, kept, "openapi:oneOf", name)
-			assert.Equal(t, ir.ReasonValidationOnly, kept["openapi:oneOf"].Reason, name)
+			assert.NotContains(t, doc.Types[variant.Type.Target].Common().Unmodeled, "openapi:oneOf", name)
 		}
 	}
 }
@@ -135,9 +135,9 @@ func TestUnion_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 
 // TestUnion_TwoUnionsAloneSharingNoValueWarnOnceWhereverWritten pins a oneOf of
 // objects and an anyOf of strings with nothing beside them, on one schema and
-// on two allOf entries: each is the Union of the oneOf keeping the anyOf, and
-// draws one warning at the schema that the two share no value, naming the
-// union it lowered as.
+// on two allOf entries: every branch of the oneOf shares no kind with the
+// anyOf, so each lowers as what nothing else says, keeping both, and draws one
+// warning at the schema that the two share no value.
 func TestUnion_TwoUnionsAloneSharingNoValueWarnOnceWhereverWritten(t *testing.T) {
 	t.Parallel()
 	const oneOf = "oneOf: [{type: object, properties: {p: {type: string}}}, {type: object, properties: {q: {type: string}}}]"
@@ -149,7 +149,7 @@ func TestUnion_TwoUnionsAloneSharingNoValueWarnOnceWhereverWritten(t *testing.T)
 	for _, diagnostic := range diags {
 		if diagnostic.Severity == ir.SeverityWarning {
 			assert.Contains(t, diagnostic.Message, "share no value")
-			assert.Contains(t, diagnostic.Message, "which the union it lowered as cannot state")
+			assert.Contains(t, diagnostic.Message, ": object")
 			warned = append(warned, string(diagnostic.Provenance.Pointer))
 		}
 	}
@@ -210,8 +210,9 @@ func TestUnion_TwoUnionsSharingNoValueBesideAScalarKeepBoth(t *testing.T) {
 // TestUnion_TwoUnionEntriesBesideABodyElectByCompetingKeywords pins a oneOf
 // of an object and a $ref to a string and an anyOf of that $ref alone, beside
 // a string, beside the allOf and on two entries in either order: the oneOf is
-// elected, both declaring shape, though the anyOf's kinds are the body's, and
-// the anyOf is kept as degraded_lowering.
+// elected, both declaring shape, though the anyOf's kinds are the body's; its
+// object branch shares no kind with the string, so it is dead, the Union of
+// its $ref keeping it, and the anyOf is kept as degraded_lowering.
 func TestUnion_TwoUnionEntriesBesideABodyElectByCompetingKeywords(t *testing.T) {
 	t.Parallel()
 	const oneOf = "oneOf: [{type: object, properties: {x: {type: string}}}, {$ref: '#/components/schemas/Kstr'}]"
@@ -225,7 +226,8 @@ func TestUnion_TwoUnionEntriesBesideABodyElectByCompetingKeywords(t *testing.T) 
 		union, ok := typeByName(doc, name).(*ir.Union)
 		require.True(t, ok, "%s is a Union", name)
 		assert.True(t, union.Exclusive, "%s elects the oneOf", name)
-		assert.Len(t, union.Variants, 2, name)
+		assert.Len(t, union.Variants, 1, name)
+		assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:oneOf"].Reason, "%s keeps its dead branch", name)
 		require.Contains(t, union.Unmodeled, "openapi:anyOf", name)
 		assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:anyOf"].Reason, name)
 	}
@@ -262,17 +264,24 @@ func TestUnion_TwoShapelessUnionsSharingNoValueBesideTheirBodyWarn(t *testing.T)
 // report of conjuncts sharing no value names an entry writing a oneOf and an
 // anyOf, read as its own keywords and the union it elects, by the null that
 // union admits where it admits null alone, whatever the union it passes over
-// admits.
+// admits. Beside an object, which keeps null out, the nullable-inference
+// policy lifts that null, so the position is null alone and warns of nothing.
 func TestUnion_AnEntryElectingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 	t.Parallel()
-	_, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {allOf: [{type: string}, {oneOf: [{type: 'null'}], anyOf: [{type: string}]}]}
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {allOf: [{type: string}, {oneOf: [{type: 'null'}], anyOf: [{type: string}]}]}
     Nest: {allOf: [{type: string}, {allOf: [{oneOf: [{type: 'null'}], anyOf: [{type: string}]}]}]}
     Obj: {allOf: [{type: object}, {oneOf: [{type: 'null'}], anyOf: [{type: 'null'}, {type: object, required: [x]}]}]}
 `))
 	want := map[string]string{
 		"Str":  "(allOf/0: string, allOf/1: null, allOf/1/anyOf: string)",
 		"Nest": "(allOf/0: string, allOf/1/allOf/0: null, allOf/1/allOf/0/anyOf: string)",
-		"Obj":  "(allOf/0: object, allOf/1: null, allOf/1/anyOf: object)",
+	}
+	obj, ok := typeByName(doc, "Obj").(*ir.Enum)
+	require.True(t, ok, "Obj is null alone; got %T", typeByName(doc, "Obj"))
+	assert.Empty(t, obj.Members)
+	for _, diagnostic := range diags {
+		assert.False(t, diagnostic.Severity == ir.SeverityWarning && strings.Contains(string(diagnostic.Provenance.Pointer), "/Obj"),
+			"Obj warns of nothing: %s", diagnostic.Message)
 	}
 	for name, names := range want {
 		var warned []string
@@ -373,8 +382,9 @@ func TestUnion_APairAdmitsNullOnlyWhereBothUnionsMay(t *testing.T) {
 
 // TestUnion_TwoUnionsSharingNoMemberBesideAScalarLowerAsTheBody pins a oneOf
 // and an anyOf whose enums share no member beside a string body, beside its
-// keywords, beside an allOf of it, on one entry and on two: each is the
-// string keeping both unions, with one warning that they share no value.
+// keywords, beside an allOf of it, on one entry and on two: the oneOf's branch
+// shares the string, so each is the oneOf's Union keeping the anyOf it passes
+// over, with one warning that they share no value.
 func TestUnion_TwoUnionsSharingNoMemberBesideAScalarLowerAsTheBody(t *testing.T) {
 	t.Parallel()
 	const one, anyOf = "oneOf: [{type: string, enum: [a]}]", "anyOf: [{type: string, enum: [b]}]"
@@ -384,10 +394,10 @@ func TestUnion_TwoUnionsSharingNoMemberBesideAScalarLowerAsTheBody(t *testing.T)
     TwoEntries: {allOf: [{type: string}, {`+one+`}, {`+anyOf+`}]}
 `))
 	for _, name := range []string{"Flat", "Beside", "OneEntry", "TwoEntries"} {
-		scalar, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s is the string its body gives", name)
-		assert.Contains(t, scalar.Unmodeled, "openapi:oneOf", name)
-		assert.Contains(t, scalar.Unmodeled, "openapi:anyOf", name)
+		union, ok := typeByName(doc, name).(*ir.Union)
+		require.True(t, ok, "%s is the oneOf's Union", name)
+		assert.Len(t, union.Variants, 1, name)
+		assert.Contains(t, union.Unmodeled, "openapi:anyOf", name)
 		var warned []string
 		for _, diagnostic := range diags {
 			if diagnostic.Severity == ir.SeverityWarning && strings.HasSuffix(string(diagnostic.Provenance.Pointer), "/"+name) {
@@ -446,7 +456,8 @@ func TestUnion_ANullBranchOfAPairIsDeadWhereTheOtherKeepsNullOut(t *testing.T) {
 
 // TestUnion_ADeadNullBranchOfAPairIsReportedByTheNullKeptOut holds that the
 // warning for a branch of a pair admitting nothing but a null the rest keeps
-// out says so, beside a body of strings or none, where no body admits objects.
+// out names it so, at the union, beside a body of strings or none, where no
+// body admits objects.
 func TestUnion_ADeadNullBranchOfAPairIsReportedByTheNullKeptOut(t *testing.T) {
 	t.Parallel()
 	const pair = "oneOf: [{type: string}], anyOf: [{type: string, minLength: 1}, {$ref: '#/components/schemas/Null'}]"
@@ -456,9 +467,9 @@ func TestUnion_ADeadNullBranchOfAPairIsReportedByTheNullKeptOut(t *testing.T) {
     Beside: {allOf: [{type: [string, 'null']}], `+pair+`}
 `))
 	for name, want := range map[string]string{
-		"Flat":   "1 of the 2 branches of this oneOf admits nothing but null, which the rest of this schema keeps out (oneOf/0",
-		"Body":   "1 of the 2 branches of this anyOf admits nothing but null, which the rest of this schema keeps out (anyOf/1",
-		"Beside": "1 of the 2 branches of this anyOf admits nothing but null, which the rest of this schema keeps out (anyOf/1",
+		"Flat/oneOf":   "1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/0: null)",
+		"Body/anyOf":   "1 of the 2 branches of this anyOf shares no value with the rest of the schema (anyOf/1: null)",
+		"Beside/anyOf": "1 of the 2 branches of this anyOf shares no value with the rest of the schema (anyOf/1: null)",
 	} {
 		var messages []string
 		for _, diagnostic := range diags {
@@ -473,9 +484,9 @@ func TestUnion_ADeadNullBranchOfAPairIsReportedByTheNullKeptOut(t *testing.T) {
 
 // TestUnion_APairWhoseElectedVariantsAllAdmitNullAloneKeepsThem holds that
 // where every variant of the union a position elects admits null alone and
-// the other union keeps null out, none is read as dead: the two share no
-// value, which their one warning says, and the Union keeps its variants, as
-// one with none would hold no value, in every spelling.
+// the other union keeps null out, every branch is dead: the two share no
+// value, which their one warning says, and the position lowers as what
+// nothing else says, keeping both, in every spelling.
 func TestUnion_APairWhoseElectedVariantsAllAdmitNullAloneKeepsThem(t *testing.T) {
 	t.Parallel()
 	const null, other = "{$ref: '#/components/schemas/Null'}", "anyOf: [{$ref: '#/components/schemas/P'}, {type: string}]"
@@ -493,9 +504,9 @@ func TestUnion_APairWhoseElectedVariantsAllAdmitNullAloneKeepsThem(t *testing.T)
 		}
 	}
 	for _, name := range []string{"Flat", "WithNull", "One", "Two"} {
-		union, ok := typeByName(doc, name).(*ir.Union)
-		require.True(t, ok, name)
-		assert.Len(t, union.Variants, 1, name)
+		scalar, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s is the top type; got %T", name, typeByName(doc, name))
+		assert.NotEmpty(t, scalar.Unmodeled, "%s keeps both unions", name)
 		assert.Equal(t, 1, warned[name], name)
 	}
 }
@@ -568,9 +579,9 @@ func TestUnion_APairElectingAValueSetOfNullAloneWarnsWhereItSharesNoValue(t *tes
 
 // TestUnion_TwoUnionsSharingNullAloneBesideAnInlineBodyAdmittingNullAreKept
 // pins a oneOf of an object or null and an anyOf of a string or null, which
-// share null alone, beside an inline string or null: beside the allOf, on one
-// entry and on two, a use of the body keeping both unions, as beside a $ref
-// to such a body, distributing neither; with no body, the oneOf's Union.
+// share null alone, beside an inline string or null, beside the allOf, on one
+// entry and on two, and with no body: only null survives, so each is the
+// closed empty Enum behind a nullable reference, keeping both unions.
 func TestUnion_TwoUnionsSharingNullAloneBesideAnInlineBodyAdmittingNullAreKept(t *testing.T) {
 	t.Parallel()
 	const one, anyOf = "oneOf: [{type: object, properties: {x: {type: string}}}, {type: 'null'}]", "anyOf: [{type: string}, {type: 'null'}]"
@@ -579,14 +590,12 @@ func TestUnion_TwoUnionsSharingNullAloneBesideAnInlineBodyAdmittingNullAreKept(t
     TwoEntries: {allOf: [{type: [string, 'null']}, {`+one+`}, {`+anyOf+`}]}
     NoBody: {allOf: [{`+one+`}, {`+anyOf+`}]}
 `))
-	for _, name := range []string{"Beside", "OneEntry", "TwoEntries"} {
-		scalar, ok := typeByName(doc, name).(*ir.Scalar)
-		require.True(t, ok, "%s is a use of the body", name)
-		assert.Contains(t, scalar.Unmodeled, "openapi:oneOf", name)
-		assert.Contains(t, scalar.Unmodeled, "openapi:anyOf", name)
+	for _, name := range []string{"Beside", "OneEntry", "TwoEntries", "NoBody"} {
+		enum, ok := typeByName(doc, name).(*ir.Enum)
+		require.True(t, ok, "%s admits null alone", name)
+		assert.Empty(t, enum.Members, name)
+		assert.Len(t, enum.Unmodeled, 2, "%s keeps both unions: %v", name, enum.Unmodeled)
 	}
-	_, ok := typeByName(doc, "NoBody").(*ir.Union)
-	assert.True(t, ok, "with no body to use the oneOf is elected")
 }
 
 // TestUnion_AShapelessUnionSharingNoKindWithAScalarWarnsBesideItsKeywords pins
@@ -711,13 +720,23 @@ func TestUnion_AUnionPassedOverLeavingTheBodyNullAloneIsApartWhereverWritten(t *
 	}
 }
 
-// TestUnion_APairSharingNullAloneWithANullableBodyIsItsModelWhereverWritten
+// TestUnion_APairSharingNullAloneWithANullableBodyIsNullAloneWhereverWritten
 // pins a oneOf of an object or null and an anyOf of a string or null beside
-// an object admitting null, all three sharing null alone: the position is the
-// body's Model keeping both, with no warning, in each spelling.
-func TestUnion_APairSharingNullAloneWithANullableBodyIsItsModelWhereverWritten(t *testing.T) {
+// an object admitting null, all three sharing null alone: only null survives,
+// so the position is the closed empty Enum behind a nullable reference keeping
+// both, with no warning, in each spelling.
+func TestUnion_APairSharingNullAloneWithANullableBodyIsNullAloneWhereverWritten(t *testing.T) {
 	t.Parallel()
-	warned := keepsBothOnItsModel(t, "oneOf: [{type: object, properties: {x: {type: string}}}, {type: 'null'}]",
-		"anyOf: [{type: string}, {type: 'null'}]")
-	assert.Empty(t, warned)
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(nullableBodySpellings(
+		"oneOf: [{type: object, properties: {x: {type: string}}}, {type: 'null'}]", "anyOf: [{type: string}, {type: 'null'}]")))
+	for _, diagnostic := range diags {
+		assert.NotEqual(t, ir.SeverityWarning, diagnostic.Severity, "%s: %s", diagnostic.Provenance.Pointer, diagnostic.Message)
+	}
+	for _, name := range []string{"Flat", "Beside", "OneEntry", "TwoEntries"} {
+		enum, ok := typeByName(doc, name).(*ir.Enum)
+		require.True(t, ok, "%s admits null alone", name)
+		assert.Empty(t, enum.Members, name)
+		assert.Contains(t, enum.Unmodeled, "openapi:oneOf", name)
+		assert.Contains(t, enum.Unmodeled, "openapi:anyOf", name)
+	}
 }

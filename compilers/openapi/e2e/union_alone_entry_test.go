@@ -272,11 +272,11 @@ func TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition(t *testing.T) {
 
 // aloneBodies are conjuncts beside a union on an allOf entry that keep it from
 // standing alone: a property set, a $ref and a `type` the null branch does not
-// say, each paired with the schema writing the same keywords beside the union;
-// a discriminator beside the allOf or on another entry, paired with itself, as
-// the union with the discriminator written beside it stands alone; and an
-// allOf the union's own entry composes beside it, paired with the same allOf
-// beside the union.
+// say, each paired with the schema writing the same keywords beside the union.
+// An allOf of notes beside the union is no body
+// (TestUnionBesideBody_NotesBesideAUnionAreNoBody), and a discriminator
+// wherever written stands with the union
+// (TestUnionBesideBody_ADiscriminatorStandsWithItsUnion).
 var aloneBodies = []struct {
 	name, entry, flat string
 }{
@@ -290,12 +290,6 @@ var aloneBodies = []struct {
 		"{type: object, oneOf: [" + aloneRef("X") + ", {type: 'null'}]}"},
 	{"type object beside the allOf", "{type: object, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
 		"{type: object, oneOf: [" + aloneRef("X") + ", {type: 'null'}]}"},
-	{"a discriminator beside the allOf", "{discriminator: {propertyName: id}, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
-		"{discriminator: {propertyName: id}, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}"},
-	{"a discriminator on another entry", "{allOf: [{discriminator: {propertyName: id}}, {oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
-		"{allOf: [{discriminator: {propertyName: id}}, {oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}"},
-	{"an allOf on its entry", "{allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}], allOf: [{description: d}]}]}",
-		"{oneOf: [" + aloneRef("X") + ", {type: 'null'}], allOf: [{description: d}]}"},
 }
 
 // TestUnionAlone_ABodyBesideItStillDistributes holds a union written on an

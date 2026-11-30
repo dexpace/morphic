@@ -11,6 +11,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -109,8 +110,8 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement
 	if kinds, _ := lowersTo(loweringContext, js); ref.Nullable || kinds != kindObject || !stated(js.Schema) {
 		return ownAlias(loweringContext, js.Schema, pointer, ref, common)
 	}
-	if _, _, expanded := dynamicExpansion(loweringContext, js.Schema, pointer); expanded {
-		return dynamicModel(loweringContext, js.Schema, pointer, ref, common)
+	if at, _, expanded := dynamicExpansion(loweringContext, js.Schema, pointer); expanded {
+		return composeExpansion(loweringContext, ts, js.Schema, pointer, at, common, claims)
 	}
 	comp := newAllOfComposition(pointer, []allOfEntry{{schema: js, pointer: pointer}})
 	if js.Ref == nil {
@@ -129,17 +130,21 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement
 	return composeModel(loweringContext, ts, TopLevelDepth, js.Schema, pointer, true, common, comp, claims)
 }
 
-// dynamicModel builds of common the Model whose Base is ref, the object an
-// expanded dynamic reference the position schema writes at pointer names, as a
-// $ref naming it has (docs/compilers/openapi.md#dynamic-ref): it holds the
-// bounds a reference's home holds (referenceConstraintsOf), and no Scalar
-// stands over a model.
-func dynamicModel(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, ref ir.TypeRef, common ir.TypeCommon,
+// composeExpansion builds of common the Model composing the object at, which
+// the expanded dynamic reference schema writes at pointer names, itself or on
+// the one entry its allOf holds in place (dynamicWriter), as its $ref twin is
+// composed: the reference is its one entry (statement's Expansion), and every
+// keyword beside it is read as the twin's are, so no Scalar stands over a
+// model and the Model homes what the twin's does, its writers claiming on
+// claims what they keep, for the frame owning it to settle.
+func composeExpansion(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, at reftable.DocumentPointer,
+	common ir.TypeCommon, claims *annotation.KeptKeywordClaims,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
-	var kept ir.Unmodeled
-	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, ref), ref, pointer)
-	common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, kept)
-	return &ir.Model{TypeCommon: common, Base: new(ref), Constraints: cons}, 0, diags
+	writer, writtenAt := dynamicWriter(loweringContext, schema, pointer)
+	written, _ := dynamicRefOf(loweringContext, writer, writtenAt)
+	comp := readAllOf(loweringContext, schema, pointer)
+	comp.entries = []allOfEntry{{schema: loweringContext.Statements().Expansion(writer, written.keyword, written.node, at), pointer: pointer, split: true}}
+	return composeModel(loweringContext, ts, TopLevelDepth, schema, pointer, true, common, comp, claims)
 }
 
 // ownAlias builds of common the alias over ref buildOwnNode gives the position
@@ -147,7 +152,7 @@ func dynamicModel(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 func ownAlias(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, ref ir.TypeRef, common ir.TypeCommon,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	cons, kept, diags := aliasBounds(loweringContext, schema, pointer, ref, stand{})
-	return aliasScalar(common, aliasHolding{cons: cons, kept: kept}, ref), 0, diags
+	return aliasHolding(common, cons, kept, ref), 0, diags
 }
 
 // nodeHolds reports whether td, a node a dry run built to stand at a position
@@ -235,7 +240,7 @@ func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statem
 	st stand,
 ) (builtPosition, []ir.Diagnostic) {
 	cons, kept, diags := aliasBounds(loweringContext, schema, pointer, target, st)
-	return internAliasHolding(loweringContext, ts, aliasHolding{cons: cons, kept: kept}, st.pointer(pointer), target), diags
+	return internAliasHolding(loweringContext, ts, cons, kept, st.pointer(pointer), target), diags
 }
 
 // aliasBounds returns what the alias internAlias hoists holds of the bounds
@@ -263,28 +268,20 @@ func aliasHomes(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 	return homesAt(loweringContext, schema, target, pointer)
 }
 
-// aliasHolding is what an alias over a reference holds: the bounds its caller
-// read, the keywords kept beside them, and the Encoding a restriction of the
-// reference carries, nil for none.
-type aliasHolding struct {
-	cons *ir.Constraints
-	enc  *ir.Encoding
-	kept ir.Unmodeled
-}
-
-// internAliasHolding interns the alias over target at pointer, holding what
-// holding says.
-func internAliasHolding(loweringContext lowering.Ctx, ts *compile.Types, holding aliasHolding, pointer jsontext.Pointer, target ir.TypeRef) builtPosition {
+// internAliasHolding interns the alias over target, holding cons, the bounds
+// its caller read, and kept, the keywords kept beside them.
+func internAliasHolding(loweringContext lowering.Ctx, ts *compile.Types, cons *ir.Constraints, kept ir.Unmodeled,
+	pointer jsontext.Pointer, target ir.TypeRef,
+) builtPosition {
 	return internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// No reader asks what an alias read: what its position leaves unread
 		// is decided before it is hoisted (keepUnreadShared, keepsAtOutcome).
-		return aliasScalar(common, holding, target), 0
+		return aliasHolding(common, cons, kept, target), 0
 	})
 }
 
-// aliasScalar returns the alias over target of common, holding what holding
-// says.
-func aliasScalar(common ir.TypeCommon, holding aliasHolding, target ir.TypeRef) *ir.Scalar {
-	common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, holding.kept)
-	return &ir.Scalar{TypeCommon: common, Base: new(target), Constraints: holding.cons, Encoding: holding.enc}
+// aliasHolding returns the alias over target of common, holding cons and kept.
+func aliasHolding(common ir.TypeCommon, cons *ir.Constraints, kept ir.Unmodeled, target ir.TypeRef) *ir.Scalar {
+	common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, kept)
+	return &ir.Scalar{TypeCommon: common, Base: new(target), Constraints: cons}
 }

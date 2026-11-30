@@ -19,12 +19,14 @@ import (
 // keeping is what one reader keeps verbatim of a schema on the node it lowered
 // to: keys, for reason, each under its own key by keep, which reports them as
 // the same keywords written flat are reported, naming the node shape where the
-// reader names one.
+// reader names one, and by keepAtPosition where the node reports them at its
+// position, worded as written beside the allOf, nil where keep words them so.
 type keeping struct {
-	keys   []string
-	reason ir.UnmodeledReason
-	shape  string
-	keep   func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
+	keys           []string
+	reason         ir.UnmodeledReason
+	shape          string
+	keep           func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
+	keepAtPosition func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
 }
 
 // keepAround records keepingValue for one reader of schema, written at pointer,

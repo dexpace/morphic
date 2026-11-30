@@ -274,7 +274,7 @@
       "inputOnly": false
     },
     "type/openapi/components/schemas/Contradicted": {
-      "kind": "model",
+      "kind": "enum",
       "id": "type/openapi/components/schemas/Contradicted",
       "name": {
         "source": "Contradicted",
@@ -284,18 +284,24 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:allOf/1": {
+        "openapi:maxLength": {
+          "reason": "degraded_lowering",
+          "value": 3,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Contradicted/allOf/1/maxLength"
+          }
+        },
+        "openapi:properties": {
           "reason": "degraded_lowering",
           "value": {
-            "maxLength": 3,
-            "type": [
-              "string",
-              "null"
-            ]
+            "id": {
+              "type": "string"
+            }
           },
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/Contradicted/allOf/1"
+            "pointer": "/components/schemas/Contradicted/allOf/0/properties"
           }
         }
       },
@@ -303,38 +309,9 @@
         "source": 0,
         "pointer": "/components/schemas/Contradicted"
       },
-      "properties": [
-        {
-          "id": "property/openapi/components/schemas/Contradicted/allOf/0/properties/id",
-          "name": {
-            "source": "id",
-            "canonical": "id"
-          },
-          "wireName": "id",
-          "type": {
-            "target": "type/primitive/string",
-            "nullable": false
-          },
-          "required": false,
-          "clientOptional": false,
-          "defaultAdded": false,
-          "visibility": {
-            "invisibleInEveryLifecycle": false
-          },
-          "flatten": false,
-          "eventHeader": false,
-          "eventPayload": false,
-          "secret": false,
-          "docs": {},
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/Contradicted/allOf/0/properties/id"
-          }
-        }
-      ],
-      "abstract": false,
-      "positional": false,
-      "inputOnly": false
+      "valueType": "any",
+      "closed": true,
+      "flags": false
     },
     "type/openapi/components/schemas/Distributed": {
       "kind": "union",
@@ -700,9 +677,18 @@
       }
     },
     {
-      "severity": "warning",
-      "code": "openapi/unsatisfiable-schema",
-      "message": "inline allOf entry declares a type that is not an object, which the composed model asserts it is; the entry (type, maxLength) is kept verbatim under Unmodeled",
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this allOf lowered to a node of kind \"enum\", which has no home for properties written on this inline entry; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Contradicted/allOf/0"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this allOf lowered to a node of kind \"enum\", which has no home for maxLength written on this inline entry; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Contradicted/allOf/1"
@@ -776,7 +762,7 @@
     {
       "format": "openapi@3.1",
       "path": "allof-inline-residue.yaml",
-      "hash": "428d678354d3c1780b143894d314864474f4fd996dae47408ea9e2e841106e84"
+      "hash": "d664b59fee7e0a1b2322c701bbfa60d32118e57a40157ae3767a211220787449"
     }
   ]
 }

@@ -539,6 +539,15 @@
         "source": 0,
         "pointer": "/components/schemas/Mixed"
       }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/1: number), so no instance satisfies it: the oneOf is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Mixed/oneOf"
+      }
     }
   ],
   "sources": [

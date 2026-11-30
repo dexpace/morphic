@@ -668,6 +668,26 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
+      "unmodeled": {
+        "openapi:anyOf": {
+          "reason": "degraded_lowering",
+          "value": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Needle/allOf/0/anyOf"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Needle"
@@ -691,6 +711,26 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
+      "unmodeled": {
+        "openapi:anyOf": {
+          "reason": "degraded_lowering",
+          "value": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/NeedleBeside/anyOf"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NeedleBeside"
@@ -1411,13 +1451,49 @@
         "source": 0,
         "pointer": "/components/schemas/Identifier/readOnly"
       }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this allOf lowered to a node of kind \"scalar\", which has no home for anyOf written on this inline entry; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Needle/allOf/0"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "2 of the 3 branches of this anyOf share no value with the rest of the schema (anyOf/1: number, anyOf/2: boolean), so no instance satisfies them: the anyOf is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Needle/allOf/0/anyOf"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and the body is not a model, so it carries no composition to distribute into; union branches kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/NeedleBeside"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "2 of the 3 branches of this anyOf share no value with the rest of the schema (anyOf/1: number, anyOf/2: boolean), so no instance satisfies them: the anyOf is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/NeedleBeside/anyOf"
+      }
     }
   ],
   "sources": [
     {
       "format": "openapi@3.0",
       "path": "allof-refinement.yaml",
-      "hash": "55d09e02fce7b6ac7159f9596ac950db7df15b4a171d324756070a2f1d667bc7"
+      "hash": "cc55c5e69a0ca2daff1782b1dfb872813255e6f507c8a5db55bf735e4e7716e2"
     }
   ]
 }

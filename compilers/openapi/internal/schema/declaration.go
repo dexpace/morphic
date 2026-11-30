@@ -42,20 +42,21 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	return hoistHolding(loweringContext, ts, pointer, target, alias, findings)
 }
 
-// scratchAlias builds, on no registry, the alias over target homing the
-// declaration schema, written at pointer, where its lowering left it no node:
-// holding the bounds a reference's home holds (referenceConstraintsOf)
-// and enc, the Encoding restricting the reference, if any, with its build's
+// scratchAlias builds, on no registry, the alias over target that is the home
+// of the declaration schema, written at pointer, where its lowering left it no
+// node: holding the bounds a reference's home holds (referenceConstraintsOf)
+// and enc, a restriction's Encoding (restrictionEncoding), with its build's
 // findings. A position that reached a shared node with one written had its
 // alias hoisted by the keeping of unread keywords first, so this reads none it
-// also keeps. Its keepers run on it before it is judged (hoistHolding): whether
-// a position takes an alias turns on what they keep, not on its keys.
+// also keeps. Its keepers run on it before it is judged (hoistHolding):
+// whether a position takes an alias turns on what they keep, not its keys.
 func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding,
 ) (*ir.Scalar, []ir.Diagnostic) {
-	holding := aliasHolding{enc: enc}
-	cons, diags := referenceConstraintsOf(loweringContext, &holding.kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
-	holding.cons = cons
-	return aliasScalar(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), holding, target), diags
+	var kept ir.Unmodeled
+	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
+	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, kept, target)
+	alias.Encoding = enc
+	return alias, diags
 }
 
 // declarationOn claims, on built, the node standing at pointer, what the
@@ -131,15 +132,14 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 // once what the position writes is written on it (declarationOn, keptOn;
 // hoistHolding), and returns the reference the position resolves to with the
 // home's findings. The home is built once, on no registry (useHome), so no
-// keeper runs on it twice. An alias home carries enc, the Encoding a
-// restriction of the reference carries, nil for none.
+// keeper runs on it twice.
 func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
 	enc *ir.Encoding,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	scratch, diags := useHome(loweringContext, ts, schema, ref, pointer, enc)
 	// The home is settled before it is judged (homeDeclaration).
 	diags = slices.Concat(diags, declarationOn(loweringContext, schema, ref, pointer, home, &scratch),
-		keptOn(loweringContext, ts, schema, ref, pointer, &scratch), settleNode(loweringContext, schema, ref, pointer, &scratch))
+		keptOn(loweringContext, ts, schema, ref, pointer, &scratch, scratch.read), settleNode(loweringContext, schema, ref, pointer, &scratch))
 	_, out, diags := hoistHolding(loweringContext, ts, pointer, ref, scratch.node, diags)
 	return out, diags
 }
@@ -149,17 +149,19 @@ func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 // alone the Model composing it, as buildOwnNode builds one, so no Scalar
 // stands over a model, a position a carrier holds that a $ref naming it
 // reaches among them (usesOneRef); over anything else the alias holding the
-// bounds a reference's home holds and enc (scratchAlias).
-func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding,
+// bounds a reference's home holds and enc, a restriction's Encoding
+// (scratchAlias).
+func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
+	enc *ir.Encoding,
 ) (builtPosition, []ir.Diagnostic) {
 	if usesAlias(loweringContext, schema, ref) {
 		alias, diags := scratchAlias(loweringContext, schema, ref, pointer, enc)
 		return builtPosition{node: alias, id: alias.ID}, diags
 	}
 	var built builtPosition
-	td, _, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
+	td, read, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
 		commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), &built.claims)
-	built.node, built.id = td, td.Common().ID
+	built.node, built.id, built.read, built.closesAfterComposition = td, td.Common().ID, read, closedAfterComposition(td)
 	return built, diags
 }
 
@@ -185,7 +187,7 @@ func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Sche
 		declaresBound(schema) || // scratchAlias
 		hasAnyKey(schema, residueKeywords) || // recordResidue
 		declaresContentVocabulary(schema) || // recordUnplacedContent
-		besideRefOf(loweringContext, schema).outcome == besideRefRestricts || // scratchAlias's Encoding
+		besideRefOf(loweringContext, schema).outcome == besideRefRestricts || // scratchAlias
 		keepsUnexpandedDynamicRef(loweringContext, schema, pointer) ||
 		keepsUnknownKeywords(loweringContext, schema, pointer)
 }
@@ -344,7 +346,11 @@ func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 	comp := allOfEntries(loweringContext, schema, pointer)
 	var diags []ir.Diagnostic
 	for _, voice := range voices {
-		diags = append(diags, claimKeptAs(loweringContext, claims, voiceSite(loweringContext, schema, comp, voice.At), voice.Unmodeled, voice.Diags, keptByFold)...)
+		site := voiceSite(loweringContext, schema, comp, voice.At)
+		if len(voice.Unmodeled) > 0 {
+			recordFoldedEntry(loweringContext, claims, comp, site)
+		}
+		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Diags, keptByFold)...)
 	}
 	return diags
 }

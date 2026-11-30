@@ -181,3 +181,15 @@ func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 		})
 	}
 }
+
+// TestKeptKeywords_OnlyACappedEntryLeavesItsAllOfOut holds the keywords a
+// report names an entry it keeps by: what the entry leaves as written, but
+// for one nested past the flattening depth, kept for its depth, whose allOf
+// the merge does not decline and is not named.
+func TestKeptKeywords_OnlyACappedEntryLeavesItsAllOfOut(t *testing.T) {
+	t.Parallel()
+	residue := []string{"type", "allOf"}
+	assert.Equal(t, residue, keptKeywords(residue, allOfEntry{}))
+	assert.Equal(t, []string{"type"}, keptKeywords(residue, allOfEntry{capped: true}))
+	assert.Equal(t, []string{"type", "allOf"}, residue, "the residue is left as written")
+}

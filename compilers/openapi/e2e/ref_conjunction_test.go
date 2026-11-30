@@ -38,7 +38,7 @@ func TestRefConjunction_ABareRefHoistsNoNode(t *testing.T) {
 
 // TestRefConjunction_TwoUnionsOnEntriesLowerTheOneOfWhicheverEntryWritesIt holds
 // that a oneOf and an anyOf on two entries beside a body, in either order of the
-// entries, distribute the oneOf and keep the anyOf whole on each variant.
+// entries, distribute the oneOf and keep the anyOf whole once, on the Union.
 func TestRefConjunction_TwoUnionsOnEntriesLowerTheOneOfWhicheverEntryWritesIt(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -56,7 +56,9 @@ func TestRefConjunction_TwoUnionsOnEntriesLowerTheOneOfWhicheverEntryWritesIt(t 
 // that an overlay's update writing keywords beside a $ref makes the same
 // conjunction the source would: a bound and a description beside a $ref to a
 // string are the alias's own, and a oneOf of bounds beside one at a property
-// is validation logic, kept once on the property.
+// is validation logic, kept once on the node over the target standing at the
+// property, as the body's node keeps such a union at a property in every
+// spelling.
 func TestRefConjunction_KeywordsAnOverlayWritesBesideARefConjoinAsWritten(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileWithPatch(t, `openapi: 3.1.0
@@ -89,10 +91,14 @@ actions:
 	model := requireModelNode(t, doc, componentID("H"))
 	property, ok := propertyByWire(model, "p")
 	require.True(t, ok)
-	assert.Equal(t, componentID("T"), property.Type.Target, "a carrier hoists no node")
-	assert.Equal(t, "e", property.Docs.Description)
-	assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, property.Unmodeled, "openapi:oneOf").Reason)
-	assert.Len(t, property.Unmodeled, 1)
+	node, ok := kindNode(t, doc, property.Type.Target).(*ir.Scalar)
+	require.True(t, ok, "the property names a node of its own")
+	require.NotNil(t, node.Base)
+	assert.Equal(t, componentID("T"), node.Base.Target, "over the target")
+	assert.Equal(t, "e", node.Docs.Description)
+	assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, node.Unmodeled, "openapi:oneOf").Reason)
+	assert.Len(t, node.Unmodeled, 1)
+	assert.Empty(t, property.Unmodeled, "the property keeps nothing of its own")
 }
 
 // TestRefConjunction_ACarrierOfAnAllOfOfOneRefReadsItsTargetsDocs holds that a

@@ -35,6 +35,7 @@ func lowerUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		list.foldedEntries = st.foldedEntries(loweringContext, schema, pointer)
 		list.held = st.heldWhole(loweringContext, pointer)
+		list.writers = objectWritersBeside(loweringContext, schema, pointer, st)
 		var read keySet
 		variants := make([]ir.Variant, 0, len(types))
 		for i, variantKind := range types {
@@ -71,6 +72,55 @@ type typeArray struct {
 	// held says the position keeps the principal writing the list whole, so a
 	// variant keeps none of its bounds verbatim (stand.held).
 	held bool
+	// writers are the conjuncts beside the list whose members its object
+	// variant composes (objectWritersBeside).
+	writers []objectWriter
+}
+
+// listComposesMembers reports whether the type list refinementValue lowers
+// position by, the inline principal's or else position's own, lists an object
+// whose variant composes what the conjuncts beside it write of key, a
+// `properties` or a `required` (objectWritersBeside).
+func listComposesMembers(loweringContext lowering.Ctx, refinementValue refinement, position *statement.Schema, key string) bool {
+	if key != "properties" && key != "required" {
+		return false
+	}
+	writer := position
+	if principal := refinementValue.principal; principal != nil && principal.schema.Ref == nil {
+		writer = principal.schema.Schema
+	}
+	types := typingOf(loweringContext, writer).types
+	return len(types) > 1 && slices.Contains(types, statement.KindObject)
+}
+
+// objectWriter is a conjunct beside a type list, schema written at at, whose
+// properties and required list the list's object variant composes.
+type objectWriter struct {
+	schema *statement.Schema
+	at     jsontext.Pointer
+}
+
+// objectWritersBeside returns the conjuncts of the type list schema writes at
+// pointer that write object members: the position holding it as an entry,
+// where st names one, and the inline entries of the position's allOf but the
+// list's own, each as its flat twin would merge them, by kind
+// (docs/compilers/openapi.md#type-arrays).
+func objectWritersBeside(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, st stand) []objectWriter {
+	position, at := schema, pointer
+	var out []objectWriter
+	if st.of != nil {
+		position, at = st.of, st.at
+		out = append(out, objectWriter{schema: st.of, at: st.at})
+	}
+	for _, entry := range allOfEntries(loweringContext, position, at).entries {
+		if entry.schema.Ref == nil && entry.schema.Schema != schema {
+			out = append(out, objectWriter{schema: entry.schema.Schema, at: entry.pointer})
+		}
+	}
+	return slices.DeleteFunc(out, func(writer objectWriter) bool {
+		keywords := writer.schema.ObjectKeywords()
+		return len(keywords.Properties) == 0 && len(keywords.Required) == 0
+	})
 }
 
 // typeVariantAt is where the variant of index i of the type list a position
@@ -97,7 +147,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	variantHomes := typeHome(schema, content, st, list.types, takes)
 	switch st {
 	case statement.KindObject:
-		built, diags := lowerModelAt(loweringContext, ts, depth, schema, pointer, at, false /* discriminated */, takes, list.foldedEntries)
+		built, diags := lowerModelAt(loweringContext, ts, depth, schema, pointer, at, false /* discriminated */, takes, list.foldedEntries, list.writers)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}

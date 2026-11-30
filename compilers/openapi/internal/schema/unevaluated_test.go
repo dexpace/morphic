@@ -33,13 +33,13 @@ func manyBranches(n int) string {
 }
 
 // TestUnevaluated_TheReachIsReadToItsBound pins the reading of what an
-// unevaluated keyword reaches: a schema two entries bring is read once, and
-// a reach past maxUnevaluatedReach schemas, a oneOf's branches among them, is
-// read as meeting an evaluator the IR does not type, which keeps the keyword,
-// as do a oneOf whose branches share a tag value, require tags of other names
-// or land on nothing, a dynamic reference the walk cannot follow, or an allOf
-// kept whole past the flattening depth. Branches requiring disjoint tags close
-// their variants.
+// unevaluated keyword reaches: a schema two entries bring is read once, and a
+// reach past maxUnevaluatedReach schemas, a oneOf's branches among them, meets
+// an evaluator the IR does not type, keeping the keyword, as do a oneOf whose
+// branches share a tag value, require tags of other names or land on nothing,
+// a dynamic reference no position expands, an allOf entry beside another
+// conjunct among them, or an allOf kept whole past the flattening depth. One
+// expanding is read through, and disjoint tags close their variants.
 func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 	t.Parallel()
 	const body = "type: object, properties: {k: {type: string}}, "
@@ -58,6 +58,8 @@ func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 		{"branches requiring tags of other names", "{" + body + "oneOf: [{type: object, properties: {t: {const: a}}, required: [t]}, " +
 			"{type: object, properties: {u: {const: b}, t: false}, required: [u, t]}], unevaluatedProperties: false}", true},
 		{"an unexpanded dynamic reference", "{allOf: [{$dynamicRef: '#node'}, {type: object, properties: {k: {type: string}}}], unevaluatedProperties: false}", true},
+		{"a reference to an expanding dynamic reference", "{allOf: [{$ref: '#/components/schemas/Dyn'}, {type: object, properties: {k: {type: string}}}], unevaluatedProperties: false}", false},
+		{"a dynamic reference expanding in place", "{allOf: [{$ref: '#/components/schemas/InPlace'}, {type: object, properties: {k: {type: string}}}], unevaluatedProperties: false}", false},
 		{"an allOf past the flattening depth", "{allOf: [{$ref: '#/components/schemas/Deep'}, {type: object, properties: {k: {type: string}}}], unevaluatedProperties: false}", true},
 		{"a branch landing on nothing", "{" + body + "oneOf: [{$ref: '#/components/schemas/Missing'}, " +
 			"{type: object, properties: {t: {const: b}}, required: [t]}], unevaluatedProperties: false}", true},
@@ -69,6 +71,7 @@ func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    O: {type: object, properties: {o: {type: string}}}\n"+
 				"    Loop: {$ref: '#/components/schemas/Pool'}\n    Pool: {$ref: '#/components/schemas/Loop'}\n"+
 				"    N: {$dynamicAnchor: node, type: object, properties: {n: {type: string}}}\n"+
+				"    Dyn: {$dynamicRef: '#node'}\n    InPlace: {allOf: [{$dynamicRef: '#node'}]}\n"+
 				"    Deep: "+strings.Repeat("{allOf: [", 40)+"{type: object}"+strings.Repeat("]}", 40)+"\n    S: "+tc.schema+"\n"))
 			node := typeByName(doc, "S")
 			require.NotNil(t, node)

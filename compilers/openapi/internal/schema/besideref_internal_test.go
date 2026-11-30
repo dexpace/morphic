@@ -15,12 +15,13 @@ import (
 )
 
 // besideRefTargets are the scalars, and the links over them, the outcome
-// cases are written beside: plain primitives, an Encoding a target carries of
-// its own and through a link restricting it, a format primitive, values read
+// cases are written beside: plain primitives, an Encoding carried of a
+// target's own and through a restricting link, a format primitive, values read
 // from the text and a link encoding one, a link electing a number as text, one
-// naming a type its target excludes, a loop of links, an enum with and without
-// a format and a link restricting it, and an object and a const, which are no
-// scalar.
+// naming a type its target excludes, a loop, enums with and without a format
+// and a restricting link, a type list naming null, conjunctions naming one
+// scalar kind, content split across them, and an object, a const and
+// conjunctions naming no kind, two or an object.
 const besideRefTargets = `    S: {type: string}
     I: {type: integer}
     SX: {type: string, format: x-other}
@@ -42,6 +43,14 @@ const besideRefTargets = `    S: {type: string}
     EnumLink: {allOf: [{$ref: '#/components/schemas/E'}, {format: email}]}
     Obj: {type: object}
     Const: {type: string, const: a}
+    SN: {type: [string, 'null']}
+    Conjoined: {allOf: [{type: string}, {maxLength: 3}]}
+    ConjoinedText: {allOf: [{type: string}, {format: date-time}]}
+    ConjoinedContent: {allOf: [{type: string}, {contentEncoding: base64}, {contentMediaType: text/plain}]}
+    NoKind: {allOf: [{maxLength: 3}]}
+    TwoKinds: {allOf: [{type: string}, {type: integer}]}
+    ObjectKind: {allOf: [{type: object}]}
+    FalseConjunct: {allOf: [{type: string}, false]}
 `
 
 // TestBesideRef_ReadsEachOutcome holds the reading of a format or content
@@ -52,39 +61,50 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	uses := map[string]besideRefOutcome{
-		"{" + ref("S") + ", format: x-fmt}":                      besideRefRestricts,
-		"{allOf: [{" + ref("S") + "}, {format: uuid}]}":          besideRefElects,
-		"{" + ref("SU") + ", format: uuid}":                      besideRefRestates,
-		"{" + ref("SX") + ", format: x-other}":                   besideRefRestates,
-		"{" + ref("I32") + ", format: int64}":                    besideRefRestates,
-		"{" + ref("SX") + ", format: x-fmt}":                     besideRefKept,
-		"{" + ref("D") + ", format: date-time}":                  besideRefKept,
-		"{" + ref("S") + ", contentEncoding: base64}":            besideRefRestricts,
-		"{" + ref("B64") + ", contentEncoding: base64}":          besideRefRestricts,
-		"{" + ref("SX") + ", contentEncoding: base64}":           besideRefKept,
-		"{" + ref("I") + ", contentEncoding: base64}":            besideRefNone,
-		"{" + ref("DT") + ", contentEncoding: base64}":           besideRefElects,
-		"{" + ref("SU") + ", contentEncoding: base64}":           besideRefElects,
-		"{" + ref("N64") + ", contentEncoding: base64}":          besideRefElects,
-		"{" + ref("TextLink") + ", contentEncoding: base64}":     besideRefElects,
-		"{" + ref("DT") + ", contentMediaType: text/plain}":      besideRefRestricts,
-		"{" + ref("N64") + ", contentMediaType: text/plain}":     besideRefKept,
-		"{" + ref("EncodedText") + ", contentEncoding: base64}":  besideRefRestricts,
-		"{" + ref("EncodedText") + ", format: x-fmt}":            besideRefKept,
-		"{allOf: [{" + ref("FormatLink") + "}, {format: uuid}]}": besideRefElects,
-		"{" + ref("FormatLink") + ", format: x-other}":           besideRefKept,
-		"{" + ref("ContentLink") + ", format: x-fmt}":            besideRefKept,
-		"{" + ref("TextLink") + ", format: x-fmt}":               besideRefKept,
-		"{" + ref("TypedLink") + ", format: uuid}":               besideRefNone,
-		"{" + ref("LoopA") + ", format: uuid}":                   besideRefNone,
-		"{" + ref("S") + ", format: uuid, contentEncoding: b}":   besideRefNone,
-		"{" + ref("E") + ", format: uuid}":                       besideRefRestricts,
-		"{" + ref("E") + ", contentEncoding: base64}":            besideRefNone,
-		"{" + ref("EnumLink") + ", format: email}":               besideRefRestates,
-		"{" + ref("EnumLink") + ", format: uuid}":                besideRefKept,
-		"{" + ref("EF") + ", format: uuid}":                      besideRefNone,
-		"{" + ref("Obj") + ", format: uuid}":                     besideRefNone,
-		"{" + ref("Const") + ", format: uuid}":                   besideRefNone,
+		"{" + ref("S") + ", format: x-fmt}":                          besideRefRestricts,
+		"{allOf: [{" + ref("S") + "}, {format: uuid}]}":              besideRefElects,
+		"{" + ref("SU") + ", format: uuid}":                          besideRefRestates,
+		"{" + ref("SX") + ", format: x-other}":                       besideRefRestates,
+		"{" + ref("I32") + ", format: int64}":                        besideRefRestates,
+		"{" + ref("SX") + ", format: x-fmt}":                         besideRefKept,
+		"{" + ref("D") + ", format: date-time}":                      besideRefKept,
+		"{" + ref("S") + ", contentEncoding: base64}":                besideRefRestricts,
+		"{" + ref("B64") + ", contentEncoding: base64}":              besideRefRestricts,
+		"{" + ref("SX") + ", contentEncoding: base64}":               besideRefKept,
+		"{" + ref("I") + ", contentEncoding: base64}":                besideRefNone,
+		"{" + ref("DT") + ", contentEncoding: base64}":               besideRefElects,
+		"{" + ref("SU") + ", contentEncoding: base64}":               besideRefElects,
+		"{" + ref("N64") + ", contentEncoding: base64}":              besideRefElects,
+		"{" + ref("TextLink") + ", contentEncoding: base64}":         besideRefElects,
+		"{" + ref("DT") + ", contentMediaType: text/plain}":          besideRefRestricts,
+		"{" + ref("N64") + ", contentMediaType: text/plain}":         besideRefKept,
+		"{" + ref("EncodedText") + ", contentEncoding: base64}":      besideRefRestricts,
+		"{" + ref("EncodedText") + ", format: x-fmt}":                besideRefKept,
+		"{allOf: [{" + ref("FormatLink") + "}, {format: uuid}]}":     besideRefElects,
+		"{" + ref("FormatLink") + ", format: x-other}":               besideRefKept,
+		"{" + ref("ContentLink") + ", format: x-fmt}":                besideRefKept,
+		"{" + ref("TextLink") + ", format: x-fmt}":                   besideRefKept,
+		"{" + ref("TypedLink") + ", format: uuid}":                   besideRefNone,
+		"{" + ref("LoopA") + ", format: uuid}":                       besideRefNone,
+		"{" + ref("S") + ", format: uuid, contentEncoding: b}":       besideRefNone,
+		"{" + ref("E") + ", format: uuid}":                           besideRefKept,
+		"{" + ref("E") + ", format: email}":                          besideRefRestricts,
+		"{" + ref("SN") + ", format: x-fmt}":                         besideRefRestricts,
+		"{" + ref("Conjoined") + ", format: x-fmt}":                  besideRefRestricts,
+		"{allOf: [{" + ref("Conjoined") + "}, {format: uuid}]}":      besideRefElects,
+		"{" + ref("ConjoinedText") + ", contentEncoding: base64}":    besideRefElects,
+		"{" + ref("ConjoinedContent") + ", contentEncoding: base64}": besideRefRestricts,
+		"{" + ref("NoKind") + ", format: x-fmt}":                     besideRefNone,
+		"{" + ref("TwoKinds") + ", format: x-fmt}":                   besideRefNone,
+		"{" + ref("ObjectKind") + ", format: x-fmt}":                 besideRefNone,
+		"{" + ref("FalseConjunct") + ", format: x-fmt}":              besideRefNone,
+		"{" + ref("E") + ", contentEncoding: base64}":                besideRefNone,
+		"{" + ref("EnumLink") + ", format: email}":                   besideRefRestates,
+		"{" + ref("EnumLink") + ", format: uuid}":                    besideRefKept,
+		"{" + ref("EnumLink") + ", format: hostname}":                besideRefKept,
+		"{" + ref("EF") + ", format: uuid}":                          besideRefNone,
+		"{" + ref("Obj") + ", format: uuid}":                         besideRefNone,
+		"{" + ref("Const") + ", format: uuid}":                       besideRefNone,
 	}
 	var spec strings.Builder
 	spec.WriteString(besideRefTargets)

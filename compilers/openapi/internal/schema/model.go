@@ -24,36 +24,46 @@ import (
 // is a map and nothing else (objectNode): its value constraints, those that
 // apply to a value of the kinds takes, the property-set cardinality among them,
 // its own properties and which are required, its catch-all (fillAdditional)
-// and, where discriminated, the discriminator it declares. It reads no
-// annotations: outer frames finish the returned node for every destination.
-//
-// Cardinality is read here rather than on lowerComponentSchema's internAlias
-// fallback because an object-shaped schema owns its node before that fallback
-// would run, so the fallback never fires for one (GitHub #129).
+// and, where discriminated, the discriminator it declares. Outer frames finish
+// its annotations. Cardinality is read here, as an object-shaped schema owns
+// its node before lowerComponentSchema's internAlias fallback would run
+// (GitHub #129).
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
 	takes kindSet,
 ) (builtPosition, []ir.Diagnostic) {
-	return lowerModelAt(loweringContext, ts, depth, schema, pointer, pointer, discriminated, takes, nil)
+	return lowerModelAt(loweringContext, ts, depth, schema, pointer, pointer, discriminated, takes, nil, nil)
 }
 
 // lowerModelAt is lowerModel for a Model standing at at, a type list's object
 // variant's, while what it reads of schema it reads where schema is written,
 // at pointer, as its properties, kept entries and reports name
 // (docs/compilers/openapi.md#type-arrays), its bounds read of foldedEntries
-// too, the list's voices.
+// too, the list's voices, and the members of writers, the conjuncts beside
+// the list.
 func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, discriminated bool,
-	takes kindSet, foldedEntries []annotation.FoldedAllOfEntry,
+	takes kindSet, foldedEntries []annotation.FoldedAllOfEntry, writers []objectWriter,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
+	// takes names the kinds of the bounds schema and foldedEntries, the voices
+	// a type list's object variant reads, write, of which the Model holds an
+	// object's (modelTakes).
 	held := modelTakes(takes)
 	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, foldedEntries, pointer, held)
 		diags = append(diags, consDiags...)
 		model := &ir.Model{TypeCommon: common, Constraints: cons}
-		diags = append(diags, fillModelProperties(loweringContext, ts, depth, newModelFields(loweringContext, ts, model), schema, pointer)...)
+		fields := newModelFields(loweringContext, ts, model)
+		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 		requireMembers(model, schema.ObjectKeywords().Required)
+		for _, writer := range writers {
+			diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, writer.schema, writer.at)...)
+			requireMembers(model, writer.schema.ObjectKeywords().Required)
+		}
 		diags = append(diags, fillAdditional(loweringContext, ts, depth, model, schema, pointer)...)
 		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, pointer)...)
+		// Patterns matching a member the object declares apply to it too.
+		diags = append(diags, diagClosureReach(loweringContext, &model.Unmodeled, closure{schema: schema, at: pointer, own: true},
+			membersOfConjunction(loweringContext, schema))...)
 		if discriminated {
 			discriminator, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
 			diags = append(diags, discDiags...)

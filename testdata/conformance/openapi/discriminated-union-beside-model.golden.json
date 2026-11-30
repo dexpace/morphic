@@ -59,52 +59,6 @@
     }
   ],
   "types": {
-    "type/anonymous/components/schemas/Vehicle/type/0": {
-      "kind": "model",
-      "id": "type/anonymous/components/schemas/Vehicle/type/0",
-      "name": {
-        "hint": "vehicle"
-      },
-      "anonymous": true,
-      "docs": {},
-      "sensitive": false,
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Vehicle/type/0"
-      },
-      "properties": [
-        {
-          "id": "property/openapi/components/schemas/Vehicle/properties/kind",
-          "name": {
-            "source": "kind",
-            "canonical": "kind"
-          },
-          "wireName": "kind",
-          "type": {
-            "target": "type/primitive/string",
-            "nullable": false
-          },
-          "required": false,
-          "clientOptional": false,
-          "defaultAdded": false,
-          "visibility": {
-            "invisibleInEveryLifecycle": false
-          },
-          "flatten": false,
-          "eventHeader": false,
-          "eventPayload": false,
-          "secret": false,
-          "docs": {},
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/Vehicle/properties/kind"
-          }
-        }
-      ],
-      "abstract": false,
-      "positional": false,
-      "inputOnly": false
-    },
     "type/composed/components/schemas/Bird/oneOf": {
       "kind": "union",
       "id": "type/composed/components/schemas/Bird/oneOf",
@@ -143,6 +97,56 @@
       "exclusive": true,
       "wireTagged": false,
       "closed": true,
+      "inputOnly": false
+    },
+    "type/composed/components/schemas/Vehicle/oneOf/0": {
+      "kind": "model",
+      "id": "type/composed/components/schemas/Vehicle/oneOf/0",
+      "name": {
+        "hint": "vehicle_car"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Vehicle/oneOf/0"
+      },
+      "properties": [
+        {
+          "id": "property/openapi/components/schemas/Vehicle/properties/kind",
+          "name": {
+            "source": "kind",
+            "canonical": "kind"
+          },
+          "wireName": "kind",
+          "type": {
+            "target": "type/primitive/string",
+            "nullable": false
+          },
+          "required": false,
+          "clientOptional": false,
+          "defaultAdded": false,
+          "visibility": {
+            "invisibleInEveryLifecycle": false
+          },
+          "flatten": false,
+          "eventHeader": false,
+          "eventPayload": false,
+          "secret": false,
+          "docs": {},
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Vehicle/properties/kind"
+          }
+        }
+      ],
+      "base": {
+        "target": "type/openapi/components/schemas/Car",
+        "nullable": false
+      },
+      "abstract": false,
+      "positional": false,
       "inputOnly": false
     },
     "type/openapi/components/schemas/Animal": {
@@ -821,39 +825,6 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
-      "unmodeled": {
-        "openapi:discriminator": {
-          "reason": "degraded_lowering",
-          "value": {
-            "mapping": {
-              "car": "#/components/schemas/Car"
-            },
-            "propertyName": "kind"
-          },
-          "targets": {
-            "/mapping/car": "type/openapi/components/schemas/Car"
-          },
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/Vehicle/discriminator"
-          }
-        },
-        "openapi:oneOf": {
-          "reason": "degraded_lowering",
-          "value": [
-            {
-              "$ref": "#/components/schemas/Car"
-            }
-          ],
-          "targets": {
-            "/0/$ref": "type/openapi/components/schemas/Car"
-          },
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/Vehicle/oneOf"
-          }
-        }
-      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Vehicle"
@@ -861,27 +832,24 @@
       "variants": [
         {
           "name": {
-            "hint": "object"
+            "hint": "car"
           },
           "type": {
-            "target": "type/anonymous/components/schemas/Vehicle/type/0",
-            "nullable": false
-          },
-          "docs": {}
-        },
-        {
-          "name": {
-            "hint": "string"
-          },
-          "type": {
-            "target": "type/primitive/string",
+            "target": "type/composed/components/schemas/Vehicle/oneOf/0",
             "nullable": false
           },
           "docs": {}
         }
       ],
       "exclusive": true,
-      "wireTagged": false,
+      "wireTagged": true,
+      "discriminator": {
+        "propertyName": "kind",
+        "mapping": {
+          "car": "type/composed/components/schemas/Vehicle/oneOf/0"
+        },
+        "inferred": false
+      },
       "closed": true,
       "inputOnly": false
     },
@@ -986,17 +954,8 @@
     },
     {
       "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"union\", which has no home for discriminator declared beside it; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Vehicle"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and the body is not a model, so it carries no composition to distribute into; union branches kept verbatim under Unmodeled",
+      "code": "openapi/composition-lowering",
+      "message": "oneOf/anyOf co-declared with structural keywords; the composition is distributed across the union variants",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Vehicle"
@@ -1016,7 +975,7 @@
     {
       "format": "openapi@3.1",
       "path": "discriminated-union-beside-model.yaml",
-      "hash": "68c529dcf191e9916ca4b715d6e70cb0f3f35b492899ab31e354dc6a638de6f7"
+      "hash": "81755c813640ae11b5ca1775933151a9ca5986ccf66b7c9e97c6f6fbb6c5a1d7"
     }
   ]
 }

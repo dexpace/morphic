@@ -211,6 +211,12 @@ would admit different payloads: `irverify` reports that too (`ir/catch-all-close
 only after composition (`closed_after_composition`) may keep a value, since a catch-all the source
 writes is itself what evaluates a key in JSON Schema.
 
+A model's closure and catch-all apply to the members its flattening holds: the closed subtype the
+source's author means. Where the source's own closure or catch-all was written beside members it
+does not declare, a `$ref` target's, an entry's or a branch's, which JSON Schema has it apply to as
+well, it is stricter than that, and the compiler keeps the keyword verbatim under `Unmodeled` as
+`degraded_lowering` to say where ([boundaries](./boundaries.md#degraded-constructs)).
+
 ## The flattening
 
 `ir.FlattenedProperties(types, id)` returns a model's full shape: its members, one per wire name,

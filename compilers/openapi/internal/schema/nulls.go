@@ -218,10 +218,30 @@ func (n *nulls) schema(schema *statement.Schema, site nullSite) nullReading {
 	if schema.BesideRef != nil {
 		// The keywords written beside a $ref are read over what it lands on, as
 		// the policy reads its idiom there (docs/compilers/openapi.md#nullable).
-		return n.widenByEntry(schema, n.usage(schema, n.lands(n.c.Statements().Read(schema.BesideRef)), site), site)
+		return n.liftNull(schema, n.widenByEntry(schema, n.usage(schema, n.lands(n.c.Statements().Read(schema.BesideRef)), site), site), site)
 	}
 	own := n.keywords(schema, site)
-	return n.widenByEntry(schema, n.widen(schema, own, own, site), site)
+	return n.liftNull(schema, n.widenByEntry(schema, n.widen(schema, own, own, site), site), site)
+}
+
+// liftNull is the lenient reading of a null branch of schema's elected union
+// beside a body keeping null out, where no branch lives (unionReading.lifted):
+// the policy reads it as admitting null for the whole of schema, which is then
+// null alone, noted at the branch. nullReadingValue is what schema says
+// otherwise.
+func (n *nulls) liftNull(schema *statement.Schema, nullReadingValue nullReading, site nullSite) nullReading {
+	union := readElectedUnion(n.c, schema)
+	if !union.widened || union.lifted < 0 || nullReadingValue.lenient == nullAdmitted {
+		return nullReadingValue
+	}
+	if elected, ok := readConjunction(n.c, schema).electedUnion(); ok && site.ok {
+		n.found = append(n.found, nullFinding{at: site.at + elected.rel + ids.Ptr(elected.keyword, strconv.Itoa(union.lifted)),
+			message: "this branch admits null alone and the rest of the schema keeps null out, which JSON Schema conjoins to " +
+				"no value, but the nullable-inference policy reads the branch as admitting null for the whole reference; a " +
+				"reference whose null rests on it is marked inferred"})
+	}
+	nullReadingValue.lenient = nullAdmitted
+	return nullReadingValue
 }
 
 // ref reads a $ref usage as JSON Schema reads it: the keywords beside the $ref
@@ -601,10 +621,7 @@ func unionNullReading(loweringContext lowering.Ctx, schema *statement.Schema) nu
 		// out of the position, as on two allOf entries (pairKeepsNullOut).
 		return nullReadingAlikeUnderBothPolicies(nullForbidden)
 	}
-	// The null this reading is asked for is read before the dispatch
-	// (bottomAt), so the dispatch it asks of reads the bottom without it.
-	bottom := decisionOf(loweringContext, schema).bottom
-	if out.lenient == nullUnconstrained || hasUnionSiblings(loweringContext, schema, bottom) && !distributesUnion(loweringContext, schema, bottom) {
+	if out.lenient == nullUnconstrained || hasUnionSiblings(loweringContext, schema) && !distributesUnion(loweringContext, schema) {
 		return nullReadingAlikeUnderBothPolicies(nullUnconstrained)
 	}
 	return out
@@ -639,13 +656,13 @@ func pairForbidsNull(nullsValue *nulls, choice statement.Choice) bool {
 // distributesUnion reports whether schema, writing a union beside structural
 // keywords, lowers to a union of models conjoining its body with each branch
 // (classifyUnionSiblings), as read at the position its bindings place it at.
-func distributesUnion(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) bool {
+func distributesUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, placed := siteOf(schema)
 	if !placed {
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return classifyUnionSiblings(in, schema, at.Pointer, bottom) == unionDistributed
+	return classifyUnionSiblings(in, schema, at.Pointer) == unionDistributed
 }
 
 // NullAlone reports whether schema admits null and no other value by its own
@@ -802,7 +819,12 @@ type nullableFoldingEntriesKey struct {
 // beside it is on a $ref entry, which no fold compares.
 func nullableFoldingEntries(loweringContext lowering.Ctx, schema *statement.Schema) []allOfEntry {
 	return lowering.ReadOncePerRun(loweringContext, nullableFoldingEntriesKey{schema}, func() []allOfEntry {
-		if !allOfDecides(loweringContext, schema) {
+		// An allOf no inline entry of which writes `nullable: true` folds none,
+		// and asks its decision nothing: a union reading the null of its body
+		// reads through it (nullReadCut).
+		if !slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
+			return entry.Ref == nil && nullableTrue(entry.Schema)
+		}) || !allOfDecides(loweringContext, schema) {
 			return nil
 		}
 		comp := allOfEntries(loweringContext, schema, "")

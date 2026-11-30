@@ -110,7 +110,8 @@ func deadSchema(deadCaseValue deadCase, keyword string, branches []deadBranch) s
 // its path and the schema draws one warning naming every such branch, at 3.0.3
 // and 3.1.0, under oneOf and anyOf, in both orders of the branches and of the
 // components, with every harness oracle passing. Where none lives, the
-// position lowers as its body, keeping the union whole.
+// position lowers as its body, keeping the union whole, and the warning
+// names the union as one conjunct of the schema.
 func TestCompile_ABranchNoObjectSatisfiesIsNoVariant(t *testing.T) {
 	t.Parallel()
 	for _, deadCase := range deadCases {
@@ -139,14 +140,16 @@ func TestCompile_ABranchNoObjectSatisfiesIsNoVariant(t *testing.T) {
 }
 
 // requireDeadBranches holds the component P, whose union keyword lists
-// branches, to the shape a union with those branches dead takes.
+// branches, to the shape a union with those branches dead takes. A variant
+// over an entry's branch stands at its composed key, P/allOf/-/1/..., which
+// names the entry the union is written on.
 func requireDeadBranches(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, entry bool, keyword string,
 	branches []deadBranch,
 ) {
 	t.Helper()
-	path := keyword
+	path, variantPath := keyword, keyword
 	if entry {
-		path = "allOf/1/" + keyword
+		path, variantPath = "allOf/1/"+keyword, "allOf/-/1/"+keyword
 	}
 	var named []string
 	live := 0
@@ -157,6 +160,10 @@ func requireDeadBranches(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, 
 		case !b.null:
 			live++
 		}
+	}
+	if live == 0 && len(named) > 0 {
+		// No branch lives: the one report reads the union as a conjunct.
+		named = []string{keyword + ": "}
 	}
 	var want []wantFinding
 	if len(named) > 0 {
@@ -186,7 +193,8 @@ func requireDeadBranches(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, 
 		if b.dead || b.null {
 			continue
 		}
-		assert.Equal(t, at, string(kindNode(t, doc, union.Variants[v].Type.Target).Common().Provenance.Pointer),
+		variantAt := fmt.Sprintf("/components/schemas/P/%s/%d", variantPath, i)
+		assert.Equal(t, variantAt, string(kindNode(t, doc, union.Variants[v].Type.Target).Common().Provenance.Pointer),
 			"variant %d stands for %s", v, at)
 		v++
 	}
@@ -253,7 +261,8 @@ func TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureTyped(t *testin
 // branches a distributed union on an allOf entry keeps, on a variant, on the
 // Union or as its null, are keyed by their keyword and index, the provenance
 // naming the entry, and that no key collides with another entry's union, which
-// is kept whole under its own keyword: a position distributes one union.
+// is kept whole under its own keyword, once, on the Union: a position
+// distributes one union.
 func TestCompile_TwoUnionsOnEntriesKeepTheirBranchesApart(t *testing.T) {
 	t.Parallel()
 	spec := admissionSpec("3.1.0", "", append([]string{"P: {allOf: [{$ref: '#/components/schemas/A'}, " +
@@ -269,9 +278,12 @@ func TestCompile_TwoUnionsOnEntriesKeepTheirBranchesApart(t *testing.T) {
 		require.Len(t, union.Variants, 2)
 		const entry = "/components/schemas/P/allOf/"
 		want := map[ir.TypeID]map[string]string{
-			union.ID:                      {"openapi:oneOf/2": entry + "1/oneOf/2", "openapi:oneOf/3": entry + "1/oneOf/3"},
-			union.Variants[0].Type.Target: {"openapi:anyOf": entry + "2/anyOf"},
-			union.Variants[1].Type.Target: {"openapi:anyOf": entry + "2/anyOf", "openapi:oneOf/1": entry + "1/oneOf/1"},
+			union.ID: {
+				"openapi:oneOf/2": entry + "1/oneOf/2", "openapi:oneOf/3": entry + "1/oneOf/3",
+				"openapi:anyOf": entry + "2/anyOf",
+			},
+			union.Variants[0].Type.Target: {},
+			union.Variants[1].Type.Target: {"openapi:oneOf/1": entry + "1/oneOf/1"},
 		}
 		for id, keys := range want {
 			got := map[string]string{}

@@ -8,30 +8,11 @@ package e2e_test
 import (
 	"testing"
 
-	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/ir"
 )
-
-// TestRefConjunction_AValueSetBesideAFailedRefLowersAsBesideItsRef holds an
-// enum beside a $ref naming no schema to one document in each spelling but an
-// entry writing both, which is read whole. Pending (GitHub #2064): an enum on
-// an entry of its own next to the $ref composes a Model, where beside the $ref
-// or the allOf it lowers as the enum keeping the $ref.
-func TestRefConjunction_AValueSetBesideAFailedRefLowersAsBesideItsRef(t *testing.T) {
-	t.Parallel()
-	const target, k = "Other: {type: string}", "enum: [a]"
-	spellings := fourSpellings(k)
-	for _, site := range conjSites {
-		want := writtenAnyway(t, site, target, spellings["beside the $ref"])
-		for _, name := range []string{"beside an allOf", "on an entry next"} {
-			got := writtenAnyway(t, site, target, spellings[name])
-			assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})), "%s, %s", site.name, name)
-		}
-	}
-}
 
 // TestRefConjunction_AComponentOverADiscriminatedBaseIsTaggedInEverySpelling
 // holds the tag a component over a discriminated schema carries to one value

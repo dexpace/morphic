@@ -68,7 +68,7 @@ func readUnevaluatedReach(loweringContext lowering.Ctx, schema *statement.Schema
 	for len(queue) > 0 {
 		at := queue[0]
 		queue = queue[1:]
-		if writesUntypedEvaluator(loweringContext, at.schema) {
+		if writesUntypedEvaluator(loweringContext, at) {
 			return unevaluatedReach{}
 		}
 		out.pastTheFlattening = out.pastTheFlattening || at.schema != schema && at.evaluatesPastTheFlattening()
@@ -87,17 +87,18 @@ func readUnevaluatedReach(loweringContext lowering.Ctx, schema *statement.Schema
 	return out
 }
 
-// writesUntypedEvaluator reports whether schema writes an evaluator of
-// locations the IR does not type into the node an unevaluated keyword reads
-// over: an if, a dependentSchemas, a contains, an anyOf, a oneOf whose
-// branches may overlap (oneOfExclusive), a dynamic reference the bindings do
-// not read as a $ref, whose target the walk cannot see, or an allOf whose
-// entries a cut read or the flattening depth keeps whole, unread.
-func writesUntypedEvaluator(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+// writesUntypedEvaluator reports whether the schema reached writes an
+// evaluator of locations the IR does not type into the node an unevaluated
+// keyword reads over: an if, a dependentSchemas, a contains, an anyOf, a oneOf
+// whose branches may overlap (oneOfExclusive), a dynamic reference read as no
+// $ref, whose target the walk cannot see (composedReach.expands), or an allOf
+// whose entries a cut read or the flattening depth keeps whole, unread.
+func writesUntypedEvaluator(loweringContext lowering.Ctx, reached composedReach) bool {
+	schema := reached.schema
 	if hasKey(schema, "if") || hasKey(schema, "dependentSchemas") || hasKey(schema, "contains") {
 		return true
 	}
-	if declaresDynamicRef(schema) && loweringContext.Statements().Read(schema).Ref == nil {
+	if declaresDynamicRef(schema) && !reached.expands(loweringContext) {
 		return true
 	}
 	if len(schema.AllOf) > 0 {
@@ -278,11 +279,39 @@ func catchAllTyped(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 	return reach.typed && !reach.pastTheFlattening
 }
 
-// composedReach is a schema a composition brings, and whether a $ref on the
-// way brought it, which the model composes rather than flattens.
+// composedReach is a schema a composition brings, whether a $ref on the way
+// brought it, which the model composes rather than flattens, and whether it
+// is an allOf entry standing beside another conjunct, where no position
+// expands a dynamic reference it writes (entryAdmissionIn).
 type composedReach struct {
-	schema   *statement.Schema
-	composed bool
+	schema     *statement.Schema
+	composed   bool
+	entryApart bool
+}
+
+// expands reports whether the dynamic reference r's schema writes lowers as
+// a reference to a node the walk can read: the bindings read it as a $ref,
+// or, r reached anywhere but as an entry apart, it expands read alone
+// (dynamicExpansionOf), as its $ref twin lands.
+func (r composedReach) expands(loweringContext lowering.Ctx) bool {
+	return r.target(loweringContext) != nil
+}
+
+// target returns the statement r's own reference lands on: its $ref's first
+// hop (declaredOf), else, r reached anywhere but as an entry apart, where a
+// dynamic reference it writes expands to (dynamicExpansionOf); nil for none.
+func (r composedReach) target(loweringContext lowering.Ctx) *statement.Statement {
+	st := loweringContext.Statements().Read(r.schema)
+	if target, _ := declaredOf(loweringContext, st); target != nil {
+		return target
+	}
+	if r.entryApart {
+		return nil
+	}
+	if at, expanded := dynamicExpansionOf(loweringContext, st); expanded {
+		return loweringContext.Statements().At(at)
+	}
+	return nil
 }
 
 // evaluatesPastTheFlattening reports whether the schema r reaches evaluates
@@ -298,12 +327,12 @@ func (r composedReach) evaluatesPastTheFlattening() bool {
 }
 
 // brought returns the stated schemas r brings, each composed where r is or a
-// reference brings it: what r's own reference lands on, where r writes one
-// alone, its conjuncts and the branches of its oneOf, each of which evaluates
-// the instance too.
+// reference brings it: what r's own reference lands on (target), its
+// conjuncts and the branches of its oneOf, each of which evaluates the
+// instance too.
 func (r composedReach) brought(loweringContext lowering.Ctx) []composedReach {
 	var out []composedReach
-	if target, _ := declaredOf(loweringContext, loweringContext.Statements().Read(r.schema)); target != nil && stated(target.Schema) {
+	if target := r.target(loweringContext); target != nil && stated(target.Schema) {
 		out = append(out, composedReach{schema: target.Schema, composed: true})
 	}
 	for _, branch := range r.schema.ChoiceKeywords().OneOf {
@@ -320,7 +349,8 @@ func (r composedReach) brought(loweringContext lowering.Ctx) []composedReach {
 			}
 		}
 		if stated(next) {
-			out = append(out, composedReach{schema: next, composed: r.composed || conjunct.Ref != nil})
+			apart := conjunct.Ref == nil && !standsInPlace(loweringContext, r.schema, next)
+			out = append(out, composedReach{schema: next, composed: r.composed || conjunct.Ref != nil, entryApart: apart})
 		}
 	}
 	return out

@@ -49,8 +49,11 @@ func (vs valueSetSite) pointer() jsontext.Pointer {
 
 // valueType types the node vs lowers to: own, what its set's schema selects,
 // narrowed by every conjunct where its position refines (conjunctPrimitive),
-// fits saying which primitives the values are of. The position is the stand's,
-// else the set's own; a member has none.
+// fits saying which primitives the values are of, but where the conjuncts
+// admit null alone together, a union they elect among them
+// (unionLeavesNullAlone), whose node is typed as `{type: 'null'}` types it
+// (docs/compilers/openapi.md#null-alone). The position is the stand's, else
+// the set's own; a member has none.
 func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
 	if vs.member {
 		return own
@@ -60,8 +63,13 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 		position = vs.at.of
 	}
 	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
-	if !refines {
+	if !refines || refinement.joint.reachable() && sharedKinds(refinement.joint)&refinement.joint.kinds == kindNull ||
+		readElectedUnion(loweringContext, position).standing == unionLeavesNullAlone {
+		// A union the conjunction reads apart leaving null alone does so too.
 		return own
+	}
+	if own == ir.PrimitiveAny && refinement.emptyEnumType != "" {
+		own = refinement.emptyEnumType
 	}
 	return conjunctPrimitive(loweringContext, refinement, position, own, fits)
 }
@@ -83,6 +91,38 @@ func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 	return ownSetsApart(loweringContext, vs.set) == setsEmpty
 }
 
+// meet returns what the value sets vs's position states share where none
+// lies within every other: its conjuncts' (refinement.meet), or its rest's
+// and a union of value sets beside it (readValueSetUnion), that first; and
+// false where they do not. Only an enum's or a const's own lowering asks, so
+// vs is no member's site (memberSite).
+func (vs valueSetSite) meet(loweringContext lowering.Ctx) (admitted, bool) {
+	position := vs.set
+	if vs.at.of != nil {
+		position = vs.at.of
+	}
+	if reading := readElectedUnion(loweringContext, position); reading.meets {
+		return reading.setMeet, true
+	}
+	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
+	return refinement.joint, refines && refinement.meet
+}
+
+// enumMembers returns the members of the enum vs's set writes the node holds:
+// each, but where the position's value sets meet (meet), those they share of
+// the kinds every conjunct leaves.
+func (vs valueSetSite) enumMembers(loweringContext lowering.Ctx) []*yaml.Node {
+	members := vs.set.Enum()
+	shared, meets := vs.meet(loweringContext)
+	if !meets {
+		return members
+	}
+	return slices.DeleteFunc(slices.Clone(members), func(member *yaml.Node) bool {
+		key, kind, keyed := memberOf(member)
+		return !keyed || !shared.hasMember(key) || kind&shared.kinds == 0
+	})
+}
+
 // setsApart is how the const and the enum one schema writes stand, where
 // they share no member (ownSetsApart).
 type setsApart uint8
@@ -97,6 +137,10 @@ const (
 	// setsEmpty marks sets of one value type a primitive names: the closed
 	// empty Enum of that type (emptyConstSet).
 	setsEmpty
+	// setsEnumEmpty marks `enum: []` beside a const it lies within: the closed
+	// empty Enum the const's value types, the empty enum the one fact, keeping
+	// the const (lowerConst).
+	setsEnumEmpty
 	// setsBottom marks sets of lists, of objects or of differing value types,
 	// which type no Enum: the bottom a false schema lowers to (ownSetsBottom).
 	setsBottom
@@ -116,6 +160,9 @@ func ownSetsApart(loweringContext lowering.Ctx, schema *statement.Schema) setsAp
 	enumSet := memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum())
 	if constSet.unread || enumSet.unread || constSet.kinds&kindNull != 0 {
 		return setsShare
+	}
+	if len(schema.Enum()) == 0 {
+		return setsEnumEmpty
 	}
 	for key := range constSet.values {
 		if _, shared := enumSet.values[key]; shared {
@@ -210,10 +257,11 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReadsBeside(loweringContext, schema, bs, built.node) | valueSetBoundsRead(schema, built.node, site.boundTakes(loweringContext))}
 		ownDispatch := dispatchOf(schema).besideAllOf()
 		apart := site.sharesNoMember(loweringContext)
+		refinementValue, _ := refinementOf(loweringContext, schema, pointer)
 		for _, rival := range []string{"enum", "const"} {
 			switch {
 			case !hasKey(schema, rival):
-			case apart:
+			case apart || refinementValue.emptyEnumType != "":
 				// Sets sharing no member are each kept, the position's as its
 				// node holds none of their members, and none passed over.
 				ownDiags = append(ownDiags, keepElectedSet(loweringContext, &built.node.Common().Unmodeled, standingValueSet(schema, pointer, stand{}), rival)...)

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -63,7 +64,8 @@ func TestAllOfRefine_ASetAsideRefIsReportedTrulyWhereNoKindIsDeclared(t *testing
 // TestElection_AnAllOfElectingNoEntryIsReportedAsElectingNone holds that the
 // info an entry draws where no entry is elected says so, rather than that the
 // allOf lowered to a use of one of its conjuncts: two unions of one keyword,
-// and two formats neither of which narrows the other, with nothing beside.
+// each naming at its keyword the branch the other leaves dead, and two
+// formats neither of which narrows the other, with nothing beside.
 func TestElection_AnAllOfElectingNoEntryIsReportedAsElectingNone(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -72,7 +74,10 @@ func TestElection_AnAllOfElectingNoEntryIsReportedAsElectingNone(t *testing.T) {
 	}
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		_, diags := compileAnnotationSpec(t, "none", admissionSpec("3.1.0", "", schemas...))
-		requireErrorsAndWarnings(t, diags, nil)
+		requireErrorsAndWarnings(t, diags, []wantFinding{
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Unions/allOf/0/oneOf", contains: []string{"oneOf/1: integer"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Unions/allOf/1/oneOf", contains: []string{"oneOf/1: boolean"}},
+		})
 		for _, name := range []string{"Unions", "Formats"} {
 			for _, entry := range []string{"/allOf/0", "/allOf/1"} {
 				at := "/components/schemas/" + name + entry

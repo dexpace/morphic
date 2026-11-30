@@ -69,17 +69,18 @@ func ClosesAfterComposition(schema *statement.Schema) bool {
 // keyword written next to it that leaves it nothing to apply to (inertBeside),
 // and names its unevaluated keywords alone, which are what its provenance is
 // asked about: the keyword beside an inert one is context the entry holds
-// whoever wrote it.
-func unevaluatedRaw(schema *statement.Schema, kept []keptUnevaluated) (ir.RawValue, []string, error) {
+// whoever wrote it. It leaves out what combineKept drops of a keeping,
+// returning those extensions' pointers.
+func unevaluatedRaw(schema *statement.Schema, kept []keptUnevaluated) (ir.RawValue, []string, []jsontext.Pointer, error) {
 	if len(kept) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
-	raw, _, _, err := combineKept(schema, false, unevaluatedMembers(kept)...)
+	raw, _, dropped, err := combineKept(schema, true, unevaluatedMembers(kept)...)
 	names := make([]string, 0, len(kept))
 	for _, keptUnevaluated := range kept {
 		names = append(names, keptUnevaluated.keyword)
 	}
-	return raw, names, err
+	return raw, names, dropped, err
 }
 
 // keptUnevaluated is one unevaluated keyword an entry keeps, and the keyword
@@ -337,7 +338,8 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 		return unmodeled, unpreserved, diags
 	}
 	kept := unevaluatedKept(schema, typed, dialect)
-	if u, uKeys, uErr := unevaluatedRaw(schema, kept); u != nil || uErr != nil {
+	if u, uKeys, uDropped, uErr := unevaluatedRaw(schema, kept); u != nil || uErr != nil {
+		diags = append(diags, droppedExtensionDiags(doc.At(pointer), uDropped)...)
 		diags = append(diags, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
 			"openapi:unevaluated", u, uErr, unevaluatedNote(kept), uKeys...)...)
 	}

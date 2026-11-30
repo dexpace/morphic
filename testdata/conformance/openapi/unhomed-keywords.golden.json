@@ -429,6 +429,16 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
+      "unmodeled": {
+        "openapi:additionalProperties": {
+          "reason": "degraded_lowering",
+          "value": false,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/RefAdditionalProperties/additionalProperties"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefAdditionalProperties"
@@ -1001,7 +1011,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for required declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for required declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UntypedRequired"
@@ -1010,7 +1020,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for format declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for format declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UntypedFormat"
@@ -1019,7 +1029,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for discriminator declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for discriminator declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UntypedDiscriminator"
@@ -1037,7 +1047,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for properties declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for properties declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/ScalarWithProperties"
@@ -1055,7 +1065,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for items declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for items declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UnionWithItems"
@@ -1086,6 +1096,15 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefConst"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "additionalProperties also applies to a, which the composition brings and its own object does not declare; the model takes it as the closed subtype written, and it is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/RefAdditionalProperties/additionalProperties"
       }
     },
     {

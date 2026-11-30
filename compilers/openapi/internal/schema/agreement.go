@@ -28,7 +28,8 @@ type agreement struct {
 	// (formatsNest).
 	formats []*statement.Schema
 	// unrendered is, for each conjunct, the entries it writes that render to
-	// no value, which report themselves and agree with nothing.
+	// no value, an extension no JSON holds among them, which report themselves
+	// and agree with nothing.
 	unrendered map[*statement.Schema]map[string]bool
 }
 
@@ -41,6 +42,10 @@ func newAgreement(loweringContext lowering.Ctx) *agreement {
 
 // write records what conjunct writes for the position and returns its entries,
 // rendering each once: the first writer's is compared with every later one's.
+// An extension no JSON holds folds, to be left out with its warning where its
+// fold keeps it, and is compared with nothing, as every keeping leaves it out
+// (annotation.ExtensionNoJSONHolds), so it cannot set two writers apart; like
+// a value rendering to none, it folds nothing beside what disagrees.
 func (a *agreement) write(conjunct *statement.Schema) []string {
 	var entries []string
 	var cons *ir.Constraints
@@ -52,12 +57,9 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 			continue
 		}
 		entries = append(entries, entry)
-		rendered := foldValue(a.c, conjunct, entry)
-		if rendered.err != nil {
-			if a.unrendered[conjunct] == nil {
-				a.unrendered[conjunct] = map[string]bool{}
-			}
-			a.unrendered[conjunct][entry] = true
+		rendered, compared := a.render(conjunct, keyword, entry)
+		if !compared {
+			continue
 		}
 		if held, ok := a.first[entry]; !ok {
 			a.first[entry] = rendered
@@ -76,6 +78,25 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 		a.bound(entry).add(boundOf(entry, cons))
 	}
 	return entries
+}
+
+// render returns entry, which conjunct writes under keyword, rendered for the
+// comparison of its writers, and false where it is compared with nothing, as
+// an extension no JSON holds is. One rendering to no value, that extension
+// among them, is noted unrendered (agreement.unrendered).
+func (a *agreement) render(conjunct *statement.Schema, keyword, entry string) (foldRendering, bool) {
+	noJSON := annotation.ExtensionNoJSONHolds(conjunct, keyword)
+	var rendered foldRendering
+	if !noJSON {
+		rendered = foldValue(a.c, conjunct, entry)
+	}
+	if noJSON || rendered.err != nil {
+		if a.unrendered[conjunct] == nil {
+			a.unrendered[conjunct] = map[string]bool{}
+		}
+		a.unrendered[conjunct][entry] = true
+	}
+	return rendered, !noJSON
 }
 
 // writtenBounds returns the bounds conjunct writes, read in its dialect

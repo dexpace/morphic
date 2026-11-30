@@ -286,27 +286,33 @@ func TestKindInference_AKindAConjunctNamesIsDeclared(t *testing.T) {
 			t.Parallel()
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				doc, _ := compileKindInference(t, "declared", admissionSpec("3.1.0", "", schemas...), off)
-				// The oneOf distributes across the body, the anyOf kept on each variant.
+				// The oneOf distributes across the body, the Union keeping the
+				// anyOf once, and the closure over the member Obj brings.
 				closed, ok := kindNode(t, doc, componentID("Closed")).(*ir.Union)
 				require.True(t, ok, "the branches declare an object")
 				assert.False(t, markedKindInference(closed), "the document declared the kind")
+				assert.Equal(t, map[string]ir.UnmodeledReason{
+					"openapi:anyOf": ir.ReasonDegradedLowering, "openapi:additionalProperties": ir.ReasonDegradedLowering,
+				}, keptOn(closed))
 				require.Len(t, closed.Variants, 1)
 				variant := kindNode(t, doc, closed.Variants[0].Type.Target)
 				assert.Equal(t, ir.KindModel, variant.Kind())
 				assert.False(t, markedKindInference(variant))
-				assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:anyOf": ir.ReasonDegradedLowering}, keptOn(variant))
+				assert.Empty(t, keptOn(variant), "a variant keeps nothing of its own")
 				assertUntypedOutcome(t, doc, "Scalars", topKeeping("items", "oneOf"))
 			})
 		})
 	}
 }
 
-// TestKindInference_KeywordsNarrowingAKeptUnionNameNoKind holds a schema
-// writing no type beside a union kept whole whose branches admit a kind its
-// shape keywords do not speak of: the keywords would narrow what the document
-// declares, so under either policy the node is the top type keeping them, and
-// no instance the union admits is outside it.
-func TestKindInference_KeywordsNarrowingAKeptUnionNameNoKind(t *testing.T) {
+// TestKindInference_ObjectKeywordsBesideAnObjectAndAStringDistributeByKind
+// holds a schema writing no type beside a union of an object and a string: a
+// `required` and a closure distribute by kind under either policy, into the
+// object branch's variant alone, the string branch being its own node; a
+// branch the policy alone reads as an object distributes so with it on and is
+// kept by the top type with it off; and `items` beside an array and a string,
+// no object among them, is the top type keeping both.
+func TestKindInference_ObjectKeywordsBesideAnObjectAndAStringDistributeByKind(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"Obj: {type: object, properties: {a: {type: string}}}",
@@ -315,30 +321,49 @@ func TestKindInference_KeywordsNarrowingAKeptUnionNameNoKind(t *testing.T) {
 		"Elements: {oneOf: [{type: array, items: {type: integer}}, {type: string}], items: {type: string}}",
 		"ThroughABranch: {oneOf: [{properties: {u: {type: string}}}, {type: string}], required: [a]}",
 	}
-	want := map[string]untypedOutcome{
-		"Required":       topKeeping("oneOf", "required"),
-		"Closed":         topKeeping("anyOf", "additionalProperties"),
-		"Elements":       topKeeping("oneOf", "items"),
-		"ThroughABranch": topKeeping("oneOf", "required"),
-	}
 	for _, off := range []bool{false, true} {
 		t.Run(fmt.Sprintf("off=%t", off), func(t *testing.T) {
 			t.Parallel()
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				doc, _ := compileKindInference(t, "narrowing", admissionSpec("3.1.0", "", schemas...), off)
-				for name, outcome := range want {
-					assertUntypedOutcome(t, doc, name, outcome)
+				requireObjectAndString(t, doc, "Required", false, nil)
+				requireObjectAndString(t, doc, "Closed", false, []string{"additionalProperties"})
+				assertUntypedOutcome(t, doc, "Elements", topKeeping("oneOf", "items"))
+				if off {
+					assertUntypedOutcome(t, doc, "ThroughABranch", topKeeping("oneOf", "required"))
+					return
 				}
+				requireObjectAndString(t, doc, "ThroughABranch", true, nil)
 			})
 		})
 	}
 }
 
-// TestKindInference_APropertySetBesideAUnionOfOtherKindsIsTheTopType holds a
-// `properties` with no type beside a union naming an object and a string: the
-// kinds the position lowers to are what the branches declare, not an object
-// alone, so under either policy no model composes and the top type keeps both.
-func TestKindInference_APropertySetBesideAUnionOfOtherKindsIsTheTopType(t *testing.T) {
+// requireObjectAndString holds the component name to a Union of two variants,
+// a Model over its object branch, marked where marked says, and the string
+// primitive, the Union keeping kept degraded.
+func requireObjectAndString(t *testing.T, doc *ir.Document, name string, marked bool, kept []string) {
+	t.Helper()
+	union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
+	require.True(t, ok, "%s distributes by kind", name)
+	require.Len(t, union.Variants, 2, name)
+	model, ok := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Model)
+	require.True(t, ok, "%s: the object branch's variant is a model", name)
+	assert.Equal(t, marked, markedKindInference(model), "%s: marked where the policy read the object", name)
+	assert.Equal(t, primitive(ir.PrimitiveString), union.Variants[1].Type.Target, "%s: the string branch is its own node", name)
+	want := map[string]ir.UnmodeledReason{}
+	for _, keyword := range kept {
+		want["openapi:"+keyword] = ir.ReasonDegradedLowering
+	}
+	assert.Equal(t, want, keptOn(union), name)
+}
+
+// TestKindInference_APropertySetBesideAUnionOfOtherKindsDistributesByKind holds
+// a `properties` with no type beside a union naming an object and a string:
+// under either policy the body distributes by kind, the object branch's
+// variant composing the member, the string branch's its own node, as no body
+// keyword applies to a string.
+func TestKindInference_APropertySetBesideAUnionOfOtherKindsDistributesByKind(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"Obj: {type: object, properties: {a: {type: string}}}",
@@ -347,7 +372,15 @@ func TestKindInference_APropertySetBesideAUnionOfOtherKindsIsTheTopType(t *testi
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		for _, off := range []bool{false, true} {
 			doc, _ := compileKindInference(t, "other-kinds", admissionSpec("3.1.0", "", schemas...), off)
-			assertUntypedOutcome(t, doc, "Item", topKeeping("oneOf", "properties"))
+			union, ok := kindNode(t, doc, componentID("Item")).(*ir.Union)
+			require.True(t, ok, "Item distributes by kind, policy off %t", off)
+			require.Len(t, union.Variants, 2)
+			model, ok := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Model)
+			require.True(t, ok, "the object branch's variant is a model")
+			assert.Equal(t, []string{"q"}, propertyNames(model), "it composes the member")
+			assert.Equal(t, componentID("Obj"), model.Base.Target, "over the branch's target")
+			assert.Equal(t, primitive(ir.PrimitiveString), union.Variants[1].Type.Target, "the string branch is its own node")
+			assert.Empty(t, keptOn(union), "nothing is kept")
 		}
 	})
 }

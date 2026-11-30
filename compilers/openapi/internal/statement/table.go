@@ -42,6 +42,9 @@ type MemoizingSchemaReader struct {
 	// without holds each schema read less some of its keys (Without), built
 	// once per schema and set of keys.
 	without map[withoutKey]*Schema
+	// expansions holds the reference each schema object writing a dynamic
+	// one makes once expanded (Expansion), built once.
+	expansions map[*Schema]*Schema
 	// reads counts the schema objects read, which the tests hold to one each,
 	// and lookups the statements Of looks up, which they hold Read to none of
 	// for a schema Of has built the statement of.
@@ -54,6 +57,7 @@ func NewTable(src Source) *MemoizingSchemaReader {
 	return &MemoizingSchemaReader{
 		src: src, schemas: map[*model]*Schema{}, statements: map[*model]*Statement{},
 		besideRefs: map[*Schema]*Schema{}, references: map[*Schema]*Schema{}, without: map[withoutKey]*Schema{},
+		expansions: map[*Schema]*Schema{},
 	}
 }
 
@@ -105,6 +109,28 @@ func (t *MemoizingSchemaReader) Without(schema *Schema, names []string) *Schema 
 	less.of = &Statement{Schema: &less}
 	t.without[key] = &less
 	return &less
+}
+
+// Expansion returns the statement of the reference schema makes, writing a
+// dynamic one under keyword whose value is value, expanded to land on at
+// (docs/compilers/openapi.md#dynamic-ref): a schema object writing it alone,
+// bound to at as a $ref landing there is, which a composition takes as its
+// entry as it takes a $ref's. It is built once for schema.
+func (t *MemoizingSchemaReader) Expansion(schema *Schema, keyword string, value *yaml.Node, at reftable.DocumentPointer) *Statement {
+	if otherSchema, ok := t.expansions[schema]; ok {
+		return otherSchema.of
+	}
+	site := reftable.ReferenceSite{Site: schema.At, Hop: reftable.Hop{Target: at, Ref: value.Value, Status: reftable.Resolved}, Keyword: keyword}
+	otherSchema := &Schema{At: schema.At, Ref: &Reference{Keyword: keyword, Text: value.Value, Entry: site, Bound: true}, m: schema.m}
+	if i, _ := schema.find(keyword); i >= 0 {
+		otherSchema.Keys = []Key{schema.Keys[i]}
+	}
+	otherSchema.Node = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{
+		{Kind: yaml.ScalarNode, Tag: "!!str", Value: keyword}, value,
+	}}
+	otherSchema.of = &Statement{Schema: otherSchema}
+	t.expansions[schema] = otherSchema
+	return otherSchema.of
 }
 
 // ReferenceTargets returns the table of the documents t's bindings read, nil

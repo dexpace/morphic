@@ -1312,8 +1312,9 @@ it sees. Changes made together in one bump are listed together under it.
   response body. What their keepers report stands, once, at the position, as the node
   reported it; a use admitting null keeps its `Model`. On the golden spec this drops one `Model`
   holding only its `Base`, at a 4XX response body. The home of an expanded dynamic reference to
-  an object, at those positions or a component, is the `Model` composing that object, as a
-  `$ref`'s is, where it was a `Scalar` with that `Base`. A schema writing
+  an object, at those positions or a component, is the `Model` composing that object, homing what
+  a `$ref`'s does, a `discriminator` and `unevaluatedProperties` among them, where it was a `Scalar`
+  with that `Base`. A schema writing
   a `oneOf` or `anyOf` beside structural keywords holds a bound an `allOf` entry writes, such as
   `maxItems`, in its node's `Constraints` alone, as its plain twin does, where it also kept it
   under `openapi:maxItems` with a finding
@@ -1369,8 +1370,8 @@ it sees. Changes made together in one bump are listed together under it.
   a `oneOf` whose branches may overlap closes no model after composition, the keyword kept, a
   distributed union's once, on the `Union`
   ([`validation-only`](../compilers/openapi.md#validation-only)); the reach reads through a schema
-  writing its reference alone and through each branch of a `oneOf`, so an `if` met there keeps the
-  keyword as written directly. A type list's variant reads its
+  writing its reference alone, each branch of a `oneOf` and a dynamic reference where it expands, so
+  an `if` met there keeps the keyword as written directly. A type list's variant reads its
   schema where it is written, in the dialect written there: the IDs and pointers of the properties
   and nodes beneath a variant, and of what it keeps and reports, move from beneath
   `<pointer>/type/<index>` to the places the source writes them, while each variant's own ID stays

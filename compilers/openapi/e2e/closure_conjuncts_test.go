@@ -186,8 +186,9 @@ func TestEntryClosure_AFalseEntryKeepsTheCatchAllAnEntryTypes(t *testing.T) {
 // model. A catch-all the entry writes evaluates every member, so the keyword is
 // inert: the model takes the entry's openness and keeps the keyword as
 // validation logic. A pattern alone leaves other members to it, so it closes
-// the model after composition. Beside a closure kept for an entry's members, it
-// is inert beside that closure, and both are kept.
+// the model after composition. Beside a closure over members its own object
+// does not declare, which types the model and is also kept, it is inert
+// beside that closure, and both are kept (GitHub #2047).
 func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	t.Parallel()
 	const up = ", unevaluatedProperties: false}"
@@ -220,7 +221,9 @@ func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	for _, at := range conjunctionPositions {
 		model := closureModelAt(t, doc, at)
 		requireClosureClosed(t, model, string(at))
-		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:unevaluated": ir.ReasonValidationOnly}, keptOn(model), at)
+		assert.Equal(t, map[string]ir.UnmodeledReason{
+			"openapi:additionalProperties": ir.ReasonDegradedLowering, "openapi:unevaluated": ir.ReasonValidationOnly,
+		}, keptOn(model), at)
 	}
 
 	doc, diags = compileAnnotationSpec(t, "kept", conjunctionSpec("3.1.0",
@@ -228,8 +231,7 @@ func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	requireErrorsAndWarnings(t, diags, nil)
 	for _, at := range conjunctionPositions {
 		model := closureModelAt(t, doc, at)
-		assert.Equal(t, ir.AdditionalUnspecified, model.Additional, at)
-		assert.Nil(t, model.AdditionalProperties, at)
+		requireCatchAllOfIntegers(t, model, string(at))
 		assert.Equal(t, map[string]ir.UnmodeledReason{
 			"openapi:additionalProperties": ir.ReasonDegradedLowering,
 			"openapi:unevaluated":          ir.ReasonValidationOnly,
@@ -334,4 +336,12 @@ func TestEntryClosure_TheEntryOrderLeavesTheDocumentAlone(t *testing.T) {
 			assert.Equal(t, comparableDocument(t, last), entriesSwapped(t, first), "the entry order decided the document")
 		})
 	}
+}
+
+// requireCatchAllOfIntegers holds a model to hold a catch-all of integers.
+func requireCatchAllOfIntegers(t *testing.T, model *ir.Model, at string) {
+	t.Helper()
+	require.NotNil(t, model.AdditionalProperties, "a catch-all at %s", at)
+	require.NotNil(t, model.AdditionalProperties.Value, at)
+	assert.Equal(t, primitive(ir.PrimitiveInteger), model.AdditionalProperties.Value.Target, at)
 }

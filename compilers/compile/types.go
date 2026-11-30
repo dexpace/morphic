@@ -68,19 +68,22 @@ func (t *Types) refuse(format string, args ...any) {
 const RegistryRefused = "compile/registry-refused"
 
 // AliasBaseRewritten is the code of the error Finish reports for an alias
-// scalar a settlement left otherwise than it was when the settlements began,
-// or when the settlement registering it returned: the alias itself, or the
-// node its Base names. Every reader of an alias chain during the settlements
-// relies on neither changing, so it names a compiler bug, reported as
-// RegistryRefused is.
+// scalar a settlement changed, itself or the node its Base names, as a reading
+// of the chain takes them, since the settlements began or the settlement
+// registering the alias returned: either whole where it is an alias, else its
+// kind and ID and, of a scalar or a primitive, its Constraints and Encoding or
+// its PrimitiveKind, never a model's members. Every reader of an alias chain
+// during the settlements relies on none of that changing, so it names a
+// compiler bug, reported as RegistryRefused is.
 const AliasBaseRewritten = "compile/alias-base-rewritten"
 
 // Finish ends a compile's use of t, after its last lowering. It builds each
 // promised node no lowering built (ReserveNodeAtCoordinate), takes every
 // deferred Settlement, then hands over the registry and the diagnostics to
 // report: what building and settling reported, an AliasBaseRewritten error for
-// each alias a settlement rewrote, then a RegistryRefused error for each entry
-// t refused, in order, in the list a compiler reports anyway.
+// each alias whose chain reading a settlement changed, then a RegistryRefused
+// error for each entry t refused, in order, in the list a compiler reports
+// anyway.
 //
 // Each refusal is reported once, and one made after Finish only by a later
 // call. A cancelled ctx stops it between steps, leaving a registry the caller

@@ -414,19 +414,6 @@ func composedEntryAdmission(loweringContext lowering.Ctx, schema *statement.Sche
 	return entryAdmissionIn(loweringContext, admissionStore(loweringContext), inPlace, entry, admissionOf(loweringContext, entry))
 }
 
-// conjunctAdmission returns what conjunct, one of those holder writes beside
-// its own keywords (conjunctsIn), admits as holder reads it
-// (entryAdmissionIn): in place where it is holder's one entry (entryInPlace).
-func conjunctAdmission(loweringContext lowering.Ctx, holder *statement.Schema, conjunct *statement.Statement) *admission {
-	return entryAdmissionIn(loweringContext, admissionStore(loweringContext), entryInPlace(holder), conjunct, admissionOf(loweringContext, conjunct))
-}
-
-// besideAdmission returns what entry, an entry of a flattened allOf listed
-// beside another conjunct, admits as that allOf reads it (entryAdmissionIn).
-func besideAdmission(loweringContext lowering.Ctx, entry *statement.Statement) *admission {
-	return entryAdmissionIn(loweringContext, admissionStore(loweringContext), false, entry, admissionOf(loweringContext, entry))
-}
-
 // standsInPlace reports whether entry, listed in the flattened allOf schema
 // writes, stands in place at schema: it ends the chain of one-entry allOfs
 // from schema each of which holds its entry in place (entryInPlace), which
@@ -498,7 +485,7 @@ func readOwnAdmission(loweringContext lowering.Ctx, st *statement.Statement) *ad
 // those its type declares met with those its value sets hold (valueKinds), and
 // claims, those the kind-inference policy reads off its shape keywords
 // (claimedKinds). The walk (readOwnAdmission), restKinds, which reads a schema with its
-// union left out, and restAdmitsObjects take them from here; toldWhereWritten
+// union left out, and the union reading (restOfConjunction) take them from here; toldWhereWritten
 // still meets a schema's type with its value sets in a switch arm of its own.
 func ownKinds(loweringContext lowering.Ctx, schema *statement.Schema) (firm, claims kindSet) {
 	return declaredInstanceTypes(schema) & valueKinds(loweringContext, schema), claimedKinds(loweringContext, schema)

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -75,5 +76,34 @@ func TestDynamicRefEntry_OnAnEntryLowersAsBesideTheAllOf(t *testing.T) {
 			assert.Equal(t, dynamicSpellingOf(t, doc.Types[ir.TypeID("type/anonymous/components/schemas/BesideItems"+target+"/items")]), items,
 				"%s over %s at items", anchor, target)
 		}
+	}
+}
+
+// TestDynamicRefEntry_EachReportNamesTheReadingThatDrewIt pins the two reports
+// an allOf entry's $dynamicRef draws where its composition keeps it and a
+// reference reads the entry alone, expanding it: each names its reading, the
+// entry of the allOf and the target of the least $ref landing on the entry, or
+// of a reference where a discriminator's mapping alone names it, so the two do
+// not contradict (docs/compilers/openapi.md#allof-refinement).
+func TestDynamicRefEntry_EachReportNamesTheReadingThatDrewIt(t *testing.T) {
+	t.Parallel()
+	const anchored = "    M: {$dynamicAnchor: m, type: object, properties: {k: {type: string}}}\n" +
+		"    Q: {allOf: [{type: object, properties: {a: {type: string}}}, {$dynamicRef: '#m'}]}\n"
+	for _, tc := range []struct {
+		name, reader, reading string
+	}{
+		{"by two $refs", "    Z: {$ref: '#/components/schemas/Q/allOf/1'}\n    Y: {$ref: '#/components/schemas/Q/allOf/1'}\n",
+			`read alone as the target of the $ref at "/components/schemas/Y", expanded to`},
+		{"by a mapping", "    U: {type: object, properties: {k: {type: string}}, discriminator: {propertyName: k, " +
+			"mapping: {x: '#/components/schemas/Q/allOf/1'}}}\n", "read alone as the target of a reference, expanded to"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", anchored+tc.reader))
+			at := "/components/schemas/Q/allOf/1/$dynamicRef"
+			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DynamicRefExpanded, ir.SeverityInfo, at), tc.reading)
+			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
+				"read as an entry of this allOf, was not expanded")
+		})
 	}
 }

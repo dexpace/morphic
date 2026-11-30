@@ -17,9 +17,9 @@ import (
 
 // TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel pins which schema object
 // of a composition closerOf names: the position where it writes a catch-all
-// keyword and no entry declares a member, else the one inline entry writing
-// one where no other object declares a member, else none. "own" names the
-// position, "" none, and any other want the entry's path from it.
+// keyword, else the one inline entry writing one, whatever members the other
+// conjuncts declare, which it also applies to, else none (GitHub #2047). "own"
+// names the position, "" none, and any other want the entry's path from it.
 func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/U'}"
@@ -28,20 +28,20 @@ func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 		{"the position, declaring its own", "{properties: {a: {}}, additionalProperties: false, allOf: [" + ref + "]}", "own"},
 		{"the position, patterns alone", "{allOf: [" + ref + "], patternProperties: {'^x': {}}}", "own"},
 		{"the position, before an entry", "{allOf: [{additionalProperties: true}], additionalProperties: false}", "own"},
-		{"the position, an entry declaring", "{allOf: [{properties: {b: {}}}], additionalProperties: false}", ""},
-		{"patterns, an entry declaring", "{allOf: [{properties: {b: {}}}], patternProperties: {'^x': {}}}", ""},
+		{"the position, an entry declaring", "{allOf: [{properties: {b: {}}}], additionalProperties: false}", "own"},
+		{"patterns, an entry declaring", "{allOf: [{properties: {b: {}}}], patternProperties: {'^x': {}}}", "own"},
 		{"an entry, no member declared", "{allOf: [" + ref + ", {additionalProperties: false}]}", "allOf/1"},
 		{"an entry, declaring its own", "{allOf: [{properties: {b: {}}, additionalProperties: false}, " + ref + "]}", "allOf/0"},
 		{"an entry, an empty properties beside", "{allOf: [{properties: {}}, {additionalProperties: false}]}", "allOf/1"},
 		{"an entry, a boolean beside", "{allOf: [true, {additionalProperties: false}]}", "allOf/1"},
 		{"a wrapper", "{allOf: [{additionalProperties: false, allOf: [" + ref + "]}]}", "allOf/0"},
-		{"an entry, another declaring", "{allOf: [{properties: {b: {}}}, {additionalProperties: false}]}", ""},
-		{"an entry, the position declaring", "{properties: {a: {}}, allOf: [{additionalProperties: false}]}", ""},
-		{"an entry, a $ref entry's own members", "{allOf: [{$ref: '#/components/schemas/U', properties: {b: {}}}, {additionalProperties: false}]}", ""},
+		{"an entry, another declaring", "{allOf: [{properties: {b: {}}}, {additionalProperties: false}]}", "allOf/1"},
+		{"an entry, the position declaring", "{properties: {a: {}}, allOf: [{additionalProperties: false}]}", "allOf/0"},
+		{"an entry, a $ref entry's own members", "{allOf: [{$ref: '#/components/schemas/U', properties: {b: {}}}, {additionalProperties: false}]}", "allOf/1"},
 		{"an entry, a $ref entry's own closure, a second", "{allOf: [{$ref: '#/components/schemas/U', additionalProperties: false}, {additionalProperties: false}]}", ""},
 		{"an entry, a closure beside its $ref", "{allOf: [{$ref: '#/components/schemas/U', additionalProperties: false}]}", "allOf/0"},
-		{"an entry, its union's branch declaring", "{allOf: [{additionalProperties: false, oneOf: [{properties: {t: {}}}, {properties: {u: {}}}]}, " + ref + "]}", ""},
-		{"an entry, the position's union declaring", "{anyOf: [{properties: {t: {}}}], allOf: [{additionalProperties: false}]}", ""},
+		{"an entry, its union's branch declaring", "{allOf: [{additionalProperties: false, oneOf: [{properties: {t: {}}}, {properties: {u: {}}}]}, " + ref + "]}", "allOf/0"},
+		{"an entry, the position's union declaring", "{anyOf: [{properties: {t: {}}}], allOf: [{additionalProperties: false}]}", "allOf/0"},
 		{"an entry, a union of references beside", "{allOf: [{additionalProperties: false, oneOf: [" + ref + ", " + ref + "]}]}", "allOf/0"},
 		{"two entries", "{allOf: [{additionalProperties: true}, {additionalProperties: false}]}", ""},
 		{"none written", "{allOf: [" + ref + ", {properties: {b: {}}}]}", ""},
@@ -53,7 +53,7 @@ func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 			require.True(t, ok)
 			schema := lowerer.Ctx.Statements().Of(decl).Schema
 			const at = jsontext.Pointer("/components/schemas/M")
-			got := closerOf(lowerer.Ctx, schema, allOfEntries(lowerer.Ctx, schema, at))
+			got := closerOf(schema, allOfEntries(lowerer.Ctx, schema, at))
 			switch tc.want {
 			case "own":
 				assert.True(t, got.own)
@@ -118,5 +118,37 @@ func TestKeepUnclosing_AFalseEntryKeepsTheClosureOnce(t *testing.T) {
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/M"),
 				"also applies to the members an allOf entry here declares")
 		})
+	}
+}
+
+// TestKeepUnclosing_AClosureNoJSONHoldsReportsItselfAlone pins a closure the
+// model does not take whose value no JSON holds: it is kept nowhere, and its
+// own failure to keep is the one report, no info saying it was kept.
+func TestKeepUnclosing_AClosureNoJSONHoldsReportsItselfAlone(t *testing.T) {
+	t.Parallel()
+	doc, diags := LowerSpec(t, openapitest.ComponentSpec(
+		"    M: {allOf: [false, {properties: {a: {type: string}}}], additionalProperties: {type: string, foo: .inf}}\n"))
+	model, ok := doc.Types["type/openapi/components/schemas/M"].(*ir.Model)
+	require.True(t, ok, "M is a model")
+	assert.NotContains(t, model.Unmodeled, "openapi:additionalProperties")
+	for _, diagnostic := range diags {
+		assert.NotContains(t, diagnostic.Message, "also applies to the members an allOf entry here declares", "no keep is said")
+	}
+}
+
+// TestClosureRefuses_APatternClosureRefusesNoBranchsMember pins a closure
+// written as patternProperties alone beside a union of branches each
+// requiring a member no pattern matches: no additionalProperties refuses the
+// member, so every branch lives and nothing warns.
+func TestClosureRefuses_APatternClosureRefusesNoBranchsMember(t *testing.T) {
+	t.Parallel()
+	doc, diags := LowerSpec(t, openapitest.ComponentSpec("    C: {type: object, patternProperties: {'^x': {type: string}}, "+
+		"oneOf: [{required: [a], properties: {a: {type: string}}}, {required: [b], properties: {b: {type: integer}}}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	union, ok := doc.Types["type/openapi/components/schemas/C"].(*ir.Union)
+	require.True(t, ok, "both branches live; got %T", doc.Types["type/openapi/components/schemas/C"])
+	assert.Len(t, union.Variants, 2)
+	for _, diagnostic := range diags {
+		assert.NotEqual(t, diag.UnsatisfiableSchema, diagnostic.Code, diagnostic.Message)
 	}
 }

@@ -365,7 +365,7 @@
             "hint": "without_data"
           },
           "type": {
-            "target": "type/composed/components/schemas/Kennel/properties/resident/allOf/1/oneOf/0",
+            "target": "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/0",
             "nullable": false
           },
           "docs": {}
@@ -375,7 +375,7 @@
             "hint": "with_data"
           },
           "type": {
-            "target": "type/composed/components/schemas/Kennel/properties/resident/allOf/1/oneOf/1",
+            "target": "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/1",
             "nullable": false
           },
           "docs": {}
@@ -422,7 +422,7 @@
             "hint": "without_data"
           },
           "type": {
-            "target": "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/1/oneOf/0",
+            "target": "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/-/1/oneOf/0",
             "nullable": false
           },
           "docs": {}
@@ -432,7 +432,7 @@
             "hint": "with_data"
           },
           "type": {
-            "target": "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/1/oneOf/1",
+            "target": "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/-/1/oneOf/1",
             "nullable": false
           },
           "docs": {}
@@ -464,9 +464,9 @@
         "mediaType": "image/png"
       }
     },
-    "type/composed/components/schemas/App/allOf/1/oneOf/0": {
+    "type/composed/components/schemas/App/allOf/-/1/oneOf/0": {
       "kind": "model",
-      "id": "type/composed/components/schemas/App/allOf/1/oneOf/0",
+      "id": "type/composed/components/schemas/App/allOf/-/1/oneOf/0",
       "name": {
         "hint": "app_variant_0"
       },
@@ -475,7 +475,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/App/allOf/1/oneOf/0"
+        "pointer": "/components/schemas/App/allOf/-/1/oneOf/0"
       },
       "properties": [
         {
@@ -514,9 +514,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/App/allOf/1/oneOf/1": {
+    "type/composed/components/schemas/App/allOf/-/1/oneOf/1": {
       "kind": "model",
-      "id": "type/composed/components/schemas/App/allOf/1/oneOf/1",
+      "id": "type/composed/components/schemas/App/allOf/-/1/oneOf/1",
       "name": {
         "hint": "app_variant_1"
       },
@@ -525,7 +525,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/App/allOf/1/oneOf/1"
+        "pointer": "/components/schemas/App/allOf/-/1/oneOf/1"
       },
       "properties": [
         {
@@ -564,41 +564,18 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/AppRequest/allOf/0/oneOf/0": {
+    "type/composed/components/schemas/AppRequest/allOf/-/0/oneOf/0": {
       "kind": "model",
-      "id": "type/composed/components/schemas/AppRequest/allOf/0/oneOf/0",
+      "id": "type/composed/components/schemas/AppRequest/allOf/-/0/oneOf/0",
       "name": {
         "hint": "app_request_variant_0"
       },
       "anonymous": true,
       "docs": {},
       "sensitive": false,
-      "unmodeled": {
-        "openapi:anyOf": {
-          "reason": "validation_only",
-          "value": [
-            {
-              "required": [
-                "breakout"
-              ],
-              "type": "object"
-            },
-            {
-              "required": [
-                "priority"
-              ],
-              "type": "object"
-            }
-          ],
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/AppRequest/allOf/1/anyOf"
-          }
-        }
-      },
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/AppRequest/allOf/0/oneOf/0"
+        "pointer": "/components/schemas/AppRequest/allOf/-/0/oneOf/0"
       },
       "properties": [
         {
@@ -664,41 +641,18 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/AppRequest/allOf/0/oneOf/1": {
+    "type/composed/components/schemas/AppRequest/allOf/-/0/oneOf/1": {
       "kind": "model",
-      "id": "type/composed/components/schemas/AppRequest/allOf/0/oneOf/1",
+      "id": "type/composed/components/schemas/AppRequest/allOf/-/0/oneOf/1",
       "name": {
         "hint": "app_request_variant_1"
       },
       "anonymous": true,
       "docs": {},
       "sensitive": false,
-      "unmodeled": {
-        "openapi:anyOf": {
-          "reason": "validation_only",
-          "value": [
-            {
-              "required": [
-                "breakout"
-              ],
-              "type": "object"
-            },
-            {
-              "required": [
-                "priority"
-              ],
-              "type": "object"
-            }
-          ],
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/AppRequest/allOf/1/anyOf"
-          }
-        }
-      },
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/AppRequest/allOf/0/oneOf/1"
+        "pointer": "/components/schemas/AppRequest/allOf/-/0/oneOf/1"
       },
       "properties": [
         {
@@ -804,9 +758,9 @@
       "closed": true,
       "inputOnly": false
     },
-    "type/composed/components/schemas/Kennel/properties/resident/allOf/1/oneOf/0": {
+    "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/0": {
       "kind": "model",
-      "id": "type/composed/components/schemas/Kennel/properties/resident/allOf/1/oneOf/0",
+      "id": "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/0",
       "name": {
         "hint": "resident_without_data"
       },
@@ -815,7 +769,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Kennel/properties/resident/allOf/1/oneOf/0"
+        "pointer": "/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/0"
       },
       "base": {
         "target": "type/openapi/components/schemas/Pet",
@@ -831,9 +785,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/Kennel/properties/resident/allOf/1/oneOf/1": {
+    "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/1": {
       "kind": "model",
-      "id": "type/composed/components/schemas/Kennel/properties/resident/allOf/1/oneOf/1",
+      "id": "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/1",
       "name": {
         "hint": "resident_with_data"
       },
@@ -842,7 +796,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Kennel/properties/resident/allOf/1/oneOf/1"
+        "pointer": "/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/1"
       },
       "base": {
         "target": "type/openapi/components/schemas/Pet",
@@ -858,9 +812,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/Payment/allOf/1/oneOf/0": {
+    "type/composed/components/schemas/Payment/allOf/-/1/oneOf/0": {
       "kind": "model",
-      "id": "type/composed/components/schemas/Payment/allOf/1/oneOf/0",
+      "id": "type/composed/components/schemas/Payment/allOf/-/1/oneOf/0",
       "name": {
         "hint": "payment_card"
       },
@@ -869,7 +823,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Payment/allOf/1/oneOf/0"
+        "pointer": "/components/schemas/Payment/allOf/-/1/oneOf/0"
       },
       "properties": [
         {
@@ -908,9 +862,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/Payment/allOf/1/oneOf/1": {
+    "type/composed/components/schemas/Payment/allOf/-/1/oneOf/1": {
       "kind": "model",
-      "id": "type/composed/components/schemas/Payment/allOf/1/oneOf/1",
+      "id": "type/composed/components/schemas/Payment/allOf/-/1/oneOf/1",
       "name": {
         "hint": "payment_bank"
       },
@@ -919,7 +873,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Payment/allOf/1/oneOf/1"
+        "pointer": "/components/schemas/Payment/allOf/-/1/oneOf/1"
       },
       "properties": [
         {
@@ -958,9 +912,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/Record/allOf/0/anyOf/0": {
+    "type/composed/components/schemas/Record/allOf/-/0/anyOf/0": {
       "kind": "model",
-      "id": "type/composed/components/schemas/Record/allOf/0/anyOf/0",
+      "id": "type/composed/components/schemas/Record/allOf/-/0/anyOf/0",
       "name": {
         "hint": "record_without_data"
       },
@@ -969,7 +923,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Record/allOf/0/anyOf/0"
+        "pointer": "/components/schemas/Record/allOf/-/0/anyOf/0"
       },
       "properties": [
         {
@@ -1008,9 +962,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/Record/allOf/0/anyOf/1": {
+    "type/composed/components/schemas/Record/allOf/-/0/anyOf/1": {
       "kind": "model",
-      "id": "type/composed/components/schemas/Record/allOf/0/anyOf/1",
+      "id": "type/composed/components/schemas/Record/allOf/-/0/anyOf/1",
       "name": {
         "hint": "record_with_data"
       },
@@ -1019,7 +973,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Record/allOf/0/anyOf/1"
+        "pointer": "/components/schemas/Record/allOf/-/0/anyOf/1"
       },
       "properties": [
         {
@@ -1058,9 +1012,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/Refund/allOf/1/oneOf/0": {
+    "type/composed/components/schemas/Refund/allOf/-/1/oneOf/0": {
       "kind": "model",
-      "id": "type/composed/components/schemas/Refund/allOf/1/oneOf/0",
+      "id": "type/composed/components/schemas/Refund/allOf/-/1/oneOf/0",
       "name": {
         "hint": "refund_card"
       },
@@ -1069,7 +1023,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Refund/allOf/1/oneOf/0"
+        "pointer": "/components/schemas/Refund/allOf/-/1/oneOf/0"
       },
       "properties": [
         {
@@ -1108,9 +1062,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/components/schemas/Refund/allOf/1/oneOf/1": {
+    "type/composed/components/schemas/Refund/allOf/-/1/oneOf/1": {
       "kind": "model",
-      "id": "type/composed/components/schemas/Refund/allOf/1/oneOf/1",
+      "id": "type/composed/components/schemas/Refund/allOf/-/1/oneOf/1",
       "name": {
         "hint": "refund_bank"
       },
@@ -1119,7 +1073,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Refund/allOf/1/oneOf/1"
+        "pointer": "/components/schemas/Refund/allOf/-/1/oneOf/1"
       },
       "properties": [
         {
@@ -1158,9 +1112,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/1/oneOf/0": {
+    "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/-/1/oneOf/0": {
       "kind": "model",
-      "id": "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/1/oneOf/0",
+      "id": "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/-/1/oneOf/0",
       "name": {
         "hint": "upload_request_without_data"
       },
@@ -1169,7 +1123,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/1/oneOf/0"
+        "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/-/1/oneOf/0"
       },
       "properties": [
         {
@@ -1235,9 +1189,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/1/oneOf/1": {
+    "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/-/1/oneOf/1": {
       "kind": "model",
-      "id": "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/1/oneOf/1",
+      "id": "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/-/1/oneOf/1",
       "name": {
         "hint": "upload_request_with_data"
       },
@@ -1246,7 +1200,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/1/oneOf/1"
+        "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/-/1/oneOf/1"
       },
       "properties": [
         {
@@ -1332,7 +1286,7 @@
             "hint": "variant_0"
           },
           "type": {
-            "target": "type/composed/components/schemas/App/allOf/1/oneOf/0",
+            "target": "type/composed/components/schemas/App/allOf/-/1/oneOf/0",
             "nullable": false
           },
           "docs": {}
@@ -1342,7 +1296,7 @@
             "hint": "variant_1"
           },
           "type": {
-            "target": "type/composed/components/schemas/App/allOf/1/oneOf/1",
+            "target": "type/composed/components/schemas/App/allOf/-/1/oneOf/1",
             "nullable": false
           },
           "docs": {}
@@ -1363,6 +1317,29 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
+      "unmodeled": {
+        "openapi:anyOf": {
+          "reason": "validation_only",
+          "value": [
+            {
+              "required": [
+                "breakout"
+              ],
+              "type": "object"
+            },
+            {
+              "required": [
+                "priority"
+              ],
+              "type": "object"
+            }
+          ],
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/AppRequest/allOf/1/anyOf"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/AppRequest"
@@ -1373,7 +1350,7 @@
             "hint": "variant_0"
           },
           "type": {
-            "target": "type/composed/components/schemas/AppRequest/allOf/0/oneOf/0",
+            "target": "type/composed/components/schemas/AppRequest/allOf/-/0/oneOf/0",
             "nullable": false
           },
           "docs": {}
@@ -1383,7 +1360,7 @@
             "hint": "variant_1"
           },
           "type": {
-            "target": "type/composed/components/schemas/AppRequest/allOf/0/oneOf/1",
+            "target": "type/composed/components/schemas/AppRequest/allOf/-/0/oneOf/1",
             "nullable": false
           },
           "docs": {}
@@ -1814,7 +1791,7 @@
             "hint": "card"
           },
           "type": {
-            "target": "type/composed/components/schemas/Payment/allOf/1/oneOf/0",
+            "target": "type/composed/components/schemas/Payment/allOf/-/1/oneOf/0",
             "nullable": false
           },
           "docs": {}
@@ -1824,7 +1801,7 @@
             "hint": "bank"
           },
           "type": {
-            "target": "type/composed/components/schemas/Payment/allOf/1/oneOf/1",
+            "target": "type/composed/components/schemas/Payment/allOf/-/1/oneOf/1",
             "nullable": false
           },
           "docs": {}
@@ -1835,8 +1812,8 @@
       "discriminator": {
         "propertyName": "method",
         "mapping": {
-          "Bank": "type/composed/components/schemas/Payment/allOf/1/oneOf/1",
-          "Card": "type/composed/components/schemas/Payment/allOf/1/oneOf/0"
+          "Bank": "type/composed/components/schemas/Payment/allOf/-/1/oneOf/1",
+          "Card": "type/composed/components/schemas/Payment/allOf/-/1/oneOf/0"
         },
         "inferred": false
       },
@@ -1917,7 +1894,7 @@
             "hint": "without_data"
           },
           "type": {
-            "target": "type/composed/components/schemas/Record/allOf/0/anyOf/0",
+            "target": "type/composed/components/schemas/Record/allOf/-/0/anyOf/0",
             "nullable": false
           },
           "docs": {}
@@ -1927,7 +1904,7 @@
             "hint": "with_data"
           },
           "type": {
-            "target": "type/composed/components/schemas/Record/allOf/0/anyOf/1",
+            "target": "type/composed/components/schemas/Record/allOf/-/0/anyOf/1",
             "nullable": false
           },
           "docs": {}
@@ -1958,7 +1935,7 @@
             "hint": "card"
           },
           "type": {
-            "target": "type/composed/components/schemas/Refund/allOf/1/oneOf/0",
+            "target": "type/composed/components/schemas/Refund/allOf/-/1/oneOf/0",
             "nullable": false
           },
           "docs": {}
@@ -1968,7 +1945,7 @@
             "hint": "bank"
           },
           "type": {
-            "target": "type/composed/components/schemas/Refund/allOf/1/oneOf/1",
+            "target": "type/composed/components/schemas/Refund/allOf/-/1/oneOf/1",
             "nullable": false
           },
           "docs": {}
@@ -1979,8 +1956,8 @@
       "discriminator": {
         "propertyName": "method",
         "mapping": {
-          "Bank": "type/composed/components/schemas/Refund/allOf/1/oneOf/1",
-          "Card": "type/composed/components/schemas/Refund/allOf/1/oneOf/0"
+          "Bank": "type/composed/components/schemas/Refund/allOf/-/1/oneOf/1",
+          "Card": "type/composed/components/schemas/Refund/allOf/-/1/oneOf/0"
         },
         "inferred": false
       },
@@ -2140,20 +2117,20 @@
     },
     {
       "severity": "info",
-      "code": "openapi/validation-only-keyword",
-      "message": "validation-only keyword \"anyOf\" kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/AppRequest/allOf/1"
-      }
-    },
-    {
-      "severity": "info",
       "code": "openapi/composition-lowering",
       "message": "oneOf/anyOf written on an allOf entry conjoins with the rest of the composition; the composition is distributed across the union variants",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/AppRequest"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/validation-only-keyword",
+      "message": "validation-only keyword \"anyOf\" kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/AppRequest/allOf/1"
       }
     },
     {
@@ -2224,7 +2201,7 @@
     {
       "format": "openapi@3.1",
       "path": "allof-union-branch.yaml",
-      "hash": "4ba906ba6a6ea4fb91e4b0ad0f754c4e90b0ed4e45d010623031496b1ebab60d"
+      "hash": "4642ef95065d4419ac4a73e4f808978c9a0939b854ff801b19765d2f8b82d4c8"
     }
   ]
 }

@@ -175,8 +175,9 @@ func TestContentEncoding_SplitAcrossConjunctsNamingOneTypeLowersAsFlat(t *testin
 // TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget
 // holds the content vocabulary beside a $ref to its flat twin wherever it is
 // written: split across conjuncts, or partly on the target or a link of its
-// chain, the Encoding names the contentEncoding with the media type and the
-// content schema written anywhere, over string where the target's value is
+// chain, or on the conjuncts of a target written as an allOf holding no $ref,
+// the Encoding names the contentEncoding with the media type and the content
+// schema written anywhere, over string where the target's value is
 // read from its text, the $ref kept, and as a restriction of a string, nothing
 // kept; no content keyword is reported as having no Encoding field.
 func TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget(t *testing.T) {
@@ -199,6 +200,10 @@ func TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget(t 
 		{"split over a string", "{allOf: [{" + ref + "S'}, {contentMediaType: text/plain}, {contentEncoding: base64}]}", "",
 			componentID("S"), media},
 		{"a string's media type", "{" + ref + "SM', contentEncoding: base64}", "", componentID("SM"), media},
+		{"a conjoined target read from its text", "{" + ref + "CDT', contentEncoding: base64}", "/components/schemas/Use",
+			primitive(ir.PrimitiveString), &ir.Encoding{Name: "base64"}},
+		{"a conjoined target's media type", "{" + ref + "CSM', contentEncoding: base64}", "", componentID("CSM"), media},
+		{"a conjoined target's split vocabulary", "{" + ref + "CSEM', contentEncoding: base64}", "", componentID("CSEM"), media},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -207,7 +212,9 @@ func TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget(t 
 				"DT: {type: string, format: date-time}", "S: {type: string}", "SM: {type: string, contentMediaType: text/plain}",
 				"DTM: {type: string, format: date-time, contentMediaType: text/plain}",
 				"DTS: {type: string, format: date-time, contentMediaType: application/json, contentSchema: {type: object}}",
-				"X: {" + ref + "DT', contentMediaType: text/plain}", "Use: " + tc.use,
+				"X: {" + ref + "DT', contentMediaType: text/plain}", "CDT: {allOf: [{type: string}, {format: date-time}]}",
+				"CSM: {allOf: [{type: string}, {contentMediaType: text/plain}]}",
+				"CSEM: {allOf: [{type: string}, {contentEncoding: base64}, {contentMediaType: text/plain}]}", "Use: " + tc.use,
 			}, func(t *testing.T, schemas []string) {
 				doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
 				requireErrorsAndWarnings(t, diags, nil)

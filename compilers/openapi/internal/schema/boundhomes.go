@@ -17,7 +17,7 @@ import (
 
 // boundHomes says which bounds the position an allOf is written at has a field
 // for, so that an entry writing one folds there: the value bounds that apply to
-// a value of the kinds value (keywordKinds), and the collection bounds;
+// a value of the kinds value (keywordAppliesTo), and the collection bounds;
 // whether the node it owns carries a number as text, which holds none of an
 // entry's value bounds (keepTextBounds); and what its builder reads off
 // whichever conjunct writes it: the `items` group a List or a Tuple reads
@@ -65,17 +65,26 @@ func heldCollectionReads(schema *statement.Schema) keySet {
 	return out
 }
 
-// homesAt returns which bounds the position s is written at, lowered to target,
-// holds for its voices, as the keeping of unread keywords asks of those written
-// beside its allOf. A carrier or an alias holds the value bounds the types the
-// position admits take (boundKinds), and collection bounds where it is a use of
-// the principal, a reference (referenceReads), where those types admit an
-// array. A shared primitive no $ref principal names, of kinds a Scalar takes,
-// holds the format that selected it. A node the position owns holds what the
-// lowering that builds it folds of them (boundsHeldAt).
+// homesAt returns which bounds the position s, lowered to target, holds for
+// its voices, as the keeping of unread keywords beside its allOf asks. A
+// carrier or an alias holds the value bounds the types it admits take
+// (boundKinds), and collection bounds where it uses a $ref principal
+// (referenceReads) and they admit an array; a shared primitive no $ref
+// principal names, of a Scalar's kinds, the format selecting it. The alias a
+// union kept beside a $ref principal needs (lowerBesideUnmodeledUnion) holds
+// the value bounds alone; another owned node, what its lowering folds
+// (boundsHeldAt).
 func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) boundHomes {
+	refinement, refined := refinementOf(loweringContext, schema, pointer)
+	refPrincipal := refined && refinement.principal != nil && refinement.principal.schema.Ref != nil
+	if _, set := valueSetPrincipal(refinement); refined && set {
+		refPrincipal = false
+	}
+	if refPrincipal && LoweredToOwnNode(loweringContext, pointer, target) {
+		// That alias takes the value bounds alone; a collection bound is kept.
+		return boundHomes{value: boundKinds(loweringContext, schema)}
+	}
 	if !LoweredToOwnNode(loweringContext, pointer, target) {
-		refinement, refined := refinementOf(loweringContext, schema, pointer)
 		takes := boundKinds(loweringContext, schema)
 		inline := !refined || refinement.principal == nil || refinement.principal.schema.Ref == nil
 		kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
@@ -119,7 +128,7 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		return boundHomes{} // the closed empty Enum of $ref sets (lowerRefSets)
 	}
 	homes := nodeHomes(loweringContext, schema, dispatch, takes)
-	if homes.numberText && len(effectiveTypes(schema)) == 1 {
+	if homes.numberText {
 		homes = textHomes(loweringContext, homes, schema, pointer, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), takes)
 	}
 	return homes
@@ -384,7 +393,7 @@ func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchV
 		return boundHomes{value: takes & listedKinds(loweringContext, schema)}
 	default:
 	}
-	if declaresUnion(schema) && !hasUnionSiblings(loweringContext, schema, bottomAt(loweringContext, schema)) {
+	if declaresUnion(schema) && !hasUnionSiblings(loweringContext, schema) {
 		return boundHomes{value: takes}
 	}
 	return typingHomes(schema, schema, typingOf(loweringContext, schema), takes)

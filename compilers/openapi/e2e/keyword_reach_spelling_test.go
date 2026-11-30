@@ -184,10 +184,16 @@ func TestKeywordReach_ABoundBesideAPrimitivePrincipalReachesTheFlatNode(t *testi
 // a type list carrying a number as text, or on another entry, is kept on the
 // text variant as written flat, not on the union. Two writers of one bound,
 // the list among them, meet as the fold meets any bound's, and the variant
-// keeps the value they meet in, as written flat.
+// keeps the value they meet in, as written flat. A list written beside the
+// allOf keeps the bound once, on the variant, the union keeping none of it.
 func TestKeywordReach_ABoundBesideANumberAsTextIsTheTextVariants(t *testing.T) {
 	t.Parallel()
 	assertLowersAsFlat(t, []flatTwin{
+		{"a list beside the allOf", "{type: [string, object], format: int64, maximum: 9}", onlyDialect, []string{
+			"{type: [string, object], format: int64, allOf: [{maximum: 9}]}",
+			"{allOf: [{type: [string, object], format: int64}], maximum: 9}",
+			"{allOf: [{type: [string, object], format: int64}, {maximum: 9}]}",
+		}},
 		{"Beside and Entry", "{type: [string, boolean], format: int64, minimum: 31}", onlyDialect, []string{
 			"{allOf: [{type: [string, boolean], format: int64}], minimum: 31}",
 			"{allOf: [{type: [string, boolean], format: int64}, {minimum: 31}]}",

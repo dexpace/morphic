@@ -62,13 +62,14 @@ func resolveBeaten(loweringContext lowering.Ctx, ts *compile.Types, refinementVa
 // owns, nil for none. Only a $ref principal makes it a use of a conjunct, named
 // as comp's subject names them; electing none lowers by the keywords beside
 // them (undecidedShape); an inline principal is named as written alone: the
-// reference it collapses or expands to (referenceOutcome), its node as
-// its builder names it (named), else the node standing or the
-// shared primitive.
+// reference it collapses or expands to (referenceOutcome), its node as its
+// builder names it (named), else the node standing or the Scalar keeping.
 func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, principal *allOfEntry, standing ir.TypeDef,
 	named string,
 ) string {
 	switch {
+	case principal == nil && decisionOf(loweringContext, schema).nullJoint:
+		return nodeShape(ir.KindEnum)
 	case principal == nil:
 		return undecidedShape
 	case principal.schema.Ref != nil && comp.subject() == "this schema":
@@ -83,7 +84,10 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 			_, key, _ := unionBranches(loweringContext, schema, principal.schema.Schema)
 			return "the Union of its " + key
 		}
-	} else if shape, _ := referenceOutcome(loweringContext, principal.schema.Schema, principal.pointer); shape != "" {
+	} else if shape, _ := referenceOutcome(loweringContext, principal.schema.Schema, principal.pointer); shape == expandedShape ||
+		shape == collapsedShape && unionCollapses(loweringContext, schema, principal.schema.Schema) {
+		// A union the position's conjunction leaves null alone or with a dead
+		// branch is no collapse there, however it reads alone.
 		return shape
 	}
 	if named != "" {
@@ -92,7 +96,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	if standing != nil {
 		return nodeShape(standing.Kind())
 	}
-	return nodeShape(ir.KindPrimitive)
+	return nodeShape(ir.KindScalar)
 }
 
 // primitiveKinds are the kinds a primitive holds.

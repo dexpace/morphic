@@ -135,13 +135,12 @@ func readingOf(serviceContext Ctx, usePtr jsontext.Pointer) reftable.Reading {
 
 // copied returns the hops a copy of what ref names is lowered from, beside the
 // declaration its chain ends at: ref's own mapping, then each component alias
-// the chain passes through, whose fields beside its own $ref lower at every use
-// too (componentlookup.UseDocs, and a path item's every field). What ref writes
-// beside its $ref is kept on each node the use lowers to, so it is charged as a
-// hop's is, and a bare ref one node. A hop whose core holds no node, as the
-// library's own GetRootNode reads one, adds none.
-func copied[T, S any, R chainable[T, S]](serviceContext Ctx, ref R) []*yaml.Node {
-	hops := componentlookup.Hops[T, S](serviceContext.Bindings(), ref)
+// the chain passes through (hops), whose fields beside its own $ref lower at
+// every use too (componentlookup.UseDocs, and a path item's every field). What
+// ref writes beside its $ref is kept on each node the use lowers to, so it is
+// charged as a hop's is, and a bare ref one node. A hop whose core holds no
+// node, as the library's own GetRootNode reads one, adds none.
+func copied[T, S any, R chainable[T, S]](ref R, hops []componentlookup.Hop[R]) []*yaml.Node {
 	nodes := appendRoot(make([]*yaml.Node, 0, 1+len(hops)), ref.GetCoreAny())
 	for _, hop := range hops {
 		nodes = appendRoot(nodes, hop.Ref.GetCoreAny())

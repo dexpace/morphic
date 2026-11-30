@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -434,8 +435,8 @@ func TestRefConjunction_AStructuralKeywordBesideARefIsComposedOverItsTarget(t *t
 // standing at the position, which these do not hold): the property names the enum or the
 // literal, which keeps the $ref, with one report, and an enum or type the
 // target already says is a use of the target keeping nothing. An enum sharing
-// no member with the target's is the closed empty Enum, which keeps the enum
-// it elects beside the $ref.
+// no member with the target's is the closed empty Enum keeping it, the one
+// warning alone reporting it.
 func TestRefConjunction_AValueSetBesideARefNarrowsItsTargetInEverySpelling(t *testing.T) {
 	t.Parallel()
 	levels := []string{"Level: {type: string, enum: [low, mid, high]}", "Port: {type: integer}"}
@@ -480,7 +481,11 @@ func TestRefConjunction_AValueSetBesideARefNarrowsItsTargetInEverySpelling(t *te
 					}
 					assert.Equal(t, ir.ReasonDegradedLowering, reason, u.name)
 				}
-				assert.Equal(t, 1, degradedInfosUnder(diags, pointer), "the one report of %s", u.name)
+				infos := 1
+				if u.kept != nil {
+					infos = 0 // the sets share no member, which the one warning reports
+				}
+				assert.Equal(t, infos, degradedInfosUnder(diags, pointer), "the one report of %s", u.name)
 			}
 		})
 	}
@@ -557,8 +562,9 @@ func TestRefConjunction_AKeywordOnlyAModelHoldsBesideARefAtAParameterIsKeptOnThe
 
 // TestRefConjunction_AUnionBesideARefLowersAsBesideAnAllOfOfIt holds that a
 // oneOf or an anyOf written beside a $ref is read as the allOf spelling reads
-// it: consumed where the principal already says it (a string and a union of a
-// string and a boolean), kept as validation logic where its branches declare
+// it: kept whole by the target's node where a branch shares no kind with the
+// target (a string and a union of a string and a boolean), its dead branch
+// reported at the union, kept as validation logic where its branches declare
 // no shape, and distributed over an object where they declare one.
 func TestRefConjunction_AUnionBesideARefLowersAsBesideAnAllOfOfIt(t *testing.T) {
 	t.Parallel()
@@ -575,12 +581,17 @@ func TestRefConjunction_AUnionBesideARefLowersAsBesideAnAllOfOfIt(t *testing.T) 
 				}
 			})
 			requireSpellingsEqual(t, beside, wrapped, "a union beside a $ref")
-			requireOnlyFindings(t, filterCodes(diags, "openapi/validation-only-keyword", "openapi/composition-lowering"),
-				"a union beside a $ref", "openapi/later-version-construct")
+			requireOnlyFindings(t, filterCodes(diags, "openapi/validation-only-keyword", "openapi/composition-lowering",
+				diag.DegradedConstruct, diag.UnsatisfiableSchema), "a union beside a $ref", "openapi/later-version-construct")
 
 			stringType := requireScalarOver(t, beside, "UnionStr", componentID("Str"))
-			assert.Empty(t, keptOn(stringType), "a union the principal says is consumed")
-			assert.Zero(t, degradedInfosAt(diags, "UnionStr"))
+			assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}, keptOn(stringType),
+				"a union holding a dead branch is kept whole")
+			assert.Equal(t, 1, unsatisfiableAt(diags, "/components/schemas/UnionStr/oneOf"), "its dead branch is reported at the union")
+			assert.Equal(t, 1, degradedInfosAt(diags, "UnionStr"), "and the keep once")
+			assert.Len(t, slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+				return diagnostic.Code != diag.UnsatisfiableSchema && diagnostic.Code != diag.DegradedConstruct
+			}), 2, "nothing else is reported")
 
 			req := kindNode(t, beside, componentID("UnionReq"))
 			assert.Equal(t, ir.ReasonValidationOnly, keptOn(req)["openapi:anyOf"], "a union declaring no shape is validation logic")
@@ -606,7 +617,7 @@ func filterCodes(diags []ir.Diagnostic, drop ...string) []ir.Diagnostic {
 // TestRefConjunction_TwoUnionsOnOneSchemaLowerAsOnTwoEntries holds that a oneOf
 // and an anyOf written on one schema beside a body lower as the same two on
 // two entries beside the same body do: a union of the models, the oneOf
-// distributed and the anyOf kept on each variant.
+// distributed and the anyOf kept once, on the Union.
 func TestRefConjunction_TwoUnionsOnOneSchemaLowerAsOnTwoEntries(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
