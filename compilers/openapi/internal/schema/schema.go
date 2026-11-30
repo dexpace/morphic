@@ -737,7 +737,7 @@ func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 	case typingValue.by == byShape && typingValue.object():
 		// The node asserts an object, as the bounds beside it read it
 		// (boundKinds): one an object does not take is kept.
-		built, diags = lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundKinds(loweringContext, schema), nil, nil)
+		built, diags = lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundKinds(loweringContext, schema))
 	case typingValue.by == byShape:
 		built, diags = lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer), homes)
 	default:
@@ -758,7 +758,7 @@ func lowerTyped(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	switch kind {
 	case statement.KindObject:
 		// An object composes, so no refinement's principal reaches here.
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, kindObject, nil, nil)
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, kindObject)
 		return built, 0, diags
 	case statement.KindArray:
 		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer), homes)

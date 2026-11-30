@@ -44,7 +44,6 @@ member 0 0 EntityRef.message
 member 0 0 EntityRef.server
 member 0 0 EntityRef.service
 member 0 0 EntityRef.type
-member 0 0 Enum.constraints
 member 0 0 Enum.fallbackMember
 member 0 0 Enum.flags
 member 0 0 EnumMember.availability

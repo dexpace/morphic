@@ -120,6 +120,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	admissionReader := newAdmissionReader(loweringContext)
 	constElected := electedSet(refinement, schema) == "const"
 	pair, loopLink := writesUnionPair(schema, refinement.comp), linksALoopAlone(schema, refinement.comp)
+	undecided := undecidedKinds(loweringContext, refinement, schema)
 	residues := make([][]string, len(refinement.comp.entries))
 	for i, entry := range refinement.comp.entries {
 		// A $ref principal keeps what is written beside it on its alias. An
@@ -144,6 +145,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			passed := !standsHere && (passesOverEnum(entry.schema.Schema) || constElected && !refinement.principalIs(entry))
 			read := passingOverEnum(residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.folds(loweringContext, entry.schema.Schema, i), standsHere,
 				collapsed && refinement.principalIs(entry), homes, schema), passed)
+			read = restatedType(read, entry.schema.Schema, undecided, admissionReader.nullable)
 			residues[i] = unmergedEntryKeys(entry.schema.Schema, lessPattern(read, standsHere && patternBeside(schema, entry.schema.Schema, homes)))
 		}
 	}
@@ -171,13 +173,16 @@ func linksALoopAlone(schema *statement.Schema, comp allOfComposition) bool {
 
 // finishEntryKeeps says of each of entries, what the refinement of schema,
 // written at pointer, keeps of its conjuncts, whether the position's node
-// carries a number as text, why a union it keeps is no variant's, and where
-// constElected says a const elected passes its enum over, the position.
+// carries a number as text, whether its content vocabulary is kept beside a
+// $ref as a format is (keepsContentOf), why a union it keeps is no variant's,
+// and where constElected says a const elected passes its enum over, the
+// position.
 func finishEntryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, entries []keptEntry, numberText, pair, constElected bool,
 	pointer jsontext.Pointer,
 ) {
 	for i := range entries {
 		entries[i].numberText = numberText
+		entries[i].contentKeptBeside = refinementValue.besideRef.keepsContentOf(entries[i].entry.schema.Schema)
 		entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinementValue, entries[i], pair)
 		if constElected {
 			entries[i].passedOverAt = pointer
@@ -284,6 +289,36 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 			return said(admissionReaderValue, refinementValue, typed, bs, key)
 		}
 	}
+}
+
+// undecidedKinds returns the kinds the node of schema, whose allOf refinement
+// elects no entry, is typed by where its conjuncts type it (undecidedTypes),
+// and none where an entry is elected, the keywords beside the allOf type it,
+// or it is the top type.
+func undecidedKinds(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) kindSet {
+	if refinementValue.principal != nil {
+		return 0
+	}
+	typingValue := typingOf(loweringContext, schema)
+	if typingValue.by != byConjuncts {
+		return 0
+	}
+	var kinds kindSet
+	for _, st := range typingValue.types {
+		kinds |= typeKinds(st)
+	}
+	return kinds
+}
+
+// restatedType returns read, which keys of the entry schema are read, reading
+// too a type naming exactly kinds, those the node of an allOf electing no
+// entry is typed by (undecidedKinds), null aside: the node is what the type
+// names, so it says nothing beyond it. A type naming more is kept.
+func restatedType(read func(string) bool, schema *statement.Schema, kinds kindSet, nullable bool) func(string) bool {
+	if kinds == 0 || !writesType(schema) || writtenKinds(schema, nullable)&^kindNull != kinds {
+		return read
+	}
+	return func(key string) bool { return key == "type" || read(key) }
 }
 
 // passesOverEnum reports whether schema's own election lowers its const and
@@ -976,6 +1011,10 @@ func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 		return "the format another conjunct of " + of + " writes, read over this $ref's target's type, selects a " +
 			"primitive narrower than the one the target is rooted at, and one node is rooted at one primitive, so " +
 			"the $ref is kept verbatim under Unmodeled"
+	case refContentEncodesText:
+		return "the contentEncoding another conjunct of " + of + " writes makes the string this $ref's target " +
+			"reads a value from that encoding's text, its content once decoded binary data, so the position is the " +
+			"string under the encoding, and the $ref is kept verbatim under Unmodeled"
 	case refNullJoint:
 		return "the conjuncts of " + of + " admit null alone together, so the position is the enum with no member " +
 			"a schema of null alone lowers to, a use of no target; the $ref is kept verbatim under Unmodeled"

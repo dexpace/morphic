@@ -77,6 +77,12 @@ other end exactly, a `MinLength` above a `MaxLength`, and the same for items and
 once, at the type or position where the contradiction completes. A union's own bounds are judged
 kind by kind, the first kind of number, string, list and object they admit none of named, and a
 chain that reaches a union reads it no further ([unions](./unions.md#bounds-beside-a-union)). A
+model's member counts are judged across its composition, the join
+[`Flattening.MemberCountBounds`](./models.md#the-flattening) holds, and told at the first model whose
+join admits none, not again at one composing it; an enum's against the kind of value its `ValueType`
+holds ([enums](./enums.md#bounds)). A value is held to the same: a default or example of a model to
+the join, and one of an enum to its bounds, a value an open enum does not list judged by its kind
+and its bounds and refused for nothing else. A
 nullable position is still reported: the message names the kind of value that has none, and null
 stays admitted. Not judged: an exclusive pair with no integer between its ends, and a `MultipleOf`
 with no multiple in range, since `ir.Decimal` compares and does no arithmetic. A bound a schema's

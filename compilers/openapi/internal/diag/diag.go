@@ -25,7 +25,9 @@ const (
 	// it, with why (reftable.Hop.Why); a $ref whose chain ends on it reports
 	// nothing of its own (docs/compilers/openapi.md#references). The lowering
 	// reports a $ref it cannot follow at its position too, kept only where the
-	// load phase reported none there (openapi.withoutRereported).
+	// load phase reported none there (openapi.withoutRereported), once however
+	// many of its readers meet it, as the first words it (schema's
+	// unresolvedRefReport).
 	UnresolvedRef = "openapi/unresolved-ref"
 	// UnresolvedSecurityScheme reports a security requirement naming a scheme
 	// the compiler resolved no mechanism for, at the requirement, from
@@ -249,13 +251,15 @@ const (
 	// or group (promotion.Promoter, operation.extensionPaths). It marks the lossy
 	// lowerings reported, not every one.
 	DegradedConstruct = "openapi/degraded-construct"
-	// UnsatisfiableSchema reports a schema, a branch or a member of it that no
+	// UnsatisfiableSchema reports a schema, a branch or a member of it no
 	// instance satisfies, at the construct saying so: an allOf whose conjuncts
 	// share no value (schema.diagDisjointConjuncts), a union branch the body beside
 	// it leaves no value (schema.diagDeadBranches), an enum member or a const its
 	// declared type excludes (schema.enumEntries, schema.lowerConst,
 	// schema.nullConst), and an allOf entry declaring a type no object is beside
-	// the model it composes (schema.diagUnmergedEntry, schema.recordEntryUnhomed).
+	// the model it composes (schema.diagUnmergedEntry, schema.recordEntryUnhomed),
+	// and a cycle of models composing one another whose joined member counts
+	// admit no object, at its first member (openapi.crossedCompositionCycles).
 	//
 	// Warning: the document is valid, and what it describes holds no value.
 	UnsatisfiableSchema = "openapi/unsatisfiable-schema"
@@ -470,8 +474,10 @@ const (
 	// UnhomedConstruct reports documentation a use writes beside a $ref where
 	// the position has no docs to hold it, a callback's or a parameter's or
 	// header's content entry's, kept verbatim on the node the use lowers to
-	// (docs/compilers/openapi.md#reference-object-siblings). Info: nothing is
-	// lost, and the entry leaves when the field arrives.
+	// (docs/compilers/openapi.md#reference-object-siblings), and a format kept
+	// beside a contentEncoding naming another encoding, at the format
+	// (docs/compilers/openapi.md#string-formats). Info: nothing is lost, and
+	// the entry leaves when the field arrives.
 	UnhomedConstruct = "openapi/unhomed-construct"
 	// PartlessFormBody reports a multipart/form-data or url-encoded body whose
 	// schema stands for no object, so it names no part to send

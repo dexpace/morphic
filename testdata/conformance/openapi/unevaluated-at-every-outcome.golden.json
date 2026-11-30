@@ -153,6 +153,98 @@
     }
   ],
   "types": {
+    "type/anonymous/components/schemas/Distributed/oneOf/0": {
+      "kind": "model",
+      "id": "type/anonymous/components/schemas/Distributed/oneOf/0",
+      "name": {
+        "hint": "variant_0"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Distributed/oneOf/0"
+      },
+      "properties": [
+        {
+          "id": "property/openapi/components/schemas/Distributed/oneOf/0/properties/t",
+          "name": {
+            "source": "t",
+            "canonical": "t"
+          },
+          "wireName": "t",
+          "type": {
+            "target": "type/anonymous/components/schemas/Distributed/oneOf/0/properties/t",
+            "nullable": false
+          },
+          "required": true,
+          "clientOptional": false,
+          "defaultAdded": false,
+          "visibility": {
+            "invisibleInEveryLifecycle": false
+          },
+          "flatten": false,
+          "eventHeader": false,
+          "eventPayload": false,
+          "secret": false,
+          "docs": {},
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Distributed/oneOf/0/properties/t"
+          }
+        },
+        {
+          "id": "property/openapi/components/schemas/Distributed/oneOf/0/properties/a",
+          "name": {
+            "source": "a",
+            "canonical": "a"
+          },
+          "wireName": "a",
+          "type": {
+            "target": "type/primitive/string",
+            "nullable": false
+          },
+          "required": false,
+          "clientOptional": false,
+          "defaultAdded": false,
+          "visibility": {
+            "invisibleInEveryLifecycle": false
+          },
+          "flatten": false,
+          "eventHeader": false,
+          "eventPayload": false,
+          "secret": false,
+          "docs": {},
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Distributed/oneOf/0/properties/a"
+          }
+        }
+      ],
+      "abstract": false,
+      "positional": false,
+      "inputOnly": false
+    },
+    "type/anonymous/components/schemas/Distributed/oneOf/0/properties/t": {
+      "kind": "literal",
+      "id": "type/anonymous/components/schemas/Distributed/oneOf/0/properties/t",
+      "name": {
+        "hint": "t"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Distributed/oneOf/0/properties/t"
+      },
+      "value": {
+        "kind": "string",
+        "string": "a"
+      },
+      "valueType": "string"
+    },
     "type/anonymous/components/schemas/Distributed/oneOf/1": {
       "kind": "model",
       "id": "type/anonymous/components/schemas/Distributed/oneOf/1",
@@ -167,6 +259,33 @@
         "pointer": "/components/schemas/Distributed/oneOf/1"
       },
       "properties": [
+        {
+          "id": "property/openapi/components/schemas/Distributed/oneOf/1/properties/t",
+          "name": {
+            "source": "t",
+            "canonical": "t"
+          },
+          "wireName": "t",
+          "type": {
+            "target": "type/anonymous/components/schemas/Distributed/oneOf/1/properties/t",
+            "nullable": false
+          },
+          "required": true,
+          "clientOptional": false,
+          "defaultAdded": false,
+          "visibility": {
+            "invisibleInEveryLifecycle": false
+          },
+          "flatten": false,
+          "eventHeader": false,
+          "eventPayload": false,
+          "secret": false,
+          "docs": {},
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Distributed/oneOf/1/properties/t"
+          }
+        },
         {
           "id": "property/openapi/components/schemas/Distributed/oneOf/1/properties/b",
           "name": {
@@ -198,6 +317,25 @@
       "abstract": false,
       "positional": false,
       "inputOnly": false
+    },
+    "type/anonymous/components/schemas/Distributed/oneOf/1/properties/t": {
+      "kind": "literal",
+      "id": "type/anonymous/components/schemas/Distributed/oneOf/1/properties/t",
+      "name": {
+        "hint": "t"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Distributed/oneOf/1/properties/t"
+      },
+      "value": {
+        "kind": "string",
+        "string": "b"
+      },
+      "valueType": "string"
     },
     "type/anonymous/components/schemas/Holder/properties/list": {
       "kind": "list",
@@ -262,7 +400,7 @@
       },
       "properties": [
         {
-          "id": "property/openapi/components/schemas/ObjectVariant/type/0/properties/a",
+          "id": "property/openapi/components/schemas/ObjectVariant/properties/a",
           "name": {
             "source": "a",
             "canonical": "a"
@@ -285,7 +423,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/ObjectVariant/type/0/properties/a"
+            "pointer": "/components/schemas/ObjectVariant/properties/a"
           }
         }
       ],
@@ -294,11 +432,57 @@
       "positional": false,
       "inputOnly": false
     },
+    "type/anonymous/components/schemas/Overlapping/oneOf/1": {
+      "kind": "model",
+      "id": "type/anonymous/components/schemas/Overlapping/oneOf/1",
+      "name": {
+        "hint": "variant_1"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Overlapping/oneOf/1"
+      },
+      "properties": [
+        {
+          "id": "property/openapi/components/schemas/Overlapping/oneOf/1/properties/b",
+          "name": {
+            "source": "b",
+            "canonical": "b"
+          },
+          "wireName": "b",
+          "type": {
+            "target": "type/primitive/string",
+            "nullable": false
+          },
+          "required": false,
+          "clientOptional": false,
+          "defaultAdded": false,
+          "visibility": {
+            "invisibleInEveryLifecycle": false
+          },
+          "flatten": false,
+          "eventHeader": false,
+          "eventPayload": false,
+          "secret": false,
+          "docs": {},
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Overlapping/oneOf/1/properties/b"
+          }
+        }
+      ],
+      "abstract": false,
+      "positional": false,
+      "inputOnly": false
+    },
     "type/composed/components/schemas/Distributed/oneOf/0": {
       "kind": "model",
       "id": "type/composed/components/schemas/Distributed/oneOf/0",
       "name": {
-        "hint": "distributed_closed"
+        "hint": "distributed_variant_0"
       },
       "anonymous": true,
       "docs": {},
@@ -337,7 +521,7 @@
         }
       ],
       "base": {
-        "target": "type/openapi/components/schemas/Closed",
+        "target": "type/anonymous/components/schemas/Distributed/oneOf/0",
         "nullable": false
       },
       "additional": "closed_after_composition",
@@ -392,6 +576,106 @@
         "nullable": false
       },
       "additional": "closed_after_composition",
+      "abstract": false,
+      "positional": false,
+      "inputOnly": false
+    },
+    "type/composed/components/schemas/Overlapping/oneOf/0": {
+      "kind": "model",
+      "id": "type/composed/components/schemas/Overlapping/oneOf/0",
+      "name": {
+        "hint": "overlapping_closed"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Overlapping/oneOf/0"
+      },
+      "properties": [
+        {
+          "id": "property/openapi/components/schemas/Overlapping/properties/k",
+          "name": {
+            "source": "k",
+            "canonical": "k"
+          },
+          "wireName": "k",
+          "type": {
+            "target": "type/primitive/string",
+            "nullable": false
+          },
+          "required": false,
+          "clientOptional": false,
+          "defaultAdded": false,
+          "visibility": {
+            "invisibleInEveryLifecycle": false
+          },
+          "flatten": false,
+          "eventHeader": false,
+          "eventPayload": false,
+          "secret": false,
+          "docs": {},
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Overlapping/properties/k"
+          }
+        }
+      ],
+      "base": {
+        "target": "type/openapi/components/schemas/Closed",
+        "nullable": false
+      },
+      "abstract": false,
+      "positional": false,
+      "inputOnly": false
+    },
+    "type/composed/components/schemas/Overlapping/oneOf/1": {
+      "kind": "model",
+      "id": "type/composed/components/schemas/Overlapping/oneOf/1",
+      "name": {
+        "hint": "overlapping_variant_1"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Overlapping/oneOf/1"
+      },
+      "properties": [
+        {
+          "id": "property/openapi/components/schemas/Overlapping/properties/k",
+          "name": {
+            "source": "k",
+            "canonical": "k"
+          },
+          "wireName": "k",
+          "type": {
+            "target": "type/primitive/string",
+            "nullable": false
+          },
+          "required": false,
+          "clientOptional": false,
+          "defaultAdded": false,
+          "visibility": {
+            "invisibleInEveryLifecycle": false
+          },
+          "flatten": false,
+          "eventHeader": false,
+          "eventPayload": false,
+          "secret": false,
+          "docs": {},
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Overlapping/properties/k"
+          }
+        }
+      ],
+      "base": {
+        "target": "type/anonymous/components/schemas/Overlapping/oneOf/1",
+        "nullable": false
+      },
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -618,12 +902,13 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Distributed"
+        "pointer": "/components/schemas/Distributed",
+        "inferred": "discriminator-inference"
       },
       "variants": [
         {
           "name": {
-            "hint": "closed"
+            "hint": "variant_0"
           },
           "type": {
             "target": "type/composed/components/schemas/Distributed/oneOf/0",
@@ -643,7 +928,15 @@
         }
       ],
       "exclusive": true,
-      "wireTagged": false,
+      "wireTagged": true,
+      "discriminator": {
+        "propertyName": "t",
+        "mapping": {
+          "a": "type/composed/components/schemas/Distributed/oneOf/0",
+          "b": "type/composed/components/schemas/Distributed/oneOf/1"
+        },
+        "inferred": true
+      },
       "closed": true,
       "inputOnly": false
     },
@@ -960,6 +1253,59 @@
       "closed": true,
       "inputOnly": false
     },
+    "type/openapi/components/schemas/Overlapping": {
+      "kind": "union",
+      "id": "type/openapi/components/schemas/Overlapping",
+      "name": {
+        "source": "Overlapping",
+        "canonical": "overlapping"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "unmodeled": {
+        "openapi:unevaluated": {
+          "reason": "validation_only",
+          "value": {
+            "unevaluatedProperties": false
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Overlapping"
+          }
+        }
+      },
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Overlapping"
+      },
+      "variants": [
+        {
+          "name": {
+            "hint": "closed"
+          },
+          "type": {
+            "target": "type/composed/components/schemas/Overlapping/oneOf/0",
+            "nullable": false
+          },
+          "docs": {}
+        },
+        {
+          "name": {
+            "hint": "variant_1"
+          },
+          "type": {
+            "target": "type/composed/components/schemas/Overlapping/oneOf/1",
+            "nullable": false
+          },
+          "docs": {}
+        }
+      ],
+      "exclusive": true,
+      "wireTagged": false,
+      "closed": true,
+      "inputOnly": false
+    },
     "type/openapi/components/schemas/Paired": {
       "kind": "tuple",
       "id": "type/openapi/components/schemas/Paired",
@@ -1143,6 +1489,24 @@
     },
     {
       "severity": "info",
+      "code": "openapi/composition-lowering",
+      "message": "oneOf/anyOf co-declared with structural keywords; the composition is distributed across the union variants",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Overlapping"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/validation-only-keyword",
+      "message": "validation-only keyword \"unevaluated\" kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Overlapping"
+      }
+    },
+    {
+      "severity": "info",
       "code": "openapi/validation-only-keyword",
       "message": "validation-only keyword \"unevaluated\" kept verbatim under Unmodeled",
       "provenance": {
@@ -1290,7 +1654,7 @@
     {
       "format": "openapi@3.1",
       "path": "unevaluated-at-every-outcome.yaml",
-      "hash": "9672532323afaa93ad1d7d11a32f00c382bd45ee1d935384ba247f618ce1038f"
+      "hash": "184084862d56c716858e44027b929a46c46a0b4187507ae731633e1b9184993c"
     }
   ]
 }

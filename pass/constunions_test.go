@@ -231,10 +231,24 @@ func TestConstUnions_KeepsTheValueTypeEveryBranchShares(t *testing.T) {
 	assert.Same(t, apart, collapsed(t, apart))
 }
 
+// TestConstUnions_FoldsAUnionsBoundsIntoItsEnum pins a union of strings
+// holding bounds: an Enum holds the bounds of its value kind (GitHub #2004), so
+// the union becomes its Enum as any other does, the bounds in the Enum's
+// Constraints.
+func TestConstUnions_FoldsAUnionsBoundsIntoItsEnum(t *testing.T) {
+	t.Parallel()
+	irUnion := union("type/x/U", "type/x/U/0", "type/x/U/1")
+	irUnion.Constraints = &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(3)), Pattern: "^[a-z]+$"}
+	out := collapsed(t, constDoc(irUnion, lit("type/x/U/0", "red"), lit("type/x/U/1", "green")))
+	want := enumFor(irUnion, member(irUnion.ID, "red"), member(irUnion.ID, "green"))
+	want.Constraints = &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(3)), Pattern: "^[a-z]+$"}
+	assert.Empty(t, cmp.Diff(want, out.Types[irUnion.ID]))
+	assert.NotContains(t, out.Types, ir.TypeID("type/x/U/0"), "the branch types go with the union")
+}
+
 // TestConstUnions_KeepsAUnionAnEnumCannotSay pins each union the pass leaves:
-// one whose bounds it moves onto no Enum, whose Constraints none fills
-// yet (#2004), a variant or branch saying more
-// than its value, a branch of another kind or none, values of different types
+// one holding a bound binding no string (GitHub #2004), a variant or branch
+// saying more than its value, a branch of another kind or none, values of different types
 // or a value twice, a fact two places say of one value, and a branch of
 // several values that another node, or a member of it, names, or that it or
 // its variant says something of them all. Each sits beside a union the pass
@@ -252,8 +266,8 @@ func TestConstUnions_KeepsAUnionAnEnumCannotSay(t *testing.T) {
 			union.Discriminator = &ir.Discriminator{PropertyName: "kind"}
 		}},
 		{"an input-only union", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) { union.InputOnly = true }},
-		{"a union's bounds", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) {
-			union.Constraints = &ir.Constraints{MaxLength: new(int64(3))}
+		{"a bound binding no string", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) {
+			union.Constraints = &ir.Constraints{MaxLength: new(int64(3)), Max: new(ir.BigVal("3"))}
 		}},
 		{"no variant", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) { union.Variants = nil }},
 		{"a nullable variant", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) {
@@ -419,9 +433,9 @@ func TestConstUnions_KeepsAUnionAnEnumCannotSay(t *testing.T) {
 
 // TestConstUnions_RewritesAUnionOfSeveralValuesItsUnionCannotTake pins a union
 // naming a union of several values it cannot take, as another node names that
-// union or it says something of all its values: the union stays, naming the
-// Enum the union it names becomes, whose branches go, and a second run finds
-// nothing left to rewrite.
+// union, it says something of all its values or it holds bounds, which only
+// its own Enum holds: the union stays, naming the Enum the union it names
+// becomes, whose branches go, and a second run finds nothing left to rewrite.
 func TestConstUnions_RewritesAUnionOfSeveralValuesItsUnionCannotTake(t *testing.T) {
 	t.Parallel()
 	for name, write := range map[string]func(doc *ir.Document, nested *ir.Union){
@@ -431,6 +445,9 @@ func TestConstUnions_RewritesAUnionOfSeveralValuesItsUnionCannotTake(t *testing.
 		"it says something of them all": func(_ *ir.Document, nested *ir.Union) {
 			nested.Docs = ir.Docs{Description: "Either way."}
 		},
+		"it holds bounds": func(_ *ir.Document, nested *ir.Union) {
+			nested.Constraints = &ir.Constraints{MaxLength: new(int64(4))}
+		},
 	} {
 		nested := anonymousUnion("type/x/U/1", "type/x/U/1/0", "type/x/U/1/1")
 		doc := constDoc(union("type/x/U", "type/x/U/0", "type/x/U/1"), lit("type/x/U/0", "left"),
@@ -439,8 +456,9 @@ func TestConstUnions_RewritesAUnionOfSeveralValuesItsUnionCannotTake(t *testing.
 		once := collapsed(t, doc)
 
 		assert.Same(t, doc.Types["type/x/U"], once.Types["type/x/U"], "%s: the union naming it stays", name)
-		assert.Empty(t, cmp.Diff(enumFor(nested, member(nested.ID, "up"), member(nested.ID, "down")),
-			once.Types[nested.ID]), name)
+		want := enumFor(nested, member(nested.ID, "up"), member(nested.ID, "down"))
+		want.Constraints = nested.Constraints
+		assert.Empty(t, cmp.Diff(want, once.Types[nested.ID]), name)
 		assert.NotContains(t, once.Types, ir.TypeID("type/x/U/1/0"), name)
 		assert.Same(t, once, collapsed(t, once), "%s: a second run rewrites nothing", name)
 	}

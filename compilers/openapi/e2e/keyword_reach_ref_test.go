@@ -214,6 +214,10 @@ func TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt(t *test
 			"{type: string, contentMediaType: application/json, contentSchema: {type: object}}", "S", restrictsTheReference, ""},
 		{"an encoding of another name", "{" + ref + "SX', contentEncoding: base64}", "{type: string, contentEncoding: base64}", "SX",
 			keepsTheKeyword, "/components/schemas/Use"},
+		{"an encoding of another name beside an allOf", "{allOf: [{" + ref + "SX'}], contentEncoding: base64}",
+			"{type: string, contentEncoding: base64}", "SX", keepsTheKeyword, "/components/schemas/Use"},
+		{"an encoding of another name on an entry", "{allOf: [{" + ref + "SX'}, {contentEncoding: base64}]}",
+			"{type: string, contentEncoding: base64}", "SX", keepsTheKeyword, "/components/schemas/Use/allOf/1"},
 	})
 }
 

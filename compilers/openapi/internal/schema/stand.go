@@ -45,9 +45,11 @@ func (st stand) position(schema *statement.Schema) *statement.Schema {
 	return st.of
 }
 
-// pointer returns where the node of a schema written at written stands.
+// pointer returns where the node of a schema written at written stands: at,
+// where the stand names one, a principal's position or a type list's
+// variant's, else where it is written.
 func (st stand) pointer(written jsontext.Pointer) jsontext.Pointer {
-	if st.of == nil {
+	if st.at == "" {
 		return written
 	}
 	return st.at
