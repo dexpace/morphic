@@ -175,7 +175,7 @@ func pureLinkConjuncts(b *binder, referenceTargetTable *ReferenceTargetTable, li
 	}
 	var conjuncts []DocumentPointer
 	for i, item := range items {
-		entry := DocumentPointer{Doc: holder.Doc, Pointer: holder.Pointer.AppendToken("allOf").AppendToken(strconv.Itoa(i))}
+		entry := allOfEntryAt(holder, i)
 		referenceSite, isSite := referenceTargetTable.entries[entry]
 		switch {
 		case links[entry]:
@@ -201,45 +201,66 @@ func writesOnlySilentKeysBeside(b *binder, at DocumentPointer, node *yaml.Node, 
 	return true
 }
 
+// silentCandidate is a schema node silentAt reads and where it is written.
+type silentCandidate struct {
+	at   DocumentPointer
+	node *yaml.Node
+}
+
 // silentAt reports whether the schema node at at says nothing of the instance:
 // `true`, or a mapping writing only keys saying nothing and an allOf every
 // entry of which is silent, each node read a step of the work.
 func silentAt(b *binder, at DocumentPointer, node *yaml.Node) bool {
-	type pending struct {
-		at   DocumentPointer
-		node *yaml.Node
-	}
-	stack := []pending{{at: at, node: node}}
+	stack := []silentCandidate{{at: at, node: node}}
 	for len(stack) > 0 {
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if !b.work.spend(1) {
 			return false
 		}
-		schema := nodeview.Deref(top.node)
-		if schema != nil && schema.Kind == yaml.ScalarNode && schema.ShortTag() == "!!bool" && schema.Value == "true" {
-			continue
-		}
-		if schema == nil || schema.Kind != yaml.MappingNode {
+		entries, silent := silentEntries(b, top)
+		if !silent {
 			return false
 		}
-		for _, pair := range b.docs.list[top.at.Doc].view.MappingPairs(schema) {
-			if pair.Key != "allOf" {
-				if !saysNothingAt(b, top.at, pair) {
-					return false
-				}
-				continue
-			}
-			list := nodeview.Deref(pair.Val)
-			if list == nil || list.Kind != yaml.SequenceNode {
-				return false
-			}
-			for i, item := range list.Content {
-				stack = append(stack, pending{at: DocumentPointer{Doc: top.at.Doc, Pointer: top.at.Pointer.AppendToken("allOf").AppendToken(strconv.Itoa(i))}, node: item})
-			}
-		}
+		stack = append(stack, entries...)
 	}
 	return true
+}
+
+// silentEntries reports whether candidate's node says nothing beside its
+// allOf, being `true` or a mapping writing only keys saying nothing, and
+// returns the entries of that allOf, each of which must say nothing too.
+func silentEntries(b *binder, candidate silentCandidate) ([]silentCandidate, bool) {
+	schema := nodeview.Deref(candidate.node)
+	switch {
+	case schema != nil && schema.Kind == yaml.ScalarNode && schema.ShortTag() == "!!bool" && schema.Value == "true":
+		return nil, true
+	case schema == nil || schema.Kind != yaml.MappingNode:
+		return nil, false
+	}
+	var entries []silentCandidate
+	for _, pair := range b.docs.list[candidate.at.Doc].view.MappingPairs(schema) {
+		if pair.Key != "allOf" {
+			if !saysNothingAt(b, candidate.at, pair) {
+				return nil, false
+			}
+			continue
+		}
+		list := nodeview.Deref(pair.Val)
+		if list == nil || list.Kind != yaml.SequenceNode {
+			return nil, false
+		}
+		for i, item := range list.Content {
+			entries = append(entries, silentCandidate{at: allOfEntryAt(candidate.at, i), node: item})
+		}
+	}
+	return entries, true
+}
+
+// allOfEntryAt returns the position of the entry at index i of the allOf the
+// schema at holder writes.
+func allOfEntryAt(holder DocumentPointer, i int) DocumentPointer {
+	return DocumentPointer{Doc: holder.Doc, Pointer: holder.Pointer.AppendToken("allOf").AppendToken(strconv.Itoa(i))}
 }
 
 // saysNothingAt reports whether pair, written in the schema at at, says

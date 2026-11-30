@@ -127,7 +127,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		}
 		standsHere := standing && refinement.principalIs(entry)
 		switch {
-		case keepsRef(refinement, entry) && !loopLink:
+		case keepsRef(refinement, entry, loopLink):
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
 		case entry.schema.Ref != nil:
 			// The empty enum within its target is the one fact: the target says
@@ -150,9 +150,10 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 
 // keepsRef reports whether the refinement refinementValue keeps the $ref
 // entry allOfEntryValue writes: every one it does not lower from, but beside
-// an empty enum lying within its target, the one fact (emptyEnumBeside).
-func keepsRef(refinementValue refinement, allOfEntryValue allOfEntry) bool {
-	return allOfEntryValue.schema.Ref != nil && refinementValue.emptyEnumType == ""
+// an empty enum lying within its target, the one fact (emptyEnumBeside), and
+// on a loop's link saying nothing more, loopLink (linksALoopAlone).
+func keepsRef(refinementValue refinement, allOfEntryValue allOfEntry, loopLink bool) bool {
+	return allOfEntryValue.schema.Ref != nil && refinementValue.emptyEnumType == "" && !loopLink
 }
 
 // linksALoopAlone reports whether schema, whose flattened conjuncts are comp,
