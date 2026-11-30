@@ -397,10 +397,10 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 }
 
 // saysTheIdiomsNull reports whether key, a value keyword schema writes, says
-// the null of a conjunction the nullable-inference policy reads as one
-// reference or null (nullIdiomConjunction), which the reference holds.
+// the null the nullable-inference policy widens schema's one reference by
+// (nullIdiomConsumes), which the reference holds.
 func saysTheIdiomsNull(loweringContext lowering.Ctx, schema *statement.Schema, key string) bool {
-	return (key == "type" || key == "enum" || key == "const") && nullIdiomConjunction(loweringContext, schema) && saysNullAlone(loweringContext, schema)
+	return (key == "type" || key == "enum" || key == "const") && nullIdiomConsumes(loweringContext, schema, schema)
 }
 
 // restatedByReferent reports whether key, a keyword schema writes as a mapping

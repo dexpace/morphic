@@ -124,11 +124,19 @@ func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conjunctValue st
 // applies it, a const or enum beside it conjoining as another object's would,
 // and each union it writes but the one skip names (branchesNull).
 func ownNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, dep func(*statement.Statement) nullReading) nullReading {
+	return writtenNull(loweringContext, schema).conjoin(ownUnionsNull(loweringContext, schema, skip, dep))
+}
+
+// writtenNull is what schema's value keywords say of null, read from schema
+// alone: its type, const and enum (typedNull), its `nullable: true` admitting
+// null for its type under the lenient reading, a const or enum beside it
+// conjoining as another object's would.
+func writtenNull(loweringContext lowering.Ctx, schema *statement.Schema) nullReading {
 	typed := typedNull(loweringContext, schema)
 	if nullableTrue(schema) {
 		typed.lenient = foldNullVerdicts(nullAdmittedByReference, constNullVerdict(schema), enumNullVerdict(schema))
 	}
-	return typed.conjoin(ownUnionsNull(loweringContext, schema, skip, dep))
+	return typed
 }
 
 // ownUnionsNull is what the unions schema writes but the one skip names say of

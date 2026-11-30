@@ -67,7 +67,7 @@ func expandedShapeOf(schema *statement.Schema) string {
 func referenceOutcomeKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) ([]string, string) {
 	if _, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
 		writer, _ := dynamicWriter(loweringContext, schema, pointer)
-		return unreadByReference(loweringContext, schema, 0), expandedShapeOf(writer)
+		return unreadByReference(loweringContext, schema, idiomsNullKeys(loweringContext, schema)), expandedShapeOf(writer)
 	}
 	if hasUnionSiblings(loweringContext, schema) {
 		return nil, ""
@@ -77,6 +77,17 @@ func referenceOutcomeKeywords(loweringContext lowering.Ctx, schema *statement.Sc
 		return nil, ""
 	}
 	return unreadByReference(loweringContext, schema, keySetOf(branchesSay(loweringContext, schema, schema)...)), collapsedShape
+}
+
+// idiomsNullKeys is the value keywords schema writes beside the dynamic
+// reference it expands that say the null the nullable-inference policy widens
+// that reference by (nullIdiomConsumes), which the reference holds: read, so
+// kept nowhere, as beside a $ref.
+func idiomsNullKeys(loweringContext lowering.Ctx, schema *statement.Schema) keySet {
+	if !nullIdiomConsumes(loweringContext, schema, schema) {
+		return 0
+	}
+	return keySetOf("type", "const", "enum")
 }
 
 // finishUnread keeps what the build of schema, written at pointer, did not

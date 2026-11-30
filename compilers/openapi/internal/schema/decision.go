@@ -461,6 +461,10 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 		principal, undecided = leastSet(conjuncts), false
 	case undecided:
 		principal = &conjuncts[0]
+	case principal == nil && nullOnly(read.joint) && nullAloneConjunct(conjuncts) != nil:
+		// The conjuncts meet in null alone: the one saying so is the null
+		// type, whatever a $ref beside it admits besides.
+		principal = nullAloneConjunct(conjuncts)
 	case principal == nil:
 		principal = admissionReader.chooseConjunctToLowerFrom(conjuncts, electable)
 	}
@@ -473,6 +477,23 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 		return cutRead(loweringContext, read.schema, conjuncts, len(read.comp.entries), budgetCut(admissionReader))
 	}
 	return decision{r: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, refines: refines, aside: read.aside}
+}
+
+// nullOnly reports whether joint, what a conjunction's conjuncts admit
+// together, is null alone.
+func nullOnly(joint admitted) bool {
+	return joint.reachable() && joint.kinds == kindNull
+}
+
+// nullAloneConjunct returns the first of conjuncts whose own read admits null
+// alone, nil for none.
+func nullAloneConjunct(conjuncts []conjunct) *conjunct {
+	for i := range conjuncts {
+		if conjuncts[i].read.reachable() && conjuncts[i].read.kinds == kindNull {
+			return &conjuncts[i]
+		}
+	}
+	return nil
 }
 
 // conjunctionKinds returns the kinds schema lowers to, null aside, and
@@ -854,9 +875,8 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 	// reading lowers or keeps it there.
 	own := conjunct{read: w.written(schema, w.nullable), schema: schema, at: -1,
 		says: saysReadKind(w.c, schema) || claimsAll(w.c, schema, claims) || declaresUnion(schema)}
-	idiom := nullIdiomConjunction(w.c, schema)
-	if idiom && saysNullAlone(w.c, schema) {
-		// The null is the reference's, which the policy widens (nullIdiomConjunction).
+	if nullIdiomConsumes(w.c, schema, schema) {
+		// The null is the reference's, which the policy widens (nullIdiomConsumes).
 		own.read, own.says = admitted{kinds: kindAny}, false
 	}
 	_, elects := readConjunction(w.c, schema).electedUnion()
@@ -875,7 +895,7 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 		case entry.schema.Ref != nil:
 			read, neutral := w.refConjunct(schema, entry.schema, alone)
 			out = append(out, conjunct{entry: entry, at: i, read: read, schema: bs, neutral: neutral})
-		case idiom && saysNullAlone(w.c, bs):
+		case nullIdiomConsumes(w.c, schema, bs):
 			out = append(out, conjunct{entry: entry, at: i, read: admitted{kinds: kindAny}, schema: bs})
 		case bs == holder:
 			// A union conjoined with the body's kind admits that kind alone.
@@ -1055,25 +1075,64 @@ func unionsIn(admissionReaderValue *admissionReader, schema *statement.Schema) a
 
 // nullIdiomConjunction reports whether the nullable-inference policy reads
 // schema's conjunction as one reference or null, whatever object of it writes
-// the null (docs/compilers/openapi.md#nullable): the policy is on, and the
-// conjunction holds exactly one reference and no union or structure beside it
-// (nullConjunctionRead.widens). Read from the schemas alone, it asks no
-// verdict, which the decision reading it may not.
+// the null (docs/compilers/openapi.md#nullable), by the verdict's rule
+// (nullConjunctionRead.widens) read from the schemas alone (idiomWidens): the
+// one reference a $ref or the dynamic reference it expands.
 func nullIdiomConjunction(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	st := loweringContext.Statements().Read(schema)
+	return idiomWidens(loweringContext, st, nullExpansionOf(loweringContext, st) != nil)
+}
+
+// idiomWidens reports whether the policy, on, reads st's conjunction as one
+// reference or null: it holds one reference, its $refs and the expansion
+// expands says it holds, no union or structure, and its other conjuncts'
+// value keywords admit null together (writtenNull), each read from itself.
+// It asks no verdict.
+func idiomWidens(loweringContext lowering.Ctx, st *statement.Statement, expands bool) bool {
 	if !loweringContext.NullableInference.Honours() {
 		return false
 	}
-	st := loweringContext.Statements().Read(schema)
-	references := 0
+	references, own := 0, nullReadingAlike(nullSilent)
+	if expands {
+		references++
+	}
 	for _, conjunctValue := range nullConjuncts(st) {
 		switch {
 		case conjunctValue.Ref != nil:
 			references++
-		case stated(conjunctValue.Schema) && (declaresUnion(conjunctValue.Schema) || writesStructure(conjunctValue.Schema)):
+		case conjunctValue.Truth.ReadsFalse():
 			return false
+		case !stated(conjunctValue.Schema):
+		case conjunctValue.Capped || declaresUnion(conjunctValue.Schema) || writesStructure(conjunctValue.Schema):
+			return false
+		default:
+			own = own.conjoin(writtenNull(loweringContext, conjunctValue.Schema))
 		}
 	}
-	return references == 1 && nullExpansionOf(loweringContext, st) == nil
+	return references == 1 && own.lenient == nullAdmittedByReference
+}
+
+// nullIdiomConsumes reports whether the value keywords schema, a conjunct of
+// position's conjunction, writes say nothing but the null the policy widens
+// position's one reference by: the policy reads it so (nullIdiomConjunction),
+// they admit null alone (saysNullAlone), and what the reference lands on keeps
+// null out. Beside a target admitting null they narrow it to null, as written.
+func nullIdiomConsumes(loweringContext lowering.Ctx, position, schema *statement.Schema) bool {
+	return nullIdiomConjunction(loweringContext, position) && saysNullAlone(loweringContext, schema) &&
+		idiomTargetForbidsNull(loweringContext, loweringContext.Statements().Read(position))
+}
+
+// idiomTargetForbidsNull reports whether what st's one reference lands on, a
+// $ref's target or the position its dynamic reference expands to, keeps null
+// out as the policy reads it.
+func idiomTargetForbidsNull(loweringContext lowering.Ctx, st *statement.Statement) bool {
+	target := nullExpansionOf(loweringContext, st)
+	for _, conjunctValue := range nullConjuncts(st) {
+		if conjunctValue.Ref != nil {
+			target = nullTargetOf(loweringContext, conjunctValue.Schema)
+		}
+	}
+	return target != nil && nullVerdictOf(loweringContext, target).forbids(loweringContext)
 }
 
 // saysNullAlone reports whether schema's own value keywords admit null and no

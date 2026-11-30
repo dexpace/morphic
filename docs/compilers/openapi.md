@@ -2163,8 +2163,11 @@ object writes the null, in every spelling: `{$ref: T, K}`, `{allOf: [{$ref: T}],
 union, or a `properties`, `items`, `prefixItems`, `additionalProperties` or `patternProperties`
 that any object of the conjunction writes, the position's own included, conjoins with the
 reference and widens nothing, and so do two references; notes, extensions and bounds beside it stop
-nothing. A `type: "null"`, a `const: null` or an `enum: [null]` beside the one reference is then
-that nullable reference, the keyword said by it and kept nowhere. A `nullable: true` beside a
+nothing. The one reference may be a dynamic reference the position expands. A `type: "null"`, a
+`const: null` or an `enum: [null]` beside the one reference, on any object of the conjunction, is
+then that nullable reference, the keyword said by it and kept nowhere, where what the reference
+lands on admits no null; beside a target admitting null it narrows the target to null, as written,
+and the position is the null type keeping the reference. A `nullable: true` beside a
 reference the policy widens nothing by, which then admits no null, is reported as an info
 `openapi/unwidened-nullable` at the keyword. Where the conjunction holds no reference, a
 `nullable: true` any object of it writes, the schema itself or an inline `allOf` entry, admits null
@@ -2229,6 +2232,7 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
   `e2e.TestNullVerdict_ANullableBesideAUnionAdmittingNoNullIsInferred`,
   `e2e.TestNullVerdict_ThePolicyWidensAReferenceAlikeInEverySpelling`,
   `e2e.TestNullVerdict_AValueKeywordOfNullAloneBesideAReferenceIsTheNullableReference`,
+  `e2e.TestNullVerdict_TheIdiomIsTheVerdictsWidening`,
   `e2e.TestNullVerdict_ThePolicyWidensNothingBesideAUnionOrStructure`,
   `e2e.TestNullVerdict_ANullableBesideAReferenceAndAUnionIsNotWidened`,
   `e2e.TestNullVerdict_AnExpandedDynamicRefReadsItsTargetsNull`,
