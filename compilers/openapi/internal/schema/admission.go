@@ -567,12 +567,11 @@ func refusesNothing(memoizingSchemaReader *statement.MemoizingSchemaReader, sche
 
 // logicKinds returns the kinds schema's logic keywords leave, and whether the
 // read follows all they say (GitHub #1671): a `not` of a schema stating only a
-// type refuses those kinds and no other, and an `if` admits what its `then`
-// or its `else` admits, each absent or stating only a type, whatever the
-// `if` holds, as either branch may apply. A `not` or a branch saying more, and
-// a `dependentSchemas` holding a schema, could refuse a value of some kind the
-// read does not follow, so it is not exact. One written null is the keyword
-// left out (docs/compilers/openapi.md#null-schema), and refuses nothing.
+// type refuses those kinds alone, and an `if` admits what its `then` or its
+// `else` admits, each absent or stating only a type, as either may apply. A
+// `not` or a branch saying more, and a `dependentSchemas` holding a schema,
+// could refuse a value of some kind the read does not follow: not exact. One
+// written null is the keyword left out (docs/compilers/openapi.md#null-schema).
 func logicKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet, bool) {
 	if schema.Logic == nil {
 		return anyInstance, true

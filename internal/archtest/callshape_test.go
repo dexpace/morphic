@@ -81,14 +81,15 @@ var callShapeBaseline = map[string]map[string]int{
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
 		// merge.FieldDeclarationContext: IsComposedOf five times, Alike three
-		// times, Mint twice, and Stage, Admits and Interned once each, a
-		// cycle's staged walk forwarding three of them.
+		// times, Mint twice, and Stage, Admits, Interned and
+		// InDiscriminatorHierarchy once each, a cycle's staged walk forwarding
+		// three of them.
 		// merge.DeclarationConstructRenderer, a lazy render of a declaration
 		// nobody may keep. The predicate SelectBase calls before it returns, an
 		// immediate callback. And the run's lookup, which merge.AliasChainReadings
 		// and a cycle's staged nodes read types through, at ten sites. Each is a
 		// designed seam (GitHub #1478).
-		"compilers/openapi/internal/schema": 25,
+		"compilers/openapi/internal/schema": 26,
 	},
 	"compilers/openapi/internal/nodeview": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal
@@ -153,23 +154,25 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 	"ir": {
 		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
-		// ir.AliasChainIndex reads its types through, and the steps and joins
-		// an ir.AliasChainAnswers and an ir.AliasChainSegmentJoins are built of,
-		// operation's and pass's run readings among them: designed seams
-		// (GitHub #1478).
+		// ir.AliasChainIndex and an ir.ValueAdmissionReader read their types
+		// through, and the steps and joins an ir.AliasChainAnswers and an
+		// ir.AliasChainSegmentJoins are built of, operation's and pass's run
+		// readings among them: designed seams (GitHub #1478). And the fold's
+		// ir.SourceVocabularyAdmissionReader, which the reader asks what ir
+		// cannot read: an immediate callback (GitHub #2208).
 		"compilers/openapi":                      2,
 		"compilers/openapi/internal/compileddoc": 1,
 		"compilers/openapi/internal/convention":  2,
-		"compilers/openapi/internal/merge":       13,
+		"compilers/openapi/internal/merge":       16,
 		"compilers/openapi/internal/operation":   2,
 		"compilers/openapi/internal/promotion":   1,
-		"compilers/openapi/internal/schema":      1,
+		"compilers/openapi/internal/schema":      2,
 		"engine/report":                          1,
 		"internal/census":                        1,
 		"internal/harness":                       1,
 		"ir/irfacts":                             5,
 		"ir/irverify":                            2,
-		"pass":                                   21,
+		"pass":                                   22,
 	},
 }
 

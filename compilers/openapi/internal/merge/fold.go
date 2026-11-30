@@ -234,10 +234,10 @@ func (d declaration) keptAs() string {
 // (docs/compilers/openapi.md#allof-redeclared-property), and what it reports.
 // decls is every declaration of one wire name, at least two, in declaration
 // order; the field keeps the identity of the one identityDeclaration elects
-// unless another model carries that declaration (identify). Declaration order decides only a tie, reported,
-// which goes to the later declaration as the flattening's override does. What
-// a declaration says that the field does not carry is reported at that
-// declaration, which is kept verbatim beside the field.
+// unless another model carries it (identify). Declaration order decides only
+// a tie, reported, going to the later as the flattening's override does. What
+// a declaration says that the field does not carry is reported there, and it
+// is kept verbatim beside the field.
 //
 // A fold judges every pair of declarations, so it judges at most
 // maxFoldDeclarations of them (judgedFirst, keepUnjudged).
@@ -424,7 +424,7 @@ func (f *folding) meetField() ir.TypeID {
 		return b.compose(f.conjuncts, f.field)
 	}
 	cone := func(i int) bool { return f.cone[i] }
-	base, partners := f.pos.meeting(cone, f.unheldCopy(f.pos))
+	base, partners := f.pos.meeting(cone, unheldCopy(f, f.pos))
 	dry := builder{f: f, dry: true}
 	dry.meetNode(base, partners, f.field, 0)
 	if dry.failed {
@@ -444,7 +444,7 @@ func (f *folding) meetField() ir.TypeID {
 // another model's declaration brings stays there, and one declared apart
 // stands where it was declared. A copy of a model, which no meeting builds,
 // joins only where it says what the winner's does not.
-func (f *folding) unheldCopy(p position) func(k int) bool {
+func unheldCopy(f *folding, p position) func(k int) bool {
 	return func(k int) bool {
 		declaration := f.decls[p.members[k].decl]
 		td, ok := f.g.resolve(p.members[k].ref.Target)
@@ -821,13 +821,13 @@ func sameExamples(a, b []ir.Example) bool {
 // declaration writes against its own type and bounds is that declaration's to
 // answer for, and a composed field has no declaration whose type it is.
 func (f *folding) adopts(i int, value ir.Value) bool {
-	reader := f.g.registry().valueAdmission()
+	reader := valueAdmission(f.g.registry())
 	if value.Kind == ir.ValueNull {
 		return reader.Admits(f.merged.Type, value) == ir.AdmitsYes
 	}
 	own := &f.decls[i].property
 	judge := f.g.judgeAt(f.typeAt, f.decls[i].sites())
-	if !admitsConstraints(boundsBeyond(allBounds(judge, &f.merged), allBounds(judge, own)), value) || !f.othersEntriesAdmit(i, value) {
+	if !admitsConstraints(boundsBeyond(allBounds(judge, &f.merged), allBounds(judge, own)), value) || !othersEntriesAdmit(f, i, value) {
 		return false
 	}
 	if len(f.conjuncts) == 0 && f.ownType(judge, i) {
@@ -841,7 +841,7 @@ func (f *folding) adopts(i int, value ir.Value) bool {
 // does not keep alike, admits value as the OpenAPI vocabulary reads it
 // (carriedEntriesAdmit): a text bound kept beside a type that does not take it
 // binds the field's value as one typed would.
-func (f *folding) othersEntriesAdmit(i int, value ir.Value) bool {
+func othersEntriesAdmit(f *folding, i int, value ir.Value) bool {
 	own := f.decls[i].property.Unmodeled
 	for j, declaration := range f.decls {
 		if j == i || !f.cone[j] {

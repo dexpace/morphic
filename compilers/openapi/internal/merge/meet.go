@@ -291,7 +291,7 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 				return ms[position.winner].ref
 			}
 		}
-		base, partners := position.meeting(all, b.f.unheldCopy(position))
+		base, partners := position.meeting(all, unheldCopy(b.f, position))
 		target = b.meetNode(base, partners, pointer, depth+1)
 	}
 	ref := position.null(b.f.g.registry(), all, depth+1)

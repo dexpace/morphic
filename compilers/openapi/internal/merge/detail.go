@@ -170,12 +170,11 @@ func unmodeledHolding(a, b ir.Unmodeled, walk FieldDeclarationContext) (holding,
 
 // adopt returns base holding, beside all it says, each field of others that
 // base leaves empty, as a reference to each would read it: the first of others
-// to set it gives it, and differ hears of each later one setting it otherwise,
-// by its index, the index of the one it took the value from, the name a
-// document spells the field with, and which of others give that value. differ
-// hears too of each of others setting otherwise a field base sets, a copy
-// differing in its notes alone, with -1 for the one it kept: base. Base keeps
-// its site and its examples, which nothing adopts (detailOf).
+// to set it gives it. differ hears of each later one setting it otherwise, and
+// of each setting otherwise a field base sets, -1 naming base: by its index,
+// the index of the one it took the value from, the name a document spells the
+// field with, and which of others give that value. Base keeps its site and its
+// examples, which nothing adopts (detailOf).
 func adopt(base ir.TypeCommon, others []ir.TypeCommon, walk FieldDeclarationContext,
 	differ func(lost, kept int, field string, agrees func(k int) bool),
 ) ir.TypeCommon {

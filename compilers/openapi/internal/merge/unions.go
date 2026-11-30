@@ -25,7 +25,7 @@ func unionArms(typeJudgeValue typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeR
 	au, aUnion := typeJudgeValue.unaliased(at).(*ir.Union)
 	bu, bUnion := typeJudgeValue.unaliased(bt).(*ir.Union)
 	if aUnion && bUnion {
-		return typeJudgeValue.unionsAlike(a, au, b, bu, depth)
+		return unionsAlike(typeJudgeValue, a, au, b, bu, depth)
 	}
 	if aUnion == bUnion {
 		return relUnrelated
@@ -44,13 +44,13 @@ func unionArms(typeJudgeValue typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeR
 // the bounds each holds beside them. Those, and what else each says, decide
 // (verdict), as boundedNodes judges two nodes of one member (GitHub #2041); two
 // alike in both take the copy rule. Any other pair is unrelated here.
-func (j typeJudge) unionsAlike(a ir.TypeRef, au *ir.Union, b ir.TypeRef, bu *ir.Union, depth int) relation {
+func unionsAlike(j typeJudge, a ir.TypeRef, au *ir.Union, b ir.TypeRef, bu *ir.Union, depth int) relation {
 	if tagged(au) || tagged(bu) || au.Exclusive != bu.Exclusive || au.Closed != bu.Closed ||
 		j.variants == nil || !j.variants.Spend(len(au.Variants)) {
 		return relUnrelated
 	}
 	same := func(rel relation) bool { return rel == relSame }
-	if !j.sameSet(variantTypes(au), variantTypes(bu), same, depth) {
+	if !sameSet(j, variantTypes(au), variantTypes(bu), same, depth) {
 		return relUnrelated
 	}
 	rel := verdict(boundsHolding(au.Constraints, bu.Constraints), j.detailOf(extras{Common: au.TypeCommon}, extras{Common: bu.TypeCommon}))

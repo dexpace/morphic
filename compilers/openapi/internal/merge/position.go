@@ -64,13 +64,12 @@ func (p position) holds(i, j int) bool {
 
 // widestCone returns the member whose type holds the most members' types: of
 // those holding as many, the one standing for its type (stands), and of
-// different types the last, where a spec writes the specialization. Where one
-// type is within every other, it is the intersection and wins whatever the
-// order; where types meet, each holds the other, and the winner's node takes
-// what each it meets adds (builder). Otherwise the position keeps the type that
-// loses the fewest members, and each it loses is reported. Of the winner's
-// copies, the members of the same type, the one standing for them all wins
-// (leastOfItsCopies), so no order of them decides which node the field names.
+// different types the last, where a spec writes the specialization. A type
+// within every other is the intersection and wins whatever the order; types
+// that meet each hold the other, and the winner's node takes what each adds
+// (builder). Otherwise the type losing the fewest members is kept, each loss
+// reported. Of the winner's copies the least wins (leastOfItsCopies), so no
+// order of them decides which node the field names.
 func (p position) widestCone() int {
 	best, widest := 0, 0
 	for i := range p.members {

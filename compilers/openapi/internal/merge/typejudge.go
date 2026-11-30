@@ -95,7 +95,7 @@ type registry struct {
 // the run's, or, for a registry naming none, one of its own over resolve, as
 // a step of a cycle's fold reads the nodes it staged, which no reader held for
 // the run reads.
-func (r registry) valueAdmission() *ir.ValueAdmissionReader {
+func valueAdmission(r registry) *ir.ValueAdmissionReader {
 	if r.admission != nil {
 		return r.admission
 	}
@@ -168,7 +168,7 @@ func (j typeJudge) relateAt(a, b ir.TypeRef, depth int) relation {
 	case bTop:
 		return firstTypeIsNarrower
 	}
-	if rel, decided := j.nullAlone(a, at, b, bt); decided {
+	if rel, decided := nullAlone(j, a, at, b, bt); decided {
 		return rel
 	}
 	rel := j.arms(a, at, b, bt, depth)
@@ -178,7 +178,7 @@ func (j typeJudge) relateAt(a, b ir.TypeRef, depth int) relation {
 	if rel == relUnrelated {
 		rel = j.classify(a, at, b, bt, depth)
 	}
-	return j.nullMeet(a, at, b, bt, j.heldNull(a, at, b, bt, rel))
+	return nullMeet(j, a, at, b, bt, j.heldNull(a, at, b, bt, rel))
 }
 
 // nullAlone relates a type admitting null alone, a nullable reference to a
@@ -186,8 +186,8 @@ func (j typeJudge) relateAt(a, b ir.TypeRef, depth int) relation {
 // value admission reader says the other admits null, disjoint where it says it
 // does not, and unrelated where it cannot tell (GitHub #1857). It decides
 // nothing where neither or both admit null alone.
-func (j typeJudge) nullAlone(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) (relation, bool) {
-	aAlone, bAlone := j.admitsNullAlone(a, at), j.admitsNullAlone(b, bt)
+func nullAlone(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) (relation, bool) {
+	aAlone, bAlone := admitsNullAlone(j, a, at), admitsNullAlone(j, b, bt)
 	if aAlone == bAlone {
 		return relUnrelated, false
 	}
@@ -196,7 +196,7 @@ func (j typeJudge) nullAlone(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Ty
 		other, flip = a, true
 	}
 	rel := relUnrelated
-	switch j.valueAdmission().Admits(other, ir.Value{Kind: ir.ValueNull}) {
+	switch valueAdmission(j.registry).Admits(other, ir.Value{Kind: ir.ValueNull}) {
 	case ir.AdmitsYes:
 		rel = firstTypeIsNarrower
 	case ir.AdmitsNo:
@@ -211,7 +211,7 @@ func (j typeJudge) nullAlone(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Ty
 
 // admitsNullAlone reports whether ref, naming td, admits null and nothing
 // else: it admits null, and td stands for a closed enum of no member.
-func (j typeJudge) admitsNullAlone(ref ir.TypeRef, td ir.TypeDef) bool {
+func admitsNullAlone(j typeJudge, ref ir.TypeRef, td ir.TypeDef) bool {
 	enum, ok := j.unaliased(td).(*ir.Enum)
 	return ref.Nullable && ok && enum.Closed && len(enum.Members) == 0
 }
@@ -219,7 +219,7 @@ func (j typeJudge) admitsNullAlone(ref ir.TypeRef, td ir.TypeDef) bool {
 // nullMeet returns rel, but where two value sets sharing no member both admit
 // null through their references: they share null, so they meet at null alone,
 // in a closed enum of no member behind a nullable reference (GitHub #1894).
-func (j typeJudge) nullMeet(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, rel relation) relation {
+func nullMeet(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, rel relation) relation {
 	if rel != relDisjoint || !a.Nullable || !b.Nullable {
 		return rel
 	}
@@ -581,13 +581,12 @@ func (r registry) unaliased(td ir.TypeDef) ir.TypeDef {
 
 // againstKind judges td, which ends in no primitive kind and is no structure
 // (classify judges those), against kindRef, a type that ends in valueKindValue
-// and resolves to kindNode, from td's side. Anything but a literal, such as a
-// union, is unrelated to it. A literal overlaps it, since which values meet is
-// not decided here, unless a held format narrows valueKindValue. Then the
-// literal is disjoint where the value admission reader says kindRef refuses its
-// value, as against a kind with a judge, overlapping where it cannot tell,
-// narrower where kindRef admits it and says nothing more (saysOnlyFormat), and
-// otherwise judged by what else kindNode says (literalBesideDetail).
+// and resolves to kindNode, from td's side. Anything but a literal is unrelated
+// to it. A literal overlaps it unless a held format narrows valueKindValue:
+// then it is disjoint where the value admission reader says kindRef refuses
+// its value, overlapping where the reader cannot tell, narrower where kindRef
+// admits it and says nothing more (saysOnlyFormat), and otherwise judged by
+// what else kindNode says (literalBesideDetail).
 func (j typeJudge) againstKind(td ir.TypeDef, kindRef ir.TypeRef, kindNode ir.TypeDef, valueKindValue valueKind) relation {
 	lit, ok := td.(*ir.Literal)
 	switch {
@@ -596,7 +595,7 @@ func (j typeJudge) againstKind(td ir.TypeDef, kindRef ir.TypeRef, kindNode ir.Ty
 	case valueKindValue.format == "":
 		return relOverlap
 	}
-	admission := j.valueAdmission().Admits(kindRef, lit.Value)
+	admission := valueAdmission(j.registry).Admits(kindRef, lit.Value)
 	if admission == ir.AdmitsNo {
 		return relDisjoint
 	}

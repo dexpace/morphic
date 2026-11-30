@@ -283,7 +283,7 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 		Sources:              sources,
 		AliasChainIndex:      rec.aliases,
 		AliasChainReadings:   rec.readings,
-		ValueAdmissionReader: rec.runValueAdmissionReader(reg),
+		ValueAdmissionReader: runValueAdmissionReader(rec, reg),
 		PrunedDiagnostics:    &trackers.prunedDiagnostics,
 		Discarded:            trackers.discarded,
 		DiscardedSites:       &trackers.discardedSites,
@@ -294,7 +294,7 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 // runValueAdmissionReader returns the run's value admission reader every
 // fold asks (merge.NewFoldValueAdmissionReader), built at first use over reg
 // and the run's alias index, so a chain many folds' values read is read once.
-func (rec *members) runValueAdmissionReader(reg ir.TypeRegistry) *ir.ValueAdmissionReader {
+func runValueAdmissionReader(rec *members, reg ir.TypeRegistry) *ir.ValueAdmissionReader {
 	if rec.valueAdmission == nil {
 		rec.valueAdmission = merge.NewFoldValueAdmissionReader(registryLookup(reg), rec.aliases)
 	}

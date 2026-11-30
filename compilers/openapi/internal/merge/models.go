@@ -49,7 +49,7 @@ func (j typeJudge) models(a ir.TypeRef, am *ir.Model, b ir.TypeRef, bm *ir.Model
 			return relUnrelated
 		}
 	}
-	if !j.sameSet(as.mixins, bs.mixins, holds, depth) {
+	if !sameSet(j, as.mixins, bs.mixins, holds, depth) {
 		return relUnrelated
 	}
 	return outer
@@ -60,7 +60,7 @@ func (j typeJudge) models(a ir.TypeRef, am *ir.Model, b ir.TypeRef, bm *ir.Model
 // it whatever order they are listed in, so two models composing one set of
 // parts are alike (GitHub #2123). The pairing is greedy, which finds one where
 // holds reads copies of copies alike.
-func (j typeJudge) sameSet(as, bs []ir.TypeRef, holds func(relation) bool, depth int) bool {
+func sameSet(j typeJudge, as, bs []ir.TypeRef, holds func(relation) bool, depth int) bool {
 	if len(as) != len(bs) {
 		return false
 	}
