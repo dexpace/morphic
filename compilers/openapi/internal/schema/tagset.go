@@ -9,11 +9,6 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// maxTagAliasHops bounds how many alias scalars a tag's type is read through
-// (styleguide bounded-everything rule), as maxBodyAliasHops bounds a body's. A
-// longer chain, or a loop, stops on an alias, which bounds no tag.
-const maxTagAliasHops = 64
-
 // tagSet is what an instance may hold at a tag property, as the
 // discriminator-inference policy reads it
 // (docs/compilers/openapi.md#discriminator-inference).
@@ -116,18 +111,13 @@ func leaf(td ir.TypeDef) tagSet {
 	}
 }
 
-// throughAliases returns the type the alias scalars from id stand over, at
-// most maxTagAliasHops of them read. A link's null is no value a use of id
-// admits: the use's reference says it (docs/ir/scalars.md#aliases).
-func throughAliases(reg ir.TypeRegistry, id ir.TypeID) ir.TypeID {
-	for range maxTagAliasHops {
-		scalar, alias := reg[id].(*ir.Scalar)
-		if !alias || scalar == nil || scalar.Base == nil {
-			break
-		}
-		id = scalar.Base.Target
-	}
-	return id
+// throughAliases returns the type the alias scalars from id stand over, read
+// through the run's index (RunAliasChainIndex), however long the chain. A
+// link's null is no value a use of id admits: the use's reference says it
+// (docs/ir/scalars.md#aliases). A loop stops on an alias, which bounds no tag.
+func throughAliases(aliases *ir.AliasChainIndex, id ir.TypeID) ir.TypeID {
+	end, _, _ := aliases.ChainEnd(id)
+	return end
 }
 
 // unionNode returns the union the type id is, nil where it is none.

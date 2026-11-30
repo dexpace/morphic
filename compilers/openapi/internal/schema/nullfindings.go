@@ -20,7 +20,7 @@ import (
 // reported, at its `nullable` or at the object writing value keywords, and so
 // is a `nullable: true` widening nothing; holding none, each `nullable: true`
 // its version leaves without a null is; and so is a union branch whose null
-// the policy lifts for the whole schema (liftNull).
+// the policy lifts for the whole schema (settleUnionNull).
 func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nullSite) []ir.Diagnostic {
 	if !site.ok || !loweringContext.NullableInference.Honours() || st.Truth != statement.Stated {
 		return nil
@@ -28,6 +28,9 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 	nullVerdictOf(loweringContext, st)
 	store := nullVerdictStore(loweringContext)
 	read := readNull(loweringContext, st, nullSkip{}, store.settled)
+	// A oneOf refusing the null its branches share takes it out of the
+	// declared reading too (settleUnionNull).
+	read.total.declared = store.of[st].declared
 	var out []ir.Diagnostic
 	for _, conjunctValue := range nullConjuncts(st) {
 		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
@@ -46,7 +49,7 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 }
 
 // liftedFinding is the info at the branch, written under site, whose null the
-// nullable-inference policy lifts for the whole of st (liftNull), where st's
+// nullable-inference policy lifts for the whole of st (settleUnionNull), where st's
 // verdict admits null that read, what its conjuncts conjoin to, does not; none
 // where it lifts none.
 func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read nullConjunctionRead, site nullSite) []ir.Diagnostic {
@@ -155,6 +158,10 @@ func (w nullWhy) why() string {
 		return "this schema's enum lists no null, and OpenAPI 3.0's nullable does not override it"
 	case constNullVerdict(schema) == nullForbidden:
 		return "this schema's const is not null, and OpenAPI 3.0's nullable does not override it"
+	}
+	if readElectedUnion(w.c, w.st.Schema).refusesNull {
+		return "null matches more than one branch of the oneOf beside it, which a oneOf refuses, and OpenAPI 3.0's " +
+			"nullable does not override it"
 	}
 	if keyword, ok := w.unionExcludingNull(); ok {
 		return "this schema's " + keyword + " admits null in none of its branches, and OpenAPI 3.0's nullable does not override it"

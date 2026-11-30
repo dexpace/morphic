@@ -896,12 +896,11 @@ func TestAllOf_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 }
 
 // TestAllOf_AnAliasIsJudgedByWhatItAdds pins, in both entry orders, what an
-// alias adds to the node it stands for: docs read field by field down its
-// chain; a bound on an open enum, which no node of its kind holds, judged as
-// written; one alias of the top type within the other; and null alone, so the
-// node it stands for is within it, while one adding docs too overlaps it, and
-// one holding null beside a node it would be within is within that node, the
-// field admitting null only where both uses do. A field keeping a type the
+// alias adds to the node it stands for: docs read down its chain; a bound on an
+// open enum, which no node of its kind holds, as written; one alias of the top
+// type within the other; and null alone, so the node it stands for is within
+// it, one adding docs too overlapping it, and one beside a wider node within
+// it, the field admitting null where both uses do. A field keeping a type the
 // other refuses reports it and keeps that one verbatim.
 func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 	t.Parallel()

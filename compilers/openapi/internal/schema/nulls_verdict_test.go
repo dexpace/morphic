@@ -174,9 +174,10 @@ func TestNullIdiom_WithThePolicyOffAValueSetOfNullBesideAReferenceDrawsOneReport
 // TestUnionPair_SharingANullThePolicyReadsIsNotApart pins the report of a
 // oneOf and an anyOf sharing only a null the nullable-inference policy reads
 // in: under the policy they share it, so the union reading leaves the position
-// that null alone, no report says anything beneath it shares no value, and the
-// reference admits it, marked inferred; with the policy off they share
-// nothing, and the report stands.
+// that null alone, the one report naming the oneOf's dead string branch at its
+// keyword, as every null-alone outcome names its dead branches, none the
+// position, and the reference admits it, marked inferred; with the policy off
+// they share nothing, and the report at the position stands.
 func TestUnionPair_SharingANullThePolicyReadsIsNotApart(t *testing.T) {
 	t.Parallel()
 	src := openapitest.HolderSpec("3.1.0", "{$ref: '#/components/schemas/P1'}",
@@ -186,7 +187,10 @@ func TestUnionPair_SharingANullThePolicyReadsIsNotApart(t *testing.T) {
 	enum, ok := typeByName(on, "P1").(*ir.Enum)
 	require.True(t, ok, "the pair leaves the policy's null alone; got %T", typeByName(on, "P1"))
 	assert.Empty(t, enum.Members)
-	assert.Empty(t, withCode(diagsUnder(onDiags, "/components/schemas/P1"), diag.UnsatisfiableSchema))
+	reported := withCode(diagsUnder(onDiags, "/components/schemas/P1"), diag.UnsatisfiableSchema)
+	require.Len(t, reported, 1)
+	assert.Equal(t, "/components/schemas/P1/oneOf", string(reported[0].Provenance.Pointer))
+	assert.Contains(t, reported[0].Message, "(oneOf/1: string)")
 	off, offDiags := compileNullable(t, src, true)
 	assert.False(t, holderP(t, off).Nullable)
 	assert.True(t, openapitest.HasDiagCodeAt(offDiags, diag.UnsatisfiableSchema, "/components/schemas/P1"))

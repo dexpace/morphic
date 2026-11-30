@@ -44,7 +44,7 @@ func schemaOf(pointer jsontext.Pointer) jsontext.Pointer { return pointer.Parent
 // keeps the first declaration's, which the walk has already handed out. schema
 // holds every declaration (fieldSpan).
 func (g *Merger) identify(merged *ir.Property, schema, field jsontext.Pointer) {
-	if !g.carriedApart(merged.Provenance.Pointer, schema) {
+	if !g.carriedApart(merged.Provenance, schema) {
 		return
 	}
 	merged.ID = g.IDs.ComposedProperty(field)
@@ -52,11 +52,11 @@ func (g *Merger) identify(merged *ir.Property, schema, field jsontext.Pointer) {
 }
 
 // carriedApart reports whether a node stands at a schema inside whole that holds
-// the declaration at first. Such a node's field holds fewer declarations than
-// one of whole's, so the two are different fields.
-func (g *Merger) carriedApart(first, whole jsontext.Pointer) bool {
-	for schema := schemaOf(first); len(schema) > len(whole); schema = schemaOf(schema) {
-		if g.Walk.Interned(schema) {
+// the declaration at first, in first's document. Such a node's field holds
+// fewer declarations than one of whole's, so the two are different fields.
+func (g *Merger) carriedApart(first ir.Provenance, whole jsontext.Pointer) bool {
+	for schema := schemaOf(first.Pointer); len(schema) > len(whole); schema = schemaOf(schema) {
+		if g.Walk.Interned(ir.Provenance{Source: first.Source, Pointer: schema}) {
 			return true
 		}
 	}

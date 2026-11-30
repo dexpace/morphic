@@ -253,3 +253,26 @@ func TestNameOfDocument_NamesWhatADocumentsRootDeclares(t *testing.T) {
 	loweringContext, _ := loadSplit(t, "X: {type: string}\n")
 	assert.Equal(t, "ext.yaml", lowering.NameOfDocument(loweringContext, extDoc(t, loweringContext)))
 }
+
+// TestInDocumentOf_ReadsAPlaceInItsOwnDocument pins the document a place is
+// read in: the one whose BoundDocument.Sources entry its Source names, from a
+// context reading any document, and none for a Source no document records.
+func TestInDocumentOf_ReadsAPlaceInItsOwnDocument(t *testing.T) {
+	t.Parallel()
+	loweringContext, _ := loadSplit(t, "X: {type: string}\nP: {name: p, in: query}\n")
+	ext := extDoc(t, loweringContext)
+	fromExt, read := lowering.InDocument(loweringContext, ext)
+	require.True(t, read)
+
+	for name, from := range map[string]lowering.Ctx{"the source": loweringContext, "ext.yaml": fromExt} {
+		inExt, placed := lowering.InDocumentOf(from, ir.Provenance{Source: 1, Pointer: "/X"})
+		require.True(t, placed, name)
+		assert.Equal(t, reftable.DocumentPointer{Doc: ext, Pointer: "/X"}, inExt.Position("/X"), "from %s", name)
+		inSource, placed := lowering.InDocumentOf(from, ir.Provenance{Source: 0, Pointer: "/X"})
+		require.True(t, placed, name)
+		assert.Equal(t, reftable.Source, inSource.Position("/X").Doc, "from %s", name)
+	}
+	unplaced, placed := lowering.InDocumentOf(fromExt, ir.Provenance{Source: 7})
+	assert.False(t, placed)
+	assert.Equal(t, ext, unplaced.Position("").Doc, "the context comes back unchanged")
+}

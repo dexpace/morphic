@@ -67,25 +67,6 @@ func (x typeIndex) isUnion(ref *ir.TypeRef) bool {
 	return ok && x.composed[i]
 }
 
-// leadsToUnion reports whether td is a union, or an alias scalar whose bases
-// reach one within maxAliasHops.
-func leadsToUnion(doc *ir.Document, td ir.TypeDef) bool {
-	for range maxAliasHops {
-		switch t := td.(type) {
-		case *ir.Union:
-			return true
-		case *ir.Scalar:
-			if t == nil || t.Base == nil {
-				return false
-			}
-			td = doc.Types[t.Base.Target]
-		default:
-			return false
-		}
-	}
-	return false
-}
-
 // edgeSink takes the edges eachEdge reads: it counts them, then fills a list
 // of their targets, or remembers the first into a set of vertices, so no
 // function value is made for a type.
@@ -382,7 +363,7 @@ func buildGraph(doc *ir.Document, ix typeIndex, composition bool, cyclic []bool)
 // and a target reads it to its fixpoint, so no target is refused
 // (docs/ir/models.md). Each is told at every type of the type cycle, naming the
 // entry that leads on, the composition ones first.
-func checkCompositionCyclesAndInfiniteTypes(doc *ir.Document, ids []ir.TypeID) []ir.Diagnostic {
+func checkCompositionCyclesAndInfiniteTypes(doc *ir.Document, chains *aliasChains, ids []ir.TypeID) []ir.Diagnostic {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -390,7 +371,7 @@ func checkCompositionCyclesAndInfiniteTypes(doc *ir.Document, ids []ir.TypeID) [
 	every := make([]bool, len(ids))
 	for i, id := range ids {
 		_, union := doc.Types[id].(*ir.Union)
-		ix.composed[i] = leadsToUnion(doc, doc.Types[id])
+		ix.composed[i] = chains.leadsToUnion(id)
 		every[i] = !union
 	}
 	comp := buildGraph(doc, ix, true, nil)

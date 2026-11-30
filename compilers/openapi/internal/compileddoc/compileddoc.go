@@ -9,11 +9,6 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// MaxAliasHops bounds how many alias scalars Stands reads a type through
-// (styleguide bounded-everything rule), as the schema walk bounds a tag's. A
-// longer chain, or a loop, stands for no type a step reads.
-const MaxAliasHops = 64
-
 // ResponseList is the field of an ir.Operation a response sits in.
 type ResponseList int
 
@@ -59,6 +54,9 @@ type CompiledDocumentView struct {
 	// flatten is ir.FlattenedProperties, which this package's tests count
 	// through.
 	flatten func(ir.TypeRegistry, ir.TypeID) ir.Flattening
+	// aliases is the index of the document's alias chains every step reads
+	// through (AliasChains), each chain read once for the run.
+	aliases *ir.AliasChainIndex
 }
 
 // memberKey is one member Member is asked for: a type, and a wire name.
@@ -80,29 +78,34 @@ func New(doc *ir.Document) *CompiledDocumentView {
 		headers: map[ResponseKey]map[string][]ir.PropertyID{},
 		flatten: ir.FlattenedProperties,
 	}
+	compiledDocumentView.aliases = ir.NewAliasChainIndex(func(id ir.TypeID) (ir.TypeDef, bool) {
+		td, held := compiledDocumentView.Types[id]
+		return td, held
+	})
 	for i := range doc.Services {
 		compiledDocumentView.Operations = append(compiledDocumentView.Operations, operations(&doc.Services[i])...)
 	}
 	return compiledDocumentView
 }
 
-// Stands returns the type id stands for, read through at most MaxAliasHops
-// alias scalars, and nil past them or where the registry holds none, a typed
-// nil included, so a caller's comma-ok assertion holds a node.
+// Stands returns the type id stands for, read through its alias scalars
+// however many there are (AliasChains), and nil for a cycle of them or where
+// the registry holds none, a typed nil included, so a caller's comma-ok
+// assertion holds a node.
 func (w *CompiledDocumentView) Stands(id ir.TypeID) ir.TypeDef {
-	for range MaxAliasHops {
-		base, alias := ir.AliasBase(w.Types, id)
-		if !alias {
-			break
-		}
-		id = base
-	}
-	td := w.Types[id]
-	if _, alias := ir.AliasBase(w.Types, id); alias || ir.IsNilTypeDef(td) {
+	end, _, cyclic := w.aliases.ChainEnd(id)
+	td := w.Types[end]
+	if cyclic || ir.IsNilTypeDef(td) {
 		return nil
 	}
 	return td
 }
+
+// AliasChains returns the index of the document's alias chains, read as the
+// registry stands when each is first asked: the one a step reading a chain
+// reads it through, so each is read once for the run. Like the view, it is
+// not safe for concurrent use.
+func (w *CompiledDocumentView) AliasChains() *ir.AliasChainIndex { return w.aliases }
 
 // Member returns the declaration the flattening of the model id stands for
 // (Stands) takes for the wire name wire (ir.MemberReader), and false where id

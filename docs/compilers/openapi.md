@@ -2803,11 +2803,13 @@ object}]}` does, the reference where a dry run finds its Model holding nothing b
 ([`ref-use-site`](#ref-use-site)), and so do the same `properties` beside the `allOf`, wherever
 every writer of them restates the referent's, the referent is no schema naming itself, and no
 union beside it is distributed; one property
-written otherwise, by a note too, composes. Two schemas
-written alike in one document
-say the same where every relative `$ref` in them reads against one base: under an `$id` naming
-another URI, the same spelling may name another schema, while an absolute one names the same
-wherever it is read. A copy in another document is read apart. One saying
+written otherwise, by a note too, composes. Two schemas written alike say the same where each,
+read in its own document, reads alike: both documents read schemas by one minor and one dialect, and
+every relative `$ref` in them lands on one target from both, as it does wherever the two read it
+against one base. Under an `$id` naming another URI, or in another document, the same spelling may
+name another schema, while an absolute one names the same wherever it is read. So a copy in another
+document restates what it copies where its references land alike, and not where a relative `$ref`
+lands on each document's own schema, nor where one document is 3.0 and the other 3.1. One saying
 more is kept under its own keyword, `openapi:<keyword>`, on an entry as beside the `allOf`, each
 reported as an info `openapi/degraded-construct` at the entry or at the position, naming what the
 position lowered to as the same keywords written flat would, the position's report and an inline
@@ -2870,6 +2872,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 - Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/budget-exceeded`,
   `openapi/unsatisfiable-schema`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `schema.TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike`,
   `schema.TestUnion_SeveralOneOfsReadEachAgainstTheRest`,
   `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,
   `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
@@ -2981,7 +2984,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestRefinement_TheKeywordsBesideWithAUnionLowerAsWithNoAllOf`,
   `schema.TestRefinement_AShapelessUnionBesideIsValidationLogic`,
   `schema.TestUse_AUnionBesideAnAllOfReadsThroughOnlyARefinement`,
-  `e2e.TestExternalContent_ARefinementReadsACopyInAnotherDocumentApart`,
+  `e2e.TestExternalContent_ARefinementReadsACopyInAnotherDocumentInItsOwn`,
   `e2e.TestInlinePrincipal_TheNodeStandsAtThePositionInEverySpelling`,
   `e2e.TestInlinePrincipal_TheNodeHoldsTheBoundsOfTheConjunction`,
   `e2e.TestInlinePrincipal_ChildrenKeepThePointerTheyAreWrittenAt`,
@@ -3744,10 +3747,22 @@ which it reads 128 at most. A node written at none of them reads as a schema a `
 value a declaration gives is read against the field's type the same way, at each place the type's
 nodes are written, which for a node the fold built is not the winning declaration's alone. Each
 model settles after every model it composes, however deep a hierarchy nests, so the order components
-are declared in decides nothing, nor, off a cycle, their names. A cycle of compositions reads the
-model it returns to as it stands, and the models' IDs pick which one that is, so where two
-declarations on a cycle admit no value together, the names decide which its models keep, and the tie
-is reported.
+are declared in decides nothing, nor their names. The models of a cycle of compositions settle as one
+unit: each name's declarations, every model's own and those parts outside the cycle bring, fold
+together, every model taking the result at an identity of its own, and each report is said once,
+deciding every model's member; a node the fold mints stands at `<model>/allOf/properties/<name>`
+for the model of least ID. Declarations that fit one fold's bound of 64 fold in one fold, as a model's
+own do, so the cycle keeps and reports what that fold keeps and reports: a declaration the field
+meets, as a number meets an integer, is met, whichever declarations are written between them. More
+fold as a chain of pairwise folds in the order they are written, every model taking the last. What
+each pairwise fold mints is a working value the next reads, so every fold mints at those keys and the
+registry holds only the last fold's nodes. A fold composing a model an earlier fold composed takes
+that model's parts in its place, at any depth, in the order their declarations are written and each
+once, so a ring of models redeclaring a member as objects gives every model one model composing each
+declaration. A later fold of the chain can overrule what an earlier one kept, so each declaration the
+chain loses something of is reported as a fold of it and the last fold reports it, where it is
+written, naming the declaration whose say the field keeps and that say. Where that fold reports
+nothing of it, the field's say meeting its own, the report its own fold made stands.
 The declarations are read in the order the source writes them, a `$ref` entry's where the entry is
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
@@ -3797,10 +3812,10 @@ composes for a member lists its parts as the entries bringing them are written, 
 through 8 rounds; one nested deeper is left as its entries declare it, with an
 `openapi/budget-exceeded` error. What a model's parts bring is read only for the names more than one
 model declares, so a hierarchy costs its depth again at each level only where every level adds such
-a name, or composes a model redeclaring one it holds, which telling whether that declaration stands
-within the hierarchy reads to its base. A run reads at most 16,777,216 of their declarations, a read
-of a model not settled yet, as a cycle's are, counting each type and entry its flattening walks too,
-as does telling whether one part's declaration stands within another's; past that each model left
+a name, or composes a model redeclaring one it holds. Whether that declaration stands within the
+hierarchy is read off an index of the composition, built once a round, at any depth. A run reads at
+most 16,777,216 of their declarations, a read of a model not settled yet, as one composing itself
+is, counting each type and entry its flattening walks too; past that each model left
 folds its own declarations alone, with an `openapi/budget-exceeded` error at the first. Any
 anonymous type node lowered for a declaration a fold superseded or replaced and left unreachable is
 removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)).
@@ -3903,16 +3918,17 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestMembers_ReadsPastTheBudgetFoldTheirOwnDeclarationsAlone`,
   `schema.TestMembers_ReadsAPartThroughItsAliasesAndNothingElse`,
   `schema.TestMembers_ReadingAModelNotSettledChargesItsComposition`,
-  `schema.TestMembers_ACycleIsChargedTheCompositionsItsReadsWalk`,
-  `merge.TestOwnership_ReadsEachModelsCompositionOnce`,
-  `merge.TestOwnership_LeavesOutADeclarationAnotherComposesAtAnyDepth`,
-  `merge.TestOwnership_StopsOnceItReachesEveryOtherModel`,
-  `merge.TestOwnership_AWalkReturningToItsModelReadsOnToTheOthers`,
-  `merge.TestOwnership_ChargesWhatItReadsAndLeavesInWhatACutWalkMisses`,
+  `schema.TestMembers_ACycleReadsNoMemberAsItStands`,
+  `e2e.TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps`,
+  `merge.TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps`,
+  `merge.TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost`,
+  `merge.TestSettleCompositionCycle_PastTheBoundAMetLossIsSaidAsItsStepSaidIt`,
+  `e2e.TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations`,
+  `merge.TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth`,
+  `schema.TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart`,
   `schema.TestMembers_ABaseComposedBesideItsHierarchyBringsNothingAtAnyDepth`,
-  `schema.TestMembers_ACutTellingDeclarationsApartIsReported`,
-  `schema.TestMembers_ACutTellingDeclarationsApartFallsAlikeInEveryRun`,
-  `merge.TestOwnership_ReadsPastAPartNamingNoType`,
+  `schema.TestMembers_ACutIsReportedAtTheModelReadingPastIt`,
+  `schema.TestMembers_ACutFallsAlikeInEveryRun`,
   `merge.TestPropertyIndex_ADiscriminatorNamingAnAppendedMemberNamesItsID`,
   `e2e.TestCompile_OverlayIsCreditedWithAMemberOnlyItsEntriesDeclare`,
   `merge.TestFold_AnEntryAlikeInTwoDocumentsKeepsOneWhateverTheOrder`,
@@ -3943,15 +3959,15 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestView_ReadsAnAliasAsTheNodeItStandsFor`,
   `merge.TestView_StopsAtTheNodeTheChainsShare`,
   `merge.TestSharedLink_NamesTheFirstNodeEveryChainNames`,
-  `merge.TestAliasedNode_ReadsAChainUpToItsBound`,
+  `merge.TestAliasedNode_ReadsAChainToItsEnd`,
   `merge.TestStandsFor_ReadsOnlyAnAliasChain`,
   `merge.TestFold_AnAliasMeetsAsTheNodeItStandsFor`,
   `merge.TestFold_AnAliasIsWithinTheNodeItStandsFor`,
   `schema.TestAllOf_AnAliasMeetsAsTheNodeItStandsFor`,
   `schema.TestAllOf_AMemberBehindAnAliasIsJudgedByWhatItStandsFor`,
   `schema.TestAllOf_AnAliasIsJudgedByWhatItAdds`,
-  `merge.TestUnaliased_ReadsAChainUpToItsBound`,
-  `merge.TestComposes_ReadsAChainUpToItsBound`,
+  `merge.TestUnaliased_ReadsAChainToItsEnd`,
+  `merge.TestComposes_AsksTheWalk`,
   `merge.TestComposes_ReadsEachPartOnce`,
   `merge.TestSaysOnlyObject_ReadsEveryFieldThatSaysSomething`,
   `e2e.TestExternalContent_AComposedFieldIsNamedInItsDocument`,
@@ -3968,6 +3984,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestTypeJudge_AdmitsPerNode`,
   `merge.TestAdmitsConstraints_JudgesEachKeyword`,
   `ir.TestIsMultipleOf_JudgesExactly`,
+  `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
   `merge.TestClassify_ALiteralOverlapsWhatHoldsValues`,
   `schema.TestAllOf_NonBareNarrowingIsOrderInvariant`,
@@ -4010,6 +4027,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_AKeywordNoOneValueStatesIsKeptAndReported`,
   `ir.TestConstraintIntersection_MeetsTwoStepsToTheirCommonMultiple`,
   `ir.TestConstraintIntersection_BoundsAStepByItsNumerator`,
+  `e2e.TestSteps_TwoLongStepsOneTwiceTheOtherMeetToTheLarger`,
+  `e2e.TestSteps_AStepWhoseNumeratorPassesTheBoundIsRefused`,
   `merge.TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes`,
   `merge.TestFold_NodesThatMeetStandOnAMintedNode`,
   `merge.TestFold_TheBoundsOfEveryDeclarationMeetInEveryOrder`,
@@ -4064,12 +4083,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   different sets only because the model stops at the flattening depth are refused as
   `compile/registry-refused`, not told apart, since one declaration names both; a member declared at
   two depths keeps the identity of the one written first, so swapping the entries moves it (#1931);
-  a hierarchy composing at every level a model redeclaring a name it holds reads its depth again at
-  each level, until the run's reads run out (#1993); the names of the models on a cycle of
-  compositions decide which declaration they keep where two admit no value together (#1995); a part
-  reached through more than 64 alias scalars brings nothing, its member left as the flattening takes
-  it, as the type judge, a tag's reading and a multipart body read such a chain no further (#1994);
-  and a model the fold composes for a member is minted at the declaration last to widen the field,
+  a model the fold composes for a member is minted at the declaration last to widen the field,
   so swapping two entries renames it, and moves a report on a member it settles (#1921, #1992); and
   a type within a variant of a union holding a bound is unrelated to it whatever kind the bound
   applies to, so the later of the two declarations stands, reported (#2005).
@@ -4452,16 +4466,24 @@ schema writes that the `Enum` has no field for is kept unread, as beside a schem
 alone. Wherever the position lowers so, whether the two are written beside an `allOf`, on one of
 its entries or one each on two, a body beside them or none, both are kept that way. A union no
 branch of which shares a value with the rest of the position but null, by one branch, or by any of
-an `anyOf`'s, lowers alike, the info saying so; two branches of a `oneOf` sharing that null alone
+an `anyOf`'s, lowers alike, from the whole conjunction, the info saying so: the `Enum` is typed by
+no kind, as `{type: 'null'}`'s is, the position's `type` admitting the null says nothing more and is
+kept nowhere, and the branches sharing no value are named in one `openapi/unsatisfiable-schema` at
+the union keyword, in every spelling. A `oneOf` more than one live branch of which leaves in a null
+the rest admits refuses that null, which matches each: `{type: [string, 'null'], oneOf: [{format:
+uuid}, {format: date}]}` is the `Union` of the two formats behind a reference admitting no null, with
+one `openapi/unsatisfiable-schema` at the `oneOf` naming those branches, unless the nullable-inference
+policy reads the null back in, as it reads a 3.0 `nullable: true`, which the reference marks; two branches of a `oneOf` sharing that null alone
 both match it, so the `oneOf` refuses it and the position admits no instance
 ([`union-beside-structure`](#union-beside-structure)), with one warning
-`openapi/unsatisfiable-schema`.
+`openapi/unsatisfiable-schema`. A union of null alone on an `allOf` entry beside that entry's own
+`type` is kept so too, `degraded_lowering`, as beside the `type` with no `allOf`.
 
-- Status: partly built: a union of null alone on an `allOf` entry beside that entry's own `type` is
-  kept as `validation_only`, where its other spellings keep it as `degraded_lowering` (#2106).
 - Cases: `null-only-union`
 - Codes: `openapi/degraded-construct`, `openapi/unsatisfiable-schema`
 - Tests: `schema.TestOneOfAnyOf_NullOnlyLowersAsNullAlone`,
+  `schema.TestUnion_ANullOnlyOutcomeLowersAsItsNullTwin`,
+  `schema.TestUnion_AOneOfRefusesANullItsBranchesShare`,
   `schema.TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs`,
   `schema.TestLowerNullAlone_KeepsWhatTheEnumCannotHold`,
   `e2e.TestElection_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere`
@@ -4649,8 +4671,9 @@ judge each other by neither, or of several the one written as a `oneOf`, as
 is kept once, on the `Union`, whichever is written first. An entry writing both is one such union and
 lowers as a schema writing both does (above), the `Union` keeping the union it passes over. Where
 the rest of the schema writes nothing a variant would carry, no keyword or only those every branch
-says, as beside the union (below), and no `$ref`, other union or `discriminator`, nor an `allOf` on
-the union's own entry, the union stands alone and lowers as written at the position, its entry the
+says, as beside the union (below), and no `$ref` or other union, the union stands alone and lowers
+as written at the position, a `discriminator` or an `allOf` of notes written with it, on its entry,
+on another or beside the `allOf`, standing with it as written beside the bare union, its entry the
 principal of a refining `allOf` ([`allof-refinement`](#allof-refinement)):
 `{allOf: [{oneOf: [{$ref: X}, {type: 'null'}]}]}` is the nullable reference to `X` and
 `{allOf: [{oneOf: [{$ref: X}, {$ref: Y}]}]}` the `Union` of `X` and `Y` ([`union`](#union),
@@ -4664,11 +4687,11 @@ it lowers to, a `discriminator` on the other's entry leaving them a composition.
 branch does not say, as `type: object` beside a null branch,
 a property set or a `$ref`, written on the union's entry, on another or beside the `allOf`, is what
 a variant carries, so there the union distributes, one variant included, as beside the same
-keywords. It distributes beside a `discriminator` on another entry or beside the `allOf` too: one
-beside the `allOf` routes the distributed union, though the same union with the `discriminator`
-written beside it is the union standing alone. The `discriminator` standing with a union is the
-one written beside it, else the one beside the `allOf`, else the first an inline entry writes, each
-routing it as beside it; one on the union's own entry routes the union standing alone. The
+keywords. A `discriminator` carries nothing a variant would: on another entry or beside the `allOf`
+it routes the union standing alone, as written beside the union. The `discriminator` standing with a union is the
+one written beside it, else the one beside the `allOf`, else the one the inline entries write, where
+one writes it or every one writes it alike, each routing it as beside it; entries writing different
+ones route nothing, each kept whole, in whichever order they are written; one on the union's own entry routes the union standing alone. The
 `discriminator` standing with it is the one its entry writes, else the one beside the `allOf`:
 where both write one, nothing says which routes the union, so it is kept as what an entry writes is
 ([`allof-inline-residue`](#allof-inline-residue)), under its keyword where the two are written alike
@@ -4866,6 +4889,9 @@ judged as one whose branches declare shape.
 - Codes: `openapi/composition-lowering`, `openapi/degraded-construct`, `openapi/unsatisfiable-schema`,
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
+  `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
+  `schema.TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat`,
+  `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
   `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,
   `schema.TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives`,
@@ -4974,11 +5000,7 @@ judged as one whose branches declare shape.
   `e2e.TestElection_TwoUnionsSharingNoValueWarnOnceBesideAnyBody`,
   `schema.TestUnion_TwoUnionsSharingNoValueBesideAScalarKeepBoth`
 - Status: partly built: a discriminator routing to the model holding it moves though that route is
-  legal (#1806). A union alone on an inline `allOf` entry distributes beside a `discriminator`
-  written beside the `allOf`, and beside an `allOf` of notes on its own entry, where the same union
-  with the `discriminator` or the notes written beside it stands alone (#2104, #2105). A union
-  sharing a kind with a scalar body is the body's `Scalar` keeping it beside the body's own keywords,
-  and a `Union` beside an `allOf` of the body or on one of its entries (#2108).
+  legal (#1806).
 
 ### `union-beside-ref`
 
@@ -5055,7 +5077,10 @@ of the `allOf` holding them on one entry or two,
 [`union-beside-structure`](#union-beside-structure) applies instead, which distributes the one whose
 branches declare shape against the position, the `oneOf` where both do, and keeps the other on each
 variant, an `allOf` that refines being no such sibling but a
-conjunction the unions are conjuncts of ([`allof-refinement`](#allof-refinement)).
+conjunction the unions are conjuncts of ([`allof-refinement`](#allof-refinement)). Beside a scalar
+body a pair lowers as one union does there, in every spelling, one union beside the body's keywords
+and the other on an `allOf` entry among them: the elected union's `Union` where its branches declare
+shape against the body, else the body's `Scalar` keeping both.
 An `allOf` is no rival of an `enum` or a `const` beside it, which is one of its conjuncts
 ([`allof-refinement`](#allof-refinement)): the value set is elected before a composition there,
 each conjunct it beats kept as that rule keeps it, a set its own keywords leave no value standing for
@@ -5070,10 +5095,6 @@ asks the node that was built: `type: object` beside an `allOf` is one the compos
 asserts, and keeps nothing, and a `type` beside an `allOf` that refines is
 [`allof-refinement`](#allof-refinement)'s.
 
-- Status: partly built: whether a pair beside a scalar body lowers to the elected `Union` or to the
-  body's `Scalar` keeping both is #2108's, as for one union: beside the body's own keywords it is the
-  `Scalar`, where the `allOf` spellings give a `Union`. A pair written one union beside the body's
-  keywords and the other on an `allOf` entry is #2110's.
 - Cases: `codeclared-keywords`, `codeclared-schema-content`, `allof-value-set-beside-entry`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestCoDeclaredFamily_EveryPassedOverKeywordIsKept`,
@@ -5344,7 +5365,7 @@ ask. Two unions and a subtype meet it:
   `schema.TestTagReadings_ACycleOfCompositionReadsAlikeFromAnyEntry`,
   `schema.TestTagReadings_SweepsACycleAtMostTheBound`,
   `schema.TestTagReadings_SweepsACycleUntilItsNullsSettle`,
-  `schema.TestTagReadings_ReadsASharedTypeOnce`, `schema.TestThroughAliases_ReadsAtMostTheBound`,
+  `schema.TestTagReadings_ReadsASharedTypeOnce`, `schema.TestThroughAliases_ReadsAChainToItsEnd`,
   `schema.TestTagReadings_ReadAModelAsTheMapItSwapsFor`,
   `schema.TestModelFields_ReportsAFoldFollowingAStoredReading`,
   `schema.TestDiscriminatorInference_ReadsTheTagASubtypeAdmits`,
@@ -7940,7 +7961,7 @@ in any case.
   `operation.TestPartEncodings_AnEntryKeptAtSettlementThatCannotBeKeptKeepsItsRecords`,
   `operation.TestPartEncodings_AUnionPastItsBoundIsReported`,
   `operation.TestPartWalk_DecidesKeysOnlyWhereItReadsEveryDeclaration`,
-  `operation.TestPartWalk_ReadsARefChainToItsBound`,
+  `operation.TestPartWalk_ReadsARefChainToItsEnd`,
   `operation.TestDeclaredMulti_ReadsEveryDeclaration`,
   `operation.TestDefaultContentType_ReadsEachValueByItsRow`,
   `operation.TestDefaultContentType_ReadsUpToItsBound`,
@@ -8131,8 +8152,8 @@ is not also kept on the document ([`unreferenced-components`](#unreferenced-comp
    response declares under that name in any case; and a `body` reference to the body whole, or to
    the chain of members its pointer walks from the root of every content of that body, which every
    content must walk alike. A root or a member typed as an alias of a model, as a schema that is a
-   `$ref` alone lowers, is read as that model, through a chain of at most 64 aliases, as every step
-   reading the finished document reads one.
+   `$ref` alone lowers, is read as that model, through a chain of aliases of any length, as every
+   step reading the finished document reads one.
 4. Its `server` registers as a server at the link's own pointer, and its extensions and undeclared
    keys stay on it.
 
@@ -9111,7 +9132,7 @@ declaration both mounts share.
   `pagination.TestInferWalks_ReadsTheBodyMembersEveryContentHolds`,
   `pagination.TestInferWalks_SaysWhyAPostIsNoWalk`, `pagination.TestInferWalks_ReadsALinkWalkOnlyOffAPage`,
   `pagination.TestInferWalks_AllocatesLinearInTheBodiesItReads`,
-  `compileddoc.TestDocument_StandsReadsThroughAliasScalarsToTheCap`,
+  `compileddoc.TestDocument_StandsReadsThroughAliasScalarsToTheEnd`,
   `compileddoc.TestDocument_ListsEveryOperationOnce`,
   `pagination.TestInference_TheZeroValueHonoursThePolicy`,
   `openapi.TestDecodeOptions_TextReachesEveryField`

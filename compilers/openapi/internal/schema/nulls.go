@@ -147,9 +147,9 @@ func refNullRef(loweringContext lowering.Ctx, target ir.TypeID, js *statement.St
 
 // nullBoundFindings is the error js, written at site, draws where the
 // fixpoint settling the cycle holding it passed its bound (fixpointReadLimit),
-// which no cycle can, or its lift was asked inside another's union reading
-// (liftNull), which reads none unsettled: its null is the compiler's fault,
-// not the source's.
+// which no cycle can, or its union reading was asked inside another's
+// (settleUnionNull), which reads none unsettled: its null is the compiler's
+// fault, not the source's.
 func nullBoundFindings(loweringContext lowering.Ctx, js *statement.Statement, site nullSite) []ir.Diagnostic {
 	store := nullVerdictStore(loweringContext)
 	switch {

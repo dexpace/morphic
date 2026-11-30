@@ -22,10 +22,10 @@ type nullVerdicts struct {
 	// (fixpointReadLimit), which no component can, so their verdicts are not
 	// to be trusted (nullBoundFindings).
 	overran map[*statement.Statement]bool
-	// lifting marks a union reading under way for a lift (liftNull), which
-	// reads only verdicts already settled; unlifted holds each statement whose
-	// lift was asked inside one, which none is, so its verdict is not to be
-	// trusted either.
+	// lifting marks a union reading under way for a verdict
+	// (settleUnionNull), which reads only verdicts already settled; unlifted
+	// holds each statement whose reading was asked inside one, which none is,
+	// so its verdict is not to be trusted either.
 	lifting  bool
 	unlifted map[*statement.Statement]bool
 }
@@ -129,7 +129,7 @@ func nullReadsOf(loweringContext lowering.Ctx, st *statement.Statement) []*state
 
 // nullWalk is one walk settling the verdicts a first ask needs, by Tarjan's
 // strongly connected components over the edges nullReadsOf gives, on stacks of
-// its own: it recurses only through a lift's union reading, once (liftNull),
+// its own: it recurses only through a union reading, once (settleUnionNull),
 // and visits each statement it has not settled and each of its edges once, so
 // the schemas the run reads bound it. A component is settled when its root
 // closes, every component it reads settled before it.
@@ -216,21 +216,26 @@ func (w *nullWalk) settle(frame *nullFrame) {
 		w.store.of[frame.st] = readNullCounted(w.c, w.store, frame.st, w.store.settled)
 	}
 	for _, st := range members {
-		liftNull(w.c, w.store, st)
+		settleUnionNull(w.c, w.store, st)
 	}
 	w.open = w.open[:from]
 }
 
-// liftNull widens the lenient verdict of st, settled in store, where the
-// nullable-inference policy lifts the null of a branch of the union st's
-// conjunction elects, beside a rest keeping null out, no branch of it living
-// (unionReading.lifted): st is then null alone
-// (docs/compilers/openapi.md#union-beside-structure). The union reading reads
-// only verdicts already settled, st's own among them, so a lift asked inside
-// another is recorded as unlifted rather than read.
-func liftNull(loweringContext lowering.Ctx, store *nullVerdicts, st *statement.Statement) {
+// settleUnionNull reads into the verdict of st, settled in store, what the
+// union st's conjunction elects says of null beyond its branches' verdicts:
+// where the nullable-inference policy lifts the null of a branch beside a
+// rest keeping null out, no branch of it living (unionReading.lifted), st is
+// null alone (docs/compilers/openapi.md#union-beside-structure); where a
+// oneOf refuses the null more than one live branch of it leaves in
+// (unionReading.refusesNull), st admits none but what the policy widens it by
+// (docs/compilers/openapi.md#union-null-only). The union reading reads only
+// settled verdicts, st's own among them, so one asked inside another is
+// recorded as unlifted rather than read.
+func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdicts, st *statement.Statement) {
 	verdict := store.of[st]
-	if !loweringContext.NullableInference.Honours() || verdict.lenient == nullAdmittedByReference || !holdsNullBranch(loweringContext, st) {
+	lifts := loweringContext.NullableInference.Honours() && verdict.lenient != nullAdmittedByReference && holdsNullBranch(loweringContext, st)
+	refuses := verdict != nullReadingAlike(nullForbidden) && holdsOneOf(st)
+	if !lifts && !refuses {
 		return
 	}
 	if store.lifting {
@@ -240,10 +245,25 @@ func liftNull(loweringContext lowering.Ctx, store *nullVerdicts, st *statement.S
 	store.lifting = true
 	union := readElectedUnion(loweringContext, st.Schema)
 	store.lifting = false
-	if union.widened && union.lifted >= 0 {
+	switch {
+	case lifts && union.widened && union.lifted >= 0:
 		verdict.lenient = nullAdmittedByReference
-		store.of[st] = verdict
+	case refuses && union.refusesNull:
+		verdict = nullReadingAlike(nullForbidden)
+		if readNull(loweringContext, st, nullSkip{}, store.settled).widens() {
+			verdict.lenient = nullAdmittedByReference
+		}
 	}
+	store.of[st] = verdict
+}
+
+// holdsOneOf reports whether a conjunct of st's conjunction but a reference
+// writes a oneOf of more than one branch, the one kind of union that refuses
+// a null two of its branches leave in.
+func holdsOneOf(st *statement.Statement) bool {
+	return st.Truth == statement.Stated && slices.ContainsFunc(nullConjuncts(st), func(conjunctValue statement.AllOfConjunct) bool {
+		return conjunctValue.Ref == nil && stated(conjunctValue.Schema) && len(conjunctValue.ChoiceKeywords().OneOf) > 1
+	})
 }
 
 // holdsNullBranch reports whether a conjunct of st's conjunction but a

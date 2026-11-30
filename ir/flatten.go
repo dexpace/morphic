@@ -96,18 +96,16 @@ const (
 	metUnflattened = -2
 )
 
-// aliasOnChain is what a flattener's aliasOf holds for an alias scalar on the
-// chain being read.
-const aliasOnChain = -1
-
 // flattener is the state of one [FlattenedProperties] walk.
 type flattener struct {
 	types TypeRegistry
-	// node is the lookup a flattening over no registry reads in its place, and
-	// aliases the index it reads alias chains through; both nil in a walk of a
-	// registry.
-	node    func(TypeID) (TypeDef, bool)
-	aliases *AliasChainIndex
+	// node is the lookup a flattening over no registry reads in its place, nil
+	// in a walk of a registry, and aliases the index it reads alias chains
+	// through: the caller's, or in a walk of a registry its own, built on first
+	// use (resolve), which counts in aliasReads the alias scalars it reads.
+	node       func(TypeID) (TypeDef, bool)
+	aliases    *AliasChainIndex
+	aliasReads *int
 	// met numbers each model the walk has met in the order it met them, until
 	// it reads the model, and marks each entry target naming no model.
 	met map[TypeID]int
@@ -123,11 +121,6 @@ type flattener struct {
 	required map[string]bool
 	// unflattened are the entry targets naming no model, in walk order.
 	unflattened []TypeID
-	// aliasOf places each alias scalar read through in aliasEnds, which holds
-	// the type its chain stands for, so a chain is read once however many
-	// entries name it.
-	aliasOf   map[TypeID]int
-	aliasEnds []TypeID
 	// sensitivity holds, for each type a redaction is read through, whether
 	// its Base reaches a Sensitive type, false while the type is on the chain
 	// being read, so a chain is read once however many declarations name it.
@@ -341,42 +334,39 @@ func (f *flattener) parent(target TypeID, from *frame) (TypeID, *Model, bool) {
 
 // resolve returns the type id stands for: id itself unless it names an alias
 // scalar, else the type at the end of its chain, or on a cyclic chain one of
-// the cycle's scalars, which is no model either way. Each scalar is read once
-// per walk.
+// the cycle's scalars, which is no model either way. A walk of a registry reads
+// each scalar once, through an index of its own, and takes a step for each
+// alias that index reads beside the one for id, as a walk reading each chain
+// one link at a time, and each once, would.
 func (f *flattener) resolve(id TypeID) TypeID {
-	if f.aliases != nil {
-		f.steps++
+	f.steps++
+	if f.node != nil {
 		end, _, _ := f.aliases.ChainEnd(id)
 		return end
 	}
-	var path []TypeID
-	cur := id
-	for {
-		f.steps++
-		if at, seen := f.aliasOf[cur]; seen {
-			if at != aliasOnChain {
-				cur = f.aliasEnds[at]
-			}
-			break
-		}
-		base, alias := AliasBase(f.types, cur)
-		if !alias {
-			break
-		}
-		if f.aliasOf == nil {
-			f.aliasOf = map[TypeID]int{}
-		}
-		f.aliasOf[cur] = aliasOnChain
-		path = append(path, cur)
-		cur = base
+	if _, alias := AliasBase(f.types, id); !alias {
+		return id
 	}
-	if len(path) > 0 {
-		for _, typeID := range path {
-			f.aliasOf[typeID] = len(f.aliasEnds)
-		}
-		f.aliasEnds = append(f.aliasEnds, cur)
+	if f.aliases == nil {
+		f.aliases, f.aliasReads = registryAliasIndex(f.types)
 	}
-	return cur
+	read := *f.aliasReads
+	end, _, _ := f.aliases.ChainEnd(id)
+	f.steps += *f.aliasReads - read
+	return end
+}
+
+// registryAliasIndex returns an index over types and the count of the alias
+// scalars it has read.
+func registryAliasIndex(types TypeRegistry) (*AliasChainIndex, *int) {
+	reads := new(int)
+	return NewAliasChainIndex(func(id TypeID) (TypeDef, bool) {
+		typeDef, held := types[id]
+		if _, alias := AliasBase(types, id); alias {
+			*reads++
+		}
+		return typeDef, held
+	}), reads
 }
 
 // emit reads the model id names: each of its own properties, in source order,

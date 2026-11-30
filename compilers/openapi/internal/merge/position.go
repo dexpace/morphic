@@ -51,7 +51,7 @@ func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) posi
 		}
 	}
 	positionValue.winner = positionValue.widestCone()
-	positionValue.conjuncts = positionValue.composition(registry{g.resolve})
+	positionValue.conjuncts = positionValue.composition(g.registry())
 	return positionValue
 }
 

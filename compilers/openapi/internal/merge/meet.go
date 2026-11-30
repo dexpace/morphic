@@ -46,7 +46,7 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 	}
 	all := append([]member{base}, partners...)
 	nodes := make([]ir.TypeDef, len(all))
-	reg := registry{b.f.g.resolve}
+	reg := b.f.g.registry()
 	for k, member := range all {
 		td, ok := reg.resolve(member.ref.Target)
 		if !ok {
@@ -213,7 +213,7 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 		base, partners := position.meeting(all)
 		target = b.meetNode(base, partners, pointer, depth+1)
 	}
-	ref := position.null(registry{b.f.g.resolve}, all, depth+1)
+	ref := position.null(b.f.g.registry(), all, depth+1)
 	ref.Target = target
 	return ref
 }
@@ -270,9 +270,9 @@ func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef)
 }
 
 // disagree is folding.disagree, heard only where the build is not a dry run.
-func (b *builder) disagree(i, kept int, detail string, agrees func(j int) bool) {
+func (b *builder) disagree(i, kept int, field, detail string, agrees func(j int) bool) {
 	if !b.dry {
-		b.f.disagree(i, kept, detail, agrees)
+		b.f.disagree(i, kept, field, detail, agrees)
 	}
 }
 
@@ -287,7 +287,7 @@ func (b *builder) differ(decl, kept int, field string, agrees func(j int) bool) 
 	keptBy := keptDeclaration(b.f, kept, agrees, jointField)
 	notePair(b.f, decl, keptBy, ir.SeverityInfo, diag.DegradedConstruct, fmt.Sprintf(
 		"declarations of field %q give the %s of a type it holds differently; kept the one the declaration at %s "+
-			"gives over the one at %s, which %s", b.f.merged.WireName, field, b.f.at(keptBy, decl), b.f.at(decl, decl),
+			"gives over the one at %s, which %s", b.f.merged.WireName, field, atOf(b.f, keptBy, decl, jointField), atOf(b.f, decl, decl, jointField),
 		b.f.decls[decl].keptAs()), jointField)
 }
 

@@ -324,7 +324,7 @@ func noLiveBranchWhy(loweringContext lowering.Ctx, schema *statement.Schema) str
 		return "each of its branches requires a member the closure beside it refuses, or shares no kind with the rest, so no instance satisfies them together"
 	case writesConjuncts(schema) && ownsElectedUnion(loweringContext, schema):
 		return "none of its branches shares a kind with the allOf beside it, so no instance satisfies them together"
-	case readElectedUnion(loweringContext, schema).restObject:
+	case readElectedUnion(loweringContext, schema).restKinds&kindObject != 0:
 		return "none of its branches admits an object its body admits, so no variant conjoining the two would hold a value"
 	default:
 		return "none of its branches shares a kind with the rest of this schema, so no instance satisfies them together"
@@ -420,7 +420,7 @@ func passedDead(loweringContext lowering.Ctx, branches []statement.Subschema) []
 func diagDeadAtUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, besideObject bool) []ir.Diagnostic {
 	reading := readElectedUnion(loweringContext, schema)
 	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
-	if !ok || reading.restObject && !besideObject {
+	if !ok || reading.restKinds&kindObject != 0 && !besideObject {
 		return nil
 	}
 	branches, key, _ := unionAtValue.branches(loweringContext)
@@ -492,6 +492,27 @@ func diagUnelectedDead(loweringContext lowering.Ctx, schema *statement.Schema, p
 		diags = append(diags, diagDeadBranchesAt(loweringContext, u.branches(), dead, u.keyword, pointer+u.rel+ids.Ptr(u.keyword))...)
 	}
 	return diags
+}
+
+// diagNullRefusedTwice is the one warning schema, written at pointer, draws
+// where the oneOf its conjunction elects refuses the null the rest admits
+// (unionReading.refusesNull) and the policy reads no null back in. It names
+// at the keyword the branches null matches, as a null shared twice is named
+// (docs/compilers/openapi.md#union-null-only).
+func diagNullRefusedTwice(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	reading := readElectedUnion(loweringContext, schema)
+	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
+	if !ok || !reading.refusesNull || schemaAdmitsNull(loweringContext, schema) {
+		return nil
+	}
+	branches, key, _ := unionAtValue.branches(loweringContext)
+	var names []string
+	for _, i := range oneOfLeavesNullTwice(loweringContext, branches, reading.dead) {
+		names = append(names, key+"/"+strconv.Itoa(i))
+	}
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, unionAtValue.at+ids.Ptr(key),
+		"null matches %d of the %d branches of this oneOf (%s), which a oneOf refuses, so no null satisfies this schema "+
+			"though the rest of it admits null", len(names), len(branches), strings.Join(names, ", "))}
 }
 
 // deadAgainst marks each of branches whose declared kinds rest admits none of.
