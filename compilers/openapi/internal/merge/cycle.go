@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -107,8 +108,10 @@ func componentOwn(members []*ModelPropertyDeclarations) map[string][]declaration
 // holds, where at least two are: a chain of pairwise folds in the order they
 // are written, each folding what the ones before it gave, as a hierarchy folds
 // what the level below it settled (foldedSoFar), every member taking the last
-// at an identity of its own (take). Each report lists every member's field as
-// decided.
+// at an identity of its own (take). What a step mints is a working value
+// (stagedMints), so each step mints at the keys the last does, and the
+// registry holds the last fold's nodes alone. Each report lists every
+// member's field as decided.
 func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []declaration) []ir.Diagnostic {
 	if len(decls) < 2 {
 		return nil
@@ -119,21 +122,26 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 	var diags []ir.Diagnostic
 	var merged ir.Property
 	var valueSites map[string]ir.Provenance
+	step := merger
+	step.staged = &stagedMints{FieldDeclarationContext: merger.Walk, nodes: map[ir.TypeID]stagedMint{},
+		registered: merger.registryLookup(), heldAsPart: map[ir.TypeID]bool{}}
+	step.Walk = step.staged
 	so := written[0]
 	for _, next := range written[1:] {
 		pair := []declaration{so, next}
 		valueSites = map[string]ir.Provenance{}
-		merger.valueSites = valueSites
+		step.valueSites = valueSites
 		var stepDiags []ir.Diagnostic
-		merged, stepDiags = merger.foldAt(pair, field, assembledFrom(pair))
-		merger.discardDropped(pair, merged)
+		merged, stepDiags = step.foldAt(pair, field, assembledFrom(pair))
+		step.discardDropped(pair, merged)
 		diags = append(diags, stepDiags...)
-		so = foldedSoFar(merger, merged, pair, valueSites)
+		so = foldedSoFar(step, merged, pair, valueSites)
 	}
-	assembled := assembledFrom(written)
+	diags = append(diags, step.staged.commit(merger, merged)...)
+	assembled, typeSites := assembledFrom(written), merger.typeSites(merged, written)
 	for _, member := range members {
 		id := member.take(merger, merged, assembled)
-		member.typeAt[wire], member.valueAt[wire] = merger.typeSites(merged, written), valueSites
+		member.typeAt[wire], member.valueAt[wire] = typeSites, valueSites
 		diags = deciding(diags, id)
 	}
 	return diags
@@ -210,4 +218,108 @@ func componentTables(members []*ModelPropertyDeclarations, own map[string][]decl
 		out[member.m.ID] = member.members(shared, single)
 	}
 	return out
+}
+
+// stagedMints is the walk the steps of a cycle's fold mint through: the walk
+// the cycle settles under, but that a node a step mints is placed as Mint
+// places it (FieldDeclarationContext.Stage) and held here, keyed by the ID it
+// would be registered under, a later step's replacing an earlier one's. No
+// registry holds them until the last step commits those its member reaches.
+type stagedMints struct {
+	FieldDeclarationContext
+	nodes map[ir.TypeID]stagedMint
+	// registered is the lookup of the registry the cycle settles in.
+	registered func(ir.TypeID) (ir.TypeDef, bool)
+	// heldAsPart marks each ID whose node a step replaced by one holding it
+	// as a part, as a composition of the two holds the one before: no ID is
+	// left to register the one replaced at.
+	heldAsPart map[ir.TypeID]bool
+}
+
+// stagedMint is one node a step minted and what Mint takes to register it.
+type stagedMint struct {
+	node               ir.TypeDef
+	pointer            jsontext.Pointer
+	brought, assembled []jsontext.Pointer
+}
+
+// Mint places node as the walk's Mint would and holds it, registering
+// nothing (FieldDeclarationContext.Mint).
+func (staged *stagedMints) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
+	id := staged.Stage(pointer, node, assembled)
+	if _, replaces := staged.nodes[id]; replaces && slices.Contains(slices.Collect(ir.TypeEdges(node)), id) {
+		staged.heldAsPart[id] = true
+	}
+	staged.nodes[id] = stagedMint{node: node, pointer: pointer, brought: brought, assembled: assembled}
+	return id
+}
+
+// lookup returns the node a step reads at id: the one staged there, else the
+// registry's.
+func (staged *stagedMints) lookup(id ir.TypeID) (ir.TypeDef, bool) {
+	if held, ok := staged.nodes[id]; ok {
+		return held.node, true
+	}
+	return staged.registered(id)
+}
+
+// IsComposedOf reports whether id is composed of target
+// (FieldDeclarationContext.IsComposedOf): a node staged reads its own edges,
+// each staged one in turn under a seen-set, and the walk answers the rest, as
+// it answers for a node a fold minted.
+func (staged *stagedMints) IsComposedOf(id, target ir.TypeID) bool {
+	if _, held := staged.nodes[id]; !held {
+		return staged.FieldDeclarationContext.IsComposedOf(id, target)
+	}
+	seen := map[ir.TypeID]bool{id: true}
+	for queue := []ir.TypeID{id}; len(queue) > 0; queue = queue[1:] {
+		for _, part := range ir.ComposedOf(staged.nodes[queue[0]].node) {
+			_, held := staged.nodes[part]
+			switch {
+			case part == target:
+				return true
+			case held:
+				if !seen[part] {
+					seen[part] = true
+					queue = append(queue, part)
+				}
+			case staged.FieldDeclarationContext.IsComposedOf(part, target):
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// commit mints through merger's walk each staged node merged, the member the
+// last step folded to, reaches, in the order of their IDs, and reports an
+// internal error where the walk registers one under another ID than it
+// staged it at, or where one holds as a part the node it replaced, which is
+// lost. A node no step after it kept is never registered.
+func (staged *stagedMints) commit(merger Merger, merged ir.Property) []ir.Diagnostic {
+	reached := map[ir.TypeID]bool{}
+	queue := slices.Collect(ir.TypeEdges(&ir.Model{Properties: []ir.Property{merged}}))
+	for ; len(queue) > 0; queue = queue[1:] {
+		held, ok := staged.nodes[queue[0]]
+		if !ok || reached[queue[0]] {
+			continue
+		}
+		reached[queue[0]] = true
+		queue = slices.AppendSeq(queue, ir.TypeEdges(held.node))
+	}
+	var diags []ir.Diagnostic
+	for _, id := range slices.Sorted(maps.Keys(reached)) {
+		held := staged.nodes[id]
+		at := merger.Doc.At(held.pointer, held.assembled...)
+		if staged.heldAsPart[id] {
+			diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, at,
+				"internal: a step of a cycle's fold holds as a part the node an earlier step staged at %s, "+
+					"which no other ID can register", id))
+		}
+		if minted := merger.Walk.Mint(held.pointer, held.node, held.brought, held.assembled); minted != id {
+			diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, at,
+				"internal: a cycle's fold staged a node at %s, which the walk registered at %s", id, minted))
+		}
+	}
+	return diags
 }

@@ -116,9 +116,9 @@ type stubWalk struct {
 }
 
 // Mint is FieldDeclarationContext.Mint.
-func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, _ []jsontext.Pointer) ir.TypeID {
+func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
 	common := node.Common()
-	common.ID = composedAt(pointer)
+	common.ID = w.Stage(pointer, node, assembled)
 	w.reg[common.ID] = node
 	w.minted++
 	if w.brought == nil {
@@ -126,6 +126,12 @@ func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, _ []
 	}
 	w.brought[common.ID] = brought
 	return common.ID
+}
+
+// Stage is FieldDeclarationContext.Stage: the node takes composedAt's ID.
+func (w *stubWalk) Stage(pointer jsontext.Pointer, node ir.TypeDef, _ []jsontext.Pointer) ir.TypeID {
+	node.Common().ID = composedAt(pointer)
+	return node.Common().ID
 }
 
 // Interned is FieldDeclarationContext.Interned.

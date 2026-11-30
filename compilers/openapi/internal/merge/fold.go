@@ -58,6 +58,10 @@ type Merger struct {
 	// takes from one declaration is written (singleSource), for the member a
 	// settlement folds, whose reports a fold composing it sites there.
 	valueSites map[string]ir.Provenance
+	// staged, when non-nil, holds the nodes the steps of a cycle's fold have
+	// minted, which no registry holds (stagedMints), and is read before the
+	// registry.
+	staged *stagedMints
 }
 
 // FieldDeclarationContext is what a fold asks of the walk that declared the
@@ -73,6 +77,12 @@ type FieldDeclarationContext interface {
 	// what a node no schema is written at is assembled from
 	// (folding.assembled); each is nil otherwise.
 	Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID
+	// Stage places node as Mint would, filling its TypeCommon and an enum's
+	// member IDs, and returns the ID Mint registers it under, registering and
+	// noting nothing: the working value of a step of a cycle's fold
+	// (SettleCompositionCycle). Mint of a node Stage placed at pointer places
+	// it alike.
+	Stage(pointer jsontext.Pointer, node ir.TypeDef, assembled []jsontext.Pointer) ir.TypeID
 	// Interned reports whether a node stands at the pointer at names, read in
 	// at's own document, which only the finished registry can answer.
 	Interned(at ir.Provenance) bool
@@ -113,10 +123,26 @@ const (
 	InstanceNull
 )
 
-// resolve looks the type id names up in the registry.
+// resolve looks the type id names up in the registry, or, for a step of a
+// cycle's fold, among the nodes the steps staged first (stagedMints.lookup).
 func (g *Merger) resolve(id ir.TypeID) (ir.TypeDef, bool) {
+	if g.staged != nil {
+		return g.staged.lookup(id)
+	}
 	td, ok := g.Reg[id]
 	return td, ok
+}
+
+// registryLookup is the lookup g's registry is read through: the one the
+// run's readings read, or for a Merger naming none its own over Reg.
+func (g *Merger) registryLookup() func(ir.TypeID) (ir.TypeDef, bool) {
+	if g.AliasChainReadings != nil {
+		return g.AliasChainReadings.node
+	}
+	return func(id ir.TypeID) (ir.TypeDef, bool) {
+		td, ok := g.Reg[id]
+		return td, ok
+	}
 }
 
 // judgeAt is the judgment over g's registry of two declarations whose types
@@ -126,7 +152,13 @@ func (g *Merger) judgeAt(a, b []ir.Provenance) typeJudge {
 }
 
 // registry is what g's judgments read of the registry and its alias chains.
+// A step of a cycle's fold reads its chains afresh at each question: a node it
+// staged at one ID is replaced by the next step's, which no reading held for
+// the run may have read.
 func (g *Merger) registry() registry {
+	if g.staged != nil {
+		return registry{resolve: g.resolve}
+	}
 	return registry{resolve: g.resolve, readings: g.AliasChainReadings}
 }
 

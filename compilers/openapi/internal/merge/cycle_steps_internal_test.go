@@ -1,0 +1,270 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package merge
+
+import (
+	"encoding/json/jsontext"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/ir"
+)
+
+// countingWalk is a stubWalk counting what a fold asks of it, and the nodes
+// it mints.
+type countingWalk struct {
+	*stubWalk
+	asked int
+}
+
+func (w *countingWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
+	w.asked++
+	return w.stubWalk.Mint(pointer, node, brought, assembled)
+}
+
+func (w *countingWalk) Stage(pointer jsontext.Pointer, node ir.TypeDef, assembled []jsontext.Pointer) ir.TypeID {
+	w.asked++
+	return w.stubWalk.Stage(pointer, node, assembled)
+}
+
+func (w *countingWalk) Interned(at ir.Provenance) bool {
+	w.asked++
+	return w.stubWalk.Interned(at)
+}
+
+func (w *countingWalk) IsComposedOf(id, target ir.TypeID) bool {
+	w.asked++
+	return w.stubWalk.IsComposedOf(id, target)
+}
+
+func (w *countingWalk) Alike(a, b ir.Provenance) bool {
+	w.asked++
+	return w.stubWalk.Alike(a, b)
+}
+
+func (w *countingWalk) Admits(at ir.Provenance, kind JSONInstanceKind) (admits, exact bool) {
+	w.asked++
+	return w.stubWalk.Admits(at, kind)
+}
+
+// composedNodes returns the IDs reg holds in the composed namespace a fold
+// mints in.
+func composedNodes(reg ir.TypeRegistry) []string {
+	var out []string
+	for id := range reg {
+		if strings.HasPrefix(string(id), "type/composed/") {
+			out = append(out, string(id))
+		}
+	}
+	return out
+}
+
+// TestSettleCompositionCycle_EachStepMintsAWorkingValue pins a three-model
+// ring whose every step meets two enums apart, as cyc3enum writes it: each
+// step's enum is a working value, so the walk registers one node, the last
+// step's, at the least member's key, every model takes it, holding the values
+// all three meet to, and nothing is reported, whether the Merger reads the
+// run's readings of its chains or none.
+func TestSettleCompositionCycle_EachStepMintsAWorkingValue(t *testing.T) {
+	t.Parallel()
+	for _, runReadings := range []bool{true, false} {
+		reg := cycleRegistry()
+		enum := func(id ir.TypeID, values ...string) ir.TypeID {
+			members := make([]ir.EnumMember, len(values))
+			for i, value := range values {
+				members[i] = ir.EnumMember{Value: stringValue(value)}
+			}
+			reg[id] = &ir.Enum{ID: id, ValueType: ir.PrimitiveString, Members: members}
+			return id
+		}
+		members := cycleOf(reg,
+			cycleMember{name: "A", next: "B", target: enum("type/enum/A", "a", "b", "c", "d")},
+			cycleMember{name: "B", next: "C", target: enum("type/enum/B", "b", "c", "d", "e")},
+			cycleMember{name: "C", next: "A", target: enum("type/enum/C", "c", "d", "e", "f")})
+		stubbed, _ := stubMerger(reg)
+		if !runReadings {
+			stubbed.AliasChainIndex, stubbed.AliasChainReadings = nil, nil
+		}
+
+		diags, _ := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+
+		assert.Empty(t, diags, "run's readings %t", runReadings)
+		assert.Equal(t, 1, stubbed.walk.minted, "run's readings %t: the last step's node alone is registered", runReadings)
+		minted := composedAt("/A/allOf/properties/id")
+		assert.Equal(t, []string{string(minted)}, composedNodes(reg), "run's readings %t", runReadings)
+		for _, id := range []ir.TypeID{"type/A", "type/B", "type/C"} {
+			assert.Equal(t, minted, idOf(t, reg, id).Type.Target, "run's readings %t: %s", runReadings, id)
+		}
+		enumNode, ok := reg[minted].(*ir.Enum)
+		require.True(t, ok, "run's readings %t: %s is an enum", runReadings, minted)
+		var values []string
+		for _, member := range enumNode.Members {
+			values = append(values, member.Value.String)
+		}
+		assert.Equal(t, []string{"c", "d"}, values, "run's readings %t", runReadings)
+	}
+}
+
+// closingRangeCycle builds a ring of n models in reg, each declaring id as an
+// alias of integer, those at an even place raising a minimum to it and the
+// rest lowering a maximum to 10n less it, so no step's two types hold one
+// another and each step of the cycle's fold mints their meet.
+func closingRangeCycle(reg ir.TypeRegistry, n int) []*ModelPropertyDeclarations {
+	members := make([]cycleMember, n)
+	for i := range members {
+		alias := ir.TypeID(fmt.Sprintf("type/bound/%d", i))
+		bounds := &ir.Constraints{Max: new(ir.BigVal(fmt.Sprint(10*n - i)))}
+		if i%2 == 0 {
+			bounds = &ir.Constraints{Min: new(ir.BigVal(fmt.Sprint(i)))}
+		}
+		reg[alias] = &ir.Scalar{ID: alias, Base: &ir.TypeRef{Target: "type/primitive/integer"}, Constraints: bounds}
+		members[i] = cycleMember{name: fmt.Sprintf("C%04d", i), next: fmt.Sprintf("C%04d", (i+1)%n), target: alias}
+	}
+	return cycleOf(reg, members...)
+}
+
+// TestSettleCompositionCycle_ALongCycleMintingAtEachStepGrowsLinearly pins
+// the cost of a cycle every step of whose fold mints: at 250, 500 and 1,000
+// models, what the folds ask of the walk and read of the registry grows
+// linearly, the walk registers one node, and every model takes it.
+func TestSettleCompositionCycle_ALongCycleMintingAtEachStepGrowsLinearly(t *testing.T) {
+	t.Parallel()
+	var counts [3]int
+	for i, n := range []int{250, 500, 1000} {
+		reg := cycleRegistry()
+		members := closingRangeCycle(reg, n)
+		reads := 0
+		stubbed, _ := stubMergerOver(reg, func(id ir.TypeID) (ir.TypeDef, bool) {
+			reads++
+			typeDef, ok := reg[id]
+			return typeDef, ok
+		})
+		walk := &countingWalk{stubWalk: stubbed.walk}
+		stubbed.Walk = walk
+
+		diags, _ := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+
+		require.Empty(t, diags, "%d models", n)
+		minted := composedAt("/C0000/allOf/properties/id")
+		require.Equal(t, []string{string(minted)}, composedNodes(reg), "%d models", n)
+		require.Equal(t, 1, stubbed.walk.minted, "%d models", n)
+		node, ok := reg[minted].(*ir.Scalar)
+		require.True(t, ok, "%d models: %s is a scalar", n, minted)
+		want := &ir.Constraints{Min: new(ir.BigVal(fmt.Sprint(n - 2))), Max: new(ir.BigVal(fmt.Sprint(9*n + 1)))}
+		assert.True(t, sameBounds(want, node.Constraints), "%d models: %+v", n, node.Constraints)
+		for _, member := range members {
+			require.Equal(t, minted, idOf(t, reg, member.m.ID).Type.Target, "%d models: %s", n, member.m.ID)
+		}
+		counts[i] = walk.asked + reads
+	}
+	assertMarginalGrowth(t, counts, "what a minting cycle of 250, 500 and 1,000 models asks and reads")
+}
+
+// TestStagedMints_ReadsAStagedNodesCompositionFromItsOwnEdges pins what a step
+// of a cycle's fold asks of whether one type composes another: a staged model
+// reads its own edges, each staged part in turn, once even where they compose
+// one another, and asks the walk of a registered part, as the walk reads a
+// node a fold minted; a type no step staged is the walk's alone.
+func TestStagedMints_ReadsAStagedNodesCompositionFromItsOwnEdges(t *testing.T) {
+	t.Parallel()
+	reg := ir.TypeRegistry{
+		"type/R": &ir.Model{ID: "type/R", Base: &ir.TypeRef{Target: "type/X"}},
+		"type/X": &ir.Model{ID: "type/X"},
+		"type/T": &ir.Model{ID: "type/T"},
+	}
+	staged := &stagedMints{FieldDeclarationContext: &stubWalk{reg: reg}, registered: stubResolve(reg), nodes: map[ir.TypeID]stagedMint{
+		"type/S1": {node: &ir.Model{ID: "type/S1", Base: &ir.TypeRef{Target: "type/S2"}, Mixins: []ir.TypeRef{{Target: "type/R"}}}},
+		"type/S2": {node: &ir.Model{ID: "type/S2", Base: &ir.TypeRef{Target: "type/T"}, Mixins: []ir.TypeRef{{Target: "type/S1"}}}},
+	}}
+
+	for _, tc := range []struct {
+		id, target ir.TypeID
+		want       bool
+	}{
+		{"type/S1", "type/S2", true},
+		{"type/S1", "type/T", true},
+		{"type/S1", "type/X", true},
+		{"type/S1", "type/Y", false},
+		{"type/R", "type/X", true},
+		{"type/R", "type/S1", false},
+	} {
+		assert.Equal(t, tc.want, staged.IsComposedOf(tc.id, tc.target), "%s of %s", tc.id, tc.target)
+	}
+	held, ok := staged.lookup("type/S2")
+	require.True(t, ok)
+	assert.Equal(t, ir.TypeID("type/S2"), held.Common().ID, "a staged node is read before the registry")
+	held, ok = staged.lookup("type/T")
+	require.True(t, ok)
+	assert.Same(t, reg["type/T"], held, "a node no step staged is the registry's")
+}
+
+// misplacingWalk registers a node under another ID than it stages it at.
+type misplacingWalk struct {
+	*stubWalk
+}
+
+func (w misplacingWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
+	return w.stubWalk.Mint(pointer+"/elsewhere", node, brought, assembled)
+}
+
+// TestSettleCompositionCycle_ANodeRegisteredApartFromItsStageIsAnError pins
+// the check on the commit of a cycle's fold: a walk registering the last
+// step's node under another ID than it staged it at, which would leave every
+// member naming a node the registry lacks, is an internal error at the key.
+func TestSettleCompositionCycle_ANodeRegisteredApartFromItsStageIsAnError(t *testing.T) {
+	t.Parallel()
+	reg := cycleRegistry()
+	members := closingRangeCycle(reg, 3)
+	stubbed, _ := stubMerger(reg)
+	stubbed.Walk = misplacingWalk{stubWalk: stubbed.walk}
+
+	diags, _ := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
+	assert.Equal(t, ir.SeverityError, diags[0].Severity)
+	assert.Equal(t, jsontext.Pointer("/C0000/allOf/properties/id"), diags[0].Provenance.Pointer)
+	assert.Contains(t, diags[0].Message, string(composedAt("/C0000/allOf/properties/id")))
+}
+
+// TestSettleCompositionCycle_AStepHoldingTheNodeItReplacesIsAnError pins the
+// guard on a ring of three models each redeclaring id as a model declaring a
+// member of its own: the second step composes the first step's model with the
+// third declaration's, holding as a part the node it replaces at the one key
+// both mint at, so the first is lost. That is reported as an internal error,
+// never left silently naming itself.
+func TestSettleCompositionCycle_AStepHoldingTheNodeItReplacesIsAnError(t *testing.T) {
+	t.Parallel()
+	reg := cycleRegistry()
+	for _, name := range []string{"A", "B", "C"} {
+		id := ir.TypeID("type/m/" + name)
+		reg[id] = &ir.Model{ID: id, Properties: []ir.Property{declared(name, "type/primitive/string", "/m/"+name+"/properties/"+name)}}
+	}
+	members := cycleOf(reg,
+		cycleMember{name: "A", next: "B", target: "type/m/A"},
+		cycleMember{name: "B", next: "C", target: "type/m/B"},
+		cycleMember{name: "C", next: "A", target: "type/m/C"})
+	stubbed, _ := stubMerger(reg)
+
+	diags, _ := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+
+	minted := composedAt("/A/allOf/properties/id")
+	model, ok := reg[minted].(*ir.Model)
+	require.True(t, ok, "%s is a model", minted)
+	require.Contains(t, ir.ComposedOf(model), minted, "the last step's model holds the one it replaced")
+	var internal []ir.Diagnostic
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.InternalInvariant {
+			internal = append(internal, diagnostic)
+		}
+	}
+	require.Len(t, internal, 1)
+	assert.Equal(t, ir.SeverityError, internal[0].Severity)
+	assert.Contains(t, internal[0].Message, "holds as a part the node an earlier step staged at "+string(minted))
+}

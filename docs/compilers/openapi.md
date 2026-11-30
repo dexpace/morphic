@@ -3546,7 +3546,9 @@ are declared in decides nothing, nor their names. The models of a cycle of compo
 unit: each name's declarations, every model's own and those parts outside the cycle bring, fold as a
 chain of pairwise folds in the order they are written, every model taking the last at an identity of
 its own, and each report is said once, deciding every model's member; a node the fold mints stands at
-`<model>/allOf/properties/<name>` for the model of least ID.
+`<model>/allOf/properties/<name>` for the model of least ID. What each pairwise fold mints is a
+working value the next reads, so every fold mints at those keys and the registry holds only the last
+fold's nodes.
 The declarations are read in the order the source writes them, a `$ref` entry's where the entry is
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
