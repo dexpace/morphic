@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"encoding/json/jsontext"
 	"maps"
 	"slices"
 	"strings"
@@ -275,8 +276,9 @@ func TestCollapsedUnion_KeepsEveryUnreadKeywordItCannotHold(t *testing.T) {
 // alone beside a union of other kinds, flat or beside an allOf, and the 3.0
 // null written as a value set, to a body every branch shares no kind with:
 // the position is the closed empty Enum, keeping the union once, with one
-// warning that no instance satisfies it, but at 3.0, whose `nullable: true`
-// the nullable-inference policy reads as null for the whole conjunction
+// warning that no instance satisfies it; at 3.0, whose `nullable: true` the
+// nullable-inference policy reads as null for the whole conjunction, that
+// warning sits at the union and names the dead branches alone
 // (docs/compilers/openapi.md#union-beside-structure).
 func TestCollapsedUnion_ANullTypeKillsEveryOtherBranch(t *testing.T) {
 	t.Parallel()
@@ -298,11 +300,12 @@ func TestCollapsedUnion_ANullTypeKillsEveryOtherBranch(t *testing.T) {
 			warned := slices.DeleteFunc(diagsUnder(diags, "/components/schemas/"+name), func(diagnostic ir.Diagnostic) bool {
 				return diagnostic.Code != diag.UnsatisfiableSchema
 			})
-			want := 1
+			require.Len(t, warned, 1, "%s %s", version, name)
 			if version == "3.0.3" {
-				want = 0 // the policy admits that null, which every conjunct then shares
+				// The policy's null is a value of the position: the branches alone are reported.
+				assert.Equal(t, jsontext.Pointer("/components/schemas/"+name+"/anyOf"), warned[0].Provenance.Pointer, name)
+				assert.Contains(t, warned[0].Message, "so no instance satisfies them", name)
 			}
-			assert.Len(t, warned, want, "%s %s", version, name)
 		}
 	}
 }

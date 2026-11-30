@@ -71,8 +71,9 @@ func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 							name := fmt.Sprintf("%s/%s/%s/%s/ref=%t/%s", version, rest.name, branch.name, keyword, ref, spelling)
 							t.Run(name, func(t *testing.T) {
 								t.Parallel()
+								widened := rest.null && version == "3.0.3" && !ref
 								checkNullShared(t, version, keyword, rest.schema[version], branch.schema[version], ref, spelling,
-									rest.null && (branch.null || version == "3.0.3" && !ref))
+									rest.null && branch.null || widened, widened)
 							})
 						}
 					}
@@ -86,8 +87,10 @@ func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 // written as spelling says: beside an allOf of rest, on an entry beside it, or
 // beside the $ref to it, the rest a $ref where ref says, in both orders of the
 // branches and of the components, and holds what P lowers to to shared,
-// whether the two share a value: only null can be one.
-func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bool, spelling string, shared bool) {
+// whether the two share a value: only null can be one. Where widened says the
+// policy reads that null for the whole conjunction, the branch of another kind
+// is still reported dead, once, at the union.
+func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bool, spelling string, shared, widened bool) {
 	t.Helper()
 	for _, branches := range []string{"{$ref: '#/components/schemas/Str'}, " + branch, branch + ", {$ref: '#/components/schemas/Str'}"} {
 		restAt := rest
@@ -118,6 +121,11 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 			}
 			for _, diagnostic := range diags {
 				assert.NotContains(t, diagnostic.Message, "so no instance satisfies this schema", "null is a value the two share")
+			}
+			if widened {
+				union := map[string]string{"beside": "/components/schemas/P/", "entry": "/components/schemas/P/allOf/1/"}[spelling] + keyword
+				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: union,
+					contains: []string{"no value with the rest of the schema", "so no instance satisfies"}}})
 			}
 			enum, ok := typeByName(doc, "P").(*ir.Enum)
 			require.True(t, ok, "the position admits null alone")

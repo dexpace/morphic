@@ -324,6 +324,7 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 	var branchDiags []ir.Diagnostic
 	if built.node != nil {
 		branchDiags = preserveNullOnlyUnion(loweringContext, built.node, st.position(schema), schema, pointer)
+		branchDiags = append(branchDiags, diagWidenedDead(loweringContext, st.position(schema), st.pointer(pointer))...)
 		if st.of == nil {
 			branchDiags = append(branchDiags, keepEntriesUnread(loweringContext, ts, built.node, schema, pointer, read)...)
 			branchDiags = append(branchDiags, keepEntryUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)

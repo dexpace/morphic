@@ -361,9 +361,39 @@ func keepOwnUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 // by its path from there with the kinds it admits. The union is kept whole, as
 // no variant of it stands (docs/compilers/openapi.md#union-beside-structure).
 func diagDeadBesideBody(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	if readElectedUnion(loweringContext, schema).restObject {
+		return nil
+	}
+	return diagDeadAtUnion(loweringContext, schema, pointer)
+}
+
+// diagWidenedDead is the report of the dead branches of a union leaving the
+// position, schema written at pointer, the null alone the nullable-inference
+// policy reads in for its whole conjunction (unionReading.widened): one
+// warning at the union's keyword naming them, beside a rest holding an object
+// too, since the Enum keeps the union whole, and none for the position, which
+// admits that null.
+func diagWidenedDead(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	reading := readElectedUnion(loweringContext, schema)
+	if !reading.widened {
+		return nil
+	}
+	if names, key, at := refusedBranches(loweringContext, schema, pointer); reading.refused && len(names) > 0 {
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
+			"every branch of this %s requires a member the additionalProperties beside it refuses (%s), so no instance "+
+				"satisfies them: the %s is kept verbatim under Unmodeled", key, strings.Join(names, "; "), key)}
+	}
+	return diagDeadAtUnion(loweringContext, schema, pointer)
+}
+
+// diagDeadAtUnion is the one warning the union the conjunction of schema,
+// written at pointer, elects draws where some of its branches are dead
+// (readElectedUnion), at the union's keyword, naming each by its path from
+// there with the kinds it admits; none where none is.
+func diagDeadAtUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	reading := readElectedUnion(loweringContext, schema)
 	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
-	if !ok || reading.restObject || !slices.Contains(reading.dead, true) {
+	if !ok || !slices.Contains(reading.dead, true) {
 		return nil
 	}
 	branches, key, _ := unionAtValue.branches(loweringContext)
@@ -434,10 +464,24 @@ func diagNoLiveBeside(loweringContext lowering.Ctx, schema, position *statement.
 // the closure the position takes refuses (closureRefuses), each named by its
 // path from the position with the members refused.
 func diagRefusedBranches(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	names, key, _ := refusedBranches(loweringContext, schema, pointer)
+	if len(names) == 0 {
+		return nil
+	}
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer,
+		"every branch of this %s requires a member the additionalProperties beside it refuses (%s), so no instance "+
+			"satisfies this schema, which lowers as the rest of it", key, strings.Join(names, "; "))}
+}
+
+// refusedBranches names, by path from pointer, each branch of the union the
+// conjunction of schema, written at pointer, elects with the members it
+// requires that a closure beside it refuses, with the union's keyword and
+// where it is written; none where no closure stands beside it.
+func refusedBranches(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) ([]string, string, jsontext.Pointer) {
 	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
 	closer := closerOf(schema, allOfEntries(loweringContext, schema, pointer))
 	if !ok || closer.schema == nil {
-		return nil
+		return nil, "", ""
 	}
 	branches, key, _ := unionAtValue.branches(loweringContext)
 	names := make([]string, 0, len(branches))
@@ -448,12 +492,7 @@ func diagRefusedBranches(loweringContext lowering.Ctx, schema *statement.Schema,
 			names = append(names, pathFrom(pointer, unionAtValue.at+ids.Ptr(key, strconv.Itoa(i)))+": "+strings.Join(refused, ", "))
 		}
 	}
-	if len(names) == 0 {
-		return nil
-	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer,
-		"every branch of this %s requires a member the additionalProperties beside it refuses (%s), so no instance "+
-			"satisfies this schema, which lowers as the rest of it", key, strings.Join(names, "; "))}
+	return names, key, unionAtValue.at + ids.Ptr(key)
 }
 
 // diagUnionApartFromBody is the warning schema, written at pointer beside a

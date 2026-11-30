@@ -236,6 +236,10 @@ type unionReading struct {
 	// nullTwice marks a oneOf two branches of which share the rest's null
 	// and no other value, so it refuses that null too.
 	nullTwice bool
+	// widened marks a union leaving the position null alone because the
+	// nullable-inference policy reads the whole conjunction as admitting null,
+	// no branch living (policyWidens).
+	widened bool
 }
 
 // readElectedUnion is schema's unionReading, read once a run.
@@ -267,7 +271,7 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		case !fates.live && rest.widened:
 			// The policy reads the whole conjunction or null, so no live
 			// branch leaves that null alone, a oneOf's too (policyWidens).
-			out.standing = unionLeavesNullAlone
+			out.standing, out.widened = unionLeavesNullAlone, true
 		case !fates.live && fates.nullOnly && (fates.nulls == 1 || elected.keyword == "anyOf" || alone):
 			out.standing = unionLeavesNullAlone
 		case !fates.live && fates.nullOnly:

@@ -2170,7 +2170,10 @@ reference the policy widens nothing by, which then admits no null, is reported a
 `nullable: true` any object of it writes, the schema itself or an inline `allOf` entry, admits null
 for the whole conjunction, whatever else it says, a union none of whose branches admits null among
 it, as the flat spelling writing them in one object does
-([`allof-inline-residue`](#allof-inline-residue)). A `type` without `null` beside a `$ref` still
+([`allof-inline-residue`](#allof-inline-residue)). Where no branch of that union shares a value with
+the rest, the position admits that null alone, the closed `Enum` with no member keeping the union,
+and its dead branches draw one `openapi/unsatisfiable-schema` at the union's keyword, the position
+none. A `type` without `null` beside a `$ref` still
 narrows what it lands on, and a `type: [T, "null"]` on a conjunct of an `allOf` holding no reference
 conjoins with the rest. A reference whose null only that reading admits names `nullable-inference` in
 `TypeRef.Inferred` (invariant 6), so `Nullable` with no marker is the declared reading, and each
@@ -2231,6 +2234,8 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
   `e2e.TestNullVerdict_AnExpandedDynamicRefReadsItsTargetsNull`,
   `e2e.TestNullVerdict_EachSchemasNullableIsReadInItsOwnDocumentsDialect`,
   `e2e.TestNullVerdict_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling`,
+  `e2e.TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt`,
+  `schema.TestNullable_AUnionBesideAPolicyNullPairLeavesThatNullAlone`,
   `schema.TestNullVerdict_ReadsGrowLinearlyWithTheSchemasRead`,
   `schema.TestNullableInference_WhyNamesTheUnionOrEntryTheNullIsBeside`,
   `schema.TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported`

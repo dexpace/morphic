@@ -170,15 +170,16 @@ func twinSites(diags []ir.Diagnostic) []string {
 // conjuncts share only the null the nullable-inference policy reads on each:
 // the policy reads that null for the whole conjunction, and no branch shares
 // a value with the rest, so the position admits that null alone, the closed
-// empty Enum keeping the union, reported as no instance only by its twin
-// admitting the null in its own dialect, whose union keeps it out.
+// empty Enum keeping the union, its dead branches reported at the union and
+// the position not, where its twin admitting the null in its own dialect
+// keeps the null out and lowers as its value set.
 func TestNullable_AUnionBesideAPolicyNullPairLeavesThatNullAlone(t *testing.T) {
 	t.Parallel()
 	const rest = "], enum: [.nan, null], oneOf: [{type: object, properties: {a: {type: string}}}, " +
 		"{type: object, properties: {b: {type: string}}}]}\n"
 	policy, policyDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{type: string, nullable: true}, {type: integer, nullable: true}"+rest))
-	_, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	twinDoc, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{type: [string, 'null']}, {type: [integer, 'null']}"+rest))
 
 	enum, ok := typeByName(policy, "S").(*ir.Enum)
@@ -186,7 +187,11 @@ func TestNullable_AUnionBesideAPolicyNullPairLeavesThatNullAlone(t *testing.T) {
 	assert.True(t, enum.Closed)
 	assert.Empty(t, enum.Members)
 	assert.Equal(t, []string{"openapi:oneOf"}, unmodeledKeys(enum.Unmodeled))
-	const noInstance = "warning " + diag.UnsatisfiableSchema + " /components/schemas/S/oneOf"
-	assert.Contains(t, twinSites(twinDiags), noInstance, "the twin's union keeps the null out")
-	assert.NotContains(t, twinSites(policyDiags), noInstance, "the policy's null is a value the two share")
+	assert.Equal(t, []string{"info " + diag.DegradedConstruct + " /components/schemas/S",
+		"warning " + diag.UnsatisfiableSchema + " /components/schemas/S/oneOf"}, twinSites(policyDiags),
+		"the dead branches are reported at the union, the position admitting the policy's null")
+	twin, ok := typeByName(twinDoc, "S").(*ir.Union)
+	require.True(t, ok, "the twin is its value set; got %T", typeByName(twinDoc, "S"))
+	assert.Contains(t, twinSites(twinDiags), "warning "+diag.UnsatisfiableSchema+" /components/schemas/S/enum/1", "the twin keeps its null member out")
+	assert.NotEmpty(t, twin.Variants)
 }

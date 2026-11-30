@@ -54,11 +54,11 @@ func distributedOver(t *testing.T, doc *ir.Document, id ir.TypeID) map[ir.TypeID
 // a closure written beside a union of objects each requiring a member the
 // closure's own object does not declare: the closure refuses that member, so
 // no branch lives, and the position is the closed model keeping the union,
-// with one warning naming each branch's member, as the schema writing `type:
-// object` beside them is, under either kind policy and in both branch orders. A
-// `nullable: true` beside it, which at 3.0 has no effect beside no type and
-// draws the load's warning, the nullable-inference policy reads as null for the
-// whole conjunction, which the position then admits alone.
+// with one warning naming each branch's member, as with `type: object` beside
+// them, under either kind policy and in both branch orders. A `nullable: true`
+// beside it, of no effect at 3.0 beside no type and warned of, the
+// nullable-inference policy reads as null for the whole conjunction, which the
+// position then admits alone, the refused branches reported at the union.
 func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -80,6 +80,9 @@ func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *t
 							findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema,
 								pointer: "/components/schemas/" + name, contains: []string{"a", "b", "additionalProperties"}})
 						}
+						// The refused branches alone are reported, at the union: the position admits the policy's null.
+						findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Nullable/oneOf",
+							contains: []string{"a", "b", "additionalProperties", "so no instance satisfies them"}})
 						if version == "3.0.3" {
 							findings = append(findings, wantFinding{code: "openapi/validation/validation-no-effect", pointer: "/components/schemas/Nullable/nullable"})
 						}
