@@ -264,17 +264,24 @@ func TestUnion_TwoShapelessUnionsSharingNoValueBesideTheirBodyWarn(t *testing.T)
 // report of conjuncts sharing no value names an entry writing a oneOf and an
 // anyOf, read as its own keywords and the union it elects, by the null that
 // union admits where it admits null alone, whatever the union it passes over
-// admits.
+// admits. Beside an object, which keeps null out, the nullable-inference
+// policy lifts that null, so the position is null alone and warns of nothing.
 func TestUnion_AnEntryElectingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 	t.Parallel()
-	_, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {allOf: [{type: string}, {oneOf: [{type: 'null'}], anyOf: [{type: string}]}]}
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {allOf: [{type: string}, {oneOf: [{type: 'null'}], anyOf: [{type: string}]}]}
     Nest: {allOf: [{type: string}, {allOf: [{oneOf: [{type: 'null'}], anyOf: [{type: string}]}]}]}
     Obj: {allOf: [{type: object}, {oneOf: [{type: 'null'}], anyOf: [{type: 'null'}, {type: object, required: [x]}]}]}
 `))
 	want := map[string]string{
 		"Str":  "(allOf/0: string, allOf/1: null, allOf/1/anyOf: string)",
 		"Nest": "(allOf/0: string, allOf/1/allOf/0: null, allOf/1/allOf/0/anyOf: string)",
-		"Obj":  "(allOf/0: object, allOf/1: null, allOf/1/anyOf: object)",
+	}
+	obj, ok := typeByName(doc, "Obj").(*ir.Enum)
+	require.True(t, ok, "Obj is null alone; got %T", typeByName(doc, "Obj"))
+	assert.Empty(t, obj.Members)
+	for _, diagnostic := range diags {
+		assert.False(t, diagnostic.Severity == ir.SeverityWarning && strings.Contains(string(diagnostic.Provenance.Pointer), "/Obj"),
+			"Obj warns of nothing: %s", diagnostic.Message)
 	}
 	for name, names := range want {
 		var warned []string

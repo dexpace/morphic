@@ -546,6 +546,7 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 		contradicts: read.contradicts, sharesNoMember: empty, emptyEnumType: read.emptyEnumType}
 	refAt := readThrough(conjuncts, principal)
 	markBeaten(admissionReader, refinementValue.votes, electable, principal, read.contradicts, undecided)
+	markNullAlone(admissionReader.c, read.schema, refinementValue.votes, electable, principal)
 	refines := !admissionReader.incomplete() || read.one || pastAlone(loweringContext, conjuncts, read.one)
 	if !refines {
 		return cutRead(loweringContext, read.schema, conjuncts, len(read.comp.entries), budgetCut(admissionReader))
@@ -794,6 +795,20 @@ func markBeaten(admissionReaderValue *admissionReader, votes []refCandidacy, ele
 		case contradicts && !admissionReaderValue.within(principal.read, cj.read):
 			votes[cj.at] = refOutsideSet
 		}
+	}
+}
+
+// markNullAlone marks each of electable, the $ref conjuncts of schema, as of
+// conjuncts admitting null alone together where principal is the entry
+// writing the union schema's conjunction leaves null alone
+// (unionLeavesNullAlone): the position is the null type, a use of no target.
+func markNullAlone(loweringContext lowering.Ctx, schema *statement.Schema, votes []refCandidacy, electable []*conjunct, principal *conjunct) {
+	if principal.entry == nil || principal.schema != unionPrincipal(loweringContext, schema) ||
+		readElectedUnion(loweringContext, schema).standing != unionLeavesNullAlone {
+		return
+	}
+	for _, cj := range electable {
+		votes[cj.at] = refNullJoint
 	}
 }
 

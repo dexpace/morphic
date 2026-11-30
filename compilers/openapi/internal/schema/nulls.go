@@ -218,10 +218,30 @@ func (n *nulls) schema(schema *statement.Schema, site nullSite) nullReading {
 	if schema.BesideRef != nil {
 		// The keywords written beside a $ref are read over what it lands on, as
 		// the policy reads its idiom there (docs/compilers/openapi.md#nullable).
-		return n.widenByEntry(schema, n.usage(schema, n.lands(n.c.Statements().Read(schema.BesideRef)), site), site)
+		return n.liftNull(schema, n.widenByEntry(schema, n.usage(schema, n.lands(n.c.Statements().Read(schema.BesideRef)), site), site), site)
 	}
 	own := n.keywords(schema, site)
-	return n.widenByEntry(schema, n.widen(schema, own, own, site), site)
+	return n.liftNull(schema, n.widenByEntry(schema, n.widen(schema, own, own, site), site), site)
+}
+
+// liftNull is the lenient reading of a null branch of schema's elected union
+// beside a body keeping null out, where no branch lives (unionReading.lifted):
+// the policy reads it as admitting null for the whole of schema, which is then
+// null alone, noted at the branch. nullReadingValue is what schema says
+// otherwise.
+func (n *nulls) liftNull(schema *statement.Schema, nullReadingValue nullReading, site nullSite) nullReading {
+	union := readElectedUnion(n.c, schema)
+	if !union.widened || union.lifted < 0 || nullReadingValue.lenient == nullAdmitted {
+		return nullReadingValue
+	}
+	if elected, ok := readConjunction(n.c, schema).electedUnion(); ok && site.ok {
+		n.found = append(n.found, nullFinding{at: site.at + elected.rel + ids.Ptr(elected.keyword, strconv.Itoa(union.lifted)),
+			message: "this branch admits null alone and the rest of the schema keeps null out, which JSON Schema conjoins to " +
+				"no value, but the nullable-inference policy reads the branch as admitting null for the whole reference; a " +
+				"reference whose null rests on it is marked inferred"})
+	}
+	nullReadingValue.lenient = nullAdmitted
+	return nullReadingValue
 }
 
 // ref reads a $ref usage as JSON Schema reads it: the keywords beside the $ref

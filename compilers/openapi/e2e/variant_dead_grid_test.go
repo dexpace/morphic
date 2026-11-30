@@ -14,13 +14,12 @@ import (
 )
 
 // TestCompile_AUnionBesideAnyRestDrawsOneWarningAtMost holds every schema of a
-// grid, a rest of the allOf (a $ref to a string, to an object, an enum, a
-// union, a $ref naming no schema, the top type, `type: object`) beside a union
-// of two branches (a string, a boolean, a $ref to an object, null), written
-// beside the allOf and on an entry, as a oneOf and an anyOf, to one warning at
-// most, and a dead-branch warning to the schema beside a rest admitting
-// objects alone, and to the union keyword beside a rest of another kind
-// (docs/compilers/openapi.md#union-beside-structure).
+// grid, a rest of the allOf beside a union of two branches (a string, a
+// boolean, a $ref to an object, null), written beside the allOf and on an
+// entry, as a oneOf and an anyOf, to one warning at most: a dead branch's at
+// the schema beside a rest admitting objects alone, else at the union keyword,
+// as where the nullable-inference policy lifts the null of a union no branch
+// of which lives (docs/compilers/openapi.md#union-beside-structure).
 func TestCompile_AUnionBesideAnyRestDrawsOneWarningAtMost(t *testing.T) {
 	t.Parallel()
 	rests := map[string]string{
@@ -40,7 +39,10 @@ func TestCompile_AUnionBesideAnyRestDrawsOneWarningAtMost(t *testing.T) {
 					entry := fmt.Sprintf("G%s%d%d%sEntry", rest, i, j, keyword)
 					schemas = append(schemas, beside+": {allOf: ["+written+"], "+union+"}",
 						entry+": {allOf: ["+written+", {"+union+"}]}")
-					objects[beside] = rest == "obj" || rest == "objtype"
+					// The null branch is the last; beside an object it is lifted
+					// where the other branch, no $ref to an object, is dead.
+					lifted := j == len(branches)-1 && i != 2
+					objects[beside] = (rest == "obj" || rest == "objtype") && !lifted
 					objects[entry] = objects[beside]
 				}
 			}

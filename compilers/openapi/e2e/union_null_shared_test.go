@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -52,11 +53,12 @@ var nullSharedBranches = []struct {
 // TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt holds that a union
 // sharing no kind with the rest of its allOf shares a null with it only where
 // both admit null: one no branch of which admits null draws once the warning
-// that no instance satisfies the schema, the Model the rest gives keeping it,
-// and one with a branch admitting null leaves the position null alone, the
-// closed empty Enum keeping it. At both versions, for a oneOf and an anyOf,
-// beside the allOf, on an entry and beside a $ref, the rest inline and a $ref,
-// in both orders of the branches and components (GitHub #2055).
+// that no instance satisfies the schema, the rest's Model keeping it, and one
+// with a branch admitting null leaves the position null alone, the closed
+// empty Enum keeping it, as does a null branch beside a rest keeping null
+// out, whose null the nullable-inference policy lifts, the dead branch named
+// at the union. At both versions, for each keyword, spelling, rest and order
+// (GitHub #2055).
 func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 	t.Parallel()
 	for _, version := range bothVersions {
@@ -71,8 +73,9 @@ func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 							name := fmt.Sprintf("%s/%s/%s/%s/ref=%t/%s", version, rest.name, branch.name, keyword, ref, spelling)
 							t.Run(name, func(t *testing.T) {
 								t.Parallel()
+								lifted := !rest.null && branch.name == "null alone"
 								checkNullShared(t, version, keyword, rest.schema[version], branch.schema[version], ref, spelling,
-									rest.null && branch.null)
+									rest.null && branch.null || lifted, lifted)
 							})
 						}
 					}
@@ -86,8 +89,9 @@ func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 // written as spelling says: beside an allOf of rest, on an entry beside it, or
 // beside the $ref to it, the rest a $ref where ref says, in both orders of the
 // branches and of the components, and holds what P lowers to to shared,
-// whether the two share a value: only null can be one.
-func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bool, spelling string, shared bool) {
+// whether the two share a value: only null can be one, which lifted says the
+// policy reads in, the $ref to a string named dead at the union.
+func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bool, spelling string, shared, lifted bool) {
 	t.Helper()
 	for _, branches := range []string{"{$ref: '#/components/schemas/Str'}, " + branch, branch + ", {$ref: '#/components/schemas/Str'}"} {
 		restAt := rest
@@ -118,6 +122,11 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 			}
 			for _, diagnostic := range diags {
 				assert.NotContains(t, diagnostic.Message, "so no instance satisfies this schema", "null is a value the two share")
+			}
+			if lifted {
+				at := map[string]string{"beside": "/oneOf", "entry": "/allOf/1/oneOf", "beside the $ref": "/oneOf"}[spelling]
+				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
+					pointer: "/components/schemas/P" + strings.Replace(at, "oneOf", keyword, 1), contains: []string{"1 of the 2 branches"}}})
 			}
 			enum, ok := typeByName(doc, "P").(*ir.Enum)
 			require.True(t, ok, "the position admits null alone")

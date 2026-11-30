@@ -51,13 +51,14 @@ func distributedOver(t *testing.T, doc *ir.Document, id ir.TypeID) map[ir.TypeID
 }
 
 // TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing holds
-// a closure written beside a union of objects each requiring a member the
-// closure's own object does not declare: the closure refuses that member, so
-// no branch lives, and the position is the closed model keeping the union,
-// with one warning naming each branch's member, as the schema writing `type:
-// object` beside them is, under either policy and in both branch orders, a
-// `nullable: true` beside it included, which at 3.0 has no effect beside no
-// type and draws the load's warning.
+// a closure beside a union of objects each requiring a member its own object
+// does not declare: no branch lives, so the position is the closed model
+// keeping the union, with one warning naming each member, as beside `type:
+// object`, under either kind-inference policy and in both branch orders. A
+// `nullable: true` beside it, which at 3.0 has no effect beside no type and
+// draws the load's warning, is read by the nullable-inference policy as
+// admitting null, so that position is null alone, the dead branches named at
+// the union.
 func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -74,14 +75,23 @@ func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *t
 						doc, diags := compileKindInference(t, "closure", admissionSpec(version, "", schemas...), off)
 						var findings []wantFinding
 						for _, name := range []string{"Closed", "Nullable", "Typed"} {
-							findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema,
-								pointer: "/components/schemas/" + name, contains: []string{"a", "b", "additionalProperties"}})
+							at := "/components/schemas/" + name
+							if name == "Nullable" {
+								at += "/oneOf"
+							}
+							findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema, pointer: at, contains: []string{"a", "b"}})
 						}
 						if version == "3.0.3" {
 							findings = append(findings, wantFinding{code: "openapi/validation/validation-no-effect", pointer: "/components/schemas/Nullable/nullable"})
 						}
 						requireErrorsAndWarnings(t, diags, findings)
 						for _, name := range []string{"Closed", "Nullable", "Typed"} {
+							if name == "Nullable" {
+								enum, isEnum := kindNode(t, doc, componentID(name)).(*ir.Enum)
+								require.True(t, isEnum, "the policy leaves %s null alone", name)
+								assert.Empty(t, enum.Members)
+								continue
+							}
 							model, ok := kindNode(t, doc, componentID(name)).(*ir.Model)
 							require.True(t, ok, "%s is its closed body", name)
 							assert.Equal(t, ir.AdditionalClosed, model.Additional, name)

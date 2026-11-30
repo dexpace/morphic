@@ -325,6 +325,10 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 			branchDiags = append(branchDiags, keepEntryUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 		}
 	}
+	if position := st.position(schema); readElectedUnion(loweringContext, position).widened {
+		// A union the policy leaves null alone reports its dead branches.
+		branchDiags = append(branchDiags, diagDeadBesideBody(loweringContext, position, st.pointer(pointer))...)
+	}
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 	return built, ref, slices.Concat(diags, branchDiags, nullDiags, liftedNullFindings(loweringContext, st.position(schema), schema, pointer))
 }

@@ -357,13 +357,14 @@ func keepOwnUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 
 // diagDeadBesideBody is the one warning the union the conjunction of schema,
 // written at pointer, elects draws where some of its branches are dead beside
-// a rest holding no object (readElectedUnion), at the union's keyword: it names each
+// a rest holding no object, or one the policy widens to null alone
+// (readElectedUnion), at the union's keyword: it names each
 // by its path from there with the kinds it admits. The union is kept whole, as
 // no variant of it stands (docs/compilers/openapi.md#union-beside-structure).
 func diagDeadBesideBody(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	reading := readElectedUnion(loweringContext, schema)
 	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
-	if !ok || reading.restObject || !slices.Contains(reading.dead, true) {
+	if !ok || reading.restObject && !reading.widened || !slices.Contains(reading.dead, true) {
 		return nil
 	}
 	branches, key, _ := unionAtValue.branches(loweringContext)

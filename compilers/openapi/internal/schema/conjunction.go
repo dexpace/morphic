@@ -236,6 +236,12 @@ type unionReading struct {
 	// nullTwice marks a oneOf two branches of which share the rest's null
 	// and no other value, so it refuses that null too.
 	nullTwice bool
+	// widened marks a conjunction the nullable-inference policy reads as
+	// admitting null while no branch lives (policyWidens): the position is
+	// null alone, its dead branches reported at the union. lifted is the
+	// index of the null branch whose null the policy lifts, -1 for none.
+	widened bool
+	lifted  int
 }
 
 // readElectedUnion is schema's unionReading, read once a run.
@@ -256,29 +262,73 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 			}))
 		closer := closerOf(schema, allOfEntries(loweringContext, schema, ""))
 		var fates branchFates
+		out.lifted = -1
 		for i, b := range elected.branches() {
 			st := loweringContext.Statements().Subschema(b)
 			fate, refused := electedBranchFate(loweringContext, schema, st, rest, alone, closer)
 			out.refused = out.refused || refused
 			fates.note(loweringContext, st, fate, rest)
 			out.dead[i] = fate == branchIsDead
+			if fate == branchLifted && out.lifted < 0 {
+				out.lifted = i
+			}
 		}
+		out.widened = !fates.live && !alone && policyWidens(loweringContext, schema, fates)
+		out.standing, out.nullTwice = deadStanding(fates, out, elected.keyword, alone, rest)
 		switch {
-		case !fates.live && fates.nullOnly && (fates.nulls == 1 || elected.keyword == "anyOf" || alone):
-			out.standing = unionLeavesNullAlone
-		case !fates.live && fates.nullOnly:
-			// A null two branches of a oneOf admit matches both, so the oneOf
-			// refuses it.
-			out.standing, out.nullTwice = unionLeavesNoBranch, true
-		case !fates.live && slices.Contains(out.dead, true):
-			out.standing = unionLeavesNoBranch
+		case out.standing != unionNoneElected:
 		case alone || !bodySaysMore(loweringContext, schema, c, elected):
 			out.standing = unionStandsAlone
 		default:
 			out.standing, out.kind = bodyStanding(loweringContext, schema, elected, fates, out.dead)
 		}
+		out.widened = out.widened && out.standing == unionLeavesNullAlone
 		return out
 	})
+}
+
+// deadStanding returns how a union of keyword whose branches are fates stands
+// where no branch of it lives, out holding its dead branches and whether the
+// policy widens the conjunction, alone whether nothing conjoins with it and
+// rest what does, and unionNoneElected where a branch lives. A union leaving
+// null alone is the null type, as one the policy widens to admit null is; a
+// null two branches of a oneOf admit matches both, so the oneOf refuses it.
+func deadStanding(fates branchFates, out unionReading, keyword string, alone bool, rest conjunctionRest) (unionStanding, bool) {
+	switch {
+	case fates.live:
+		return unionNoneElected, false
+	case fates.nullOnly && (fates.nulls == 1 || keyword == "anyOf" || alone):
+		return unionLeavesNullAlone, false
+	case fates.nullOnly:
+		return unionLeavesNoBranch, true
+	case slices.Contains(out.dead, true) && rest.bodyKinds == kindNull:
+		// A body admitting null alone is no object, so the body keeps the
+		// union and its dead branches are reported at it.
+		return unionKeptByBody, false
+	case out.widened:
+		return unionLeavesNullAlone, false
+	case slices.Contains(out.dead, true):
+		return unionLeavesNoBranch, false
+	default:
+		return unionNoneElected, false
+	}
+}
+
+// policyWidens reports whether the nullable-inference policy reads the
+// conjunction of schema, whose elected union's branches are fates, as
+// admitting null: a null branch beside a body keeping null out lifts its null
+// onto the reference, and a `nullable: true` schema or an inline entry of its
+// allOf writing no properties writes admits null for the whole of it
+// (nulls.widen, foldsNullable). The entries are read without the decision,
+// which reads this.
+func policyWidens(loweringContext lowering.Ctx, schema *statement.Schema, fates branchFates) bool {
+	if !loweringContext.NullableInference.Honours() {
+		return false
+	}
+	return fates.lifted || nullableTrue(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries,
+		func(entry statement.AllOfConjunct) bool {
+			return entry.Ref == nil && stated(entry.Schema) && nullableTrue(entry.Schema) && foldsNullable(entry.Schema)
+		})
 }
 
 // electedBranchFate is the fate of st, a branch of the union schema's
@@ -299,17 +349,22 @@ func electedBranchFate(loweringContext lowering.Ctx, schema *statement.Schema, s
 		return branchLives, false
 	case fate != branchIsDead && closureRefuses(loweringContext, closer, st):
 		return branchIsDead, true
+	case fate == branchLifted && !loweringContext.NullableInference.Honours():
+		// Only the policy lifts a null the body keeps out; read as written,
+		// the branch shares no value with it.
+		return branchIsDead, false
 	default:
 		return fate, false
 	}
 }
 
 // branchFates is what the branches of an elected union are, together: whether
-// one lives, one shares only null with the rest, and among the live, whether
+// one lives, one shares only null with the rest, one is a null the policy
+// lifts beside a body keeping it out, and among the live, whether
 // one shares an object with the rest and not every kind, one every kind, and
 // one another kind than an object.
 type branchFates struct {
-	live, nullOnly, object, every, other bool
+	live, nullOnly, lifted, object, every, other bool
 	// nulls counts the branches sharing only null with the rest.
 	nulls int
 }
@@ -334,7 +389,9 @@ func (f *branchFates) note(loweringContext lowering.Ctx, b *statement.Statement,
 		shared := kinds & rest.kinds &^ kindNull
 		f.object = f.object || shared&kindObject != 0
 		f.other = f.other || shared&^kindObject != 0
-	case branchIsDead, branchLifted:
+	case branchLifted:
+		f.lifted = true
+	case branchIsDead:
 	}
 }
 

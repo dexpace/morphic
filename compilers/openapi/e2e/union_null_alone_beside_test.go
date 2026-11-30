@@ -4,6 +4,7 @@
 package e2e_test
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"testing"
@@ -44,11 +45,12 @@ var nullAlonePairs = []struct{ name, oneOf, anyOf string }{
 
 // TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning holds that a
 // oneOf and an anyOf over an object body sharing no value with it, null
-// being all either admits beside the kinds the other or the body lacks, lower
-// alike beside the body, beside its allOf, on one entry and two, in either
-// order of the entries, the branches and the components: the Model the body
-// gives keeping both unions, with one warning that no instance satisfies it,
-// as a schema draws one of the two at most (GitHub #2011).
+// being all either admits beside what the other or the body lacks, lower
+// alike in every spelling and order: the Model the body gives keeping both
+// unions, with one warning that no instance satisfies it (GitHub #2011).
+// Where the elected union writes an inline null branch, the
+// nullable-inference policy lifts its null, so the position is null alone,
+// warned of at that union.
 func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.1.0", "3.2.0"} {
@@ -62,6 +64,10 @@ func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T
 							if reversed {
 								one, anyOf = reversedBranches(t, one), reversedBranches(t, anyOf)
 							}
+							if strings.Contains(one, "{type: 'null'}") {
+								checkLiftedPair(t, site, version, unionPairSpellings(body, one, anyOf))
+								return
+							}
 							checkUnsatisfiedPair(t, site, version, unionPairSpellings(body, one, anyOf))
 						})
 					}
@@ -71,12 +77,36 @@ func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T
 	}
 }
 
+// checkLiftedPair compiles each spelling at site as checkUnsatisfiedPair does
+// and holds the one it compares to to null alone, the closed empty Enum
+// keeping both unions, with one warning at the union elected naming its dead
+// branches.
+func checkLiftedPair(t *testing.T, site bothKeywordsSite, version string, spellings map[string]string) {
+	t.Helper()
+	doc, diags := compileSpellingsAlike(t, site, version, spellings)
+	var warned []jsontext.Pointer
+	for _, diagnostic := range diags {
+		if diagnostic.Severity == ir.SeverityWarning || diagnostic.Severity == ir.SeverityError {
+			warned = append(warned, diagnostic.Provenance.Pointer)
+		}
+	}
+	require.Len(t, warned, 1, "one warning")
+	assert.Contains(t, []jsontext.Pointer{site.at + "/allOf/1/oneOf", site.at + "/allOf/1/anyOf"}, warned[0])
+	enum, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Enum)
+	require.True(t, ok, "the position is null alone")
+	assert.Empty(t, enum.Members)
+	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:oneOf"])
+	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:anyOf"])
+}
+
 // TestElection_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning holds that a
 // union whose every branch admits null alone, one of them naming a schema of
 // null, lowers alike beside an allOf of an object body, on an entry of it,
 // before the body or after it, one allOf deeper and beside the body's own
 // keywords: the Model the body gives keeping the union as degraded_lowering,
-// with one warning naming it.
+// with one warning naming it. Where an inline branch is null, the
+// nullable-inference policy lifts its null, so the position is null alone, the
+// branch naming the schema of null warned of at the union.
 func TestElection_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.1.0", "3.2.0"} {
@@ -110,6 +140,15 @@ func requireNullAloneUnion(t *testing.T, site bothKeywordsSite, version, keyword
 		spellings["beside the keywords"] = "{type: object, " + u + ", " + inline
 	}
 	doc, diags := compileSpellingsAlike(t, site, version, spellings)
+	if strings.Contains(u, "{type: 'null'}") {
+		requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at) + "/allOf/1/" + keyword,
+			contains: []string{"1 of the 2 branches of this " + keyword}}})
+		enum, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Enum)
+		require.True(t, ok, "the position is null alone")
+		assert.Empty(t, enum.Members)
+		assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:"+keyword])
+		return
+	}
 	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at),
 		contains: []string{"share no value", "so no instance satisfies this schema"}}})
 	model, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Model)
