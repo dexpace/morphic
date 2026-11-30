@@ -33,7 +33,7 @@ const boundCycleSpec = `    A: {allOf: [{$ref: '#/components/schemas/B'}, {$ref:
 func TestNullCycle_TheFixpointHoldsToItsBound(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", boundCycleSpec), service.Policy{})
-	members := []*statement.Statement{}
+	members := make([]*statement.Statement, 0, 3)
 	for _, name := range []string{"A", "B", "C"} {
 		members = append(members, heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name)))
 	}
