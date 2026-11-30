@@ -109,15 +109,18 @@ func keepEntryResidue(loweringContext lowering.Ctx, ts *compile.Types, claims *a
 // (diagClosedTargets).
 func diagDistributedClosure(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, comp allOfComposition, unionAtValue unionAt,
 ) []ir.Diagnostic {
-	members := membersOfConjunction(loweringContext, schema)
-	branches, _, _ := unionAtValue.branches(loweringContext)
-	seen := map[*statement.Schema]bool{}
-	for i, b := range branches {
-		if unionAtValue.dead == nil || !unionAtValue.dead[i] {
-			members.add(loweringContext, loweringContext.Statements().Subschema(b), seen)
+	membersOf := func() composedMembers {
+		members := membersOfConjunction(loweringContext, schema)
+		branches, _, _ := unionAtValue.branches(loweringContext)
+		seen := map[*statement.Schema]bool{}
+		for i, b := range branches {
+			if unionAtValue.dead == nil || !unionAtValue.dead[i] {
+				members.add(loweringContext, loweringContext.Statements().Subschema(b), seen)
+			}
 		}
+		return members
 	}
-	return append(diagClosedTargets(loweringContext, schema, comp), diagClosureReach(loweringContext, unmodeled, comp.closer, members)...)
+	return append(diagClosedTargets(loweringContext, schema, comp), diagClosureReach(loweringContext, unmodeled, comp.closer, membersOf)...)
 }
 
 // unkept is what comp's entries keep where another node keeps their residue:
