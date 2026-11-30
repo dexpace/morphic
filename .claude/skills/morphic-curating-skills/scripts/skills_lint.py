@@ -80,8 +80,9 @@ NAMED_SECTION = re.compile(r"(?:architecture(?:\.md)?|RFC \d+)\s?§")
 KEY = re.compile(r"(parser-library|compilers/openapi)\.md#([a-z0-9-]+)")
 # A section of a design tree, cited as GitHub anchors its heading.
 DESIGN_SECTION = re.compile(r"docs/((?:ir|emitters)/[A-Za-z0-9_/-]+\.md)#([A-Za-z0-9_-]+)")
-# A design tree's name from when it was a single page, which names nothing now.
-RETIRED = re.compile(r"(?:ir|emitter)-design")
+# A design tree's name from when it was a single page, which names nothing now, read from a word's
+# start so that a word ending in "ir", such as "their-design", is no citation of it.
+RETIRED = re.compile(r"(?<![A-Za-z0-9])(?:ir|emitter)-design")
 HEADING = re.compile(r"#{1,6} +(.+)")
 # A fenced block's opening or closing run, as CommonMark reads one: three or more backticks or
 # tildes, indented by at most three spaces, then the info string.
@@ -107,9 +108,10 @@ LINE = r"[0-9]+(?::[0-9]+|-[0-9]+)?$"
 LINE_SUFFIX = re.compile(":" + LINE)
 # A code span holding a "/" names a repository path unless its form marks it as something else:
 # a JSON pointer or device (/), a flag (-), a pattern (+, [, |, ^ or \), a shell variable's value
-# ($), a placeholder (<spec>, {owner}), or a colon before anything but a line suffix, as a URL, a
-# refspec (main:refs/x) and a pathspec's magic (:/, :(top)) hold, which no path here does.
-NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\]")
+# ($), a placeholder (<spec>, {owner}), a formula or call (a parenthesis inside it, which no tracked
+# path holds), or a colon before anything but a line suffix, as a URL, a refspec (main:refs/x) and a
+# pathspec's magic (:/, :(top)) hold, which no path here does.
+NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
 # The first segments of what a span names outside the tree. Any other first segment is held to
 # the tree, then to the Go toolchain's sources, so a misspelt or renamed directory is reported
 # rather than passed.
@@ -514,9 +516,8 @@ class Linter:
         of its own, giving the skill's reason when neither holds it, and to the repository
         otherwise. A path is held up to a #entry, a line suffix or its first wildcard, and ./...
         names the module's packages. A diagnostic code's shape under ir/, pass/ or compile/ is None
-        too, as is
-        a path the tree lacks that names the Go toolchain's sources. The reason names shown, the
-        path as a span wrote it, where p has been read out of that spelling."""
+        too, as is a path the tree lacks that names the Go toolchain's sources. The reason names
+        shown, the path as a span wrote it, where p has been read out of that spelling."""
         if DIAGNOSTIC_CODE.fullmatch(p):
             return None
         rel = LINE_SUFFIX.sub("", p.removeprefix("./").split("#", 1)[0]).split("*", 1)[0]

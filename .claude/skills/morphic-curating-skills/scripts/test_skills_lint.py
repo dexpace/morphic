@@ -251,8 +251,10 @@ class LintTest(unittest.TestCase):
 
     def test_a_pattern_or_a_ref_in_a_span_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # Each holds a "/" in a form no repository path takes: a pattern, a ref or a refspec.
+        # Each holds a "/" in a form no repository path takes: a pattern, a ref, a refspec or a
+        # formula.
         spans = ("`grep -E 'testify|go-cmp|golang.org/x/tools'`, `sed 's/^a/b/'`, "
+                 "`2 + 2/(log2(n) + 2)`, `gone/f(x)`, "
                  "`grep 'a\\/b'`, `refs/remotes/origin/main`, "
                  "`git fetch <url> main:refs/remotes/origin/main`, "
                  "`git restore --worktree :/`, `git grep -n x -- :(top)gone/d.go`, "
@@ -447,7 +449,8 @@ class LintTest(unittest.TestCase):
         skill = ".claude/skills/good-skill/SKILL.md"
         write(self.root, skill, GOOD_SKILL + "See `docs/ir/models.md#the-flattening` and\n"
               "`docs/ir/models.md#gone`, `docs/ir/models.md#not-a-heading`,\n"
-              "`docs/ir/gone.md#x`, and ir-design §4.3.\n")
+              "`docs/ir/gone.md#x`, and ir-design §4.3.\n"
+              "Their-design and repair-design work cites no page.\n")
         n = GOOD_SKILL.count("\n") + 1
         want = [f"{skill}:{n + 1}: docs/ir/models.md has no heading gone",
                 f"{skill}:{n + 1}: docs/ir/models.md has no heading not-a-heading",

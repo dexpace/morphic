@@ -37,10 +37,10 @@ gives. A clock does none of that reliably; a counter does.
 - **Rule.** An n log n cost's marginal growth reads `2 + 2 / (log2 n + 2)`: 2.4 at n = 8, 2.25 at
   n = 64. Pick n of 64 or more where a cost may be n log n, so step growth and noise
   (`references/cost-tests.md#smooth-step-growth`) keep a margin under 2.5. The bar admits n log n
-  from n = 4, so it holds a linearity claim against quadratic growth alone: against an n log n
-  alternative, count the step itself.
-- **Why.** An n log n cost, such as a sort of keys, reads 2.5 at n = 4 and fails at n = 2, sizes
-  a writer picks so planted defects finish fast (#2358).
+  from n = 4, so it holds linearity against quadratic growth alone: against n log n, count the step
+  itself or set a bar under its ratio at a larger n.
+- **Why.** An n log n cost reads 2.5 at n = 4 and fails at n = 2, sizes chosen so planted defects
+  finish fast (#2358).
 - **Probe.** `python3.14 -c 'import math; A=lambda n:n*math.log2(n); print([round((A(4*n)-A(2*n))/(A(2*n)-A(n)),3) for n in (2,8,64)])'`
   prints `[2.667, 2.4, 2.25]`.
 

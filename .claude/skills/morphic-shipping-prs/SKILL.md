@@ -72,7 +72,8 @@ bump's version.
 
 Give the branch the review's first round yourself, every angle in full (`morphic-reviewing-prs`);
 the opened PR's review is its second. Also check
-`references/commits-and-prs.md#limitation-stated-where-it-lives`.
+`references/commits-and-prs.md#limitation-stated-where-it-lives`, and read each closing issue whole
+(`references/closing-issues.md#closing-issue-read-whole`).
 
 ## PR text
 
@@ -84,7 +85,6 @@ from the live copy (`references/commits-and-prs.md#edit-pr-body-from-live-copy`)
 
 ## References
 
-- `references/commits-and-prs.md`: commit and PR text, scope, recorded decisions and a commit's
-  contents.
+- `references/commits-and-prs.md`: commit and PR text, scope and recorded decisions.
 - `references/closing-issues.md`: closing issues.
 - `references/merging-main.md`: merging `main` in without losing either side.
