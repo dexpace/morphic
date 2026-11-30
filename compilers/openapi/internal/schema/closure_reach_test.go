@@ -17,10 +17,10 @@ import (
 
 // TestClosureReach_WhatItRefusesOfComposedMembersIsSaid holds a closure over
 // the members a composition brings (docs/compilers/openapi.md#additional-properties):
-// a typed catch-all refusing a required member's type admits no instance,
-// warned at the keyword; one refusing a member no conjunct requires draws the
-// info; a closure refusing a name only an entry requires, declared nowhere,
-// warns too; a pattern is kept where a composed member matches it and is
+// a typed catch-all refusing a required member's type, or false refusing a
+// required member, admits no instance, warned at the keyword; one refusing a member no conjunct requires draws the
+// info; a closure refusing a name only an entry requires, declared nowhere
+// and matching no pattern, warns too; a pattern is kept where a composed member matches it and is
 // silent where none does; and a closed model a $ref brings, declaring no
 // member another entry requires, draws one warning at the position.
 func TestClosureReach_WhatItRefusesOfComposedMembersIsSaid(t *testing.T) {
@@ -33,6 +33,8 @@ func TestClosureReach_WhatItRefusesOfComposedMembersIsSaid(t *testing.T) {
     Matched: {allOf: [{$ref: '#/components/schemas/N'}], patternProperties: {'^n': {type: integer}}}
     Unmatched: {allOf: [{$ref: '#/components/schemas/N'}], patternProperties: {'^q': {type: integer}}}
     ClosedTarget: {allOf: [{$ref: '#/components/schemas/Shut'}, {required: [t]}]}
+    FalseRequired: {allOf: [{$ref: '#/components/schemas/N'}, {required: [n]}], additionalProperties: false}
+    PatternMissed: {allOf: [{$ref: '#/components/schemas/N'}, {required: [z]}], additionalProperties: false, patternProperties: {'^q': {}}}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for name, want := range map[string]struct {
@@ -42,6 +44,8 @@ func TestClosureReach_WhatItRefusesOfComposedMembersIsSaid(t *testing.T) {
 		"TypedRequired": {diag.UnsatisfiableSchema, "/additionalProperties", "openapi:additionalProperties"},
 		"TypedOptional": {diag.DegradedConstruct, "/additionalProperties", "openapi:additionalProperties"},
 		"Undeclared":    {diag.UnsatisfiableSchema, "/additionalProperties", "openapi:additionalProperties"},
+		"FalseRequired": {diag.UnsatisfiableSchema, "/additionalProperties", "openapi:additionalProperties"},
+		"PatternMissed": {diag.UnsatisfiableSchema, "/additionalProperties", "openapi:additionalProperties"},
 		"Matched":       {diag.DegradedConstruct, "/patternProperties", "openapi:patternProperties"},
 	} {
 		at := "/components/schemas/" + name + want.at

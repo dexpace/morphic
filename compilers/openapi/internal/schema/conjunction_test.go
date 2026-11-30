@@ -307,3 +307,29 @@ func TestConjunction_AnEntryUnionNoBranchOfWhichLivesWarnsOnce(t *testing.T) {
 		assert.Contains(t, warned[0].Message, words, name)
 	}
 }
+
+// TestConjunction_UnionsNoElectionPicksAreKept holds two readings of unions
+// the conjunction does not lower: two oneOfs, which elect none, are kept,
+// each a conjunct, the position lowering as the keywords beside them say;
+// and an anyOf the schema writes beside a oneOf an entry writes, elected over
+// it, narrowing the body, is kept once on the Union as validation logic
+// (docs/compilers/openapi.md#competing-keywords).
+func TestConjunction_UnionsNoElectionPicksAreKept(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
+    B: {type: object, properties: {b: {type: string}}}
+    TwoOneOfs: {oneOf: [{type: string}, {type: integer}], allOf: [{oneOf: [{type: string}, {type: boolean}]}]}
+    OwnPassed: {allOf: [{oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}], type: object, properties: {a: {type: string}}, anyOf: [{required: [a]}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	two := typeByName(doc, "TwoOneOfs")
+	for _, key := range []string{"openapi:oneOf", "openapi:allOf/0"} {
+		assert.Equal(t, ir.ReasonDegradedLowering, two.Common().Unmodeled[key].Reason, key)
+	}
+	passed, ok := typeByName(doc, "OwnPassed").(*ir.Union)
+	require.True(t, ok, "OwnPassed distributes the oneOf; got %T", typeByName(doc, "OwnPassed"))
+	assert.Equal(t, ir.ReasonValidationOnly, passed.Unmodeled["openapi:anyOf"].Reason)
+	for _, variant := range passed.Variants {
+		assert.NotContains(t, doc.Types[variant.Type.Target].Common().Unmodeled, "openapi:anyOf", "no variant keeps it")
+	}
+}

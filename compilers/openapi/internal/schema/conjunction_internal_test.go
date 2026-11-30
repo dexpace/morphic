@@ -125,3 +125,21 @@ func TestConjunction_AUnionTheConjunctionDoesNotElectIsReadAsWritten(t *testing.
 	assert.Equal(t, position, at.schema, "it stands at the position read")
 	assert.True(t, anyOfElected(lowerer.Ctx, position, other), "of V, only the anyOf declares shape")
 }
+
+// TestConjunction_ReportsAskedOfNoSuchUnionSayNothing holds the reports of a
+// union's dead or refused branches to saying nothing where asked of a schema
+// they do not describe: one electing no union, one whose branches the
+// closure refuses none of, one writing an allOf, whose conjuncts report it,
+// and one whose union is written on no entry.
+func TestConjunction_ReportsAskedOfNoSuchUnionSayNothing(t *testing.T) {
+	t.Parallel()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    Plain: {type: string}
+    Kept: {type: object, properties: {a: {type: string}}, additionalProperties: false, oneOf: [{required: [a]}]}
+    Composed: {allOf: [{type: string}], oneOf: [{type: integer}]}
+`))
+	plain, kept := conjunctionSchema(t, lowerer, "Plain"), conjunctionSchema(t, lowerer, "Kept")
+	assert.Empty(t, diagDeadBesideBody(lowerer.Ctx, plain, "/components/schemas/Plain"))
+	assert.Empty(t, diagRefusedBranches(lowerer.Ctx, kept, "/components/schemas/Kept"))
+	assert.Empty(t, diagUnionApartFromBody(lowerer.Ctx, conjunctionSchema(t, lowerer, "Composed"), "/components/schemas/Composed"))
+	assert.Empty(t, keptEntryUnion(lowerer.Ctx, lowerer.Types, kept, "/components/schemas/Kept", builtPosition{}))
+}
