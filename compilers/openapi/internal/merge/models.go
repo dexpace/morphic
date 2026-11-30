@@ -26,7 +26,7 @@ func modelPairs() *budget.Budget {
 
 // models relates two models alike in everything but where they and the nodes
 // they name were declared (modelSkeleton), as the copy rule relates identical
-// nodes (sameNodes): where every type one names relates to the other's as the
+// nodes (copies): where every type one names relates to the other's as the
 // same type, or as that rule relates the two models, the one it picks loses
 // nothing of the other, two declared apart included. Any other pair is
 // unrelated here, as is one past the judgment's budget.

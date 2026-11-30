@@ -255,7 +255,7 @@ func (j typeJudge) heldNull(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 // what it adds (standsFor); then each as the node it stands for (view): two
 // identical such nodes; two literals of different values, disjoint; two enums
 // (enums); two models alike (models); two nodes holding bounds (boundedNodes),
-// two alike in every member and detail taking the copy rule (sameNodes); and a
+// two alike in every member and detail taking the copy rule (copies); and a
 // structure against one it says it is (structures). Any other pair is unrelated
 // here.
 func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, depth int) relation {
@@ -295,7 +295,7 @@ func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef
 	rel := j.boundedNodes(at, bt, depth)
 	if rel == relSame {
 		// Two distinct nodes alike in member and detail: copies, by the rule
-		// sameNodes states for the others.
+		// copies states for the others.
 		return j.sites.copies(a, at, b, bt)
 	}
 	if rel == relUnrelated {
@@ -306,7 +306,7 @@ func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef
 
 // structures relates two types by what one says of the other, read off the
 // nodes the walk built. Each is within the other in a cycle, or where both say
-// nothing but object, and those take the copy rule (sameNodes).
+// nothing but object, and those take the copy rule (copies).
 func (j typeJudge) structures(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
 	aWithin, bWithin := j.within(a, at, b, bt), j.within(b, bt, a, at)
 	switch {
@@ -690,17 +690,20 @@ func hoistedUnder(typeCommon *ir.TypeCommon, at ir.Provenance) bool {
 		(pointer == at.Pointer || strings.HasPrefix(string(pointer), string(at.Pointer)+"/"))
 }
 
-// copies relates a and b, two nodes held alike, by sameNodes, each a copy
-// where it was hoisted at its own declaration. Two nodes keeping a reference
-// admit the same values only where the two read it against one base, each
-// where it is written: elsewhere a $ref spelled alike names another schema,
-// which no reading here compares, so they overlap.
+// copies relates a and b, two nodes held alike, which admit the same values:
+// one type, ordered by null alone (byNull), whether each was hoisted at its
+// declaration or declared elsewhere, so the field names the representative of
+// their class (AlikeClasses) and a declaration naming another is kept
+// verbatim (folding.apart). Two nodes keeping a reference admit the same
+// values only where they read it against one base, each where it is written:
+// elsewhere a $ref spelled alike names another schema, which no reading here
+// compares, so they overlap.
 func (d declarationSites) copies(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
 	keeps := keepsReference(at) || keepsReference(bt)
 	if keeps && !d.walk.Alike(at.Common().Provenance, bt.Common().Provenance) {
 		return relOverlap
 	}
-	return sameNodes(a, b, hoistedAt(at, d.written[0]), hoistedAt(bt, d.written[1]))
+	return byNull(a, b)
 }
 
 // keepsReference reports whether td keeps a reference under Unmodeled
@@ -714,23 +717,6 @@ func keepsReference(td ir.TypeDef) bool {
 		}
 	}
 	return false
-}
-
-// sameNodes judges two nodes sameNode holds equal, so admitting the same
-// values. A node declared elsewhere, a component or one a $ref reached, wins
-// over a hoisted copy of itself in either order. Two hoisted copies are one
-// type, and so are two such nodes declared apart: the field names the least
-// (position.stands), and a declaration naming the other is kept verbatim
-// (folding.apart).
-func sameNodes(a, b ir.TypeRef, aHoisted, bHoisted bool) relation {
-	switch {
-	case aHoisted == bHoisted:
-		return byNull(a, b)
-	case bHoisted:
-		return firstTypeIsNarrower
-	default:
-		return secondTypeIsNarrower
-	}
 }
 
 // sameNode reports whether a and b are two Literal, Enum, Scalar, List or

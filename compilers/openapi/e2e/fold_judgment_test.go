@@ -272,11 +272,11 @@ func TestFoldJudgment_AliasesDifferingInExamplesAreOneType(t *testing.T) {
 
 // TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType holds what a fold
 // takes of two components admitting the same values, declared apart: one
-// type, the least target, or the one refusing null, at the field and at a
-// list's elements alike, in either order. Of the declarations the model
-// holds, the one naming the other component is kept verbatim under its
-// pointer below the model, with one info there, and none says the two
-// declarations compare.
+// type, their class's representative, refusing null where one declaration
+// does, at the field and at a list's elements alike, in either order. Of the
+// declarations the model holds, the one naming the other component is kept
+// verbatim under its pointer below the model, with one info there, and none
+// says the two declarations compare.
 func TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
@@ -290,7 +290,7 @@ func TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType(t *testing.T) {
 		{"two lists of them", "{type: array, items: " + ref("Name") + "}", "{type: array, items: " + ref("AName") + "}",
 			"type/openapi/components/schemas/AName", true, ref("Name")},
 		{"one admitting null too", ref("Name"), "{anyOf: [" + ref("AName") + ", {type: 'null'}]}",
-			"type/openapi/components/schemas/Name", false, ref("AName")},
+			"type/openapi/components/schemas/AName", false, ref("Name")},
 	} {
 		spec := admissionSpec("3.1.0", "",
 			"AName: {type: string, example: x, description: the name}",
@@ -321,6 +321,46 @@ func TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestFoldJudgment_AlikeNodesNameTheirClassRepresentative holds the class a
+// fold names a member of: three components alike, folded in every order of
+// their declarations and written in every order, name the one written first,
+// each other declaration kept verbatim; and two inline copies alike to a node
+// a schema written before them hoists, no component among them, name that
+// node, though no declaration of the member names it.
+func TestFoldJudgment_AlikeNodesNameTheirClassRepresentative(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
+	components := []string{"B3: {type: string, maxLength: 3, description: b}", "A3: {type: string, maxLength: 3}",
+		"C3: {type: string, maxLength: 3, example: c}"}
+	for _, order := range [][3]string{{"A3", "B3", "C3"}, {"A3", "C3", "B3"}, {"B3", "A3", "C3"}, {"B3", "C3", "A3"},
+		{"C3", "A3", "B3"}, {"C3", "B3", "A3"}} {
+		entries := make([]string, 3)
+		for i, name := range order {
+			entries[i] = "{type: object, properties: {f: " + ref(name) + "}}"
+		}
+		for _, written := range [][]string{components, {components[2], components[0], components[1]}} {
+			spec := admissionSpec("3.1.0", "", append(slices.Clone(written), "T: {allOf: ["+strings.Join(entries, ", ")+"]}")...)
+			doc, diags := compiledAndValidated(t, spec)
+			member := componentMemberOf(t, doc, "T", "f")
+			assert.Equal(t, ir.TypeID("type/openapi/components/schemas/A3"), member.Type.Target, "%v", order)
+			assert.Len(t, member.Unmodeled, 2, "%v: B3's and C3's declarations are kept", order)
+			assert.Len(t, codedPointers(diags, diag.DegradedConstruct), 2, "%v", order)
+		}
+	}
+
+	spec := admissionSpec("3.1.0", "",
+		"A: {type: object, properties: {q: {type: array, items: {type: string}, maxItems: 2}}}",
+		"T: {allOf: [{type: object, properties: {f: {type: array, items: {type: string}, maxItems: 2}}}, "+
+			"{type: object, properties: {f: {type: array, items: {type: string}, maxItems: 2}}}]}")
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		member := componentMemberOf(t, doc, "T", "f")
+		assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/A/properties/q"), member.Type.Target)
+		assert.Empty(t, member.Unmodeled, "the copies say what A's node says")
+		assert.Empty(t, fieldComparisonReports(diags))
+	})
 }
 
 // TestFoldJudgment_AlikeComponentsUnderTwoBasesOverlap holds the limit of that

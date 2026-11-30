@@ -413,9 +413,10 @@ func twinRegistry() map[ir.TypeID]ir.TypeDef {
 // hoisted Enum, Literal or Scalar nodes equal but for what names their site and
 // their notes are one type, the one whose ID sorts first standing for both: no
 // diagnostic and nothing kept aside where it holds every note (GitHub #1889). A
-// named node wins over a hoisted copy of itself, and two named ones, or a pair
-// that differs in a field, member order included, are an overlap reported as
-// info, the later kept.
+// named node and a hoisted copy of itself are one type too, and so are two
+// named ones, the declaration naming the one the field does not kept and
+// reported; a pair that differs in a field, member order included, is an
+// overlap reported as info, the later kept.
 func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

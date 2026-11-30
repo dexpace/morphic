@@ -13,29 +13,39 @@ import (
 )
 
 // markApart marks each declaration whose member at the position p judges, at
-// depth, is a node declared apart from the winner's yet alike to it
-// (sameNodes): the position names the winner's node, so nothing there names
-// the other, and keepApart keeps that declaration verbatim. held says which
-// members the position's node holds; a dry run marks nothing.
-func markApart(f *folding, p position, held func(k int) bool, depth int) {
-	winner := p.members[p.winner]
+// depth, names a node declared apart from target, the node the position names,
+// yet alike to it: of target's class (AlikeClasses), or alike to the winner's
+// node (sameNodes's reading, copies). Nothing there names the member's node,
+// so keepApart keeps its declaration verbatim. Where target is a node the fold
+// minted, the winner's node stands for it. held says which members the
+// position's node holds; a dry run marks nothing.
+func markApart(f *folding, p position, held func(k int) bool, target ir.TypeID, depth int) {
+	named := target
+	if composedSpace(target) {
+		named = p.members[p.winner].ref.Target
+	}
 	for k, memberValue := range p.members {
-		if !held(k) || memberValue.ref.Target == winner.ref.Target || !alikeApart(f, p, k, depth) {
+		if !held(k) || memberValue.ref.Target == named || !declaredApart(f, memberValue) {
 			continue
 		}
-		f.apart[memberValue.decl] = true
+		if f.g.AlikeClasses.Representative(memberValue.ref.Target) == named || alikeToWinner(f, p, k, depth) {
+			f.apart[memberValue.decl] = true
+		}
 	}
 }
 
-// alikeApart reports whether member k of p names a node declared apart from
-// the winner's (hoistedAt) that admits the same values: the two are one type,
-// or would be but for which of the two admits null.
-func alikeApart(f *folding, p position, k, depth int) bool {
-	memberValue, winner := p.members[k], p.members[p.winner]
+// declaredApart reports whether memberValue names a node its declaration did
+// not hoist (hoistedAt): a component, or a node a $ref reached.
+func declaredApart(f *folding, memberValue member) bool {
 	td, ok := f.g.resolve(memberValue.ref.Target)
-	if !ok || hoistedAt(td, f.decls[memberValue.decl].sites()) {
-		return false
-	}
+	return ok && !hoistedAt(td, f.decls[memberValue.decl].sites())
+}
+
+// alikeToWinner reports whether member k of p admits the same values as the
+// winner's node: the two are one type, or would be but for which of the two
+// admits null.
+func alikeToWinner(f *folding, p position, k, depth int) bool {
+	memberValue, winner := p.members[k], p.members[p.winner]
 	switch p.rel[p.winner][k] {
 	case relSame:
 		return true

@@ -352,7 +352,7 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"an alias over the top type holding examples against a model", "type/scalar-any-ex", "type/model", relUnrelated},
 		{"two different literals", "type/lit-a", "type/lit-x", relDisjoint},
 		{"two identical hoisted literals", "type/lit-a-h1", "type/lit-a-h2", relSame},
-		{"a named enum against a hoisted copy", "type/enum-str", "type/enum-str-h", firstTypeIsNarrower},
+		{"a named enum against a hoisted copy", "type/enum-str", "type/enum-str-h", relSame},
 		{"two identical named literals", "type/lit-a", "type/lit-a-twin", relSame},
 		{"two identical named enums", "type/enum-str", "type/enum-str-twin", relSame},
 		{"two identical named scalars", "type/scalar-str", "type/scalar-str-twin", relSame},
@@ -368,9 +368,9 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"the same constraint on both", "type/list-int-min", "type/list-i32-min", secondTypeIsNarrower},
 		{"two lists alike, declared apart", "type/list-i32", "type/list-i32-twin", relSame},
 		{"two hoisted copies of one list", "type/list-i32-h1", "type/list-i32-h2", relSame},
-		{"a list declared apart against a hoisted copy", "type/list-i32", "type/list-i32-h1", firstTypeIsNarrower},
-		{"a map declared apart against a hoisted copy", "type/map-int", "type/map-int-h", firstTypeIsNarrower},
-		{"a list another document hoists at the declaration's pointer", "type/list-i32-other", "type/list-i32-h1", firstTypeIsNarrower},
+		{"a list declared apart against a hoisted copy", "type/list-i32", "type/list-i32-h1", relSame},
+		{"a map declared apart against a hoisted copy", "type/map-int", "type/map-int-h", relSame},
+		{"a list another document hoists at the declaration's pointer", "type/list-i32-other", "type/list-i32-h1", relSame},
 		{"two lists of one element, one constrained", "type/list-i32-min", "type/list-i32", firstTypeIsNarrower},
 		{"two lists of one element, one bound tighter", "type/list-i32-min2", "type/list-i32-min", firstTypeIsNarrower},
 		{"two lists of one element, each adding a bound", "type/list-i32-min", "type/list-i32-max", relMeet},
@@ -1112,8 +1112,8 @@ func TestTypeJudge_CopiesUnderAnotherBaseOverlap(t *testing.T) {
 	assert.Equal(t, relOverlap, typeJudgeValue.relate(ref("type/lit-a-ref"), ref("type/lit-a-ref1")), "a node declared apart")
 	assert.Equal(t, relSame, typeJudgeValue.relate(ref("type/lit-a-h1"), ref("type/lit-a-h2")), "copies keeping no reference")
 	assert.Equal(t, relSame, typeJudgeValue.relate(ref("type/lit-a-abs1"), ref("type/lit-a-abs2")), "copies keeping an absolute one")
-	assert.Equal(t, firstTypeIsNarrower, typeJudgeValue.relate(ref("type/enum-str"), ref("type/enum-str-h")),
-		"a node declared apart still wins over a hoisted copy")
+	assert.Equal(t, relSame, typeJudgeValue.relate(ref("type/enum-str"), ref("type/enum-str-h")),
+		"a node declared apart and a hoisted copy of it are one type")
 }
 
 // variantsOf returns one variant naming each of targets, in order.

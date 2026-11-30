@@ -42,6 +42,10 @@ type members struct {
 	// valueAdmission is the folds' value admission reader over reg and
 	// aliases (runValueAdmissionReader), built with readings.
 	valueAdmission *ir.ValueAdmissionReader
+	// alike is the run's classes of alike nodes every fold names a
+	// representative of (merge.NewAlikeClasses), built at the first model
+	// settled, over the registry every lowering left.
+	alike *merge.AlikeClasses
 	// reach answers what the round's composition reaches, from an index over
 	// the registry as the round reads it, and minted holds the nodes the
 	// round's folds minted, which it answers from their edges (isComposedOf).
@@ -276,7 +280,7 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 		rec.readings = merge.NewAliasChainReadings(registryLookup(reg), rec.aliases, modelFieldsValue)
 	}
 	trackers := runTrackersOf(modelFieldsValue.c)
-	return merge.Merger{
+	merger := merge.Merger{
 		Reg:                  reg,
 		IDs:                  modelFieldsValue.c.IDs(),
 		Doc:                  modelFieldsValue.c.Place(),
@@ -289,6 +293,11 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 		DiscardedSites:       &trackers.discardedSites,
 		Walk:                 modelFieldsValue,
 	}
+	if rec.alike == nil {
+		rec.alike = merge.NewAlikeClasses(merger)
+	}
+	merger.AlikeClasses = rec.alike
+	return merger
 }
 
 // runValueAdmissionReader returns the run's value admission reader every

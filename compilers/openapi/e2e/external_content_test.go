@@ -7,6 +7,7 @@
 package e2e_test // external test package — exercises only the public API
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"maps"
 	"os"
@@ -25,6 +26,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // foreignContent is a document whose objects each name its own Thing, by a
@@ -945,11 +947,12 @@ Z: {type: object, properties: {bin: {type: string, format: binary}}}
 }
 
 // TestExternalContent_ANodeAnotherDocumentHoistsIsNoCopyOfAnInlineOne pins
-// that the copy rule reads a hoisted node's document as well as its pointer. A
-// field redeclared as a $ref to an enum another document writes inline, at the
-// very pointer the root writes its own copy at, and as that copy inline: the
-// referenced enum was declared apart, so it wins in either entry order, with
-// nothing reported or kept.
+// that a class's representative reads a node's document as well as its
+// pointer. A field redeclared as a $ref to an enum another document writes
+// inline, at the very pointer the root writes its own copy at, and as that
+// copy inline: the two are one type, the root's copy, of the first document,
+// in either entry order, and the declaration naming the other document's,
+// declared apart, is kept verbatim with an info.
 func TestExternalContent_ANodeAnotherDocumentHoistsIsNoCopyOfAnInlineOne(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -965,8 +968,7 @@ components:
 `), 0o600))
 	ref := "{type: object, properties: {p: {$ref: './other.yaml#/components/schemas/T/allOf/1/properties/p'}}}"
 	inline := "{type: object, properties: {p: {type: string, enum: [a, b]}}}"
-	want := ids.In("other.yaml").AnonymousType("/components/schemas/T/allOf/1/properties/p")
-	for _, entries := range [][2]string{{ref, inline}, {inline, ref}} {
+	for i, entries := range [][2]string{{ref, inline}, {inline, ref}} {
 		root := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n" +
 			"    T:\n      allOf:\n        - " + entries[0] + "\n        - " + entries[1] + "\n"
 		path := filepath.Join(dir, "root.yaml")
@@ -976,12 +978,14 @@ components:
 			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
 		require.NoError(t, err)
-		assert.Empty(t, diags, "first entry %s", entries[0])
 		model, ok := doc.Types["type/openapi/components/schemas/T"].(*ir.Model)
 		require.True(t, ok)
 		require.Len(t, model.Properties, 1)
-		assert.Equal(t, want, model.Properties[0].Type.Target, "the referenced enum wins: first entry %s", entries[0])
-		assert.Empty(t, model.Properties[0].Unmodeled, "first entry %s", entries[0])
+		copied := fmt.Sprintf("/components/schemas/T/allOf/%d/properties/p", 1-i)
+		assert.Equal(t, ids.In("").AnonymousType(jsontext.Pointer(copied)), model.Properties[0].Type.Target,
+			"the root's copy: first entry %s", entries[0])
+		assert.Len(t, model.Properties[0].Unmodeled, 1, "the $ref is kept: first entry %s", entries[0])
+		assert.Equal(t, []string{"openapi/degraded-construct"}, irtest.DiagCodes(diags), "first entry %s", entries[0])
 	}
 }
 

@@ -1631,7 +1631,8 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 // down to the property, so the string takes the field and the property keeps
 // them. Written at the declaration, alone or composing what it reaches, they
 // are the structure's own, which a string would lose, so the two overlap: the
-// field keeps the first and reports the other.
+// field keeps the first, named by its class's representative, Described where
+// it is written alike, and reports the other.
 func TestAllOf_AnUntypedStructureKeepsWhatItsDeclarationWrites(t *testing.T) {
 	t.Parallel()
 	const spec = `    Described: {description: D, properties: {a: {type: string}}}
@@ -1653,16 +1654,16 @@ func TestAllOf_AnUntypedStructureKeepsWhatItsDeclarationWrites(t *testing.T) {
 		assert.Equal(t, "D", property.Docs.Description, "%v", order)
 	}
 
-	for _, inline := range []string{
-		"{description: D, properties: {a: {type: string}}}",
-		"{deprecated: true, properties: {a: {type: string}}}",
-		"{description: D, allOf: [" + described + "]}",
+	for inline, first := range map[string]ir.TypeID{
+		"{description: D, properties: {a: {type: string}}}":   componentID("Described"),
+		"{deprecated: true, properties: {a: {type: string}}}": "type/anonymous/components/schemas/T/allOf/1/properties/f",
+		"{description: D, allOf: [" + described + "]}":        "type/anonymous/components/schemas/T/allOf/1/properties/f",
 	} {
 		for i, order := range [][2]string{{text, inline}, {inline, text}} {
 			property, diags := compile(order[0], order[1])
 			require.Len(t, diags, 1, "%v", order)
 			assert.Equal(t, diag.DegradedConstruct, diags[0].Code, "%v", order)
-			want := []ir.TypeID{"type/anonymous/components/schemas/T/allOf/1/properties/f", "type/primitive/string"}[i]
+			want := []ir.TypeID{first, "type/primitive/string"}[i]
 			assert.Equal(t, want, property.Type.Target, "%v", order)
 			assert.Len(t, property.Unmodeled, 1, "the other is kept: %v", order)
 		}
@@ -1698,9 +1699,10 @@ components:
 
 // TestAllOf_ModelsAlikeAreOneType pins GitHub #1083: a field declared as a
 // component model and as an inline object written the same way, a nested
-// object included, names the component in either order, and two inline copies
-// name one type, with nothing kept or reported. An inline object differing in a
-// member still composes with the component.
+// object included, names the component in either order, and so do two inline
+// copies of it, the component their class's representative, with nothing kept
+// or reported. An inline object differing in a member still composes with the
+// component.
 func TestAllOf_ModelsAlikeAreOneType(t *testing.T) {
 	t.Parallel()
 	const spec = `    Owner:
@@ -1721,7 +1723,7 @@ func TestAllOf_ModelsAlikeAreOneType(t *testing.T) {
 	}{
 		{owner, inline, componentID("Owner")},
 		{inline, owner, componentID("Owner")},
-		{inline, inline, "type/anonymous/components/schemas/T/allOf/0/properties/owner"},
+		{inline, inline, componentID("Owner")},
 	} {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(fmt.Sprintf(spec, tc.a, tc.b)))
 		openapitest.RequireNoErrorDiags(t, diags)
