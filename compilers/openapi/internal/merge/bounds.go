@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"cmp"
 	"reflect"
 	"slices"
 
@@ -161,10 +162,11 @@ func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagre
 // with stays one it conflicts with whatever is met after, and met holds it
 // for no keyword the meet folds.
 func keptDifference(keyword ir.ConstraintKeyword, met, lost *ir.Constraints, earlier string) string {
-	if !slices.Contains(conflictingKeywords(met, lost), keyword) {
-		return earlier
+	detail := ""
+	if slices.Contains(conflictingKeywords(met, lost), keyword) {
+		detail = keywordDifference(keyword, met, lost)
 	}
-	return keywordDifference(keyword, met, lost)
+	return cmp.Or(detail, earlier)
 }
 
 // constraintConflict is a set meetConstraints met pinning a keyword otherwise
