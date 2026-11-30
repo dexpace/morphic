@@ -82,14 +82,14 @@ var callShapeBaseline = map[string]map[string]int{
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
 		// merge.FieldDeclarationContext: IsComposedOf five times, Alike three
-		// times, Mint twice, and Stage, Admits, AdmitsAlike and Interned once
-		// each, a cycle's staged walk forwarding three of them.
+		// times, Mint twice, and Stage, Admits, AdmitsAlike, AnnotationsCarried
+		// and Interned once each, a cycle's staged walk forwarding three of them.
 		// merge.DeclarationConstructRenderer, a lazy render of a declaration
 		// nobody may keep. The predicate SelectBase calls before it returns, an
 		// immediate callback. And the run's lookup, which merge.AliasChainReadings
 		// and a cycle's staged nodes read types through, at ten sites. Each is a
 		// designed seam (GitHub #1478).
-		"compilers/openapi/internal/schema": 26,
+		"compilers/openapi/internal/schema": 27,
 	},
 	"compilers/openapi/internal/nodeview": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal

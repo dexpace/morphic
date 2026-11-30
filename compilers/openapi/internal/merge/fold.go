@@ -102,6 +102,12 @@ type FieldDeclarationContext interface {
 	// values, each read where it was written, an alias adding nothing read as
 	// the end of its chain; where that cannot be shown, they do not.
 	AdmitsAlike(a, b ir.TypeID) bool
+	// AnnotationsCarried reports whether the nodes kept and other admit alike,
+	// as AdmitsAlike reads them, and, where they do, whether kept's nodes give
+	// every annotation other's give: each title, description, external link
+	// and deprecation, at the same place, or for one an alias says, anywhere
+	// on the chain. A field taking kept for other drops what it does not.
+	AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool)
 	// Admits reports whether the schema written at a node's provenance, read
 	// in its own document and dialect, admits every instance of kind, so the
 	// structure it lowered to admits each value of another type of that kind:
@@ -267,6 +273,7 @@ func (g *Merger) folded(decls []declaration, field jsontext.Pointer, assembled [
 	folding := newFolding(g, judged, field)
 	folding.assembled = assembled
 	folding.foldType()
+	keepAnnotatedCopies(folding)
 	folding.foldConstraints()
 	folding.foldValues()
 	folding.foldUse()
@@ -467,22 +474,75 @@ type PrunedDiagnostic struct {
 func (f *folding) drop(i int) {
 	f.lost[i] = true
 	kept, loser := f.merged.Type.Target, f.decls[i].property.Type.Target
-	anonLoser := isAnonymousType(f, loser)
 	switch f.rel[f.winner][i] {
 	case relDisjoint:
 		fullDetail := fmt.Sprintf("incompatible types %s and %s", kept, loser)
 		f.disagree(i, f.winner, jointField, fullDetail, typedAs(f, f.winner))
-		if anonLoser {
+		if isAnonymousType(f, loser) {
 			prunedDetail := fmt.Sprintf("incompatible types (%s vs the declaration at %s)", kept, f.at(i, i))
 			last := f.notes[i][len(f.notes[i])-1]
 			recordPrunedDiagnostic(f, last.code, last.at, last.message,
 				strings.Replace(last.message, fullDetail, prunedDetail, 1), loser)
 		}
 	case relOverlap, secondTypeIsNarrower, relMeet:
-		dropDegraded(f, i, kept, loser, anonLoser, "whose values overlap but that the merge does not narrow to one")
+		reportLoss(f, i, f.winner, kept, loser, "whose values overlap but that the merge does not narrow to one")
 	default:
-		dropDegraded(f, i, kept, loser, anonLoser, "that the merge does not compare")
+		reportLoss(f, i, f.winner, kept, loser, "that the merge does not compare")
 	}
+}
+
+// keepAnnotatedCopies marks lost each declaration of the cone whose type the
+// field does not take but one it takes admits alike, where none of those
+// carries every annotation its type gives (annotatedApart): choosing one of
+// two copies documented apart would drop the other's docs. A declaration so
+// lost is kept verbatim, its annotations with it (keepLost).
+func keepAnnotatedCopies(f *folding) {
+	for i := range f.decls {
+		if !f.cone[i] {
+			continue
+		}
+		keeper, apart := annotatedApart(f, i)
+		if !apart {
+			continue
+		}
+		f.lost[i] = true
+		kept := f.merged.Type.Target
+		if len(f.conjuncts) > 0 {
+			kept = f.decls[keeper].property.Type.Target
+		}
+		reportLoss(f, i, keeper, kept, f.decls[i].property.Type.Target, "that admit the same values but are annotated apart")
+	}
+}
+
+// annotatedApart returns the declaration whose type, one the field takes,
+// admits what decls[i]'s does, and true where none such carries every
+// annotation decls[i]'s gives (FieldDeclarationContext.AnnotationsCarried).
+// The field takes the conjuncts' types where it composes them, and the
+// winner's otherwise.
+func annotatedApart(f *folding, i int) (int, bool) {
+	keepers := []int{f.winner}
+	if len(f.conjuncts) > 0 {
+		keepers = keepers[:0]
+		for _, conjunct := range f.conjuncts {
+			keepers = append(keepers, conjunct.decl)
+		}
+	}
+	other := f.decls[i].property.Type.Target
+	found, apart := 0, false
+	for _, keeper := range keepers {
+		target := f.decls[keeper].property.Type.Target
+		if target == other {
+			return keeper, false
+		}
+		alike, carried := f.g.Walk.AnnotationsCarried(target, other)
+		if alike && carried {
+			return keeper, false
+		}
+		if alike && !apart {
+			found, apart = keeper, true
+		}
+	}
+	return found, apart
 }
 
 // isAnonymousType reports whether id resolves in fold's registry to an
@@ -492,11 +552,13 @@ func isAnonymousType(fold *folding, id ir.TypeID) bool {
 	return ok && td.Common().Anonymous
 }
 
-// dropDegraded records a degraded-construct drop diagnostic naming both kept
-// and loser, and registers the alternate location-based message to substitute
-// if post-settlement pruning removes an anonymous loser.
-func dropDegraded(fold *folding, i int, kept, loser ir.TypeID, anonLoser bool, relation string) {
-	keptBy := keptDeclaration(fold, fold.winner, typedAs(fold, fold.winner), jointField)
+// reportLoss records a degraded-construct diagnostic at decls[i], whose type
+// loser the field does not take, naming kept, the type decls[keeper] gives,
+// and registers the alternate location-based message to substitute if
+// post-settlement pruning removes an anonymous loser.
+func reportLoss(fold *folding, i, keeper int, kept, loser ir.TypeID, relation string) {
+	anonLoser := isAnonymousType(fold, loser)
+	keptBy := keptDeclaration(fold, keeper, typedAs(fold, keeper), jointField)
 	full := fmt.Sprintf("declarations of field %q give types %s and %s %s; kept the type the declaration at %s gives over the one at %s, which %s",
 		fold.merged.WireName, kept, loser, relation, atOf(fold, keptBy, i, jointField), atOf(fold, i, i, jointField), fold.decls[i].keptAs())
 	notePair(fold, i, keptBy, ir.SeverityInfo, diag.DegradedConstruct, full, jointField)

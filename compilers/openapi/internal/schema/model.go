@@ -184,6 +184,12 @@ func (f modelFields) AdmitsAlike(a, b ir.TypeID) bool {
 	return newSameMeaning(f.c, f.lowered()).admitAlike([][2]ir.TypeID{{a, b}})
 }
 
+// AnnotationsCarried is merge.FieldDeclarationContext.AnnotationsCarried,
+// judged on the nodes the settlement's registry holds (sameMeaning).
+func (f modelFields) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+	return newSameMeaning(f.c, f.lowered()).annotationsCarried(kept, other)
+}
+
 // lowered finds the nodes lowered at a coordinate and those the settlement's
 // registry holds, which a judgment of meaning reads.
 func (f modelFields) lowered() loweredNodes {

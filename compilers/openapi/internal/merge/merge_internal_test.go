@@ -181,6 +181,25 @@ func (w *stubWalk) AdmitsAlike(a, b ir.TypeID) bool {
 	return w.alike[[2]ir.TypeID{a, b}] || heldA && heldB && reflect.DeepEqual(sitelessCopy(nodeA), sitelessCopy(nodeB))
 }
 
+// AnnotationsCarried is FieldDeclarationContext.AnnotationsCarried: kept and
+// other admit alike (AdmitsAlike), and other's own docs and deprecation say
+// nothing or what kept's say.
+func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+	type annotations struct {
+		docs        ir.Docs
+		deprecation *ir.Deprecation
+	}
+	of := func(id ir.TypeID) annotations {
+		node, held := w.reg[id]
+		if !held {
+			return annotations{}
+		}
+		return annotations{node.Common().Docs, node.Common().Deprecation}
+	}
+	alike, others := w.AdmitsAlike(kept, other), of(other)
+	return alike, alike && (reflect.DeepEqual(others, annotations{}) || reflect.DeepEqual(of(kept), others))
+}
+
 // sitelessCopy is a copy of node with its TypeCommon siteless.
 func sitelessCopy(node ir.TypeDef) any {
 	copied := reflect.New(reflect.TypeOf(node).Elem())

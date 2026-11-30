@@ -38,6 +38,10 @@ type sameMeaning struct {
 	// compared, so a cycle of references ends; left counts what may still be.
 	judged map[[2]ir.TypeID]bool
 	left   int
+	// annotated says the judgment also reads whether the first node of each
+	// pair carries every annotation the second gives (carries), and dropped
+	// that one pair's first does not.
+	annotated, dropped bool
 }
 
 // loweredNodes finds the nodes a judgment of meaning reads (sameMeaning).
@@ -136,25 +140,52 @@ func (m *sameMeaning) targets(a, b reftable.DocumentPointer) ([2]ir.TypeID, bool
 // one kind, encoded alike but for what places and names them, and naming
 // pairs of nodes, and keeping text, that admit alike in turn (nodePairs). A
 // pair met again is taken as alike, so a cycle ends; past the judgment's
-// bound, nothing is shown.
+// bound, nothing is shown. An annotated judgment reads each pair's
+// annotations too (readAnnotations).
 func (m *sameMeaning) admitAlike(pairs [][2]ir.TypeID) bool {
 	for queue := pairs; len(queue) > 0; queue = queue[1:] {
-		pair := [2]ir.TypeID{m.throughBareAliases(queue[0][0]), m.throughBareAliases(queue[0][1])}
-		if pair[0] == pair[1] || m.judged[pair] {
-			continue
+		entry := queue[0]
+		pair := [2]ir.TypeID{m.throughBareAliases(entry[0]), m.throughBareAliases(entry[1])}
+		if pair[0] != pair[1] && !m.judged[pair] {
+			more, alike := m.judgePair(pair)
+			if !alike {
+				return false
+			}
+			queue = append(queue, more...)
 		}
-		if m.left == 0 {
-			return false
-		}
-		m.left--
-		m.judged[pair] = true
-		more, alike := m.nodePairs(pair[0], pair[1])
-		if !alike {
-			return false
-		}
-		queue = append(queue, more...)
+		m.readAnnotations(entry)
 	}
 	return true
+}
+
+// judgePair returns the pairs the nodes of pair name where the two can admit
+// alike (nodePairs), taking pair as alike from then on, and false past the
+// judgment's bound.
+func (m *sameMeaning) judgePair(pair [2]ir.TypeID) ([][2]ir.TypeID, bool) {
+	if m.left == 0 {
+		return nil, false
+	}
+	m.left--
+	m.judged[pair] = true
+	return m.nodePairs(pair[0], pair[1])
+}
+
+// annotationsCarried reports whether kept and other admit alike (admitAlike),
+// and, where they do, whether kept's nodes carry every annotation other's
+// give, each pair of nodes compared read along its chains of bare aliases
+// (carries).
+func (m *sameMeaning) annotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+	m.annotated = true
+	alike = m.admitAlike([][2]ir.TypeID{{kept, other}})
+	return alike, alike && !m.dropped
+}
+
+// readAnnotations notes, in an annotated judgment, a pair whose first node
+// does not carry every annotation its second gives (carries).
+func (m *sameMeaning) readAnnotations(pair [2]ir.TypeID) {
+	if m.annotated && !m.dropped && !m.carries(pair[0], pair[1]) {
+		m.dropped = true
+	}
 }
 
 // nodePairs reports whether the nodes a and b can admit alike, and returns

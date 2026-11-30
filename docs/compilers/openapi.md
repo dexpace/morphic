@@ -3415,6 +3415,13 @@ adding nothing to what it names, no bound, encoding, member, value or kept text,
 as its chain's end, and one adding something by what it is in full; two nodes no other rule relates
 are copies, by the rule above, where they admit alike so read: a model, an alias of it adding
 nothing and an inline copy of it are one type, the alias, in every order the three are written.
+Admitting alike, two copies may document apart. Where the type the field takes, or the part of its
+composition holding a copy, does not give each title, description, external link and deprecation
+that copy's nodes give, at the same place, or, for one an alias on its chain says, anywhere on the
+chain, that declaration is kept verbatim, as a losing one is (below), with an info
+`openapi/degraded-construct` at it naming the type kept; one giving nothing the kept type lacks is
+dropped unreported. Docs written on the declaration itself, as beside a `$ref`, fold by the field's
+own rule (below).
 Two `const`s of different values share none, so they are disjoint. Two enums of one closedness,
 bit-flag reading and fallback, whose members holding one value say the same of it, are judged by
 the values they hold: sharing none, they are disjoint, whatever their value types. Of two value
@@ -3934,6 +3941,9 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestSameMeaning_ReferencesOfTwoDialectsReadAlikeWhereTheyMeanAlike`,
   `schema.TestSameMeaning_AnAliasAndACopyOfItsModelFoldAlikeInEveryOrder`,
   `schema.TestSameMeaning_TextKeptVerbatimReadsAsWritten`,
+  `schema.TestFold_ACopyAnnotatedApartLosesNothing`,
+  `schema.TestAnnotationsOf_ReadsWhatTheEncodingDocuments`,
+  `merge.TestFold_ACopyAnnotatedApartIsKeptVerbatim`,
   `e2e.TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps`,
   `merge.TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps`,
   `merge.TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost`,
