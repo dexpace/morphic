@@ -170,7 +170,7 @@ func readBeside(schema *statement.Schema, td ir.TypeDef) keySet {
 // homes.collection asks of its voices', so it reads homes.value, not
 // homes.collection.
 func referenceReads(schema *statement.Schema, homes boundHomes) keySet {
-	out := boundsRead(schema, homes.value, nil)
+	out := homes.valueReads(schema)
 	if referenceHoldsCollection(homes) {
 		out |= heldCollectionReads(schema)
 	}

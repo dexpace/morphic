@@ -48,8 +48,10 @@ func typeArrayCases() []typeArrayCase {
 			[]typeArrayVariant{node(&ir.Constraints{Min: new(ir.BigVal("1"))}), node(nil)}, nil},
 		{"a string bound beside an object", "{type: [string, object], properties: {a: {type: string}}, minLength: 2}",
 			[]typeArrayVariant{node(&ir.Constraints{MinLength: new(int64(2))}), node(nil)}, nil},
+		// The string variant is a date's text, whose length its variant keeps
+		// verbatim rather than holds (docs/ir/constraints.md#constraints).
 		{"a bound of each group beside a paired format", "{type: [string, integer], format: date, minimum: 1, minLength: 2}",
-			[]typeArrayVariant{node(&ir.Constraints{MinLength: new(int64(2))}), node(&ir.Constraints{Min: new(ir.BigVal("1"))})}, nil},
+			[]typeArrayVariant{node(nil), node(&ir.Constraints{Min: new(ir.BigVal("1"))})}, nil},
 		{"a string bound alone", "{type: [string, integer], maxLength: 3}",
 			[]typeArrayVariant{node(&ir.Constraints{MaxLength: new(int64(3))}), primitive(ir.PrimitiveInteger)}, nil},
 		{"a numeric bound both numbers take", "{type: [integer, number], minimum: 1}",

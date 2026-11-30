@@ -279,7 +279,7 @@ func (w *admissionReader) written(schema *statement.Schema, nullable bool) admit
 		out.items = items
 	}
 	if form, ok := formOf(schema); ok {
-		out.forms = []scalarForm{form}
+		out.forms, out.text = []scalarForm{form}, formTextRoot(schema)
 		if form.listed && form.primitive.StrictlyWithin(ir.PrimitiveInteger) {
 			out.kinds &= kindInteger | kindNull
 		}

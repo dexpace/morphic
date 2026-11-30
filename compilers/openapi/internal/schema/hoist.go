@@ -255,7 +255,7 @@ func aliasBounds(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 	}
 	homes := aliasHomes(loweringContext, schema, pointer, target, st)
 	cons, diags := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes.value)
-	return cons, kept, diags
+	return cons, kept, append(diags, keepHeldText(loweringContext, &kept, schema, foldedEntries, pointer, homes)...)
 }
 
 // scalarBase is the Base of the Scalar a schema's position builds over target,

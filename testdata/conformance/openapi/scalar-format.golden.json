@@ -143,6 +143,16 @@
       "anonymous": true,
       "docs": {},
       "sensitive": false,
+      "unmodeled": {
+        "openapi:minLength": {
+          "reason": "no_ir_home",
+          "value": 29,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Holder/properties/modified/minLength"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Holder/properties/modified"
@@ -150,10 +160,6 @@
       "base": {
         "target": "type/primitive/datetime_offset",
         "nullable": false
-      },
-      "constraints": {
-        "minLength": 29,
-        "uniqueItems": false
       },
       "encoding": {
         "name": "http-date"
@@ -1308,6 +1314,17 @@
       }
     }
   },
+  "diagnostics": [
+    {
+      "severity": "info",
+      "code": "openapi/unhomed-construct",
+      "message": "minLength bounds the text a value of another kind is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Holder/properties/modified/minLength"
+      }
+    }
+  ],
   "sources": [
     {
       "format": "openapi@3.1",

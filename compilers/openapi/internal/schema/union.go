@@ -102,9 +102,10 @@ func buildStandingUnion(loweringContext lowering.Ctx, ts *compile.Types, depth i
 }
 
 // keepBesideStandingUnion keeps on unmodeled, the node schema's union unionAt
-// lowered to where st says, what its dead branches leave and what the entries'
-// unions it passes over say, and returns the value bounds written beside the
-// union that node holds, with what it read.
+// lowered to where st says, what its dead branches leave, what the entries'
+// unions it passes over say and the bounds of a branch's text of another kind
+// (keepHeldText), and returns the value bounds written beside the union that
+// node holds, with what it read.
 func keepBesideStandingUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, st stand, unionAt unionAt,
 	unmodeled *ir.Unmodeled,
 ) (*ir.Constraints, keySet, []ir.Diagnostic) {
@@ -112,8 +113,10 @@ func keepBesideStandingUnion(loweringContext lowering.Ctx, schema *statement.Sch
 	if st.of == nil {
 		diags = append(diags, keepEntryUnions(loweringContext, unmodeled, schema, pointer)...)
 	}
-	cons, consDiags := ConstraintsOf(loweringContext, unmodeled, schema, st.foldedEntries(loweringContext, schema, pointer), pointer, st.homes.value)
-	return cons, nodeBoundsRead(schema, st.homes.value, cons, *unmodeled), append(diags, consDiags...)
+	foldedEntries := st.foldedEntries(loweringContext, schema, pointer)
+	cons, consDiags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, st.homes.value)
+	diags = append(append(diags, consDiags...), keepHeldText(loweringContext, unmodeled, schema, foldedEntries, pointer, st.homes)...)
+	return cons, nodeBoundsRead(schema, st.homes.value, cons, *unmodeled), diags
 }
 
 // keepEntryUnions keeps on unmodeled, the Union schema, written at pointer,

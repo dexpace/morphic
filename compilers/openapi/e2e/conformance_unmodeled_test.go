@@ -1596,13 +1596,16 @@ func assertMergeDepthBound(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	}
 	assert.Len(t, diagsAt(diags, code, ""), 1, "the document's own warning names no position")
 
+	// Str's bytes are written as base64, whose text its bounds bind, so the
+	// Scalar keeps them verbatim as written (docs/ir/constraints.md#constraints).
 	stringType, ok := typeByName(doc, "Str").(*ir.Scalar)
 	require.True(t, ok)
-	require.NotNil(t, stringType.Constraints.MinLength)
-	require.NotNil(t, stringType.Constraints.MaxLength)
-	assert.Equal(t, [2]int64{1, 9}, [2]int64{*stringType.Constraints.MinLength, *stringType.Constraints.MaxLength},
-		"a keyword merged in within the bound is read as written")
-	assert.Equal(t, "^a", stringType.Constraints.Pattern)
+	assert.Nil(t, stringType.Constraints)
+	for keyword, want := range map[string]string{"minLength": "1", "maxLength": "9", "pattern": `"^a"`} {
+		kept := unmodeledEntry(t, stringType.Unmodeled, "openapi:"+keyword)
+		assert.Equal(t, ir.RawValue(want), kept.Value, "a keyword merged in within the bound is read as written")
+		assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, keyword)
+	}
 
 	literal, ok := typeByName(doc, "Doc").(*ir.Literal)
 	require.True(t, ok)

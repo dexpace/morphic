@@ -177,32 +177,40 @@ func TestScalar_EncodedFormatPairings(t *testing.T) {
 }
 
 // TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt pins that a scalar
-// hoisted for an encoded pairing carries the bounds written beside its format,
-// as one hoisted for byte or an unknown format does: as written, a length of
-// the text and a bound of the number the JSON type holds
+// hoisted for an encoded pairing keeps the bounds written beside its format: a
+// bound of the number the JSON type holds in its Constraints, and a length of
+// the text an instant or bytes are written as verbatim with no IR home and one
+// info at it, as a keyword of the text binds only text
 // (docs/compilers/openapi.md#string-formats).
 func TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt(t *testing.T) {
 	t.Parallel()
-	three := int64(3)
 	for _, tc := range []struct {
 		schema string
-		want   ir.Constraints
+		want   *ir.Constraints
+		kept   string
 	}{
-		{"{type: string, format: http-date, minLength: 3}", ir.Constraints{MinLength: &three}},
-		{"{type: integer, format: unixtime, minimum: 0}", ir.Constraints{Min: new(ir.BigVal("0"))}},
+		{"{type: string, format: http-date, minLength: 3}", nil, "minLength"},
+		{"{type: integer, format: unixtime, minimum: 0}", &ir.Constraints{Min: new(ir.BigVal("0"))}, ""},
 		{"{type: number, format: unixtime, exclusiveMaximum: 4102444800.5}",
-			ir.Constraints{ExclusiveMax: new(ir.BigVal("4102444800.5"))}},
-		{"{type: string, format: base64url, maxLength: 9}", ir.Constraints{MaxLength: new(int64(9))}},
+			&ir.Constraints{ExclusiveMax: new(ir.BigVal("4102444800.5"))}, ""},
+		{"{type: string, format: base64url, maxLength: 9}", nil, "maxLength"},
 	} {
 		t.Run(tc.schema, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec("    A: "+tc.schema+"\n"))
-			assert.Empty(t, diags)
 			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
 			require.True(t, ok, "the format hoists a Scalar")
 			require.NotNil(t, sc.Encoding, "carrying the format")
-			require.NotNil(t, sc.Constraints, "and the bounds beside it")
-			assert.Empty(t, cmp.Diff(tc.want, *sc.Constraints))
+			assert.Empty(t, cmp.Diff(tc.want, sc.Constraints), "and the bounds beside it it holds")
+			if tc.kept == "" {
+				assert.Empty(t, diags)
+				assert.Empty(t, sc.Unmodeled)
+				return
+			}
+			assert.Equal(t, ir.ReasonNoIRHome, sc.Unmodeled["openapi:"+tc.kept].Reason, "a length of its text kept with no home")
+			require.Len(t, diags, 1)
+			assert.Equal(t, diag.UnhomedConstruct, diags[0].Code)
+			assert.Equal(t, jsontext.Pointer("/components/schemas/A/"+tc.kept), diags[0].Provenance.Pointer)
 		})
 	}
 }

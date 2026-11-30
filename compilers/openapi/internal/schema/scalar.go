@@ -223,12 +223,12 @@ func baseForType(st statement.JSONSchemaTypeName) ir.PrimitiveKind {
 // position wrote a node of its own: the encoding scalarEncoding builds from the
 // shape's format name and the wire type it names, if any.
 //
-// The node carries the value constraints schema and foldedEntries, the
-// position's, write that apply to the kinds homes names, because owning a node
-// is what stops homeDeclaration hoisting the alias that would otherwise carry
-// them: that fallback resolves to whatever node the pointer already owns.
-// A scalar hoisted for its format must not lose the bounds written beside it
-// (invariant 2).
+// The node holds the value constraints schema and foldedEntries, the
+// position's, write of the kinds homes names, and keeps verbatim those of text
+// of another kind (keepOwnText): owning a node stops homeDeclaration hoisting
+// the alias that would otherwise carry them, resolving to whatever node the
+// pointer owns. A scalar hoisted for its format loses no bound written beside
+// it (invariant 2).
 func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, shape scalarShape, withContent bool, homes boundHomes,
 	foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, st stand,
 ) (builtPosition, []ir.Diagnostic) {
@@ -253,61 +253,58 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 			enc = nil
 		}
 		sc := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: enc}
-		var cons *ir.Constraints
-		var consDiags []ir.Diagnostic
-		if homes.numberText {
-			switch {
-			case st.held:
-				// A variant of a principal held whole keeps none, nor reads them:
-				// its union keeps them unread for the whole entry.
-			case st.of != nil:
-				text = declaredConstraints(schema)
-			default:
-				consDiags = keepOwnText(loweringContext, &sc.Unmodeled, schema, homes, pointer)
-			}
-		} else {
-			cons, consDiags = ConstraintsOf(loweringContext, &sc.Unmodeled, schema, foldedEntries, pointer, homes.value)
+		var textDiags []ir.Diagnostic
+		switch {
+		case homes.otherText == 0, st.held:
+			// Its value is text, or it is a variant of a principal held whole,
+			// which keeps none, nor reads them: its union keeps them unread for
+			// the whole entry.
+		case st.of != nil:
+			text = writtenKept(schema, homes.otherText)
+		default:
+			textDiags = keepOwnText(loweringContext, &sc.Unmodeled, schema, homes, pointer)
 		}
-		diags = append(diags, consDiags...)
+		cons, consDiags := ConstraintsOf(loweringContext, &sc.Unmodeled, schema, foldedEntries, pointer, homes.value)
+		diags = append(append(diags, textDiags...), consDiags...)
 		sc.Constraints = cons
 		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, homes.value, sc.Constraints, sc.Unmodeled) | keySetOf(text...) | homes.textYields | homes.textMet.consumedFrom(schema)
 	})
 	if st.of != nil && built.node != nil {
 		// The text bounds of a principal are kept once its position has written.
-		diags = append(diags, keepTextAround(loweringContext, ts, st, &built, schema, text, foldedEntries, pointer)...)
+		diags = append(diags, keepTextAround(loweringContext, ts, st, &built, schema, text, foldedEntries, pointer, homes)...)
 	}
 	return built, diags
 }
 
-// keepOwnText keeps on unmodeled the value bounds schema, written at pointer,
-// writes on its own Scalar carrying a number as text, but those homes says a
-// voice's value, or the value its writers meet in, replaces, and that value
-// where no writer writes it (textVoiceBounds).
+// keepOwnText keeps on unmodeled the value bounds of homes.otherText schema,
+// written at pointer, writes on its own Scalar carrying text of another kind,
+// but those homes says a voice's value, or the value its writers meet in,
+// replaces, and that value where no writer writes it (textVoiceBounds).
 func keepOwnText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, homes boundHomes, pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	replaced := homes.textYields | homes.textMet.consumedFrom(schema)
-	own := slices.DeleteFunc(declaredConstraints(schema), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
-	diags := keepTextBounds(loweringContext, unmodeled, schema, own, pointer)
+	own := slices.DeleteFunc(writtenKept(schema, homes.otherText), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
+	diags := keepTextBounds(loweringContext, unmodeled, schema, own, pointer, homes.root)
 	for _, keyword := range valueConstraintKeywords {
 		if value, met := homes.textMet.values[keyword]; met {
-			diags = append(diags, keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer)...)
+			diags = append(diags, keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer, homes.root)...)
 		}
 	}
 	return diags
 }
 
 // keepTextAround claims on built, the node an inline principal schema written
-// at pointer builds for st's position, text, the value bounds schema writes,
-// but those the value its voices and it meet in replaces, and that value
-// where none of them writes it (textVoiceBounds). A voice writing the met
-// value keeps it where it is read.
+// at pointer builds for st's position, text, the value bounds of
+// homes.otherText schema writes, but those the value its voices and it meet in
+// replaces, and that value where none of them writes it (textVoiceBounds). A
+// voice writing the met value keeps it where it is read.
 func keepTextAround(loweringContext lowering.Ctx, ts *compile.Types, st stand, built *builtPosition, schema *statement.Schema, text []string,
-	voices []annotation.FoldedAllOfEntry, pointer jsontext.Pointer,
+	voices []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes,
 ) []ir.Diagnostic {
-	met := textVoiceBounds(loweringContext, schema, voices)
+	met := textVoiceBounds(loweringContext, schema, voices, homes.otherText)
 	replaced := met.consumedFrom(schema)
 	own := slices.DeleteFunc(slices.Clone(text), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
-	diags := keepAround(loweringContext, ts, st, built, schema, pointer, textBounds(loweringContext, schema, own, pointer))
+	diags := keepAround(loweringContext, ts, st, built, schema, pointer, textBounds(loweringContext, schema, own, pointer, homes.root))
 	for _, keyword := range valueConstraintKeywords {
 		value, computed := met.values[keyword]
 		if !computed {
@@ -315,18 +312,18 @@ func keepTextAround(loweringContext lowering.Ctx, ts *compile.Types, st stand, b
 		}
 		diags = append(diags, keepAround(loweringContext, ts, st, built, met.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonNoIRHome,
 			keep: func(unmodeled *ir.Unmodeled, _ []string) []ir.Diagnostic {
-				return keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer)
+				return keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer, homes.root)
 			}})...)
 	}
 	return diags
 }
 
 // textBounds is the keeping of bounds, the value bounds schema, written at
-// pointer, writes on a Scalar carrying a number as text, which holds none of
-// them (keepTextBounds).
-func textBounds(loweringContext lowering.Ctx, schema *statement.Schema, bounds []string, pointer jsontext.Pointer) keeping {
+// pointer, writes on a Scalar carrying text of root's kind, which holds none
+// of them (keepTextBounds).
+func textBounds(loweringContext lowering.Ctx, schema *statement.Schema, bounds []string, pointer jsontext.Pointer, root textRoot) keeping {
 	return keeping{keys: bounds, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-		return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer)
+		return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, root)
 	}}
 }
 

@@ -679,6 +679,32 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
+      "unmodeled": {
+        "openapi:maxLength": {
+          "reason": "no_ir_home",
+          "value": 9,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Str/maxLength"
+          }
+        },
+        "openapi:minLength": {
+          "reason": "no_ir_home",
+          "value": 1,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Str/minLength"
+          }
+        },
+        "openapi:pattern": {
+          "reason": "no_ir_home",
+          "value": "^a",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Str/pattern"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Str"
@@ -686,12 +712,6 @@
       "base": {
         "target": "type/primitive/bytes",
         "nullable": false
-      },
-      "constraints": {
-        "minLength": 1,
-        "maxLength": 9,
-        "pattern": "^a",
-        "uniqueItems": false
       },
       "encoding": {
         "name": "base64",
@@ -1647,6 +1667,33 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Str"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/unhomed-construct",
+      "message": "maxLength bounds the text a value of another kind is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Str/maxLength"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/unhomed-construct",
+      "message": "minLength bounds the text a value of another kind is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Str/minLength"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/unhomed-construct",
+      "message": "pattern bounds the text a value of another kind is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Str/pattern"
       }
     },
     {

@@ -1405,4 +1405,13 @@ it sees. Changes made together in one bump are listed together under it.
   `enum` lowering to a `Union` of `Literal`s is a value of, a 3.0 `nullable` admitting a null
   member, is no longer kept on the union under `openapi:type`: on the golden spec, nine response
   properties named `errors` lose it, their info naming `items` alone
-  ([`enum-const`](../compilers/openapi.md#enum-const)).
+  ([`enum-const`](../compilers/openapi.md#enum-const)). A length or a `pattern` binds only text: written
+  beside a string whose value is of another kind, an instant, a date, a `uuid`, a `url`, bytes
+  written as base64 and the rest, or a number written as its text, it is kept verbatim under
+  `openapi:<keyword>` (`no_ir_home`) with an `openapi/unhomed-construct` info on the node or carrier
+  that wrote it, where the `Constraints` of that node, of a property, a parameter or a header over a
+  shared primitive, or of an alias over a reference held it; a numeric bound beside a reference to
+  a number written as text is kept so too, where it was kept `degraded_lowering`, and the info reporting a
+  bound kept beside a number written as text moves from `openapi/degraded-construct` to
+  `openapi/unhomed-construct`. On the golden spec, 50 schema objects move 51 keywords
+  ([`string-formats`](../compilers/openapi.md#string-formats)).

@@ -28,7 +28,7 @@ import (
 
 // outcomeKeeps is what a position that lowered to a reference keeps verbatim: the
 // unread keywords it wrote, described by shape where no refinement decided it,
-// the value bounds of those a number carried as text holds none of (text), the
+// the value bounds of those text of another kind holds none of (text), the
 // $ref entries of its allOf its lowering left unread, what its inline entries
 // keep (entryKeeps), the null branches a collapsed union lifts that say more
 // than their null (nullBranchKeeps), and the union keywords beside the allOf it
@@ -52,9 +52,11 @@ type outcomeKeeps struct {
 	// cutBy names the bound that cut the reading of a refinement electing no
 	// entry, reported once at the position for every conjunct kept (cutRead).
 	cutBy string
-	// textMet is what the writers of the bounds of the node carrying a number
-	// as text the position lowers to meet in (boundHomes.textMet).
-	textMet textVoices
+	// textMet is what the writers of the bounds of the node carrying text of
+	// another kind the position lowers to meet in (boundHomes.textMet), and
+	// textRoot what that text is of.
+	textMet  textVoices
+	textRoot textRoot
 	// setsApart marks a refinement whose value sets share no member, which its
 	// one warning reports, so no conjunct keeping one reports it apart, and
 	// setsBesideEmpty one whose `enum: []` is the one fact beside sets sharing
@@ -93,7 +95,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	}
 	typed := refinedValueType(loweringContext, refinement, schema, pointer)
 	homes := homesAt(loweringContext, schema, target, pointer)
-	otherOutcomeKeeps.textMet = homes.textMet
+	otherOutcomeKeeps.textMet, otherOutcomeKeeps.textRoot = homes.textMet, homes.root
 	standing := standsAtPosition(loweringContext, refinement, target, pointer)
 	if refinement.principal != nil {
 		degraded, validation := keptUnion(loweringContext, schema)
@@ -104,7 +106,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			alike := func(key string) bool { return keyWrittenAlike(schema, bs, key) }
 			degraded, validation = slices.DeleteFunc(degraded, alike), slices.DeleteFunc(validation, alike)
 		}
-		otherOutcomeKeeps.text, otherOutcomeKeeps.keywords = textBoundsOf(refinedUnread(loweringContext, refinement, schema, typed, homes, standing), homes.numberText)
+		otherOutcomeKeeps.text, otherOutcomeKeeps.keywords = textBoundsOf(refinedUnread(loweringContext, refinement, schema, typed, homes, standing), homes.otherText)
 		otherOutcomeKeeps.keywords = append(otherOutcomeKeeps.keywords, refinement.besideRef.keptContent(schema)...)
 		otherOutcomeKeeps.keywords, otherOutcomeKeeps.validation = append(otherOutcomeKeeps.keywords, degraded...), validation
 	} else {
@@ -152,7 +154,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		}
 	}
 	otherOutcomeKeeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return residues[i] }, foldedEntries, isAdditionalProperties)
-	finishEntryKeeps(loweringContext, schema, refinement, otherOutcomeKeeps.entries, homes.numberText, pair, constElected, pointer)
+	finishEntryKeeps(loweringContext, schema, refinement, otherOutcomeKeeps.entries, homes, pair, constElected, pointer)
 	return otherOutcomeKeeps
 }
 
@@ -175,16 +177,16 @@ func linksALoopAlone(loweringContext lowering.Ctx, schema *statement.Schema, com
 }
 
 // finishEntryKeeps says of each of entries, what the refinement of schema,
-// written at pointer, keeps of its conjuncts, whether the position's node
-// carries a number as text, whether its content vocabulary is kept beside a
-// $ref as a format is (keepsContentOf), why a union it keeps is no variant's,
-// and where constElected says a const elected passes its enum over, the
-// position.
-func finishEntryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, entries []keptEntry, numberText, pair, constElected bool,
-	pointer jsontext.Pointer,
+// written at pointer, keeps of its conjuncts, the value bounds the position's
+// node or holder, holding homes, keeps verbatim, its value text of another
+// kind, whether its content vocabulary is kept beside a $ref as a format is
+// (keepsContentOf), why a union it keeps is no variant's, and where
+// constElected says a const elected passes its enum over, the position.
+func finishEntryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, entries []keptEntry, homes boundHomes,
+	pair, constElected bool, pointer jsontext.Pointer,
 ) {
 	for i := range entries {
-		entries[i].numberText = numberText
+		entries[i].text, entries[i].textRoot = homes.otherText|homes.heldText, homes.root
 		entries[i].contentKeptBeside = refinementValue.besideRef.keepsContentOf(entries[i].entry.schema.Schema)
 		entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinementValue, entries[i], pair)
 		if constElected {
@@ -421,16 +423,16 @@ func principalTwin(admissionReaderValue *admissionReader, refinementValue refine
 }
 
 // textBoundsOf splits unhomed, the keywords a position keeps, into the value
-// bounds a node carrying a number as text holds none of, where numberText says
-// the node carries one, which it keeps as it keeps them written beside its
-// own keywords (keepTextBounds), and the rest. A type list's are kept on its
-// Union, where the flat spelling keeps them on the variant carrying the text.
-func textBoundsOf(unhomed []string, numberText bool) (text, rest []string) {
-	if !numberText {
+// bounds of keys, those a node carrying text of another kind keeps verbatim,
+// which it keeps as it keeps them written beside its own keywords
+// (keepTextBounds), and the rest. A type list's are kept on its Union, where
+// the flat spelling keeps them on the variant carrying the text.
+func textBoundsOf(unhomed []string, keys keySet) (text, rest []string) {
+	if keys == 0 {
 		return nil, unhomed
 	}
 	for _, key := range unhomed {
-		if slices.Contains(valueConstraintKeywords, key) {
+		if keys.has(key) {
 			text = append(text, key)
 		} else {
 			rest = append(rest, key)
@@ -726,7 +728,7 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, ts *c
 	for _, keyword := range slices.Sorted(maps.Keys(k.textMet.values)) {
 		for _, writer := range k.textMet.consumed[keyword] {
 			if writer == schema {
-				claimKeeping(loweringContext, claims, positionSite(k.comp.pointer), schema, textBounds(loweringContext, schema, []string{keyword}, pointer))
+				claimKeeping(loweringContext, claims, positionSite(k.comp.pointer), schema, textBounds(loweringContext, schema, []string{keyword}, pointer, k.textRoot))
 				continue
 			}
 			at := slices.IndexFunc(k.comp.entries, func(allOfEntryValue allOfEntry) bool {
@@ -737,9 +739,9 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, ts *c
 			}
 			entry := k.comp.entries[at]
 			site := entrySiteAt(k.comp, entry.pointer, annotation.WritesBeside)
-			kept := keptEntry{entry: entry, residue: []string{keyword}, own: []string{keyword}, numberText: true}
+			kept := keptEntry{entry: entry, residue: []string{keyword}, own: []string{keyword}, text: keyBit(keyword), textRoot: k.textRoot}
 			claims.AddEntry(keptEntrySite(loweringContext, ts, k.comp, kept, site, report))
-			claimKeeping(loweringContext, claims, site, writer, textBounds(loweringContext, writer, []string{keyword}, entry.pointer))
+			claimKeeping(loweringContext, claims, site, writer, textBounds(loweringContext, writer, []string{keyword}, entry.pointer, k.textRoot))
 		}
 	}
 }
@@ -763,8 +765,8 @@ func keptBeside(claims *annotation.KeptKeywordClaims, standing ir.TypeDef, point
 
 // claimPositionKeeps claims what the position schema, written at pointer,
 // keeps of its own beside what it lowered to, shape: its unread keywords, a
-// discriminator beside one the node standing holds, the bounds a number
-// carried as text holds none of, the unions it keeps as validation logic, the
+// discriminator beside one the node standing holds, the bounds text of
+// another kind holds none of, the unions it keeps as validation logic, the
 // null branches a collapsed union lifts and the $ref conjuncts it leaves
 // unlowered, the last reported where written.
 func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
@@ -780,7 +782,7 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, ts *compi
 			return keepTagBeside(loweringContext, ts, unmodeled, schema, keys, pointer)
 		}},
 		{keys: k.text, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer)
+			return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, k.textRoot)
 		}},
 		{keys: k.validation, reason: ir.ReasonValidationOnly, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			diags := make([]ir.Diagnostic, 0, len(keys))

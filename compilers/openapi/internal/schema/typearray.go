@@ -165,15 +165,15 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
 		var text textVoices
-		if variantHomes.numberText && !list.held {
-			text = textVoiceBounds(loweringContext, schema, list.foldedEntries)
+		if variantHomes.otherText != 0 && !list.held {
+			text = textVoiceBounds(loweringContext, schema, list.foldedEntries, variantHomes.otherText)
 			variantHomes.textYields = text.yields
 		}
 		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), variantHomes, list.foldedEntries, pointer, stand{at: at, held: list.held})
 		if built.node != nil {
-			// A variant carrying a number as text keeps the value its list and
+			// A variant carrying text of another kind keeps the value its list and
 			// voices meet in, as one written flat keeps the list's own.
-			diags = append(diags, text.keep(loweringContext, &built.node.Common().Unmodeled, list.foldedEntries, pointer)...)
+			diags = append(diags, text.keep(loweringContext, &built.node.Common().Unmodeled, list.foldedEntries, pointer, variantHomes.root)...)
 		}
 		return built, 0, diags
 	}
@@ -204,11 +204,16 @@ func pairs(st statement.JSONSchemaTypeName, format string) bool {
 }
 
 // statesBounds reports whether schema or one of foldedEntries, read at
-// pointer, writes a value bound a reader of the kinds takes holds: one
-// ConstraintsOf reads into a field or keeps, as an empty pattern or a keyword
-// written null is not. It reads apart from the node, so what it reads is
-// reported where hoistScalar reads it.
+// pointer, writes a value bound a reader of the kinds homes.value names holds:
+// one ConstraintsOf reads into a field or keeps, as an empty pattern or a
+// keyword written null is not; or one the Scalar keeps verbatim, its value
+// text of another kind (homes.otherText). It reads apart from the node, so
+// what it reads is reported where hoistScalar reads it.
 func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) bool {
+	keepsText := func(writer *statement.Schema) bool { return len(writtenKept(writer, homes.otherText)) > 0 }
+	if keepsText(schema) || slices.ContainsFunc(foldedEntries, func(voice annotation.FoldedAllOfEntry) bool { return keepsText(voice.Node) }) {
+		return true
+	}
 	var kept ir.Unmodeled
 	cons, _ := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes.value)
 	return cons != nil || len(kept) > 0

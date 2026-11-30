@@ -167,7 +167,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	dispatchValue dispatch, shared keySet, st stand,
 ) (builtPosition, []ir.Diagnostic) {
 	homes := aliasHomes(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
-	unread := unreadKeys(schema, shared|boundsRead(schema, homes.value, nil)|readElsewhere(schema)|dispatchValue.handled())
+	unread := unreadKeys(schema, shared|homes.valueReads(schema)|readElsewhere(schema)|dispatchValue.handled())
 	untaken := besideBoundsUntaken(loweringContext, st, schema, homes.value)
 	if len(unread) == 0 && len(dispatchValue.skipped) == 0 && !untaken {
 		return builtPosition{id: id}, nil

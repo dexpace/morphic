@@ -568,7 +568,7 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 		"a number written as text at items": {
 			version: "3.1.0", schema: "{type: array, items: {allOf: [{type: string, format: int64, maxLength: 3, required: [a]}], unknownWord: 4}}",
 			want: []string{
-				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0/maxLength",
+				"info " + diag.UnhomedConstruct + " /components/schemas/P/items/allOf/0/maxLength",
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
 				"info " + diag.UnknownSchemaKeyword + " /components/schemas/P/items/unknownWord",
 			},
@@ -576,7 +576,7 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 		"a number written as text with content and items": {
 			version: "3.1.0", schema: `{allOf: [{type: string, format: int64, maximum: 5, items: {type: string}, contentMediaType: text/plain, not: {const: "3"}}]}`,
 			want: []string{
-				"info " + diag.DegradedConstruct + " " + entry + "/maximum",
+				"info " + diag.UnhomedConstruct + " " + entry + "/maximum",
 				"info " + diag.DegradedConstruct + " " + entry,
 				"info " + diag.ValidationOnlyKeyword + " " + entry,
 			},

@@ -47,6 +47,10 @@ type admitted struct {
 	joined []map[string]kindSet
 	forms  []scalarForm
 	items  *statement.Statement
+	// text is what its string instances are the text of (formTextRoot), the
+	// greatest any conjunct or branch reads: a bound of the text a branch
+	// writes of another kind is no bound of the union's text alone.
+	text textRoot
 }
 
 // hasMember reports whether a's value set holds the member keyed key.
@@ -93,6 +97,7 @@ func (a admitted) and(b admitted) admitted {
 	out := a
 	out.kinds &= b.kinds
 	out.forms = slices.Concat(a.forms, b.forms)
+	out.text = max(a.text, b.text)
 	if out.items == nil {
 		out.items = b.items
 	}
@@ -125,7 +130,7 @@ func sharedValues(a, b admitted) map[string]kindSet {
 // format or element schema an instance is held to, and whose value set joins
 // theirs.
 func (a admitted) or(b admitted) admitted {
-	out := admitted{kinds: a.kinds | b.kinds, fixed: a.fixed && b.fixed}
+	out := admitted{kinds: a.kinds | b.kinds, fixed: a.fixed && b.fixed, text: max(a.text, b.text)}
 	if out.fixed {
 		out.values, out.joined = joinSets(a, b)
 	}

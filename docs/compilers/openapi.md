@@ -6051,15 +6051,27 @@ Validation 2020-12 ยง8.3), while a format describes the text it is written on (ย
 ([`content-vocabulary`](#content-vocabulary)). A format whose base is `bytes` keeps it, and the
 `WireType` it selects: `{type: string, format: byte, contentEncoding: base64url}` is `bytes` under
 `base64url`, its format kept. The two may be written on different conjuncts of an `allOf`, each
-reaching any conjunct, and lower as written flat, the format kept where it is written. A scalar hoisted for its format carries the bounds
-written beside it, but for a number carried as text, whose `Constraints` speak of the number
-([constraints](../ir/constraints.md#constraints)): a length or a `pattern` bounds its text and a
-numeric bound no string instance, so each value bound written beside it is kept verbatim under
-`openapi:<keyword>` (`no_ir_home`) on the `Scalar` alone with an info `openapi/degraded-construct`
-at it, one an inline `allOf` entry writes, and one beside an `allOf` whose inline principal it is,
-the same way ([`allof-inline-residue`](#allof-inline-residue)), on the `string` variant where the
-principal is a type list carrying the number there, as the flat spelling keeps them, and neither
-the `Scalar` nor a property or parameter carrying it holds one. Writers of one bound, the node's
+reaching any conjunct, and lower as written flat, the format kept where it is written. A keyword
+of the text, a length or a `pattern`, binds only text, as `Constraints` speak of the value
+([constraints](../ir/constraints.md#constraints)): it reaches the `Constraints` of a node whose
+value is that text, a `Scalar` whose chain ends on `string` or the top type with no `WireType`, or
+on `binary`'s `bytes`, whose length counts octets, an `Enum` whose `ValueType` is `string`, or a
+`Union` whose string variants are such text or string `Literal`s. Beside a string whose value is of
+another kind, every other pairing above (an instant, a date, a time, a duration, a `uuid`, a
+`url`, `byte`'s or `base64url`'s bytes, `http-date`'s or a string `unixtime`'s instant) and a
+number written as its text, it is kept verbatim under `openapi:<keyword>` (`no_ir_home`) with an
+info `openapi/unhomed-construct` at it, on the node or carrier that wrote it: the `Scalar` hoisted
+for the format, the alias over a reference to one, decided from the referent's schema, or a
+property, parameter or header over a shared primitive, which keeps it in its own `Unmodeled` with
+no node hoisted for it. Where an inline principal standing for its position writes one that the
+position writes otherwise, the position's takes the plain key and the principal's its entry key. A
+numeric bound beside a number written as text is kept the same way, as JSON Schema applies it to
+no string instance, and the `Scalar` carrying such a number keeps every value bound written beside
+it so; one an inline `allOf` entry writes, and one beside an `allOf` whose inline principal it is,
+is kept the same way ([`allof-inline-residue`](#allof-inline-residue)), on the `string` variant
+where the principal is a type list carrying the value there, as the flat spelling keeps them. Any
+other bound of no kind the node takes is kept as [`constraints`](#constraints) keeps one. Writers
+of one bound beside a number written as text or a `Scalar`'s text of another kind, the node's
 own schema among them, meet as any bound's do, and the node keeps the writing of the value they
 meet in, its own schema's before a conjunct's and of conjuncts the first, each other writing kept
 nowhere: `minimum: 31` on one entry and `minimum: 40` on another keep the `40`. Where none writes
@@ -6067,7 +6079,7 @@ that value, two steps whose common multiple neither writes, the node keeps the v
 `3`, its info naming it, but beside an inline principal kept whole, which holds that value with it,
 each writer's own is kept as written, the position's under its key and an entry's under the entry's;
 writers meeting in none, two patterns, keep their entries whole, reported as conjuncts that
-disagree. A
+disagree (`openapi/degraded-construct`). A
 type list whose other listed type pairs with the format leaves its `string` variant the text,
 which reads a length or a `pattern` written beside it or beside an `allOf` whose principal the list
 is, as each variant reads the bounds of its kind there, and nothing keeps or reports them. The table is the same at every minor, and a pairing of `format`
@@ -6092,16 +6104,17 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
   `schema.TestScalar_ANumberAsTextIsItsNumberOnAString`,
   `schema.TestScalar_ANumberAsTextKeepsItsBoundsVerbatim`,
   `e2e.TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat`,
+  `e2e.TestTextBounds_AKeywordOfTheTextBindsOnlyText`,
+  `e2e.TestTextBounds_ACarrierOverASharedPrimitiveKeepsItsOwn`,
+  `e2e.TestTextBounds_AReferenceToTextOfAnotherKindKeepsItsBounds`,
+  `e2e.TestTextBounds_AnEnumOrATypeListOfAnotherKindsTextKeepsIt`,
+  `schema.TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth`,
   `schema.TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere`,
   `schema.TestLower_NamedScalarComponentResolves`,
   `merge.TestKindOf_ANumberAsTextIsAString`,
   `typeformat.TestFormatTable_EveryRowDistinguishesTheBareType`,
   `typeformat.TestFormatTable_EveryStringRowLowersToItsPrimitive`,
   `typeformat.TestEncodedTable_IsApartFromTheFormatTable`
-- Status: partly built: a value bound beside a `$ref` to a number carried as text, or beside an
-  `allOf` refining one, lands in the `Constraints` of the alias over it, and a length or `pattern`
-  beside `byte`, `base64url` or `http-date` in those of its `bytes` or `datetime_offset`, which
-  speak of the bytes or the instant, though it bounds the text they travel as (#1851).
 
 ### `numeric-formats`
 
@@ -6381,7 +6394,10 @@ instances of one kind and lets any other through (JSON Schema Validation 2020-12
 the numeric bounds, the exclusive ones among them, where it admits `integer` or `number`,
 `minLength`, `maxLength` and `pattern` where it admits `string`, the collection bounds where it
 admits `array`, and `minProperties` and `maxProperties` where it admits `object`; `boolean` and
-`null` take none. The types a position admits are those its node lowers from: the kinds its own
+`null` take none. A length or a `pattern` binds only text, and a numeric bound a number written as
+text binds no more: beside a string whose value is of another kind, one written as text, neither
+reaches `Constraints`, each kept verbatim on the node or carrier that wrote it
+([`string-formats`](#string-formats)). The types a position admits are those its node lowers from: the kinds its own
 `type` declares and the members of its `enum` or `const` have, that every schema it names admits
 too: what its `$ref` lands on, the keywords beside each `$ref` of the chain read with it, each
 `allOf` entry, a `oneOf` or `anyOf`, which admits what any of its branches does, a branch of null
