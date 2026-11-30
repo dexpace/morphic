@@ -320,12 +320,11 @@ type chainedRoot struct {
 // scalarChainOf returns what the chain of $refs from ref reaches: the scalar
 // it ends on, read through each link writing a conjunction of one $ref
 // (linkConjunctsOf), and not ok where it ends on anything else, lands nowhere
-// or closes a loop. It returns false where the chain lands on more than
-// maxScalarChainLinks schemas, counted whole however much of it the run has
-// read, so no other reading decides where it is cut. A link's own keyword
-// moves the root or the Encoding as its own reading says (readLinks). The walk
-// goes forward to the first schema the run has read, then reads back, each
-// schema once a run.
+// or closes a loop; and false where it lands on more than maxScalarChainLinks
+// schemas, counted whole, so no other reading decides where it is cut. A
+// link's keyword moves the root or the Encoding (readLinks). The walk goes
+// forward to the first schema the run has read, then reads back, each schema
+// once a run.
 func scalarChainOf(loweringContext lowering.Ctx, ref *statement.Statement) (chainedRoot, bool) {
 	store := besideRefsOf(loweringContext).roots
 	var links []*statement.Schema

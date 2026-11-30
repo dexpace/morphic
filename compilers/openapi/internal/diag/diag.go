@@ -325,9 +325,8 @@ const (
 	// most: a document's bytes or nodes (an overlay's included), alias nodes, an
 	// enum's members (GitHub #75), external documents, what $refs and path
 	// items copy. Fixed bounds cover load's schema $refs, chains through other
-	// documents and rule checks, detection's merges, the declarations of one
-	// field the allOf merge judges, and the chain of $refs a format or content
-	// keyword beside one reads.
+	// documents and rule checks, detection's merges, one field's declarations
+	// the allOf merge judges, and a format's $ref chain.
 	//
 	// None is the input's fault, unlike AliasAmplification's bomb. Each is an
 	// error: the document is refused, validation stops, an enum loses its members

@@ -1857,11 +1857,10 @@ func pointerStrings[P ~string](pointers []P) []string {
 // a target it cannot finish reading cuts the comparison of two conjuncts, and
 // what the conjuncts say decides, never a Model for a string: beside a type
 // saying nothing past its kind the $ref is the position. A format beside it
-// reads alike on both sides of a bound, which cuts neither an enum's members
-// nor a chain's root: beside the enum it restricts the reference, and beside
-// the chain it lowers as its flat twin. One read to the last step refines, and
-// one $ref weighed alone refines alike on both sides of each bound
-// (docs/compilers/openapi.md#allof-refinement).
+// reads alike on both sides of a bound: beside the enum it restricts the
+// reference, and beside the chain it lowers as its flat twin. One read to the
+// last step refines, and one $ref weighed alone refines alike on both sides of
+// each bound (docs/compilers/openapi.md#allof-refinement).
 func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, 256, schema.MaxAdmissionReads, "docs/compilers/openapi.md#allof-refinement says so")
