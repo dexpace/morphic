@@ -250,7 +250,8 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 		switch {
 		case key == "allOf" && allOfEntryValue.wrapper, speaks(key) && folds(loweringContext, bs, key, homes), collapsed && unionKeyword(key):
 			return true
-		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, position, bs):
+		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, position, bs),
+			listComposesMembers(loweringContext, refinementValue, position, key):
 			return true
 		case standsHere && unionKeyword(key):
 			return !set
@@ -411,6 +412,11 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	}
 	if routesUnion(loweringContext, schema, schema) {
 		held |= keyBit("discriminator")
+	}
+	for _, key := range []string{"properties", "required"} {
+		if listComposesMembers(loweringContext, refinementValue, schema, key) {
+			held |= keyBit(key)
+		}
 	}
 	if principal := refinementValue.principal; principal.schema.Ref == nil {
 		if homes.format && writesNone(principal.schema.Schema, "format") {

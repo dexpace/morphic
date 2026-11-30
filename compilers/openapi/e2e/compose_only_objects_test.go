@@ -462,7 +462,8 @@ func TestAllOfCompose_AModelKeywordOnAKindThatIsNoObjectIsKept(t *testing.T) {
 // keyword; beside a type list naming both, it is the union of an object and an
 // array, the array variant reading the entry's `items` as written beside the
 // list, since a node reads the `items` group off whichever conjunct writes it,
-// and the entry's `properties` kept. Nothing is reported as unsatisfiable.
+// and the object variant composing the entry's `properties` as its flat twin
+// does. Nothing is reported as unsatisfiable.
 func TestAllOfCompose_EntriesClaimingTwoKindsAreNotAModel(t *testing.T) {
 	t.Parallel()
 	for _, version := range composeVersions {
@@ -490,12 +491,14 @@ func TestAllOfCompose_EntriesClaimingTwoKindsAreNotAModel(t *testing.T) {
 					union, ok := kindNode(t, doc, componentID("Listed")).(*ir.Union)
 					require.True(t, ok, "the type list's union")
 					require.Len(t, union.Variants, 2)
-					assert.Equal(t, ir.KindModel, kindNode(t, doc, union.Variants[0].Type.Target).Kind())
+					model, isModel := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Model)
+					require.True(t, isModel, "the object variant is a model")
+					require.Len(t, model.Properties, 1, "the entry's properties are the object variant's")
+					assert.Equal(t, ir.PropertyID("property/openapi"+string(entryPointer("Listed", propertiesAt))+"/properties/a"), model.Properties[0].ID)
 					list, isList := kindNode(t, doc, union.Variants[1].Type.Target).(*ir.List)
 					require.True(t, isList, "the array variant is a list")
 					assert.Equal(t, primitive(ir.PrimitiveString), list.ElementType.Target, "the entry's items types the list")
-					kept := []string{string(entryPointer("Listed", propertiesAt)) + "/properties"}
-					assert.Equal(t, kept, keptPointersUnder(doc, "Listed"), "the properties entry's keyword is kept")
+					assert.Empty(t, keptPointersUnder(doc, "Listed"), "each entry's keyword is its kind's variant's")
 				})
 			})
 		}

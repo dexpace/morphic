@@ -4254,7 +4254,11 @@ number as text keeps verbatim each value bound such conjuncts write, as it keeps
 Writers of one bound, the list among them, meet as any bound's do
 ([`string-formats`](#string-formats)), the variant keeping the value they meet in. The property or
 parameter carrying the union holds no value bound, each being the variant's it applies to, which a
-bound on the whole value would not say.
+bound on the whole value would not say. The `object` variant composes the `properties` and
+`required` of every inline conjunct beside the list, the schema holding it as an entry among them,
+as its flat twin holds its own: `{type: [string, object], allOf: [{properties: {a: {type:
+integer}}}]}` is the `Union` of the string and a `Model` holding `a`, as `{type: [string, object],
+properties: {a: {type: integer}}}` is.
 A `format` the table pairs with a listed type is that variant's alone: with `date` the list lowers
 to `date | integer`, and with `int32` to `string | int32`. One the table pairs with no listed type
 is every scalar variant's encoding name, since nothing says which type it describes and a format
@@ -4286,6 +4290,7 @@ and teaching the relation the step would change what it means for every document
   `type-array-bounds`
 - Codes: `openapi/unresolved-ref`
 - Tests: `schema.TestLower_MultiTypeUnion`,
+  `schema.TestTypeArray_AnObjectVariantComposesTheMembersBesideTheList`,
   `schema.TestLower_ATypeArrayIsExclusiveOnlyOverDisjointTypes`,
   `schema.TestLower_ATypeListedTwiceIsNotExclusive`,
   `schema.TestLower_ATypeArrayKeepsItsDiscriminatorOnTheUnion`,

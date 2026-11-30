@@ -25,11 +25,12 @@ import (
 // apply to a value of the kinds takes, the property-set cardinality among them,
 // its own properties and which are required, its catch-all (fillAdditional)
 // and, where discriminated, the discriminator it declares, the bounds read of
-// foldedEntries too, a type list's voices. Outer frames finish its annotations.
+// foldedEntries too, a type list's voices, and the members of writers, the
+// conjuncts beside the list. Outer frames finish its annotations.
 // Cardinality is read here, as an object-shaped schema owns its node before
 // lowerComponentSchema's internAlias fallback would run (GitHub #129).
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
-	takes kindSet, foldedEntries []annotation.FoldedAllOfEntry,
+	takes kindSet, foldedEntries []annotation.FoldedAllOfEntry, writers []objectWriter,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	// takes names the kinds of the bounds schema and foldedEntries, the voices
@@ -40,8 +41,13 @@ func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, foldedEntries, pointer, held)
 		diags = append(diags, consDiags...)
 		model := &ir.Model{TypeCommon: common, Constraints: cons}
-		diags = append(diags, fillModelProperties(loweringContext, ts, depth, newModelFields(loweringContext, ts, model), schema, pointer)...)
+		fields := newModelFields(loweringContext, ts, model)
+		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 		requireMembers(model, schema.ObjectKeywords().Required)
+		for _, writer := range writers {
+			diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, writer.schema, writer.at)...)
+			requireMembers(model, writer.schema.ObjectKeywords().Required)
+		}
 		diags = append(diags, fillAdditional(loweringContext, ts, depth, model, schema, pointer)...)
 		// Patterns matching a member the object declares apply to it too.
 		diags = append(diags, diagClosureReach(loweringContext, &model.Unmodeled, closure{schema: schema, at: pointer, own: true},
