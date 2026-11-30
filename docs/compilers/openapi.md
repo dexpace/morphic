@@ -4511,9 +4511,11 @@ keeping the union once, and the one warning names the dead branches at the union
 any body that is no object alone (below), at every version and in every spelling. Where no branch
 lives and the nullable-inference policy reads the conjunction as admitting null, by a null branch
 beside a body keeping null out, whose null it lifts, or by its widening ([`nullable`](#nullable)),
-the position is null alone too: the closed empty `Enum` behind a reference the policy marks, every
-reference to the schema reading that null as its own does, keeping the union, a lifted branch drawing the info
-`openapi/inferred-nullable`, and the dead branches named at the union keyword. With the policy off,
+the position is null alone too, keeping the union: the closed empty `Enum` behind a reference the
+policy marks, as every reference to the schema is, a lifted branch drawing the info
+`openapi/inferred-nullable`, and the dead branches of each union, the one elected and any passed
+over, named at its keyword, a branch saying nothing of null, such as `{}`, sharing that null and
+living. With the policy off,
 such a null branch shares no value with the body and is dead, so
 `{type: object, properties: …, oneOf: [{type: 'null'}]}` is the `Model` keeping the union, with the
 one warning at the schema.
@@ -4844,6 +4846,8 @@ judged as one whose branches declare shape.
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
   `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,
   `schema.TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives`,
+  `schema.TestCollapsedUnion_APassedBranchSayingNothingOfNullSharesIt`,
+  `schema.TestCollapsedUnion_AWidenedNullReportsTheBranchesAClosureRefuses`,
   `schema.TestUnion_ANullBranchOfAPairIsDeadWhereTheOtherKeepsNullOut`,
   `schema.TestUnion_APairWhoseElectedVariantsAllAdmitNullAloneKeepsThem`,
   `schema.TestUnion_ADeadNullBranchOfAPairIsReportedByTheNullKeptOut`,
