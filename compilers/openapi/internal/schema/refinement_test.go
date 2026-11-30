@@ -269,7 +269,7 @@ func TestRefinement_AUnionEntryIsAConjunct(t *testing.T) {
 	// allOf: validation logic where its branches declare no shape.
 	for name, key := range map[string]string{
 		"TwoMatch": "openapi:oneOf", "BothWithin": "openapi:oneOf", "FormatNotHeld": "openapi:anyOf",
-		"Overlapping": "openapi:oneOf", "Bounded": "openapi:anyOf", "BoundedOne": "openapi:oneOf",
+		"Bounded": "openapi:anyOf", "BoundedOne": "openapi:oneOf",
 		"Patterned": "openapi:anyOf", "Described": "openapi:anyOf",
 	} {
 		reason, code := ir.ReasonDegradedLowering, diag.DegradedConstruct
@@ -286,6 +286,15 @@ func TestRefinement_AUnionEntryIsAConjunct(t *testing.T) {
 		assert.Equal(t, reason, kept.Reason, "%s keeps the union, which says more", name)
 		assert.True(t, openapitest.HasDiagCodeAt(diags, code, at), name)
 	}
+
+	// A union beside a body that is one $ref is a Union of its branches, each
+	// conjoined with the $ref as their allOf lowers, as beside its inline
+	// twin: the restating branch is the $ref's target.
+	overlapping, ok := typeByName(doc, "Overlapping").(*ir.Union)
+	require.True(t, ok, "Overlapping is the Union its inline twin is, not %T", typeByName(doc, "Overlapping"))
+	require.Len(t, overlapping.Variants, 2)
+	assert.Equal(t, componentID("Str"), overlapping.Variants[0].Type.Target)
+	assert.True(t, overlapping.Exclusive, "a date matching both is refused")
 
 	disjoint, ok := typeByName(doc, "Disjoint").(*ir.Scalar)
 	require.True(t, ok, "a union sharing no kind with a boolean leaves the boolean")

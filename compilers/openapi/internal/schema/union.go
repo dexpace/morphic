@@ -178,17 +178,23 @@ func conjoinedKind(loweringContext lowering.Ctx, position, schema *statement.Sch
 }
 
 // conjoinedVariant is the type the variant over b, a live branch written at
-// vptr, takes: the node b lowers to, but where b is conjoined with kind and
-// admits more than that kind (lowersTo), the node b conjoined with kind is: the
-// primitive the kind and b's format select where b writes nothing else, or a
-// Scalar minted in the composed namespace at the branch's key
-// (composedVariantKey), as a branch node of its own stands at b's pointer,
-// holding the bounds b writes of kind and keeping verbatim what a scalar of
-// kind does not read.
+// vptr, takes: beside a body that is one $ref, what an allOf of it and b
+// lowers to (refConjoinedVariant); else b's node, but where b admits more
+// than kind (lowersTo), b conjoined with kind: the primitive kind and b's
+// format select where b writes nothing else, or a Scalar minted in the
+// composed namespace at the branch's key (composedVariantKey), holding the
+// bounds b writes of kind and keeping verbatim what a scalar of kind does not
+// read.
 func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, b *statement.Statement, vptr jsontext.Pointer,
 	kind statement.JSONSchemaTypeName, body composedBody,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	if kind == "" || b.Ref != nil || !stated(b.Schema) {
+	if kind == "" || !stated(b.Schema) {
+		return Ref(loweringContext, ts, depth, b, vptr)
+	}
+	if ref, isRef := refBodyOf(loweringContext, body.schema); isRef {
+		return refConjoinedVariant(loweringContext, ts, depth, b, vptr, body, ref)
+	}
+	if b.Ref != nil {
 		return Ref(loweringContext, ts, depth, b, vptr)
 	}
 	if kinds, _ := lowersTo(loweringContext, b); kinds&^kindNull&^kindOfType(kind) == 0 {
@@ -218,14 +224,7 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	scalar.Constraints = cons
 	diags = append(diags, consDiags...)
 	read := scalarTypeRead(b.Schema) | shape.read | readElsewhere(b.Schema) | nodeBoundsRead(b.Schema, takes, cons, scalar.Unmodeled)
-	diags = append(diags, recordUnread(loweringContext, ts, &scalar.Unmodeled, b.Schema, unreadKeys(b.Schema, read), positionShape(scalar, b.Schema), vptr)...)
-	// The node stands for the branch, so it holds what the branch declares,
-	// as the branch's own node would.
-	built := builtPosition{node: scalar, id: id}
-	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: id}, vptr, annotation.HomeOwnNode, &built)...)
-	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: id}, vptr, &built)...)
-	ts.Register(id, scalar)
-	return ir.TypeRef{Target: id}, diags
+	return ir.TypeRef{Target: id}, append(diags, registerConjoined(loweringContext, ts, scalar, b, vptr, unreadKeys(b.Schema, read))...)
 }
 
 // keepStandingDead keeps on unmodeled, the Union's, what the dead branches of
