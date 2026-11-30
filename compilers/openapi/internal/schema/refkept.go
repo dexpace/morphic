@@ -889,6 +889,10 @@ func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 		return "the format another conjunct of " + of + " writes, read over this $ref's target's type, selects a " +
 			"primitive narrower than the one the target is rooted at, and one node is rooted at one primitive, so " +
 			"the $ref is kept verbatim under Unmodeled"
+	case refContentEncodesText:
+		return "the contentEncoding another conjunct of " + of + " writes makes the string this $ref's target " +
+			"reads a value from that encoding's text, its content once decoded binary data, so the position is the " +
+			"string under the encoding, and the $ref is kept verbatim under Unmodeled"
 	default:
 		return "the value set of " + of + " narrows this $ref, and one node holds one value set, so the $ref is " +
 			"kept verbatim under Unmodeled; what its target says of the position still reaches it"

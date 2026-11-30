@@ -27,7 +27,8 @@ const (
 	// the position restricts the reference, carrying the twin's Encoding.
 	besideRefRestricts
 	// besideRefElects marks a format selecting a primitive narrower than the
-	// target's root: the conjunct writing it is the principal, the $ref kept.
+	// target's root, or a contentEncoding beside a root read from the text:
+	// the conjunct writing it is the principal, the $ref kept.
 	besideRefElects
 	// besideRefRestates marks a format the target's root already is, or lies
 	// within: it says nothing.
@@ -257,18 +258,34 @@ func enumOutcome(target scalarRoot, writer *statement.Schema) besideRefOutcome {
 }
 
 // contentOutcome is how the content vocabulary writer writes reads beside a
-// $ref to target: a restriction of a string or its bytes, unless target
-// carries an Encoding of another name, where it is kept, and none beside any
-// other root, which takes no content.
+// $ref to target, as its flat twin, the vocabulary over the target, reads: a
+// contentEncoding of another name over a root read from the text makes the
+// string that encoding's text, the writer elected; otherwise a restriction,
+// unless target carries an Encoding of another name, where it is kept, and
+// none beside a root no string is, which takes no content.
 func contentOutcome(target scalarRoot, writer *statement.Schema) besideRefOutcome {
+	content := writer.TextKeywords().ContentEncoding
 	switch {
-	case target.jsonType != statement.KindString || target.root != ir.PrimitiveString && target.root != ir.PrimitiveBytes:
+	case target.jsonType != statement.KindString:
 		return besideRefNone
-	case target.carries && target.encoding != writer.TextKeywords().ContentEncoding:
+	case encodesTextRoot(target, content):
+		return besideRefElects
+	case target.carries && target.encoding != content:
 		return besideRefKept
 	default:
 		return besideRefRestricts
 	}
+}
+
+// encodesTextRoot reports whether content, a contentEncoding, written beside a
+// $ref to target, a string's root, makes the string that encoding's text where
+// the root is a value read from the text: no plain string or bytes, and no
+// Encoding of content's own name that the root carries, which it restates.
+func encodesTextRoot(target scalarRoot, content string) bool {
+	if content == "" || target.root == ir.PrimitiveString || target.root == ir.PrimitiveBytes {
+		return false
+	}
+	return !target.carries || target.encoding != content
 }
 
 // formatOutcome is how a format whose flat twin lowers to twin reads beside a
@@ -384,6 +401,10 @@ func linkOver(link linkConjuncts, read chainedRoot) chainedRoot {
 	case besideRefRestricts:
 		read.root.encoding, read.root.carries = restrictionName(over), true
 	case besideRefElects:
+		if declaresContentVocabulary(over.writer) {
+			read.root.root, read.root.encoding, read.root.carries = ir.PrimitiveString, restrictionName(over), true
+			break
+		}
 		read.root.root, read.root.encoding, read.root.carries = over.twin.base, over.twin.format, !over.twin.shared
 	default:
 	}
@@ -457,7 +478,7 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 	}
 	votes := make([]refCandidacy, len(comp.entries))
 	if read.outcome == besideRefElects {
-		votes[read.refAt] = refFormatNarrows
+		votes[read.refAt] = electedOver(read)
 		conjuncts[at].read = twinRead(conjuncts[at].read, read)
 	}
 	joint := conjuncts[0].read
@@ -469,12 +490,25 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 	return decision{r: refinementValue, principalAt: principal.at, refAt: readThrough(conjuncts, principal), refines: true}, true
 }
 
-// twinRead is what an elected format's conjunct, read as admitted, admits as
+// electedOver returns how the $ref an elected writer beat stood: beside a
+// format narrowing its target's root, or beside a contentEncoding making the
+// string the text its root is read from.
+func electedOver(read keywordBesideRef) refCandidacy {
+	if declaresContentVocabulary(read.writer) {
+		return refContentEncodesText
+	}
+	return refFormatNarrows
+}
+
+// twinRead is what an elected writer's conjunct, read as admitted, admits as
 // its flat twin does: the kinds of the target's JSON type, null as it reads
-// it, held to the format the twin's primitive is.
+// it, held to the format the twin's primitive is where it writes one.
 func twinRead(read admitted, besideRefValue keywordBesideRef) admitted {
 	read.kinds &= kindOfType(besideRefValue.jsonType) | kindNull
 	format := writtenFormat(besideRefValue.writer)
+	if format == "" {
+		return read
+	}
 	primitive, listed := typeformat.Lookup(string(besideRefValue.jsonType) + "/" + format)
 	read.forms = []scalarForm{{spelled: format, primitive: primitive, listed: listed}}
 	return read

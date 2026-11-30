@@ -16,16 +16,20 @@ import (
 
 // besideRefTargets are the scalars, and the links over them, the outcome
 // cases are written beside: plain primitives, an Encoding a target carries of
-// its own and through a link restricting it, a format primitive, a link
-// electing a number as text, one naming a type its target excludes, a loop of
-// links, an enum with and without a format and a link restricting it, and an
-// object and a const, which are no scalar.
+// its own and through a link restricting it, a format primitive, values read
+// from the text and a link encoding one, a link electing a number as text, one
+// naming a type its target excludes, a loop of links, an enum with and without
+// a format and a link restricting it, and an object and a const, which are no
+// scalar.
 const besideRefTargets = `    S: {type: string}
     I: {type: integer}
     SX: {type: string, format: x-other}
     SU: {type: string, format: uuid}
     I32: {type: integer, format: int32}
     D: {type: string, format: date}
+    DT: {type: string, format: date-time}
+    N64: {type: string, format: int64}
+    EncodedText: {allOf: [{$ref: '#/components/schemas/DT'}], contentEncoding: base64}
     B64: {type: string, contentEncoding: base64}
     FormatLink: {$ref: '#/components/schemas/S', format: x-link}
     ContentLink: {$ref: '#/components/schemas/S', contentEncoding: base64}
@@ -59,6 +63,14 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 		"{" + ref("B64") + ", contentEncoding: base64}":          besideRefRestricts,
 		"{" + ref("SX") + ", contentEncoding: base64}":           besideRefKept,
 		"{" + ref("I") + ", contentEncoding: base64}":            besideRefNone,
+		"{" + ref("DT") + ", contentEncoding: base64}":           besideRefElects,
+		"{" + ref("SU") + ", contentEncoding: base64}":           besideRefElects,
+		"{" + ref("N64") + ", contentEncoding: base64}":          besideRefElects,
+		"{" + ref("TextLink") + ", contentEncoding: base64}":     besideRefElects,
+		"{" + ref("DT") + ", contentMediaType: text/plain}":      besideRefRestricts,
+		"{" + ref("N64") + ", contentMediaType: text/plain}":     besideRefKept,
+		"{" + ref("EncodedText") + ", contentEncoding: base64}":  besideRefRestricts,
+		"{" + ref("EncodedText") + ", format: x-fmt}":            besideRefKept,
 		"{allOf: [{" + ref("FormatLink") + "}, {format: uuid}]}": besideRefElects,
 		"{" + ref("FormatLink") + ", format: x-other}":           besideRefKept,
 		"{" + ref("ContentLink") + ", format: x-fmt}":            besideRefKept,
@@ -149,4 +161,26 @@ func TestBesideRefDecision_DecidesNothingWithoutItsPrincipal(t *testing.T) {
 	assert.False(t, decided, "the writer of the elected format is no conjunct read")
 	_, decided = besideRefDecision(lowerer.Ctx, schema, comp, conjuncts)
 	assert.True(t, decided)
+}
+
+// TestBesideRefDecision_AnElectedContentEncodingReadsNoForm holds the twin
+// reading of a contentEncoding elected beside a $ref to a value read from the
+// text to the string its flat twin admits: the content vocabulary names no
+// format, so the conjunction's joint reading holds the target's form alone.
+func TestBesideRefDecision_AnElectedContentEncodingReadsNoForm(t *testing.T) {
+	t.Parallel()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    T: {type: string, format: date-time}\n"+
+		"    F: {allOf: [{$ref: '#/components/schemas/T'}, {contentEncoding: base64}]}\n"))
+	schema := StatedIn(lowerer, componentSchema(t, lowerer, "F"))
+	comp := allOfEntries(lowerer.Ctx, schema, "")
+	admissionReader := newAdmissionReader(lowerer.Ctx)
+	conjuncts, _ := admissionReader.conjuncts(schema, comp, false)
+	decided, ok := besideRefDecision(lowerer.Ctx, schema, comp, conjuncts)
+	require.True(t, ok)
+	spelled := make([]string, 0, len(decided.r.joint.forms))
+	for _, form := range decided.r.joint.forms {
+		spelled = append(spelled, form.spelled)
+	}
+	assert.Equal(t, []string{"date-time"}, spelled)
+	assert.Equal(t, refContentEncodesText, decided.r.votes[0], "the beaten $ref stood beside the encoding")
 }

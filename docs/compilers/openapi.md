@@ -2554,7 +2554,8 @@ at the position where it is written beside the format. One selecting the root, o
 beside `int32`, says nothing, and one neither within nor wider, `date-time` beside `date`, is kept.
 At a carrier, a property, a parameter or a header, the restriction is a node of the position's own,
 as the flat spelling's `Scalar` is. The content vocabulary reads so beside a target rooted at
-`string` or `bytes` ([`content-vocabulary`](#content-vocabulary)). Beside a `$ref` to an enum of
+`string` or `bytes`, and beside one whose value is read from the text as
+[`content-vocabulary`](#content-vocabulary) says. Beside a `$ref` to an enum of
 one type writing no format or content keyword of its own, any format restricts the reference so,
 its `Encoding` naming the format: the members stay the enum's, and none is copied. One beside an
 enum writing a format is kept, as at any use, and the content vocabulary beside an enum as its flat
@@ -6431,12 +6432,21 @@ selecting no primitive does there ([`allof-refinement`](#allof-refinement)): the
 `Scalar` over the reference carrying the `Encoding`, keeping nothing. Over a chain carrying an
 `Encoding` of another name the position is the use of the reference, keeping each keyword under
 `degraded_lowering` with one info at the position, worded as for a kept `format`, as the node is a
-`Scalar`.
+`Scalar`. Beside a `$ref` to a scalar whose value is read from the text, an instant, a date, a time,
+a duration, a `uuid`, a `uri` or a number written as its text, a `contentEncoding` of another name
+makes the string that encoding's text, as written flat ([`string-formats`](#string-formats)): the
+conjunct writing it is elected, so the position is a `Scalar` over `string` under the encoding, and
+the `$ref` is kept as a beaten one is, under `openapi:$ref`, `degraded_lowering`, with one info at
+the entry writing it, or at the position where it is written beside the keyword. Without a
+`contentEncoding`, the flat spelling keeping the primitive, the vocabulary restricts such a
+reference as it does a `string`'s.
 
 - Cases: `content-vocabulary`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestContentVocabulary_LowersToEncoding`,
   `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt`,
+  `e2e.TestContentEncoding_BesideAReferenceToATextReadScalarLowersAsItsFlatTwin`,
+  `schema.TestBesideRef_AContentEncodingBesideATextRootIsTheEncodedString`,
   `schema.TestContentVocabulary_KeptWhereNoEncodingHolds`,
   `schema.TestContentVocabulary_ANumberTakesNone`,
   `schema.TestLower_ATypeArraysContentIsTheStringVariants`
