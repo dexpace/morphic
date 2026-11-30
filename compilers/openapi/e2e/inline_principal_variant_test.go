@@ -126,15 +126,18 @@ var flatTwins = []struct{ conjunction, flat string }{
 // TestInlinePrincipal_AVariantEntryLowersAsItsFlatSpelling holds a position
 // lowering a Union of variants from an allOf entry to the document the same
 // keywords written flat at that position compile to, at every site a schema is
-// written: the variants and what stands beneath them under the position's
-// pointer, each holding what the flat spelling's does, and the same findings.
+// written: the variants under the position's pointer and what stands beneath
+// them where it is written (docs/compilers/openapi.md#type-arrays), the entry's
+// pointer read as the position's, each holding what the flat spelling's does,
+// and the same findings.
 func TestInlinePrincipal_AVariantEntryLowersAsItsFlatSpelling(t *testing.T) {
 	t.Parallel()
 	for _, twin := range flatTwins {
 		for _, site := range conjSites {
 			want, _ := compileUnrefused(t, site.write("3.1.0", twin.flat, "S: {type: string}"))
 			got, _ := compileUnrefused(t, site.write("3.1.0", twin.conjunction, "S: {type: string}"))
-			assert.Empty(t, cmp.Diff(comparableDocument(t, want), comparableDocument(t, got)),
+			relocate := relocater(site.pointer)
+			assert.Empty(t, cmp.Diff(comparableDocument(t, want), relocate(comparableDocument(t, got))),
 				"%s at the %s lowers as %s", twin.conjunction, site.name, twin.flat)
 		}
 	}
