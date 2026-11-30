@@ -81,8 +81,8 @@ KEY = re.compile(r"(parser-library|compilers/openapi)\.md#([a-z0-9-]+)")
 # A section of a design tree, cited as GitHub anchors its heading.
 DESIGN_SECTION = re.compile(r"docs/((?:ir|emitters)/[A-Za-z0-9_/-]+\.md)#([A-Za-z0-9_-]+)")
 # A design tree's name from when it was a single page, which names nothing now, read from a word's
-# start so that a word ending in "ir", such as "their-design", is no citation of it.
-RETIRED = re.compile(r"(?<![A-Za-z0-9])(?:ir|emitter)-design")
+# start: "their-design" cites none.
+RETIRED = re.compile(r"\b(?:ir|emitter)-design")
 HEADING = re.compile(r"#{1,6} +(.+)")
 # A fenced block's opening or closing run, as CommonMark reads one: three or more backticks or
 # tildes, indented by at most three spaces, then the info string.
@@ -515,9 +515,9 @@ class Linter:
         skill for its own references/ and scripts/, then to the repository, which holds a scripts/
         of its own, giving the skill's reason when neither holds it, and to the repository
         otherwise. A path is held up to a #entry, a line suffix or its first wildcard, and ./...
-        names the module's packages. A diagnostic code's shape under ir/, pass/, compile/ or engine/
-        is None too, as is a path the tree lacks that names the Go toolchain's sources. The reason
-        names shown, the path as a span wrote it, where p has been read out of that spelling."""
+        names the module's packages. A DIAGNOSTIC_CODE is None too, as is a path the tree lacks that
+        names the Go toolchain's sources. The reason names shown, the path as a span wrote it, where
+        p has been read out of that spelling."""
         if DIAGNOSTIC_CODE.fullmatch(p):
             return None
         rel = LINE_SUFFIX.sub("", p.removeprefix("./").split("#", 1)[0]).split("*", 1)[0]

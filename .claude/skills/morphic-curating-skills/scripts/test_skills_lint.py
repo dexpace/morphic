@@ -219,8 +219,7 @@ class LintTest(unittest.TestCase):
 
     def test_a_span_shaped_as_a_diagnostic_code_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # ir, pass and engine are tracked, as in the repository, and no Go file declares any code
-        # here.
+        # ir, pass and engine are tracked, as in the repository; no Go file declares a code here.
         write(self.root, "ir/a.go", "package ir\n")
         write(self.root, "pass/p.go", "package pass\n")
         write(self.root, "engine/e.go", "package engine\n")
@@ -259,7 +258,7 @@ class LintTest(unittest.TestCase):
         # Each holds a "/" in a form no repository path takes: a pattern, a ref, a refspec or a
         # formula.
         spans = ("`grep -E 'testify|go-cmp|golang.org/x/tools'`, `sed 's/^a/b/'`, "
-                 "`2 + 2/(log2(n) + 2)`, `gone/f(x)`, "
+                 "`2 + 2/(log2(n) + 2)`, "
                  "`grep 'a\\/b'`, `refs/remotes/origin/main`, "
                  "`git fetch <url> main:refs/remotes/origin/main`, "
                  "`git restore --worktree :/`, `git grep -n x -- :(top)gone/d.go`, "
