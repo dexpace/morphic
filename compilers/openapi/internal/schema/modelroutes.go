@@ -16,7 +16,6 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
@@ -136,30 +135,28 @@ func (h *heldDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegi
 	table := newRouteTable(h, facts, reg)
 	table.judge()
 	if table.lost > 0 && table.empty() {
-		return h.keepWhole(reg, table.keptIDs, table.keptDefID)
+		return h.keepWhole(reg)
 	}
 	table.route()
 	return table.keep()
 }
 
 // keepWhole moves the model's discriminator, none of whose routes stays
-// typed, whole to its Unmodeled, recording the type each entry and the
-// default named, mapping and def, and swaps a model left a map for its MapT
+// typed, whole to its Unmodeled, as every keeper of one keeps it
+// (KeepDiscriminatorWhole), and swaps a model left a map for its MapT
 // (ir.AsMap), which homes all the model did.
-func (h *heldDiscriminator) keepWhole(reg ir.TypeRegistry, mapping map[string]ir.TypeID, def ir.TypeID) []ir.Diagnostic {
+func (h *heldDiscriminator) keepWhole(reg ir.TypeRegistry) []ir.Diagnostic {
 	model := h.model
-	at := h.pointer + ids.Ptr("discriminator")
 	kept, diags := preserveSchemaKeyword(h.c, &model.Unmodeled, h.schema, "discriminator", ir.ReasonDegradedLowering, h.pointer)
 	if !kept {
 		return diags
 	}
-	promotion.DropContained(h.c.Promoter(), &model.Unmodeled, "openapi:discriminator")
-	recordKeptDiscriminatorRoutes(h.c, at, h.discriminator, mapping, def)
+	diags = append(diags, KeepDiscriminatorWhole(h.c, &model.Unmodeled, h.schema, h.pointer)...)
 	model.Discriminator = nil
 	if mt, isMap := ir.AsMap(model); isMap {
 		reg[model.ID] = mt
 	}
-	return append(diags, h.c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
+	return append(diags, h.c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, h.pointer+ids.Ptr("discriminator"),
 		"every route the discriminator gives names a type that is not a subtype of the model holding it, so "+
 			"none stays typed; the discriminator is kept verbatim under Unmodeled"))
 }

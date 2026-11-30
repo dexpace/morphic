@@ -139,7 +139,7 @@ func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 	scratch, diags := useHome(loweringContext, ts, schema, ref, pointer, enc)
 	// The home is settled before it is judged (homeDeclaration).
 	diags = slices.Concat(diags, declarationOn(loweringContext, schema, ref, pointer, home, &scratch),
-		keptOn(loweringContext, ts, schema, ref, pointer, &scratch, scratch.read), settleNode(loweringContext, schema, ref, pointer, &scratch))
+		keptOn(loweringContext, schema, ref, pointer, &scratch, scratch.read), settleNode(loweringContext, schema, ref, pointer, &scratch))
 	_, out, diags := hoistHolding(loweringContext, ts, pointer, ref, scratch.node, diags)
 	return out, diags
 }
@@ -301,12 +301,12 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 
 // promoteNode reads the promotions off what td, the node schema written at
 // pointer and lowered to target stands for, holds once settled: deprecation,
-// redaction and an enum's or a union's openness. A discriminator kept whole as
-// unread holds the extensions read out of it, which the node keeps no second
-// time (GitHub #849).
+// redaction and an enum's or a union's openness. A discriminator the node keeps
+// whole holds the extensions read out of it, which the node keeps no second
+// time (keepNodeDiscriminators, GitHub #849).
 func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, td ir.TypeDef) []ir.Diagnostic {
 	common := td.Common()
-	promotion.DropContained(loweringContext.Promoter(), &common.Unmodeled, "openapi:discriminator")
+	diags := keepNodeDiscriminators(loweringContext, &common.Unmodeled)
 	if isKind(td, ir.KindModel) && bottomAt(loweringContext, schema) {
 		// The bottom keeps each entry whole, one writing a $ref among them
 		// (composeBottom), so what an entry's fold kept beside it is kept once,
@@ -314,7 +314,7 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 		promotion.DropContained(loweringContext.Promoter(), &common.Unmodeled)
 	}
 	from := nodeUse(loweringContext, schema, pointer, target).fallbackKeys(loweringContext)
-	diags := loweringContext.Promoter().Deprecation(common.Unmodeled, from, &common.Deprecation, &common.Provenance)
+	diags = append(diags, loweringContext.Promoter().Deprecation(common.Unmodeled, from, &common.Deprecation, &common.Provenance)...)
 	diags = append(diags, loweringContext.Promoter().Redaction(common.Unmodeled, from, &common.Sensitive, &common.Provenance)...)
 	switch n := td.(type) {
 	case *ir.Enum:

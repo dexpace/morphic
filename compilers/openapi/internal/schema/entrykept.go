@@ -11,7 +11,6 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
@@ -353,16 +352,16 @@ func unionApart(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 // reported by report, and each keyword it keeps, as written flat
 // (claimOwnKeywords), warn turning the report of what has no home into a
 // warning.
-func claimKeptEntry(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, comp allOfComposition,
+func claimKeptEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, comp allOfComposition,
 	keptEntryValue keptEntry, role annotation.WritingRole, shape string, warn bool, report func(keptEntry) ir.Diagnostic,
 ) []ir.Diagnostic {
 	if !keptEntryValue.keeps() {
 		return nil
 	}
 	site := entrySiteAt(comp, keptEntryValue.entry.pointer, role)
-	claims.AddEntry(keptEntrySite(loweringContext, ts, comp, keptEntryValue, site, report))
+	claims.AddEntry(keptEntrySite(loweringContext, comp, keptEntryValue, site, report))
 	var own annotation.KeptKeywordClaims
-	diags := claimOwnKeywords(loweringContext, ts, &own, site, keptEntryValue, shape, warn)
+	diags := claimOwnKeywords(loweringContext, &own, site, keptEntryValue, shape, warn)
 	own.AsOneReading()
 	claims.Join(own)
 	return diags
@@ -372,7 +371,7 @@ func claimKeptEntry(loweringContext lowering.Ctx, ts *compile.Types, claims *ann
 // node's ledger holds it: the entry as written, no entry where no JSON holds
 // it, and the reports of what its key holds, whole (report, naming every
 // keyword it holds) or apart (otherwiseReport).
-func keptEntrySite(loweringContext lowering.Ctx, ts *compile.Types, comp allOfComposition, keptEntryValue keptEntry, site annotation.WritingSite,
+func keptEntrySite(loweringContext lowering.Ctx, comp allOfComposition, keptEntryValue keptEntry, site annotation.WritingSite,
 	report func(keptEntry) ir.Diagnostic,
 ) annotation.KeptEntry {
 	entry := keptEntryValue.entry
@@ -393,12 +392,12 @@ func keptEntrySite(loweringContext lowering.Ctx, ts *compile.Types, comp allOfCo
 				told.whole = keptWholeBecauseKeywordCannotShareEntry
 			}
 			told.reason = reason
-			diags := append([]ir.Diagnostic{report(told)}, routesKept(loweringContext, ts, entry.schema.Schema, held, entry.pointer)...)
+			diags := append([]ir.Diagnostic{report(told)}, KeepDiscriminatorsWithin(loweringContext, nil, entry.pointer)...)
 			return append(diags, droppedOf(loweringContext, entry.pointer, dropped)...)
 		},
 		ReportApart: func(apart []string) []ir.Diagnostic {
 			return append([]ir.Diagnostic{otherwiseReport(loweringContext, comp, apart, entry.pointer)},
-				routesKept(loweringContext, ts, entry.schema.Schema, apart, entry.pointer)...)
+				discriminatorsKept(loweringContext, apart, entry.pointer)...)
 		},
 	}
 }
@@ -489,7 +488,7 @@ func boundUnitOf(schema *statement.Schema, key string) string {
 // keyword, a vendor extension in no finding, validation logic as the
 // validation-only reader keeps it, and the rest in one finding at the entry
 // (recordEntryUnhomed).
-func claimOwnKeywords(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, site annotation.WritingSite,
+func claimOwnKeywords(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite,
 	keptEntryValue keptEntry, shape string, warn bool,
 ) []ir.Diagnostic {
 	bs, at := keptEntryValue.entry.schema.Schema, keptEntryValue.entry.pointer
@@ -531,11 +530,11 @@ func claimOwnKeywords(loweringContext lowering.Ctx, ts *compile.Types, claims *a
 		}})...)
 	where := namesOf(keptEntryValue.entry).where
 	unhomedKeeping := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-		return recordEntryUnhomed(loweringContext, ts, unmodeled, keptEntryValue.entry, keys, shape, where, warn)
+		return recordEntryUnhomed(loweringContext, unmodeled, keptEntryValue.entry, keys, shape, where, warn)
 	}}
 	if !warn {
 		unhomedKeeping.keepAtPosition = func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return recordEntryUnhomed(loweringContext, ts, unmodeled, keptEntryValue.entry, keys, shape, "", false)
+			return recordEntryUnhomed(loweringContext, unmodeled, keptEntryValue.entry, keys, shape, "", false)
 		}
 	}
 	return append(diags, claimKeeping(loweringContext, claims, site, bs, unhomedKeeping)...)
@@ -592,7 +591,8 @@ func validationOnlyKeys(loweringContext lowering.Ctx, bs *statement.Schema, poin
 
 // keepValidationOnly keeps on kept the validation logic of logic, keywords bs
 // writes at pointer in dialect, as the validation-only reader keeps it beside
-// an allOf, recording what no JSON holds as a discarded site.
+// an allOf, recording what no JSON holds as a discarded site, and keeps whole
+// each discriminator within what it keeps.
 func keepValidationOnly(loweringContext lowering.Ctx, kept *ir.Unmodeled, bs *statement.Schema, logic []string, pointer jsontext.Pointer,
 	dialect annotation.Dialect,
 ) []ir.Diagnostic {
@@ -602,7 +602,7 @@ func keepValidationOnly(loweringContext lowering.Ctx, kept *ir.Unmodeled, bs *st
 	logical, unpreserved, diags := annotation.ValidationOnlyOf(bs, logic, pointer, loweringContext.Place(), dialect)
 	recordDiscardedSites(loweringContext, unpreserved)
 	*kept = annotation.MergeUnmodeled(*kept, logical)
-	return diags
+	return append(diags, keepValidationOnlyDiscriminators(loweringContext, logical)...)
 }
 
 // besideRef reports whether allOfEntryValue is what an allOf entry writing a
@@ -682,10 +682,10 @@ func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, bs *st
 // which the composed model asserts it is. A where of "" words them as written
 // beside the allOf (recordUnread), for keywords several entries keep alike,
 // which the node reports at its position.
-func recordEntryUnhomed(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir.Unmodeled, allOfEntryValue allOfEntry, unhomed []string,
+func recordEntryUnhomed(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, allOfEntryValue allOfEntry, unhomed []string,
 	shape, where string, warn bool,
 ) []ir.Diagnostic {
-	kept, diags := keepUnreadKeys(loweringContext, ts, unmodeled, allOfEntryValue.schema.Schema, unhomed, allOfEntryValue.pointer)
+	kept, diags := keepUnreadKeys(loweringContext, unmodeled, allOfEntryValue.schema.Schema, unhomed, allOfEntryValue.pointer)
 	if len(kept) == 0 {
 		return diags
 	}
@@ -740,7 +740,7 @@ func wholeCode(keptEntryValue keptEntry) string {
 // apart, whose references keepUncomposedRefs keeps. The failure itself is
 // reported where the reference is written (fillRefEntry), so nothing here
 // reports it again.
-func keepFailedRefs(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, comp allOfComposition, failed []int,
+func keepFailedRefs(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, comp allOfComposition, failed []int,
 ) ([]wholeRefEntry, []ir.Diagnostic) {
 	diags := make([]ir.Diagnostic, 0, len(failed))
 	var apart []wholeRefEntry
@@ -749,7 +749,7 @@ func keepFailedRefs(loweringContext lowering.Ctx, ts *compile.Types, claims *ann
 		if !keptEntryValue.keptWhole() {
 			apart = append(apart, wholeRefEntry{entry: keptEntryValue.entry})
 		}
-		diags = append(diags, claimKeptEntry(loweringContext, ts, claims, comp, keptEntryValue, annotation.WritesBeside, nodeShape(ir.KindModel), false,
+		diags = append(diags, claimKeptEntry(loweringContext, claims, comp, keptEntryValue, annotation.WritesBeside, nodeShape(ir.KindModel), false,
 			func(otherKeptEntry keptEntry) ir.Diagnostic {
 				return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(otherKeptEntry), otherKeptEntry.entry.pointer, "%s", failedRefWholeWhy(otherKeptEntry))
 			})...)

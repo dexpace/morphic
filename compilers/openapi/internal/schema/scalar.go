@@ -223,7 +223,7 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 	})
 	if st.of != nil && built.node != nil {
 		// The text bounds of a principal are kept once its position has written.
-		diags = append(diags, keepTextAround(loweringContext, ts, st, &built, schema, text, foldedEntries, pointer)...)
+		diags = append(diags, keepTextAround(loweringContext, st, &built, schema, text, foldedEntries, pointer)...)
 	}
 	return built, diags
 }
@@ -250,19 +250,19 @@ func keepOwnText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *
 // but those the value its voices and it meet in replaces, and that value
 // where none of them writes it (textVoiceBounds). A voice writing the met
 // value keeps it where it is read.
-func keepTextAround(loweringContext lowering.Ctx, ts *compile.Types, st stand, built *builtPosition, schema *statement.Schema, text []string,
+func keepTextAround(loweringContext lowering.Ctx, st stand, built *builtPosition, schema *statement.Schema, text []string,
 	voices []annotation.FoldedAllOfEntry, pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	met := textVoiceBounds(loweringContext, schema, voices)
 	replaced := met.consumedFrom(schema)
 	own := slices.DeleteFunc(slices.Clone(text), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
-	diags := keepAround(loweringContext, ts, st, built, schema, pointer, textBounds(loweringContext, schema, own, pointer))
+	diags := keepAround(loweringContext, st, built, schema, pointer, textBounds(loweringContext, schema, own, pointer))
 	for _, keyword := range valueConstraintKeywords {
 		value, computed := met.values[keyword]
 		if !computed {
 			continue
 		}
-		diags = append(diags, keepAround(loweringContext, ts, st, built, met.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonNoIRHome,
+		diags = append(diags, keepAround(loweringContext, st, built, met.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonNoIRHome,
 			keep: func(unmodeled *ir.Unmodeled, _ []string) []ir.Diagnostic {
 				return keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer)
 			}})...)

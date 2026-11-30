@@ -211,8 +211,8 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 	}
 	var keptDiags []ir.Diagnostic
 	if built.node != nil {
-		keptDiags = keepUnread(loweringContext, ts, bs, allOfEntryValue.pointer, &built, dispatch, st)
-		builtDiags = holdBuiltAround(loweringContext, ts, st, &built, allOfEntryValue.pointer, builtDiags)
+		keptDiags = keepUnread(loweringContext, bs, allOfEntryValue.pointer, &built, dispatch, st)
+		builtDiags = holdBuiltAround(loweringContext, st, &built, allOfEntryValue.pointer, builtDiags)
 		// The position's own keywords type the value set as a conjunct does, and
 		// it keeps unread what they leave before the principal keeps its own. A
 		// value set of the other keyword the position writes is one the
@@ -238,7 +238,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 				ownBuilt.read &^= keyBit(rival)
 			}
 		}
-		ownDiags = append(ownDiags, keepUnread(loweringContext, ts, schema, pointer, &ownBuilt, ownDispatch, stand{})...)
+		ownDiags = append(ownDiags, keepUnread(loweringContext, schema, pointer, &ownBuilt, ownDispatch, stand{})...)
 	}
 	return built, slices.Concat(builtDiags, keptDiags), ownDiags
 }

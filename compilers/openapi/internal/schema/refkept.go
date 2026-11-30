@@ -14,7 +14,6 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
@@ -616,14 +615,14 @@ func unionHeld(admissionReaderValue *admissionReader, refinementValue refinement
 // holding the position keeps what it has no field for, nil at a node. A branch
 // the IR cannot hold is reported by the keeper, and nothing here claims it was
 // kept.
-func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
+func (k outcomeKeeps) record(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
 	standing ir.TypeDef, named string, carried CarrierKeepers,
 ) []ir.Diagnostic {
 	shape := k.shape
 	if k.refined {
 		shape = refinedShape(loweringContext, schema, k.comp, k.principal, standing, named)
 	}
-	diags := k.claimPositionKeeps(loweringContext, ts, claims, schema, pointer, standing, shape)
+	diags := k.claimPositionKeeps(loweringContext, claims, schema, pointer, standing, shape)
 	diags = append(diags, k.reportCapped(loweringContext)...)
 	report := func(keptEntryValue keptEntry) ir.Diagnostic {
 		return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(keptEntryValue), keptEntryValue.entry.pointer, "%s",
@@ -636,13 +635,13 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, cl
 		if lowersFrom(k.principal, keptEntryValue.entry) {
 			role = annotation.WritesLoweredFrom
 		}
-		diags = append(diags, claimKeptEntry(loweringContext, ts, &entries, k.comp, keptEntryValue, role, shape, false, report)...)
+		diags = append(diags, claimKeptEntry(loweringContext, &entries, k.comp, keptEntryValue, role, shape, false, report)...)
 	}
 	if k.cutBy != "" {
 		entries.DropReports(k.cutReport(pointer))
 	}
-	k.keepPastWholePrincipal(loweringContext, ts, &entries, schema, pointer, report)
-	claimWritings(loweringContext, ts, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(claims.Keywords(), entries.Keywords())...)
+	k.keepPastWholePrincipal(loweringContext, &entries, schema, pointer, report)
+	claimWritings(loweringContext, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(claims.Keywords(), entries.Keywords())...)
 	claims.Join(entries)
 	return k.reportCut(loweringContext, diags, pointer, keptBeside(claims, standing, pointer))
 }
@@ -653,7 +652,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, cl
 // held whole with it, so each writing it replaced is kept as written, the
 // position's at the position and an entry's under that entry, as the ledger
 // keeps writers that part, report wording an entry's as it does.
-func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
+func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
 	pointer jsontext.Pointer, report func(keptEntry) ir.Diagnostic,
 ) {
 	whole := k.principal != nil && slices.ContainsFunc(k.entries, func(keptEntryValue keptEntry) bool {
@@ -677,7 +676,7 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, ts *c
 			entry := k.comp.entries[at]
 			site := entrySiteAt(k.comp, entry.pointer, annotation.WritesBeside)
 			kept := keptEntry{entry: entry, residue: []string{keyword}, own: []string{keyword}, numberText: true}
-			claims.AddEntry(keptEntrySite(loweringContext, ts, k.comp, kept, site, report))
+			claims.AddEntry(keptEntrySite(loweringContext, k.comp, kept, site, report))
 			claimKeeping(loweringContext, claims, site, writer, textBounds(loweringContext, writer, []string{keyword}, entry.pointer))
 		}
 	}
@@ -706,17 +705,17 @@ func keptBeside(claims *annotation.KeptKeywordClaims, standing ir.TypeDef, point
 // carried as text holds none of, the unions it keeps as validation logic, the
 // null branches a collapsed union lifts and the $ref conjuncts it leaves
 // unlowered, the last reported where written.
-func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
+func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
 	pointer jsontext.Pointer, standing ir.TypeDef, shape string,
 ) []ir.Diagnostic {
 	position := positionSite(pointer)
 	keywords, tagged := k.besideTag(standing)
 	keepings := []keeping{
 		{keys: keywords, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return recordUnread(loweringContext, ts, unmodeled, schema, keys, shape, pointer)
+			return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 		}},
 		{keys: tagged, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTagBeside(loweringContext, ts, unmodeled, schema, keys, pointer)
+			return keepTagBeside(loweringContext, unmodeled, schema, keys, pointer)
 		}},
 		{keys: k.text, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer)
@@ -808,9 +807,9 @@ func (k outcomeKeeps) besideTag(standing ir.TypeDef) (keywords, tagged []string)
 // beside an allOf whose inline principal's Union holds its own, tagged naming
 // it or nothing: verbatim, its routes resolved, as keepUnreadKeys keeps one, with
 // a report saying whose discriminator the Union holds.
-func keepTagBeside(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir.Unmodeled, schema *statement.Schema, tagged []string, pointer jsontext.Pointer,
+func keepTagBeside(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, tagged []string, pointer jsontext.Pointer,
 ) []ir.Diagnostic {
-	kept, diags := keepUnreadKeys(loweringContext, ts, unmodeled, schema, tagged, pointer)
+	kept, diags := keepUnreadKeys(loweringContext, unmodeled, schema, tagged, pointer)
 	if len(kept) == 0 {
 		return diags
 	}

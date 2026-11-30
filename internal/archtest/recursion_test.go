@@ -85,29 +85,21 @@ var loweringRecursions = [][]string{
 // directly and #176's package split is sized by it. Its exported names are how
 // operation lowering enters; the rest stays unexported. Scalar hoisters and
 // encoding readers join via contentSchema, as does the Encoding a restriction
-// of a reference carries (restrictionEncoding), and discriminator lowering, keeping
-// (keepUnreadKeys, and the claimant's report of a kept discriminator's routes)
-// and refReserver.drain join because targets can hoist sub-schemas.
+// of a reference carries (restrictionEncoding), and discriminator lowering,
+// refReserver.drain and promiseKeptTargets join because targets can hoist
+// sub-schemas. A keeper keeping a discriminator whole hoists nothing itself,
+// queueing what its values name for promiseKeptTargets, so keeping is out.
 var schemaRecursion = []string{
-	"CarriedRef", "FillPropertyDetail", "PreserveRefSiteKeywords", "Ref", "buildComposedVariant",
-	"buildListedTuple", "buildOwnNode", "buildTuple", "buildUnion", "claimKeptEntry", "claimOwnKeywords", "claimWritings",
-	"composeExpansion", "composeMixin", "composeModel", "composeOneReference", "composedVariant", "contentSchemaRef", "discriminatorDefault",
-	"discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
-	"fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome",
-	"holdBuiltAround", "internOwnNode", "keepAround", "keepFailedRefs", "keepTagBeside", "keepTextAround",
-	"keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared",
-	"keptEntrySite", "keptOn", "lower",
-	"lowerAllOf",
-	"lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
-	"lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion", "lowerModel", "lowerNullOnlyUnion",
-	"lowerOneOfAnyOf", "lowerPrincipal", "lowerPrincipalValueSet", "lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList",
-	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion", "loweredEntrySite",
-	"mintUnion", "outcomeKeeps.claimPositionKeeps", "outcomeKeeps.keepPastWholePrincipal", "outcomeKeeps.record", "patternProperties",
-	"preserveUnmergedEntry", "principalSite", "recordEntryUnhomed",
-	"recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
-	"resolveAt", "resolveBeaten", "resolveDiscriminatorRoutes",
-	"resolvePointer", "resolveSchemaRef", "restrictionEncoding", "routeEntry", "routesKept",
-	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "useHome",
+	"CarriedRef", "Ref", "buildComposedVariant", "buildListedTuple", "buildOwnNode", "buildTuple", "buildUnion",
+	"composeExpansion", "composeMixin", "composeModel", "composeOneReference", "composedVariant", "contentSchemaRef",
+	"discriminatorDefault", "discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
+	"fillModelProperties", "fillRefEntry", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome",
+	"internOwnNode", "keepUncomposedRefs", "lower", "lowerAllOf", "lowerArray", "lowerBesideUnmodeledUnion",
+	"lowerCoDeclaredUnion", "lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion", "lowerModel",
+	"lowerOneOfAnyOf", "lowerPrincipal", "lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList", "lowerTypeVariant",
+	"lowerTyped", "lowerTyping", "lowerUnion", "mintUnion", "patternProperties", "promiseKeptTargets",
+	"refReserver.drain", "refSiteRef", "refTypeRef", "resolveAt", "resolveBeaten", "resolvePointer", "resolveSchemaRef",
+	"restrictionEncoding", "routeEntry", "scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "useHome",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,

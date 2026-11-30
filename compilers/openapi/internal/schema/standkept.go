@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -34,7 +34,7 @@ type keeping struct {
 // for st's position the reader claims what it keeps, which the frame owning
 // that node settles with what every other writer of it claims
 // (docs/compilers/openapi.md#allof-inline-residue).
-func keepAround(loweringContext lowering.Ctx, ts *compile.Types, st stand, built *builtPosition, schema *statement.Schema, pointer jsontext.Pointer, keepingValue keeping) []ir.Diagnostic {
+func keepAround(loweringContext lowering.Ctx, st stand, built *builtPosition, schema *statement.Schema, pointer jsontext.Pointer, keepingValue keeping) []ir.Diagnostic {
 	if st.of == nil {
 		return keepingValue.keep(&built.node.Common().Unmodeled, keepingValue.keys)
 	}
@@ -42,17 +42,17 @@ func keepAround(loweringContext lowering.Ctx, ts *compile.Types, st stand, built
 	if len(keepingValue.keys) == 0 {
 		return nil
 	}
-	return claimKeeping(loweringContext, &built.claims, principalSite(loweringContext, ts, st, &built.claims, pointer), schema, keepingValue)
+	return claimKeeping(loweringContext, &built.claims, principalSite(loweringContext, st, &built.claims, pointer), schema, keepingValue)
 }
 
 // principalSite is the writing site of the inline principal written at
 // pointer of the allOf st's position writes, an entry the position lowers
 // from, recorded on claims with the report of what it keeps apart.
-func principalSite(loweringContext lowering.Ctx, ts *compile.Types, st stand, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.WritingSite {
+func principalSite(loweringContext lowering.Ctx, st stand, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.WritingSite {
 	comp := allOfEntries(loweringContext, st.of, st.at)
 	site := entrySiteAt(comp, pointer, annotation.WritesLoweredFrom)
 	if site.Order >= 0 {
-		claims.AddEntry(loweredEntrySite(loweringContext, ts, comp, comp.entries[site.Order], site))
+		claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[site.Order], site))
 	}
 	return site
 }
@@ -61,13 +61,13 @@ func principalSite(loweringContext lowering.Ctx, ts *compile.Types, st stand, cl
 // lowers from, written at site, as the node's ledger holds it before the
 // position says whether it keeps it whole: the entry as written and the report
 // of what it keeps apart.
-func loweredEntrySite(loweringContext lowering.Ctx, ts *compile.Types, comp allOfComposition, allOfEntryValue allOfEntry, site annotation.WritingSite) annotation.KeptEntry {
+func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOfEntryValue allOfEntry, site annotation.WritingSite) annotation.KeptEntry {
 	whole, _ := renderedWhole(allOfEntryValue.schema.Node)
 	return annotation.KeptEntry{
 		Site: site, Whole: whole, Provenance: loweringContext.Place().At(allOfEntryValue.pointer),
 		ReportApart: func(apart []string) []ir.Diagnostic {
 			return append([]ir.Diagnostic{otherwiseReport(loweringContext, comp, apart, allOfEntryValue.pointer)},
-				routesKept(loweringContext, ts, allOfEntryValue.schema.Schema, apart, allOfEntryValue.pointer)...)
+				discriminatorsKept(loweringContext, apart, allOfEntryValue.pointer)...)
 		},
 	}
 }
@@ -76,7 +76,7 @@ func loweredEntrySite(loweringContext lowering.Ctx, ts *compile.Types, comp allO
 // schema, written at pointer, kept on it, each entry claimed by its writer, the
 // principal where written under pointer, with the reports the build drew of it,
 // taken out of diags, so the node settles them with every other writer's.
-func holdBuiltAround(loweringContext lowering.Ctx, ts *compile.Types, st stand, built *builtPosition, pointer jsontext.Pointer, diags []ir.Diagnostic) []ir.Diagnostic {
+func holdBuiltAround(loweringContext lowering.Ctx, st stand, built *builtPosition, pointer jsontext.Pointer, diags []ir.Diagnostic) []ir.Diagnostic {
 	unmodeled := &built.node.Common().Unmodeled
 	if len(*unmodeled) == 0 {
 		return diags
@@ -87,7 +87,7 @@ func holdBuiltAround(loweringContext lowering.Ctx, ts *compile.Types, st stand, 
 		entry := (*unmodeled)[key]
 		site := writerOf(comp, entry.Provenance.Pointer, pointer)
 		if site.Order >= 0 {
-			built.claims.AddEntry(loweredEntrySite(loweringContext, ts, comp, comp.entries[site.Order], site))
+			built.claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[site.Order], site))
 		}
 		var keyReports []ir.Diagnostic
 		for _, i := range reports[key] {
@@ -178,15 +178,15 @@ func keyWrittenAlike(a, b *statement.Schema, key string) bool {
 	return errA == nil && errB == nil && annotation.RenderedAlike(x, y)
 }
 
-// routesKept resolves the mapping of the discriminator s, written at pointer,
-// writes where kept, keywords kept another way than keepUnreadKeys keeps them,
-// holds it: a discriminator kept verbatim resolves its routes wherever it is
-// kept, as keepUnreadKeys resolves the one it keeps (resolveDiscriminatorRoutes).
-func routesKept(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, kept []string, pointer jsontext.Pointer) []ir.Diagnostic {
-	if !slices.Contains(kept, "discriminator") {
-		return nil
+// discriminatorsKept keeps whole each discriminator within kept, the keywords
+// an allOf entry written at pointer keeps apart under its entry's key
+// (KeepDiscriminatorsWithin): one kept verbatim is read wherever it is kept.
+func discriminatorsKept(loweringContext lowering.Ctx, kept []string, pointer jsontext.Pointer) []ir.Diagnostic {
+	diags := make([]ir.Diagnostic, 0, len(kept))
+	for _, keyword := range kept {
+		diags = append(diags, KeepDiscriminatorsWithin(loweringContext, nil, pointer+ids.Ptr(keyword))...)
 	}
-	return resolveDiscriminatorRoutes(loweringContext, ts, schema, pointer)
+	return diags
 }
 
 // outcome returns what st's position keeps, having lowered to the node it owns.

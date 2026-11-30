@@ -59,7 +59,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	if built.node != nil {
 		built.closesAfterComposition = variantCloses
 		// The union read schema's discriminator, so one it cannot hold says why.
-		diags = append(diags, keepUnreadAcross(loweringContext, ts, schema, taglessShape(nil, schema, distributedShape), 0, pointer, stand{}, &built)...)
+		diags = append(diags, keepUnreadAcross(loweringContext, schema, taglessShape(nil, schema, distributedShape), 0, pointer, stand{}, &built)...)
 	}
 	where := "co-declared with structural keywords"
 	if unionAtValue.holder != schema {
@@ -270,7 +270,7 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	// The variant's entries keep what they write on it alone, settled there.
 	var claims annotation.KeptKeywordClaims
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, nil, base, hasBase, &claims)...)
-	claimWritings(loweringContext, ts, &claims, body.schema, body.comp, body.comp.kept, nil, textVoices{})
+	claimWritings(loweringContext, &claims, body.schema, body.comp, body.comp.kept, nil, textVoices{})
 	diags = append(diags, settleOn(loweringContext, &model.Unmodeled, &claims, body.comp.pointer)...)
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, body.schema, body.comp.pointer)...)
 	requireMembers(model, compositionRequired(body.schema.ObjectKeywords().Required, body.comp))

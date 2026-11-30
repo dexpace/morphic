@@ -1564,8 +1564,9 @@ neither a section nor a reference, and the reference is followed as any other is
 ([`unreferenced-components`](#unreferenced-components)). Nothing models the nested Encoding fields.
 The binder places each field the rule table gives an object outside a schema that can hold a schema
 or a Reference Object, at every minor and whatever the parser's model holds, so a `$ref` written
-beneath a nested Encoding Object is bound and reported as any other is, and a schema one lands on
-there is built from the raw YAML, as one an extension holds is.
+beneath a nested Encoding Object is bound and reported as any other is, and so is a discriminator's
+mapping value there ([`discriminator`](#discriminator)), and a schema one lands on there is built
+from the raw YAML, as one an extension holds is.
 
 - Cases: `response-summary-32`, `xml-nodetype-32`, `nested-encoding-32`, `component-media-types-32`
 - Codes: `openapi/degraded-construct`, `openapi/unknown-key-unreachable`
@@ -1582,7 +1583,9 @@ nowhere — no node, no `Unmodeled` entry, no diagnostic — and a declaration t
 disappears in silence. Every component section with no registry is therefore kept: each entry no
 lowering reached is preserved verbatim at
 `Document.Unmodeled["openapi:components/<section>/<name>"]` under `no_ir_home`, at the entry's own
-pointer, with no diagnostic. The sections are `responses`, `parameters`, `examples`,
+pointer, with no diagnostic of its own; a discriminator within a kept entry has its values read as
+references, one naming no schema reported as an `openapi/unresolved-ref` error at its entry
+([`discriminator`](#discriminator)). The sections are `responses`, `parameters`, `examples`,
 `requestBodies`, `headers`, `links`, `callbacks`, `pathItems` and 3.2's `mediaTypes`, which is read
 at every version, as [`unmodeled-dialect-fields`](#unmodeled-dialect-fields) reads a field the
 parser does not model; `components/schemas` and `components/securitySchemes` are lowered
@@ -1616,8 +1619,9 @@ not making a mistake a warning could name. `Reason` is where that decision lives
 for an oversight.
 
 - Cases: `unreferenced-components`, `component-media-types-32`
-- Codes: `openapi/degraded-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unresolved-ref`
 - Tests: `document.TestUnreferencedComponents_ReferenceNothingFollowsKeepsItsTarget`,
+  `schema.TestKeptDiscriminator_ResolvesItsValuesWhereverItIsKept`,
   `document.TestUnreferencedComponents_ReadAsTheParserReadsThem`,
   `document.TestUnreferencedComponents_SelfReferenceByFileNameReaches`,
   `document.TestUnreferencedComponents_MergeDepthBoundIsReported`,
@@ -5028,9 +5032,26 @@ routes nowhere, its entry kept verbatim on the `Union`
 a loop, the value names no type: its entry is left out, unreported, since the failing `$ref` is
 reported where it is written, and the last position the chain reached is lowered all the same. A
 union's value naming the failing branch itself still routes to that branch's variant, as the branch
-meets the chain before it breaks. A discriminator kept unread, verbatim, has its values read in
-the same way, what each chain ends on lowered and a value naming no schema reported, since a value
-is a reference wherever its discriminator ends up.
+meets the chain before it breaks.
+
+A discriminator kept verbatim has its values read in the same way wherever it is kept, as a value is
+a reference wherever its discriminator ends up: one a node or carrier keeps whole for having no home
+for it, and one within what a keeper keeps verbatim, at any position the binder reads as a schema
+([`references`](#references)) — a keyword kept beside a node with no home for it, a validation-only
+keyword ([`validation-only`](#validation-only)), an `allOf` entry, a union's branches kept beside a
+body ([`union-beside-structure`](#union-beside-structure)), an OpenAPI object an operation keeps
+whole, such as an Encoding Object a 3.2 one nests, whose schemas no model holds and whose
+discriminator is read off the YAML as the binder reads it, or a component no reference reaches
+([`unreferenced-components`](#unreferenced-components)). A position a value's chain ends on is
+lowered and recorded on the kept entry's `UnmodeledEntry.Targets`, as a kept `$ref`'s landing is
+([`validation-only`](#validation-only)), but in such a component, whose `$ref`s are followed nowhere
+either. A value naming no schema is reported once at its entry, as an `openapi/unresolved-ref`
+error, however many readers read it: the node holding the discriminator and the keeper keeping it
+verbatim word it alike. A value under a keyword the schema's dialect does not define, such as
+`dependencies` outside JSON Schema draft 4, 6 and 7, is no reference, as no schema is written there.
+The extension and undefined keys a discriminator kept whole writes take no entry of their own beside
+it on the node keeping it, which holds them inside the kept one, but for an extension the promotion
+policy reads ([`extension-promotion`](#extension-promotion)).
 
 - Cases: `oneof-discriminated`, `discriminator-inheritance`, `discriminator-default-mapping`,
   `discriminator-alias-mapping`, `nullable-union-discriminator`, `discriminator-aliased-branch`,
@@ -5039,6 +5060,21 @@ is a reference wherever its discriminator ends up.
 - Tests: `schema.TestHomelessDiscriminator_IsKeptBesideEveryOtherNode`,
   `schema.TestUnplacedDiscriminator_IsKeptAtEveryUnionSite`,
   `schema.TestKeptDiscriminator_ResolvesItsValuesAtEverySite`,
+  `schema.TestKeptDiscriminator_ResolvesItsValuesWhereverItIsKept`,
+  `schema.TestKeptDiscriminator_ResolvesItsValuesAtEveryOtherKeeper`,
+  `schema.TestKeptDiscriminator_AValueALoweringReadsTooIsReportedOnce`,
+  `schema.TestKeptDiscriminator_RoutesAValueWhereNoModelHoldsTheSchema`,
+  `schema.TestKeptDiscriminator_RoutesAValueOfANodeBuiltOnceLoweringReturned`,
+  `schema.TestKeptDiscriminator_AValueWhoseChainBreaksRoutesNowhere`,
+  `schema.TestKeepDiscriminatorWhole_KeepsNothingOfASchemaWritingNone`,
+  `schema.TestKeptDiscriminator_ACollapsedUnionKeepsItsExtensionOnce`,
+  `schema.TestPrincipalKept_ADiscriminatorKeptPlainHoldsItsKeysOnce`,
+  `reftable.TestDiscriminators_WithinFindsEachWrittenAtOrBeneath`,
+  `reftable.TestDiscriminators_KeepsEachDocumentApart`,
+  `reftable.TestDiscriminators_AreInPointerOrderAtEveryBinding`,
+  `statement.TestWrittenDiscriminator_ReadsWhatTheBindingReads`,
+  `promotion.TestDropContainedWithin_DropsOnlyWhatLiesBeneath`,
+  `openapi.TestWithoutRereported`,
   `schema.TestDiscriminator_AnEmptyPropertyNameIsKeptVerbatim`,
   `schema.TestDiscriminator_AnEmptyPropertyNameBesideAnUntaggedUnionIsKeptForItsNode`,
   `e2e.TestMappingTargets_ADiscriminatorAReferenceReachesIsBoundWhereItSits`,
@@ -6315,7 +6351,8 @@ post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymou
 each position a chain of them passes, an alias keeping what it writes beside its `$ref`: the
 compiler reserves every position a reachable schema `$ref` lands on, hop by hop, starting from
 positions visited or kept verbatim by lowering, without reserving targets reached only from
-unreferenced `$defs` tables or unreferenced reusable components.
+unreferenced `$defs` tables or unreferenced reusable components. A discriminator within a kept
+keyword has its values read in the same way ([`discriminator`](#discriminator)).
 
 - Cases: `negation-not`, `dependent-required`, `schema-drafts`, `maps`, `tuples-prefixitems`,
   `unevaluated-at-every-outcome`, `kept-ref-landings`
