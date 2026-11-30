@@ -5934,7 +5934,9 @@ within the `Limits.MaxEnumMembers` past which an `enum` lowers to the top type, 
 alone, and not listing it, nothing; either way the members the type excludes are kept verbatim,
 under `openapi:enum` (`degraded_lowering`) where the schema lowers at its own position and in the
 branch kept whole under its entry key where it is a union's null branch, each reported as an
-`openapi/unsatisfiable-schema` warning at the member. An `enum` and a `const` lower so by [`enum-const`](#enum-const). A `type`
+`openapi/unsatisfiable-schema` warning at the member, and the `enum` kept at the schema's own
+position draws an info `openapi/degraded-construct` saying the type decides over it. An `enum` and a
+`const` lower so by [`enum-const`](#enum-const). A `type`
 naming only `null`, with neither beside it, lowers so too, not to the top type behind a nullable
 reference, which admits every value: `{anyOf: [{}, {type: "null"}]}` lowers to that, and a consumer
 could not tell the two apart. The `Enum`'s `ValueType` is what the schema's `type` and `format`

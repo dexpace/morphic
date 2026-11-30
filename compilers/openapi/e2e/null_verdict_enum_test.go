@@ -49,8 +49,8 @@ components:
 // alone is the closed Enum with no member behind a nullable reference; not
 // listing it, the schema admits nothing. Either way the members the type
 // excludes are kept verbatim and reported: a lifted branch's under its entry
-// key at the union's position, a schema's under openapi:enum. Every other type
-// keeps its members as written.
+// key at the union's position, a schema's under openapi:enum, its info saying
+// the type decides. Every other type keeps its members as written.
 func TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, nullTypedEnumSpec)
@@ -88,6 +88,9 @@ func TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum(t *testing.T) {
 		require.Contains(t, enum.Unmodeled, "openapi:enum", tc.name)
 		assert.Equal(t, ir.ReasonDegradedLowering, enum.Unmodeled["openapi:enum"].Reason, tc.name)
 		assert.NotContains(t, enum.Unmodeled, "openapi:type", "%s: the type is read", tc.name)
+		info := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/"+tc.name)
+		assert.Contains(t, info, "decides over it, so this position is the null type", tc.name)
+		assert.NotContains(t, info, "no home for enum", "%s: an Enum the null type is says what it keeps", tc.name)
 	}
 	assert.Equal(t, ir.TypeRef{Target: componentID("Alone"), Nullable: true}, properties["al"].Type)
 	assert.Equal(t, ir.TypeRef{Target: componentID("Nothing")}, properties["no"].Type)

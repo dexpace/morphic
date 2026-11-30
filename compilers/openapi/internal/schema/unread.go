@@ -249,6 +249,15 @@ func recordUnread(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir
 	if len(kept) == 0 || decisionOf(loweringContext, schema).r.cutBy != "" || bottomAt(loweringContext, schema) || ownSetsApart(loweringContext, schema) == setsBottom {
 		return diags
 	}
+	if typeExcludesEnumMember(schema) && slices.Contains(kept, "enum") {
+		// The node is an Enum, but of the null the type decides over the enum.
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
+			"the type null beside this enum decides over it, so this position is the null type, and the enum, "+
+				"listing members that type excludes, is kept verbatim under Unmodeled"))
+		if kept = slices.DeleteFunc(kept, func(keyword string) bool { return keyword == "enum" }); len(kept) == 0 {
+			return diags
+		}
+	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
 		"this position lowered to %s, which has no home for %s declared beside it; kept verbatim under Unmodeled",
 		shape, strings.Join(kept, ", ")))
