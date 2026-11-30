@@ -45,7 +45,7 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 		return base.ref.Target
 	}
 	all := append([]member{base}, partners...)
-	nodes := make([]ir.TypeDef, len(all))
+	nodes, written := make([]ir.TypeDef, len(all)), make([]ir.Provenance, len(all))
 	reg := b.f.g.registry()
 	for k, member := range all {
 		td, ok := reg.resolve(member.ref.Target)
@@ -53,7 +53,7 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 			b.failed = true
 			return base.ref.Target
 		}
-		nodes[k] = td
+		nodes[k], written[k] = td, td.Common().Provenance
 	}
 	stop := reg.sharedLink(nodes...)
 	for k, td := range nodes {
@@ -68,7 +68,7 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 		return base.ref.Target
 	}
 	built = b.adoptInto(built, all, nodes)
-	if reused, ok := reusedNode(built, all, nodes); ok {
+	if reused, ok := reusedNode(built, all, nodes, written); ok {
 		return reused
 	}
 	if enum, ok := built.(*ir.Enum); ok && len(enum.Members) == 0 {
@@ -109,15 +109,18 @@ func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 	}
 }
 
-// reusedNode returns the least target of the members all whose node, of nodes,
-// is built but for where it was declared (sitelessCopy), and false where none
-// is: the meet names a node a declaration already gives rather than minting a
-// copy of it, whichever declaration lists it first.
-func reusedNode(built ir.TypeDef, all []member, nodes []ir.TypeDef) (ir.TypeID, bool) {
+// reusedNode returns the least target (compareWrittenTargets, each written
+// where written says) of the members all whose node, of nodes, is built but for
+// where it was declared (sitelessCopy), and false where none is: the meet names
+// a node a declaration already gives rather than minting a copy of it,
+// whichever declaration lists it first.
+func reusedNode(built ir.TypeDef, all []member, nodes []ir.TypeDef, written []ir.Provenance) (ir.TypeID, bool) {
 	var reused ir.TypeID
+	var reusedAt ir.Provenance
 	for k, td := range nodes {
-		if target := all[k].ref.Target; (reused == "" || target < reused) && sitelessCopy(built, td) {
-			reused = target
+		target := all[k].ref.Target
+		if (reused == "" || compareWrittenTargets(target, written[k], reused, reusedAt) < 0) && sitelessCopy(built, td) {
+			reused, reusedAt = target, written[k]
 		}
 	}
 	return reused, reused != ""
@@ -289,7 +292,7 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 		base, partners := position.meeting(all, unheldCopy(b.f, position))
 		target = b.meetNode(base, partners, pointer, depth+1)
 		if !b.dry {
-			markApart(b.f, position, all, depth+1)
+			markApart(b.f, position, all, target, depth+1)
 		}
 	}
 	ref := position.null(b.f.g.registry(), all, depth+1)

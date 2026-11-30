@@ -3198,9 +3198,9 @@ whether hoisted inline, and the provenance of the node and of what it keeps unde
 one type where both were written inline at the field's own declarations, in their document, as the
 same declaration written twice; a node declared elsewhere, a component or a schema a `$ref` reaches
 in this document or another, wins over an inline copy of itself in either order, and two such nodes,
-declared apart, are one type too: the field names the least target, or the one refusing null where
-the other admits it, and a declaration the model holds naming the other, at the field or at a part
-of it, is kept verbatim beside the field under its pointer below the schema holding every
+declared apart, are one type too: the field names the one written first, as below, or the one
+refusing null where the other admits it, and a declaration the model holds naming the other, at the
+field or at a part of it, is kept verbatim beside the field under its pointer below the schema holding every
 declaration, with an `openapi/degraded-construct` info, as one position keeps each `$ref` of its
 `allOf` it does not name. Two nodes are one type, or one gives way to the other, only where what the
 two keep under `Unmodeled` writes no relative `$ref`, or both read it against one base where each is
@@ -3326,8 +3326,11 @@ The field takes the type of the declaration whose type is the same as, narrower 
 most declarations' types. Of those holding as many, the later wins, where a spec writes the
 specialization, as the flattening reads it ([models](../ir/models.md#the-flattening)): a failure
 response composing a success envelope and then a failure schema takes the failure's `success`. Of
-declarations of one type at distinct nodes, as copies of one schema are, the node whose ID sorts
-first stands for the rest, so no order decides which the field names. A node's notes, its
+declarations of one type at distinct nodes, as copies of one schema are, the node written first
+stands for the rest: in the document listed first, then at the pointer that sorts first token by
+token, an index read as a number, then by ID, so no order of the declarations decides which the
+field names, and a declaration the model holds naming another of them, declared apart, is kept as
+above whichever declaration won. A node's notes, its
 examples and a `readOnly` or `writeOnly` it keeps say nothing of what it admits, so two nodes
 differing in them alone are one type; a copy only the model holds that says a note the node the
 field takes does not gives it to a node the merge builds of the two, and one saying a note
@@ -3864,6 +3867,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `e2e.TestAllOfFold_AnEncodedFormatIsJudgedAsByteIsBesideBinary`,
   `schema.TestAllOf_ARefToAnInlineNodeIsDeclaredApart`,
   `e2e.TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType`,
+  `e2e.TestFoldJudgment_AlikeNodesDeclaredApartNameTheOneWrittenFirst`,
   `e2e.TestFoldJudgment_AlikeComponentsUnderTwoBasesOverlap`,
   `schema.TestAllOf_ACopyANarrowingKeptIsStillACopy`,
   `schema.TestAllOf_AListOfAComponentWinsOverAListOfItsCopy`,

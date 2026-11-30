@@ -5,9 +5,11 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -320,6 +322,68 @@ func TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType(t *testing.T) {
 				assert.Empty(t, fieldComparisonReports(diags))
 			})
 		})
+	}
+}
+
+// TestFoldJudgment_AlikeNodesDeclaredApartNameTheOneWrittenFirst holds which
+// of two nodes alike, declared apart, a fold names: the one whose pointer
+// sorts first token by token (provenance.ComparePointers), in either order of
+// the declarations, not the one whose ID sorts first: an index-like name is
+// read as a number, and a component written before the schema holding a
+// node another declaration reaches is named over it.
+func TestFoldJudgment_AlikeNodesDeclaredApartNameTheOneWrittenFirst(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, first, second string
+		want                ir.TypeID
+	}{
+		{"two components named by numbers", "'#/components/schemas/10'", "'#/components/schemas/9'",
+			"type/openapi/components/schemas/9"},
+		{"a component and a node within another", "'#/components/schemas/A'", "'#/components/schemas/B/properties/p'",
+			"type/openapi/components/schemas/A"},
+	} {
+		spec := admissionSpec("3.1.0", "",
+			"'10': {type: string, maxLength: 3}", "'9': {type: string, maxLength: 3}",
+			"A: {type: string, maxLength: 3}", "B: {type: object, properties: {p: {type: string, maxLength: 3}}}",
+			"T: {allOf: [{type: object, properties: {f: {$ref: "+tc.first+"}}}, {type: object, properties: {f: {$ref: "+tc.second+"}}}]}")
+		t.Run(tc.name, func(t *testing.T) {
+			inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+				doc, diags := compiledAndValidated(t, spec)
+				member := componentMemberOf(t, doc, "T", "f")
+				assert.Equal(t, tc.want, member.Type.Target)
+				assert.Len(t, member.Unmodeled, 1, "the other declaration is kept")
+				assert.Empty(t, fieldComparisonReports(diags))
+			})
+		})
+	}
+}
+
+// TestFoldJudgment_AlikeNodesMeetingAnotherKeepTheOneNotNamed holds a
+// declaration naming a node declared apart that admits what the node the field
+// names does, beside a third declaration both meet: the meet names the one
+// written first of the two, and keeps the other's declaration verbatim with
+// one info, in every order of the three, whichever declaration's type wins.
+func TestFoldJudgment_AlikeNodesMeetingAnotherKeepTheOneNotNamed(t *testing.T) {
+	t.Parallel()
+	entries := map[string]string{
+		"top": "{type: object, properties: {v: {type: array, items: {}}}}",
+		"10":  "{type: object, properties: {v: {$ref: '#/components/schemas/10'}}}",
+		"9":   "{type: object, properties: {v: {$ref: '#/components/schemas/9'}}}",
+	}
+	for _, order := range [][3]string{{"top", "10", "9"}, {"top", "9", "10"}, {"10", "top", "9"}, {"10", "9", "top"},
+		{"9", "top", "10"}, {"9", "10", "top"}} {
+		spec := admissionSpec("3.1.0", "",
+			"E1: {type: string, enum: [a, b, c]}",
+			"NE1: {anyOf: [{$ref: '#/components/schemas/E1'}, {type: 'null'}]}",
+			"'10': {type: array, items: {$ref: '#/components/schemas/NE1'}}",
+			"'9': {type: array, items: {$ref: '#/components/schemas/NE1'}}",
+			"T: {allOf: ["+entries[order[0]]+", "+entries[order[1]]+", "+entries[order[2]]+"]}")
+		doc, diags := compiledAndValidated(t, spec)
+		member := componentMemberOf(t, doc, "T", "v")
+		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/9"), member.Type.Target, "%v", order)
+		kept := "allOf/" + strconv.Itoa(slices.Index(order[:], "10")) + "/properties/v"
+		assert.Equal(t, []string{"openapi:" + kept}, slices.Collect(maps.Keys(member.Unmodeled)), "%v: the declaration naming 10 is kept", order)
+		assert.Equal(t, []string{"/components/schemas/T/" + kept}, codedPointers(diags, diag.DegradedConstruct), "%v", order)
 	}
 }
 

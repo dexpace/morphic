@@ -411,8 +411,9 @@ func twinRegistry() map[ir.TypeID]ir.TypeDef {
 
 // TestFold_IdenticalNodesAreOneType pins, in both orders, that two
 // hoisted Enum, Literal or Scalar nodes equal but for what names their site and
-// their notes are one type, the one whose ID sorts first standing for both: no
-// diagnostic and nothing kept aside where it holds every note (GitHub #1889). A
+// their notes are one type, the one written first standing for both, each
+// hoisted at its own declaration, or the one holding every note: no diagnostic
+// and nothing kept aside (GitHub #1889). A
 // named node wins over a hoisted copy of itself, and two named ones, or a pair
 // that differs in a field, member order included, are an overlap reported as
 // info, the later kept.
@@ -431,7 +432,7 @@ func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 		{"a named enum against a hoisted copy", "type/enum/x-named", "type/enum/x1", true, "type/enum/x-named"},
 		{"two named enums declared alike", "type/enum/x-named", "type/enum/x-named2", false, "type/enum/x-named"},
 		{"enums that differ in an extension's value", "type/enum/x-ext1", "type/enum/x-ext-valued", false, ""},
-		{"enums that differ in a description", "type/enum/x1", "type/enum/x-described", true, ""},
+		{"enums that differ in a description", "type/enum/x1", "type/enum/x-described", true, "type/enum/x-described"},
 		{"enums that differ in member order", "type/enum/x1", "type/enum/x-reordered", false, ""},
 		{"scalars that differ in a constraint", "type/hex/1", "type/hex/min", true, "type/hex/min"},
 	} {
@@ -454,7 +455,7 @@ func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 				switch {
 				case want != "":
 				case tc.same:
-					want = min(tc.a, tc.b)
+					want = order[0]
 				default:
 					want = order[1]
 				}

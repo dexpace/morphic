@@ -237,11 +237,12 @@ func TestFold_AMeetingNoNodeHoldsKeepsTheWinner(t *testing.T) {
 
 // TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept pins a detail two
 // declarations meeting the winner each add, differently. The two are copies
-// differing in a note, so the minted node takes the least copy's, whatever
-// their order (GitHub #2099), and the other is reported, naming the detail as
-// a document spells it, and kept, its narrower element still adopted. The
-// report names as kept the first written of the declarations giving the detail
-// kept, so a fourth agreeing with it, written after the other, changes nothing.
+// differing in a note, so the minted node takes the note of the copy written
+// first, whichever declaration that is (GitHub #2099), and the other is
+// reported, naming the detail as a document spells it, and kept, its narrower
+// element still adopted. The report names as kept the first written of the
+// declarations giving the detail kept, so a fourth agreeing with the copy
+// "one", written after both, changes nothing.
 func TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept(t *testing.T) {
 	t.Parallel()
 	for name, targets := range map[string][]ir.TypeID{
@@ -261,13 +262,18 @@ func TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept(t *testing.T) {
 
 			list, ok := reg[got.Type.Target].(*ir.List)
 			require.True(t, ok, name)
-			assert.Equal(t, "one", list.Docs.Description, name)
+			first, second := slices.Index(order, "type/i32s-one"), slices.Index(order, "type/i32s-other")
+			note := "one"
+			if second < first {
+				first, second, note = second, first, "other"
+			}
+			assert.Equal(t, note, list.Docs.Description, name)
 			assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, name)
 			assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, list.Constraints, name)
-			other := declaredAt(slices.Index(order, "type/i32s-other"))
+			other := declaredAt(second)
 			require.Len(t, *recorded, 1, name)
 			assert.Equal(t, other, (*recorded)[0].Provenance.Pointer, name)
-			kept := declaredAt(slices.Index(order, "type/i32s-one"))
+			kept := declaredAt(first)
 			assert.Equal(t, []ir.Related{{Role: ir.RelatedKept, Provenance: ptrAt(kept)}}, (*recorded)[0].Related, name)
 			assert.Contains(t, (*recorded)[0].Message, "give the docs of a type", "the detail is named as a document spells it: %s", name)
 			assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(other), name)

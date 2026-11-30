@@ -23,6 +23,9 @@ type position struct {
 	members []member
 	// rel[i][j] is the judgment of members[i]'s type against members[j]'s.
 	rel [][]relation
+	// written is where each member's target node is written, the zero
+	// provenance for one the registry does not hold (compareTargets).
+	written []ir.Provenance
 	// winner is the member whose type holds the most members' types.
 	winner int
 	// conjuncts are the members the position composes (composition), or none.
@@ -34,10 +37,13 @@ type position struct {
 // (widestCone) and the conjuncts (composition).
 func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) position {
 	n := len(ms)
-	positionValue := position{members: ms, rel: make([][]relation, n)}
+	positionValue := position{members: ms, rel: make([][]relation, n), written: make([]ir.Provenance, n)}
 	for i := range n {
 		positionValue.rel[i] = make([]relation, n)
 		positionValue.rel[i][i] = relSame
+		if td, ok := g.resolve(ms[i].ref.Target); ok {
+			positionValue.written[i] = td.Common().Provenance
+		}
 	}
 	sites := make([][]ir.Provenance, len(decls))
 	for _, member := range ms {
@@ -93,7 +99,7 @@ func (p position) widestCone() int {
 func (p position) leastOfItsCopies(winner int) int {
 	best := winner
 	for k := range p.members {
-		if p.rel[winner][k] == relSame && p.members[k].ref.Target < p.members[best].ref.Target {
+		if p.rel[winner][k] == relSame && p.compareTargets(k, best) < 0 {
 			best = k
 		}
 	}
@@ -101,13 +107,23 @@ func (p position) leastOfItsCopies(winner int) int {
 }
 
 // stands reports whether member i stands for member j, the two of one type: the
-// one whose target sorts first, so no declaration order decides which node the
-// field names, else the later.
+// one whose target is the least (compareTargets), so no declaration order
+// decides which node the field names, else the later.
 func (p position) stands(i, j int) bool {
-	if a, b := p.members[i].ref.Target, p.members[j].ref.Target; a != b {
-		return a < b
+	if order := p.compareTargets(i, j); order != 0 {
+		return order < 0
 	}
 	return i > j
+}
+
+// compareTargets orders the targets of members i and j as a fold names the
+// least of nodes alike (compareWrittenTargets), zero where they name one.
+func (p position) compareTargets(i, j int) int {
+	a, b := p.members[i].ref.Target, p.members[j].ref.Target
+	if a == b {
+		return 0
+	}
+	return compareWrittenTargets(a, p.written[i], b, p.written[j])
 }
 
 // meeting returns the winner and each other member of the cone whose type

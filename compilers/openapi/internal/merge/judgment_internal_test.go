@@ -128,8 +128,8 @@ func TestFold_ValueSetsSharingNullAloneMeetAtNull(t *testing.T) {
 // says nothing of their values: one the model holds alone giving examples or a
 // use-bound keyword otherwise than the node the field takes is reported and
 // kept, naming as kept the first copy agreeing with the node, and the field
-// names the least copy. A copy another model brings stays there, so it gives
-// the node nothing.
+// names the copy written first. A copy another model brings stays there, so it
+// gives the node nothing.
 func TestFold_ACopyTheModelHoldsAloneGivesItsNotes(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
@@ -154,7 +154,7 @@ func TestFold_ACopyTheModelHoldsAloneGivesItsNotes(t *testing.T) {
 
 			got := stubbed.fold(declsOf(targets...))
 
-			assert.Equal(t, ir.TypeID("type/s0"), got.Type.Target, name)
+			assert.Equal(t, targets[0], got.Type.Target, name)
 			require.Len(t, *recorded, 1, name)
 			assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer, name)
 			assert.Equal(t, []ir.Related{{Role: ir.RelatedKept, Provenance: ptrAt(declaredAt(0))}}, (*recorded)[0].Related,

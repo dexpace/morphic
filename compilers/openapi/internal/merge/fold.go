@@ -415,7 +415,7 @@ func (f *folding) foldType() {
 		}
 	}
 	if len(f.conjuncts) == 0 {
-		markApart(f, f.pos, func(i int) bool { return f.cone[i] }, 0)
+		markApart(f, f.pos, func(i int) bool { return f.cone[i] }, target, 0)
 	}
 	f.typeAt = f.g.typeSites(f.merged, f.decls)
 }
