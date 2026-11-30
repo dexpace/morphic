@@ -33,7 +33,8 @@ func readValueSetUnion(loweringContext lowering.Ctx, c conjunction, elected conj
 	if elected.keyword == "oneOf" {
 		union = admissionReaderValue.matchedOnce(elected.branches(), union)
 	}
-	if admissionReaderValue.incomplete() || !union.fixed {
+	if admissionReaderValue.incomplete() {
+		// A read past the admission's bounds weighs the branches by kind.
 		return unionReading{}, false
 	}
 	out := unionReading{dead: make([]bool, len(elected.branches())), lifted: -1}

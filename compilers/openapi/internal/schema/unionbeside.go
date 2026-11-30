@@ -293,7 +293,7 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 			return built, diags
 		}
 		if writesConjuncts(schema) {
-			return built, append(diags, diagNoLiveBeside(loweringContext, schema, position, pointer, at)...)
+			return built, append(diags, diagNoLiveBeside(loweringContext, schema, pointer)...)
 		}
 		// The one report of conjuncts sharing no value reads the union as one.
 		return built, append(diags, diagNoLiveBranch(loweringContext, schema, pointer)...)
@@ -414,28 +414,21 @@ func diagNoLiveBranch(loweringContext lowering.Ctx, schema *statement.Schema, po
 	if diags := diagUnionApartFromBody(loweringContext, schema, pointer); len(diags) > 0 {
 		return diags
 	}
-	if diags := diagRefusedBranches(loweringContext, schema, pointer); len(diags) > 0 {
-		return diags
-	}
-	// Conjuncts the atoms read as sharing a kind, as a 3.0 null written as a
-	// value set, are told apart by the union's dead branches.
-	return diagDeadBesideBody(loweringContext, schema, pointer)
+	// A body admitting null alone, its kinds read alike, keeps the union, its
+	// dead branches reported there (deadStanding), so a closure is all else.
+	return diagRefusedBranches(loweringContext, schema, pointer)
 }
 
 // diagNoLiveBeside is the one warning schema, written at pointer and writing
-// an allOf beside the union its position, at at, elects, draws where no
-// branch lives: none where the conjuncts' report names the union, as their
-// kinds share none (diagDisjointConjuncts), else the branches a closure
-// refuses, else the dead ones, as a 3.0 null written as a value set leaves
-// them.
-func diagNoLiveBeside(loweringContext lowering.Ctx, schema, position *statement.Schema, pointer, at jsontext.Pointer) []ir.Diagnostic {
+// an allOf beside the union its conjunction elects, draws where no branch
+// lives: none where the conjuncts' report names the union, as their kinds
+// share none (diagDisjointConjuncts), else the branches a closure refuses.
+func diagNoLiveBeside(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	if len(disjointNames(loweringContext, schema, allOfEntries(loweringContext, schema, pointer))) > 0 {
 		return nil
 	}
-	if refused := diagRefusedBranches(loweringContext, schema, pointer); len(refused) > 0 {
-		return refused
-	}
-	return diagDeadBesideBody(loweringContext, position, at)
+	// A body admitting null alone keeps the union instead (deadStanding).
+	return diagRefusedBranches(loweringContext, schema, pointer)
 }
 
 // diagRefusedBranches is the one warning schema, written at pointer, draws

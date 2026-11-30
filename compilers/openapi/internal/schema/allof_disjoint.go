@@ -157,9 +157,10 @@ func readWords(read admitted) string {
 // contradictionShape describes what the refinement refinementValue of schema,
 // whose conjuncts share no value, lowered as, for diagDisjointConjuncts: the
 // closed empty Enum of sets sharing no member, else the value set elected
-// before them, else the union an inline principal writes,
-// else what the keywords beside the allOf write, a family or a type, else the
-// top type, where they write neither.
+// before them, else what the keywords beside the allOf write, a family or a
+// type, else the top type, where they write neither. No union is the
+// principal of conjuncts sharing no value: decide reads them so only where
+// none is (unionPrincipal).
 func contradictionShape(refinementValue refinement, schema *statement.Schema) string {
 	if refinementValue.sharesNoMember {
 		// The set elected lowers to the closed empty Enum, a const among them.
@@ -167,9 +168,6 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 	}
 	if won := electedSet(refinementValue, schema); won != "" {
 		return "the " + won + " it lowered as"
-	}
-	if refinementValue.principal != nil && refinementValue.principal.schema.Ref == nil && declaresUnion(refinementValue.principal.schema.Schema) {
-		return unionShape
 	}
 	if kinds := declaredInstanceTypes(schema); kinds != anyInstance {
 		return "the " + instanceWords(kinds) + " it lowered as"
@@ -559,11 +557,9 @@ func (p *pairReads) read(admissionReaderValue *admissionReader, at string, schem
 		read := admissionReaderValue.union(branches)
 		p.joint = p.joint.and(read)
 		p.nullUnion = p.nullUnion || read.reachable() && read.kinds == kindNull
-		word := readWords(read)
-		if !read.reachable() {
-			word = noValue
-		}
-		if word != "" {
+		// A union admitting no value leaves every branch of the other dead,
+		// so no union read here is one (readElectedUnion).
+		if word := readWords(read); word != "" {
 			p.names = append(p.names, strings.TrimPrefix(at+"/"+key, "/")+": "+word)
 		}
 	}

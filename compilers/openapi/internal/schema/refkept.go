@@ -438,13 +438,14 @@ func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded
 }
 
 // said reports whether the principal of refinementValue already says what
-// schema's keyword key does: what it admits holds it, a union one of whose
-// branches it restates (unionHeld), the $ref principal's referent writes it
-// alike (restatedByReferent), or it is a format its value set's ValueType,
-// typed, holds, or a redaction. A node admitting null alone says a read
-// `nullable`. No value set is said where the sets share no member, and a
-// principal admitting no value says no set or union, each kept as written,
-// but an `enum: []` beside consts (docs/compilers/openapi.md#allof-refinement).
+// schema's keyword key does: what it admits holds it, the $ref principal's
+// referent writes it alike (restatedByReferent), or it is a format its value
+// set's ValueType, typed, holds, or a redaction. A node admitting null alone
+// says a read `nullable`. No value set is said where the sets share no member
+// or meet, and a principal admitting no value says no set, each kept as
+// written, but an `enum: []` beside consts. A union is the union reading's to
+// keep (keptUnion, residueRead), never asked here
+// (docs/compilers/openapi.md#allof-refinement).
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
 	if refinementValue.besideRef.consumes(schema, key) {
 		return true
@@ -459,7 +460,7 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 		held := refinementValue.held
 		return !held.fixed && held.kinds == kindNull && nullableRead(admissionReaderValue.c, schema)
 	}
-	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
+	if admissionReaderValue.holds(refinementValue.held, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
 		return true
 	}
 	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
@@ -582,48 +583,6 @@ func restates(pairs []nodeview.Pair, written, target *statement.Schema) bool {
 // noteKeywords are the keywords a schema writes to document its instance,
 // which no validation reads.
 var noteKeywords = []string{"title", "description", "example", "examples", "deprecated", "externalDocs", "$comment"}
-
-// unionHeld reports whether every value refinementValue holds satisfies
-// schema's oneOf or anyOf, the keyword key names: a branch says nothing
-// refinementValue's principal does not (admissionReader.restates), and for a
-// oneOf one alone, sharing no kind with any other, so that exactly one admits
-// each of its values. A branch is compared keyword by keyword, as what it
-// admits leaves its bounds and annotations unread, and one writing what no
-// reading compares says more. A read cut short says no, and so does a
-// principal admitting no value, which every branch holds vacuously: the union
-// is kept as written.
-func unionHeld(admissionReaderValue *admissionReader, refinementValue refinement, schema *statement.Schema, key string) bool {
-	if !refinementValue.held.reachable() {
-		return false
-	}
-	var branches []statement.Subschema
-	switch key {
-	case "oneOf":
-		branches = schema.ChoiceKeywords().OneOf
-	case "anyOf":
-		branches = schema.ChoiceKeywords().AnyOf
-	default:
-		return false
-	}
-	principal := admissionReaderValue.c.Statements().Read(nil)
-	if refinementValue.principal != nil {
-		principal = refinementValue.principal.schema
-	}
-	within, overlaps := 0, 0
-	for _, b := range branches {
-		branch := admissionReaderValue.c.Statements().Subschema(b)
-		switch {
-		case admissionReaderValue.restates(refinementValue.held, principal, branch):
-			within++
-		case refinementValue.held.kinds&lowered(admissionReaderValue, branch).kinds != 0:
-			overlaps++
-		}
-	}
-	if admissionReaderValue.incomplete() || within == 0 {
-		return false
-	}
-	return key == "anyOf" || (within == 1 && overlaps == 0)
-}
 
 // record claims on claims what k keeps, standing being the node the position
 // owns, nil where it owns none (refinedShape), named how the builder of an

@@ -89,11 +89,9 @@ func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 // meet returns what the value sets vs's position states share where none
 // lies within every other: its conjuncts' (refinement.meet), or its rest's
 // and a union of value sets beside it (readValueSetUnion), that first; and
-// false where they do not.
+// false where they do not. Only an enum's or a const's own lowering asks, so
+// vs is no member's site (memberSite).
 func (vs valueSetSite) meet(loweringContext lowering.Ctx) (admitted, bool) {
-	if vs.member {
-		return admitted{}, false
-	}
 	position := vs.set
 	if vs.at.of != nil {
 		position = vs.at.of

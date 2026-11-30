@@ -313,16 +313,15 @@ func deadStanding(fates branchFates, out unionReading, keyword string, alone boo
 		return unionLeavesNullAlone, false
 	case fates.nullOnly:
 		return unionLeavesNoBranch, true
-	case slices.Contains(out.dead, true) && rest.bodyKinds == kindNull:
+	case rest.bodyKinds == kindNull:
 		// A body admitting null alone is no object, so the body keeps the
 		// union and its dead branches are reported at it.
 		return unionKeptByBody, false
 	case out.widened:
 		return unionLeavesNullAlone, false
-	case slices.Contains(out.dead, true):
-		return unionLeavesNoBranch, false
 	default:
-		return unionNoneElected, false
+		// No branch lives, shares null or is lifted: each is dead.
+		return unionLeavesNoBranch, false
 	}
 }
 

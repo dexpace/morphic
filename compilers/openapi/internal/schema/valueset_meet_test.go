@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -100,4 +101,32 @@ func keptUnder(unmodeled ir.Unmodeled, keyword string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// TestValueSetUnion_PastItsBoundsIsWeighedByKind holds a union of value sets
+// read past what the admission reads, its members or its schemas, to the
+// reading of its branches' kinds: no set conjunct, so the body's set stands
+// as written beside the union kept, and a const beside a union of sets
+// sharing none of its value to the closed empty Enum keeping the const.
+func TestValueSetUnion_PastItsBoundsIsWeighedByKind(t *testing.T) {
+	t.Parallel()
+	many := make([]string, 0, 4200)
+	for i := range 4200 {
+		many = append(many, "m"+strconv.Itoa(i))
+	}
+	branches := make([]string, 0, 300)
+	for i := range 300 {
+		branches = append(branches, "{const: b"+strconv.Itoa(i)+"}")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Members: {enum: [m1, x], anyOf: [{enum: ["+strings.Join(many, ", ")+"]}, {const: y}]}\n"+
+		"    Schemas: {enum: [b1, x], anyOf: ["+strings.Join(branches, ", ")+"]}\n"+
+		"    Const: {const: x, anyOf: [{enum: [a]}, {const: b}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"Members", "Schemas"} {
+		members := enumStrings(t, typeByName(doc, name), name)
+		assert.Len(t, members, 2, "%s: the set stands as written past the bounds", name)
+		assert.Contains(t, typeByName(doc, name).Common().Unmodeled, "openapi:anyOf", name)
+	}
+	assert.Empty(t, enumStrings(t, typeByName(doc, "Const"), "Const"), "no member of the union is the const's")
+	assert.Contains(t, typeByName(doc, "Const").Common().Unmodeled, "openapi:const")
 }
