@@ -36,7 +36,6 @@ const (
 	relationAPI  = "a relation docs/ir/models.md#composition defines for the IR's consumers, which no shipped one reads yet"
 	typeTableAPI = "the type table every target decodes, merges and looks up (docs/emitters/contract/type-table.md), " +
 		"which the first target's types slice calls (GitHub #2141)"
-	keywordAPI   = "a keyword's own reading, which the fold's reports take (GitHub #2208)"
 	admissionAPI = "the one reader of whether a type admits a value, which the fold and pass ask (GitHub #2208)"
 )
 
@@ -70,7 +69,6 @@ var apiRoots = map[string]string{
 	"ir.Editor.UpdateAuthScheme":      transformAPI,
 	"ir.Editor.UpdateDocument":        transformAPI,
 	"ir.ExposedProperties":            relationAPI,
-	"ir.SameKeywordValue":             keywordAPI,
 	"ir.NewValueAdmissionReader":      admissionAPI,
 	"ir.ValueAdmissionReader.Admits":  admissionAPI,
 	"pathfold.Portable":               segmentAPI,

@@ -4,11 +4,15 @@
 package merge
 
 import (
+	"go/constant"
+	"go/types"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -64,7 +68,7 @@ func TestConstraintsConflict_ComparesByMagnitude(t *testing.T) {
 }
 
 // TestSameNumber_SeparatesOneValueFromTwo pins what the allOf redeclaration
-// merge asks of this comparison: one value written two ways stays one value at
+// merge asks of ir.SameKeywordValue: one value written two ways stays one value at
 // any magnitude, and two values stay two.
 //
 // The rows past a rational's range carry the test, since math/big will not
@@ -100,8 +104,44 @@ func TestSameNumber_SeparatesOneValueFromTwo(t *testing.T) {
 			_, errB := tc.b.Decimal()
 			require.Equal(t, tc.outside, errA != nil || errB != nil, "the row says whether a literal is outside the grammar")
 
-			assert.Equal(t, tc.want, sameNumber(tc.a, tc.b), "%s against %s", tc.a, tc.b)
-			assert.Equal(t, tc.want, sameNumber(tc.b, tc.a), "%s against %s", tc.b, tc.a)
+			a, b := &ir.Constraints{Min: &tc.a}, &ir.Constraints{Min: &tc.b}
+			assert.Equal(t, tc.want, ir.SameKeywordValue(a, b, ir.ConstraintKeywordMin), "%s against %s", tc.a, tc.b)
+			assert.Equal(t, tc.want, ir.SameKeywordValue(b, a, ir.ConstraintKeywordMin), "%s against %s", tc.b, tc.a)
 		})
 	}
+}
+
+// TestConstraintKeywords_AreEveryKeywordIRDeclares holds the keywords the
+// merge reads, ir.ConstraintKeywordMin to ir.ConstraintKeywordPatternMessage,
+// to every ir.ConstraintKeyword the ir sources declare, in order, and the
+// name a report gives each to the JSON Schema keyword it lowers from, so a
+// keyword ir adds is neither skipped by the merge nor reported unnamed.
+func TestConstraintKeywords_AreEveryKeywordIRDeclares(t *testing.T) {
+	t.Parallel()
+	pkg, err := decls.Load("github.com/dexpace/morphic/ir")
+	require.NoError(t, err)
+	var declared []ir.ConstraintKeyword
+	for c := range pkg.Objects[*types.Const]() {
+		named, isNamed := c.Type().(*types.Named)
+		if !c.Exported() || !isNamed || named.Obj().Name() != "ConstraintKeyword" {
+			continue
+		}
+		value, exact := constant.Uint64Val(c.Val())
+		require.True(t, exact, "%s is an unsigned constant", c.Name())
+		declared = append(declared, ir.ConstraintKeyword(value))
+	}
+	slices.Sort(declared)
+	assert.Equal(t, declared, slices.Collect(constraintKeywords()))
+
+	var names []string
+	for keyword := range constraintKeywords() {
+		name, _, _ := keywordValue(&ir.Constraints{}, keyword)
+		names = append(names, name)
+	}
+	assert.Equal(t, []string{
+		"minimum", "exclusiveMinimum", "maximum", "exclusiveMaximum", "multipleOf", "precision", "scale",
+		"minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "pattern", "patternMessage",
+	}, names)
+	name, value, quoted := keywordValue(&ir.Constraints{}, ir.ConstraintKeywordPatternMessage+1)
+	assert.Equal(t, []any{"keyword 15", "", false}, []any{name, value, quoted}, "a keyword past the declared ones")
 }

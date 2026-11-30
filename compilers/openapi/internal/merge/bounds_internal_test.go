@@ -743,9 +743,7 @@ func TestKeptValueGivers_NeverNamesTheLosingSet(t *testing.T) {
 	t.Parallel()
 	step := &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}
 	sets := []*ir.Constraints{step, step}
-	multipleOf := constraintKeywords[slices.IndexFunc(constraintKeywords, func(keyword constraintKeyword) bool { return keyword.set(step) })]
-
-	by, agrees := keptValueGivers(sets, multipleOf, step, 0, 1)
+	by, agrees := keptValueGivers(sets, ir.ConstraintKeywordMultipleOf, step, 0, 1)
 
 	assert.Equal(t, 1, by)
 	assert.False(t, agrees(0), "the losing set")
