@@ -161,6 +161,43 @@ func TestEnumBounds_ValidateReadsAnEnumsBounds(t *testing.T) {
 	})
 }
 
+// TestEnumBounds_ValidateReadsAUnionOfLiteralsBounds holds pass.Validate to
+// the bounds the union of literals a mixed enum lowers to holds, as its text
+// twin's enum holds them: a default past the length draws
+// pass/default-outside-type at a property naming either, written beside the
+// $ref, on the component or inline, while a default within it, and a number,
+// which no length judges, draw nothing.
+func TestEnumBounds_ValidateReadsAUnionOfLiteralsBounds(t *testing.T) {
+	t.Parallel()
+	doc, _ := compileUnrefused(t, admissionSpec("3.1.0", "",
+		"Mixed: {enum: [ab, abc, 1], maxLength: 2}",
+		"Text: {type: string, enum: [ab, abc], maxLength: 2}",
+		"MixedDefaulted: {enum: [ab, abc, 1], maxLength: 2, default: abc}",
+		"TextDefaulted: {type: string, enum: [ab, abc], maxLength: 2, default: abc}",
+		"Holder: {type: object, properties: {"+
+			"mixedPast: {$ref: '#/components/schemas/Mixed', default: abc}, "+
+			"textPast: {$ref: '#/components/schemas/Text', default: abc}, "+
+			"mixedWithin: {$ref: '#/components/schemas/Mixed', default: ab}, "+
+			"mixedNumber: {$ref: '#/components/schemas/Mixed', default: 1}, "+
+			"inlinePast: {enum: [ab, abc, 1], maxLength: 2, default: abc}, "+
+			"inlineNumber: {enum: [ab, abc, 1], maxLength: 2, default: 1}, "+
+			"mixedDefaulted: {$ref: '#/components/schemas/MixedDefaulted'}, "+
+			"textDefaulted: {$ref: '#/components/schemas/TextDefaulted'}}}",
+	))
+	_, isUnion := doc.Types["type/openapi/components/schemas/Mixed"].(*ir.Union)
+	require.True(t, isUnion, "the mixed enum lowers to a union of literals")
+	found, err := pass.Validate(t.Context(), doc)
+	require.NoError(t, err)
+	const at = "/components/schemas/Holder/properties/"
+	requireErrorsAndWarnings(t, found, []wantFinding{
+		{code: "pass/default-outside-type", pointer: at + "mixedPast"},
+		{code: "pass/default-outside-type", pointer: at + "textPast", contains: []string{"outside the bounds"}},
+		{code: "pass/default-outside-type", pointer: at + "inlinePast"},
+		{code: "pass/default-outside-type", pointer: at + "mixedDefaulted"},
+		{code: "pass/default-outside-type", pointer: at + "textDefaulted", contains: []string{"outside the bounds"}},
+	})
+}
+
 // heldBoundsOf returns the Constraints node holds, for a kind that has the
 // field, and nil for any other.
 func heldBoundsOf(node ir.TypeDef) *ir.Constraints {
