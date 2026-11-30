@@ -32,15 +32,18 @@ var nullAloneSites = []bothKeywordsSite{
 
 // nullAlonePairs are a oneOf and an anyOf over an object body that share
 // no value, the null of one or of both being all they admit beside what the
-// body does not.
-var nullAlonePairs = []struct{ name, oneOf, anyOf string }{
-	{"an object or null beside a string or null", "[{type: object}, {type: 'null'}]", "[{type: string}, {type: 'null'}]"},
+// body does not, and whether the anyOf writes a branch keeping null out.
+var nullAlonePairs = []struct {
+	name, oneOf, anyOf string
+	anyOfKeepsNullOut  bool
+}{
+	{"an object or null beside a string or null", "[{type: object}, {type: 'null'}]", "[{type: string}, {type: 'null'}]", true},
 	{"a string or null beside objects or null", "[{type: string}, {type: 'null'}]",
-		"[{type: object, properties: {x: {type: string}}}, " + nullRef + "]"},
-	{"an array or a named null beside an object or null", "[{type: array}, " + nullRef + "]", "[{type: object}, {type: 'null'}]"},
-	{"a named null beside a union declaring no shape", "[" + nullRef + "]", "[{required: [a]}]"},
-	{"null and a named null beside a union admitting all", "[{type: 'null'}, " + nullRef + "]", "[{}]"},
-	{"a union declaring no shape beside a named null", "[{required: [a]}]", "[" + nullRef + "]"},
+		"[{type: object, properties: {x: {type: string}}}, " + nullRef + "]", true},
+	{"an array or a named null beside an object or null", "[{type: array}, " + nullRef + "]", "[{type: object}, {type: 'null'}]", true},
+	{"a named null beside a union declaring no shape", "[" + nullRef + "]", "[{required: [a]}]", false},
+	{"null and a named null beside a union admitting all", "[{type: 'null'}, " + nullRef + "]", "[{}]", false},
+	{"a union declaring no shape beside a named null", "[{required: [a]}]", "[" + nullRef + "]", false},
 }
 
 // TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning holds that a
@@ -50,7 +53,7 @@ var nullAlonePairs = []struct{ name, oneOf, anyOf string }{
 // unions, with one warning that no instance satisfies it (GitHub #2011).
 // Where the elected union writes an inline null branch, the
 // nullable-inference policy lifts its null, so the position is null alone,
-// warned of at that union.
+// warned of at that union and at the one passed over keeping null out.
 func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.1.0", "3.2.0"} {
@@ -65,7 +68,7 @@ func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T
 								one, anyOf = reversedBranches(t, one), reversedBranches(t, anyOf)
 							}
 							if strings.Contains(one, "{type: 'null'}") {
-								checkLiftedPair(t, site, version, unionPairSpellings(body, one, anyOf))
+								checkLiftedPair(t, site, version, unionPairSpellings(body, one, anyOf), pair.anyOfKeepsNullOut)
 								return
 							}
 							checkUnsatisfiedPair(t, site, version, unionPairSpellings(body, one, anyOf))
@@ -79,9 +82,10 @@ func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T
 
 // checkLiftedPair compiles each spelling at site as checkUnsatisfiedPair does
 // and holds the one it compares to to null alone, the closed empty Enum
-// keeping both unions, with one warning at the union elected naming its dead
-// branches.
-func checkLiftedPair(t *testing.T, site bothKeywordsSite, version string, spellings map[string]string) {
+// keeping both unions, with one warning at the oneOf it elects naming its
+// dead branches, and, where passedDead says the anyOf it passes over keeps
+// null out in a branch, one there naming that branch.
+func checkLiftedPair(t *testing.T, site bothKeywordsSite, version string, spellings map[string]string, passedDead bool) {
 	t.Helper()
 	doc, diags := compileSpellingsAlike(t, site, version, spellings)
 	var warned []jsontext.Pointer
@@ -90,8 +94,11 @@ func checkLiftedPair(t *testing.T, site bothKeywordsSite, version string, spelli
 			warned = append(warned, diagnostic.Provenance.Pointer)
 		}
 	}
-	require.Len(t, warned, 1, "one warning")
-	assert.Contains(t, []jsontext.Pointer{site.at + "/allOf/1/oneOf", site.at + "/allOf/1/anyOf"}, warned[0])
+	want := []jsontext.Pointer{site.at + "/allOf/1/oneOf"}
+	if passedDead {
+		want = append(want, site.at+"/allOf/1/anyOf")
+	}
+	assert.ElementsMatch(t, want, warned)
 	enum, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Enum)
 	require.True(t, ok, "the position is null alone")
 	assert.Empty(t, enum.Members)

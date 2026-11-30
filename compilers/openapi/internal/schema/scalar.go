@@ -38,6 +38,11 @@ func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 		return builtPosition{id: ts.PrimitiveID(shape.base)}, scalarTypeRead(schema) | shape.read, nil
 	}
 	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(kind)), homes, voices, pointer, st)
+	if scalar, ok := built.node.(*ir.Scalar); ok {
+		// The restriction stands for the position's schema, where a type list's
+		// variant stands for one kind of it, which admits no null of its own.
+		scalar.Base = new(scalarBase(loweringContext, schema, st, scalar.Base.Target))
+	}
 	return built, 0, diags
 }
 

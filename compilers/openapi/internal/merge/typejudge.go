@@ -132,7 +132,7 @@ type declarationSites struct {
 // in order: the same target; a degraded Any node, unrelated to every type; the
 // top type, or an alias read as it (topAt), losing to anything but another;
 // then arms, a union's variants (unionArms) and classify, each where those
-// before find nothing, read for null (heldNull).
+// before find nothing.
 func (j typeJudge) relateFrom(a, b ir.TypeRef, depth int) relation {
 	j.modelPairs = modelPairs()
 	variants := budget.New(budget.AtMost(maxVariantReads))
@@ -172,22 +172,7 @@ func (j typeJudge) relateAt(a, b ir.TypeRef, depth int) relation {
 	if rel == relUnrelated {
 		rel = j.classify(a, at, b, bt, depth)
 	}
-	return j.heldNull(a, at, b, bt, rel)
-}
-
-// heldNull returns rel but where it puts a type admitting null through its alias
-// chain (nullThroughChain) within one whose reference admits none: a field
-// holding that type would admit null the other refuses, whatever the field's
-// reference says, so the two overlap.
-func (j typeJudge) heldNull(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, rel relation) relation {
-	switch {
-	case rel == firstTypeIsNarrower && !b.Nullable && j.nullThroughChain(at):
-		return relOverlap
-	case rel == secondTypeIsNarrower && !a.Nullable && j.nullThroughChain(bt):
-		return relOverlap
-	default:
-		return rel
-	}
+	return rel
 }
 
 // arms relates two resolved types, neither the top type nor degraded, that it
@@ -202,7 +187,7 @@ func (j typeJudge) heldNull(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, depth int) relation {
 	ap, aBare := at.(*ir.Primitive)
 	bp, bBare := bt.(*ir.Primitive)
-	aFor, bFor := j.standsFor(at, b.Target), j.standsFor(bt, a.Target).flipped()
+	aFor, bFor := j.standsFor(at, b.Target, a.Nullable), j.standsFor(bt, a.Target, b.Nullable).flipped()
 	switch {
 	case aBare && bBare:
 		return fromTypeformat(typeformat.Relate(ap.PrimitiveKind, bp.PrimitiveKind))

@@ -55,12 +55,12 @@ func ExamplesRaw(schema *statement.Schema) (ir.RawValue, []string, error) {
 	return CombinedRaw(schema, "example", "examples")
 }
 
-// ClosesAfterComposition reports whether schema closes its model once
-// composition is resolved: it writes `unevaluatedProperties: false` and no
-// additionalProperties, which would evaluate every property the keyword could
-// apply to (JSON Schema 2020-12 §11.3). It reads the adjacent keyword alone, so
-// an applicator kept verbatim that evaluates a member leaves the closure typed
-// (GitHub #1904).
+// ClosesAfterComposition reports whether schema's closure after composition is
+// live: it writes `unevaluatedProperties: false` and no additionalProperties,
+// which would evaluate every property the keyword could apply to (JSON Schema
+// 2020-12 §11.3). It reads the adjacent keyword alone; whether every evaluator
+// the keyword reaches is one the IR types, as a closed model needs, is the
+// schema package's to read.
 func ClosesAfterComposition(schema *statement.Schema) bool {
 	return schema.ObjectKeywords().UnevaluatedProperties.SchemaValueForm().ReadsFalse() && inertBeside(schema, "unevaluatedProperties", Dialect{}) == ""
 }

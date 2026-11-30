@@ -236,7 +236,8 @@ func usesOneRef(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 	// admits every kind there, so nothing written beside it restates its
 	// target: the kinds a loop reads hold what schema itself writes.
 	loopsBack := refersBackTo(loweringContext, ref, schema) || onLoop(ref)
-	if loopsBack && !statesNothing(schema, 0, false) {
+	widened := nullIdiomConjunction(loweringContext, schema)
+	if loopsBack && !statesNothing(schema, 0, false, nullableSays(loweringContext, schema, widened)) {
 		return false
 	}
 	carried := carriedAt(loweringContext, schema)
@@ -245,7 +246,8 @@ func usesOneRef(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		refKinds = declaredKinds(loweringContext, ref)
 	}
 	quiet := func(statementSchema *statement.Schema, restated bool) bool {
-		return statesNothing(statementSchema, refKinds, restated) || carried && bindsUseOnly(loweringContext, statementSchema, refKinds, restated)
+		return statesNothing(statementSchema, refKinds, restated, nullableSays(loweringContext, statementSchema, widened)) ||
+			carried && bindsUseOnly(loweringContext, statementSchema, refKinds, restated)
 	}
 	for _, entry := range comp.entries {
 		if entry.schema.Ref == nil && !quiet(entry.schema.Schema, restatesReferentProperties(loweringContext, ref, entry.schema.Schema)) {
@@ -358,13 +360,13 @@ func carriedAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 
 // statesNothing reports whether schema states nothing of the instance: `true`,
 // a value written as no schema (docs/compilers/openapi.md#null-schema), or a
-// schema object writing nothing but the allOf its statement flattens, a list
-// holding an entry, and keys that say nothing of the instance
-// (statement.ReadBeside): a comment, an anchor, schemas a reference reaches, a
-// keyword left out, a `type` naming refKinds alone, the kinds a $ref beside
-// it declares, none where no $ref stands beside it (typeNamesOnly), and
-// `properties` restating that $ref's referent's, as restated says.
-func statesNothing(schema *statement.Schema, refKinds kindSet, restated bool) bool {
+// schema object writing nothing but the allOf its statement flattens and keys
+// saying nothing (statement.ReadBeside): a comment, an anchor, schemas a
+// reference reaches, a keyword left out, a `type` naming refKinds alone, the
+// kinds a $ref beside it declares (typeNamesOnly), `properties` restating its
+// referent's, as restated says, and a `nullable` where saysNullable is false,
+// as nullableSays decides.
+func statesNothing(schema *statement.Schema, refKinds kindSet, restated, saysNullable bool) bool {
 	if schema.Truth == statement.Anything || schema.Truth == statement.Unwritten {
 		return true
 	}
@@ -376,10 +378,33 @@ func statesNothing(schema *statement.Schema, refKinds kindSet, restated bool) bo
 			return !typeNamesOnly(schema, refKinds)
 		case key.Name == "properties":
 			return !restated
+		case key.Name == "nullable":
+			return saysNullable
 		default:
 			return true
 		}
 	})
+}
+
+// nullableSays reports whether the `nullable` schema writes, in a conjunction
+// the nullable-inference policy widens by it where widened says, states
+// something of the instance: a key no reader reads, kept verbatim, does; a
+// value but `true` its dialect reads says nothing, as the keyword left out;
+// and a `true` the policy reads says only the null it widens the reference by,
+// as the null verdict reads it, the declared `true` a conjunct of its own with
+// the policy off (docs/compilers/openapi.md#nullable).
+func nullableSays(loweringContext lowering.Ctx, schema *statement.Schema, widened bool) bool {
+	honours := loweringContext.NullableInference.Honours()
+	switch {
+	case !definesNullableFor(loweringContext, schema) && (!honours || !nullableTrue(schema)):
+		return true
+	case !nullableTrue(schema):
+		return false
+	case honours:
+		return widened
+	default:
+		return true
+	}
 }
 
 // decideBeforeTheJoint returns the decision on schema that its conjuncts, comp's
@@ -425,7 +450,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	// the null the nullable-inference policy reads, which the readers after
 	// the election share, so a conjunct whose null only the policy admits
 	// shares it as one whose dialect defines nullable does.
-	admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema)) || loweringContext.NullableInference.Honours()
+	admissionReader.nullable = definesNullableFor(loweringContext, schema) || loweringContext.NullableInference.Honours()
 	conjuncts, principal := admissionReader.conjuncts(schema, comp, one)
 	if early, decided := decideBeforeTheJoint(loweringContext, schema, comp, conjuncts, &admissionReader, one); decided {
 		return early
@@ -557,7 +582,11 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 	case undecided:
 		principal = &conjuncts[0]
 	case principal == nil:
-		principal = admissionReader.chooseConjunctToLowerFrom(conjuncts, electable)
+		// Conjuncts meeting in null alone are the null type the one saying so
+		// is, whatever a $ref beside it admits besides.
+		if principal = nullAloneConjunct(conjuncts, read.joint); principal == nil {
+			principal = admissionReader.chooseConjunctToLowerFrom(conjuncts, electable)
+		}
 	}
 	meet := !read.contradicts && setsMeet(admissionReader, conjuncts, read.joint, principal)
 	if meet {
@@ -575,6 +604,20 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 		return cutRead(loweringContext, read.schema, conjuncts, len(read.comp.entries), budgetCut(admissionReader))
 	}
 	return decision{r: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, refines: refines, aside: read.aside}
+}
+
+// nullAloneConjunct returns, where joint, what conjuncts admit together, is
+// null alone, the first of them whose own read admits null alone, and nil
+// otherwise.
+func nullAloneConjunct(conjuncts []conjunct, joint admitted) *conjunct {
+	at := -1
+	if joint.reachable() && joint.kinds == kindNull {
+		at = slices.IndexFunc(conjuncts, func(cj conjunct) bool { return cj.read.reachable() && cj.read.kinds == kindNull })
+	}
+	if at < 0 {
+		return nil
+	}
+	return &conjuncts[at]
 }
 
 // conjunctionKinds returns the kinds schema lowers to, null aside, and
@@ -1065,9 +1108,9 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 	// kind, which a conjunct writing it may.
 	own := conjunct{read: w.written(schema, w.nullable), schema: schema, at: -1,
 		says: saysReadKind(w.c, schema) || claimsAll(w.c, schema, claims) || declaresUnion(schema) && !keptByTheBody(w.c, schema)}
-	if nullIdiom(w.c, schema) {
-		// The null is the reference's, which the policy widens (nulls.widenRef).
-		own.read.kinds, own.says = kindAny, false
+	if nullIdiomConsumes(w.c, schema, schema) {
+		// The null is the reference's, which the policy widens (nullIdiomConsumes).
+		own.read, own.says = admitted{kinds: kindAny}, false
 	}
 	_, elects := readConjunction(w.c, schema).electedUnion()
 	if !elects && declaresUnion(schema) {
@@ -1085,6 +1128,8 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 		case entry.schema.Ref != nil:
 			read, neutral := w.refConjunct(schema, entry.schema, alone)
 			out = append(out, conjunct{entry: entry, at: i, read: read, schema: bs, neutral: neutral})
+		case nullIdiomConsumes(w.c, schema, bs):
+			out = append(out, conjunct{entry: entry, at: i, read: admitted{kinds: kindAny}, schema: bs})
 		case bs == holder:
 			// A union conjoined with the body's kind admits that kind alone.
 			principal = len(out)
@@ -1224,17 +1269,24 @@ func refersBackTo(loweringContext lowering.Ctx, st *statement.Statement, positio
 
 // oneRefOf returns the statement of the $ref st is a use of, saying nothing
 // more: st itself where it writes one, else the one $ref entry of an allOf it
-// writes with nothing else (usesOneRef), and nil otherwise.
+// writes with nothing else (usesOneRef), and nil otherwise. It is read once a
+// run: a chain of such uses asks it of each link once per position reading
+// the chain (leadsBackTo), and each answer walks the chain below its link.
 func oneRefOf(loweringContext lowering.Ctx, st *statement.Statement) *statement.Statement {
 	if st.Ref != nil {
 		return st
 	}
-	comp := allOfEntries(loweringContext, st.Schema, "")
-	if !usesOneRef(loweringContext, st.Schema, comp) {
-		return nil
-	}
-	return oneQuietRef(comp)
+	return lowering.ReadOncePerRun(loweringContext, oneRefOfKey{st}, func() *statement.Statement {
+		comp := allOfEntries(loweringContext, st.Schema, "")
+		if !usesOneRef(loweringContext, st.Schema, comp) {
+			return nil
+		}
+		return oneQuietRef(comp)
+	})
 }
+
+// oneRefOfKey keys what oneRefOf read of one statement.
+type oneRefOfKey struct{ st *statement.Statement }
 
 // saysReadKind reports whether schema says what kind of value its instance is
 // (saysKind) by what the reading reads: a value set no reading converts says
@@ -1269,12 +1321,87 @@ func unionsIn(admissionReaderValue *admissionReader, schema *statement.Schema) a
 	return read
 }
 
-// nullIdiom reports whether schema writes beside its $ref a type naming null
-// alone, which the nullable-inference policy reads as that reference or null
-// (docs/compilers/openapi.md#nullable): the null widens the reference rather
-// than conjoining with it, so the type says nothing else of the position.
-func nullIdiom(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return schema.BesideRef != nil && loweringContext.NullableInference.Honours() && writesType(schema) && len(effectiveTypes(schema)) == 0
+// nullIdiomConjunction reports whether the nullable-inference policy reads
+// schema's conjunction as one reference or null, whatever object of it writes
+// the null (docs/compilers/openapi.md#nullable), by the verdict's rule
+// (nullConjunctionRead.widens) read from the schemas alone (idiomWidens): the
+// one reference a $ref or the dynamic reference it expands.
+func nullIdiomConjunction(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	st := loweringContext.Statements().Read(schema)
+	return idiomWidens(loweringContext, st, nullExpansionOf(loweringContext, st) != nil)
+}
+
+// idiomWidens reports whether the policy, on, reads st's conjunction as one
+// reference or null: it holds one reference, its $refs and the expansion
+// expands says it holds, no union or structure, and its other conjuncts'
+// value keywords admit null together (writtenNull), each read from itself.
+// It asks no verdict.
+func idiomWidens(loweringContext lowering.Ctx, st *statement.Statement, expands bool) bool {
+	if !loweringContext.NullableInference.Honours() {
+		return false
+	}
+	references, own := 0, nullReadingAlike(nullSilent)
+	if expands {
+		references++
+	}
+	for _, conjunctValue := range nullConjuncts(st) {
+		switch {
+		case conjunctValue.Ref != nil:
+			references++
+		case conjunctValue.Truth.ReadsFalse() || stated(conjunctValue.Schema) &&
+			(conjunctValue.Capped || declaresUnion(conjunctValue.Schema) || writesStructure(conjunctValue.Schema)):
+			// A `false` conjunct keeps null out; a union or structure stops it.
+			return false
+		case stated(conjunctValue.Schema):
+			own = own.conjoin(writtenNull(loweringContext, conjunctValue.Schema))
+		}
+	}
+	return references == 1 && own.lenient == nullAdmittedByReference
+}
+
+// nullIdiomConsumes reports whether the value keywords schema, a conjunct of
+// position's conjunction, writes say nothing but the null the policy widens
+// position's one reference by: the policy reads it so (nullIdiomConjunction),
+// they admit null alone (saysNullAlone), and what the reference lands on keeps
+// null out. Beside a target admitting null they narrow it to null, as written.
+func nullIdiomConsumes(loweringContext lowering.Ctx, position, schema *statement.Schema) bool {
+	return nullIdiomConjunction(loweringContext, position) && saysNullAlone(loweringContext, schema) &&
+		idiomTargetForbidsNull(loweringContext, loweringContext.Statements().Read(position))
+}
+
+// idiomTargetForbidsNull reports whether what st's one reference lands on, a
+// $ref's target or the position its dynamic reference expands to, keeps null
+// out as the policy reads it.
+func idiomTargetForbidsNull(loweringContext lowering.Ctx, st *statement.Statement) bool {
+	target := nullExpansionOf(loweringContext, st)
+	for _, conjunctValue := range nullConjuncts(st) {
+		if conjunctValue.Ref != nil {
+			target = nullTargetOf(loweringContext, conjunctValue.Schema)
+		}
+	}
+	return target != nil && nullVerdictOf(loweringContext, target).forbids(loweringContext)
+}
+
+// saysNullAlone reports whether schema's own value keywords admit null and no
+// other value, as the policy reads them: a type naming null alone, which
+// decides over an enum beside it, a const of null, or an enum listing null and
+// nothing else. In a conjunction the policy reads as one reference or null
+// (nullIdiomConjunction), such a schema says nothing but that null.
+func saysNullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	if !stated(schema) || typedNull(loweringContext, schema).lenient != nullAdmittedByReference && !nullableTrue(schema) {
+		return false
+	}
+	members := schema.Enum()
+	switch {
+	case enumWritten(schema) && len(members) == 0:
+		return false
+	case typeOfNullAlone(schema):
+		return true
+	case enumWritten(schema):
+		return !slices.ContainsFunc(members, func(node *yaml.Node) bool { return !isNullValue(node) })
+	default:
+		return schema.Const() != nil && isNullValue(schema.Const())
+	}
 }
 
 // saysKind reports whether schema writes what kind of value it admits.

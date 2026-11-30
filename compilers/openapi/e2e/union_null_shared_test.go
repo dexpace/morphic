@@ -5,7 +5,6 @@ package e2e_test
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -52,13 +51,12 @@ var nullSharedBranches = []struct {
 
 // TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt holds that a union
 // sharing no kind with the rest of its allOf shares a null with it only where
-// both admit null: one no branch of which admits null draws once the warning
-// that no instance satisfies the schema, the rest's Model keeping it, and one
-// with a branch admitting null leaves the position null alone, the closed
-// empty Enum keeping it, as does a null branch beside a rest keeping null
-// out, whose null the nullable-inference policy lifts, the dead branch named
-// at the union. At both versions, for each keyword, spelling, rest and order
-// (GitHub #2055).
+// both admit null: with none, one warning that no instance satisfies the
+// schema, the rest's Model keeping the union; with one, the position is null
+// alone, the closed empty Enum keeping it, in every spelling, order and
+// version (GitHub #2055). The nullable-inference policy reads in a 3.0 inline
+// rest's `nullable: true` for the whole conjunction, and lifts a null branch
+// beside a rest keeping null out, so the union shares that null.
 func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 	t.Parallel()
 	for _, version := range bothVersions {
@@ -73,9 +71,10 @@ func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 							name := fmt.Sprintf("%s/%s/%s/%s/ref=%t/%s", version, rest.name, branch.name, keyword, ref, spelling)
 							t.Run(name, func(t *testing.T) {
 								t.Parallel()
+								widened := rest.null && version == "3.0.3" && !ref
 								lifted := !rest.null && branch.name == "null alone"
 								checkNullShared(t, version, keyword, rest.schema[version], branch.schema[version], ref, spelling,
-									rest.null && branch.null || lifted, lifted)
+									rest.null && branch.null || widened || lifted, widened || lifted)
 							})
 						}
 					}
@@ -89,9 +88,10 @@ func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 // written as spelling says: beside an allOf of rest, on an entry beside it, or
 // beside the $ref to it, the rest a $ref where ref says, in both orders of the
 // branches and of the components, and holds what P lowers to to shared,
-// whether the two share a value: only null can be one, which lifted says the
-// policy reads in, the $ref to a string named dead at the union.
-func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bool, spelling string, shared, lifted bool) {
+// whether the two share a value: only null can be one. Where policyNull says
+// the nullable-inference policy reads that null in, the branches of another
+// kind are still reported dead, once, at the union.
+func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bool, spelling string, shared, policyNull bool) {
 	t.Helper()
 	for _, branches := range []string{"{$ref: '#/components/schemas/Str'}, " + branch, branch + ", {$ref: '#/components/schemas/Str'}"} {
 		restAt := rest
@@ -123,10 +123,10 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 			for _, diagnostic := range diags {
 				assert.NotContains(t, diagnostic.Message, "so no instance satisfies this schema", "null is a value the two share")
 			}
-			if lifted {
-				at := map[string]string{"beside": "/oneOf", "entry": "/allOf/1/oneOf", "beside the $ref": "/oneOf"}[spelling]
-				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
-					pointer: "/components/schemas/P" + strings.Replace(at, "oneOf", keyword, 1), contains: []string{"1 of the 2 branches"}}})
+			if policyNull {
+				at := map[string]string{"beside": "/" + keyword, "entry": "/allOf/1/" + keyword, "beside the $ref": "/" + keyword}[spelling]
+				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P" + at,
+					contains: []string{"no value with the rest of the schema", "so no instance satisfies"}}})
 			}
 			enum, ok := typeByName(doc, "P").(*ir.Enum)
 			require.True(t, ok, "the position admits null alone")

@@ -27,7 +27,7 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 			r: refinement{votes: make([]refCandidacy, len(comp.entries)), joint: admitted{kinds: kindAny}, held: admitted{kinds: kindAny}}}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
-	admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema))
+	admissionReader.nullable = definesNullableFor(loweringContext, schema)
 	conjuncts, _ := admissionReader.conjuncts(schema, comp, one)
 	return cutRead(loweringContext, schema, conjuncts, len(comp.entries), "the "+strconv.Itoa(maxRefinedConjuncts)+" conjuncts one election compares")
 }

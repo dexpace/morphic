@@ -27,6 +27,10 @@ type construct struct {
 	components object
 	// reason says why nothing carries the keyword; empty for one carried.
 	reason string
+	// inertIn says why the keyword carries nothing in the unit a case writes
+	// it in, on a target in a spelling, and "" where it carries something; nil
+	// for a keyword reason decides alone.
+	inertIn func(targetValue target, unit written, spelling string) string
 	// stays is where the spellings write a keyword none moves; the comment on
 	// each such row of the table says why.
 	stays stays
@@ -195,10 +199,43 @@ func sharedConstructs() []construct {
 	}
 }
 
+// nullableWidensNothing says why a 3.0 nullable: true carries nothing in unit,
+// written on targetValue in spelling: where the conjunction holds a reference
+// and a second one, or a conjunct beside it writing a union, structure or a
+// value set, the nullable-inference policy widens nothing, and the conjunct
+// conjoins the null the keyword adds to its type back out
+// (docs/compilers/openapi.md#nullable). It is "" where the keyword widens.
+func nullableWidensNothing(targetValue target, unit written, spelling string) string {
+	references, beside := len(unit.entries), unit.members
+	if isBodySpelling(spelling) {
+		beside = slices.Concat(beside, targetValue.body)
+	} else {
+		references++
+	}
+	if references == 0 || references == 1 && !slices.ContainsFunc(beside, stopsWidening) {
+		return ""
+	}
+	return "a conjunct beside it excludes null; the nullable-inference policy reads only a lone reference, " +
+		"beside which no conjunct writes a union, structure or value set, as widening (docs/compilers/openapi.md#nullable)"
+}
+
+// stopsWidening reports whether memberValue, a keyword beside a reference,
+// keeps the nullable-inference policy from widening it: a union, a keyword
+// applying to an instance's members or elements, or a value set, none of
+// whose values in a case is null.
+func stopsWidening(memberValue member) bool {
+	switch memberValue.name {
+	case "oneOf", "anyOf", "enum", "const", "properties", "items", "prefixItems", "additionalProperties", "patternProperties":
+		return true
+	default:
+		return false
+	}
+}
+
 // openAPIConstructs are the fields OpenAPI itself defines on a Schema Object.
 func openAPIConstructs() []construct {
 	return []construct{
-		{keyword: "nullable", span: only30, values: fixed("nullable", "true", "false")},
+		{keyword: "nullable", span: only30, values: fixed("nullable", "true", "false"), inertIn: nullableWidensNothing},
 		// It routes the union written beside it (docs/compilers/openapi.md#allof-inline-residue).
 		{keyword: "discriminator", targets: []string{objectTarget}, values: fixed("discriminator",
 			`{"propertyName": "a"}`, `{"propertyName": "b"}`), stays: besideToo},

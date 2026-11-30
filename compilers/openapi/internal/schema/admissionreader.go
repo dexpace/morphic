@@ -36,7 +36,7 @@ type admissionReader struct {
 	c lowering.Ctx
 	// nullable reports whether the dialect c reads its schemas in defines the
 	// nullable keyword (specrules.SchemaRules.Defines). A schema the read
-	// reaches elsewhere is read in its own document's (definesNullableAt).
+	// reaches elsewhere is read in its own document's (definesNullableFor).
 	nullable bool
 	reads    budget.Budget
 	members  budget.Budget
@@ -266,17 +266,6 @@ func (w *admissionReader) union(branches []statement.Subschema) admitted {
 		out = out.or(w.of(w.c.Statements().Subschema(b)))
 	}
 	return out
-}
-
-// definesNullableAt reports whether the dialect of the document holding js
-// defines nullable: where loweringContext's bindings place js, that document's,
-// and loweringContext's own for a schema they do not place.
-func definesNullableAt(loweringContext lowering.Ctx, js *statement.Statement) bool {
-	at, ok := siteOf(js.Schema)
-	if !ok {
-		return loweringContext.SchemaRules().Defines("nullable")
-	}
-	return definesNullableIn(loweringContext, at.Doc)
 }
 
 // written reads the keywords schema itself writes that say what a value is, in

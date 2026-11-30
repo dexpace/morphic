@@ -6,7 +6,6 @@ package e2e_test
 import (
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -220,41 +219,21 @@ func viewOfPair(doc *ir.Document, diags []ir.Diagnostic, name string) pairView {
 // isInfo reports whether finding, a severity and a code, is an info.
 func isInfo(finding string) bool { return strings.HasPrefix(finding, string(ir.SeverityInfo)+" ") }
 
-// pairIssues matches the reason of an open group: the open issue holding the
-// mechanism, then why.
-var pairIssues = regexp.MustCompile(`^#2109: `)
-
-// pairOpen are the groups, by body and pair, whose spellings split by a
-// mechanism an open issue holds for one union too: a pair's null beside a
-// $ref, which the nullable-inference policy widens beside the $ref alone
-// (#2109). Each cites its issue and must still split. A union beside a scalar
-// body, a type list holding an object and null, and a list on an entry lower
-// alike in every spelling, so none of them is open (GitHub #2108, #2111,
-// #2112).
-var pairOpen = map[[2]string]string{
-	{"ref to an object", "null through a ref and inline"}: "#2109: the flat spelling's $ref is widened to admit null, the others' not",
-}
-
 // TestElection_AUnionPairLowersAlikeInEverySpelling holds that a oneOf and an
 // anyOf, of each pair above, beside each body above or none, lower alike in
 // the flat spelling and the six allOf spellings, in either order of the
 // entries, the branches, the keywords and the components: the same kind of
 // node, the same variants, each as what it is, the same keys kept with the
 // same reasons and the same findings, wherever each stands (GitHub #2011,
-// #2108, #2111, #2112). A spelling writing one union flat and the other on an
-// entry is held in union_beside_body_test.go.
+// #2108, #2109, #2111, #2112). A spelling writing one union flat and the other
+// on an entry is held in union_beside_body_test.go.
 func TestElection_AUnionPairLowersAlikeInEverySpelling(t *testing.T) {
 	t.Parallel()
-	for group, why := range pairOpen {
-		if !pairIssues.MatchString(why) {
-			t.Errorf("%v is open for no question an open issue holds: %s", group, why)
-		}
-	}
 	for _, body := range pairBodies {
 		t.Run(body.name, func(t *testing.T) {
 			t.Parallel()
 			for _, reversed := range []bool{false, true} {
-				pairGroupsAlike(t, body.name, body.body, reversed)
+				pairGroupsAlike(t, body.body, reversed)
 			}
 		})
 	}
@@ -262,7 +241,7 @@ func TestElection_AUnionPairLowersAlikeInEverySpelling(t *testing.T) {
 
 // pairGroupsAlike compiles every pair beside body in every spelling and holds
 // each spelling to the flat one.
-func pairGroupsAlike(t *testing.T, name, body string, reversed bool) {
+func pairGroupsAlike(t *testing.T, body string, reversed bool) {
 	t.Helper()
 	schemas := []string{"TN: {type: [object, 'null'], properties: {a: {type: string}}}",
 		"Kstr: {type: string}", "Knul: {type: 'null'}", "Kuni: {oneOf: [{type: string}, {type: integer}]}"}
@@ -282,11 +261,7 @@ func pairGroupsAlike(t *testing.T, name, body string, reversed bool) {
 				apart[spelling] = diff
 			}
 		}
-		why, open := pairOpen[[2]string{name, pair.name}]
-		switch {
-		case open && len(apart) == 0:
-			t.Errorf("%s, reversed %t: open (%s) but lowers alike: stale", pair.name, reversed, why)
-		case !open && len(apart) > 0:
+		if len(apart) > 0 {
 			t.Errorf("%s, reversed %t: spellings differ from the flat (-flat +spelling): %v", pair.name, reversed, apart)
 		}
 	}

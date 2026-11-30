@@ -202,43 +202,45 @@ func TestAliasedNode_ReadsAChainToItsEnd(t *testing.T) {
 		_, isList := registryValue.view(reg[next], "").(*ir.List)
 
 		assert.True(t, isList, "%d aliases", aliases)
-		assert.Equal(t, firstTypeIsNarrower, registryValue.standsFor(reg[next], "type/L"), "%d aliases: standsFor reads as far", aliases)
+		assert.Equal(t, firstTypeIsNarrower, registryValue.standsFor(reg[next], "type/L", false), "%d aliases: standsFor reads as far", aliases)
 	}
 }
 
 // TestStandsFor_ReadsOnlyAnAliasChain pins which types an alias stands for: each
-// node its chain names, within it, but through a link admitting null, which
-// adds null to it alone or more, docs counted; and nothing for a node that is
-// no alias, a chain naming nothing the registry holds, or a type the chain does
-// not name.
+// node its chain names, within it, but through a link admitting null a use
+// admitting null names, which adds null to it alone or more, docs counted; a
+// link's null going no further than the use's bit (docs/ir/scalars.md#aliases);
+// and nothing for a node that is no alias, a chain naming nothing the registry
+// holds, or a type the chain does not name.
 func TestStandsFor_ReadsOnlyAnAliasChain(t *testing.T) {
 	t.Parallel()
 	reg := nullableAliases(viewRegistry())
 	registryValue := registry{resolve: stubResolve(reg)}
 	for _, tc := range []struct {
-		td   ir.TypeID
-		id   ir.TypeID
-		want relation
+		td          ir.TypeID
+		id          ir.TypeID
+		useNullable bool
+		want        relation
 	}{
-		{"type/L-max-docs", "type/L-max", firstTypeIsNarrower},
-		{"type/L-max-docs", "type/L", firstTypeIsNarrower},
-		{"type/L-max", "type/L-max-docs", relUnrelated},
-		{"type/L", "type/L", relUnrelated},
-		{"type/gone", "type/L", relUnrelated},
-		{"type/S", "type/primitive/string", firstTypeIsNarrower},
-		{"type/L-null", "type/L", secondTypeIsNarrower},
-		{"type/L-null-docs", "type/L", relUnrelated},
-		{"type/L-null-max", "type/L", relUnrelated},
-		{"type/L-over-null", "type/L", relUnrelated},
-		{"type/L-over-null", "type/L-null", firstTypeIsNarrower},
-		{"type/L-over-null-docs", "type/L", relUnrelated},
-		{"type/L-over-null-bare", "type/L", secondTypeIsNarrower},
+		{"type/L-max-docs", "type/L-max", true, firstTypeIsNarrower},
+		{"type/L-max-docs", "type/L", true, firstTypeIsNarrower},
+		{"type/L-max", "type/L-max-docs", true, relUnrelated},
+		{"type/L", "type/L", true, relUnrelated},
+		{"type/gone", "type/L", true, relUnrelated},
+		{"type/S", "type/primitive/string", true, firstTypeIsNarrower},
+		{"type/L-null", "type/L", true, secondTypeIsNarrower},
+		{"type/L-null-docs", "type/L", true, relUnrelated},
+		{"type/L-null-max", "type/L", true, relUnrelated},
+		{"type/L-over-null", "type/L", true, relUnrelated},
+		{"type/L-over-null", "type/L-null", true, firstTypeIsNarrower},
+		{"type/L-over-null-docs", "type/L", true, relUnrelated},
+		{"type/L-over-null-bare", "type/L", true, secondTypeIsNarrower},
+		{"type/L-null", "type/L", false, firstTypeIsNarrower},
+		{"type/L-null-docs", "type/L", false, firstTypeIsNarrower},
+		{"type/L-over-null-bare", "type/L", false, firstTypeIsNarrower},
 	} {
-		assert.Equal(t, tc.want, registryValue.standsFor(reg[tc.td], tc.id), "%s for %s", tc.td, tc.id)
+		assert.Equal(t, tc.want, registryValue.standsFor(reg[tc.td], tc.id, tc.useNullable), "%s for %s, use nullable %t", tc.td, tc.id, tc.useNullable)
 	}
-	assert.True(t, registryValue.nullThroughChain(reg["type/L-over-null"]), "a link past the first admits null")
-	assert.False(t, registryValue.nullThroughChain(reg["type/L-max-docs"]))
-	assert.False(t, registryValue.nullThroughChain(reg["type/L"]), "no alias")
 	assert.Empty(t, cmp.Diff(nullableAliases(viewRegistry()), reg), "reading writes to no node")
 }
 

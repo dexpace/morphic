@@ -178,7 +178,7 @@ func (c cases) Write(at []int) (harness.CaseDocument, bool) {
 	if doc.Equal != nil && at[2] > 0 && at[3] > 0 {
 		doc.Equal.Parts = c.parts(at)
 	}
-	c.neighbours(&doc, version, target, at)
+	c.neighbours(&doc, version, target, written, at)
 	return doc, true
 }
 
@@ -245,14 +245,15 @@ func (c cases) unit(at []int, versionValue version, targetValue target) (written
 	}, true
 }
 
-// neighbours names, in doc, the cases the presence oracle compares the case at
-// with: the case leaving the construct out, and, for a keyword something
-// carries, its other value. The none construct and a keyword's other value name
-// none. Leaving the construct out maps apart spellings to the remaining
-// construct's spelling, empty entry spellings to wrap, body-split spellings
-// without a row second to inline, and row seconds to that row's case. A keyword
-// the target's body writes already is replaced (CaseDocument.Replaces).
-func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targetValue target, at []int) {
+// neighbours names, in doc, the cases the presence oracle compares the case at,
+// writing unit, with: the case leaving the construct out, and, for a keyword
+// something carries there, its other value. The none construct and a keyword's
+// other value name none. Leaving the construct out maps apart spellings to the
+// remaining construct's spelling, empty entry spellings to wrap, body-split
+// spellings without a row second to inline, and row seconds to that row's case;
+// one in another spelling is compared relocated (CaseDocument.RelocateAbsent).
+// A keyword the target's body writes already is replaced (CaseDocument.Replaces).
+func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targetValue target, unit written, at []int) {
 	if at[2] == 0 || (at[2]-1)%2 != 0 {
 		return
 	}
@@ -263,11 +264,16 @@ func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targe
 		doc.Absent[2], doc.Absent[3] = 1+2*row, 0 // the row's second alone is the row's case
 	}
 	doc.Absent[5] = c.absentSpelling(c.spellings[at[5]], at[3], row, versionValue, targetValue)
-	doc.Carried, doc.Reason = construct.reason == "", construct.reason
+	reason := construct.reason
+	if reason == "" && construct.inertIn != nil {
+		reason = construct.inertIn(targetValue, unit, c.spellings[at[5]])
+	}
+	doc.Carried, doc.Reason = reason == "", reason
 	if doc.Carried {
 		doc.Other = slices.Concat(at[:2], []int{at[2] + 1}, at[3:])
 	}
 	doc.Replaces = slices.ContainsFunc(targetValue.body, func(memberValue member) bool { return memberValue.name == construct.keyword })
+	doc.RelocateAbsent = doc.Absent[5] != at[5] && doc.Equal != nil && !doc.Replaces
 }
 
 // absentSpelling returns the spelling index of the case leaving the construct

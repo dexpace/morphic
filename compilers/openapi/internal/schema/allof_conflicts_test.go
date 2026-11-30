@@ -1895,3 +1895,33 @@ func TestAllOf_ADistributedVariantIsReadWithItsUnion(t *testing.T) {
 			"/components/schemas/Common/properties/r"), "that the merge does not compare")
 	}
 }
+
+// TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration holds a member
+// one entry declares as a 3.0 `{type: string, nullable: true, format: email}`
+// and the other as `{type: string}`, as github.json's webhook-status commit
+// committer and author declare email, to their meet in either order: the
+// email restriction, whose Base keeps its schema's null, named by a use
+// admitting none, the two bits intersecting, with nothing kept or reported.
+func TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration(t *testing.T) {
+	t.Parallel()
+	const (
+		restriction = "{type: object, properties: {email: {type: string, nullable: true, format: email}}}"
+		plain       = "{type: object, properties: {email: {type: string}}}"
+	)
+	for _, entries := range [][2]string{{restriction, plain}, {plain, restriction}} {
+		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.0.3", "    C: {allOf: ["+entries[0]+", "+entries[1]+"]}\n"))
+		openapitest.RequireNoErrorDiags(t, diags)
+		model, ok := typeByName(doc, "C").(*ir.Model)
+		require.True(t, ok)
+		email := openapitest.PropertiesByWire(model.Properties)["email"]
+		assert.False(t, email.Type.Nullable, "the meet admits no null")
+		assert.Empty(t, email.Unmodeled, "no declaration is kept")
+		scalar, ok := doc.Types[email.Type.Target].(*ir.Scalar)
+		require.True(t, ok, "the email restriction wins; got %v", email.Type.Target)
+		require.NotNil(t, scalar.Base)
+		assert.Equal(t, ir.TypeRef{Target: "type/primitive/string", Nullable: true}, *scalar.Base, "its Base keeps its schema's null")
+		require.NotNil(t, scalar.Encoding)
+		assert.Equal(t, "email", scalar.Encoding.Name, "the format is kept")
+		assert.Empty(t, diagsUnder(diags, "/components/schemas/C"), "nothing is reported")
+	}
+}

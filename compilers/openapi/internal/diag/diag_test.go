@@ -170,7 +170,7 @@ func codes() []string {
 		diag.UnknownKeyUnreachable, diag.UnknownKeyEntryAlreadyClaimed,
 		diag.InvalidLocationKeyword, diag.InapplicableLocationKeyword,
 		diag.MissingArrayItems, diag.LaterVersionConstruct, diag.ItemSchemaOnDocument,
-		diag.InvalidPathKey, diag.InferredNullable, diag.UnreadDialect, diag.InvalidItemsList,
+		diag.InvalidPathKey, diag.InferredNullable, diag.UnwidenedNullable, diag.UnreadDialect, diag.InvalidItemsList,
 		diag.InferredDiscriminator,
 		diag.InferredHTTPDate, diag.UndecidedIdempotency, diag.UndecidedReplacement,
 		diag.UndecidedPagination,

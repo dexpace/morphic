@@ -81,7 +81,26 @@ func dynamicExpansion(loweringContext lowering.Ctx, schema *statement.Schema, po
 	if why, ok = dynamicChainVerdict(loweringContext, at, from); !ok {
 		return reftable.DocumentPointer{}, why, false
 	}
+	if narrowsExpansionToNull(loweringContext, schema, at) {
+		return reftable.DocumentPointer{}, "it is co-declared with value keywords narrowing it to null, which the IR cannot intersect with it", false
+	}
 	return at, "", true
+}
+
+// narrowsExpansionToNull reports whether the value keywords schema writes
+// beside its dynamic reference, which expands to at, say null alone and are
+// no idiom of the nullable-inference policy, which reads them as the one
+// reference or null where what it lands on keeps null out
+// (nullIdiomConsumes): they then narrow the expansion to null, which no
+// expansion carries.
+func narrowsExpansionToNull(loweringContext lowering.Ctx, schema *statement.Schema, at reftable.DocumentPointer) bool {
+	if !saysNullAlone(loweringContext, schema) {
+		return false
+	}
+	target := loweringContext.Statements().At(at)
+	consumed := idiomWidens(loweringContext, loweringContext.Statements().Read(schema), true) && target != nil &&
+		nullVerdictOf(loweringContext, target).forbids(loweringContext)
+	return !consumed
 }
 
 // dynamicWriter returns the schema writing the dynamic reference that schema,
@@ -121,7 +140,7 @@ func expandableRef(loweringContext lowering.Ctx, schema *statement.Schema, point
 	switch {
 	case !ok:
 		return dynamicRef{}, "no dynamic reference is written here", false
-	case dynamicRefSiblings(schema):
+	case dynamicRefSiblings(schema) && !nullKeywordsAlone(loweringContext, schema):
 		return dynamicRef{}, "it is co-declared with another applicator, which the IR cannot intersect with it", false
 	case ref.node.Kind != yaml.ScalarNode:
 		return dynamicRef{}, "its value is not a reference string", false
@@ -214,6 +233,15 @@ func recursiveScope(loweringContext lowering.Ctx, root reftable.DocumentPointer)
 	default:
 		return "", true
 	}
+}
+
+// nullKeywordsAlone reports whether what schema writes beside its dynamic
+// reference is value keywords saying null alone (saysNullAlone), which the
+// expansion reads as the nullable-inference policy's idiom or as narrowing it
+// to null (narrowsExpansionToNull).
+func nullKeywordsAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	return saysNullAlone(loweringContext, schema) && !refWritten(schema) && !declaresUnion(schema) &&
+		!writesSiblingKeywordBut(schema, "type", "const", "enum")
 }
 
 // dynamicRefSiblings reports whether schema writes anything beside its

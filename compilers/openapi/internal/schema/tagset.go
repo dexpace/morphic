@@ -112,12 +112,12 @@ func leaf(td ir.TypeDef) tagSet {
 }
 
 // throughAliases returns the type the alias scalars from id stand over, read
-// through the run's index (RunAliasChainIndex), however long the chain, and
-// whether one of them admits null. A loop stops on an alias, which bounds no
-// tag.
-func throughAliases(aliases *ir.AliasChainIndex, id ir.TypeID) (ir.TypeID, bool) {
-	end, nullable, _ := aliases.ChainEnd(id)
-	return end, nullable
+// through the run's index (RunAliasChainIndex), however long the chain. A
+// link's null is no value a use of id admits: the use's reference says it
+// (docs/ir/scalars.md#aliases). A loop stops on an alias, which bounds no tag.
+func throughAliases(aliases *ir.AliasChainIndex, id ir.TypeID) ir.TypeID {
+	end, _, _ := aliases.ChainEnd(id)
+	return end
 }
 
 // unionNode returns the union the type id is, nil where it is none.
