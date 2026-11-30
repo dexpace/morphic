@@ -4,10 +4,10 @@
 package schema
 
 import (
-	"strings"
 	"encoding/json/jsontext"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
