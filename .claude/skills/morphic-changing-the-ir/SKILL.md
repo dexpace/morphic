@@ -20,8 +20,9 @@ representation they take, and architecture §2.5 says how a change lands.
    count that fact (`references/ir-lessons.md#measure-the-premise`).
 4. Weigh designs that differ in that fact, one of them outside the issue's framing
    (`references/ir-lessons.md#weigh-the-framing`), prototyping each emitter mechanism against its
-   layer's requirements (`references/designing-emitters.md#prototype-against-every-requirement`), and write
-   each loser's reason in `docs/ir` beside the winner.
+   layer's requirements
+   (`references/designing-emitters.md#prototype-against-every-requirement`), and write each loser's
+   reason in `docs/ir` beside the winner.
 5. Name the check that will hold it: an `irverify` rule, a codec test or a lint rule, or, for a rule
    in `docs/emitters`, a `T-<n>` in `docs/emitters/testing/mandatory-tests.md` the rule cites.
 
