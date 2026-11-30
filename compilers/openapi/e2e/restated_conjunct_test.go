@@ -72,20 +72,24 @@ func TestRestatedConjunct_ATypeNamingWhatTheReferenceAdmitsSaysNothing(t *testin
 // TestRestatedConjunct_ATypeSayingMoreIsAConjunct holds the limit of that
 // reading: a type naming null beside the referent's kinds, and one naming a
 // kind a referent admits only by the kind-inference policy, each say
-// something, so the position holds a node of its own
+// something, so the position composes a Model of its own. That Model holds
+// nothing but its Base, so it stands only where a carrier holds the position,
+// whose own node the carrier's keywords never fill, or where the use admits
+// null, as the nullable-inference policy reads the type naming null beside
+// the one reference, and elsewhere the position lowers as its bare $ref does
 // (docs/compilers/openapi.md#allof-classification).
 func TestRestatedConjunct_ATypeSayingMoreIsAConjunct(t *testing.T) {
 	t.Parallel()
 	targets := []string{"Obj: {type: object, properties: {a: {type: string}}}", "Untyped: {properties: {a: {type: string}}}"}
-	for _, schema := range []string{
-		"{allOf: [{$ref: '#/components/schemas/Obj'}], type: [object, 'null']}",
-		"{allOf: [{$ref: '#/components/schemas/Untyped'}], type: object}",
+	for referent, schema := range map[string]string{
+		"Obj":     "{allOf: [{$ref: '#/components/schemas/Obj'}], type: [object, 'null']}",
+		"Untyped": "{allOf: [{$ref: '#/components/schemas/Untyped'}], type: object}",
 	} {
 		doc, _ := parseVerified(t, conjunctionSpec("3.1.0", schema, targets...))
 		for _, at := range conjunctionPositions[1:] {
-			target := usedAt(t, doc, at)
-			assert.NotContains(t, []ir.TypeID{componentID("Obj"), componentID("Untyped")}, target,
-				"%s says something at %s", schema, at)
+			carried := strings.Contains(string(at), "/properties/") || strings.Contains(string(at), "/parameters/")
+			widened := referent == "Obj"
+			assert.Equal(t, !carried && !widened, componentID(referent) == usedAt(t, doc, at), "%s at %s", schema, at)
 		}
 	}
 }

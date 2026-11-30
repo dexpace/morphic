@@ -19,7 +19,8 @@ import (
 
 // TestDeclarationOn_WritesTheDeclarationOnTheNodeInHand pins the finishing of
 // a position's node: its annotations wherever it stands, and what binds a use
-// only where the node is its home, a carrier keeping that itself.
+// only where the node is its home, a carrier keeping that itself. A schema that
+// is no object writes nothing, and its node promotes nothing it holds.
 func TestDeclarationOn_WritesTheDeclarationOnTheNodeInHand(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
@@ -43,6 +44,13 @@ func TestDeclarationOn_WritesTheDeclarationOnTheNodeInHand(t *testing.T) {
 	assert.Empty(t, declarationOn(lowerer.Ctx, &statement.Schema{Truth: statement.Anything}, target, at,
 		annotation.HomeOwnNode, &builtPosition{node: none, id: target.Target}))
 	assert.Equal(t, &ir.Model{ID: target.Target}, none, "a schema that is no object writes nothing")
+
+	sensitive := ir.Unmodeled{"openapi:x-sensitive": {Value: ir.RawValue("true"), Reason: ir.ReasonVendorExtension}}
+	unstated := &ir.Model{ID: target.Target}
+	unstated.Unmodeled = sensitive
+	assert.Empty(t, settleNode(lowerer.Ctx, &statement.Schema{Truth: statement.Anything}, target, at,
+		&builtPosition{node: unstated, id: target.Target}))
+	assert.False(t, unstated.Sensitive, "a schema that is no object promotes nothing")
 }
 
 // TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration pins the alias a

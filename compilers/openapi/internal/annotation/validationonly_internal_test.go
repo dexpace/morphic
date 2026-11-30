@@ -198,7 +198,7 @@ func TestUnevaluatedRaw_KeepsAnInertKeywordBesideWhatLeavesItInert(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := schemaFromYAMLUnvalidated(t, tc.body)
-			got, keys, err := unevaluatedRaw(standaloneSchema(s), unevaluatedKept(standaloneSchema(s), tc.closure, Dialect{ListedTuple: tc.listed}))
+			got, keys, _, err := unevaluatedRaw(standaloneSchema(s), unevaluatedKept(standaloneSchema(s), tc.closure, Dialect{ListedTuple: tc.listed}))
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, string(got), "each inert keyword just after what leaves it inert")
 			assert.Equal(t, tc.keys, keys)
@@ -285,7 +285,8 @@ func TestValidationOnlyAt_AttributesAnInertEntryByItsUnevaluatedKeyword(t *testi
 // unevaluatedClosed is unevaluatedRaw for a 2020-12 schema whose node holds a
 // false unevaluatedProperties as its closure, as a combining reader takes one.
 func unevaluatedClosed(schema *statement.Schema) (ir.RawValue, []string, error) {
-	return unevaluatedRaw(schema, unevaluatedKept(schema, true, Dialect{}))
+	raw, keys, _, err := unevaluatedRaw(schema, unevaluatedKept(schema, true, Dialect{}))
+	return raw, keys, err
 }
 
 // TestJSONObject_PropagatesAQuoteFailure covers jsonObject's one failure mode:

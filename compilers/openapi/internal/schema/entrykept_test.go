@@ -20,7 +20,8 @@ import (
 // TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason pins an entry
 // kept whole for a keyword another entry writes otherwise: each is kept under
 // its index with the reason its keywords share, content vocabulary's here, and
-// reported at itself, in either order of the entries.
+// reported at itself as disagreeing, since the vocabulary folds by its writers,
+// in either order of the entries.
 func TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason(t *testing.T) {
 	t.Parallel()
 	for _, entries := range []string{
@@ -37,7 +38,7 @@ func TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason(t *testing.
 		}
 		for _, at := range []string{"/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2"} {
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
-				"another conjunct of this allOf writes a keyword this inline entry keeps otherwise", entries)
+				"the conjuncts of this allOf disagree on a keyword this inline entry writes", entries)
 		}
 	}
 }

@@ -419,7 +419,7 @@ func TestPureRefPosition_UnderPathsIsNamedByItsDeclaration(t *testing.T) {
 // hoists to own what it wrote keeps the value constraints written beside it:
 // beside an applicator its lowered node has no home for, as an untyped one
 // with the kind-inference policy off. The alias owns the pointer, so
-// hoistDeclarationHome hoists nothing else that could carry them.
+// homeDeclaration hoists nothing else that could carry them.
 func TestAlias_CarriesTheBoundsWrittenBesideIt(t *testing.T) {
 	t.Parallel()
 	one, two := ir.BigVal("1"), ir.BigVal("2")

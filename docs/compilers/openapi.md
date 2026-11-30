@@ -721,7 +721,9 @@ its message naming where in that document it lies. Each finding is made once: a 
 merge key mounts at several positions draws one, naming the least position in that document that
 read it, by the order below, where that is another place than the one it is placed at. A node aliases share is placed at the least pointer of the
 places that mount it, where its anchor is written and where each alias of it is, pointers compared
-token by token and each token by its bytes, so `/A/…` comes before `/A-/…`; its line and column
+token by token as the source writes them, an array index by its number and any other token by its
+text, so `/A/…` comes before `/A-/…` and `/A/9` before `/A/10`, the order every least pointer in
+this document is read by; its line and column
 stay where its text is written. A message naming another node, as a repeated entry's names the copy
 it repeats, names the pointer a finding on that node is placed at, or, where no pointer places it,
 the position that read it. Which place a document writes first decides nothing, and a document
@@ -1393,13 +1395,28 @@ source's own file name, a pointer read on past a reference object, or another do
 is reported once, as an `openapi/cyclic-ref` error at its least member, in the document that writes
 it, the source's members first and another document's by its location, so the report does not move
 with declaration order. Each member lowers to the top type with no report of its own, and the
-document compiles. An `allOf` whose one entry is a `$ref`, writing nothing but notes (`title`,
-`description` and the other annotations, `$comment` among them), is a link of such a chain, and so
-is one each of whose entries is a `$ref` lying on the loop: a loop closed through such links,
-`A: {allOf: [{$ref: B}]}` beside `B: {allOf: [{$ref: A}]}` or `B: {$ref: A}`, is the loop a chain of
-bare `$ref`s is, reported and lowered alike, each member keeping what the bare spelling's keeps. A
-loop through a schema writing anything else, or composing a `$ref` off the loop, is a composition
-read to its fixpoint ([`allof-refinement`](#allof-refinement)), not such a loop. A YAML anchor recursive in itself would run the parser out of stack, so a source
+document compiles. An `allOf` writing nothing else but what says nothing of the instance (notes,
+`title`, `description` and the other annotations, `$comment` among them, identifiers and meta
+keywords, an `$id`, an anchor, `$schema`, `$vocabulary`, `$defs` or `definitions`, extensions, and a
+keyword at the value its dialect equates with its absence, as `uniqueItems: false` or
+`minLength: 0`, [`null-keywords`](#null-keywords)) is a link of such a chain where its conjunction
+is a `$ref` alone, or `$ref`s each lying on the loop: an entry that is itself such a link stands in
+place, an entry saying nothing, `true` or one writing only what says nothing, as `{description: x}`,
+is set aside, and each `$ref` writes beside it only what says nothing, its siblings read as a 3.0
+`$ref`'s are too. A loop closed through such links, `A: {allOf: [{$ref: B}]}`,
+`{allOf: [{allOf: [{$ref: B}]}]}` or `{allOf: [{$ref: B}, true]}` beside `B: {allOf: [{$ref: A}]}`
+or `B: {$ref: A}`, is the loop a chain of bare `$ref`s is, reported and lowered alike, each member
+keeping what the bare spelling's keeps, so `{$ref: B, type: string}` on it is the `string` keeping
+its `$ref`, and a link stating nothing beside its `$ref`s keeps none of them, as `{$ref: B}` keeps
+none: `{allOf: [{$ref: B}, {$ref: B}]}` is `{$ref: B}`. A loop through a schema writing anything
+else, an entry writing a kind or a member beside its `$ref` among them, as
+`{allOf: [{$ref: B, type: string}]}`, or composing a `$ref` off the loop, is a composition read to
+its fixpoint ([`allof-refinement`](#allof-refinement)), not such a loop. Read by kind, such a loop
+through a link gives each member writing a kind that kind, keeping its `$ref`, and the link stands
+over the member its `$ref` names: `A: {allOf: [{$ref: B}], type: string}` beside
+`B: {allOf: [{$ref: A}, {description: d}]}` makes `A` the `string` and `B` a use of `A`, in every
+spelling of the link. A YAML anchor recursive in
+itself would run the parser out of stack, so a source
 holding one is refused before the parser reads it, as an `openapi/cyclic-ref` error, and compiles to
 no Document; so is an overlay's patched tree. A document an external reference reads that holds one
 fails each reference naming it instead, as it fails the source's other refusals
@@ -1429,7 +1446,12 @@ compile proceeds.
   `e2e.TestReferenceObjects_AReadNeedingItselfIsUnresolved`,
   `e2e.TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop`,
   `e2e.TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink`,
-  `e2e.TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition`
+  `e2e.TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition`,
+  `e2e.TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink`,
+  `e2e.TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites`,
+  `e2e.TestKeywordReach_ALoopThroughALinkIsReadByKind`,
+  `schema.TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop`,
+  `schema.TestRefinement_ALoopThroughALinkIsReadByKind`
 
 ## 2. The document and what it keeps
 
@@ -1668,21 +1690,22 @@ write one set of words, and none where they write two: a title written beside a 
 is read through, as [`allof-classification`](#allof-classification) flattens it, the schema's
 statement listing the conjuncts: a `$ref` entry lends none, one naming nothing among them, and the
 keywords written beside it lend their title as an inline entry's do. A title is read whole, one that is a sentence giving all its
-words, and as the parser reads a string, so one under `!!binary` or a local tag names nothing. It names nothing where the document names the schema by a
-key: a component schema, and a `$defs` or `definitions` entry, which keep their keys. It names
-nothing at an `allOf` entry, named as its holder, and nothing where its words are a component
-schema's canonical name in any document read, or another branch's of the same `oneOf` or `anyOf`,
-written as its title or as its position (`variant_2`): the position keeps the name it has without
-the title, so two branches titled alike are both named by position, whichever is written first. A
-title is compared with no name a sibling `$ref` takes from the position it lands on, which the
-component names cover where it lands on a component, so a pair meeting elsewhere is the names pass's
-to report (`pass/name-collision`), since comparing would resolve every sibling's chain for each
-branch. A hint composed from a position is mechanical, while one read from an annotation is a
-reading, so policy (invariant 6): JSON Schema declares `title` a label for display, a request body
-titled with a sentence under `operationId: createThing` is named by its dozen words where its
-position gives `create_thing_request`, and editing a title renames the node. The title-names policy,
-on by default, is the Go option `Options.TitleNames`, whose `Disabled` names every anonymous schema
-by its position, and the text option `title-names`, which `false` turns off; the title is the node's
+words, and as the parser reads a string, so one under `!!binary` or a local tag names nothing. It
+names nothing where the document names the schema by a key: a component schema, and a `$defs` or
+`definitions` entry, which keep their keys. It names nothing at an `allOf` entry, named as its
+holder, and nothing where its words are a component schema's canonical name in any document read, or
+another branch's of the same `oneOf` or `anyOf`, written as its title or as its position
+(`variant_2`): the position keeps the name it has without the title, so two branches titled alike
+are both named by position, whichever is written first. A title is compared with no name a sibling
+`$ref` takes from the position it lands on, which the component names cover where it lands on a
+component, so a pair meeting elsewhere is the names pass's to report (`pass/name-collision`), since
+comparing would resolve every sibling's chain for each branch. A hint composed from a position is
+mechanical, while one read from an annotation is a reading, so policy (invariant 6): JSON Schema
+declares `title` a label for display, a request body titled with a sentence under
+`operationId: createThing` is named by its dozen words where its position gives
+`create_thing_request`, and editing a title renames the node. The title-names policy, on by default,
+is the Go option `Options.TitleNames`, whose `Disabled` names every anonymous schema by its
+position, and the text option `title-names`, which `false` turns off; the title is the node's
 `Docs.Summary` either way. A hint read under it is marked no `Inferred`, since a `Hint` with no
 `Source` is a suggestion already. A hint changes no ID. A const branch's title is its member's
 summary alone ([`string-const-union`](#string-const-union)).
@@ -2109,20 +2132,27 @@ and referent the other, or on inline `allOf` entries that redeclare it — admit
 lowers as declared, to `Visibility{InvisibleInEveryLifecycle: true}`
 ([properties](../ir/properties.md#visibility)), and is reported once, as an
 `openapi/disjoint-visibility` warning at the invisible property or at the schema of the invisible
-header, or for `allOf` at the redeclaration that empties the set (an entry repeating a field already
-invisible reports nothing more). It is not a conflicting redeclaration
-([`allof-redeclared-property`](#allof-redeclared-property)), which keeps one declaration over
-another, nor a degraded construct: `InvisibleInEveryLifecycle` states the intersection exactly, and
-the warning says only that no request or response can carry the field. A flag set `false` states
-nothing. A pair written where no `Visibility` can land — an `items` schema, a parameter's schema —
-is kept verbatim and not reported ([`parameter-schema-keywords`](#parameter-schema-keywords)); a
-component's is reported at each property that references it.
+header, or for `allOf` where redeclarations empty the set and none of them is invisible on its own:
+one that is, as a schema writing both flags or a part whose own fold emptied the set, is reported by
+its own reader, so an entry repeating a field already invisible reports nothing more, in either
+order of the entries. That report sits at the first written of the declarations writing
+`readOnly: true` or `writeOnly: true`, in the document listed first and then at the pointer written
+first ([`allof-redeclared-property`](#allof-redeclared-property)), and its message names each of
+them by its pointer in that order, so the order of the entries decides neither. It is not a
+conflicting redeclaration ([`allof-redeclared-property`](#allof-redeclared-property)), which keeps
+one declaration over another, nor a degraded construct: `InvisibleInEveryLifecycle` states the
+intersection exactly, and the warning says only that no request or response can carry the field. A
+flag set `false` states nothing. A pair written where no `Visibility` can land — an `items` schema,
+a parameter's schema — is kept verbatim and not reported
+([`parameter-schema-keywords`](#parameter-schema-keywords)); a component's is reported at each
+property that references it.
 
 - Cases: `readonly-writeonly`
 - Codes: `openapi/disjoint-visibility`
 - Tests: `schema.TestModel_ReadOnlyAndWriteOnlyTogetherAreVisibleNowhere`,
   `e2e.TestAllOfVisibilityMerge_DisjointRestrictionsAreInvisibleNotAConflict`,
-  `merge.TestFold_AlreadyInvisibleVisibilityIsNotReAnnounced`
+  `merge.TestFold_AlreadyInvisibleVisibilityIsNotReAnnounced`,
+  `openapi.TestFoldReports_DisjointVisibilitySitsAtTheFirstWrittenRestriction`
 
 ### `nullable`
 
@@ -2176,7 +2206,10 @@ it, as the flat spelling writing them in one object does
 ([`allof-inline-residue`](#allof-inline-residue)). Where no branch of that union shares a value with
 the rest, the position admits that null alone, the closed `Enum` with no member keeping the union,
 and its dead branches draw one `openapi/unsatisfiable-schema` at the union's keyword, the position
-none. A `type` without `null` beside a `$ref` still
+none. Where no branch lives beside a rest keeping null out, the policy lifts a null branch's null
+for the whole schema, which then admits that null alone, as every reference to it does, the info
+at the branch ([`union-beside-structure`](#union-beside-structure)). A `type` without `null`
+beside a `$ref` still
 narrows what it lands on, and a `type: [T, "null"]` on a conjunct of an `allOf` holding no reference
 conjoins with the rest. A reference whose null only that reading admits names `nullable-inference` in
 `TypeRef.Inferred` (invariant 6), so `Nullable` with no marker is the declared reading, and each
@@ -2426,22 +2459,30 @@ object alone, the kind-inference policy's reading included, marked as the policy
    admits every kind there, so the rest decides: `CY: {allOf: [{$ref: CY}, {type: string,
    maxLength: 3}]}` is a `Scalar` over `string` holding `maxLength`, the `$ref` kept under
    `openapi:$ref` with one info at its entry. An `allOf` whose one entry is a `$ref`, writing
-   nothing but notes, is a link of the reference chain, and so is one every entry of which lies on
+   nothing else but what says nothing of the instance, is a link of the reference chain, and so is one every entry of which lies on
    the loop: a loop all of whose links are such, bare `$ref`s among them, is the loop a chain of
    bare `$ref`s is ([`reference-cycles`](#reference-cycles));
 3. a `$ref` naming nothing beside other conjuncts admits every kind and cuts nothing: the position
    lowers as the same schema with the `$ref` removed does, keeping the `$ref` verbatim, a
    `$dynamicRef` under `openapi:$dynamicRef` as any `$dynamicRef` is kept, and what its
    entry writes beside it as that entry without it does, beside the one `openapi/unresolved-ref`;
-4. the conjuncts share no value, a null they all admit being no shared value unless a conjunct
-   admits nothing else, a `oneOf` and an `anyOf` written one each on two entries read as the one
-   conjunct a schema writing both is. One `$ref` with notes beside it is the reference whatever
+4. the conjuncts share no value, a `oneOf` and an `anyOf` written one each on two entries read as
+   the one conjunct a schema writing both is. Conjuncts admitting null alone together, none of
+   them null alone and none writing a union, share that null: the position is the null type, as
+   `{type: 'null'}` is ([`null-alone`](#null-alone)), typed by no conjunct, with no report that
+   they share no value, each keyword the `Enum` has no field for, a `$ref` among them, kept where
+   written with an info, and a read `nullable` said by the null it admits. One conjunct of null
+   alone is the position the election picks, and conjuncts writing a union are weighed by the
+   union's own rules, a null they all admit being no shared value there. One `$ref` with notes beside it is the reference whatever
    its target admits, which the target reports. Value sets sharing no member, of one value type,
    are the closed empty `Enum` of that type, a `const` among them, keeping every set verbatim, the
    one elected, beside the `allOf` or of two inline sets neither within the other, else the one
-   rendering least, among them, under its keyword beside the `allOf` or its entry key:
+   rendering least, among them, each under its keyword where no other writer writes that
+   keyword, else under its entry key:
    `{allOf: [{enum: [a, b]}, {enum: [c, d]}]}` is the closed empty `Enum` of `string` keeping
-   both, and so are two `$ref`s whose targets state them, each `$ref` kept. A `const` and an `enum`
+   both, and so are two `$ref`s whose targets state them, each `$ref` kept. Their one report is
+   the `openapi/unsatisfiable-schema` warning at the schema, as for the flat twin: no entry reports
+   the set it keeps. A `const` and an `enum`
    one schema writes are two such sets, flat or on an entry ([`enum-const`](#enum-const)). Kinds
    sharing none outside every union, value sets of differing value types among them, and value sets
    sharing no member that type no `Enum`, of lists, of objects or of more than one value type, a
@@ -2482,8 +2523,13 @@ expands, do. So `{allOf: [{$ref: T}], $dynamicRef: '#m'}` and
 `T` where `T` is an object, a use of `T` otherwise, each keeping the `$dynamicRef`. An entry is a
 fact of the composition listing it, so the `allOf`'s only entry, beside nothing its expansion
 cannot carry, stands in place (Core 2020-12 §10.2.1.1): `{allOf: [{$dynamicRef: '#m'}]}` expands
-as `{$dynamicRef: '#m'}` does, with the same report, and a `$ref` naming an entry reads its schema
-alone, so it expands there what the composition listing the entry keeps. One naming no schema is the
+as `{$dynamicRef: '#m'}` does, with the same report, and so does an entry standing in place in such
+an entry, `{allOf: [{allOf: [{$dynamicRef: '#m'}]}]}`, which beside another conjunct is kept as the
+entry it stands for is. Every reader of the composition reads an entry so, and a `$ref` naming an
+entry reads its schema alone, so it expands there what the composition listing the entry keeps,
+and each report names the reading that drew it: the keyword kept as an entry of the `allOf`, and
+expanded as the target of the least `$ref` landing on the entry, or of a reference where none does,
+as a discriminator's mapping naming it is. One naming no schema is the
 `$ref` it spells ([`references`](#references)), so it lands on none. A union
 beside the `allOf` sharing no kind with the rest, as in
 `{allOf: [{type: string}], anyOf: [{type: integer}, {type: boolean}]}`, is left out of the reading:
@@ -2555,6 +2601,41 @@ The principal is chosen from the whole set:
    as a field redeclared the same ways does
    ([`allof-redeclared-property`](#allof-redeclared-property)).
 
+A `format`, or the content vocabulary, one conjunct writes beside the one `$ref` of a conjunction
+whose other conjuncts write no shape but a `type` naming the target's, a `$ref` to a scalar, reads
+as its flat twin, the keyword over the target's JSON type, reads. The target is read through its
+chain of `$ref`s and of the links writing beside one, each link's own reading moving its root or its
+`Encoding`, and no bound of the election's read cuts that chain. A target whose `allOf` holds no
+`$ref` is read as its flat twin, `{allOf: [{type: string}, {maxLength: 3}]}` as
+`{type: string, maxLength: 3}`, and a `type` the target or a conjunct writes is read by its kinds
+with `null` set aside, so `{type: [string, 'null']}` reads as `{type: string, nullable: true}`. One
+landing on more than 1024 schemas, its links and its end, is not read, so the keyword is not read
+against the scalar it ends on, and the position draws one `openapi/budget-exceeded` error. A
+format selecting no primitive of its own, as `{type: integer, format: uuid}` selects none, makes
+the position a `Scalar` whose `Base`
+is the reference and whose `Encoding` is the twin's, as a bound beside a use restricts it, where the
+chain carries no `Encoding`: one of the same name restates it, and one of another name is kept as a
+format no node holds is, since a nearer `Encoding` would replace the target's
+([encodings](../ir/constraints.md#encodings)). A format selecting another primitive over a target
+rooted at the plain primitive of its type, `uuid`, `date-time` or `int64` as text over `string` or
+`int32` over `integer`, or one narrower than a format root, `int32` beside `int64`, elects the
+conjunct writing it: `{allOf: [{$ref: S}, {format: uuid}]}` over `S: {type: string}` is the `uuid`,
+the `$ref` kept under `openapi:$ref`, `degraded_lowering`, with one info at the entry writing it, or
+at the position where it is written beside the format. One selecting the root, or one wider, `int64`
+beside `int32`, says nothing, and one neither within nor wider, `date-time` beside `date`, is kept.
+At a carrier, a property, a parameter or a header, the restriction is a node of the position's own,
+as the flat spelling's `Scalar` is. The content vocabulary reads so beside a target rooted at
+`string` or `bytes` ([`content-vocabulary`](#content-vocabulary)). Beside a `$ref` to an enum of
+one type writing no format or content keyword of its own, a format selecting no primitive of its
+own restricts the reference so, its `Encoding` naming the format: the members stay the enum's, and
+none is copied. One selecting a primitive, `int32` or `int64` over `integer`, `float` over `number`,
+`uuid`, `date-time` or `byte` over `string` among them, is kept as at any use, since no `Encoding`
+is named after a format the compiler gives a primitive
+([type table](../emitters/contract/type-table.md)) and the enum's members are not rooted there. One
+beside an enum writing a format is kept, as at any use, and the content vocabulary beside an enum
+as its flat twin keeps it on the enum, which has no `Encoding` field: under its own key,
+`no_ir_home`.
+
 No tie goes by the order the conjuncts are written in. Of conjuncts lying within as many others, or
 of inline value sets holding the same values, a union goes before the words, which then bound it,
 and a `oneOf` before an `anyOf`, as [`competing-keywords`](#competing-keywords) elects of one schema
@@ -2563,16 +2644,30 @@ integer}]}]}` is a use of the `oneOf`, keeping the `anyOf`. Two unions of one ke
 as no rule ranks their branches, and nor do words neither of which lies within the other: two
 formats neither of which narrows the other, two `items` saying different things, or value sets that
 only overlap. The position then lowers by the keywords beside the `allOf`, keeping each entry with
-an info. Where they name no kind, it is what its conjuncts admit together, null aside, as a `type`
+an info. Each union electing none names, in one `openapi/unsatisfiable-schema` at its keyword, the
+branches sharing no kind with the rest, the body and the other unions, unless the conjunction admits
+no value, which the report of conjuncts sharing none says alone. Where they name no kind, it is what its conjuncts admit together, null aside, as a `type`
 list naming those kinds lowers, where those are a string, a number or a boolean alone or together:
-`{allOf: [{type: string, format: email}, {type: string, format: uuid}]}` is a `string`, two type lists
-sharing a string and an integer the `Union` of the two, and value sets the kinds of the members
-every set holds, as an instance meets each only as a member of it, so `{allOf: [{enum: [true, a]},
-{enum: [true, b]}]}` is a boolean, `true` alone meeting both, `{allOf: [{enum: [1, true, x]}, {enum:
-[1, true, y]}, {type: [integer, string]}]}` an integer, the other conjuncts' kinds leaving `1`, and
-sets whose shared members another conjunct's kinds exclude admit no value: the top type, with the
-warning that they share no value ([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)), where
-sets sharing no member are point 4's. Where they admit an object or an array, every kind among them, it is the top type, as no entry
+`{allOf: [{type: string, format: email}, {type: string, format: uuid}]}` is a `string` and two type
+lists sharing a string and an integer the `Union` of the two. Value sets an instance meets only as a
+member of each meet: inline sets none of which lies within every other, a `$ref`'s target stating
+none and none the principal, lower as a flat `enum` of the members every set holds and the other
+conjuncts' kinds leave lowers, an `Enum` of one kind, a `Union` of `Literal`s of several, its members
+in the order of the set point 4 elects among sets sharing no member, the one beside the `allOf` else
+the one rendering least, each set kept verbatim: `{allOf: [{enum: [true, a]}, {enum: [true,
+b]}]}` is the `Enum` of `true`, and `{allOf: [{enum: [1, true, x]}, {enum: [1, true, y]}, {type:
+[integer, string]}]}` that of `1`, the other conjuncts' kinds leaving it. Sets whose shared members
+another conjunct's kinds exclude admit no value: the top type, with the warning that they share no
+value ([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)), where sets sharing no member are
+point 4's. A union whose branches write a value set and nothing beside it but notes is one set
+conjunct, the members of its branches, a `oneOf`'s those one branch alone holds, beside an `enum` or
+`const` in every spelling: where every member of the rest's set lies within it, it says nothing and
+is neither kept nor reported, so `{allOf: [{anyOf: [{enum: [s1, s2]}, {enum: [p]}]}, {enum: [s1,
+p]}]}` is the `Enum` of `s1` and `p`; where some do, the position is the `Enum` of those, the union
+kept once and each branch holding none of them named dead at the union keyword, as beside a body that
+is no object ([`union-beside-structure`](#union-beside-structure)), so `{allOf: [{anyOf: [{enum: [a,
+b]}, {enum: [b, c]}]}, {enum: [b, x]}]}` is the `Enum` of `b`; where none does, the closed empty
+`Enum`. Where they admit an object or an array, every kind among them, it is the top type, as no entry
 was elected to give that shape and a node of the kind would assert members or items none states.
 Words admitting alike part only where a node reads a
 keyword from its principal alone, `items`, `prefixItems`, `additionalItems` and the content
@@ -2583,10 +2678,21 @@ where they are among them, else the entry whose text, its keys sorted, is the le
 its first copy standing for both and the other saying nothing more, so the order written shows only
 in the pointer of the node it lowers to.
 
-A `format` or `items` written with no `type` qualifies a kind and names none, so it decides nothing:
-`{allOf: [{type: integer}, {format: int32}]}` lowers to `integer` with the second entry kept, in
-either order, since no one conjunct says `int32` and a schema built from two would stand at a
-pointer naming neither. Where nothing declares a kind and the kind-inference policy reads the
+A `format` or `items` written with no `type` qualifies a kind and names none, so it elects no
+conjunct, but the node a conjunct builds reads it, as it reads a bound: a `format`, the content
+vocabulary and the `items` group (`items`, `prefixItems` and `additionalItems`, one entry) reach
+any conjunct, so a `Scalar` takes the format and a `List` or a `Tuple` its elements off whichever
+conjunct writes them, the position's own keywords first, each node they build standing where it is
+written. `{allOf: [{type: integer}, {format: int32}]}` lowers to `int32` with nothing kept, in
+either order, as `{type: integer, format: int32}` does, and `{type: array, allOf: [{items: {type:
+string}}]}` to the `List` of strings, its element at `…/allOf/0/items`. Formats agree where they
+nest, the primitive one selects within the other's, and the narrowest stands, as `int32` does beside
+`int64`; two neither of which narrows the other, `int8` beside `uint8`, part, each entry writing
+one kept whole while a `type` they state alike types the node. A bound the node of an inline
+primitive principal takes none of, written beside the `allOf` or on another entry, reaches the
+`Scalar` the position hoists to hold it, as written flat, and a variant of a `type` list carrying a
+number as text keeps the value bounds of the list's other conjuncts as its own. Where nothing
+declares a kind and the kind-inference policy reads the
 position's kinds off its conjuncts' claims ([`shape-applicator`](#shape-applicator)), a conjunct
 whose own keywords claim every one of them names them, as one writing that `type` would:
 `{allOf: [{items: {type: string}}, {minItems: 1}]}` is a use of the `List` its first entry builds,
@@ -2662,8 +2768,9 @@ declaration's is its carrier or its node. An inline entry's keywords fold as
 a `const` or `items`, on an entry or beside the `allOf`, that the principal already says is consumed,
 so `{allOf: [{$ref: Port}], type: integer}` keeps nothing. A principal admitting no value says no
 value set and no union beside it, though no value escapes it: an `enum` or a `const` an entry
-writes is kept as written, so `{allOf: [{enum: []}, {const: [1]}]}` keeps `[1]` under
-`openapi:const`, reported at its entry as a keyword its node has no home for, and a `oneOf` or
+writes is kept as written, reported at its entry as a keyword its node has no home for, but where
+an `enum: []` lies within it, whose warning is the one report ([`enum-const`](#enum-const)), and
+a `oneOf` or
 `anyOf` on an entry or beside the `allOf` is kept as one the principal does not say is (below). A
 keyword holding a mapping on an entry
 beside a `$ref` principal restates the referent's same keyword, which says it already, where every
@@ -2671,7 +2778,17 @@ key it writes the referent's writes alike, a list compared whole, and every othe
 writes is a note (`title`, `description`, `example`, `examples`, `deprecated`, `externalDocs`,
 `$comment`) or an extension, the referent's keyword being read through its own `$ref` once, and the
 two are read as the copies below are: the two validate alike. So `items: {type: string}` beside a `$ref` to a list whose `items` is a `$ref` to
-`{description: d, type: string}` is consumed, and an `items` adding a bound is kept. Two schemas
+`{description: d, type: string}` is consumed, and an `items` adding a bound is kept. A key of
+`properties` names a property, no keyword, so `properties` restate the referent's where each names
+a property the referent's name, written alike, notes included, one the referent alone names left as
+it says, and the composition reads them so
+too: beside the one `$ref` of `{allOf: [{$ref: Obj}, {type: object, properties: …}]}` restating
+`Obj`'s, the entry says nothing, and the position lowers as `{allOf: [{$ref: Obj}, {type:
+object}]}` does, the reference where a dry run finds its Model holding nothing beside its Base
+([`ref-use-site`](#ref-use-site)), and so do the same `properties` beside the `allOf`, wherever
+every writer of them restates the referent's, the referent is no schema naming itself, and no
+union beside it is distributed; one property
+written otherwise, by a note too, composes. Two schemas
 written alike in one document
 say the same where every relative `$ref` in them reads against one base: under an `$id` naming
 another URI, the same spelling may name another schema, while an absolute one names the same
@@ -2733,19 +2850,27 @@ The IR's rule that compilers leave flattening to emitters
 keeping such an `allOf` a decorator for emitters to collapse is weighed in
 [models](../ir/models.md#an-allof-no-object-satisfies).
 
-- Status: partly built: a `format` written beside an `allOf`, or on another entry, whose inline
-  principal lowers to a `Scalar` or to a `type` list's scalar variants is kept under
-  `openapi:format`, where the flat spelling gives each scalar its `Encoding` (#2107).
 - Cases: `allof-refinement`, `allof-entry-infers-array`, `union-joined-value-sets`,
   `kept-ref-unrenderable`
-- Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`
+- Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/budget-exceeded`,
+  `openapi/unsatisfiable-schema`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `schema.TestUnion_SeveralOneOfsReadEachAgainstTheRest`,
+  `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,
+  `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
+  `e2e.TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt`,
+  `e2e.TestKeywordReach_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept`,
+  `e2e.TestKeywordReach_AFormatBesideARefReadsKindsWithNullAside`,
+  `e2e.TestKeywordReach_AnEntryReadAloneByAMappingNamesNoRef`,
+  `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin`,
+  `e2e.TestKeywordReach_AUUIDBesideARefToAStringIsAUUID`,
   `e2e.TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere`,
   `e2e.TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept`,
   `schema.TestRefinement_AnAnnotationOnlyEntryLandsTyped`,
   `e2e.TestKindInference_AnEntryClaimingThePositionsKindIsItsPrincipal`,
   `e2e.TestKindInference_AnEntryClaimingTheKindIsPickedInEitherOrder`,
-  `schema.TestRefinementUndecided_ValueSetsAreTypedByTheMembersTheyShare`,
+  `schema.TestRefinementUndecided_ValueSetsMeetAsAFlatEnumOfWhatTheyShare`,
+  `schema.TestValueSetUnion_IsOneSetConjunctInEverySpelling`,
   `e2e.TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef`,
   `e2e.TestRefConjunction_AnEntrysValueSetLowersAlikeInEitherOrder`,
   `e2e.TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling`,
@@ -2765,6 +2890,12 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestValueSet_AnEmptyEnumBesideACompositionIsNotElected`,
   `schema.TestRefinement_PrimitiveEntriesLowerToTheirMeet`,
   `schema.TestRefinement_DisjointConjunctsStayAComposition`,
+  `schema.TestNullJoint_ConjunctsSharingOnlyNullLowerAsTheirTwin`,
+  `schema.TestNullJoint_ARefSharingOnlyNullIsKept`,
+  `schema.TestRestatedProperties_AnEntryRestatingTheReferentsSaysNothing`,
+  `schema.TestRestatedProperties_AnEntrySayingMoreComposes`,
+  `schema.TestRestatedProperties_PropertiesBesideTheAllOfSayNothingToo`,
+  `schema.TestRestatedProperties_ASchemaNamingItselfKeepsItsProperties`,
   `schema.TestRefinement_NamesItsTargetAtEveryPosition`,
   `schema.TestRefinement_KeywordsLandAtEveryPosition`,
   `schema.TestRefinement_KeptKeywordsLandAtEveryPosition`,
@@ -2873,8 +3004,9 @@ read the same way, with the warning `openapi/later-version-construct` at each su
 
 An entry written inline rather than as a `$ref` owns no node, so composition has nowhere to point
 ([models](../ir/models.md#composition)) and the entry is merged into the composing model in place.
-That merge consumes the entry's `properties`, its `required` list, a `type` that is exactly
-`object`, which the composed `Model` already restates, its `additionalProperties` and
+That merge consumes the entry's `properties`, its `required` list, a `type` naming `object`, `null`
+aside, which the composed `Model` already restates, the `null` read as beside the `allOf`
+([`nullable`](#nullable)), its `additionalProperties` and
 `patternProperties` where it is the schema object the model takes its catch-all from
 ([`additional-properties`](#additional-properties)), for an entry flattened under
 [`allof-classification`](#allof-classification), its `allOf`, and the `oneOf` or `anyOf` the
@@ -2889,9 +3021,13 @@ position reads as written beside the `allOf`, in a composition and in a refineme
 collection bounds, `format: password` ([`password`](#password)), vendor extensions and
 validation-only keywords ([`validation-only`](#validation-only)) land where the same keyword beside
 the `allOf` lands, each read at the entry's own pointer and reported as that keyword is there,
-which for most is not at all. A `nullable` folds from any entry under the nullable-inference
-policy, which reads it for the whole conjunction ([`nullable`](#nullable)). Neither `unevaluatedProperties` nor
-`unevaluatedItems` folds, in any form: each applies to what no keyword beside it evaluates (JSON
+which for most is not at all. A `nullable: true` an entry writes beside its `type`, where its dialect
+defines `nullable`, is a declared fact the null reader reads into the conjunction under either
+policy, so it folds from every entry: `{allOf: [{type: string, nullable: true}], description: d}`
+admits null, and `{allOf: [{type: string, nullable: true}, {type: string}]}` does not with the policy
+off, the second entry excluding it. Any other `nullable` folds from any entry under the
+nullable-inference policy, which reads it for the whole conjunction ([`nullable`](#nullable)).
+Neither `unevaluatedProperties` nor `unevaluatedItems` folds, in any form: each applies to what no keyword beside it evaluates (JSON
 Schema 2020-12 §11.2, §11.3), so on an entry it holds the instance to what that entry alone
 evaluates, where beside the `allOf` it would exempt what the position and the other entries
 evaluate, and the entry kept whole is its record. A bound does not fold where the position has no
@@ -3042,7 +3178,11 @@ once, its provenance the position's pointer, as no one writer's is the same in e
 entries; one the keywords beside the `allOf` write alike is theirs, kept as they keep it. A keyword
 two such folding entries write alike is the position's the same way, but `default`, `readOnly`
 and `writeOnly`, and the `xml` a parameter keeps, which holds no field for it, kept at the nearest
-entry writing them. All of this is one settlement of the node, which every writer of it keeps
+entry writing them. Its one report is the entry's whose rendering as written sorts first, but where
+nothing but the order of the entries tells its writers apart, as for entries written alike and a
+keyword binding a use, it is drawn at the position, worded as the same keyword written beside the
+`allOf` is reported: `{type: array, items: {type: string}, allOf: [{minimum: 1}, {minimum: 1}]}`
+reports at the schema that it has no home for `minimum` declared beside it. All of this is one settlement of the node, which every writer of it keeps
 through: the position, each entry and wrapper level, the principal's build, a `$ref` entry naming
 nothing and a carrier alike. One value is one entry and one report, the outermost writer's; several
 are the outermost writer's under the plain key and each other writer's under its entry key, whole
@@ -3082,12 +3222,25 @@ is kept on its own account, or a `false` one ([`allof-false-branch`](#allof-fals
 every entry reads that one twice. An inline principal and the wrappers around it are no such
 entries: the position lowers from them, and each of their keywords is kept once (above).
 
+A node's keeping reports come in the order its readers keep, whatever the order of the entries:
+what the node's build keeps, a composition's of the keywords beside the `allOf` and then of each
+entry it keeps, a refinement's of its inline principal; then what the position's annotations keep;
+then what each folded entry keeps as written beside the `allOf`; then what binds a use, the entries'
+before the position's; and last what a refinement keeps beside what it lowered to, the position's
+unread keywords before each entry it keeps, but after them where its inline principal is a value
+set. Of one reader, entries report in the order written, and a report naming several keywords, a
+keeping's or that of an entry kept whole or apart, stands where the first of them is kept, as does
+one drawn at the position for entries keeping a value alike (above).
+
 - Cases: `allof-inline-residue`
 - Codes: `openapi/degraded-construct`, `openapi/unsatisfiable-schema`, `openapi/validation-only-keyword`,
   `openapi/unknown-schema-keyword`, `openapi/unresolved-ref`, `openapi/cyclic-ref`,
   `openapi/unpreservable-construct`
 - Tests: `schema.TestAllOfEntryFolding_AFalseFlagAgreesWithATrue`,
+  `schema.TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy`,
   `e2e.TestKeywordReach_EntriesAgreeingOnAKeywordFoldItApartFromAnother`,
+  `e2e.TestKeywordReach_ACommentStaysInItsOwnObject`,
+  `e2e.TestKeywordReach_AnItemsMovesWithItsPrefixItems`,
   `e2e.TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth`,
   `e2e.TestPrincipalApart_AParameterSchemaHoldsBoth`,
   `e2e.TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt`,
@@ -3168,7 +3321,10 @@ entries: the position lowers from them, and each of their keywords is kept once 
   `schema.TestConstraints_AnEntryReadsTheBoundsItsOwnTypeTakes`,
   `schema.TestConstraints_AnEntryCountItsTypeCannotTakeIsKeptWithIt`,
   `openapicases.TestCore_SpellingsHoldTheRecord`,
-  `e2e.TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition`
+  `e2e.TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition`,
+  `schema.TestPrincipalKept_ReportsComeInTheOrderTheirReadersKeep`,
+  `schema.TestPrincipalKept_AKeywordFoldedEntriesKeepAlikeIsReportedByContent`,
+  `schema.TestPrincipalKept_AValueOnlyOrderTellsApartIsReportedAtThePosition`
 
 ### `allof-redeclared-property`
 
@@ -3458,17 +3614,23 @@ holds none, so the field holds them. Where the field's type is one declaration's
 merge builds holding the bounds the nodes say together, the bounds stay on that node. `minimum`, `exclusiveMinimum`, `minLength`,
 `minItems` and `minProperties` take their largest value and `maximum`, `exclusiveMaximum`,
 `maxLength`, `maxItems` and `maxProperties` their smallest, by magnitude, a number written two ways
-keeping the last spelling; `uniqueItems` holds where any declaration sets it. A bound and its
+keeping the spelling of the declaration written first; `uniqueItems` holds where any declaration
+sets it. A bound and its
 exclusive form are two keywords, each folding alone, and both apply. `multipleOf` takes whichever
 value is a multiple of the other, and otherwise their least common multiple, a number no
 declaration wrote, whose multiples are exactly those both admit. `pattern`, `patternMessage`,
 `precision` and `scale` have no order and no one value saying two of them, so the last declaration
-to set one keeps it, as does `multipleOf` for two steps past 1,024 significant digits between them
-or a multiple past what a `BigVal` holds. The title, description, external links, deprecation, XML
+to set one keeps it, as does `multipleOf` for two steps, but for one number spelled two ways, which
+is one step whatever its length, where either's numerator in lowest terms, or their common
+multiple's, passes 1,024 digits, or where a step's digits carry a power of two or of five past the
+4,096th beside that numerator, as `5^5000e-5000` does: bounds every step a meet folds in meets too,
+so steps meet alike in every grouping, and a step past them is refused before its arithmetic is
+read. The title, description, external links, deprecation, XML
 hints and each `Unmodeled` key fold over every declaration, the last to give one keeping it, and a
 declaration giving one differently is reported and kept; of two keeping one `Unmodeled` entry alike,
-the one written first is the field's, in the document listed first and then at the pointer sorting
-first, since two files each holding one schema write the same pointers. An entry two declarations
+the one written first is the field's, in the document listed first and then at the pointer written
+first, compared token by token with an array index read as its number, so `allOf/9` comes before
+`allOf/10`, since two files each holding one schema write the same pointers. An entry two declarations
 write alike is one where it writes no relative `$ref`, or both read it against one base: under an
 `$id` naming another URI, a `$ref` spelled alike names another schema.
 
@@ -3538,8 +3700,12 @@ The fold waits for every type to lower because the judgment reads the nodes the 
 component declared after the schema composing it or a node a `$ref` into another document promises
 among them; it finishes the model before any other decision reads it
 (`compile.Types.QueueSettlementBeforeDeferredOnes`), so a form part's flags read the merged field. A
-fold judges every pair of declarations, so it judges a field's first 64 at most; each later one is
-kept verbatim, unjudged, under an `openapi/budget-exceeded` error at the first of them.
+fold judges every pair of declarations, so it judges 64 of a field's declarations at most, the first
+64 written, in the document listed first and then at the pointer written first, as above, whatever
+the order of the entries; each written after them is kept verbatim, unjudged, under an
+`openapi/budget-exceeded` error where the first of them is written, which stands where pruning
+removes the member the fold decided. The ties among those judged still follow the order the walk
+meets them in.
 
 A member a model's composition declares more than once folds the same way, wherever the declarations
 are written, so a `$ref` entry and the schema it names written inline in its place fold alike, but
@@ -3568,20 +3734,34 @@ The declarations are read in the order the source writes them, a `$ref` entry's 
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
 is not kept verbatim. A report names a declaration in a document other than the one it stands in
-with that document's name, and one in its own by its pointer alone, a member a part settled by the
-one place its type is written, or by its first declaration
-where its type is written at several places or none, and one that would so be named where nothing is
-written, as a member only a part's entries declare, by the entry bringing it. A report about a
-declaration an entry brings sits at that entry, naming the member in its `Provenance.Node`, but for
-an `openapi/conflicting-redeclaration`, which sits where it names the declaration that lost, in that
-declaration's document: every model composing the two draws it alike, so the run reports it once,
-saying how many models compose both and naming no member, or naming the member where one model
-does. It lists what else it concerns ([provenance](../ir/provenance.md#related-places)): the place
-of the declaration it kept, as its message names it, and then every member it decided, one model's
-or each of several, in ascending order of their IDs, a conflict among a model's own declarations
-included. A consumer counting the warnings counts one per pair of declarations, member and outcome, two
-models keeping opposite declarations of one pair reporting one each, where it counted one per model
-composing them, each at the entry bringing the declaration that lost. A member the model declares
+with that document's name, and one in its own by its pointer alone. A report about a field sits at,
+and names, the place that writes the value it speaks of: where a declaration is written, a `$ref`
+property at the property whatever its value comes through, and, for a member a part settled, where
+the declaration it took that field from writes it, for a field it took from one declaration, its
+title, description, external docs, default, examples, deprecation, XML hints or a key kept under
+`Unmodeled`, the first written of those giving the value. A field several declarations give
+together, its type, its bounds or its visibility, belongs to its type: a report about it sits at the
+one place that type is written, or else where the member is written, or, for one written nowhere, as
+a member only a part's entries declare, at the pointer of the model whose composition settled it.
+Every report of the fold
+sits where it names the declaration it is about, in that declaration's document, never at the entry
+bringing it, and names no node beside that place (`Provenance.Node`). It lists what else it concerns
+([provenance](../ir/provenance.md#related-places)). A report about two declarations lists first the
+place of the one whose say the field kept, as its message names it: of the declarations giving what
+that one gives, the one written first, in the document listed first and then at the pointer written
+first, as above, so no order of the entries decides which it names. Of a bound, what it gives is the
+value every declaration meets in, though one met after the conflict moved it, and of a bound several
+met into a value none of them gives alone, as a common step of 6 met from 2 and 3, the place is the
+first written of those stating the keyword. No report names as kept the declaration it parts from.
+A refusal, about one
+declaration, lists none. Each then lists every member it decided, one model's or each of several, in
+ascending order of their IDs. Every model composing the declarations draws a report alike, so the
+run says it once, after pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)): a
+member pruning removed leaves the list, a report left deciding none goes, since the document no
+longer holds what it decided, but for an error, which stays, so pruning changes no compile's
+verdict, and reports alike but for the members they decided are one, saying how many models it holds
+at and naming the field they compose. A consumer counting the warnings counts one per pair of declarations, member and outcome, two
+models keeping opposite declarations of one pair reporting one each. A member the model declares
 itself keeps the identity of the first of its own declarations, unless another model holds that
 declaration too, as a node interned at the `allOf` entry writing it does, or as the variants of a
 distributed union share their body's; that one, and one only entries declare, the model declares in
@@ -3611,7 +3791,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `allof-redeclared-bounds`
 - Codes: `openapi/conflicting-redeclaration`, `openapi/degraded-construct`, `openapi/budget-exceeded`
 - Tests: `merge.TestFold_NullabilityIntersectsWhenTargetsAgree`,
-  `merge.TestReportOnce_SaysEachConflictOnce`,
+  `merge.TestReportOnce_SaysEachFoldReportOnce`,
+  `openapi.TestFoldReports_SitAtTheDeclarationAndAreSaidOnce`,
   `e2e.TestConflictOnce_IsReportedOncePerPairOfDeclarations`,
   `e2e.TestConflictOnce_AModelsOwnDeclarationsListTheMember`,
   `e2e.TestConflictOnce_InlineCompositionsAtOperationsAreOneReport`,
@@ -3683,6 +3864,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten`,
   `schema.TestMembers_ASettledMembersInlineTypeIsNoBaseOfWhatComposesIt`,
   `schema.TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes`,
+  `schema.TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten`,
   `schema.TestMembers_ADeclarationASettledModelHoldsKeepsWhereItsTypeIsWritten`,
   `schema.TestMembers_TheSettlementAsksItsContextBeforeEachModel`,
   `schema.TestAllOf_ADefaultIsItsOwnTypesWhicheverDeclarationTheNodeCopies`,
@@ -3766,7 +3948,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestTypeJudge_RelateArms`,
   `merge.TestTypeJudge_AdmitsPerNode`,
   `merge.TestAdmitsConstraints_JudgesEachKeyword`,
-  `merge.TestIsMultipleOf_JudgesExactly`,
+  `ir.TestIsMultipleOf_JudgesExactly`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
   `merge.TestClassify_ALiteralOverlapsWhatHoldsValues`,
   `schema.TestAllOf_NonBareNarrowingIsOrderInvariant`,
@@ -3782,13 +3964,13 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `typeformat.TestNarrows_OmitsRoundingContainments`,
   `typeformat.TestRelate_ClassifiesEveryVerdict`,
   `typeformat.TestFormatTable_EveryRowNarrowsItsBareType`,
-  `merge.TestAdmits_JudgesEachKindExactly`,
+  `ir.TestPrimitiveAdmits_JudgesEachKindExactly`,
   `merge.TestAdmitsFormat_JudgesTimeAsAFullTime`,
   `merge.TestAdmitsFormat_SharesNoStringWithAKind`,
   `merge.TestRelateKinds_ReadsAHeldFormatAsAStringFormat`,
   `merge.TestKindOf_TheFirstEncodingDecidesTheFormat`,
   `schema.TestAllOf_ATimeIsJudgedByItsGrammar`,
-  `merge.TestAdmits_ReadsAHugeExponentWithoutMaterializingIt`,
+  `ir.TestPrimitiveAdmits_ReadsAHugeExponentWithoutMaterializingIt`,
   `merge.TestTypeJudge_NullIsJudgedByNullability`,
   `merge.TestFold_ExamplesAreJudgedAsOneKeyword`,
   `merge.TestFold_AnInadmissibleValueIsKeptNotAdopted`,
@@ -3800,10 +3982,15 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_ATieGoesToTheLaterAndIsReported`,
   `merge.TestFold_ADroppedFirstDeclarationIsKept`,
   `merge.TestFold_AConstraintConflictNamesTheDeclarationKeptFrom`,
+  `merge.TestMeetConstraints_NamesWhatGivesTheValueMet`,
+  `merge.TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt`,
+  `merge.TestKeptValueGivers_NeverNamesTheLosingSet`,
+  `merge.TestMeetConstraints_SaysTheDifferenceFromTheValueKept`,
+  `openapi.TestFoldReports_AStepNamesOneDeclarationInEitherOrder`,
   `merge.TestFold_ABoundTakesItsTightestValueInEveryOrder`,
   `merge.TestFold_AKeywordNoOneValueStatesIsKeptAndReported`,
-  `merge.TestCommonStep_HoldsTheMultiplesOfBoth`,
-  `merge.TestCommonStep_RefusesWhatItCannotRead`,
+  `ir.TestConstraintIntersection_MeetsTwoStepsToTheirCommonMultiple`,
+  `ir.TestConstraintIntersection_BoundsAStepByItsNumerator`,
   `merge.TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes`,
   `merge.TestFold_NodesThatMeetStandOnAMintedNode`,
   `merge.TestFold_TheBoundsOfEveryDeclarationMeetInEveryOrder`,
@@ -4105,9 +4292,16 @@ position admits that type, so `[string, integer]` with `maxLength` and `minimum`
 `[string, boolean]`, the same list's `integer` variant holds no `minimum`, which is kept on the
 union. The `array` variant takes the collection bounds. A variant reads its bounds of what the
 `allOf` beside the list, or the conjunction whose entry writes it, says too, as it reads them of the
-list's own schema, but for the `object` variant, which reads none there (Status). The property or
+list's own schema, the `object` variant its property counts, and a `string` variant carrying a
+number as text keeps verbatim each value bound such conjuncts write, as it keeps the list's own.
+Writers of one bound, the list among them, meet as any bound's do
+([`string-formats`](#string-formats)), the variant keeping the value they meet in. The property or
 parameter carrying the union holds no value bound, each being the variant's it applies to, which a
-bound on the whole value would not say.
+bound on the whole value would not say. The `object` variant composes the `properties` and
+`required` of every inline conjunct beside the list, the schema holding it as an entry among them,
+as its flat twin holds its own: `{type: [string, object], allOf: [{properties: {a: {type:
+integer}}}]}` is the `Union` of the string and a `Model` holding `a`, as `{type: [string, object],
+properties: {a: {type: integer}}}` is.
 A `format` the table pairs with a listed type is that variant's alone: with `date` the list lowers
 to `date | integer`, and with `int32` to `string | int32`. One the table pairs with no listed type
 is every scalar variant's encoding name, since nothing says which type it describes and a format
@@ -4139,6 +4333,7 @@ and teaching the relation the step would change what it means for every document
   `type-array-bounds`
 - Codes: `openapi/unresolved-ref`
 - Tests: `schema.TestLower_MultiTypeUnion`,
+  `schema.TestTypeArray_AnObjectVariantComposesTheMembersBesideTheList`,
   `schema.TestLower_ATypeArrayIsExclusiveOnlyOverDisjointTypes`,
   `schema.TestLower_ATypeListedTwiceIsNotExclusive`,
   `schema.TestLower_ATypeArrayKeepsItsDiscriminatorOnTheUnion`,
@@ -4149,9 +4344,6 @@ and teaching the relation the step would change what it means for every document
   `schema.TestLower_ATypeArraysContentIsTheStringVariants`,
   `schema.TestConstraints_ACountAVariantKeepsIsKeptOnce`,
   `e2e.TestInlinePrincipal_AVariantEntryLowersAsItsFlatSpelling`
-- Status: built. Limits: an object bound an `allOf` entry writes beside the list, or the position
-  writes beside an `allOf` whose entry writes the list, reaches no variant and is kept on the
-  `Union` under its keyword, where the same bound beside the list is the object variant's (#2062).
 
 ### `union-null-variant`
 
@@ -4311,11 +4503,20 @@ choice among no shapes, so the position lowers as its other conjuncts say, keepi
 `degraded_lowering`, with the one warning of
 [`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts) reading the union as a conjunct, at the
 schema; then the shape judgment below. A union nothing conjoins with is read against no rest, each
-branch a variant and a null one its null. A `type` naming null alone is a body like any other, so
-`{type: 'null', anyOf: [{type: string}, {type: integer}]}` has every branch dead: the closed empty
-`Enum`, keeping the `anyOf`, with that one warning; where the conjuncts' kinds read alike, as beside
-the 3.0 null written as `{type: object, enum: [null], nullable: true}`, the warning names the dead
-branches at the union instead.
+branch a variant and a null one its null. A `type` naming null alone is a body like any other, and
+one admitting null alone is no object: where every branch shares no kind with it, as in
+`{type: 'null', anyOf: [{type: string}, {type: integer}]}` or beside the 3.0 null written as
+`{type: object, enum: [null], nullable: true}`, the position is the closed empty `Enum` the body is,
+keeping the union once, and the one warning names the dead branches at the union keyword, as beside
+any body that is no object alone (below), at every version and in every spelling. Where no branch
+lives and the nullable-inference policy reads the conjunction as admitting null, by a null branch
+beside a body keeping null out, whose null it lifts, or by its widening ([`nullable`](#nullable)),
+the position is null alone too: the closed empty `Enum` behind a reference the policy marks, every
+reference to the schema reading that null as its own does, keeping the union, a lifted branch drawing the info
+`openapi/inferred-nullable`, and the dead branches named at the union keyword. With the policy off,
+such a null branch shares no value with the body and is dead, so
+`{type: object, properties: …, oneOf: [{type: 'null'}]}` is the `Model` keeping the union, with the
+one warning at the schema.
 
 Beside a body that is no object alone (a scalar, an array, a `type` list holding no object), a
 branch sharing no kind with the body, a null one where the body keeps null out among them, is dead:
@@ -4331,7 +4532,10 @@ node of its own in every spelling. The union holding a dead branch is kept once,
 body distributes by kind: an object branch's variant composes the body's keywords that apply to
 objects, another kind's is a `Scalar` over its branch holding that kind's bounds, or the branch's
 node where no body keyword applies to it, and a branch admitting several kinds is distributed over
-its kinds alike. Such a
+its kinds alike. A body naming no kind, writing a bound a scalar branch takes, beside branches of
+several kinds and no object goes to them so too: `{properties: {a: …}, minLength: 1, oneOf: [{$ref: Arr}, {$ref: Str}]}` is the `Union` of `Arr`
+and a `Scalar` over `Str` holding the `minLength`, and the `properties`, applying to no kind the
+union admits, is kept verbatim once with an info, wherever it is written. Such a
 variant composes nothing, so beside a body that is a map and nothing else it is that map's `MapT`
 ([containers](../ir/containers.md)), the kept branch and the bounds it takes on it. A variant holds
 the bounds written beside the union that the kinds it admits take, its branch's within the body's,
@@ -4637,6 +4841,9 @@ judged as one whose branches declare shape.
 - Codes: `openapi/composition-lowering`, `openapi/degraded-construct`, `openapi/unsatisfiable-schema`,
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
+  `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
+  `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,
+  `schema.TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives`,
   `schema.TestUnion_ANullBranchOfAPairIsDeadWhereTheOtherKeepsNullOut`,
   `schema.TestUnion_APairWhoseElectedVariantsAllAdmitNullAloneKeepsThem`,
   `schema.TestUnion_ADeadNullBranchOfAPairIsReportedByTheNullKeptOut`,
@@ -4654,7 +4861,7 @@ judged as one whose branches declare shape.
   `schema.TestAdmission_ACapStopsTheElectionsSummaryAlone`,
   `schema.TestDeadBranch_ReadsABranchPastTheCapsByItsKinds`,
   `e2e.TestCompile_ARestOfAValueSetIsNotSaidToRefuseABranchItAdmits`,
-  `e2e.TestCompile_AUnionBesideAnyRestDrawsOneWarningAtMost`, `schema.TestOneOf_CoDeclaredNotDistributedReasons`, `schema.TestLower_AllOfWithOneOfKeepsBoth`,
+  `e2e.TestCompile_AUnionBesideAnyRestDrawsOneWarningPerUnionAtMost`, `schema.TestOneOf_CoDeclaredNotDistributedReasons`, `schema.TestLower_AllOfWithOneOfKeepsBoth`,
   `e2e.TestAllOfUnion_AUnionSharingNoKindWithTheRestIsKeptNotDistributed`,
   `schema.TestOneOf_CoDeclaredKeywordsEveryBranchSaysLeaveTheUnionAlone`,
   `schema.TestOneOf_CoDeclaredTypeReadsNullableByItsDialect`,
@@ -4776,7 +4983,10 @@ intersection combinator ([boundaries](../ir/boundaries.md#deliberate-exclusions)
 — the most it can express there — and each keyword passed over is kept verbatim in
 `Unmodeled["openapi:<keyword>"]` under `degraded_lowering` at that keyword's own pointer, reported
 as one `openapi/degraded-construct` naming what was picked and what was kept: an info, and a
-warning where a parameter's or header's `schema` is passed over for its `content`. A `const` and an
+warning where a parameter's or header's `schema` is passed over for its `content`. An `enum` the
+`const` a position lowers as passes over is kept and reported so wherever either is written, beside
+the `allOf` or on any of its entries: `{allOf: [{enum: [a, b]}, {const: b}]}` keeps the `enum` as
+`{enum: [a, b], const: b}` does, with that one info at the schema. A `const` and an
 `enum` sharing no member admit no value at all, which [`enum-const`](#enum-const) lowers and reports
 in place of that info. Two consequences
 are deliberate. The elected combinator still becomes a `Union` rather than degrading to the top
@@ -4840,6 +5050,7 @@ asserts, and keeps nothing, and a `type` beside an `allOf` that refines is
 - Cases: `codeclared-keywords`, `codeclared-schema-content`, `allof-value-set-beside-entry`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestCoDeclaredFamily_EveryPassedOverKeywordIsKept`,
+  `schema.TestAllOf_AnEnumAConstElsewherePassesOverIsKeptAsFlat`,
   `schema.TestCoDeclaredFamily_UnpreservableIsNotAnnounced`,
   `schema.TestUnionCombinators_AKeptBranchSetDropsAnExtensionNoJSONHolds`,
   `e2e.TestElection_BothKeywordsElectTheOneOfWhicheverIsWrittenFirst`,
@@ -5142,7 +5353,8 @@ by two primitives; a nullable branch; a construct a branch keeps verbatim for an
 vendor extension, such as a constraint its `Literal` has no home for, which narrows the branch and
 would not narrow a member; a branch whose `Provenance.Inferred` names a heuristic, whose mark no
 member could carry; one fact two places say of one value; and a bound written beside the union,
-which its `Constraints` hold ([`constraints`](#constraints)) and an `Enum` has no field for. A union
+which its `Constraints` hold ([`constraints`](#constraints)) and the pass moves onto no `Enum`,
+whose `Constraints` no compiler fills yet ([enums](../ir/enums.md#bounds)). A union
 of numbers, or of values of several kinds, is outside this rule and stays a union.
 
 - Cases: `string-const-union`
@@ -5199,7 +5411,15 @@ with it, their members read as an election reads them, admits no value, flat as 
 it, the closed `Enum` of that type with no member; of lists, of objects or of differing value
 types, which type no `Enum`, the bottom a `false` schema lowers to
 ([`whole-schema-fallbacks`](#whole-schema-fallbacks)), keeping, written flat, each keyword beside
-them under its own key and, on an entry, the entry whole. Each keeps the `const` and the `enum`
+them under its own key and, on an entry, the entry whole. An `enum: []` beside a `const`, another
+`enum`, or a `$ref` to a schema stating a type or a set lies within it, so it is the one fact,
+flat, on entries, beside the `allOf` or beside the `$ref`, wherever each is written: the closed
+`Enum` with no member the other set's values or the target's type type, as a `Literal` of a
+`const` is typed and `{type: string, enum: []}` is, the top type where no primitive types them,
+keeping an inline set verbatim under its writer's key
+([`allof-inline-residue`](#allof-inline-residue)) and nothing of a `$ref`, whose target states its
+own, its one report the `openapi/empty-enum` warning where the `enum: []` is written; the
+conjuncts beside it share a value, write no union, and say nothing else but notes. Each other pair keeps the `const` and the `enum`
 verbatim (`degraded_lowering`) and is reported once, as an `openapi/unsatisfiable-schema` warning in
 place of the info [`competing-keywords`](#competing-keywords) draws: at the schema writing them, but
 where they make the position holding the entry the bottom, the bottom's own, naming the entry as
@@ -5234,6 +5454,11 @@ lowered first.
   `schema.TestEnum_ReportsWhyAFormatStayedVerbatim`,
   `schema.TestScalar_AnEncodedFormatBesideAValueSetLowersAsByteDoes`,
   `schema.TestEnum_NarrowsARedeclaredPrimitiveInEitherOrder`,
+  `schema.TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues`,
+  `schema.TestEmptyEnum_BesideAConstTypedByNoPrimitiveIsTheTopType`,
+  `schema.TestEmptyEnum_BesideARefIsTheClosedEmptyEnumOfItsTarget`,
+  `schema.TestEmptyEnum_TheEntrySpellingLowersAsBesideTheAllOf`,
+  `schema.TestEmptyEnum_BesideARefStatingNoKindKeepsTheRef`,
   `schema.TestEnumAsUnion_UnconvertibleMemberBecomesAny`,
   `schema.TestEnumAsUnion_ExclusiveWhereNoInstanceMatchesTwoEntries`,
   `schema.TestNullableInference_AnEnumsNullMemberFollowsTheReadingInForce`,
@@ -5679,9 +5904,17 @@ written beside it, but for a number carried as text, whose `Constraints` speak o
 numeric bound no string instance, so each value bound written beside it is kept verbatim under
 `openapi:<keyword>` (`no_ir_home`) on the `Scalar` alone with an info `openapi/degraded-construct`
 at it, one an inline `allOf` entry writes, and one beside an `allOf` whose inline principal it is,
-the same way ([`allof-inline-residue`](#allof-inline-residue)), both on the `Union` where the
-principal is a type list whose `string` variant carries the number, where the flat spelling keeps
-them on that variant, and neither the `Scalar` nor a property or parameter carrying it holds one. A
+the same way ([`allof-inline-residue`](#allof-inline-residue)), on the `string` variant where the
+principal is a type list carrying the number there, as the flat spelling keeps them, and neither
+the `Scalar` nor a property or parameter carrying it holds one. Writers of one bound, the node's
+own schema among them, meet as any bound's do, and the node keeps the writing of the value they
+meet in, its own schema's before a conjunct's and of conjuncts the first, each other writing kept
+nowhere: `minimum: 31` on one entry and `minimum: 40` on another keep the `40`. Where none writes
+that value, two steps whose common multiple neither writes, the node keeps the value, `6` of `2` and
+`3`, its info naming it, but beside an inline principal kept whole, which holds that value with it,
+each writer's own is kept as written, the position's under its key and an entry's under the entry's;
+writers meeting in none, two patterns, keep their entries whole, reported as conjuncts that
+disagree. A
 type list whose other listed type pairs with the format leaves its `string` variant the text,
 which reads a length or a `pattern` written beside it or beside an `allOf` whose principal the list
 is, as each variant reads the bounds of its kind there, and nothing keeps or reports them. The table is the same at every minor, and a pairing of `format`
@@ -5692,6 +5925,10 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
 - Cases: `encoding-byte`, `scalar-format`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestLower_ATypeArraysFormatIsTheVariantsItPairsWith`,
+  `e2e.TestNumberText_TwoWritersOfABoundMeet`,
+  `e2e.TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt`,
+  `schema.TestScalar_StepsPastAWholePrincipalKeepEachWriter`,
+  `schema.TestScalar_WritersOfATextVariantsBoundMeet`,
   `schema.TestScalar_UnknownFormatPerBaseType`,
   `schema.TestScalar_EncodedFormatPairings`,
   `schema.TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt`,
@@ -5699,7 +5936,6 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
   `schema.TestScalar_ANumberAsTextIsItsNumberOnAString`,
   `schema.TestScalar_ANumberAsTextKeepsItsBoundsVerbatim`,
   `e2e.TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat`,
-  `e2e.TestNumberText_TwoWritersOfABoundKeepBoth`,
   `schema.TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere`,
   `schema.TestLower_NamedScalarComponentResolves`,
   `merge.TestKindOf_ANumberAsTextIsAString`,
@@ -5940,14 +6176,18 @@ position draws an info `openapi/degraded-construct` saying the type decides over
 naming only `null`, with neither beside it, lowers so too, not to the top type behind a nullable
 reference, which admits every value: `{anyOf: [{}, {type: "null"}]}` lowers to that, and a consumer
 could not tell the two apart. The `Enum`'s `ValueType` is what the schema's `type` and `format`
-select, as an enumeration's is, the top type where they select none. A keyword the `Enum` has no
+select, as an enumeration's is, the top type where they select none, and no other conjunct of an
+`allOf` narrows it, as none admits a value of a type it names: `{allOf: [{type: [string, 'null']},
+{type: 'null'}]}` is the `Enum` `{type: 'null'}` is, written beside the `allOf` or on an entry, and
+so is its 3.0 spelling with `enum: [null]`. A keyword the `Enum` has no
 field for, such as `properties`, `items`, a `format` or a bound, is kept unread
 ([`shape-applicator`](#shape-applicator)) under `openapi:<keyword>` (`degraded_lowering`), with an
 info `openapi/degraded-construct` at the schema, and the `type` draws nothing, an `Enum` with no
 member typing no value. A schema writing a `$ref`, a union or an `allOf` admits what they say as
 well as what its own keywords do, so it lowers as they decide: a `$ref` to a schema of `null` alone
 names that schema's `Enum`, nullable as the reference reads it ([`ref-use-site`](#ref-use-site)),
-and an `allOf` of one alone refines to it ([`allof-refinement`](#allof-refinement)). A union's
+and an `allOf` of one alone refines to it, as do conjuncts admitting null alone together
+([`allof-refinement`](#allof-refinement)). A union's
 branch of `null` alone, written in place, is that union's `null` rather than a variant
 ([`union-null-variant`](#union-null-variant)), so each spelling of `null` alone lowers to the one IR
 wherever it stands.
@@ -5962,6 +6202,7 @@ wherever it stands.
   `schema.TestLowerNullAlone_IsToldFromTheTopType`,
   `schema.TestLowerNullAlone_KeepsWhatTheEnumCannotHold`,
   `schema.TestRefinement_ANullOnlyEntryIsTheNull`,
+  `schema.TestNullJoint_A30NullEntryLowersAsItsTwin`,
   `schema.TestEnum_ATypeOfNullAloneDecidesOverItsMembers`,
   `schema.TestNullAlone_ALiftedBranchKeepsTheMembersItsTypeExcludes`,
   `e2e.TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum`
@@ -6060,7 +6301,10 @@ it does any kept under `Unmodeled` ([`allof-redeclared-property`](#allof-redecla
 of two such counts the later declaration's is kept and the other is reported and kept with its
 declaration. A count literal that is no non-negative integer is the rule table's to report
 ([`validation`](#validation)) and reaches no field, nor is it kept. A number carried as text holds
-no bound ([`string-formats`](#string-formats)).
+no bound ([`string-formats`](#string-formats)). A `$ref` landing on no schema with a bound beside
+it, or as the one entry of an `allOf` with a bound beside the `allOf`, cuts nothing: the position
+lowers as the same schema without the `$ref` does, its own `type` deciding the node that holds the
+bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
 
 - Cases: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`
 - Codes: `openapi/invalid-numeric-literal`, `openapi/invalid-exclusive-bound`,
@@ -6148,10 +6392,7 @@ no bound ([`string-formats`](#string-formats)).
   [`allof-redeclared-property`](#allof-redeclared-property) (#1889). A bound left unread is reported
   at its position, with the other unread keywords, not at the keyword. A bound beside an enum a
   promotion opens, which bounds the values it does not list, is kept verbatim as a closed one's is
-  (#2004). A `$ref` landing on no schema with a keyword beside it, or as the one entry of an `allOf`
-  with a keyword beside the `allOf`, makes the position a `Model` with no member, keeping the `$ref`
-  and each keyword a model has no home for, a `type` among them, rather than leaving the position's
-  own `type` to decide (#2091).
+  (#2004).
 
 ### `validation-only`
 
@@ -6282,11 +6523,18 @@ An expanded reference lowers to a `TypeRef` whose `Target` is the ID of the type
 names, the one a `$ref` to that position resolves to: a named source component's, or the type that
 position's pointer gives in its document's namespace ([identity](../ir/identity.md#across-documents)),
 built once, from the declaration there, whichever reference asks for it first. No node is minted or
-copied per use, so which reference or declaration lowers first decides nothing, and one written alone
-at a position no carrier holds is that position's type, as a `$ref` there would be, with no alias
-hoisted between. Its `Nullable` is
-what the keywords beside the reference admit, as beside a `$ref`; what its target admits is not read
-yet.
+copied per use, so which reference or declaration lowers first decides nothing, and one at a
+position no carrier holds, written alone or beside only keywords no node holds (`$anchor`,
+`$comment`, `$defs`, `$dynamicAnchor`, a `nullable` in a 3.1 or 3.2 document, `definitions` under
+draft-04, draft-06 or draft-07, `$recursiveAnchor` under 2019-09), is the type of the position it
+names, as a `$ref` there would be, with no alias hoisted between, at `items`, `prefixItems`,
+`additionalProperties`, a `oneOf` branch or a body. Its `Nullable` is what the keywords beside the
+reference admit, as beside a `$ref`, so a `nullable` beside it stays on the reference; what its
+target admits is not read yet. A `$ref`, or a `$dynamicRef` naming a JSON pointer, whose one other
+keyword is `definitions` under draft-04, draft-06 or draft-07 or `$recursiveAnchor` under 2019-09
+lowers to its target the same way at those positions and at an `allOf` entry, and a component
+written so over an object is the `Model` whose `Base` is its target that a component writing an
+annotation beside the `$ref` is, where it was a `Scalar` with that `Base`: its own ID changes kind.
 
 A reference is irreducible — and is then kept verbatim under `openapi:$dynamicRef` or
 `openapi:$recursiveRef` (`degraded_lowering`) with an info `openapi/degraded-construct` at it naming
@@ -6386,11 +6634,21 @@ whose type is no `string`, such as a number's `Scalar` hoisted for its format, a
 verbatim under `no_ir_home`, each under `openapi:<keyword>` and each reported as an info
 `openapi/degraded-construct` at it ([boundaries](../ir/boundaries.md#validation-only-constructs)).
 A `contentEncoding` on a string writing no format names what the string already is, the encoded
-text, so its `Encoding` names no `WireType` ([encodings](../ir/constraints.md#encodings)).
+text, so its `Encoding` names no `WireType` ([encodings](../ir/constraints.md#encodings)). The
+vocabulary reaches any conjunct, so the `Scalar` an `allOf`'s conjunct builds reads it off whichever
+conjunct writes it, `contentEncoding` alone and `contentMediaType` with the `contentSchema` it
+qualifies, one group, as written flat ([`allof-refinement`](#allof-refinement)). Beside a
+`$ref` to a scalar rooted at `string` or `bytes`, in either spelling, the three lower as a format
+selecting no primitive does there ([`allof-refinement`](#allof-refinement)): the position is a
+`Scalar` over the reference carrying the `Encoding`, keeping nothing. Over a chain carrying an
+`Encoding` of another name the position is the use of the reference, keeping each keyword under
+`degraded_lowering` with one info at the position, worded as for a kept `format`, as the node is a
+`Scalar`.
 
 - Cases: `content-vocabulary`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestContentVocabulary_LowersToEncoding`,
+  `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt`,
   `schema.TestContentVocabulary_KeptWhereNoEncodingHolds`,
   `schema.TestContentVocabulary_ANumberTakesNone`,
   `schema.TestLower_ATypeArraysContentIsTheStringVariants`
@@ -8108,7 +8366,9 @@ of its own is keyed beneath the scope its extensions use (`openapi:info/<key>`,
 any other, a value carrying a YAML anchor included. A schema keyword no field of the schema model names is kept the same way,
 reported as an info `openapi/unknown-schema-keyword`, because JSON Schema obliges an implementation
 to ignore a keyword it does not know, and a position that lowers to a shared node and carries no
-property or parameter hoists an alias for it to land on; `$comment`, `$dynamicAnchor` and
+property or parameter hoists an alias for it to land on, or over an object the `Model` composing
+it, where that node would keep it, a value no JSON value holds being reported at the position;
+`$comment`, `$dynamicAnchor` and
 `$dynamicRef`, and 2019-09's `$recursiveAnchor` and `$recursiveRef` where the schema's dialect
 defines them, are decided elsewhere and left out. A keyword the model names and the dialect the
 schema is read in does not define, which only `nullable` is, where the nullable-inference policy is

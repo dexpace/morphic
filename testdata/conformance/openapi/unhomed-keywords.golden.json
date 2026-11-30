@@ -59,6 +59,27 @@
     }
   ],
   "types": {
+    "type/anonymous/components/schemas/RefCarrier/properties/p": {
+      "kind": "scalar",
+      "id": "type/anonymous/components/schemas/RefCarrier/properties/p",
+      "name": {
+        "hint": "p"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/RefCarrier/properties/p"
+      },
+      "base": {
+        "target": "type/openapi/components/schemas/RefTargetStr",
+        "nullable": false
+      },
+      "encoding": {
+        "name": "email"
+      }
+    },
     "type/openapi/components/schemas/AllOfWithObjectType": {
       "kind": "model",
       "id": "type/openapi/components/schemas/AllOfWithObjectType",
@@ -454,7 +475,7 @@
           },
           "wireName": "p",
           "type": {
-            "target": "type/openapi/components/schemas/RefTargetStr",
+            "target": "type/anonymous/components/schemas/RefCarrier/properties/p",
             "nullable": false
           },
           "required": false,
@@ -468,16 +489,6 @@
           "eventPayload": false,
           "secret": false,
           "docs": {},
-          "unmodeled": {
-            "openapi:format": {
-              "reason": "degraded_lowering",
-              "value": "email",
-              "provenance": {
-                "source": 0,
-                "pointer": "/components/schemas/RefCarrier/properties/p/format"
-              }
-            }
-          },
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/RefCarrier/properties/p"
@@ -639,16 +650,6 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
-      "unmodeled": {
-        "openapi:format": {
-          "reason": "degraded_lowering",
-          "value": "email",
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/RefFormat/format"
-          }
-        }
-      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefFormat"
@@ -656,6 +657,9 @@
       "base": {
         "target": "type/openapi/components/schemas/RefTargetStr",
         "nullable": false
+      },
+      "encoding": {
+        "name": "email"
       }
     },
     "type/openapi/components/schemas/RefRequired": {
@@ -1007,7 +1011,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for required declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for required declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UntypedRequired"
@@ -1016,7 +1020,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for format declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for format declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UntypedFormat"
@@ -1025,7 +1029,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for discriminator declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for discriminator declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UntypedDiscriminator"
@@ -1043,7 +1047,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for properties declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for properties declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/ScalarWithProperties"
@@ -1061,7 +1065,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"primitive\", which has no home for items declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"scalar\", which has no home for items declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UnionWithItems"
@@ -1074,15 +1078,6 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UnionWithItems"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this position lowered to a use of one of its conjuncts, which has no home for format declared beside it; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/RefFormat"
       }
     },
     {
@@ -1110,15 +1105,6 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefAdditionalProperties/additionalProperties"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this position lowered to a use of one of its conjuncts, which has no home for format declared beside it; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/RefCarrier/properties/p"
       }
     },
     {
@@ -1153,7 +1139,7 @@
     {
       "format": "openapi@3.1",
       "path": "unhomed-keywords.yaml",
-      "hash": "157121e1a29447c90d4ee6f9919ab4e55d35fa9d2e75bd8f911011adfa783cdf"
+      "hash": "b7196d27d932b97e5bce05198a6a307bcba8f06fbe81168ad805401e0310356b"
     }
   ]
 }

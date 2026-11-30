@@ -16,11 +16,12 @@ import (
 
 // TestBind_ALoopOfAllOfLinksIsALoop pins the loops a chain of pure links
 // closes (docs/compilers/openapi.md#reference-cycles): an allOf of $refs
-// writing nothing but notes is a link, so a set of links and bare $refs none
-// of which leads out of it is one loop, reported at its least member, each
-// member's $ref on it and a $ref leading in not, in either declaration order.
-// A link leading out, an entry naming nothing, an entry that is no $ref and a
-// key other than a note each leave no loop.
+// writing nothing else saying anything of the instance, notes, identifiers,
+// meta keywords and extensions aside, is a link, so a set of links and bare
+// $refs none of which leads out of it is one loop, reported at its least
+// member, each member's $ref on it and a $ref leading in not, in either
+// declaration order. A link leading out, an entry naming nothing, an entry
+// that is no $ref and a key saying something each leave no loop.
 func TestBind_ALoopOfAllOfLinksIsALoop(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
@@ -43,6 +44,20 @@ func TestBind_ALoopOfAllOfLinksIsALoop(t *testing.T) {
 		{"every entry on the loop", []string{"A: {allOf: [" + ref("A") + ", " + ref("B") + "]}", "B: {allOf: [" + ref("A") + "]}"},
 			[]jsontext.Pointer{"/components/schemas/A", "/components/schemas/B"},
 			[]jsontext.Pointer{"/components/schemas/A/allOf/0", "/components/schemas/A/allOf/1", "/components/schemas/B/allOf/0"}, nil},
+		{"a self-link writing what says nothing", []string{"C: {allOf: [" + ref("C") + "], $anchor: c, $defs: {D: {}}, x-a: 1, $comment: k}"},
+			[]jsontext.Pointer{"/components/schemas/C"}, []jsontext.Pointer{"/components/schemas/C/allOf/0"}, nil},
+		{"a link nested in a single entry", []string{"A: {allOf: [{allOf: [" + ref("B") + "]}]}", "B: {allOf: [" + ref("A") + "]}"},
+			[]jsontext.Pointer{"/components/schemas/A", "/components/schemas/B"},
+			[]jsontext.Pointer{"/components/schemas/A/allOf/0/allOf/0", "/components/schemas/B/allOf/0"}, nil},
+		{"a link beside a true entry", []string{"A: {allOf: [" + ref("B") + ", true]}", "B: {allOf: [" + ref("A") + "]}"},
+			[]jsontext.Pointer{"/components/schemas/A", "/components/schemas/B"},
+			[]jsontext.Pointer{"/components/schemas/A/allOf/0", "/components/schemas/B/allOf/0"}, nil},
+		{"a link beside entries silent all through", []string{"A: {allOf: [{description: d}, " + ref("B") + ", {allOf: [{$comment: c}, true]}]}", "B: {allOf: [" + ref("A") + "]}"},
+			[]jsontext.Pointer{"/components/schemas/A", "/components/schemas/B"},
+			[]jsontext.Pointer{"/components/schemas/A/allOf/1", "/components/schemas/B/allOf/0"}, nil},
+		{"an entry writing what says nothing beside its $ref", []string{"A: {allOf: [{$ref: '#/components/schemas/B', description: d, $comment: c}]}", "B: {allOf: [" + ref("A") + "]}"},
+			[]jsontext.Pointer{"/components/schemas/A", "/components/schemas/B"},
+			[]jsontext.Pointer{"/components/schemas/A/allOf/0", "/components/schemas/B/allOf/0"}, nil},
 	} {
 		for _, reversed := range []bool{false, true} {
 			table := bound(t, linkSpec(tc.schemas, reversed), self)
@@ -73,18 +88,26 @@ func TestBind_ALoopOfAllOfLinksIsALoop(t *testing.T) {
 
 // TestBind_ASchemaSayingMoreThanALinkClosesNoLoop pins the cycles that stay
 // compositions: a link composing a $ref off the cycle, an entry naming nothing,
-// an inline entry, a key other than a note, and an allOf no entry of which is
-// a $ref each leave the table with no loop.
+// an inline entry, a key saying something of the instance, and an allOf no
+// entry of which is a $ref each leave the table with no loop. An extension
+// says nothing, so it no longer stands among them.
 func TestBind_ASchemaSayingMoreThanALinkClosesNoLoop(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
 	for name, schemas := range map[string][]string{
-		"a reference off the cycle": {"A: {allOf: [" + ref("B") + ", " + ref("O") + "]}", "B: {allOf: [" + ref("A") + "]}", "O: {type: object}"},
-		"an entry naming nothing":   {"A: {allOf: [" + ref("A") + ", {$ref: '#/nowhere'}]}"},
-		"an inline entry":           {"A: {allOf: [" + ref("A") + ", {type: string}]}"},
-		"a member":                  {"A: {allOf: [" + ref("A") + "], properties: {a: {type: string}}}"},
-		"an extension":              {"A: {allOf: [" + ref("A") + "], x-a: 1}"},
-		"no $ref entry":             {"A: {allOf: [{type: string}]}"},
+		"a reference off the cycle":     {"A: {allOf: [" + ref("B") + ", " + ref("O") + "]}", "B: {allOf: [" + ref("A") + "]}", "O: {type: object}"},
+		"an entry naming nothing":       {"A: {allOf: [" + ref("A") + ", {$ref: '#/nowhere'}]}"},
+		"an inline entry":               {"A: {allOf: [" + ref("A") + ", {type: string}]}"},
+		"a member":                      {"A: {allOf: [" + ref("A") + "], properties: {a: {type: string}}}"},
+		"an unevaluated keyword":        {"A: {allOf: [" + ref("A") + "], unevaluatedProperties: false}"},
+		"no $ref entry":                 {"A: {allOf: [{type: string}]}"},
+		"a kind beside an entry's $ref": {"A: {allOf: [{$ref: '#/components/schemas/B', type: string}]}", "B: {allOf: [" + ref("A") + "]}"},
+		"a member beside an entry's $ref": {"A: {allOf: [{$ref: '#/components/schemas/B', properties: {p: {}}}]}",
+			"B: {allOf: [" + ref("A") + "]}"},
+		"a false entry":                   {"A: {allOf: [" + ref("A") + ", false]}"},
+		"a nested link saying something":  {"A: {allOf: [{allOf: [" + ref("A") + "], type: string}]}"},
+		"a nested entry saying something": {"A: {allOf: [" + ref("A") + ", {allOf: [{$comment: c}, {minLength: 2}]}]}"},
+		"a nested allOf no list":          {"A: {allOf: [" + ref("A") + ", {allOf: {}}]}"},
 	} {
 		table := bound(t, linkSpec(schemas, false), self)
 		assert.Empty(t, table.Loops(), name)
@@ -119,6 +142,21 @@ func TestBind_ABudgetRunningOutLeavesTheLinksUnread(t *testing.T) {
 	cut := bound(t, src, cfg)
 	assert.True(t, cut.Exhausted())
 	assert.Empty(t, cut.Loops(), "a budget that runs out reads no link")
+}
+
+// TestBind_ABudgetRunningOutAmongSilentEntriesLeavesTheLinksUnread pins that
+// the entries a link sets aside are read within the table's budget: at every
+// limit below what the whole read costs, no loop of links is found.
+func TestBind_ABudgetRunningOutAmongSilentEntriesLeavesTheLinksUnread(t *testing.T) {
+	t.Parallel()
+	src := linkSpec([]string{"C: {allOf: [{$ref: '#/components/schemas/C'}, {allOf: [true, {allOf: [{$comment: c}, true]}]}]}"}, false)
+	full := bound(t, src, self)
+	require.Len(t, full.Loops(), 1)
+	for limit := 1; limit < full.Steps(); limit++ {
+		cfg := self
+		cfg.Limit = budget.AtMost(limit)
+		assert.Empty(t, bound(t, src, cfg).Loops(), "limit %d", limit)
+	}
 }
 
 // linkSpec writes schemas as the source's components, in reverse where

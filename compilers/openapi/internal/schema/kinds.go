@@ -50,6 +50,17 @@ func kindOfType(jsonSchemaTypeName statement.JSONSchemaTypeName) kindSet {
 	}
 }
 
+// loweredTypeKinds returns the kinds a schema writing the `type` word st alone
+// lowers to: those st names, and for a word no dialect defines the string its
+// scalar lowers over (baseForType), so a conjunct writing it admits what the
+// same schema written alone does.
+func loweredTypeKinds(st statement.JSONSchemaTypeName) kindSet {
+	if kinds := kindOfType(st); kinds != 0 {
+		return kinds
+	}
+	return kindString
+}
+
 // kindOfValue returns the JSON kind of value.
 func kindOfValue(value ir.Value) kindSet {
 	switch value.Kind {
@@ -126,8 +137,9 @@ func instanceWords(kindSetValue kindSet) string {
 
 // declaredInstanceTypes is the set schema's own `type` keyword states. A schema
 // writing none excludes nothing, whatever else it writes: `properties` alone
-// constrains objects and admits a string. A word no dialect defines says
-// nothing either: load reports it, so it is no conjunct's to contradict another.
+// constrains objects and admits a string. A word no dialect defines, which load
+// reports, excludes nothing in this reading; the kinds a conjunction admits
+// read it as its scalar lowers (loweredTypeKinds).
 func declaredInstanceTypes(schema *statement.Schema) kindSet {
 	declared := schema.Types()
 	if len(declared) == 0 {

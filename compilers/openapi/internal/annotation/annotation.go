@@ -6,7 +6,6 @@ package annotation
 import (
 	"encoding/json/jsontext"
 	"fmt"
-	"iter"
 	"slices"
 	"strconv"
 
@@ -327,6 +326,25 @@ func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc prov
 	return out, diags
 }
 
+// ReadKeeps reports whether Read, reading schema as a declaration's own schema
+// in dialect, with no folded entry, referent or closure, keeps anything of it
+// that only a node holds: a doc, a deprecation, a redaction, XML hints, an
+// example or an Unmodeled entry. It asks Read itself, as a cheap necessary
+// condition a caller checks before building a node to judge what it holds:
+// answering false where that node would hold something drops it, a defect
+// tests catch, while answering true where it holds nothing costs only that
+// build, so XML hints count however empty.
+func ReadKeeps(schema *statement.Schema, dialect Dialect) bool {
+	set, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: schema, Dialect: dialect}, "", provenance.Doc{})
+	if set.Deprecated || set.Sensitive || set.XML != nil {
+		return true
+	}
+	if set.Docs.Summary != "" || set.Docs.Description != "" || len(set.Docs.ExternalDocs) > 0 {
+		return true
+	}
+	return len(set.Examples) > 0 || len(set.Unmodeled) > 0
+}
+
 // VoiceKept is what one voice of a site keeps verbatim, written at At, and the
 // reports of its reading.
 type VoiceKept struct {
@@ -488,15 +506,11 @@ func unmodeledAt(schema *statement.Schema, pointer jsontext.Pointer, doc provena
 // `$schema` as the dialect a schema it roots is read in.
 var dialectKeywords = [...]string{"$id", "$schema", "$vocabulary"}
 
-// DialectKeywords yields the JSON Schema resource and dialect keywords the IR
-// keeps out of scope (dialectKeywords). Each reader ranges over its own
-// sequence, so none can change what another reads.
-func DialectKeywords() iter.Seq[string] { return slices.Values(dialectKeywords[:]) }
-
-// DialectKeyword reports whether keyword is one of DialectKeywords.
+// DialectKeyword reports whether keyword is one of the JSON Schema resource and
+// dialect keywords the IR keeps out of scope (dialectKeywords).
 func DialectKeyword(keyword string) bool { return slices.Contains(dialectKeywords[:], keyword) }
 
-// dialectRead is what keyword, one of DialectKeywords or draft 4's `id`, is
+// dialectRead is what keyword, one of dialectKeywords or draft 4's `id`, is
 // read for beyond being kept, its schema's dialect reading its identifier as
 // dialect says: an identifier for reference resolution alone, and for nothing
 // where the dialect ignores it, or spells it `id` and keyword is `$id`;
@@ -522,7 +536,7 @@ func dialectRead(keyword string, dialect Dialect) string {
 
 // dialectAt keeps each dialect keyword schema declares verbatim and announces
 // it, so the exclusion is visible in the output rather than only in this
-// comment: those DialectKeywords names, and draft 4's `id` where dialect says
+// comment: those dialectKeywords names, and draft 4's `id` where dialect says
 // schema is read in a dialect spelling its identifier so.
 func dialectAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect) (ir.Unmodeled, []ir.Diagnostic) {
 	var unmodeled ir.Unmodeled
@@ -536,7 +550,7 @@ func dialectAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenanc
 	return unmodeled, diags
 }
 
-// KeepDialectKeyword keeps keyword, one of DialectKeywords or draft 4's `id`,
+// KeepDialectKeyword keeps keyword, one of dialectKeywords or draft 4's `id`,
 // verbatim on unmodeled where schema, the schema at pointer, writes it, out of
 // scope, and announces it at the keyword, as dialectAt does for each one a site
 // writes.

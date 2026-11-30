@@ -23,6 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/operation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
 	"github.com/dexpace/morphic/compilers/openapi/internal/pagination"
@@ -260,7 +261,9 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 		return nil, acc.List(), err
 	}
 	rewritePrunedFoldDiagnostics(settled, out.Types, schema.PrunedDiagnostics(serviceContext.Ctx))
-	acc.AppendAll(settled)
+	// The member fold's reports are said once now, over what pruning left: a
+	// merged report's message changes, so the rewrite above reads them first.
+	acc.AppendAll(merge.ReportOnce(settled, out.Types))
 	acc.AppendAll(pruneDiags)
 	// What is read once the document is whole is read here, in the one order
 	// docs/compilers/openapi.md#policies gives: links, then promotions, then

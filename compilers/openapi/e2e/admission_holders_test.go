@@ -77,7 +77,7 @@ func TestCompile_AVariantIsReadWithEverySchemaHoldingItsUnion(t *testing.T) {
 								uncompared = append(uncompared, string(diagnostic.Provenance.Pointer))
 							}
 						}
-						assert.ElementsMatch(t, []string{"/components/schemas/Coll1/allOf/0", "/components/schemas/Coll2/allOf/0/properties/r"},
+						assert.ElementsMatch(t, []string{"/components/schemas/Common/properties/r", "/components/schemas/Coll2/allOf/0/properties/r"},
 							uncompared, "each order reports the two types the merge does not compare")
 						target := second.target
 						if target == "" {

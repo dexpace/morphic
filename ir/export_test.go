@@ -145,3 +145,15 @@ func NewEditorWithin(limit int, doc *Document) *Editor {
 	editor.tree.index(editor.out.Services, limit)
 	return editor
 }
+
+// StepBoundWork is stepBound over text, for the cost rows that hold a step
+// meet's refusal to bounded work: whether a meet refuses the step unread, and
+// the digits and divisions it read to say so.
+func StepBoundWork(text string) (passes bool, work int, err error) {
+	decimal, err := ParseDecimal(text)
+	if err != nil {
+		return false, 0, err
+	}
+	passes, work = stepBound(decimal)
+	return passes, work, nil
+}

@@ -56,3 +56,28 @@ func TestNullCycle_TheFixpointHoldsToItsBound(t *testing.T) {
 	_, unsited := refNullRef(serviceContext.Ctx, "type/x", members[0], nullSite{})
 	assert.Empty(t, unsited, "a schema read across a reference reports at its own site")
 }
+
+// TestNullLift_ALiftAskedInsideAnotherIsNotTrusted holds a null branch beside
+// an object keeping null out, whose null the policy lifts for the whole
+// schema when read alone, to no lift where it is asked while another lift's
+// union reading is under way, which reads only verdicts already settled: the
+// schema is recorded as unlifted, and its site draws the invariant's error.
+func TestNullLift_ALiftAskedInsideAnotherIsNotTrusted(t *testing.T) {
+	t.Parallel()
+	spec := openapitest.ComponentSpecVer("3.1.0", `    L: {type: object, properties: {a: {type: string}}, oneOf: [{type: 'null'}]}
+`)
+	alone := servicetest.Context(t, spec, service.Policy{})
+	assert.True(t, nullVerdictOf(alone.Ctx, heldAt(alone.Ctx, "/components/schemas/L")).admits(alone.Ctx), "read alone, the branch's null is lifted")
+
+	nested := servicetest.Context(t, spec, service.Policy{})
+	st := heldAt(nested.Ctx, "/components/schemas/L")
+	store := nullVerdictStore(nested.Ctx)
+	store.lifting = true
+	assert.False(t, nullVerdictOf(nested.Ctx, st).admits(nested.Ctx), "asked inside another lift, none is read")
+	require.True(t, store.unlifted[st])
+	_, diags := refNullRef(nested.Ctx, "type/x", st, siteAt("/components/schemas/L"))
+	require.Len(t, diags, 1)
+	assert.Equal(t, ir.SeverityError, diags[0].Severity)
+	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
+	assert.Contains(t, diags[0].Message, "inside another schema's union reading")
+}

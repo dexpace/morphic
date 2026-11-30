@@ -132,11 +132,12 @@ the instances of a concrete base are a payload as its subtypes' are, as an OpenA
 name the schema declaring the `discriminator`, and the base's own shape is a variant of every
 reference to it ([a polymorphic base](../emitters/refine/unions.md#a-polymorphic-base)). An
 `Abstract` model has no instance of its own, so `pass.Validate` refuses a route to it from its own
-`Mapping` or `Default` as one to a type that is no variant (`pass/discriminator-missing-variant`).
-The base carries no `DiscriminatorValue` for its own route: that field is the tag a discriminator on
-an ancestor routes a model by, which no ancestor of the base holds, and the base's route is its
-`Mapping` entry, so the fact has one home. `ir.IsSubtype` stays irreflexive: this is a clause of the
-route, not of the subtype relation every other reader of it asks.
+`Mapping`, `DecodeOnlyRoutes` or `Default` as one to a type that is no variant
+(`pass/discriminator-missing-variant`). The base carries no `DiscriminatorValue` for its own route:
+that field is the tag a discriminator on an ancestor routes a model by, which no ancestor of the
+base holds, and the base's route is its `Mapping` entry, so the fact has one home. `ir.IsSubtype`
+stays irreflexive: this is a clause of the route, not of the subtype relation every other reader of
+it asks.
 
 ## Composition
 

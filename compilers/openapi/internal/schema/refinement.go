@@ -5,6 +5,7 @@ package schema
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
@@ -28,8 +29,9 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		ref, diags := schemaRefHomed(loweringContext, ts, depth, entry.schema, entry.pointer, annotation.HomeOwnNode)
 		return builtPosition{id: ref.Target}, diags
 	}
-	st := stand{of: schema, at: pointer, homes: boundsHeldAt(loweringContext, schema, pointer)}
-	built, ref, diags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, st)
+	st := stand{of: schema, at: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), twin: refinementValue.besideRef.twinOf(entry.schema.Schema)}
+	built, ref, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, st)
+	diags := slices.Concat(bodyDiags, afterDiags)
 	if built.node != nil {
 		// The node keeps the content vocabulary the entry writes where it holds
 		// none, as the entry's own node would (recordUnplacedContent).
@@ -60,13 +62,14 @@ func resolveBeaten(loweringContext lowering.Ctx, ts *compile.Types, refinementVa
 // owns, nil for none. Only a $ref principal makes it a use of a conjunct, named
 // as comp's subject names them; electing none lowers by the keywords beside
 // them (undecidedShape); an inline principal is named as written alone: the
-// reference it collapses or expands to (referenceOutcomeKeywords), its node as
-// its builder names it (named), else the node standing or the
-// shared primitive.
+// reference it collapses or expands to (referenceOutcome), its node as its
+// builder names it (named), else the node standing or the Scalar keeping.
 func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, principal *allOfEntry, standing ir.TypeDef,
 	named string,
 ) string {
 	switch {
+	case principal == nil && decisionOf(loweringContext, schema).nullJoint:
+		return nodeShape(ir.KindEnum)
 	case principal == nil:
 		return undecidedShape
 	case principal.schema.Ref != nil && comp.subject() == "this schema":
@@ -81,7 +84,10 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 			_, key, _ := unionBranches(loweringContext, schema, principal.schema.Schema)
 			return "the Union of its " + key
 		}
-	} else if _, shape := referenceOutcomeKeywords(loweringContext, principal.schema.Schema, principal.pointer); shape != "" {
+	} else if shape, _ := referenceOutcome(loweringContext, principal.schema.Schema, principal.pointer); shape == expandedShape ||
+		shape == collapsedShape && unionCollapses(loweringContext, schema, principal.schema.Schema) {
+		// A union the position's conjunction leaves null alone or with a dead
+		// branch is no collapse there, however it reads alone.
 		return shape
 	}
 	if named != "" {
@@ -90,7 +96,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	if standing != nil {
 		return nodeShape(standing.Kind())
 	}
-	return nodeShape(ir.KindPrimitive)
+	return nodeShape(ir.KindScalar)
 }
 
 // primitiveKinds are the kinds a primitive holds.

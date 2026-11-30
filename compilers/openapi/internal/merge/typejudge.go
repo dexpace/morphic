@@ -267,7 +267,7 @@ func (r registry) composes(id, target ir.TypeID) bool {
 		if !ok {
 			continue
 		}
-		for _, part := range ComposedOf(td) {
+		for _, part := range ir.ComposedOf(td) {
 			if part == target {
 				return true
 			}
@@ -278,27 +278,6 @@ func (r registry) composes(id, target ir.TypeID) bool {
 		}
 	}
 	return false
-}
-
-// ComposedOf returns the types td says its values are also values of: an
-// alias scalar's Base, and a model's Base and Mixins.
-func ComposedOf(td ir.TypeDef) []ir.TypeID {
-	var parts []ir.TypeID
-	switch t := td.(type) {
-	case *ir.Scalar:
-		if t.Base != nil {
-			parts = append(parts, t.Base.Target)
-		}
-	case *ir.Model:
-		if t.Base != nil {
-			parts = append(parts, t.Base.Target)
-		}
-		for _, typeRef := range t.Mixins {
-			parts = append(parts, typeRef.Target)
-		}
-	default:
-	}
-	return parts
 }
 
 // bothModels returns a and b as models, and false where either is not one.
@@ -1119,7 +1098,7 @@ func (k valueKind) admits(value ir.Value) bool {
 	case k.unjudged:
 		return false
 	case k.format == "":
-		return Admits(k.primitive, value)
+		return ir.PrimitiveAdmits(k.primitive, value)
 	default:
 		inFormat, _ := admitsFormat(k.format, value)
 		return inFormat
@@ -1280,7 +1259,7 @@ func (r registry) admitsAt(ref ir.TypeRef, value ir.Value, depth int) bool {
 	}
 	switch t := td.(type) {
 	case *ir.Primitive:
-		return Admits(t.PrimitiveKind, value)
+		return ir.PrimitiveAdmits(t.PrimitiveKind, value)
 	case *ir.Any:
 		return true
 	case *ir.Enum:

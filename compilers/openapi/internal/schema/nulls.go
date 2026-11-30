@@ -147,13 +147,23 @@ func refNullRef(loweringContext lowering.Ctx, target ir.TypeID, js *statement.St
 
 // nullBoundFindings is the error js, written at site, draws where the
 // fixpoint settling the cycle holding it passed its bound (fixpointReadLimit),
-// which no cycle can: its null is the compiler's fault, not the source's.
+// which no cycle can, or its lift was asked inside another's union reading
+// (liftNull), which reads none unsettled: its null is the compiler's fault,
+// not the source's.
 func nullBoundFindings(loweringContext lowering.Ctx, js *statement.Statement, site nullSite) []ir.Diagnostic {
-	if !site.ok || !nullVerdictStore(loweringContext).overran[js] {
+	store := nullVerdictStore(loweringContext)
+	switch {
+	case !site.ok:
+		return nil
+	case store.overran[js]:
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, site.at,
+			"the null this schema admits was read past the bound its cycle's fixpoint is held to, which no cycle reaches")}
+	case store.unlifted[js]:
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, site.at,
+			"the null this schema admits was read inside another schema's union reading, which reads no schema unsettled")}
+	default:
 		return nil
 	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, site.at,
-		"the null this schema admits was read past the bound its cycle's fixpoint is held to, which no cycle reaches")}
 }
 
 // nullSite is where a schema the null reading reports on is written, or none.

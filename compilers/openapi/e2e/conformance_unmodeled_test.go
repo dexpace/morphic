@@ -115,15 +115,18 @@ func assertUnhomedKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 // where it did not run at all (GitHub #283). $ref is an ordinary 2020-12
 // keyword, so the keywords beside it are a conjunct of the position, lowered as
 // they are beside an allOf of the $ref: each typed on the node the position
-// lowers to, or kept on it once, with an info where something is kept.
+// lowers to, or kept on it once, with an info where something is kept. A
+// format selecting no primitive restricts the reference with its Encoding, at
+// a carrier on a node of the position's own.
 func assertRefSiteKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
 	format, ok := doc.Types[componentID("RefFormat")].(*ir.Scalar)
-	require.True(t, ok, "a format beside a $ref to a string is a use of it")
+	require.True(t, ok, "a format beside a $ref to a string is a restriction of it")
 	require.NotNil(t, format.Base)
 	assert.Equal(t, componentID("RefTargetStr"), format.Base.Target)
-	assert.JSONEq(t, `"email"`, string(unmodeledEntry(t, format.Unmodeled, "openapi:format").Value))
-	assert.Len(t, format.Unmodeled, 1)
+	assert.Equal(t, &ir.Encoding{Name: "email"}, format.Encoding)
+	assert.Empty(t, format.Unmodeled)
+	assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/RefFormat"))
 
 	for name, kind := range map[string]ir.TypeKind{"RefEnum": ir.KindEnum, "RefConst": ir.KindLiteral} {
 		td := kindNode(t, doc, componentID(name))
@@ -133,7 +136,7 @@ func assertRefSiteKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 		assert.JSONEq(t, `"#/components/schemas/RefTargetStr"`, string(entry.Value), name)
 		assert.Len(t, td.Common().Unmodeled, 1, name)
 	}
-	for _, name := range []string{"RefFormat", "RefEnum", "RefConst"} {
+	for _, name := range []string{"RefEnum", "RefConst"} {
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 			diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name), name)
 	}
@@ -173,10 +176,12 @@ func assertRefSiteKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	require.True(t, ok)
 	property, ok := propertyByWire(carrier, "p")
 	require.True(t, ok)
-	assert.Equal(t, componentID("RefTargetStr"), property.Type.Target,
-		"a carrier hoists no node, so it still resolves straight to the target")
-	assert.JSONEq(t, `"email"`, string(unmodeledEntry(t, property.Unmodeled, "openapi:format").Value),
-		"and keeps the keyword on itself instead")
+	restricted, ok := doc.Types[property.Type.Target].(*ir.Scalar)
+	require.True(t, ok, "the restriction stands on a node of the property's own, as the flat spelling's Scalar does")
+	require.NotNil(t, restricted.Base)
+	assert.Equal(t, componentID("RefTargetStr"), restricted.Base.Target)
+	assert.Equal(t, &ir.Encoding{Name: "email"}, restricted.Encoding)
+	assert.Empty(t, property.Unmodeled, "and the carrier keeps nothing")
 }
 
 // assertUnionBesideRef pins oneOf/anyOf and allOf co-declared beside a $ref at
@@ -339,13 +344,14 @@ func assertAllOfInlineResidue(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		diagsAt(diags, "openapi/validation-only-keyword", "/components/schemas/Narrowed/allOf/1"),
 		"an entry that only narrows the model is info")
 
-	contradicted, ok := doc.Types[componentID("Contradicted")].(*ir.Model)
-	require.True(t, ok)
-	entry = unmodeledEntry(t, contradicted.Unmodeled, "openapi:allOf/1")
+	contradicted, ok := doc.Types[componentID("Contradicted")].(*ir.Enum)
+	require.True(t, ok, "entries sharing only null are the null type")
+	entry = unmodeledEntry(t, contradicted.Unmodeled, "openapi:maxLength")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
-		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/Contradicted/allOf/1"),
-		"an entry excluding object contradicts the composed model and is a warning")
+	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
+		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/Contradicted/allOf/1"),
+		"what the entry keeps is reported where written")
+	assert.Empty(t, diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/Contradicted/allOf/1"))
 
 	rebased, ok := doc.Types[componentID("Rebased")].(*ir.Model)
 	require.True(t, ok)
@@ -1730,7 +1736,7 @@ func assertKeywordsAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Dia
 	}{
 		{"Bare", typeByName(doc, "Bare"), []string{"format"}, `a node of kind "union"`},
 		{"Dist", typeByName(doc, "Dist"), []string{"format", "maxItems"}, "a union of models"},
-		{"Dyn", typeByName(doc, "Dyn"), []string{"discriminator", "format"}, "$dynamicRef expands to"},
+		{"Dyn", typeByName(doc, "Dyn"), []string{"format"}, `a node of kind "model"`},
 		{"NoObjectVariant", typeByName(doc, "NoObjectVariant"), []string{"properties"}, `a node of kind "union"`},
 		{"NoArrayVariant", typeByName(doc, "NoArrayVariant"), []string{"items", "maxItems"}, `a node of kind "union"`},
 		{"NoRouting", typeByName(doc, "NoRouting"), []string{"discriminator"}, `a node of kind "union"`},

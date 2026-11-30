@@ -4,7 +4,10 @@
 package schema
 
 import (
+	"strconv"
+
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -12,12 +15,12 @@ import (
 
 // nullFindings returns an info at each null the nullable-inference policy
 // reads in where site's position writes it and its version does not, each
-// saying why: none while the policy is off, a null then admitting only what
-// its version says, nor where site is none. Beside a reference, each conjunct
-// stating the null the policy widens the reference by is reported, at its
-// `nullable` or, for value keywords, at the object writing them, and so is a
-// `nullable: true` it widens nothing by; holding no reference, each
-// `nullable: true` its version leaves without a null is.
+// saying why, and none while the policy is off or where site is none. Beside a
+// reference, each conjunct stating the null the policy widens it by is
+// reported, at its `nullable` or at the object writing value keywords, and so
+// is a `nullable: true` widening nothing; holding none, each `nullable: true`
+// its version leaves without a null is; and so is a union branch whose null
+// the policy lifts for the whole schema (liftNull).
 func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nullSite) []ir.Diagnostic {
 	if !site.ok || !loweringContext.NullableInference.Honours() || st.Truth != statement.Stated {
 		return nil
@@ -39,8 +42,27 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, code, nullableAt(at), "%s", message))
 		}
 	}
-	return out
+	return append(out, liftedFinding(loweringContext, st, read, site)...)
 }
+
+// liftedFinding is the info at the branch, written under site, whose null the
+// nullable-inference policy lifts for the whole of st (liftNull), where st's
+// verdict admits null that read, what its conjuncts conjoin to, does not; none
+// where it lifts none.
+func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read nullConjunctionRead, site nullSite) []ir.Diagnostic {
+	if nullVerdictStore(loweringContext).of[st].lenient != nullAdmittedByReference || read.verdict().lenient == nullAdmittedByReference {
+		return nil
+	}
+	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()
+	at := site.at + elected.rel + ids.Ptr(elected.keyword, strconv.Itoa(readElectedUnion(loweringContext, st.Schema).lifted))
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", liftedBranchFinding)}
+}
+
+// liftedBranchFinding is the message of a null branch the nullable-inference
+// policy lifts for the whole schema beside a rest keeping null out.
+const liftedBranchFinding = "this branch admits null alone and the rest of the schema keeps null out, which JSON Schema " +
+	"conjoins to no value, but the nullable-inference policy reads the branch as admitting null for the whole reference; a " +
+	"reference whose null rests on it is marked inferred"
 
 // nullWhy reads one conjunct of st's conjunction for a null the policy reads
 // in: read is what the conjunction says, and verdictOf the settled verdicts.

@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"encoding/json/jsontext"
 	"iter"
 	"slices"
 	"testing"
@@ -37,6 +38,9 @@ const MaxAdmissionMembers = maxAdmissionMembers
 
 // MaxRefinedConjuncts is maxRefinedConjuncts, for the external tests.
 const MaxRefinedConjuncts = maxRefinedConjuncts
+
+// MaxScalarChainLinks is maxScalarChainLinks, for the external tests.
+const MaxScalarChainLinks = maxScalarChainLinks
 
 // Lowerer is test scaffolding, not a compiler type. The compiler has no such
 // struct: every lowering is a function of the context and the registry, and
@@ -213,3 +217,17 @@ func UnreadKeys(schema *statement.Schema, read []string) []string {
 
 // ReadDomain returns readDomain.
 func ReadDomain() []string { return slices.Clone(readDomain) }
+
+// UnknownTaken is unknownTaken, for the tests enumerating the keys it returns.
+func UnknownTaken(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []string {
+	return unknownTaken(loweringContext, schema, pointer)
+}
+
+// KeepsUnknownKeywords is keepsUnknownKeywords, the alias gate's reading of
+// what PreserveUnknownKeywords keeps.
+func KeepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
+	return keepsUnknownKeywords(loweringContext, schema, pointer)
+}
+
+// NodeHolds is nodeHolds, for the test holding it to the fields it reads.
+func NodeHolds(td ir.TypeDef) bool { return nodeHolds(td) }

@@ -6,6 +6,7 @@ package e2e_test
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -164,7 +165,8 @@ func TestElection_BothKeywordsElectTheOneOfWhicheverIsWrittenFirst(t *testing.T)
 // TestElection_TwoUnionsOfOneKeywordElectNeither holds that an allOf of two
 // oneOf entries, or of two anyOf entries, none beside it, elects neither: no
 // union stands for the position, both entries are kept whole under their own
-// index and each is reported, and the two orders give one document.
+// index and each is reported, each naming at its keyword the branch the other
+// leaves dead, and the two orders give one document.
 func TestElection_TwoUnionsOfOneKeywordElectNeither(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, a, b string }{
@@ -179,7 +181,11 @@ func TestElection_TwoUnionsOfOneKeywordElectNeither(t *testing.T) {
 					schemas := pairSchemas(swapped, tc.name, tc.a, tc.b, "")
 					return schemas
 				})
-				requireErrorsAndWarnings(t, diags, nil)
+				keyword := tc.a[1:strings.Index(tc.a, ":")]
+				requireErrorsAndWarnings(t, diags, []wantFinding{
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/" + tc.name + "/allOf/0/" + keyword},
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/" + tc.name + "/allOf/1/" + keyword},
+				})
 
 				assert.Empty(t, unionsUnder(doc, tc.name), "neither union stands for the position")
 				assert.Nil(t, electedUnion(doc, tc.name))

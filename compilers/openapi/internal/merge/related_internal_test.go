@@ -112,7 +112,8 @@ func TestReportOnce_AConflictListsWhatItKeptAndThenWhatItDecided(t *testing.T) {
 			reports: 2, decided: []int{1, 1},
 		},
 	} {
-		got := ReportOnce(tc.settle(registry()))
+		reg := registry()
+		got := ReportOnce(tc.settle(reg), reg)
 
 		var counts []int
 		for _, diagnostic := range got {

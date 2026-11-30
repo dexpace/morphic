@@ -143,7 +143,7 @@ func countKeys(schema *statement.Schema, keys []string) int {
 // alike.
 func writesWithin(a, b *statement.Schema) bool {
 	return !slices.ContainsFunc(principalKeywords, func(key string) bool {
-		return hasKey(a, key) && (!hasKey(b, key) || !foldValue(a, key).agrees(foldValue(b, key)))
+		return hasKey(a, key) && (!hasKey(b, key) || !keyRendering(a, key).agrees(keyRendering(b, key)))
 	})
 }
 

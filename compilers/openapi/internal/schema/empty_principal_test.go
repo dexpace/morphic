@@ -51,7 +51,9 @@ func keptHolding(kept ir.Unmodeled, keyword, value string) []string {
 // principal, an empty enum, admits no value beside an entry writing a value set
 // or a union: the principal says none of it, so the position is the closed
 // empty Enum, keeping what the other entry writes once, as written, with the
-// report that it is kept where that entry is written, in both entry orders.
+// report that it is kept where that entry is written, but for a value set,
+// which shares no member with the empty one and is reported by no entry, in
+// both entry orders.
 func TestAllOf_AnEmptyPrincipalSaysNoValueSetOrUnionBesideIt(t *testing.T) {
 	t.Parallel()
 	for name, tc := range emptyPrincipalCases {
@@ -70,7 +72,11 @@ func TestAllOf_AnEmptyPrincipalSaysNoValueSetOrUnionBesideIt(t *testing.T) {
 				assert.True(t, enum.Closed)
 				assert.Len(t, keptHolding(enum.Unmodeled, tc.keyword, tc.value), 1, "kept once, as written: %v", enum.Unmodeled)
 				other := fmt.Sprintf("/components/schemas/S/allOf/%d", 1-empty)
-				assert.Contains(t, openapitest.DiagMessageAt(t, diags, tc.code, ir.SeverityInfo, other), "kept verbatim under Unmodeled")
+				if tc.keyword == "enum" || tc.keyword == "const" {
+					assert.Empty(t, diagsAtPointer(diags, tc.code, other), "a value set sharing no member is reported by no entry")
+				} else {
+					assert.Contains(t, openapitest.DiagMessageAt(t, diags, tc.code, ir.SeverityInfo, other), "kept verbatim under Unmodeled")
+				}
 				assert.Equal(t, []ir.Severity{ir.SeverityWarning},
 					severitiesAt(diags, diag.EmptyEnum, fmt.Sprintf("/components/schemas/S/allOf/%d", empty)), "the empty enum's own warning")
 			})
@@ -89,10 +95,11 @@ func severitiesAt(diags []ir.Diagnostic, code, pointer string) []ir.Severity {
 	return out
 }
 
-// TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept holds an enum written
-// beside an allOf whose principal, an empty enum, admits no value: the
-// principal says no member of it, so it is kept, as written, and reported, in
-// both entry orders.
+// TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept holds an enum beside
+// an allOf whose principal, an empty enum, lies within it: the empty enum is
+// the one fact, so the position is the closed empty Enum the set's values
+// type, keeping the set once, as written, and the empty enum's warning is the
+// one report, in both entry orders (docs/compilers/openapi.md#enum-const).
 func TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept(t *testing.T) {
 	t.Parallel()
 	for _, entries := range []string{"{enum: []}, {description: d}", "{description: d}, {enum: []}"} {
@@ -101,31 +108,9 @@ func TestAllOf_ASetBesideTheAllOfOverAnEmptyPrincipalIsKept(t *testing.T) {
 		enum, ok := typeByName(doc, "S").(*ir.Enum)
 		require.True(t, ok, "%s: got %T", entries, typeByName(doc, "S"))
 		assert.Empty(t, enum.Members, entries)
-		assert.Len(t, keptHolding(enum.Unmodeled, "enum", "[1]"), 1, "%s: kept once, as written: %v", entries, enum.Unmodeled)
-		var reported bool
-		for _, diagnostic := range diags {
-			reported = reported || strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/S") &&
-				diagnostic.Code != diag.EmptyEnum && strings.Contains(diagnostic.Message, "enum")
-		}
-		assert.True(t, reported, "%s: the kept set is reported: %+v", entries, diags)
-	}
-}
-
-// TestAllOf_AnEmptyEnumAndAConstApartAreTheClosedEmptyEnum holds an empty enum
-// and a const, one beside the allOf and the other on its entry, either way:
-// the two share no member, so the position is the closed empty Enum, keeping
-// both sets, with the warning that no instance satisfies it.
-func TestAllOf_AnEmptyEnumAndAConstApartAreTheClosedEmptyEnum(t *testing.T) {
-	t.Parallel()
-	for _, schema := range []string{"{enum: [], allOf: [{const: [1]}]}", "{const: [1], allOf: [{enum: []}]}"} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"\n"))
-		openapitest.RequireNoErrorDiags(t, diags)
-		enum, ok := typeByName(doc, "S").(*ir.Enum)
-		require.True(t, ok, "%s: the closed empty enum: got %T", schema, typeByName(doc, "S"))
-		assert.Empty(t, enum.Members, schema)
-		assert.True(t, enum.Closed, schema)
-		assert.Len(t, keptHolding(enum.Unmodeled, "const", "[1]"), 1, "%s: the const is kept: %v", schema, enum.Unmodeled)
-		assert.Len(t, keptHolding(enum.Unmodeled, "enum", "[]"), 1, "%s: the empty enum is kept: %v", schema, enum.Unmodeled)
-		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, severitiesAt(diags, diag.UnsatisfiableSchema, "/components/schemas/S"), schema)
+		assert.Equal(t, ir.PrimitiveNumber, enum.ValueType, entries)
+		assert.Equal(t, []string{"openapi:enum"}, unmodeledKeys(enum.Unmodeled), "%s: kept once, as written", entries)
+		require.Len(t, diags, 1, "%s: %+v", entries, diags)
+		assert.Equal(t, diag.EmptyEnum, diags[0].Code, entries)
 	}
 }

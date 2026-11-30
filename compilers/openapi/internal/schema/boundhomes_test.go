@@ -4,6 +4,8 @@
 package schema_test
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -18,9 +20,8 @@ import (
 // allOf entry writes land on the node the position owns where no entry decides
 // what it lowers to, and which are kept verbatim: each is read off what builds
 // the node, the position's types, and never off the node it built. A union of
-// types holds a value bound in the node built for the type that takes it, and
-// none of an object's, which the model of a type list builds with no voice, so
-// a bound written for an object there is kept rather than dropped.
+// types holds a value bound in the node built for the type that takes it, an
+// object's in the model, which reads the type list's voices, as written flat.
 func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -29,18 +30,16 @@ func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 		holder string   // the node its folded bounds land on, if not the position's
 		min    string   // the bound that folds there, by Constraints field
 	}{
-		"object variant takes no voice": {
+		"object variant takes a voice's bound": {
 			schema: "{type: [object, array], minProperties: 1, allOf: [{maxProperties: 2}]}",
-			kept:   []string{"openapi:maxProperties"},
+			holder: "/type/0", min: "maxProperties",
 		},
-		"string variant takes its own bound, an object's is kept": {
+		"string variant takes its own bound, the object variant an object's": {
 			schema: "{type: [object, string], allOf: [{minProperties: 2, minLength: 2}]}",
-			kept:   []string{"openapi:minProperties"},
-			holder: "/type/1", min: "minLength",
+			holder: "/type/0", min: "minProperties",
 		},
-		"array variant takes a collection bound": {
+		"array variant takes a collection bound, the object variant an object's": {
 			schema: "{type: [object, array], allOf: [{maxItems: 3, minProperties: 2}]}",
-			kept:   []string{"openapi:minProperties"},
 			holder: "/type/1", min: "maxItems",
 		},
 		"no type to build for lowers to the top type's alias, which holds every bound": {
@@ -72,6 +71,12 @@ func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 		case "minLength":
 			require.NotNil(t, cons.MinLength, name)
 			assert.EqualValues(t, 2, *cons.MinLength, name)
+		case "minProperties":
+			require.NotNil(t, cons.MinProperties, name)
+			assert.EqualValues(t, 2, *cons.MinProperties, name)
+		case "maxProperties":
+			require.NotNil(t, cons.MaxProperties, name)
+			assert.EqualValues(t, 2, *cons.MaxProperties, name)
 		default:
 			require.NotNil(t, cons.MaxItems, name)
 			assert.EqualValues(t, 3, *cons.MaxItems, name)
@@ -79,13 +84,15 @@ func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 	}
 }
 
-// constraintsOf returns the Constraints of td, a Scalar or a List.
+// constraintsOf returns the Constraints of td, a Scalar, a List or a Model.
 func constraintsOf(t *testing.T, td ir.TypeDef) *ir.Constraints {
 	t.Helper()
 	switch n := td.(type) {
 	case *ir.Scalar:
 		return n.Constraints
 	case *ir.List:
+		return n.Constraints
+	case *ir.Model:
 		return n.Constraints
 	default:
 		require.Failf(t, "no constraints", "got %T", td)
@@ -131,5 +138,33 @@ func TestRefinement_AnOwnedNodeHoldsTheSameWhicheverIsDeclaredFirst(t *testing.T
 		second, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", decl+use))
 		openapitest.RequireNoErrorDiags(t, diags)
 		assert.Empty(t, cmp.Diff(first.Types, second.Types), name)
+	}
+}
+
+// TestRefinement_ABodyBesideAKeptUnionHoldsTheBoundsItsEntriesFold pins that an
+// array written beside a oneOf kept verbatim holds the bound its allOf entry
+// writes as it holds one written beside its type, at 3.0 as at 3.1: in its
+// constraints alone, with nothing kept but the union and no finding but the
+// union's. The union holds no bound, so the body's own types decide where its
+// entries' bounds land.
+func TestRefinement_ABodyBesideAKeptUnionHoldsTheBoundsItsEntriesFold(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{items: {maxLength: 2}}, {minItems: 4}]"
+	for name, schema := range map[string]string{
+		"on an allOf entry":   "{type: array, uniqueItems: true, items: {type: string}, " + union + ", allOf: [{maxItems: 9}]}",
+		"beside its own type": "{type: array, uniqueItems: true, maxItems: 9, items: {type: string}, " + union + "}",
+	} {
+		for _, version := range []string{"3.0.3", "3.1.0"} {
+			at := name + " at " + version
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, "    F: "+schema+"\n"))
+			assert.Equal(t, []string{`info openapi/validation-only-keyword /components/schemas/F: validation-only keyword "oneOf" kept verbatim under Unmodeled`},
+				reported(diags), at)
+			assert.Empty(t, validated(t, doc), at)
+			require.Equal(t, string(ir.ReasonValidationOnly), unionReading(doc, "F"), "%s: the union is kept verbatim", at)
+			assert.Equal(t, []string{"openapi:oneOf"}, slices.Sorted(maps.Keys(typeByName(doc, "F").Common().Unmodeled)), at)
+			cons := constraintsOf(t, typeByName(doc, "F"))
+			require.NotNil(t, cons, at)
+			assert.Equal(t, ir.Constraints{MaxItems: new(int64(9)), UniqueItems: true}, *cons, at)
+		}
 	}
 }

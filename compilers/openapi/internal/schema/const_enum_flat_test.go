@@ -136,14 +136,38 @@ func TestAllOf_ATypeExcludingTheOneMemberSetsShareIsNamedInTheReport(t *testing.
 		"which the string it lowered as cannot state")
 }
 
-// TestAllOf_AnEntryNotAnObjectBesideAModelSharingNullIsWarnedByKeyword holds an
-// entry declaring a string beside a $ref to an object, the two sharing the
-// null each admits: the model composes the target, and the entry's keywords,
-// kept apart, draw the warning that the entry is no object.
-func TestAllOf_AnEntryNotAnObjectBesideAModelSharingNullIsWarnedByKeyword(t *testing.T) {
+// TestAllOf_AnEntryNotAnObjectBesideARefSharingNullIsTheNull holds an entry
+// declaring a string beside a $ref to an object, the two sharing the null each
+// admits and nothing else: the position is the null type, as `{type: 'null'}`
+// is, keeping the $ref and the bound with an info each, and no report says
+// the conjuncts share no value (docs/compilers/openapi.md#allof-refinement).
+func TestAllOf_AnEntryNotAnObjectBesideARefSharingNullIsTheNull(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    O: {type: [object, 'null'], properties: {a: {type: string}}}
     S: {allOf: [{$ref: '#/components/schemas/O'}, {type: [string, 'null'], maxLength: 2}]}
+`))
+
+	enum, ok := typeByName(doc, "S").(*ir.Enum)
+	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	assert.Empty(t, enum.Members)
+	assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:maxLength"}, unmodeledKeys(enum.Unmodeled))
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S/allOf/0"),
+		"admit null alone together")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S/allOf/1"),
+		"no home for maxLength")
+	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning))
+}
+
+// TestAllOf_AnEntryNotAnObjectBesideAModelAndAUnionIsWarnedByKeyword holds the
+// same entries beside a union, whose rules weigh the null the conjuncts share:
+// the model composes the target, and the entry's keywords, kept apart, draw
+// the warning that the entry is no object.
+func TestAllOf_AnEntryNotAnObjectBesideAModelAndAUnionIsWarnedByKeyword(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    O: {type: [object, 'null'], properties: {a: {type: string}}}
+    S:
+      allOf: [{$ref: '#/components/schemas/O'}, {type: [string, 'null'], maxLength: 2}]
+      anyOf: [{required: [a]}, {required: [b]}]
 `))
 
 	_, ok := typeByName(doc, "S").(*ir.Model)

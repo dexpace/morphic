@@ -14,6 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -113,7 +114,7 @@ func apartNames(schema *statement.Schema, comp allOfComposition, conjuncts []con
 // beside other keys by its own.
 func conjunctName(schema *statement.Schema, comp allOfComposition, cj conjunct) string {
 	switch {
-	case cj.entry != nil && cj.entry.split:
+	case cj.entry != nil && cj.entry.split && comp.writesBeside(cj.entry.pointer):
 		return comp.entryPath(cj.entry.pointer) + "/$ref"
 	case cj.entry != nil:
 		return comp.entryPath(cj.entry.pointer)
@@ -156,9 +157,10 @@ func readWords(read admitted) string {
 // contradictionShape describes what the refinement refinementValue of schema,
 // whose conjuncts share no value, lowered as, for diagDisjointConjuncts: the
 // closed empty Enum of sets sharing no member, else the value set elected
-// before them, else the union an inline principal writes,
-// else what the keywords beside the allOf write, a family or a type, else the
-// top type, where they write neither.
+// before them, else what the keywords beside the allOf write, a family or a
+// type, else the top type, where they write neither. No union is the
+// principal of conjuncts sharing no value: decide reads them so only where
+// none is (unionPrincipal).
 func contradictionShape(refinementValue refinement, schema *statement.Schema) string {
 	if refinementValue.sharesNoMember {
 		// The set elected lowers to the closed empty Enum, a const among them.
@@ -166,9 +168,6 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 	}
 	if won := electedSet(refinementValue, schema); won != "" {
 		return "the " + won + " it lowered as"
-	}
-	if refinementValue.principal != nil && refinementValue.principal.schema.Ref == nil && declaresUnion(refinementValue.principal.schema.Schema) {
-		return unionShape
 	}
 	if kinds := declaredInstanceTypes(schema); kinds != anyInstance {
 		return "the " + instanceWords(kinds) + " it lowered as"
@@ -245,13 +244,13 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 	}
 	for _, entry := range comp.entries {
 		name := comp.entryPath(entry.pointer)
-		admission := composedEntryAdmission(loweringContext, schema, comp, entry.schema)
+		admission := composedEntryAdmission(loweringContext, schema, entry.schema)
 		ref, _ := declaredOf(loweringContext, entry.schema)
 		passed, key := passedOver(loweringContext, schema, entry.schema.Schema)
 		switch {
 		case entry.wrapper:
 			out = append(out, conjunctAtom{name: name, admits: declaredInstanceTypes(entry.schema.Schema), words: entry.schema.Schema})
-		case entry.split:
+		case entry.split && comp.writesBeside(entry.pointer):
 			out = append(out, conjunctAtom{name: name + "/$ref", admits: admission.admits, st: entry.schema, written: ref})
 		case passed != nil && entry.schema.Ref == nil:
 			out = append(out, electedAtom(loweringContext, schema, entry, name, ref))
@@ -449,7 +448,8 @@ var keywordRank = map[string]int{"type": 0, "oneOf": 1, "anyOf": 2}
 
 // compareConjunctNames orders two names of a disjoint report as every report
 // lists them: the keywords beside the allOf by keywordRank, then each entry
-// by its path, its own keywords in the same order.
+// by where its path is written (provenance.ComparePointers), its own keywords in
+// the same order.
 func compareConjunctNames(a, b string) int {
 	pa, _, _ := strings.Cut(a, ": ")
 	pb, _, _ := strings.Cut(b, ": ")
@@ -457,7 +457,7 @@ func compareConjunctNames(a, b string) int {
 	db, kb := splitConjunctName(pb)
 	if da != db {
 		// The keywords beside the allOf have no path, which sorts first.
-		return strings.Compare(da, db)
+		return provenance.ComparePointers(jsontext.Pointer("/"+da), jsontext.Pointer("/"+db))
 	}
 	return cmp.Compare(keywordRank[ka], keywordRank[kb])
 }
@@ -539,11 +539,9 @@ func (p *pairReads) read(admissionReaderValue *admissionReader, at string, schem
 		read := admissionReaderValue.union(branches)
 		p.joint = p.joint.and(read)
 		p.nullUnion = p.nullUnion || read.reachable() && read.kinds == kindNull
-		word := readWords(read)
-		if !read.reachable() {
-			word = noValue
-		}
-		if word != "" {
+		// A union admitting no value leaves every branch of the other dead,
+		// so no union read here is one (readElectedUnion).
+		if word := readWords(read); word != "" {
 			p.names = append(p.names, strings.TrimPrefix(at+"/"+key, "/")+": "+word)
 		}
 	}

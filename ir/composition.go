@@ -78,6 +78,34 @@ func AliasBase(types TypeRegistry, id TypeID) (TypeID, bool) {
 	return scalar.Base.Target, true
 }
 
+// ComposedOf returns the composition edges of typeDef, the one definition every
+// reader of a composition takes them from: a model's Base and then its Mixins,
+// in order, and an alias scalar's Base. Implements is none, since conforming to
+// an interface composes none of its values. Any other node, and a typed nil,
+// composes nothing.
+func ComposedOf(typeDef TypeDef) []TypeID {
+	var parts []TypeID
+	switch node := typeDef.(type) {
+	case *Scalar:
+		if node != nil && node.Base != nil {
+			parts = append(parts, node.Base.Target)
+		}
+	case *Model:
+		if node == nil {
+			return nil
+		}
+		if node.Base != nil {
+			parts = append(parts, node.Base.Target)
+		}
+		for _, mixin := range node.Mixins {
+			parts = append(parts, mixin.Target)
+		}
+	default:
+		// No other kind composes another.
+	}
+	return parts
+}
+
 // aliasTarget follows a chain of alias scalars to the type it stands for,
 // returning id unchanged when it names no alias, and taking a step from *left
 // for each scalar it reads through. The IR permits a cyclic chain, so a visited

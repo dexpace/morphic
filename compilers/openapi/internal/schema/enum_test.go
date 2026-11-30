@@ -383,7 +383,6 @@ func TestEnum_EmptyMemberListMatchesNoValue(t *testing.T) {
       enum: []`,
 			wantValueType: ir.PrimitiveAny,
 			wantEmpty:     true,
-			wantKept:      "openapi:$ref",
 		},
 		{
 			name:          "beside a nullable type array",

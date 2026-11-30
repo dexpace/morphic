@@ -863,9 +863,10 @@ func TestSchema_RefNullableAcrossSpellings(t *testing.T) {
       properties: {a: {type: string}}
       oneOf: [{type: string}, {type: "null"}]
 `,
-			wantNullable: false,
+			wantNullable: true,
 			wantTarget:   targetID,
-			message:      "a union co-declared with a structural body intersects with it, so its null branch admits nothing",
+			message: "no branch lives beside the body, and the nullable-inference policy lifts the null branch's null, " +
+				"so the position is null alone",
 		},
 		{
 			name:    "3.1 ref to a closed enum with a null branch sibling",
@@ -994,8 +995,9 @@ oneOf: [{type: string}, {type: "null"}]`
 
 	assert.Equal(t, properties["inline"].Type.Nullable, properties["viaRef"].Type.Nullable,
 		"the same body must not change nullability by being reached through a $ref")
-	assert.False(t, properties["viaRef"].Type.Nullable,
-		"an intersected union's null branch admits nothing, so neither spelling is nullable")
+	assert.True(t, properties["viaRef"].Type.Nullable,
+		"no branch lives beside the body, so the policy's lift of the null branch leaves null alone in both spellings")
+	assert.Equal(t, ir.Inferred("nullable-inference"), properties["viaRef"].Type.Inferred, "the policy's null is marked")
 }
 
 // TestSchema_RefNullableAtNonPropertyPosition pins that the lifted bit reaches a

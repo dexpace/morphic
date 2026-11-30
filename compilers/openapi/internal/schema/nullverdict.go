@@ -22,6 +22,12 @@ type nullVerdicts struct {
 	// (fixpointReadLimit), which no component can, so their verdicts are not
 	// to be trusted (nullBoundFindings).
 	overran map[*statement.Statement]bool
+	// lifting marks a union reading under way for a lift (liftNull), which
+	// reads only verdicts already settled; unlifted holds each statement whose
+	// lift was asked inside one, which none is, so its verdict is not to be
+	// trusted either.
+	lifting  bool
+	unlifted map[*statement.Statement]bool
 }
 
 // nullVerdictsKey keys the run's nullVerdicts.
@@ -30,7 +36,8 @@ type nullVerdictsKey struct{}
 // nullVerdictStore returns the run's nullVerdicts, made on the first ask.
 func nullVerdictStore(loweringContext lowering.Ctx) *nullVerdicts {
 	return lowering.ReadOncePerRun(loweringContext, nullVerdictsKey{}, func() *nullVerdicts {
-		return &nullVerdicts{of: map[*statement.Statement]nullReading{}, overran: map[*statement.Statement]bool{}}
+		return &nullVerdicts{of: map[*statement.Statement]nullReading{}, overran: map[*statement.Statement]bool{},
+			unlifted: map[*statement.Statement]bool{}}
 	})
 }
 
@@ -122,10 +129,10 @@ func nullReadsOf(loweringContext lowering.Ctx, st *statement.Statement) []*state
 
 // nullWalk is one walk settling the verdicts a first ask needs, by Tarjan's
 // strongly connected components over the edges nullReadsOf gives, on stacks of
-// its own: it recurses nowhere, and visits each statement it has not settled
-// and each of its edges once, so the schemas the run reads bound it. A
-// component is settled when its root closes, every component it reads settled
-// before it.
+// its own: it recurses only through a lift's union reading, once (liftNull),
+// and visits each statement it has not settled and each of its edges once, so
+// the schemas the run reads bound it. A component is settled when its root
+// closes, every component it reads settled before it.
 type nullWalk struct {
 	c      lowering.Ctx
 	store  *nullVerdicts
@@ -208,7 +215,54 @@ func (w *nullWalk) settle(frame *nullFrame) {
 	} else {
 		w.store.of[frame.st] = readNullCounted(w.c, w.store, frame.st, w.store.settled)
 	}
+	for _, st := range members {
+		liftNull(w.c, w.store, st)
+	}
 	w.open = w.open[:from]
+}
+
+// liftNull widens the lenient verdict of st, settled in store, where the
+// nullable-inference policy lifts the null of a branch of the union st's
+// conjunction elects, beside a rest keeping null out, no branch of it living
+// (unionReading.lifted): st is then null alone
+// (docs/compilers/openapi.md#union-beside-structure). The union reading reads
+// only verdicts already settled, st's own among them, so a lift asked inside
+// another is recorded as unlifted rather than read.
+func liftNull(loweringContext lowering.Ctx, store *nullVerdicts, st *statement.Statement) {
+	verdict := store.of[st]
+	if !loweringContext.NullableInference.Honours() || verdict.lenient == nullAdmittedByReference || !holdsNullBranch(loweringContext, st) {
+		return
+	}
+	if store.lifting {
+		store.unlifted[st] = true
+		return
+	}
+	store.lifting = true
+	union := readElectedUnion(loweringContext, st.Schema)
+	store.lifting = false
+	if union.widened && union.lifted >= 0 {
+		verdict.lenient = nullAdmittedByReference
+		store.of[st] = verdict
+	}
+}
+
+// holdsNullBranch reports whether a conjunct of st's conjunction but a
+// reference writes a union a branch of which is written in place and leaves
+// no value but null (leavesOnlyNull), the one kind of branch the policy lifts.
+func holdsNullBranch(loweringContext lowering.Ctx, st *statement.Statement) bool {
+	if st.Truth != statement.Stated {
+		return false
+	}
+	return slices.ContainsFunc(nullConjuncts(st), func(conjunctValue statement.AllOfConjunct) bool {
+		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
+			return false
+		}
+		choice := conjunctValue.ChoiceKeywords()
+		return slices.ContainsFunc(slices.Concat(choice.OneOf, choice.AnyOf), func(branch statement.Subschema) bool {
+			branchStatement := loweringContext.Statements().Subschema(branch)
+			return inlineBranch(branchStatement) && leavesOnlyNull(loweringContext, branchStatement.Schema)
+		})
+	})
 }
 
 // settled is the verdict of st, which the walk settled before reading what

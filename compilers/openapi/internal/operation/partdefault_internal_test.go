@@ -172,11 +172,15 @@ func TestPartValues_ReadsEachItemOfEachDeclaration(t *testing.T) {
 
 // TestReadContentEncoding_ReadsEveryDeclaration holds what a part's
 // declarations say of contentEncoding to each of them, through a $ref, a
-// boolean schema saying nothing: none, each, or some writing it.
+// boolean schema saying nothing: none, each, or some writing it. One written
+// beside a $ref to a string, in either spelling, restricts the reference, and
+// is read there as the node the declaration lowers to carries it.
 func TestReadContentEncoding_ReadsEveryDeclaration(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := loweredFor(t, openapitest.ComponentSpec(
-		"    Plain: {type: string}\n    Encoded: {type: string, contentEncoding: base64}\n    Ref: {$ref: '#/components/schemas/Encoded'}\n"))
+		"    Plain: {type: string}\n    Encoded: {type: string, contentEncoding: base64}\n    Ref: {$ref: '#/components/schemas/Encoded'}\n"+
+			"    Beside: {$ref: '#/components/schemas/Plain', contentEncoding: base64}\n"+
+			"    Entry: {allOf: [{$ref: '#/components/schemas/Plain'}, {contentEncoding: base64}]}\n"))
 	get := func(name string) *oas3.JSONSchema[oas3.Referenceable] {
 		js, ok := lowerer.ctx.Doc.Components.Schemas.Get(name)
 		require.True(t, ok, name)
@@ -192,6 +196,7 @@ func TestReadContentEncoding_ReadsEveryDeclaration(t *testing.T) {
 		{"each, one through a $ref", []*oas3.JSONSchema[oas3.Referenceable]{get("Encoded"), get("Ref"), boolean}, encoded},
 		{"some", []*oas3.JSONSchema[oas3.Referenceable]{get("Plain"), get("Ref")}, partlyEncoded},
 		{"no declaration", nil, unencoded},
+		{"beside a $ref it restricts", []*oas3.JSONSchema[oas3.Referenceable]{get("Beside"), get("Entry")}, encoded},
 	} {
 		assert.Equal(t, tc.want, readContentEncoding(lowerer.ctx, tc.schemas), tc.name)
 	}

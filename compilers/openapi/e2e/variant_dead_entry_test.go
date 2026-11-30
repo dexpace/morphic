@@ -140,12 +140,12 @@ func countMessagesAt(diags []ir.Diagnostic, pointer jsontext.Pointer, text strin
 
 // TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullMeets holds a
 // union on an allOf entry whose only branch not dead is its null one to the
-// null the rest of the allOf admits: beside a rest admitting null, null alone
-// satisfies the schema, the closed empty Enum behind a nullable reference,
-// saying why; beside one keeping it out, nothing does, which the report of
-// conjuncts sharing no value says, and says too in either order where a cycle
-// cuts short the read of another conjunct's null, as the object read on its
-// own keeps null out.
+// null the rest admits: beside a rest admitting null, null alone satisfies the
+// schema, the closed empty Enum behind a nullable reference, saying why;
+// beside one keeping it out, the nullable-inference policy lifts that null, so
+// the position is null alone too, the dead branch named at the union; where a
+// cycle cuts short the read of another conjunct's null, the report of
+// conjuncts sharing no value says nothing satisfies it.
 func TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullMeets(t *testing.T) {
 	t.Parallel()
 	branches := "{oneOf: [{type: 'null'}, {$ref: '#/components/schemas/Str'}]}"
@@ -162,9 +162,12 @@ func TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullMeets(t *testi
 	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(admits)["openapi:oneOf"])
 	assert.Equal(t, 1, countMessagesAt(diags, "/components/schemas/Admits/allOf/1",
 		"no branch shares a value with the rest of this schema but null"), "and says why, once")
+	refuses, ok := kindNode(t, doc, componentID("Refuses")).(*ir.Enum)
+	require.True(t, ok, "beside a rest keeping null out the policy leaves the position null alone")
+	assert.Empty(t, refuses.Members)
 	requireErrorsAndWarnings(t, diags, []wantFinding{
-		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Refuses", contains: []string{
-			"the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string)"}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Refuses/allOf/1/oneOf", contains: []string{
+			"1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/1: string)"}},
 		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Unknown", contains: []string{
 			"the conjuncts of this allOf share no value (allOf/0: object, allOf/2: string)"}},
 	})

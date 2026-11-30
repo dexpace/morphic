@@ -25,7 +25,8 @@ import (
 // allOf entry writes that neither the merge nor the position reads used to be
 // dropped without a diagnostic. The entry now survives whole beside the composed
 // model, and what the position does read lands where it would beside the allOf,
-// what it would keep verbatim kept once, inside the entry.
+// what it would keep verbatim kept once, inside the entry, and the entry's one
+// report names every keyword it holds that nothing reads.
 func TestAllOf_InlineEntryResidueKeptVerbatim(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    S:
@@ -61,7 +62,7 @@ func TestAllOf_InlineEntryResidueKeptVerbatim(t *testing.T) {
 	}
 	assert.True(t, slices.ContainsFunc(diagsAtPointer(diags, diag.ValidationOnlyKeyword, "/components/schemas/S/allOf/0"),
 		func(diagnostic ir.Diagnostic) bool {
-			return strings.Contains(diagnostic.Message, "the entry (unevaluatedProperties)")
+			return strings.Contains(diagnostic.Message, "the entry (unevaluatedProperties, not, x-vendor)")
 		}),
 		"the diagnostic names what nothing read: %+v", diags)
 	assert.Equal(t, "BranchDoc", model.Docs.Description)
@@ -72,36 +73,30 @@ func TestAllOf_InlineEntryResidueKeptVerbatim(t *testing.T) {
 	assert.NotContains(t, model.Unmodeled, "openapi:not")
 }
 
-// TestAllOf_InlineEntryNonObjectTypeWarns is the worse half of #123: a scalar
-// entry beside an object entry, the two sharing only null, contradicts the
-// ir.Model they compose, which asserts the value is an object the entry says
-// is a string, and no report of conjuncts sharing no value is drawn, since a
-// shared null is a value. Preserving the entry keeps the source recoverable,
-// and the severity says the IR states something wrong rather than merely
-// incomplete.
-func TestAllOf_InlineEntryNonObjectTypeWarns(t *testing.T) {
+// TestAllOf_InlineEntryNonObjectTypeSharingOnlyNullIsTheNull holds a scalar
+// entry beside an object entry, the two sharing only null: no Model asserts an
+// object the scalar entry rules out, the position is the null type, as
+// `{type: 'null'}` is, and what each entry writes the Enum has no field for is
+// kept at the entry with an info, its nullable said by the null the Enum's use
+// admits (docs/compilers/openapi.md#allof-refinement).
+func TestAllOf_InlineEntryNonObjectTypeSharingOnlyNullIsTheNull(t *testing.T) {
 	t.Parallel()
-	spec := openapitest.ComponentSpec(`    T:
+	spec := openapitest.ComponentSpecVer("3.0.3", `    T:
       allOf:
         - {type: object, nullable: true, properties: {a: {type: string}}}
         - {type: string, nullable: true, maxLength: 3}
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := typeByName(doc, "T").(*ir.Model)
-	require.True(t, ok, "the composed node is still a model")
-	require.Len(t, model.Properties, 1, "a scalar entry declares no properties to merge")
-	assert.Equal(t, "a", model.Properties[0].WireName)
-
-	entry, ok := model.Unmodeled["openapi:allOf/1"]
-	require.True(t, ok, "the whole entry is kept verbatim; got %+v", model.Unmodeled)
-	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-	assert.JSONEq(t, `{"type":"string","nullable":true,"maxLength":3}`, string(entry.Value))
-	assert.Contains(t,
-		openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/T/allOf/1"),
-		"declares a type that is not an object")
-	assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/T/allOf/1"), 1,
-		"a contradicted model is a warning, not the info a merely narrowed one gets")
+	enum, ok := typeByName(doc, "T").(*ir.Enum)
+	require.True(t, ok, "the null type: got %T", typeByName(doc, "T"))
+	assert.Empty(t, enum.Members)
+	assert.True(t, enum.Closed)
+	assert.ElementsMatch(t, []string{"openapi:properties", "openapi:maxLength"}, unmodeledKeys(enum.Unmodeled))
+	for _, entry := range []string{"/components/schemas/T/allOf/0", "/components/schemas/T/allOf/1"} {
+		assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, entry), 1, entry)
+	}
+	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning))
 }
 
 // TestAllOf_EntryWrittenByReferenceStillDerivesResidue pins the residue against
@@ -203,9 +198,10 @@ func TestAllOf_MergedEntryKeywordsAreNotResidue(t *testing.T) {
 // TestAllOf_EntryResidueDerivedFromDeclaredKeys pins that the residue is derived
 // from the entry's own declared keys rather than from a list of keywords worth
 // keeping — a keyword this compiler models nothing for still counts, so a keyword
-// a later dialect adds needs no change here to survive. The `[object, "null"]`
-// case is the same rule from the other side: `type` is consumed only when it is
-// exactly `object`, so the null a set also declares stays recoverable.
+// a later dialect adds needs no change here to survive. A `type` list naming
+// `object`, null aside, is consumed as one beside the allOf is, the Model
+// restating it and the null reading reading its null, so a use of it admits
+// null and nothing keeps the keyword.
 func TestAllOf_EntryResidueDerivedFromDeclaredKeys(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Unknown:
@@ -217,13 +213,24 @@ func TestAllOf_EntryResidueDerivedFromDeclaredKeys(t *testing.T) {
       allOf:
         - type: [object, 'null']
           properties: {a: {type: string}}
+    Holder:
+      type: object
+      properties:
+        n: {$ref: '#/components/schemas/NullableBranch'}
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
+	nullable, ok := typeByName(doc, "NullableBranch").(*ir.Model)
+	require.True(t, ok, "NullableBranch should be a model")
+	require.Len(t, nullable.Properties, 1, "NullableBranch still merges the entry's properties")
+	assert.Empty(t, nullable.Unmodeled, "NullableBranch keeps nothing")
+	holder, ok := typeByName(doc, "Holder").(*ir.Model)
+	require.True(t, ok, "Holder should be a model")
+	require.Len(t, holder.Properties, 1)
+	assert.True(t, holder.Properties[0].Type.Nullable, "a use of NullableBranch admits its null")
 	for name, tc := range map[string]struct{ key, value, code, at string }{
-		"Unknown":        {"openapi:futureKeyword", `{"some":"thing"}`, diag.UnknownSchemaKeyword, "/allOf/0/futureKeyword"},
-		"NullableBranch": {"openapi:type", `["object","null"]`, diag.DegradedConstruct, "/allOf/0"},
+		"Unknown": {"openapi:futureKeyword", `{"some":"thing"}`, diag.UnknownSchemaKeyword, "/allOf/0/futureKeyword"},
 	} {
 		model, ok := typeByName(doc, name).(*ir.Model)
 		require.True(t, ok, "%s should be a model", name)
@@ -383,28 +390,31 @@ func TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 
 // TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced pins an entry writing
 // beside a $ref to a string an extension no JSON holds, beside an object: the
-// two share no kind, so the position is the bottom, which keeps the entry
-// under its entry key without the extension, the extension drawing its usual
-// warning, and the document refused nowhere.
+// two share no kind, so the position is the bottom. The extension alone is
+// left out, with its usual warning, so the entry is the $ref its twin writes
+// alone, kept and reported as that twin's, and the document refused nowhere;
+// so is one whose value set shares no member with the set beside it, and an
+// inline entry the bottom keeps whole.
 func TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
+	doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
     M:
       allOf:
-        - {$ref: '#/components/schemas/Str', x-t: `+unpreservableValue+`}
+        - {$ref: '#/components/schemas/Str'`+unconvertibleExtension+`}
         - {type: object, properties: {a: {type: string}}}
-`))
+`), unconvertibleExtension, "/components/schemas/M/allOf/0")
 
-	openapitest.RequireNoErrorDiags(t, diags)
 	model, ok := typeByName(doc, "M").(*ir.Model)
 	require.True(t, ok, "the bottom")
 	assert.Nil(t, model.Base, "the bottom composes nothing")
-	entry, ok := model.Unmodeled["openapi:allOf/0"]
-	require.True(t, ok, "the entry is kept under its entry key: %v", model.Unmodeled)
-	assert.Contains(t, string(entry.Value), "#/components/schemas/Str", "the reference inside it")
-	assert.NotContains(t, string(entry.Value), "x-t", "without the extension no JSON holds")
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning,
-		"/components/schemas/M/allOf/0"), `extension "x-t" could not be serialized`)
+	require.Contains(t, model.Unmodeled, "openapi:$ref", "the reference is kept as its twin keeps it")
+	assert.JSONEq(t, `"#/components/schemas/Str"`, string(model.Unmodeled["openapi:$ref"].Value))
+
+	requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpecVer("3.1.0", `    Set: {enum: [a, b]}
+    V: {allOf: [{$ref: '#/components/schemas/Set'`+unconvertibleExtension+`}, {enum: [c]}]}
+`), unconvertibleExtension, "/components/schemas/V/allOf/0")
+	requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpecVer("3.1.0",
+		"    B: {allOf: [{type: string}, {type: integer"+unconvertibleExtension+"}]}\n"), unconvertibleExtension, "/components/schemas/B/allOf/1")
 }
 
 // TestAllOf_ANullTypeExcludesNoObject pins that an entry's `type: null` is the

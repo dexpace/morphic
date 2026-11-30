@@ -120,3 +120,35 @@ func TestKeepUnclosing_AFalseEntryKeepsTheClosureOnce(t *testing.T) {
 		})
 	}
 }
+
+// TestKeepUnclosing_AClosureNoJSONHoldsReportsItselfAlone pins a closure the
+// model does not take whose value no JSON holds: it is kept nowhere, and its
+// own failure to keep is the one report, no info saying it was kept.
+func TestKeepUnclosing_AClosureNoJSONHoldsReportsItselfAlone(t *testing.T) {
+	t.Parallel()
+	doc, diags := LowerSpec(t, openapitest.ComponentSpec(
+		"    M: {allOf: [false, {properties: {a: {type: string}}}], additionalProperties: {type: string, foo: .inf}}\n"))
+	model, ok := doc.Types["type/openapi/components/schemas/M"].(*ir.Model)
+	require.True(t, ok, "M is a model")
+	assert.NotContains(t, model.Unmodeled, "openapi:additionalProperties")
+	for _, diagnostic := range diags {
+		assert.NotContains(t, diagnostic.Message, "also applies to the members an allOf entry here declares", "no keep is said")
+	}
+}
+
+// TestClosureRefuses_APatternClosureRefusesNoBranchsMember pins a closure
+// written as patternProperties alone beside a union of branches each
+// requiring a member no pattern matches: no additionalProperties refuses the
+// member, so every branch lives and nothing warns.
+func TestClosureRefuses_APatternClosureRefusesNoBranchsMember(t *testing.T) {
+	t.Parallel()
+	doc, diags := LowerSpec(t, openapitest.ComponentSpec("    C: {type: object, patternProperties: {'^x': {type: string}}, "+
+		"oneOf: [{required: [a], properties: {a: {type: string}}}, {required: [b], properties: {b: {type: integer}}}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	union, ok := doc.Types["type/openapi/components/schemas/C"].(*ir.Union)
+	require.True(t, ok, "both branches live; got %T", doc.Types["type/openapi/components/schemas/C"])
+	assert.Len(t, union.Variants, 2)
+	for _, diagnostic := range diags {
+		assert.NotEqual(t, diag.UnsatisfiableSchema, diagnostic.Code, diagnostic.Message)
+	}
+}

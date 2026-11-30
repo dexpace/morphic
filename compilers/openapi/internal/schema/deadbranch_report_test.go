@@ -17,12 +17,12 @@ import (
 
 // TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs holds the one warning
 // a schema with a dead branch draws to what is true of it: null alone
-// satisfies a body admitting it beside a union taking it, by its one null
-// branch or any of an anyOf's, which warns of nothing; a oneOf whose two null
-// branches both take it refuses it; nothing satisfies a body keeping null out,
-// whose conjuncts share no value; a union on an allOf entry is judged against
-// the rest of the allOf, and draws this warning only where the one of
-// conjuncts sharing no value is silent.
+// satisfies a body admitting it beside a union taking it, which warns of
+// nothing; a oneOf whose two null branches both take it refuses it; beside a
+// body keeping null out, the nullable-inference policy lifts a null branch's
+// null, leaving null alone, its dead branches named at the union; a union on
+// an allOf entry is judged against the rest of the allOf, and draws this
+// warning only where the one of conjuncts sharing no value is silent.
 func TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
@@ -65,13 +65,20 @@ func TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs(t *testing.T) {
 			assert.NotEqual(t, ir.SeverityWarning, diagnostic.Severity, "%s: %s", name, diagnostic.Message)
 		}
 	}
+	for name, union := range map[string]string{"Forbids": "/oneOf", "EntryNoNull": "/allOf/1/oneOf"} {
+		enum, ok := typeByName(doc, name).(*ir.Enum)
+		require.True(t, ok, "%s is null alone; got %T", name, typeByName(doc, name))
+		assert.Empty(t, enum.Members, name)
+		assert.Empty(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name), name)
+		warned := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name+union)
+		require.Len(t, warned, 1, name)
+		assert.Contains(t, warned[0].Message, "1 of the 2 branches of this oneOf shares no value with the rest of the schema", name)
+	}
 	for name, want := range map[string]string{
-		"Forbids":  "the conjuncts of this schema share no value (type: object, oneOf: integer)",
 		"OneNulls": "null matches more than one of them, which a oneOf refuses, so no instance satisfies this schema",
 		"Entry": "1 of the 2 branches of the oneOf on allOf/1 admits no value the rest of the allOf admits " +
 			"(allOf/1/oneOf/1: boolean), so no instance satisfies it",
-		"EntryNull":   "the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string or boolean)",
-		"EntryNoNull": "the conjuncts of this allOf share no value",
+		"EntryNull": "the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string or boolean)",
 	} {
 		reports := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name)
 		var warned []string

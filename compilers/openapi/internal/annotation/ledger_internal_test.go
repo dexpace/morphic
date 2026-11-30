@@ -149,6 +149,16 @@ func ledgerKeptWhole(entry KeptEntry, reason ir.UnmodeledReason) ir.UnmodeledEnt
 	return ledgerKeptAt(entry, string(entry.Whole), reason)
 }
 
+// ledgerReportedAtPosition is reports drawn at the position, as the node
+// draws the report of a value only order tells its writers of apart.
+func ledgerReportedAtPosition(reports ...ir.Diagnostic) []ir.Diagnostic {
+	out := slices.Clone(reports)
+	for i := range out {
+		out[i].Provenance = ledgerPlace(ledgerPositionPointer)
+	}
+	return out
+}
+
 // ledgerOf is a ledger recording entries, then claims, in the order given.
 func ledgerOf(entries []KeptEntry, claims ...KeptKeywordClaim) *KeptKeywordClaims {
 	var ledger KeptKeywordClaims
@@ -472,7 +482,8 @@ func TestSettle_EntriesNoneAroundAnotherKeepOneValueOnceAtThePosition(t *testing
 // keywords that bind a use, default, readOnly, writeOnly and xml: written
 // alike by entries none of which stands around another, each is kept at the
 // nearest entry writing it, as it claims it, where a keyword binding no use is
-// the position's.
+// the position's. Order alone tells the two entries apart, so the one report
+// is drawn at the position.
 func TestSettle_AUseBindingKeywordWrittenAlikeIsKeptAtTheNearestEntry(t *testing.T) {
 	t.Parallel()
 	nearest, farther := ledgerEntrySite("allOf/0", WritesBeside, 0), ledgerEntrySite("allOf/1", WritesBeside, 1)
@@ -489,9 +500,54 @@ func TestSettle_AUseBindingKeywordWrittenAlikeIsKeptAtTheNearestEntry(t *testing
 			}
 			ledger := ledgerOf([]KeptEntry{ledgerEntry(farther, whole), ledgerEntry(nearest, whole)},
 				ledgerClaim(farther, keyword, "true"), kept)
-			assertLedgerSettles(t, ledger, ir.Unmodeled{"openapi:" + keyword: want}, kept.Report)
+			assertLedgerSettles(t, ledger, ir.Unmodeled{"openapi:" + keyword: want}, ledgerReportedAtPosition(kept.Report...))
 		})
 	}
+}
+
+// TestSettle_EntriesWrittenAlikeReportTheirOneValueAtThePosition pins a value
+// entries written alike keep, none standing around another: whichever keeps
+// it is told from the other by order alone, so the one report is drawn at the
+// position, in either order, by the keeping's own wording for that place where
+// it has one, and as drawn otherwise.
+func TestSettle_EntriesWrittenAlikeReportTheirOneValueAtThePosition(t *testing.T) {
+	t.Parallel()
+	first, second := ledgerEntrySite("allOf/0", WritesBeside, 0), ledgerEntrySite("allOf/1", WritesBeside, 1)
+	entries := []KeptEntry{ledgerEntry(first, `{"minimum":1}`), ledgerEntry(second, `{"minimum":1}`)}
+	beside := diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, ledgerPlace(first.Pointer), "kept as written beside the allOf")
+	worded := ledgerKeeping(map[string]string{"minimum": "1"})
+	worded.KeepAtPosition = func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+		worded.Keep(unmodeled, keys)
+		return []ir.Diagnostic{beside}
+	}
+	unworded := ledgerKeeping(map[string]string{"minimum": "1"})
+	keptBy := func(site WritingSite, keeping *KeptKeywordKeeping) KeptKeywordClaim {
+		claim := ledgerClaim(site, "minimum", "1")
+		claim.Report, claim.KeptBy = nil, keeping
+		return claim
+	}
+	kept := ledgerKeptByKeeping("1")
+	kept.Provenance = ledgerPlace(ledgerPositionPointer)
+	want := ir.Unmodeled{"openapi:minimum": kept}
+	claimed := []KeptKeywordClaim{ledgerClaim(first, "minimum", "1"), ledgerClaim(second, "minimum", "1")}
+	plain := ledgerKeptPlain(claimed[0])
+	plain.Provenance = ledgerPlace(ledgerPositionPointer)
+	rows := map[string]ledgerSettleRow{}
+	for order, reverse := range map[string]bool{"in order": false, "in reverse": true} {
+		arrange := func(claims ...KeptKeywordClaim) []KeptKeywordClaim {
+			if reverse {
+				return ledgerReversed(claims)
+			}
+			return claims
+		}
+		rows[order+", reported as claimed"] = ledgerSettleRow{entries: entries, claims: arrange(claimed...),
+			want: ir.Unmodeled{"openapi:minimum": plain}, reports: ledgerReportedAtPosition(claimed[0].Report...)}
+		rows[order+", worded for the position"] = ledgerSettleRow{entries: entries, claims: arrange(keptBy(first, worded), keptBy(second, worded)),
+			want: want, reports: ledgerReportedAtPosition(beside)}
+		rows[order+", worded alike there"] = ledgerSettleRow{entries: entries, claims: arrange(keptBy(first, unworded), keptBy(second, unworded)),
+			want: want, reports: ledgerReportedAtPosition(ledgerKeepingReport([]string{"minimum"}))}
+	}
+	runLedgerSettleRows(t, rows)
 }
 
 // TestSettle_AValueThePositionWritesAlikeIsKeptAsThePositionKeepsIt pins
@@ -1296,4 +1352,18 @@ func TestKeptUnderOwnKeyAt_NamesWhatTheSchemaAtAPointerKeepsUnderItsOwnKey(t *te
 	}
 	assert.Equal(t, []string{"x"}, claims.KeptUnderOwnKeyAt(ledgerPositionPointer))
 	assert.Empty(t, claims.KeptUnderOwnKeyAt(ledgerPositionPointer+"/other"), "nothing is written there")
+}
+
+// TestSettle_AnEntryKeptWholeNamesWhatItsWriterReads pins the report of an
+// entry kept whole whose writer reads a keyword into the node beside one it
+// keeps: the entry holds both, so its report names both, in the order the
+// entry writes them.
+func TestSettle_AnEntryKeptWholeNamesWhatItsWriterReads(t *testing.T) {
+	t.Parallel()
+	first := ledgerEntrySite("allOf/0", WritesBeside, 0)
+	entry := ledgerEntry(first, `{"x-k":1,"enum":["a"]}`)
+	entry.KeptWhole = true
+	ledger := ledgerOf([]KeptEntry{entry}, ledgerClaim(first, "x-k", "1"), ledgerRead(first, "enum", `["a"]`))
+	assertLedgerSettles(t, ledger, ir.Unmodeled{"openapi:allOf/0": ledgerKeptWhole(entry, ir.ReasonDegradedLowering)},
+		[]ir.Diagnostic{ledgerWholeReport(first, []string{"x-k", "enum"}, ir.ReasonDegradedLowering)})
 }

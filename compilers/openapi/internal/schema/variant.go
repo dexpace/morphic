@@ -46,7 +46,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	unionAtValue.deadRoutes = deadRoutesOf(loweringContext, unionAtValue)
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		comp := readAllOf(loweringContext, schema, pointer)
-		body := composedBody{schema: schema, comp: comp, homes: boundHomes{value: comp.bounds},
+		body := composedBody{schema: schema, comp: comp, homes: comp.homes,
 			foldedEntries: positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: bodyKindInferred(loweringContext, schema), union: unionAtValue,
 			byKind: readElectedUnion(loweringContext, schema).standing == unionByKind}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, body.comp, composedShape)...)
@@ -64,7 +64,10 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		diags = append(diags, unionDiags...)
 		// Each variant composes the body, reading its members and its bounds,
 		// a variant split by kind those of its kinds, the type split with them.
-		read := objectKeys | typeReadAs(schema, statement.KindObject) | boundsRead(schema, body.comp.bounds|splitKinds(loweringContext, body), nil)
+		read := typeReadAs(schema, statement.KindObject) | boundsRead(schema, body.comp.homes.value|splitKinds(loweringContext, body), nil)
+		if !composesNoObject(loweringContext, schema) {
+			read |= objectKeys
+		}
 		if body.byKind {
 			read |= keyBit("type")
 		}
@@ -95,7 +98,7 @@ func keepEntryResidue(loweringContext lowering.Ctx, ts *compile.Types, claims *a
 			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, claims, comp, i, nodeShape(ir.KindUnion))...)
 		}
 	}
-	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil)
+	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil, textVoices{})
 	return diags
 }
 
@@ -142,7 +145,7 @@ func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth in
 	if unionAtValue.disc != nil && unionAtValue.discAt == pointer && tagLocated(unionAtValue.disc, nil) {
 		dispatch.said = append(dispatch.said, "discriminator")
 	}
-	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, stand{})
+	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, stand{}, registeredAtBuild)
 	if dispatch.won != "allOf" {
 		// A discriminator routes to schema through the allOf naming its
 		// ancestor (subtypeDiscriminatorValue), so no other election composes
@@ -297,6 +300,20 @@ func composedCommon(loweringContext lowering.Ctx, body composedBody, vptr jsonte
 	return common
 }
 
+// composesNoObject reports whether the union schema's conjunction elects
+// splits its body by kind (unionByKind) and every branch of it splits off
+// (splitsOff): no variant is an object's, so the body's object keywords, a
+// property or a closure, apply to no kind the union admits and are kept.
+func composesNoObject(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	elected, ok := readConjunction(loweringContext, schema).electedUnion()
+	if !ok || readElectedUnion(loweringContext, schema).standing != unionByKind {
+		return false
+	}
+	return !slices.ContainsFunc(elected.branches(), func(b statement.Subschema) bool {
+		return !splitsOff(loweringContext, loweringContext.Statements().Subschema(b))
+	})
+}
+
 // splitsOff reports whether the variant over b, a branch of a union a body is
 // split by kind across, takes the body's keywords of its kinds alone: b's
 // kinds, which the document declares, hold no object and are not every kind.
@@ -339,7 +356,7 @@ func splitVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, bo
 	branch, diags := Ref(loweringContext, ts, depth, b, vptr)
 	kinds, _ := lowersTo(loweringContext, b)
 	common := composedCommon(loweringContext, body, vptr)
-	cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, boundHomes{value: kinds &^ kindNull})
+	cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, kinds&^kindNull)
 	diags = append(diags, consDiags...)
 	if cons == nil {
 		return branch, diags
@@ -365,7 +382,7 @@ func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, body compo
 		at := key + ids.Ptr("type", strconv.Itoa(i))
 		kindCommon := commonFor(loweringContext, loweringContext.IDs().ComposedType(at), vptr)
 		kindCommon.Provenance = loweringContext.Place().At(at, vptr)
-		cons, consDiags := ConstraintsOf(loweringContext, &kindCommon.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, boundHomes{value: kindOfType(kind)})
+		cons, consDiags := ConstraintsOf(loweringContext, &kindCommon.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, kindOfType(kind))
 		diags = append(diags, consDiags...)
 		typeRef := primitive
 		if cons != nil {
@@ -424,7 +441,9 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	vptr jsontext.Pointer, branch ir.TypeID, composes bool, common ir.TypeCommon,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	kinds, _ := lowersTo(loweringContext, b)
-	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, boundHomes{value: body.homes.value & kinds})
+	// The distributing position's homes, carried on body, of the kinds the
+	// variant admits.
+	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, body.homes.value&kinds)
 	model := &ir.Model{TypeCommon: common, Constraints: cons}
 	fields := newModelFields(loweringContext, ts, model)
 	if composes {
@@ -432,11 +451,11 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 		// read after it, as a model's own declarations follow what it composes.
 		fields.compose(branch, model.Provenance.Pointer)
 	}
-	base, hasBase := selectAllOfBase(loweringContext, body.comp.entries, model.ID)
+	base, hasBase := selectAllOfBase(loweringContext, body.comp.entries, nil, model.ID)
 	// What the entries keep the Union keeps (keepEntryResidue), and the
 	// variant what its failed $ref entries do, settled there.
 	var claims annotation.KeptKeywordClaims
-	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, base, hasBase, &claims)...)
+	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, nil, base, hasBase, &claims)...)
 	diags = append(diags, settleOn(loweringContext, &model.Unmodeled, &claims, body.comp.pointer)...)
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, body.schema, body.comp.pointer)...)
 	requireMembers(model, compositionRequired(body.schema.ObjectKeywords().Required, body.comp))

@@ -1723,15 +1723,6 @@
     },
     {
       "severity": "info",
-      "code": "openapi/inferred-nullable",
-      "message": "nullable: true is read as admitting null under the nullable-inference policy, though the dialect this schema is read in defines no nullable keyword; a reference whose null rests on it is marked inferred",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Doc/nullable"
-      }
-    },
-    {
-      "severity": "info",
       "code": "openapi/degraded-construct",
       "message": "default on a type declaration binds a use of the type, not the type; it is kept verbatim under Unmodeled and applied to a referencing property, header or parameter wherever that carrier has a field for it",
       "provenance": {
@@ -1746,6 +1737,15 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Doc/readOnly"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/inferred-nullable",
+      "message": "nullable: true is read as admitting null under the nullable-inference policy, though the dialect this schema is read in defines no nullable keyword; a reference whose null rests on it is marked inferred",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Doc/nullable"
       }
     },
     {

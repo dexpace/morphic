@@ -1,0 +1,336 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package compile_test
+
+import (
+	"encoding/json/v2"
+	"math"
+	"runtime"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/ir"
+)
+
+// aliasOverModel stores the model type/end, the alias type/alias naming it,
+// and the model type/other no alias names, as lowerings leave them before
+// Finish takes the settlements.
+func aliasOverModel() *compile.Types {
+	types := compile.NewTypes()
+	types.Intern("/end", "type/end", func() ir.TypeDef { return &ir.Model{ID: "type/end"} })
+	types.Intern("/alias", "type/alias", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/end"}}
+	})
+	types.Intern("/other", "type/other", func() ir.TypeDef { return &ir.Model{ID: "type/other"} })
+	return types
+}
+
+// aliasesOverEachEnd is aliasOverModel with the opaque scalar type/opaque,
+// bounded and encoded, beside the alias type/overOpaque naming it, and the
+// primitive type/string beside the alias type/overPrimitive naming it.
+func aliasesOverEachEnd() *compile.Types {
+	types := aliasOverModel()
+	types.Intern("/opaque", "type/opaque", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/opaque", Constraints: &ir.Constraints{Pattern: "^a"}, Encoding: &ir.Encoding{Name: "rfc3339"}}
+	})
+	types.Intern("/overOpaque", "type/overOpaque", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/overOpaque", Base: &ir.TypeRef{Target: "type/opaque"}}
+	})
+	types.Intern("/string", "type/string", func() ir.TypeDef {
+		return &ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString}
+	})
+	types.Intern("/overPrimitive", "type/overPrimitive", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/overPrimitive", Base: &ir.TypeRef{Target: "type/string"}}
+	})
+	return types
+}
+
+// rewrittenAliases returns the alias-base-rewritten errors among diags.
+func rewrittenAliases(t *testing.T, diags []ir.Diagnostic) []ir.Diagnostic {
+	t.Helper()
+	var out []ir.Diagnostic
+	for _, diagnostic := range diags {
+		if diagnostic.Code != compile.AliasBaseRewritten {
+			continue
+		}
+		assert.Equal(t, ir.SeverityError, diagnostic.Severity, "an internal invariant")
+		assert.Equal(t, ir.Provenance{Source: ir.NoSource}, diagnostic.Provenance, "a compiler bug locates nothing in a source")
+		out = append(out, diagnostic)
+	}
+	return out
+}
+
+// TestTypes_FinishReportsAnAliasASettlementRewrote pins the check that makes
+// the alias index sound: each alias and the node it names are copied as a
+// reading of the chain takes them when the settlements begin, and Finish
+// reports one a settlement left otherwise, a completion's rewrite among them,
+// once, naming the alias: any field of the alias, and the kind and ID of the
+// node it names, and a scalar's Base, Constraints and Encoding or a
+// primitive's PrimitiveKind.
+func TestTypes_FinishReportsAnAliasASettlementRewrote(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		rewrite  func(reg ir.TypeRegistry)
+		alias    string
+		complete bool
+	}{
+		"its Base retargeted": {alias: "type/alias", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/alias"].(*ir.Scalar).Base.Target = "type/other"
+		}},
+		"its Base made nullable": {alias: "type/alias", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/alias"].(*ir.Scalar).Base.Nullable = true
+		}},
+		"its bounds": {alias: "type/alias", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/alias"].(*ir.Scalar).Constraints = &ir.Constraints{Pattern: "^a"}
+		}},
+		"its encoding": {alias: "type/alias", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/alias"].(*ir.Scalar).Encoding = &ir.Encoding{Name: "rfc3339"}
+		}},
+		"its docs": {alias: "type/alias", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/alias"].Common().Docs.Description = "settled"
+		}},
+		"its Base, in a completion": {alias: "type/alias", complete: true, rewrite: func(reg ir.TypeRegistry) {
+			reg["type/alias"].(*ir.Scalar).Base.Target = "type/other"
+		}},
+		"the model it names, swapped for a node of another kind": {alias: "type/alias", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/end"] = &ir.Enum{ID: "type/end"}
+		}},
+		"the model it names, given another ID": {alias: "type/alias", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/end"].Common().ID = "type/elsewhere"
+		}},
+		"the scalar it names, given a Base": {alias: "type/overOpaque", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/opaque"].(*ir.Scalar).Base = &ir.TypeRef{Target: "type/string"}
+		}},
+		"the scalar it names, its bounds": {alias: "type/overOpaque", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/opaque"].(*ir.Scalar).Constraints = &ir.Constraints{Pattern: "^b"}
+		}},
+		"the scalar it names, its encoding": {alias: "type/overOpaque", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/opaque"].(*ir.Scalar).Encoding = &ir.Encoding{Name: "date"}
+		}},
+		"the scalar it names, given another ID": {alias: "type/overOpaque", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/opaque"].Common().ID = "type/elsewhere"
+		}},
+		"the primitive it names, its kind": {alias: "type/overPrimitive", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/string"].(*ir.Primitive).PrimitiveKind = ir.PrimitiveInteger
+		}},
+		"the primitive it names, given another ID": {alias: "type/overPrimitive", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/string"].Common().ID = "type/elsewhere"
+		}},
+	} {
+		types := aliasesOverEachEnd()
+		settlement := settleFunc(func(reg ir.TypeRegistry) []ir.Diagnostic { tc.rewrite(reg); return nil })
+		if tc.complete {
+			types.QueueSettlementBeforeDeferredOnes(settlement)
+		} else {
+			types.Defer(settlement)
+		}
+
+		_, diags := types.Finish(t.Context())
+
+		rewritten := rewrittenAliases(t, diags)
+		require.Len(t, rewritten, 1, "%s: %+v", name, diags)
+		assert.Contains(t, rewritten[0].Message, tc.alias+",", name)
+	}
+}
+
+// TestTypes_FinishLeavesAnAliasNoSettlementChanged pins what the check
+// forgives: a settlement rewriting a node no alias names, one rewriting
+// nothing, one storing an alias's equal copy, since the copies are compared by
+// their encoding, and one rewriting what no reading of a chain takes from the
+// node at its end: a model's members, which settlements fold, and any end's
+// docs.
+func TestTypes_FinishLeavesAnAliasNoSettlementChanged(t *testing.T) {
+	t.Parallel()
+	for name, rewrite := range map[string]func(reg ir.TypeRegistry){
+		"nothing rewritten": func(ir.TypeRegistry) {},
+		"a node no alias names": func(reg ir.TypeRegistry) {
+			reg["type/other"].Common().Docs.Description = "settled"
+		},
+		"an equal copy stored": func(reg ir.TypeRegistry) {
+			reg["type/alias"] = &ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/end"}}
+		},
+		"the members of the model it names": func(reg ir.TypeRegistry) {
+			model := reg["type/end"].(*ir.Model)
+			model.Properties = append(model.Properties, ir.Property{WireName: "children", Type: ir.TypeRef{Target: "type/string"}})
+			model.Requires = []string{"x"}
+		},
+		"the model it names, swapped for one of other members": func(reg ir.TypeRegistry) {
+			reg["type/end"] = &ir.Model{ID: "type/end", Requires: []string{"x"}}
+		},
+		"the docs of the model it names": func(reg ir.TypeRegistry) {
+			reg["type/end"].Common().Docs.Description = "settled"
+		},
+		"the docs of the scalar it names": func(reg ir.TypeRegistry) {
+			reg["type/opaque"].Common().Docs.Description = "settled"
+		},
+		"the docs of the primitive it names": func(reg ir.TypeRegistry) {
+			reg["type/string"].Common().Docs.Description = "settled"
+		},
+	} {
+		types := aliasesOverEachEnd()
+		types.Defer(settleFunc(func(reg ir.TypeRegistry) []ir.Diagnostic { rewrite(reg); return nil }))
+
+		_, diags := types.Finish(t.Context())
+
+		assert.Empty(t, rewrittenAliases(t, diags), "%s: %+v", name, diags)
+		assert.Empty(t, types.Violations(), name)
+	}
+}
+
+// TestTypes_FinishReportsAnAliasASettlementRegisteredAndALaterOneRewrote pins
+// the copy taken of an alias Register stores during a settlement, and of the
+// node it names: a later settlement rewriting either as a reading of the chain
+// takes it is reported, and one leaving both so is not.
+func TestTypes_FinishReportsAnAliasASettlementRegisteredAndALaterOneRewrote(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		rewrite func(reg ir.TypeRegistry)
+		reports int
+	}{
+		"left alone": {func(ir.TypeRegistry) {}, 0},
+		"its Base retargeted": {func(reg ir.TypeRegistry) {
+			reg["type/minted"].(*ir.Scalar).Base.Target = "type/end"
+		}, 1},
+		"the node it names, swapped for a node of another kind": {func(reg ir.TypeRegistry) {
+			reg["type/other"] = &ir.Enum{ID: "type/other"}
+		}, 1},
+		"the docs of the node it names": {func(reg ir.TypeRegistry) {
+			reg["type/other"].Common().Docs.Description = "settled"
+		}, 0},
+	} {
+		types := aliasOverModel()
+		types.Defer(settleFunc(func(ir.TypeRegistry) []ir.Diagnostic {
+			types.Register("type/minted", &ir.Scalar{ID: "type/minted", Base: &ir.TypeRef{Target: "type/other"}})
+			return nil
+		}))
+		types.Defer(settleFunc(func(reg ir.TypeRegistry) []ir.Diagnostic { tc.rewrite(reg); return nil }))
+
+		_, diags := types.Finish(t.Context())
+
+		rewritten := rewrittenAliases(t, diags)
+		require.Len(t, rewritten, tc.reports, "%s: %+v", name, diags)
+		if tc.reports > 0 {
+			assert.Contains(t, rewritten[0].Message, "type/minted", name)
+		}
+	}
+}
+
+// TestTypes_FinishCopiesTheAliasesOnceEveryNodeIsBuilt pins when the copies
+// are taken: after the promised nodes are built, so an alias a promise builds
+// is checked like one a lowering interned, and a promise's own writes, made
+// before the settlements, are no rewrite.
+func TestTypes_FinishCopiesTheAliasesOnceEveryNodeIsBuilt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		rewrite func(reg ir.TypeRegistry)
+		reports int
+	}{
+		"left alone": {func(ir.TypeRegistry) {}, 0},
+		"rewritten by a settlement": {func(reg ir.TypeRegistry) {
+			reg["type/promised"].(*ir.Scalar).Base.Target = "type/other"
+		}, 1},
+	} {
+		types := aliasOverModel()
+		types.ReserveNodeAtCoordinate("/promised", func() []ir.Diagnostic {
+			types.Intern("/promised", "type/promised", func() ir.TypeDef {
+				return &ir.Scalar{ID: "type/promised", Base: &ir.TypeRef{Target: "type/end"}}
+			})
+			return nil
+		})
+		types.Defer(settleFunc(func(reg ir.TypeRegistry) []ir.Diagnostic { tc.rewrite(reg); return nil }))
+
+		_, diags := types.Finish(t.Context())
+
+		require.Len(t, rewrittenAliases(t, diags), tc.reports, "%s: %+v", name, diags)
+	}
+}
+
+// TestTypes_FinishComparesWhatNoEncodingSpells pins the copies of nodes with no
+// encoding of their own: a Base naming no node and an alias that does not
+// encode, left alone, are no rewrite; a node a settlement stores where a Base
+// named none is one, and so is an alias rewritten to one that does not encode,
+// and a node two aliases name swapped for another kind, for each of them.
+func TestTypes_FinishComparesWhatNoEncodingSpells(t *testing.T) {
+	t.Parallel()
+	unencodable := ir.Unmodeled{"openapi:x": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{`)}}
+	for name, tc := range map[string]struct {
+		rewrite func(reg ir.TypeRegistry)
+		reports int
+	}{
+		"no encoding to read, left alone": {func(ir.TypeRegistry) {}, 0},
+		"a node stored where it names none": {func(reg ir.TypeRegistry) {
+			reg["type/ghost"] = &ir.Model{ID: "type/ghost"}
+		}, 1},
+		"an alias rewritten to one that does not encode": {func(reg ir.TypeRegistry) {
+			reg["type/alias"].Common().Unmodeled = unencodable
+		}, 1},
+		"the node two aliases name, swapped for a node of another kind": {func(reg ir.TypeRegistry) {
+			reg["type/end"] = &ir.Enum{ID: "type/end"}
+		}, 2},
+	} {
+		types := compile.NewTypes()
+		types.Intern("/end", "type/end", func() ir.TypeDef { return &ir.Model{ID: "type/end"} })
+		types.Intern("/alias", "type/alias", func() ir.TypeDef {
+			return &ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/end"}}
+		})
+		types.Intern("/dangling", "type/dangling", func() ir.TypeDef {
+			return &ir.Scalar{ID: "type/dangling", Base: &ir.TypeRef{Target: "type/ghost"}}
+		})
+		types.Intern("/odd", "type/odd", func() ir.TypeDef {
+			return &ir.Scalar{ID: "type/odd", Unmodeled: unencodable, Base: &ir.TypeRef{Target: "type/end"}}
+		})
+		types.Defer(settleFunc(func(reg ir.TypeRegistry) []ir.Diagnostic { tc.rewrite(reg); return nil }))
+
+		_, diags := types.Finish(t.Context())
+
+		assert.Len(t, rewrittenAliases(t, diags), tc.reports, "%s: %+v", name, diags)
+	}
+}
+
+// finishBytes returns the fewest bytes Finish allocates in three runs over an
+// alias whose one example lists entries numbers, and the length of that
+// alias's encoding.
+func finishBytes(t *testing.T, entries int) (allocated, encoded int) {
+	t.Helper()
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	list := ir.Value{Kind: ir.ValueList, List: slices.Repeat([]ir.Value{{Kind: ir.ValueNumber, Number: "12345"}}, entries)}
+	alias := func() ir.TypeDef {
+		scalar := &ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/end"}}
+		scalar.Examples = []ir.Example{{Value: &list}}
+		return scalar
+	}
+	raw, err := json.Marshal(alias(), json.Deterministic(true))
+	require.NoError(t, err)
+	allocated = math.MaxInt
+	for range 3 {
+		types := compile.NewTypes()
+		types.Intern("/end", "type/end", func() ir.TypeDef { return &ir.Model{ID: "type/end"} })
+		types.Intern("/alias", "type/alias", alias)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, diags := types.Finish(t.Context())
+		runtime.ReadMemStats(&after)
+		require.Empty(t, diags)
+		allocated = min(allocated, int(after.TotalAlloc-before.TotalAlloc))
+	}
+	return allocated, len(raw)
+}
+
+// TestTypes_FinishHoldsNoCopyOfAnAliasEncoding pins what the copies of an
+// alias cost: what Finish allocates more for an alias whose example lists a
+// hundred times more entries is under a tenth of what its encoding grows by,
+// as each copy is a digest the encoding streams into, where a copy of the
+// encoding grows with it. It does not run in parallel, since the count is
+// process-wide.
+func TestTypes_FinishHoldsNoCopyOfAnAliasEncoding(t *testing.T) {
+	small, smallEncoded := finishBytes(t, 100)
+	large, largeEncoded := finishBytes(t, 10_000)
+
+	assert.Less(t, large-small, (largeEncoded-smallEncoded)/10,
+		"Finish allocated %d bytes for an encoding of %d, and %d for one of %d", small, smallEncoded, large, largeEncoded)
+}

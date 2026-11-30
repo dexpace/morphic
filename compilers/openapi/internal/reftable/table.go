@@ -16,6 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 )
 
 // MaxSteps bounds the work the load phase lets one table cost: each node
@@ -105,6 +106,10 @@ type DialectRule struct {
 	// the drafts before 2019-09 ignore every keyword beside one.
 	IgnoresRefFields bool
 	NamesNone        bool
+	// Schema is the rows a schema read in the dialect is read with, which read
+	// a key beside a link's allOf as every reader of a schema's keys reads it
+	// (specrules.SchemaRules.ReadsValue). The zero rows define no keyword.
+	Schema specrules.SchemaRules
 }
 
 // ErrEmptyDocument is the failure of Config.Open, or of the tree it returns,
@@ -353,7 +358,7 @@ func (b *binder) settle(referenceTargetTable *ReferenceTargetTable) {
 	sites, keys, objects := b.find.fresh, b.find.freshMappings, b.find.freshObjects
 	b.find.fresh, b.find.freshMappings, b.find.freshObjects = nil, nil, nil
 	b.work.spend(len(sites) + len(keys) + len(objects))
-	slices.SortFunc(sites, b.docs.compare)
+	sortByKeys(sites, positionKeysOf(b.docs).append)
 	for _, site := range sites {
 		if b.work.cancelled() {
 			return
@@ -444,10 +449,11 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 				IsSecurityRequirementKey: key}
 		}
 	}
-	referenceTargetTable.entryList = slices.SortedFunc(maps.Values(referenceTargetTable.entries), func(referenceSite, referenceSiteValue ReferenceSite) int {
-		return b.docs.compare(referenceSite.Site, referenceSiteValue.Site)
-	})
+	keys := positionKeysOf(b.docs)
+	referenceTargetTable.entryList = slices.Collect(maps.Values(referenceTargetTable.entries))
+	sortByKeys(referenceTargetTable.entryList, func(key []byte, referenceSite ReferenceSite) []byte { return keys.append(key, referenceSite.Site) })
 	referenceTargetTable.roots, referenceTargetTable.bases, referenceTargetTable.ids = b.find.roots, newBases(b.resources, b.ids), b.ids
+	referenceTargetTable.sortKeys = b.docs.sortKeys
 	shared := sharedNames(b.ids)
 	var graph reach
 	if len(b.ids.recursive) > 0 || len(shared) > 0 {
@@ -474,11 +480,11 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 			referenceTargetTable.landings = append(referenceTargetTable.landings, Landing{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: holder, Reached: true})
 		}
 	}
-	slices.SortFunc(referenceTargetTable.landings, func(landing, landingValue Landing) int { return b.docs.compare(landing.At, landingValue.At) })
+	keys = positionKeysOf(b.docs)
+	sortByKeys(referenceTargetTable.landings, func(key []byte, landing Landing) []byte { return keys.append(key, landing.At) })
 	referenceTargetTable.objLandings = b.objs.landings(referenceTargetTable)
-	referenceTargetTable.refList = slices.SortedFunc(maps.Values(referenceTargetTable.references), func(reference, referenceValue Reference) int {
-		return compareObjects(b.docs)(objectKey{at: reference.Site, kind: reference.Kind}, objectKey{at: referenceValue.Site, kind: referenceValue.Kind})
-	})
+	referenceTargetTable.refList = slices.Collect(maps.Values(referenceTargetTable.references))
+	sortByKeys(referenceTargetTable.refList, keys.appendReference)
 	return referenceTargetTable
 }
 
@@ -506,11 +512,9 @@ func (b *binder) attribute(referenceTargetTable *ReferenceTargetTable) map[Docum
 	for _, expansion := range b.find.expansions {
 		add(expansion.from, Hop{Status: Resolved, Target: expansion.to})
 	}
-	slices.SortFunc(starts, func(startValue, otherStart start) int {
-		if c := b.docs.compare(startValue.from, otherStart.from); c != 0 {
-			return c
-		}
-		return b.docs.compare(startValue.first, otherStart.first)
+	keys := positionKeysOf(b.docs)
+	sortByKeys(starts, func(key []byte, startValue start) []byte {
+		return keys.append(keys.append(key, startValue.from), startValue.first)
 	})
 	reach := map[DocumentPointer]DocumentPointer{}
 	for _, start := range starts {
@@ -573,6 +577,9 @@ type ReferenceTargetTable struct {
 	ids       *identifiers
 	recursive map[DocID]recursiveAnchors
 	dynamic   map[dynamicKey]DynamicAnchor
+	// sortKeys is each pointer's sort key, which the binding wrote and
+	// SortPositions adds to.
+	sortKeys *pointerKeys
 }
 
 // Entry returns the entry of the $ref written at site, and false for a
@@ -710,10 +717,11 @@ func recursiveAnchorsOf(ids *identifiers, b *bases, reachValue reach) map[DocID]
 		}
 		out[id] = recursiveAnchorsValue
 	}
-	reached := reachValue.reachers(origins)
+	walk := newReachWalk(reachValue)
+	walk.from(origins)
 	for _, recursiveAnchors := range out {
 		for root := range recursiveAnchors.reached {
-			recursiveAnchors.reached[root] = reached(root)
+			recursiveAnchors.reached[root] = walk.reachedByAnother(root)
 		}
 	}
 	return out

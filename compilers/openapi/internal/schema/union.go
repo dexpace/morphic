@@ -59,14 +59,10 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		if st.of == nil {
 			buildDiags = append(buildDiags, keepEntryUnions(loweringContext, &def.Unmodeled, schema, pointer)...)
 		}
-		homes := st.homes
-		if st.of == nil {
-			homes = boundsHeldAt(loweringContext, schema, pointer)
-		}
-		cons, consDiags := ConstraintsOf(loweringContext, &def.Unmodeled, schema, st.foldedEntries(loweringContext, schema, pointer), pointer, homes)
+		cons, consDiags := ConstraintsOf(loweringContext, &def.Unmodeled, schema, st.foldedEntries(loweringContext, schema, pointer), pointer, st.homes.value)
 		def.Constraints = cons
 		buildDiags = append(buildDiags, consDiags...)
-		read := nodeBoundsRead(schema, homes.value, def.Constraints, def.Unmodeled)
+		read := nodeBoundsRead(schema, st.homes.value, def.Constraints, def.Unmodeled)
 		if def.Discriminator != nil {
 			read |= keyBit("discriminator")
 		}
@@ -165,15 +161,16 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		return Ref(loweringContext, ts, depth, b, vptr)
 	}
 	shape := scalarShapeOf(b.Schema, kind, writtenFormat(b.Schema))
-	homes := boundHomes{value: kindOfType(kind)}
-	if shape.shared && len(unreadKeys(b.Schema, scalarTypeRead(b.Schema)|shape.read|readElsewhere(b.Schema))) == 0 {
+	takes := kindOfType(kind)
+	if shape.shared && len(unreadKeys(b.Schema, scalarTypeRead(b.Schema)|shape.read|readElsewhere(b.Schema))) == 0 &&
+		!declaresPositionScoped(loweringContext, b.Schema, vptr) {
 		return ts.PrimitiveRef(shape.base), nil
 	}
 	key := composedVariantKey(body, vptr)
 	id := loweringContext.IDs().ComposedType(key)
 	common := commonFor(loweringContext, id, vptr)
 	common.Provenance = loweringContext.Place().At(key, vptr)
-	enc, diags := scalarEncoding(loweringContext, ts, depth, b.Schema, shape.format, false, &common, vptr)
+	enc, diags := scalarEncoding(loweringContext, ts, depth, contentWriters(b.Schema, vptr, nil), shape.format, false, &common)
 	if shape.wire != nil {
 		wireRef := ts.PrimitiveRef(*shape.wire)
 		enc.WireType = &wireRef
@@ -183,11 +180,16 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	}
 	baseRef := ts.PrimitiveRef(shape.base)
 	scalar := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: enc}
-	cons, consDiags := ConstraintsOf(loweringContext, &scalar.Unmodeled, b.Schema, nil, vptr, homes)
+	cons, consDiags := ConstraintsOf(loweringContext, &scalar.Unmodeled, b.Schema, nil, vptr, takes)
 	scalar.Constraints = cons
 	diags = append(diags, consDiags...)
-	read := scalarTypeRead(b.Schema) | shape.read | readElsewhere(b.Schema) | nodeBoundsRead(b.Schema, homes.value, cons, scalar.Unmodeled)
+	read := scalarTypeRead(b.Schema) | shape.read | readElsewhere(b.Schema) | nodeBoundsRead(b.Schema, takes, cons, scalar.Unmodeled)
 	diags = append(diags, recordUnread(loweringContext, ts, &scalar.Unmodeled, b.Schema, unreadKeys(b.Schema, read), positionShape(scalar, b.Schema), vptr)...)
+	// The node stands for the branch, so it holds what the branch declares,
+	// as the branch's own node would.
+	built := builtPosition{node: scalar, id: id}
+	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: id}, vptr, annotation.HomeOwnNode, &built)...)
+	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: id}, vptr, &built)...)
 	ts.Register(id, scalar)
 	return ir.TypeRef{Target: id}, diags
 }
@@ -718,7 +720,7 @@ func variantHint(loweringContext lowering.Ctx, b *statement.Statement, vptr json
 	// The flattened list, as b lowers: a $ref a nested wrapper holds names the
 	// variant as it would written at the top.
 	entries := allOfEntries(loweringContext, b.Schema, vptr).entries
-	base, ok := selectAllOfBase(loweringContext, entries, "")
+	base, ok := selectAllOfBase(loweringContext, entries, b.Schema, "")
 	if !ok || !variantNamesTarget(b.Schema, entries) {
 		return own
 	}
