@@ -13,6 +13,9 @@ type aliasChains struct {
 	types   ir.TypeRegistry
 	index   *ir.AliasChainIndex
 	aliases *ir.AliasChainAnswers[aliasesSay]
+	// admission judges a value against a type over the same index, reading no
+	// source's vocabulary: pass holds none.
+	admission *ir.ValueAdmissionReader
 }
 
 // aliasesSay is what the aliases of a chain from one of them to its end say:
@@ -38,7 +41,7 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 		func(scalar *ir.Scalar, next aliasesSay) aliasesSay {
 			return aliasesSay{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding != nil}
 		})
-	return &aliasChains{types: types, index: index, aliases: aliases}
+	return &aliasChains{types: types, index: index, aliases: aliases, admission: ir.NewValueAdmissionReader(lookup, index, nil)}
 }
 
 // settle reads the chain of alias scalars from target to its end, however

@@ -54,8 +54,8 @@ func primitiveShape(primitiveKind ir.PrimitiveKind) shape {
 
 // bounds is what one set of bounds holds a value to, the set every set the
 // value is held to meets in (boundSets.bounds). The numeric ends are held as
-// numbers and as written, for a message to quote; the counts point at the
-// set's own fields, so holding them allocates nothing.
+// numbers and as written, for a message to quote; the counts and the step
+// point at the set's own fields, so holding them allocates nothing.
 type bounds struct {
 	lo, hi                       ir.Decimal
 	loText, hiText               ir.BigVal
@@ -64,6 +64,7 @@ type bounds struct {
 	minLen, maxLen               *int64
 	minItems, maxItems           *int64
 	minProperties, maxProperties *int64
+	step                         *ir.BigVal
 }
 
 // boundsOf reads the bounds constraints declares, a nil set declaring none:
@@ -81,6 +82,7 @@ func boundsOf(constraints *ir.Constraints) bounds {
 	b.minLen, b.maxLen = constraints.MinLength, constraints.MaxLength
 	b.minItems, b.maxItems = constraints.MinItems, constraints.MaxItems
 	b.minProperties, b.maxProperties = constraints.MinProperties, constraints.MaxProperties
+	b.step = constraints.MultipleOf
 	return b
 }
 

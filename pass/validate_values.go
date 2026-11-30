@@ -33,9 +33,10 @@ type valueSite struct {
 // checkValues reports each default and each example whose value its type does
 // not admit (pass/default-outside-type, pass/example-outside-type,
 // docs/ir/values.md): two codes, since a default reaches the code an emitter
-// writes and an example the docs. The judgement is shallow, of kind, enum
-// members, a literal, null, whole numbers and declared bounds. What it leaves
-// alone, such as a content's examples (#1949), is listed in docs/ir/values.md.
+// writes and an example the docs. Past kind, enum members, a literal, null,
+// whole numbers and declared bounds, the run's value admission reader judges
+// the rest (valueSite.admitted). What it leaves alone, such as a content's
+// examples (#1949), is listed in docs/ir/values.md.
 func checkValues(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
@@ -143,8 +144,10 @@ func parameterOf(operation *ir.Operation, id ir.ParameterID) *ir.Parameter {
 
 // fits returns why value is no value of the site's type, or "" when it is one
 // or the check leaves it alone: a value that is a reference or a constructor, a
-// type nothing declares, one holding anything, a union or an external type, and
-// a value written in an encoding.
+// type nothing declares, one holding anything or an external type, and a value
+// written in an encoding. Past the membership, null and encoding checks, the
+// type is asked of the run's value admission reader (admitted), which judges a
+// union by its variants and a Model by its composition.
 func (s *valueSite) fits(value *ir.Value) string {
 	if value == nil || value.Kind == ir.ValueRefKind || value.Kind == ir.ValueConstructor {
 		return ""
@@ -156,14 +159,10 @@ func (s *valueSite) fits(value *ir.Value) string {
 	target := s.ref.Target
 	nullOK := s.ref.Nullable || s.typeLevel
 	switch t := td.(type) {
-	case *ir.Union, *ir.External:
+	case *ir.External:
 		return ""
 	case *ir.Enum:
-		if slices.ContainsFunc(t.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) }) ||
-			(value.Kind == ir.ValueNull && nullOK) {
-			return ""
-		}
-		return "is not a member of enum " + string(target)
+		return s.fitsEnum(t, value, nullOK)
 	case *ir.Literal:
 		if same(&t.Value, value) || (value.Kind == ir.ValueNull && nullOK) {
 			return ""
@@ -178,11 +177,59 @@ func (s *valueSite) fits(value *ir.Value) string {
 		}
 		return "is null, and " + string(target) + " is not nullable here"
 	}
-	if s.encoded || enc || sh == shapeNotChecked {
+	if s.encoded || enc {
 		return ""
 	}
-	b := boundSetsOf(s.own).then(chain).bounds()
-	return fitsShape(value, sh, target, &b)
+	if sh != shapeNotChecked {
+		b := boundSetsOf(s.own).then(chain).bounds()
+		if why := fitsShape(value, sh, target, &b); why != "" || !holdsParts(sh) {
+			return why
+		}
+	}
+	return s.admitted(value)
+}
+
+// fitsEnum returns why value is no value of enum: no member of it, or one
+// outside the bounds it holds (withinEnumBounds); null is one where nullOK says
+// the site admits it.
+func (s *valueSite) fitsEnum(enum *ir.Enum, value *ir.Value, nullOK bool) string {
+	if value.Kind == ir.ValueNull && nullOK {
+		return ""
+	}
+	if !slices.ContainsFunc(enum.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) }) {
+		return "is not a member of enum " + string(s.ref.Target)
+	}
+	return s.withinEnumBounds(enum, value)
+}
+
+// withinEnumBounds returns why value, a member of enum, lies outside the bounds
+// enum holds of its value kind, as the run's value admission reader judges
+// them, or "" where it lies within them or the reader cannot tell. An enum
+// holding no bound is not asked.
+func (s *valueSite) withinEnumBounds(enum *ir.Enum, value *ir.Value) string {
+	if enum.Constraints == nil || s.chains.admission.Admits(ir.TypeRef{Target: enum.ID}, *value) != ir.AdmitsNo {
+		return ""
+	}
+	return "lies outside the bounds declared for it"
+}
+
+// holdsParts reports whether a value of shape sh holds values of its own, a
+// list's elements or an object's members, which fitsShape does not judge.
+func holdsParts(sh shape) bool { return sh == shapeList || sh == shapeObject }
+
+// admitted returns why the run's value admission reader refuses value, which
+// is not null, for the site's type, or "" where it admits value or cannot
+// tell: a finding rests on a no alone. It is asked what fitsShape does not
+// judge: a union by its variants, a Model by its composition, a container by
+// its parts. The reader judges the type, never the bounds the position declares
+// beside it, which fitsShape reads.
+func (s *valueSite) admitted(value *ir.Value) string {
+	ref := s.ref
+	ref.Nullable = ref.Nullable || s.typeLevel
+	if s.chains.admission.Admits(ref, *value) != ir.AdmitsNo {
+		return ""
+	}
+	return "is no value " + string(s.ref.Target) + " admits"
 }
 
 // fitsShape returns why value, which is not null, is no value of shape sh, the
@@ -288,10 +335,22 @@ func outside(value *ir.Value, sh shape, b *bounds) bool {
 		return beyond(int64(len(value.Object)), b.minProperties, b.maxProperties)
 	case (sh == shapeNumber || sh == shapeInteger) && value.Kind == ir.ValueNumber:
 		decimal, err := value.Number.Decimal()
-		return err == nil && ((b.loSet && below(decimal.Cmp(b.lo), b.loOpen)) || (b.hiSet && below(-decimal.Cmp(b.hi), b.hiOpen)))
+		return err == nil && ((b.loSet && below(decimal.Cmp(b.lo), b.loOpen)) || (b.hiSet && below(-decimal.Cmp(b.hi), b.hiOpen)) ||
+			offStep(decimal, b.step))
 	default:
 		return false
 	}
+}
+
+// offStep reports whether decimal is shown to be no integral multiple of step
+// (ir.IsMultipleOf): a step that does not parse, or a judgment past its bound,
+// shows nothing.
+func offStep(decimal ir.Decimal, step *ir.BigVal) bool {
+	if step == nil {
+		return false
+	}
+	stepDecimal, err := step.Decimal()
+	return err == nil && ir.IsMultipleOf(decimal, stepDecimal) == ir.AdmitsNo
 }
 
 // below reports whether a number whose comparison with an end of the range is c,

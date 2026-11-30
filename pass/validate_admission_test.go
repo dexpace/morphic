@@ -177,3 +177,65 @@ func TestValidate_AValueOnlyAKeptEntryRefusesDrawsNothing(t *testing.T) {
 		assert.Empty(t, found(t, doc, defaultCode), "%s", typ.Target)
 	}
 }
+
+// TestValidate_AStringBoundJudgesTheTextMembersOfAValueSet holds a member of a
+// value set to the bound the set holds of its text: a string enum's and a
+// union of literals' maxLength refuses a default too long, as each lowers
+// from {type: string, enum: [ab, abc], maxLength: 2} and {enum: [ab, abc, 1],
+// maxLength: 2}, and judges no member of another kind, so 1 is admitted.
+func TestValidate_AStringBoundJudgesTheTextMembersOfAValueSet(t *testing.T) {
+	t.Parallel()
+	bound := lengths(0, 2)
+	literal := func(id ir.TypeID, value *ir.Value) *ir.Literal {
+		return &ir.Literal{ID: id, Value: *value, Provenance: provAt(string(id))}
+	}
+	enum := &ir.Enum{ID: "type/texts", ValueType: ir.PrimitiveString, Closed: true, Constraints: bound, Provenance: provAt("type/texts"),
+		Members: []ir.EnumMember{{ID: "enummember/texts/ab", Value: *text("ab")}, {ID: "enummember/texts/abc", Value: *text("abc")}}}
+	literals := []ir.TypeDef{literal("type/ab", text("ab")), literal("type/abc", text("abc")), literal("type/one", number("1"))}
+	union := &ir.Union{ID: "type/mixed", Exclusive: true, Closed: true, Constraints: bound, Provenance: provAt("type/mixed")}
+	for _, member := range literals {
+		union.Variants = append(union.Variants, ir.Variant{Type: ir.TypeRef{Target: member.Common().ID}})
+	}
+	for _, tc := range []struct {
+		name     string
+		target   ir.TypeID
+		nullable bool
+		value    *ir.Value
+		refused  bool
+	}{
+		{"a string enum's member past its maxLength", enum.ID, false, text("abc"), true},
+		{"a string enum's member within it", enum.ID, false, text("ab"), false},
+		{"null where the reference to the enum admits it", enum.ID, true, null(), false},
+		{"a union of literals' text member past its maxLength", union.ID, false, text("abc"), true},
+		{"a union of literals' text member within it", union.ID, false, text("ab"), false},
+		{"a union of literals' number member, which no length bounds", union.ID, false, number("1"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc := admissionDoc(ir.TypeRef{Target: tc.target, Nullable: tc.nullable}, tc.value)
+			doc.Types[enum.ID], doc.Types[union.ID] = enum, union
+			for _, member := range literals {
+				doc.Types[member.Common().ID] = member
+			}
+			got := found(t, doc, defaultCode)
+			if !tc.refused {
+				assert.Empty(t, got)
+				return
+			}
+			if assert.Len(t, got, 1) {
+				assert.Equal(t, "property/a/v", got[0].node)
+			}
+		})
+	}
+}
+
+// TestValidate_AnExternalTypeIsNotJudged pins that a value of an external type,
+// which the IR describes by an identity alone, draws nothing, null included.
+func TestValidate_AnExternalTypeIsNotJudged(t *testing.T) {
+	t.Parallel()
+	for _, value := range []*ir.Value{null(), {Kind: ir.ValueBool, Bool: true}} {
+		doc := admissionDoc(ir.TypeRef{Target: "type/external"}, value)
+		doc.Types["type/external"] = &ir.External{ID: "type/external", Identity: "erlang:pid", Provenance: provAt("type/external")}
+		assert.Empty(t, found(t, doc, defaultCode), "%v", value.Kind)
+	}
+}
