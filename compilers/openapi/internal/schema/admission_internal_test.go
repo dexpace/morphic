@@ -48,7 +48,7 @@ func (w *admissionReader) formerWhole(js *statement.Statement) admitted {
 	if declaresDynamicRef(js.Schema) && js.Ref == nil {
 		w.reads.Exhaust()
 	}
-	out := w.written(js.Schema, definesNullableAt(w.c, js))
+	out := w.written(js.Schema, definesNullableFor(w.c, js.Schema))
 	for _, b := range conjunctsIn(w.c, js.Schema) {
 		out = out.and(w.formerWhole(b))
 	}
@@ -263,7 +263,7 @@ func TestAdmissionOf_MergesWhatGrowsWithTheDocument(t *testing.T) {
 // TestInstanceKinds_ReadsEachKindOfInstance pins the kinds each kind of JSON
 // instance a merge asks of a structure's source is (modelFields.Admits): an
 // integer apart from a number, which holds it, and none for the null, which
-// the nulls walk reads.
+// the null verdict reads.
 func TestInstanceKinds_ReadsEachKindOfInstance(t *testing.T) {
 	t.Parallel()
 	for kind, want := range map[merge.JSONInstanceKind]kindSet{
@@ -276,12 +276,11 @@ func TestInstanceKinds_ReadsEachKindOfInstance(t *testing.T) {
 }
 
 // TestAdmission_TakesItsNullFromTheNullsWalk holds the null a conjunct admits,
-// as a disjoint report reads it (empty), to the nulls walk's verdict on every
-// schema the documents under testdata write and on each spelling of a
-// `nullable` beside a `type`, at every version, read where the IR holds it, a
-// union's variants among it (mayAdmitNull): the admission reads its kinds
-// with null aside and derives null no second way. A null read past its budget
-// is undecided and set aside.
+// as a disjoint report reads it (empty), to the null verdict on every schema
+// the documents under testdata write and on each spelling of a `nullable`
+// beside a `type`, at every version, read where the IR holds it, a union's
+// variants among it (nullVerdictOf): the admission reads its kinds with null
+// aside and derives null no second way.
 func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 	t.Parallel()
 	specs := specsUnder(t)
@@ -298,12 +297,7 @@ func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 			continue
 		}
 		statementsOfDocument(lowerer, func(at jsontext.Pointer, st *statement.Statement) {
-			nulls := newNulls(lowerer.Ctx)
-			nulls.variants = true
-			want := nulls.conjunct(st, nullSite{}).admits(lowerer.Ctx)
-			if nulls.conjuncts.Exhausted() {
-				return
-			}
+			want := nullVerdictOf(lowerer.Ctx, st).mayAdmit(lowerer.Ctx)
 			compared++
 			assert.Equal(t, want, !empty(lowerer.Ctx, conjunctAtom{st: st}), "%s#%s", path, at)
 		})

@@ -888,14 +888,6 @@ func TestOneOf_CoDeclaredRestatingBranchDeclaresNoShape(t *testing.T) {
       properties: {a: true}
       oneOf: [{required: [a], properties: {a: true}}]
 `, "openapi:oneOf"},
-		"NullTypeBesideRestatement": {"3.1.0", `      type: object
-      properties: {a: {type: string}}
-      oneOf: [{type: 'null', properties: {a: {type: string}}}]
-`, "openapi:oneOf"},
-		"NullTypeListBesideRestatement": {"3.1.0", `      type: object
-      properties: {a: {type: string}}
-      oneOf: [{type: ['null'], properties: {a: {type: string}}, not: {required: [a]}}]
-`, "openapi:oneOf"},
 		"AliasedBranchNarrowing": {"3.1.0", `      type: object
       x-branch: &b {required: [a], minProperties: 2, properties: {a: {type: string}}}
       properties: {a: {type: string}}

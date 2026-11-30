@@ -20,98 +20,16 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// deadBranchesOf keys what deadBranches read of one body and union.
-type deadBranchesOf struct {
-	body, holder *statement.Schema
-}
-
 // deadBranches marks, by index, each branch of the union holder writes that no
-// instance of body satisfies (deadBranch), read once a run, as every reader of
-// the position asks. None is marked where what body writes but the union
-// admits anything but objects, or is cut short (restAdmitsObjects): a rest
-// sharing no kind is the warning's that
-// docs/compilers/openapi.md#allof-disjoint-conjuncts gives of the schema
-// whole. That reading leaves null out: the nulls walk would classify body's
-// union again.
+// instance of the conjunction of body satisfies, as the union reading reads it
+// (readElectedUnion) where holder writes the union that conjunction elects, read
+// against everything else in it; none for any other union.
 func deadBranches(loweringContext lowering.Ctx, body, holder *statement.Schema) []bool {
-	return lowering.ReadOncePerRun(loweringContext, deadBranchesOf{body, holder}, func() []bool {
-		branches, _, _ := unionBranches(loweringContext, body, holder)
-		out := make([]bool, len(branches))
-		if !restAdmitsObjects(loweringContext, body, holder) {
-			return out
-		}
-		for i, b := range branches {
-			st := loweringContext.Statements().Subschema(b)
-			out[i] = !nullBranch(loweringContext, st) && deadBranch(loweringContext, body, holder, st)
-		}
-		return out
-	})
-}
-
-// restAdmitsObjects reports whether what body writes but the union holder
-// writes, beside it or on an entry of its allOf whose own type and value set
-// stay, admits objects alone, null aside, as its conjuncts are read for a
-// disjoint report (conjunctAtoms): the premise deadBranch reads a branch
-// against. A rest of another kind leaves the contradiction to that report,
-// and one whose read is cut short, by an entry nested past the flattening
-// depth, a value set no reading converts or a bound, decides nothing.
-func restAdmitsObjects(loweringContext lowering.Ctx, body, holder *statement.Schema) bool {
-	at, _ := siteOf(body)
-	joint := anyInstance
-	for _, a := range conjunctAtoms(loweringContext, body, allOfEntries(loweringContext, body, at.Pointer)) {
-		switch {
-		case a.cut:
-			return false
-		case a.st != nil && a.st.Schema == holder:
-			firm, _ := ownKinds(loweringContext, holder)
-			joint &= firm
-		default:
-			joint &= a.admits
-		}
+	if elected, ok := readConjunction(loweringContext, body).electedUnion(); ok && elected.holder == holder {
+		return readElectedUnion(loweringContext, body).dead
 	}
-	return joint == kindObject
-}
-
-// deadBranch reports whether no instance satisfies both body, which admits
-// objects alone, null aside, as a union distributing it requires, and the
-// union branch b of the union holder writes: the kinds b lowers to (lowersTo)
-// hold no object, and b or body admits no null (mayAdmitNull). Kinds the
-// kind-inference policy read, on either side, and a read cut short decide
-// nothing, so such a branch lives. A read past the admission's caps keeps its
-// kinds, which are whole, and beside a body that may admit null it lives, its
-// null reading not asked (docs/compilers/openapi.md#union-beside-structure).
-func deadBranch(loweringContext lowering.Ctx, body, holder *statement.Schema, b *statement.Statement) bool {
-	kinds, inferred := lowersTo(loweringContext, b)
-	if inferred || kinds&kindObject != 0 || bodyKindInferred(loweringContext, body) {
-		return false
-	}
-	if !bodyAdmitsNull(loweringContext, body, holder) {
-		return true
-	}
-	// lowersTo reads a cut read as every kind, so b's reaches no cycle through
-	// body. Past the caps b's null is not read, as the rule says.
-	if !admissionOf(loweringContext, b).within() {
-		return false
-	}
-	return !mayAdmitNull(loweringContext, b, nil)
-}
-
-// bodyAdmitsNull reports whether body may admit null by what it writes but the
-// union of holder, whose branches are read against it. The union holder passes
-// over is a conjunct of that rest wherever it is written, keeping null out
-// where every branch does within the read's budget, as an entry writing it is
-// read (docs/compilers/openapi.md#union-beside-structure).
-func bodyAdmitsNull(loweringContext lowering.Ctx, body, holder *statement.Schema) bool {
-	if !mayAdmitNull(loweringContext, loweringContext.Statements().Read(body), holder) {
-		return false
-	}
-	passed, _ := passedOver(loweringContext, body, holder)
-	if passed == nil {
-		return true
-	}
-	nulls := newNulls(loweringContext)
-	nulls.variants = true
-	return !nulls.branchesNull(passed).forbids(loweringContext) || nulls.conjuncts.Exhausted()
+	branches, _, _ := unionBranches(loweringContext, body, holder)
+	return make([]bool, len(branches))
 }
 
 // deadBranchAt is one branch of u that dead marks, with where it is written.
@@ -164,14 +82,17 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 	}
 	names := make([]string, 0, len(found))
 	for _, deadBranchAt := range found {
-		kinds, _ := lowersTo(loweringContext, deadBranchAt.st)
 		word := noValue
-		if kinds != 0 {
+		switch kinds, _ := lowersTo(loweringContext, deadBranchAt.st); {
+		case kinds != 0:
 			word = instanceWords(kinds)
+		case nullVerdictOf(loweringContext, deadBranchAt.st).mayAdmit(loweringContext):
+			word = "null"
 		}
 		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+word)
 	}
-	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls}
+	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls,
+		admits: readElectedUnion(loweringContext, body).restKinds &^ kindNull}
 	deadReportValue.branches, deadReportValue.key, _ = unionAtValue.branches(loweringContext)
 	if unionAtValue.entry {
 		deadReportValue.on = pathFrom(pointer, unionAtValue.at)
@@ -182,10 +103,10 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 			deadReportValue.routes = routesClause(unionAtValue, "them")
 		}
 		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
-			deadReportValue.some(!bodyAdmitsNull(loweringContext, body, unionAtValue.holder), kept))}
+			deadReportValue.some(!restNull(loweringContext, body, unionAtValue.holder).mayAdmit(loweringContext), kept))}
 	}
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
-		deadReportValue.none(loweringContext, body, unionAtValue.holder))}
+		deadReportValue.none(loweringContext, body))}
 }
 
 // deadReport is what diagDeadBranches says of a union: its keyword and
@@ -197,19 +118,24 @@ type deadReport struct {
 	listed   string
 	routes   string
 	dead     int
-	nulls    bool
+	// admits is what the body admits, null aside.
+	admits kindSet
+	nulls  bool
 }
 
-// subject opens a report of a union beside its body, which admits objects
-// alone, and null where it does not keep it out, in which case a dead branch
-// admits no null either (deadBranch): it returns the opening and how to say
-// that a branch admits some of what the body admits, and none of it.
-func (r deadReport) subject(forbids bool) (opening, either, neither string) {
-	if forbids {
-		return "the body beside this " + r.key + " admits objects alone, and", "an object", "no object"
+// subject opens a report of a union beside its body, which admits the kinds
+// r.admits names, and null where it does not keep it out, in which case a dead
+// branch admits no null either (deadBranch): it returns the opening and how to
+// say that a branch admits none of what the body admits.
+func (r deadReport) subject(forbids bool) (opening, neither string) {
+	admits, none := "objects alone", "no object"
+	if r.admits != kindObject {
+		admits, none = "only an instance of type "+instanceWords(r.admits), "none of them"
 	}
-	return "the body beside this " + r.key + " admits objects alone, null aside, and", "an object or null",
-		"no object and no null"
+	if forbids {
+		return "the body beside this " + r.key + " admits " + admits + ", and", none
+	}
+	return "the body beside this " + r.key + " admits " + admits + ", null aside, and", none + " and no null"
 }
 
 // some is the report of dead branches beside live ones: they are no variants,
@@ -233,41 +159,23 @@ func (r deadReport) some(forbids, kept bool) string {
 		return fmt.Sprintf("%d of the %d branches of this %s %s nothing but null, which the rest of this schema keeps "+
 			"out (%s), so no instance satisfies %s: %s", r.dead, len(r.branches), r.key, verb, r.listed, pronoun, rest)
 	}
-	opening, _, neither := r.subject(forbids)
+	opening, neither := r.subject(forbids)
 	return fmt.Sprintf("%s %d of its branches %s %s (%s), so no instance satisfies %s: %s",
 		opening, r.dead, verb, neither, r.listed, pronoun, rest)
 }
 
-// none is the report of a union no branch of which lives, each but its null
-// ones dead: the schema lowers as its body alone, and admits null alone where
-// the body admits null and the union of holder takes it, by its one null
-// branch or by any of them where it is an anyOf.
-func (r deadReport) none(loweringContext lowering.Ctx, body, holder *statement.Schema) string {
-	nulls := len(r.branches) - r.dead
-	forbids := !bodyAdmitsNull(loweringContext, body, holder)
-	if r.on != "" {
-		// What the schema lowers as is the rest of its allOf, whose null a null
-		// branch of the union on the entry takes: the schema read whole.
-		forbids = !mayAdmitNull(loweringContext, loweringContext.Statements().Read(body), nil)
-	}
-	but, none := "", "no instance"
-	if nulls > 0 && !forbids {
+// none is the report of a union on an allOf entry no branch of which lives,
+// each but its null ones dead: the schema lowers as the rest of its allOf. A
+// null branch that rest's null leaves is a oneOf's two sharing it, which the
+// oneOf refuses, so no instance satisfies the schema (readElectedUnion).
+func (r deadReport) none(loweringContext lowering.Ctx, body *statement.Schema) string {
+	but := ""
+	if len(r.branches) > r.dead && nullVerdictOf(loweringContext, loweringContext.Statements().Read(body)).mayAdmit(loweringContext) {
 		but = " but its null ones"
-		if nulls == 1 {
-			but = " but a null one"
-		}
-		if nulls == 1 || r.key == "anyOf" {
-			none = "no instance but null"
-		}
 	}
-	if r.on != "" {
-		return fmt.Sprintf("none of the %d branches of the %s on %s%s admits a value the rest of the allOf admits "+
-			"(%s), so %s satisfies this schema, which lowers as the rest of the allOf",
-			len(r.branches), r.key, r.on, but, r.listed, none)
-	}
-	opening, either, _ := r.subject(forbids)
-	return fmt.Sprintf("%s none of its %d branches%s admits %s (%s), so %s satisfies this schema, which lowers as "+
-		"its body alone", opening, len(r.branches), but, either, r.listed, none)
+	return fmt.Sprintf("none of the %d branches of the %s on %s%s admits a value the rest of the allOf admits "+
+		"(%s), so no instance satisfies this schema, which lowers as the rest of the allOf",
+		len(r.branches), r.key, r.on, but, r.listed)
 }
 
 // diagDeadEntryUnion is the one warning schema, written at pointer, draws where
@@ -279,6 +187,9 @@ func (r deadReport) none(loweringContext lowering.Ctx, body, holder *statement.S
 func diagDeadEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, unionAtValue unionAt, pointer jsontext.Pointer) []ir.Diagnostic {
 	if len(disjointNames(loweringContext, schema, allOfEntries(loweringContext, schema, pointer))) > 0 {
 		return nil
+	}
+	if refused := diagRefusedBranches(loweringContext, schema, pointer); len(refused) > 0 {
+		return refused
 	}
 	return diagDeadBranches(loweringContext, schema, unionAtValue, deadBranches(loweringContext, schema, unionAtValue.holder), pointer, false)
 }
@@ -419,22 +330,21 @@ func pathFrom(pointer, at jsontext.Pointer) string {
 // keepsDeadUnion reports whether schema, read at the position its bindings
 // place it at, writes a union beside its object body none of whose branches an
 // instance of the body satisfies, which schema reports where it is written
-// (diagDeadBranches), as distributesUnion reads a distribution there.
+// (diagDeadBranches), as the lowering reads a distribution there.
 func keepsDeadUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, placed := siteOf(schema)
 	if !placed || !declaresUnion(schema) {
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	bottom := bottomAt(in, schema)
-	return hasUnionSiblings(loweringContext, schema, bottom) && classifyUnionSiblings(in, schema, at.Pointer, bottom) == unionNoLiveBranch
+	return hasUnionSiblings(loweringContext, schema) && classifyUnionSiblings(in, schema, at.Pointer) == unionNoLiveBranch
 }
 
 // unionBranchKey is the Unmodeled key a branch of a distributed union, written
 // at at, is kept under: `openapi:<keyword>/<index>`, the last two tokens of at,
 // its provenance saying where it is written, beside the body or on an allOf
 // entry, as an entry's own keywords are kept. A position distributes one union
-// (findEntryUnion), so no two branches it keeps share a key.
+// (readConjunction), so no two branches it keeps share a key.
 func unionBranchKey(at jsontext.Pointer) string {
 	index := strings.LastIndexByte(string(at), '/')
 	keyword := strings.LastIndexByte(string(at[:index]), '/')

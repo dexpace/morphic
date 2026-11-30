@@ -86,8 +86,11 @@ type registry struct {
 	// readings are the run's readings of its alias chains, which every alias
 	// walk reads through (Merger.AliasChainReadings).
 	readings *AliasChainReadings
+	// staged holds what the steps of a cycle's fold have staged, which no
+	// reading of the run holds (stagedMints), nil for any other fold.
+	staged *stagedMints
 	// admission is the run's value admission reader
-	// (Merger.ValueAdmissionReader).
+	// (Merger.ValueAdmissionReader), nil where a cycle's fold staged nodes.
 	admission *ir.ValueAdmissionReader
 }
 
@@ -106,7 +109,15 @@ func valueAdmission(r registry) *ir.ValueAdmissionReader {
 // for a registry naming none, readings of its own over resolve, which read
 // each chain afresh.
 func (r registry) chains() *AliasChainReadings {
-	if r.readings != nil {
+	return r.chainsFrom()
+}
+
+// chainsFrom returns the readings r reads the chains from starts through: the
+// run's for registered starts, whose chains pass through no staged type
+// (stagedMints.Mint), and readings of their own over resolve, which reads a
+// staged type, where a start is one a step staged, or a registry names none.
+func (r registry) chainsFrom(starts ...ir.TypeID) *AliasChainReadings {
+	if r.readings != nil && !slices.ContainsFunc(starts, r.staged.holds) {
 		return r.readings
 	}
 	return NewAliasChainReadings(r.resolve, ir.NewAliasChainIndex(r.resolve), nil)
@@ -123,8 +134,8 @@ type declarationSites struct {
 	// elsewhere was declared apart.
 	written [2][]ir.Provenance
 	// walk is Merger.Walk, whose Alike says two nodes held alike keeping a
-	// reference are one type only where they read it against one base, and
-	// whose Admits says whether a node's source admits a kind of instance.
+	// reference are one type only where they admit alike, and whose Admits
+	// says whether a node's source admits a kind of instance.
 	walk FieldDeclarationContext
 }
 
@@ -135,7 +146,7 @@ type declarationSites struct {
 // in order: the same target; a degraded Any node, unrelated to every type; the
 // top type, or an alias read as it (topAt), losing to anything but another;
 // then arms, a union's variants (unionArms) and classify, each where those
-// before find nothing, read for null (heldNull).
+// before find nothing.
 func (j typeJudge) relateFrom(a, b ir.TypeRef, depth int) relation {
 	j.modelPairs = modelPairs()
 	variants := budget.New(budget.AtMost(maxVariantReads))
@@ -178,7 +189,7 @@ func (j typeJudge) relateAt(a, b ir.TypeRef, depth int) relation {
 	if rel == relUnrelated {
 		rel = j.classify(a, at, b, bt, depth)
 	}
-	return nullMeet(j, a, at, b, bt, j.heldNull(a, at, b, bt, rel))
+	return nullMeet(j, a, at, b, bt, rel)
 }
 
 // nullAlone relates a type admitting null alone, a nullable reference to a
@@ -230,25 +241,6 @@ func nullMeet(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Type
 	return relMeet
 }
 
-// heldNull returns rel but where it puts a type admitting null through its alias
-// chain (nullThroughChain) within one whose reference admits none: a field
-// holding that type would admit null the other refuses, whatever the field's
-// reference says, so the two overlap. Of two read as one type, the one
-// admitting null only so is the broader.
-func (j typeJudge) heldNull(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, rel relation) relation {
-	aNull, bNull := a.Nullable || j.nullThroughChain(at), b.Nullable || j.nullThroughChain(bt)
-	switch {
-	case rel == firstTypeIsNarrower && !b.Nullable && j.nullThroughChain(at):
-		return relOverlap
-	case rel == secondTypeIsNarrower && !a.Nullable && j.nullThroughChain(bt):
-		return relOverlap
-	case rel == relSame && aNull != bNull:
-		return byNull(ir.TypeRef{Nullable: aNull}, ir.TypeRef{Nullable: bNull})
-	default:
-		return rel
-	}
-}
-
 // arms relates two resolved types, neither the top type nor degraded, that it
 // can narrow: two bare primitives (typeformat.Relate); a Scalar, Enum or
 // Literal against a bare primitive; an alias against the type it stands for, by
@@ -261,7 +253,7 @@ func (j typeJudge) heldNull(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, depth int) relation {
 	ap, aBare := at.(*ir.Primitive)
 	bp, bBare := bt.(*ir.Primitive)
-	aFor, bFor := j.standsFor(at, b.Target), j.standsFor(bt, a.Target).flipped()
+	aFor, bFor := j.standsFor(at, b.Target, a.Nullable), j.standsFor(bt, a.Target, b.Nullable).flipped()
 	switch {
 	case aBare && bBare:
 		return fromTypeformat(typeformat.Relate(ap.PrimitiveKind, bp.PrimitiveKind))
@@ -299,7 +291,21 @@ func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef
 		return j.sites.copies(a, at, b, bt)
 	}
 	if rel == relUnrelated {
-		return j.structures(a, at, b, bt)
+		return unrelatedNodes(j, a, at, b, bt)
+	}
+	return rel
+}
+
+// unrelatedNodes relates two nodes j found no relation between in their
+// bounds: by what one says of the other (structures), and where that says
+// nothing either, as copies, by the rule sameNodes states, where the walk
+// shows the types a and b name admit exactly the same values, an alias adding
+// nothing read as its chain's end (FieldDeclarationContext.AdmitsAlike), as
+// an alias of a model and an inline copy of that model do.
+func unrelatedNodes(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
+	rel := j.structures(a, at, b, bt)
+	if rel == relUnrelated && at.Kind() == bt.Kind() && j.sites.walk.AdmitsAlike(a.Target, b.Target) {
+		return j.sites.copies(a, at, b, bt)
 	}
 	return rel
 }
@@ -423,7 +429,7 @@ func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, de
 		}
 		return narrowerUnlessSaid(structureAddsNothingBeyondBase(td, carried))
 	}
-	below, read := chainsAsking(j.registry, j.sites.walk).admissionThrough(scalar.Base.Target, other)
+	below, read := chainsAsking(j.registry, j.sites.walk, scalar.Base.Target).admissionThrough(scalar.Base.Target, other)
 	if !read || !below.admits || !sourceAdmits(j.sites.walk, scalar.Provenance, other) {
 		return relDisjoint
 	}
@@ -440,10 +446,10 @@ func narrowerUnlessSaid(saysNothing bool) relation {
 	return secondTypeIsNarrower
 }
 
-// chainsAsking returns the readings registryValue reads alias chains through,
-// the run's, or for a registry naming none readings of its own asking walk.
-func chainsAsking(registryValue registry, walk FieldDeclarationContext) *AliasChainReadings {
-	if registryValue.readings != nil {
+// chainsAsking returns the readings registryValue reads the chain from start
+// through (registry.chainsFrom), readings of its own asking walk.
+func chainsAsking(registryValue registry, walk FieldDeclarationContext, start ir.TypeID) *AliasChainReadings {
+	if registryValue.readings != nil && !registryValue.staged.holds(start) {
 		return registryValue.readings
 	}
 	return NewAliasChainReadings(registryValue.resolve, ir.NewAliasChainIndex(registryValue.resolve), walk)
@@ -580,7 +586,11 @@ func saysItsValues(td ir.TypeDef) bool { return isLiteral(td) || isStructural(td
 // scalars ends in (docs/ir/scalars.md#aliases), td where the chain repeats a
 // type or names one the registry lacks.
 func (r registry) unaliased(td ir.TypeDef) ir.TypeDef {
-	return r.chains().endOf(td)
+	scalar, alias := td.(*ir.Scalar)
+	if !alias || scalar.Base == nil {
+		return td
+	}
+	return r.chainsFrom(scalar.Base.Target).endOf(scalar)
 }
 
 // againstKind judges td, which ends in no primitive kind and is no structure
@@ -691,10 +701,11 @@ func hoistedUnder(typeCommon *ir.TypeCommon, at ir.Provenance) bool {
 }
 
 // copies relates a and b, two nodes held alike, by sameNodes, each a copy
-// where it was hoisted at its own declaration. Two nodes keeping a reference
-// admit the same values only where the two read it against one base, each
-// where it is written: elsewhere a $ref spelled alike names another schema,
-// which no reading here compares, so they overlap.
+// where it was hoisted at its own declaration. Two nodes keeping a reference,
+// a copy or two declared apart, are one type, or one gives way to the other,
+// only where the two admit alike, each read where it is written
+// (FieldDeclarationContext.Alike): elsewhere a $ref spelled alike may name
+// another schema, so they overlap.
 func (d declarationSites) copies(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
 	keeps := keepsReference(at) || keepsReference(bt)
 	if keeps && !d.walk.Alike(at.Common().Provenance, bt.Common().Provenance) {
@@ -851,7 +862,7 @@ func (r registry) topAt(td ir.TypeDef, depth int) bool {
 	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar, depth == 0) {
 		return false
 	}
-	top, read := r.chains().top.AnswerFor(scalar.Base.Target)
+	top, read := r.chainsFrom(scalar.Base.Target).top.AnswerFor(scalar.Base.Target)
 	return read && top
 }
 
@@ -1208,9 +1219,8 @@ func formatAgainst(f string, valueKindValue valueKind) relation {
 // (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber literal
 // spans integer, number, float and decimal.
 func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
-	readings := r.chains()
-	link := readings.kindAt(ref.Target)
-	primitive, enum, ok := readings.kindLinkAtEnd(link.end)
+	link := r.kindLinkFrom(ref.Target)
+	primitive, enum, ok := kindLinkAtEnd(r.resolve, link.end)
 	switch {
 	case !ok:
 		return valueKind{}, false
@@ -1219,6 +1229,33 @@ func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
 	default:
 		return kindUnder(link.encoding, primitive), true
 	}
+}
+
+// kindLinkFrom is where the kind walk from id ends (AliasChainReadings.kindAt):
+// the run's readings answer a registered start, and a type a step of a cycle's
+// fold staged is walked one link at a time to the first registered type, whose
+// walk they answer, each staged scalar's Encoding read as kindAt reads it. A
+// walk meeting no registered type ends in no kind.
+func (r registry) kindLinkFrom(id ir.TypeID) kindLink {
+	var path []*ir.Scalar
+	for r.staged.holds(id) {
+		td, _ := r.resolve(id)
+		scalar, isScalar := td.(*ir.Scalar)
+		switch {
+		case !isScalar:
+			return kindLink{end: id}
+		case scalar.Base == nil || len(path) == len(r.staged.nodes):
+			return kindLink{}
+		}
+		path, id = append(path, scalar), travelsAs(r.resolve, scalar)
+	}
+	link := r.chains().kindAt(id)
+	for _, scalar := range slices.Backward(path) {
+		if link.end != "" && scalar.Encoding != nil {
+			link.encoding = scalar.Encoding
+		}
+	}
+	return link
 }
 
 // spelledIn reports whether JSON writes a value of primitiveKind as an instance

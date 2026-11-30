@@ -30,6 +30,15 @@ func Constraints(dst, src *ir.Constraints) *ir.Constraints {
 	return &ir.Constraints{}
 }
 
+// Same reports whether a and b say one thing of every keyword, two spellings
+// of one number being one value (sameBounds); nil is the same as nil alone.
+func Same(a, b *ir.Constraints) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return sameBounds(a, b)
+}
+
 // Meets reports whether one set of constraints says what a and b both do: no
 // keyword both pin to values no one value holds (constraintsConflict), so
 // Constraints folds them losing nothing.

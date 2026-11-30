@@ -13,16 +13,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// sameText reports whether a and b, both written in one document, write the
-// same JSON, read against one base where it writes a relative $ref: under an
-// $id naming another URI, the same spelling resolves elsewhere. A copy in
-// another document is read apart: its $refs resolve against that document, and
-// its dialect may differ (docs/compilers/openapi.md#openapi-versions). A schema
-// placed nowhere, a nil one among them, is written alike with none.
+// sameText reports whether a and b write the same JSON and say one thing by
+// it, each read in its own document (readAlikeAt): two copies in two
+// documents restate each other where they read alike, and not where a
+// reference they write lands apart. A schema placed nowhere, a nil one among
+// them, is written alike with none.
 func sameText(loweringContext lowering.Ctx, a, b *statement.Statement) bool {
 	at, placed := siteOf(a.Schema)
 	bt, placedB := siteOf(b.Schema)
-	if !placed || !placedB || at.Doc != bt.Doc {
+	if !placed || !placedB {
 		return false
 	}
 	text := writtenText(loweringContext, a)
@@ -35,18 +34,10 @@ func sameText(loweringContext lowering.Ctx, a, b *statement.Statement) bool {
 }
 
 // readAlikeAt reports whether text, written alike at a and at b, says the same
-// at both (sameText): both sites are in one document, and where text writes a
-// $ref, they read it against one base.
+// at both, each read in its own document (sameMeaning.text), before any node is
+// lowered: each reference it writes names one schema from both.
 func readAlikeAt(loweringContext lowering.Ctx, a, b reftable.DocumentPointer, text ir.RawValue) bool {
-	if a.Doc != b.Doc {
-		return false
-	}
-	if !annotation.WritesReference(text) {
-		return true
-	}
-	base, known := loweringContext.Bindings().Table().Base(a)
-	other, knownB := loweringContext.Bindings().Table().Base(b)
-	return known && knownB && base == other
+	return newSameMeaning(loweringContext, noneLowered()).text(a, b, text)
 }
 
 // textOf keys what writtenText rendered of one schema.

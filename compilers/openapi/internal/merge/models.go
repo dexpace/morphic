@@ -167,8 +167,8 @@ func sitelessUnmodeled(um ir.Unmodeled) ir.Unmodeled {
 }
 
 // membersKeepReference reports whether a property of model keeps a reference
-// under Unmodeled (keepsReference), which reads as the same text only against
-// one base.
+// under Unmodeled (keepsReference), which says the same only where what it
+// lands on admits alike (FieldDeclarationContext.Alike).
 func membersKeepReference(model *ir.Model) bool {
 	return slices.ContainsFunc(model.Properties, func(property ir.Property) bool {
 		return keepsReference(&ir.Scalar{Unmodeled: property.Unmodeled})

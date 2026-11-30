@@ -899,12 +899,12 @@ func TestAllOf_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 }
 
 // TestAllOf_AnAliasIsJudgedByWhatItAdds pins, in both entry orders, what an
-// alias adds to the node it stands for: docs read field by field down its
-// chain; a bound on an open enum, judged as written; one alias of the top type
-// within the other; and null alone, or docs beside it, so the node it stands
-// for is within it, while one holding null beside a node it would be within
-// overlaps it. A field keeping a type the other refuses reports it and keeps
-// that one verbatim.
+// alias adds to the node it stands for: docs read down its chain; a bound on an
+// open enum, which no node of its kind holds, as written; one alias of the top
+// type within the other; and null alone, so the node it stands for is within
+// it, one adding docs too overlapping it, and one beside a wider node within
+// it, the field admitting null where both uses do. A field keeping a type the
+// other refuses reports it and keeps that one verbatim.
 func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 	t.Parallel()
 	const components = `    E1: {type: string, enum: [a, b, c], description: e1}
@@ -941,7 +941,7 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 		{alias: "NAny", other: "E1", want: componentID("E1"), docs: ir.Docs{Description: "e1"}},
 		{alias: "MN", other: "M", want: componentID("M")},
 		{alias: "LN", other: "L", want: componentID("L")},
-		{alias: "NAny", other: "E3", kept: true},
+		{alias: "NAny", other: "E3", want: componentID("NAny")},
 	} {
 		for _, order := range [][2]string{{ref(tc.alias), ref(tc.other)}, {ref(tc.other), ref(tc.alias)}} {
 			doc, diags := settledSpec(t, components, order[0], order[1])

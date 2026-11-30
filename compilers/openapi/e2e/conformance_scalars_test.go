@@ -37,6 +37,30 @@ func assertEnumString(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, "only", pinned.Members[0].Value.String)
 }
 
+// assertEnumBounds pins where a bound beside an enum lands: an Enum holds the
+// bounds of its value kind in its Constraints, closed or open, the Union of
+// literals a mixed enum lowers to holds them in its own, and a bound of
+// another kind stays kept verbatim (docs/ir/enums.md#bounds).
+func assertEnumBounds(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
+	for name, want := range map[string]*ir.Constraints{
+		"Mode":   {MaxLength: new(int64(8))},
+		"Region": {MinLength: new(int64(2)), Pattern: "^[a-z]+$"},
+		"Port":   {Min: new(ir.BigVal("1")), Max: new(ir.BigVal("65535"))},
+		"Tags":   nil,
+	} {
+		enum, ok := doc.Types[componentID(name)].(*ir.Enum)
+		require.True(t, ok, "%s is an enum; got %T", name, doc.Types[componentID(name)])
+		assert.Equal(t, want, enum.Constraints, name)
+	}
+	tags, ok := doc.Types[componentID("Tags")].(*ir.Enum)
+	require.True(t, ok)
+	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, tags.Unmodeled, "openapi:maxItems").Reason)
+	mixed, ok := doc.Types[componentID("Mixed")].(*ir.Union)
+	require.True(t, ok, "a mixed enum is a union of literals; got %T", doc.Types[componentID("Mixed")])
+	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(4))}, mixed.Constraints)
+	assert.NotContains(t, mixed.Unmodeled, "openapi:maxLength")
+}
+
 // assertStringConstUnion pins what the compiler keeps of a union of string
 // values for pass.ConstUnions to normalize (docs/compilers/openapi.md#string-const-union):
 // the union, its variants naming the types each branch lowers to, a const's
@@ -188,14 +212,13 @@ func assertEmptyEnum(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 			"%s is reported once, since nobody writes an empty member list on purpose", name)
 	}
 
-	// An Enum has no home for a property set or a composition, so what the empty
-	// enum is written beside stays verbatim rather than being traded for it.
+	// An Enum has no home for a property set, so what the empty enum is written
+	// beside stays verbatim rather than being traded for it; a $ref to a schema
+	// the empty enum lies within says its own, so nothing of it is kept.
 	properties := unmodeledEntry(t, doc.Types[componentID("BesideProperties")].Common().Unmodeled, "openapi:properties")
 	assert.Equal(t, ir.ReasonDegradedLowering, properties.Reason)
 	assert.JSONEq(t, `{"x":{"type":"string"}}`, string(properties.Value))
-	composed := unmodeledEntry(t, doc.Types[componentID("BesideAllOf")].Common().Unmodeled, "openapi:$ref")
-	assert.Equal(t, ir.ReasonDegradedLowering, composed.Reason)
-	assert.JSONEq(t, `"#/components/schemas/Base"`, string(composed.Value))
+	assert.Empty(t, doc.Types[componentID("BesideAllOf")].Common().Unmodeled)
 
 	holder, ok := doc.Types[componentID("Holder")].(*ir.Model)
 	require.True(t, ok)

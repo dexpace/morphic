@@ -24,7 +24,10 @@
   row names ([type table](../contract/type-table.md)) to have some. An enum is outside this line: it
   declares its own codec, which writes each member's wire form and compares a value with the members
   as JSON does ([enums](enums.md#a-member-on-the-wire)), so it is a defined type whatever its value
-  type maps to.
+  type maps to. A declaration over a root never embeds null: a use's own reference says whether it
+  admits null, a `Base`'s `Nullable` along the chain saying nothing of the use
+  ([aliases](../../ir/scalars.md#aliases)), but a chain ending at the top type, which admits every
+  value.
 - **External** ([containers](../../ir/containers.md)): `External{Identity, Package, MinVersion}`
   becomes the type its type-table row names for `Identity`
   ([type table](../contract/type-table.md)), imported with the row's `Imports` and required at its

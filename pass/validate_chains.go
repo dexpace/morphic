@@ -8,7 +8,8 @@ import "github.com/dexpace/morphic/ir"
 // aliasChains is what a Validate run reads of a document's alias chains, each
 // read once for the run however many values and positions read it: an index
 // over the document's types, and for each alias the bounds and encodings of
-// the aliases from it to its chain's end.
+// the aliases from it to its chain's end. Like its index, it is not safe for
+// concurrent use.
 type aliasChains struct {
 	types   ir.TypeRegistry
 	index   *ir.AliasChainIndex
@@ -16,6 +17,12 @@ type aliasChains struct {
 	// admission judges a value against a type over the same index, reading no
 	// source's vocabulary: pass holds none.
 	admission *ir.ValueAdmissionReader
+	// joined holds the member counts of each model's composition read
+	// (memberCounts), by the type naming the model; counted says a model of
+	// types writes a member count, where none doing so leaves every join its
+	// model's own, so no composition is read.
+	joined  map[ir.TypeID]*ir.Constraints
+	counted bool
 }
 
 // aliasesSay is what the aliases of a chain from one of them to its end say:
@@ -41,7 +48,16 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 		func(scalar *ir.Scalar, next aliasesSay) aliasesSay {
 			return aliasesSay{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding != nil}
 		})
-	return &aliasChains{types: types, index: index, aliases: aliases, admission: ir.NewValueAdmissionReader(lookup, index, nil)}
+	counted := false
+	for _, td := range types {
+		model, isModel := td.(*ir.Model)
+		if isModel && model != nil && model.Constraints != nil && (model.Constraints.MinProperties != nil || model.Constraints.MaxProperties != nil) {
+			counted = true
+			break
+		}
+	}
+	return &aliasChains{types: types, index: index, aliases: aliases, admission: ir.NewValueAdmissionReader(lookup, index, nil),
+		joined: map[ir.TypeID]*ir.Constraints{}, counted: counted}
 }
 
 // settle reads the chain of alias scalars from target to its end, however
@@ -67,9 +83,11 @@ func (chains *aliasChains) settle(target ir.TypeID) (shape, ir.TypeDef, bool, bo
 	case *ir.Tuple:
 		return shapeList, td, said.encoded, said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Model:
-		return shapeObject, td, said.encoded, said.bounds.then(boundSetsOf(t.Constraints))
+		return shapeObject, td, said.encoded, said.bounds.then(boundSetsOf(chains.memberCounts(end, t)))
 	case *ir.MapT:
 		return shapeObject, td, said.encoded, said.bounds.then(boundSetsOf(t.Constraints))
+	case *ir.Enum:
+		return shapeNotChecked, td, said.encoded, said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Any:
 		return shapeAnything, td, said.encoded, said.bounds
 	default:

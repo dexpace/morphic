@@ -6,6 +6,7 @@ package merge
 import (
 	"encoding/json/jsontext"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -105,7 +106,8 @@ func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup func(ir.TypeID) (ir.Typ
 // stubWalk is the walk a test folds under. Mint registers a node in reg under
 // composedAt's ID and counts it in minted, Interned answers for the schemas
 // interned lists, Alike reads every two sites against one base unless apart
-// says they are read apart, Admits answers untypedAt, exactly, IsComposedOf
+// says they are read apart, AdmitsAlike reads two nodes alike where they encode
+// alike but for their sites, Admits answers untypedAt, exactly, IsComposedOf
 // answers composedOf where set and reg's composition otherwise, and
 // InDiscriminatorHierarchy answers for the declarations hierarchy lists.
 type stubWalk struct {
@@ -114,6 +116,7 @@ type stubWalk struct {
 	interned   []jsontext.Pointer
 	hierarchy  []jsontext.Pointer
 	apart      bool
+	alike      map[[2]ir.TypeID]bool
 	minted     int
 	brought    map[ir.TypeID][]jsontext.Pointer
 }
@@ -172,6 +175,42 @@ func (w *stubWalk) IsComposedOf(id, target ir.TypeID) bool {
 
 // Alike is FieldDeclarationContext.Alike.
 func (w *stubWalk) Alike(ir.Provenance, ir.Provenance) bool { return !w.apart }
+
+// AdmitsAlike is FieldDeclarationContext.AdmitsAlike: two nodes reg holds
+// encoded alike but for their sites (siteless), or a pair alike lists.
+func (w *stubWalk) AdmitsAlike(a, b ir.TypeID) bool {
+	nodeA, heldA := w.reg[a]
+	nodeB, heldB := w.reg[b]
+	return w.alike[[2]ir.TypeID{a, b}] || heldA && heldB && reflect.DeepEqual(sitelessNode(nodeA), sitelessNode(nodeB))
+}
+
+// AnnotationsCarried is FieldDeclarationContext.AnnotationsCarried: kept and
+// other admit alike (AdmitsAlike), and other's own docs and deprecation say
+// nothing or what kept's say.
+func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+	type annotations struct {
+		docs        ir.Docs
+		deprecation *ir.Deprecation
+	}
+	of := func(id ir.TypeID) annotations {
+		node, held := w.reg[id]
+		if !held {
+			return annotations{}
+		}
+		return annotations{node.Common().Docs, node.Common().Deprecation}
+	}
+	alike, others := w.AdmitsAlike(kept, other), of(other)
+	return alike, alike && (reflect.DeepEqual(others, annotations{}) || reflect.DeepEqual(of(kept), others))
+}
+
+// sitelessNode is a copy of node with its TypeCommon siteless.
+func sitelessNode(node ir.TypeDef) any {
+	copied := reflect.New(reflect.TypeOf(node).Elem())
+	copied.Elem().Set(reflect.ValueOf(node).Elem())
+	typeDef, _ := reflect.TypeAssert[ir.TypeDef](copied)
+	*typeDef.Common() = siteless(*typeDef.Common())
+	return typeDef
+}
 
 // Admits is FieldDeclarationContext.Admits: every kind, exactly, under
 // /untyped.

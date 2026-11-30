@@ -32,7 +32,8 @@ const (
 
 // readContentEncoding reads whether schemas, a part's declarations, write
 // contentEncoding, each read through its $ref chain and a refinement to the
-// schema deciding it (schema.DecidingSchema), as the type lowering reads it.
+// schema deciding it (schema.DecidingSchema), or beside a $ref it restricts
+// (schema.RestrictionContentEncoding), as the type lowering reads it.
 func readContentEncoding(serviceContext service.Ctx, schemas []*oas3.JSONSchema[oas3.Referenceable]) contentEncoding {
 	writes, omits := false, false
 	for _, js := range schemas {
@@ -40,7 +41,8 @@ func readContentEncoding(serviceContext service.Ctx, schemas []*oas3.JSONSchema[
 		if statement.Parsed(statementSchema) == nil {
 			continue
 		}
-		if statement.Parsed(schema.DecidingSchema(serviceContext.Ctx, statementSchema)).GetContentEncoding() != "" {
+		if schema.RestrictionContentEncoding(serviceContext.Ctx, serviceContext.Statements().Of(js).Schema) != "" ||
+			statement.Parsed(schema.DecidingSchema(serviceContext.Ctx, statementSchema)).GetContentEncoding() != "" {
 			writes = true
 		} else {
 			omits = true

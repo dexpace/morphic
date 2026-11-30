@@ -1,0 +1,130 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"encoding/json/jsontext"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/ir"
+)
+
+// meaningFixture lowers schemas, one document's components, settles them, and
+// returns the walk asking Alike of them, with its registry, and where each
+// named component is written.
+func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry, func(string) ir.Provenance) {
+	t.Helper()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", schemas))
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	doc := lowerer.Document(t)
+	membersOf(lowerer.Ctx).reg = doc.Types
+	at := func(name string) ir.Provenance {
+		return lowerer.Ctx.Place().At(jsontext.Pointer("/components/schemas/" + name))
+	}
+	return modelFields{c: lowerer.Ctx, ts: lowerer.Types}, doc.Types, at
+}
+
+// TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike pins Alike read on what
+// each declaration admits, in one document, so against one base: two nodes
+// alike but for where they stand are alike, as are two texts written alike,
+// two models naming themselves alike, and a model, an alias of it adding
+// nothing and an inline copy of it; two with different bounds, value sets
+// or kinds, an alias adding a bound beside a copy or its base, two keeping
+// text apart under a member spelt id or docs, or one lowered beside one
+// not, are not, nor is a site no document places.
+func TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testing.T) {
+	t.Parallel()
+	fields, _, at := meaningFixture(t, `    P3: {type: string, maxLength: 3}
+    Q3: {type: string, maxLength: 3}
+    P5: {type: string, maxLength: 5}
+    E1: {type: string, enum: [a, b]}
+    E2: {type: string, enum: [a, b]}
+    E3: {type: string, enum: [a, c]}
+    L1: {type: object, properties: {next: {$ref: '#/components/schemas/L1'}}}
+    L2: {type: object, properties: {next: {$ref: '#/components/schemas/L2'}}}
+    N1: {type: string, not: {$ref: '#/components/schemas/E1'}}
+    N2: {type: string, not: {$ref: '#/components/schemas/E1'}}
+    H: {type: object, properties: {a: {type: string, not: {$ref: '#/components/schemas/E1'}}, b: {type: string, not: {$ref: '#/components/schemas/E1'}}}}
+    M3: {type: object, properties: {p: {$ref: '#/components/schemas/P3'}}}
+    MQ: {type: object, properties: {p: {$ref: '#/components/schemas/Q3'}}}
+    M5: {type: object, properties: {p: {$ref: '#/components/schemas/P5'}}}
+    Obj: {type: object, properties: {x: {type: string}}}
+    Alias: {$ref: '#/components/schemas/Obj'}
+    Bounded: {allOf: [{$ref: '#/components/schemas/Obj'}], maxProperties: 3}
+    Holder: {type: object, properties: {copy: {type: object, properties: {x: {type: string}}}}}
+    I1: {type: object, not: {properties: {id: {const: 1}}}}
+    I1b: {type: object, not: {properties: {id: {const: 1}}}}
+    I2: {type: object, not: {properties: {id: {const: 2}}}}
+    D1: {type: object, not: {properties: {docs: {const: 1}}}}
+    D2: {type: object, not: {properties: {docs: {const: 2}}}}
+`)
+	property := func(name string) ir.Provenance {
+		provenance := at("H")
+		provenance.Pointer += jsontext.Pointer("/properties/" + name + "/not")
+		return provenance
+	}
+	copied := at("Holder")
+	copied.Pointer += "/properties/copy"
+	nowhere := at("P3")
+	nowhere.Source = 99
+	for name, tc := range map[string]struct {
+		a, b ir.Provenance
+		want bool
+	}{
+		"alike nodes placed apart":             {at("P3"), at("Q3"), true},
+		"one base, different bounds":           {at("P3"), at("P5"), false},
+		"value sets alike":                     {at("E1"), at("E2"), true},
+		"value sets apart":                     {at("E1"), at("E3"), false},
+		"kinds apart":                          {at("P3"), at("E1"), false},
+		"models naming themselves alike":       {at("L1"), at("L2"), true},
+		"models naming nodes alike":            {at("M3"), at("MQ"), true},
+		"models naming nodes apart":            {at("M3"), at("M5"), false},
+		"a model and an alias adding nothing":  {at("Obj"), at("Alias"), true},
+		"the alias and an inline copy":         {at("Alias"), copied, true},
+		"the model and an inline copy":         {at("Obj"), copied, true},
+		"an alias adding a bound and a copy":   {at("Bounded"), copied, false},
+		"an alias adding a bound and its base": {at("Bounded"), at("Obj"), false},
+		"nodes keeping one reference alike":    {at("N1"), at("N2"), true},
+		"text written alike, unlowered":        {property("a"), property("b"), true},
+		"a lowered node beside unlowered text": {at("N1"), property("a"), false},
+		"a site no document places":            {nowhere, at("P3"), false},
+		"kept text alike under a member id":    {at("I1"), at("I1b"), true},
+		"kept text apart under a member id":    {at("I1"), at("I2"), false},
+		"kept text apart under a member docs":  {at("D1"), at("D2"), false},
+	} {
+		assert.Equal(t, tc.want, fields.Alike(tc.a, tc.b), name)
+	}
+}
+
+// TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode pins the
+// limits of a judgment: past the pairs it may compare, and for a node whose
+// encoding fails, it shows nothing, so the two are not alike; a node the
+// registry does not hold is not alike either.
+func TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode(t *testing.T) {
+	t.Parallel()
+	fields, reg, _ := meaningFixture(t, "    P3: {type: string, maxLength: 3}\n    Q3: {type: string, maxLength: 3}\n")
+	found := loweredNodes{at: fields.ts.Lookup, node: registryLookup(reg)}
+	p3, q3 := ir.TypeID("type/openapi/components/schemas/P3"), ir.TypeID("type/openapi/components/schemas/Q3")
+
+	spent := newSameMeaning(fields.c, found)
+	spent.left = 0
+	assert.False(t, spent.admitAlike([][2]ir.TypeID{{p3, q3}}), "past the bound")
+	assert.True(t, newSameMeaning(fields.c, found).admitAlike([][2]ir.TypeID{{p3, q3}}), "within it")
+	assert.False(t, newSameMeaning(fields.c, found).admitAlike([][2]ir.TypeID{{p3, "type/ghost"}}), "a node the registry lacks")
+
+	odd := *reg[q3].(*ir.Scalar)
+	odd.Unmodeled = ir.Unmodeled{"openapi:x": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{`)}}
+	reg["type/odd"] = &odd
+	assert.False(t, newSameMeaning(fields.c, found).admitAlike([][2]ir.TypeID{{p3, "type/odd"}}), "a node that does not encode")
+
+	stray := *reg[q3].(*ir.Scalar)
+	stray.Unmodeled = ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"$ref":"#/x"}`),
+		Provenance: ir.Provenance{Source: 99, Pointer: "/x"}}}
+	twin := stray
+	reg["type/stray"], reg["type/twin"] = &stray, &twin
+	assert.False(t, newSameMeaning(fields.c, found).admitAlike([][2]ir.TypeID{{"type/stray", "type/twin"}}), "an entry kept where no document places it")
+}

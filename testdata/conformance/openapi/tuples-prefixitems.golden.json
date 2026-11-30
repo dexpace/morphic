@@ -316,18 +316,6 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
-      "unmodeled": {
-        "openapi:unevaluated": {
-          "reason": "validation_only",
-          "value": {
-            "unevaluatedItems": false
-          },
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/LivePair"
-          }
-        }
-      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/LivePair"
@@ -337,11 +325,7 @@
           "target": "type/primitive/string",
           "nullable": false
         }
-      ],
-      "rest": {
-        "target": "type/primitive/any",
-        "nullable": false
-      }
+      ]
     },
     "type/openapi/components/schemas/Pair": {
       "kind": "tuple",
@@ -467,15 +451,6 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/InertPair"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/validation-only-keyword",
-      "message": "validation-only keyword \"unevaluated\" kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/LivePair"
       }
     },
     {

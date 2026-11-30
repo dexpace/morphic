@@ -245,13 +245,13 @@ func falseSchema(loweringContext lowering.Ctx, ts *compile.Types, pointer jsonte
 // what the position keeps beside it.
 func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	diags := missingArrayItems(loweringContext, schema, pointer)
+	diags := slices.Concat(missingArrayItems(loweringContext, schema, pointer), scalarChainPastBound(loweringContext, schema, pointer))
 	built, target, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, ts, depth, schema, pointer, stand{})
 	diags = append(diags, bodyDiags...)
 	if built.node != nil {
 		ownTarget := ir.TypeRef{Target: built.id}
 		declDiags := declarationOn(loweringContext, schema, ownTarget, pointer, home, &built)
-		keptDiags := keptOn(loweringContext, ts, schema, ownTarget, pointer, &built)
+		keptDiags := keptOn(loweringContext, ts, schema, ownTarget, pointer, &built, 0)
 		settledDiags := settleNode(loweringContext, schema, ownTarget, pointer, &built)
 		findings := slices.Concat(diags, settledDiags, afterDiags, declDiags, keptDiags)
 		if built.pending {
@@ -268,11 +268,18 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	if LoweredToOwnNode(loweringContext, pointer, target) {
 		return target, diags
 	}
+	enc, encDiags := restrictionEncoding(loweringContext, ts, depth, schema, pointer)
+	diags = append(diags, encDiags...)
+	if home != annotation.HomeOwnNode && enc != nil {
+		// The carrier holds what else the position declares; the Encoding needs
+		// a node.
+		return restrictedUse(loweringContext, ts, target, pointer, enc), diags
+	}
 	if !homesDeclaration(loweringContext, schema, target, pointer, home,
 		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
 		return target, append(diags, unhomedFindings(loweringContext, schema, target, pointer, home)...)
 	}
-	ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer, home)
+	ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer, home, enc)
 	return ref, append(diags, homeDiags...)
 }
 
@@ -301,12 +308,19 @@ func hoistOneReference(loweringContext lowering.Ctx, ts *compile.Types, pointer 
 
 // keptOn claims on built, the node the position s, written at pointer,
 // lowered to target, stands at, what it keeps there: what a lowering to a
-// reference keeps unread and the entries its refinement left (keepsAtOutcome).
-// A carrier keeps them where the position owns no node
-// (PreserveRefSiteKeywords).
+// reference keeps unread, but what its node's build read, and the entries its
+// refinement left (keepsAtOutcome). A carrier keeps them where the position
+// owns no node (PreserveRefSiteKeywords).
 func keptOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition,
+	read keySet,
 ) []ir.Diagnostic {
 	keeps := keepsAtOutcome(loweringContext, schema, target, pointer)
+	keeps.keywords = slices.DeleteFunc(keeps.keywords, read.has)
+	if _, composes := built.node.(*ir.Model); composes && target.Target != built.node.Common().ID {
+		// The Model composing the use is what the position lowered to, as
+		// its $ref twin's own Model is.
+		keeps.shape = positionShape(built.node, schema)
+	}
 	if !keeps.holdsAny() {
 		return nil
 	}
@@ -336,53 +350,122 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		ref, nullDiags := schemaNullRef(loweringContext, target, schema, siteAt(pointer))
 		return builtPosition{}, ref, []ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags
 	}
-	if declaresUnion(schema) && (st.of != nil || !refinesToEntry(loweringContext, schema, pointer)) {
-		// The policy's null is read once, before the dispatch every union
-		// reader asks of (bottomAt).
-		bottom := bottomAt(loweringContext, schema)
-		if hasUnionSiblings(loweringContext, schema, bottom) {
-			built, unionDiags := lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, st, bottom)
-			ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
-			return built, ref, unionDiags, nullDiags
-		}
+	if built, ref, diags, afterDiags, lowered := lowerConjunctionUnion(loweringContext, ts, depth, schema, pointer, st); lowered {
 		if st.of == nil {
-			// The union's homes are decided here, the frame dispatching to it,
-			// as lowerPrincipal decides an inline principal's.
-			st.homes = boundsHeldAt(loweringContext, schema, pointer)
+			afterDiags = append(afterDiags, diagNullRefusedTwice(loweringContext, schema, pointer)...)
 		}
-		built, ref, unionDiags := lowerOneOfAnyOf(loweringContext, ts, depth, schema, pointer, st)
-		return built, ref, unionDiags, nil
-	}
-	unionAt, how, ok := entryUnion(loweringContext, schema, pointer)
-	if ok {
-		lowerUnion := lowerDistributedUnion
-		if how == unionRoutedSubtype {
-			lowerUnion = lowerSubtypeUnion
-		}
-		built, unionDiags := lowerUnion(loweringContext, ts, depth, schema, unionAt, pointer)
-		ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
-		return built, ref, unionDiags, nullDiags
+		return built, ref, diags, afterDiags
 	}
 	built, bodyDiags, afterDiags := lower(loweringContext, ts, depth, schema, pointer, st)
-	if built.node != nil && (how == unionHierarchyBase || how == unionNoLiveBranch || how == unionSharesNoKind || how == unionPassedApart ||
-		how == unionPassedNull) {
-		// The union stays with its branch, and the discriminator standing with it
-		// on the model, held to its routes as one beside the union is.
-		deferDiscriminatorBesideUnion(loweringContext, ts, schema, unionAt.holder, pointer, built.node)
+	if st.of == nil {
+		bodyDiags = append(bodyDiags, keepLiftedNulls(loweringContext, schema, pointer, built)...)
 	}
-	if how == unionNoLiveBranch {
-		afterDiags = append(afterDiags, diagDeadEntryUnion(loweringContext, schema, unionAt, pointer)...)
+	if st.of == nil && built.node != nil && !decisionOf(loweringContext, schema).refines {
+		// A refinement keeps them as it keeps what its conjuncts leave (keptUnion).
+		bodyDiags = append(bodyDiags, keepOwnUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
+	}
+	if st.of == nil {
+		afterDiags = append(afterDiags, diagUnelectedDead(loweringContext, schema, pointer)...)
+		afterDiags = append(afterDiags, diagNullRefusedTwice(loweringContext, schema, pointer)...)
+	}
+	if st.of == nil && keepsEntryUnion(loweringContext, schema) {
+		if built.node == nil && !LoweredToOwnNode(loweringContext, pointer, ir.TypeRef{Target: built.id}) {
+			// The body reduced to a shared target, so an alias the position
+			// owns keeps the union, as one beside the allOf is kept
+			// (lowerBesideUnmodeledUnion).
+			var aliasDiags []ir.Diagnostic
+			built, aliasDiags = internAlias(loweringContext, ts, schema, pointer, scalarBase(loweringContext, schema, st, built.id), st)
+			bodyDiags = append(bodyDiags, aliasDiags...)
+		}
+		afterDiags = append(afterDiags, keptEntryUnion(loweringContext, ts, schema, pointer, built)...)
 	}
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 	return built, ref, bodyDiags, append(afterDiags, nullDiags...)
 }
 
-// refinesToEntry reports whether s, written at pointer, refines to one of its
-// allOf entries, which then decides the position, a union beside the allOf
-// being one of the conjuncts it refines (docs/compilers/openapi.md#allof-refinement).
-func refinesToEntry(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
-	refinement, refines := refinementOf(loweringContext, schema, pointer)
-	return refines && refinement.principal != nil
+// lowerConjunctionUnion lowers the union schema's conjunction elects
+// (readConjunction), written at pointer, where its lowering is the union's:
+// schema's own, lowered as classifyUnionSiblings says, or schema as the
+// principal its position's conjunction elects standing alone
+// (lowerCoDeclaredUnion); an entry's distributed across the rest of the
+// composition (lowerDistributedUnion), or composed as a routed subtype's mixin
+// (lowerSubtypeUnion). It returns the findings apart as lowerSchemaBody does.
+// lowered is false where schema lowers by its body (lower), an entry's union
+// kept as its position's conjunction says (keptEntryUnion) or lowered as the
+// principal.
+func lowerConjunctionUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+	st stand,
+) (built builtPosition, ref ir.TypeRef, diags, afterDiags []ir.Diagnostic, lowered bool) {
+	if declaresUnion(schema) && unionLoweredAlone(loweringContext, st.position(schema), schema) {
+		if st.of == nil {
+			// The union's homes are decided here, the frame dispatching to it,
+			// as lowerPrincipal decides an inline principal's.
+			st.homes = boundsHeldAt(loweringContext, schema, pointer)
+		}
+		built, ref, diags = lowerOneOfAnyOf(loweringContext, ts, depth, schema, pointer, st)
+		return built, ref, diags, nil, true
+	}
+	if declaresUnion(schema) && (st.of != nil || ownsElectedUnion(loweringContext, schema)) {
+		built, diags = lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, st)
+		ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+		return built, ref, diags, afterDiags, true
+	}
+	unionAt, how, ok := entryUnion(loweringContext, schema, pointer)
+	if !ok {
+		return builtPosition{}, ir.TypeRef{}, nil, nil, false
+	}
+	lowerUnion := lowerDistributedUnion
+	if how == unionRoutedSubtype {
+		lowerUnion = lowerSubtypeUnion
+	}
+	built, diags = lowerUnion(loweringContext, ts, depth, schema, unionAt, pointer)
+	if built.node != nil {
+		diags = append(diags, keepOwnUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
+	}
+	ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+	return built, ref, diags, afterDiags, true
+}
+
+// ownsElectedUnion reports whether schema writes the union its conjunction
+// elects.
+func ownsElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	elected, ok := readConjunction(loweringContext, schema).electedUnion()
+	return ok && elected.holder == schema
+}
+
+// keepsEntryUnion reports whether an inline entry of schema's allOf writes the
+// union its conjunction elects, which the body's node keeps
+// (electedKeptReason).
+func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	elected, ok := readConjunction(loweringContext, schema).electedUnion()
+	if !ok || elected.holder == schema {
+		return false
+	}
+	_, kept := electedKeptReason(loweringContext, schema)
+	return kept
+}
+
+// keptEntryUnion finishes built, the node schema, written at pointer, lowered
+// to by its body, where an inline entry of its allOf writes the union its
+// conjunction elects and keeps it (entryKeeps): the discriminator standing
+// with the union stays on that node, held to its routes as one beside a kept
+// union is, and the union's dead branches are reported as beside the allOf.
+func keptEntryUnion(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
+	unionAtValue, elected := electedUnionAt(loweringContext, schema, pointer)
+	if !elected || !unionAtValue.entry {
+		return nil
+	}
+	if built.node != nil && classifyUnionSiblings(loweringContext, schema, pointer) != unionAlone {
+		deferDiscriminatorBesideUnion(loweringContext, ts, schema, unionAtValue.holder, pointer, built.node)
+	}
+	switch classifyUnionSiblings(loweringContext, schema, pointer) {
+	case unionDeadBesideBody:
+		return diagDeadBesideBody(loweringContext, schema, pointer)
+	case unionNoLiveBranch:
+		return diagDeadEntryUnion(loweringContext, schema, unionAtValue, pointer)
+	default:
+		return nil
+	}
 }
 
 // allOfComposes reports whether schema writes an allOf that composes rather
@@ -462,6 +545,10 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 	case unionAside(loweringContext, schema):
 	case refinementValue.contradicts:
 		shape = contradictionShape(refinementValue, schema)
+	case unionPrincipal(loweringContext, schema) != nil && !slices.Contains(readElectedUnion(loweringContext, schema).dead, true):
+		// A pair the position lowers as its entry's union reads as one written
+		// beside the allOf reads (lowerOneOfAnyOf).
+		shape = unionShape
 	default:
 		return nil
 	}
@@ -493,8 +580,8 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 // allOf is the bottom, the allOf (composing). It is what lower lowers schema
 // by where no entry of the allOf decides the position (dispatchAt), so a
 // reader asking ahead of the build what those keywords build asks it too
-// (buildsModel). The caller reads bottom once, before it (bottomAt), as the
-// null reading asks this dispatch in turn (unionNullReading).
+// (buildsModel). The caller reads bottom once, before it (bottomAt), and hands
+// it to every reader of the dispatch.
 func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
 	dispatchValue := dispatchOf(schema)
 	switch {
@@ -560,7 +647,7 @@ func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		if st.of == nil {
 			homes = boundsHeldAt(loweringContext, schema, pointer)
 		}
-		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, typingOf(loweringContext, schema), homes, st)
+		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, twinTyping(typingOf(loweringContext, schema), st.twin), homes, st)
 	}
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatchValue, st, built, 0)
 	return built, slices.Concat(diags, unreadDiags)
@@ -574,6 +661,9 @@ const (
 	byType typedBy = iota
 	// byNull marks a type naming null alone, which leaves no type to build.
 	byNull
+	// byNullJoint marks the conjuncts of an allOf admitting null alone
+	// together (decision.nullJoint), lowering as `{type: 'null'}` does.
+	byNullJoint
 	// byShape marks an object, an array or both, as the schema's shape keywords
 	// speak of them (untypedKinds).
 	byShape
@@ -603,8 +693,11 @@ func (t typing) object() bool { return len(t.types) == 1 && t.types[0] == statem
 // speak of (untypedKinds), in the order a type array listing both writes
 // them; else by what the conjuncts of its allOf admit (undecidedTypes). It is
 // the one reading of that: lowerTyping builds by it, and a reader asking ahead
-// of the build what will stand there reads it too (nodeHomes, buildsModel).
+// of the build what will stand there reads it too (nodeHomes).
 func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
+	if decisionOf(loweringContext, schema).nullJoint {
+		return typing{by: byNullJoint}
+	}
 	if types := effectiveTypes(schema); len(types) > 0 {
 		return typing{types: types}
 	}
@@ -640,6 +733,8 @@ func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 		// Every type schema names is null, so its value space is null and nothing
 		// else, which is no schemaless position's (docs/compilers/openapi.md#null-alone).
 		built = lowerNullAlone(loweringContext, ts, standingValueSet(schema, pointer, st))
+	case typingValue.by == byNullJoint:
+		built = lowerNullJoint(loweringContext, ts, standingValueSet(schema, pointer, st))
 	case typingValue.top():
 		built = builtPosition{id: ts.PrimitiveID(ir.PrimitiveAny)}
 	case typingValue.by == byShape && typingValue.object():
@@ -737,16 +832,6 @@ func (d dispatch) handled() keySet {
 	return keySetOf(d.skipped...) | keySetOf(d.said...)
 }
 
-// buildsModel reports whether lowerDispatched, lowering schema by d, builds a
-// Model, the only node with composition fields for a union to distribute
-// across: d picks an allOf, which composes one (lowerAllOf), or no family, and
-// schema lowers as one object (typingOf). So a bare property set, `required`,
-// closure or catch-all beside branches each declaring an object builds one, as
-// beside `type: object`.
-func (d dispatch) buildsModel(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return d.won == "allOf" || d.won == "" && typingOf(loweringContext, schema).object()
-}
-
 // besideAllOf returns the dispatch lower() makes of the keywords beside s's
 // allOf, d being s's own: the one of a schema writing no allOf, as a refinement
 // whose principal is no entry lowers. allOf is the last of familyOrder, so it
@@ -806,6 +891,10 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodele
 	named := make([]string, 0, len(dispatchValue.skipped))
 	apart := dispatchValue.won == "const" && emptySetNode(td) && setsApartAt(loweringContext, schema)
 	for _, keyword := range dispatchValue.skipped {
+		if keyword == "enum" && dispatchValue.won == "const" && ownSetsApart(loweringContext, schema) == setsEnumEmpty {
+			// The empty enum is the node the const lowered to (lowerConst).
+			continue
+		}
 		if apart && keyword == "enum" {
 			diags = append(diags, keepSetApart(loweringContext, td, unmodeled, schema, pointer)...)
 			continue

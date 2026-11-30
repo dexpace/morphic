@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -59,9 +60,9 @@ func TestElection_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere(t *te
 // holds that an anyOf of null and a $ref to a string, elected over a oneOf
 // declaring no shape, beside a string or null, lowers alike beside the allOf,
 // on one entry, on two in either order and one allOf deeper, in either order of
-// the branches and the components: a Union of the one string, as beside the
-// allOf, not collapsed to a reference on two entries, keeping the oneOf as
-// validation_only (GitHub #2011).
+// the branches and the components: the one live branch, the string, is the
+// position's node, as beside the allOf, not collapsed to a reference on two
+// entries, keeping the oneOf as validation_only (GitHub #2011).
 func TestElection_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
@@ -78,11 +79,10 @@ func TestElection_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf(t 
 					}
 					doc, _ := compileSpellingsAlike(t, site, version,
 						unionPairSpellings(stringOrNullBodies[version], "[{required: [a]}]", anyOf))
-					union, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Union)
-					require.True(t, ok, "the position is a Union")
-					require.Len(t, union.Variants, 1)
-					assert.Equal(t, componentID("Kstr"), union.Variants[0].Type.Target)
-					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, keptOn(union))
+					node, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Scalar)
+					require.True(t, ok, "the position is its one live branch's node")
+					assert.Equal(t, &ir.TypeRef{Target: componentID("Kstr")}, node.Base)
+					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, keptOn(node))
 				})
 			}
 		}
@@ -94,7 +94,9 @@ func TestElection_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf(t 
 // string, lower alike beside the allOf, on one entry, on two in either order
 // and one allOf deeper, in either order of the branches and the components:
 // the oneOf is elected, both declaring shape, though the anyOf's kinds are the
-// body's, and the anyOf is kept as degraded_lowering (GitHub #2011).
+// body's; its object branch, sharing no kind with the rest, is dead, so the
+// one live branch, the $ref, is the position's node keeping the oneOf whole,
+// and the anyOf is kept as degraded_lowering (GitHub #2011, #2115).
 func TestElection_TwoUnionEntriesElectByCompetingKeywords(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
@@ -106,13 +108,16 @@ func TestElection_TwoUnionEntriesElectByCompetingKeywords(t *testing.T) {
 					if reversed {
 						one = reversedBranches(t, one)
 					}
-					doc, _ := compileSpellingsAlike(t, site, version,
+					doc, diags := compileSpellingsAlike(t, site, version,
 						unionPairSpellings("{type: string}", one, "[{$ref: '#/components/schemas/Kstr'}]"))
-					union, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Union)
-					require.True(t, ok, "the position is a Union")
-					assert.True(t, union.Exclusive, "the oneOf is elected")
-					assert.Len(t, union.Variants, 2)
-					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:anyOf": ir.ReasonDegradedLowering}, keptOn(union))
+					node, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Scalar)
+					require.True(t, ok, "the position is its one live branch's node")
+					assert.Equal(t, &ir.TypeRef{Target: componentID("Kstr")}, node.Base)
+					assert.Positive(t, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, string(site.at)),
+						"the oneOf is elected, its object branch dead")
+					assert.Equal(t, map[string]ir.UnmodeledReason{
+						"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
+					}, keptOn(node))
 				})
 			}
 		}
@@ -122,20 +127,20 @@ func TestElection_TwoUnionEntriesElectByCompetingKeywords(t *testing.T) {
 // TestElection_AnEntryWritingBothElectsAgainstThePosition holds that a oneOf
 // and an anyOf beside a string or null lower alike beside the allOf, on one
 // entry, on two in either order and one allOf deeper, in either order of the
-// branches and the components, each union judged against all the position
-// conjoins, whichever entry writes it (GitHub #2011): an anyOf with an object
-// branch is elected over a oneOf restating the body, its null branch included,
-// which is kept whole as validation_only, and a oneOf of null alone over an
-// anyOf restating the body, the position null alone keeping both.
+// branches and components, each judged against all the position conjoins
+// (GitHub #2011): an anyOf with an object branch is elected over a oneOf
+// restating the body; that branch is dead and the other restates the body,
+// so the body's node keeps both as degraded_lowering (GitHub #2108, #2115);
+// a oneOf of null alone over an anyOf restating the body leaves null alone.
 func TestElection_AnEntryWritingBothElectsAgainstThePosition(t *testing.T) {
 	t.Parallel()
 	anyOfElected := func(t *testing.T, td ir.TypeDef) {
 		t.Helper()
-		union, ok := td.(*ir.Union)
-		require.True(t, ok, "the position is a Union")
-		assert.False(t, union.Exclusive, "the anyOf is elected")
-		assert.Len(t, union.Variants, 2)
-		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, keptOn(union))
+		scalar, ok := td.(*ir.Scalar)
+		require.True(t, ok, "the body's node stands at the position")
+		assert.Equal(t, map[string]ir.UnmodeledReason{
+			"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
+		}, keptOn(scalar))
 	}
 	cases := []struct {
 		name, oneOf, anyOf string
@@ -177,9 +182,11 @@ func TestElection_AnEntryWritingBothElectsAgainstThePosition(t *testing.T) {
 // that a oneOf of an object and null and an anyOf of a string and null, which
 // share null alone, beside a $ref to an object or null, lower alike beside the
 // allOf, on one entry, on two in either order and one allOf deeper, in either
-// order of the branches and the components: a use of the body keeping both
-// unions as degraded_lowering, distributing neither, with no warning, as null
-// is a value every conjunct admits (GitHub #2011).
+// order of the branches and the components: the position admits null alone,
+// the closed empty Enum behind a nullable reference keeping both unions as
+// degraded_lowering, as null is a value every conjunct admits, the one warning
+// naming at the oneOf its object branch, which the rest leaves dead (GitHub
+// #2011, #2111).
 func TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept(t *testing.T) {
 	t.Parallel()
 	const body = "{$ref: '#/components/schemas/TN'}"
@@ -202,10 +209,10 @@ func TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept(t *te
 						one, anyOf = reversedBranches(t, one), reversedBranches(t, anyOf)
 					}
 					doc, diags := compileSpellingsAlike(t, site, version, unionPairSpellings(body, one, anyOf))
-					requireErrorsAndWarnings(t, diags, nil)
-					assert.Equal(t, map[string]ir.UnmodeledReason{
-						"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
-					}, keptAtUse(t, doc, site), "the position keeps both unions")
+					index := map[bool]int{false: 0, true: 1}[reversed]
+					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
+						pointer: string(site.at) + "/allOf/1/oneOf", contains: []string{fmt.Sprintf("oneOf/%d: object", index)}}})
+					requireNullAloneKeepingBoth(t, doc, site)
 				})
 			}
 		}

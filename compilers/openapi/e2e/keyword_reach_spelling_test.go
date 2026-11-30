@@ -6,10 +6,15 @@ package e2e_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/ir"
 )
 
 // reachSites are the positions a spelling is held to its flat twin at: a
@@ -177,16 +182,52 @@ func TestKeywordReach_ABoundBesideAPrimitivePrincipalReachesTheFlatNode(t *testi
 // TestKeywordReach_ABoundBesideANumberAsTextIsTheTextVariants holds GitHub
 // #2117's reproduction: a value bound beside an allOf whose inline principal is
 // a type list carrying a number as text, or on another entry, is kept on the
-// text variant as written flat, not on the union.
+// text variant as written flat, not on the union. Two writers of one bound,
+// the list among them, meet as the fold meets any bound's, and the variant
+// keeps the value they meet in, as written flat. A list written beside the
+// allOf keeps the bound once, on the variant, the union keeping none of it.
 func TestKeywordReach_ABoundBesideANumberAsTextIsTheTextVariants(t *testing.T) {
 	t.Parallel()
 	assertLowersAsFlat(t, []flatTwin{
+		{"a list beside the allOf", "{type: [string, object], format: int64, maximum: 9}", onlyDialect, []string{
+			"{type: [string, object], format: int64, allOf: [{maximum: 9}]}",
+			"{allOf: [{type: [string, object], format: int64}], maximum: 9}",
+			"{allOf: [{type: [string, object], format: int64}, {maximum: 9}]}",
+		}},
 		{"Beside and Entry", "{type: [string, boolean], format: int64, minimum: 31}", onlyDialect, []string{
 			"{allOf: [{type: [string, boolean], format: int64}], minimum: 31}",
 			"{allOf: [{type: [string, boolean], format: int64}, {minimum: 31}]}",
 			"{allOf: [{minimum: 31}, {type: [string, boolean], format: int64}]}",
 		}},
+		{"two writers", "{type: [string, boolean], format: int64, minimum: 40, maxLength: 5}", onlyDialect, []string{
+			"{allOf: [{type: [string, boolean], format: int64}, {minimum: 31, maxLength: 5}, {minimum: 40, maxLength: 9}]}",
+			"{allOf: [{type: [string, boolean], format: int64}, {minimum: 40, maxLength: 9}], minimum: 31, maxLength: 5}",
+			"{allOf: [{type: [string, boolean], format: int64, minimum: 31, maxLength: 5}, {minimum: 40, maxLength: 9}]}",
+		}},
 	}, reachSites())
+}
+
+// TestKeywordReach_TwoBoundsBesideANumberAsTextNoValueHoldsPart holds two
+// writers of a bound on a type list's variant carrying a number as text that
+// meet in no one value, two patterns, as the fold holds writers that part: the
+// variant keeps neither, and each entry is kept whole where the position
+// keeps it, with the info that the conjuncts disagree, under no_ir_home, as a
+// node carrying a number as text holds none of its bounds.
+func TestKeywordReach_TwoBoundsBesideANumberAsTextNoValueHoldsPart(t *testing.T) {
+	t.Parallel()
+	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "",
+		"P: {allOf: [{type: [string, boolean], format: int64}, {pattern: a}, {pattern: b}]}"))
+	union := kindNode(t, doc, componentID("P"))
+	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:allOf/1": ir.ReasonNoIRHome, "openapi:allOf/2": ir.ReasonNoIRHome}, keptOn(union))
+	for _, td := range doc.Types {
+		if scalar, ok := td.(*ir.Scalar); ok && strings.HasPrefix(string(scalar.ID), "type/anonymous/components/schemas/P/") {
+			assert.Empty(t, scalar.Unmodeled, "%s keeps no pattern", scalar.ID)
+		}
+	}
+	for _, at := range []string{"/components/schemas/P/allOf/1", "/components/schemas/P/allOf/2"} {
+		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at)
+		assert.Contains(t, message, "disagree", at)
+	}
 }
 
 // TestKeywordReach_AFormatBesideAnInlinePrincipalEncodesItsScalars holds the

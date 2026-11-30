@@ -173,17 +173,17 @@ func routesByName(loweringContext lowering.Ctx, a, schema *statement.Schema) boo
 
 // standingUnion returns the schema writing the union the discriminator a
 // declares stands with: a where it writes one, else the entry of a's allOf
-// whose union a lowers (findEntryUnion), which writes no discriminator of its
-// own beside a's, and nil for none, a hierarchy's base.
+// writing the union a's conjunction elects (readConjunction), which writes no
+// discriminator of its own beside a's, and nil for none, a hierarchy's base.
 func standingUnion(loweringContext lowering.Ctx, a *statement.Schema) *statement.Schema {
 	if declaresUnion(a) {
 		return a
 	}
-	at := entryUnionIndexOf(loweringContext, a)
-	if !at.ok {
+	elected, ok := readConjunction(loweringContext, a).electedUnion()
+	if !ok || elected.holder.Discriminator() != nil {
 		return nil
 	}
-	return allOfEntries(loweringContext, a, "").entries[at.index].schema.Schema
+	return elected.holder
 }
 
 // maxDiscriminatorAncestorDepth bounds how many composition levels
@@ -206,8 +206,14 @@ func discriminatedAncestors(loweringContext lowering.Ctx, schema *statement.Sche
 	return slices.Concat(ancestorLevels(loweringContext, schema)...)
 }
 
-// ancestorLevels is discriminatedAncestors level by level, nearest first.
+// ancestorLevels is discriminatedAncestors level by level, nearest first. A
+// schema composing no discriminator at any depth (composesDiscriminator) has
+// none, and is answered without the walk.
 func ancestorLevels(loweringContext lowering.Ctx, schema *statement.Schema) [][]*statement.Schema {
+	if !composesDiscriminator(loweringContext, schema) {
+		return nil
+	}
+	store := discriminatorReachStore(loweringContext)
 	var out [][]*statement.Schema
 	visited := make(map[*statement.Schema]bool)
 	// schema is visited before the walk starts, so a composition cycle cannot
@@ -221,6 +227,7 @@ func ancestorLevels(loweringContext lowering.Ctx, schema *statement.Schema) [][]
 		for _, cur := range level {
 			next = append(next, unvisitedRefTargets(loweringContext, cur, visited)...)
 		}
+		store.reads += len(next)
 		var found []*statement.Schema
 		for _, target := range next {
 			if target.Discriminator() != nil {
@@ -247,7 +254,7 @@ type composedByOf struct {
 // which a union of its subtypes would no longer be
 // (docs/compilers/openapi.md#union-beside-structure). Such a branch finds s's
 // discriminator among its ancestors' (discriminatedAncestors). Where s writes
-// one, it is the one standing with u (findEntryUnion). Every reader of the
+// one, it is the one standing with u (standingDiscriminator). Every reader of the
 // position asks, so it is read once a run.
 func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, unionAtValue unionAt) bool {
 	discriminator := schema.Discriminator()

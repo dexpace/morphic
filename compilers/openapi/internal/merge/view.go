@@ -24,7 +24,7 @@ func (r registry) view(td ir.TypeDef, stop ir.TypeID) ir.TypeDef {
 	if !alias || scalar.Base == nil {
 		return td
 	}
-	readings := r.chains()
+	readings := r.chainsFrom(scalar.Base.Target)
 	if stop != "" {
 		if out, read := readings.viewDownTo(scalar, stop); read {
 			return out
@@ -174,11 +174,17 @@ func endBounds(end ir.TypeDef, bounds *ir.Constraints) (*ir.Constraints, bool) {
 // No primitive counts (ir.AliasChainIndex.NearestSharedLink), and each pair
 // costs the logarithm of the chains' lengths.
 func (r registry) sharedLink(tds ...ir.TypeDef) ir.TypeID {
-	readings := r.chains()
 	first, alias := tds[0].(*ir.Scalar)
 	if !alias || first.Base == nil {
 		return ""
 	}
+	starts := make([]ir.TypeID, 0, len(tds))
+	for _, td := range tds {
+		if scalar, alias := td.(*ir.Scalar); alias && scalar.Base != nil {
+			starts = append(starts, scalar.Base.Target)
+		}
+	}
+	readings := r.chainsFrom(starts...)
 	var shared ir.TypeID
 	for k, td := range tds[1:] {
 		scalar, alias := td.(*ir.Scalar)
@@ -309,29 +315,29 @@ func viewOf(end ir.TypeDef, typeCommon ir.TypeCommon, bounds *ir.Constraints) (i
 	}
 }
 
-// standsFor relates td to the type id names where td is an alias whose chain
-// reaches id: a reference to td reads all id says, and td may say more, so td
-// is within it (firstTypeIsNarrower), unless a link admits null, which id
-// lacks. Such a chain whose every alias says nothing else
-// (aliasAddsNothingBeyondBase), docs included, adds only null, so id is within
-// td (secondTypeIsNarrower). Any other is relUnrelated, for the view to judge,
-// as is a td whose chain does not reach id or repeats a type. Docs count
-// (docs/compilers/openapi.md#ref-use-site). What the aliases between add is one
-// join (AliasChainReadings.adds).
-func (r registry) standsFor(td ir.TypeDef, id ir.TypeID) relation {
+// standsFor relates td, named by a use admitting null where useNullable, to
+// the type id names where td is an alias whose chain reaches id: td reads all
+// id says and may say more, so it is within id (firstTypeIsNarrower), unless a
+// link admits null the use admits too (docs/ir/scalars.md#aliases). A chain
+// whose every alias says nothing else (aliasAddsNothingBeyondBase), docs
+// counting (docs/compilers/openapi.md#ref-use-site), adds only null, so id is
+// within td (secondTypeIsNarrower). Any other is relUnrelated, as is a td
+// whose chain does not reach id or repeats a type. The aliases between join
+// once (AliasChainReadings.adds).
+func (r registry) standsFor(td ir.TypeDef, id ir.TypeID, useNullable bool) relation {
 	scalar, alias := td.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
 		return relUnrelated
 	}
-	null, says := scalar.Base.Nullable, !aliasAddsNothingBeyondBase(scalar, false)
+	null, says := useNullable && scalar.Base.Nullable, !aliasAddsNothingBeyondBase(scalar, false)
 	if scalar.Base.Target == id {
 		return addsNull(null, says)
 	}
-	below, reaches := r.chains().adds.JoinBetween(scalar.Base.Target, id)
+	below, reaches := r.chainsFrom(scalar.Base.Target).adds.JoinBetween(scalar.Base.Target, id)
 	if !reaches {
 		return relUnrelated
 	}
-	return addsNull(null || below.null, says || below.says)
+	return addsNull(null || useNullable && below.null, says || below.says)
 }
 
 // addsNull relates an alias chain to the type it reaches by what it adds: one
@@ -346,15 +352,4 @@ func addsNull(null, says bool) relation {
 	default:
 		return relUnrelated
 	}
-}
-
-// nullThroughChain reports whether a link of td's alias chain admits null, so
-// td's values hold null whatever a reference to it says.
-func (r registry) nullThroughChain(td ir.TypeDef) bool {
-	scalar, alias := td.(*ir.Scalar)
-	if !alias || scalar.Base == nil {
-		return false
-	}
-	_, nullable, _ := r.chains().index.ChainEnd(scalar.Base.Target)
-	return scalar.Base.Nullable || nullable
 }

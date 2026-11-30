@@ -283,3 +283,23 @@ func TestTypeJudge_NestedModelsCostTheirBudgetNotTheirWidthToTheDepth(t *testing
 	require.Equal(t, relUnrelated, rel, "past the budget the two are unrelated")
 	assert.LessOrEqual(t, reads, 4*maxModelPairs*width, "the reads grow with the budget, not with the width to the depth")
 }
+
+// TestTypeJudge_NodesTheWalkShowsAlikeAreCopies pins the judgment's last
+// resort: two nodes no rule relates, a copy and one with one more property,
+// are copies, by the rule sameNodes states, where the walk shows the two
+// admit alike (FieldDeclarationContext.AdmitsAlike), here two inline copies,
+// one type; where it does not, they stay unrelated.
+func TestTypeJudge_NodesTheWalkShowsAlikeAreCopies(t *testing.T) {
+	t.Parallel()
+	reg := alikeRegistry()
+	for alike, want := range map[bool]relation{true: relSame, false: relUnrelated} {
+		walk := &stubWalk{alike: map[[2]ir.TypeID]bool{}}
+		if alike {
+			walk.alike[[2]ir.TypeID{"type/copy0", "type/copy1-more"}] = true
+		}
+		typeJudgeValue := typeJudge{resolve: stubResolve(reg), sites: declarationSites{
+			walk: walk, written: [2][]ir.Provenance{sitesAt(declaredAt(0)), sitesAt(declaredAt(1))}}}
+
+		assert.Equal(t, want, typeJudgeValue.relate(ir.TypeRef{Target: "type/copy0"}, ir.TypeRef{Target: "type/copy1-more"}), "alike %t", alike)
+	}
+}

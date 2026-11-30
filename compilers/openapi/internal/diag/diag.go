@@ -25,7 +25,9 @@ const (
 	// it, with why (reftable.Hop.Why); a $ref whose chain ends on it reports
 	// nothing of its own (docs/compilers/openapi.md#references). The lowering
 	// reports a $ref it cannot follow at its position too, kept only where the
-	// load phase reported none there (openapi.withoutRereported).
+	// load phase reported none there (openapi.withoutRereported), once however
+	// many of its readers meet it, as the first words it (schema's
+	// unresolvedRefReport).
 	UnresolvedRef = "openapi/unresolved-ref"
 	// UnresolvedSecurityScheme reports a security requirement naming a scheme
 	// the compiler resolved no mechanism for, at the requirement, from
@@ -249,13 +251,15 @@ const (
 	// or group (promotion.Promoter, operation.extensionPaths). It marks the lossy
 	// lowerings reported, not every one.
 	DegradedConstruct = "openapi/degraded-construct"
-	// UnsatisfiableSchema reports a schema, a branch or a member of it that no
+	// UnsatisfiableSchema reports a schema, a branch or a member of it no
 	// instance satisfies, at the construct saying so: an allOf whose conjuncts
 	// share no value (schema.diagDisjointConjuncts), a union branch the body beside
 	// it leaves no value (schema.diagDeadBranches), an enum member or a const its
 	// declared type excludes (schema.enumEntries, schema.lowerConst,
 	// schema.nullConst), and an allOf entry declaring a type no object is beside
-	// the model it composes (schema.diagUnmergedEntry, schema.recordEntryUnhomed).
+	// the model it composes (schema.diagUnmergedEntry, schema.recordEntryUnhomed),
+	// and a cycle of models composing one another whose joined member counts
+	// admit no object, at its first member (openapi.crossedCompositionCycles).
 	//
 	// Warning: the document is valid, and what it describes holds no value.
 	UnsatisfiableSchema = "openapi/unsatisfiable-schema"
@@ -325,8 +329,8 @@ const (
 	// most: a document's bytes or nodes (an overlay's included), alias nodes, an
 	// enum's members (GitHub #75), external documents, what $refs and path
 	// items copy. Fixed bounds cover load's schema $refs, chains through other
-	// documents and rule checks, detection's merges, and the declarations of one
-	// field the allOf merge judges.
+	// documents and rule checks, detection's merges, one field's declarations
+	// the allOf merge judges, and a format's $ref chain.
 	//
 	// None is the input's fault, unlike AliasAmplification's bomb. Each is an
 	// error: the document is refused, validation stops, an enum loses its members
@@ -470,8 +474,10 @@ const (
 	// UnhomedConstruct reports documentation a use writes beside a $ref where
 	// the position has no docs to hold it, a callback's or a parameter's or
 	// header's content entry's, kept verbatim on the node the use lowers to
-	// (docs/compilers/openapi.md#reference-object-siblings). Info: nothing is
-	// lost, and the entry leaves when the field arrives.
+	// (docs/compilers/openapi.md#reference-object-siblings), and a format kept
+	// beside a contentEncoding naming another encoding, at the format
+	// (docs/compilers/openapi.md#string-formats). Info: nothing is lost, and
+	// the entry leaves when the field arrives.
 	UnhomedConstruct = "openapi/unhomed-construct"
 	// PartlessFormBody reports a multipart/form-data or url-encoded body whose
 	// schema stands for no object, so it names no part to send
@@ -573,15 +579,22 @@ const (
 	// keeps. Matching the expressions to path parameters is #640's.
 	InvalidPathKey = "openapi/invalid-path-key"
 	// InferredNullable reports a null the nullable-inference policy reads in
-	// where the document's version does not: a `nullable: true` in a 3.1 or 3.2
-	// schema, beside a $ref, in a 3.0 schema with no type beside it or a keyword
-	// that excludes null, or on an allOf entry another conjunct contradicts, at
-	// the keyword; or keywords beside a $ref that admit null over a target that
-	// does not, at the schema writing them. Each is reported once, and each
-	// reference whose null rests on it is marked Inferred
+	// where the version does not: a `nullable: true` in a 3.1 or 3.2 schema,
+	// beside one $ref, in a 3.0 schema with no type beside it or a keyword or
+	// union excluding null, or on an allOf entry another conjunct contradicts,
+	// at the keyword; or value keywords admitting null beside one $ref over a
+	// target that does not, at the object writing them. Each is reported once,
+	// and each reference whose null rests on it is marked Inferred
 	// (docs/compilers/openapi.md#nullable). Info: the reading is the document's
 	// evident intent, and the mark keeps the declared one.
 	InferredNullable = "openapi/inferred-nullable"
+	// UnwidenedNullable reports a `nullable: true` beside a $ref that the
+	// nullable-inference policy widens nothing by, a conjunct beside it
+	// excluding null and the policy widening only a lone reference, so it
+	// admits no null there, at the keyword
+	// (docs/compilers/openapi.md#nullable). Info: the policy reads the keyword,
+	// and the document says what it admits.
+	UnwidenedNullable = "openapi/unwidened-nullable"
 	// UnreadDialect reports a `$schema` on a schema resource root, or a
 	// jsonSchemaDialect, naming a JSON Schema dialect the rule table has no
 	// rows for, at it: the schemas it governs are read in the dialect their

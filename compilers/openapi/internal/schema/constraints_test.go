@@ -1151,7 +1151,7 @@ func TestConstraints_ACountPastTheDecimalRangeIsRefused(t *testing.T) {
 		assert.Equal(t, ir.SeverityError, diagnostic.Severity, "%+v", diagnostic)
 		assert.Equal(t, diag.UnpreservableConstruct, diagnostic.Code, "%+v", diagnostic)
 	}
-	assert.Equal(t, jsontext.Pointer("/components/schemas/S"), diags[0].Provenance.Pointer)
+	assert.Equal(t, jsontext.Pointer("/components/schemas/S/maxLength"), diags[0].Provenance.Pointer, "at the count")
 }
 
 // TestConstraints_ACountTheLoadPhaseRefusesReachesNoField pins a count literal
@@ -1197,6 +1197,8 @@ func heldBounds(td ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.Union:
 		return n.Constraints
+	case *ir.Enum:
+		return n.Constraints
 	default:
 		return nil
 	}
@@ -1204,8 +1206,8 @@ func heldBounds(td ir.TypeDef) *ir.Constraints {
 
 // TestConstraints_ACountAVariantKeepsIsKeptOnce pins a count no field states
 // beside a type array: kept where the variant whose type reads it keeps it, and
-// not again on the union, with one report, and on the union alone where no
-// listed type reads it.
+// not again on the union, with one report where the count is written (GitHub
+// #1888), and on the union alone where no listed type reads it.
 func TestConstraints_ACountAVariantKeepsIsKeptOnce(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -1218,7 +1220,7 @@ func TestConstraints_ACountAVariantKeepsIsKeptOnce(t *testing.T) {
 		variant := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/"+at)]
 		require.NotNil(t, variant, name)
 		assert.Equal(t, []string{"openapi:maxLength"}, unmodeledKeys(variant.Common().Unmodeled), name)
-		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/"+name+"/"+at), name)
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/"+name), "%s: reported where it is written", name)
 	}
 	assert.Equal(t, []string{"openapi:maxLength"}, unmodeledKeys(typeByName(doc, "None").Common().Unmodeled))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,

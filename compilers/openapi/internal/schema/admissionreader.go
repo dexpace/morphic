@@ -36,7 +36,7 @@ type admissionReader struct {
 	c lowering.Ctx
 	// nullable reports whether the dialect c reads its schemas in defines the
 	// nullable keyword (specrules.SchemaRules.Defines). A schema the read
-	// reaches elsewhere is read in its own document's (definesNullableAt).
+	// reaches elsewhere is read in its own document's (definesNullableFor).
 	nullable bool
 	reads    budget.Budget
 	members  budget.Budget
@@ -71,7 +71,11 @@ func (w *admissionReader) incomplete() bool { return w.reads.Exhausted() || w.me
 // A $dynamicRef the read meets masks no kind: one the position expands is read
 // as what it names, and any other admits every kind.
 func (w *admissionReader) of(js *statement.Statement) admitted {
-	admission := admissionOf(w.c, js)
+	return w.take(admissionOf(w.c, js))
+}
+
+// take is what admission admits, spending what its read takes in.
+func (w *admissionReader) take(admission *admission) admitted {
 	w.reads.Spend(admission.reads)
 	w.members.Spend(admission.members)
 	return admission.admitted
@@ -80,19 +84,27 @@ func (w *admissionReader) of(js *statement.Statement) admitted {
 // lowered is what js admits as the node it lowers to does: what
 // admissionReaderValue reads of it, narrowed to the kinds the kind-inference
 // policy read off shape keywords where nothing js declares names a kind
-// (loweredAs). An election weighs what each conjunct declares, and reads
+// (asLowered). An election weighs what each conjunct declares, and reads
 // admissionReader.of; a reader asking whether a position already says what a
 // keyword does reads this.
 func lowered(admissionReaderValue *admissionReader, js *statement.Statement) admitted {
-	return loweredAs(admissionReaderValue.c, js, admissionReaderValue.of(js))
+	return admissionReaderValue.loweredFrom(admissionOf(admissionReaderValue.c, js))
 }
 
-// loweredAs is read, what js admits, narrowed to the kinds js lowers to where
-// the kind-inference policy read them (lowersTo), as the node it lowers to
+// loweredFrom is what admission admits as the node its statement lowers to
+// does (asLowered), spending what its read takes in. Where the statement is an
+// allOf entry, admission is the reading of the composition listing it
+// (composedEntryAdmission).
+func (w *admissionReader) loweredFrom(admission *admission) admitted {
+	return asLowered(admission, w.take(admission))
+}
+
+// asLowered is read narrowed to the kinds admission lowers to where the
+// kind-inference policy read them (settleKinds), as the node it lowers to
 // excludes every other kind.
-func loweredAs(loweringContext lowering.Ctx, js *statement.Statement, read admitted) admitted {
-	if kinds, inferred := lowersTo(loweringContext, js); inferred {
-		read.kinds &= kinds
+func asLowered(admission *admission, read admitted) admitted {
+	if admission.inferred {
+		read.kinds &= admission.kinds
 	}
 	return read
 }
@@ -256,17 +268,6 @@ func (w *admissionReader) union(branches []statement.Subschema) admitted {
 	return out
 }
 
-// definesNullableAt reports whether the dialect of the document holding js
-// defines nullable: where loweringContext's bindings place js, that document's,
-// and loweringContext's own for a schema they do not place.
-func definesNullableAt(loweringContext lowering.Ctx, js *statement.Statement) bool {
-	at, ok := siteOf(js.Schema)
-	if !ok {
-		return loweringContext.SchemaRules().Defines("nullable")
-	}
-	return definesNullableIn(loweringContext, at.Doc)
-}
-
 // written reads the keywords schema itself writes that say what a value is, in
 // a dialect defining nullable where nullable says: `type`, which a `nullable`
 // adds null to there, `format`, `enum`, `const` and `items`. A schema in c's
@@ -294,7 +295,8 @@ func (w *admissionReader) written(schema *statement.Schema, nullable bool) admit
 
 // writtenKinds reads a schema's `type`, with the null a `nullable: true` adds
 // to it, beside a $ref as anywhere, where the dialect defines the keyword, as
-// nullable says. A schema writing none, a null `type` among them (writesType),
+// nullable says, each word as a schema writing it alone lowers it
+// (loweredTypeKinds). A schema writing none, a null `type` among them (writesType),
 // admits every kind, whatever shape keywords it writes: each passes an
 // instance of another kind (docs/compilers/openapi.md#shape-applicator).
 func writtenKinds(schema *statement.Schema, nullable bool) kindSet {
@@ -303,7 +305,7 @@ func writtenKinds(schema *statement.Schema, nullable bool) kindSet {
 	}
 	var out kindSet
 	for _, jsonSchemaTypeName := range schema.Types() {
-		out |= kindOfType(jsonSchemaTypeName)
+		out |= loweredTypeKinds(jsonSchemaTypeName)
 	}
 	if nullable && nullableTrue(schema) {
 		out |= kindNull

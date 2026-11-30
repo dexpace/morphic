@@ -66,9 +66,10 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 	"compilers/openapi/internal/annotation": {
 		// A node's ledger settles what its writers claim and calls back each
-		// claimant's keeping of what it keeps plain and each entry's report of
-		// what its key holds, whole or apart: designed seams, one kind.
-		"compilers/openapi/internal/schema": 14,
+		// claimant's keeping of what it keeps plain, as written or for the
+		// position to report, and each entry's report of what its key holds,
+		// whole or apart: designed seams, one kind.
+		"compilers/openapi/internal/schema": 16,
 	},
 	"compilers/openapi/internal/lowering": {
 		// ReadOncePerRun and Settled each call the function they are handed before
@@ -76,20 +77,20 @@ var callShapeBaseline = map[string]map[string]int{
 		// reading, the store of what parts read of unions, and the store of the
 		// run's readings of its alias chains.
 		"compilers/openapi/internal/operation": 3,
-		"compilers/openapi/internal/schema":    27,
+		"compilers/openapi/internal/schema":    28,
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
 		// merge.FieldDeclarationContext: IsComposedOf five times, Alike three
-		// times, Mint twice, and Stage, Admits, Interned and
-		// InDiscriminatorHierarchy once each, a cycle's staged walk forwarding
-		// three of them.
+		// times, Mint twice, and Stage, Admits, AdmitsAlike, AnnotationsCarried,
+		// Interned and InDiscriminatorHierarchy once each, a cycle's staged walk
+		// forwarding three of them.
 		// merge.DeclarationConstructRenderer, a lazy render of a declaration
 		// nobody may keep. The predicate SelectBase calls before it returns, an
 		// immediate callback. And the run's lookup, which merge.AliasChainReadings
 		// and a cycle's staged nodes read types through, at ten sites. Each is a
 		// designed seam (GitHub #1478).
-		"compilers/openapi/internal/schema": 26,
+		"compilers/openapi/internal/schema": 28,
 	},
 	"compilers/openapi/internal/nodeview": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal

@@ -151,9 +151,9 @@ func (s *Schema) find(name string) (place, compared int) {
 // followed, the slot the rows it is read with place it in and whether they
 // define it only later (specrules.SchemaRules.Slot), whether its value is null,
 // whether that value is the one its keyword equates with its absence
-// (equatesToAbsence), and whether the parser's model holds it. The census of
-// unknown keywords reads Schema.Unknown and not this, as a key merged in past
-// nodeview.MergeDepthLimit is no Key.
+// (specrules.SchemaRules.EquatesToAbsence), and whether the parser's model
+// holds it. The census of unknown keywords reads Schema.Unknown and not this,
+// as a key merged in past nodeview.MergeDepthLimit is no Key.
 type Key struct {
 	Name                    string
 	Node                    *yaml.Node
@@ -168,20 +168,10 @@ type Key struct {
 // they do not for an extension or a keyword of another dialect.
 func (k Key) Defined() bool { return k.Slot != specrules.SlotUnknown }
 
-// read reports whether the key's value is read: none its keyword equates with
-// its absence, which says nothing, and any other but a null, which is read only
-// where the keyword holds an instance, as const, default and example do, or
-// where the rows define no keyword of that name, whose null is a value
-// (docs/compilers/openapi.md#null-keywords).
+// read reports whether the key's value is read (specrules.ValueIsRead), as
+// every reader of a schema's keys reads it.
 func (k Key) read() bool {
-	switch {
-	case k.EquatesToAbsence:
-		return false
-	case !k.Null, !k.Defined():
-		return true
-	default:
-		return k.Name == "const" || k.Name == "default" || k.Name == "example"
-	}
+	return specrules.ValueIsRead(k.Name, k.Defined(), k.Null, k.EquatesToAbsence)
 }
 
 // ReadBeside reports whether key, written beside a reference under keyword,

@@ -31,9 +31,8 @@ func SettleCompositionCycle(members []*ModelPropertyDeclarations, merger Merger,
 	for _, member := range members {
 		inComponent[member.m.ID] = true
 	}
-	brought, inherited := componentBrought(members, merger, tables, inComponent)
+	brought, inherited, diags := componentBrought(members, merger, tables, inComponent)
 	own := componentOwn(members)
-	diags := make([]ir.Diagnostic, 0, len(own))
 	for _, wire := range slices.Sorted(maps.Keys(own)) {
 		diags = append(diags, settleAcross(members, merger, slices.Concat(own[wire], brought[wire]))...)
 		delete(brought, wire)
@@ -47,42 +46,50 @@ func SettleCompositionCycle(members []*ModelPropertyDeclarations, merger Merger,
 // componentBrought returns, by wire name, the declarations the parts of the
 // component's members outside it bring, each brought once (leftOf) through the
 // entry naming its part in the member composing it, and the one declaration
-// each name its parts leave one of.
+// each name its parts leave one of. A part outside the component brings no
+// declaration a member makes, since a part composing a member is in the
+// component: one that does is an internal error, and is not brought.
 func componentBrought(members []*ModelPropertyDeclarations, merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable,
 	inComponent map[ir.TypeID]bool,
-) (map[string][]declaration, RedeclaredWireNameTable) {
+) (map[string][]declaration, RedeclaredWireNameTable, []ir.Diagnostic) {
 	type broughtCandidate struct {
 		candidate
 		parts []composedEntry
 	}
 	byWire := map[string][]broughtCandidate{}
+	var diags []ir.Diagnostic
 	for _, member := range members {
 		parts := member.parts()
 		for i, part := range parts {
-			for wire, declared := range tables[part.target] {
-				if !inComponent[declared.Owner] {
-					byWire[wire] = append(byWire[wire], broughtCandidate{decl: declared, part: i, parts: parts})
+			for _, wire := range slices.Sorted(maps.Keys(tables[part.target])) {
+				declared := tables[part.target][wire]
+				if inComponent[declared.Owner] {
+					diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, merger.Doc.At(part.at),
+						"internal: %s, outside a cycle of compositions, brings %q as %s declares it, a model of the cycle", part.target,
+						wire, declared.Owner))
+					continue
 				}
+				byWire[wire] = append(byWire[wire], broughtCandidate{decl: declared, part: i, parts: parts})
 			}
 		}
 	}
 	out, inherited := map[string][]declaration{}, RedeclaredWireNameTable{}
 	for _, wire := range slices.Sorted(maps.Keys(byWire)) {
 		candidates := make([]candidate, len(byWire[wire]))
-		for i, cd := range byWire[wire] {
-			candidates[i] = cd.candidate
-			candidates[i].part = i
+		for i, broughtValue := range byWire[wire] {
+			candidates[i] = broughtValue.candidate
+			candidates[i].listed = i
 		}
 		left := leftOf(merger.Walk, candidates)
-		for _, cd := range left {
-			from := byWire[wire][cd.part]
-			out[wire] = append(out[wire], broughtDeclaration(cd.decl, &from.parts[from.part]))
+		for _, leftValue := range left {
+			from := byWire[wire][leftValue.listed]
+			out[wire] = append(out[wire], broughtDeclaration(leftValue.decl, &from.parts[from.part]))
 		}
 		if len(left) == 1 {
 			inherited[wire] = left[0].decl
 		}
 	}
-	return out, inherited
+	return out, inherited, diags
 }
 
 // componentOwn returns, by wire name, every declaration the component's
@@ -105,13 +112,12 @@ func componentOwn(members []*ModelPropertyDeclarations) map[string][]declaration
 }
 
 // settleAcross folds decls, every declaration of one wire name the component
-// holds, where at least two are: a chain of pairwise folds in the order they
-// are written, each folding what the ones before it gave, as a hierarchy folds
-// what the level below it settled (foldedSoFar), every member taking the last
-// at an identity of its own (take). What a step mints is a working value
-// (stagedMints), so each step mints at the keys the last does, and the
-// registry holds the last fold's nodes alone. Each report lists every
-// member's field as decided.
+// holds, where at least two are, every member taking the result at an identity
+// of its own (take), each report listing every member's field as decided.
+// Declarations that fit one fold's bound (maxFoldDeclarations) fold in one
+// flat fold, as a model's own do, so the cycle keeps and reports what that
+// fold keeps and reports; more fold as a chain of pairwise folds in the order
+// they are written (foldChain).
 func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []declaration) []ir.Diagnostic {
 	if len(decls) < 2 {
 		return nil
@@ -119,25 +125,16 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 	written := inWrittenOrder(&merger, decls)
 	wire := written[0].property.WireName
 	field := composedMember(merger.IDs, members[0].m, wire)
-	var diags []ir.Diagnostic
 	var merged ir.Property
-	var valueSites map[string]ir.Provenance
-	step := merger
-	step.staged = &stagedMints{FieldDeclarationContext: merger.Walk, nodes: map[ir.TypeID]stagedMint{},
-		registered: merger.registryLookup(), heldAsPart: map[ir.TypeID]bool{}, parts: map[ir.TypeID][]composedPart{}}
-	step.Walk = step.staged
-	so := written[0]
-	for _, next := range written[1:] {
-		pair := []declaration{so, next}
-		valueSites = map[string]ir.Provenance{}
-		step.valueSites = valueSites
-		var stepDiags []ir.Diagnostic
-		merged, stepDiags = step.foldAt(pair, field, assembledFrom(pair))
-		step.discardDropped(pair, merged)
-		diags = append(diags, stepDiags...)
-		so = foldedSoFar(step, merged, pair, valueSites)
+	var diags []ir.Diagnostic
+	valueSites := map[string]ir.Provenance{}
+	if len(written) <= maxFoldDeclarations {
+		merger.valueSites = valueSites
+		merged, diags = merger.foldAt(written, field, assembledFrom(written))
+		merger.discardDropped(written, merged)
+	} else {
+		merged, valueSites, diags = foldChain(merger, written, field)
 	}
-	diags = append(diags, step.staged.commit(merger, merged)...)
 	assembled, typeSites := assembledFrom(written), merger.typeSites(merged, written)
 	for _, member := range members {
 		id := member.take(merger, merged, assembled)
@@ -145,6 +142,97 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 		diags = deciding(diags, id)
 	}
 	return diags
+}
+
+// foldChain folds written, more declarations than one fold judges, as a chain
+// of pairwise folds in the order they are written, each folding what the ones
+// before it gave (foldedSoFar), and returns the last fold's result, where it
+// took each field from one declaration, and what the chain reports. What a
+// step mints is a working value (stagedMints), so each step mints at the keys
+// the last does, and the registry holds the last fold's nodes alone. Each loss
+// is said against the last fold (chainReports.sayAgainst).
+func foldChain(merger Merger, written []declaration, field jsontext.Pointer) (ir.Property, map[string]ir.Provenance, []ir.Diagnostic) {
+	step := merger
+	step.staged = &stagedMints{FieldDeclarationContext: merger.Walk, nodes: map[ir.TypeID]stagedMint{},
+		registered: merger.registryLookup(), heldAsPart: map[ir.TypeID]bool{}, registeredAt: map[ir.TypeID]bool{},
+		parts: map[ir.TypeID][]composedPart{}}
+	step.Walk = step.staged
+	chain := chainFold{step: step, written: written, field: field, folded: written[0], reports: newChainReports(len(written))}
+	for next := 1; next < len(written); next++ {
+		chain.fold(next)
+	}
+	merged, diags := chain.merged, chain.diags
+	diags = append(diags, chain.reports.sayAgainst(step, chain.folded, written, chain.winner, chain.field)...)
+	for _, own := range chain.lostOwn {
+		diags = append(diags, merger.keepLosingDeclaration(&merged, own.property.Provenance, own.source)...)
+	}
+	return merged, chain.valueSites, append(diags, step.staged.commit(merger, merged)...)
+}
+
+// chainFold is the chain of pairwise folds settleAcross settles one wire name
+// by: what it has folded so far, and what its steps keep and report.
+type chainFold struct {
+	step    Merger
+	written []declaration
+	field   jsontext.Pointer
+	// merged is what the last step folded to, valueSites where it took each
+	// field from one declaration, and folded merged as the next step reads it
+	// (foldedSoFar).
+	merged     ir.Property
+	valueSites map[string]ir.Provenance
+	folded     declaration
+	// winner is the index into written of the declaration whose type the
+	// chain kept: each step's winner where it is the declaration the step
+	// folded in, and the one before it otherwise.
+	winner int
+	// lostOwn holds the own declarations of the members the chain carried and
+	// then lost (carriedAfter), diags what keeping each step's losses said,
+	// and reports what the steps noted.
+	lostOwn []declaration
+	diags   []ir.Diagnostic
+	reports chainReports
+}
+
+// fold folds what the chain has folded so far with written[next], keeping
+// what the step loses of a declaration the model declares, and records what
+// it notes (chainReports.record).
+func (chain *chainFold) fold(next int) {
+	pair := []declaration{chain.folded, chain.written[next]}
+	chain.valueSites = map[string]ir.Provenance{}
+	chain.step.valueSites = chain.valueSites
+	stepFolding, _ := chain.step.folded(pair, chain.field, assembledFrom(pair))
+	for i := range pair {
+		chain.diags = append(chain.diags, stepFolding.keepLost(i)...)
+	}
+	chain.merged = stepFolding.merged
+	if stepFolding.winner == 1 {
+		chain.winner = next
+	}
+	chain.reports.record(stepFolding, next)
+	chain.step.discardDropped(pair, chain.merged)
+	chain.folded = foldedSoFar(chain.step, chain.merged, pair, chain.valueSites)
+	chain.folded.carries, chain.lostOwn = carriedAfter(pair, stepFolding.lost, chain.lostOwn)
+}
+
+// carriedAfter returns the own declarations of the component's members the
+// fold of pair carries, the first what the chain folded so far, and lostOwn
+// with those it carried no more: a declaration pair's fold lost something of
+// is kept verbatim, by that fold where the model declares it and after the
+// chain where the first stood for it, as a flat fold keeps each it loses.
+func carriedAfter(pair []declaration, lost []bool, lostOwn []declaration) (carries, lostAfter []declaration) {
+	for i, declarationValue := range pair {
+		standsFor := declarationValue.carries
+		if declarationValue.via == nil {
+			standsFor = []declaration{declarationValue}
+		}
+		switch {
+		case !lost[i]:
+			carries = append(carries, standsFor...)
+		case declarationValue.via != nil:
+			lostOwn = append(lostOwn, standsFor...)
+		}
+	}
+	return carries, lostOwn
 }
 
 // inWrittenOrder returns decls in the order their places are written
@@ -236,8 +324,10 @@ type stagedMints struct {
 	// registered is the lookup of the registry the cycle settles in.
 	registered func(ir.TypeID) (ir.TypeDef, bool)
 	// heldAsPart marks each ID whose node a step replaced by one holding it
-	// as a part: no ID is left to register the one replaced at.
-	heldAsPart map[ir.TypeID]bool
+	// as a part: no ID is left to register the one replaced at. registeredAt
+	// marks each ID a step staged that the registry holds, which a chain the
+	// run's readings answer could pass through (registry.chainsFrom).
+	heldAsPart, registeredAt map[ir.TypeID]bool
 	// parts holds, for each model a step composed, the parts it composes,
 	// which a later step composing it takes in its place (composedParts).
 	parts map[ir.TypeID][]composedPart
@@ -257,6 +347,9 @@ func (staged *stagedMints) Mint(pointer jsontext.Pointer, node ir.TypeDef, broug
 	id := staged.Stage(pointer, node, assembled)
 	if _, replaces := staged.nodes[id]; replaces && slices.Contains(slices.Collect(ir.TypeEdges(node)), id) {
 		staged.heldAsPart[id] = true
+	}
+	if _, registered := staged.registered(id); registered {
+		staged.registeredAt[id] = true
 	}
 	staged.nodes[id] = stagedMint{node: node, pointer: pointer, brought: brought, assembled: assembled}
 	delete(staged.parts, id)
@@ -280,6 +373,15 @@ func (staged *stagedMints) partsOf(id ir.TypeID) ([]composedPart, bool) {
 	}
 	parts, held := staged.parts[id]
 	return parts, held
+}
+
+// holds reports whether a step staged a node at id; a nil staged holds none.
+func (staged *stagedMints) holds(id ir.TypeID) bool {
+	if staged == nil {
+		return false
+	}
+	_, held := staged.nodes[id]
+	return held
 }
 
 // lookup returns the node a step reads at id: the one staged there, else the
@@ -343,6 +445,11 @@ func (staged *stagedMints) commit(merger Merger, merged ir.Property) []ir.Diagno
 			diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, at,
 				"internal: a step of a cycle's fold holds as a part the node an earlier step staged at %s, "+
 					"which no other ID can register", id))
+		}
+		if staged.registeredAt[id] {
+			diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, at,
+				"internal: a step of a cycle's fold staged a node at %s, which the registry holds, so a chain "+
+					"the run's readings answer may read another node there", id))
 		}
 		if minted := merger.Walk.Mint(held.pointer, held.node, held.brought, held.assembled); minted != id {
 			diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, at,

@@ -17,10 +17,10 @@ import (
 )
 
 // composingS writes a 3.1 M composing S, named by ref, and an object declaring
-// a as a string, S's entry first where sFirst is set and the object's
+// a as aSchema, S's entry first where sFirst is set and the object's
 // otherwise.
-func composingS(ref string, sFirst bool) string {
-	entries := []string{"        - $ref: '" + ref + "'\n", "        - type: object\n          properties:\n            a: {type: string}\n"}
+func composingS(ref, aSchema string, sFirst bool) string {
+	entries := []string{"        - $ref: '" + ref + "'\n", "        - type: object\n          properties:\n            a: " + aSchema + "\n"}
 	if !sFirst {
 		slices.Reverse(entries)
 	}
@@ -66,8 +66,8 @@ func TestOwnDocument_AMemberRedeclaredAcrossTwoDocumentsFoldsAsInOne(t *testing.
 	t.Parallel()
 	other := "openapi: 3.1.0\ninfo: {title: o, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S:\n" + sDeclaringAnObjectA
 	for _, sFirst := range []bool{true, false} {
-		want, wantDiags := foldInOneDocument(t, composingS("#/components/schemas/S", sFirst), sDeclaringAnObjectA)
-		got, diags := foldAcrossDocuments(t, composingS("other.yaml#/components/schemas/S", sFirst), other)
+		want, wantDiags := foldInOneDocument(t, composingS("#/components/schemas/S", "{type: string}", sFirst), sDeclaringAnObjectA)
+		got, diags := foldAcrossDocuments(t, composingS("other.yaml#/components/schemas/S", "{type: string}", sFirst), other)
 
 		assert.Equal(t, want.Type.Target, got.Type.Target, "S first %v", sFirst)
 		assert.Equal(t, sortedCodesOf(wantDiags), sortedCodesOf(diags), "S first %v", sFirst)
@@ -106,15 +106,17 @@ func TestOwnDocument_TwoReferencesInAnotherDocumentReadAlike(t *testing.T) {
 // TestOwnDocument_AFalseNullableInA30DocumentReadsByItsOwnDialect pins a site
 // read by its own document's dialect: a member one declaration of which, in a
 // 3.0 document, writes nullable: false beside a 3.1 declaration writing
-// nothing folds, in both orders, as two declarations writing nothing do.
+// nothing of null folds, in both orders, as two declarations writing nothing
+// of null do. M's declaration narrows S's, so M declares the member and the
+// fold reads both.
 func TestOwnDocument_AFalseNullableInA30DocumentReadsByItsOwnDialect(t *testing.T) {
 	t.Parallel()
 	other := "openapi: 3.0.3\ninfo: {title: o, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
 		"    S:\n      type: object\n      properties:\n        a: {type: string, nullable: false}\n"
 	for _, sFirst := range []bool{true, false} {
-		want, wantDiags := foldInOneDocument(t, composingS("#/components/schemas/S", sFirst),
+		want, wantDiags := foldInOneDocument(t, composingS("#/components/schemas/S", "{type: string, maxLength: 5}", sFirst),
 			"      type: object\n      properties:\n        a: {type: string}\n")
-		got, diags := foldAcrossDocuments(t, composingS("other.yaml#/components/schemas/S", sFirst), other)
+		got, diags := foldAcrossDocuments(t, composingS("other.yaml#/components/schemas/S", "{type: string, maxLength: 5}", sFirst), other)
 
 		assert.Equal(t, want.Type, got.Type, "S first %v", sFirst)
 		assert.Equal(t, sortedCodesOf(wantDiags), sortedCodesOf(diags), "S first %v", sFirst)

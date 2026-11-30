@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -39,6 +40,29 @@ func cycleOf(reg ir.TypeRegistry, members ...cycleMember) []*ModelPropertyDeclar
 		property.Constraints = member.bounds
 		idx.MergeProperty(property, written(`{"own":true}`), "")
 		out = append(out, idx)
+	}
+	return out
+}
+
+// pastTheBound returns members, a ring, beside members redeclaring id as the
+// one written last does, to one more than a fold judges, so the ring folds as
+// a chain of pairwise folds (foldChain) whose added steps change nothing.
+func pastTheBound(members ...cycleMember) []cycleMember {
+	last := slices.MaxFunc(members, func(a, b cycleMember) int { return strings.Compare(a.name, b.name) })
+	first := slices.MinFunc(members, func(a, b cycleMember) int { return strings.Compare(a.name, b.name) })
+	out := slices.Clone(members)
+	fillers := maxFoldDeclarations + 1 - len(members)
+	for i := range out {
+		if out[i].name == last.name {
+			out[i].next = "Z00"
+		}
+	}
+	for i := range fillers {
+		next := fmt.Sprintf("Z%02d", i+1)
+		if i == fillers-1 {
+			next = first.name
+		}
+		out = append(out, cycleMember{name: fmt.Sprintf("Z%02d", i), next: next, target: last.target, bounds: last.bounds})
 	}
 	return out
 }

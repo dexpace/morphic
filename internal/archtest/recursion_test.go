@@ -39,28 +39,18 @@ var loweringRecursions = [][]string{
 	// records this as the reason schema, compose and resolve cannot be separated
 	// into packages.
 	schemaRecursion,
-	// The nullability predicate. JSON Schema conjoins keywords, so whether a
-	// schema admits null is decided by its allOf conjuncts as much as by its own
-	// type set, and a conjunct or a $ref lands on a schema asked the same
-	// question. These are not lowerings — they build no node, and their caller
-	// reports what they find — but they live in the same package and the call
-	// graph reads it whole, so the cycle is pinned here with the rest. It is
-	// bounded by an explicit budget (maxNullConjuncts), which is what stops a
-	// self-referential allOf rather than anything in this shape. A $ref's hops
-	// are walked in a loop its chain's length bounds, and a loop of $refs has no
-	// end to walk to. A union's null branch counts only where the union is
-	// distributed, and a branch no instance of an object body satisfies is one
-	// that admits no null, so the walk and that classification ask each other.
-	// That classification reads null on variants (mayAdmitNull), which asks no
-	// union whether it is distributed, so it nests once; so does a oneOf and
-	// an anyOf asked whether each may admit null (pairMayAdmitNull), whose
-	// walk reads variants, and on entries it is read by the walk asking.
+	// The null verdict and the union reading. A schema's verdict is settled by
+	// a walk of its own stack (nullWalk), but where the nullable-inference
+	// policy may lift a null branch of its union, or its oneOf may refuse a
+	// null two branches leave in, the schema reads that union
+	// (settleUnionNull), which reads the verdicts of what its conjunction
+	// holds, settled before it, through nullVerdictOf. A union reading asked
+	// while another is under way is not read and is reported
+	// (nullVerdicts.lifting), so the walk nests once.
 	{
-		"bodyAdmitsNull", "classifyConjoined", "classifyUnionSiblings", "deadBranch", "deadBranches",
-		"distributesUnion", "mayAdmitNull", "nulls.allOf", "nulls.branchesNull", "nulls.conjunct", "nulls.keywords",
-		"nulls.lands", "nulls.ref", "nulls.schema", "nulls.usage", "nulls.valueParts", "nulls.variantsNull",
-		"nulls.widenByEntry", "pairForbidsNull", "pairKeepsNullOut", "pairMayAdmitNull", "unionNullReading",
-		"valueNulls",
+		"NullAlone", "admitsBodyNull", "bodyNull", "branchFate", "cutRest", "electedBranchFate", "nullBranch",
+		"nullVerdictOf", "nullWalk.run", "nullWalk.settle", "oneOfLeavesNullTwice", "policyWidens",
+		"readElectedUnion", "restOfConjunction", "schemaAdmitsNull", "settleUnionNull",
 	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item
 	// holding operations of its own (docs/ir/http-binding.md), so the operation
@@ -84,29 +74,32 @@ var loweringRecursions = [][]string{
 // schemaRecursion is the largest of them, named because the design refers to it
 // directly and #176's package split is sized by it. Its exported names are how
 // operation lowering enters; the rest stays unexported. Scalar hoisters and
-// encoding readers join via contentSchema, and discriminator lowering, keeping
+// encoding readers join via contentSchema, as does the Encoding a restriction
+// of a reference carries (restrictionEncoding), and discriminator lowering, keeping
 // (keepUnreadKeys, and the claimant's report of a kept discriminator's routes)
 // and refReserver.drain join because targets can hoist sub-schemas.
 var schemaRecursion = []string{
 	"CarriedRef", "FillPropertyDetail", "PreserveRefSiteKeywords", "Ref", "buildComposedVariant",
-	"buildListedTuple", "buildOwnNode", "buildTuple", "buildUnion", "claimKeptEntry", "claimOwnKeywords", "claimWritings",
-	"composeMixin", "composeModel", "composeOneReference", "composedVariant", "contentSchemaRef", "discriminatorDefault",
-	"discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
-	"fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome",
-	"holdBuiltAround", "internOwnNode", "keepAround", "keepFailedRefs", "keepTagBeside",
-	"keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared",
-	"keptEntrySite", "keptOn", "lower",
-	"lowerAllOf",
-	"lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
-	"lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion", "lowerModel", "lowerNullOnlyUnion",
-	"lowerOneOfAnyOf", "lowerPrincipal", "lowerPrincipalValueSet", "lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList",
-	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion", "loweredEntrySite",
-	"mintUnion", "outcomeKeeps.claimPositionKeeps", "outcomeKeeps.record", "patternProperties",
-	"preserveUnmergedEntry", "principalSite", "recordEntryUnhomed",
-	"recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
-	"resolveAt", "resolveBeaten", "resolveDiscriminatorRoutes",
-	"resolvePointer", "resolveSchemaRef", "routeEntry", "routesKept",
-	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "useHome",
+	"buildListedTuple", "buildOwnNode", "buildStandingUnion", "buildTuple", "buildUnion", "claimKeptEntry",
+	"claimOwnKeywords", "claimWritings", "composeExpansion", "composeMixin", "composeModel",
+	"composeOneReference", "composedVariant", "conjoinedVariant", "contentSchemaRef",
+	"contentWriting.contentSchema", "discriminatorDefault", "discriminatorMapping", "fillAdditional",
+	"fillAllOf", "fillCatchAll", "fillComposedAdditional", "fillModelProperties", "fillRefEntry",
+	"finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome",
+	"holdBuiltAround", "internOwnNode", "keepAround", "keepEntriesUnread", "keepEntryResidue",
+	"keepFailedRefs", "keepTagBeside", "keepTextAround", "keepUncomposedRefs", "keepUnread",
+	"keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared", "keptEntrySite", "keptOn", "kindVariant", "lower",
+	"lowerAllOf", "lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
+	"lowerConjunctionUnion", "lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion",
+	"lowerModel", "lowerModelAt", "lowerNullOnlyUnion", "lowerOneOfAnyOf", "lowerPrincipal",
+	"lowerPrincipalValueSet", "lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList",
+	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion", "loweredEntrySite", "mintUnion",
+	"outcomeKeeps.claimPositionKeeps", "outcomeKeeps.keepPastWholePrincipal", "outcomeKeeps.record",
+	"patternProperties", "preserveUnmergedEntry", "principalSite", "recordEntryUnhomed",
+	"recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef", "resolveAt", "resolveBeaten",
+	"resolveDiscriminatorRoutes", "resolvePointer", "resolveSchemaRef", "restrictionEncoding",
+	"routeEntry", "routesKept", "scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed",
+	"splitKindsUnion", "splitVariant", "typeUnevaluatedCatchAll", "unionOfVariants", "useHome",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,
@@ -620,22 +613,20 @@ func TestLoweringCallGraph_RecordsAHandoffAsAnEdge(t *testing.T) {
 }
 
 // TestLoweringCallGraph_RecordsAMethodEdge holds the graph to the fix for GitHub
-// #224 on the tree rather than on a planted source. The nullability reader's
-// methods call each other through their receiver, round the cycle pinned
-// above, and a graph built from free functions alone described every one of
-// those edges as absent.
-//
-// It names widen as well, which closes no cycle: an edge the graph cannot see
-// is unheld whether or not it currently changes an answer.
+// #224 on the tree rather than on a planted source. The null verdict's walk
+// calls its own methods through its receiver, and a graph built from free
+// functions alone described every one of those edges as absent. None closes a
+// cycle: an edge the graph cannot see is unheld whether or not it currently
+// changes an answer.
 func TestLoweringCallGraph_RecordsAMethodEdge(t *testing.T) {
 	t.Parallel()
 	graph := loweringCallGraph(t)
 
 	edges := [][2]string{
-		{"nulls.schema", "nulls.keywords"},
-		{"nulls.keywords", "nulls.allOf"},
-		{"nulls.allOf", "nulls.conjunct"},
-		{"nulls.schema", "nulls.widen"},
+		{"nullWalk.run", "nullWalk.enter"},
+		{"nullWalk.run", "nullWalk.follow"},
+		{"nullWalk.run", "nullWalk.settle"},
+		{"nullWalk.follow", "nullWalk.enter"},
 	}
 	for _, e := range edges {
 		// Membership is read with a comma-ok rather than require.Contains, which
@@ -662,7 +653,7 @@ func TestLoweringCallGraph_ResolvesAMethodOnAValue(t *testing.T) {
 	graph := loweringCallGraph(t)
 
 	edges := [][2]string{
-		{"composedVariantRef", "nulls.schema"},     // n := newNulls(c)
+		{"settleNullCycle", "nullCycle.fixpoint"},  // cycle := newNullCycle(c, members)
 		{"LowerService", "serviceGroups.finalize"}, // groups := newServiceGroups()
 		{"lowerPathItem", "serviceGroups.place"},   // a *serviceGroups parameter
 		{"lowerWebhooks", "serviceGroups.group"},   // the same, in the other caller

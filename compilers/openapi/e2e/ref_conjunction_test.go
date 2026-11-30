@@ -38,7 +38,7 @@ func TestRefConjunction_ABareRefHoistsNoNode(t *testing.T) {
 
 // TestRefConjunction_TwoUnionsOnEntriesLowerTheOneOfWhicheverEntryWritesIt holds
 // that a oneOf and an anyOf on two entries beside a body, in either order of the
-// entries, distribute the oneOf and keep the anyOf whole on each variant.
+// entries, distribute the oneOf and keep the anyOf whole once, on the Union.
 func TestRefConjunction_TwoUnionsOnEntriesLowerTheOneOfWhicheverEntryWritesIt(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -56,7 +56,9 @@ func TestRefConjunction_TwoUnionsOnEntriesLowerTheOneOfWhicheverEntryWritesIt(t 
 // that an overlay's update writing keywords beside a $ref makes the same
 // conjunction the source would: a bound and a description beside a $ref to a
 // string are the alias's own, and a oneOf of bounds beside one at a property
-// is validation logic, kept once on the property.
+// is validation logic, kept once on the node over the target standing at the
+// property, as the body's node keeps such a union at a property in every
+// spelling.
 func TestRefConjunction_KeywordsAnOverlayWritesBesideARefConjoinAsWritten(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileWithPatch(t, `openapi: 3.1.0
@@ -89,10 +91,14 @@ actions:
 	model := requireModelNode(t, doc, componentID("H"))
 	property, ok := propertyByWire(model, "p")
 	require.True(t, ok)
-	assert.Equal(t, componentID("T"), property.Type.Target, "a carrier hoists no node")
-	assert.Equal(t, "e", property.Docs.Description)
-	assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, property.Unmodeled, "openapi:oneOf").Reason)
-	assert.Len(t, property.Unmodeled, 1)
+	node, ok := kindNode(t, doc, property.Type.Target).(*ir.Scalar)
+	require.True(t, ok, "the property names a node of its own")
+	require.NotNil(t, node.Base)
+	assert.Equal(t, componentID("T"), node.Base.Target, "over the target")
+	assert.Equal(t, "e", node.Docs.Description)
+	assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, node.Unmodeled, "openapi:oneOf").Reason)
+	assert.Len(t, node.Unmodeled, 1)
+	assert.Empty(t, property.Unmodeled, "the property keeps nothing of its own")
 }
 
 // TestRefConjunction_ACarrierOfAnAllOfOfOneRefReadsItsTargetsDocs holds that a
@@ -121,12 +127,14 @@ func TestRefConjunction_ACarrierOfAnAllOfOfOneRefReadsItsTargetsDocs(t *testing.
 	assert.Equal(t, params[0].Docs, params[1].Docs, "the parameter reads the docs alike in either spelling")
 }
 
-// TestRefConjunction_AKeywordBesideAValueSetIsKeptOnceOnItsNode holds that a
-// keyword no Enum holds, written beside a value set narrowing a $ref, is kept
-// once on the Enum the position lowers to, whether the value set is written
-// beside the $ref, beside an allOf of it or on an entry of that allOf, at a
-// component and at a property.
-func TestRefConjunction_AKeywordBesideAValueSetIsKeptOnceOnItsNode(t *testing.T) {
+// TestRefConjunction_ABoundBesideAValueSetIsHeldOnItsNode holds that a bound
+// of the value kind, written beside a value set narrowing a $ref, is held once
+// in the Constraints of the Enum the position lowers to (GitHub #2004), and the
+// beaten $ref kept once on it, whether the value set is written beside the
+// $ref, beside an allOf of it or on an entry of that allOf, at a component and
+// at a property. Where the $ref is read beside a value set turns on the
+// keyword-reach decisions.
+func TestRefConjunction_ABoundBesideAValueSetIsHeldOnItsNode(t *testing.T) {
 	t.Parallel()
 	for name, schema := range map[string]string{
 		"beside the $ref":   "{" + refTo("Str") + ", enum: [a, b], pattern: '^a'}",
@@ -142,9 +150,9 @@ func TestRefConjunction_AKeywordBesideAValueSetIsKeptOnceOnItsNode(t *testing.T)
 			}
 			enum, ok := kindNode(t, doc, id).(*ir.Enum)
 			require.True(t, ok, at)
-			assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:pattern"}, slices.Collect(maps.Keys(enum.Unmodeled)), at)
-			assert.JSONEq(t, `"^a"`, string(enum.Unmodeled["openapi:pattern"].Value), at)
-			assert.Equal(t, 2, degradedInfosUnder(diags, site.pointer), "%s: one report for each keyword kept", at)
+			assert.ElementsMatch(t, []string{"openapi:$ref"}, slices.Collect(maps.Keys(enum.Unmodeled)), at)
+			assert.Equal(t, &ir.Constraints{Pattern: "^a"}, enum.Constraints, at)
+			assert.Equal(t, 1, degradedInfosUnder(diags, site.pointer), "%s: one report, for the $ref kept", at)
 		}
 	}
 }
@@ -152,8 +160,9 @@ func TestRefConjunction_AKeywordBesideAValueSetIsKeptOnceOnItsNode(t *testing.T)
 // TestRefConjunction_AKeptRefsSiblingsAreKeptEachUnderItsOwnKey holds that a
 // $ref a value set passes over is kept under openapi:$ref alone, and each
 // keyword beside it, beside the $ref or on its entry, under its own key and
-// reason: a note is the node's, a bound and a format degraded, an unknown
-// keyword out of scope, an extension a vendor's. Beside an object, which the
+// reason: a note is the node's, a format degraded, an unknown keyword out of
+// scope, an extension a vendor's, while a bound of the kind the enum lists is
+// held in the Enum's Constraints (GitHub #2004). Beside an object, which the
 // string shares no kind with, the bottom keeps each keyword the position
 // writes under its plain key and each entry, its $ref inside, under its
 // entry key.
@@ -163,7 +172,7 @@ func TestRefConjunction_AKeptRefsSiblingsAreKeptEachUnderItsOwnKey(t *testing.T)
 	ref := refTo("Str")
 	object := "{type: object, properties: {p: {type: string}}}"
 	ownKeys := map[string]ir.UnmodeledReason{
-		"openapi:$ref": ir.ReasonDegradedLowering, "openapi:maxLength": ir.ReasonDegradedLowering,
+		"openapi:$ref":   ir.ReasonDegradedLowering,
 		"openapi:format": ir.ReasonDegradedLowering, "openapi:foo": ir.ReasonOutOfScope,
 		"openapi:x-v": ir.ReasonVendorExtension,
 	}
@@ -193,6 +202,9 @@ func TestRefConjunction_AKeptRefsSiblingsAreKeptEachUnderItsOwnKey(t *testing.T)
 		assert.Equal(t, ownKeys, got, name)
 		assert.JSONEq(t, `"#/components/schemas/Str"`, string(kept["openapi:$ref"].Value), "%s: the reference's text alone", name)
 		assert.Equal(t, "d", node.Common().Docs.Description, "%s: the note is the node's", name)
+		enum, isEnum := node.(*ir.Enum)
+		require.True(t, isEnum, name)
+		assert.Equal(t, &ir.Constraints{MaxLength: new(int64(9))}, enum.Constraints, "%s: the bound is the Enum's", name)
 	}
 }
 

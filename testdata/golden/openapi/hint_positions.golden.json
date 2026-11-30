@@ -3379,7 +3379,7 @@
       },
       "properties": [
         {
-          "id": "property/openapi/components/schemas/Positions/properties/multiTypedObject/type/0/properties/w",
+          "id": "property/openapi/components/schemas/Positions/properties/multiTypedObject/properties/w",
           "name": {
             "source": "w",
             "canonical": "w"
@@ -3402,7 +3402,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/Positions/properties/multiTypedObject/type/0/properties/w"
+            "pointer": "/components/schemas/Positions/properties/multiTypedObject/properties/w"
           }
         }
       ],

@@ -29,6 +29,9 @@ type stand struct {
 	// keeps whole under its entry's key (heldWhole), so it keeps none of its
 	// bounds verbatim.
 	held bool
+	// twin is the type the node's schema, an elected format writing none,
+	// lowers by: its flat twin's over the $ref it beat (keywordBesideRef).
+	twin statement.JSONSchemaTypeName
 }
 
 // position returns the schema a union schema writes is elected at
@@ -42,9 +45,11 @@ func (st stand) position(schema *statement.Schema) *statement.Schema {
 	return st.of
 }
 
-// pointer returns where the node of a schema written at written stands.
+// pointer returns where the node of a schema written at written stands: at,
+// where the stand names one, a principal's position or a type list's
+// variant's, else where it is written.
 func (st stand) pointer(written jsontext.Pointer) jsontext.Pointer {
-	if st.of == nil {
+	if st.at == "" {
 		return written
 	}
 	return st.at

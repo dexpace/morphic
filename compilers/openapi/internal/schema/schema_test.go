@@ -374,6 +374,9 @@ func TestCoDeclaredFamily_EveryPassedOverKeywordIsKept(t *testing.T) {
 // allOf passed over for an enum with no member to what the node keeps of it:
 // the allOf whole where an entry is inline, else each entry's $ref under
 // openapi:$ref, which the report names as the allOf's $refs, not as the allOf.
+// A $ref to a schema stating a type, which the empty enum lies within, is kept
+// nowhere (TestEmptyEnum_BesideARefIsTheClosedEmptyEnumOfItsTarget), so the
+// $refs kept here state no kind.
 func TestCoDeclaredFamily_TheReportNamesWhatTheNodeKeeps(t *testing.T) {
 	t.Parallel()
 	const obj, obj2 = "{$ref: '#/components/schemas/Obj'}", "{$ref: '#/components/schemas/Obj2'}"
@@ -382,27 +385,22 @@ func TestCoDeclaredFamily_TheReportNamesWhatTheNodeKeeps(t *testing.T) {
 		keys              []string
 		unresolved        bool
 	}{
-		{name: "an allOf of one $ref", body: "{enum: [], allOf: [" + obj + "]}",
-			keys: []string{"openapi:$ref"}, named: "the $ref of its allOf"},
 		{name: "an allOf of a $ref and an inline entry", body: "{enum: [], allOf: [" + obj + ", {properties: {b: {type: string}}}]}",
 			keys: []string{"openapi:allOf"}, named: "allOf"},
-		{name: "an allOf of two $refs", body: "{enum: [], allOf: [" + obj + ", " + obj2 + "]}",
-			keys: []string{"openapi:$ref/0", "openapi:$ref/1"}, named: "the $refs of its allOf"},
-		{name: "an allOf of one $ref written twice", body: "{enum: [], allOf: [" + obj + ", " + obj + "]}",
-			keys: []string{"openapi:$ref"}, named: "the $refs of its allOf"},
-		{name: "a $ref beside an allOf of one", body: "{enum: [], $ref: '#/components/schemas/Obj', allOf: [" + obj2 + "]}",
-			keys: []string{"openapi:$ref/0", "openapi:$ref/1"}, named: "$ref and the $ref of its allOf"},
-		{name: "an allOf of one $ref beside a type", body: "{type: string, enum: [], allOf: [{$ref: '#/components/schemas/Str'}]}",
-			keys: []string{"openapi:$ref"}, named: "the $ref of its allOf"},
 		{name: "an allOf of one $ref beside a union", body: "{enum: [], oneOf: [" + obj + "], allOf: [" + obj2 + "]}",
 			keys: []string{"openapi:$ref", "openapi:oneOf"}, named: "the $ref of its allOf"},
 		{name: "an allOf of one $ref naming nothing", body: "{enum: [], allOf: [{$ref: '#/components/schemas/Missing'}]}",
 			keys: []string{"openapi:$ref"}, named: "the $ref of its allOf", unresolved: true},
+		{name: "an allOf of two $refs stating no kind", body: "{enum: [], allOf: [{$ref: '#/components/schemas/Any'}, {$ref: '#/components/schemas/Any2'}]}",
+			keys: []string{"openapi:$ref/0", "openapi:$ref/1"}, named: "the $refs of its allOf"},
+		{name: "a $ref stating no kind beside an allOf of one", body: "{enum: [], $ref: '#/components/schemas/Any', allOf: [{$ref: '#/components/schemas/Any2'}]}",
+			keys: []string{"openapi:$ref/0", "openapi:$ref/1"}, named: "$ref and the $ref of its allOf"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Obj: {type: object, properties: {a: {type: string}}}\n"+
-				"    Obj2: {type: object, properties: {c: {type: string}}}\n    Str: {type: string}\n    S: "+tc.body+"\n"))
+				"    Obj2: {type: object, properties: {c: {type: string}}}\n    Str: {type: string}\n"+
+				"    Any: {}\n    Any2: {description: d}\n    S: "+tc.body+"\n"))
 			if !tc.unresolved {
 				openapitest.RequireNoErrorDiags(t, diags)
 			}
@@ -588,13 +586,13 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			},
 		},
 		{
+			// The live keyword types the elements (GitHub #1883).
 			name: "items beside an unevaluatedItems, which it leaves live",
-			null: "    A:\n      type: array\n      items: null\n      unevaluatedItems: false\n",
-			twin: "    A:\n      type: array\n      unevaluatedItems: false\n",
+			null: "    A:\n      type: array\n      items: null\n      unevaluatedItems: {type: string}\n",
+			twin: "    A:\n      type: array\n      unevaluatedItems: {type: string}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
-				assert.Equal(t, top, asKind[*ir.List](t, td).ElementType)
+				assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), asKind[*ir.List](t, td).ElementType.Target)
 			},
-			kept: map[string]string{"openapi:unevaluated": `{"unevaluatedItems":false}`},
 		},
 		{
 			name: "not",
@@ -942,7 +940,7 @@ func TestUntypedKinds_ACycleBesideADeclaredObjectIsThatObject(t *testing.T) {
 		variant := doc.Types[union.Variants[0].Type.Target]
 		assert.Equal(t, ir.KindModel, variant.Kind(), "off %v", off)
 		assert.Empty(t, variant.Common().Provenance.Inferred, "off %v: the object is declared, not inferred", off)
-		assert.Contains(t, variant.Common().Unmodeled, "openapi:anyOf", "off %v: the anyOf kept on the variant", off)
+		assert.Contains(t, union.Unmodeled, "openapi:anyOf", "off %v: the anyOf kept once, on the Union", off)
 		assert.NotEqual(t, lowering.KindInferenceHeuristic, td.Common().Provenance.Inferred, "off %v", off)
 	}
 }

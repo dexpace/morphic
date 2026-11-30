@@ -1124,9 +1124,9 @@ func TestAllOf_AnAliasIsJudgedAsTheTypeItStandsFor(t *testing.T) {
 // no other declaration holds, in either order: a model and an alias of it, a
 // model and what composes it, a model and a bare object, and a bare object and
 // an alias of it each name one type, which is the narrower, with nothing kept
-// and nothing reported. Two aliases of one model each may say more than the
-// model, so those compose, and two bare objects declared apart are one type,
-// the least, the declaration naming the other kept and reported.
+// and nothing reported. Two aliases of one model adding docs alone, and two
+// bare objects declared apart, are one type, the one written first, the
+// declaration naming the other kept and reported.
 func TestAllOf_ATypeHoldingAnotherTakesTheField(t *testing.T) {
 	t.Parallel()
 	const spec = `    A:
@@ -1175,18 +1175,23 @@ func TestAllOf_ATypeHoldingAnotherTakesTheField(t *testing.T) {
 		}
 	}
 
-	// Z and Y each lend the field their own description, which the field keeps
-	// one of and reports the other (docs/compilers/openapi.md#ref-use-site).
-	for _, tc := range []struct {
-		pair    [2]string
-		reports int
-	}{{[2]string{"Z", "Y"}, 1}} {
-		pair := tc.pair
+	// Z and Y, aliases of A adding a description alone, admit what A does, so
+	// they are one type, the one written first, and Z's declaration is kept:
+	// one info that the two are annotated apart, and one that each lends the
+	// field its own description, the later's taken, the other kept
+	// (docs/compilers/openapi.md#ref-use-site).
+	for _, pair := range [][2]string{{"Z", "Y"}, {"Y", "Z"}} {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(fmt.Sprintf(spec, ref(pair[0]), ref(pair[1]))))
 		openapitest.RequireNoErrorDiags(t, diags)
-		assert.Len(t, diags, tc.reports, pair[0])
-		assert.Equal(t, []ir.TypeRef{{Target: componentID(pair[0])}, {Target: componentID(pair[1])}},
-			composedField(t, doc, "T", "v").Mixins, pair[0])
+		property := propertyOf(t, doc, "T", "v")
+		assert.Equal(t, componentID("Y"), property.Type.Target, "%v", pair)
+		at := slices.Index(pair[:], "Z")
+		assert.Contains(t, property.Unmodeled, fmt.Sprintf("openapi:conflicting-redeclaration/components/schemas/T/allOf/%d/properties/v", at),
+			"%v: the declaration naming Z is kept", pair)
+		require.Len(t, diags, 2, "%v", pair)
+		for _, diagnostic := range diags {
+			assert.Equal(t, diag.DegradedConstruct, diagnostic.Code, "%v", pair)
+		}
 	}
 
 	for _, pair := range [][2]string{{"Bare", "Twin"}, {"Twin", "Bare"}} {
@@ -1903,5 +1908,35 @@ func TestAllOf_ADistributedVariantIsReadWithItsUnion(t *testing.T) {
 		assert.Empty(t, findingsOf(diags, diag.ConflictingRedecl))
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
 			"/components/schemas/Common/properties/r"), "that the merge does not compare")
+	}
+}
+
+// TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration holds a member
+// one entry declares as a 3.0 `{type: string, nullable: true, format: email}`
+// and the other as `{type: string}`, as github.json's webhook-status commit
+// committer and author declare email, to their meet in either order: the
+// email restriction, whose Base keeps its schema's null, named by a use
+// admitting none, the two bits intersecting, with nothing kept or reported.
+func TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration(t *testing.T) {
+	t.Parallel()
+	const (
+		restriction = "{type: object, properties: {email: {type: string, nullable: true, format: email}}}"
+		plain       = "{type: object, properties: {email: {type: string}}}"
+	)
+	for _, entries := range [][2]string{{restriction, plain}, {plain, restriction}} {
+		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.0.3", "    C: {allOf: ["+entries[0]+", "+entries[1]+"]}\n"))
+		openapitest.RequireNoErrorDiags(t, diags)
+		model, ok := typeByName(doc, "C").(*ir.Model)
+		require.True(t, ok)
+		email := openapitest.PropertiesByWire(model.Properties)["email"]
+		assert.False(t, email.Type.Nullable, "the meet admits no null")
+		assert.Empty(t, email.Unmodeled, "no declaration is kept")
+		scalar, ok := doc.Types[email.Type.Target].(*ir.Scalar)
+		require.True(t, ok, "the email restriction wins; got %v", email.Type.Target)
+		require.NotNil(t, scalar.Base)
+		assert.Equal(t, ir.TypeRef{Target: "type/primitive/string", Nullable: true}, *scalar.Base, "its Base keeps its schema's null")
+		require.NotNil(t, scalar.Encoding)
+		assert.Equal(t, "email", scalar.Encoding.Name, "the format is kept")
+		assert.Empty(t, diagsUnder(diags, "/components/schemas/C"), "nothing is reported")
 	}
 }

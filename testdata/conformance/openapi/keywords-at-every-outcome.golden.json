@@ -114,7 +114,7 @@
       },
       "properties": [
         {
-          "id": "property/openapi/components/schemas/Homed/type/1/properties/a",
+          "id": "property/openapi/components/schemas/Homed/properties/a",
           "name": {
             "source": "a",
             "canonical": "a"
@@ -137,7 +137,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/Homed/type/1/properties/a"
+            "pointer": "/components/schemas/Homed/properties/a"
           }
         }
       ],
@@ -633,16 +633,6 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:discriminator": {
-          "reason": "degraded_lowering",
-          "value": {
-            "propertyName": "kind"
-          },
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/Dyn/discriminator"
-          }
-        },
         "openapi:format": {
           "reason": "degraded_lowering",
           "value": "uuid",
@@ -662,6 +652,10 @@
       },
       "abstract": false,
       "positional": false,
+      "discriminator": {
+        "propertyName": "kind",
+        "inferred": false
+      },
       "inputOnly": false
     },
     "type/openapi/components/schemas/Homed": {
@@ -1011,7 +1005,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a reference to the type its $dynamicRef expands to, which has no home for discriminator, format declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"model\", which has no home for format declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Dyn"
@@ -1078,6 +1072,15 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/BesideAUnion"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/1: integer), so no instance satisfies it: the oneOf is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/BesideAUnion/oneOf"
       }
     }
   ],

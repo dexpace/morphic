@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -21,10 +22,10 @@ import (
 
 // TestCompile_AThreeModelCycleMeetsItsEnumsInEveryOrder holds a ring of three
 // models each redeclaring id as an enum, written in each of the six orders.
-// Every step of the cycle's fold mints at the least member's key, and only
-// the last is registered, so each order compiles with no error, every model
-// takes the enum all three meet to, every harness oracle passes, the
-// order-invariance one asking, and the six documents are one.
+// The cycle's fold mints at the least member's key, so each order compiles
+// with no error, every model takes the enum all three meet to, every harness
+// oracle passes, the order-invariance one asking, and the six documents are
+// one.
 func TestCompile_AThreeModelCycleMeetsItsEnumsInEveryOrder(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -95,12 +96,10 @@ func ringOf(declarations map[string]string) []string {
 }
 
 // TestCompile_ARingOfObjectsComposesEveryDeclarationInEveryOrder holds rings
-// whose members each redeclare id as an object, written in every order: a
-// later step of the cycle's fold composing an earlier step's model takes its
-// parts in its place, at every depth, so each order compiles with no error,
-// every harness oracle passes, the order-invariance one asking, the documents
-// are one, and the model at each key composes every member's declaration
-// there, as written.
+// whose members each redeclare id as an object, written in every order: each
+// order compiles with no error, every harness oracle passes, the
+// order-invariance one asking, the documents are one, and the model at each
+// key composes every member's declaration there, as written, at every depth.
 func TestCompile_ARingOfObjectsComposesEveryDeclarationInEveryOrder(t *testing.T) {
 	t.Parallel()
 	object := func(name string) string { return "{type: object, properties: {" + name + ": {type: string}}}" }
@@ -176,4 +175,159 @@ func compiledRing(t *testing.T, spec string, order []int, composes map[string][]
 	raw, err := json.Marshal(doc.Types, json.Deterministic(true))
 	require.NoError(t, err)
 	return string(raw)
+}
+
+// TestCompile_ARingKeepsEveryLosingDeclarationVerbatim holds rings whose
+// members redeclare id as types no one value holds, scalars and objects among
+// them, written in every order: each member's own declaration the fold does
+// not carry is kept verbatim on every member's id and reported once, as a flat
+// fold keeps and reports each it loses, and no report says a member's
+// declaration stays declared on its model. A declaration the field meets, as
+// the integer meets the number, is not lost.
+func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
+	t.Parallel()
+	object := func(name string) string { return "{type: object, properties: {" + name + ": {type: string}}}" }
+	for name, tc := range map[string]struct {
+		declarations map[string]string
+		lost         []string
+	}{
+		"three kinds":        {map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}"}, []string{"A", "B"}},
+		"four kinds":         {map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}", "D": "{type: number}"}, []string{"A", "C"}},
+		"three with objects": {map[string]string{"A": object("a"), "B": "{type: string}", "C": object("c")}, []string{"A", "B"}},
+		"four with objects":  {map[string]string{"A": object("a"), "B": "{type: string}", "C": object("c"), "D": "{type: integer}"}, []string{"A", "B", "C"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			schemas := ringOf(tc.declarations)
+			for _, order := range everyOrder(len(schemas)) {
+				var written strings.Builder
+				for _, at := range order {
+					written.WriteString(schemas[at])
+				}
+				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+				openapitest.RequireNoErrorDiags(t, diags)
+				want := make([]string, len(tc.lost))
+				for i, lost := range tc.lost {
+					want[i] = "/components/schemas/" + lost + "/properties/id"
+				}
+				for member := range tc.declarations {
+					model, isModel := typeByName(doc, member).(*ir.Model)
+					require.True(t, isModel, "%v: %s", order, member)
+					require.Len(t, model.Properties, 1, "%v: %s", order, member)
+					var kept []string
+					for key, entry := range model.Properties[0].Unmodeled {
+						assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, "%v: %s keeps %s", order, member, key)
+						kept = append(kept, string(entry.Provenance.Pointer))
+					}
+					slices.Sort(kept)
+					assert.Equal(t, want, kept, "%v: %s keeps every losing declaration verbatim", order, member)
+				}
+				for _, diagnostic := range diags {
+					assert.NotContains(t, diagnostic.Message, "stays declared on its model", "%v: %s", order, diagnostic.Code)
+				}
+				var reported []string
+				for _, diagnostic := range diags {
+					if diagnostic.Code == "openapi/conflicting-redeclaration" || diagnostic.Code == "openapi/degraded-construct" {
+						assert.Contains(t, diagnostic.Message, "which is kept verbatim under Unmodeled", "%v", order)
+						reported = append(reported, string(diagnostic.Provenance.Pointer))
+					}
+				}
+				slices.Sort(reported)
+				assert.Equal(t, want, reported, "%v: one report at each losing declaration", order)
+			}
+		})
+	}
+}
+
+// TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps holds rings each of
+// whose later declarations beats an earlier one, written in every order. Each
+// losing declaration is reported once, where it is written, naming the
+// declaration whose say the field keeps and that say, as a flat fold of the
+// same declarations reports it: no report names a declaration a later one
+// beat. Where two enums meet in a node the fold mints, the report names the
+// last, whose type the field keeps.
+func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
+	t.Parallel()
+	at := func(name string) string { return "/components/schemas/" + name + "/properties/id" }
+	disagree := func(detail, kept, lost string) string {
+		return `declarations of field "id" disagree: ` + detail + "; kept what the declaration at " + at(kept) +
+			" says over the one at " + at(lost) + ", which is kept verbatim under Unmodeled"
+	}
+	described := func(kept, lost string) string {
+		return `declarations of field "id" give its description differently; kept the one the declaration at ` + at(kept) +
+			" gives over the one at " + at(lost) + ", which is kept verbatim under Unmodeled"
+	}
+	array := "type/anonymous/components/schemas/D/properties/id"
+	for name, tc := range map[string]struct {
+		declarations map[string]string
+		want         map[string]string
+	}{
+		"three kinds": {
+			declarations: map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}"},
+			want: map[string]string{
+				at("A"): disagree("incompatible types type/primitive/bool and type/primitive/string", "C", "A"),
+				at("B"): disagree("incompatible types type/primitive/bool and type/primitive/integer", "C", "B"),
+			},
+		},
+		"four kinds": {
+			declarations: map[string]string{
+				"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}", "D": "{type: array, items: {type: string}}",
+			},
+			want: map[string]string{
+				at("A"): disagree("incompatible types "+array+" and type/primitive/string", "D", "A"),
+				at("B"): disagree("incompatible types "+array+" and type/primitive/integer", "D", "B"),
+				at("C"): disagree("incompatible types "+array+" and type/primitive/bool", "D", "C"),
+			},
+		},
+		"three kinds, two enums meeting": {
+			declarations: map[string]string{
+				"A": "{type: integer}", "B": "{type: string, enum: [b, c]}", "C": "{type: string, enum: [c, d]}",
+			},
+			want: map[string]string{
+				at("A"): disagree("incompatible types type/composed/components/schemas/A/allOf/properties/id and type/primitive/integer", "C", "A"),
+			},
+		},
+		"three patterns": {
+			declarations: map[string]string{
+				"A": "{type: string, pattern: '^a'}", "B": "{type: string, pattern: '^b'}", "C": "{type: string, pattern: '^c'}",
+			},
+			want: map[string]string{
+				at("A"): disagree(`conflicting pattern ("^c" and "^a")`, "C", "A"),
+				at("B"): disagree(`conflicting pattern ("^c" and "^b")`, "C", "B"),
+			},
+		},
+		"four descriptions": {
+			declarations: map[string]string{
+				"A": "{type: string, description: a}", "B": "{type: string, description: b}",
+				"C": "{type: string, description: c}", "D": "{type: string, description: d}",
+			},
+			want: map[string]string{at("A"): described("D", "A"), at("B"): described("D", "B"), at("C"): described("D", "C")},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			schemas := ringOf(tc.declarations)
+			once := fmt.Sprintf(`; the same holds at each of %d models composing field "id"`, len(schemas))
+			want := make(map[string]string, len(tc.want))
+			for pointer, message := range tc.want {
+				want[pointer] = message + once
+			}
+			for _, order := range everyOrder(len(schemas)) {
+				var written strings.Builder
+				for _, at := range order {
+					written.WriteString(schemas[at])
+				}
+				_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+				openapitest.RequireNoErrorDiags(t, diags)
+				got := map[string]string{}
+				for _, diagnostic := range diags {
+					if diagnostic.Code == "openapi/conflicting-redeclaration" || diagnostic.Code == "openapi/degraded-construct" {
+						assert.NotContains(t, got, string(diagnostic.Provenance.Pointer), "%v: one report at each loss", order)
+						got[string(diagnostic.Provenance.Pointer)] = diagnostic.Message
+					}
+				}
+				assert.Equal(t, want, got, "%v", order)
+			}
+		})
+	}
 }

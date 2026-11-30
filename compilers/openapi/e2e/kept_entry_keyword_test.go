@@ -36,12 +36,14 @@ func TestKeptEntryKeyword_AClosureTheEntryCannotTypeKeepsTheEntryWhole(t *testin
 			finds: []keptFinding{keptDegraded("/allOf/{i}", "additionalProperties")},
 		},
 		{
-			// The principal declares a member inline: a $ref's target declares none
-			// the closure reads (docs/compilers/openapi.md#additional-properties).
+			// The principal declares a member inline, which the closure also
+			// applies to: it types the model, kept verbatim with one info naming
+			// the member, and the entry is not kept whole
+			// (docs/compilers/openapi.md#additional-properties).
 			name: "closure-where-two-conjuncts-declare-members", principal: "{type: object, properties: {a: {type: string}}}",
-			keyword: "properties: {b: {type: string}}, additionalProperties: false", whole: true,
-			want:  degradedKept("openapi:allOf/{i}"),
-			finds: []keptFinding{keptDegraded("/allOf/{i}", "additionalProperties")},
+			keyword: "properties: {b: {type: string}}, additionalProperties: false",
+			want:    degradedKept("openapi:additionalProperties"),
+			finds:   []keptFinding{keptDegraded("/allOf/{i}/additionalProperties", "additionalProperties", "a")},
 		},
 		{
 			// The entry takes the reason the keyword has beside the allOf.
@@ -221,6 +223,10 @@ func TestKeptEntryKeyword_APerKindBoundNoHomeTakesIsKeptUnderItsOwnKey(t *testin
 	})
 }
 
+// TestKeptEntryKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey holds a
+// format beside a use of an object, which no type of it pairs with, kept under
+// its own key with one report. One beside a use of a string restricts it with
+// an Encoding instead (TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin).
 func TestKeptEntryKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{
@@ -229,18 +235,18 @@ func TestKeptEntryKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey(t *testing.
 			want:  degradedKept("openapi:format"),
 			finds: []keptFinding{keptDegraded("/allOf/{i}", "format")},
 		},
-		{
-			name: "unknown-format-on-a-string", principal: keptString, keyword: "format: unknownfmt", twin: true,
-			want:  degradedKept("openapi:format"),
-			finds: []keptFinding{keptDegraded("/allOf/{i}", "format")},
-		},
 	})
 }
 
+// TestKeptEntryKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedAtTheKey
+// holds the content vocabulary beside a use of an object, which holds no
+// Encoding, kept under its own key and reported at the keyword. Beside a use
+// of a string it restricts the reference instead
+// (TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt).
 func TestKeptEntryKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedAtTheKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
-		name: "media-type", principal: keptString, keyword: "contentMediaType: text/html", versions: keptOnly31, twin: true,
+		name: "media-type", principal: keptObj, keyword: "contentMediaType: text/html", versions: keptOnly31, twin: true,
 		want:  map[string]ir.UnmodeledReason{"openapi:contentMediaType": ir.ReasonNoIRHome},
 		finds: []keptFinding{keptDegraded("/allOf/{i}/contentMediaType", "contentMediaType")},
 	}})
@@ -271,10 +277,13 @@ func TestKeptEntryKeyword_AChoiceIsKeptUnderItsKeywordWithItsReason(t *testing.T
 			finds: []keptFinding{keptValidationOnly("anyOf")},
 		},
 		{
+			// Its boolean branch shares no kind with the string, so the union is
+			// kept whole, its dead branch reported at the union.
 			name: "one-of-saying-more-than-a-string", principal: keptString, twin: true,
 			keyword: "oneOf: [{type: string, maxLength: 5}, {type: boolean}]",
 			want:    degradedKept("openapi:oneOf"),
-			finds:   []keptFinding{keptDegraded("/allOf/{i}", "oneOf")},
+			finds: []keptFinding{keptDegraded("/allOf/{i}", "oneOf"),
+				{severity: ir.SeverityWarning, code: diag.UnsatisfiableSchema, at: "/allOf/{i}/oneOf", words: []string{"oneOf/1: boolean"}}},
 		},
 		{
 			name: "one-of-sharing-no-kind-with-an-object", principal: keptObj, twin: true,
@@ -518,6 +527,11 @@ func keptEntryIssueSchemas(schemas ...string) []string {
 	}, schemas)
 }
 
+// TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndReason
+// holds each spelling of a keyword beside a use of a string to one reading: an
+// unknown keyword is kept under one key and reason, reported once, and the
+// content vocabulary restricts the reference with the Encoding it reads as,
+// keeping nothing (docs/compilers/openapi.md#content-vocabulary).
 func TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndReason(t *testing.T) {
 	t.Parallel()
 	const text = "{$ref: '#/components/schemas/Text'}"
@@ -529,7 +543,6 @@ func TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndR
 		"EntryUnknown: {allOf: ["+text+", {unknownKeyword: 1}]}",
 		"EntryMixed: {allOf: ["+text+", {unknownKeyword: 1, minLength: 2, description: d}]}",
 	)
-	media := map[string]ir.UnmodeledReason{"openapi:contentMediaType": ir.ReasonNoIRHome}
 	unknown := map[string]ir.UnmodeledReason{"openapi:unknownKeyword": ir.ReasonOutOfScope}
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		doc, diags := compileAnnotationSpec(t, "spellings", admissionSpec("3.1.0", "", schemas...))
@@ -539,15 +552,18 @@ func TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndR
 			require.NotNil(t, scalar.Base, name)
 			assert.Equal(t, componentID("Text"), scalar.Base.Target, name)
 		}
+		for _, name := range []string{"Beside", "Wrapped", "Entry"} {
+			scalar, ok := kindNode(t, doc, componentID(name)).(*ir.Scalar)
+			require.True(t, ok, name)
+			assert.Equal(t, &ir.Encoding{MediaType: "text/html"}, scalar.Encoding, "%s restricts the reference", name)
+			assert.Empty(t, keptKeywordsOf(doc, name), name)
+			keptFindingsUnder(t, diags, name, nil)
+		}
 		entryAt := func(name string) string { return "/components/schemas/" + name + "/allOf/1" }
-		requireKeptKeywords(t, "Beside", keptKeywordsOf(doc, "Beside"), media, "/components/schemas/Beside", false)
-		requireKeptKeywords(t, "Wrapped", keptKeywordsOf(doc, "Wrapped"), media, "/components/schemas/Wrapped", false)
-		requireKeptKeywords(t, "Entry", keptKeywordsOf(doc, "Entry"), media, entryAt("Entry"), false)
 		requireKeptKeywords(t, "BesideUnknown", keptKeywordsOf(doc, "BesideUnknown"), unknown, "/components/schemas/BesideUnknown", false)
 		requireKeptKeywords(t, "EntryUnknown", keptKeywordsOf(doc, "EntryUnknown"), unknown, entryAt("EntryUnknown"), false)
 		requireKeptKeywords(t, "EntryMixed", keptKeywordsOf(doc, "EntryMixed"), unknown, entryAt("EntryMixed"), false)
 
-		keptFindingsUnder(t, diags, "Entry", []keptFinding{keptDegraded("/allOf/1/contentMediaType", "contentMediaType")})
 		keptFindingsUnder(t, diags, "EntryUnknown", []keptFinding{
 			keptInfo(diag.UnknownSchemaKeyword, "/allOf/1/unknownKeyword", "unknownKeyword"),
 		})
@@ -595,6 +611,10 @@ func TestKeptEntryKeyword_ANullableOnAnEntryNoPolicyAppliesIsKeptOutOfScopeUnder
 	})
 }
 
+// TestKeptEntryKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosition
+// holds two entries writing one keyword alike beside a principal: one value
+// is one writing, so it is kept once, at the position's pointer since neither
+// entry is the same writer in every order, under one report.
 func TestKeptEntryKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosition(t *testing.T) {
 	t.Parallel()
 	for _, version := range keptKeywordVersions {
@@ -613,7 +633,7 @@ func TestKeptEntryKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosit
 					require.Len(t, got["openapi:minimum"], 1, name)
 					assert.Equal(t, "/components/schemas/"+name, got["openapi:minimum"][0].pointer,
 						"%s: two entries keeping it alike leave one entry at the position", name)
-					assert.Equal(t, 2, degradedInfosAt(diags, name), "%s: each entry reports what it writes", name)
+					assert.Equal(t, 1, degradedInfosAt(diags, name), "%s: one value is one report", name)
 				}
 			})
 		})
@@ -633,12 +653,13 @@ func TestKeptEntryKeyword_AValueSetPrincipalsEntryKeepsWhatTheBesideSpellingKeep
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				doc, diags := compileAnnotationSpec(t, "valueset", admissionSpec(version, "", schemas...))
 				want := map[string]ir.UnmodeledReason{
-					"openapi:$ref": ir.ReasonDegradedLowering, "openapi:pattern": ir.ReasonDegradedLowering,
+					"openapi:$ref":   ir.ReasonDegradedLowering,
 					"openapi:x-note": ir.ReasonVendorExtension, "openapi:fancy": ir.ReasonOutOfScope,
 				}
 				for _, name := range []string{"Entry", "Beside"} {
-					_, ok := kindNode(t, doc, componentID(name)).(*ir.Enum)
+					enum, ok := kindNode(t, doc, componentID(name)).(*ir.Enum)
 					require.True(t, ok, "%s is the value set", name)
+					assert.Equal(t, &ir.Constraints{Pattern: "^a"}, enum.Constraints, "%s holds the pattern of its kind (GitHub #2004)", name)
 					got := keptKeywordsOf(doc, name)
 					assert.Equal(t, want, keptKeywordReasons(got), name)
 					for key, entries := range got {
@@ -646,11 +667,11 @@ func TestKeptEntryKeyword_AValueSetPrincipalsEntryKeepsWhatTheBesideSpellingKeep
 					}
 				}
 				keptFindingsUnder(t, diags, "Entry", []keptFinding{
-					keptDegraded("", "pattern"), keptDegraded("/allOf/0", "$ref"),
+					keptDegraded("/allOf/0", "$ref"),
 					keptInfo(diag.UnknownSchemaKeyword, "/allOf/1/fancy", "fancy"),
 				})
 				keptFindingsUnder(t, diags, "Beside", []keptFinding{
-					keptDegraded("", "pattern"), keptDegraded("/allOf/0", "$ref"),
+					keptDegraded("/allOf/0", "$ref"),
 					keptInfo(diag.UnknownSchemaKeyword, "/fancy", "fancy"),
 				})
 			})

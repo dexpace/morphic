@@ -24,26 +24,46 @@ import (
 // is a map and nothing else (objectNode): its value constraints, those that
 // apply to a value of the kinds takes, the property-set cardinality among them,
 // its own properties and which are required, its catch-all (fillAdditional)
-// and, where discriminated, the discriminator it declares. It reads no
-// annotations: outer frames finish the returned node for every destination.
-//
-// Cardinality is read here rather than on lowerComponentSchema's internAlias
-// fallback because an object-shaped schema owns its node before that fallback
-// would run, so the fallback never fires for one (GitHub #129).
+// and, where discriminated, the discriminator it declares. Outer frames finish
+// its annotations. Cardinality is read here, as an object-shaped schema owns
+// its node before lowerComponentSchema's internAlias fallback would run
+// (GitHub #129).
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
 	takes kindSet,
 ) (builtPosition, []ir.Diagnostic) {
+	return lowerModelAt(loweringContext, ts, depth, schema, pointer, pointer, discriminated, takes, nil, nil)
+}
+
+// lowerModelAt is lowerModel for a Model standing at at, a type list's object
+// variant's, while what it reads of schema it reads where schema is written,
+// at pointer, as its properties, kept entries and reports name
+// (docs/compilers/openapi.md#type-arrays), its bounds read of foldedEntries
+// too, the list's voices, and the members of writers, the conjuncts beside
+// the list.
+func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, discriminated bool,
+	takes kindSet, foldedEntries []annotation.FoldedAllOfEntry, writers []objectWriter,
+) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	// The Model reads no voice (no folded entry), so takes names the kinds of
-	// its own bounds, of which it holds an object's (modelTakes).
+	// takes names the kinds of the bounds schema and foldedEntries, the voices
+	// a type list's object variant reads, write, of which the Model holds an
+	// object's (modelTakes).
 	held := modelTakes(takes)
-	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, nil, pointer, held)
+	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, foldedEntries, pointer, held)
 		diags = append(diags, consDiags...)
 		model := &ir.Model{TypeCommon: common, Constraints: cons}
-		diags = append(diags, fillModelProperties(loweringContext, ts, depth, newModelFields(loweringContext, ts, model), schema, pointer)...)
+		fields := newModelFields(loweringContext, ts, model)
+		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 		requireMembers(model, schema.ObjectKeywords().Required)
+		for _, writer := range writers {
+			diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, writer.schema, writer.at)...)
+			requireMembers(model, writer.schema.ObjectKeywords().Required)
+		}
 		diags = append(diags, fillAdditional(loweringContext, ts, depth, model, schema, pointer)...)
+		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, pointer)...)
+		// Patterns matching a member the object declares apply to it too.
+		diags = append(diags, diagClosureReach(loweringContext, &model.Unmodeled, closure{schema: schema, at: pointer, own: true},
+			func() composedMembers { return membersOfConjunction(loweringContext, schema) })...)
 		if discriminated {
 			discriminator, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
 			diags = append(diags, discDiags...)
@@ -125,7 +145,7 @@ func (f modelFields) Interned(at ir.Provenance) bool {
 	if !placed {
 		return false
 	}
-	_, ok := f.ts.Lookup(in.IDs().Coordinate(at.Pointer))
+	_, ok := f.loweredAt(in.IDs().Coordinate(at.Pointer))
 	return ok
 }
 
@@ -144,6 +164,12 @@ func (f modelFields) InDiscriminatorHierarchy(provenance ir.Provenance) bool {
 	return stated(target) && inHierarchy(in, target)
 }
 
+// loweredAt returns the ID of the node lowered at coordinate, and false where
+// none was (compile.Types.Lookup).
+func (f modelFields) loweredAt(coordinate string) (ir.TypeID, bool) {
+	return f.ts.Lookup(coordinate)
+}
+
 // IsComposedOf reports whether id is composed of target, as the round's reach
 // index answers (merge.FieldDeclarationContext.IsComposedOf;
 // members.isComposedOf).
@@ -160,17 +186,29 @@ func (f modelFields) place(provenance ir.Provenance) (lowering.Ctx, reftable.Doc
 	return in, in.Position(provenance.Pointer), placed
 }
 
-// Alike is merge.FieldDeclarationContext.Alike. A site place does not place, or
-// one whose base the bindings cannot tell, is no match.
+// Alike is merge.FieldDeclarationContext.Alike: the declarations at a and at
+// b admit exactly the same values, each read in its own document and dialect
+// (sameMeaning), judged on the nodes the settlement's registry holds.
 func (f modelFields) Alike(a, b ir.Provenance) bool {
-	base := func(provenance ir.Provenance) (string, bool) {
-		_, at, placed := f.place(provenance)
-		uri, known := f.c.Bindings().Table().Base(at)
-		return uri, placed && known
-	}
-	ua, okA := base(a)
-	ub, okB := base(b)
-	return okA && okB && ua == ub
+	return newSameMeaning(f.c, f.lowered()).declarations(a, b)
+}
+
+// AdmitsAlike is merge.FieldDeclarationContext.AdmitsAlike, judged on the
+// nodes the settlement's registry holds (sameMeaning).
+func (f modelFields) AdmitsAlike(a, b ir.TypeID) bool {
+	return newSameMeaning(f.c, f.lowered()).admitAlike([][2]ir.TypeID{{a, b}})
+}
+
+// AnnotationsCarried is merge.FieldDeclarationContext.AnnotationsCarried,
+// judged on the nodes the settlement's registry holds (sameMeaning).
+func (f modelFields) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+	return newSameMeaning(f.c, f.lowered()).annotationsCarried(kept, other)
+}
+
+// lowered finds the nodes lowered at a coordinate and those the settlement's
+// registry holds, which a judgment of meaning reads.
+func (f modelFields) lowered() loweredNodes {
+	return loweredNodes{at: f.loweredAt, node: registryLookup(membersOf(f.c).reg)}
 }
 
 // Admits is merge.FieldDeclarationContext.Admits: the schema written at
@@ -412,7 +450,7 @@ func requireMembers(model *ir.Model, required []string) {
 // which this sets only for `false` and for an `unevaluatedProperties: false`
 // no additionalProperties leaves inert (annotation.ClosesAfterComposition).
 func fillAdditional(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	return fillCatchAll(loweringContext, ts, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, annotation.ClosesAfterComposition(schema))
+	return fillCatchAll(loweringContext, ts, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))
 }
 
 // fillCatchAll is fillAdditional with its sources named: the

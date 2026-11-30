@@ -86,7 +86,8 @@ components:
       type: array
       oneOf: [{items: {type: string}}, {items: {type: integer}}]
     # A branch writing a format says more than the body and no kind of its
-    # own, so the union degrades, here beside a body that is no model.
+    # own, so beside a body that is no model the branches conjoin with it: a
+    # Union of the encodings.
     RenderFormats:
       type: string
       oneOf: [{format: date}, {format: uri}]

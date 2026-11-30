@@ -94,11 +94,11 @@ func TestInstanceWords_NamesEverySetOfKinds(t *testing.T) {
 	}
 }
 
-// TestUnionApartFromBody_ReadsKindsAndACutReadSharesOne holds that a union
-// beside a string body shares no kind with it where its branches admit
-// integers, shares one where they admit a string, and shares one where a
-// branch's read is cut short on a cycle, which admits more than it reads.
-func TestUnionApartFromBody_ReadsKindsAndACutReadSharesOne(t *testing.T) {
+// TestReadElectedUnion_ReadsKindsAndACutReadSharesOne holds that a union beside a
+// string body leaves no branch where its branches admit integers, leaves one
+// where they admit a string, and leaves one where a branch's read is cut
+// short on a cycle, which admits more than it reads.
+func TestReadElectedUnion_ReadsKindsAndACutReadSharesOne(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    Cyc: {allOf: [{$ref: '#/components/schemas/Cyc'}]}
     Apart: {type: string, anyOf: [{type: integer}]}
@@ -107,6 +107,6 @@ func TestUnionApartFromBody_ReadsKindsAndACutReadSharesOne(t *testing.T) {
 `))
 	for name, want := range map[string]bool{"Apart": true, "Shared": false, "Cut": false} {
 		st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
-		assert.Equal(t, want, unionApartFromBody(lowerer.Ctx, st.Schema), name)
+		assert.Equal(t, want, readElectedUnion(lowerer.Ctx, st.Schema).standing == unionLeavesNoBranch, name)
 	}
 }

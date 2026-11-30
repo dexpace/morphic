@@ -443,13 +443,36 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a time against an alias of a time scalar the view cannot read", "type/lit-time", "type/alias-time-ref", relOverlap},
 		{"two enums differing in closedness", "type/enum-str", "type/enum-str-closed", relOverlap},
 		{"an alias of the top type against the top it stands for", "type/alias-doc-scalar-any", "type/scalar-any", firstTypeIsNarrower},
-		{"an alias adding null to an enum against the enum", "type/alias-enum-str-null", "type/enum-str", secondTypeIsNarrower},
-		{"an alias adding null to an enum against a kind holding it", "type/alias-enum-str-null", primitive(ir.PrimitiveString), relOverlap},
-		{"an alias adding null and docs to an enum against its twin", "type/alias-enum-str-null-doc", "type/enum-str-twin", secondTypeIsNarrower},
+		// The alias's null is the use's to say, so it is the enum.
+		{"an alias adding null to an enum against the enum", "type/alias-enum-str-null", "type/enum-str", firstTypeIsNarrower},
+		{"an alias adding null to an enum against a kind holding it", "type/alias-enum-str-null", primitive(ir.PrimitiveString), firstTypeIsNarrower},
+		{"an alias adding null and docs to an enum against its twin", "type/alias-enum-str-null-doc", "type/enum-str-twin", relSame},
 	} {
 		want := tc.want
 		assert.Equal(t, want, typeJudgeValue.relate(ref(tc.a), ref(tc.b)), tc.name)
 		assert.Equal(t, want.flipped(), typeJudgeValue.relate(ref(tc.b), ref(tc.a)), "%s, swapped", tc.name)
+	}
+
+	// A use admitting null reads the null an alias's link adds, so the alias
+	// holds the enum it adds null alone to, whoever's use admits null. Against
+	// a kind holding the enum, whose use admits none, the alias is within it:
+	// the field admits null only where both uses do (intersectNull), so that
+	// null reaches no meet.
+	nullableUse := ref("type/alias-enum-str-null")
+	nullableUse.Nullable = true
+	nullableEnum := ref("type/enum-str")
+	nullableEnum.Nullable = true
+	for _, tc := range []struct {
+		name  string
+		other ir.TypeRef
+		want  relation
+	}{
+		{"the enum", ref("type/enum-str"), secondTypeIsNarrower},
+		{"the enum admitting null", nullableEnum, secondTypeIsNarrower},
+		{"a kind holding it", ref(primitive(ir.PrimitiveString)), firstTypeIsNarrower},
+	} {
+		assert.Equal(t, tc.want, typeJudgeValue.relate(nullableUse, tc.other), "a nullable use of an alias adding null, against %s", tc.name)
+		assert.Equal(t, tc.want.flipped(), typeJudgeValue.relate(tc.other, nullableUse), "%s, swapped", tc.name)
 	}
 
 	nullTwin := ref("type/lit-a-h2")

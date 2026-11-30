@@ -86,7 +86,8 @@ func TestUse_ALostRefSpeaksWithWhatIsBesideIt(t *testing.T) {
 // TestUse_ADefaultNoNarrowingExcludesReadsAsBesideARef pins that only a conjunct
 // narrowing the $ref judges its target's default: one the target's own type leaves
 // out reads as a plain $ref reads it, where a conjunct excluding it drops it. A
-// nullable beside the $ref adds null to what the $ref admits, as 3.0 reads it.
+// nullable beside the $ref adds null to what the $ref admits, as 3.0 reads it,
+// but beside a conjunct excluding null, which the policy widens nothing past.
 func TestUse_ADefaultNoNarrowingExcludesReadsAsBesideARef(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Bare: {type: string, default: null}
@@ -111,14 +112,15 @@ func TestUse_ADefaultNoNarrowingExcludesReadsAsBesideARef(t *testing.T) {
     Mode: {type: string, enum: [a, b], default: b}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	for _, wire := range []string{"plain", "wrapped", "widened", "viaRef", "reopened", "viaNarrow", "nullBeside"} {
+	for _, wire := range []string{"plain", "wrapped", "widened", "viaRef", "viaNarrow", "nullBeside"} {
 		assert.NotNil(t, propertyOf(t, doc, "Holder", wire).Default, wire)
 	}
 	assert.Nil(t, propertyOf(t, doc, "Holder", "narrowed").Default, "a string takes no null its $ref admits")
 	assert.Nil(t, propertyOf(t, doc, "Holder", "byValue").Default, "the conjuncts together leave only a")
 	assert.Nil(t, propertyOf(t, doc, "Holder", "byValueOrNull").Default, "a null is all that nullable adds")
-	assert.NotNil(t, propertyOf(t, doc, "Holder", "nullBesideNarrowed").Default,
-		"the nullable beside an entry's $ref is a conjunct of the position, which the policy widens to null")
+	assert.Nil(t, propertyOf(t, doc, "Holder", "reopened").Default, "a string beside the $ref excludes the null the nullable writes")
+	assert.Nil(t, propertyOf(t, doc, "Holder", "nullBesideNarrowed").Default,
+		"the nullable beside an entry's $ref is a conjunct of the position, which a string beside it keeps null out of")
 }
 
 // TestUse_ADefaultBesideItsValueSetStands pins that a narrowing judges only what
@@ -285,8 +287,10 @@ func TestUse_AUnionBesideAnAllOfReadsThroughOnlyARefinement(t *testing.T) {
     A: {type: object, properties: {a: {type: string}}}
     B: {type: object, properties: {b: {type: string}}}
 `) {
+		// Its number branch is dead, so the union is kept, on the node standing
+		// at the property, which holds what the position writes.
 		refines := propertyOf(t, doc, "Holder", "refines")
-		assert.Equal(t, "mine", refines.Docs.Description, "what the position writes speaks first")
+		assert.Equal(t, "mine", doc.Types[refines.Type.Target].Common().Docs.Description, "what the position writes speaks first")
 		for _, wire := range []string{"refines", "viaRefines"} {
 			property := propertyOf(t, doc, "Holder", wire)
 			require.NotNil(t, property.Default, wire)

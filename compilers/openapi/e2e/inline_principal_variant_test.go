@@ -126,15 +126,18 @@ var flatTwins = []struct{ conjunction, flat string }{
 // TestInlinePrincipal_AVariantEntryLowersAsItsFlatSpelling holds a position
 // lowering a Union of variants from an allOf entry to the document the same
 // keywords written flat at that position compile to, at every site a schema is
-// written: the variants and what stands beneath them under the position's
-// pointer, each holding what the flat spelling's does, and the same findings.
+// written: the variants under the position's pointer and what stands beneath
+// them where it is written (docs/compilers/openapi.md#type-arrays), the entry's
+// pointer read as the position's, each holding what the flat spelling's does,
+// and the same findings.
 func TestInlinePrincipal_AVariantEntryLowersAsItsFlatSpelling(t *testing.T) {
 	t.Parallel()
 	for _, twin := range flatTwins {
 		for _, site := range conjSites {
 			want, _ := compileUnrefused(t, site.write("3.1.0", twin.flat, "S: {type: string}"))
 			got, _ := compileUnrefused(t, site.write("3.1.0", twin.conjunction, "S: {type: string}"))
-			assert.Empty(t, cmp.Diff(comparableDocument(t, want), comparableDocument(t, got)),
+			relocate := relocater(site.pointer)
+			assert.Empty(t, cmp.Diff(comparableDocument(t, want), relocate(comparableDocument(t, got))),
 				"%s at the %s lowers as %s", twin.conjunction, site.name, twin.flat)
 		}
 	}
@@ -186,16 +189,16 @@ type unionShapedBound struct {
 }
 
 // unionShapedBounds are a type list's array variant and the kind-inference
-// policy's taking a collection bound, as the flat spelling's do, and the bounds
-// no node of the position takes kept on the Union: one a oneOf with an array
-// branch writes beside it, as flat, and an object bound of a folded entry,
-// which no object variant reads (#2062).
+// policy's taking a collection bound, as the flat spelling's do, the object
+// variant of either taking an object bound, as a variant reads the list's
+// voices, and the bound no node of the position takes kept on the Union: one a
+// oneOf with an array branch writes beside it, as flat.
 var unionShapedBounds = []unionShapedBound{
 	{"type list's array", "type: [string, array], items: {type: string}", "minItems", "minItems", "13", "/type/1", false, true},
 	{"inferred array", "items: {type: string}, properties: {a: {type: string}}", "minItems", "minItems", "13", "/type/1", false, true},
 	{"union's array branch", "oneOf: [{type: array, items: {type: string}}, {type: string}]", "minItems", "minItems", "13", "", true, true},
-	{"type list's object", "type: [string, object]", "minProperties", "minProperties", "19", "", true, false},
-	{"inferred object", "items: {type: string}, properties: {a: {type: string}}", "minProperties", "minProperties", "19", "", true, false},
+	{"type list's object", "type: [string, object]", "minProperties", "minProperties", "19", "/type/1", false, true},
+	{"inferred object", "items: {type: string}, properties: {a: {type: string}}", "minProperties", "minProperties", "19", "/type/0", false, true},
 }
 
 // TestInlinePrincipal_ABoundBesideAUnionShapedPrincipalLandsOnce holds a

@@ -1150,8 +1150,9 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 // which only a 3.0 document reads as a modifier: for a component schema
 // (declaration.go homeDeclaration) and for a parameter's schema (params.go
 // fillParamSchema), each through schema.ConstraintsOf. And a oneOf that will
-// not render is reported rather than kept (union.go preserveBranchSets), which
-// is an error a clean fixture cannot carry.
+// not render, its one branch declaring no shape against the string, is
+// reported rather than kept (union.go preserveBranchSets), which is an error a
+// clean fixture cannot carry.
 func TestCompile_OverlayIsCreditedWithAKeptModifierAndAnUnkeptBranchSet(t *testing.T) {
 	t.Parallel()
 	const spec = `openapi: 3.0.3
@@ -1182,7 +1183,7 @@ actions:
       exclusiveMaximum: true
   - target: $.components.schemas.Str
     update:
-      oneOf: [{enum: [.nan]}]
+      oneOf: [{example: .nan}]
 `
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},

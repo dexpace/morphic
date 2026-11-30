@@ -20,7 +20,9 @@ import (
 
 // TestValueSet_AConstNullOnAnEntryStandsAtThePosition pins a const of null an
 // entry writes beside a type admitting null: the value set of null alone
-// stands at the position, typed by the conjunct declaring a string.
+// stands at the position, typed as `{const: null}` is, since the conjunct
+// declaring a string admits no string there
+// (docs/compilers/openapi.md#null-alone).
 func TestValueSet_AConstNullOnAnEntryStandsAtThePosition(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
@@ -29,7 +31,7 @@ func TestValueSet_AConstNullOnAnEntryStandsAtThePosition(t *testing.T) {
 	en, ok := typeByName(doc, "S").(*ir.Enum)
 	require.True(t, ok, "got %T", typeByName(doc, "S"))
 	assert.Empty(t, en.Members)
-	assert.Equal(t, ir.PrimitiveString, en.ValueType)
+	assert.Equal(t, ir.PrimitiveAny, en.ValueType)
 	assert.Empty(t, en.Unmodeled)
 }
 
@@ -79,10 +81,10 @@ func TestValueSet_TwoRefsWrittenAlikeAreKeptOnce(t *testing.T) {
 }
 
 // TestValueSet_AnEmptyEnumBesideACompositionIsNotElected pins the value set
-// whose own keywords leave it no value: it is no set to lower, so the allOf
-// beside it composes and the dispatch among competing keywords keeps each $ref
-// it passes over by reference text, and a use of the position reads through
-// neither $ref.
+// whose own keywords leave it no value beside an allOf of two $refs to objects:
+// the empty enum lies within both targets, so the position is the closed empty
+// Enum keeping neither $ref, each target saying its own, and a use of the
+// position reads through neither (docs/compilers/openapi.md#enum-const).
 func TestValueSet_AnEmptyEnumBesideACompositionIsNotElected(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}, description: a}
@@ -96,27 +98,27 @@ func TestValueSet_AnEmptyEnumBesideACompositionIsNotElected(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	en, ok := typeByName(doc, "S").(*ir.Enum)
 	require.True(t, ok, "got %T", typeByName(doc, "S"))
-	assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, unmodeledKeys(en.Unmodeled))
-	assert.JSONEq(t, `"#/components/schemas/B"`, string(en.Unmodeled["openapi:$ref/1"].Value))
+	assert.Empty(t, en.Unmodeled)
 	assert.Empty(t, propertyOf(t, doc, "Holder", "f").Docs.Description)
 }
 
 // TestValueSet_ABoundBesideAnEntrysValueSetIsKeptByItsKeyword pins what the
 // entry writing a value set writes beside it that the node has no field for: a
-// bound no value set holds is kept under its keyword, at the entry, once, and
-// the entry is not kept whole for it.
+// bound of another kind than the values it lists, which no Enum holds (GitHub
+// #2004), is kept under its keyword, at the entry, once, and the entry is not
+// kept whole for it.
 func TestValueSet_ABoundBesideAnEntrysValueSetIsKeptByItsKeyword(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
-    S: {allOf: [{$ref: '#/components/schemas/Str'}, {enum: [a], minLength: 3}]}
+    S: {allOf: [{$ref: '#/components/schemas/Str'}, {enum: [a], minimum: 3}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	en, ok := typeByName(doc, "S").(*ir.Enum)
 	require.True(t, ok, "got %T", typeByName(doc, "S"))
-	assert.Equal(t, []string{"openapi:$ref", "openapi:minLength"}, unmodeledKeys(en.Unmodeled))
-	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/1/minLength"), en.Unmodeled["openapi:minLength"].Provenance.Pointer)
+	assert.Equal(t, []string{"openapi:$ref", "openapi:minimum"}, unmodeledKeys(en.Unmodeled))
+	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/1/minimum"), en.Unmodeled["openapi:minimum"].Provenance.Pointer)
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
-		"/components/schemas/S/allOf/1"), "no home for minLength")
+		"/components/schemas/S/allOf/1"), "no home for minimum")
 }
 
 // TestValueSet_SetsAlikeTheElectionCannotTellApartElectNone pins two value sets

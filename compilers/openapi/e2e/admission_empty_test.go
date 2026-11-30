@@ -56,7 +56,7 @@ var emptyConjuncts = []emptyConjunct{
 	{"a target its dead union reports", bothVersions, []string{"X: {type: object, anyOf: [{type: string}, {type: integer}]}"},
 		[]string{"{$ref: '#/components/schemas/X'}", "{type: object}"},
 		[]wantFinding{
-			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/X", contains: []string{"none of its 2 branches"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/X", contains: []string{"share no value", "anyOf: string or integer"}},
 			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C", contains: []string{disjoint, "allOf/{0}: no value", "object"}},
 		}},
 	{"a target its value set reports", bothVersions, []string{"S: {type: string, enum: [1]}"},

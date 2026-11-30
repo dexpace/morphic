@@ -59,7 +59,7 @@ func TestInstanceKindsKeywordAppliesTo_EachSlotAppliesToItsKind(t *testing.T) {
 // TestInstanceKindsKeywordAppliesTo_AFormatAppliesToItsRowsKinds holds a format
 // to the JSON types of the rows listing its value, text too where an integer
 // or number row lists it, as a number may be written as text, and to every
-// kind where no row lists it.
+// kind where no row lists it or the value is no string.
 func TestInstanceKindsKeywordAppliesTo_AFormatAppliesToItsRowsKinds(t *testing.T) {
 	t.Parallel()
 	text, number := appliesTo("minLength", ""), appliesTo("minimum", "")
@@ -78,4 +78,5 @@ func TestInstanceKindsKeywordAppliesTo_AFormatAppliesToItsRowsKinds(t *testing.T
 	for _, format := range []string{`"email"`, `"x-custom"`} {
 		assert.Equal(t, every, appliesTo("format", format), "%s: no row lists it", format)
 	}
+	assert.Equal(t, every, appliesTo("format", "1"), "a format written as no string names no row")
 }

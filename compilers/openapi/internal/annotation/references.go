@@ -6,6 +6,7 @@ package annotation
 import (
 	"bytes"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"slices"
@@ -43,4 +44,47 @@ func WritesReference(raw ir.RawValue) bool {
 			return true
 		}
 	}
+}
+
+// ReferenceSites returns where raw writes each member referenceKeywords lists
+// whose value is no absolute URI (WritesReference): the pointer, from raw's
+// root, of the object writing it, in the order written. It is false where raw
+// does not decode or such a value is no string, which no site stands for.
+// Every token read consumes input, so the walk is bounded by raw's length.
+func ReferenceSites(raw ir.RawValue) ([]jsontext.Pointer, bool) {
+	dec := jsontext.NewDecoder(bytes.NewReader(raw))
+	var sites []jsontext.Pointer
+	for {
+		tok, err := dec.ReadToken()
+		if err != nil {
+			return sites, errors.Is(err, io.EOF)
+		}
+		kind, n := dec.StackIndex(dec.StackDepth())
+		if tok.Kind() != '"' || kind != '{' || n%2 != 1 || !slices.Contains(referenceKeywords, tok.String()) {
+			continue
+		}
+		at := dec.StackPointer().Parent()
+		value, err := dec.ReadToken()
+		if err != nil || value.Kind() != '"' {
+			return nil, false
+		}
+		if !fragment.Absolute(value.String()) {
+			sites = append(sites, at)
+		}
+	}
+}
+
+// ReferenceAlone reports whether raw is an object writing one member, a
+// reference keyword referenceKeywords lists whose value is a string: what it
+// says is what that reference names, however a dialect reads other keywords.
+func ReferenceAlone(raw ir.RawValue) bool {
+	var members map[string]jsontext.Value
+	if json.Unmarshal(raw, &members) != nil || len(members) != 1 {
+		return false
+	}
+	alone := false
+	for keyword, value := range members {
+		alone = slices.Contains(referenceKeywords, keyword) && value.Kind() == '"'
+	}
+	return alone
 }

@@ -118,21 +118,17 @@ func (readings *AliasChainReadings) admissionThrough(id ir.TypeID, kind JSONInst
 	return instanceAdmission{admits: true, saysNothing: aliases.saysNothing && structureAddsNothingBeyondBase(node, false)}, true
 }
 
-// endOf returns the node td stands for: td itself where it is no alias, else
-// the node its chain ends on, or td where the chain repeats a type or ends
-// naming one the registry lacks, which stands for itself.
-func (readings *AliasChainReadings) endOf(td ir.TypeDef) ir.TypeDef {
-	scalar, alias := td.(*ir.Scalar)
-	if !alias || scalar.Base == nil {
-		return td
-	}
+// endOf returns the node the alias scalar stands for, the node its chain ends
+// on, or scalar where the chain repeats a type or ends naming one the registry
+// lacks, which stands for itself.
+func (readings *AliasChainReadings) endOf(scalar *ir.Scalar) ir.TypeDef {
 	end, _, cyclic := readings.index.ChainEnd(scalar.Base.Target)
 	if cyclic {
-		return td
+		return scalar
 	}
 	node, held := readings.node(end)
 	if !held || ir.IsNilTypeDef(node) {
-		return td
+		return scalar
 	}
 	return node
 }
@@ -179,7 +175,7 @@ func (readings *AliasChainReadings) kindAt(id ir.TypeID) kindLink {
 		}
 		onPath[id] = true
 		path, ids = append(path, scalar), append(ids, id)
-		id = readings.travelsAs(scalar)
+		id = travelsAs(readings.node, scalar)
 	}
 	for i, scalar := range slices.Backward(path) {
 		if end.end != "" && scalar.Encoding != nil {
@@ -193,11 +189,11 @@ func (readings *AliasChainReadings) kindAt(id ir.TypeID) kindLink {
 	return end
 }
 
-// kindLinkAtEnd is what a kind walk reads of the type id it ended on, as that
-// type stands: a primitive's kind, or an enum's value type, and false for any
-// other type, or none.
-func (readings *AliasChainReadings) kindLinkAtEnd(id ir.TypeID) (primitive ir.PrimitiveKind, enum, ok bool) {
-	td, held := readings.node(id)
+// kindLinkAtEnd is what a kind walk reads of the type id it ended on, found
+// through node as that type stands: a primitive's kind, or an enum's value
+// type, and false for any other type, or none.
+func kindLinkAtEnd(node func(ir.TypeID) (ir.TypeDef, bool), id ir.TypeID) (primitive ir.PrimitiveKind, enum, ok bool) {
+	td, held := node(id)
 	if !held || ir.IsNilTypeDef(td) {
 		return "", false, false
 	}
@@ -216,12 +212,12 @@ func (readings *AliasChainReadings) kindLinkAtEnd(id ir.TypeID) (primitive ir.Pr
 // travel as that type, as an instant written as its seconds is a number. A Base
 // the WireType spells keeps its own kind, as bytes written as a base64 string
 // do.
-func (readings *AliasChainReadings) travelsAs(scalar *ir.Scalar) ir.TypeID {
+func travelsAs(node func(ir.TypeID) (ir.TypeDef, bool), scalar *ir.Scalar) ir.TypeID {
 	if scalar.Encoding == nil || scalar.Encoding.WireType == nil {
 		return scalar.Base.Target
 	}
-	base, baseOK := readings.node(scalar.Base.Target)
-	wire, wireOK := readings.node(scalar.Encoding.WireType.Target)
+	base, baseOK := node(scalar.Base.Target)
+	wire, wireOK := node(scalar.Encoding.WireType.Target)
 	bp, baseIsPrimitive := base.(*ir.Primitive)
 	wp, wireIsPrimitive := wire.(*ir.Primitive)
 	if !baseOK || !wireOK || !baseIsPrimitive || !wireIsPrimitive || spelledIn(bp.PrimitiveKind, wp.PrimitiveKind) {

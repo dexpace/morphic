@@ -81,7 +81,7 @@ func TestCompile_ANumericFieldIsReadPastARationalsRange(t *testing.T) {
 	}{
 		{"an integer length past a rational", "{type: string, maxLength: 1e1000001}}}", nil, ""},
 		{"an integer length past what a BigVal holds", "{type: string, maxLength: 1e1000000000000000000}}}",
-			[]string{"openapi/unpreservable-construct"}, "/schemas/N"},
+			[]string{"openapi/unpreservable-construct"}, "/schemas/N/maxLength"},
 		{"a negative step past a rational", "{type: number, multipleOf: -1e1000001}}}", []string{mismatch}, "/multipleOf"},
 		{"a bound past a binary float", "{type: number, minimum: 1e2000000000}}}", nil, ""},
 		{"a bound past what a BigVal holds", "{type: number, minimum: 1e1000000000000000000}}}", []string{invalid}, "/schemas/N/minimum"},

@@ -6,11 +6,14 @@ package e2e_test
 import (
 	"cmp"
 	"maps"
+	"os"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,6 +23,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/internal/exectest"
 )
 
 // spelledHop is one step from an object of the rule table to an object it
@@ -262,22 +266,58 @@ const (
 // last the one whose cases are widened.
 var spelledMinors = []string{"3.0.3", "3.1.1", "3.2.0"}
 
+// spelledGCPercent is the pace the child collects at (debug.SetGCPercent).
+const spelledGCPercent = 400
+
+// spelledAlone names the variable telling a run of this test binary that it is
+// the child TestCompile_SpellsNoPointerTheNamedTotalLeavesOut starts.
+const spelledAlone = "MORPHIC_E2E_SPELLED_ALONE"
+
 // TestCompile_SpellsNoPointerTheNamedTotalLeavesOut holds a whole compile to
 // the total the pointer bound's second weighing takes
 // (docs/compilers/openapi.md#source-budgets): for each case spelledCases
 // lists, what a compile allocates more for a longer key is within a constant
 // of what the total grows by, so no walk spells a pointer at each entry of a
 // value the total counts by its root. A short run holds the last minor alone.
-// It does not run in parallel, since the count is process-wide.
+// The count is process-wide, so the cases run in a child running nothing else,
+// and the test runs in parallel with the rest of the package.
 func TestCompile_SpellsNoPointerTheNamedTotalLeavesOut(t *testing.T) {
+	if os.Getenv(spelledAlone) == "" {
+		t.Parallel()
+		runAloneInChild(t, spelledAlone)
+		return
+	}
 	previous := runtime.GOMAXPROCS(1)
 	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	// The count is of bytes allocated, which collecting less often moves only
+	// by what a collection empties, as a pool, alike for both compiles of a
+	// case. The child's heap stays small, so it collects at a fourth the pace.
+	previousPercent := debug.SetGCPercent(spelledGCPercent)
+	t.Cleanup(func() { debug.SetGCPercent(previousPercent) })
 	for i, version := range spelledMinors {
 		last := i == len(spelledMinors)-1
 		if last || !testing.Short() {
 			spellsWithinTheTotal(t, spelledCases(version, last && !testing.Short()))
 		}
 	}
+}
+
+// runAloneInChild runs t's test in a child, a run of this test binary told by
+// the variable named alone that it is the child, and fails t where the child
+// does not report the test passed. The child takes -test.short from this run,
+// and times out where this run does, with its own stacks.
+func runAloneInChild(t *testing.T, alone string) {
+	t.Helper()
+	var timeout time.Duration // none, as this run has none
+	if deadline, bounded := t.Deadline(); bounded {
+		timeout = time.Until(deadline)
+	}
+	args := []string{"-test.run=^" + t.Name() + "$", "-test.v", "-test.short=" + strconv.FormatBool(testing.Short()),
+		"-test.timeout=" + timeout.String()}
+	out, err := exectest.Command(t.Context(), t, []string{alone + "=1"}, os.Args[0], args...).CombinedOutput()
+	require.NoError(t, err, "the child running %s failed:\n%s", t.Name(), out)
+	// A pattern naming no test passes too, having run nothing.
+	require.Contains(t, string(out), "--- PASS: "+t.Name()+" ", "the child ran %s:\n%s", t.Name(), out)
 }
 
 // spellsWithinTheTotal holds each of cases to what its total grows by, the

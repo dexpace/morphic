@@ -985,35 +985,38 @@ components:
 	}
 }
 
-// TestExternalContent_ARefinementReadsACopyInAnotherDocumentApart pins that a
-// refinement's entry written as its target in another document writes it is
-// no restatement, though it writes no $ref: what another document says is read
-// in that document, whose dialect may differ
-// (docs/compilers/openapi.md#openapi-versions). In the source, the same entry
-// restates its target and is consumed.
-func TestExternalContent_ARefinementReadsACopyInAnotherDocumentApart(t *testing.T) {
+// TestExternalContent_ARefinementReadsACopyInAnotherDocumentInItsOwn pins that a
+// refinement's entry written as its target in another document writes it, with
+// no $ref, restates it where the two documents read schemas by one dialect, as
+// in the source, and is consumed, but not where the other document is 3.0,
+// whose dialect reads it otherwise (docs/compilers/openapi.md#openapi-versions),
+// and then it is kept.
+func TestExternalContent_ARefinementReadsACopyInAnotherDocumentInItsOwn(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
 	const words = "{type: array, items: {type: string, minLength: 1}}"
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(
-		"openapi: 3.1.0\ninfo: {title: O, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n    W: "+words+"\n"), 0o600))
-	root := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n    W: " + words + "\n" +
-		"    H:\n      type: object\n      properties:\n" +
-		"        there: {allOf: [{$ref: './other.yaml#/components/schemas/W'}, " + words + "]}\n" +
-		"        here: {allOf: [{$ref: '#/components/schemas/W'}, " + words + "]}\n"
-	path := filepath.Join(dir, "root.yaml")
-	require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
+	for version, keptThere := range map[string]bool{"3.1.0": false, "3.0.3": true} {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(
+			"openapi: "+version+"\ninfo: {title: O, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n    W: "+words+"\n"), 0o600))
+		root := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n    W: " + words + "\n" +
+			"    H:\n      type: object\n      properties:\n" +
+			"        there: {allOf: [{$ref: './other.yaml#/components/schemas/W'}, " + words + "]}\n" +
+			"        here: {allOf: [{$ref: '#/components/schemas/W'}, " + words + "]}\n"
+		path := filepath.Join(dir, "root.yaml")
+		require.NoError(t, os.WriteFile(path, []byte(root), 0o600))
 
-	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
-		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
+		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: []byte(root)}},
+			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 
-	require.NoError(t, err)
-	openapitest.RequireNoErrorDiags(t, diags)
-	model, ok := doc.Types["type/openapi/components/schemas/H"].(*ir.Model)
-	require.True(t, ok)
-	properties := openapitest.PropertiesByWire(model.Properties)
-	assert.Contains(t, properties["there"].Unmodeled, "openapi:items", "the copy in another document is kept")
-	assert.Empty(t, properties["here"].Unmodeled, "the copy in the source restates its target")
+		require.NoError(t, err)
+		openapitest.RequireNoErrorDiags(t, diags)
+		model, ok := doc.Types["type/openapi/components/schemas/H"].(*ir.Model)
+		require.True(t, ok)
+		properties := openapitest.PropertiesByWire(model.Properties)
+		_, kept := properties["there"].Unmodeled["openapi:items"]
+		assert.Equal(t, keptThere, kept, "%s: the copy in another document is kept", version)
+		assert.Empty(t, properties["here"].Unmodeled, "%s: the copy in the source restates its target", version)
+	}
 }
 
 // TestExternalContent_ACopyOfAnotherDocumentsComponentStaysApart pins a

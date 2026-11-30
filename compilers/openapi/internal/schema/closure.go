@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/compile"
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -31,44 +30,28 @@ func (c closure) entryAt(at jsontext.Pointer) bool {
 
 // closerOf returns the schema object of comp, the allOf schema writes, whose
 // catch-all keywords the composed model types, and the zero closure where none
-// does (docs/compilers/openapi.md#additional-properties). additionalProperties
-// applies to the members its own object's properties and patternProperties
-// leave (JSON Schema 2020-12 §10.3.2.3), so it types the model only where that
-// object declares every member the conjunction declares, or none declares any.
-// That object is the position, or else the one inline entry writing a catch-all
-// keyword, so the model's catch-all has one source. A $ref entry's members
-// beside its $ref count; its target's do not.
-func closerOf(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) closure {
-	var entry, declarer closure
-	entries, declarers := 0, 0
-	distributes := unionDeclares(loweringContext, schema)
+// does (docs/compilers/openapi.md#additional-properties): the position's own,
+// or else the one inline entry writing a catch-all keyword, so the model's
+// catch-all has one source; two entries writing one type neither. The model
+// is the closed subtype its author means, whatever members the composition
+// brings beside that object's own, which its keyword also applies to
+// (diagClosureReach).
+func closerOf(schema *statement.Schema, comp allOfComposition) closure {
+	if writesCatchAll(schema) {
+		return closure{schema: schema, at: comp.pointer, own: true}
+	}
+	var entry closure
+	entries := 0
 	for _, schemaEntry := range comp.entries {
-		if schemaEntry.schema.Truth != statement.Stated {
-			continue
-		}
-		at := closure{schema: schemaEntry.schema.Schema, at: schemaEntry.pointer}
-		if schemaEntry.schema.Ref == nil && writesCatchAll(schemaEntry.schema.Schema) {
+		if schemaEntry.schema.Truth == statement.Stated && schemaEntry.schema.Ref == nil && writesCatchAll(schemaEntry.schema.Schema) {
 			entries++
-			entry = at
+			entry = closure{schema: schemaEntry.schema.Schema, at: schemaEntry.pointer}
 		}
-		if declaresMembers(schemaEntry.schema.Schema) {
-			declarers++
-			declarer = at
-		}
-		distributes = distributes || unionDeclares(loweringContext, schemaEntry.schema.Schema)
 	}
-
-	switch {
-	case writesCatchAll(schema):
-		if declarers == 0 {
-			return closure{schema: schema, at: comp.pointer, own: true}
-		}
+	if entries != 1 {
 		return closure{}
-	case entries != 1 || declarers > 1 || (declarers == 1 && declarer != entry) || declaresMembers(schema) || distributes:
-		return closure{}
-	default:
-		return entry
 	}
+	return entry
 }
 
 // writesCatchAll reports whether schema writes a keyword typing members its
@@ -82,20 +65,6 @@ func writesCatchAll(schema *statement.Schema) bool {
 // additionalProperties leaves alone: a property, or a pattern.
 func declaresMembers(schema *statement.Schema) bool {
 	return len(schema.ObjectKeywords().Properties) > 0 || len(schema.ObjectKeywords().PatternProperties) > 0
-}
-
-// unionDeclares reports whether an inline branch of the oneOf or anyOf schema
-// writes declares a member, which the union distributes into the composed
-// model, where an entry's additionalProperties applies to it as well.
-func unionDeclares(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	choice := schema.ChoiceKeywords()
-	for _, sub := range slices.Concat(choice.OneOf, choice.AnyOf) {
-		b := loweringContext.Statements().Subschema(sub)
-		if b.Truth == statement.Stated && b.Ref == nil && declaresMembers(b.Schema) {
-			return true
-		}
-	}
-	return false
 }
 
 // catchAllKeyword reports whether keyword is one the in-place merge takes off
@@ -112,18 +81,46 @@ func catchAllKeyword(keyword string) bool {
 // member it could apply to, which leaves an unevaluatedProperties: false beside
 // the allOf inert (JSON Schema 2020-12 §11.3), as one beside it would be.
 func fillComposedAdditional(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
+	if comp.closer.own && closedByFalseBesideMembers(comp) {
+		return keepUnclosing(loweringContext, model, schema, comp.pointer)
+	}
 	if comp.closer.own {
 		return fillAdditional(loweringContext, ts, depth, model, schema, comp.pointer)
 	}
 
-	closes := annotation.ClosesAfterComposition(schema)
+	closes := closesAfterComposition(loweringContext, schema)
 	closure := comp.closer
 	if closure.schema == nil {
-		diags := keepUnclosing(loweringContext, model, schema, comp.pointer)
-		return append(diags, fillCatchAll(loweringContext, ts, depth, model, statement.Subschema{}, schema, comp.pointer, closes)...)
+		return fillCatchAll(loweringContext, ts, depth, model, statement.Subschema{}, schema, comp.pointer, closes)
 	}
 	ap := closure.schema.ObjectKeywords().AdditionalProperties
 	return fillCatchAll(loweringContext, ts, depth, model, ap, closure.schema, closure.at, closes && ap.SchemaValueForm() == statement.Unwritten)
+}
+
+// closedByFalseBesideMembers reports whether comp holds a `false` entry, which
+// closes the model (applyFalseEntries), beside an entry declaring members: the
+// position's closure then types nothing of the model, which admits no
+// instance.
+func closedByFalseBesideMembers(comp allOfComposition) bool {
+	return slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }) &&
+		slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool {
+			return stated(entry.schema.Schema) && declaresMembers(entry.schema.Schema)
+		})
+}
+
+// diagComposedClosure keeps and says what the closure typing model, which
+// composes comp, the allOf schema writes, reads of the members the composition
+// brings (diagClosureReach), and reports a model a $ref entry brings closed by
+// its own closure that refuses a member another conjunct requires
+// (diagClosedTargets).
+func diagComposedClosure(loweringContext lowering.Ctx, model *ir.Model, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
+	diags := diagClosedTargets(loweringContext, schema, comp)
+	if comp.closer.own && closedByFalseBesideMembers(comp) {
+		return diags
+	}
+	return append(diags, diagClosureReach(loweringContext, &model.Unmodeled, comp.closer, func() composedMembers {
+		return membersOfConjunction(loweringContext, schema)
+	})...)
 }
 
 // keepUnclosing keeps the additionalProperties schema, the position written at

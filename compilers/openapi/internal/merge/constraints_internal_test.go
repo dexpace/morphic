@@ -145,3 +145,27 @@ func TestConstraintKeywords_AreEveryKeywordIRDeclares(t *testing.T) {
 	name, value, quoted := keywordValue(&ir.Constraints{}, ir.ConstraintKeywordPatternMessage+1)
 	assert.Equal(t, []any{"keyword 15", "", false}, []any{name, value, quoted}, "a keyword past the declared ones")
 }
+
+// TestSame_SaysOneThingOfEveryKeyword pins Same: two sets saying one value of
+// every keyword, two spellings of one number included, are the same; a value
+// one sets and the other does not, a different value, or a uniqueItems one
+// holds are not, and nil is the same as nil alone.
+func TestSame_SaysOneThingOfEveryKeyword(t *testing.T) {
+	t.Parallel()
+	forty, fortyPointZero, fortyOne := ir.BigVal("40"), ir.BigVal("40.0"), ir.BigVal("41")
+	for name, tc := range map[string]struct {
+		a, b *ir.Constraints
+		same bool
+	}{
+		"both nil":             {nil, nil, true},
+		"one nil":              {&ir.Constraints{}, nil, false},
+		"one number, two ways": {&ir.Constraints{Min: &forty}, &ir.Constraints{Min: &fortyPointZero}, true},
+		"two numbers":          {&ir.Constraints{Min: &forty}, &ir.Constraints{Min: &fortyOne}, false},
+		"set on one side":      {&ir.Constraints{Min: &forty}, &ir.Constraints{}, false},
+		"two patterns":         {&ir.Constraints{Pattern: "a"}, &ir.Constraints{Pattern: "b"}, false},
+		"uniqueItems on one":   {&ir.Constraints{UniqueItems: true}, &ir.Constraints{}, false},
+		"alike":                {&ir.Constraints{MaxLength: new(int64(3)), Pattern: "a"}, &ir.Constraints{MaxLength: new(int64(3)), Pattern: "a"}, true},
+	} {
+		assert.Equal(t, tc.same, Same(tc.a, tc.b), name)
+	}
+}

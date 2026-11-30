@@ -48,7 +48,7 @@ func exampled(vs ...*ir.Value) func(*ir.Property) {
 // or by the property, and a reference to a constant.
 func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 	t.Parallel()
-	enum := &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Members: []ir.EnumMember{
+	enum := &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{
 		{ID: "enum-member/red", Value: *text("red")}, {ID: "enum-member/green", Value: *text("green")},
 	}}
 	literal := &ir.Literal{ID: "type/four", Value: *number("4")}

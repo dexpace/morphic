@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"slices"
 	"strings"
@@ -20,7 +21,8 @@ import (
 // TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason pins an entry
 // kept whole for a keyword another entry writes otherwise: each is kept under
 // its index with the reason its keywords share, content vocabulary's here, and
-// reported at itself, in either order of the entries.
+// reported at itself as disagreeing, since the vocabulary folds by its writers,
+// in either order of the entries.
 func TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason(t *testing.T) {
 	t.Parallel()
 	for _, entries := range []string{
@@ -37,7 +39,7 @@ func TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason(t *testing.
 		}
 		for _, at := range []string{"/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2"} {
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
-				"another conjunct of this allOf writes a keyword this inline entry keeps otherwise", entries)
+				"the conjuncts of this allOf disagree on a keyword this inline entry writes", entries)
 		}
 	}
 }
@@ -82,7 +84,9 @@ func TestEntryKept_WhatARefEntryWritesBesideItsRefIsReportedAsBesideIt(t *testin
 // TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce pins an entry kept whole
 // for a closure it does not type while what else it writes folds: its vendor
 // extension and its validation-only keyword are kept inside it alone, and its
-// description is typed, where the allOf refines and where it composes.
+// description is typed, where the allOf refines. Where it composes, the
+// closure types the model, kept under its keyword over the member another
+// entry brings, the rest of the entry under theirs.
 func TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce(t *testing.T) {
 	t.Parallel()
 	const entry = "{additionalProperties: false, x-a: 1, propertyNames: {pattern: '^a'}, description: d}"
@@ -90,26 +94,29 @@ func TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce(t *testing.T) {
 		"    S: {allOf: [{$ref: '#/components/schemas/Str'}, "+entry+"]}\n"+
 		"    M: {allOf: [{type: object, properties: {a: {type: string}}}, "+entry+"]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	for _, name := range []string{"S", "M"} {
+	for name, keys := range map[string][]string{
+		"S": {"openapi:allOf/1"},
+		"M": {"openapi:additionalProperties", "openapi:propertyNames", "openapi:x-a"},
+	} {
 		td := typeByName(doc, name)
-		assert.Equal(t, []string{"openapi:allOf/1"}, unmodeledKeys(td.Common().Unmodeled), name)
+		assert.Equal(t, keys, unmodeledKeys(td.Common().Unmodeled), name)
 		assert.Equal(t, "d", td.Common().Docs.Description, name)
 	}
 }
 
 // TestEntryKept_AnEntryOfAnUndecidedAllOfIsReportedAgainstTheKeywordsBesideIt
 // pins the report of what an entry keeps where no entry is elected: the
-// position lowered by the keywords beside the allOf, the top type here, and
-// says so, not that it is a use of a conjunct.
+// position lowered by the kinds its entries admit together, a string here,
+// and says so, not that it is a use of a conjunct. The entry's type naming
+// that string the node restates, so that entry keeps and reports nothing.
 func TestEntryKept_AnEntryOfAnUndecidedAllOfIsReportedAgainstTheKeywordsBesideIt(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: [{type: string}, {enum: [a, 1]}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	for _, at := range []string{"/components/schemas/S/allOf/0", "/components/schemas/S/allOf/1"} {
-		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at)
-		assert.Contains(t, message, "as no entry of it is the one it lowers from", at)
-		assert.NotContains(t, message, "a use of one of its allOf conjuncts", at)
-	}
+	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S/allOf/1")
+	assert.Contains(t, message, "as no entry of it is the one it lowers from")
+	assert.NotContains(t, message, "a use of one of its allOf conjuncts")
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/S/allOf/1"}, openapitest.PointersOf(diags, diag.DegradedConstruct))
 }
 
 // ghostLowering is what a component lowers to, with each $ref it keeps taken

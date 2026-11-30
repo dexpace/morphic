@@ -59,7 +59,6 @@ func defaultsRegistry() ir.TypeRegistry {
 func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 	t.Parallel()
 	reg := defaultsRegistry()
-	chains := chainsOver(reg)
 	const (
 		octet = "application/octet-stream"
 		text  = "text/plain"
@@ -107,6 +106,7 @@ func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			chains := chainsOver(reg)
 			for version, want := range map[string]string{"3.0.3": tc.v30, "3.1.0": tc.v31, "3.2.0": tc.v32} {
 				got := defaultContentType(newPartUnions(), chains, specrules.Table().EncodingRules(version), []ir.TypeRef{{Target: tc.value}}, tc.encodedBy)
 				if want == "" {
@@ -117,7 +117,7 @@ func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 			}
 		})
 	}
-	rules := specrules.Table().EncodingRules("3.1.0")
+	chains, rules := chainsOver(reg), specrules.Table().EncodingRules("3.1.0")
 	assert.Equal(t, []string{"text/plain"}, defaultContentType(newPartUnions(), chains, rules,
 		[]ir.TypeRef{{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, {Target: ir.PrimitiveTypeID(ir.PrimitiveBool)}}, unencoded),
 		"values of one row take it")
@@ -172,11 +172,15 @@ func TestPartValues_ReadsEachItemOfEachDeclaration(t *testing.T) {
 
 // TestReadContentEncoding_ReadsEveryDeclaration holds what a part's
 // declarations say of contentEncoding to each of them, through a $ref, a
-// boolean schema saying nothing: none, each, or some writing it.
+// boolean schema saying nothing: none, each, or some writing it. One written
+// beside a $ref to a string, in either spelling, restricts the reference, and
+// is read there as the node the declaration lowers to carries it.
 func TestReadContentEncoding_ReadsEveryDeclaration(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := loweredFor(t, openapitest.ComponentSpec(
-		"    Plain: {type: string}\n    Encoded: {type: string, contentEncoding: base64}\n    Ref: {$ref: '#/components/schemas/Encoded'}\n"))
+		"    Plain: {type: string}\n    Encoded: {type: string, contentEncoding: base64}\n    Ref: {$ref: '#/components/schemas/Encoded'}\n"+
+			"    Beside: {$ref: '#/components/schemas/Plain', contentEncoding: base64}\n"+
+			"    Entry: {allOf: [{$ref: '#/components/schemas/Plain'}, {contentEncoding: base64}]}\n"))
 	get := func(name string) *oas3.JSONSchema[oas3.Referenceable] {
 		js, ok := lowerer.ctx.Doc.Components.Schemas.Get(name)
 		require.True(t, ok, name)
@@ -192,6 +196,7 @@ func TestReadContentEncoding_ReadsEveryDeclaration(t *testing.T) {
 		{"each, one through a $ref", []*oas3.JSONSchema[oas3.Referenceable]{get("Encoded"), get("Ref"), boolean}, encoded},
 		{"some", []*oas3.JSONSchema[oas3.Referenceable]{get("Plain"), get("Ref")}, partlyEncoded},
 		{"no declaration", nil, unencoded},
+		{"beside a $ref it restricts", []*oas3.JSONSchema[oas3.Referenceable]{get("Beside"), get("Entry")}, encoded},
 	} {
 		assert.Equal(t, tc.want, readContentEncoding(lowerer.ctx, tc.schemas), tc.name)
 	}

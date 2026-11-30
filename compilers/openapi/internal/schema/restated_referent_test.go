@@ -17,36 +17,51 @@ import (
 
 // restatedTargets are list targets an entry's items is written beside: each
 // list's items a $ref to an element, the element written plainly, with a note
-// beside it, with a bound, or naming nothing.
+// beside it, with another extension, with a bound, with a keyword written as
+// left out, or naming nothing.
 const restatedTargets = `    Flag: {type: string, x-auditable: true}
     Noted: {type: string, x-auditable: true, description: a flag}
+    Extended: {type: string, x-auditable: true, x-other: 1}
     Short: {type: string, x-auditable: true, maxLength: 3}
+    Unbounded: {type: string, x-auditable: true, minLength: 0, readOnly: false, uniqueItems: false}
     Flags: {type: array, items: {$ref: '#/components/schemas/Flag'}}
     NotedFlags: {type: array, items: {$ref: '#/components/schemas/Noted'}}
+    ExtendedFlags: {type: array, items: {$ref: '#/components/schemas/Extended'}}
     ShortFlags: {type: array, items: {$ref: '#/components/schemas/Short'}}
+    UnboundedFlags: {type: array, items: {$ref: '#/components/schemas/Unbounded'}}
     GhostFlags: {type: array, items: {$ref: '#/components/schemas/Missing'}}
 `
 
 // TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing pins an
 // entry's items beside a $ref principal compared with the referent's items,
 // its own $ref resolved once: where the referent's element writes each key the
-// entry's does alike, and otherwise notes alone, the entry says nothing and
-// the property keeps and reports nothing; where either writes a bound the
+// entry's does alike, and otherwise notes and extensions alone, the entry says
+// nothing and the property keeps and reports nothing, a key either side writes
+// as the keyword left out saying nothing; where either writes a bound the
 // other lacks, or the referent's $ref names nothing, the entry is kept. A $ref
 // naming nothing cuts no read, so none of them is a Model.
 func TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing(t *testing.T) {
 	t.Parallel()
 	const entry = "{type: string, x-auditable: true}"
+	const unbounded = "{type: string, x-auditable: true, minLength: 0, readOnly: false, uniqueItems: false}"
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", restatedTargets+`    Holder:
       type: object
       properties:
         same: {allOf: [{$ref: '#/components/schemas/Flags'}, {items: `+entry+`}]}
         noted: {allOf: [{$ref: '#/components/schemas/NotedFlags'}, {items: `+entry+`}]}
+        extended: {allOf: [{$ref: '#/components/schemas/ExtendedFlags'}, {items: `+entry+`}]}
+        unboundedTarget: {allOf: [{$ref: '#/components/schemas/UnboundedFlags'}, {items: `+entry+`}]}
+        unboundedEntry: {allOf: [{$ref: '#/components/schemas/Flags'}, {items: `+unbounded+`}]}
+        unboundedBoth: {allOf: [{$ref: '#/components/schemas/UnboundedFlags'}, {items: `+unbounded+`}]}
         narrower: {allOf: [{$ref: '#/components/schemas/Flags'}, {items: {type: string, x-auditable: true, maxLength: 3}}]}
         wider: {allOf: [{$ref: '#/components/schemas/ShortFlags'}, {items: `+entry+`}]}
         ghost: {allOf: [{$ref: '#/components/schemas/GhostFlags'}, {items: `+entry+`}]}
+    UnboundedComponent: {allOf: [{$ref: '#/components/schemas/Flags'}, {items: `+unbounded+`}]}
 `))
-	for wire, kept := range map[string]bool{"same": false, "noted": false, "narrower": true, "wider": true, "ghost": true} {
+	for wire, kept := range map[string]bool{
+		"same": false, "noted": false, "extended": false, "unboundedTarget": false, "unboundedEntry": false, "unboundedBoth": false,
+		"narrower": true, "wider": true, "ghost": true,
+	} {
 		property := propertyOf(t, doc, "Holder", wire)
 		at := "/components/schemas/Holder/properties/" + wire + "/allOf/1"
 		if !kept {
@@ -63,13 +78,18 @@ func TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing(t *test
 		assert.False(t, composed, "%s: the kinds are an array alone, so no Model", wire)
 		assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, at), 1, wire)
 	}
+	component := typeByName(doc, "UnboundedComponent")
+	require.NotNil(t, component)
+	assert.Empty(t, component.Common().Unmodeled, "a component restating its referent keeps nothing")
+	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/UnboundedComponent/allOf/1"))
 }
 
-// TestRestatedReferent_ACopyInAnotherDocumentSaysSomething pins the
-// comparison to one document: an entry's items written alike with the items
-// of a referent in another document restates nothing, as two copies in two
-// documents are read apart, so the entry is kept.
-func TestRestatedReferent_ACopyInAnotherDocumentSaysSomething(t *testing.T) {
+// TestRestatedReferent_ACopyInAnotherDocumentRestatesWhereItReadsAlike pins
+// the comparison across documents: an entry's items written alike with the
+// items of a referent in another document, each read in its own document,
+// restate them where the two read alike, by one dialect and with no reference
+// landing apart, so the entry is consumed, as in one document.
+func TestRestatedReferent_ACopyInAnotherDocumentRestatesWhereItReadsAlike(t *testing.T) {
 	t.Parallel()
 	doc, diags, _ := compileBeside(t, map[string]string{"other.yaml": openapitest.ComponentSpecVer("3.1.0", restatedTargets)},
 		openapitest.ComponentSpecVer("3.1.0", `    Holder:
@@ -78,7 +98,7 @@ func TestRestatedReferent_ACopyInAnotherDocumentSaysSomething(t *testing.T) {
         f: {allOf: [{$ref: 'other.yaml#/components/schemas/Flags'}, {items: {type: string, x-auditable: true}}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Contains(t, propertyOf(t, doc, "Holder", "f").Unmodeled, "openapi:items")
+	assert.NotContains(t, propertyOf(t, doc, "Holder", "f").Unmodeled, "openapi:items")
 }
 
 // TestRestatedReferent_TwoRefsReadAgainstDifferentBasesSayDifferently pins

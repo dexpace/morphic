@@ -82,7 +82,7 @@ func boundsBeside(registryValue registry, td ir.TypeDef) bool {
 	if !alias || scalar.Base == nil {
 		return false
 	}
-	bounded, read := registryValue.chains().bounded.AnswerFor(scalar.Base.Target)
+	bounded, read := registryValue.chainsFrom(scalar.Base.Target).bounded.AnswerFor(scalar.Base.Target)
 	return scalar.Constraints != nil || read && bounded
 }
 

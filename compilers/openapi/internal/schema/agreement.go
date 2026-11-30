@@ -11,6 +11,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,8 +24,12 @@ type agreement struct {
 	first  map[string]foldRendering
 	split  map[string]bool
 	bounds map[string]*boundReading
+	// formats is each writer's format, which agree where they nest
+	// (formatsNest).
+	formats []*statement.Schema
 	// unrendered is, for each conjunct, the entries it writes that render to
-	// no value, which report themselves and agree with nothing.
+	// no value, an extension no JSON holds among them, which report themselves
+	// and agree with nothing.
 	unrendered map[*statement.Schema]map[string]bool
 }
 
@@ -37,6 +42,10 @@ func newAgreement(loweringContext lowering.Ctx) *agreement {
 
 // write records what conjunct writes for the position and returns its entries,
 // rendering each once: the first writer's is compared with every later one's.
+// An extension no JSON holds folds, to be left out with its warning where its
+// fold keeps it, and is compared with nothing, as every keeping leaves it out
+// (annotation.ExtensionNoJSONHolds), so it cannot set two writers apart; like
+// a value rendering to none, it folds nothing beside what disagrees.
 func (a *agreement) write(conjunct *statement.Schema) []string {
 	var entries []string
 	var cons *ir.Constraints
@@ -48,34 +57,58 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 			continue
 		}
 		entries = append(entries, entry)
-		rendered := foldValue(conjunct, entry)
-		if rendered.err != nil {
-			if a.unrendered[conjunct] == nil {
-				a.unrendered[conjunct] = map[string]bool{}
-			}
-			a.unrendered[conjunct][entry] = true
+		rendered, compared := a.render(conjunct, keyword, entry)
+		if !compared {
+			continue
 		}
 		if held, ok := a.first[entry]; !ok {
 			a.first[entry] = rendered
 		} else if !held.agrees(rendered) {
 			a.split[entry] = true
 		}
+		if entry == "format" {
+			a.formats = append(a.formats, conjunct)
+		}
 		if !isBound(entry) {
 			continue
 		}
 		if !read {
-			// A bound no decimal spells, or in the other form than the dialect's,
-			// is the rule table's to report (docs/compilers/openapi.md#constraints).
-			// What else it warns of and keeps, the lowering does where it reads an
-			// entry that folds; an entry kept apart is kept whole instead.
-			// Nothing this reading places is kept, so it places at the zero Doc.
-			cons, _, _ = annotation.Constraints(conjunct, annotation.AllBounds, exclusiveIsBoolean(a.c, conjunct), "", provenance.Doc{})
-			cons = merge.Constraints(cons, heldCollectionBounds(conjunct))
-			read = true
+			cons, read = writtenBounds(a.c, conjunct), true
 		}
 		a.bound(entry).add(boundOf(entry, cons))
 	}
 	return entries
+}
+
+// render returns entry, which conjunct writes under keyword, rendered for the
+// comparison of its writers, and false where it is compared with nothing, as
+// an extension no JSON holds is. One rendering to no value, that extension
+// among them, is noted unrendered (agreement.unrendered).
+func (a *agreement) render(conjunct *statement.Schema, keyword, entry string) (foldRendering, bool) {
+	noJSON := annotation.ExtensionNoJSONHolds(conjunct, keyword)
+	var rendered foldRendering
+	if !noJSON {
+		rendered = foldValue(a.c, conjunct, entry)
+	}
+	if noJSON || rendered.err != nil {
+		if a.unrendered[conjunct] == nil {
+			a.unrendered[conjunct] = map[string]bool{}
+		}
+		a.unrendered[conjunct][entry] = true
+	}
+	return rendered, !noJSON
+}
+
+// writtenBounds returns the bounds conjunct writes, read in its dialect
+// (exclusiveIsBoolean), as the writers of each bound meet them. A bound no
+// decimal spells, or in the other form than the dialect's, is the rule table's
+// to report (docs/compilers/openapi.md#constraints). What else it warns of and
+// keeps, the lowering does where it reads an entry that folds; an entry kept
+// apart is kept whole instead. Nothing this reading places is kept, so it
+// places at the zero Doc.
+func writtenBounds(loweringContext lowering.Ctx, conjunct *statement.Schema) *ir.Constraints {
+	cons, _, _ := annotation.Constraints(conjunct, annotation.AllBounds, exclusiveIsBoolean(loweringContext, conjunct), "", provenance.Doc{})
+	return merge.Constraints(cons, heldCollectionBounds(conjunct))
 }
 
 // isBound reports whether entry is a bound whose writers agree by meeting: a
@@ -103,7 +136,46 @@ func (a *agreement) apart(entry string) bool {
 	if b, ok := a.bounds[entry]; ok && b.meets() {
 		return false
 	}
+	if entry == "format" && formatsNest(a.formats) {
+		return false
+	}
 	return a.split[entry]
+}
+
+// formatsNest reports whether the formats writers write nest: of each two, the
+// primitive one selects lies within the other's (typeformat.Relate), or, where
+// either selects none, they are one format. The narrowest then stands for them
+// all (narrowestFormat), as a narrower bound does for a wider one.
+func formatsNest(writers []*statement.Schema) bool {
+	for i, a := range writers {
+		for _, b := range writers[i+1:] {
+			if !formatsRelate(a, b) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// formatsRelate reports whether the formats a and b write nest (formatsNest).
+func formatsRelate(a, b *statement.Schema) bool {
+	pa, knownA := writtenFormatPrimitive(a)
+	pb, knownB := writtenFormatPrimitive(b)
+	if !knownA || !knownB {
+		return writtenFormat(a) == writtenFormat(b)
+	}
+	rel := typeformat.Relate(pa, pb)
+	return rel == typeformat.Same || rel == typeformat.ANarrower || rel == typeformat.BNarrower
+}
+
+// writtenFormatPrimitive returns the primitive the format schema writes
+// selects, with the one type it declares (formatPrimitive) or, declaring none,
+// beside the type the format is defined for (typelessFormatPrimitive).
+func writtenFormatPrimitive(schema *statement.Schema) (ir.PrimitiveKind, bool) {
+	if primitive, ok := formatPrimitive(schema); ok {
+		return primitive, true
+	}
+	return typelessFormatPrimitive(schema, func(ir.PrimitiveKind) bool { return true })
 }
 
 // boundReading is what the writers of one bound say of it together.

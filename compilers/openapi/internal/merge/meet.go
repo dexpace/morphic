@@ -369,9 +369,9 @@ func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef)
 }
 
 // disagree is folding.disagree, heard only where the build is not a dry run.
-func (b *builder) disagree(i, kept int, detail string, agrees func(j int) bool) {
+func (b *builder) disagree(i, kept int, field, detail string, agrees func(j int) bool) {
 	if !b.dry {
-		b.f.disagree(i, kept, detail, agrees)
+		b.f.disagree(i, kept, field, detail, agrees)
 	}
 }
 
@@ -386,7 +386,7 @@ func (b *builder) differ(decl, kept int, field string, agrees func(j int) bool) 
 	keptBy := keptDeclaration(b.f, kept, agrees, jointField)
 	notePair(b.f, decl, keptBy, ir.SeverityInfo, diag.DegradedConstruct, fmt.Sprintf(
 		"declarations of field %q give the %s of a type it holds differently; kept the one the declaration at %s "+
-			"gives over the one at %s, which %s", b.f.merged.WireName, field, b.f.at(keptBy, decl), b.f.at(decl, decl),
+			"gives over the one at %s, which %s", b.f.merged.WireName, field, atOf(b.f, keptBy, decl, jointField), atOf(b.f, decl, decl, jointField),
 		b.f.decls[decl].keptAs()), jointField)
 }
 

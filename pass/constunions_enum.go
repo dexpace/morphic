@@ -42,7 +42,7 @@ type valuePart struct {
 // instance matches one variant at most, so union's Exclusive says nothing lost.
 func (r *unionReading) valuesOf(union *ir.Union) (*unionValues, bool) {
 	space, spaced := ir.IDSpace(ir.IDKindType, string(union.ID))
-	if len(union.Variants) == 0 || !union.Closed || !plainUnion(*union) || !spaced || !slices.Contains(r.spaces, space) {
+	if len(union.Variants) == 0 || !union.Closed || !plainUnion(*union) || !textBounds(union.Constraints) || !spaced || !slices.Contains(r.spaces, space) {
 		return nil, false
 	}
 	vs := &unionValues{union: union, parts: make([]valuePart, 0, len(union.Variants))}
@@ -57,12 +57,25 @@ func (r *unionReading) valuesOf(union *ir.Union) (*unionValues, bool) {
 }
 
 // plainUnion reports whether union says nothing beside its common part, its
-// variants, whether it is closed and whether it is exclusive: no tag, no
-// discriminator, no input-only identity, nor a field ir adds later, none of
-// which an Enum holds.
+// variants, whether it is closed, whether it is exclusive and its bounds: no
+// tag, no discriminator, no input-only identity, nor a field ir adds later,
+// none of which an Enum holds.
 func plainUnion(union ir.Union) bool {
-	union.TypeCommon, union.Variants, union.Exclusive, union.Closed = ir.TypeCommon{}, nil, false, false
+	union.TypeCommon, union.Variants, union.Exclusive, union.Closed, union.Constraints = ir.TypeCommon{}, nil, false, false, nil
 	return reflect.ValueOf(union).IsZero()
+}
+
+// textBounds reports whether constraints, a union's bounds, are none or bound
+// text alone, a length or a pattern, which an Enum of strings holds in its own
+// Constraints (docs/ir/enums.md#bounds); any other bounds no string, so the
+// union keeps it.
+func textBounds(constraints *ir.Constraints) bool {
+	if constraints == nil {
+		return true
+	}
+	rest := *constraints
+	rest.MinLength, rest.MaxLength, rest.Pattern, rest.PatternMessage = nil, nil, "", ""
+	return rest == ir.Constraints{}
 }
 
 // appendValues appends to parts the values variant names, and returns them with
@@ -135,7 +148,9 @@ func (r *unionReading) branchValues(id ir.TypeID) ([]valuePart, ir.PrimitiveKind
 	case *ir.Union:
 		vs, read := r.values[id]
 		switch {
-		case !read:
+		case !read || vs.union.Constraints != nil:
+			// A union holding bounds is an Enum of its own, which a union
+			// naming it reads no member of in place.
 			return nil, "", ir.TypeCommon{}, false
 		case vs.n == 1:
 			return vs.parts, vs.primitive, vs.union.TypeCommon, true
@@ -237,7 +252,7 @@ func (r *unionReading) enum(vs *unionValues) *ir.Enum {
 		enumMember.ID, _ = ir.EnumMemberIDFor(vs.union.ID, valuePart.key, 1 /* occurrence */)
 		members = append(members, enumMember)
 	}
-	return &ir.Enum{TypeCommon: vs.union.TypeCommon, ValueType: vs.primitive, Members: members, Closed: true}
+	return &ir.Enum{TypeCommon: vs.union.TypeCommon, ValueType: vs.primitive, Members: members, Closed: true, Constraints: vs.union.Constraints}
 }
 
 // commonFacts returns what typeCommon, the common part of a variant's type,

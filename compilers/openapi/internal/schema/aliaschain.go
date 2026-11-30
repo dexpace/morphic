@@ -15,7 +15,8 @@ import (
 // a completion, so it rests on no store contract: what keeps it sound is that
 // no alias changes once the settlements begin, which compile.Types.Finish
 // checks of every alias and the node each names
-// (compile/alias-base-rewritten).
+// (compile/alias-base-rewritten). Like the index, it is not safe for concurrent
+// use.
 type aliasChains struct {
 	over  ir.TypeRegistry
 	index *ir.AliasChainIndex

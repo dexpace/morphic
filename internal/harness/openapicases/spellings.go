@@ -521,11 +521,16 @@ func relocation(use string) func(string) string {
 }
 
 // eraseAllOf returns path, a pointer, with each "/allOf/<index>" pair of its
-// tokens left out.
+// tokens left out, and each "/allOf/-/<index>", the entry a composed key
+// minted for a variant that entry distributes names.
 func eraseAllOf(path string) string {
 	tokens := strings.Split(path, "/")
 	out := tokens[:0:0]
 	for i := 0; i < len(tokens); i++ {
+		if tokens[i] == "allOf" && i+2 < len(tokens) && tokens[i+1] == "-" && isIndex(tokens[i+2]) {
+			i += 2
+			continue
+		}
 		if tokens[i] == "allOf" && i+1 < len(tokens) && isIndex(tokens[i+1]) {
 			i++
 			continue
