@@ -80,7 +80,7 @@ var loweringRecursions = [][]string{
 // and refReserver.drain join because targets can hoist sub-schemas.
 var schemaRecursion = []string{
 	"CarriedRef", "FillPropertyDetail", "PreserveRefSiteKeywords", "Ref", "buildComposedVariant",
-	"buildListedTuple", "buildOwnNode", "buildTuple", "buildUnion", "claimKeptEntry",
+	"buildListedTuple", "buildOwnNode", "buildStandingUnion", "buildTuple", "buildUnion", "claimKeptEntry",
 	"claimOwnKeywords", "claimWritings", "composeExpansion", "composeMixin", "composeModel",
 	"composeOneReference", "composedVariant", "conjoinedVariant", "contentSchemaRef",
 	"contentWriting.contentSchema", "discriminatorDefault", "discriminatorMapping", "fillAdditional",
@@ -88,7 +88,7 @@ var schemaRecursion = []string{
 	"finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome",
 	"holdBuiltAround", "internOwnNode", "keepAround", "keepEntriesUnread", "keepEntryResidue",
 	"keepFailedRefs", "keepTagBeside", "keepTextAround", "keepUncomposedRefs", "keepUnread",
-	"keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared", "keptEntrySite", "keptOn", "lower",
+	"keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared", "keptEntrySite", "keptOn", "kindVariant", "lower",
 	"lowerAllOf", "lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
 	"lowerConjunctionUnion", "lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion",
 	"lowerModel", "lowerModelAt", "lowerNullOnlyUnion", "lowerOneOfAnyOf", "lowerPrincipal",
@@ -99,7 +99,7 @@ var schemaRecursion = []string{
 	"recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef", "resolveAt", "resolveBeaten",
 	"resolveDiscriminatorRoutes", "resolvePointer", "resolveSchemaRef", "restrictionEncoding",
 	"routeEntry", "routesKept", "scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed",
-	"splitVariant", "typeUnevaluatedCatchAll", "useHome",
+	"splitKindsUnion", "splitVariant", "typeUnevaluatedCatchAll", "unionOfVariants", "useHome",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,

@@ -258,8 +258,7 @@ func composedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	b *statement.Statement, vptr jsontext.Pointer,
 ) (ir.TypeRef, bool, []ir.Diagnostic) {
 	if body.byKind && splitsOff(loweringContext, b) {
-		ref, diags := splitVariant(loweringContext, ts, depth, body, b, vptr)
-		return ref, false, diags
+		return splitVariant(loweringContext, ts, depth, body, b, vptr)
 	}
 	common := composedCommon(loweringContext, body, vptr)
 	id := common.ID
@@ -305,25 +304,41 @@ func composedCommon(loweringContext lowering.Ctx, body composedBody, vptr jsonte
 
 // composesNoObject reports whether the union schema's conjunction elects
 // splits its body by kind (unionByKind) and every branch of it splits off
-// (splitsOff): no variant is an object's, so the body's object keywords, a
-// property or a closure, apply to no kind the union admits and are kept.
+// (splitsOff) admitting no object: no variant is an object's, so the body's
+// object keywords, a property or a closure, apply to no kind the union admits
+// and are kept.
 func composesNoObject(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	elected, ok := readConjunction(loweringContext, schema).electedUnion()
 	if !ok || readElectedUnion(loweringContext, schema).standing != unionByKind {
 		return false
 	}
 	return !slices.ContainsFunc(elected.branches(), func(b statement.Subschema) bool {
-		return !splitsOff(loweringContext, loweringContext.Statements().Subschema(b))
+		st := loweringContext.Statements().Subschema(b)
+		kinds, _ := lowersTo(loweringContext, st)
+		return !splitsOff(loweringContext, st) || kinds&kindObject != 0
 	})
 }
 
 // splitsOff reports whether the variant over b, a branch of a union a body is
-// split by kind across, takes the body's keywords of its kinds alone: b's
-// kinds, which the document declares, hold no object and are not every kind.
+// split by kind across, takes the body's keywords of its kinds alone: b lists
+// several types (listsTypes), each taking the body's keywords of its kind, or
+// b's kinds, which the document declares, hold no object and are not every
+// kind.
 func splitsOff(loweringContext lowering.Ctx, b *statement.Statement) bool {
+	if listsTypes(b) {
+		return true
+	}
 	kinds, inferred := lowersTo(loweringContext, b)
 	kinds &^= kindNull
 	return !inferred && kinds != 0 && kinds&kindObject == 0 && kinds != anyInstance
+}
+
+// listsTypes reports whether b is an inline branch lowering as a list of
+// several types, a node per type (lowerTypeList): it writes them, no allOf
+// and no keyword family its dispatch elects over the list.
+func listsTypes(b *statement.Statement) bool {
+	return b.Ref == nil && stated(b.Schema) && len(effectiveTypes(b.Schema)) > 1 && !writesConjuncts(b.Schema) &&
+		dispatchOf(b.Schema).won == ""
 }
 
 // splitKinds is the kinds of the branches of the union body is split by kind
@@ -345,57 +360,97 @@ func splitKinds(loweringContext lowering.Ctx, body composedBody) kindSet {
 	return out
 }
 
-// splitVariant is the variant over b, a branch of no object written at vptr,
-// of a union body is split by kind across (docs/compilers/openapi.md#union-beside-structure):
-// where b writes several types, the Union its kinds lower to, each holding the
-// body's bounds of its kind (splitKindsUnion); else a Scalar over the node b
+// splitVariant is the variant over b, a branch written at vptr of a union body
+// is split by kind across (docs/compilers/openapi.md#union-beside-structure),
+// and whether it closes after composition: where b lists several types, the
+// Union of a node per type (splitKindsUnion); else a Scalar over the node b
 // lowers to holding the body's bounds of b's kinds, or that node itself where
 // no bound of the body applies to them.
 func splitVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, body composedBody, b *statement.Statement, vptr jsontext.Pointer,
-) (ir.TypeRef, []ir.Diagnostic) {
-	if types := effectiveTypes(b.Schema); b.Ref == nil && len(types) > 1 {
-		return splitKindsUnion(loweringContext, ts, body, vptr, types)
+) (ir.TypeRef, bool, []ir.Diagnostic) {
+	if listsTypes(b) {
+		return splitKindsUnion(loweringContext, ts, depth, body, b, vptr)
 	}
 	branch, diags := Ref(loweringContext, ts, depth, b, vptr)
 	kinds, _ := lowersTo(loweringContext, b)
 	common := composedCommon(loweringContext, body, vptr)
-	cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, kinds&^kindNull)
-	diags = append(diags, consDiags...)
-	if cons == nil {
-		return branch, diags
+	ref, scalarDiags := kindScalar(loweringContext, ts, body, ir.TypeRef{Target: branch.Target}, kinds&^kindNull, common)
+	diags = append(diags, scalarDiags...)
+	if ref.Target == branch.Target {
+		return branch, false, diags
 	}
-	base := ir.TypeRef{Target: branch.Target}
-	ts.Register(common.ID, &ir.Scalar{TypeCommon: common, Base: &base, Constraints: cons})
-	return composedVariantRef(loweringContext, common.ID, body.schema, branch.Nullable && branch.Inferred == "", branch.Nullable), diags
+	return composedVariantRef(loweringContext, ref.Target, body.schema, branch.Nullable && branch.Inferred == "", branch.Nullable), false, diags
 }
 
-// splitKindsUnion is splitVariant for the branch written at vptr writing
-// types, none an object: a Union minted at its key with one variant per type, the primitive
-// it is or, where the body writes a bound of its kind, a Scalar over that
-// primitive holding them, minted at the key's /type/<index>.
-func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, body composedBody, vptr jsontext.Pointer,
-	types []statement.JSONSchemaTypeName,
+// kindScalar is the node over own, a node of kinds, holding the body's bounds
+// of those kinds: a Scalar over own registered with common, or own itself
+// where the body writes none of them.
+func kindScalar(loweringContext lowering.Ctx, ts *compile.Types, body composedBody, own ir.TypeRef, kinds kindSet, common ir.TypeCommon,
 ) (ir.TypeRef, []ir.Diagnostic) {
+	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, kinds)
+	if cons == nil {
+		return own, diags
+	}
+	ts.Register(common.ID, &ir.Scalar{TypeCommon: common, Base: &own, Constraints: cons})
+	return ir.TypeRef{Target: common.ID}, diags
+}
+
+// splitKindsUnion is splitVariant for b, written at vptr, listing types
+// (listsTypes): a Union minted at its key, holding what b writes beside its
+// types as b's own list would, of a variant per type over the node b's list
+// lowers that type to, which this lowers, conjoined with the body's keywords
+// of its kind and minted at the key's /type/<index> (kindVariant). b lowers
+// at no other pointer of its own, the Union standing for it. No type is left
+// without a variant admitting what b admits of it.
+func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, body composedBody, b *statement.Statement, vptr jsontext.Pointer,
+) (ir.TypeRef, bool, []ir.Diagnostic) {
 	common := composedCommon(loweringContext, body, vptr)
 	key := composedVariantKey(body, vptr)
+	types := effectiveTypes(b.Schema)
+	list := typeArray{types: types}
 	var diags []ir.Diagnostic
+	var read keySet
 	variants := make([]ir.Variant, 0, len(types))
+	closes := false
 	for i, kind := range types {
-		primitive := ts.PrimitiveRef(baseForType(kind))
+		// The type's own node stands under the key too, at "-", which names
+		// no element of the list, so no source pointer and no lowering of b
+		// at vptr, which builds its own, spells it.
+		own, shared, ownDiags := lowerTypeVariant(loweringContext, ts, depth, b.Schema, vptr, key+ids.Ptr("type", "-", strconv.Itoa(i)), kind, list)
+		read |= own.read | shared
 		at := key + ids.Ptr("type", strconv.Itoa(i))
 		kindCommon := commonFor(loweringContext, loweringContext.IDs().ComposedType(at), vptr)
 		kindCommon.Provenance = loweringContext.Place().At(at, vptr)
-		cons, consDiags := ConstraintsOf(loweringContext, &kindCommon.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, kindOfType(kind))
-		diags = append(diags, consDiags...)
-		typeRef := primitive
-		if cons != nil {
-			ts.Register(kindCommon.ID, &ir.Scalar{TypeCommon: kindCommon, Base: &primitive, Constraints: cons})
-			typeRef = ir.TypeRef{Target: kindCommon.ID}
-		}
-		variants = append(variants, ir.Variant{Name: compile.NamingHint(string(kind)), Type: typeRef})
+		ref, kindCloses, kindDiags := kindVariant(loweringContext, ts, depth, body, b, vptr, kind, ir.TypeRef{Target: own.id}, kindCommon)
+		closes = closes || kindCloses
+		diags = append(diags, slices.Concat(ownDiags, kindDiags)...)
+		variants = append(variants, ir.Variant{Name: compile.NamingHint(string(kind)), Type: ref})
 	}
-	ts.Register(common.ID, &ir.Union{TypeCommon: common, Variants: variants, Exclusive: typesDisjoint(types), Closed: true})
-	return ir.TypeRef{Target: common.ID}, diags
+	built := builtPosition{node: &ir.Union{TypeCommon: common, Variants: variants, Exclusive: typesDisjoint(types), Closed: true}, id: common.ID, read: read}
+	diags = append(diags, keepUnreadAcross(loweringContext, ts, b.Schema, nodeShape(ir.KindUnion), keyBit("type"), vptr, stand{}, &built)...)
+	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, annotation.HomeOwnNode, &built)...)
+	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, &built)...)
+	ts.Register(common.ID, built.node)
+	verdict := nullVerdictOf(loweringContext, b)
+	ref := composedVariantRef(loweringContext, common.ID, body.schema, verdict.declared == nullAdmittedByReference, verdict.lenient == nullAdmittedByReference)
+	return ref, closes, append(diags, nullFindings(loweringContext, b, siteAt(vptr))...)
+}
+
+// kindVariant is the variant of kind of the branch b written at vptr, a list
+// of types, over own, the node b's list lowers kind to, conjoined with the
+// body: for an object, a model over own composing the body; else own holding
+// the body's bounds of kind (kindScalar). It reports whether it closes after
+// composition.
+func kindVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, body composedBody, b *statement.Statement, vptr jsontext.Pointer,
+	kind statement.JSONSchemaTypeName, own ir.TypeRef, common ir.TypeCommon,
+) (ir.TypeRef, bool, []ir.Diagnostic) {
+	if kind != statement.KindObject {
+		ref, diags := kindScalar(loweringContext, ts, body, ir.TypeRef{Target: own.Target}, kindOfType(kind), common)
+		return ref, false, diags
+	}
+	def, diags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, own.Target, true, common)
+	ts.Register(common.ID, def)
+	return ir.TypeRef{Target: common.ID}, closedAfterComposition(def), diags
 }
 
 // composedVariantKey is the pointer the variant composing the branch written

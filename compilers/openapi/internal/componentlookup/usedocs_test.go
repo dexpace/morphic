@@ -9,6 +9,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/ir"
@@ -50,4 +51,20 @@ components:
 	}
 	assert.Equal(t, declared, componentlookup.UseDocs[soa.Parameter](doc.Bindings, (*soa.ReferencedParameter)(nil), declared))
 	assert.Equal(t, declared, componentlookup.UseDocs[soa.Parameter](doc.Bindings, &soa.ReferencedParameter{}, declared))
+}
+
+// TestUseDocs_AllocatesAlikeWhateverTheChainsLength pins that a use folds its
+// chain's docs from one slice of its count: a use through sixteen times the
+// aliases makes as many allocations, which growing the slice a hop at a time
+// would not. Not parallel: AllocsPerRun measures the process.
+func TestUseDocs_AllocatesAlikeWhateverTheChainsLength(t *testing.T) {
+	allocations := func(hops int) float64 {
+		doc := loaded(t, chainedAliasSpec(hops))
+		use := doc.Doc.Components.GetParameters().GetOrZero("P0")
+		require.NotNil(t, use)
+		return testing.AllocsPerRun(20, func() {
+			_ = componentlookup.UseDocs[soa.Parameter](doc.Bindings, use, ir.Docs{})
+		})
+	}
+	assert.Equal(t, allocations(16), allocations(256))
 }

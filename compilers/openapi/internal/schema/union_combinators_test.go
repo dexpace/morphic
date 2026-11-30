@@ -394,30 +394,33 @@ func TestCollapsedUnion_AWidenedNullReportsEachUnionsDeadBranches(t *testing.T) 
 }
 
 // TestCollapsedUnion_APassedBranchSayingNothingOfNullSharesIt holds the
-// passed-over union of a conjunction the nullable-inference policy leaves
-// null alone, by a lifted null branch or by its widening, to the branches
-// keeping null out: one saying nothing of null, {} or {required: [a]},
-// admits it, so it is no dead branch and draws no report, where a string
-// beside it does.
+// passed-over union of a conjunction the nullable-inference policy reads as
+// admitting null to the branches keeping null out: beside its widening, which
+// leaves null alone, one saying nothing of null, {required: [a]}, admits it,
+// so it is no dead branch and draws no report, where a string beside it does;
+// beside a lifted null branch, the object's Model keeps the union, no branch
+// of it reported.
 func TestCollapsedUnion_APassedBranchSayingNothingOfNullSharesIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Lifted: {allOf: [{type: object, properties: {a: {type: string}}}, {oneOf: [{type: 'null'}], anyOf: [{}, {required: [a]}]}]}
     Widened: {type: object, nullable: true, anyOf: [{required: [a]}, {type: string}], oneOf: [{type: boolean}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	for name, want := range map[string][]string{
-		"Lifted":  nil,
-		"Widened": {"/components/schemas/Widened/anyOf: 1 of the 2 branches", "/components/schemas/Widened/oneOf: 1 of the 1 branches"},
+	for name, want := range map[string]struct {
+		kind     ir.TypeKind
+		reported []string
+	}{
+		"Lifted":  {kind: ir.KindModel},
+		"Widened": {ir.KindEnum, []string{"/components/schemas/Widened/anyOf: 1 of the 2 branches", "/components/schemas/Widened/oneOf: 1 of the 1 branches"}},
 	} {
-		_, ok := typeByName(doc, name).(*ir.Enum)
-		require.True(t, ok, "%s is null alone; got %T", name, typeByName(doc, name))
+		require.Equal(t, want.kind, typeByName(doc, name).Kind(), name)
 		var reported []string
 		for _, diagnostic := range diagsUnder(diags, "/components/schemas/"+name) {
 			if diagnostic.Code == diag.UnsatisfiableSchema {
 				reported = append(reported, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message[:strings.Index(diagnostic.Message, " branches")+len(" branches")])
 			}
 		}
-		assert.ElementsMatch(t, want, reported, name)
+		assert.ElementsMatch(t, want.reported, reported, name)
 	}
 }
 

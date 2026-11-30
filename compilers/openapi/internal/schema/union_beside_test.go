@@ -28,8 +28,8 @@ import (
 // nothing, beside a discriminator too. A `format` not every branch says stays
 // beside the union; branches declaring no shape and a discriminator routing
 // to a branch composing the body keep the body. Beside a string, a null
-// branch is dead, the Union of the rest keeping its union, and branches of a
-// format alone conjoin with it, a Union of the encodings.
+// branch is dead, the one live branch the position's node keeping its union,
+// and branches of a format alone conjoin with it, a Union of the encodings.
 func TestOneOf_CoDeclaredKeywordsEveryBranchSaysLeaveTheUnionAlone(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    V4: {type: string, format: ipv4}
@@ -94,9 +94,9 @@ func TestOneOf_CoDeclaredKeywordsEveryBranchSaysLeaveTheUnionAlone(t *testing.T)
 	} {
 		assert.Equal(t, string(reading), unionReading(doc, name), "%s keeps its body", name)
 	}
-	nullLeftOut, ok := typeByName(doc, "NullLeftOut").(*ir.Union)
-	require.True(t, ok, "the union's live branch is the Union")
-	assert.Len(t, nullLeftOut.Variants, 1)
+	nullLeftOut, ok := typeByName(doc, "NullLeftOut").(*ir.Scalar)
+	require.True(t, ok, "the union's one live branch is the position's node")
+	assert.Equal(t, &ir.TypeRef{Target: componentID("V4")}, nullLeftOut.Base)
 	assert.Equal(t, string(ir.ReasonDegradedLowering), unionReading(doc, "NullLeftOut"), "the union holding the dead null is kept")
 	assert.Equal(t, readDistributed, unionReading(doc, "Untyped"), "a Union of the encodings conjoined with the string")
 }

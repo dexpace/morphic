@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -265,6 +266,9 @@ const (
 // last the one whose cases are widened.
 var spelledMinors = []string{"3.0.3", "3.1.1", "3.2.0"}
 
+// spelledGCPercent is the pace the child collects at (debug.SetGCPercent).
+const spelledGCPercent = 400
+
 // spelledAlone names the variable telling a run of this test binary that it is
 // the child TestCompile_SpellsNoPointerTheNamedTotalLeavesOut starts.
 const spelledAlone = "MORPHIC_E2E_SPELLED_ALONE"
@@ -285,6 +289,11 @@ func TestCompile_SpellsNoPointerTheNamedTotalLeavesOut(t *testing.T) {
 	}
 	previous := runtime.GOMAXPROCS(1)
 	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	// The count is of bytes allocated, which collecting less often moves only
+	// by what a collection empties, as a pool, alike for both compiles of a
+	// case. The child's heap stays small, so it collects at a fourth the pace.
+	previousPercent := debug.SetGCPercent(spelledGCPercent)
+	t.Cleanup(func() { debug.SetGCPercent(previousPercent) })
 	for i, version := range spelledMinors {
 		last := i == len(spelledMinors)-1
 		if last || !testing.Short() {
