@@ -5631,8 +5631,10 @@ own schema among them, meet as any bound's do, and the node keeps the writing of
 meet in, its own schema's before a conjunct's and of conjuncts the first, each other writing kept
 nowhere: `minimum: 31` on one entry and `minimum: 40` on another keep the `40`. Where none writes
 that value, two steps whose common multiple neither writes, the node keeps the value, `6` of `2` and
-`3`, its info naming it; writers meeting in none, two patterns, keep their entries whole, reported
-as conjuncts that disagree. A
+`3`, its info naming it, but beside an inline principal kept whole, which holds that value with it,
+each writer's own is kept as written, the position's under its key and an entry's under the entry's;
+writers meeting in none, two patterns, keep their entries whole, reported as conjuncts that
+disagree. A
 type list whose other listed type pairs with the format leaves its `string` variant the text,
 which reads a length or a `pattern` written beside it or beside an `allOf` whose principal the list
 is, as each variant reads the bounds of its kind there, and nothing keeps or reports them. The table is the same at every minor, and a pairing of `format`
@@ -5645,6 +5647,7 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
 - Tests: `schema.TestLower_ATypeArraysFormatIsTheVariantsItPairsWith`,
   `e2e.TestNumberText_TwoWritersOfABoundMeet`,
   `e2e.TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt`,
+  `schema.TestScalar_StepsPastAWholePrincipalKeepEachWriter`,
   `schema.TestScalar_WritersOfATextVariantsBoundMeet`,
   `schema.TestScalar_UnknownFormatPerBaseType`,
   `schema.TestScalar_EncodedFormatPairings`,
