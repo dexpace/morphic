@@ -1039,6 +1039,12 @@ func refinableEntries(comp allOfComposition) bool {
 	})
 }
 
+// keptByTheBody reports whether the union schema's conjunction elects is kept
+// by the body's node (unionKeptByBody) rather than lowered at the position.
+func keptByTheBody(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	return readElectedUnion(loweringContext, schema).standing == unionKeptByBody
+}
+
 // conjuncts reads s's own keywords, then each entry of comp but a `true`,
 // every union read apart, by the keywords beside it, as readElectedUnion
 // decides it: but for the union elected standing alone on an inline entry,
@@ -1051,9 +1057,10 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 	out := make([]conjunct, 0, 1+len(comp.entries))
 	claims := inferredClaims(w.c, schema)
 	// A union the position writes itself says what it is, as its union
-	// reading lowers or keeps it there.
+	// reading lowers it there; one the body's node keeps says nothing of the
+	// kind, which a conjunct writing it may.
 	own := conjunct{read: w.written(schema, w.nullable), schema: schema, at: -1,
-		says: saysReadKind(w.c, schema) || claimsAll(w.c, schema, claims) || declaresUnion(schema)}
+		says: saysReadKind(w.c, schema) || claimsAll(w.c, schema, claims) || declaresUnion(schema) && !keptByTheBody(w.c, schema)}
 	if nullIdiom(w.c, schema) {
 		// The null is the reference's, which the policy widens (nulls.widenRef).
 		own.read.kinds, own.says = kindAny, false

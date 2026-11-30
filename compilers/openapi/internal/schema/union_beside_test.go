@@ -1235,3 +1235,52 @@ func TestUnion_SeveralOneOfsReadEachAgainstTheRest(t *testing.T) {
 	require.Len(t, warned, 1, "unions sharing no value draw the one report that the conjuncts share none")
 	assert.False(t, strings.HasSuffix(string(warned[0].Provenance.Pointer), "/oneOf"), warned[0].Message)
 }
+
+// twinSpellings writes a union beside body flat, the union on an entry, the
+// body on an entry and both on entries, keyed by spelling.
+func twinSpellings(body, union string) map[string]string {
+	return map[string]string{
+		"Flat":          "{" + body + ", " + union + "}",
+		"UnionOnEntry":  "{" + body + ", allOf: [{" + union + "}]}",
+		"BodyOnEntry":   "{allOf: [{" + body + "}], " + union + "}",
+		"BothOnEntries": "{allOf: [{" + body + "}, {" + union + "}]}",
+	}
+}
+
+// TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin holds a body's
+// type and format, beside a union its node keeps or conjoins, to what the flat
+// spelling makes of them in every spelling, the type alone on an entry among
+// them, at 3.0 and 3.1: an array's type is read, keeping the union alone, and
+// a string's format no conjoined Union holds is kept with an info, never
+// dropped (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		arrays := twinSpellings("type: array, items: {type: integer}", "oneOf: [{type: array, maxItems: 5}, {type: boolean}]")
+		arrays["KindOnEntry"] = "{items: {type: integer}, oneOf: [{type: array, maxItems: 5}, {type: boolean}], allOf: [{type: array}]}"
+		formats := twinSpellings("type: string, format: date-time", "oneOf: [{format: uuid}, {format: date}]")
+		var written strings.Builder
+		for name, schema := range arrays {
+			written.WriteString("    A" + name + ": " + schema + "\n")
+		}
+		for name, schema := range formats {
+			written.WriteString("    F" + name + ": " + schema + "\n")
+		}
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, written.String()))
+		openapitest.RequireNoErrorDiags(t, diags)
+		for name := range arrays {
+			list, ok := typeByName(doc, "A"+name).(*ir.List)
+			require.True(t, ok, "%s A%s: got %T", version, name, typeByName(doc, "A"+name))
+			assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), list.ElementType.Target, name)
+			assert.Equal(t, []string{"openapi:oneOf"}, slices.Sorted(maps.Keys(list.Unmodeled)), "%s A%s keeps the union alone", version, name)
+		}
+		for name := range formats {
+			union, ok := typeByName(doc, "F"+name).(*ir.Union)
+			require.True(t, ok, "%s F%s: got %T", version, name, typeByName(doc, "F"+name))
+			require.Len(t, union.Variants, 2, name)
+			kept, ok := union.Unmodeled["openapi:format"]
+			require.True(t, ok, "%s F%s keeps the body's format", version, name)
+			assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason, name)
+		}
+	}
+}

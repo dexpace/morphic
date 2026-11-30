@@ -185,6 +185,13 @@ func finishEntryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, re
 	}
 }
 
+// conjoinsOwnUnion reports whether position writes the union its conjunction
+// elects and lowers it as the Union of its live branches conjoined with the
+// body's kind (unionConjoined).
+func conjoinsOwnUnion(loweringContext lowering.Ctx, position *statement.Schema) bool {
+	return ownsElectedUnion(loweringContext, position) && readElectedUnion(loweringContext, position).standing == unionConjoined
+}
+
 // passingOverEnum is read, a reader of what an entry writes, but reading no
 // enum where passed says a const elected elsewhere passes it over, so it is
 // kept as the same enum written beside the const is.
@@ -248,6 +255,10 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 	_, set := valueSetPrincipal(refinementValue)
 	return func(key string) bool {
 		switch {
+		case (key == "format" || slices.Contains(contentKeywords, key)) && conjoinsOwnUnion(loweringContext, position):
+			// The Union of the conjoined branches holds no format or
+			// encoding of the body, which it keeps as written flat.
+			return false
 		case key == "allOf" && allOfEntryValue.wrapper, speaks(key) && folds(loweringContext, bs, key, homes), collapsed && unionKeyword(key):
 			return true
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, position, bs),
