@@ -108,6 +108,9 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	foldedEntries := allOfEntryFoldingOf(loweringContext, schema)
 	admissionReader := newAdmissionReader(loweringContext)
 	pair := writesUnionPair(schema, refinement.comp)
+	if refinement.principal == nil {
+		refinement.held = undecidedHeld(loweringContext, refinement.held, schema)
+	}
 	residues := make([][]string, len(refinement.comp.entries))
 	for i, entry := range refinement.comp.entries {
 		// A $ref principal keeps what is written beside it on its alias. An
@@ -210,6 +213,23 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 			return said(admissionReaderValue, refinementValue, typed, bs, key)
 		}
 	}
+}
+
+// undecidedHeld returns held, what the keywords beside schema's allOf admit
+// where it elects no entry, as the node the position lowers to admits: held to
+// the kinds its conjuncts admit together where it is typed by them
+// (undecidedTypes), so an entry's type naming those restates the node.
+func undecidedHeld(loweringContext lowering.Ctx, held admitted, schema *statement.Schema) admitted {
+	typingValue := typingOf(loweringContext, schema)
+	if typingValue.by != byConjuncts || typingValue.top() {
+		return held
+	}
+	var kinds kindSet
+	for _, st := range typingValue.types {
+		kinds |= typeKinds(st)
+	}
+	held.kinds &= kinds | kindNull
+	return held
 }
 
 // passesOverEnum reports whether schema's own election lowers its const and

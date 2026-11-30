@@ -155,3 +155,19 @@ func TestContentEncoding_OnAnotherConjunctReadsTheFormatAsFlat(t *testing.T) {
 		}},
 	}, reachSites())
 }
+
+// TestContentEncoding_SplitAcrossConjunctsNamingOneTypeLowersAsFlat holds the
+// content vocabulary split across conjuncts that each write the same type to
+// the schema writing it flat, at every site and in either order: no conjunct
+// is the one the position lowers from, the vocabulary reaches any conjunct,
+// and the type each writes the string node restates, so it is neither kept
+// nor reported.
+func TestContentEncoding_SplitAcrossConjunctsNamingOneTypeLowersAsFlat(t *testing.T) {
+	t.Parallel()
+	assertLowersAsFlat(t, []flatTwin{
+		{"the vocabulary split", "{type: string, contentEncoding: base64, contentMediaType: text/plain}", onlyDialect, []string{
+			"{allOf: [{type: string, contentEncoding: base64}, {type: string, contentMediaType: text/plain}]}",
+			"{allOf: [{type: string, contentMediaType: text/plain}, {type: string, contentEncoding: base64}]}",
+		}},
+	}, reachSites())
+}
