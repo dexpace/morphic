@@ -127,3 +127,43 @@ func TestUnionBeside_ARefBodysNotesStayThePositions(t *testing.T) {
 	own := typeByName(doc, "Own").(*ir.Union)
 	assert.Equal(t, "b", doc.Types[own.Variants[1].Type.Target].Common().Docs.Description, "a branch's notes are its variant's")
 }
+
+// TestUnionBeside_AHolderWritingMoreIsNoRefBody holds a union written on an
+// allOf entry that writes a $ref or an allOf of its own beside it to no body
+// of one $ref: the conjunction of each branch would leave that entry out, and
+// with it what it writes, so the position lowers as before, losing neither.
+func TestUnionBeside_AHolderWritingMoreIsNoRefBody(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string, maxLength: 40}
+    X: {type: string, pattern: '^x'}
+    Two: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/X', oneOf: [{format: uuid}, {format: date}]}]}
+    Wrap: {allOf: [{$ref: '#/components/schemas/B'}, {oneOf: [{format: uuid}, {format: date}], allOf: [{maxLength: 5}]}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	two, ok := typeByName(doc, "Two").(*ir.Scalar)
+	require.True(t, ok, "Two; got %T", typeByName(doc, "Two"))
+	kept, isKept := two.Unmodeled["openapi:$ref"]
+	require.True(t, isKept, "the entry's $ref is kept")
+	assert.JSONEq(t, `"#/components/schemas/X"`, string(kept.Value))
+	wrap, ok := typeByName(doc, "Wrap").(*ir.Scalar)
+	require.True(t, ok, "Wrap; got %T", typeByName(doc, "Wrap"))
+	require.NotNil(t, wrap.Constraints)
+	assert.Equal(t, int64(5), *wrap.Constraints.MaxLength, "the entry's own allOf is read")
+}
+
+// TestUnionBeside_ABodyTypedApartIsNoRefBody holds a body whose type, written
+// beside its $ref or on an entry of its allOf, names another kind than the
+// $ref's target to no body of one $ref, alike in either spelling: its
+// conjuncts share no value, which no variant conjoins.
+func TestUnionBeside_ABodyTypedApartIsNoRefBody(t *testing.T) {
+	t.Parallel()
+	doc, _ := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string}
+    Own: {allOf: [{$ref: '#/components/schemas/B'}], type: integer, oneOf: [{format: uuid}, {format: date}]}
+    Entry: {allOf: [{$ref: '#/components/schemas/B'}, {type: integer}], oneOf: [{format: uuid}, {format: date}]}
+`))
+	for _, name := range []string{"Own", "Entry"} {
+		_, isUnion := typeByName(doc, name).(*ir.Union)
+		assert.False(t, isUnion, "%s's body is typed apart from its $ref", name)
+	}
+	assert.Equal(t, typeByName(doc, "Own").Kind(), typeByName(doc, "Entry").Kind(), "alike in either spelling")
+}

@@ -26,7 +26,7 @@ type refBody struct {
 // refBodyOf returns the body of schema's conjunction where it holds one $ref,
 // whose chain ends within its bounds on a schema of one primitive kind no enum
 // is (scalarChainOf), and beside it, of a shape, only a type naming that kind
-// and the bounds that kind takes; the union it elects, passing over none,
+// and value bounds, on schema or its inline entries; the union it elects, passing over none,
 // written by schema or by an inline entry of its allOf writing nothing else of
 // a shape. Each live branch of that union is the allOf of the body and itself
 // (refConjoinedVariant).
@@ -40,43 +40,47 @@ func refBodyOf(loweringContext lowering.Ctx, schema *statement.Schema) (refBody,
 	if elected.holder == schema {
 		holder = ""
 	}
-	ref, one := oneRefEntry(loweringContext, schema, holder)
+	ref, writers, one := oneRefEntry(loweringContext, schema, holder)
 	if !one {
 		return refBody{}, false
 	}
 	chain, within := scalarChainOf(loweringContext, ref)
-	if !within || !chain.ok || chain.root.enum || !writesOnlyBound(schema, chain.root.jsonType) {
+	if !within || !chain.ok || chain.root.enum || slices.ContainsFunc(writers, func(writer *statement.Schema) bool {
+		return !writesOnlyBound(writer, chain.root.jsonType)
+	}) {
 		return refBody{}, false
 	}
 	return refBody{root: chain.root, holder: holder}, true
 }
 
 // oneRefEntry returns the one $ref among the conjuncts of schema's flattened
-// allOf, its own $ref among them, where every other conjunct but holder, a
-// direct entry writing the union and nothing else of a shape, writes nothing
-// of a shape but a type and bounds (writesOnlyBound, read against the $ref's
-// kind by refBodyOf), and false otherwise.
-func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema, holder jsontext.Pointer) (*statement.Statement, bool) {
+// allOf, its own $ref among them, and schema and its other inline conjuncts,
+// which refBodyOf holds to a type naming the $ref's kind and bounds
+// (writesOnlyBound), where holder is a direct entry writing the union and
+// nothing else of a shape, no $ref and no allOf; and false otherwise.
+func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema, holder jsontext.Pointer) (*statement.Statement, []*statement.Schema, bool) {
 	if holder != "" && (strings.Count(string(holder), "/") != 2 || !strings.HasPrefix(string(holder), "/allOf/")) {
-		return nil, false
+		return nil, nil, false
 	}
 	var ref *statement.Statement
+	writers := []*statement.Schema{schema}
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
+		held := holder != "" && (entry.Rel == holder || strings.HasPrefix(string(entry.Rel), string(holder)+"/"))
 		switch {
-		case !stated(entry.Schema):
-		case entry.Rel == holder && holder != "":
-			if writesBesideUnion(entry.Schema) {
-				return nil, false
-			}
+		case held && (entry.Rel != holder || entry.Ref != nil || entry.Wrapper || writesBesideUnion(entry.Schema)):
+			// The conjunction leaves the holder out whole, so it holds the
+			// union alone.
+			return nil, nil, false
+		case held, !stated(entry.Schema):
 		case entry.Ref != nil && ref != nil, entry.Wrapper, entry.Capped:
-			return nil, false
+			return nil, nil, false
 		case entry.Ref != nil:
 			ref = loweringContext.Statements().Read(entry.Schema)
-		case !writesOnlyBound(entry.Schema, ""):
-			return nil, false
+		default:
+			writers = append(writers, entry.Schema)
 		}
 	}
-	return ref, ref != nil
+	return ref, writers, ref != nil
 }
 
 // writesOnlyBound reports whether schema writes, of a shape, only a type
