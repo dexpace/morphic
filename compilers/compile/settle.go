@@ -5,6 +5,7 @@ package compile
 
 import (
 	"context"
+	"crypto/sha256"
 	"maps"
 	"slices"
 
@@ -67,7 +68,7 @@ func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	pending := slices.Concat(t.completing, t.pending)
 	t.completing, t.pending = nil, nil
 	diags := make([]ir.Diagnostic, 0, len(pending))
-	copies := aliasCopies{named: map[ir.TypeID]ir.TypeID{}, encoded: map[ir.TypeID]string{}}
+	copies := aliasCopies{named: map[ir.TypeID]ir.TypeID{}, encoded: map[ir.TypeID][sha256.Size]byte{}}
 	copies.copyAliases(t.reg, slices.Collect(maps.Keys(t.reg)))
 	for _, settlement := range pending {
 		if ctx.Err() != nil {
