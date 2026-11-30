@@ -18,6 +18,10 @@ type nullVerdicts struct {
 	of         map[*statement.Statement]nullReading
 	reads      int
 	aliasReads int
+	// overran holds the members of a cycle whose fixpoint passed its bound
+	// (fixpointReadLimit), which no component can, so their verdicts are not
+	// to be trusted (nullBoundFindings).
+	overran map[*statement.Statement]bool
 }
 
 // nullVerdictsKey keys the run's nullVerdicts.
@@ -26,7 +30,7 @@ type nullVerdictsKey struct{}
 // nullVerdictStore returns the run's nullVerdicts, made on the first ask.
 func nullVerdictStore(loweringContext lowering.Ctx) *nullVerdicts {
 	return lowering.ReadOncePerRun(loweringContext, nullVerdictsKey{}, func() *nullVerdicts {
-		return &nullVerdicts{of: map[*statement.Statement]nullReading{}}
+		return &nullVerdicts{of: map[*statement.Statement]nullReading{}, overran: map[*statement.Statement]bool{}}
 	})
 }
 
@@ -232,8 +236,9 @@ func readNullCounted(loweringContext lowering.Ctx, store *nullVerdicts, st *stat
 // settles in time linear in its edges, the same wherever the walk entered it.
 func settleNullCycle(loweringContext lowering.Ctx, store *nullVerdicts, members []*statement.Statement) {
 	cycle := newNullCycle(loweringContext, members)
-	forbidden := cycle.fixpoint(loweringContext, store, func(int) nullReading { return nullReadingAlike(nullSilent) }, keepingForbidden)
-	admitted := cycle.fixpoint(loweringContext, store, func(i int) nullReading { return keepingForbidden(forbidden[i]) },
+	limit := cycle.fixpointReadLimit()
+	forbidden := cycle.fixpoint(loweringContext, store, limit, func(int) nullReading { return nullReadingAlike(nullSilent) }, keepingForbidden)
+	admitted := cycle.fixpoint(loweringContext, store, limit, func(i int) nullReading { return keepingForbidden(forbidden[i]) },
 		func(read nullReading) nullReading { return read })
 	for i, st := range members {
 		store.of[st] = admitted[i]
@@ -264,6 +269,22 @@ func newNullCycle(loweringContext lowering.Ctx, members []*statement.Statement) 
 	return cycle
 }
 
+// nullReadingHeight is how often one member's answer changes in a fixpoint
+// at most: each of a reading's two verdicts only grows, through the four
+// values a verdict takes, three steps each.
+const nullReadingHeight = 6
+
+// fixpointReadLimit is the most reads one fixpoint over c makes: each member
+// once, and each member once more for each change a member it reads makes,
+// which nullReadingHeight bounds per member, so once per edge per change.
+func (c nullCycle) fixpointReadLimit() int {
+	edges := 0
+	for _, readers := range c.readers {
+		edges += len(readers)
+	}
+	return len(c.members) + nullReadingHeight*edges
+}
+
 // keepingForbidden is read where it forbids null, under each reading, and
 // silent otherwise: the first fixpoint's answer, which only a forbidding
 // verdict passes on.
@@ -284,8 +305,12 @@ func keepForbidden(verdict nullVerdict) nullVerdict {
 // far and the settled verdicts outside it, and re-read where one it reads
 // changed, until none changes. The second fixpoint starts each member the
 // first found forbidding null forbidding it, so its readNull answers forbid
-// exactly there, and every answer only grows.
-func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullVerdicts, start func(int) nullReading, answer func(nullReading) nullReading) []nullReading {
+// exactly there, and every answer only grows. It reads limit times at most
+// (fixpointReadLimit), which no component reaches; one that would is recorded
+// as overrun.
+func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullVerdicts, limit int, start func(int) nullReading,
+	answer func(nullReading) nullReading,
+) []nullReading {
 	answers := make([]nullReading, len(c.members))
 	pending := make([]bool, len(c.members))
 	work := make([]int, 0, len(c.members))
@@ -299,7 +324,13 @@ func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullVerdicts, s
 		}
 		return store.of[st]
 	}
-	for len(work) > 0 {
+	for reads := 0; len(work) > 0; reads++ {
+		if reads == limit {
+			for _, st := range c.members {
+				store.overran[st] = true
+			}
+			break
+		}
 		i := work[len(work)-1]
 		work, pending[i] = work[:len(work)-1], false
 		next := answer(readNullCounted(loweringContext, store, c.members[i], dep))

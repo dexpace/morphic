@@ -9,6 +9,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
@@ -140,7 +141,19 @@ func schemaNullRef(loweringContext lowering.Ctx, target ir.TypeID, schema *state
 // refNullRef is schemaNullRef for the statement js, a $ref usage among them,
 // read across the reference.
 func refNullRef(loweringContext lowering.Ctx, target ir.TypeID, js *statement.Statement, site nullSite) (ir.TypeRef, []ir.Diagnostic) {
-	return nullVerdictOf(loweringContext, js).ref(loweringContext, target), nullFindings(loweringContext, js, site)
+	ref := nullVerdictOf(loweringContext, js).ref(loweringContext, target)
+	return ref, append(nullFindings(loweringContext, js, site), nullBoundFindings(loweringContext, js, site)...)
+}
+
+// nullBoundFindings is the error js, written at site, draws where the
+// fixpoint settling the cycle holding it passed its bound (fixpointReadLimit),
+// which no cycle can: its null is the compiler's fault, not the source's.
+func nullBoundFindings(loweringContext lowering.Ctx, js *statement.Statement, site nullSite) []ir.Diagnostic {
+	if !site.ok || !nullVerdictStore(loweringContext).overran[js] {
+		return nil
+	}
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, site.at,
+		"the null this schema admits was read past the bound its cycle's fixpoint is held to, which no cycle reaches")}
 }
 
 // nullSite is where a schema the null reading reports on is written, or none.
