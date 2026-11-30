@@ -208,8 +208,8 @@ func TestUnion_ANullOnlyOutcomeLowersAsItsNullTwin(t *testing.T) {
 	for version, written := range bodies {
 		spellings := twinSpellings(written[0], "oneOf: [{type: integer}, "+written[1]+"]")
 		var schemas strings.Builder
-		for name, schema := range spellings {
-			schemas.WriteString("    " + name + ": " + schema + "\n")
+		for name, spelled := range spellings {
+			schemas.WriteString("    " + name + ": " + spelled + "\n")
 		}
 		for _, off := range []bool{false, true} {
 			doc, diags := schema.LowerSpecWith(t, openapitest.ComponentSpecVer(version, schemas.String()),
@@ -228,5 +228,105 @@ func TestUnion_ANullOnlyOutcomeLowersAsItsNullTwin(t *testing.T) {
 				assert.Contains(t, warned[0].Message, "oneOf/0: integer", label)
 			}
 		}
+	}
+}
+
+// TestUnion_AOneOfRefusesANullItsBranchesShare holds a oneOf of two format
+// branches beside a string admitting null, in every spelling, to the Union of
+// the two formats behind a reference null matches more than one branch of,
+// which the oneOf refuses: at 3.1, and at 3.0 with the policy off, no null,
+// with one warning at the oneOf naming both branches; at 3.0 with it on, the
+// nullable the policy reads, marked inferred
+// (docs/compilers/openapi.md#union-null-only).
+func TestUnion_AOneOfRefusesANullItsBranchesShare(t *testing.T) {
+	t.Parallel()
+	bodies := map[string]string{"3.1.0": "type: [string, 'null']", "3.0.3": "type: string, nullable: true"}
+	for version, body := range bodies {
+		spellings := twinSpellings(body, "oneOf: [{format: uuid}, {format: date}]")
+		var schemas strings.Builder
+		holder := "    Holder:\n      type: object\n      properties:\n"
+		for name, spelled := range spellings {
+			schemas.WriteString("    " + name + ": " + spelled + "\n")
+			holder += "        p" + name + ": {$ref: '#/components/schemas/" + name + "'}\n"
+		}
+		for _, off := range []bool{false, true} {
+			doc, diags := schema.LowerSpecWith(t, openapitest.ComponentSpecVer(version, schemas.String()+holder),
+				lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
+			openapitest.RequireNoErrorDiags(t, diags)
+			holderModel, ok := typeByName(doc, "Holder").(*ir.Model)
+			require.True(t, ok)
+			properties := openapitest.PropertiesByWire(holderModel.Properties)
+			widened := version == "3.0.3" && !off
+			for name := range spellings {
+				label := fmt.Sprintf("%s %s off=%t", version, name, off)
+				union, ok := typeByName(doc, name).(*ir.Union)
+				require.True(t, ok, "%s: got %T", label, typeByName(doc, name))
+				assert.Len(t, union.Variants, 2, label)
+				assert.Equal(t, widened, properties["p"+name].Type.Nullable, label)
+				warned := warningsUnder(diags, name)
+				if widened {
+					assert.Empty(t, warned, label)
+					assert.Equal(t, lowering.NullableInferenceHeuristic, properties["p"+name].Type.Inferred, label)
+					continue
+				}
+				require.Len(t, warned, 1, label)
+				assert.True(t, strings.HasSuffix(string(warned[0].Provenance.Pointer), "/oneOf"), label)
+				assert.Contains(t, warned[0].Message, "oneOf/0, oneOf/1", label)
+			}
+		}
+	}
+}
+
+// TestUnion_AOneOfReadPastTheNullWalkRefusesNothing holds a oneOf whose third
+// branch the null walk cannot finish, beside a string admitting null, to a
+// oneOf refusing no null: what the walk left unread may keep null out, so the
+// reference admits null and nothing is reported of it.
+func TestUnion_AOneOfReadPastTheNullWalkRefusesNothing(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
+	var written strings.Builder
+	written.WriteString("    Past: {type: [string, 'null'], oneOf: [{format: uuid}, {format: date}, {allOf: [" + ref("B0") + "]}]}\n")
+	written.WriteString("    Holder: {type: object, properties: {p: " + ref("Past") + "}}\n")
+	for i := range 300 {
+		fmt.Fprintf(&written, "    B%d: {allOf: [%s]}\n", i, ref(fmt.Sprintf("B%d", i+1)))
+	}
+	written.WriteString("    B300: {type: string}\n")
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+	openapitest.RequireNoErrorDiags(t, diags)
+	holder, ok := typeByName(doc, "Holder").(*ir.Model)
+	require.True(t, ok)
+	assert.True(t, openapitest.PropertiesByWire(holder.Properties)["p"].Type.Nullable, "a cut read refuses no null")
+	for _, diagnostic := range warningsUnder(diags, "Past") {
+		assert.NotContains(t, diagnostic.Message, "null matches", diagnostic.Message)
+	}
+}
+
+// TestUnionBeside_ADeadBranchBesideAnObjectOrAStringIsNamedByWhatTheBodyAdmits
+// holds the report of a boolean branch beside an object or a string to the
+// kinds the body admits, never objects alone.
+func TestUnionBeside_ADeadBranchBesideAnObjectOrAStringIsNamedByWhatTheBodyAdmits(t *testing.T) {
+	t.Parallel()
+	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    A: {type: object, properties: {a: {type: string}}}\n"+
+		"    OS: {type: [object, string], oneOf: [{$ref: '#/components/schemas/A'}, {type: boolean}]}\n"))
+	warned := warningsUnder(diags, "OS")
+	require.Len(t, warned, 1)
+	assert.Contains(t, warned[0].Message, "admits only an instance of type object or string, and 1 of its branches admits none of them")
+}
+
+// TestUnion_AOneOfLeadingRoundToItselfIsReadOnce holds a oneOf whose branch
+// leads back to its own schema, directly, through another such schema and
+// through an allOf, beside a string admitting null, to a compile that ends:
+// reading whether the oneOf refuses null reads each branch apart from any
+// union reading, so no reading enters itself again.
+func TestUnion_AOneOfLeadingRoundToItselfIsReadOnce(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    S: {type: [string, 'null'], oneOf: [{format: uuid}, {$ref: '#/components/schemas/S'}]}
+    A: {type: [string, 'null'], oneOf: [{format: uuid}, {$ref: '#/components/schemas/B'}]}
+    B: {type: [string, 'null'], oneOf: [{format: date}, {$ref: '#/components/schemas/A'}]}
+    C: {type: [string, 'null'], oneOf: [{format: uuid}, {allOf: [{$ref: '#/components/schemas/C'}]}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"S", "A", "B", "C"} {
+		assert.NotNil(t, typeByName(doc, name), name)
 	}
 }

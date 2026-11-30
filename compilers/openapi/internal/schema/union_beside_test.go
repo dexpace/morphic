@@ -1260,11 +1260,11 @@ func TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin(t *testing.T) {
 		arrays["KindOnEntry"] = "{items: {type: integer}, oneOf: [{type: array, maxItems: 5}, {type: boolean}], allOf: [{type: array}]}"
 		formats := twinSpellings("type: string, format: date-time", "oneOf: [{format: uuid}, {format: date}]")
 		var written strings.Builder
-		for name, schema := range arrays {
-			written.WriteString("    A" + name + ": " + schema + "\n")
+		for name, spelled := range arrays {
+			written.WriteString("    A" + name + ": " + spelled + "\n")
 		}
-		for name, schema := range formats {
-			written.WriteString("    F" + name + ": " + schema + "\n")
+		for name, spelled := range formats {
+			written.WriteString("    F" + name + ": " + spelled + "\n")
 		}
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, written.String()))
 		openapitest.RequireNoErrorDiags(t, diags)
@@ -1311,11 +1311,11 @@ func TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat(t *testing.T) {
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		written := "    X: {type: object, properties: {kind: {type: string}, type: {type: string}}}\n" +
 			"    Y: {type: object, properties: {kind: {type: string}, type: {type: string}}}\n"
-		for name, schema := range routed {
-			written += "    " + name + ": " + schema + "\n"
+		for name, spelled := range routed {
+			written += "    " + name + ": " + spelled + "\n"
 		}
-		for name, schema := range apart {
-			written += "    " + name + ": " + schema + "\n"
+		for name, spelled := range apart {
+			written += "    " + name + ": " + spelled + "\n"
 		}
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, written))
 		openapitest.RequireNoErrorDiags(t, diags)

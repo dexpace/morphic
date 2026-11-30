@@ -262,6 +262,11 @@ type unionReading struct {
 	// nullTwice marks a oneOf two branches of which share the rest's null
 	// and no other value, so it refuses that null too.
 	nullTwice bool
+	// refusesNull marks a oneOf beside a rest naming a kind and admitting
+	// null, more than one live branch of which leaves that null in, so null
+	// matches each and the oneOf refuses it (oneOfLeavesNullTwice), where the
+	// reference holds the union's null.
+	refusesNull bool
 	// widened marks a conjunction the nullable-inference policy reads as
 	// admitting null while no branch lives (policyWidens): the position is
 	// null alone, its dead branches reported at the union. lifted is the
@@ -317,8 +322,38 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 			out.standing, out.kind = bodyStanding(loweringContext, schema, elected, fates, out.dead)
 		}
 		out.widened = out.widened && out.standing == unionLeavesNullAlone
+		// A union distributed over a body holds null on its variants, each
+		// as its branch does, so it refuses none on the reference.
+		out.refusesNull = elected.keyword == "oneOf" && !holdsNullOnVariants(out.standing) && !out.nullTwice &&
+			rest.kinds&kindNull != 0 && rest.kinds&^kindNull != anyInstance && len(oneOfLeavesNullTwice(loweringContext, elected.branches(), out.dead)) > 1
 		return out
 	})
+}
+
+// holdsNullOnVariants reports whether a union standing so holds null on its
+// variants rather than the reference: one distributed over a body
+// (unionBesideAModel, unionByKind), and one leaving null alone, which is it.
+func holdsNullOnVariants(standing unionStanding) bool {
+	return standing == unionBesideAModel || standing == unionByKind || standing == unionLeavesNullAlone
+}
+
+// oneOfLeavesNullTwice returns the indexes of the branches of a oneOf, those
+// dead marks aside, that leave null in, each read as the variants reader
+// reads it under the policy's reading, and none where the read is cut short:
+// where two or more do, null matches each, which the oneOf refuses.
+func oneOfLeavesNullTwice(loweringContext lowering.Ctx, branches []statement.Subschema, dead []bool) []int {
+	nullsValue := newNulls(loweringContext)
+	nullsValue.variants, nullsValue.apart = true, true
+	var out []int
+	for i, b := range branches {
+		if !dead[i] && !nullsValue.conjunct(loweringContext.Statements().Subschema(b), nullSite{}).forbids(loweringContext) {
+			out = append(out, i)
+		}
+	}
+	if nullsValue.conjuncts.Exhausted() {
+		return nil
+	}
+	return out
 }
 
 // deadStanding returns how a union of keyword whose branches are fates stands

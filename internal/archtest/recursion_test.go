@@ -60,15 +60,19 @@ var loweringRecursions = [][]string{
 	// reaches the decisions of the schemas it lands on, each of which reads its
 	// own conjunction: a reading begun inside another reads nothing, and each
 	// is read once a run, so the reading nests once. A schema's null asks of
-	// its union reading whether the policy lifts a branch's null (liftNull), and
-	// a decision whether its principal leaves null alone (markNullAlone).
+	// its union reading whether the policy lifts a branch's null (liftNull) or
+	// its oneOf refuses null (oneOfLeavesNullTwice), whose read of the branches
+	// asks no union reading back (nulls.apart), and a decision whether its
+	// principal leaves null alone (markNullAlone) or the body's node keeps its
+	// union (keptByTheBody).
 	{
-		"admissionReader.conjuncts", "allOfDecides", "allOfEntryFoldingOf", "branchFate",
+		"NullAlone", "admissionReader.conjuncts", "allOfDecides", "allOfEntryFoldingOf", "branchFate",
 		"classifyUnionSiblings", "decide", "decisionOf", "distributesUnion", "electedBranchFate",
-		"electionRead.elect", "entriesCut", "foldingAllOfEntries", "hasUnionSiblings", "markNullAlone",
-		"mayAdmitNull", "nullReadCut", "nullableFoldingEntries", "nulls.allOf", "nulls.branchesNull",
-		"nulls.conjunct", "nulls.keywords", "nulls.lands", "nulls.liftNull", "nulls.ref", "nulls.schema",
-		"nulls.usage", "nulls.valueParts", "nulls.variantsNull", "nulls.widenByEntry", "pairForbidsNull", "pairKeepsNullOut",
+		"electionRead.elect", "entriesCut", "foldingAllOfEntries", "hasUnionSiblings", "keptByTheBody", "markNullAlone",
+		"mayAdmitNull", "nullAloneReading", "nullBranch", "nullReadCut", "nullableFoldingEntries", "nulls.allOf",
+		"nulls.branchesNull", "nulls.conjunct", "nulls.keywords", "nulls.lands", "nulls.liftNull", "nulls.ref",
+		"nulls.schema", "nulls.usage", "nulls.valueParts", "nulls.variantsNull", "nulls.why", "nulls.widen",
+		"nulls.widenByEntry", "oneOfLeavesNullTwice", "pairForbidsNull", "pairKeepsNullOut",
 		"pairMayAdmitNull", "readAllOfEntryFolding", "readElectedUnion", "restOfConjunction",
 		"unionAside", "unionLoweredAlone", "unionNullReading", "unionPrincipal", "valueNulls",
 	},
