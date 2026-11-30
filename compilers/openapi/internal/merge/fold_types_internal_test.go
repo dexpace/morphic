@@ -168,10 +168,11 @@ func TestFold_ADroppedTypeTakesNothingWithItEvenUnjudged(t *testing.T) {
 
 // TestFold_TheJudgmentsVerdictIsWhatIsReported pins the three
 // paths of the fold: a disjoint pair warns, an overlapping pair draws an info,
-// and one target declared twice judges null alone and adopts a default.
+// and one target declared twice judges null alone and adopts a default its type
+// admits.
 func TestFold_TheJudgmentsVerdictIsWhatIsReported(t *testing.T) {
 	t.Parallel()
-	value := stringValue("x")
+	value := number("1")
 	for _, tc := range []struct {
 		name      string
 		a, b      ir.TypeID

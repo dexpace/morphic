@@ -122,6 +122,11 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 	case *ir.Scalar:
 		out := *n
 		return &out, sameKind[*ir.Scalar](nodes)
+	case *ir.Union:
+		// Unions meet only where their variants are the same (unionsAlike), so
+		// the node is the first's, holding the bounds every one says.
+		out := *n
+		return &out, sameKind[*ir.Union](nodes)
 	case *ir.Enum:
 		out := *n
 		out.Members = sharedBy(n.Members, nodes[1:])

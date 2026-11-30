@@ -86,6 +86,20 @@ type registry struct {
 	// readings are the run's readings of its alias chains, which every alias
 	// walk reads through (Merger.AliasChainReadings).
 	readings *AliasChainReadings
+	// admission is the run's value admission reader
+	// (Merger.ValueAdmissionReader).
+	admission *ir.ValueAdmissionReader
+}
+
+// valueAdmission returns the value admission reader r judges values through:
+// the run's, or, for a registry naming none, one of its own over resolve, as
+// a step of a cycle's fold reads the nodes it staged, which no reader held for
+// the run reads.
+func (r registry) valueAdmission() *ir.ValueAdmissionReader {
+	if r.admission != nil {
+		return r.admission
+	}
+	return NewFoldValueAdmissionReader(r.resolve, ir.NewAliasChainIndex(r.resolve))
 }
 
 // chains returns the readings r reads alias chains through: the run's, or,
@@ -518,10 +532,10 @@ func (r registry) unaliased(td ir.TypeDef) ir.TypeDef {
 // and resolves to kindNode, from td's side. Anything but a literal, such as a
 // union, is unrelated to it. A literal overlaps it, since which values meet is
 // not decided here, unless a held format narrows valueKindValue. Then the
-// literal is disjoint where kindRef refuses its value, as against a kind with a
-// judge, narrower where kindRef admits it and says nothing more
-// (saysOnlyFormat), and otherwise judged by what else kindNode says
-// (literalBesideDetail).
+// literal is disjoint where the value admission reader says kindRef refuses its
+// value, as against a kind with a judge, overlapping where it cannot tell,
+// narrower where kindRef admits it and says nothing more (saysOnlyFormat), and
+// otherwise judged by what else kindNode says (literalBesideDetail).
 func (j typeJudge) againstKind(td ir.TypeDef, kindRef ir.TypeRef, kindNode ir.TypeDef, valueKindValue valueKind) relation {
 	lit, ok := td.(*ir.Literal)
 	switch {
@@ -529,13 +543,18 @@ func (j typeJudge) againstKind(td ir.TypeDef, kindRef ir.TypeRef, kindNode ir.Ty
 		return relUnrelated
 	case valueKindValue.format == "":
 		return relOverlap
-	case !j.admits(kindRef, lit.Value):
-		return relDisjoint
-	case saysOnlyFormat(kindNode):
-		return firstTypeIsNarrower
-	default:
-		return j.literalBesideDetail(lit, kindNode)
 	}
+	admission := j.valueAdmission().Admits(kindRef, lit.Value)
+	if admission == ir.AdmitsNo {
+		return relDisjoint
+	}
+	if admission != ir.AdmitsYes {
+		return relOverlap
+	}
+	if saysOnlyFormat(kindNode) {
+		return firstTypeIsNarrower
+	}
+	return j.literalBesideDetail(lit, kindNode)
 }
 
 // saysOnlyFormat reports whether td is a Scalar saying nothing but its base, a
@@ -1188,82 +1207,6 @@ func kindUnder(enc *ir.Encoding, primitiveKind ir.PrimitiveKind) valueKind {
 // by its JSON type, which no encoding name changes.
 func rewritesText(enc *ir.Encoding, primitiveKind ir.PrimitiveKind) bool {
 	return enc != nil && enc.Name != "" && typeformat.Relate(primitiveKind, ir.PrimitiveString) == typeformat.ANarrower
-}
-
-// admits reports whether value is a value of the type ref names. A null is
-// judged against ref.Nullable, or the top type; any other value against the
-// type: a bare primitive by its kind, an Enum by its members, a Literal by its
-// value, a Scalar by its base and its Encoding (encodingAdmits), and a list or
-// map by each member. A Scalar, list or map also holds value to its Constraints
-// (admitsConstraints). Nesting past maxJudgeDepth is refused.
-func (r registry) admits(ref ir.TypeRef, value ir.Value) bool { return r.admitsAt(ref, value, 0) }
-
-func (r registry) admitsAt(ref ir.TypeRef, value ir.Value, depth int) bool {
-	td, ok := r.resolve(ref.Target)
-	if !ok || depth > maxJudgeDepth {
-		return false
-	}
-	if value.Kind == ir.ValueNull {
-		return ref.Nullable || isTop(td)
-	}
-	switch t := td.(type) {
-	case *ir.Primitive:
-		return ir.PrimitiveAdmits(t.PrimitiveKind, value)
-	case *ir.Any:
-		return true
-	case *ir.Enum:
-		for _, enumMember := range t.Members {
-			if sameValue(enumMember.Value, value) {
-				return true
-			}
-		}
-		return false
-	case *ir.Literal:
-		return sameValue(t.Value, value)
-	case *ir.Scalar:
-		return t.Base != nil && encodingAdmits(t.Encoding, value) && admitsConstraints(t.Constraints, value, depth) &&
-			r.admitsAt(*t.Base, value, depth+1)
-	case *ir.List:
-		return value.Kind == ir.ValueList && admitsConstraints(t.Constraints, value, depth) && r.admitsAll(t.ElementType, value.List, depth)
-	case *ir.MapT:
-		return value.Kind == ir.ValueObject && admitsConstraints(t.Constraints, value, depth) &&
-			r.admitsFields(t.Value, value.Object, depth)
-	default:
-		return false
-	}
-}
-
-// encodingAdmits reports whether a Scalar with the Encoding enc lets value
-// through: any value where it has none, and otherwise only one its held format
-// admits (heldFormat), since any other encoding's wire form need not be the
-// value's.
-func encodingAdmits(enc *ir.Encoding, value ir.Value) bool {
-	if enc == nil {
-		return true
-	}
-	format, held := heldFormat(enc)
-	inFormat, _ := admitsFormat(format, value)
-	return held && inFormat
-}
-
-// admitsAll reports whether every element of vs is a value of element.
-func (r registry) admitsAll(element ir.TypeRef, vs []ir.Value, depth int) bool {
-	for _, value := range vs {
-		if !r.admitsAt(element, value, depth+1) {
-			return false
-		}
-	}
-	return true
-}
-
-// admitsFields reports whether every member of fs is a value of element.
-func (r registry) admitsFields(element ir.TypeRef, fs []ir.Field, depth int) bool {
-	for _, field := range fs {
-		if !r.admitsAt(element, field.Value, depth+1) {
-			return false
-		}
-	}
-	return true
 }
 
 // sameValue reports whether a and b are one JSON value: canonicalValue spells

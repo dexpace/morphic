@@ -239,3 +239,25 @@ func TestValidate_AnExternalTypeIsNotJudged(t *testing.T) {
 		assert.Empty(t, found(t, doc, defaultCode), "%v", value.Kind)
 	}
 }
+
+// TestValidate_NullIsJudgedByAUnionsVariants pins null under a union: admitted
+// where a variant's reference admits it, though the reference to the union
+// does not, and reported where none does.
+func TestValidate_NullIsJudgedByAUnionsVariants(t *testing.T) {
+	t.Parallel()
+	nullableText := ir.TypeRef{Target: stringT.Target, Nullable: true}
+	for _, tc := range []struct {
+		name    string
+		variant ir.TypeRef
+		refused bool
+	}{
+		{"a variant admitting null", nullableText, false},
+		{"no variant admitting null", stringT, true},
+	} {
+		doc := admissionDoc(ir.TypeRef{Target: "type/nullUnion"}, null())
+		doc.Types["type/nullUnion"] = &ir.Union{ID: "type/nullUnion", Exclusive: true, Closed: true, Provenance: provAt("type/nullUnion"),
+			Variants: []ir.Variant{{Type: tc.variant}, {Type: intT}}}
+		got := found(t, doc, defaultCode)
+		assert.Equal(t, tc.refused, len(got) == 1, tc.name)
+	}
+}

@@ -157,10 +157,10 @@ func endBounds(end ir.TypeDef, bounds *ir.Constraints) (*ir.Constraints, bool) {
 			return nil, false
 		}
 		return nil, !slices.ContainsFunc(n.Members, func(enumMember ir.EnumMember) bool {
-			return !admitsConstraints(bounds, enumMember.Value, 0)
+			return !admitsConstraints(bounds, enumMember.Value)
 		})
 	case *ir.Literal:
-		return nil, admitsConstraints(bounds, n.Value, 0)
+		return nil, admitsConstraints(bounds, n.Value)
 	default:
 		return bounds, true
 	}

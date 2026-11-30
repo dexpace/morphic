@@ -74,9 +74,11 @@ func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 }
 
 // boundsOf returns the constraints td's own node holds. A node of any other kind
-// than the four the judgment can meet holds none it reads.
+// than the five the judgment can meet holds none it reads.
 func boundsOf(td ir.TypeDef) *ir.Constraints {
 	switch n := td.(type) {
+	case *ir.Union:
+		return n.Constraints
 	case *ir.Scalar:
 		return n.Constraints
 	case *ir.List:
@@ -95,6 +97,10 @@ func boundsOf(td ir.TypeDef) *ir.Constraints {
 // read and never written: an editor clones a node before changing it.
 func withBounds(td ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 	switch n := td.(type) {
+	case *ir.Union:
+		own := *n
+		own.Constraints = constraints
+		return &own
 	case *ir.Scalar:
 		own := *n
 		own.Constraints = constraints

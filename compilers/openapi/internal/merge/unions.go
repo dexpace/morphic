@@ -24,6 +24,9 @@ const maxVariantReads = 64
 func unionArms(typeJudgeValue typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, depth int) relation {
 	au, aUnion := typeJudgeValue.unaliased(at).(*ir.Union)
 	bu, bUnion := typeJudgeValue.unaliased(bt).(*ir.Union)
+	if aUnion && bUnion {
+		return typeJudgeValue.unionsAlike(a, au, b, bu, depth)
+	}
 	if aUnion == bUnion {
 		return relUnrelated
 	}
@@ -33,6 +36,37 @@ func unionArms(typeJudgeValue typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeR
 	}
 	against := func(typeRef ir.TypeRef) relation { return typeJudgeValue.relateAt(typeRef, b, depth+1).flipped() }
 	return byVariants(typeJudgeValue, against, au, !boundsBeside(typeJudgeValue.registry, at)).flipped()
+}
+
+// unionsAlike relates two untagged unions alike in all but their bounds: of one
+// exclusiveness and closedness, whose variants pair off as the same type
+// (sameSet, under maxVariantReads), so the two admit the same values but for
+// the bounds each holds beside them. Those, and what else each says, decide
+// (verdict), as boundedNodes judges two nodes of one member (GitHub #2041); two
+// alike in both take the copy rule. Any other pair is unrelated here.
+func (j typeJudge) unionsAlike(a ir.TypeRef, au *ir.Union, b ir.TypeRef, bu *ir.Union, depth int) relation {
+	if tagged(au) || tagged(bu) || au.Exclusive != bu.Exclusive || au.Closed != bu.Closed ||
+		j.variants == nil || !j.variants.Spend(len(au.Variants)) {
+		return relUnrelated
+	}
+	same := func(rel relation) bool { return rel == relSame }
+	if !j.sameSet(variantTypes(au), variantTypes(bu), same, depth) {
+		return relUnrelated
+	}
+	rel := verdict(boundsHolding(au.Constraints, bu.Constraints), j.detailOf(extras{Common: au.TypeCommon}, extras{Common: bu.TypeCommon}))
+	if rel == relSame {
+		return j.sites.copies(a, au, b, bu)
+	}
+	return rel
+}
+
+// variantTypes lists the type of each of union's variants, in order.
+func variantTypes(union *ir.Union) []ir.TypeRef {
+	out := make([]ir.TypeRef, len(union.Variants))
+	for i, variant := range union.Variants {
+		out[i] = variant.Type
+	}
+	return out
 }
 
 // boundsBeside reports whether td, a union read through aliases, or an alias

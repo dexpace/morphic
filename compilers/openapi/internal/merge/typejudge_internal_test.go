@@ -681,10 +681,14 @@ func TestKindOf_ANumberAsTextIsAString(t *testing.T) {
 	assert.Equal(t, relDisjoint, relateKinds(number, text), "a JSON number is no string")
 }
 
-func TestTypeJudge_AdmitsPerNode(t *testing.T) {
+// TestFoldValueAdmissionReader_AdmitsPerNode pins the fold's value admission
+// reader (NewFoldValueAdmissionReader) over the nodes a fold meets, a held
+// format's grammar read through the OpenAPI vocabulary among them: a value is
+// adopted only where it says yes.
+func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
 	t.Parallel()
 	reg := judgeRegistry()
-	reg["type/enum-1"] = &ir.Enum{ID: "type/enum-1", ValueType: ir.PrimitiveInteger,
+	reg["type/enum-1"] = &ir.Enum{ID: "type/enum-1", ValueType: ir.PrimitiveInteger, Closed: true,
 		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}}
 	reg["type/list-1"] = &ir.List{ID: "type/list-1", ElementType: ref("type/enum-1")}
 	reg["type/map-1"] = &ir.MapT{ID: "type/map-1", Value: ref("type/enum-1")}
@@ -693,43 +697,49 @@ func TestTypeJudge_AdmitsPerNode(t *testing.T) {
 		Constraints: &ir.Constraints{MaxLength: &short}}
 	reg["type/list-pair"] = &ir.List{ID: "type/list-pair", ElementType: ref("type/enum-1"), Constraints: &ir.Constraints{MaxItems: &two}}
 	reg["type/map-pair"] = &ir.MapT{ID: "type/map-pair", Value: ref("type/enum-1"), Constraints: &ir.Constraints{MaxProperties: &two}}
-	typeJudgeValue := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{})}
+	reader := NewFoldValueAdmissionReader(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)))
+	admits := func(typeRef ir.TypeRef, value ir.Value) bool { return reader.Admits(typeRef, value) == ir.AdmitsYes }
 	list := func(vs ...ir.Value) ir.Value { return ir.Value{Kind: ir.ValueList, List: vs} }
 	obj := func(value ir.Value) ir.Value {
 		return ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "k", Value: value}}}
 	}
 
-	assert.True(t, typeJudgeValue.admits(ref("type/enum-1"), number("1.0")), "an enum member by magnitude")
-	assert.False(t, typeJudgeValue.admits(ref("type/enum-1"), number("3")))
-	assert.True(t, typeJudgeValue.admits(ref("type/lit-a"), stringValue("a")))
-	assert.False(t, typeJudgeValue.admits(ref("type/lit-a"), stringValue("b")))
-	assert.True(t, typeJudgeValue.admits(ref("type/scalar-int"), number("3")))
-	assert.False(t, typeJudgeValue.admits(ref("type/scalar-enc"), number("3")), "an encoded scalar admits nothing")
-	assert.False(t, typeJudgeValue.admits(ref("type/scalar-opaque"), number("3")), "an opaque scalar admits nothing")
-	assert.True(t, typeJudgeValue.admits(ref("type/scalar-time"), stringValue("12:00:00Z")), "a held format admits what its grammar does")
-	assert.False(t, typeJudgeValue.admits(ref("type/scalar-time"), stringValue("12:00:00")), "and refuses what it does not")
-	assert.False(t, typeJudgeValue.admits(ref("type/scalar-time-max"), stringValue("12:00:00Z")), "a held format's bounds are judged too")
-	assert.True(t, typeJudgeValue.admits(ref("type/alias-time"), stringValue("12:00:00Z")), "an alias of it admits what it does")
-	assert.False(t, typeJudgeValue.admits(ref("type/scalar-time-media"), stringValue("12:00:00Z")), "an encoding saying more admits nothing")
-	assert.False(t, typeJudgeValue.admits(ref("type/scalar-email"), stringValue("a@b.c")), "a format with no grammar here admits nothing")
-	assert.False(t, typeJudgeValue.admits(ref("type/scalar-time-int"), stringValue("12:00:00Z")), "nor does a time format over an integer")
-	assert.True(t, typeJudgeValue.admits(ref("type/any"), stringValue("a")))
-	assert.False(t, typeJudgeValue.admits(ref("type/model"), stringValue("a")))
-	assert.False(t, typeJudgeValue.admits(ref("type/absent"), stringValue("a")))
-	assert.True(t, typeJudgeValue.admits(ref("type/list-1"), list(number("1"), number("2"))))
-	assert.False(t, typeJudgeValue.admits(ref("type/list-1"), list(number("1"), number("3"))))
-	assert.False(t, typeJudgeValue.admits(ref("type/list-1"), stringValue("a")))
-	assert.True(t, typeJudgeValue.admits(ref("type/map-1"), obj(number("2"))))
-	assert.False(t, typeJudgeValue.admits(ref("type/map-1"), obj(number("3"))))
-	assert.False(t, typeJudgeValue.admits(ref("type/map-1"), list(number("1"))))
-	assert.True(t, typeJudgeValue.admits(ref("type/scalar-short"), stringValue("abc")), "a scalar's constraints admit what meets them")
-	assert.False(t, typeJudgeValue.admits(ref("type/scalar-short"), stringValue("abcd")), "and refuse what does not")
-	assert.False(t, typeJudgeValue.admits(ref("type/list-pair"), list(number("1"), number("2"), number("1"))), "a list's constraints are judged")
+	assert.True(t, admits(ref("type/enum-1"), number("1.0")), "an enum member by magnitude")
+	assert.False(t, admits(ref("type/enum-1"), number("3")))
+	assert.True(t, admits(ref("type/lit-a"), stringValue("a")))
+	assert.False(t, admits(ref("type/lit-a"), stringValue("b")))
+	assert.True(t, admits(ref("type/scalar-int"), number("3")))
+	assert.False(t, admits(ref("type/scalar-enc"), number("3")), "an encoded scalar admits nothing")
+	assert.False(t, admits(ref("type/scalar-opaque"), number("3")), "an opaque scalar admits nothing")
+	assert.True(t, admits(ref("type/scalar-time"), stringValue("12:00:00Z")), "a held format admits what its grammar does")
+	assert.False(t, admits(ref("type/scalar-time"), stringValue("12:00:00")), "and refuses what it does not")
+	assert.False(t, admits(ref("type/scalar-time-max"), stringValue("12:00:00Z")), "a held format's bounds are judged too")
+	assert.True(t, admits(ref("type/alias-time"), stringValue("12:00:00Z")), "an alias of it admits what it does")
+	assert.False(t, admits(ref("type/scalar-time-media"), stringValue("12:00:00Z")), "an encoding saying more admits nothing")
+	assert.False(t, admits(ref("type/scalar-email"), stringValue("a@b.c")), "a format with no grammar here admits nothing")
+	assert.False(t, admits(ref("type/scalar-time-int"), stringValue("12:00:00Z")), "nor does a time format over an integer")
+	assert.True(t, admits(ref("type/any"), stringValue("a")))
+	assert.False(t, admits(ref("type/model"), stringValue("a")))
+	assert.False(t, admits(ref("type/absent"), stringValue("a")))
+	assert.True(t, admits(ref("type/list-1"), list(number("1"), number("2"))))
+	assert.False(t, admits(ref("type/list-1"), list(number("1"), number("3"))))
+	assert.False(t, admits(ref("type/list-1"), stringValue("a")))
+	assert.True(t, admits(ref("type/map-1"), obj(number("2"))))
+	assert.False(t, admits(ref("type/map-1"), obj(number("3"))))
+	assert.False(t, admits(ref("type/map-1"), list(number("1"))))
+	assert.True(t, admits(ref("type/scalar-short"), stringValue("abc")), "a scalar's constraints admit what meets them")
+	assert.False(t, admits(ref("type/scalar-short"), stringValue("abcd")), "and refuse what does not")
+	assert.False(t, admits(ref("type/list-pair"), list(number("1"), number("2"), number("1"))), "a list's constraints are judged")
 	pairs := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: number("1")}, {Name: "b", Value: number("1")},
 		{Name: "c", Value: number("2")}}}
-	assert.False(t, typeJudgeValue.admits(ref("type/map-pair"), pairs), "and so are a map's")
-	assert.False(t, typeJudgeValue.admits(ref("type/cycle"), list(list(list(list(list(list(list(list(list(list())))))))))),
-		"a list nested past the cap is refused")
+	assert.False(t, admits(ref("type/map-pair"), pairs), "and so are a map's")
+	nested := list()
+	for range 70 {
+		nested = list(nested)
+	}
+	assert.True(t, admits(ref("type/cycle"), list(list(list(list(list(list(list(list(list(list())))))))))),
+		"a list nested within the reader's bound is judged")
+	assert.False(t, admits(ref("type/cycle"), nested), "one nested well past it is not admitted")
 }
 
 func TestRelation_Flipped(t *testing.T) {
@@ -741,21 +751,25 @@ func TestRelation_Flipped(t *testing.T) {
 	assert.Equal(t, firstTypeIsNarrower, secondTypeIsNarrower.flipped())
 }
 
-func TestTypeJudge_NullIsJudgedByNullability(t *testing.T) {
+// TestFoldValueAdmissionReader_JudgesNullByTheReference pins null as the
+// fold's reader reads it: by the reference's bit, and always for the top type.
+func TestFoldValueAdmissionReader_JudgesNullByTheReference(t *testing.T) {
 	t.Parallel()
 	null := ir.Value{Kind: ir.ValueNull}
-	typeJudgeValue := typeJudge{resolve: stubResolve(narrowingRegistry()), sites: atRoot(&stubWalk{})}
+	lookup := stubResolve(narrowingRegistry())
+	reader := NewFoldValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup))
+	admits := func(typeRef ir.TypeRef, value ir.Value) bool { return reader.Admits(typeRef, value) == ir.AdmitsYes }
 	nullable := func(primitiveKind ir.PrimitiveKind) ir.TypeRef {
 		typeRef := primitiveRef(primitiveKind)
 		typeRef.Nullable = true
 		return typeRef
 	}
 
-	assert.True(t, typeJudgeValue.admits(nullable(ir.PrimitiveInteger), null))
-	assert.False(t, typeJudgeValue.admits(primitiveRef(ir.PrimitiveInteger), null))
-	assert.False(t, typeJudgeValue.admits(nullable(ir.PrimitiveInteger), stringValue("x")))
-	assert.True(t, typeJudgeValue.admits(primitiveRef(ir.PrimitiveInteger), number("1")))
-	assert.True(t, typeJudgeValue.admits(primitiveRef(ir.PrimitiveAny), null), "the top type admits null whatever the bit says")
+	assert.True(t, admits(nullable(ir.PrimitiveInteger), null))
+	assert.False(t, admits(primitiveRef(ir.PrimitiveInteger), null))
+	assert.False(t, admits(nullable(ir.PrimitiveInteger), stringValue("x")))
+	assert.True(t, admits(primitiveRef(ir.PrimitiveInteger), number("1")))
+	assert.True(t, admits(primitiveRef(ir.PrimitiveAny), null), "the top type admits null whatever the bit says")
 }
 
 // TestClassify_ComparesResolvedKinds pins the last-resort comparison classify

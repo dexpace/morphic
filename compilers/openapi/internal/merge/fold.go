@@ -40,6 +40,10 @@ type Merger struct {
 	// read is read once.
 	AliasChainIndex    *ir.AliasChainIndex
 	AliasChainReadings *AliasChainReadings
+	// ValueAdmissionReader judges whether a type admits a value
+	// (NewFoldValueAdmissionReader), over the registry the run's readings
+	// read: a fold adopts a value where it says yes.
+	ValueAdmissionReader *ir.ValueAdmissionReader
 	// PrunedDiagnostics, when non-nil, records alternate messages for drop
 	// diagnostics naming an anonymous losing TypeID so post-settlement pruning
 	// can substitute them if and only if that TypeID is actually removed.
@@ -164,7 +168,7 @@ func (g *Merger) registry() registry {
 	if g.staged != nil {
 		return registry{resolve: g.resolve}
 	}
-	return registry{resolve: g.resolve, readings: g.AliasChainReadings}
+	return registry{resolve: g.resolve, readings: g.AliasChainReadings, admission: g.ValueAdmissionReader}
 }
 
 // declaration is one declaration of a field, as the walk lowered it, and how
@@ -740,7 +744,6 @@ func metOrNil(a, b *ir.Constraints) *ir.Constraints {
 // writing another is reported and kept. Refusing first means a value the field
 // takes is kept whichever order the declarations come in.
 func (f *folding) foldValues() {
-	nullable := f.merged.Type.Nullable || f.g.registry().isAnyType(f.merged.Type)
 	takesDefault := make([]bool, len(f.decls))
 	takesExamples := make([]bool, len(f.decls))
 	for i, declaration := range f.decls {
@@ -748,12 +751,12 @@ func (f *folding) foldValues() {
 			continue
 		}
 		var refused []string
-		takesDefault[i] = declaration.property.Default == nil || f.takes(i, *declaration.property.Default, nullable)
+		takesDefault[i] = declaration.property.Default == nil || f.adopts(i, *declaration.property.Default)
 		if !takesDefault[i] {
 			refused = append(refused, "default")
 		}
 		takesExamples[i] = !slices.ContainsFunc(declaration.property.Examples, func(example ir.Example) bool {
-			return example.Value != nil && !f.takes(i, *example.Value, nullable)
+			return example.Value != nil && !f.adopts(i, *example.Value)
 		})
 		if !takesExamples[i] {
 			refused = append(refused, "examples")
@@ -808,29 +811,63 @@ func sameExamples(a, b []ir.Example) bool {
 	})
 }
 
-// takes reports whether the field takes value, which decls[i] wrote: a null
-// where the field admits null, which the top type always does (nullable), and
-// any other value every bound another declaration brought admits, where
-// decls[i]'s own type is the field's, but for those bounds (ownType), or the
-// field's type admits it. A value a declaration writes against its own type and
-// bounds is that declaration's to answer for, and a composed field has no
-// declaration whose type it is. The field's type is read where its nodes are
-// written (typeAt), not at the winner alone.
-func (f *folding) takes(i int, value ir.Value, nullable bool) bool {
+// adopts reports whether the field adopts value, which decls[i] wrote: a null
+// where the run's value admission reader says the field's type admits it, as
+// the field's reference, a union's variant or the top type does; and any other
+// value every bound another declaration brought admits, and every entry
+// another kept verbatim, where decls[i]'s own type is the field's, but for
+// those bounds (ownType), or the reader says the field's type admits. A value a
+// declaration writes against its own type and bounds is that declaration's to
+// answer for, and a composed field has no declaration whose type it is.
+func (f *folding) adopts(i int, value ir.Value) bool {
+	reader := f.g.registry().valueAdmission()
 	if value.Kind == ir.ValueNull {
-		return nullable
+		return reader.Admits(f.merged.Type, value) == ir.AdmitsYes
 	}
 	own := &f.decls[i].property
 	judge := f.g.judgeAt(f.typeAt, f.decls[i].sites())
-	if !admitsConstraints(boundsBeyond(allBounds(judge, &f.merged), allBounds(judge, own)), value, 0) {
+	if !admitsConstraints(boundsBeyond(allBounds(judge, &f.merged), allBounds(judge, own)), value) || !f.othersEntriesAdmit(i, value) {
 		return false
 	}
 	if len(f.conjuncts) == 0 && f.ownType(judge, i) {
 		return true
 	}
-	ref := f.merged.Type
-	ref.Nullable = nullable
-	return judge.admits(ref, value)
+	return reader.Admits(f.merged.Type, value) == ir.AdmitsYes
+}
+
+// othersEntriesAdmit reports whether each keyword a declaration of the cone
+// but decls[i] keeps verbatim with no IR home on its carrier, and decls[i]
+// does not keep alike, admits value as the OpenAPI vocabulary reads it
+// (carriedEntriesAdmit): a text bound kept beside a type that does not take it
+// binds the field's value as one typed would.
+func (f *folding) othersEntriesAdmit(i int, value ir.Value) bool {
+	own := f.decls[i].property.Unmodeled
+	for j, declaration := range f.decls {
+		if j == i || !f.cone[j] {
+			continue
+		}
+		brought := maps.Clone(declaration.property.Unmodeled)
+		maps.DeleteFunc(brought, func(key string, entry ir.UnmodeledEntry) bool {
+			mine, held := own[key]
+			return held && bytes.Equal(mine.Value, entry.Value)
+		})
+		if !carriedEntriesAdmit(brought, value) {
+			return false
+		}
+	}
+	return true
+}
+
+// carriedEntriesAdmit reports whether each keyword a field keeps verbatim with
+// no IR home, a text bound its type does not take among them, admits value as
+// the OpenAPI vocabulary reads it.
+func carriedEntriesAdmit(unmodeled ir.Unmodeled, value ir.Value) bool {
+	for key, entry := range unmodeled {
+		if entry.Reason == ir.ReasonNoIRHome && (sourceVocabularyAdmission{}).AdmitsUnderKeptEntry(key, entry, value) != ir.AdmitsYes {
+			return false
+		}
+	}
+	return true
 }
 
 // ownType reports whether decls[i]'s type is the field's but for bounds: the

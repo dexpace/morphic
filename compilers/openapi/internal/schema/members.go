@@ -39,6 +39,9 @@ type members struct {
 	reg      ir.TypeRegistry
 	aliases  *ir.AliasChainIndex
 	readings *merge.AliasChainReadings
+	// valueAdmission is the folds' value admission reader over reg and
+	// aliases (runValueAdmissionReader), built with readings.
+	valueAdmission *ir.ValueAdmissionReader
 	// reach answers what the round's composition reaches, from an index over
 	// the registry as the round reads it, and minted holds the nodes the
 	// round's folds minted, which it answers from their edges (isComposedOf).
@@ -274,17 +277,28 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 	}
 	trackers := runTrackersOf(modelFieldsValue.c)
 	return merge.Merger{
-		Reg:                reg,
-		IDs:                modelFieldsValue.c.IDs(),
-		Doc:                modelFieldsValue.c.Place(),
-		Sources:            sources,
-		AliasChainIndex:    rec.aliases,
-		AliasChainReadings: rec.readings,
-		PrunedDiagnostics:  &trackers.prunedDiagnostics,
-		Discarded:          trackers.discarded,
-		DiscardedSites:     &trackers.discardedSites,
-		Walk:               modelFieldsValue,
+		Reg:                  reg,
+		IDs:                  modelFieldsValue.c.IDs(),
+		Doc:                  modelFieldsValue.c.Place(),
+		Sources:              sources,
+		AliasChainIndex:      rec.aliases,
+		AliasChainReadings:   rec.readings,
+		ValueAdmissionReader: rec.runValueAdmissionReader(reg),
+		PrunedDiagnostics:    &trackers.prunedDiagnostics,
+		Discarded:            trackers.discarded,
+		DiscardedSites:       &trackers.discardedSites,
+		Walk:                 modelFieldsValue,
 	}
+}
+
+// runValueAdmissionReader returns the run's value admission reader every
+// fold asks (merge.NewFoldValueAdmissionReader), built at first use over reg
+// and the run's alias index, so a chain many folds' values read is read once.
+func (rec *members) runValueAdmissionReader(reg ir.TypeRegistry) *ir.ValueAdmissionReader {
+	if rec.valueAdmission == nil {
+		rec.valueAdmission = merge.NewFoldValueAdmissionReader(registryLookup(reg), rec.aliases)
+	}
+	return rec.valueAdmission
 }
 
 // readBefore reports, at the model modelFieldsValue builds, a tag reading

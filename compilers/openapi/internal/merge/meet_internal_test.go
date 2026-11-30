@@ -32,7 +32,7 @@ func meetRegistry() map[ir.TypeID]ir.TypeDef {
 		return out
 	}
 	enum := func(id ir.TypeID, n int, values ...string) {
-		reg[id] = &ir.Enum{ID: id, Anonymous: true, Provenance: at(n),
+		reg[id] = &ir.Enum{ID: id, Anonymous: true, Provenance: at(n), Closed: true,
 			ValueType: ir.PrimitiveString, Members: members(n, values...)}
 	}
 	enum("type/ab", 0, "a", "b")

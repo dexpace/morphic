@@ -172,10 +172,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 		// a value of any other type is judged by its kind below
 	}
 	if value.Kind == ir.ValueNull {
-		if nullOK {
-			return ""
-		}
-		return "is null, and " + string(target) + " is not nullable here"
+		return s.fitsNull(value, sh, nullOK)
 	}
 	if s.encoded || enc {
 		return ""
@@ -187,6 +184,21 @@ func (s *valueSite) fits(value *ir.Value) string {
 		}
 	}
 	return s.admitted(value)
+}
+
+// fitsNull returns why null, value, is no value of the site's type, of shape
+// sh: "" where nullOK says the site admits it, the reader's answer for a type
+// it alone judges, a union whose variant may admit null (admitted), and
+// otherwise that the type is not nullable here.
+func (s *valueSite) fitsNull(value *ir.Value, sh shape, nullOK bool) string {
+	switch {
+	case nullOK:
+		return ""
+	case sh == shapeNotChecked:
+		return s.admitted(value)
+	default:
+		return "is null, and " + string(s.ref.Target) + " is not nullable here"
+	}
 }
 
 // fitsEnum returns why value is no value of enum: no member of it, or one
@@ -217,12 +229,12 @@ func (s *valueSite) withinEnumBounds(enum *ir.Enum, value *ir.Value) string {
 // list's elements or an object's members, which fitsShape does not judge.
 func holdsParts(sh shape) bool { return sh == shapeList || sh == shapeObject }
 
-// admitted returns why the run's value admission reader refuses value, which
-// is not null, for the site's type, or "" where it admits value or cannot
-// tell: a finding rests on a no alone. It is asked what fitsShape does not
-// judge: a union by its variants, a Model by its composition, a container by
-// its parts. The reader judges the type, never the bounds the position declares
-// beside it, which fitsShape reads.
+// admitted returns why the run's value admission reader refuses value for the
+// site's type, or "" where it admits value or cannot tell: a finding rests on
+// a no alone. It is asked what fitsShape does not judge: a union by its
+// variants, null included, which a variant may admit, a Model by its
+// composition, a container by its parts. The reader judges the type, never the
+// bounds the position declares beside it, which fitsShape reads.
 func (s *valueSite) admitted(value *ir.Value) string {
 	ref := s.ref
 	ref.Nullable = ref.Nullable || s.typeLevel

@@ -76,7 +76,7 @@ func TestAdmitsConstraints_JudgesEachKeyword(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, admitsConstraints(tc.c, tc.v, 0))
+			assert.Equal(t, tc.want, admitsConstraints(tc.c, tc.v))
 		})
 	}
 }

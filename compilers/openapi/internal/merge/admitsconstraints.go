@@ -14,7 +14,7 @@ import (
 // a pattern or a decimal precision or scale, refuses every value it applies to,
 // so a constrained node admits nothing it cannot be shown to fit. A keyword for
 // another kind of value, maxLength on a number, constrains nothing.
-func admitsConstraints(constraints *ir.Constraints, value ir.Value, depth int) bool {
+func admitsConstraints(constraints *ir.Constraints, value ir.Value) bool {
 	if constraints == nil {
 		return true
 	}
@@ -26,7 +26,7 @@ func admitsConstraints(constraints *ir.Constraints, value ir.Value, depth int) b
 	case ir.ValueBytes:
 		return within(int64(len(value.Bytes)), constraints.MinLength, constraints.MaxLength)
 	case ir.ValueList:
-		return within(int64(len(value.List)), constraints.MinItems, constraints.MaxItems) && (!constraints.UniqueItems || distinct(value.List, depth))
+		return within(int64(len(value.List)), constraints.MinItems, constraints.MaxItems) && (!constraints.UniqueItems || distinct(value.List, 0))
 	case ir.ValueObject:
 		return within(int64(len(value.Object)), constraints.MinProperties, constraints.MaxProperties)
 	case ir.ValueNull, ir.ValueBool, ir.ValueSymbol, ir.ValueRefKind, ir.ValueConstructor,
