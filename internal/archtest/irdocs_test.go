@@ -35,8 +35,9 @@ const retiredTest = "internal/archtest/irdocs_test.go"
 // every byte of what it reads.
 const retiredStem = "-design"
 
-// retiredCitation is a design tree's name from when it was a single page.
-var retiredCitation = regexp.MustCompile(`(?:ir|emitter)` + retiredStem)
+// retiredCitation is a design tree's name from when it was a single page, read
+// from a word's start: "their-design" cites none.
+var retiredCitation = regexp.MustCompile(`\b(?:ir|emitter)` + retiredStem)
 
 // TestIRDocs_RootMapsEveryDocument fails on a document under the tree that its
 // README's map does not link, so the map stays the way in to every document.
@@ -63,35 +64,55 @@ func TestDocuments_CiteNoRetiredPage(t *testing.T) {
 }
 
 // retiredCitations reports each use under root of a design tree's former name,
-// in a Go, Markdown or YAML file. This test's own file is left unread.
+// in a Go, Markdown or YAML file. The root's walk passes over every directory
+// whose name starts with a dot, so the skills are walked on their own. This
+// test's own file is left unread.
 func retiredCitations(root string) ([]string, error) {
 	var problems []string
-	err := keydoc.Walk(root, ".", func(path string) error {
-		rel := keydoc.Rel(root, path)
-		if rel == retiredTest || !slices.Contains([]string{".go", ".md", ".yaml", ".yml"}, filepath.Ext(path)) {
+	for _, tree := range []string{".", skillsTree} {
+		err := keydoc.Walk(root, tree, func(path string) error {
+			rel := keydoc.Rel(root, path)
+			if rel == retiredTest || !slices.Contains([]string{".go", ".md", ".yaml", ".yml"}, filepath.Ext(path)) {
+				return nil
+			}
+			text, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			problems = append(problems, retiredIn(rel, text)...)
 			return nil
-		}
-		text, err := os.ReadFile(path)
+		})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if !bytes.Contains(text, []byte(retiredStem)) {
-			return nil
-		}
-		for _, m := range retiredCitation.FindAllIndex(text, -1) {
-			line := 1 + strings.Count(string(text[:m[0]]), "\n")
-			problems = append(problems, fmt.Sprintf("%s:%d names a design tree as one page", rel, line))
-		}
+	}
+	return problems, nil
+}
+
+// retiredIn reports each use of a design tree's former name in text, the
+// contents of the file at rel.
+func retiredIn(rel string, text []byte) []string {
+	if !bytes.Contains(text, []byte(retiredStem)) {
 		return nil
-	})
-	return problems, err
+	}
+	var problems []string
+	for _, m := range retiredCitation.FindAllIndex(text, -1) {
+		line := 1 + strings.Count(string(text[:m[0]]), "\n")
+		problems = append(problems, fmt.Sprintf("%s:%d names a design tree as one page", rel, line))
+	}
+	return problems
 }
 
 // TestRetiredCitations_ReportsEachForm plants each spelling the page was cited
-// by, and its name alone, beside citations of the tree.
+// by, and its name alone, beside citations of the tree and words that end in
+// the name, in the root and in a skill.
 func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(skillsTree), "s", "SKILL.md"),
+		"Their-design and repair-design work cite no page.\nSee ir-design §4.3.\n")
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(skillsTree), "s", "references", "r.md"),
+		"Or `emitter-design.md`, or their-design.\n")
 	writeDocFile(t, filepath.Join(root, "a", "a.go"), "package a\n\n"+
 		"// Cites ir-design §4.3, and ir-design\n// §4.4, and `ir-design.md` §5.\n"+
 		"// Also docs/emitter-design.md, docs/ir/models.md and docs/emitters/README.md.\n")
@@ -114,5 +135,7 @@ func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 		"doc.md:2 names a design tree as one page",
 		"spec.yaml:1 names a design tree as one page",
 		"spec.yml:1 names a design tree as one page",
+		".claude/skills/s/SKILL.md:2 names a design tree as one page",
+		".claude/skills/s/references/r.md:1 names a design tree as one page",
 	}, problems)
 }

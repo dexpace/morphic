@@ -453,13 +453,11 @@ class LintTest(unittest.TestCase):
         skill = ".claude/skills/good-skill/SKILL.md"
         write(self.root, skill, GOOD_SKILL + "See `docs/ir/models.md#the-flattening` and\n"
               "`docs/ir/models.md#gone`, `docs/ir/models.md#not-a-heading`,\n"
-              "`docs/ir/gone.md#x`, and ir-design §4.3.\n"
-              "Their-design and repair-design work cites no page.\n")
+              "`docs/ir/gone.md#x`, and models §4.3.\n")
         n = GOOD_SKILL.count("\n") + 1
         want = [f"{skill}:{n + 1}: docs/ir/models.md has no heading gone",
                 f"{skill}:{n + 1}: docs/ir/models.md has no heading not-a-heading",
                 f"{skill}:{n + 2}: a § names no document: name it first, as in architecture §N",
-                f"{skill}:{n + 2}: names a retired page: cite a document of docs/ir or docs/emitters",
                 f"{skill}:{n + 2}: docs/ir/gone.md#x does not exist",
                 f"{skill}:{n + 2}: docs/ir/gone.md has no heading x"]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))

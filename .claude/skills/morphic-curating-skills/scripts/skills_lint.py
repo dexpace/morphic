@@ -80,9 +80,6 @@ NAMED_SECTION = re.compile(r"(?:architecture(?:\.md)?|RFC \d+)\s?§")
 KEY = re.compile(r"(parser-library|compilers/openapi)\.md#([a-z0-9-]+)")
 # A section of a design tree, cited as GitHub anchors its heading.
 DESIGN_SECTION = re.compile(r"docs/((?:ir|emitters)/[A-Za-z0-9_/-]+\.md)#([A-Za-z0-9_-]+)")
-# A design tree's name from when it was a single page, which names nothing now, read from a word's
-# start: "their-design" cites none.
-RETIRED = re.compile(r"\b(?:ir|emitter)-design")
 HEADING = re.compile(r"#{1,6} +(.+)")
 # A fenced block's opening or closing run, as CommonMark reads one: three or more backticks or
 # tildes, indented by at most three spaces, then the info string.
@@ -487,8 +484,6 @@ class Linter:
             for doc, anchor in DESIGN_SECTION.findall(line):
                 if anchor not in self.design_anchors(doc):
                     self.report(f, i, f"docs/{doc} has no heading {anchor}")
-            if RETIRED.search(line):
-                self.report(f, i, "names a retired page: cite a document of docs/ir or docs/emitters")
 
     def check_span(self, d: Path, f: Path, line: int, tok: str) -> None:
         shown, tok = tok, path_word(tok)
