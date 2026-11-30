@@ -5,6 +5,7 @@ package schema_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 	"github.com/dexpace/morphic/ir/irverify"
@@ -185,6 +187,71 @@ func TestDiscriminatorRoutes_AVariantOfAnotherDocumentIsRoutedAlikeUnderEither(t
 	}, map[string]routes{"Mapped": routesOf(t, doc, "Mapped"), "Unmapped": routesOf(t, doc, "Unmapped")}))
 	assert.Equal(t, []string{"pass/discriminator-unrouted-variant", "pass/discriminator-unrouted-variant"},
 		irtest.DiagCodes(validated(t, doc)), "Dog is reached by recognition alone, beneath either")
+}
+
+// TestDiscriminatorRoutes_ASubtypeOfAnotherDocumentHasNoName pins GitHub
+// #1829 on a hierarchy: a component name routes only what the entry
+// document's components hold, so a subtype another document declares
+// carries no name as its tag and takes no route by it, which validation
+// notes, while the entry document's own subtype is routed by its name.
+func TestDiscriminatorRoutes_ASubtypeOfAnotherDocumentHasNoName(t *testing.T) {
+	t.Parallel()
+	doc, diags, _ := compileBeside(t,
+		map[string]string{"other.yaml": "openapi: 3.1.0\ninfo: {title: o, version: \"1\"}\npaths: {}\n" +
+			"components:\n  schemas:\n    Dog: {allOf: [{$ref: 'root.yaml#/components/schemas/Pet'}], properties: {bark: {type: string}}}\n"},
+		openapitest.ComponentSpec(petTypeBase+"      discriminator: {propertyName: petType}\n"+plainCat+
+			"    Kennel: {type: object, properties: {dog: {$ref: './other.yaml#/components/schemas/Dog'}}}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	requireVerified(t, doc)
+	assert.Equal(t, routes{Mapping: map[string]string{"Pet": "Pet", "Cat": "Cat"}}, routesOf(t, doc, "Pet"))
+	var dog *ir.Model
+	for _, node := range doc.Types {
+		if model, ok := node.(*ir.Model); ok && model.Name.Source == "Dog" {
+			dog = model
+		}
+	}
+	require.NotNil(t, dog, "other.yaml's Dog is lowered")
+	assert.Empty(t, dog.DiscriminatorValue, "no name of the entry document tags it")
+	assert.Equal(t, []string{"pass/discriminator-unrouted-variant"}, irtest.DiagCodes(validated(t, doc)))
+}
+
+// TestDiscriminatorSettlement_LeavesEverySupertypeEdge holds the settlements
+// to the supertype edges the lowering built, which the model discriminators'
+// settlement reads them by: each model's Base, Mixins and Implements are the
+// same once the registry has settled, beside routes set aside, a discriminator
+// kept whole and a map body swapped for its MapT.
+func TestDiscriminatorSettlement_LeavesEverySupertypeEdge(t *testing.T) {
+	t.Parallel()
+	src := openapitest.ComponentSpec(petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}") + cat + subDog +
+		"    Animal: {type: object, properties: {kind: {type: string}}, discriminator: {propertyName: kind, mapping: {m: '#/components/schemas/Mix'}}}\n" +
+		"    Mix: {allOf: [{$ref: '#/components/schemas/Animal'}, {$ref: '#/components/schemas/Pet'}]}\n" +
+		"    Holder:\n      type: object\n      properties:\n        pet:\n          type: object\n" +
+		"          additionalProperties: {type: string}\n" +
+		"          discriminator: {propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}\n" +
+		"          oneOf: [{required: [kind]}, {required: [x]}]\n")
+	lowerer, diags := schema.LoweredFor(t, src)
+	lowerer.Diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	openapitest.RequireNoErrorDiags(t, diags)
+	type edges struct {
+		base              *ir.TypeRef
+		mixins, implement []ir.TypeRef
+	}
+	before := map[ir.TypeID]edges{}
+	for _, name := range []string{"Pet", "Cat", "Dog", "Animal", "Mix", "Holder"} {
+		if model, ok := lowerer.Types.Node(componentID(name)); ok {
+			if m, isModel := model.(*ir.Model); isModel {
+				before[m.ID] = edges{base: m.Base, mixins: slices.Clone(m.Mixins), implement: slices.Clone(m.Implements)}
+			}
+		}
+	}
+	require.Len(t, before, 6, "every component lowered to a model")
+	doc := lowerer.Document(t)
+	for id, was := range before {
+		model, ok := doc.Types[id].(*ir.Model)
+		require.True(t, ok, "%s stays a model", id)
+		assert.Equal(t, was, edges{base: model.Base, mixins: model.Mixins, implement: model.Implements}, "%s", id)
+	}
+	assert.IsType(t, &ir.MapT{}, doc.Types["type/anonymous/components/schemas/Holder/properties/pet"], "the map body is swapped")
 }
 
 // deepHierarchy declares Pet, discriminated, and links subtypes C1 to Cn, each

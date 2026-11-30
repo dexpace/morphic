@@ -285,14 +285,11 @@ func componentNamed(scope componentlookup.Scope, b *statement.Statement) (string
 // spellImplicitRoutes writes into the discriminator of union, the Union at
 // lowers, the route OpenAPI implies to each variant: the name of the
 // component its $ref branch names, unless another branch names it too or an
-// entry spells it. A variant no entry routes takes it in Mapping; one an
-// entry routes under another key takes it in DecodeOnlyRoutes, since a
-// writer takes the variant's tag from the Mapping alone
-// (docs/compilers/openapi.md#discriminator). The IR routes by type name only
-// where the Mapping is nil (docs/ir/models.md#discriminator), so the routes
-// are written out where it holds an entry, or a variant's type is not the
-// component its branch names, or a variant is routed by no name of the entry
-// document. A non-null branch lacking its variant is a compiler bug, reported
+// entry spells it. It is a Mapping key for a variant no entry routes, and
+// decode-only for one an entry routes under another key, whose writer takes
+// its tag from the Mapping alone. The routes are written out where a nil
+// Mapping, read as type names (docs/ir/models.md#discriminator), would not
+// say them. A non-null branch lacking its variant is a compiler bug, reported
 // at pointer.
 func spellImplicitRoutes(loweringContext lowering.Ctx, at unionAt, union *ir.Union, pointer jsontext.Pointer) []ir.Diagnostic {
 	discriminator := union.Discriminator

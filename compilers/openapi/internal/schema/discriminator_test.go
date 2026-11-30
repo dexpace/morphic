@@ -88,7 +88,7 @@ components:
       discriminator: {propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Empty(t, validated(t, doc))
+	assert.Empty(t, routeFindings(t, doc))
 	pet, ok := typeByName(doc, "Pet").(*ir.Union)
 	require.True(t, ok)
 	alias := pet.Variants[0].Type.Target
@@ -200,7 +200,7 @@ components:
       discriminator: {propertyName: kind, defaultMapping: '#/components/schemas/Cat'}
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Empty(t, validated(t, doc))
+	assert.Empty(t, routeFindings(t, doc))
 	pet, ok := typeByName(doc, "Pet").(*ir.Union)
 	require.True(t, ok)
 	assert.NotEqual(t, ir.TypeID("type/openapi/components/schemas/Cat"), pet.Variants[0].Type.Target)
@@ -253,7 +253,7 @@ func TestDiscriminatorMapping_ATypeSeveralVariantsAliasRoutesToTheFirst(t *testi
 				doc, diags := parseFull(t, openapitest.ComponentSpec(src))
 				assert.Equal(t, []string{info("green_apple"), info("red_apple")}, reported(withCode(diags, diag.DegradedConstruct)))
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Empty(t, validated(t, doc), "every tag routes to a variant")
+				assert.Empty(t, routeFindings(t, doc), "every tag routes to a variant")
 				union, ok := typeByName(doc, "Fruit").(*ir.Union)
 				require.True(t, ok)
 				first := ir.TypeID("type/anonymous" + branch(c.first))
@@ -323,7 +323,7 @@ components:
     Subs: {type: array, items: {$ref: '#/components/schemas/Sub', `+beside+`}}
 `)
 			openapitest.RequireNoErrorDiags(t, diags)
-			assert.Empty(t, validated(t, doc))
+			assert.Empty(t, routeFindings(t, doc))
 			pet, ok := typeByName(doc, "Pet").(*ir.Union)
 			require.True(t, ok)
 			assert.Empty(t, cmp.Diff(map[string]ir.TypeID{

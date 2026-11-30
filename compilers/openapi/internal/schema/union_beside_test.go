@@ -772,11 +772,13 @@ func wireNames(properties []ir.Property) []string {
 // route names it, it distributes as the same union beside the allOf does, in
 // either declaration order, and where a mapping key or the name of its
 // component routes to it, it stays a tagged model composing the union as a
-// mixin (GitHub #1695).
+// mixin (GitHub #1695). Each distributed variant is a subtype of Pet no route
+// names, which validation notes.
 func TestUnion_AnEntryUnionNoRouteNamesDistributesAsBeside(t *testing.T) {
 	t.Parallel()
 	const sizes = "oneOf: [{$ref: '#/components/schemas/Small'}, {$ref: '#/components/schemas/Big'}]"
-	for _, doc := range discriminatedOrders(t, "3.1.0", `    Pet:
+	told := slices.Repeat([]string{"pass/discriminator-unrouted-variant"}, 4)
+	for _, doc := range discriminatedOrdersTold(t, "3.1.0", `    Pet:
       type: object
       properties: {kind: {type: string}}
       discriminator:
@@ -792,7 +794,7 @@ func TestUnion_AnEntryUnionNoRouteNamesDistributesAsBeside(t *testing.T) {
         beside: {allOf: [{$ref: '#/components/schemas/Pet'}], `+sizes+`}
         branch: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sizes+`}]}
         gerbil: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sizes+`}]}
-`) {
+`, told) {
 		beside, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/beside"].(*ir.Union)
 		require.True(t, ok, "beside the allOf, the union distributes")
 		branch, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/branch"].(*ir.Union)
@@ -947,7 +949,7 @@ func TestOneOf_CoDeclaredDiscriminatorRoutesTheComposedVariants(t *testing.T) {
 			for _, src := range []string{union + variants, variants + union} {
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer(c.version, src))
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Empty(t, validated(t, doc), "every route names a variant")
+				assert.Empty(t, routeFindings(t, doc), "every route names a variant")
 				union, ok := typeByName(doc, "U").(*ir.Union)
 				require.True(t, ok, "the body distributes; got %T", typeByName(doc, "U"))
 				require.NotNil(t, union.Discriminator)

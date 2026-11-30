@@ -5033,7 +5033,8 @@ the same way, what each chain ends on lowered and a value naming no schema repor
 is a reference wherever its discriminator ends up.
 
 - Cases: `oneof-discriminated`, `discriminator-inheritance`, `discriminator-default-mapping`,
-  `discriminator-alias-mapping`, `nullable-union-discriminator`, `discriminator-aliased-branch`
+  `discriminator-alias-mapping`, `nullable-union-discriminator`, `discriminator-aliased-branch`,
+  `discriminator-decode-only`
 - Codes: `openapi/degraded-construct`, `openapi/unresolved-ref`, `openapi/unhomed-construct`
 - Tests: `schema.TestHomelessDiscriminator_IsKeptBesideEveryOtherNode`,
   `schema.TestUnplacedDiscriminator_IsKeptAtEveryUnionSite`,
@@ -5176,7 +5177,7 @@ ask. Two unions and a subtype meet it:
    `Mapping` routes a tag to one variant. Each name the reading replaces stays a route, in
    `DecodeOnlyRoutes`, unless it is one of the strings mapped to its variant, as OpenAPI still
    routes a payload carrying it ([`discriminator`](#discriminator)). A `mapping` naming some
-   variants is read the same way for the variants it leaves out (GitHub #1798): where each pins
+   variants is read the same way for the variants it leaves out: where each pins
    strings no other variant admits and no entry spells, and the implicit mapping routes one by
    other than all it admits, their implied routes are replaced by the strings they pin, marked and
    reported alike, each name replaced decode-only unless it is one of those strings or an entry

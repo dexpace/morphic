@@ -34,7 +34,6 @@ const (
 	manifestAPI = "the manifest docs/emitters/write-integrate.md records, which the write plan " +
 		"reads (GitHub #2246) and the writer writes (GitHub #2247)"
 	relationAPI  = "a relation docs/ir/models.md#composition defines for the IR's consumers, which no shipped one reads yet"
-	factAPI      = "a fact docs/ir/derived-facts.md derives for emitters, which are not built yet"
 	typeTableAPI = "the type table every target decodes, merges and looks up (docs/emitters/contract/type-table.md), " +
 		"which the first target's types slice calls (GitHub #2141)"
 	aliasChainAPI = "the one alias walk the compiler's settlements, its post-lowering policies and pass read " +
@@ -78,14 +77,7 @@ var apiRoots = map[string]string{
 	"ir.NewAliasChainSegmentJoins":                      aliasChainAPI,
 	"ir.AliasChainSegmentJoins.JoinBetween":             aliasChainAPI,
 	"ir.SameKeywordValue":                               keywordAPI,
-	"ir/irfacts.DocumentFacts.CompositionReaches":       compositionAPI,
 	"ir/irfacts.CompositionStronglyConnectedComponents": compositionAPI,
-	"ir/irfacts.DocumentFacts.Subtypes":                 factAPI,
-	"ir/irfacts.DocumentFacts.Usage":                    factAPI,
-	"ir/irfacts.DocumentFacts.Recursive":                factAPI,
-	"ir/irfacts.DocumentFacts.Component":                factAPI,
-	"ir/irfacts.DocumentFacts.Correlation":              factAPI,
-	"ir/irfacts.DocumentFacts.Correlated":               factAPI,
 	"pathfold.Portable":                                 segmentAPI,
 	"emitters/manifest.Decode":                          manifestAPI,
 	"emitters/manifest.Encode":                          manifestAPI,

@@ -649,14 +649,13 @@ func assertDiscriminatorTransitive(t *testing.T, doc *ir.Document, _ []ir.Diagno
 }
 
 // assertDiscriminatorAliasMapping covers a mapping that spells two keys for one
-// subtype (GitHub #410). Model.DiscriminatorValue holds one value and a mapping
-// is unordered, so the subtype takes the smallest key in byte order whichever
-// was written first — the fixture writes the larger first — while the base's
-// mapping keeps both, and the election is reported at the subtype as
-// information since nothing is lost. A key naming a component that is only a
-// $ref routes to what it names, on the base and on a union, whose value naming
-// a schema by its $id resolves too (docs/compilers/openapi.md#discriminator).
-// Such a component composes what it names, so the base routes it by its name.
+// subtype (GitHub #410). DiscriminatorValue holds one value and a mapping is
+// unordered, so the subtype takes the smallest key in byte order whichever was
+// written first, while the base's mapping keeps both, the election reported at
+// the subtype as information. A key naming a component that is only a $ref
+// routes to what it names, on the base and on a union, a value naming a
+// schema by its $id resolving too (docs/compilers/openapi.md#discriminator);
+// such a component composes what it names, so the base routes it by its name.
 func assertDiscriminatorAliasMapping(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok, "the base is a Model")
@@ -1112,7 +1111,19 @@ func assertUnionInlineBranches(t *testing.T, doc *ir.Document, diags []ir.Diagno
 func assertAllOfUnionBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	found, err := pass.Validate(t.Context(), doc)
 	require.NoError(t, err)
-	assert.Empty(t, found)
+	var notes []string
+	for _, finding := range found {
+		notes = append(notes, finding.Code+" "+finding.Message)
+	}
+	// Kennel's resident composes Pet and distributes its union, so each of its
+	// variants is a subtype of Pet no route names, which validation notes.
+	const residentVariant = "type/composed/components/schemas/Kennel/properties/resident/allOf/1/oneOf/"
+	require.Len(t, notes, 2, "%v", notes)
+	slices.Sort(notes)
+	for i, note := range notes {
+		assert.True(t, strings.HasPrefix(note, "pass/discriminator-unrouted-variant "), note)
+		assert.Contains(t, note, residentVariant+[]string{"0", "1"}[i], note)
+	}
 
 	for name, bases := range map[string][]ir.TypeID{
 		"Record":     {componentID("WithoutData"), componentID("WithData")},

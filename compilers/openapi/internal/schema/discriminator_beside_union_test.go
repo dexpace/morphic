@@ -21,16 +21,13 @@ import (
 )
 
 // TestDiscriminatorBesideUnion_KeepsEachRouteToNoSubtype pins that a model
-// beside a union kept verbatim keeps its discriminator, every route it gives
-// to a type that is not its subtype, which pass.Validate rejects, set aside:
-// an entry or the default kept verbatim on the model, and a component a $ref
-// branch names, which the discriminator routes to by name, left unrouted, each
-// reported once where it is written. The routes to the model and its subtypes
-// stay typed. Each "lowers to" row names a type whose own allOf names Pet but
-// which lowers to no Model with that Base, which only the lowered document can
-// tell. A mixin is no subtype: Cat composes Animal, which maps it too, as its
-// Base. A $ref beside an allOf naming Pet composes a subtype, routed by its
-// name, while a value naming it reads through its $ref to Other.
+// beside a kept union keeps its discriminator, each route to a type not its
+// subtype set aside: an entry or the default kept verbatim, a branch's name
+// route unwritten, each reported once where written. A "lowers to" row's type
+// names Pet in its allOf but is no Model with that Base. A mixin is no
+// subtype, Cat taking Animal, which maps it too, as Base; a $ref beside an
+// allOf naming Pet composes a subtype, while a value naming it reads through
+// its $ref to Other.
 func TestDiscriminatorBesideUnion_KeepsEachRouteToNoSubtype(t *testing.T) {
 	t.Parallel()
 	const viaPet = "{allOf: [{$ref: '#/components/schemas/Pet'}]"
@@ -188,12 +185,12 @@ func TestDiscriminatorBesideUnion_KeepsARoutingMapAModel(t *testing.T) {
 
 // TestDiscriminatorBesideUnion_StaysWhenEveryRouteIsASubtype pins the case the
 // model keeps its discriminator beside a kept union: every route is a subtype,
-// at any distance and however it is spelled, a route writing a union beside
-// its allOf among them, which the route keeps a subtype. A branch no name
-// reaches, inline or a position, is no route, so it does not move the
-// discriminator either, an inline one composing Pet keeping Pet a model. A
-// subtype the union does not list, and an inline one, no route reaches, which
-// validation notes.
+// at any distance and however spelled, a route writing a union beside its
+// allOf among them. A branch no name reaches, inline or a position, is no
+// route, an inline one composing Pet keeping Pet a model. A subtype the union
+// does not list no route reaches, which validation notes: a component that is
+// a $ref composes what it names; an inline branch the kept union holds
+// verbatim is none.
 func TestDiscriminatorBesideUnion_StaysWhenEveryRouteIsASubtype(t *testing.T) {
 	t.Parallel()
 	const grand = "    Cat: {allOf: [{$ref: '#/components/schemas/Mid'}], type: object}\n" +
@@ -215,11 +212,10 @@ func TestDiscriminatorBesideUnion_StaysWhenEveryRouteIsASubtype(t *testing.T) {
 			subtypes + "    Holder: {type: object, properties: {pet: {$ref: '#/components/schemas/Cat'}}}\n", nil},
 		{"mapped through a component that is a $ref", "3.1.0",
 			petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Alias'}}"),
-			subtypes + "    Alias: {$ref: '#/components/schemas/Cat'}\n", nil},
+			subtypes + "    Alias: {$ref: '#/components/schemas/Cat'}\n", []string{unrouted}},
 		{"grandchild", "3.1.0", petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}"), grand, []string{unrouted}},
 		{"default", "3.2.0", petWith("{propertyName: kind, defaultMapping: '#/components/schemas/Dog'}"), subtypes, nil},
-		{"branches no name reaches", "3.1.0", unnamed, cat + "    Holder: {type: object, properties: {pet: {type: object}}}\n",
-			[]string{unrouted}},
+		{"branches no name reaches", "3.1.0", unnamed, cat + "    Holder: {type: object, properties: {pet: {type: object}}}\n", nil},
 		{"a union beside its allOf, which a route keeps undistributed", "3.1.0",
 			petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}"),
 			"    Cat: {allOf: [{$ref: '#/components/schemas/Pet'}], " +
@@ -363,7 +359,7 @@ func TestDiscriminatorBesideUnion_UnreachableBranchesAreNoRoute(t *testing.T) {
 			docs := make([]*ir.Document, 0, 2)
 			for _, src := range []string{pet + c.rest, c.rest + pet} {
 				doc, _ := parseFull(t, openapitest.ComponentSpec(src))
-				assert.Empty(t, validated(t, doc), "the document must validate")
+				assert.Empty(t, routeFindings(t, doc), "the document must validate")
 				docs = append(docs, doc)
 				assertStayed(t, doc)
 				if !c.stays {

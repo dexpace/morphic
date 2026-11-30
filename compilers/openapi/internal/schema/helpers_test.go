@@ -45,6 +45,20 @@ func validated(t *testing.T, doc *ir.Document) []ir.Diagnostic {
 	return diags
 }
 
+// routeFindings returns what pass.Validate reports of doc other than a
+// variant or subtype no route reaches, a note on what the source routes,
+// for a test holding every route a discriminator writes to a variant.
+func routeFindings(t *testing.T, doc *ir.Document) []ir.Diagnostic {
+	t.Helper()
+	var out []ir.Diagnostic
+	for _, diagnostic := range validated(t, doc) {
+		if diagnostic.Code != "pass/discriminator-unrouted-variant" {
+			out = append(out, diagnostic)
+		}
+	}
+	return out
+}
+
 // parseFull runs the whole public compiler pipeline over src. It reaches back
 // through openapi deliberately: a schema position under a parameter or a request
 // body is only hoisted once the operation walk has resolved its way down to it,
