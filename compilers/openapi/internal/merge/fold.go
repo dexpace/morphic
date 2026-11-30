@@ -437,20 +437,21 @@ func (f *folding) meetField() ir.TypeID {
 }
 
 // unheldCopy reports, of the members of p, whether member k is written by a
-// declaration the model holds alone, at a node hoisted there (hoistedAt), that
-// says what the winner's node does not, its notes: nothing but this field holds
-// that node, so what it says the node the field takes must hold. A node another
-// model's declaration brings stays there, one declared apart stands where it
-// was declared, and a copy saying all the winner's does adds nothing.
+// declaration the model holds alone, at a node hoisted there (hoistedAt):
+// nothing but this field holds that node, so what it says the node the field
+// takes must hold, and a report about what two copies say otherwise names the
+// first written of those agreeing, an identical copy among them. A node
+// another model's declaration brings stays there, and one declared apart
+// stands where it was declared. A copy of a model, which no meeting builds,
+// joins only where it says what the winner's does not.
 func (f *folding) unheldCopy(p position) func(k int) bool {
 	return func(k int) bool {
 		declaration := f.decls[p.members[k].decl]
 		td, ok := f.g.resolve(p.members[k].ref.Target)
-		if declaration.via != nil || !ok || !hoistedAt(td, declaration.sites()) {
-			return false
-		}
 		winner, held := f.g.resolve(p.members[p.winner].ref.Target)
-		return !held || !reflect.DeepEqual(siteless(*td.Common()), siteless(*winner.Common()))
+		_, model := winner.(*ir.Model)
+		return declaration.via == nil && ok && hoistedAt(td, declaration.sites()) &&
+			(!held || !model || !reflect.DeepEqual(siteless(*td.Common()), siteless(*winner.Common())))
 	}
 }
 

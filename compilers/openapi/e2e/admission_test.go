@@ -497,8 +497,9 @@ func redeclaredField(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, id, 
 // TestCompile_AFieldRedeclaredAsAStructureAdmittingItsKindIsNotAConflict holds
 // that a field declared integer in one allOf entry and in the other as a
 // structure over a schema stating no type, which admits every integer, keeps
-// integer with nothing reported, in both entry orders, while a structure
-// refusing only strings through a not stays reported as before.
+// integer with nothing reported, in both entry orders, and so does a structure
+// refusing only strings through a not of a type, which the read follows
+// (GitHub #1671).
 func TestCompile_AFieldRedeclaredAsAStructureAdmittingItsKindIsNotAConflict(t *testing.T) {
 	t.Parallel()
 	const (
@@ -524,7 +525,7 @@ func TestCompile_AFieldRedeclaredAsAStructureAdmittingItsKindIsNotAConflict(t *t
 				assert.Empty(t, keptEntries(t, doc, "openapi:conflicting-redeclaration/components/schemas/U/allOf/0/properties/f"))
 
 				_, conflicts = redeclaredField(t, doc, diags, "type/openapi/components/schemas/T", "f", "/components/schemas/T")
-				assert.Equal(t, 1, conflicts, "T keeps its one conflict: a not refuses what the read cannot follow")
+				assert.Zero(t, conflicts, "no conflict is reported for T: its not refuses strings alone")
 			})
 		})
 	}

@@ -45,13 +45,6 @@ func TestKindOf_CyclicBaseChainTerminates(t *testing.T) {
 	assert.False(t, ok, "a cyclic base chain terminates without resolving")
 }
 
-func TestTypeJudge_IsAnyTypeDanglingTargetIsNotAny(t *testing.T) {
-	t.Parallel()
-	stubbed, _ := stubMerger(nil)
-	assert.False(t, judge(stubbed).isAnyType(ir.TypeRef{Target: "type/missing"}),
-		"an unresolvable target is not classified as the top type")
-}
-
 func TestClassify_AnUnresolvableTargetIsUnrelated(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(map[ir.TypeID]ir.TypeDef{

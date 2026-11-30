@@ -669,18 +669,6 @@ func instanceKind(td ir.TypeDef) ir.TypeKind {
 	return typeKind
 }
 
-// isAnyType reports whether ref targets a type that admits every value: the
-// schemaless top type, bare or an alias over it, or an Any node a degraded
-// lowering minted. It follows the Base chain, since a position writing
-// something only a node can hold gets an alias over the top type.
-func (r registry) isAnyType(ref ir.TypeRef) bool {
-	if valueKind, ok := r.kindOf(ref); ok {
-		return valueKind.primitive == ir.PrimitiveAny
-	}
-	td, ok := r.resolve(ref.Target)
-	return ok && td.Kind() == ir.KindAny
-}
-
 // hoistedAt reports whether td is a hoisted node written at or under one of
 // sites, where the declaration that holds it is written (declaration.sites):
 // in its document, at or below its pointer. A hoisted node a $ref reached from

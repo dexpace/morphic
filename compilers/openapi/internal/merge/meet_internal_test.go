@@ -248,7 +248,7 @@ func TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept(t *testing.T) {
 		"three declarations": {"type/ints-min", "type/i32s-one", "type/i32s-other"},
 		"a fourth agreeing":  {"type/ints-min", "type/i32s-one", "type/i32s-other", "type/i32s-one-again"},
 	} {
-		for _, order := range [][]ir.TypeID{targets, {targets[0], targets[2], targets[1]}} {
+		for _, order := range [][]ir.TypeID{targets, {targets[0], targets[2], targets[1]}, append([]ir.TypeID{targets[1], targets[0]}, targets[2:]...)} {
 			reg := meetRegistry()
 			reg["type/ints-min"] = &ir.List{ID: "type/ints-min", Anonymous: true, Provenance: ptrAt(declaredAt(0)),
 				ElementType: primitiveRef(ir.PrimitiveInteger), Constraints: &ir.Constraints{MinItems: new(int64(1))}}

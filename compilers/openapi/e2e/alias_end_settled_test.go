@@ -19,7 +19,7 @@ import (
 // a schema redeclaring that model's member: the member settles, which no
 // reading of the alias's chain takes, so no alias is reported rewritten,
 // whatever the composer is named, and the redeclaration is reported once,
-// naming the type the member settled to.
+// naming the type the member settled to, minted at the fold's key.
 func TestAliasBaseRewritten_AModelAnAliasNamesSettlesItsMembersUnreported(t *testing.T) {
 	t.Parallel()
 	for _, composer := range []string{"Alpha", "Zulu"} {
@@ -46,6 +46,6 @@ func TestAliasBaseRewritten_AModelAnAliasNamesSettlesItsMembersUnreported(t *tes
 		redeclared := conflicts(diags)
 		require.Len(t, redeclared, 1, "%s: %+v", composer, diags)
 		assert.Contains(t, redeclared[0].Message,
-			"incompatible types type/primitive/string and type/composed/components/schemas/Zed/properties/children", composer)
+			"incompatible types type/primitive/string and type/composed/components/schemas/Zed/allOf/properties/children", composer)
 	}
 }
