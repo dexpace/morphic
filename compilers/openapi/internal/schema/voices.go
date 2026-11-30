@@ -11,44 +11,65 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
 
-// foldKeywords are the keywords an inline allOf entry writes for the position
-// holding it, each read as if written beside the allOf
-// (docs/compilers/openapi.md#allof-inline-residue). foldEntry adds the bounds,
-// the extensions and the keywords that fold together. No unevaluated keyword
-// folds: each applies to what its own schema evaluates, so on an entry it holds
-// the instance to what that entry alone evaluates, and the entry kept whole
-// is its record.
-var foldKeywords = []string{
-	"title", "description", "externalDocs", "deprecated", "xml", "default", "readOnly", "writeOnly",
-	"nullable", "not", "dependentSchemas", "dependentRequired", "propertyNames",
-}
+// voicedNodeKeywords are the node keywords (nodeKeywords) a builder reads off
+// whichever conjunct writes them, as it reads a bound: the format, the `items`
+// group and the collection bounds. Every other node keyword has a reader of its
+// own, the election's, the in-place merge's or the union's, and no fold reads
+// it.
+var voicedNodeKeywords = []string{"format", "items", "prefixItems", "additionalItems", "maxItems", "minItems", "uniqueItems"}
 
-// foldEntry returns the one entry a position keeps keyword in once s, a schema
-// of c, folds, and false for a keyword no fold reads. Keywords one entry holds
-// fold as one, so an entry's `then` and another's `if` cannot overwrite each
-// other, and a draft's spelling folds as its twin does (TwinKeyword).
+// foldEntry returns the entry a position keeps keyword in once schema, an
+// inline allOf entry of it, folds, and whether a fold reads keyword: one
+// reaching any conjunct or moving with its group (specrules.KeywordReachOf),
+// read as written beside the allOf
+// (docs/compilers/openapi.md#allof-inline-residue), but a node keyword with a
+// reader of its own (readApart). A group folds as one entry (foldGroup);
+// `example` and `examples` share one home; a draft's spelling folds as its
+// twin does (TwinKeyword). A keyword scoped to its own object folds nowhere,
+// and a `nullable` alone wherever the nullable-inference policy reads it
+// (folds).
 func foldEntry(loweringContext lowering.Ctx, schema *statement.Schema, keyword string) (string, bool) {
-	switch keyword {
-	case "example", "examples":
-		return "examples", true
-	case "if", "then", "else":
-		return "if", true
-	case "contains", "minContains", "maxContains":
-		return "contains", true
-	case "format":
-		return keyword, annotation.DeclaresRedaction(schema)
-	case "minItems", "maxItems", "uniqueItems":
-		// A collection bound ir.Constraints cannot state keeps its entry whole.
-		return keyword, referenceHolds(schema, keyword)
+	if keyword == "nullable" {
+		return keyword, true
+	}
+	rules := rulesOf(loweringContext, schema)
+	if reach := rules.KeywordReachOf(keyword); reach != specrules.KeywordReachAnyConjunct && reach != specrules.KeywordReachWithGroup {
+		return keyword, false
 	}
 	twin := TwinKeyword(loweringContext, schema, keyword)
-	fold := strings.HasPrefix(keyword, "x-") || slices.Contains(foldKeywords, twin) ||
-		slices.Contains(valueConstraintKeywords, twin)
-	return keyword, fold
+	switch {
+	case readApart(twin):
+		return keyword, false
+	case slices.Contains(collectionBoundKeywords, twin):
+		// A collection bound ir.Constraints cannot state keeps its entry whole.
+		return keyword, referenceHolds(schema, keyword)
+	case twin == "example":
+		return "examples", true
+	}
+	return foldGroup(rules, keyword), true
+}
+
+// readApart reports whether keyword is a node keyword with a reader of its
+// own, no voice of which a builder reads (voicedNodeKeywords).
+func readApart(keyword string) bool {
+	return slices.Contains(nodeKeywords, keyword) && !slices.Contains(voicedNodeKeywords, keyword)
+}
+
+// foldGroup returns the entry keyword folds as: the first anchor of the group
+// it moves with (specrules.SchemaRules.GroupAnchorKeywords), but where that
+// anchor is a bound, which agrees by meeting (isBound), or is read apart
+// (readApart), keyword itself. An anchor heads its own group.
+func foldGroup(rules specrules.SchemaRules, keyword string) string {
+	anchors := rules.GroupAnchorKeywords(keyword)
+	if len(anchors) == 0 || isBound(anchors[0]) || readApart(anchors[0]) {
+		return keyword
+	}
+	return anchors[0]
 }
 
 // foldRendering is what a conjunct writes for an entry, rendered to compare with
@@ -67,23 +88,48 @@ func (r foldRendering) agrees(foldRenderingValue foldRendering) bool {
 	return r.err == nil && foldRenderingValue.err == nil && r.canonical == foldRenderingValue.canonical
 }
 
-// foldValue renders what schema writes for entry.
-func foldValue(schema *statement.Schema, entry string) foldRendering {
+// foldValue renders what schema writes for entry, a group's members together
+// (groupMembers).
+func foldValue(loweringContext lowering.Ctx, schema *statement.Schema, entry string) foldRendering {
 	var foldRenderingValue foldRendering
-	switch entry {
-	case "examples":
+	switch members := groupMembers(loweringContext, schema, entry); {
+	case entry == "examples":
 		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.ExamplesRaw(schema)
-	case "if":
+	case entry == "if":
 		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.IfThenElseRaw(schema)
-	case "contains":
+	case entry == "contains":
 		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.ContainsRaw(schema)
+	case len(members) > 1 || len(members) == 1 && members[0] != entry:
+		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.CombinedRaw(schema, members...)
 	default:
-		foldRenderingValue.raw, foldRenderingValue.err = annotation.RawFromNode(keyNode(schema, entry))
+		return keyRendering(schema, entry)
 	}
 	if foldRenderingValue.err == nil {
 		foldRenderingValue.canonical = annotation.CanonicalRendering(foldRenderingValue.raw)
 	}
 	return foldRenderingValue
+}
+
+// keyRendering renders what schema writes under key alone.
+func keyRendering(schema *statement.Schema, key string) foldRendering {
+	var foldRenderingValue foldRendering
+	foldRenderingValue.raw, foldRenderingValue.err = annotation.RawFromNode(keyNode(schema, key))
+	if foldRenderingValue.err == nil {
+		foldRenderingValue.canonical = annotation.CanonicalRendering(foldRenderingValue.raw)
+	}
+	return foldRenderingValue
+}
+
+// groupMembers returns the keys schema writes that fold as entry, the members
+// of entry's group schema writes, in the order written.
+func groupMembers(loweringContext lowering.Ctx, schema *statement.Schema, entry string) []string {
+	var out []string
+	for _, key := range schema.Keys {
+		if folded, folds := foldEntry(loweringContext, schema, key.Name); folds && folded == entry {
+			out = append(out, key.Name)
+		}
+	}
+	return out
 }
 
 // allOfMayRefine reports whether schema's conjuncts may refine: it writes them
@@ -289,7 +335,7 @@ func writesIdentifier(schema *statement.Schema) bool {
 func foldsReference(loweringContext lowering.Ctx, bs *statement.Schema) bool {
 	return slices.ContainsFunc(bs.Keys, func(key statement.Key) bool {
 		entry, fold := foldEntry(loweringContext, bs, key.Name)
-		return fold && annotation.WritesReference(foldValue(bs, entry).raw)
+		return fold && annotation.WritesReference(foldValue(loweringContext, bs, entry).raw)
 	})
 }
 
@@ -339,14 +385,25 @@ func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, h
 		return loweringContext.NullableInference.Honours() && nullableRead(loweringContext, bs) && foldsNullable(bs)
 	}
 	if slices.Contains(valueConstraintKeywords, keyword) {
-		return taken(writerTakes(homes.value, bs), keyword)
+		return (homes.textKeeps|homes.textMet.consumedFrom(bs))&keyBit(keyword) != 0 || taken(writerTakes(homes.value, bs), keyword)
 	}
 	_, fold := foldEntry(loweringContext, bs, keyword)
-	if slices.Contains(collectionBoundKeywords, keyword) {
+	switch {
+	case slices.Contains(collectionBoundKeywords, keyword):
 		return fold && homes.collection
+	case slices.Contains(itemsGroup, keyword):
+		return homes.elements
+	case keyword == "format":
+		return homes.format || annotation.DeclaresRedaction(bs)
+	case slices.Contains(contentKeywords, keyword):
+		return homes.content
 	}
 	return fold
 }
+
+// itemsGroup is the keywords a List or a Tuple reads its elements off, one
+// group, as lowerArray reads them off one voice (nodeVoice).
+var itemsGroup = []string{"items", "prefixItems", "additionalItems"}
 
 // foldsNullable reports whether `nullable` on the entry bs speaks for the whole
 // composition: an entry writing properties declares a shape of its own, which

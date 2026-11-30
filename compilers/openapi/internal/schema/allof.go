@@ -118,7 +118,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	fields := newModelFields(loweringContext, ts, model)
 	base, hasBase := selectAllOfBase(loweringContext, comp.entries, common.ID)
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, base, hasBase, claims)...)
-	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil)
+	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil, textVoices{})
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 	requireMembers(model, compositionRequired(schema.ObjectKeywords().Required, comp))
 	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, schema, comp)...)
@@ -594,7 +594,7 @@ func compositionResidue(loweringContext lowering.Ctx, comp allOfComposition, i i
 		folded := speaks && !folding.apartAt(loweringContext, entry.schema.Schema, i, keyword) &&
 			folds(loweringContext, entry.schema.Schema, keyword, comp.homes)
 		return mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) || folded ||
-			(conjoined && conjoinedKeyword(keyword)) || (closes && catchAllKeyword(keyword))
+			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword))
 	})
 }
 
@@ -693,27 +693,18 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 	case "required":
 		return true // requireMembers lands these on m
 	case "type":
-		return declaresObjectOnly(bs) // a bare `object` only restates the composed Model
+		return typeReadAs(bs, statement.KindObject) != 0 // an `object`, null aside, restates the composed Model
 	default:
 		return false
 	}
 }
 
-// conjoinedKeyword reports whether keyword is one an entry whose union the
-// position lowers gives up to that union: its oneOf or anyOf, and the
-// discriminator it writes, which is the union's where the position lowers it
+// givenToTheUnion reports whether keyword is one an entry whose union the
+// position lowers gives up to that union: the union itself (unionKeyword), and
+// the discriminator, read with the conjunction's union wherever it is written
 // (findEntryUnion).
-func conjoinedKeyword(keyword string) bool {
-	return keyword == "oneOf" || keyword == "anyOf" || keyword == "discriminator"
-}
-
-// declaresObjectOnly reports whether the entry's declared type is exactly
-// `object`, which the composed ir.Model already restates so the merge loses
-// nothing by reading it. A set — `[object, "null"]` included — says more than
-// that, and the more is what the merge would drop.
-func declaresObjectOnly(bs *statement.Schema) bool {
-	types := bs.Types()
-	return len(types) == 1 && types[0] == statement.KindObject
+func givenToTheUnion(keyword string) bool {
+	return unionKeyword(keyword) || keyword == "discriminator"
 }
 
 // entryExcludesObject reports whether the entry declares a type set with no

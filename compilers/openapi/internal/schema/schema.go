@@ -245,7 +245,7 @@ func falseSchema(loweringContext lowering.Ctx, ts *compile.Types, pointer jsonte
 // what the position keeps beside it.
 func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	diags := missingArrayItems(loweringContext, schema, pointer)
+	diags := slices.Concat(missingArrayItems(loweringContext, schema, pointer), scalarChainPastBound(loweringContext, schema, pointer))
 	built, target, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, ts, depth, schema, pointer, stand{})
 	diags = append(diags, bodyDiags...)
 	if built.node != nil {
@@ -268,11 +268,18 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	if LoweredToOwnNode(loweringContext, pointer, target) {
 		return target, diags
 	}
+	enc, encDiags := restrictionEncoding(loweringContext, ts, depth, schema, pointer)
+	diags = append(diags, encDiags...)
+	if home != annotation.HomeOwnNode && enc != nil {
+		// The carrier holds what else the position declares; the Encoding needs
+		// a node.
+		return restrictedUse(loweringContext, ts, target, pointer, enc), diags
+	}
 	if !homesDeclaration(loweringContext, schema, target, pointer, home,
 		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
 		return target, append(diags, unhomedFindings(loweringContext, schema, target, pointer, home)...)
 	}
-	ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer, home)
+	ref, homeDiags := hoistUseHome(loweringContext, ts, schema, target, pointer, home, enc)
 	return ref, append(diags, homeDiags...)
 }
 
@@ -560,7 +567,7 @@ func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		if st.of == nil {
 			homes = boundsHeldAt(loweringContext, schema, pointer)
 		}
-		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, typingOf(loweringContext, schema), homes, st)
+		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, twinTyping(typingOf(loweringContext, schema), st.twin), homes, st)
 	}
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatchValue, st, built, 0)
 	return built, slices.Concat(diags, unreadDiags)

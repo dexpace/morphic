@@ -84,7 +84,8 @@ var loweringRecursions = [][]string{
 // schemaRecursion is the largest of them, named because the design refers to it
 // directly and #176's package split is sized by it. Its exported names are how
 // operation lowering enters; the rest stays unexported. Scalar hoisters and
-// encoding readers join via contentSchema, and discriminator lowering, keeping
+// encoding readers join via contentSchema, as does the Encoding a restriction
+// of a reference carries (restrictionEncoding), and discriminator lowering, keeping
 // (keepUnreadKeys, and the claimant's report of a kept discriminator's routes)
 // and refReserver.drain join because targets can hoist sub-schemas.
 var schemaRecursion = []string{
@@ -93,7 +94,7 @@ var schemaRecursion = []string{
 	"composeMixin", "composeModel", "composeOneReference", "composedVariant", "contentSchemaRef", "discriminatorDefault",
 	"discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
 	"fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome",
-	"holdBuiltAround", "internOwnNode", "keepAround", "keepFailedRefs", "keepTagBeside",
+	"holdBuiltAround", "internOwnNode", "keepAround", "keepFailedRefs", "keepTagBeside", "keepTextAround",
 	"keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared",
 	"keptEntrySite", "keptOn", "lower",
 	"lowerAllOf",
@@ -105,7 +106,7 @@ var schemaRecursion = []string{
 	"preserveUnmergedEntry", "principalSite", "recordEntryUnhomed",
 	"recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
 	"resolveAt", "resolveBeaten", "resolveDiscriminatorRoutes",
-	"resolvePointer", "resolveSchemaRef", "routeEntry", "routesKept",
+	"resolvePointer", "resolveSchemaRef", "restrictionEncoding", "routeEntry", "routesKept",
 	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "typeUnevaluatedCatchAll", "useHome",
 }
 

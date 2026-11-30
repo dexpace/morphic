@@ -61,7 +61,8 @@ components:
           allOf:
             - {$ref: '#/components/schemas/Mode'}
             - {enum: [set]}
-        # A value narrower than nothing the reference says stays verbatim.
+        # A format narrowing the primitive the reference is rooted at elects
+        # its conjunct, the reference kept.
         width:
           allOf:
             - {$ref: '#/components/schemas/Port'}

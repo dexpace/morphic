@@ -21,6 +21,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -51,6 +52,9 @@ type outcomeKeeps struct {
 	// cutBy names the bound that cut the reading of a refinement electing no
 	// entry, reported once at the position for every conjunct kept (cutRead).
 	cutBy string
+	// textMet is what the writers of the bounds of the node carrying a number
+	// as text the position lowers to meet in (boundHomes.textMet).
+	textMet textVoices
 }
 
 // wholeRefEntry is one $ref entry of an allOf a refinement keeps whole, the
@@ -82,6 +86,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	}
 	typed := refinedValueType(loweringContext, refinement, schema, pointer)
 	homes := homesAt(loweringContext, schema, target, pointer)
+	otherOutcomeKeeps.textMet = homes.textMet
 	standing := standsAtPosition(loweringContext, refinement, target, pointer)
 	if refinement.principal != nil {
 		degraded, validation := keptUnion(loweringContext, refinement, schema)
@@ -93,6 +98,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			degraded, validation = slices.DeleteFunc(degraded, alike), slices.DeleteFunc(validation, alike)
 		}
 		otherOutcomeKeeps.text, otherOutcomeKeeps.keywords = textBoundsOf(refinedUnread(loweringContext, refinement, schema, typed, homes, standing), homes.numberText)
+		otherOutcomeKeeps.keywords = append(otherOutcomeKeeps.keywords, refinement.besideRef.keptContent(schema)...)
 		otherOutcomeKeeps.keywords, otherOutcomeKeeps.validation = append(otherOutcomeKeeps.keywords, degraded...), validation
 	}
 	collapsed := collapsedPrincipal(loweringContext, refinement, schema)
@@ -287,7 +293,7 @@ func collapsedPrincipal(loweringContext lowering.Ctx, refinementValue refinement
 }
 
 // unionKeyword reports whether keyword is oneOf or anyOf.
-func unionKeyword(keyword string) bool { return keyword == "oneOf" || keyword == "anyOf" }
+func unionKeyword(keyword string) bool { return specrules.SlotOf(keyword) == specrules.SlotChoice }
 
 // isAdditionalProperties reports whether keyword is additionalProperties: the
 // closure no use of a conjunct types, which reads the keywords beside it.
@@ -339,12 +345,29 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 			held |= keyBit(key)
 		}
 	}
+	if principal := refinementValue.principal; principal.schema.Ref == nil {
+		if homes.format && writesNone(principal.schema.Schema, "format") {
+			held |= keyBit("format")
+		}
+		if homes.elements && writesNone(principal.schema.Schema, itemsGroup...) {
+			held |= keySetOf(itemsGroup...)
+		}
+	}
+	held |= homes.textKeeps | homes.textMet.consumedFrom(schema)
 	unread := unreadKeys(schema, homes.reads(schema)|readElsewhere(schema)|held)
 	if !standing {
 		return unread
 	}
 	bs := refinementValue.principal.schema.Schema
 	return slices.DeleteFunc(unread, func(key string) bool { return keyWrittenAlike(schema, bs, key) })
+}
+
+// writesNone reports whether schema writes none of keywords, one keyword or
+// one group: an inline principal writing none of them builds a node taking
+// them off the conjuncts it is read beside (voicedFormat, elementWriter), the
+// keywords beside the allOf among them.
+func writesNone(schema *statement.Schema, keywords ...string) bool {
+	return !slices.ContainsFunc(keywords, func(keyword string) bool { return hasKey(schema, keyword) })
 }
 
 // keptUnion returns the union keywords schema writes beside an allOf that
@@ -382,6 +405,9 @@ func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema 
 // value says no set or union: each is kept as written
 // (docs/compilers/openapi.md#allof-refinement).
 func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
+	if refinementValue.besideRef.consumes(schema, key) {
+		return true
+	}
 	if (refinementValue.sharesNoMember || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
 		// Sets sharing no member are each kept, though an empty one, within
 		// every set, says them all.
@@ -393,7 +419,13 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
 		return true
 	}
-	return typed.ok && key == "format" && (annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema))
+	if !typed.ok || key != "format" {
+		return false
+	}
+	if paired, ok := typelessFormatPrimitive(schema, func(ir.PrimitiveKind) bool { return true }); ok && narrowsOrIs(typed.primitive, paired) {
+		return true
+	}
+	return annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema)
 }
 
 // restatedByReferent reports whether key, a keyword schema writes as a mapping
@@ -535,7 +567,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, ts *compile.Types, cl
 	if k.cutBy != "" {
 		entries.DropReports(k.cutReport(pointer))
 	}
-	claimWritings(loweringContext, ts, &entries, schema, k.comp, k.entries, k.principal, slices.Concat(claims.Keywords(), entries.Keywords())...)
+	claimWritings(loweringContext, ts, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(claims.Keywords(), entries.Keywords())...)
 	claims.Join(entries)
 	return k.reportCut(loweringContext, diags, pointer, keptBeside(claims, standing, pointer))
 }
@@ -816,6 +848,10 @@ func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 	case refAround:
 		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, so " +
 			"what its other conjuncts say decides; the $ref is kept verbatim under Unmodeled"
+	case refFormatNarrows:
+		return "the format another conjunct of " + of + " writes, read over this $ref's target's type, selects a " +
+			"primitive narrower than the one the target is rooted at, and one node is rooted at one primitive, so " +
+			"the $ref is kept verbatim under Unmodeled"
 	default:
 		return "the value set of " + of + " narrows this $ref, and one node holds one value set, so the $ref is " +
 			"kept verbatim under Unmodeled; what its target says of the position still reaches it"

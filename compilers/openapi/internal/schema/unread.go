@@ -126,6 +126,27 @@ func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *stateme
 	return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
 }
 
+// besideBoundsUntaken reports whether the position principal stands for (st),
+// beside its allOf or on an entry of it other than principal, writes a bound
+// no kind of the node takes: written flat, the bound is the hoisted alias's,
+// so the alias stands at the position to hold it there too (#2116).
+func besideBoundsUntaken(loweringContext lowering.Ctx, st stand, principal *statement.Schema) bool {
+	if st.of == nil {
+		return false
+	}
+	takes := boundKinds(loweringContext, st.of)
+	untaken := func(writer *statement.Schema) bool {
+		return declaresBound(writer) && boundsRead(writer, anyInstance, nil)&^boundsRead(writer, takes, nil) != 0
+	}
+	if untaken(st.of) {
+		return true
+	}
+	return slices.ContainsFunc(allOfEntries(loweringContext, st.of, st.at).entries, func(entry allOfEntry) bool {
+		bs := entry.schema.Schema
+		return entry.schema.Ref == nil && bs != principal && stated(bs) && untaken(bs)
+	})
+}
+
 // keepUnreadShared is keepUnread for a position that lowered to id, a shared
 // primitive, which read shared of schema: the alias hoisted over it where st
 // says holds what neither read, the alias reading the bounds the types the
@@ -135,7 +156,8 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 ) (builtPosition, []ir.Diagnostic) {
 	homes := aliasHomes(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
 	unread := unreadKeys(schema, shared|boundsRead(schema, homes.value, nil)|readElsewhere(schema)|dispatchValue.handled())
-	if len(unread) == 0 && len(dispatchValue.skipped) == 0 {
+	untaken := besideBoundsUntaken(loweringContext, st, schema)
+	if len(unread) == 0 && len(dispatchValue.skipped) == 0 && !untaken {
 		return builtPosition{id: id}, nil
 	}
 	shape := nodeShape(ir.KindPrimitive)
@@ -144,7 +166,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	// position. An inline principal's reader keeps what it keeps alike.
 	cons, kept, boundsDiags := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
 	at := st.pointer(pointer)
-	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, kept, ir.TypeRef{Target: id})
+	scratch := aliasScalar(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), aliasHolding{cons: cons, kept: kept}, ir.TypeRef{Target: id})
 	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, ts, &scratch.Unmodeled, schema, unread, shape, pointer),
 		recordSkippedFamilies(loweringContext, scratch, &scratch.Unmodeled, schema, dispatchValue, pointer))
 	if st.of == nil {
@@ -153,15 +175,16 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	}
 	// The alias stands for the position, which keeps on it what the
 	// principal's discriminator declares that reaches no field
-	// (principalDiscriminatorKeys), and whose findings stand where none does.
+	// (principalDiscriminatorKeys) and a bound beside it no kind of the node
+	// takes, and whose findings stand where none does.
 	discriminatorKeys, discriminatorDiags := annotation.DiscriminatorKeys(schema, pointer, loweringContext.Place())
-	if !nodeHolds(scratch) && len(discriminatorKeys) == 0 {
+	if !nodeHolds(scratch) && len(discriminatorKeys) == 0 && !untaken {
 		return builtPosition{id: id}, append(findings, discriminatorDiags...)
 	}
 	// Standing for an inline principal's position, the alias keeps what is
 	// unread once that position has written (keepAround), so the scratch only
 	// says whether it holds anything, and the alias holds its bounds alone.
-	built := internAliasHolding(loweringContext, ts, cons, kept, at, ir.TypeRef{Target: id})
+	built := internAliasHolding(loweringContext, ts, aliasHolding{cons: cons, kept: kept}, at, ir.TypeRef{Target: id})
 	if built.node == nil {
 		return built, nil
 	}

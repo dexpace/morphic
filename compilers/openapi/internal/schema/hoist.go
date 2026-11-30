@@ -147,7 +147,7 @@ func dynamicModel(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 func ownAlias(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, ref ir.TypeRef, common ir.TypeCommon,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	cons, kept, diags := aliasBounds(loweringContext, schema, pointer, ref, stand{})
-	return aliasHolding(common, cons, kept, ref), 0, diags
+	return aliasScalar(common, aliasHolding{cons: cons, kept: kept}, ref), 0, diags
 }
 
 // nodeHolds reports whether td, a node a dry run built to stand at a position
@@ -235,7 +235,7 @@ func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statem
 	st stand,
 ) (builtPosition, []ir.Diagnostic) {
 	cons, kept, diags := aliasBounds(loweringContext, schema, pointer, target, st)
-	return internAliasHolding(loweringContext, ts, cons, kept, st.pointer(pointer), target), diags
+	return internAliasHolding(loweringContext, ts, aliasHolding{cons: cons, kept: kept}, st.pointer(pointer), target), diags
 }
 
 // aliasBounds returns what the alias internAlias hoists holds of the bounds
@@ -263,20 +263,28 @@ func aliasHomes(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 	return homesAt(loweringContext, schema, target, pointer)
 }
 
-// internAliasHolding interns the alias over target, holding cons, the bounds
-// its caller read, and kept, the keywords kept beside them.
-func internAliasHolding(loweringContext lowering.Ctx, ts *compile.Types, cons *ir.Constraints, kept ir.Unmodeled,
-	pointer jsontext.Pointer, target ir.TypeRef,
-) builtPosition {
+// aliasHolding is what an alias over a reference holds: the bounds its caller
+// read, the keywords kept beside them, and the Encoding a restriction of the
+// reference carries, nil for none.
+type aliasHolding struct {
+	cons *ir.Constraints
+	enc  *ir.Encoding
+	kept ir.Unmodeled
+}
+
+// internAliasHolding interns the alias over target at pointer, holding what
+// holding says.
+func internAliasHolding(loweringContext lowering.Ctx, ts *compile.Types, holding aliasHolding, pointer jsontext.Pointer, target ir.TypeRef) builtPosition {
 	return internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// No reader asks what an alias read: what its position leaves unread
 		// is decided before it is hoisted (keepUnreadShared, keepsAtOutcome).
-		return aliasHolding(common, cons, kept, target), 0
+		return aliasScalar(common, holding, target), 0
 	})
 }
 
-// aliasHolding returns the alias over target of common, holding cons and kept.
-func aliasHolding(common ir.TypeCommon, cons *ir.Constraints, kept ir.Unmodeled, target ir.TypeRef) *ir.Scalar {
-	common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, kept)
-	return &ir.Scalar{TypeCommon: common, Base: new(target), Constraints: cons}
+// aliasScalar returns the alias over target of common, holding what holding
+// says.
+func aliasScalar(common ir.TypeCommon, holding aliasHolding, target ir.TypeRef) *ir.Scalar {
+	common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, holding.kept)
+	return &ir.Scalar{TypeCommon: common, Base: new(target), Constraints: holding.cons, Encoding: holding.enc}
 }

@@ -91,8 +91,7 @@ func TestParameter_SchemaAndObjectSpellOneKey(t *testing.T) {
 			"openapi:schema/divisibleBy": `out_of_scope "FROM_SCHEMA" /paths/~1a/get/parameters/0/schema/divisibleBy`,
 		},
 		"r": {
-			"openapi:format":        `out_of_scope "FROM_PARAMETER_OBJECT" /paths/~1a/get/parameters/1/format`,
-			"openapi:schema/format": `degraded_lowering "FROM_SCHEMA_BESIDE_REF" /paths/~1a/get/parameters/1/schema/format`,
+			"openapi:format": `out_of_scope "FROM_PARAMETER_OBJECT" /paths/~1a/get/parameters/1/format`,
 		},
 	}
 	wantHeader := map[string]string{
@@ -111,7 +110,8 @@ func TestParameter_SchemaAndObjectSpellOneKey(t *testing.T) {
 		for _, f := range findings(diags) {
 			assert.NotContains(t, f, "unknown-key-entry-already-claimed", name)
 		}
-		assert.Len(t, findings(diags), 6, "%s: three table findings, two schema keywords, the $ref's key", name)
+		// The format beside r's $ref restricts it, keeping nothing.
+		assert.Len(t, findings(diags), 5, "%s: three table findings, two schema keywords", name)
 
 		a := operationTree(t, doc, "a")
 		for param, entry := range want {
@@ -143,20 +143,20 @@ func TestParameter_XMLKeptOnce(t *testing.T) {
 	}, entries(t, valueAtPath(q, "unmodeled"))))
 }
 
-// TestParameter_BranchKeptOnce holds the keywords an allOf entry of a
-// parameter's schema keeps to one entry each, beneath the schema's scope: the
-// format no use of its string holds, and the readOnly the parameter has no
-// field for, each reported where the keyword's keeper reports it.
+// TestParameter_BranchKeptOnce holds what an allOf of a parameter's schema
+// keeps to one entry each, beneath the schema's scope: the $ref the entry's
+// `format: uuid` beats, the parameter being the uuid, and the readOnly the
+// parameter has no field for, each reported where its keeper reports it.
 func TestParameter_BranchKeptOnce(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, specFrom(t, specsDir, "param_branch_kept_once"))
 	id := namedItem(t, valueAtPath(operationTree(t, doc, "g"), "params"), "schema_id")
 	assert.Empty(t, cmp.Diff(map[string]string{
-		"openapi:schema/format":   `degraded_lowering "uuid" /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/format`,
+		"openapi:schema/$ref":     `degraded_lowering "#/components/schemas/Id" /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/0`,
 		"openapi:schema/readOnly": `no_ir_home true /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/readOnly`,
 	}, entries(t, valueAtPath(id, "unmodeled"))))
 	assert.Equal(t, []string{
-		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1",
+		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/0",
 		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/readOnly",
 		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/1/schema/xml",
 	}, findings(diags))

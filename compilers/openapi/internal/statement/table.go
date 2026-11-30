@@ -165,8 +165,8 @@ func readKeys(schema *Schema, rules specrules.SchemaRules) {
 	schema.Keys = make([]Key, len(pairs))
 	for i, pair := range pairs {
 		slot, later := rules.Slot(pair.Key)
-		schema.Keys[i] = Key{Name: pair.Key, Node: pair.Val, Slot: slot, DefinedOnlyInLaterMinor: later, Null: isNull(pair.Val), Modeled: true}
-		schema.Keys[i].EquatesToAbsence = equatesToAbsence(schema.Keys[i], rules)
+		schema.Keys[i] = Key{Name: pair.Key, Node: pair.Val, Slot: slot, DefinedOnlyInLaterMinor: later, Null: specrules.WritesNull(pair.Val),
+			EquatesToAbsence: rules.EquatesToAbsence(pair.Key, pair.Val), Modeled: true}
 	}
 	index(schema)
 	for _, name := range schema.Unknown {
@@ -353,10 +353,4 @@ func open(schema *Schema, slot specrules.Slot) {
 	case slot == specrules.SlotNotes && schema.Notes == nil:
 		schema.Notes = &Notes{}
 	}
-}
-
-// isNull reports whether node, its alias followed, is a YAML null.
-func isNull(node *yaml.Node) bool {
-	node = nodeview.Deref(node)
-	return node != nil && node.Kind == yaml.ScalarNode && node.ShortTag() == "!!null"
 }

@@ -221,6 +221,10 @@ func TestKeptEntryKeyword_APerKindBoundNoHomeTakesIsKeptUnderItsOwnKey(t *testin
 	})
 }
 
+// TestKeptEntryKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey holds a
+// format beside a use of an object, which no type of it pairs with, kept under
+// its own key with one report. One beside a use of a string restricts it with
+// an Encoding instead (TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin).
 func TestKeptEntryKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{
@@ -229,18 +233,18 @@ func TestKeptEntryKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey(t *testing.
 			want:  degradedKept("openapi:format"),
 			finds: []keptFinding{keptDegraded("/allOf/{i}", "format")},
 		},
-		{
-			name: "unknown-format-on-a-string", principal: keptString, keyword: "format: unknownfmt", twin: true,
-			want:  degradedKept("openapi:format"),
-			finds: []keptFinding{keptDegraded("/allOf/{i}", "format")},
-		},
 	})
 }
 
+// TestKeptEntryKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedAtTheKey
+// holds the content vocabulary beside a use of an object, which holds no
+// Encoding, kept under its own key and reported at the keyword. Beside a use
+// of a string it restricts the reference instead
+// (TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt).
 func TestKeptEntryKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedAtTheKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
-		name: "media-type", principal: keptString, keyword: "contentMediaType: text/html", versions: keptOnly31, twin: true,
+		name: "media-type", principal: keptObj, keyword: "contentMediaType: text/html", versions: keptOnly31, twin: true,
 		want:  map[string]ir.UnmodeledReason{"openapi:contentMediaType": ir.ReasonNoIRHome},
 		finds: []keptFinding{keptDegraded("/allOf/{i}/contentMediaType", "contentMediaType")},
 	}})
@@ -518,6 +522,11 @@ func keptEntryIssueSchemas(schemas ...string) []string {
 	}, schemas)
 }
 
+// TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndReason
+// holds each spelling of a keyword beside a use of a string to one reading: an
+// unknown keyword is kept under one key and reason, reported once, and the
+// content vocabulary restricts the reference with the Encoding it reads as,
+// keeping nothing (docs/compilers/openapi.md#content-vocabulary).
 func TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndReason(t *testing.T) {
 	t.Parallel()
 	const text = "{$ref: '#/components/schemas/Text'}"
@@ -529,7 +538,6 @@ func TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndR
 		"EntryUnknown: {allOf: ["+text+", {unknownKeyword: 1}]}",
 		"EntryMixed: {allOf: ["+text+", {unknownKeyword: 1, minLength: 2, description: d}]}",
 	)
-	media := map[string]ir.UnmodeledReason{"openapi:contentMediaType": ir.ReasonNoIRHome}
 	unknown := map[string]ir.UnmodeledReason{"openapi:unknownKeyword": ir.ReasonOutOfScope}
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		doc, diags := compileAnnotationSpec(t, "spellings", admissionSpec("3.1.0", "", schemas...))
@@ -539,15 +547,18 @@ func TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndR
 			require.NotNil(t, scalar.Base, name)
 			assert.Equal(t, componentID("Text"), scalar.Base.Target, name)
 		}
+		for _, name := range []string{"Beside", "Wrapped", "Entry"} {
+			scalar, ok := kindNode(t, doc, componentID(name)).(*ir.Scalar)
+			require.True(t, ok, name)
+			assert.Equal(t, &ir.Encoding{MediaType: "text/html"}, scalar.Encoding, "%s restricts the reference", name)
+			assert.Empty(t, keptKeywordsOf(doc, name), name)
+			keptFindingsUnder(t, diags, name, nil)
+		}
 		entryAt := func(name string) string { return "/components/schemas/" + name + "/allOf/1" }
-		requireKeptKeywords(t, "Beside", keptKeywordsOf(doc, "Beside"), media, "/components/schemas/Beside", false)
-		requireKeptKeywords(t, "Wrapped", keptKeywordsOf(doc, "Wrapped"), media, "/components/schemas/Wrapped", false)
-		requireKeptKeywords(t, "Entry", keptKeywordsOf(doc, "Entry"), media, entryAt("Entry"), false)
 		requireKeptKeywords(t, "BesideUnknown", keptKeywordsOf(doc, "BesideUnknown"), unknown, "/components/schemas/BesideUnknown", false)
 		requireKeptKeywords(t, "EntryUnknown", keptKeywordsOf(doc, "EntryUnknown"), unknown, entryAt("EntryUnknown"), false)
 		requireKeptKeywords(t, "EntryMixed", keptKeywordsOf(doc, "EntryMixed"), unknown, entryAt("EntryMixed"), false)
 
-		keptFindingsUnder(t, diags, "Entry", []keptFinding{keptDegraded("/allOf/1/contentMediaType", "contentMediaType")})
 		keptFindingsUnder(t, diags, "EntryUnknown", []keptFinding{
 			keptInfo(diag.UnknownSchemaKeyword, "/allOf/1/unknownKeyword", "unknownKeyword"),
 		})

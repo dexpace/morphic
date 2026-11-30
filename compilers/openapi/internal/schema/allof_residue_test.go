@@ -203,9 +203,10 @@ func TestAllOf_MergedEntryKeywordsAreNotResidue(t *testing.T) {
 // TestAllOf_EntryResidueDerivedFromDeclaredKeys pins that the residue is derived
 // from the entry's own declared keys rather than from a list of keywords worth
 // keeping — a keyword this compiler models nothing for still counts, so a keyword
-// a later dialect adds needs no change here to survive. The `[object, "null"]`
-// case is the same rule from the other side: `type` is consumed only when it is
-// exactly `object`, so the null a set also declares stays recoverable.
+// a later dialect adds needs no change here to survive. A `type` list naming
+// `object`, null aside, is consumed as one beside the allOf is, the Model
+// restating it and the null reading reading its null, so a use of it admits
+// null and nothing keeps the keyword.
 func TestAllOf_EntryResidueDerivedFromDeclaredKeys(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Unknown:
@@ -217,13 +218,24 @@ func TestAllOf_EntryResidueDerivedFromDeclaredKeys(t *testing.T) {
       allOf:
         - type: [object, 'null']
           properties: {a: {type: string}}
+    Holder:
+      type: object
+      properties:
+        n: {$ref: '#/components/schemas/NullableBranch'}
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
+	nullable, ok := typeByName(doc, "NullableBranch").(*ir.Model)
+	require.True(t, ok, "NullableBranch should be a model")
+	require.Len(t, nullable.Properties, 1, "NullableBranch still merges the entry's properties")
+	assert.Empty(t, nullable.Unmodeled, "NullableBranch keeps nothing")
+	holder, ok := typeByName(doc, "Holder").(*ir.Model)
+	require.True(t, ok, "Holder should be a model")
+	require.Len(t, holder.Properties, 1)
+	assert.True(t, holder.Properties[0].Type.Nullable, "a use of NullableBranch admits its null")
 	for name, tc := range map[string]struct{ key, value, code, at string }{
-		"Unknown":        {"openapi:futureKeyword", `{"some":"thing"}`, diag.UnknownSchemaKeyword, "/allOf/0/futureKeyword"},
-		"NullableBranch": {"openapi:type", `["object","null"]`, diag.DegradedConstruct, "/allOf/0"},
+		"Unknown": {"openapi:futureKeyword", `{"some":"thing"}`, diag.UnknownSchemaKeyword, "/allOf/0/futureKeyword"},
 	} {
 		model, ok := typeByName(doc, name).(*ir.Model)
 		require.True(t, ok, "%s should be a model", name)

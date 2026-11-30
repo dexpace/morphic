@@ -87,12 +87,17 @@ func dynamicExpansion(loweringContext lowering.Ctx, schema *statement.Schema, po
 // dynamicWriter returns the schema writing the dynamic reference that schema,
 // written at pointer, expands through, and where it is written: schema itself,
 // or, where schema writes none, the one entry its allOf holds in place, as
-// written at schema (entryInPlace, docs/compilers/openapi.md#dynamic-ref).
+// written at schema (entryInPlace, docs/compilers/openapi.md#dynamic-ref),
+// read so down each such entry, as flattening nests at most
+// statement.MaxFlattenDepth deep.
 func dynamicWriter(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (*statement.Schema, jsontext.Pointer) {
-	if declaresDynamicRef(schema) || !entryInPlace(schema) {
-		return schema, pointer
+	for range statement.MaxFlattenDepth + 1 {
+		if declaresDynamicRef(schema) || !entryInPlace(schema) {
+			break
+		}
+		schema, pointer = loweringContext.Statements().Subschema(schema.AllOf[0]).Schema, pointer+ids.Ptr("allOf", "0")
 	}
-	return loweringContext.Statements().Subschema(schema.AllOf[0]).Schema, pointer + ids.Ptr("allOf", "0")
+	return schema, pointer
 }
 
 // expandsInPlace reports whether schema expands the dynamic reference the one
