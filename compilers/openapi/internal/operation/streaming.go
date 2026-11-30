@@ -29,11 +29,11 @@ type streamCandidate struct {
 // media type's schema applies to the whole body, which OpenAPI maps to an array
 // of its values (3.2 §4.14.3.1), so a list describes the body and its Elem one
 // frame. Any other schema has no array to read, and is the frame itself.
-func (s streamCandidate) frame(reg ir.TypeRegistry) ir.TypeRef {
+func (s streamCandidate) frame(chains *runChains) ir.TypeRef {
 	if s.item {
 		return s.events
 	}
-	if list, ok := listBehind(reg, s.events.Target); ok {
+	if list, ok := listBehind(chains, s.events.Target); ok {
 		return list.ElementType
 	}
 	return s.events
@@ -41,12 +41,9 @@ func (s streamCandidate) frame(reg ir.TypeRegistry) ir.TypeRef {
 
 // listBehind returns the List id stands for, read through the alias scalars a
 // $ref with siblings hoists however many there are, and false where it stands
-// for anything else, a cycle of aliases among them (aliasChainOf).
-func listBehind(reg ir.TypeRegistry, id ir.TypeID) (*ir.List, bool) {
-	_, td, _, _ := aliasChainOf(func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, held := reg[id]
-		return td, held
-	}, id)
+// for anything else, a cycle of aliases among them (runChains.end).
+func listBehind(chains *runChains, id ir.TypeID) (*ir.List, bool) {
+	td, _, _ := chains.end(id)
 	list, ok := td.(*ir.List)
 	return list, ok
 }
@@ -125,9 +122,10 @@ type streamElement struct {
 
 // Settle writes the element to the detail and no node of reg.
 func (e streamElement) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	events := e.candidates[0].frame(reg)
+	chains := runChainsOf(e.c, reg)
+	events := e.candidates[0].frame(chains)
 	for _, candidate := range e.candidates[1:] {
-		if candidate.frame(reg) != events {
+		if candidate.frame(chains) != events {
 			return []ir.Diagnostic{unelectedElementDiag(e.c, e.pointer, e.direction)}
 		}
 	}

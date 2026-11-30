@@ -63,14 +63,14 @@ func readContentEncoding(serviceContext service.Ctx, schemas []*oas3.JSONSchema[
 // §4.15.1). ok is false where a union's members are not read. A union's values
 // are read once a run (partUnions.valuesOf), and a part declared once by a
 // union takes them as they are, a list it only reads.
-func partValues(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), decls []*ir.Property) (values []ir.TypeRef, ok bool) {
+func partValues(unions *partUnions, chains *runChains, decls []*ir.Property) (values []ir.TypeRef, ok bool) {
 	for _, property := range decls {
-		union, isUnion := bodyNode(node, property.Type.Target).(*ir.Union)
+		union, isUnion := bodyNode(chains, property.Type.Target).(*ir.Union)
 		if !isUnion || union == nil {
-			values = append(values, itemsOf(node, property.Type)...)
+			values = append(values, itemsOf(chains, property.Type)...)
 			continue
 		}
-		held, read := unions.valuesOf(node, union)
+		held, read := unions.valuesOf(chains, union)
 		switch {
 		case !read:
 			return nil, false
@@ -87,8 +87,8 @@ func partValues(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), dec
 // declarations write of contentEncoding, and decl the one declaration of the
 // part. The run's store reads it once for every part so declared
 // (partUnions.partDefault).
-func withDefaultContentType(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules specrules.EncodingRules, decl *ir.Property, encodedBy contentEncoding, pe ir.PartEncoding) ir.PartEncoding {
-	if types, ok := unions.partDefault(node, rules, decl, encodedBy); ok {
+func withDefaultContentType(unions *partUnions, chains *runChains, rules specrules.EncodingRules, decl *ir.Property, encodedBy contentEncoding, pe ir.PartEncoding) ir.PartEncoding {
+	if types, ok := unions.partDefault(chains, rules, decl, encodedBy); ok {
 		pe.ContentTypes = slices.Clone(types)
 	}
 	return pe
@@ -96,8 +96,8 @@ func withDefaultContentType(unions *partUnions, node func(ir.TypeID) (ir.TypeDef
 
 // itemsOf returns the element types of ref where it stands for a list or a
 // tuple (elementsOf), and ref itself otherwise.
-func itemsOf(node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef) []ir.TypeRef {
-	if elements, isArray := elementsOf(bodyNode(node, ref.Target)); isArray {
+func itemsOf(chains *runChains, ref ir.TypeRef) []ir.TypeRef {
+	if elements, isArray := elementsOf(bodyNode(chains, ref.Target)); isArray {
 		return elements
 	}
 	return []ir.TypeRef{ref}
@@ -132,14 +132,14 @@ const maxDefaultValues = 256
 // a null passed over, and none where two differ, a value takes none, or none
 // is left to read. encodedBy is what the part's declarations say of
 // contentEncoding.
-func defaultContentType(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules specrules.EncodingRules, values []ir.TypeRef, encodedBy contentEncoding) []string {
+func defaultContentType(unions *partUnions, chains *runChains, rules specrules.EncodingRules, values []ir.TypeRef, encodedBy contentEncoding) []string {
 	pending := append([]ir.TypeRef(nil), values...)
 	taken := ""
 	for range maxDefaultValues {
 		if len(pending) == 0 {
 			break
 		}
-		valueReading := readValue(unions, node, rules, pending[0], encodedBy)
+		valueReading := readValue(unions, chains, rules, pending[0], encodedBy)
 		pending = append(pending[1:], valueReading.instead...)
 		switch {
 		case valueReading.null || len(valueReading.instead) > 0:
@@ -168,24 +168,20 @@ type valueReading struct {
 // readValue reads the value of type ref as its default content type is keyed
 // (valueReading), through the alias scalars on its chain, however long, noting
 // the encoding the first scalar naming one names. A chain naming no node, or
-// meeting an alias twice, reads nothing (aliasChainOf).
-func readValue(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules specrules.EncodingRules, ref ir.TypeRef, encodedBy contentEncoding) valueReading {
-	aliases, td, found, cyclic := aliasChainOf(node, ref.Target)
+// meeting an alias twice, reads nothing (runChains.end).
+func readValue(unions *partUnions, chains *runChains, rules specrules.EncodingRules, ref ir.TypeRef, encodedBy contentEncoding) valueReading {
+	td, found, cyclic := chains.end(ref.Target)
 	if !found || cyclic {
 		return valueReading{}
 	}
-	encoding := ""
-	if at := slices.IndexFunc(aliases, func(scalar *ir.Scalar) bool { return scalar.Encoding != nil && scalar.Encoding.Name != "" }); at >= 0 {
-		encoding = aliases[at].Encoding.Name
-	}
-	return readNode(unions, node, rules, td, encoding, encodedBy)
+	return readNode(unions, chains, rules, td, chains.firstEncoding(ref.Target), encodedBy)
 }
 
 // readNode reads td, the node a value's alias chain ends on, encoding being
 // the one a scalar on the chain names: a primitive, an enum and a literal by
 // their primitive (primitiveCase), a model and a map as objects, an array
 // inside an array by its row or else its items, and a union by its members.
-func readNode(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules specrules.EncodingRules, td ir.TypeDef, encoding string, encodedBy contentEncoding) valueReading {
+func readNode(unions *partUnions, chains *runChains, rules specrules.EncodingRules, td ir.TypeDef, encoding string, encodedBy contentEncoding) valueReading {
 	if elements, isArray := elementsOf(td); isArray {
 		if ct, ok := rules.ContentType(specrules.DefaultNestedArray); ok {
 			return valueReading{contentType: ct}
@@ -202,7 +198,7 @@ func readNode(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules
 	case *ir.Model, *ir.MapT:
 		return byCase(rules, specrules.DefaultObject)
 	case *ir.Union:
-		if members, ok := unions.membersOf(node, t); ok && len(members) > 0 {
+		if members, ok := unions.membersOf(chains, t); ok && len(members) > 0 {
 			return valueReading{instead: members}
 		}
 		return valueReading{}
@@ -297,11 +293,7 @@ type itemDefault struct {
 
 // Settle writes the default to the item encoding and no node of reg.
 func (d itemDefault) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	node := func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, ok := reg[id]
-		return td, ok
-	}
-	types := partUnionsOf(d.c).itemDefault(node, service.EncodingRules(d.c), d.item, d.encoded)
+	types := partUnionsOf(d.c).itemDefault(runChainsOf(d.c, reg), service.EncodingRules(d.c), d.item, d.encoded)
 	d.encoding.ContentTypes = slices.Clone(types)
 	return nil
 }

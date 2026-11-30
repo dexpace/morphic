@@ -250,11 +250,8 @@ const unkeyedPartEntry = "names a part the form body's schema declares, but the 
 // property a part names as the merge settled it, which Finish has done by then:
 // a fold is a completion (compile.Types.QueueSettlementBeforeDeferredOnes).
 func (k partKeys) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	node := func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, ok := reg[id]
-		return td, ok
-	}
-	members, complete, unread := partMembers(reg, k.body)
+	chains := runChainsOf(k.c, reg)
+	members, complete, unread := partMembers(chains, k.body)
 	var diags []ir.Diagnostic
 	if !complete {
 		diags = append(diags, k.c.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, k.schema,
@@ -274,13 +271,13 @@ func (k partKeys) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic
 		maps.Copy(k.kept, keyedPart.unmodeled)
 		schemas := declarationSchemas(k.c, keyedPart.part, decls)
 		for _, property := range decls {
-			if pe := k.declared(node, keyedPart, bodyPart{name: keyedPart.part.name, schemas: schemas[property.ID]}, property); !partEncodingEmpty(pe) {
+			if pe := k.declared(chains, keyedPart, bodyPart{name: keyedPart.part.name, schemas: schemas[property.ID]}, property); !partEncodingEmpty(pe) {
 				k.out[property.ID] = pe
 			}
 		}
 	}
-	k.settleCatchAlls(reg, node)
-	return append(diags, k.partless(node)...)
+	k.settleCatchAlls(reg, chains)
+	return append(diags, k.partless(chains)...)
 }
 
 // partless reports a multipart/form-data or url-encoded body whose type, read
@@ -288,12 +285,12 @@ func (k partKeys) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic
 // top type, so it names no part to send (docs/compilers/openapi.md#multipart-encoding). A
 // union read past its bound, or a type reaching no node, which load reports,
 // is not judged.
-func (k partKeys) partless(node func(ir.TypeID) (ir.TypeDef, bool)) []ir.Diagnostic {
+func (k partKeys) partless(chains *runChains) []ir.Diagnostic {
 	if k.mediaType != "multipart/form-data" && k.mediaType != "application/x-www-form-urlencoded" {
 		return nil
 	}
-	holders, complete := memberHolders(node, k.body)
-	if !complete || slices.ContainsFunc(holders, func(typeID ir.TypeID) bool { return mayHoldParts(bodyNode(node, typeID)) }) {
+	holders, complete := memberHolders(chains, k.body)
+	if !complete || slices.ContainsFunc(holders, func(typeID ir.TypeID) bool { return mayHoldParts(bodyNode(chains, typeID)) }) {
 		return nil
 	}
 	return []ir.Diagnostic{k.c.DiagAt(ir.SeverityWarning, diag.PartlessFormBody, k.schema,
@@ -321,16 +318,16 @@ func mayHoldParts(td ir.TypeDef) bool {
 // written, with the structural flags and the default content type read off
 // property and part, the schemas declaring it (declarationSchemas), so a part
 // two variants declare apart reads as each declares it.
-func (k partKeys) declared(node func(ir.TypeID) (ir.TypeDef, bool), keyedPartValue keyedPart, part bodyPart, property *ir.Property) ir.PartEncoding {
+func (k partKeys) declared(chains *runChains, keyedPartValue keyedPart, part bodyPart, property *ir.Property) ir.PartEncoding {
 	one := []*ir.Property{property}
 	multipart := isMultipart(k.mediaType)
 	unions := partUnionsOf(k.c)
-	pe := partFlags(unions, node, k.c.Bindings(), one, part, keyedPartValue.encoding, multipart)
+	pe := partFlags(unions, chains, k.c.Bindings(), one, part, keyedPartValue.encoding, multipart)
 	pe = readPartFile(k.c, part, keyedPartValue.encoding.ContentTypes, multipart).apply(pe)
 	if !keyedPartValue.defaulted {
 		return pe
 	}
-	return withDefaultContentType(unions, node, service.EncodingRules(k.c), property, readContentEncoding(k.c, part.schemas), pe)
+	return withDefaultContentType(unions, chains, service.EncodingRules(k.c), property, readContentEncoding(k.c, part.schemas), pe)
 }
 
 // declarationSchemas returns, for each of decls, the declarations the body's
@@ -685,12 +682,9 @@ func dedupeParts(parts []bodyPart) []bodyPart {
 // in that order. complete is false past maxPartUnions unions, where a member
 // only a union beyond them declares is missing, and unread names each model
 // whose shapes were not read.
-func partMembers(reg ir.TypeRegistry, body ir.TypeID) (members map[string][]*ir.Property, complete bool, unread []unreadNarrowing) {
-	node := func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, ok := reg[id]
-		return td, ok
-	}
-	holders, complete := memberHolders(node, body)
+func partMembers(chains *runChains, body ir.TypeID) (members map[string][]*ir.Property, complete bool, unread []unreadNarrowing) {
+	reg := chains.reg
+	holders, complete := memberHolders(chains, body)
 	members = map[string][]*ir.Property{}
 	for _, holder := range holders {
 		flat := ir.FlattenedProperties(reg, holder)
@@ -750,8 +744,8 @@ func shapeFlattenings(reg ir.TypeRegistry, holder ir.TypeID, flat ir.Flattening,
 // itself, or, where it stands for a union, its variants that stand for none,
 // in source order, each union read once, depth first, so a union naming
 // itself ends. complete is false past maxPartUnions unions.
-func memberHolders(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) (holders []ir.TypeID, complete bool) {
-	root, ok := bodyNode(node, body).(*ir.Union)
+func memberHolders(chains *runChains, body ir.TypeID) (holders []ir.TypeID, complete bool) {
+	root, ok := bodyNode(chains, body).(*ir.Union)
 	if !ok || root == nil {
 		return []ir.TypeID{body}, true
 	}
@@ -765,7 +759,7 @@ func memberHolders(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) (hol
 		}
 		stack[len(stack)-1] = top[1:]
 		typeID := top[0].Type.Target
-		union, nested := bodyNode(node, typeID).(*ir.Union)
+		union, nested := bodyNode(chains, typeID).(*ir.Union)
 		switch {
 		case !nested || union == nil:
 			holders = append(holders, typeID)
@@ -788,8 +782,8 @@ func memberHolders(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) (hol
 // every schema of part, as refs resolves them (declaredMulti), a reading left
 // until then since it walks a union's branches. unions is the run's reading of
 // the unions parts name.
-func partFlags(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), refs *typed.Bindings, decls []*ir.Property, part bodyPart, pe ir.PartEncoding, multipart bool) ir.PartEncoding {
-	multi, file, decided := declarationFlags(unions, node, decls, multipart)
+func partFlags(unions *partUnions, chains *runChains, refs *typed.Bindings, decls []*ir.Property, part bodyPart, pe ir.PartEncoding, multipart bool) ir.PartEncoding {
+	multi, file, decided := declarationFlags(unions, chains, decls, multipart)
 	if !decided {
 		multi = declaredMulti(refs, part.schemas)
 	}
@@ -802,10 +796,10 @@ func partFlags(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), refs
 // multi where any is, and file where every one is, a type partTypeFlags cannot
 // decide being no file, as a union's member of such a kind is. decided is
 // false where partTypeFlags cannot decide one of them.
-func declarationFlags(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), decls []*ir.Property, multipart bool) (multi, file, decided bool) {
+func declarationFlags(unions *partUnions, chains *runChains, decls []*ir.Property, multipart bool) (multi, file, decided bool) {
 	file, decided = multipart && len(decls) > 0, true
 	for _, property := range decls {
-		declMulti, declFile, ok := partTypeFlags(unions, node, property.Type, multipart)
+		declMulti, declFile, ok := partTypeFlags(unions, chains, property.Type, multipart)
 		multi, file, decided = multi || declMulti, file && declFile, decided && ok
 	}
 	return multi, file, decided
@@ -818,13 +812,13 @@ func declarationFlags(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool
 // list or tuple of them. A member memberFlags cannot answer for is neither.
 // decided is false where memberFlags cannot answer, or the union's members are
 // not read. A union's flags are read once a run (partUnions.flagsOf).
-func partTypeFlags(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
-	td, found := node(ref.Target)
+func partTypeFlags(unions *partUnions, chains *runChains, ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
+	td, found := chains.node(ref.Target)
 	union, isUnion := td.(*ir.Union)
 	if !found || !isUnion {
-		return memberFlags(node, ref, multipart)
+		return memberFlags(chains, ref, multipart)
 	}
-	return unions.flagsOf(node, union, multipart)
+	return unions.flagsOf(chains, union, multipart)
 }
 
 // maxPartUnions bounds the unions unionMembers and memberHolders read through
@@ -836,7 +830,7 @@ const maxPartUnions = 64
 // each read once, so a union naming itself ends. ok is false where a variant
 // names no node or more than maxPartUnions unions are read. A part reads it
 // through partUnions, once a run.
-func unionMembers(node func(ir.TypeID) (ir.TypeDef, bool), union *ir.Union) (members []ir.TypeRef, ok bool) {
+func unionMembers(chains *runChains, union *ir.Union) (members []ir.TypeRef, ok bool) {
 	pending := []*ir.Union{union}
 	seen := map[ir.TypeID]bool{}
 	for range maxPartUnions {
@@ -846,7 +840,7 @@ func unionMembers(node func(ir.TypeID) (ir.TypeDef, bool), union *ir.Union) (mem
 		next := pending[0]
 		pending = pending[1:]
 		for _, variant := range next.Variants {
-			td, found := node(variant.Type.Target)
+			td, found := chains.node(variant.Type.Target)
 			if !found {
 				return nil, false
 			}
@@ -873,17 +867,17 @@ func unionMembers(node func(ir.TypeID) (ir.TypeDef, bool), union *ir.Union) (mem
 // (rawTuple). A `format: byte` part is base64 text, and a url-encoded body has
 // no file parts. decided is false for a type of a kind it cannot answer for, or
 // a chain naming no node, and a cycle of aliases is decided as no file.
-func memberFlags(node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
-	_, td, _, cyclic := aliasChainOf(node, ref.Target)
+func memberFlags(chains *runChains, ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
+	td, _, cyclic := chains.end(ref.Target)
 	switch t := td.(type) {
 	case nil:
 		return false, false, false
 	case *ir.List:
-		return true, multipart && rawBytes(node, t.ElementType), true
+		return true, multipart && rawBytes(chains, t.ElementType), true
 	case *ir.Tuple:
-		return true, multipart && rawTuple(node, t), true
+		return true, multipart && rawTuple(chains, t), true
 	case *ir.Primitive:
-		return false, multipart && rawBytes(node, ref), true
+		return false, multipart && rawBytes(chains, ref), true
 	case *ir.Scalar:
 		return false, false, cyclic || t.Base == nil
 	default:
@@ -931,35 +925,11 @@ func schemaIsArray(s *oas3.Schema) bool {
 	return slices.Contains(s.GetType(), oas3.SchemaTypeArray)
 }
 
-// aliasChainOf returns the alias scalars the chain from id passes, nearest
-// first, and the type it ends on, read to its end however long it is: found
-// false, and no end, where a link names no node, and cyclic where it meets an
-// alias twice, which ends it on that alias. Each alias is read once, which the
-// set of those read bounds, so a chain the IR permits to be cyclic ends.
-func aliasChainOf(node func(ir.TypeID) (ir.TypeDef, bool), id ir.TypeID) (aliases []*ir.Scalar, end ir.TypeDef, found, cyclic bool) {
-	read := map[ir.TypeID]bool{}
-	for {
-		td, held := node(id)
-		if !held {
-			return aliases, nil, false, false
-		}
-		scalar, alias := td.(*ir.Scalar)
-		if !alias || scalar == nil || scalar.Base == nil {
-			return aliases, td, true, false
-		}
-		if read[id] {
-			return aliases, td, true, true
-		}
-		read[id] = true
-		aliases, id = append(aliases, scalar), scalar.Base.Target
-	}
-}
-
 // bodyNode returns the node body stands for past the alias scalars a
-// $ref-with-siblings position hoists, nil where the chain reaches no node or
-// meets an alias twice.
-func bodyNode(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) ir.TypeDef {
-	_, td, _, cyclic := aliasChainOf(node, body)
+// $ref-with-siblings position hoists, however many, nil where the chain
+// reaches no node or meets an alias twice.
+func bodyNode(chains *runChains, body ir.TypeID) ir.TypeDef {
+	td, _, cyclic := chains.end(body)
 	if cyclic {
 		return nil
 	}

@@ -72,9 +72,10 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 	"compilers/openapi/internal/lowering": {
 		// ReadOncePerRun and Settled each call the function they are handed before
-		// they return: immediate callbacks. operation's are a union's file reading
-		// and the store of what parts read of unions.
-		"compilers/openapi/internal/operation": 2,
+		// they return: immediate callbacks. operation's are a union's file
+		// reading, the store of what parts read of unions, and the store of the
+		// run's readings of its alias chains.
+		"compilers/openapi/internal/operation": 3,
 		"compilers/openapi/internal/schema":    27,
 	},
 	"compilers/openapi/internal/merge": {
@@ -154,11 +155,13 @@ var callShapeBaseline = map[string]map[string]int{
 		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
 		// ir.AliasChainIndex reads its types through, and the steps and joins
 		// an ir.AliasChainAnswers and an ir.AliasChainSegmentJoins are built of,
-		// pass's run readings among them: designed seams (GitHub #1478).
+		// operation's and pass's run readings among them: designed seams
+		// (GitHub #1478).
 		"compilers/openapi":                      2,
 		"compilers/openapi/internal/compileddoc": 1,
 		"compilers/openapi/internal/convention":  2,
 		"compilers/openapi/internal/merge":       13,
+		"compilers/openapi/internal/operation":   2,
 		"compilers/openapi/internal/promotion":   1,
 		"compilers/openapi/internal/schema":      1,
 		"engine/report":                          1,
