@@ -49,8 +49,10 @@ func (vs valueSetSite) pointer() jsontext.Pointer {
 
 // valueType types the node vs lowers to: own, what its set's schema selects,
 // narrowed by every conjunct where its position refines (conjunctPrimitive),
-// fits saying which primitives the values are of. The position is the stand's,
-// else the set's own; a member has none.
+// fits saying which primitives the values are of, but where the conjuncts
+// admit null alone together, whose node is typed as `{type: 'null'}` types it
+// (docs/compilers/openapi.md#null-alone). The position is the stand's, else
+// the set's own; a member has none.
 func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
 	if vs.member {
 		return own
@@ -60,7 +62,7 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 		position = vs.at.of
 	}
 	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
-	if !refines {
+	if !refines || refinement.joint.reachable() && sharedKinds(refinement.joint)&refinement.joint.kinds == kindNull {
 		return own
 	}
 	if own == ir.PrimitiveAny && refinement.emptyEnumType != "" {

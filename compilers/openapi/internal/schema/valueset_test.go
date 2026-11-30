@@ -20,7 +20,9 @@ import (
 
 // TestValueSet_AConstNullOnAnEntryStandsAtThePosition pins a const of null an
 // entry writes beside a type admitting null: the value set of null alone
-// stands at the position, typed by the conjunct declaring a string.
+// stands at the position, typed as `{const: null}` is, since the conjunct
+// declaring a string admits no string there
+// (docs/compilers/openapi.md#null-alone).
 func TestValueSet_AConstNullOnAnEntryStandsAtThePosition(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
@@ -29,7 +31,7 @@ func TestValueSet_AConstNullOnAnEntryStandsAtThePosition(t *testing.T) {
 	en, ok := typeByName(doc, "S").(*ir.Enum)
 	require.True(t, ok, "got %T", typeByName(doc, "S"))
 	assert.Empty(t, en.Members)
-	assert.Equal(t, ir.PrimitiveString, en.ValueType)
+	assert.Equal(t, ir.PrimitiveAny, en.ValueType)
 	assert.Empty(t, en.Unmodeled)
 }
 
