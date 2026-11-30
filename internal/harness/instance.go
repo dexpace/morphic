@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -17,11 +16,6 @@ import (
 // codeOutsideType is the validate pass's finding on a default its carrier's
 // type does not admit (docs/ir/values.md), which judges each instance.
 const codeOutsideType = "pass/default-outside-type"
-
-// kindInference names the heuristic that reads a kind off a schema naming
-// none (docs/compilers/openapi.md#policies), as a node's Provenance.Inferred
-// lists it.
-const kindInference = "kind-inference"
 
 // admitted is the instance oracle: each valid instance the case at writes as a
 // default must draw no codeOutsideType at its carrier. The validate pass is the
@@ -54,7 +48,7 @@ func admitted(ctx context.Context, shardValue *shard, at []int, doc CaseDocument
 			return declined(OracleInstance, DeclineNotJudged)
 		}
 	}
-	return excluded(ctx, valid, got.diags, held, got.doc)
+	return excluded(valid, got.diags)
 }
 
 // carrier is a place that holds a default as a value: the type it declares
@@ -81,72 +75,21 @@ func carriers(doc *ir.Document) map[string]carrier {
 	return held
 }
 
-// excused reports whether a finding on carrierValue is the kind inference's
-// known cost at the carrier: the node carrierValue is checked against, past any
-// alias of it (aliased), names kind-inference in its Provenance.Inferred, which
-// narrows a schema admitting every kind to one, and the default is of another
-// kind. A value below the carrier is read apart (refusedPastKinds); a finding
-// of a bound is the node's own and never excused, nor is one on a node
-// carrying no such mark or against a default of the node's kind.
-func excused(doc *ir.Document, carrierValue carrier) bool {
-	td := aliased(doc, carrierValue.typ.Target)
-	var kind ir.ValueKind
-	switch td.(type) {
-	case *ir.Model, *ir.MapT:
-		kind = ir.ValueObject
-	case *ir.List, *ir.Tuple:
-		kind = ir.ValueList
-	default:
-		return false // a node of no one kind is not narrowed to a kind
-	}
-	inferred := strings.Split(string(td.Common().Provenance.Inferred), ",")
-	return slices.Contains(inferred, kindInference) && carrierValue.def.Kind != kind
-}
-
-// aliased returns the node target names, past each scalar whose base is
-// another node, as the validate pass judges a default against what an alias
-// names: a use of an inferred node beside a bound or a description is such an
-// alias. The chain holds at most one scalar per node of doc.
-func aliased(doc *ir.Document, target ir.TypeID) ir.TypeDef {
-	td := doc.Types[target]
-	for range len(doc.Types) {
-		scalar, ok := td.(*ir.Scalar)
-		if !ok || scalar.Base == nil {
-			break
-		}
-		td = doc.Types[scalar.Base.Target]
-	}
-	return td
-}
-
 // excluded is the verdict on instances, each held at its carrier, given what
 // the run reported: found, naming each instance a codeOutsideType at its
-// carrier excludes, and the message, or passed where none is. A finding excused
-// at the carrier (excused), or drawn by an inferred kind below it alone
-// (refusedPastKinds), is none.
-func excluded(ctx context.Context, instances []Instance, diags []ir.Diagnostic, held map[string]carrier, doc *ir.Document) Verdict {
-	refused := map[string]string{}
-	for _, diagnostic := range diags {
-		if _, seen := refused[diagnostic.Provenance.Node]; diagnostic.Code == codeOutsideType && !seen {
-			refused[diagnostic.Provenance.Node] = diagnostic.Message
-		}
-	}
-	var judged []Instance
-	var nodes []string
-	for _, in := range instances {
-		if _, ok := refused[in.Node]; ok && !excused(doc, held[in.Node]) {
-			judged, nodes = append(judged, in), append(nodes, in.Node)
-		}
-	}
-	if len(judged) == 0 {
-		return passed(OracleInstance)
-	}
-	pastKinds := refusedPastKinds(ctx, doc, nodes)
+// carrier excludes, and the message, or passed where none is. The validate
+// pass leaves alone a value of another kind than a node a heuristic shaped,
+// the kind-inference policy's among them, so the suite's groups, which compile
+// under it, need no excuse.
+func excluded(instances []Instance, diags []ir.Diagnostic) Verdict {
 	var names, lines []string
-	for _, in := range judged {
-		if pastKinds[in.Node] {
-			names = append(names, strconv.Quote(in.Name))
-			lines = append(lines, strconv.Quote(in.Name)+": "+refused[in.Node])
+	for _, in := range instances {
+		for _, diagnostic := range diags {
+			if diagnostic.Code == codeOutsideType && diagnostic.Provenance.Node == in.Node {
+				names = append(names, strconv.Quote(in.Name))
+				lines = append(lines, strconv.Quote(in.Name)+": "+diagnostic.Message)
+				break
+			}
 		}
 	}
 	if len(names) == 0 {

@@ -330,9 +330,8 @@ These all exist already — extend them rather than building a parallel mechanis
   oracles judge each case, the first two against a neighbour: spelling (a use spelt another way
   lowers alike, up to decorators), presence (a keyword changes what compiles, and again when its
   value changes, unless it says why nothing carries it) and instance (the suite's valid instances
-  are admitted, except that a value of another kind than a node the compiler marked
-  `kind-inference` it is judged against, the instance or one at any depth within it, is excused
-  where nothing but that kind refuses it: that policy, on by default, narrows a schema naming no
+  are admitted; the validate pass leaves alone a value of another kind than a node a heuristic
+  shaped, at any depth, as the `kind-inference` policy, on by default, narrows a schema naming no
   kind to one, and the suite's groups compile under it). The gate checks the core cases, each axis value whose
   `Like` is empty, in `go test ./internal/harness/openapicases`; `make cases` checks every case, as
   the nightly job does, and `go run ./cmd/morphic-harness -cases full -case-index N` reproduces one by
