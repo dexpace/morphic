@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"strings"
 	"encoding/json/jsontext"
 	"fmt"
 	"math"
@@ -63,6 +64,10 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 		"declared, none held": {&ir.Union{ID: "type/u", Variants: variants, Closed: true}, "/d", []implicitRoute{{name: "A", named: true}, {name: "B", named: true}}, true},
 		"declared, miscounted": {&ir.Union{ID: "type/u", Variants: variants, Closed: true,
 			Discriminator: &ir.Discriminator{PropertyName: "kind"}}, "/d", []implicitRoute{{name: "A", named: true}}, true},
+		"a declared mapping, none held": {&ir.Union{ID: "type/u", Variants: variants, Closed: true}, "/d",
+			[]implicitRoute{{name: "A", named: true}, {name: "B", named: true}}, true},
+		"a declared mapping, miscounted": {&ir.Union{ID: "type/u", Variants: variants, Closed: true,
+			Discriminator: &ir.Discriminator{PropertyName: "kind"}}, "/d", []implicitRoute{{name: "A", named: true}}, true},
 		"undeclared, tagged": {&ir.Union{ID: "type/u", Variants: variants, Closed: true, WireTagged: true,
 			Discriminator: &ir.Discriminator{PropertyName: "other"}}, "", nil, true},
 		"undeclared, open": {&ir.Union{ID: "type/u", Variants: variants}, "", nil, false},
@@ -77,6 +82,9 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 			}
 			tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
 				pointer: "/components/schemas/U", at: tc.at, implicit: tc.implicit}
+			if strings.HasPrefix(name, "a declared mapping") {
+				tags.entries = []string{"a"}
+			}
 			diags := tags.Settle(t.Context(), reg)
 			if tc.bug {
 				require.Len(t, diags, 1)

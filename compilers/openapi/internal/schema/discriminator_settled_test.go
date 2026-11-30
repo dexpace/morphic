@@ -254,6 +254,28 @@ func TestDiscriminatorSettlement_LeavesEverySupertypeEdge(t *testing.T) {
 	assert.IsType(t, &ir.MapT{}, doc.Types["type/anonymous/components/schemas/Holder/properties/pet"], "the map body is swapped")
 }
 
+// TestDiscriminatorValue_ALoopOfTwoBasesTagsEachByTheNearest pins a
+// composition loop holding two discriminated members, A and B, and C, which
+// reaches both: each member answers to the loop's other discriminated members
+// at their distances from it, never to itself, so A is tagged by B, B by A and
+// C by B, the nearer, by their names, in either declaration order.
+func TestDiscriminatorValue_ALoopOfTwoBasesTagsEachByTheNearest(t *testing.T) {
+	t.Parallel()
+	blocks := []string{
+		"    A: {allOf: [{$ref: '#/components/schemas/C'}], properties: {k: {type: string}}, discriminator: {propertyName: k}}\n",
+		"    B: {allOf: [{$ref: '#/components/schemas/A'}], properties: {k: {type: string}}, discriminator: {propertyName: k}}\n",
+		"    C: {allOf: [{$ref: '#/components/schemas/B'}], properties: {c: {type: string}}}\n",
+	}
+	docs := make([]*ir.Document, 0, 2)
+	for _, src := range []string{strings.Join(blocks, ""), blocks[2] + blocks[1] + blocks[0]} {
+		doc, diags := parseFull(t, openapitest.ComponentSpec(src))
+		openapitest.RequireNoErrorDiags(t, diags)
+		assert.Equal(t, map[string]string{"A": "A", "B": "B", "C": "C"}, tagsOf(t, doc, map[string]string{"A": "", "B": "", "C": ""}))
+		docs = append(docs, doc)
+	}
+	assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types, orderInvariantIR()...), "declaration order must not change the types")
+}
+
 // deepHierarchy declares Pet, discriminated, and links subtypes C1 to Cn, each
 // composing the one before, written top down or bottom up.
 func deepHierarchy(links int, bottomUp bool) string {

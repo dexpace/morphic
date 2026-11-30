@@ -157,6 +157,19 @@ func TestModelRouteSettlement_AsksTheContextBetweenModels(t *testing.T) {
 	}
 }
 
+// TestModelDiscriminators_ForgetsOnlyTheNodeItWasHanded pins forget: a model
+// a dry run built and discarded drops out of the store, and one that only
+// shares its ID, the node the registry holds, stays.
+func TestModelDiscriminators_ForgetsOnlyTheNodeItWasHanded(t *testing.T) {
+	t.Parallel()
+	held := &ir.Model{ID: "type/pet"}
+	store := &modelDiscriminators{held: map[ir.TypeID]*heldDiscriminator{"type/pet": {model: held}}}
+	store.forget(&ir.Model{ID: "type/pet"})
+	assert.Contains(t, store.held, ir.TypeID("type/pet"), "another node of the ID leaves it held")
+	store.forget(held)
+	assert.NotContains(t, store.held, ir.TypeID("type/pet"), "the node it was handed is forgotten")
+}
+
 // TestModelRouteSettlement_LeavesASettledMapAlone pins a model a settlement
 // already swapped for its MapT: nothing is left to settle, and nothing is
 // reported.

@@ -220,6 +220,19 @@ var hierarchyRows = []routeRow{
 		tags: map[string]string{"Hound": "hound", "Cat2": "Hound"},
 	},
 	{
+		// Dog pins Cat, the name by which the source routes Cat: the pin
+		// overrides no route the source gives, so Cat keeps it and Dog is
+		// routed by its own name, for a decoder alone.
+		name:  "a pin spelling another subtype's name leaves that name its route",
+		first: petTypeBase + "      discriminator: {propertyName: petType}\n",
+		rest:  pinning("Dog", "{const: Cat}") + plainCat,
+		want: map[string]routes{"Pet": {
+			Mapping:    map[string]string{"Pet": "Pet", "Cat": "Cat"},
+			DecodeOnly: map[string]string{"Dog": "Dog"},
+		}},
+		tags: map[string]string{"Dog": "Cat", "Cat": "Cat"},
+	},
+	{
 		// GitHub #2316: Kitten pins cat, which an entry spells, so its name is
 		// its route, and no subtype is left unrouted.
 		name:  "a subtype whose pin an entry spells routes by its name",

@@ -281,7 +281,8 @@ func (t *routeTable) route() {
 			continue
 		}
 		for _, tag := range pins[id] {
-			if pinners[tag] == 1 && !t.spelled[tag] && t.mapRoute(tag, id) {
+			if pinners[tag] == 1 && !t.spelled[tag] && !t.namesAnother(tag, id) {
+				t.mapRoute(tag, id)
 				t.inferred = true
 			}
 		}
@@ -293,6 +294,18 @@ func (t *routeTable) route() {
 		model := t.held.model
 		model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
 	}
+}
+
+// namesAnother reports whether tag is the name of a type other than id that
+// the discriminator routes by its name, a route the source gives, which a
+// string a type pins does not override.
+func (t *routeTable) namesAnother(tag string, id ir.TypeID) bool {
+	for other, name := range t.byName {
+		if other != id && name == tag {
+			return true
+		}
+	}
+	return false
 }
 
 // routeName writes the route the name of id, a type routed by its name, gives
@@ -317,29 +330,16 @@ func (t *routeTable) routeName(id ir.TypeID, pins []string) {
 	}
 }
 
-// mapRoute maps tag to id, unless another route holds tag, and reports
-// whether it did.
-func (t *routeTable) mapRoute(tag string, id ir.TypeID) bool {
-	if _, taken := t.disc.Mapping[tag]; taken {
-		return false
-	}
-	if _, taken := t.disc.DecodeOnlyRoutes[tag]; taken {
-		return false
-	}
+// mapRoute maps tag to id. No two routes meet at one tag: an entry's key is
+// spelled, a pin is one type's alone and no other type's name, and a name is
+// one type's.
+func (t *routeTable) mapRoute(tag string, id ir.TypeID) {
 	addRoute(&t.disc.Mapping, tag, id)
-	return true
 }
 
-// decodeOnly routes tag to id for a decoder alone, unless another route holds
-// tag.
+// decodeOnly routes tag, a type's own name, to id for a decoder alone.
 func (t *routeTable) decodeOnly(tag string, id ir.TypeID) {
-	if _, taken := t.disc.Mapping[tag]; taken {
-		return
-	}
-	if t.disc.DecodeOnlyRoutes == nil {
-		t.disc.DecodeOnlyRoutes = map[string]ir.TypeID{}
-	}
-	t.disc.DecodeOnlyRoutes[tag] = id
+	addRoute(&t.disc.DecodeOnlyRoutes, tag, id)
 }
 
 // pinsOfRouted returns the strings each routed type pins for the tag, an
@@ -447,14 +447,10 @@ func preserveRoute(unmodeled *ir.Unmodeled, key string, raw jsontext.Value, prov
 }
 
 // entryComponentName returns the name of the entry document's component the
-// type id is, false for any other type: the name OpenAPI's implicit mapping
-// routes it by (componentNamed).
+// type id, which reg holds, is, false for any other type: the name OpenAPI's
+// implicit mapping routes it by (componentNamed).
 func entryComponentName(loweringContext lowering.Ctx, reg ir.TypeRegistry, id ir.TypeID) (string, bool) {
-	node := reg[id]
-	if node == nil {
-		return "", false
-	}
-	pointer := node.Common().Provenance.Pointer
+	pointer := reg[id].Common().Provenance.Pointer
 	name, state := ids.ComponentSchema(pointer)
 	source := ids.DocumentIDNamespace{}
 	if state != ids.NamedComponent || !loweringContext.DeclaresSchema(name) || source.NamedType(ids.Ptr("components", "schemas", name)) != id {
