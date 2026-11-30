@@ -264,9 +264,8 @@ func (l linkConjuncts) read(target scalarRoot) keywordBesideRef {
 // its own restricts the reference with an Encoding naming it, as it restricts
 // one to a scalar, so the enum's members stay the target's alone, unless a link
 // nearer the enum carries an Encoding, which one of the same name restates and
-// one of another keeps it beside. A format selecting a primitive, which no use
-// of the enum is rooted at, is kept, and so is the content vocabulary, as at
-// any use.
+// one of another keeps beside it. A format selecting a primitive no use of the
+// enum is rooted at is kept, as is the content vocabulary, as at any use.
 func enumOutcome(target scalarRoot, writer *statement.Schema, twin scalarShape) besideRefOutcome {
 	switch {
 	case declaresContentVocabulary(writer):
