@@ -18,6 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 	"github.com/dexpace/morphic/ir/irverify"
 )
 
@@ -107,8 +108,9 @@ components:
 // branch names, each variant no entry routes takes the name of that component,
 // past a null branch, unless two branches name it, an entry spells it already
 // or the branch names none. A union whose variants are the components their
-// branches name, with no mapping, routes by their names and holds none. Each is
-// read in both declaration orders, and the policy reading tags reads nothing in.
+// branches name, with no mapping, holds none. A variant an entry routes has
+// its name decode-only, and one no route reaches draws validation's note. Each
+// is read in both declaration orders.
 func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 	t.Parallel()
 	const cat, dog = "{$ref: '#/components/schemas/Cat'}", "{$ref: '#/components/schemas/Dog'}"
@@ -117,22 +119,27 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 	cases := []struct {
 		name, ver, branches, mapping string
 		want                         map[string]string // tag -> the variant's target; "alias" for U/oneOf/0's
+		decodeOnly                   map[string]string // tag -> the variant's target
+		unrouted                     int               // the variants no route reaches
 	}{
 		// OpenAPI routes the value Cat to Cat beside the entry, but a mapping is
 		// what a writer takes Cat's tag from, and the key Cat would give it a
-		// second tag to write, which nothing could mark as only read (#1863).
+		// second tag to write, so it is a decode-only route (#1863).
 		{"an entry beside an unnamed variant", "3.1.0", cat + ", " + dog, "{cat: Cat}",
-			map[string]string{"cat": "Cat", "Dog": "Dog"}},
+			map[string]string{"cat": "Cat", "Dog": "Dog"}, map[string]string{"Cat": "Cat"}, 0},
 		{"past a null branch", "3.1.0", "{type: 'null'}, " + cat + ", " + dog, "{cat: Cat}",
-			map[string]string{"cat": "Cat", "Dog": "Dog"}},
+			map[string]string{"cat": "Cat", "Dog": "Dog"}, map[string]string{"Cat": "Cat"}, 0},
 		{"an aliased variant", "3.1.0", aliasedCat + ", " + dog, "",
-			map[string]string{"Cat": "alias", "Dog": "Dog"}},
-		{"the components themselves", "3.1.0", cat + ", " + dog, "", nil},
-		{"an entry spelling the name", "3.1.0", cat + ", " + dog, "{Dog: Cat}", map[string]string{"Dog": "Cat"}},
-		{"two branches naming one", "3.1.0", aliasedCat + ", " + cat + ", " + dog, "{d: Dog}", map[string]string{"d": "Dog"}},
-		{"an inline variant", "3.1.0", cat + ", " + inline, "{cat: Cat}", map[string]string{"cat": "Cat"}},
+			map[string]string{"Cat": "alias", "Dog": "Dog"}, nil, 0},
+		{"the components themselves", "3.1.0", cat + ", " + dog, "", nil, nil, 0},
+		{"an entry spelling the name", "3.1.0", cat + ", " + dog, "{Dog: Cat}", map[string]string{"Dog": "Cat"},
+			map[string]string{"Cat": "Cat"}, 1},
+		{"two branches naming one", "3.1.0", aliasedCat + ", " + cat + ", " + dog, "{d: Dog}", map[string]string{"d": "Dog"},
+			map[string]string{"Dog": "Dog"}, 2},
+		{"an inline variant", "3.1.0", cat + ", " + inline, "{cat: Cat}", map[string]string{"cat": "Cat"},
+			map[string]string{"Cat": "Cat"}, 1},
 		{"the default named", "3.2.0", cat + ", " + dog, "{cat: Cat}, defaultMapping: Dog",
-			map[string]string{"cat": "Cat", "Dog": "Dog"}},
+			map[string]string{"cat": "Cat", "Dog": "Dog"}, map[string]string{"Cat": "Cat"}, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -148,7 +155,8 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 			for _, src := range []string{union + rest, rest + union} {
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer(c.ver, src))
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Empty(t, validated(t, doc), "the document must validate")
+				assert.Equal(t, slices.Repeat([]string{"pass/discriminator-unrouted-variant"}, c.unrouted),
+					irtest.DiagCodes(validated(t, doc)), "the document validates, each variant no route reaches noted")
 				docs = append(docs, doc)
 			}
 			assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types))
@@ -156,6 +164,7 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 			require.True(t, ok)
 			require.NotNil(t, irUnion.Discriminator)
 			assert.Empty(t, irUnion.Provenance.Inferred, "the routes are the document's")
+			assert.Empty(t, cmp.Diff(c.decodeOnly, spelledRoutes(irUnion.Discriminator.DecodeOnlyRoutes)), "decode-only routes")
 			if c.want == nil {
 				assert.Nil(t, irUnion.Discriminator.Mapping)
 				return

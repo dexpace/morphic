@@ -156,8 +156,8 @@ func TestAllOf_ExtensionSubtypeIsTaggedOnlyByAMapping(t *testing.T) {
 			pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 			require.True(t, ok, "Pet lowers to a model")
 			require.NotNil(t, pet.Discriminator)
-			assert.Empty(t, cmp.Diff(map[string]ir.TypeID{"cat": cat}, pet.Discriminator.Mapping),
-				"the base's mapping names the subtype's own node (-want +got)")
+			assert.Empty(t, cmp.Diff(map[string]ir.TypeID{"cat": cat, "Pet": componentID("Pet")}, pet.Discriminator.Mapping),
+				"the base's mapping names the subtype's own node, and the concrete base by its name (-want +got)")
 		})
 	}
 }
@@ -216,8 +216,9 @@ func TestAllOf_InlineSubtypeDiscriminatorValueFromMapping(t *testing.T) {
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok, "Pet should be a model")
 	require.NotNil(t, pet.Discriminator)
-	assert.Equal(t, map[string]ir.TypeID{"woofer": kennelDog}, pet.Discriminator.Mapping,
-		"the base's own mapping resolves the same inline subtype the tag was read from")
+	assert.Equal(t, map[string]ir.TypeID{"woofer": kennelDog, "Dog": componentID("Dog"), "Pet": componentID("Pet")},
+		pet.Discriminator.Mapping,
+		"the base's own mapping resolves the same inline subtype the tag was read from, beside the routes names give")
 }
 
 // TestAllOf_DiscriminatorValueFromDistantMapping pins the mapping-key spelling of
@@ -388,44 +389,32 @@ func TestAllOf_DiscriminatorValueSelfAncestorInCycle(t *testing.T) {
 		"and takes no tag from its own mapping by way of the cycle")
 }
 
-// TestAllOf_DiscriminatorValueChainDeeperThanCap pins the ancestor walk's cap as
-// behaviour rather than as a comment. A chain longer than the cap stops being
-// searched, so the tag the root would have supplied is not stamped — stated here
-// so the limit is a decision on record and a chain that grows past it is a
-// failing test rather than a silent reversion to the bug this walk fixed.
-//
-// The shallower half is the control: the same construction one level inside the
-// cap does carry the tag, which is what says the deep case failed on the cap and
-// not on the construction.
-func TestAllOf_DiscriminatorValueChainDeeperThanCap(t *testing.T) {
+// TestAllOf_DiscriminatorValueTagsAChainOfAnyDepth pins that the climb to a
+// discriminated ancestor stops at no depth: the leaf of a chain one link and
+// five links past the 256 levels the climb once stopped at carries its name,
+// which the root's Mapping routes, as the leaf of a shallower chain does.
+func TestAllOf_DiscriminatorValueTagsAChainOfAnyDepth(t *testing.T) {
 	t.Parallel()
-	// The two cases below straddle the cap.
-	const ancestorCap = schema.MaxDiscriminatorAncestorDepth
-	for _, tc := range []struct {
-		name  string
-		links int
-		want  string
-	}{
-		{"within the cap", ancestorCap - 1, fmt.Sprintf("S%d", ancestorCap-2)},
-		{"beyond the cap", ancestorCap + 4, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, links := range []int{255, 257, 261} {
+		t.Run(fmt.Sprintf("%d links", links), func(t *testing.T) {
 			t.Parallel()
 			var b strings.Builder
 			b.WriteString("    Root:\n      type: object\n      properties: {k: {type: string}}\n" +
 				"      discriminator: {propertyName: k}\n")
 			prev := "Root"
-			for i := range tc.links {
+			for i := range links {
 				fmt.Fprintf(&b, "    S%d:\n      allOf: [{$ref: '#/components/schemas/%s'}]\n"+
 					"      properties: {p%d: {type: string}}\n", i, prev, i)
 				prev = fmt.Sprintf("S%d", i)
 			}
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(b.String()))
+			doc, diags := parseFull(t, openapitest.ComponentSpec(b.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			leaf := typeByName(doc, prev).(*ir.Model)
-			assert.Equal(t, tc.want, leaf.DiscriminatorValue,
-				"%s is %d links below the discriminated root", prev, tc.links)
+			assert.Equal(t, prev, leaf.DiscriminatorValue, "%s is %d links below the discriminated root", prev, links)
+			root := typeByName(doc, "Root").(*ir.Model)
+			require.NotNil(t, root.Discriminator)
+			assert.Equal(t, componentID(prev), root.Discriminator.Mapping[prev], "the root routes the leaf by its name")
 		})
 	}
 }

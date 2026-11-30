@@ -73,7 +73,8 @@ func TestDiscriminatorMapping_DefsValueNamesItsOwnInternedSibling(t *testing.T) 
 // interned yet: hoisted where it is written, as any mapping to a sub-schema is
 // (GitHub #530), not at the document-rooted /$defs/cat the value spells, which
 // this document does not hold (GitHub #557, #910). Each component's tag names
-// its own definition, in either declaration order.
+// its own definition, a subtype of it, beside the route its own name gives,
+// in either declaration order.
 func TestDiscriminatorMapping_DefsValueNothingInternedIsHoistedAtItsOwnPosition(t *testing.T) {
 	t.Parallel()
 	for name, blocks := range map[string]string{
@@ -91,7 +92,8 @@ func TestDiscriminatorMapping_DefsValueNothingInternedIsHoistedAtItsOwnPosition(
 				require.NotNil(t, model.Discriminator, owner)
 
 				want := ids.DocumentIDNamespace{}.ForPointer(ids.Ptr("components", "schemas", owner, "$defs", "cat"))
-				assert.Equal(t, map[string]ir.TypeID{"cat": want}, model.Discriminator.Mapping, owner)
+				ownerID := ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", owner))
+				assert.Equal(t, map[string]ir.TypeID{"cat": want, owner: ownerID}, model.Discriminator.Mapping, owner)
 				_, interned := doc.Types[want]
 				assert.True(t, interned, "%s's definition is interned where it is written", owner)
 			}
@@ -164,21 +166,21 @@ const defsSiblingMappingSchemas = `    Pet:
 
 // defsMappingPet and defsMappingToy each map a tag to a "#/$defs/cat" definition
 // that nothing else in the schema references, so no oneOf branch has interned
-// it when the mapping asks. They spell the same pointer for different
-// definitions, GitHub #557's shape.
+// it when the mapping asks, each definition a subtype of its owner. They spell
+// the same pointer for different definitions, GitHub #557's shape.
 const (
 	defsMappingPet = `    Pet:
       type: object
       properties: {kind: {type: string}}
       discriminator: {propertyName: kind, mapping: {cat: "#/$defs/cat"}}
       $defs:
-        cat: {type: object, properties: {meow: {type: string}}}
+        cat: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object, properties: {meow: {type: string}}}
 `
 	defsMappingToy = `    Toy:
       type: object
       properties: {kind: {type: string}}
       discriminator: {propertyName: kind, mapping: {cat: "#/$defs/cat"}}
       $defs:
-        cat: {type: object, properties: {squeak: {type: string}}}
+        cat: {allOf: [{$ref: '#/components/schemas/Toy'}], type: object, properties: {squeak: {type: string}}}
 `
 )

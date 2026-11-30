@@ -585,7 +585,8 @@ func assertDiscriminatorInlineSubtype(t *testing.T, doc *ir.Document, _ []ir.Dia
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok, "the base is a Model")
 	require.NotNil(t, pet.Discriminator)
-	assert.Empty(t, pet.Discriminator.Mapping, "every tag in this document is implicit")
+	assert.Equal(t, map[string]ir.TypeID{"Pet": componentID("Pet"), "Dog": componentID("Dog")}, pet.Discriminator.Mapping,
+		"every tag in this document is implicit, and a name routes only a component")
 
 	for _, tc := range []struct {
 		id    ir.TypeID
@@ -699,9 +700,9 @@ func assertDiscriminatorDefaultMapping(t *testing.T, doc *ir.Document, diags []i
 }
 
 // assertDiscriminatedUnionBesideModel pins where a discriminator goes when its
-// union is kept verbatim beside a model. Pet's routes are not subtypes of it,
-// so pass.Validate would reject the discriminator on the model; it moves whole
-// to Unmodeled beside the union. Vehicle, a type array, keeps it on the union
+// union is kept verbatim beside a model. Pet's branches are no subtypes of it,
+// so Pet is their union. Mixed keeps its discriminator, the entry routing to
+// Cat, no subtype of it, kept alone verbatim. Vehicle, a type array, keeps it on the union
 // its types lower to, whose object variant holds none. Shape's and Animal's
 // routes are true allOf subtypes, Bird composing its union as a mixin rather
 // than distributing it, so each model keeps it, and the document validates
@@ -721,12 +722,13 @@ func assertDiscriminatedUnionBesideModel(t *testing.T, doc *ir.Document, diags [
 
 	mixed, ok := doc.Types[componentID("Mixed")].(*ir.Model)
 	require.True(t, ok, "Kitten composes Mixed, so Mixed stays a model")
-	assert.Nil(t, mixed.Discriminator, "Mixed routes to a non-subtype, so the model does not carry it")
-	entry, ok := mixed.Unmodeled["openapi:discriminator"]
-	require.True(t, ok, "Mixed keeps it verbatim instead")
-	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
+	require.NotNil(t, mixed.Discriminator, "Mixed keeps the routes to itself and its subtype")
+	assert.Equal(t, map[string]ir.TypeID{"Kitten": componentID("Kitten"), "Mixed": componentID("Mixed")}, mixed.Discriminator.Mapping)
+	assert.NotContains(t, mixed.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
 	assert.Contains(t, mixed.Unmodeled, "openapi:oneOf", "beside the union it routes through")
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Mixed/discriminator"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"),
+		"the entry routing to Cat, no subtype, is kept alone and reported")
+	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Mixed/discriminator"))
 
 	bird, ok := doc.Types[componentID("Bird")].(*ir.Model)
 	require.True(t, ok, "Bird writes allOf to Animal, whose route keeps it a subtype")
