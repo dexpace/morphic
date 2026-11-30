@@ -15,12 +15,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestNullVerdict_AnAliasBaseIsWhatItsSchemaAdmitsInEverySpelling pins that
-// the Base of the alias a component hoists over the node its body lowered to
-// admits null where the component's schema does, whatever the alias keeps: a
-// union kept beside a scalar body, written flat or apart from it across allOf
-// entries, and a keyword the body does not read, each row's spellings alike.
-func TestNullVerdict_AnAliasBaseIsWhatItsSchemaAdmitsInEverySpelling(t *testing.T) {
+// TestNullVerdict_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling pins that
+// the Base of the Scalar a component builds admits null where the component's
+// schema does: an alias over the node its body lowered to, whatever it keeps
+// (a union beside a scalar body, flat or apart across allOf entries, a keyword
+// the body does not read), and a restriction its format names, each row's
+// spellings alike.
+func TestNullVerdict_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling(t *testing.T) {
 	t.Parallel()
 	const branches = "[{type: string, maxLength: 5}, {type: boolean}]"
 	for _, tc := range []struct {
@@ -54,6 +55,23 @@ func TestNullVerdict_AnAliasBaseIsWhatItsSchemaAdmitsInEverySpelling(t *testing.
 			"{type: [string, 'null'], oneOf: [{maxLength: 3}, {type: boolean}], allOf: [{type: string}]}",
 			"{allOf: [{type: [string, 'null'], oneOf: [{maxLength: 3}, {type: boolean}]}, {type: string}]}",
 		}, refNull{}},
+		{"a restriction its format names", "3.0.3", []string{
+			"{type: string, format: byte, nullable: true}",
+			"{allOf: [{type: string, format: byte, nullable: true}], description: d}",
+			"{type: string, nullable: true, allOf: [{format: byte}]}",
+			"{format: byte, allOf: [{type: string, nullable: true}]}",
+			"{type: string, format: unknown, nullable: true}",
+			"{allOf: [{type: string, format: unknown, nullable: true}], description: d}",
+		}, refNull{Nullable: true}},
+		{"a restriction a type list admits null beside", "3.1.0", []string{
+			"{type: [string, 'null'], format: byte}",
+			"{allOf: [{type: [string, 'null'], format: byte}], description: d}",
+		}, refNull{Nullable: true}},
+		{"a restriction a nullable stands beside a union with", "3.0.3", []string{
+			"{type: string, format: byte, nullable: true, oneOf: " + branches + "}",
+			"{oneOf: " + branches + ", allOf: [{type: string, format: byte, nullable: true}]}",
+			"{type: string, format: byte, nullable: true, allOf: [{oneOf: " + branches + "}]}",
+		}, inferredNull},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -67,7 +85,7 @@ func TestNullVerdict_AnAliasBaseIsWhatItsSchemaAdmitsInEverySpelling(t *testing.
 				alias, ok := doc.Types[componentID("S"+strconv.Itoa(i))].(*ir.Scalar)
 				require.True(t, ok, spelling)
 				require.NotNil(t, alias.Base, spelling)
-				assert.Equal(t, tc.want, nullOf(*alias.Base), "%s: the alias's Base is what its own schema admits", spelling)
+				assert.Equal(t, tc.want, nullOf(*alias.Base), "%s: the Scalar's Base is what its own schema admits", spelling)
 			}
 		})
 	}

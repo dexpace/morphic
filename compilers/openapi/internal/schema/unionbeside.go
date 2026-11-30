@@ -526,7 +526,7 @@ func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, ts *compile.Types, 
 		// so the preserved union attaches to a node this pointer owns, never to a
 		// shared primitive.
 		var aliasDiags []ir.Diagnostic
-		built, aliasDiags = internAlias(loweringContext, ts, schema, pointer, aliasBase(loweringContext, schema, st, built.id), st)
+		built, aliasDiags = internAlias(loweringContext, ts, schema, pointer, scalarBase(loweringContext, schema, st, built.id), st)
 		diags = append(diags, aliasDiags...)
 	}
 	if built.node != nil {

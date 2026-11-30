@@ -1310,4 +1310,8 @@ it sees. Changes made together in one bump are listed together under it.
   no member ([`allof-refinement`](../compilers/openapi.md#allof-refinement),
   [`enum-const`](../compilers/openapi.md#enum-const)). Every `$dynamicRef` kept as the `$ref` it
   spells, one resolving and one naming nothing alike, is kept under `openapi:$dynamicRef`, not
-  `openapi:$ref`, at its entry's pointer as before.
+  `openapi:$ref`, at its entry's pointer as before. Every `Scalar`'s `Base.Nullable` is what its own
+  schema admits ([aliases](./scalars.md#aliases)): an alias keeping a union beside a scalar body or a
+  keyword the body does not read, and a restriction such as `{type: string, format: byte, nullable:
+  true}`, carry on `Base` the null their schema admits, marked inferred where only the
+  nullable-inference policy admits it, where their `Base` admitted none.

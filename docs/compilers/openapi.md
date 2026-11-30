@@ -2230,7 +2230,7 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
   `e2e.TestNullVerdict_ANullableBesideAReferenceAndAUnionIsNotWidened`,
   `e2e.TestNullVerdict_AnExpandedDynamicRefReadsItsTargetsNull`,
   `e2e.TestNullVerdict_EachSchemasNullableIsReadInItsOwnDocumentsDialect`,
-  `e2e.TestNullVerdict_AnAliasBaseIsWhatItsSchemaAdmitsInEverySpelling`,
+  `e2e.TestNullVerdict_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling`,
   `schema.TestNullVerdict_ReadsGrowLinearlyWithTheSchemasRead`,
   `schema.TestNullableInference_WhyNamesTheUnionOrEntryTheNullIsBeside`,
   `schema.TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported`
