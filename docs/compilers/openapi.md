@@ -2943,8 +2943,12 @@ position reads as written beside the `allOf`, in a composition and in a refineme
 collection bounds, `format: password` ([`password`](#password)), vendor extensions and
 validation-only keywords ([`validation-only`](#validation-only)) land where the same keyword beside
 the `allOf` lands, each read at the entry's own pointer and reported as that keyword is there,
-which for most is not at all. A `nullable` folds only from an entry writing no `properties`, under
-the nullable-inference policy ([`nullable`](#nullable)). Neither `unevaluatedProperties` nor
+which for most is not at all. A `nullable: true` an entry writes beside its `type`, where its dialect
+defines `nullable`, is a declared fact the null reader reads into the conjunction under either
+policy, so it folds from every entry: `{allOf: [{type: string, nullable: true}], description: d}`
+admits null, and `{allOf: [{type: string, nullable: true}, {type: string}]}` does not with the policy
+off, the second entry excluding it. Another `nullable` folds only from an entry writing no
+`properties`, under the nullable-inference policy ([`nullable`](#nullable)). Neither `unevaluatedProperties` nor
 `unevaluatedItems` folds, in any form: each applies to what no keyword beside it evaluates (JSON
 Schema 2020-12 §11.2, §11.3), so on an entry it holds the instance to what that entry alone
 evaluates, where beside the `allOf` it would exempt what the position and the other entries
@@ -3155,6 +3159,7 @@ one drawn at the position for entries keeping a value alike (above).
   `openapi/unknown-schema-keyword`, `openapi/unresolved-ref`, `openapi/cyclic-ref`,
   `openapi/unpreservable-construct`
 - Tests: `schema.TestAllOfEntryFolding_AFalseFlagAgreesWithATrue`,
+  `schema.TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy`,
   `e2e.TestKeywordReach_EntriesAgreeingOnAKeywordFoldItApartFromAnother`,
   `e2e.TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth`,
   `e2e.TestPrincipalApart_AParameterSchemaHoldsBoth`,

@@ -17,7 +17,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -702,5 +704,47 @@ func TestAllOfEntryFolding_AnEntrysKeywordsBesideItsRefAreAFoldedEntry(t *testin
 			assert.Equal(t, tc.kept, slices.Sorted(maps.Keys(model.Unmodeled)))
 			assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/S/allOf/0"), "no node at the entry")
 		})
+	}
+}
+
+// TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy holds a 3.0
+// entry's `nullable: true` beside its `type`, a declared fact, to the null
+// reader's verdict under either policy, never kept as unread: beside a
+// description it admits null, and beside an entry or a $ref excluding null it
+// does not with the policy off, nor beside the $ref with it on, where the entry
+// writes properties. The policy's widening of the entry beside a string is
+// marked inferred (docs/compilers/openapi.md#allof-inline-residue).
+func TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy(t *testing.T) {
+	t.Parallel()
+	spec := openapitest.ComponentSpecVer("3.0.3", `    Obj: {type: object, properties: {s: {type: string}}}
+    Desc: {allOf: [{type: string, nullable: true}], description: d}
+    Two: {allOf: [{type: string, nullable: true}, {type: string}]}
+    Shaped: {allOf: [{$ref: '#/components/schemas/Obj'}, {type: object, nullable: true, properties: {f: {type: string}}}]}
+    Holder:
+      type: object
+      properties:
+        desc: {$ref: '#/components/schemas/Desc'}
+        two: {$ref: '#/components/schemas/Two'}
+        shaped: {$ref: '#/components/schemas/Shaped'}
+`)
+	for _, off := range []bool{false, true} {
+		doc, diags := schema.LowerSpecWith(t, spec, lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
+		openapitest.RequireNoErrorDiags(t, diags)
+		holder, ok := typeByName(doc, "Holder").(*ir.Model)
+		require.True(t, ok)
+		properties := openapitest.PropertiesByWire(holder.Properties)
+		for name, want := range map[string]ir.TypeRef{
+			"desc":   {Nullable: true},
+			"two":    {Nullable: !off, Inferred: map[bool]ir.Inferred{false: lowering.NullableInferenceHeuristic}[off]},
+			"shaped": {},
+		} {
+			label := fmt.Sprintf("%s off=%t", name, off)
+			assert.Equal(t, want.Nullable, properties[name].Type.Nullable, label)
+			assert.Equal(t, want.Inferred, properties[name].Type.Inferred, label)
+			component := strings.ToUpper(name[:1]) + name[1:]
+			assert.NotContains(t, typeByName(doc, component).Common().Unmodeled, "openapi:nullable", label)
+			assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/"+component+"/allOf/0"), label)
+			assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/"+component+"/allOf/1"), label)
+		}
 	}
 }
