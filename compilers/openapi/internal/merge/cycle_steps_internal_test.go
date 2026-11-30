@@ -179,26 +179,26 @@ func TestStagedMints_ReadsAStagedNodesCompositionFromItsOwnEdges(t *testing.T) {
 		"type/T": &ir.Model{ID: "type/T"},
 	}
 	staged := &stagedMints{FieldDeclarationContext: &stubWalk{reg: reg}, registered: stubResolve(reg), nodes: map[ir.TypeID]stagedMint{
-		"type/S1": {node: &ir.Model{ID: "type/S1", Base: &ir.TypeRef{Target: "type/S2"}, Mixins: []ir.TypeRef{{Target: "type/R"}}}},
-		"type/S2": {node: &ir.Model{ID: "type/S2", Base: &ir.TypeRef{Target: "type/T"}, Mixins: []ir.TypeRef{{Target: "type/S1"}}}},
+		"type/First": {node: &ir.Model{ID: "type/First", Base: &ir.TypeRef{Target: "type/Second"}, Mixins: []ir.TypeRef{{Target: "type/R"}}}},
+		"type/Second": {node: &ir.Model{ID: "type/Second", Base: &ir.TypeRef{Target: "type/T"}, Mixins: []ir.TypeRef{{Target: "type/First"}}}},
 	}}
 
 	for _, tc := range []struct {
 		id, target ir.TypeID
 		want       bool
 	}{
-		{"type/S1", "type/S2", true},
-		{"type/S1", "type/T", true},
-		{"type/S1", "type/X", true},
-		{"type/S1", "type/Y", false},
+		{"type/First", "type/Second", true},
+		{"type/First", "type/T", true},
+		{"type/First", "type/X", true},
+		{"type/First", "type/Y", false},
 		{"type/R", "type/X", true},
-		{"type/R", "type/S1", false},
+		{"type/R", "type/First", false},
 	} {
 		assert.Equal(t, tc.want, staged.IsComposedOf(tc.id, tc.target), "%s of %s", tc.id, tc.target)
 	}
-	held, ok := staged.lookup("type/S2")
+	held, ok := staged.lookup("type/Second")
 	require.True(t, ok)
-	assert.Equal(t, ir.TypeID("type/S2"), held.Common().ID, "a staged node is read before the registry")
+	assert.Equal(t, ir.TypeID("type/Second"), held.Common().ID, "a staged node is read before the registry")
 	held, ok = staged.lookup("type/T")
 	require.True(t, ok)
 	assert.Same(t, reg["type/T"], held, "a node no step staged is the registry's")
