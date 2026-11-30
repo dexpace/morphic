@@ -19,8 +19,6 @@ func Record(oracle harness.Oracle) (harness.Recorded, error) {
 // its finding stands, which the tests holding each record judge it by.
 func Reasons() map[string]string {
 	return map[string]string{
-		"entry-missing-items": "#2048: a 3.0 type: array on an allOf entry writing no items is warned of, where " +
-			"beside the allOf the conjunction's items answers it",
 		"entry-type-list": "#2039: a type list on an inline allOf entry over an object composition is kept " +
 			"verbatim, where beside the allOf it is read",
 		"closure-beside-union": "#2047: an additionalProperties or patternProperties beside a oneOf or anyOf on " +
@@ -41,8 +39,6 @@ func Reasons() map[string]string {
 			"than folded into the model's PatternProperties, where written flat it is folded",
 		"entry-discriminator": "#2052: a discriminator on an allOf entry is kept verbatim rather than setting " +
 			"the model or union's discriminator, where written flat it sets it",
-		"entry-nullable": "#2109: a 3.0 nullable on an inline allOf entry or split from a union across allOf " +
-			"entries is kept verbatim or drops nullability, where written flat it sets Nullable",
 		"entry-value-set": "#2119: an enum or const split from its body's type or sibling keywords across " +
 			"allOf entries keeps or reports unread keywords differently from when written flat",
 		"entry-competing-value-set": "#2118: a const and enum, or a union and enum over a union target, " +
