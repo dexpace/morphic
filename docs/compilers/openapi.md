@@ -2745,11 +2745,13 @@ object}]}` does, the reference where a dry run finds its Model holding nothing b
 ([`ref-use-site`](#ref-use-site)), and so do the same `properties` beside the `allOf`, wherever
 every writer of them restates the referent's, the referent is no schema naming itself, and no
 union beside it is distributed; one property
-written otherwise, by a note too, composes. Two schemas
-written alike in one document
-say the same where every relative `$ref` in them reads against one base: under an `$id` naming
-another URI, the same spelling may name another schema, while an absolute one names the same
-wherever it is read. A copy in another document is read apart. One saying
+written otherwise, by a note too, composes. Two schemas written alike say the same where each,
+read in its own document, reads alike: both documents read schemas by one minor and one dialect, and
+every relative `$ref` in them lands on one target from both, as it does wherever the two read it
+against one base. Under an `$id` naming another URI, or in another document, the same spelling may
+name another schema, while an absolute one names the same wherever it is read. So a copy in another
+document restates what it copies where its references land alike, and not where a relative `$ref`
+lands on each document's own schema, nor where one document is 3.0 and the other 3.1. One saying
 more is kept under its own keyword, `openapi:<keyword>`, on an entry as beside the `allOf`, each
 reported as an info `openapi/degraded-construct` at the entry or at the position, naming what the
 position lowered to as the same keywords written flat would, the position's report and an inline
@@ -2812,6 +2814,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 - Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/budget-exceeded`,
   `openapi/unsatisfiable-schema`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `schema.TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike`,
   `schema.TestUnion_SeveralOneOfsReadEachAgainstTheRest`,
   `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,
   `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
@@ -2923,7 +2926,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestRefinement_TheKeywordsBesideWithAUnionLowerAsWithNoAllOf`,
   `schema.TestRefinement_AShapelessUnionBesideIsValidationLogic`,
   `schema.TestUse_AUnionBesideAnAllOfReadsThroughOnlyARefinement`,
-  `e2e.TestExternalContent_ARefinementReadsACopyInAnotherDocumentApart`,
+  `e2e.TestExternalContent_ARefinementReadsACopyInAnotherDocumentInItsOwn`,
   `e2e.TestInlinePrincipal_TheNodeStandsAtThePositionInEverySpelling`,
   `e2e.TestInlinePrincipal_TheNodeHoldsTheBoundsOfTheConjunction`,
   `e2e.TestInlinePrincipal_ChildrenKeepThePointerTheyAreWrittenAt`,

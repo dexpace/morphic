@@ -84,11 +84,12 @@ func TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing(t *test
 	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/UnboundedComponent/allOf/1"))
 }
 
-// TestRestatedReferent_ACopyInAnotherDocumentSaysSomething pins the
-// comparison to one document: an entry's items written alike with the items
-// of a referent in another document restates nothing, as two copies in two
-// documents are read apart, so the entry is kept.
-func TestRestatedReferent_ACopyInAnotherDocumentSaysSomething(t *testing.T) {
+// TestRestatedReferent_ACopyInAnotherDocumentRestatesWhereItReadsAlike pins
+// the comparison across documents: an entry's items written alike with the
+// items of a referent in another document, each read in its own document,
+// restate them where the two read alike, by one dialect and with no reference
+// landing apart, so the entry is consumed, as in one document.
+func TestRestatedReferent_ACopyInAnotherDocumentRestatesWhereItReadsAlike(t *testing.T) {
 	t.Parallel()
 	doc, diags, _ := compileBeside(t, map[string]string{"other.yaml": openapitest.ComponentSpecVer("3.1.0", restatedTargets)},
 		openapitest.ComponentSpecVer("3.1.0", `    Holder:
@@ -97,7 +98,7 @@ func TestRestatedReferent_ACopyInAnotherDocumentSaysSomething(t *testing.T) {
         f: {allOf: [{$ref: 'other.yaml#/components/schemas/Flags'}, {items: {type: string, x-auditable: true}}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Contains(t, propertyOf(t, doc, "Holder", "f").Unmodeled, "openapi:items")
+	assert.NotContains(t, propertyOf(t, doc, "Holder", "f").Unmodeled, "openapi:items")
 }
 
 // TestRestatedReferent_TwoRefsReadAgainstDifferentBasesSayDifferently pins
