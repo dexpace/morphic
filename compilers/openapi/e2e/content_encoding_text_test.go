@@ -204,6 +204,10 @@ func TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget(t 
 			primitive(ir.PrimitiveString), &ir.Encoding{Name: "base64"}},
 		{"a conjoined target's media type", "{" + ref + "CSM', contentEncoding: base64}", "", componentID("CSM"), media},
 		{"a conjoined target's split vocabulary", "{" + ref + "CSEM', contentEncoding: base64}", "", componentID("CSEM"), media},
+		{"a conjoined target's format and media type", "{" + ref + "CDTM', contentEncoding: base64}", "/components/schemas/Use",
+			primitive(ir.PrimitiveString), media},
+		{"a conjoined target's media type and format", "{" + ref + "CMDT', contentEncoding: base64}", "/components/schemas/Use",
+			primitive(ir.PrimitiveString), media},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -214,7 +218,9 @@ func TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget(t 
 				"DTS: {type: string, format: date-time, contentMediaType: application/json, contentSchema: {type: object}}",
 				"X: {" + ref + "DT', contentMediaType: text/plain}", "CDT: {allOf: [{type: string}, {format: date-time}]}",
 				"CSM: {allOf: [{type: string}, {contentMediaType: text/plain}]}",
-				"CSEM: {allOf: [{type: string}, {contentEncoding: base64}, {contentMediaType: text/plain}]}", "Use: " + tc.use,
+				"CSEM: {allOf: [{type: string}, {contentEncoding: base64}, {contentMediaType: text/plain}]}",
+				"CDTM: {allOf: [{type: string}, {format: date-time}, {contentMediaType: text/plain}]}",
+				"CMDT: {allOf: [{contentMediaType: text/plain}, {format: date-time}, {type: string}]}", "Use: " + tc.use,
 			}, func(t *testing.T, schemas []string) {
 				doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
 				requireErrorsAndWarnings(t, diags, nil)
