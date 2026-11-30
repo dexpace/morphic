@@ -135,14 +135,14 @@ ones.
 
 - **Rule.** A tracking issue's current plan and state live in its body: update the body in place,
   from a fetched copy, by `gh issue edit <N> --body-file <file>`, never by a comment alone, which
-  leaves the reader to assemble the state from history. A comment carries only what `CLAUDE.md`
-  asks one for, such as a re-rank's reason or one issue's closing evidence, and the body says
-  whatever of it the state needs.
+  leaves the reader to assemble the state from history. A comment carries only one issue's closing
+  evidence or what `CLAUDE.md` asks one for, such as a re-rank's reason, and the body says whatever
+  of it the state needs.
 - **Why.** An update of #1918's progress was begun as a comment and moved into the body at the
   maintainer's request (#1918), and the rule's Probe read the re-rank comment `CLAUDE.md` asks for
   as a breach (#2306).
 - **Probe.** `gh issue view <N> --json body` alone gives the latest state, each comment since the
-  last body edit answering a `CLAUDE.md` request.
+  last body edit giving one issue's closing evidence or answering a `CLAUDE.md` request.
 
 ## Review each slice as it lands, the foundation first
 `review-each-slice-as-it-lands`
@@ -200,8 +200,8 @@ ones.
   `.claude/skills/morphic-shipping-prs/references/merging-main.md#merge-main-first`.
   `.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-open-prs` still holds
   where its conditions do.
-- **Why.** The two rules above spoke only of a plan's own pull requests, leaving an overlap with
-  someone else's unrecorded or coordinated unasked (#2351).
+- **Why.** The owner and joint-review rules spoke only of a plan's own pull requests, leaving an
+  overlap with someone else's unrecorded or coordinated unasked (#2351).
 - **Probe.** Per open pull request,
   `gh api --paginate 'repos/{owner}/{repo}/pulls/<N>/files' --jq '.[].filename'` lists its files,
   which `--json files` cuts at 100; the plan names each one touching its files.

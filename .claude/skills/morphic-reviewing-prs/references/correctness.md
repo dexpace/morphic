@@ -20,7 +20,8 @@ changed files' domain skill, such as `morphic-openapi-compiler`, `morphic-changi
    (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-every-site-of-the-mechanism`).
 5. Take each rule below that names this kind of change: moved code
    (`references/correctness.md#moved-code-vs-rule`), a rewritten reader
-   (`references/correctness.md#refactor-differential-fuzz`), a query
+   (`references/correctness.md#refactor-differential-fuzz`), a moved report
+   (`references/correctness.md#moved-report-order`), a query
    (`references/correctness.md#query-differential`), a generated sweep
    (`references/correctness.md#reroot-generated-sweep`), a merge of `main`
    (`references/correctness.md#ported-check-grammar`,

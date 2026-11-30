@@ -178,7 +178,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   call two spellings and a false dependency (#1100). Members only tests reached were removed, and
   are now refused (#1122).
 - **Probe.** Each new function does more than call another, each new interface has two
-  implementations or a test seam, and `go test ./internal/archtest` passes.
+  implementations or a test seam, each new option a production caller;
+  `go test ./internal/archtest` passes.
 
 ## Weigh a maintained tool's feature before a hand-rolled mechanism
 `maintained-mechanism-first`

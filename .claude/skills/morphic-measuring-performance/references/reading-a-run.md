@@ -151,10 +151,10 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
 `collector-off-run-held`
 
 - **Rule.** A run with `GOGC=off` held what it allocated only where its maximum resident set agrees
-  across one build's runs to within a few percent, and with a run on a quiet machine. On a machine
-  reclaiming pages it reads neither total allocation nor a steady instruction count: drop the
-  reading and take a smaller spec, or `GOMAXPROCS=1` alone with its stated spread. Give the load at
-  both ends, and claim no gap narrower than a side's spread.
+  across one build's runs within a few percent, and with a quiet machine's run. One whose pages the
+  machine reclaims reads neither total allocation nor a steady instruction count: drop it, and take
+  a smaller spec, `GOMAXPROCS=1` alone with its stated spread, or a quieter machine later, saying
+  which. Give the load at both ends, and claim no gap narrower than a side's spread.
 - **Why.** Over six alternating golden-spec runs at load 40 to 100, the resident set fell from 4.9
   to 0.8 GB as instructions rose from 106.9 to 124.7 G; held runs, at 5.2 to 6.7 GB, stayed within
   1.3% (#2368).

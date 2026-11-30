@@ -68,15 +68,15 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 `review-head-in-own-ref`
 
 - **Rule.** Fetch the PR's head into a ref only your session names and add the worktree from it,
-  never from `FETCH_HEAD`, which every session in a checkout shares and another's fetch replaces.
-  The worktree's `HEAD` is the PR's `headRefOid` before any merge, and after the merges both of the
+  never from `FETCH_HEAD`, which another fetch in its checkout replaces. The worktree's `HEAD` is
+  the PR's `headRefOid` before any merge, or `$h` for unpushed commits, and after merging both the
   setup's `--is-ancestor` checks exit 0. "Already up to date" from both merges marks a wrong fetch
-  only when the first check fails, as a head already holding `main` prints it too.
+  only when the first check fails, as a head holding `main` does too.
 - **Why.** A worktree added at `FETCH_HEAD` after the PR's fetch held `main`'s head, and the merge
   of `main` printed "Already up to date" (#1464); a correct no-op printed the same and failed a
   check by both parents (#1605).
 - **Probe.** `git rev-parse HEAD` in the worktree, beside
-  `gh pr view <N> --json headRefOid --jq .headRefOid`.
+  `gh pr view <N> --json headRefOid --jq .headRefOid`, or `git rev-parse "$h"`.
 
 ## Pin main's and the base's commits, as every worktree shares their refs
 `pin-main-for-the-round`

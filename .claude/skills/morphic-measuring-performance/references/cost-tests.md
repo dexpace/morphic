@@ -104,7 +104,9 @@ gives. A clock does none of that reliably; a counter does.
   parameter only tests set is an option no caller sets
   (`.claude/skills/morphic-designing-code/references/design-rules.md#no-forwarding-layer`); failing
   both, no test, but statement counts from a coverage profile at n, 2n and 4n in the PR body
-  (`references/finding-cost.md#attribute-by-statement-counts`), the gap no test holds stated there.
+  (`references/finding-cost.md#attribute-by-statement-counts`), the gap no test holds stated as
+  `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#limitation-stated-where-it-lives`
+  places it.
 - **Why.** The budget package is internal to the OpenAPI compiler, so `ir`, `pass`, `irverify` and
   `engine` cannot count through it, and `pass/validate_scaling_test.go` measures allocations,
   which a read-only walk does not move (#2359).
