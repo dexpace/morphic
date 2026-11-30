@@ -451,19 +451,42 @@ func (r *rewriter) tiedNode(id ir.TypeID, td ir.TypeDef) bool {
 
 // minted reports whether the node or member id, at erased, an erased pointer,
 // is one the fold of a tied member, standing at one of members, minted: in the
-// composed namespace, at the member's pointer or beneath it at a position the
-// fold builds a member at (docs/compilers/openapi.md#allof-redeclared-property),
-// so which declaration won decides it. A node written in the source beneath
-// the member, alike in either order, is not. The oracle reads one source, so
-// no space is qualified.
+// composed namespace, at the member's pointer or beneath it, or at the fold's
+// key, <schema>/allOf/properties/<name> for a schema holding the member, or
+// beneath that, at a position the fold builds a member at
+// (docs/compilers/openapi.md#allof-redeclared-property), so which declaration
+// won decides it. A node written in the source beneath the member, alike in
+// either order, is not. The oracle reads one source, so no space is qualified.
 func minted(members []string, id, erased string) bool {
 	if !composed(id) {
 		return false
 	}
 	return slices.ContainsFunc(members, func(member string) bool {
-		rest, beneath := strings.CutPrefix(erased, member)
-		return beneath && mintedPosition(rest)
+		if rest, beneath := strings.CutPrefix(erased, member); beneath && mintedPosition(rest) {
+			return true
+		}
+		return atFoldKey(member, erased)
 	})
+}
+
+// atFoldKey reports whether erased stands at the key the fold of the member at
+// member mints under, or beneath it at a position the fold builds a member at:
+// a schema holding the member, then allOf, properties and the member's name.
+func atFoldKey(member, erased string) bool {
+	name := member[strings.LastIndex(member, "/")+1:]
+	key := "/allOf/properties/" + name
+	for at := strings.Index(erased, key); at >= 0; {
+		schema, rest := erased[:at], erased[at+len(key):]
+		if strings.HasPrefix(member, schema+"/") && mintedPosition(rest) {
+			return true
+		}
+		next := strings.Index(erased[at+1:], key)
+		if next < 0 {
+			return false
+		}
+		at += next + 1
+	}
+	return false
 }
 
 // composed reports whether id is in the composed namespace, where a fold mints

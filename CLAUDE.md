@@ -399,8 +399,9 @@ assertion shapes:
   and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member that a
   report carrying a pair (`ir.RelatedKept`, `ir.RelatedDecided`) decides in each order, the two
   places the other way round and the two reports alike but for them (`tiedBy` in `ties.go`), each
-  member settled from one, each node a tied member's fold mints where it stands or at a position
-  beneath it the fold builds a member at (`minted` in `canon.go`), each anonymous node present in
+  member settled from one, each node a tied member's fold mints by its composed key, where the
+  member stands or at the fold's key, or at a position beneath either the fold builds a member at
+  (`minted` in `canon.go`), each anonymous node present in
   only one order that is reachable through anonymous types from a tied member (`prunedByTie` in
   `sequenceorder.go`), and a report carrying no pair, the reversal moving it or not, only where
   it is about a member a tie decided or a model holding one, or sits at or beneath such a member's
