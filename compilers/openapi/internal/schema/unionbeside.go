@@ -376,9 +376,17 @@ func diagDeadBesideBody(loweringContext lowering.Ctx, schema *statement.Schema, 
 		return nil
 	}
 	branches, key, _ := unionAtValue.branches(loweringContext)
+	return []ir.Diagnostic{deadBranchesReport(loweringContext, unionAtValue.at+ids.Ptr(key), key, branches, reading.dead)}
+}
+
+// deadBranchesReport is the one warning the union keyword writes at at, its
+// branches being branches, draws where those dead marks are dead: it names
+// each by its path from the keyword with the kinds it admits, and says the
+// union is kept whole (docs/compilers/openapi.md#union-beside-structure).
+func deadBranchesReport(loweringContext lowering.Ctx, at jsontext.Pointer, key string, branches []statement.Subschema, dead []bool) ir.Diagnostic {
 	var names []string
 	for i, b := range branches {
-		if !reading.dead[i] {
+		if !dead[i] {
 			continue
 		}
 		word := noValue
@@ -395,9 +403,57 @@ func diagDeadBesideBody(loweringContext lowering.Ctx, schema *statement.Schema, 
 	if len(names) == 1 {
 		verb, pronoun = "shares", "it"
 	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, unionAtValue.at+ids.Ptr(key),
+	return loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
 		"%d of the %d branches of this %s %s no value with the rest of the schema (%s), so no instance satisfies %s: "+
-			"the %s is kept verbatim under Unmodeled", len(names), len(branches), key, verb, strings.Join(names, ", "), pronoun, key)}
+			"the %s is kept verbatim under Unmodeled", len(names), len(branches), key, verb, strings.Join(names, ", "), pronoun, key)
+}
+
+// diagUnelectedDead is the warning each union of schema's conjunction, written
+// at pointer, draws where the conjunction elects none of several: the branches
+// of it sharing no kind with the rest, the body and the other unions, at its
+// keyword, as a passed-over union's are read against the elected one
+// (docs/compilers/openapi.md#union-beside-structure). Where the conjunction
+// admits no value the report of conjuncts sharing none says so instead.
+func diagUnelectedDead(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	c := readConjunction(loweringContext, schema)
+	if c.elected >= 0 || len(c.unions) < 2 {
+		return nil
+	}
+	admissionReaderValue := newAdmissionReader(loweringContext)
+	body := bodyWithoutUnions(&admissionReaderValue, schema)
+	unions := make([]admitted, len(c.unions))
+	whole := body
+	for i, u := range c.unions {
+		unions[i] = admissionReaderValue.union(u.branches())
+		whole = whole.and(unions[i])
+	}
+	if admissionReaderValue.incomplete() || !whole.reachable() {
+		return nil
+	}
+	var diags []ir.Diagnostic
+	for i, u := range c.unions {
+		rest := body
+		for j := range c.unions {
+			if j != i {
+				rest = rest.and(unions[j])
+			}
+		}
+		dead := deadAgainst(loweringContext, u.branches(), rest)
+		if slices.Contains(dead, true) {
+			diags = append(diags, deadBranchesReport(loweringContext, pointer+u.rel+ids.Ptr(u.keyword), u.keyword, u.branches(), dead))
+		}
+	}
+	return diags
+}
+
+// deadAgainst marks each of branches whose declared kinds rest admits none of.
+func deadAgainst(loweringContext lowering.Ctx, branches []statement.Subschema, rest admitted) []bool {
+	dead := make([]bool, len(branches))
+	for k, b := range branches {
+		kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Subschema(b))
+		dead[k] = !inferred && kinds&rest.kinds == 0
+	}
+	return dead
 }
 
 // diagNoLiveBranch is the one warning schema, written at pointer and writing

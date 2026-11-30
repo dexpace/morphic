@@ -2595,7 +2595,9 @@ integer}]}]}` is a use of the `oneOf`, keeping the `anyOf`. Two unions of one ke
 as no rule ranks their branches, and nor do words neither of which lies within the other: two
 formats neither of which narrows the other, two `items` saying different things, or value sets that
 only overlap. The position then lowers by the keywords beside the `allOf`, keeping each entry with
-an info. Where they name no kind, it is what its conjuncts admit together, null aside, as a `type`
+an info. Each union electing none names, in one `openapi/unsatisfiable-schema` at its keyword, the
+branches sharing no kind with the rest, the body and the other unions, unless the conjunction admits
+no value, which the report of conjuncts sharing none says alone. Where they name no kind, it is what its conjuncts admit together, null aside, as a `type`
 list naming those kinds lowers, where those are a string, a number or a boolean alone or together:
 `{allOf: [{type: string, format: email}, {type: string, format: uuid}]}` is a `string` and two type
 lists sharing a string and an integer the `Union` of the two. Value sets an instance meets only as a
@@ -2801,8 +2803,10 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 
 - Cases: `allof-refinement`, `allof-entry-infers-array`, `union-joined-value-sets`,
   `kept-ref-unrenderable`
-- Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/budget-exceeded`
+- Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/budget-exceeded`,
+  `openapi/unsatisfiable-schema`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `schema.TestUnion_SeveralOneOfsReadEachAgainstTheRest`,
   `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,
   `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
   `e2e.TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt`,
@@ -4802,7 +4806,7 @@ judged as one whose branches declare shape.
   `schema.TestAdmission_ACapStopsTheElectionsSummaryAlone`,
   `schema.TestDeadBranch_ReadsABranchPastTheCapsByItsKinds`,
   `e2e.TestCompile_ARestOfAValueSetIsNotSaidToRefuseABranchItAdmits`,
-  `e2e.TestCompile_AUnionBesideAnyRestDrawsOneWarningAtMost`, `schema.TestOneOf_CoDeclaredNotDistributedReasons`, `schema.TestLower_AllOfWithOneOfKeepsBoth`,
+  `e2e.TestCompile_AUnionBesideAnyRestDrawsOneWarningPerUnionAtMost`, `schema.TestOneOf_CoDeclaredNotDistributedReasons`, `schema.TestLower_AllOfWithOneOfKeepsBoth`,
   `e2e.TestAllOfUnion_AUnionSharingNoKindWithTheRestIsKeptNotDistributed`,
   `schema.TestOneOf_CoDeclaredKeywordsEveryBranchSaysLeaveTheUnionAlone`,
   `schema.TestOneOf_CoDeclaredTypeReadsNullableByItsDialect`,

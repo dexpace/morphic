@@ -1200,3 +1200,32 @@ func TestUnionBeside_AnEntryObjectOrNullReadsItsNullAsFlat(t *testing.T) {
 	properties := openapitest.PropertiesByWire(holder.Properties)
 	assert.Equal(t, properties["f"].Type.Nullable, properties["e"].Type.Nullable, "the null reads alike")
 }
+
+// TestUnion_SeveralOneOfsReadEachAgainstTheRest holds two oneOfs on one
+// conjunction, which no rule elects between, on two entries in either order
+// and one beside the allOf, to the kinds they share, each union kept and each
+// naming at its keyword the branch sharing no kind with the other
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnion_SeveralOneOfsReadEachAgainstTheRest(t *testing.T) {
+	t.Parallel()
+	const integer, boolean = "oneOf: [{type: string}, {type: integer}]", "oneOf: [{type: string}, {type: boolean}]"
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Entries: {allOf: [{"+integer+"}, {"+boolean+"}]}\n"+
+		"    EntriesRev: {allOf: [{"+boolean+"}, {"+integer+"}]}\n"+
+		"    Beside: {"+integer+", allOf: [{"+boolean+"}]}\n"+
+		"    BesideRev: {"+boolean+", allOf: [{"+integer+"}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"Entries", "EntriesRev", "Beside", "BesideRev"} {
+		scalar, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s is the string both admit; got %T", name, typeByName(doc, name))
+		require.NotNil(t, scalar.Base)
+		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), scalar.Base.Target, name)
+		warned := warningsUnder(diags, name)
+		require.Len(t, warned, 2, "%s: each union names its dead branch", name)
+		var dead []string
+		for _, diagnostic := range warned {
+			assert.True(t, strings.HasSuffix(string(diagnostic.Provenance.Pointer), "/oneOf"), name)
+			dead = append(dead, diagnostic.Message[strings.Index(diagnostic.Message, "(")+1:strings.Index(diagnostic.Message, ")")])
+		}
+		assert.ElementsMatch(t, []string{"oneOf/1: integer", "oneOf/1: boolean"}, dead, name)
+	}
+}

@@ -358,6 +358,9 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		// A refinement keeps them as it keeps what its conjuncts leave (keptUnion).
 		bodyDiags = append(bodyDiags, keepOwnUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 	}
+	if st.of == nil {
+		afterDiags = append(afterDiags, diagUnelectedDead(loweringContext, schema, pointer)...)
+	}
 	if st.of == nil && keepsEntryUnion(loweringContext, schema) {
 		if built.node == nil && !LoweredToOwnNode(loweringContext, pointer, ir.TypeRef{Target: built.id}) {
 			// The body reduced to a shared target, so an alias the position
