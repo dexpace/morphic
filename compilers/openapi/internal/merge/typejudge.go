@@ -86,13 +86,24 @@ type registry struct {
 	// readings are the run's readings of its alias chains, which every alias
 	// walk reads through (Merger.AliasChainReadings).
 	readings *AliasChainReadings
+	// staged holds what the steps of a cycle's fold have staged, which no
+	// reading of the run holds (stagedMints), nil for any other fold.
+	staged *stagedMints
 }
 
 // chains returns the readings r reads alias chains through: the run's, or,
 // for a registry naming none, readings of its own over resolve, which read
 // each chain afresh.
 func (r registry) chains() *AliasChainReadings {
-	if r.readings != nil {
+	return r.chainsFrom()
+}
+
+// chainsFrom returns the readings r reads the chains from starts through: the
+// run's for registered starts, whose chains pass through no staged type
+// (stagedMints.Mint), and readings of their own over resolve, which reads a
+// staged type, where a start is one a step staged, or a registry names none.
+func (r registry) chainsFrom(starts ...ir.TypeID) *AliasChainReadings {
+	if r.readings != nil && !slices.ContainsFunc(starts, r.staged.holds) {
 		return r.readings
 	}
 	return NewAliasChainReadings(r.resolve, ir.NewAliasChainIndex(r.resolve), nil)
@@ -353,7 +364,7 @@ func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, de
 		}
 		return narrowerUnlessSaid(structureAddsNothingBeyondBase(td, carried))
 	}
-	below, read := chainsAsking(j.registry, j.sites.walk).admissionThrough(scalar.Base.Target, other)
+	below, read := chainsAsking(j.registry, j.sites.walk, scalar.Base.Target).admissionThrough(scalar.Base.Target, other)
 	if !read || !below.admits || !sourceAdmits(j.sites.walk, scalar.Provenance, other) {
 		return relDisjoint
 	}
@@ -370,10 +381,10 @@ func narrowerUnlessSaid(saysNothing bool) relation {
 	return secondTypeIsNarrower
 }
 
-// chainsAsking returns the readings registryValue reads alias chains through,
-// the run's, or for a registry naming none readings of its own asking walk.
-func chainsAsking(registryValue registry, walk FieldDeclarationContext) *AliasChainReadings {
-	if registryValue.readings != nil {
+// chainsAsking returns the readings registryValue reads the chain from start
+// through (registry.chainsFrom), readings of its own asking walk.
+func chainsAsking(registryValue registry, walk FieldDeclarationContext, start ir.TypeID) *AliasChainReadings {
+	if registryValue.readings != nil && !registryValue.staged.holds(start) {
 		return registryValue.readings
 	}
 	return NewAliasChainReadings(registryValue.resolve, ir.NewAliasChainIndex(registryValue.resolve), walk)
@@ -510,7 +521,11 @@ func saysItsValues(td ir.TypeDef) bool { return isLiteral(td) || isStructural(td
 // scalars ends in (docs/ir/scalars.md#aliases), td where the chain repeats a
 // type or names one the registry lacks.
 func (r registry) unaliased(td ir.TypeDef) ir.TypeDef {
-	return r.chains().endOf(td)
+	scalar, alias := td.(*ir.Scalar)
+	if !alias || scalar.Base == nil {
+		return td
+	}
+	return r.chainsFrom(scalar.Base.Target).endOf(scalar)
 }
 
 // againstKind judges td, which ends in no primitive kind and is no structure
@@ -779,7 +794,7 @@ func (r registry) topAt(td ir.TypeDef, depth int) bool {
 	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar, depth == 0) {
 		return false
 	}
-	top, read := r.chains().top.AnswerFor(scalar.Base.Target)
+	top, read := r.chainsFrom(scalar.Base.Target).top.AnswerFor(scalar.Base.Target)
 	return read && top
 }
 
@@ -1138,9 +1153,8 @@ func formatAgainst(f string, valueKindValue valueKind) relation {
 // (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber literal
 // spans integer, number, float and decimal.
 func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
-	readings := r.chains()
-	link := readings.kindAt(ref.Target)
-	primitive, enum, ok := readings.kindLinkAtEnd(link.end)
+	link := r.kindLinkFrom(ref.Target)
+	primitive, enum, ok := kindLinkAtEnd(r.resolve, link.end)
 	switch {
 	case !ok:
 		return valueKind{}, false
@@ -1149,6 +1163,33 @@ func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
 	default:
 		return kindUnder(link.encoding, primitive), true
 	}
+}
+
+// kindLinkFrom is where the kind walk from id ends (AliasChainReadings.kindAt):
+// the run's readings answer a registered start, and a type a step of a cycle's
+// fold staged is walked one link at a time to the first registered type, whose
+// walk they answer, each staged scalar's Encoding read as kindAt reads it. A
+// walk meeting no registered type ends in no kind.
+func (r registry) kindLinkFrom(id ir.TypeID) kindLink {
+	var path []*ir.Scalar
+	for r.staged.holds(id) {
+		td, _ := r.resolve(id)
+		scalar, isScalar := td.(*ir.Scalar)
+		switch {
+		case !isScalar:
+			return kindLink{end: id}
+		case scalar.Base == nil || len(path) == len(r.staged.nodes):
+			return kindLink{}
+		}
+		path, id = append(path, scalar), travelsAs(r.resolve, scalar)
+	}
+	link := r.chains().kindAt(id)
+	for _, scalar := range slices.Backward(path) {
+		if link.end != "" && scalar.Encoding != nil {
+			link.encoding = scalar.Encoding
+		}
+	}
+	return link
 }
 
 // spelledIn reports whether JSON writes a value of primitiveKind as an instance

@@ -117,6 +117,18 @@ func TestSettleCompositionCycle_EachStepMintsAWorkingValue(t *testing.T) {
 // rest lowering a maximum to 10n less it, so no step's two types hold one
 // another and each step of the cycle's fold mints their meet.
 func closingRangeCycle(reg ir.TypeRegistry, n int) []*ModelPropertyDeclarations {
+	return closingRangeCycleOver(reg, n, 0)
+}
+
+// closingRangeCycleOver is closingRangeCycle with each member's alias over
+// the far end of one chain of links aliases over integer, which each step's
+// meet reads.
+func closingRangeCycleOver(reg ir.TypeRegistry, n, links int) []*ModelPropertyDeclarations {
+	base := ir.TypeID("type/primitive/integer")
+	for i := range links {
+		link := ir.TypeID(fmt.Sprintf("type/link/%d", i))
+		reg[link], base = &ir.Scalar{ID: link, Base: &ir.TypeRef{Target: base}}, link
+	}
 	members := make([]cycleMember, n)
 	for i := range members {
 		alias := ir.TypeID(fmt.Sprintf("type/bound/%d", i))
@@ -124,7 +136,7 @@ func closingRangeCycle(reg ir.TypeRegistry, n int) []*ModelPropertyDeclarations 
 		if i%2 == 0 {
 			bounds = &ir.Constraints{Min: new(ir.BigVal(fmt.Sprint(i)))}
 		}
-		reg[alias] = &ir.Scalar{ID: alias, Base: &ir.TypeRef{Target: "type/primitive/integer"}, Constraints: bounds}
+		reg[alias] = &ir.Scalar{ID: alias, Base: &ir.TypeRef{Target: base}, Constraints: bounds}
 		members[i] = cycleMember{name: fmt.Sprintf("C%04d", i), next: fmt.Sprintf("C%04d", (i+1)%n), target: alias}
 	}
 	return cycleOf(reg, members...)
@@ -165,6 +177,40 @@ func TestSettleCompositionCycle_ALongCycleMintingAtEachStepGrowsLinearly(t *test
 		counts[i] = walk.asked + reads
 	}
 	assertMarginalGrowth(t, counts, "what a minting cycle of 250, 500 and 1,000 models asks and reads")
+}
+
+// TestSettleCompositionCycle_ALongCycleOverALongChainGrowsLinearly pins the
+// steps of a cycle's fold reading the run's readings of a registered chain:
+// 250, 500 and 1,000 models whose aliases sit at the far end of a chain as
+// long, each step meeting two of them, read the registry in lookups growing
+// linearly in both, the chain read once for the run rather than at each
+// step's every question.
+func TestSettleCompositionCycle_ALongCycleOverALongChainGrowsLinearly(t *testing.T) {
+	t.Parallel()
+	var counts [3]int
+	for i, n := range []int{250, 500, 1000} {
+		reg := cycleRegistry()
+		members := closingRangeCycleOver(reg, n, n)
+		reads := 0
+		stubbed, _ := stubMergerOver(reg, func(id ir.TypeID) (ir.TypeDef, bool) {
+			reads++
+			typeDef, ok := reg[id]
+			return typeDef, ok
+		})
+
+		diags, _ := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+
+		require.Empty(t, diags, "%d models", n)
+		minted := composedAt("/C0000/allOf/properties/id")
+		node, ok := reg[minted].(*ir.Scalar)
+		require.True(t, ok, "%d models: %s is a scalar", n, minted)
+		require.NotNil(t, node.Base, "%d models", n)
+		assert.Equal(t, ir.TypeID(fmt.Sprintf("type/link/%d", n-1)), node.Base.Target, "%d models: an alias of the chain's far end", n)
+		want := &ir.Constraints{Min: new(ir.BigVal(fmt.Sprint(n - 2))), Max: new(ir.BigVal(fmt.Sprint(9*n + 1)))}
+		assert.True(t, sameBounds(want, node.Constraints), "%d models: %+v", n, node.Constraints)
+		counts[i] = reads
+	}
+	assertMarginalGrowth(t, counts, "lookups of a minting cycle of 250, 500 and 1,000 models over a chain as long")
 }
 
 // TestStagedMints_ReadsAStagedNodesCompositionFromItsOwnEdges pins what a step
@@ -289,7 +335,7 @@ func TestStagedMints_ANodeHoldingTheOneItReplacesIsAnError(t *testing.T) {
 	reg := cycleRegistry()
 	stubbed, _ := stubMerger(reg)
 	staged := &stagedMints{FieldDeclarationContext: stubbed.walk, nodes: map[ir.TypeID]stagedMint{}, registered: stubResolve(reg),
-		heldAsPart: map[ir.TypeID]bool{}, parts: map[ir.TypeID][]composedPart{}}
+		heldAsPart: map[ir.TypeID]bool{}, registeredAt: map[ir.TypeID]bool{}, parts: map[ir.TypeID][]composedPart{}}
 	first := staged.Mint("/A/allOf/properties/id", &ir.Model{Mixins: []ir.TypeRef{{Target: "type/primitive/string"}}}, nil, nil)
 	second := staged.Mint("/A/allOf/properties/id", &ir.Model{Mixins: []ir.TypeRef{{Target: first}}}, nil, nil)
 	require.Equal(t, first, second)
@@ -300,4 +346,94 @@ func TestStagedMints_ANodeHoldingTheOneItReplacesIsAnError(t *testing.T) {
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 	assert.Contains(t, diags[0].Message, "holds as a part the node an earlier step staged at "+string(first))
+}
+
+// TestSettleCompositionCycle_ARingKeepsWhatItsChainLosesVerbatim pins a ring
+// redeclaring id as a string, an integer and a boolean: the chain's first fold
+// keeps A's declaration, and the second, losing what the first folded, keeps
+// B's, as a flat fold keeps each it loses, every member holding both.
+func TestSettleCompositionCycle_ARingKeepsWhatItsChainLosesVerbatim(t *testing.T) {
+	t.Parallel()
+	reg := cycleRegistry()
+	reg["type/primitive/bool"] = &ir.Primitive{ID: "type/primitive/bool", PrimitiveKind: ir.PrimitiveBool}
+	members := cycleOf(reg,
+		cycleMember{name: "A", next: "B", target: "type/primitive/string"},
+		cycleMember{name: "B", next: "C", target: "type/primitive/integer"},
+		cycleMember{name: "C", next: "A", target: "type/primitive/bool"})
+
+	diags, _ := settleCycle(reg, members)
+
+	require.Len(t, diags, 2)
+	for _, diagnostic := range diags {
+		assert.Contains(t, diagnostic.Message, "which is kept verbatim under Unmodeled")
+	}
+	for _, id := range []ir.TypeID{"type/A", "type/B", "type/C"} {
+		property := idOf(t, reg, id)
+		assert.Equal(t, ir.TypeID("type/primitive/bool"), property.Type.Target, "%s", id)
+		var kept []string
+		for _, entry := range property.Unmodeled {
+			kept = append(kept, string(entry.Provenance.Pointer))
+		}
+		slices.Sort(kept)
+		assert.Equal(t, []string{"/A/properties/id", "/B/properties/id"}, kept, "%s", id)
+	}
+}
+
+// TestRegistry_ReadsAStagedStartThroughTheStagedLookup pins the kind a step
+// of a cycle's fold reads of a type it staged: a staged enum's value type, and
+// a staged alias's chain walked to its first registered type, whose walk the
+// run's readings answer, the staged alias's encoding read as a registered
+// alias's is, so the two read alike; a staged scalar with no base, or naming
+// itself, ends in no kind.
+func TestRegistry_ReadsAStagedStartThroughTheStagedLookup(t *testing.T) {
+	t.Parallel()
+	reg := cycleRegistry()
+	reg["type/link"] = &ir.Scalar{ID: "type/link", Base: &ir.TypeRef{Target: "type/primitive/integer"}}
+	encoded := &ir.Encoding{Name: "int-text", WireType: &ir.TypeRef{Target: "type/primitive/string"}}
+	reg["type/registered"] = &ir.Scalar{ID: "type/registered", Base: &ir.TypeRef{Target: "type/link"}, Encoding: encoded}
+	stubbed, _ := stubMerger(reg)
+	staged := &stagedMints{FieldDeclarationContext: stubbed.walk, registered: stubResolve(reg), nodes: map[ir.TypeID]stagedMint{
+		"type/staged/enum":  {node: &ir.Enum{ID: "type/staged/enum", ValueType: ir.PrimitiveString}},
+		"type/staged/alias": {node: &ir.Scalar{ID: "type/staged/alias", Base: &ir.TypeRef{Target: "type/link"}, Encoding: encoded}},
+		"type/staged/bare":  {node: &ir.Scalar{ID: "type/staged/bare"}},
+		"type/staged/loop":  {node: &ir.Scalar{ID: "type/staged/loop", Base: &ir.TypeRef{Target: "type/staged/loop"}}},
+	}}
+	step := stubbed.Merger
+	step.staged = staged
+	registryValue := step.registry()
+
+	kind, ok := registryValue.kindOf(ir.TypeRef{Target: "type/staged/enum"})
+	require.True(t, ok)
+	assert.Equal(t, ir.PrimitiveString, kind.primitive)
+	stagedKind, ok := registryValue.kindOf(ir.TypeRef{Target: "type/staged/alias"})
+	require.True(t, ok)
+	registeredKind, ok := registryValue.kindOf(ir.TypeRef{Target: "type/registered"})
+	require.True(t, ok)
+	assert.Equal(t, registeredKind, stagedKind, "a staged alias reads as its registered twin")
+	for _, id := range []ir.TypeID{"type/staged/bare", "type/staged/loop"} {
+		_, ok = registryValue.kindOf(ir.TypeRef{Target: id})
+		assert.False(t, ok, "%s ends in no kind", id)
+	}
+}
+
+// TestStagedMints_AStagedIDTheRegistryHoldsIsAnError pins the assertion the
+// run's readings rest on in a cycle's steps: no registered chain passes
+// through a staged type, so a step staging a node at an ID the registry holds
+// is an internal error at the commit.
+func TestStagedMints_AStagedIDTheRegistryHoldsIsAnError(t *testing.T) {
+	t.Parallel()
+	reg := cycleRegistry()
+	stubbed, _ := stubMerger(reg)
+	id := composedAt("/A/allOf/properties/id")
+	reg[id] = &ir.Enum{ID: id}
+	staged := &stagedMints{FieldDeclarationContext: stubbed.walk, nodes: map[ir.TypeID]stagedMint{}, registered: stubResolve(reg),
+		heldAsPart: map[ir.TypeID]bool{}, registeredAt: map[ir.TypeID]bool{}, parts: map[ir.TypeID][]composedPart{}}
+	minted := staged.Mint("/A/allOf/properties/id", &ir.Enum{ValueType: ir.PrimitiveString}, nil, nil)
+	require.Equal(t, id, minted)
+
+	diags := staged.commit(stubbed.Merger, ir.Property{WireName: "id", Type: ir.TypeRef{Target: minted}})
+
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
+	assert.Contains(t, diags[0].Message, "which the registry holds")
 }

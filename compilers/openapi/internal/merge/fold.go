@@ -152,14 +152,11 @@ func (g *Merger) judgeAt(a, b []ir.Provenance) typeJudge {
 }
 
 // registry is what g's judgments read of the registry and its alias chains.
-// A step of a cycle's fold reads its chains afresh at each question: a node it
-// staged at one ID is replaced by the next step's, which no reading held for
-// the run may have read.
+// A step of a cycle's fold asks the run's readings of a chain from a
+// registered type alone (registry.chainsFrom): a node it staged at one ID is
+// replaced by the next step's, which no reading held for the run may read.
 func (g *Merger) registry() registry {
-	if g.staged != nil {
-		return registry{resolve: g.resolve}
-	}
-	return registry{resolve: g.resolve, readings: g.AliasChainReadings}
+	return registry{resolve: g.resolve, readings: g.AliasChainReadings, staged: g.staged}
 }
 
 // declaration is one declaration of a field, as the walk lowered it, and how

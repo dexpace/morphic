@@ -24,7 +24,7 @@ func (r registry) view(td ir.TypeDef, stop ir.TypeID) ir.TypeDef {
 	if !alias || scalar.Base == nil {
 		return td
 	}
-	readings := r.chains()
+	readings := r.chainsFrom(scalar.Base.Target)
 	if stop != "" {
 		if out, read := readings.viewDownTo(scalar, stop); read {
 			return out
@@ -174,11 +174,17 @@ func endBounds(end ir.TypeDef, bounds *ir.Constraints) (*ir.Constraints, bool) {
 // No primitive counts (ir.AliasChainIndex.NearestSharedLink), and each pair
 // costs the logarithm of the chains' lengths.
 func (r registry) sharedLink(tds ...ir.TypeDef) ir.TypeID {
-	readings := r.chains()
 	first, alias := tds[0].(*ir.Scalar)
 	if !alias || first.Base == nil {
 		return ""
 	}
+	starts := make([]ir.TypeID, 0, len(tds))
+	for _, td := range tds {
+		if scalar, alias := td.(*ir.Scalar); alias && scalar.Base != nil {
+			starts = append(starts, scalar.Base.Target)
+		}
+	}
+	readings := r.chainsFrom(starts...)
 	var shared ir.TypeID
 	for k, td := range tds[1:] {
 		scalar, alias := td.(*ir.Scalar)
@@ -327,7 +333,7 @@ func (r registry) standsFor(td ir.TypeDef, id ir.TypeID) relation {
 	if scalar.Base.Target == id {
 		return addsNull(null, says)
 	}
-	below, reaches := r.chains().adds.JoinBetween(scalar.Base.Target, id)
+	below, reaches := r.chainsFrom(scalar.Base.Target).adds.JoinBetween(scalar.Base.Target, id)
 	if !reaches {
 		return relUnrelated
 	}
@@ -355,6 +361,6 @@ func (r registry) nullThroughChain(td ir.TypeDef) bool {
 	if !alias || scalar.Base == nil {
 		return false
 	}
-	_, nullable, _ := r.chains().index.ChainEnd(scalar.Base.Target)
+	_, nullable, _ := r.chainsFrom(scalar.Base.Target).index.ChainEnd(scalar.Base.Target)
 	return scalar.Base.Nullable || nullable
 }

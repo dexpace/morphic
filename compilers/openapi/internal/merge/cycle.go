@@ -124,7 +124,8 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 	var valueSites map[string]ir.Provenance
 	step := merger
 	step.staged = &stagedMints{FieldDeclarationContext: merger.Walk, nodes: map[ir.TypeID]stagedMint{},
-		registered: merger.registryLookup(), heldAsPart: map[ir.TypeID]bool{}, parts: map[ir.TypeID][]composedPart{}}
+		registered: merger.registryLookup(), heldAsPart: map[ir.TypeID]bool{}, registeredAt: map[ir.TypeID]bool{},
+		parts: map[ir.TypeID][]composedPart{}}
 	step.Walk = step.staged
 	folded := written[0]
 	var lostOwn []declaration
@@ -256,8 +257,10 @@ type stagedMints struct {
 	// registered is the lookup of the registry the cycle settles in.
 	registered func(ir.TypeID) (ir.TypeDef, bool)
 	// heldAsPart marks each ID whose node a step replaced by one holding it
-	// as a part: no ID is left to register the one replaced at.
-	heldAsPart map[ir.TypeID]bool
+	// as a part: no ID is left to register the one replaced at. registeredAt
+	// marks each ID a step staged that the registry holds, which a chain the
+	// run's readings answer could pass through (registry.chainsFrom).
+	heldAsPart, registeredAt map[ir.TypeID]bool
 	// parts holds, for each model a step composed, the parts it composes,
 	// which a later step composing it takes in its place (composedParts).
 	parts map[ir.TypeID][]composedPart
@@ -277,6 +280,9 @@ func (staged *stagedMints) Mint(pointer jsontext.Pointer, node ir.TypeDef, broug
 	id := staged.Stage(pointer, node, assembled)
 	if _, replaces := staged.nodes[id]; replaces && slices.Contains(slices.Collect(ir.TypeEdges(node)), id) {
 		staged.heldAsPart[id] = true
+	}
+	if _, registered := staged.registered(id); registered {
+		staged.registeredAt[id] = true
 	}
 	staged.nodes[id] = stagedMint{node: node, pointer: pointer, brought: brought, assembled: assembled}
 	delete(staged.parts, id)
@@ -300,6 +306,15 @@ func (staged *stagedMints) partsOf(id ir.TypeID) ([]composedPart, bool) {
 	}
 	parts, held := staged.parts[id]
 	return parts, held
+}
+
+// holds reports whether a step staged a node at id; a nil staged holds none.
+func (staged *stagedMints) holds(id ir.TypeID) bool {
+	if staged == nil {
+		return false
+	}
+	_, held := staged.nodes[id]
+	return held
 }
 
 // lookup returns the node a step reads at id: the one staged there, else the
@@ -363,6 +378,11 @@ func (staged *stagedMints) commit(merger Merger, merged ir.Property) []ir.Diagno
 			diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, at,
 				"internal: a step of a cycle's fold holds as a part the node an earlier step staged at %s, "+
 					"which no other ID can register", id))
+		}
+		if staged.registeredAt[id] {
+			diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, at,
+				"internal: a step of a cycle's fold staged a node at %s, which the registry holds, so a chain "+
+					"the run's readings answer may read another node there", id))
 		}
 		if minted := merger.Walk.Mint(held.pointer, held.node, held.brought, held.assembled); minted != id {
 			diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, at,
