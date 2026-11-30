@@ -47,10 +47,10 @@ components:
 // null, the schema admits null alone, so a union branch written so is the
 // union's null, as its twin writing the type alone is, and a schema standing
 // alone is the closed Enum with no member behind a nullable reference; not
-// listing it, the schema admits nothing. Either way the members the type
-// excludes are kept verbatim and reported: a lifted branch's under its entry
-// key at the union's position, a schema's under openapi:enum, its info saying
-// the type decides. Every other type keeps its members as written.
+// listing it, the schema admits nothing. The members the type excludes are
+// kept and reported: a lifted branch's under its entry key, a schema's under
+// openapi:enum, its info saying the type decides. Every other type keeps its
+// members as written.
 func TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, nullTypedEnumSpec)
