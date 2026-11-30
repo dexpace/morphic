@@ -142,8 +142,8 @@ func (h *heldDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegi
 }
 
 // keepWhole moves the model's discriminator, none of whose routes stays
-// typed, whole to its Unmodeled, as every keeper of one keeps it
-// (KeepDiscriminatorWhole), and swaps a model left a map for its MapT
+// typed, whole to its Unmodeled, which keeps it as every keeper of one does
+// (preserveSchemaKeyword), and swaps a model left a map for its MapT
 // (ir.AsMap), which homes all the model did.
 func (h *heldDiscriminator) keepWhole(reg ir.TypeRegistry) []ir.Diagnostic {
 	model := h.model
@@ -151,7 +151,6 @@ func (h *heldDiscriminator) keepWhole(reg ir.TypeRegistry) []ir.Diagnostic {
 	if !kept {
 		return diags
 	}
-	diags = append(diags, KeepDiscriminatorWhole(h.c, &model.Unmodeled, h.schema, h.pointer)...)
 	model.Discriminator = nil
 	if mt, isMap := ir.AsMap(model); isMap {
 		reg[model.ID] = mt

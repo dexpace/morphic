@@ -468,7 +468,8 @@ func TestDiscriminatorBesideUnion_SettlesAPositionAReferenceNamesFirst(t *testin
 		pet, ok := doc.Types["type/anonymous"+at].(*ir.Model)
 		require.True(t, ok)
 		assert.Nil(t, pet.Discriminator)
-		assert.Contains(t, pet.Unmodeled, "openapi:discriminator")
+		assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/mapping/cat": componentID("Cat")}, pet.Unmodeled["openapi:discriminator"].Targets,
+			"kept whole, its entry naming the type it lowered to")
 		assert.Contains(t, openapitest.DiagMessageAt(t, doc.Diagnostics, diag.DegradedConstruct, ir.SeverityInfo, at+"/discriminator"),
 			"not a subtype", "kept whole, reported once")
 		assert.Empty(t, withCode(doc.Diagnostics, diag.UnhomedConstruct), "no entry is reported apart")
