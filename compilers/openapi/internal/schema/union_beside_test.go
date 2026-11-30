@@ -1204,7 +1204,8 @@ func TestUnionBeside_AnEntryObjectOrNullReadsItsNullAsFlat(t *testing.T) {
 // TestUnion_SeveralOneOfsReadEachAgainstTheRest holds two oneOfs on one
 // conjunction, which no rule elects between, on two entries in either order
 // and one beside the allOf, to the kinds they share, each union kept and each
-// naming at its keyword the branch sharing no kind with the other
+// naming at its keyword the branch sharing no kind with the other, and two
+// sharing no value to the one report that the conjuncts share none
 // (docs/compilers/openapi.md#union-beside-structure).
 func TestUnion_SeveralOneOfsReadEachAgainstTheRest(t *testing.T) {
 	t.Parallel()
@@ -1228,4 +1229,9 @@ func TestUnion_SeveralOneOfsReadEachAgainstTheRest(t *testing.T) {
 		}
 		assert.ElementsMatch(t, []string{"oneOf/1: integer", "oneOf/1: boolean"}, dead, name)
 	}
+	_, disjoint := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    Disjoint: {allOf: [{"+integer+"}, {oneOf: [{type: boolean}, {type: 'null'}]}]}\n"))
+	warned := warningsUnder(disjoint, "Disjoint")
+	require.Len(t, warned, 1, "unions sharing no value draw the one report that the conjuncts share none")
+	assert.False(t, strings.HasSuffix(string(warned[0].Provenance.Pointer), "/oneOf"), warned[0].Message)
 }
