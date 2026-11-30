@@ -73,7 +73,7 @@ func (b *builder) compose(cs []conjunct, pointer jsontext.Pointer) ir.TypeID {
 			refs = append(refs, k)
 		}
 	}
-	base, hasBase := SelectBase(refs, func(k int) bool { return inHierarchy(b.f.g.Reg, parts[k].node) })
+	base, hasBase := SelectBase(refs, func(k int) bool { return b.f.g.Walk.InDiscriminatorHierarchy(parts[k].place) })
 	composed := &ir.Model{}
 	var brought []jsontext.Pointer
 	for k, part := range parts {
@@ -149,51 +149,6 @@ func SelectBase(refs []int, takesPart func(i int) bool) (int, bool) {
 		}
 	}
 	return 0, false
-}
-
-// inHierarchy reports whether node takes part in a discriminator hierarchy: a
-// Model or Union holding a discriminator its source declares, or a Model one of
-// whose supertypes does at any depth (ir.Supertypes), as a composition the
-// source writes elects its Base. A visited set ends the walk on a cyclic
-// hierarchy. A member lowering to a Union that holds no discriminator reads as
-// none here, though the election over the source counts it (GitHub #1901).
-func inHierarchy(reg ir.TypeRegistry, node ir.TypeDef) bool {
-	doc := &ir.Document{Types: reg}
-	seen := map[ir.TypeID]bool{}
-	queue := []ir.TypeDef{node}
-	for len(queue) > 0 {
-		td := queue[len(queue)-1]
-		queue = queue[:len(queue)-1]
-		if !ir.IsNilTypeDef(td) && declaresDiscriminator(td) {
-			return true
-		}
-		model, ok := td.(*ir.Model)
-		if !ok || model == nil || seen[model.ID] {
-			continue
-		}
-		seen[model.ID] = true
-		for _, id := range ir.Supertypes(doc, model.ID) {
-			queue = append(queue, reg[id])
-		}
-	}
-	return false
-}
-
-// declaresDiscriminator reports whether td, which is not nil, holds a
-// discriminator its source declares: a Model's, or a Union's, as a union written
-// with structure holds the one written with it. One a policy inferred is no
-// source's, so it makes no hierarchy, as the election over the source reads none.
-func declaresDiscriminator(td ir.TypeDef) bool {
-	var discriminator *ir.Discriminator
-	switch n := td.(type) {
-	case *ir.Model:
-		discriminator = n.Discriminator
-	case *ir.Union:
-		discriminator = n.Discriminator
-	default:
-		return false
-	}
-	return discriminator != nil && !discriminator.Inferred
 }
 
 // composable returns the node ref names, directly or through aliases, where

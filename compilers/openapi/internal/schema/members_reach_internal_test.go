@@ -150,8 +150,8 @@ func TestMembers_ASelfComposingModelIsCutWhereItsReadRunsOut(t *testing.T) {
 }
 
 // TestModelFields_ASourceNoDocumentRecordsIsNotPlaced pins a site whose Source
-// no document the compile read records: no node stands there and it admits
-// nothing, exactly or not.
+// no document the compile read records: no node stands there, it admits
+// nothing, exactly or not, and it takes part in no discriminator hierarchy.
 func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    A: {type: string}\n"))
@@ -162,4 +162,5 @@ func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
 	admits, exact := fields.Admits(at, merge.InstanceString)
 	assert.False(t, admits)
 	assert.False(t, exact)
+	assert.False(t, fields.InDiscriminatorHierarchy(at))
 }

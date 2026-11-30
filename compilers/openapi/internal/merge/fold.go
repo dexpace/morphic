@@ -86,6 +86,11 @@ type FieldDeclarationContext interface {
 	// Interned reports whether a node stands at the pointer at names, read in
 	// at's own document, which only the finished registry can answer.
 	Interned(at ir.Provenance) bool
+	// InDiscriminatorHierarchy reports whether the declaration written at at,
+	// read in its own document, writes a $ref landing on a schema that takes
+	// part in a discriminator hierarchy, as a written allOf's election reads
+	// one: the fold elects the Base of a field's composition alike.
+	InDiscriminatorHierarchy(at ir.Provenance) bool
 	// IsComposedOf reports whether id is composed of target: a path of one
 	// edge or more along ir.ComposedOf leads from one to the other, at any
 	// depth.

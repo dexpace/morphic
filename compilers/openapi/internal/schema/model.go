@@ -129,6 +129,21 @@ func (f modelFields) Interned(at ir.Provenance) bool {
 	return ok
 }
 
+// InDiscriminatorHierarchy reports whether the declaration written at
+// provenance, read in its own document, writes a $ref whose run ends on a
+// stated schema taking part in a discriminator hierarchy (inHierarchy), as a
+// written allOf's election reads one (selectAllOfBase)
+// (merge.FieldDeclarationContext.InDiscriminatorHierarchy). A site place does
+// not place takes part in none.
+func (f modelFields) InDiscriminatorHierarchy(provenance ir.Provenance) bool {
+	in, at, placed := f.place(provenance)
+	if !placed {
+		return false
+	}
+	target := refBranchTarget(in, in.Statements().At(at))
+	return stated(target) && inHierarchy(in, target)
+}
+
 // IsComposedOf reports whether id is composed of target, as the round's reach
 // index answers (merge.FieldDeclarationContext.IsComposedOf;
 // members.isComposedOf).
