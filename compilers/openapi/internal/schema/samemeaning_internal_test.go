@@ -32,10 +32,10 @@ func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry,
 // each declaration admits, in one document, so against one base: two nodes
 // alike but for where they stand are alike, as are two texts written alike,
 // two models naming themselves alike, and a model, an alias of it adding
-// nothing, read as its chain's end, and an inline copy of it; two with
-// different bounds, two value sets apart, two of different kinds, an alias
-// adding a bound beside a copy or its base, or one lowered beside one not,
-// are not, nor is a site no document places.
+// nothing and an inline copy of it; two with different bounds, value sets
+// or kinds, an alias adding a bound beside a copy or its base, two keeping
+// text apart under a member spelt id or docs, or one lowered beside one
+// not, are not, nor is a site no document places.
 func TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testing.T) {
 	t.Parallel()
 	fields, _, at := meaningFixture(t, `    P3: {type: string, maxLength: 3}
@@ -56,6 +56,11 @@ func TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testing.T) {
     Alias: {$ref: '#/components/schemas/Obj'}
     Bounded: {allOf: [{$ref: '#/components/schemas/Obj'}], maxProperties: 3}
     Holder: {type: object, properties: {copy: {type: object, properties: {x: {type: string}}}}}
+    I1: {type: object, not: {properties: {id: {const: 1}}}}
+    I1b: {type: object, not: {properties: {id: {const: 1}}}}
+    I2: {type: object, not: {properties: {id: {const: 2}}}}
+    D1: {type: object, not: {properties: {docs: {const: 1}}}}
+    D2: {type: object, not: {properties: {docs: {const: 2}}}}
 `)
 	property := func(name string) ir.Provenance {
 		provenance := at("H")
@@ -87,6 +92,9 @@ func TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testing.T) {
 		"text written alike, unlowered":        {property("a"), property("b"), true},
 		"a lowered node beside unlowered text": {at("N1"), property("a"), false},
 		"a site no document places":            {nowhere, at("P3"), false},
+		"kept text alike under a member id":    {at("I1"), at("I1b"), true},
+		"kept text apart under a member id":    {at("I1"), at("I2"), false},
+		"kept text apart under a member docs":  {at("D1"), at("D2"), false},
 	} {
 		assert.Equal(t, tc.want, fields.Alike(tc.a, tc.b), name)
 	}

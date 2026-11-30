@@ -91,3 +91,47 @@ func TestSameMeaning_AnAliasAndACopyOfItsModelFoldAlikeInEveryOrder(t *testing.T
 		}
 	}
 }
+
+// TestSameMeaning_TextKeptVerbatimReadsAsWritten pins a fold of a member two
+// entries declare with a not that differs only inside a member spelt as one
+// the IR's encoding names: the source wrote each, so the two do not admit
+// alike, and both texts are in the document, in either order.
+func TestSameMeaning_TextKeptVerbatimReadsAsWritten(t *testing.T) {
+	t.Parallel()
+	for _, member := range []string{"id", "name", "docs", "provenance"} {
+		declarations := []string{"{type: object, not: {properties: {" + member + ": {const: 1}}}}",
+			"{type: object, not: {properties: {" + member + ": {const: 2}}}}"}
+		for _, order := range [][]int{{0, 1}, {1, 0}} {
+			var entries strings.Builder
+			for _, at := range order {
+				entries.WriteString("        - {type: object, properties: {p: " + declarations[at] + "}}\n")
+			}
+			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    M:\n      allOf:\n"+entries.String()))
+
+			kept := keptText(doc)
+			for _, constant := range []string{`"const":1`, `"const":2`} {
+				assert.Contains(t, kept, constant, "%s %v", member, order)
+			}
+		}
+	}
+}
+
+// keptText is every value doc's types and their properties keep verbatim
+// under Unmodeled, joined.
+func keptText(doc *ir.Document) string {
+	var out strings.Builder
+	write := func(unmodeled ir.Unmodeled) {
+		for _, entry := range unmodeled {
+			out.Write(entry.Value)
+		}
+	}
+	for _, td := range doc.Types {
+		write(td.Common().Unmodeled)
+		if model, isModel := td.(*ir.Model); isModel {
+			for _, property := range model.Properties {
+				write(property.Unmodeled)
+			}
+		}
+	}
+	return out.String()
+}

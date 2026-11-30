@@ -3404,8 +3404,9 @@ in this document or another, wins over an inline copy of itself in either order,
 are two types the source declared apart, which overlap. A copy is one type with the other node, or
 gives way to it, only where what the two keep under `Unmodeled` writes no relative `$ref`, or the two
 admit exactly the same values, each read in its own document and dialect: on the nodes they lowered
-to, their bounds, encodings, members and value sets, and on what each `$ref` they keep lands on,
-alike where both read it against one base. Under an `$id` naming another URI, or in another
+to, their bounds, encodings, members and value sets, the text they keep verbatim read as written
+whatever names it spells, and on what each `$ref` they keep lands on, alike where both read it
+against one base. Under an `$id` naming another URI, or in another
 document, a `$ref` spelled alike may name another schema; where it names one admitting otherwise,
 or that cannot be shown, the two were declared apart and overlap. So is one entry kept under a key
 two declarations give alike: two `not`s writing one `$ref`, in a 3.0 and a 3.1 document, keep one
@@ -3932,6 +3933,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike`,
   `schema.TestSameMeaning_ReferencesOfTwoDialectsReadAlikeWhereTheyMeanAlike`,
   `schema.TestSameMeaning_AnAliasAndACopyOfItsModelFoldAlikeInEveryOrder`,
+  `schema.TestSameMeaning_TextKeptVerbatimReadsAsWritten`,
   `e2e.TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps`,
   `merge.TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps`,
   `merge.TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost`,

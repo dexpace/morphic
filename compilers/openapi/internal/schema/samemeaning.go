@@ -264,36 +264,91 @@ var placingMembers = map[string]bool{"id": true, "provenance": true, "name": tru
 
 // meaningText is td's encoding as a stream of tokens, less each member
 // placingMembers names and with each ID of edges, the nodes it names, spelled
-// alike, so two nodes admitting alike but placed apart read alike. It is
-// false where td does not encode.
+// alike, so two nodes admitting alike but placed apart read alike. A value
+// kept verbatim reads as written (encodingTokens). It is false where td does
+// not encode.
 func meaningText(td ir.TypeDef, edges []ir.TypeID) (string, bool) {
 	raw, err := json.Marshal(td, json.Deterministic(true))
 	if err != nil {
 		return "", false
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(raw))
+	tokens := newEncodingTokens(raw)
 	var out strings.Builder
 	skipAt := -1
-	for token, err := dec.ReadToken(); err == nil; token, err = dec.ReadToken() {
+	for token, place, err := tokens.next(); err == nil; token, place, err = tokens.next() {
 		// A token is read before the decoder moves on, which voids it.
 		text, tokenKind := token.String(), token.Kind()
-		depth := dec.StackDepth()
-		kind, n := dec.StackIndex(depth)
+		depth := tokens.dec.StackDepth()
 		switch {
 		case skipAt >= 0:
 			// The member's value ends with a token back at the member's depth.
 			if depth == skipAt {
 				skipAt = -1
 			}
-		case kind == '{' && n%2 == 1 && placingMembers[text] && (text != "name" || dec.PeekKind() == '{'):
+		case place == encodedName && placingMembers[text] && (text != "name" || tokens.dec.PeekKind() == '{'):
 			// A name is a node's or a member's Naming, an object; an encoding's
 			// or XML hint's name, a string, says what it reads.
 			skipAt = depth
-		case tokenKind == '"' && slices.Contains(edges, ir.TypeID(text)):
+		case place != verbatimToken && tokenKind == '"' && slices.Contains(edges, ir.TypeID(text)):
 			out.WriteString("\"\x00")
 		default:
 			out.WriteString(tokenKind.String() + text + "\x00")
 		}
 	}
 	return out.String(), true
+}
+
+// tokenPlace is where in a node's encoding a token stands (encodingTokens).
+type tokenPlace uint8
+
+const (
+	// encodedToken is a token of the IR's encoding that names no member.
+	encodedToken tokenPlace = iota
+	// encodedName names a member of an object the IR's encoding writes.
+	encodedName
+	// verbatimToken is a token of a value kept verbatim under Unmodeled,
+	// which says what the source wrote, whatever the names in it.
+	verbatimToken
+)
+
+// encodingTokens reads a node's encoding token by token, telling the members
+// the IR's encoding names from the tokens of a value kept verbatim under
+// Unmodeled, where a member spelt "id" or "docs" is the source's own.
+type encodingTokens struct {
+	dec *jsontext.Decoder
+	// verbatimAt is the depth of the Unmodeled entry whose value is being
+	// read, and -1 outside one.
+	verbatimAt int
+}
+
+// newEncodingTokens reads raw, a node's encoding.
+func newEncodingTokens(raw []byte) *encodingTokens {
+	return &encodingTokens{dec: jsontext.NewDecoder(bytes.NewReader(raw)), verbatimAt: -1}
+}
+
+// next reads the next token, and where it stands.
+func (t *encodingTokens) next() (jsontext.Token, tokenPlace, error) {
+	token, err := t.dec.ReadToken()
+	depth := t.dec.StackDepth()
+	if t.verbatimAt >= 0 {
+		// The value ends with a token back at its entry's depth.
+		if depth == t.verbatimAt {
+			t.verbatimAt = -1
+		}
+		return token, verbatimToken, err
+	}
+	kind, n := t.dec.StackIndex(depth)
+	if kind != '{' || n%2 != 1 {
+		return token, encodedToken, err
+	}
+	if token.String() == "value" && keptVerbatimAt(t.dec.StackPointer()) {
+		t.verbatimAt = depth
+	}
+	return token, encodedName, err
+}
+
+// keptVerbatimAt reports whether at is where an Unmodeled entry's value
+// stands, which holds the source's own text.
+func keptVerbatimAt(at jsontext.Pointer) bool {
+	return at.LastToken() == "value" && at.Parent().Parent().LastToken() == "unmodeled"
 }
