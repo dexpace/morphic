@@ -21,16 +21,16 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Count a function over a type as one of its methods
 `function-over-a-type-is-its-method`
 
-- **Rule.** A function taking a type, or a pointer to it, whose body reads the type's fields is one
-  of its methods for the cap, whatever its spelling. To leave the type, a function takes the
-  narrower input it reads, as #2081 moved `admission`'s methods to `lowering.Ctx` and a reader of
-  `declarationSet`; moving a method to a function over the same type grows the surface the cap holds
-  while `internal/archtest`, counting receivers alone, stays green. The types over 20 this way are
-  #2377.
+- **Rule.** A function in a type's package taking it, or a pointer to it, and reading its fields
+  counts toward its method cap, as it could be a method; another package's, such as each lowering
+  over `lowering.Ctx`, counts for none. To leave a type, a function takes the narrower input it
+  reads, as #2081 moved `admission`'s methods to `lowering.Ctx` and a `declarationSet` reader; a
+  method made a function over its type still counts, while `internal/archtest`, counting receivers,
+  stays green. #2377 lists the types over 20.
 - **Why.** `reftable`'s `binder` held 20 methods and 15 functions over it, and a builder near the
   cap read that as the convention (#2365).
 - **Probe.** Beside the receiver count `references/design-rules.md#functional-core` gives, those
-  taking it first, the usual spelling:
+  in `<dir>` taking it first:
   `git grep -hE '^func [[:alnum:]_]+\([[:alnum:]_]+ \*?<Type>[,)]' -- ':(glob)<dir>/*.go' ':!*_test.go' | wc -l`.
 
 ## Share a run-wide holder through one pointer, and say what it changes
