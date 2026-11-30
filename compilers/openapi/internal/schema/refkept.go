@@ -115,7 +115,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	foldedEntries := allOfEntryFoldingOf(loweringContext, schema)
 	admissionReader := newAdmissionReader(loweringContext)
 	constElected := electedSet(refinement, schema) == "const"
-	pair := writesUnionPair(schema, refinement.comp)
+	pair, loopLink := writesUnionPair(schema, refinement.comp), linksALoopAlone(schema, refinement.comp)
 	residues := make([][]string, len(refinement.comp.entries))
 	for i, entry := range refinement.comp.entries {
 		// A $ref principal keeps what is written beside it on its alias. An
@@ -127,7 +127,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		}
 		standsHere := standing && refinement.principalIs(entry)
 		switch {
-		case keepsRef(refinement, entry):
+		case keepsRef(refinement, entry) && !loopLink:
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
 		case entry.schema.Ref != nil:
 			// The empty enum within its target is the one fact: the target says
@@ -153,6 +153,15 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 // an empty enum lying within its target, the one fact (emptyEnumBeside).
 func keepsRef(refinementValue refinement, allOfEntryValue allOfEntry) bool {
 	return allOfEntryValue.schema.Ref != nil && refinementValue.emptyEnumType == ""
+}
+
+// linksALoopAlone reports whether schema, whose flattened conjuncts are comp,
+// is a link of a loop of references saying nothing more: each conjunct a $ref
+// lying on the loop, and schema stating nothing beside them. It keeps none of
+// them, as a bare $ref on a loop keeps none
+// (docs/compilers/openapi.md#reference-cycles).
+func linksALoopAlone(schema *statement.Schema, comp allOfComposition) bool {
+	return statesNothing(schema, 0, false) && !slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return !onLoop(entry.schema) })
 }
 
 // finishEntryKeeps says of each of entries, what the refinement of schema,
@@ -945,8 +954,8 @@ func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ref
 func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 	of := comp.subject()
 	if b.vote == refAround && alone {
-		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, and " +
-			"nothing beside it says more, so the position is the top type; the $ref is kept verbatim under Unmodeled"
+		return "this $ref leads round a loop of references back to " + of + ", and nothing beside it says more, so " +
+			"the position is what the loop's conjuncts admit together; the $ref is kept verbatim under Unmodeled"
 	}
 	switch b.vote {
 	case refInferredApart:

@@ -1395,17 +1395,24 @@ source's own file name, a pointer read on past a reference object, or another do
 is reported once, as an `openapi/cyclic-ref` error at its least member, in the document that writes
 it, the source's members first and another document's by its location, so the report does not move
 with declaration order. Each member lowers to the top type with no report of its own, and the
-document compiles. An `allOf` whose one entry is a `$ref`, writing nothing else but what says
-nothing of the instance (notes, `title`, `description` and the other annotations, `$comment` among
-them, identifiers and meta keywords, an `$id`, an anchor, `$schema`, `$vocabulary`, `$defs` or
-`definitions`, extensions, and a keyword at the value its dialect equates with its absence, as
-`uniqueItems: false` or `minLength: 0`, [`null-keywords`](#null-keywords)), is a link of such a
-chain, and so is one each of whose entries is a
-`$ref` lying on the loop: a loop closed through such links,
-`A: {allOf: [{$ref: B}]}` beside `B: {allOf: [{$ref: A}]}` or `B: {$ref: A}`, is the loop a chain of
-bare `$ref`s is, reported and lowered alike, each member keeping what the bare spelling's keeps. A
-loop through a schema writing anything else, or composing a `$ref` off the loop, is a composition
-read to its fixpoint ([`allof-refinement`](#allof-refinement)), not such a loop. A YAML anchor recursive in itself would run the parser out of stack, so a source
+document compiles. An `allOf` writing nothing else but what says nothing of the instance (notes,
+`title`, `description` and the other annotations, `$comment` among them, identifiers and meta
+keywords, an `$id`, an anchor, `$schema`, `$vocabulary`, `$defs` or `definitions`, extensions, and a
+keyword at the value its dialect equates with its absence, as `uniqueItems: false` or
+`minLength: 0`, [`null-keywords`](#null-keywords)) is a link of such a chain where its conjunction
+is a `$ref` alone, or `$ref`s each lying on the loop: an entry that is itself such a link stands in
+place, an entry saying nothing, `true` or one writing only what says nothing, as `{description: x}`,
+is set aside, and each `$ref` writes beside it only what says nothing, its siblings read as a 3.0
+`$ref`'s are too. A loop closed through such links, `A: {allOf: [{$ref: B}]}`,
+`{allOf: [{allOf: [{$ref: B}]}]}` or `{allOf: [{$ref: B}, true]}` beside `B: {allOf: [{$ref: A}]}`
+or `B: {$ref: A}`, is the loop a chain of bare `$ref`s is, reported and lowered alike, each member
+keeping what the bare spelling's keeps, so `{$ref: B, type: string}` on it is the `string` keeping
+its `$ref`, and a link stating nothing beside its `$ref`s keeps none of them, as `{$ref: B}` keeps
+none: `{allOf: [{$ref: B}, {$ref: B}]}` is `{$ref: B}`. A loop through a schema writing anything
+else, an entry writing a kind or a member beside its `$ref` among them, as
+`{allOf: [{$ref: B, type: string}]}`, or composing a `$ref` off the loop, is a composition read to
+its fixpoint ([`allof-refinement`](#allof-refinement)), not such a loop. A YAML anchor recursive in
+itself would run the parser out of stack, so a source
 holding one is refused before the parser reads it, as an `openapi/cyclic-ref` error, and compiles to
 no Document; so is an overlay's patched tree. A document an external reference reads that holds one
 fails each reference naming it instead, as it fails the source's other refusals
@@ -1435,7 +1442,10 @@ compile proceeds.
   `e2e.TestReferenceObjects_AReadNeedingItselfIsUnresolved`,
   `e2e.TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop`,
   `e2e.TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink`,
-  `e2e.TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition`
+  `e2e.TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition`,
+  `e2e.TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink`,
+  `e2e.TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites`,
+  `schema.TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop`
 
 ## 2. The document and what it keeps
 

@@ -306,6 +306,25 @@ func TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
 			[]string{"A: {" + ref("B") + ", uniqueItems: false}", "B: {" + ref("A") + ", minLength: 0}"}},
 		{"a self-link beside a boolean bound at its absent value", []string{"3.0.3"},
 			[]string{"C: {allOf: [{" + ref("C") + "}], exclusiveMinimum: false}"}, []string{"C: {" + ref("C") + "}"}},
+		{"a link nested in a single entry", bothVersions, []string{"A: {allOf: [{allOf: [{" + ref("B") + "}]}]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
+		{"a link beside a true entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, true]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
+		{"a link beside a note entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, {description: d}]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + ", description: d}", "B: {" + ref("A") + "}"}},
+		{"a link beside a comment entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, {$comment: c}]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
+		{"a link beside a note entry, as beside the allOf", []string{"3.0.3"},
+			[]string{"A: {allOf: [{" + ref("B") + "}, {description: d}]}", "B: " + link("A")},
+			[]string{"A: {allOf: [{" + ref("B") + "}], description: d}", "B: {" + ref("A") + "}"}},
+		{"a link of two entries alike", bothVersions, []string{"A: {allOf: [{" + ref("B") + "}, {" + ref("B") + "}]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
+		{"a link of two entries alike beside a note", onlyDialect,
+			[]string{"A: {allOf: [{" + ref("B") + "}, {" + ref("B") + "}], description: d}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + ", description: d}", "B: {" + ref("A") + "}"}},
+		{"a link whose entry writes a keyword at its absent value", onlyDialect,
+			[]string{"A: {allOf: [{" + ref("B") + ", minLength: 0}]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + ", minLength: 0}", "B: {" + ref("A") + "}"}},
 	} {
 		for _, version := range tc.versions {
 			t.Run(tc.name+"/"+version, func(t *testing.T) {
@@ -324,10 +343,88 @@ func TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
 	}
 }
 
+// TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink holds an allOf entry
+// writing what says something beside its $ref, as 3.0 applies it too, to the
+// reading of the same keyword beside the allOf: no link of a reference chain,
+// so a loop through it is a composition read to its fixpoint, `KA` the
+// `string` keeping its $ref and `WA`, `WB` the composition cycle, in either
+// declaration order (docs/compilers/openapi.md#reference-cycles).
+func TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
+	member := "properties: {p: {type: string}}"
+	for _, version := range bothVersions {
+		for _, spelling := range []struct{ name, kind, member string }{
+			{"entry", "KA: {allOf: [{" + ref("KB") + ", type: string}]}", "WA: {allOf: [{" + ref("WB") + ", " + member + "}]}"},
+			{"beside", "KA: {allOf: [{" + ref("KB") + "}], type: string}", "WA: {allOf: [{" + ref("WB") + "}], " + member + "}"},
+		} {
+			t.Run(version+"/"+spelling.name, func(t *testing.T) {
+				t.Parallel()
+				schemas := []string{spelling.kind, "KB: {allOf: [{" + ref("KA") + "}]}", spelling.member, "WB: {allOf: [{" + ref("WA") + "}]}"}
+				inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+					doc, diags := parseVerified(t, admissionSpec(version, "", schemas...))
+					var found []string
+					for _, diagnostic := range diags {
+						if diagnostic.Code != diag.LaterVersionConstruct && diagnostic.Severity != ir.SeverityInfo {
+							found = append(found, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
+						}
+					}
+					slices.Sort(found)
+					assert.Equal(t, []string{"pass/composition-cycle /components/schemas/WA", "pass/composition-cycle /components/schemas/WB"}, found)
+					ka := requireComponentScalar(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString))
+					require.Contains(t, ka.Unmodeled, "openapi:$ref")
+					assert.Equal(t, ir.ReasonDegradedLowering, ka.Unmodeled["openapi:$ref"].Reason)
+					assert.Equal(t, componentID("KA"), requireComponentScalar(t, doc, "KB", componentID("KA")).Base.Target,
+						"KB is a use of KA")
+					wa := requireModelOf(t, doc, "WA")
+					require.NotNil(t, wa.Base)
+					assert.Equal(t, componentID("WB"), wa.Base.Target)
+					require.Len(t, wa.Properties, 1)
+					assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/KA/allOf/0"),
+						"so what its other conjuncts say decides", "KA lowers by what it writes")
+				})
+			})
+		}
+	}
+}
+
+// TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites holds a
+// $ref writing a kind beside it on a loop a pure link closes, the link spelt
+// alone or beside a silent entry, to its bare twin: the loop is reported once,
+// and the member lowers from the keywords beside its $ref, keeping the $ref,
+// as the same member on a loop of bare $refs does
+// (docs/compilers/openapi.md#reference-cycles).
+func TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
+	for _, tc := range []struct {
+		version, link string
+	}{
+		{"3.0.3", "KB: {allOf: [{" + ref("KA") + "}]}"},
+		{"3.1.0", "KB: {allOf: [{" + ref("KA") + "}]}"},
+		{"3.1.0", "KB: {allOf: [{" + ref("KA") + "}, true]}"},
+	} {
+		t.Run(tc.version+"/"+tc.link, func(t *testing.T) {
+			t.Parallel()
+			inBothOrders(t, []string{"KA: {" + ref("KB") + ", type: string}", tc.link}, func(t *testing.T, links []string) {
+				bare := []string{"KA: {" + ref("KB") + ", type: string}", "KB: {" + ref("KA") + "}"}
+				if links[0] != bare[0] {
+					slices.Reverse(bare)
+				}
+				assert.Empty(t, cmp.Diff(loopWritten(t, tc.version, bare), loopWritten(t, tc.version, links), cmp.AllowUnexported(entryWritten{})),
+					"the link lowers as the bare loop does")
+				doc, _ := parseVerified(t, admissionSpec(tc.version, "", links...))
+				assert.Contains(t, requireComponentScalar(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString)).Unmodeled, "openapi:$ref")
+			})
+		})
+	}
+}
+
 // TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink holds the second
 // form of a pure link: an allOf every entry of which lies on the cycle closes
-// it as one, so the chain is a reference loop, each member the top type and
-// each finding the loop's error, the same in either declaration order.
+// it as one, so the chain is a reference loop, each member the top type keeping
+// none of its $refs and each finding the loop's error, the same in either
+// declaration order.
 func TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -348,7 +445,8 @@ func TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
 		slices.Sort(errors)
 		sites = append(sites, errors)
 		for _, name := range []string{"A", "B"} {
-			requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveAny))
+			assert.Empty(t, requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveAny)).Unmodeled,
+				"%s keeps none of its $refs, as a bare $ref on the loop keeps none", name)
 		}
 	})
 	if assert.Len(t, sites, 2) {

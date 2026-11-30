@@ -2534,23 +2534,42 @@ func TestRefinement_AnEntryReadAgainstAnotherBaseFoldsNothing(t *testing.T) {
 		"reads its $refs against another base")
 }
 
-// TestRefinement_ALoopBesideAnEntrySayingNothingIsTheTopTypeKeepingIt pins a
-// self-reference beside an inline entry writing only a comment: two entries
-// make no link of a reference chain, so no reference loop closes, while
-// nothing beside the $ref says more, and it leads round back to the position,
-// so the position is the top type keeping the $ref, with one info saying so
-// (docs/compilers/openapi.md#allof-refinement).
-func TestRefinement_ALoopBesideAnEntrySayingNothingIsTheTopTypeKeepingIt(t *testing.T) {
+// TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop pins a
+// self-reference beside an inline entry writing only a comment: the entry is
+// silent, so the allOf is a link of a reference chain closing on itself, the
+// loop its bare twin `{$ref: CY, $comment: c}` is, one openapi/cyclic-ref
+// error and the top type keeping nothing, with no report of its own
+// (docs/compilers/openapi.md#reference-cycles).
+func TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    CX: {allOf: [{$ref: '#/components/schemas/CX'}, {$comment: c}]}\n"))
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    CX: {allOf: [{$ref: '#/components/schemas/CX'}, {$comment: c}]}\n"+
+		"    CY: {$ref: '#/components/schemas/CY', $comment: c}\n"))
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/CX", "/components/schemas/CY"}, openapitest.PointersOf(diags, diag.CyclicRef))
+	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "a loop's member draws no report of its own")
+	for _, name := range []string{"CX", "CY"} {
+		scalar, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s: %T", name, typeByName(doc, name))
+		require.NotNil(t, scalar.Base)
+		assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target, name)
+		assert.Empty(t, scalar.Unmodeled, name)
+	}
+}
+
+// TestRefinement_ALoopBackThroughAUseSaysWhatTheLoopAdmits pins the reports
+// of a loop closing through a link beside a silent entry, which is no pure link
+// of a reference chain while the other member writes a kind: the member writing
+// it lowers by what it writes, and the link, writing nothing beside its $ref,
+// is what the loop's conjuncts admit together, each keeping its $ref with an
+// info saying so (docs/compilers/openapi.md#allof-refinement).
+func TestRefinement_ALoopBackThroughAUseSaysWhatTheLoopAdmits(t *testing.T) {
+	t.Parallel()
+	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    NA: {allOf: [{$ref: '#/components/schemas/NB'}, {type: string}]}\n"+
+		"    NB: {allOf: [{$ref: '#/components/schemas/NA'}, true]}\n"))
 	assert.Empty(t, openapitest.PointersOf(diags, diag.CyclicRef), "no reference loop")
-	scalar, ok := typeByName(doc, "CX").(*ir.Scalar)
-	require.True(t, ok, "%T", typeByName(doc, "CX"))
-	require.NotNil(t, scalar.Base)
-	assert.Equal(t, primitive(ir.PrimitiveAny), scalar.Base.Target)
-	assert.Contains(t, scalar.Unmodeled, "openapi:$ref")
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/CX/allOf/0"),
-		"nothing beside it says more, so the position is the top type")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/NA/allOf/0"),
+		"so what its other conjuncts say decides")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/NB/allOf/0"),
+		"nothing beside it says more, so the position is what the loop's conjuncts admit together")
 }
 
 // TestRefinement_AnEntryDisagreeingOnADefaultKeepsItsOwn pins an inline entry
