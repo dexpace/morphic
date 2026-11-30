@@ -225,13 +225,21 @@ func unionAside(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // (docs/compilers/openapi.md#allof-classification).
 func usesOneRef(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) bool {
 	ref := oneQuietRef(comp)
-	if ref == nil || refersBackTo(loweringContext, ref, schema) && !statesNothing(schema, 0, false) {
-		// A $ref whose loop leads back to schema admits every kind there,
-		// so nothing schema writes beside it restates its target.
+	if ref == nil {
+		return false
+	}
+	// A $ref whose loop leads back to schema, or lies on a loop of $refs,
+	// admits every kind there, so nothing written beside it restates its
+	// target: the kinds a loop reads hold what schema itself writes.
+	loopsBack := refersBackTo(loweringContext, ref, schema) || onLoop(ref)
+	if loopsBack && !statesNothing(schema, 0, false) {
 		return false
 	}
 	carried := carriedAt(loweringContext, schema)
-	refKinds := declaredKinds(loweringContext, ref)
+	var refKinds kindSet
+	if !loopsBack {
+		refKinds = declaredKinds(loweringContext, ref)
+	}
 	quiet := func(statementSchema *statement.Schema, restated bool) bool {
 		return statesNothing(statementSchema, refKinds, restated) || carried && bindsUseOnly(loweringContext, statementSchema, refKinds, restated)
 	}
@@ -1175,9 +1183,9 @@ func leadsBackTo(loweringContext lowering.Ctx, st *statement.Statement, position
 }
 
 // refersBackTo reports whether st's $ref, followed through each target
-// writing a $ref, beside other keys or alone, lands back on position. It
-// asks no target whether it is a use (leadsBackTo), as usesOneRef reads it.
-// Each statement is followed once.
+// writing a $ref, beside other keys or alone, or an allOf of that one entry,
+// lands back on position. It asks no target whether it is a use
+// (leadsBackTo), as usesOneRef reads it. Each statement is followed once.
 func refersBackTo(loweringContext lowering.Ctx, st *statement.Statement, position *statement.Schema) bool {
 	seen := map[*statement.Statement]bool{}
 	for target, _ := declaredOf(loweringContext, st); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
@@ -1185,11 +1193,14 @@ func refersBackTo(loweringContext lowering.Ctx, st *statement.Statement, positio
 			return true
 		}
 		seen[target] = true
-		if target.Ref == nil && target.BesideRef == nil {
-			return false
-		}
-		if target.Ref == nil {
+		switch {
+		case target.Ref != nil:
+		case target.BesideRef != nil:
 			target = loweringContext.Statements().Read(target.BesideRef)
+		case len(target.Entries) == 1 && loweringContext.Statements().Read(target.Entries[0].Schema).Ref != nil:
+			target = loweringContext.Statements().Read(target.Entries[0].Schema)
+		default:
+			return false
 		}
 	}
 	return false

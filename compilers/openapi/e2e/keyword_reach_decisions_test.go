@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -158,6 +159,48 @@ func TestKeywordReach_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T
 	}
 }
 
+// TestKeywordReach_ACommentStaysInItsOwnObject holds `$comment` to the schema
+// object writing it: conjuncts writing different comments, beside the allOf or
+// on entries, do not disagree, so no entry is kept and nothing reports one, in
+// either declaration order (docs/compilers/openapi.md#allof-inline-residue).
+func TestKeywordReach_ACommentStaysInItsOwnObject(t *testing.T) {
+	t.Parallel()
+	schemas := []string{
+		"Entries: {type: string, allOf: [{$comment: c}, {$comment: d}]}",
+		"Members: {allOf: [{type: object, properties: {a: {type: string}}, $comment: c}, {type: object, $comment: d}]}",
+		"Beside: {$comment: k, allOf: [{type: string, $comment: c}]}",
+	}
+	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+		doc, diags := parseVerified(t, admissionSpec("3.1.0", "", schemas...))
+		assert.Empty(t, diags, "no comment draws a report")
+		for _, name := range []string{"Entries", "Members", "Beside"} {
+			assert.Empty(t, keptOn(kindNode(t, doc, componentID(name))), "%s keeps no entry", name)
+		}
+	})
+}
+
+// TestKeywordReach_AnItemsMovesWithItsPrefixItems holds 2020-12's `items` to
+// the `prefixItems` its own object writes: written apart from them it holds
+// every element, the prefix's too, so it disagrees with an `items` written
+// beside them, and a `prefixItems` written apart from an `items` disagrees with
+// the group writing both, each entry kept whole with the info saying so, in
+// either declaration order (docs/compilers/openapi.md#allof-inline-residue).
+func TestKeywordReach_AnItemsMovesWithItsPrefixItems(t *testing.T) {
+	t.Parallel()
+	schemas := []string{
+		"Apart: {type: array, prefixItems: [{type: string}], allOf: [{items: {type: integer}}]}",
+		"Group: {allOf: [{type: array, prefixItems: [{type: string}], items: {type: integer}}, {type: array, prefixItems: [{type: string}]}]}",
+	}
+	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+		doc, diags := parseVerified(t, admissionSpec("3.1.0", "", schemas...))
+		for name, kept := range map[string]string{"Apart": "openapi:allOf/0", "Group": "openapi:allOf/1"} {
+			assert.Equal(t, degradedKept(kept), keptOn(kindNode(t, doc, componentID(name))), name)
+			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
+				"/components/schemas/"+name+"/"+strings.TrimPrefix(kept, "openapi:")), "disagree", name)
+		}
+	})
+}
+
 // TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace holds GitHub #2056's
 // reproduction: a $dynamicRef on the only entry of an allOf expands as written
 // at the schema, with the same report, while one beside another conjunct is
@@ -220,8 +263,9 @@ func TestKeywordReach_AnEntrysDynamicRefIsReadAsTheCompositionListsIt(t *testing
 // reproduction: a $ref naming an allOf entry that writes a $dynamicRef reads
 // that entry's schema alone, expanded, so a conjunction of it with an object
 // shares no value, as the same conjunction naming the anchored string does, in
-// either declaration order. The keyword draws one report per fact: Q keeps it,
-// written beside another conjunct, and the entry read alone expands it.
+// either declaration order. The keyword draws one report per fact, each naming
+// the context reading it: Q keeps it, read as its entry beside another
+// conjunct, and the entry read alone as the $ref's target expands it.
 func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -241,7 +285,11 @@ func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
 			if diagnostic.Provenance.Pointer == "/components/schemas/Q/allOf/1/$dynamicRef" {
 				facts = append(facts, diagnostic.Code)
 				if diagnostic.Code == diag.DegradedConstruct {
-					assert.Contains(t, diagnostic.Message, "beside another conjunct", "Q keeps the keyword")
+					assert.Contains(t, diagnostic.Message, "read as an entry of this allOf, was not expanded because it is written beside another conjunct",
+						"Q keeps the keyword, read as its entry")
+				} else {
+					assert.Contains(t, diagnostic.Message, `read alone as the target of the $ref at "/components/schemas/ViaEntry/allOf/0", expanded to`,
+						"the entry read alone expands it")
 				}
 			}
 		}
@@ -249,6 +297,23 @@ func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
 		assert.Equal(t, []string{diag.DegradedConstruct, diag.DynamicRefExpanded}, facts,
 			"one report that Q keeps the keyword, one that the entry read alone expands it")
 	})
+}
+
+// TestKeywordReach_AnEntryReadAloneByAMappingNamesNoRef holds the report on an
+// allOf entry's $dynamicRef read alone where no $ref lands on the entry, a
+// discriminator's mapping naming it: the expansion is read as the target of a
+// reference, and the composition's report as its entry, so neither contradicts
+// the other (docs/compilers/openapi.md#allof-refinement).
+func TestKeywordReach_AnEntryReadAloneByAMappingNamesNoRef(t *testing.T) {
+	t.Parallel()
+	_, diags := compileUnrefused(t, admissionSpec("3.1.0", "",
+		"M: {$dynamicAnchor: m, type: object, properties: {k: {type: string}}}",
+		"Q: {allOf: [{type: object, properties: {a: {type: string}}}, {$dynamicRef: '#m'}]}",
+		"U: {type: object, properties: {k: {type: string}}, discriminator: {propertyName: k, mapping: {x: '#/components/schemas/Q/allOf/1'}}}"))
+	at := "/components/schemas/Q/allOf/1/$dynamicRef"
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DynamicRefExpanded, ir.SeverityInfo, at),
+		"read alone as the target of a reference, expanded to")
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at), "read as an entry of this allOf")
 }
 
 // entryOfLink relocates an allOf's first entry to the schema writing it, so a
@@ -306,6 +371,25 @@ func TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
 			[]string{"A: {" + ref("B") + ", uniqueItems: false}", "B: {" + ref("A") + ", minLength: 0}"}},
 		{"a self-link beside a boolean bound at its absent value", []string{"3.0.3"},
 			[]string{"C: {allOf: [{" + ref("C") + "}], exclusiveMinimum: false}"}, []string{"C: {" + ref("C") + "}"}},
+		{"a link nested in a single entry", bothVersions, []string{"A: {allOf: [{allOf: [{" + ref("B") + "}]}]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
+		{"a link beside a true entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, true]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
+		{"a link beside a note entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, {description: d}]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + ", description: d}", "B: {" + ref("A") + "}"}},
+		{"a link beside a comment entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, {$comment: c}]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
+		{"a link beside a note entry, as beside the allOf", []string{"3.0.3"},
+			[]string{"A: {allOf: [{" + ref("B") + "}, {description: d}]}", "B: " + link("A")},
+			[]string{"A: {allOf: [{" + ref("B") + "}], description: d}", "B: {" + ref("A") + "}"}},
+		{"a link of two entries alike", bothVersions, []string{"A: {allOf: [{" + ref("B") + "}, {" + ref("B") + "}]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
+		{"a link of two entries alike beside a note", onlyDialect,
+			[]string{"A: {allOf: [{" + ref("B") + "}, {" + ref("B") + "}], description: d}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + ", description: d}", "B: {" + ref("A") + "}"}},
+		{"a link whose entry writes a keyword at its absent value", onlyDialect,
+			[]string{"A: {allOf: [{" + ref("B") + ", minLength: 0}]}", "B: " + link("A")},
+			[]string{"A: {" + ref("B") + ", minLength: 0}", "B: {" + ref("A") + "}"}},
 	} {
 		for _, version := range tc.versions {
 			t.Run(tc.name+"/"+version, func(t *testing.T) {
@@ -324,10 +408,88 @@ func TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
 	}
 }
 
+// TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink holds an allOf entry
+// writing what says something beside its $ref, as 3.0 applies it too, to the
+// reading of the same keyword beside the allOf: no link of a reference chain,
+// so a loop through it is a composition read to its fixpoint, `KA` the
+// `string` keeping its $ref and `WA`, `WB` the composition cycle, in either
+// declaration order (docs/compilers/openapi.md#reference-cycles).
+func TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
+	member := "properties: {p: {type: string}}"
+	for _, version := range bothVersions {
+		for _, spelling := range []struct{ name, kind, member string }{
+			{"entry", "KA: {allOf: [{" + ref("KB") + ", type: string}]}", "WA: {allOf: [{" + ref("WB") + ", " + member + "}]}"},
+			{"beside", "KA: {allOf: [{" + ref("KB") + "}], type: string}", "WA: {allOf: [{" + ref("WB") + "}], " + member + "}"},
+		} {
+			t.Run(version+"/"+spelling.name, func(t *testing.T) {
+				t.Parallel()
+				schemas := []string{spelling.kind, "KB: {allOf: [{" + ref("KA") + "}]}", spelling.member, "WB: {allOf: [{" + ref("WA") + "}]}"}
+				inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+					doc, diags := parseVerified(t, admissionSpec(version, "", schemas...))
+					var found []string
+					for _, diagnostic := range diags {
+						if diagnostic.Code != diag.LaterVersionConstruct && diagnostic.Severity != ir.SeverityInfo {
+							found = append(found, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
+						}
+					}
+					slices.Sort(found)
+					assert.Equal(t, []string{"pass/composition-cycle /components/schemas/WA", "pass/composition-cycle /components/schemas/WB"}, found)
+					ka := requireComponentScalar(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString))
+					require.Contains(t, ka.Unmodeled, "openapi:$ref")
+					assert.Equal(t, ir.ReasonDegradedLowering, ka.Unmodeled["openapi:$ref"].Reason)
+					assert.Equal(t, componentID("KA"), requireComponentScalar(t, doc, "KB", componentID("KA")).Base.Target,
+						"KB is a use of KA")
+					wa := requireModelOf(t, doc, "WA")
+					require.NotNil(t, wa.Base)
+					assert.Equal(t, componentID("WB"), wa.Base.Target)
+					require.Len(t, wa.Properties, 1)
+					assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/KA/allOf/0"),
+						"so what its other conjuncts say decides", "KA lowers by what it writes")
+				})
+			})
+		}
+	}
+}
+
+// TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites holds a
+// $ref writing a kind beside it on a loop a pure link closes, the link spelt
+// alone or beside a silent entry, to its bare twin: the loop is reported once,
+// and the member lowers from the keywords beside its $ref, keeping the $ref,
+// as the same member on a loop of bare $refs does
+// (docs/compilers/openapi.md#reference-cycles).
+func TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites(t *testing.T) {
+	t.Parallel()
+	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
+	for _, tc := range []struct {
+		version, link string
+	}{
+		{"3.0.3", "KB: {allOf: [{" + ref("KA") + "}]}"},
+		{"3.1.0", "KB: {allOf: [{" + ref("KA") + "}]}"},
+		{"3.1.0", "KB: {allOf: [{" + ref("KA") + "}, true]}"},
+	} {
+		t.Run(tc.version+"/"+tc.link, func(t *testing.T) {
+			t.Parallel()
+			inBothOrders(t, []string{"KA: {" + ref("KB") + ", type: string}", tc.link}, func(t *testing.T, links []string) {
+				bare := []string{"KA: {" + ref("KB") + ", type: string}", "KB: {" + ref("KA") + "}"}
+				if links[0] != bare[0] {
+					slices.Reverse(bare)
+				}
+				assert.Empty(t, cmp.Diff(loopWritten(t, tc.version, bare), loopWritten(t, tc.version, links), cmp.AllowUnexported(entryWritten{})),
+					"the link lowers as the bare loop does")
+				doc, _ := parseVerified(t, admissionSpec(tc.version, "", links...))
+				assert.Contains(t, requireComponentScalar(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString)).Unmodeled, "openapi:$ref")
+			})
+		})
+	}
+}
+
 // TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink holds the second
 // form of a pure link: an allOf every entry of which lies on the cycle closes
-// it as one, so the chain is a reference loop, each member the top type and
-// each finding the loop's error, the same in either declaration order.
+// it as one, so the chain is a reference loop, each member the top type keeping
+// none of its $refs and each finding the loop's error, the same in either
+// declaration order.
 func TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -348,7 +510,8 @@ func TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
 		slices.Sort(errors)
 		sites = append(sites, errors)
 		for _, name := range []string{"A", "B"} {
-			requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveAny))
+			assert.Empty(t, requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveAny)).Unmodeled,
+				"%s keeps none of its $refs, as a bare $ref on the loop keeps none", name)
 		}
 	})
 	if assert.Len(t, sites, 2) {

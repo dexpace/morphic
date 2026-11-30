@@ -610,8 +610,8 @@ func keepEntryDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 		return diags
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(keyword),
-		"%s was not expanded because it is written on an allOf entry beside another conjunct, which the IR "+
-			"cannot intersect with it; it is kept verbatim under Unmodeled", keyword))
+		"%s, read as an entry of this allOf, was not expanded because it is written beside another conjunct, which "+
+			"the IR cannot intersect with it; it is kept verbatim under Unmodeled", keyword))
 }
 
 // keepUnknownOf keeps the keywords of keys, each one bs, the schema at pointer,

@@ -127,7 +127,7 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		return boundHomes{} // the closed empty Enum of $ref sets (lowerRefSets)
 	}
 	homes := nodeHomes(loweringContext, schema, dispatch, takes)
-	if homes.numberText && len(effectiveTypes(schema)) == 1 {
+	if homes.numberText {
 		homes = withTextMet(loweringContext, homes, schema, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}))
 	}
 	return homes
