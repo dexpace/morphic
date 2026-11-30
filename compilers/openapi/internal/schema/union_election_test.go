@@ -724,13 +724,17 @@ func TestUnion_AUnionPassedOverLeavingTheBodyNullAloneIsApartWhereverWritten(t *
 // pins a oneOf of an object or null and an anyOf of a string or null beside
 // an object admitting null, all three sharing null alone: only null survives,
 // so the position is the closed empty Enum behind a nullable reference keeping
-// both, with no warning, in each spelling.
+// both, in each spelling, the one warning naming at the oneOf its object
+// branch, which the rest leaves dead.
 func TestUnion_APairSharingNullAloneWithANullableBodyIsNullAloneWhereverWritten(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(nullableBodySpellings(
 		"oneOf: [{type: object, properties: {x: {type: string}}}, {type: 'null'}]", "anyOf: [{type: string}, {type: 'null'}]")))
 	for _, diagnostic := range diags {
-		assert.NotEqual(t, ir.SeverityWarning, diagnostic.Severity, "%s: %s", diagnostic.Provenance.Pointer, diagnostic.Message)
+		if diagnostic.Severity == ir.SeverityWarning {
+			assert.True(t, strings.HasSuffix(string(diagnostic.Provenance.Pointer), "/oneOf"), "%s: %s", diagnostic.Provenance.Pointer, diagnostic.Message)
+			assert.Contains(t, diagnostic.Message, "oneOf/0: object")
+		}
 	}
 	for _, name := range []string{"Flat", "Beside", "OneEntry", "TwoEntries"} {
 		enum, ok := typeByName(doc, name).(*ir.Enum)

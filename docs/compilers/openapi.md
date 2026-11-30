@@ -4400,16 +4400,24 @@ schema writes that the `Enum` has no field for is kept unread, as beside a schem
 alone. Wherever the position lowers so, whether the two are written beside an `allOf`, on one of
 its entries or one each on two, a body beside them or none, both are kept that way. A union no
 branch of which shares a value with the rest of the position but null, by one branch, or by any of
-an `anyOf`'s, lowers alike, the info saying so; two branches of a `oneOf` sharing that null alone
+an `anyOf`'s, lowers alike, from the whole conjunction, the info saying so: the `Enum` is typed by
+no kind, as `{type: 'null'}`'s is, the position's `type` admitting the null says nothing more and is
+kept nowhere, and the branches sharing no value are named in one `openapi/unsatisfiable-schema` at
+the union keyword, in every spelling. A `oneOf` more than one live branch of which leaves in a null
+the rest admits refuses that null, which matches each: `{type: [string, 'null'], oneOf: [{format:
+uuid}, {format: date}]}` is the `Union` of the two formats behind a reference admitting no null, with
+one `openapi/unsatisfiable-schema` at the `oneOf` naming those branches, unless the nullable-inference
+policy reads the null back in, as it reads a 3.0 `nullable: true`, which the reference marks; two branches of a `oneOf` sharing that null alone
 both match it, so the `oneOf` refuses it and the position admits no instance
 ([`union-beside-structure`](#union-beside-structure)), with one warning
-`openapi/unsatisfiable-schema`.
+`openapi/unsatisfiable-schema`. A union of null alone on an `allOf` entry beside that entry's own
+`type` is kept so too, `degraded_lowering`, as beside the `type` with no `allOf`.
 
-- Status: partly built: a union of null alone on an `allOf` entry beside that entry's own `type` is
-  kept as `validation_only`, where its other spellings keep it as `degraded_lowering` (#2106).
 - Cases: `null-only-union`
 - Codes: `openapi/degraded-construct`, `openapi/unsatisfiable-schema`
 - Tests: `schema.TestOneOfAnyOf_NullOnlyLowersAsNullAlone`,
+  `schema.TestUnion_ANullOnlyOutcomeLowersAsItsNullTwin`,
+  `schema.TestUnion_AOneOfRefusesANullItsBranchesShare`,
   `schema.TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs`,
   `schema.TestLowerNullAlone_KeepsWhatTheEnumCannotHold`,
   `e2e.TestElection_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere`
@@ -4596,8 +4604,9 @@ judge each other by neither, or of several the one written as a `oneOf`, as
 is kept once, on the `Union`, whichever is written first. An entry writing both is one such union and
 lowers as a schema writing both does (above), the `Union` keeping the union it passes over. Where
 the rest of the schema writes nothing a variant would carry, no keyword or only those every branch
-says, as beside the union (below), and no `$ref`, other union or `discriminator`, nor an `allOf` on
-the union's own entry, the union stands alone and lowers as written at the position, its entry the
+says, as beside the union (below), and no `$ref` or other union, the union stands alone and lowers
+as written at the position, a `discriminator` or an `allOf` of notes written with it, on its entry,
+on another or beside the `allOf`, standing with it as written beside the bare union, its entry the
 principal of a refining `allOf` ([`allof-refinement`](#allof-refinement)):
 `{allOf: [{oneOf: [{$ref: X}, {type: 'null'}]}]}` is the nullable reference to `X` and
 `{allOf: [{oneOf: [{$ref: X}, {$ref: Y}]}]}` the `Union` of `X` and `Y` ([`union`](#union),
@@ -4611,11 +4620,11 @@ it lowers to, a `discriminator` on the other's entry leaving them a composition.
 branch does not say, as `type: object` beside a null branch,
 a property set or a `$ref`, written on the union's entry, on another or beside the `allOf`, is what
 a variant carries, so there the union distributes, one variant included, as beside the same
-keywords. It distributes beside a `discriminator` on another entry or beside the `allOf` too: one
-beside the `allOf` routes the distributed union, though the same union with the `discriminator`
-written beside it is the union standing alone. The `discriminator` standing with a union is the
-one written beside it, else the one beside the `allOf`, else the first an inline entry writes, each
-routing it as beside it; one on the union's own entry routes the union standing alone. The
+keywords. A `discriminator` carries nothing a variant would: on another entry or beside the `allOf`
+it routes the union standing alone, as written beside the union. The `discriminator` standing with a union is the
+one written beside it, else the one beside the `allOf`, else the one the inline entries write, where
+one writes it or every one writes it alike, each routing it as beside it; entries writing different
+ones route nothing, each kept whole, in whichever order they are written; one on the union's own entry routes the union standing alone. The
 `discriminator` standing with it is the one its entry writes, else the one beside the `allOf`:
 where both write one, nothing says which routes the union, so it is kept as what an entry writes is
 ([`allof-inline-residue`](#allof-inline-residue)), under its keyword where the two are written alike
@@ -4813,6 +4822,9 @@ judged as one whose branches declare shape.
 - Codes: `openapi/composition-lowering`, `openapi/degraded-construct`, `openapi/unsatisfiable-schema`,
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
+  `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
+  `schema.TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat`,
+  `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
   `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,
   `schema.TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives`,
@@ -4919,11 +4931,7 @@ judged as one whose branches declare shape.
   `e2e.TestElection_TwoUnionsSharingNoValueWarnOnceBesideAnyBody`,
   `schema.TestUnion_TwoUnionsSharingNoValueBesideAScalarKeepBoth`
 - Status: partly built: a discriminator routing to the model holding it moves though that route is
-  legal (#1806). A union alone on an inline `allOf` entry distributes beside a `discriminator`
-  written beside the `allOf`, and beside an `allOf` of notes on its own entry, where the same union
-  with the `discriminator` or the notes written beside it stands alone (#2104, #2105). A union
-  sharing a kind with a scalar body is the body's `Scalar` keeping it beside the body's own keywords,
-  and a `Union` beside an `allOf` of the body or on one of its entries (#2108).
+  legal (#1806).
 
 ### `union-beside-ref`
 
@@ -5000,7 +5008,10 @@ of the `allOf` holding them on one entry or two,
 [`union-beside-structure`](#union-beside-structure) applies instead, which distributes the one whose
 branches declare shape against the position, the `oneOf` where both do, and keeps the other on each
 variant, an `allOf` that refines being no such sibling but a
-conjunction the unions are conjuncts of ([`allof-refinement`](#allof-refinement)).
+conjunction the unions are conjuncts of ([`allof-refinement`](#allof-refinement)). Beside a scalar
+body a pair lowers as one union does there, in every spelling, one union beside the body's keywords
+and the other on an `allOf` entry among them: the elected union's `Union` where its branches declare
+shape against the body, else the body's `Scalar` keeping both.
 An `allOf` is no rival of an `enum` or a `const` beside it, which is one of its conjuncts
 ([`allof-refinement`](#allof-refinement)): the value set is elected before a composition there,
 each conjunct it beats kept as that rule keeps it, a set its own keywords leave no value standing for
@@ -5015,10 +5026,6 @@ asks the node that was built: `type: object` beside an `allOf` is one the compos
 asserts, and keeps nothing, and a `type` beside an `allOf` that refines is
 [`allof-refinement`](#allof-refinement)'s.
 
-- Status: partly built: whether a pair beside a scalar body lowers to the elected `Union` or to the
-  body's `Scalar` keeping both is #2108's, as for one union: beside the body's own keywords it is the
-  `Scalar`, where the `allOf` spellings give a `Union`. A pair written one union beside the body's
-  keywords and the other on an `allOf` entry is #2110's.
 - Cases: `codeclared-keywords`, `codeclared-schema-content`, `allof-value-set-beside-entry`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestCoDeclaredFamily_EveryPassedOverKeywordIsKept`,

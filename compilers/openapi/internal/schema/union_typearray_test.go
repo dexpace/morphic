@@ -257,8 +257,8 @@ func TestTypeArray_AnObjectVariantComposesTheMembersBesideTheList(t *testing.T) 
 		"EntriesRev": "{allOf: [{" + members + "}, {" + list + "}]}",
 	}
 	var written strings.Builder
-	for name, schema := range spellings {
-		written.WriteString("    " + name + ": " + schema + "\n")
+	for name, spelled := range spellings {
+		written.WriteString("    " + name + ": " + spelled + "\n")
 	}
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
 	openapitest.RequireNoErrorDiags(t, diags)

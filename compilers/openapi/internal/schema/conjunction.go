@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"slices"
 
@@ -161,14 +162,34 @@ func standingDiscriminator(loweringContext lowering.Ctx, schema *statement.Schem
 	if disc := schema.Discriminator(); disc != nil {
 		return disc, pointer
 	}
+	var found *statement.Discriminator
+	var at jsontext.Pointer
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil && stated(entry.Schema) {
-			if disc := entry.Discriminator(); disc != nil {
-				return disc, pointer + entry.Rel
+		if entry.Ref == nil && stated(entry.Schema) && entry.Discriminator() != nil {
+			disc := entry.Discriminator()
+			if found != nil && !sameDiscriminator(loweringContext, found, disc) {
+				// Entries disagreeing on it, none stands with the union: each
+				// keeps its own, whatever order they are written in.
+				return nil, ""
+			}
+			if found == nil {
+				found, at = disc, pointer+entry.Rel
 			}
 		}
 	}
-	return nil, ""
+	return found, at
+}
+
+// sameDiscriminator reports whether a and b, two discriminators, write the
+// same JSON in one document, read against one base (readAlikeAt), so either
+// says what the other does.
+func sameDiscriminator(loweringContext lowering.Ctx, a, b *statement.Discriminator) bool {
+	if a == b {
+		return true
+	}
+	text, _ := renderedWhole(a.Node)
+	other, _ := renderedWhole(b.Node)
+	return text != nil && bytes.Equal(text, other) && readAlikeAt(loweringContext, a.At, b.At, text)
 }
 
 // electedUnionAt is the union the conjunction of schema, written at pointer,
@@ -232,14 +253,20 @@ type unionReadingOf struct {
 // closure refused every dead branch, and the one kind a conjoined branch is
 // read as.
 type unionReading struct {
-	dead       []bool
-	kind       statement.JSONSchemaTypeName
-	standing   unionStanding
-	restObject bool
-	refused    bool
+	dead     []bool
+	kind     statement.JSONSchemaTypeName
+	standing unionStanding
+	// restKinds is what the rest of the conjunction admits beside the union.
+	restKinds kindSet
+	refused   bool
 	// nullTwice marks a oneOf two branches of which share the rest's null
 	// and no other value, so it refuses that null too.
 	nullTwice bool
+	// refusesNull marks a oneOf beside a rest naming a kind and admitting
+	// null, more than one live branch of which leaves that null in, so null
+	// matches each and the oneOf refuses it (oneOfLeavesNullTwice), where the
+	// reference holds the union's null.
+	refusesNull bool
 	// widened marks a conjunction the nullable-inference policy reads as
 	// admitting null while no branch lives (policyWidens): the position is
 	// null alone, its dead branches reported at the union. lifted is the
@@ -265,7 +292,7 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		if reading, ok := readValueSetUnion(loweringContext, c, elected, rest); ok {
 			return reading
 		}
-		out := unionReading{dead: make([]bool, len(elected.branches())), restObject: rest.kinds&kindObject != 0}
+		out := unionReading{dead: make([]bool, len(elected.branches())), restKinds: rest.kinds}
 		// A union nothing conjoins with is read against no rest: each branch
 		// is a variant, a null one its null.
 		alone := len(c.passed()) == 0 && !bodySaysMore(loweringContext, schema, c, elected) &&
@@ -295,8 +322,38 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 			out.standing, out.kind = bodyStanding(loweringContext, schema, elected, fates, out.dead)
 		}
 		out.widened = out.widened && out.standing == unionLeavesNullAlone
+		// A union distributed over a body holds null on its variants, each
+		// as its branch does, so it refuses none on the reference.
+		out.refusesNull = elected.keyword == "oneOf" && !holdsNullOnVariants(out.standing) && !out.nullTwice &&
+			rest.kinds&kindNull != 0 && rest.kinds&^kindNull != anyInstance && len(oneOfLeavesNullTwice(loweringContext, elected.branches(), out.dead)) > 1
 		return out
 	})
+}
+
+// holdsNullOnVariants reports whether a union standing so holds null on its
+// variants rather than the reference: one distributed over a body
+// (unionBesideAModel, unionByKind), and one leaving null alone, which is it.
+func holdsNullOnVariants(standing unionStanding) bool {
+	return standing == unionBesideAModel || standing == unionByKind || standing == unionLeavesNullAlone
+}
+
+// oneOfLeavesNullTwice returns the indexes of the branches of a oneOf, those
+// dead marks aside, that leave null in, each read as the variants reader
+// reads it under the policy's reading, and none where the read is cut short:
+// where two or more do, null matches each, which the oneOf refuses.
+func oneOfLeavesNullTwice(loweringContext lowering.Ctx, branches []statement.Subschema, dead []bool) []int {
+	nullsValue := newNulls(loweringContext)
+	nullsValue.variants, nullsValue.apart = true, true
+	var out []int
+	for i, b := range branches {
+		if !dead[i] && !nullsValue.conjunct(loweringContext.Statements().Subschema(b), nullSite{}).forbids(loweringContext) {
+			out = append(out, i)
+		}
+	}
+	if nullsValue.conjuncts.Exhausted() {
+		return nil
+	}
+	return out
 }
 
 // deadStanding returns how a union of keyword whose branches are fates stands
@@ -735,7 +792,7 @@ func routesUnion(loweringContext lowering.Ctx, schema, writer *statement.Schema)
 		return false
 	}
 	disc, _ := standingDiscriminator(loweringContext, schema, "", elected)
-	return disc == writer.Discriminator()
+	return disc != nil && sameDiscriminator(loweringContext, disc, writer.Discriminator())
 }
 
 // unionCollapses reports whether the union holder writes, elected by the

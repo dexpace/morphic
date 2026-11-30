@@ -351,6 +351,9 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		return builtPosition{}, ref, []ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags
 	}
 	if built, ref, diags, afterDiags, lowered := lowerConjunctionUnion(loweringContext, ts, depth, schema, pointer, st); lowered {
+		if st.of == nil {
+			afterDiags = append(afterDiags, diagNullRefusedTwice(loweringContext, schema, pointer)...)
+		}
 		return built, ref, diags, afterDiags
 	}
 	built, bodyDiags, afterDiags := lower(loweringContext, ts, depth, schema, pointer, st)
@@ -360,6 +363,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	}
 	if st.of == nil {
 		afterDiags = append(afterDiags, diagUnelectedDead(loweringContext, schema, pointer)...)
+		afterDiags = append(afterDiags, diagNullRefusedTwice(loweringContext, schema, pointer)...)
 	}
 	if st.of == nil && keepsEntryUnion(loweringContext, schema) {
 		if built.node == nil && !LoweredToOwnNode(loweringContext, pointer, ir.TypeRef{Target: built.id}) {

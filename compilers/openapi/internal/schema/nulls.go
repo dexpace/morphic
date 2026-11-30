@@ -171,7 +171,11 @@ type nulls struct {
 	// does and keeps it out where every branch does (variantsNull), not only
 	// where its null lifts onto the reference (unionNullReading); rest is a
 	// schema whose own union it leaves out.
-	variants  bool
+	variants bool
+	// apart marks a read a union reading makes of its branches, which asks
+	// no union reading back (liftNull, unionReading.refusesNull), so a branch
+	// leading round to the schema read cannot enter that reading again.
+	apart     bool
 	rest      *statement.Schema
 	conjuncts budget.Budget
 	// found is each null the lenient reading reads in where the declared one
@@ -221,6 +225,11 @@ func (n *nulls) schema(schema *statement.Schema, site nullSite) nullReading {
 		return n.liftNull(schema, n.widenByEntry(schema, n.usage(schema, n.lands(n.c.Statements().Read(schema.BesideRef)), site), site), site)
 	}
 	own := n.keywords(schema, site)
+	if !n.apart && readElectedUnion(n.c, schema).refusesNull {
+		// The oneOf the conjunction elects refuses the null more than one
+		// live branch of it leaves in, which the policy may read back.
+		own = nullReadingAlikeUnderBothPolicies(nullForbidden)
+	}
 	return n.liftNull(schema, n.widenByEntry(schema, n.widen(schema, own, own, site), site), site)
 }
 
@@ -230,6 +239,9 @@ func (n *nulls) schema(schema *statement.Schema, site nullSite) nullReading {
 // null alone, noted at the branch. nullReadingValue is what schema says
 // otherwise.
 func (n *nulls) liftNull(schema *statement.Schema, nullReadingValue nullReading, site nullSite) nullReading {
+	if n.apart {
+		return nullReadingValue
+	}
 	union := readElectedUnion(n.c, schema)
 	if !union.widened || union.lifted < 0 || nullReadingValue.lenient == nullAdmitted {
 		return nullReadingValue
@@ -499,6 +511,9 @@ func (n *nulls) why(schema *statement.Schema, own nullReading) string {
 		return "this schema's enum lists no null, and OpenAPI 3.0's nullable does not override it"
 	case constNullVerdict(schema) == nullForbidden:
 		return "this schema's const is not null, and OpenAPI 3.0's nullable does not override it"
+	case readElectedUnion(n.c, schema).refusesNull:
+		return "null matches more than one branch of the oneOf beside it, which a oneOf refuses, and OpenAPI 3.0's " +
+			"nullable does not override it"
 	case own.declared != nullAdmitted:
 		return "an allOf entry of this schema excludes null, and OpenAPI 3.0's nullable does not override it"
 	default:
