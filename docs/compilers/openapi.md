@@ -5197,8 +5197,12 @@ member types no value, and draws nothing. An enumeration an `Enum` cannot hold â
 member, or members of different kinds â€” lowers to a `Union` of `Literal`s over its entries but
 `null` instead, reported as an info `openapi/degraded-construct` at the schema, and a member whose
 value cannot convert makes the enumeration such a union, its own variant the top type, reported as
-an `openapi/degraded-construct` warning at the member. That union is exclusive unless an instance
-can match two variants: an entry it holds repeats, or one lowered to the top type. `enum: []` lowers
+an `openapi/degraded-construct` warning at the member. A `type` every member is a value of restates
+the union and is kept and reported nowhere, written flat, beside an `allOf` or on its entry:
+`{type: array, enum: [[1, 2], [3]]}` lowers as `{enum: [[1, 2], [3]]}`; one a member is no value
+of, `type: integer` beside `enum: [1, two]`, is kept verbatim with the info at the schema. That union
+is exclusive unless an instance can match two variants: an entry it holds repeats, or one lowered to
+the top type. `enum: []` lowers
 to a closed `Enum` with no members, a position accepting no value, reported as an
 `openapi/empty-enum` warning. An entry repeating an earlier entry's value, compared as JSON Schema
 compares instances, is kept, each occurrence a member of its own ([enums](../ir/enums.md)), and
@@ -5243,6 +5247,8 @@ lowered first.
   `schema.TestLiteral_ValueTypeReadsTheTypeAndFormatItsValueFits`,
   `schema.TestConst_NullLowersAsAnEnumOfNullAlone`,
   `schema.TestEnum_ReportsWhyAFormatStayedVerbatim`,
+  `e2e.TestLiteralUnion_ATypeEveryMemberHasLowersAsTheEnumAlone`,
+  `e2e.TestLiteralUnion_ATypeAMemberLacksIsKept`,
   `schema.TestScalar_AnEncodedFormatBesideAValueSetLowersAsByteDoes`,
   `schema.TestEnum_NarrowsARedeclaredPrimitiveInEitherOrder`,
   `schema.TestEnumAsUnion_UnconvertibleMemberBecomesAny`,

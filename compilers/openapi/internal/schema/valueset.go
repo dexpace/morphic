@@ -207,7 +207,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		// it keeps unread what they leave before the principal keeps its own. A
 		// value set of the other keyword the position writes is one the
 		// principal's election passes over, kept as written beside it.
-		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReads(schema, built.node) | valueSetBoundsRead(schema, built.node, site.boundTakes(loweringContext))}
+		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReadsBeside(schema, bs, built.node) | valueSetBoundsRead(schema, built.node, site.boundTakes(loweringContext))}
 		ownDispatch := dispatchOf(schema).besideAllOf()
 		apart := site.sharesNoMember(loweringContext)
 		for _, rival := range []string{"enum", "const"} {

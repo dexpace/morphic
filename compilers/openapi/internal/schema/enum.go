@@ -525,8 +525,15 @@ func enumValueType(schema *statement.Schema, admits func(ir.PrimitiveKind) bool,
 // not (valueSetTypeRead); and the format where td's ValueType is the primitive
 // it pairs the type with, or a narrower one (valueTypeHoldsFormat).
 func valueSetReads(set *statement.Schema, td ir.TypeDef) keySet {
+	return valueSetReadsBeside(set, set, td)
+}
+
+// valueSetReadsBeside is valueSetReads of set beside listed, the schema
+// writing the enum td's members are: set itself, or the inline principal an
+// allOf's own keywords are read beside.
+func valueSetReadsBeside(set, listed *statement.Schema, td ir.TypeDef) keySet {
 	read := keySetOf("enum", "const")
-	if valueSetTypeRead(set, td) {
+	if valueSetTypeRead(set, listed, td) {
 		read |= keyBit("type")
 	}
 	switch n := td.(type) {
@@ -547,9 +554,10 @@ func valueSetReads(set *statement.Schema, td ir.TypeDef) keySet {
 // valueSetTypeRead reports whether the type set writes says nothing td, the
 // node its value set lowers to, does not: no member is left to type; each
 // member is a value of it, none naming an object or array (membersTyped); the
-// Literal's value is one of it (literalTyped); or td is the top type, which no
-// type contradicts. A union of literals holds none of a type naming a primitive.
-func valueSetTypeRead(set *statement.Schema, td ir.TypeDef) bool {
+// Literal's value is one of it (literalTyped); each member the enum listed
+// writes, which the union of literals holds, is one of it
+// (writtenMembersTyped); or td is the top type, which no type contradicts.
+func valueSetTypeRead(set, listed *statement.Schema, td ir.TypeDef) bool {
 	switch n := td.(type) {
 	case *ir.Enum:
 		return len(n.Members) == 0 || membersTyped(n.Members, set) && !slices.ContainsFunc(effectiveTypes(set), structural)
@@ -558,8 +566,19 @@ func valueSetTypeRead(set *statement.Schema, td ir.TypeDef) bool {
 	case *ir.Any:
 		return true
 	default:
-		return len(effectiveTypes(set)) == 0
+		_, union := td.(*ir.Union)
+		return len(effectiveTypes(set)) == 0 || union && len(listed.Enum()) > 0 && writtenMembersTyped(set.Types(), listed.Enum())
 	}
+}
+
+// writtenMembersTyped reports whether every member, as an enum writes it, is a
+// value of types, which then say nothing the Literals the members lower to do
+// not. A member no value reads is none.
+func writtenMembersTyped(types []statement.JSONSchemaTypeName, members []*yaml.Node) bool {
+	return !slices.ContainsFunc(members, func(member *yaml.Node) bool {
+		irValue, err := value.FromNode(member)
+		return err != nil || !typesAdmit(types, irValue)
+	})
 }
 
 // structural reports whether st names an object or an array, which no

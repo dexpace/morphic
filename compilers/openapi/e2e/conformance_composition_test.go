@@ -1142,13 +1142,14 @@ func assertAllOfUnionBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 // docs/compilers/openapi.md#competing-keywords: where no value set is elected
 // before the composition, the allOf an inline entry is written on is passed
 // over and kept whole, each beside the value set the position lowers as, and a
-// $ref written beside them with it. The sets share a member, so the document
-// is no refusal of an empty intersection.
+// $ref written beside them with it. A type every member of the set is a value
+// of restates the union of literals, so it is kept nowhere. The sets share a
+// member, so the document is no refusal of an empty intersection.
 func assertAllOfValueSetBesideEntry(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	entry := `[{"enum":[{"a":1},{"c":3}]}]`
 	for name, want := range map[string]map[string]string{
 		"Beside":      {"openapi:allOf": entry},
-		"BesideTyped": {"openapi:allOf": `[{"enum":[{"a":1},{"c":3}],"type":"object"}]`, "openapi:type": `"object"`},
+		"BesideTyped": {"openapi:allOf": `[{"enum":[{"a":1},{"c":3}],"type":"object"}]`},
 		"BesideTwo":   {"openapi:allOf": `[{"enum":[{"a":1},{"c":3}]},{"required":["a"]}]`},
 		"BesideRef":   {"openapi:allOf": entry, "openapi:$ref": `"#/components/schemas/Target"`},
 	} {
