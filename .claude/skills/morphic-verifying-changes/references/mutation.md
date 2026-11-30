@@ -85,7 +85,7 @@ yourself. These rules are the ways that reading still lies.
   goroutine printed a package `FAIL` alone (#1585), and `-timeout`'s panic held in its stack a
   function a plant only slowed (go1.27.3).
 - **Probe.** `timeout 5 go test -count=1 ./<hanging package>; echo $?` prints 124 and no `FAIL`
-  (`gtimeout` on macOS).
+  (on macOS, `gtimeout` from `coreutils`).
 
 ## Count a table row's kill only from the row run alone
 `a-kill-in-a-row-run-alone`
@@ -115,15 +115,15 @@ yourself. These rules are the ways that reading still lies.
 ## Stop a plant run by each `timeout`'s own pid
 `stop-a-plant-run`
 
-- **Rule.** To stop a plant run before the next restore, signal each `timeout` in it by its own pid
-  (`pgrep -x timeout`, `gtimeout` on macOS): it moves itself and its command into a process
-  group of their own, so a kill of the run's group leaves `go test` building or testing the tree the
-  restore is about to change. Then see each one's group empty (`pgrep -g <its pid>` prints nothing)
-  before `git reset`.
-- **Why.** A run's group killed, `timeout` and its `sleep` lived on; a kill of `timeout` itself
-  ended both (#1603). A check by session took `setsid` and `ps -s`, which macOS lacks (#2301).
+- **Rule.** To stop a plant run before the next restore, signal each `timeout` under it by its own
+  pid (`pgrep -P <the run's pid> -x timeout`, `gtimeout` on macOS), not by name
+  (`references/toolchain.md#stop-by-pid-not-pattern`): it moves itself and its command into a group
+  of their own, which a kill of the run's group misses, leaving `go test` on the tree a restore
+  changes. See each group empty (`pgrep -g <its pid>` prints nothing).
+- **Why.** A run's group killed, `timeout` and its `sleep` lived on; a kill of `timeout` ended both
+  (#1603). A check by session took `setsid` and `ps -s`, which macOS lacks (#2301).
 - **Probe.** `bash -c 'set -m; bash -c "timeout 25 sleep 24 & wait" & sleep 1; kill -- -$!; sleep 1; pgrep -lf "sleep 24"'`
-  still lists `timeout` and `sleep`.
+  still lists `timeout` and `sleep` (`gtimeout` on macOS).
 
 ## A kill counts only from a test that reaches the plant
 `kill-reaches-the-plant`
