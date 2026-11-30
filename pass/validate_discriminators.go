@@ -20,7 +20,7 @@ import (
 func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.DocumentFacts) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var read discriminatorReads
-	for i, id := range live {
+	for _, id := range live {
 		switch t := doc.Types[id].(type) {
 		case *ir.Union:
 			diags = append(diags, checkUnionDiscriminator(doc, t, &read)...)
@@ -28,14 +28,13 @@ func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.Docu
 			diags = append(diags, checkUnroutedVariants(doc, t, &read.routes)...)
 		case *ir.Model:
 			diags = append(diags, checkModelDiscriminator(doc, facts, t, &read)...)
-			diags = append(diags, checkUnroutedSubtypes(doc, live, i, t, &read.routes)...)
 		default:
 			// Only Union and Model can declare a discriminator; every other
 			// TypeDef kind has nothing to check. A new discriminator-bearing
 			// kind must add a case above rather than fall through here.
 		}
 	}
-	return diags
+	return append(diags, checkUnroutedSubtypes(doc, live, &read.routes)...)
 }
 
 // discriminatorReads is what checkDiscriminators reads each discriminator

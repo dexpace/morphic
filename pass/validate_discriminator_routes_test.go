@@ -201,6 +201,150 @@ func routedHierarchy() *ir.Document {
 	return doc
 }
 
+// level is a model of a hierarchy: its supertypes, Base first, then each
+// Implements entry, whether it holds a discriminator, and the subtypes that
+// discriminator routes, each under its ID as the tag.
+type level struct {
+	supertypes []ir.TypeID
+	holds      bool
+	routes     []ir.TypeID
+}
+
+// hierarchyOf is a document of the models levels names.
+func hierarchyOf(levels map[ir.TypeID]level) *ir.Document {
+	doc := validDoc()
+	for id, model := range levels {
+		node := &ir.Model{ID: id}
+		for i, supertype := range model.supertypes {
+			if i == 0 {
+				node.Base = &ir.TypeRef{Target: supertype}
+				continue
+			}
+			node.Implements = append(node.Implements, ir.TypeRef{Target: supertype})
+		}
+		if model.holds {
+			mapping := map[string]ir.TypeID{}
+			for _, route := range model.routes {
+				mapping[string(route)] = route
+			}
+			node.Discriminator = &ir.Discriminator{PropertyName: "kind", Mapping: mapping}
+		}
+		doc.Types[id] = node
+	}
+	return doc
+}
+
+// unroutedSubtypes returns, for each subtype pass/discriminator-unrouted-variant
+// reports in diags, the model holding the discriminator it is reported at, and
+// whether it is worded as routing only through its subtypes.
+func unroutedSubtypes(t *testing.T, diags []ir.Diagnostic) (at map[ir.TypeID]ir.TypeID, throughSubtypes map[ir.TypeID]bool) {
+	t.Helper()
+	at, throughSubtypes = map[ir.TypeID]ir.TypeID{}, map[ir.TypeID]bool{}
+	for _, diagnostic := range withCode(diags, unroutedVariant) {
+		_, rest, found := strings.Cut(diagnostic.Message, "its subtype ")
+		require.True(t, found, diagnostic.Message)
+		subtype := ir.TypeID(strings.FieldsFunc(rest, func(r rune) bool { return r == ' ' || r == ':' })[0])
+		require.NotContains(t, at, subtype, "one finding a subtype")
+		at[subtype] = ir.TypeID(diagnostic.Provenance.Node)
+		throughSubtypes[subtype] = strings.Contains(diagnostic.Message, "routes only through its subtypes")
+		assert.Equal(t, ir.SeverityInfo, diagnostic.Severity)
+	}
+	return at, throughSubtypes
+}
+
+// TestValidate_ASubtypeIsJudgedOnceByItsNearestDiscriminator holds the
+// hierarchy's finding to one a subtype, at the discriminator nearest above it,
+// not one a pair of discriminator and subtype: a model below two
+// discriminators routing nothing draws one finding, at the nearer, one the
+// nearer routes draws none though the farther does not route it, and one the
+// farther routes draws one at the nearer. Of two at one distance, the first in
+// ID order judges.
+func TestValidate_ASubtypeIsJudgedOnceByItsNearestDiscriminator(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		levels map[ir.TypeID]level
+		want   map[ir.TypeID]ir.TypeID
+	}{
+		{"a chain of discriminators routing nothing", map[ir.TypeID]level{
+			"type/base": {holds: true}, "type/mid": {supertypes: []ir.TypeID{"type/base"}, holds: true},
+			"type/leaf": {supertypes: []ir.TypeID{"type/mid"}},
+		}, map[ir.TypeID]ir.TypeID{"type/mid": "type/base", "type/leaf": "type/mid"}},
+		{"the nearer routing it", map[ir.TypeID]level{
+			"type/base": {holds: true}, "type/mid": {supertypes: []ir.TypeID{"type/base"}, holds: true, routes: []ir.TypeID{"type/leaf"}},
+			"type/leaf": {supertypes: []ir.TypeID{"type/mid"}},
+		}, map[ir.TypeID]ir.TypeID{"type/mid": "type/base"}},
+		{"the farther routing it", map[ir.TypeID]level{
+			"type/base": {holds: true, routes: []ir.TypeID{"type/mid", "type/leaf"}},
+			"type/mid":  {supertypes: []ir.TypeID{"type/base"}, holds: true}, "type/leaf": {supertypes: []ir.TypeID{"type/mid"}},
+		}, map[ir.TypeID]ir.TypeID{"type/leaf": "type/mid"}},
+		{"two at one distance", map[ir.TypeID]level{
+			"type/a": {holds: true}, "type/b": {holds: true, routes: []ir.TypeID{"type/leaf"}},
+			"type/leaf": {supertypes: []ir.TypeID{"type/b", "type/a"}},
+		}, map[ir.TypeID]ir.TypeID{"type/leaf": "type/a"}},
+		{"a cycle back to the discriminator", map[ir.TypeID]level{
+			"type/base": {supertypes: []ir.TypeID{"type/leaf"}, holds: true}, "type/leaf": {supertypes: []ir.TypeID{"type/base"}},
+		}, map[ir.TypeID]ir.TypeID{"type/leaf": "type/base"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			at, _ := unroutedSubtypes(t, validated(t, hierarchyOf(c.levels)))
+			assert.Equal(t, c.want, at)
+		})
+	}
+}
+
+// TestValidate_ASubtypeRoutedOnlyThroughItsSubtypesIsWordedSo holds an
+// abstract subtype, one its discriminator routes no tag to while routing a
+// model below it, to a finding worded as routing only through its subtypes:
+// it has no route of its own. A route by another discriminator below it makes
+// no subtype of the first abstract.
+func TestValidate_ASubtypeRoutedOnlyThroughItsSubtypesIsWordedSo(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name            string
+		levels          map[ir.TypeID]level
+		throughSubtypes map[ir.TypeID]bool
+	}{
+		{"a subtype whose subtype is routed", map[ir.TypeID]level{
+			"type/pet": {holds: true, routes: []ir.TypeID{"type/kitten"}},
+			"type/cat": {supertypes: []ir.TypeID{"type/pet"}}, "type/kitten": {supertypes: []ir.TypeID{"type/cat"}},
+		}, map[ir.TypeID]bool{"type/cat": true}},
+		{"two levels above the routed one", map[ir.TypeID]level{
+			"type/pet": {holds: true, routes: []ir.TypeID{"type/kitten"}}, "type/cat": {supertypes: []ir.TypeID{"type/pet"}},
+			"type/young": {supertypes: []ir.TypeID{"type/cat"}}, "type/kitten": {supertypes: []ir.TypeID{"type/young"}},
+		}, map[ir.TypeID]bool{"type/cat": true, "type/young": true}},
+		{"a subtype routed by a discriminator below it", map[ir.TypeID]level{
+			"type/pet": {holds: true}, "type/cat": {supertypes: []ir.TypeID{"type/pet"}, holds: true, routes: []ir.TypeID{"type/kitten"}},
+			"type/kitten": {supertypes: []ir.TypeID{"type/cat"}},
+		}, map[ir.TypeID]bool{"type/cat": false}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			_, throughSubtypes := unroutedSubtypes(t, validated(t, hierarchyOf(c.levels)))
+			assert.Equal(t, c.throughSubtypes, throughSubtypes)
+		})
+	}
+}
+
+// TestValidate_ACompiledAbstractSubtypeIsWordedSo is the abstract subtype on
+// a compiled document: an entry keys Cat's name to Kitten, which composes Cat,
+// so Cat, pinning nothing, has no route of its own while Pet routes Kitten.
+func TestValidate_ACompiledAbstractSubtypeIsWordedSo(t *testing.T) {
+	t.Parallel()
+	doc := compiledSchemas(t, `    Pet:
+      type: object
+      required: [petType]
+      properties: {petType: {type: string}}
+      discriminator: {propertyName: petType, mapping: {Cat: '#/components/schemas/Kitten'}}
+    Cat: {allOf: [{$ref: '#/components/schemas/Pet'}, {properties: {lives: {type: integer}}}]}
+    Kitten: {allOf: [{$ref: '#/components/schemas/Cat'}, {properties: {age: {type: integer}}}]}
+`)
+	at, throughSubtypes := unroutedSubtypes(t, validated(t, doc))
+	assert.Equal(t, map[ir.TypeID]ir.TypeID{componentType("Cat"): componentType("Pet")}, at)
+	assert.Equal(t, map[ir.TypeID]bool{componentType("Cat"): true}, throughSubtypes)
+}
+
 // TestValidate_AnInlineVariantNoEntryRoutesIsReported is GitHub #1844's own
 // document: its inline variant has no name, and the mapping routes the other
 // variant alone.

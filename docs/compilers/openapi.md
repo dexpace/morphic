@@ -5010,10 +5010,12 @@ does, leaves it to the subtype pinning it. Its name is then decode-only, unless 
 strings; a subtype pinning none is routed by its name, decode-only where its tag refuses it; and a
 subtype an entry routes has its name decode-only. A name an entry keys is never another type's
 route, so a subtype whose name an entry keys elsewhere and whose pins another type takes has no
-route, which `pass/discriminator-unrouted-variant` notes at the base, naming the subtype, as
-`pass/discriminator-missing-variant` reports at the node holding the discriminator. Its `DiscriminatorValue` keeps the tag the
-rule [`discriminator-value`](#discriminator-value) reads, and is no route of the base's: a consumer
-reads a discriminator's routes from its `Mapping` and `DecodeOnlyRoutes` alone. Every route to a type
+route, which `pass/discriminator-unrouted-variant` notes once, at the nearest model above it holding
+a discriminator, naming the subtype, and as routing only through its subtypes where that
+discriminator routes one below it, as `pass/discriminator-missing-variant` reports at the node
+holding the discriminator. Its `DiscriminatorValue` keeps the tag the rule
+[`discriminator-value`](#discriminator-value) reads, and is no route of the base's: a consumer reads
+a discriminator's routes from its `Mapping` and `DecodeOnlyRoutes` alone. Every route to a type
 that is neither the model nor a subtype of it is set aside, the others staying typed: the entries
 kept verbatim in one object, `Unmodeled["openapi:discriminator/mapping"]`, spelled as the source's
 `mapping` writes them, the `defaultMapping` in `Unmodeled["openapi:discriminator/defaultMapping"]`,

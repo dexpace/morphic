@@ -87,6 +87,42 @@ func TestValidate_DiscriminatorRoutesCostLinearWork(t *testing.T) {
 		"bytes around 250, 500, 1000: %v", bytes)
 }
 
+// chainedHolders is n+1 models chained by Base, each holding a discriminator
+// that routes nothing, so each of the n below the top is a subtype no route
+// reaches, below as many discriminators as there are models above it.
+func chainedHolders(n int) *ir.Document {
+	chain := func(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/c%05d", i)) }
+	types := ir.TypeRegistry{}
+	for i := 0; i <= n; i++ {
+		model := &ir.Model{ID: chain(i), Discriminator: &ir.Discriminator{PropertyName: "kind"}}
+		if i > 0 {
+			model.Base = &ir.TypeRef{Target: chain(i - 1)}
+		}
+		types[model.ID] = model
+	}
+	return &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: types}
+}
+
+// TestValidate_UnroutedSubtypesCostLinearWork holds validating chainedHolders
+// to one finding a subtype, at the discriminator nearest above it, and its
+// allocations and bytes to linear growth around three sizes, as
+// TestValidate_DiscriminatorRoutesCostLinearWork does: a finding a pair of
+// discriminator and subtype below it grows with the square of the chain, and
+// so does a walk below each discriminator. It does not run in parallel, since
+// both counts are process-wide.
+func TestValidate_UnroutedSubtypesCostLinearWork(t *testing.T) {
+	var allocs, bytes [3]float64
+	for k, n := range []int{250, 500, 1000} {
+		allocs[k], bytes[k] = costAround(t, n, chainedHolders, func(t *testing.T, size int, diags []ir.Diagnostic) {
+			require.Len(t, withCode(diags, "pass/discriminator-unrouted-variant"), size, "one finding a subtype")
+		})
+	}
+	assert.LessOrEqual(t, allocs[2]-allocs[1], 2.5*(allocs[1]-allocs[0]),
+		"allocations around 250, 500, 1000: %v", allocs)
+	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
+		"bytes around 250, 500, 1000: %v", bytes)
+}
+
 // chainedProperties is n+1 models chained by Base, the top declaring property
 // "property/kind".
 func chainedProperties(n int) (ir.TypeRegistry, ir.TypeID) {
@@ -109,8 +145,8 @@ func chainedProperties(n int) (ir.TypeRegistry, ir.TypeID) {
 // tagging the property the chain's top declares, and n operations each
 // sending the chain's bottom as multipart with that property encoded as a
 // part. Every question is answered yes. A discriminator sits on a model with
-// no subtype, so none has a subtype it leaves unrouted, which would report a
-// finding per pair of discriminator and subtype below it.
+// no subtype, so none has a subtype it leaves unrouted
+// (TestValidate_UnroutedSubtypesCostLinearWork holds those).
 func exposureShapes() map[string]func(n int) *ir.Document {
 	return map[string]func(n int) *ir.Document{
 		"discriminators below a chain tagging its top's property": func(n int) *ir.Document {
