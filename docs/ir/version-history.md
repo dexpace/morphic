@@ -1368,10 +1368,30 @@ it sees. Changes made together in one bump are listed together under it.
   `unevaluatedProperties: false` reaching an `if`, a `dependentSchemas`, a `contains`, an `anyOf` or
   a `oneOf` whose branches may overlap closes no model after composition, the keyword kept, a
   distributed union's once, on the `Union`
-  ([`validation-only`](../compilers/openapi.md#validation-only)) A type list's variant reads its
+  ([`validation-only`](../compilers/openapi.md#validation-only)); the reach reads through a schema
+  writing its reference alone and through each branch of a `oneOf`, so an `if` met there keeps the
+  keyword as written directly. A type list's variant reads its
   schema where it is written, in the dialect written there: the IDs and pointers of the properties
   and nodes beneath a variant, and of what it keeps and reports, move from beneath
   `<pointer>/type/<index>` to the places the source writes them, while each variant's own ID stays
-  ([`type-arrays`](../compilers/openapi.md#type-arrays)) A cycle of models composing one another
+  ([`type-arrays`](../compilers/openapi.md#type-arrays)). A cycle of models composing one another
   whose joined member counts admit no object draws one `openapi/unsatisfiable-schema` warning at its
   member written first ([`additional-properties`](../compilers/openapi.md#additional-properties)).
+  A `contentEncoding` beside a `$ref` to a scalar whose value is read from the text is a `Scalar`
+  over `string` under the encoding, the `$ref` kept under `openapi:$ref`, `degraded_lowering`,
+  where it was the reference keeping the keyword, and `contentMediaType` alone there restricts the
+  reference; beside a `$ref` the content vocabulary is read across every conjunct and the target's
+  chain, the `Encoding` holding the media type and content schema written anywhere, as written flat
+  ([`content-vocabulary`](../compilers/openapi.md#content-vocabulary)). A format and a
+  `contentEncoding` written on different conjuncts lower as written flat: the `Scalar` is over
+  `string` where it was over the format's primitive, a number written as text holds a length as a
+  string's bound, and the format is kept where it is written, where one naming an encoding was
+  dropped ([`string-formats`](../compilers/openapi.md#string-formats)). An entry's `type` naming
+  exactly the kinds an `allOf` electing no entry lowers to is no longer kept under `openapi:type`,
+  and an entry kept whole for content its conjuncts write otherwise is kept `no_ir_home`, where its
+  `type` made it `degraded_lowering`; a `type` naming more is kept as before
+  ([`allof-refinement`](../compilers/openapi.md#allof-refinement)). A `type` every member of an
+  `enum` lowering to a `Union` of `Literal`s is a value of, a 3.0 `nullable` admitting a null
+  member, is no longer kept on the union under `openapi:type`: on the golden spec, nine response
+  properties named `errors` lose it, their info naming `items` alone
+  ([`enum-const`](../compilers/openapi.md#enum-const)).
