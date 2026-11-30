@@ -3147,8 +3147,9 @@ before the report of what its readers leave unread.
 ### `allof-redeclared-property`
 
 `allOf` intersection folds a field declared in more than one entry into one `Property`
-([models](../ir/models.md#the-flattening)), which keeps the first declaration's identity unless
-another model carries that declaration. The fold reads every declaration of the field at once,
+([models](../ir/models.md#the-flattening)), which keeps the identity of the declaration whose
+pointer, its `allOf` indices erased, is shortest, then least so erased, then least as written,
+unless another model carries that declaration. The fold reads every declaration of the field at once,
 once every type has lowered, and decides each fact from the whole set, so neither the order of the
 entries nor where a component is declared decides what the field holds; declaration order breaks
 only a tie, and the merge reports each one. One judgment compares two declarations' types and
@@ -3322,7 +3323,11 @@ most declarations' types. Of those holding as many, the later wins, where a spec
 specialization, as the flattening reads it ([models](../ir/models.md#the-flattening)): a failure
 response composing a success envelope and then a failure schema takes the failure's `success`. Of
 declarations of one type at distinct nodes, as copies of one schema are, the node whose ID sorts
-first stands for the rest, so no order decides which the field names. A declaration's type within
+first stands for the rest, so no order decides which the field names. A node's notes, its
+examples and a `readOnly` or `writeOnly` it keeps say nothing of what it admits, so two nodes
+differing in them alone are one type; a copy only the model holds that says a note the node the
+field takes does not gives it to a node the merge builds of the two, and one saying a note
+otherwise is reported and kept verbatim, as a meeting reports a detail. A declaration's type within
 every other's is the intersection, and it wins whatever the order. Each declaration whose type the
 winner's is the same as or narrower than, or meets, folds into the field, which adopts its shape
 detail; every other one is dropped. So `int32`, `uint32` and `uint16` fold to `uint16` with nothing
@@ -3359,9 +3364,10 @@ or through an alias, and one of them a model, the field's type is a `Model` the 
 anonymous, holding no property of its own, and composing each of those types once as a written
 `allOf` of them composes ([`allof-classification`](#allof-classification)). The one written as the
 only `$ref`, or else the first `$ref` whose type takes part in a discriminator hierarchy, is its
-`Base`, and the rest are `Mixins` in declaration order. The fold reads the hierarchy off the types:
-a `Model` or a `Union` holding a discriminator its source declares, or a `Model` one of whose
-supertypes does, at any depth. So a field declared as `Meeting` and as an inline object
+`Base`, and the rest are `Mixins` in declaration order. The fold reads the hierarchy off the source
+as a written `allOf` does: the declaration writes a `$ref` whose run ends on a schema declaring a
+discriminator or composing, at any depth, one that does, read in the declaration's own document.
+Two models composing one set of parts are copies whatever order they list their `Mixins` in. So a field declared as `Meeting` and as an inline object
 names one type holding both, whichever entry comes first, rather than flattening them into one
 property list. Whatever another declaration's type holds adds no conjunct: a `{}` or an alias of it
 read as one, a model saying
@@ -3375,19 +3381,21 @@ among them, leaves the choice to the rule above. Every declaration then folds in
 field, so none is dropped for its type, and each conjunct keeps the node its own pointer denotes.
 The minted model's ID is in the `composed` namespace ([identity](../ir/identity.md#the-id-grammar),
 [models](../ir/models.md#composition-beside-a-union)), so no `$ref` reaches it, and derives from the
-declaration naming the field, which its provenance records: the last declaration to widen the schema
-holding them all, so the first outside the entry holding the first declaration. A model and a
-wrapper it flattens can share a first declaration or a last one while folding different
-sets, and not this one. Folds of one set share the one node, as the variants of a distributed union
-do.
+fold's key, which its provenance records: `<schema>/allOf/properties/<name>`, the schema the
+narrowest holding every declaration, where no schema is written, since an `allOf` holds entries by
+index. So the key is a function of the set of declarations, which no order moves, and a model and a
+wrapper it flattens folding different sets hold them in different schemas. Folds of one set share
+the one node, as the variants of a distributed union do. Every node a fold mints takes the field's
+name as its hint, a node beneath it the field's with its position's suffix, and none reads a
+declaration's `title`.
 
 A `$ref` to an `allOf` entry or wrapper makes a model carrying the declarations under it and not
 the others, so one declaration can stand on two models whose fields differ. Where a node stands at a
 schema inside the one holding every declaration that holds the first, the field is a different
 property from that node's: it takes a `PropertyID` in the `composed` namespace, derived from the
-declaration naming it, and its provenance points at that declaration, and the model's discriminator
-follows it.
-Every other fold keeps the first declaration's identity, which the walk has already handed out.
+fold's key, and its provenance points at that key, and the model's discriminator follows it.
+Every other fold keeps the identity of the declaration its pointer elects, which the walk has
+already handed out.
 
 The relation between kinds is stated over JSON instances, so that a narrowing, which is adopted
 silently, holds in every reading. Its value-domain half is `PrimitiveKind.StrictlyWithin`
@@ -3403,20 +3411,26 @@ A narrower type wins in either order, the intersection being that type, and is n
 field admits null only where every declaration folded into it does, and a null any of them writes is
 judged against that: a `default: null` or a null example is refused where the merged field does not
 admit null, a declaration of the field's own type included. The top type admits null whatever its
-bit says, and one folded under another type says nothing of null. A `default` or `examples` a
-broader declaration gives is taken only where the winning type admits it, judged per keyword and all
-or nothing. The winning type admits a value by its kind, by the `full-time` grammar where it is a
-`Scalar` hoisted for `time`, and by the constraints its node carries:
-each bound, `multipleOf`, a length counted in code points, an item or property count and
-`uniqueItems`, while a `pattern`, which nothing here evaluates, admits no string. Every
+bit says, and one folded under another type says nothing of null. A declaration admitting null
+alone is within one the value admission reader (`ir.ValueAdmissionReader`) says admits null,
+disjoint from one it says does not, and unrelated where it cannot tell; two value sets sharing no
+member but null meet at null alone, the closed `Enum` of no member at the fold's key behind a
+nullable reference, which keeps each set a declaration the model holds alone gives verbatim under
+the key its pointer below that schema names, with an info `openapi/degraded-construct` each. A
+`default` or `examples` a broader declaration gives is taken only where the run's value admission
+reader says the field's type admits it, judged per keyword and all or nothing: a union by its
+variants, a model by its composition, a kind by its grammar, the `full-time` grammar where a
+`Scalar` is hoisted for `time`, and the constraints a node carries, each bound, `multipleOf`, a
+length counted in code points, an item or property count and `uniqueItems`, while a `pattern`,
+which nothing here evaluates, leaves it unknown, so no value beside one is taken. A keyword another
+declaration keeps verbatim with no IR home is read by its keyword. Every
 declaration's value is held by the same checks to each bound the field keeps that another
 declaration brought, on the property or on a node. A value is its declaration's own to answer for
 against a bound it states itself at the value the field keeps, so a default its own bound refuses
 stays, and against its own type where that is the field's but for bounds; a node the merge builds
 can hold members or values the declaration's own does not, so a value written beside it is judged
-against that node. Nothing
-judges a value against a model, and no declaration's type is a composed field's own, so a composed
-field takes no value but a null it admits. A value the field does not take is reported in an info
+against that node. No declaration's type is a composed field's own, so a composed field takes a
+value every model it composes admits. A value the field does not take is reported in an info
 `openapi/degraded-construct` at
 each declaration that wrote it, which is kept verbatim beside the field. Of the values it takes, the
 last written is kept, and a declaration giving another is reported and kept; two values are one
@@ -3452,7 +3466,7 @@ first, compared token by token with an array index read as its number, so `allOf
 write alike is one where it writes no relative `$ref`, or both read it against one base: under an
 `$id` naming another URI, a `$ref` spelled alike names another schema.
 
-A field keeping the first declaration's identity keeps that declaration's pointer, and either way it
+A field keeping a declaration's identity keeps that declaration's pointer, and either way it
 names the heuristic that promoted its deprecation or its redaction from an extension, wherever the
 one it keeps came from, and no other. So a field names one source. `Provenance` holds one pointer, and what a
 folded declaration adds lands on the field with no record of which wrote it, so writing a keyword on
