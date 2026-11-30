@@ -37,6 +37,9 @@ import (
 // of null alone is an Enum with no member.
 func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
 	schema, written := site.set, site.written
+	if typeExcludesEnumMember(schema) {
+		return lowerNullTypedEnum(loweringContext, ts, site)
+	}
 	members := site.enumMembers(loweringContext)
 	var diags []ir.Diagnostic
 	takes := site.boundTakes(loweringContext)
@@ -63,7 +66,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			return &ir.Any{TypeCommon: common}
 		}
 		entries := readEnum(members)
-		diags = append(diags, enumRepeats(loweringContext, entries, written)...)
+		diags = append(diags, enumRepeats(loweringContext, schema, entries, written)...)
 		kept, keptDiags := enumEntries(loweringContext, schema, entries, written)
 		diags = append(diags, keptDiags...)
 		members, memberPrimitive, ok := enumMembers(kept, common.ID)
@@ -97,6 +100,52 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		return td, valueSetReads(loweringContext, site.set, td) | valueSetBoundsRead(site.set, td, takes)
 	})
 	return built, diags
+}
+
+// typeExcludesEnumMember reports whether schema writes a type naming null
+// alone beside an enum listing a member that is not null, which the type
+// decides over (docs/compilers/openapi.md#null-alone).
+func typeExcludesEnumMember(schema *statement.Schema) bool {
+	return typeOfNullAlone(schema) && slices.ContainsFunc(schema.Enum(), func(node *yaml.Node) bool { return !isNullValue(node) })
+}
+
+// lowerNullTypedEnum lowers a value set whose type of null alone excludes a
+// member of the enum beside it (typeExcludesEnumMember): the type decides, so
+// it is the node of null alone (lowerNullAlone), the type read and the enum
+// left unread, which keepUnread keeps verbatim, each member it excludes
+// reported where it is written (excludedEnumMembers).
+func lowerNullTypedEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
+	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		td := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
+		return td, valueSetReads(loweringContext, site.set, td)&^keyBit("enum") | keyBit("type")
+	})
+	entries := readEnum(site.set.Enum())
+	return built, slices.Concat(enumRepeats(loweringContext, site.set, entries, site.written), excludedEnumMembers(loweringContext, entries, site.written))
+}
+
+// excludedEnumMembers reports each of entries, the enum written at pointer
+// beside a type of null alone, that is not null: no value of that type, so no
+// instance matches it, the enum being kept verbatim.
+func excludedEnumMembers(loweringContext lowering.Ctx, entries []enumEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+	var diags []ir.Diagnostic
+	for _, enumEntry := range entries {
+		if enumEntry.isNull() {
+			continue
+		}
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer+ids.Ptr("enum", strconv.Itoa(enumEntry.index)),
+			"enum member %s is no value of the declared type null, which JSON Schema conjoins with enum and which decides "+
+				"over it, so no instance matches it; the enum is kept verbatim under Unmodeled", describeEntry(enumEntry)))
+	}
+	return diags
+}
+
+// describeEntry spells an enum entry for a message: its value, or, for one
+// converting to none, its node's text.
+func describeEntry(enumEntry enumEntry) string {
+	if enumEntry.err != nil {
+		return strconv.Quote(enumEntry.node.Value)
+	}
+	return describeValue(enumEntry.val)
 }
 
 // boundTakes returns the kinds whose value bounds the node vs's enum lowers
@@ -172,10 +221,13 @@ func (e enumEntry) isNull() bool { return e.err == nil && e.val.Kind == ir.Value
 // admit no instance, since JSON Schema conjoins enum with the keywords beside
 // it, and each is reported at itself as a warning: a null where those keywords
 // exclude null, which nothing then holds, and a value no type s declares
-// admits, a type of null included, which is kept as written beside the type
-// kept verbatim as unread.
+// admits, kept as written beside the type kept verbatim as unread. An enum of
+// null alone a conjunct beside it excludes is the conjuncts' report instead
+// (nullExcludedOnlyBeside).
 func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries []enumEntry, pointer jsontext.Pointer) ([]enumEntry, []ir.Diagnostic) {
 	admitsNull := slices.ContainsFunc(entries, enumEntry.isNull) && schemaAdmitsNull(loweringContext, schema)
+	reported := !admitsNull && (slices.ContainsFunc(entries, func(e enumEntry) bool { return !e.isNull() }) ||
+		!nullExcludedOnlyBeside(loweringContext, schema))
 	types := schema.Types()
 	kept := make([]enumEntry, 0, len(entries))
 	var diags []ir.Diagnostic
@@ -183,7 +235,7 @@ func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries
 		at := pointer + ids.Ptr("enum", strconv.Itoa(enumEntry.index))
 		switch {
 		case enumEntry.isNull():
-			if !admitsNull {
+			if reported {
 				diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
 					"enum member null admits no instance: a keyword beside the enum excludes null, and JSON "+
 						"Schema conjoins the two; the member is dropped, and the reference admits no null"))
@@ -457,15 +509,26 @@ func keepElectedSet(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, site 
 // node of null alone (lowerNullAlone), so no Literal holds a null
 // (docs/ir/containers.md#literals). Where a keyword beside the const excludes
 // null, the position admits nothing, which is reported at the const as
-// enumEntries reports such a member.
+// enumEntries reports such a member, and where only a conjunct beside it does,
+// by the report of conjuncts sharing no value (nullExcludedOnlyBeside).
 func nullConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
 	built := lowerNullAlone(loweringContext, ts, site)
-	if schemaAdmitsNull(loweringContext, site.set) {
+	if schemaAdmitsNull(loweringContext, site.set) || nullExcludedOnlyBeside(loweringContext, site.set) {
 		return built, nil
 	}
 	return built, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.written+ids.Ptr("const"),
 		"const null admits no instance: a keyword beside the const excludes null, and JSON Schema "+
 			"conjoins the two; lowered as an enum with no member, and the reference admits no null")}
+}
+
+// nullExcludedOnlyBeside reports whether what keeps null out of schema, a value
+// set of null alone, is a conjunct beside it, its own keywords admitting null:
+// the position's report of conjuncts sharing no value says so, as it says it
+// of a value set of any other value, so the member draws none of its own
+// (docs/compilers/openapi.md#enum-const).
+func nullExcludedOnlyBeside(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema))
+	return !ownNull(loweringContext, schema, nullSkip{}, nullVerdictStore(loweringContext).settled).forbids(loweringContext)
 }
 
 // lowerNullAlone hoists at the site's position the node its schema, whose own
@@ -708,12 +771,15 @@ func enumMemberForm(irValue ir.Value) (ir.PrimitiveKind, string, bool) {
 	}
 }
 
-// enumRepeats reports each entry of the enum at pointer whose value an earlier
-// entry already holds, at the repeat's own pointer. It reads the list as written,
-// so a repeat is reported whether the set lowers to an Enum or a Union, and a
-// repeated null though no member holds one. Values compare by valueKey, so a
-// repeat in an Enum is a member whose ID ends in its occurrence number.
-func enumRepeats(loweringContext lowering.Ctx, entries []enumEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+// enumRepeats reports each entry of schema's enum, written at pointer, whose
+// value an earlier entry already holds, at the repeat's own pointer. It reads
+// the list as written, so a repeat is reported whether the set lowers to an
+// Enum or a Union. A repeated null is reported as what holds it, the
+// reference, which admits null once; where a keyword excludes null, the drop
+// is reported (enumEntries) and the repeat is not. Values compare by
+// valueKey, so a repeat in an Enum is a member whose ID ends in its occurrence
+// number.
+func enumRepeats(loweringContext lowering.Ctx, schema *statement.Schema, entries []enumEntry, pointer jsontext.Pointer) []ir.Diagnostic {
 	firstAt := make(map[string]int, len(entries))
 	var diags []ir.Diagnostic
 	for _, enumEntry := range entries {
@@ -726,9 +792,15 @@ func enumRepeats(loweringContext lowering.Ctx, entries []enumEntry, pointer json
 			firstAt[key] = enumEntry.index
 			continue
 		}
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DuplicateEnumValue,
-			pointer+ids.Ptr("enum", strconv.Itoa(enumEntry.index)),
-			"enum value repeats the entry at index %d; every occurrence is kept", first))
+		at := pointer + ids.Ptr("enum", strconv.Itoa(enumEntry.index))
+		switch {
+		case !enumEntry.isNull():
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DuplicateEnumValue, at,
+				"enum value repeats the entry at index %d; every occurrence is kept", first))
+		case schemaAdmitsNull(loweringContext, schema):
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DuplicateEnumValue, at,
+				"enum value null repeats the entry at index %d; the reference to this position admits null once", first))
+		}
 	}
 	return diags
 }

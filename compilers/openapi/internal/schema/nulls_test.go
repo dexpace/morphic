@@ -152,10 +152,12 @@ func TestNullableInference_EachShapeReadsByItsVersion(t *testing.T) {
 			"{$ref: '#/components/schemas/Plain', type: string, nullable: true}", "",
 			inferred(componentID("Plain")), ir.TypeRef{Target: componentID("Plain")}, at + "/nullable",
 			"lands on excludes null", ""},
+		// Two references in one conjunction leave the policy nothing to widen:
+		// it reads a null as one reference or null.
 		{"3.0 beside a $ref, a type and an allOf excluding null, which compose", "3.0.3",
 			"{$ref: '#/components/schemas/Free', type: object, nullable: true, allOf: [{$ref: '#/components/schemas/Pet'}]}",
 			"    Free: {}\n",
-			inferred(anonymous), ir.TypeRef{Target: anonymous}, at + "/nullable", "allOf entry", ""},
+			ir.TypeRef{Target: anonymous}, ir.TypeRef{Target: anonymous}, "", "", ""},
 		{"3.1 in an allOf entry of the target a $ref lands on", "3.1.0", "{$ref: '#/components/schemas/N'}",
 			"    N: {allOf: [{type: string, nullable: true}]}\n",
 			inferred(componentID("N")), ir.TypeRef{Target: componentID("N")}, "/components/schemas/N/allOf/0/nullable",
@@ -285,10 +287,8 @@ func chainSpec(version, end string, n int) string {
 }
 
 // TestNullableInference_ALongChainOfAliasesReadsAsAShortOne pins how a $ref's
-// chain is read: hop by hop, so each alias's keywords count, but in a loop
-// the chain's own length bounds rather than from the walk's budget. Charged
-// per hop, a chain longer than the budget would read as silent and drop the
-// null its end admits.
+// chain is read: hop by hop, so each alias's keywords count, and at any
+// length, so a long chain keeps the null its end admits.
 func TestNullableInference_ALongChainOfAliasesReadsAsAShortOne(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{1, maxChainProbe} {
@@ -447,12 +447,13 @@ func TestNullableInference_AnEntryWidensTheAllOfHoldingIt(t *testing.T) {
 	// The `true` beside an entry's $ref is a conjunct of the position, as on an
 	// entry of its own: it folds beside an entry writing none, and an entry
 	// writing `false`, which at 3.0 equals the keyword left out, writes none.
+	// The string beside the allOf excludes null, so the policy widens nothing.
 	for name, tc := range map[string]struct {
 		entry, description string
 		nullable           bool
 	}{
-		"nullable false": {"{nullable: false, description: d}", "d", true},
-		"none":           {"{description: d}", "d", true},
+		"nullable false": {"{nullable: false, description: d}", "d", false},
+		"none":           {"{description: d}", "d", false},
 	} {
 		src := openapitest.HolderSpec("3.0.3",
 			"{type: string, allOf: [{$ref: '#/components/schemas/Plain', nullable: true}, "+tc.entry+"]}", "")
@@ -461,6 +462,8 @@ func TestNullableInference_AnEntryWidensTheAllOfHoldingIt(t *testing.T) {
 		assert.Equal(t, tc.description, propertyOf(t, doc, "Holder", "p").Docs.Description, name)
 	}
 
+	// A union beside the reference conjoins with it, so the policy widens
+	// nothing there, however the union lowers.
 	for name, tc := range map[string]struct{ union, code string }{
 		"degraded":    {"oneOf: [{$ref: '#/components/schemas/Pet'}], anyOf: [{$ref: '#/components/schemas/Toy'}]", diag.DegradedConstruct},
 		"distributed": {"oneOf: [{$ref: '#/components/schemas/Pet'}, {$ref: '#/components/schemas/Toy'}]", diag.CompositionLowering},
@@ -469,16 +472,17 @@ func TestNullableInference_AnEntryWidensTheAllOfHoldingIt(t *testing.T) {
 			"    Toy: {type: object, properties: {kind: {type: string}}}\n")
 		doc, diags = compileNullable(t, besideUnion, false)
 		require.True(t, openapitest.HasDiagCodeAt(diags, tc.code, "/components/schemas/Holder/properties/p"), name)
-		assert.True(t, holderP(t, doc).Nullable, "%s: so does one beside a union, as beside the allOf", name)
-		assert.NotEmpty(t, holderP(t, doc).Inferred, name)
+		assert.False(t, holderP(t, doc).Nullable, "%s: a union beside the reference widens nothing", name)
+		assert.Empty(t, withCode(diags, diag.InferredNullable), name)
 	}
 
 	properties := openapitest.HolderSpec("3.0.3",
 		"{allOf: [{$ref: '#/components/schemas/Pet'}, {nullable: true, properties: {a: {type: string}}}]}", "")
-	doc, _ = compileNullable(t, properties, false)
+	doc, diags = compileNullable(t, properties, false)
 	kept, ok := doc0Model(doc)
 	require.True(t, ok)
-	assert.Contains(t, kept.Unmodeled, "openapi:nullable", "a nullable that folds nothing is kept under its own key")
+	assert.NotContains(t, kept.Unmodeled, "openapi:nullable", "the policy reads the nullable, which widens nothing past the structure")
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnwidenedNullable, "/components/schemas/Holder/properties/p/allOf/1/nullable"))
 
 	off, offDiags := compileNullable(t, src, true)
 	model, ok := doc0Model(off)
@@ -1021,9 +1025,10 @@ func TestSchema_RefNullableAtNonPropertyPosition(t *testing.T) {
 // TestNullAlone_ReadsTheSchemasOwnKeywords holds the predicate a schema of null
 // alone and a union's null branch are read by
 // (docs/compilers/openapi.md#null-alone): own keywords leaving no value but
-// null, and a null admitted as the policy in force reads it. A schema writing a
-// $ref or a combinator beside them admits what those do too, so it is none,
-// whatever its own keywords say.
+// null, a type of null alone deciding over an enum beside it, and a null
+// admitted as the policy in force reads it. A schema writing a $ref or a
+// combinator beside them admits what those do too, so it is none, whatever its
+// own keywords say, and so is one writing an empty enum.
 func TestNullAlone_ReadsTheSchemasOwnKeywords(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1045,7 +1050,8 @@ func TestNullAlone_ReadsTheSchemasOwnKeywords(t *testing.T) {
 		{version: "3.1.0", schema: `{type: [string, "null"]}`},
 		{version: "3.1.0", schema: `{type: string, enum: [null]}`},
 		{version: "3.1.0", schema: `{type: string, const: null}`},
-		{version: "3.1.0", schema: `{type: "null", enum: [null, a]}`},
+		{version: "3.1.0", schema: `{type: "null", enum: [null, a]}`, on: true, off: true},
+		{version: "3.1.0", schema: `{type: "null", enum: [a]}`},
 		{version: "3.1.0", schema: `{type: "null", enum: []}`},
 		{version: "3.1.0", schema: `{const: null, enum: [null, a]}`},
 		{version: "3.1.0", schema: `{$ref: '#/components/schemas/Nil'}`},

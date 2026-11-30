@@ -380,11 +380,12 @@ func disagreed(loweringContext lowering.Ctx, bs *statement.Schema, residue []str
 // bounds the position has a field for, of which a value bound is read where the
 // entry's own types take it too (writerTakes), and a `nullable` folds where
 // the null reader reads it as declared (declaresNullable), whatever the
-// policy, or where the policy reads it (nullableRead) and foldsNullable says so.
+// policy, or where the policy reads it (nullableRead), the null verdict reading
+// it for the conjunction whichever object writes it
+// (docs/compilers/openapi.md#nullable).
 func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, homes boundHomes) bool {
 	if keyword == "nullable" {
-		return declaresNullable(loweringContext, bs) ||
-			loweringContext.NullableInference.Honours() && nullableRead(loweringContext, bs) && foldsNullable(bs)
+		return declaresNullable(loweringContext, bs) || loweringContext.NullableInference.Honours() && nullableRead(loweringContext, bs)
 	}
 	if slices.Contains(valueConstraintKeywords, keyword) {
 		return (homes.textKeeps|homes.textMet.consumedFrom(bs))&keyBit(keyword) != 0 || taken(writerTakes(homes.value, bs), keyword)
@@ -409,22 +410,10 @@ var itemsGroup = []string{"items", "prefixItems", "additionalItems"}
 
 // declaresNullable reports whether bs writes a `nullable: true` beside its
 // `type` in a dialect defining the keyword, where it adds null to that type as
-// a declared fact (writtenKinds): the null reader reads it into the
+// a declared fact (declaredTypeVerdict): the null verdict reads it into the
 // conjunction whatever the policy, so it is never left unread.
 func declaresNullable(loweringContext lowering.Ctx, bs *statement.Schema) bool {
-	at, placed := siteOf(bs)
-	defines := loweringContext.SchemaRules().Defines("nullable")
-	if placed {
-		defines = definesNullableIn(loweringContext, at.Doc)
-	}
-	return defines && writesType(bs) && nullableTrue(bs)
-}
-
-// foldsNullable reports whether `nullable` on the entry bs speaks for the whole
-// composition: an entry writing properties declares a shape of its own, which
-// its `nullable` reads as describing, so it stays conjoined with the rest.
-func foldsNullable(bs *statement.Schema) bool {
-	return !hasKey(bs, "properties")
+	return definesNullableFor(loweringContext, bs) && writesType(bs) && nullableTrue(bs)
 }
 
 // positionFoldedEntries returns the voices of s, written at pointer, as a

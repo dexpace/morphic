@@ -371,7 +371,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 			// owns keeps the union, as one beside the allOf is kept
 			// (lowerBesideUnmodeledUnion).
 			var aliasDiags []ir.Diagnostic
-			built, aliasDiags = internAlias(loweringContext, ts, schema, pointer, ir.TypeRef{Target: built.id}, st)
+			built, aliasDiags = internAlias(loweringContext, ts, schema, pointer, scalarBase(loweringContext, schema, st, built.id), st)
 			bodyDiags = append(bodyDiags, aliasDiags...)
 		}
 		afterDiags = append(afterDiags, keptEntryUnion(loweringContext, ts, schema, pointer, built)...)
@@ -576,9 +576,9 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 // the allOf, as if none were written (besideAllOf), or, where bottom says its
 // allOf is the bottom, the allOf (composing). It is what lower lowers schema
 // by where no entry of the allOf decides the position (dispatchAt), so a
-// reader asking ahead of the build what those keywords build asks it too. The
-// caller reads bottom once, before it (bottomAt), as the
-// null reading asks this dispatch in turn (unionNullReading).
+// reader asking ahead of the build what those keywords build asks it too
+// (buildsModel). The caller reads bottom once, before it (bottomAt), and hands
+// it to every reader of the dispatch.
 func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
 	dispatchValue := dispatchOf(schema)
 	switch {

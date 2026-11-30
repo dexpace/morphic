@@ -489,7 +489,7 @@ var rules = map[string][]string{
 	// of the compiler package from here is the cycle the extraction removed. It
 	// reads each schema from its statement and imports none of the library's
 	// schema model, which modelHolders holds it to by type.
-	"compilers/openapi/internal/schema": {module + "/ir", module + "/compilers/compile",
+	"compilers/openapi/internal/schema": {module + "/ir", module + "/ir/irfacts", module + "/compilers/compile",
 		module + "/compilers/openapi/internal/annotation",
 		module + "/compilers/openapi/internal/reftable",
 		module + "/compilers/openapi/internal/reftable/typed",

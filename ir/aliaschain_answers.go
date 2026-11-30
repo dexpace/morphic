@@ -22,6 +22,9 @@ type AliasChainAnswers[T any] struct {
 
 // NewAliasChainAnswers answers answerAtEnd for the type a chain ends on, and
 // answerFromNext for an alias from its scalar and its Base target's answer.
+// Each answer is held for the life of the answers, so both read only what
+// stays as it is while they are asked: a fact of the end that may change
+// between questions is the caller's to read when asked.
 func NewAliasChainAnswers[T any](index *AliasChainIndex, answerAtEnd func(TypeID, TypeDef) T,
 	answerFromNext func(*Scalar, T) T) *AliasChainAnswers[T] {
 	return &AliasChainAnswers[T]{index: index, answerAtEnd: answerAtEnd, answerFromNext: answerFromNext, answers: map[int]T{}}

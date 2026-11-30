@@ -64,6 +64,11 @@ type CaseDocument struct {
 	// Reason says why not, required when Carried is false and Absent is set
 	// (presence).
 	Reason string
+	// RelocateAbsent is true where the case at Absent is written in another
+	// spelling than this one, whose coordinates Equal.Relocate maps this
+	// case's into: the presence oracle then compares the documents relocated,
+	// as the spelling oracle compares a spelling with its partner (presence).
+	RelocateAbsent bool
 	// Replaces is true where the construct replaces a member the case's target
 	// writes, so the case at Absent still writes the keyword and is no case
 	// without it: the construct is held to Other alone (presence).

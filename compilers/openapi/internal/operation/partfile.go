@@ -149,40 +149,24 @@ func partContentFile(serviceContext service.Ctx, contentTypes []string) partFile
 // rawTuple reports whether every element tuple admits is raw bytes (rawBytes):
 // each of ElementTypes and, where elements may follow them, Rest. A tuple
 // admitting no element at all is no file.
-func rawTuple(node func(ir.TypeID) (ir.TypeDef, bool), tuple *ir.Tuple) bool {
+func rawTuple(chains *runChains, tuple *ir.Tuple) bool {
 	if len(tuple.ElementTypes) == 0 && tuple.Rest == nil {
 		return false
 	}
 	for _, element := range tuple.ElementTypes {
-		if !rawBytes(node, element) {
+		if !rawBytes(chains, element) {
 			return false
 		}
 	}
-	return tuple.Rest == nil || rawBytes(node, *tuple.Rest)
+	return tuple.Rest == nil || rawBytes(chains, *tuple.Rest)
 }
 
 // rawBytes reports whether ref ends in bytes that travel raw, through the alias
 // scalars a hoisted position puts over the primitive, none of which re-encodes
-// it: a `format: byte` element is base64 text. The walk is bounded by
-// maxBodyAliasHops.
-func rawBytes(node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef) bool {
-	id := ref.Target
-	for range maxBodyAliasHops {
-		td, found := node(id)
-		if !found {
-			return false
-		}
-		switch t := td.(type) {
-		case *ir.Primitive:
-			return t.PrimitiveKind == ir.PrimitiveBytes
-		case *ir.Scalar:
-			if t.Base == nil || t.Encoding != nil && t.Encoding.Name != "" {
-				return false
-			}
-			id = t.Base.Target
-		default:
-			return false
-		}
-	}
-	return false
+// it: a `format: byte` element is base64 text. A chain naming no node or
+// meeting an alias twice ends in none (runChains.end).
+func rawBytes(chains *runChains, ref ir.TypeRef) bool {
+	td, _, _ := chains.end(ref.Target)
+	primitive, isPrimitive := td.(*ir.Primitive)
+	return isPrimitive && primitive.PrimitiveKind == ir.PrimitiveBytes && chains.firstEncoding(ref.Target) == ""
 }

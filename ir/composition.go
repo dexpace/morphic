@@ -4,6 +4,7 @@
 package ir
 
 import (
+	"iter"
 	"math"
 	"slices"
 )
@@ -106,23 +107,61 @@ func ComposedOf(typeDef TypeDef) []TypeID {
 	return parts
 }
 
-// aliasTarget follows a chain of alias scalars to the type it stands for,
-// returning id unchanged when it names no alias, and taking a step from *left
-// for each scalar it reads through. The IR permits a cyclic chain, so a visited
-// set ends the walk, at the first type it meets twice. It reports false when
-// *left ran out first.
+// aliasTarget follows a chain of alias scalars to the type it stands for
+// (aliasChain), returning id unchanged when it names no alias, and taking a
+// step from *left for each scalar it reads through. A chain ending before an ID
+// the registry lacks, or before the first type it meets twice, stands for that
+// ID. It reports false when *left ran out first.
 func aliasTarget(doc *Document, id TypeID, left *int) (TypeID, bool) {
-	seen := make(map[TypeID]bool)
-	for {
-		base, alias := AliasBase(doc.Types, id)
-		if !alias || seen[id] {
-			return id, true
+	end := id
+	for typeID, scalar := range aliasChain(registryLookup(doc.Types), id) {
+		if scalar == nil {
+			return typeID, true
 		}
 		if !take(left) {
 			return "", false
 		}
-		seen[id] = true
-		id = base
+		end = scalar.Base.Target
+	}
+	return end, true
+}
+
+// aliasChain yields the types a chain from id passes, id first, each alias
+// scalar with a Base beside its node, then the first type that is none,
+// beside nil. It stops before an ID node finds nothing for, a typed nil among
+// them, and before the first ID it meets twice, so a chain ending there ends
+// on an alias, whose Base names that ID; its seen-set bounds it by the
+// registry's size.
+func aliasChain(node func(TypeID) (TypeDef, bool), id TypeID) iter.Seq2[TypeID, *Scalar] {
+	return func(yield func(TypeID, *Scalar) bool) {
+		var seen map[TypeID]bool
+		for {
+			typeDef, held := node(id)
+			if !held || IsNilTypeDef(typeDef) || seen[id] {
+				return
+			}
+			scalar, alias := typeDef.(*Scalar)
+			if !alias || scalar.Base == nil {
+				yield(id, nil)
+				return
+			}
+			if !yield(id, scalar) {
+				return
+			}
+			if seen == nil {
+				seen = map[TypeID]bool{}
+			}
+			seen[id] = true
+			id = scalar.Base.Target
+		}
+	}
+}
+
+// registryLookup is the lookup of types, as aliasChain reads a registry.
+func registryLookup(types TypeRegistry) func(TypeID) (TypeDef, bool) {
+	return func(id TypeID) (TypeDef, bool) {
+		typeDef, held := types[id]
+		return typeDef, held
 	}
 }
 

@@ -28,3 +28,11 @@ union, an enum — the node it owns is a `Scalar` standing over it. So a consume
 must expect a non-scalar and stop there rather than assume a restriction chain; `Constraints` and
 annotations on such a node bind the position, not the target. `pass/validate` reads composition and
 discriminator subtyping through exactly this edge.
+
+A use's bit decides its null. A reference's `Nullable` is the null of the position it stands at, and
+a scalar's `Base.Nullable` is what the scalar's own schema admits, an alias's and a restriction's
+alike, so a consumer reads whether a use admits null from the reference alone and never from a
+`Base` along the chain it names: a use of a scalar whose `Base` admits null excludes null where its
+own bit is false. One exception holds: a reference whose chain ends at the top type admits null
+whatever its bit, the top type admitting every value
+([type graph](./type-graph.md#type-references)).

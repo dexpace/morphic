@@ -109,13 +109,12 @@ func TestLargerAndSmallerNumber_OrderMagnitudesAtAnyScale(t *testing.T) {
 			require.NoError(t, err, "%q is a literal a schema may write", tc.b)
 
 			for _, pair := range [][2]ir.BigVal{{a, b}, {b, a}} {
-				larger, ok := largerNumber(pair[0], pair[1])
-				require.True(t, ok, "%s and %s have an order", pair[0], pair[1])
-				assert.Equal(t, ir.BigVal(tc.larger), larger, "larger of %s and %s", pair[0], pair[1])
+				require.True(t, Meets(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]}), "%s and %s have an order", pair[0], pair[1])
+				larger := Constraints(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]}).Min
+				assert.Equal(t, ir.BigVal(tc.larger), *larger, "larger of %s and %s", pair[0], pair[1])
 
-				smaller, ok := smallerNumber(pair[0], pair[1])
-				require.True(t, ok, "%s and %s have an order", pair[0], pair[1])
-				assert.Equal(t, ir.BigVal(tc.smaller), smaller, "smaller of %s and %s", pair[0], pair[1])
+				smaller := Constraints(&ir.Constraints{Max: &pair[0]}, &ir.Constraints{Max: &pair[1]}).Max
+				assert.Equal(t, ir.BigVal(tc.smaller), *smaller, "smaller of %s and %s", pair[0], pair[1])
 			}
 		})
 	}
@@ -126,13 +125,11 @@ func TestLargerAndSmallerNumber_OrderMagnitudesAtAnyScale(t *testing.T) {
 // magnitude is decided by which came first.
 func TestLargerAndSmallerNumber_KeepTheFirstSpellingOfOneNumber(t *testing.T) {
 	t.Parallel()
-	for _, meet := range []func(bigVal, irBigVal ir.BigVal) (ir.BigVal, bool){largerNumber, smallerNumber} {
-		got, ok := meet("10", "1e1")
-		require.True(t, ok)
-		assert.Equal(t, ir.BigVal("10"), got)
-		got, ok = meet("1e1", "10")
-		require.True(t, ok)
-		assert.Equal(t, ir.BigVal("1e1"), got)
+	for _, pair := range [][2]ir.BigVal{{"10", "1e1"}, {"1e1", "10"}} {
+		lower := Constraints(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]})
+		assert.Equal(t, pair[0], *lower.Min)
+		upper := Constraints(&ir.Constraints{Max: &pair[0]}, &ir.Constraints{Max: &pair[1]})
+		assert.Equal(t, pair[0], *upper.Max)
 	}
 }
 
@@ -228,7 +225,7 @@ func TestConstraints_AdoptsEveryUnsetKeyword(t *testing.T) {
 	t.Parallel()
 	// Every keyword ir.Constraints carries: dst leaves each one unset, so the
 	// merge must adopt all of them from src, not just the ones exercised by
-	// the spec-driven table tests in the compiler package.
+	// the spec-driven table tests in the compiler package, writing neither.
 	five, ten := int64(5), int64(10)
 	minVal, maxVal, multipleOf := ir.BigVal("1"), ir.BigVal("9"), ir.BigVal("2")
 	exclMin, exclMax := ir.BigVal("0"), ir.BigVal("10")
@@ -250,22 +247,8 @@ func TestConstraints_AdoptsEveryUnsetKeyword(t *testing.T) {
 	}
 	merged := Constraints(&ir.Constraints{}, src)
 	require.NotNil(t, merged)
-	assert.Same(t, src.Min, merged.Min)
-	assert.Same(t, src.ExclusiveMin, merged.ExclusiveMin)
-	assert.Same(t, src.Max, merged.Max)
-	assert.Same(t, src.ExclusiveMax, merged.ExclusiveMax)
-	assert.Same(t, src.MultipleOf, merged.MultipleOf)
-	assert.Same(t, src.Precision, merged.Precision)
-	assert.Same(t, src.Scale, merged.Scale)
-	assert.Same(t, src.MinLength, merged.MinLength)
-	assert.Same(t, src.MaxLength, merged.MaxLength)
-	assert.Equal(t, src.Pattern, merged.Pattern)
-	assert.Equal(t, src.PatternMessage, merged.PatternMessage)
-	assert.Same(t, src.MinItems, merged.MinItems)
-	assert.Same(t, src.MaxItems, merged.MaxItems)
-	assert.Equal(t, src.UniqueItems, merged.UniqueItems)
-	assert.Same(t, src.MinProperties, merged.MinProperties)
-	assert.Same(t, src.MaxProperties, merged.MaxProperties)
+	assert.Equal(t, src, merged, "every keyword is adopted")
+	assert.NotSame(t, src.Min, merged.Min, "a meet shares no pointer with what it meets")
 }
 
 func TestConstraints_ABoundTakesItsTighterValue(t *testing.T) {

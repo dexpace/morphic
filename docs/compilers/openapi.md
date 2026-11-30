@@ -2168,8 +2168,14 @@ names `null`, and only where the keywords beside agree: an `enum` admits null on
 beside it, and one not listing it takes a `type: [string, "null"]` back out; an `allOf` admits null
 only where every conjunct does, the null sitting on the reference that names the composition rather
 than on its `Base` or a `Mixin`; a `$ref` admits it only where the keywords beside it and what it
-lands on both do, read one hop at a time so that an alias's own keywords count; and a union's
-variant that admits null is marked on that variant's reference. Whether a property must be present
+lands on both do, read one hop at a time so that an alias's own keywords count, and so does a
+`$dynamicRef` or `$recursiveRef` the position expands, by its target; a union admits it where a
+branch does and takes it away where none does, its null on the reference where a branch written in
+place admits null alone ([`union-null-variant`](#union-null-variant)), and on a variant's reference
+where another branch admits it. Each schema has one such verdict, read once a run from its own
+keywords, in the dialect of the document holding it, and the verdicts of the schemas it reads, in
+dependency order, a cycle settled whole as the null it admits, and no depth cuts it, so a chain of
+`allOf`s to null admits null at every link. Whether a property must be present
 is `Property.Required`, apart from this ([properties](../ir/properties.md)), so required and
 nullable make four distinct lowerings. A union of one branch and `null` collapses to a nullable
 reference ([`union-null-variant`](#union-null-variant)).
@@ -2181,17 +2187,41 @@ keyword. Documents written to 3.0.0's looser wording, or carried to 3.1, still
 use it to say that a schema admits null, and write `{$ref: T, type: [object, "null"]}` for the
 nullable reference that `{$ref: T, nullable: true}` was meant to be. So the nullable-inference
 policy, on by default, reads such a null as widening what it is written on rather than conjoining
-with it: `nullable: true` admits null for the whole schema it is written on, whatever else that
-schema says, and keywords beside a `$ref` that admit null by themselves admit it for the whole
-reference, and a `nullable: true` on an inline `allOf` entry writing no `properties` admits it for
-the whole schema holding the `allOf`, a `type` beside the `allOf` included, as beside the `allOf` it
-does ([`allof-inline-residue`](#allof-inline-residue)). A `type` without `null` beside a `$ref` still
-narrows what it lands on, and a `type: [T, "null"]` on a conjunct of an `allOf` conjoins with the
-rest. A reference whose null only that reading admits names `nullable-inference` in
+with it. Where the conjunction a schema writes, its own keywords and its inline `allOf` entries,
+holds exactly one reference, and its other objects admit null together, each read with its own
+`nullable: true` admitting null for its type, as OpenAPI 3.0.3 applies it, a `const` or `enum`
+beside it conjoining as another object's does, they make it that reference or null, whichever
+object writes the null, in every spelling: `{$ref: T, K}`, `{allOf: [{$ref: T}], K}`,
+`{allOf: [{$ref: T}, {K}]}` and `{$ref: T, allOf: [{K}]}` alike. Another object excluding null, a
+union, or a `properties`, `items`, `prefixItems`, `additionalProperties` or `patternProperties`
+that any object of the conjunction writes, the position's own included, conjoins with the
+reference and widens nothing, and so do two references; notes, extensions and bounds beside it stop
+nothing. The one reference may be a dynamic reference the position expands. A `type: "null"`, a
+`const: null` or an `enum: [null]` beside the one reference, on any object of the conjunction, is
+then that nullable reference, the keyword said by it and kept nowhere, where what the reference
+lands on admits no null; beside a target admitting null it narrows the target to null, as written,
+and the position is the null type keeping the reference. A `nullable: true` beside a
+reference the policy widens nothing by, which then admits no null, is reported as an info
+`openapi/unwidened-nullable` at the keyword, and says nothing of the instance, as `nullable:
+false` does ([`null-keywords`](#null-keywords)), so an `allOf` of one `$ref` beside it is the
+`$ref` alone ([`allof-classification`](#allof-classification)). Where the conjunction holds no reference, a
+`nullable: true` any object of it writes, the schema itself or an inline `allOf` entry, admits null
+for the whole conjunction, whatever else it says, a union none of whose branches admits null among
+it, as the flat spelling writing them in one object does
+([`allof-inline-residue`](#allof-inline-residue)). Where no branch of that union shares a value with
+the rest, the position admits that null alone, the closed `Enum` with no member keeping the union,
+and its dead branches draw one `openapi/unsatisfiable-schema` at the union's keyword, the position
+none. Where no branch lives beside a rest keeping null out, the policy lifts a null branch's null
+for the whole schema, which then admits that null alone, as every reference to it does, the info
+at the branch ([`union-beside-structure`](#union-beside-structure)). A `type` without `null`
+beside a `$ref` still
+narrows what it lands on, and a `type: [T, "null"]` on a conjunct of an `allOf` holding no reference
+conjoins with the rest. A reference whose null only that reading admits names `nullable-inference` in
 `TypeRef.Inferred` (invariant 6), so `Nullable` with no marker is the declared reading, and each
 such null is reported once as an info `openapi/inferred-nullable`, at the `nullable` keyword or, for
-keywords beside a `$ref`, at the schema that writes them, saying why its version does not admit it,
-whatever references its schema. The policy is the Go option `Options.NullableInference`, whose
+keywords beside a `$ref`, at the object that writes them, saying why its version does not admit it,
+naming what it is written beside: the type it lacks, an `enum`, a `const`, a union by its keyword,
+an `allOf` entry, or the `$ref`, whatever references its schema. The policy is the Go option `Options.NullableInference`, whose
 `Disabled` reads the keywords only as their version defines them, and the text option
 `nullable-inference`, which `false` turns off. A `nullable` in a 3.1 or 3.2 schema that the policy
 does not read is a keyword its dialect does not define, kept verbatim under `openapi:nullable`
@@ -2215,12 +2245,10 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
 `$ref` the keyword is a later minor's construct, warned of as one
 ([`later-version-construct`](#later-version-construct)), so it draws no second warning there.
 
-- Status: partly built: under the nullable-inference policy a union with a null branch written
-  beside a `$ref` widens the reference, and the same union beside an `allOf` of the `$ref` does not,
-  so the two spellings give it a different null (#2109).
 - Cases: `nullable-30`, `nullable-31-ref`, `nullable-enum-31`, `nullability-four-states`,
   `nullability-conjunction`, `nullable-keyword-30`, `nullable-keyword-31`
-- Codes: `openapi/inferred-nullable`, `openapi/unknown-schema-keyword`, `openapi/validation`
+- Codes: `openapi/inferred-nullable`, `openapi/unwidened-nullable`, `openapi/unknown-schema-keyword`,
+  `openapi/validation`
 - Tests: `schema.TestSchemaRef_NullableNormalization`,
   `schema.TestNullableInference_EachShapeReadsByItsVersion`,
   `e2e.TestNullableInference_AKeywordIsReportedOnceAtItself`,
@@ -2235,7 +2263,25 @@ With the policy on, its info sits at the same pointer. With the policy off nothi
   `schema.TestNullableTrue_PastTheMergeBoundOnlyAListedKeyStates`,
   `e2e.TestNullable_AValueThePolicyDoesNotReadIsKeptAtOpenAPI31`,
   `e2e.TestNullable_AValueNoPolicyReadsIsKeptOnANullBranch`,
-  `e2e.TestNullable_OpenAPI30KeepsNoValueAsAnUnknownKeyword`
+  `e2e.TestNullable_OpenAPI30KeepsNoValueAsAnUnknownKeyword`,
+  `e2e.TestNullVerdict_AChainOfAllOfReferencesToNullAdmitsItAtEveryLink`,
+  `e2e.TestNullVerdict_ACycleKeepsTheNullItAdmits`,
+  `e2e.TestNullVerdict_OneUnionAdmittingNoNullTakesItAway`,
+  `e2e.TestNullVerdict_ANullableBesideAUnionAdmittingNoNullIsInferred`,
+  `e2e.TestNullVerdict_ThePolicyWidensAReferenceAlikeInEverySpelling`,
+  `e2e.TestNullVerdict_AValueKeywordOfNullAloneBesideAReferenceIsTheNullableReference`,
+  `e2e.TestNullVerdict_TheIdiomIsTheVerdictsWidening`,
+  `e2e.TestNullVerdict_ThePolicyWidensNothingBesideAUnionOrStructure`,
+  `e2e.TestNullVerdict_ANullableBesideAReferenceAndAUnionIsNotWidened`,
+  `e2e.TestNullVerdict_AnExpandedDynamicRefReadsItsTargetsNull`,
+  `e2e.TestNullVerdict_EachSchemasNullableIsReadInItsOwnDocumentsDialect`,
+  `e2e.TestNullVerdict_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling`,
+  `e2e.TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt`,
+  `schema.TestNullable_AUnionBesideAPolicyNullPairLeavesThatNullAlone`,
+  `schema.TestNullVerdict_ReadsGrowLinearlyWithTheSchemasRead`,
+  `schema.TestNullableInference_WhyNamesTheUnionOrEntryTheNullIsBeside`,
+  `schema.TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported`,
+  `schema.TestAllOf_ANullableSayingNothingLeavesTheUseOfOneRef`
 
 ### `schema-examples`
 
@@ -2757,11 +2803,13 @@ object}]}` does, the reference where a dry run finds its Model holding nothing b
 ([`ref-use-site`](#ref-use-site)), and so do the same `properties` beside the `allOf`, wherever
 every writer of them restates the referent's, the referent is no schema naming itself, and no
 union beside it is distributed; one property
-written otherwise, by a note too, composes. Two schemas
-written alike in one document
-say the same where every relative `$ref` in them reads against one base: under an `$id` naming
-another URI, the same spelling may name another schema, while an absolute one names the same
-wherever it is read. A copy in another document is read apart. One saying
+written otherwise, by a note too, composes. Two schemas written alike say the same where each,
+read in its own document, reads alike: both documents read schemas by one minor and one dialect, and
+every relative `$ref` in them lands on one target from both, as it does wherever the two read it
+against one base. Under an `$id` naming another URI, or in another document, the same spelling may
+name another schema, while an absolute one names the same wherever it is read. So a copy in another
+document restates what it copies where its references land alike, and not where a relative `$ref`
+lands on each document's own schema, nor where one document is 3.0 and the other 3.1. One saying
 more is kept under its own keyword, `openapi:<keyword>`, on an entry as beside the `allOf`, each
 reported as an info `openapi/degraded-construct` at the entry or at the position, naming what the
 position lowered to as the same keywords written flat would, the position's report and an inline
@@ -2824,6 +2872,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 - Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/budget-exceeded`,
   `openapi/unsatisfiable-schema`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `schema.TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike`,
   `schema.TestUnion_SeveralOneOfsReadEachAgainstTheRest`,
   `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,
   `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
@@ -2935,7 +2984,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestRefinement_TheKeywordsBesideWithAUnionLowerAsWithNoAllOf`,
   `schema.TestRefinement_AShapelessUnionBesideIsValidationLogic`,
   `schema.TestUse_AUnionBesideAnAllOfReadsThroughOnlyARefinement`,
-  `e2e.TestExternalContent_ARefinementReadsACopyInAnotherDocumentApart`,
+  `e2e.TestExternalContent_ARefinementReadsACopyInAnotherDocumentInItsOwn`,
   `e2e.TestInlinePrincipal_TheNodeStandsAtThePositionInEverySpelling`,
   `e2e.TestInlinePrincipal_TheNodeHoldsTheBoundsOfTheConjunction`,
   `e2e.TestInlinePrincipal_ChildrenKeepThePointerTheyAreWrittenAt`,
@@ -2994,9 +3043,9 @@ which for most is not at all. A `nullable: true` an entry writes beside its `typ
 defines `nullable`, is a declared fact the null reader reads into the conjunction under either
 policy, so it folds from every entry: `{allOf: [{type: string, nullable: true}], description: d}`
 admits null, and `{allOf: [{type: string, nullable: true}, {type: string}]}` does not with the policy
-off, the second entry excluding it. Another `nullable` folds only from an entry writing no
-`properties`, under the nullable-inference policy ([`nullable`](#nullable)). Neither `unevaluatedProperties` nor
-`unevaluatedItems` folds, in any form: each applies to what no keyword beside it evaluates (JSON
+off, the second entry excluding it. Any other `nullable` folds from any entry under the
+nullable-inference policy, which reads it for the whole conjunction ([`nullable`](#nullable)).
+Neither `unevaluatedProperties` nor `unevaluatedItems` folds, in any form: each applies to what no keyword beside it evaluates (JSON
 Schema 2020-12 §11.2, §11.3), so on an entry it holds the instance to what that entry alone
 evaluates, where beside the `allOf` it would exempt what the position and the other entries
 evaluate, and the entry kept whole is its record. A bound does not fold where the position has no
@@ -3313,9 +3362,12 @@ nothing of its values: as a field's own type it may hold the docs, deprecation a
 reference carries down to the field ([annotations](../ir/annotations.md#what-a-reference-carries-down)),
 and anywhere else nothing but where it was declared. Two such types lose to neither: what else each
 says decides, so an alias of one is narrower than the other it stands for, and two aliases neither
-standing for the other are not compared. Where `{}` loses, the winner's own null
-admission stands alone, since `{}` admits null yet lowers non-nullable. Two bare primitives compare
-by value domain and spelling (`integer` against `number`, `uuid` against `string`, `int32` against
+standing for the other are not compared. The merged field admits null only where both
+declarations' uses do, so a null an alias's `Base` admits never makes two declarations overlap
+where one use admits none: `{type: string, nullable: true, format: email}` beside `{type: string}`
+is the email `Scalar`, its `Base` admitting its schema's null, named by a use admitting none. Where
+`{}` loses, the winner's own null admission stands alone, since `{}` admits null yet lowers
+non-nullable. Two bare primitives compare by value domain and spelling (`integer` against `number`, `uuid` against `string`, `int32` against
 `int64`). A `Scalar` or `Enum` against a bare primitive wins over a kind it equals or narrows
 (`string` against `format: byte`, or an unknown format over bare `string`), is disjoint from a kind
 of another family, or from another string format where neither is `bytes` (`uuid` against
@@ -3695,10 +3747,22 @@ which it reads 128 at most. A node written at none of them reads as a schema a `
 value a declaration gives is read against the field's type the same way, at each place the type's
 nodes are written, which for a node the fold built is not the winning declaration's alone. Each
 model settles after every model it composes, however deep a hierarchy nests, so the order components
-are declared in decides nothing, nor, off a cycle, their names. A cycle of compositions reads the
-model it returns to as it stands, and the models' IDs pick which one that is, so where two
-declarations on a cycle admit no value together, the names decide which its models keep, and the tie
-is reported.
+are declared in decides nothing, nor their names. The models of a cycle of compositions settle as one
+unit: each name's declarations, every model's own and those parts outside the cycle bring, fold
+together, every model taking the result at an identity of its own, and each report is said once,
+deciding every model's member; a node the fold mints stands at `<model>/allOf/properties/<name>`
+for the model of least ID. Declarations that fit one fold's bound of 64 fold in one fold, as a model's
+own do, so the cycle keeps and reports what that fold keeps and reports: a declaration the field
+meets, as a number meets an integer, is met, whichever declarations are written between them. More
+fold as a chain of pairwise folds in the order they are written, every model taking the last. What
+each pairwise fold mints is a working value the next reads, so every fold mints at those keys and the
+registry holds only the last fold's nodes. A fold composing a model an earlier fold composed takes
+that model's parts in its place, at any depth, in the order their declarations are written and each
+once, so a ring of models redeclaring a member as objects gives every model one model composing each
+declaration. A later fold of the chain can overrule what an earlier one kept, so each declaration the
+chain loses something of is reported as a fold of it and the last fold reports it, where it is
+written, naming the declaration whose say the field keeps and that say. Where that fold reports
+nothing of it, the field's say meeting its own, the report its own fold made stands.
 The declarations are read in the order the source writes them, a `$ref` entry's where the entry is
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
@@ -3748,10 +3812,10 @@ composes for a member lists its parts as the entries bringing them are written, 
 through 8 rounds; one nested deeper is left as its entries declare it, with an
 `openapi/budget-exceeded` error. What a model's parts bring is read only for the names more than one
 model declares, so a hierarchy costs its depth again at each level only where every level adds such
-a name, or composes a model redeclaring one it holds, which telling whether that declaration stands
-within the hierarchy reads to its base. A run reads at most 16,777,216 of their declarations, a read
-of a model not settled yet, as a cycle's are, counting each type and entry its flattening walks too,
-as does telling whether one part's declaration stands within another's; past that each model left
+a name, or composes a model redeclaring one it holds. Whether that declaration stands within the
+hierarchy is read off an index of the composition, built once a round, at any depth. A run reads at
+most 16,777,216 of their declarations, a read of a model not settled yet, as one composing itself
+is, counting each type and entry its flattening walks too; past that each model left
 folds its own declarations alone, with an `openapi/budget-exceeded` error at the first. Any
 anonymous type node lowered for a declaration a fold superseded or replaced and left unreachable is
 removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)).
@@ -3760,6 +3824,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `allof-redeclared-bounds`
 - Codes: `openapi/conflicting-redeclaration`, `openapi/degraded-construct`, `openapi/budget-exceeded`
 - Tests: `merge.TestFold_NullabilityIntersectsWhenTargetsAgree`,
+  `schema.TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration`,
   `merge.TestReportOnce_SaysEachFoldReportOnce`,
   `openapi.TestFoldReports_SitAtTheDeclarationAndAreSaidOnce`,
   `e2e.TestConflictOnce_IsReportedOncePerPairOfDeclarations`,
@@ -3853,16 +3918,17 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestMembers_ReadsPastTheBudgetFoldTheirOwnDeclarationsAlone`,
   `schema.TestMembers_ReadsAPartThroughItsAliasesAndNothingElse`,
   `schema.TestMembers_ReadingAModelNotSettledChargesItsComposition`,
-  `schema.TestMembers_ACycleIsChargedTheCompositionsItsReadsWalk`,
-  `merge.TestOwnership_ReadsEachModelsCompositionOnce`,
-  `merge.TestOwnership_LeavesOutADeclarationAnotherComposesAtAnyDepth`,
-  `merge.TestOwnership_StopsOnceItReachesEveryOtherModel`,
-  `merge.TestOwnership_AWalkReturningToItsModelReadsOnToTheOthers`,
-  `merge.TestOwnership_ChargesWhatItReadsAndLeavesInWhatACutWalkMisses`,
+  `schema.TestMembers_ACycleReadsNoMemberAsItStands`,
+  `e2e.TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps`,
+  `merge.TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps`,
+  `merge.TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost`,
+  `merge.TestSettleCompositionCycle_PastTheBoundAMetLossIsSaidAsItsStepSaidIt`,
+  `e2e.TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations`,
+  `merge.TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth`,
+  `schema.TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart`,
   `schema.TestMembers_ABaseComposedBesideItsHierarchyBringsNothingAtAnyDepth`,
-  `schema.TestMembers_ACutTellingDeclarationsApartIsReported`,
-  `schema.TestMembers_ACutTellingDeclarationsApartFallsAlikeInEveryRun`,
-  `merge.TestOwnership_ReadsPastAPartNamingNoType`,
+  `schema.TestMembers_ACutIsReportedAtTheModelReadingPastIt`,
+  `schema.TestMembers_ACutFallsAlikeInEveryRun`,
   `merge.TestPropertyIndex_ADiscriminatorNamingAnAppendedMemberNamesItsID`,
   `e2e.TestCompile_OverlayIsCreditedWithAMemberOnlyItsEntriesDeclare`,
   `merge.TestFold_AnEntryAlikeInTwoDocumentsKeepsOneWhateverTheOrder`,
@@ -3893,15 +3959,15 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestView_ReadsAnAliasAsTheNodeItStandsFor`,
   `merge.TestView_StopsAtTheNodeTheChainsShare`,
   `merge.TestSharedLink_NamesTheFirstNodeEveryChainNames`,
-  `merge.TestAliasedNode_ReadsAChainUpToItsBound`,
+  `merge.TestAliasedNode_ReadsAChainToItsEnd`,
   `merge.TestStandsFor_ReadsOnlyAnAliasChain`,
   `merge.TestFold_AnAliasMeetsAsTheNodeItStandsFor`,
   `merge.TestFold_AnAliasIsWithinTheNodeItStandsFor`,
   `schema.TestAllOf_AnAliasMeetsAsTheNodeItStandsFor`,
   `schema.TestAllOf_AMemberBehindAnAliasIsJudgedByWhatItStandsFor`,
   `schema.TestAllOf_AnAliasIsJudgedByWhatItAdds`,
-  `merge.TestUnaliased_ReadsAChainUpToItsBound`,
-  `merge.TestComposes_ReadsAChainUpToItsBound`,
+  `merge.TestUnaliased_ReadsAChainToItsEnd`,
+  `merge.TestComposes_AsksTheWalk`,
   `merge.TestComposes_ReadsEachPartOnce`,
   `merge.TestSaysOnlyObject_ReadsEveryFieldThatSaysSomething`,
   `e2e.TestExternalContent_AComposedFieldIsNamedInItsDocument`,
@@ -3918,6 +3984,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestTypeJudge_AdmitsPerNode`,
   `merge.TestAdmitsConstraints_JudgesEachKeyword`,
   `ir.TestIsMultipleOf_JudgesExactly`,
+  `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
   `merge.TestClassify_ALiteralOverlapsWhatHoldsValues`,
   `schema.TestAllOf_NonBareNarrowingIsOrderInvariant`,
@@ -3960,6 +4027,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_AKeywordNoOneValueStatesIsKeptAndReported`,
   `ir.TestConstraintIntersection_MeetsTwoStepsToTheirCommonMultiple`,
   `ir.TestConstraintIntersection_BoundsAStepByItsNumerator`,
+  `e2e.TestSteps_TwoLongStepsOneTwiceTheOtherMeetToTheLarger`,
+  `e2e.TestSteps_AStepWhoseNumeratorPassesTheBoundIsRefused`,
   `merge.TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes`,
   `merge.TestFold_NodesThatMeetStandOnAMintedNode`,
   `merge.TestFold_TheBoundsOfEveryDeclarationMeetInEveryOrder`,
@@ -4014,12 +4083,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   different sets only because the model stops at the flattening depth are refused as
   `compile/registry-refused`, not told apart, since one declaration names both; a member declared at
   two depths keeps the identity of the one written first, so swapping the entries moves it (#1931);
-  a hierarchy composing at every level a model redeclaring a name it holds reads its depth again at
-  each level, until the run's reads run out (#1993); the names of the models on a cycle of
-  compositions decide which declaration they keep where two admit no value together (#1995); a part
-  reached through more than 64 alias scalars brings nothing, its member left as the flattening takes
-  it, as the type judge, a tag's reading and a multipart body read such a chain no further (#1994);
-  and a model the fold composes for a member is minted at the declaration last to widen the field,
+  a model the fold composes for a member is minted at the declaration last to widen the field,
   so swapping two entries renames it, and moves a report on a member it settles (#1921, #1992); and
   a type within a variant of a union holding a bound is unrelated to it whatever kind the bound
   applies to, so the later of the two declarations stands, reported (#2005).
@@ -4321,8 +4385,9 @@ and teaching the relation the step would change what it means for every document
 ### `union-null-variant`
 
 A null branch of a `oneOf` or `anyOf` is one written inline whose own keywords admit `null` alone
-([`null-alone`](#null-alone)), whatever spells it: `type: "null"`, an `enum` of `null` alone,
-`const: null`, or 3.0's `{type: object, enum: [null], nullable: true}`. It is no variant, of a union
+([`null-alone`](#null-alone)), whatever spells it: `type: "null"`, beside an `enum` listing `null`
+among other values or not, an `enum` of `null` alone, `const: null`, or 3.0's
+`{type: object, enum: [null], nullable: true}`. It is no variant, of a union
 lowered alone, on an `allOf` entry as at the position, or of one distributed across a body beside it
 ([`union-beside-structure`](#union-beside-structure)), since it would lower on its own to the `Enum`
 with no member whose one value the reference's `Nullable` bit states, so the union's reference
@@ -4348,6 +4413,7 @@ values living.
 A null branch writing a key beside `type`, `enum`, `const`, and a `nullable` its dialect or the
 nullable-inference policy reads, such as a `description`, is kept whole under
 `openapi:<combinator>/<index>`, the branch's path from the schema, with the reason `no_ir_home`,
+or `degraded_lowering` where its `enum` lists members its type excludes ([`null-alone`](#null-alone)),
 since the `null` is typed exactly and only what the branch says of it has no field: on the `Union`
 the branches leave, or, where they collapse, where the position keeps what else the collapse cannot
 hold, below. It is reported as an info `openapi/degraded-construct` at the branch. A `nullable`
@@ -4489,10 +4555,12 @@ one admitting null alone is no object: where every branch shares no kind with it
 keeping the union once, and the one warning names the dead branches at the union keyword, as beside
 any body that is no object alone (below), at every version and in every spelling. Where no branch
 lives and the nullable-inference policy reads the conjunction as admitting null, by a null branch
-beside a body keeping null out, whose null it lifts, or a `nullable: true` the position or an entry
-writing no properties writes, the position is null alone too: the closed empty `Enum` behind a
-reference the policy marks, keeping the union, a lifted branch drawing the info
-`openapi/inferred-nullable`, and the dead branches named at the union keyword. With the policy off,
+beside a body keeping null out, whose null it lifts, or by its widening ([`nullable`](#nullable)),
+the position is null alone too, keeping the union: the closed empty `Enum` behind a reference the
+policy marks, as every reference to the schema is, a lifted branch drawing the info
+`openapi/inferred-nullable`, and the dead branches of each union, the one elected and any passed
+over, named at its keyword, a branch saying nothing of null, such as `{}`, sharing that null and
+living. With the policy off,
 such a null branch shares no value with the body and is dead, so
 `{type: object, properties: …, oneOf: [{type: 'null'}]}` is the `Model` keeping the union, with the
 one warning at the schema.
@@ -4546,9 +4614,8 @@ null where it is or names a union one of whose branches does, as a `$ref` to `{t
 `{type: [integer, 'null']}` or a further such union does, whose null lies on that variant's
 reference rather than on one to the union ([`union-null-variant`](#union-null-variant)), and the
 body admits it by all it writes but the union, its `allOf` entries among it and the union passed
-over for it, which admits null where one of its branches does, in every spelling. That read takes in at
-most 256 schemas, and a body or branch whose read passes them, what it read leaving null in, is
-read as one that may admit null. The bounds of
+over for it, which admits null where one of its branches does, in every spelling. That read is the
+schema's one null verdict, which no depth cuts ([`nullable`](#nullable)). The bounds of
 [`allof-refinement`](#allof-refinement) cut short only what an election compares: a branch whose
 read passes them keeps its kinds, read whole, so a branch over a union of 300 strings is dead as one
 over 100 is; but beside a body that may admit null, whether it admits null is not read, and it
@@ -4828,6 +4895,8 @@ judged as one whose branches declare shape.
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
   `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,
   `schema.TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives`,
+  `schema.TestCollapsedUnion_APassedBranchSayingNothingOfNullSharesIt`,
+  `schema.TestCollapsedUnion_AWidenedNullReportsTheBranchesAClosureRefuses`,
   `schema.TestUnion_ANullBranchOfAPairIsDeadWhereTheOtherKeepsNullOut`,
   `schema.TestUnion_APairWhoseElectedVariantsAllAdmitNullAloneKeepsThem`,
   `schema.TestUnion_ADeadNullBranchOfAPairIsReportedByTheNullKeptOut`,
@@ -4841,7 +4910,7 @@ judged as one whose branches declare shape.
   `e2e.TestCompile_AReadPastTheAdmissionCapsKeepsItsKinds`,
   `e2e.TestCompile_ABranchPastTheAdmissionCapsBesideANullableBodyLives`,
   `e2e.TestCompile_ABranchIsDeadWhereItOrItsBodyAdmitsNoNull`,
-  `e2e.TestCompile_ABodyWhoseNullTheWalkCannotFinishMayAdmitIt`,
+  `e2e.TestCompile_ABodyKeepsOutTheNullItsChainKeepsOutAtAnyDepth`,
   `schema.TestAdmission_ACapStopsTheElectionsSummaryAlone`,
   `schema.TestDeadBranch_ReadsABranchPastTheCapsByItsKinds`,
   `e2e.TestCompile_ARestOfAValueSetIsNotSaidToRefuseABranchItAdmits`,
@@ -5296,7 +5365,7 @@ ask. Two unions and a subtype meet it:
   `schema.TestTagReadings_ACycleOfCompositionReadsAlikeFromAnyEntry`,
   `schema.TestTagReadings_SweepsACycleAtMostTheBound`,
   `schema.TestTagReadings_SweepsACycleUntilItsNullsSettle`,
-  `schema.TestTagReadings_ReadsASharedTypeOnce`, `schema.TestThroughAliases_ReadsAtMostTheBound`,
+  `schema.TestTagReadings_ReadsASharedTypeOnce`, `schema.TestThroughAliases_ReadsAChainToItsEnd`,
   `schema.TestTagReadings_ReadAModelAsTheMapItSwapsFor`,
   `schema.TestModelFields_ReportsAFoldFollowingAStoredReading`,
   `schema.TestDiscriminatorInference_ReadsTheTagASubtypeAdmits`,
@@ -5360,14 +5429,15 @@ lacks each whose members are a text the value travels as, `byte` and `http-date`
 member does not fit it, as none is a value of `binary`'s `bytes`, is kept verbatim under
 `openapi:format` (`degraded_lowering`), with an info `openapi/degraded-construct` at the schema, but
 for `password`, which is a redaction ([`password`](#password)). A member that no declared `type`
-admits, as `"a"` under `type: integer` or under `type: "null"`, matches no instance either, and is
+admits, as `"a"` under `type: integer`, matches no instance either, and is
 reported as an `openapi/unsatisfiable-schema` warning at it; a `!!binary` member is the string of its
 text to the `type`, as the rest of the compiler reads a value's kind, and `bytes`, a format of
 string, to the `ValueType`. Such a member is kept, the members lowering as written and the `type`
 kept verbatim under `openapi:type` (`degraded_lowering`) with the info at the schema: the document
 contradicts itself, as unquoted numbers under `type: string` do, and keeping either side alone would
-guess which statement it means, where keeping both loses nothing. A `type` beside an `Enum` with no
-member types no value, and draws nothing. An enumeration an `Enum` cannot hold — a list or object
+guess which statement it means, where keeping both loses nothing. A `type` of `null` alone decides
+over its `enum` instead ([`null-alone`](#null-alone)). A `type` beside an `Enum` with no member types
+no value, and draws nothing. An enumeration an `Enum` cannot hold — a list or object
 member, or members of different kinds — lowers to a `Union` of `Literal`s over its entries but
 `null` instead, reported as an info `openapi/degraded-construct` at the schema, and a member whose
 value cannot convert makes the enumeration such a union, its own variant the top type, reported as
@@ -5380,7 +5450,9 @@ the top type. `enum: []` lowers
 to a closed `Enum` with no members, a position accepting no value, reported as an
 `openapi/empty-enum` warning. An entry repeating an earlier entry's value, compared as JSON Schema
 compares instances, is kept, each occurrence a member of its own ([enums](../ir/enums.md)), and
-reported as an `openapi/duplicate-enum-value` warning at the repeat. An `enum` past
+reported as an `openapi/duplicate-enum-value` warning at the repeat; a repeated `null` is reported
+there as what holds it, the reference, which admits null once, and where a keyword excludes null,
+only the drop is. An `enum` past
 `Limits.MaxEnumMembers` lowers to the top type, with an `openapi/budget-exceeded` error at the
 schema. A `const` lowers to a `Literal` of its value, whose `ValueType` is read as an enum's is,
 from the type and format the value fits, else the type, else the value's own kind
@@ -5411,7 +5483,11 @@ admitting no value. So
 type they share, the `const` lowers as above. A `const: null` lowers as `enum: [null]` does,
 to an `Enum` with no member, its null the reference's, so no `Literal` holds a null
 ([containers](../ir/containers.md#literals)), and where a keyword beside it excludes null it is
-reported as that enum's entry is, at the `const`. A `const` that cannot convert lowers to the top
+reported as that enum's entry is, at the `const`. Where only a conjunct beside it excludes null, as
+a `$ref` to a schema admitting none does, a `const: null` or an `enum` of `null` alone draws no
+finding of its own: the position's report of conjuncts sharing no value says so, as it does of a
+value set of any other value; an `enum` some of whose members are left draws its finding at each
+`null`. A `const` that cannot convert lowers to the top
 type, with an `openapi/degraded-construct` warning at the schema. A value set an `allOf` refines is
 typed by every conjunct ([`allof-refinement`](#allof-refinement)). A `$ref` into a member of such a
 union names the member's `Literal`, the node the enumeration lowers at that position, whichever is
@@ -5421,7 +5497,8 @@ lowered first.
   `enum-null-member`, `literal-const`
 - Codes: `openapi/empty-enum`, `openapi/duplicate-enum-value`, `openapi/degraded-construct`,
   `openapi/unsatisfiable-schema`, `openapi/budget-exceeded`
-- Tests: `schema.TestEnum_HeterogeneousBecomesUnionWithBadValue`,
+- Tests: `e2e.TestNullVerdict_ARepeatedNullIsReportedAsWhatHoldsIt`,
+  `schema.TestEnum_HeterogeneousBecomesUnionWithBadValue`,
   `schema.TestEnum_NonScalarAndMidListMismatch`, `schema.TestEnum_NullIsNeverAMember`,
   `schema.TestEnum_NullAgreesWithTheOneOfSpelling`,
   `schema.TestEnum_ValueTypeReadsTheFormatItsMembersFit`,
@@ -6159,10 +6236,16 @@ A schema whose own keywords leave it no value but `null` lowers, at its own posi
 the reference naming it admits `null` where the schema does ([`nullable`](#nullable)): a position
 admitting `null` and nothing else is a nullable reference to that `Enum`, and one admitting nothing
 is a reference to it that is not. Its own keywords leave it `null` alone where it writes no `$ref`,
-`allOf`, `oneOf`, `anyOf` or `$dynamicRef`, an `enum` it writes lists `null` and nothing else,
-within the `Limits.MaxEnumMembers` past which an `enum` lowers to the top type, and it writes a
-`const`, such an `enum`, or a `type` naming `null` and no other type, as `type: "null"` and
-`type: ["null"]` do. An `enum` and a `const` lower so by [`enum-const`](#enum-const). A `type`
+`allOf`, `oneOf`, `anyOf`, `$dynamicRef` or `enum: []`, and it writes a `type` naming `null` and no
+other type, as `type: "null"` and `type: ["null"]` do, an `enum` listing `null` and nothing else,
+within the `Limits.MaxEnumMembers` past which an `enum` lowers to the top type, or a `const`. A
+`type` of `null` alone decides over an `enum` beside it: listing `null`, the schema admits `null`
+alone, and not listing it, nothing; either way the members the type excludes are kept verbatim,
+under `openapi:enum` (`degraded_lowering`) where the schema lowers at its own position and in the
+branch kept whole under its entry key where it is a union's null branch, each reported as an
+`openapi/unsatisfiable-schema` warning at the member, and the `enum` kept at the schema's own
+position draws an info `openapi/degraded-construct` saying the type decides over it. An `enum` and a
+`const` lower so by [`enum-const`](#enum-const). A `type`
 naming only `null`, with neither beside it, lowers so too, not to the top type behind a nullable
 reference, which admits every value: `{anyOf: [{}, {type: "null"}]}` lowers to that, and a consumer
 could not tell the two apart. The `Enum`'s `ValueType` is what the schema's `type` and `format`
@@ -6183,16 +6266,19 @@ branch of `null` alone, written in place, is that union's `null` rather than a v
 wherever it stands.
 
 - Cases: `null-alone`, `enum-null-member`, `null-only-union`
-- Codes: `openapi/degraded-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unsatisfiable-schema`
 - Tests: `schema.TestNullAlone_ReadsTheSchemasOwnKeywords`,
-  `schema.TestNullAloneReading_IsTheWholeSchemasReading`,
-  `schema.TestNullAloneReading_ReadsASchemaOnce`,
+  `schema.TestNullAlone_IsTheWholeSchemasReading`,
+  `schema.TestNullVerdictOf_ReadsASchemaOnce`,
   `schema.TestNullBranch_AnEnumPastTheMemberBudgetIsNoNullBranch`,
   `schema.TestLowerNullAlone_EveryPositionNamesAnEnumWithNoMember`,
   `schema.TestLowerNullAlone_IsToldFromTheTopType`,
   `schema.TestLowerNullAlone_KeepsWhatTheEnumCannotHold`,
   `schema.TestRefinement_ANullOnlyEntryIsTheNull`,
-  `schema.TestNullJoint_A30NullEntryLowersAsItsTwin`
+  `schema.TestNullJoint_A30NullEntryLowersAsItsTwin`,
+  `schema.TestEnum_ATypeOfNullAloneDecidesOverItsMembers`,
+  `schema.TestNullAlone_ALiftedBranchKeepsTheMembersItsTypeExcludes`,
+  `e2e.TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum`
 
 ## 7. Schemas: keywords beyond the shape
 
@@ -7875,7 +7961,7 @@ in any case.
   `operation.TestPartEncodings_AnEntryKeptAtSettlementThatCannotBeKeptKeepsItsRecords`,
   `operation.TestPartEncodings_AUnionPastItsBoundIsReported`,
   `operation.TestPartWalk_DecidesKeysOnlyWhereItReadsEveryDeclaration`,
-  `operation.TestPartWalk_ReadsARefChainToItsBound`,
+  `operation.TestPartWalk_ReadsARefChainToItsEnd`,
   `operation.TestDeclaredMulti_ReadsEveryDeclaration`,
   `operation.TestDefaultContentType_ReadsEachValueByItsRow`,
   `operation.TestDefaultContentType_ReadsUpToItsBound`,
@@ -8066,8 +8152,8 @@ is not also kept on the document ([`unreferenced-components`](#unreferenced-comp
    response declares under that name in any case; and a `body` reference to the body whole, or to
    the chain of members its pointer walks from the root of every content of that body, which every
    content must walk alike. A root or a member typed as an alias of a model, as a schema that is a
-   `$ref` alone lowers, is read as that model, through a chain of at most 64 aliases, as every step
-   reading the finished document reads one.
+   `$ref` alone lowers, is read as that model, through a chain of aliases of any length, as every
+   step reading the finished document reads one.
 4. Its `server` registers as a server at the link's own pointer, and its extensions and undeclared
    keys stay on it.
 
@@ -9046,7 +9132,7 @@ declaration both mounts share.
   `pagination.TestInferWalks_ReadsTheBodyMembersEveryContentHolds`,
   `pagination.TestInferWalks_SaysWhyAPostIsNoWalk`, `pagination.TestInferWalks_ReadsALinkWalkOnlyOffAPage`,
   `pagination.TestInferWalks_AllocatesLinearInTheBodiesItReads`,
-  `compileddoc.TestDocument_StandsReadsThroughAliasScalarsToTheCap`,
+  `compileddoc.TestDocument_StandsReadsThroughAliasScalarsToTheEnd`,
   `compileddoc.TestDocument_ListsEveryOperationOnce`,
   `pagination.TestInference_TheZeroValueHonoursThePolicy`,
   `openapi.TestDecodeOptions_TextReachesEveryField`

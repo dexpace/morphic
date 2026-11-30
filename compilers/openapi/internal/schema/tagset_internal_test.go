@@ -12,10 +12,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestThroughAliases_ReadsAtMostTheBound pins the alias scalars a tag's type
-// is read through: a chain of maxTagAliasHops reaches what it stands over, a
-// longer one or a loop stops on an alias, which bounds no tag.
-func TestThroughAliases_ReadsAtMostTheBound(t *testing.T) {
+// TestThroughAliases_ReadsAChainToItsEnd pins the alias scalars a tag's type
+// is read through: a chain of any length reaches what it stands over, past the
+// 64 aliases a walk once stopped at, while a loop stops on an alias, which
+// bounds no tag.
+func TestThroughAliases_ReadsAChainToItsEnd(t *testing.T) {
 	t.Parallel()
 	chain := func(hops int) ir.TypeRegistry {
 		reg := ir.TypeRegistry{"type/lit": lit("type/lit", "a")}
@@ -32,8 +33,9 @@ func TestThroughAliases_ReadsAtMostTheBound(t *testing.T) {
 		reg   ir.TypeRegistry
 		bound bool
 	}{
-		"within the bound": {chain(maxTagAliasHops), true},
-		"past the bound":   {chain(maxTagAliasHops + 1), false},
+		"64 aliases":  {chain(64), true},
+		"65 aliases":  {chain(65), true},
+		"200 aliases": {chain(200), true},
 		"a loop": {ir.TypeRegistry{
 			"type/x": &ir.Scalar{ID: "type/x", Base: &ir.TypeRef{Target: "type/y"}},
 			"type/y": &ir.Scalar{ID: "type/y", Base: &ir.TypeRef{Target: "type/x"}},

@@ -23,8 +23,6 @@ func Reasons() map[string]string {
 			"draw two openapi/degraded-construct reports, where written together they draw one",
 		"entry-discriminator": "#2052: a discriminator on an allOf entry is kept verbatim rather than setting " +
 			"the model or union's discriminator, where written flat it sets it",
-		"entry-nullable": "#2109: a 3.0 nullable on an inline allOf entry or split from a union across allOf " +
-			"entries is kept verbatim or drops nullability, where written flat it sets Nullable",
 		"entry-value-set": "#2119: an enum or const split from its body's type or sibling keywords across " +
 			"allOf entries keeps or reports unread keywords differently from when written flat",
 		"entry-competing-value-set": "#2118: a const and enum, or a union and enum over a union target, " +

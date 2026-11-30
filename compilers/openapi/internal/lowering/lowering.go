@@ -91,6 +91,9 @@ type shared struct {
 	// what another reads.
 	documents map[reftable.DocID]BoundDocument
 	dialects  dialect.SchemaDialectRows
+	// bySource is, for each Provenance.Source a document's positions are
+	// recorded in, the least of the documents recorded there (InDocumentOf).
+	bySource map[int]reftable.DocID
 	// sources is the compile's input files, in the order Provenance.Source
 	// indexes them (Sources).
 	sources []ir.SourceInfo
@@ -171,12 +174,25 @@ func New(in Loaded, policy Policy) Ctx {
 		DiscriminatorInference: policy.DiscriminatorInference,
 		KindInference:          policy.KindInference,
 
-		shared: &shared{documents: maps.Clone(in.Documents), dialects: in.Rules, sources: slices.Clone(in.Sources),
+		shared: &shared{documents: maps.Clone(in.Documents), bySource: bySource(in.Documents), dialects: in.Rules, sources: slices.Clone(in.Sources),
 			names:    naming.New(statements, policy.TitleNames.Honours()),
 			reads:    componentlookup.Scope{SelfPath: in.Location, Places: in.Places, Bindings: in.Bindings},
 			readings: map[any]any{}, settled: map[any]any{}, statements: statements},
 		reached: componentlookup.NewReached(),
 	}
+}
+
+// bySource returns, for each Provenance.Source one of documents records its
+// positions in, the least of the documents recorded there: two names one
+// document is read by record it once.
+func bySource(documents map[reftable.DocID]BoundDocument) map[int]reftable.DocID {
+	out := make(map[int]reftable.DocID, len(documents))
+	for _, id := range slices.Sorted(maps.Keys(documents)) {
+		if _, recorded := out[documents[id].Place.Source]; !recorded {
+			out[documents[id].Place.Source] = id
+		}
+	}
+	return out
 }
 
 // siteOf returns the site of document id, which boundDocument is.
@@ -343,6 +359,18 @@ func InDocument(loweringContext Ctx, id reftable.DocID) (Ctx, bool) {
 	}
 	loweringContext.DocumentPlacement = siteOf(id, boundDocument)
 	return loweringContext, true
+}
+
+// InDocumentOf returns loweringContext for reading what at names, in the
+// document whose positions its Source records (InDocument), so a site is read
+// in its own document and dialect whoever asks. It is false, loweringContext
+// unchanged, for a Source no document the compile read records.
+func InDocumentOf(loweringContext Ctx, at ir.Provenance) (Ctx, bool) {
+	id, recorded := loweringContext.shared.bySource[at.Source]
+	if !recorded {
+		return loweringContext, false
+	}
+	return InDocument(loweringContext, id)
 }
 
 // DynamicAnchor returns what c's document's declarations of the

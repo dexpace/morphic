@@ -68,7 +68,7 @@ func expandedShapeOf(schema *statement.Schema) string {
 func referenceOutcome(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (shape string, handled keySet) {
 	if _, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
 		writer, _ := dynamicWriter(loweringContext, schema, pointer)
-		return expandedShapeOf(writer), 0
+		return expandedShapeOf(writer), idiomsNullKeys(loweringContext, schema)
 	}
 	if hasUnionSiblings(loweringContext, schema) {
 		return "", 0
@@ -78,6 +78,17 @@ func referenceOutcome(loweringContext lowering.Ctx, schema *statement.Schema, po
 		return "", 0
 	}
 	return collapsedShape, keySetOf(branchesSay(loweringContext, schema, schema)...)
+}
+
+// idiomsNullKeys is the value keywords schema writes beside the dynamic
+// reference it expands that say the null the nullable-inference policy widens
+// that reference by (nullIdiomConsumes), which the reference holds: read, so
+// kept nowhere, as beside a $ref.
+func idiomsNullKeys(loweringContext lowering.Ctx, schema *statement.Schema) keySet {
+	if !nullIdiomConsumes(loweringContext, schema, schema) {
+		return 0
+	}
+	return keySetOf("type", "const", "enum")
 }
 
 // finishUnread keeps what the build of schema, written at pointer, did not
@@ -168,8 +179,8 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	// run on a scratch alias: a finding needs no node, and stands at the
 	// position. An inline principal's reader keeps what it keeps alike.
 	cons, kept, boundsDiags := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
-	at := st.pointer(pointer)
-	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, kept, ir.TypeRef{Target: id})
+	at, base := st.pointer(pointer), scalarBase(loweringContext, schema, st, id)
+	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, kept, base)
 	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, ts, &scratch.Unmodeled, schema, unread, shape, pointer),
 		recordSkippedFamilies(loweringContext, scratch, &scratch.Unmodeled, schema, dispatchValue, pointer))
 	if st.of == nil {
@@ -188,7 +199,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	// Standing for an inline principal's position, the alias keeps what is
 	// unread once that position has written (keepAround), so the scratch only
 	// says whether it holds anything, and the alias holds its bounds alone.
-	built := internAliasHolding(loweringContext, ts, cons, kept, at, ir.TypeRef{Target: id})
+	built := internAliasHolding(loweringContext, ts, cons, kept, at, base)
 	if built.node == nil {
 		return built, nil
 	}
@@ -287,6 +298,15 @@ func recordUnread(loweringContext lowering.Ctx, ts *compile.Types, unmodeled *ir
 	kept, diags := keepUnreadKeys(loweringContext, ts, unmodeled, schema, unhomed, pointer)
 	if len(kept) == 0 || decisionOf(loweringContext, schema).r.cutBy != "" || bottomAt(loweringContext, schema) || ownSetsApart(loweringContext, schema) == setsBottom {
 		return diags
+	}
+	if typeExcludesEnumMember(schema) && slices.Contains(kept, "enum") {
+		// The node is an Enum, but of the null the type decides over the enum.
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
+			"the type null beside this enum decides over it, so this position is the null type, and the enum, "+
+				"listing members that type excludes, is kept verbatim under Unmodeled"))
+		if kept = slices.DeleteFunc(kept, func(keyword string) bool { return keyword == "enum" }); len(kept) == 0 {
+			return diags
+		}
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer, unreadReport, shape, strings.Join(kept, ", ")))
 }

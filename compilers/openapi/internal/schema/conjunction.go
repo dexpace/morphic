@@ -268,9 +268,10 @@ type unionReading struct {
 	// reference holds the union's null.
 	refusesNull bool
 	// widened marks a conjunction the nullable-inference policy reads as
-	// admitting null while no branch lives (policyWidens): the position is
-	// null alone, its dead branches reported at the union. lifted is the
-	// index of the null branch whose null the policy lifts, -1 for none.
+	// admitting null while no branch lives (conjunctionRest.widened, or a
+	// lifted null branch): the position is null alone, its dead branches
+	// reported at the union. lifted is the index of the null branch whose null
+	// the policy lifts, -1 for none.
 	widened bool
 	lifted  int
 	// setMeet is what the rest's value set and a union of value sets share,
@@ -312,7 +313,7 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 				out.lifted = i
 			}
 		}
-		out.widened = !fates.live && !alone && policyWidens(loweringContext, schema, fates)
+		out.widened = !fates.live && !alone && (rest.widened || fates.lifted)
 		out.standing, out.nullTwice = deadStanding(fates, out, elected.keyword, alone, rest)
 		switch {
 		case out.standing != unionNoneElected:
@@ -338,20 +339,15 @@ func holdsNullOnVariants(standing unionStanding) bool {
 }
 
 // oneOfLeavesNullTwice returns the indexes of the branches of a oneOf, those
-// dead marks aside, that leave null in, each read as the variants reader
-// reads it under the policy's reading, and none where the read is cut short:
-// where two or more do, null matches each, which the oneOf refuses.
+// dead marks aside, that leave null in, each by its null verdict under the
+// policy's reading: where two or more do, null matches each, which the oneOf
+// refuses.
 func oneOfLeavesNullTwice(loweringContext lowering.Ctx, branches []statement.Subschema, dead []bool) []int {
-	nullsValue := newNulls(loweringContext)
-	nullsValue.variants, nullsValue.apart = true, true
 	var out []int
 	for i, b := range branches {
-		if !dead[i] && !nullsValue.conjunct(loweringContext.Statements().Subschema(b), nullSite{}).forbids(loweringContext) {
+		if !dead[i] && !nullVerdictOf(loweringContext, loweringContext.Statements().Subschema(b)).forbids(loweringContext) {
 			out = append(out, i)
 		}
-	}
-	if nullsValue.conjuncts.Exhausted() {
-		return nil
 	}
 	return out
 }
@@ -359,13 +355,17 @@ func oneOfLeavesNullTwice(loweringContext lowering.Ctx, branches []statement.Sub
 // deadStanding returns how a union of keyword whose branches are fates stands
 // where no branch of it lives, out holding its dead branches and whether the
 // policy widens the conjunction, alone whether nothing conjoins with it and
-// rest what does, and unionNoneElected where a branch lives. A union leaving
-// null alone is the null type, as one the policy widens to admit null is; a
-// null two branches of a oneOf admit matches both, so the oneOf refuses it.
+// rest what does, and unionNoneElected where a branch lives. A union the
+// policy widens to admit null, and one leaving null alone, is the null type;
+// a null two branches of a oneOf admit matches both, so the oneOf refuses it.
 func deadStanding(fates branchFates, out unionReading, keyword string, alone bool, rest conjunctionRest) (unionStanding, bool) {
 	switch {
 	case fates.live:
 		return unionNoneElected, false
+	case out.widened:
+		// The policy reads the whole conjunction or null, so no live branch
+		// leaves that null alone, a oneOf's too.
+		return unionLeavesNullAlone, false
 	case fates.nullOnly && (fates.nulls == 1 || keyword == "anyOf" || alone):
 		return unionLeavesNullAlone, false
 	case fates.nullOnly:
@@ -374,29 +374,10 @@ func deadStanding(fates branchFates, out unionReading, keyword string, alone boo
 		// A body admitting null alone is no object, so the body keeps the
 		// union and its dead branches are reported at it.
 		return unionKeptByBody, false
-	case out.widened:
-		return unionLeavesNullAlone, false
 	default:
 		// No branch lives, shares null or is lifted: each is dead.
 		return unionLeavesNoBranch, false
 	}
-}
-
-// policyWidens reports whether the nullable-inference policy reads the
-// conjunction of schema, whose elected union's branches are fates, as
-// admitting null: a null branch beside a body keeping null out lifts its null
-// onto the reference, and a `nullable: true` schema or an inline entry of its
-// allOf writing no properties writes admits null for the whole of it
-// (nulls.widen, foldsNullable). The entries are read without the decision,
-// which reads this.
-func policyWidens(loweringContext lowering.Ctx, schema *statement.Schema, fates branchFates) bool {
-	if !loweringContext.NullableInference.Honours() {
-		return false
-	}
-	return fates.lifted || nullableTrue(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries,
-		func(entry statement.AllOfConjunct) bool {
-			return entry.Ref == nil && stated(entry.Schema) && nullableTrue(entry.Schema) && foldsNullable(entry.Schema)
-		})
 }
 
 // electedBranchFate is the fate of st, a branch of the union schema's
@@ -587,7 +568,10 @@ type conjunctionRest struct {
 	// passedNull marks unions passed over each admitting null, as no union
 	// passed over does.
 	passedNull bool
-	inferred   bool
+	// widened marks a conjunction the nullable-inference policy reads as
+	// admitting null whatever its unions say (policyWidens).
+	widened  bool
+	inferred bool
 	// set is what the rest admits outside every union, a value set where it
 	// states one (readValueSetUnion).
 	set admitted
@@ -601,7 +585,6 @@ type conjunctionRest struct {
 func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction) conjunctionRest {
 	admissionReader := newAdmissionReader(loweringContext)
 	read := admissionReader.written(schema, admissionReader.nullable)
-	inline := read
 	inferred := false
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		switch st := loweringContext.Statements().Read(entry.Schema); {
@@ -615,15 +598,15 @@ func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c
 			inferred = inferred || targetInferred
 			read = read.and(admissionReader.of(st))
 		default:
-			written := admissionReader.written(entry.Schema, admissionReader.nullable)
-			read, inline = read.and(written), inline.and(written)
+			read = read.and(admissionReader.written(entry.Schema, admissionReader.nullable))
 		}
 	}
-	if leniencyAdmitsNull(loweringContext, schema) {
-		read.kinds, inline.kinds = read.kinds|kindNull, inline.kinds|kindNull
+	// The body's null is its verdict, which no read's cap cuts (bodyNull).
+	bodyAdmitsNull := admitsBodyNull(loweringContext, schema, read.kinds&kindNull != 0)
+	read.kinds &^= kindNull
+	if bodyAdmitsNull {
+		read.kinds |= kindNull
 	}
-	// What the body writes inline keeps null out however deep its $refs run.
-	bodyNull := read.kinds&kindNull != 0 || inline.kinds&kindNull != 0 && nullReadCut(loweringContext, schema, c)
 	bodyKinds, set := read.kinds, read
 	passedNull := true
 	for _, passed := range c.passed() {
@@ -632,32 +615,36 @@ func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c
 		read = read.and(union)
 	}
 	if admissionReader.incomplete() {
-		return cutRest(loweringContext, schema, inline, inferred)
+		return cutRest(loweringContext, schema, bodyAdmitsNull, inferred)
 	}
 	kinds := read.kinds
-	if bodyNull && len(c.passed()) == 0 {
+	if bodyAdmitsNull && len(c.passed()) == 0 {
 		kinds |= kindNull
 	}
-	return conjunctionRest{kinds: kinds, bodyKinds: bodyKinds, bodyNull: bodyNull, passedNull: passedNull, inferred: inferred, set: set}
+	return conjunctionRest{kinds: kinds, bodyKinds: bodyKinds, bodyNull: bodyAdmitsNull, passedNull: passedNull,
+		widened: policyWidens(loweringContext, schema), inferred: inferred, set: set}
 }
 
-// leniencyAdmitsNull reports whether the nullable-inference policy reads null
-// into schema's body: schema or an inline entry of its allOf writes `nullable:
-// true` the dialect defines no keyword for (docs/compilers/openapi.md#nullable).
-func leniencyAdmitsNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	if !loweringContext.NullableInference.Honours() || loweringContext.SchemaRules().Defines("nullable") {
+// admitsBodyNull reports whether schema's body, outside every union, admits
+// null as its verdict says (bodyNull), and, where that says nothing of null,
+// as read says, what the body's keywords admit: an empty enum admits nothing,
+// and a schema writing no type admits null.
+func admitsBodyNull(loweringContext lowering.Ctx, schema *statement.Schema, read bool) bool {
+	switch verdict := bodyNull(loweringContext, schema).selected(loweringContext); {
+	case verdict == nullForbidden:
 		return false
+	case verdict.admits():
+		return true
+	default:
+		return read
 	}
-	return nullableTrue(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
-		return entry.Ref == nil && nullableTrue(entry.Schema)
-	})
 }
 
 // cutRest is the rest of schema's conjunction where its read is cut short: the
 // kinds its own and inline entries' types declare and each $ref entry's target
-// lowers to, and null where inline, what its inline keywords admit, admits it,
-// which no target read past the cut keeps out.
-func cutRest(loweringContext lowering.Ctx, schema *statement.Schema, inline admitted, inferred bool) conjunctionRest {
+// lowers to, and null where the body admits it (bodyNull), which no cut
+// reaches.
+func cutRest(loweringContext lowering.Ctx, schema *statement.Schema, bodyAdmitsNull, inferred bool) conjunctionRest {
 	kinds := declaredInstanceTypes(schema)
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		switch {
@@ -669,52 +656,11 @@ func cutRest(loweringContext lowering.Ctx, schema *statement.Schema, inline admi
 			kinds &= declaredInstanceTypes(entry.Schema)
 		}
 	}
-	bodyNull := inline.kinds&kindNull != 0
-	if bodyNull {
+	if bodyAdmitsNull {
 		kinds |= kindNull
 	}
-	return conjunctionRest{kinds: kinds, bodyKinds: kinds, bodyNull: bodyNull, passedNull: true, inferred: inferred}
-}
-
-// nullReadCut reports whether the null reading of a $ref entry of schema's
-// body, whose union c elects, passes its walk's budget with nothing it read
-// keeping null out: such a body may admit null
-// (docs/compilers/openapi.md#union-beside-structure). The walk reads unions as
-// their branches, and one begun inside another reads nothing, so no reading
-// of a union waits on its own.
-func nullReadCut(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction) bool {
-	if _, ok := c.electedUnion(); !ok {
-		return false
-	}
-	open := lowering.ReadOncePerRun(loweringContext, nullCutsOpen{}, func() *nullCutWalks { return &nullCutWalks{} })
-	if open.reading {
-		return false
-	}
-	open.reading = true
-	defer func() { open.reading = false }()
-	nulls := newNulls(loweringContext)
-	nulls.variants = true
-	// The walk reads schema itself first, as a read of its body does.
-	nulls.conjuncts.Spend(1)
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil {
-			continue
-		}
-		reading := nulls.conjunct(loweringContext.Statements().Read(entry.Schema), nullSite{})
-		if reading.forbids(loweringContext) && !nulls.conjuncts.Exhausted() {
-			return false
-		}
-	}
-	return nulls.conjuncts.Exhausted()
-}
-
-// nullCutsOpen keys the run's nullCutWalks.
-type nullCutsOpen struct{}
-
-// nullCutWalks marks a run reading a body's null for a union (nullReadCut),
-// within which another such reading reads nothing.
-type nullCutWalks struct {
-	reading bool
+	return conjunctionRest{kinds: kinds, bodyKinds: kinds, bodyNull: bodyAdmitsNull, passedNull: true,
+		widened: policyWidens(loweringContext, schema), inferred: inferred}
 }
 
 // branchFateKind is how one branch of an elected union stands with the rest of
@@ -762,7 +708,7 @@ func branchFate(loweringContext lowering.Ctx, b *statement.Statement, rest conju
 	if rest.kinds&kindNull == 0 {
 		return branchIsDead
 	}
-	if !admissionOf(loweringContext, b).within() || mayAdmitNull(loweringContext, b, nil) {
+	if !admissionOf(loweringContext, b).within() || nullVerdictOf(loweringContext, b).mayAdmit(loweringContext) {
 		return branchSharesNull
 	}
 	return branchIsDead

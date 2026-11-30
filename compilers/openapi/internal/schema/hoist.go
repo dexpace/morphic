@@ -258,6 +258,16 @@ func aliasBounds(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 	return cons, kept, diags
 }
 
+// scalarBase is the Base of the Scalar a schema's position builds over target,
+// that position standing where st says: target admitting null where the
+// position's own schema does, as every Scalar's Base says
+// (docs/ir/scalars.md#aliases), so an alias keeping a keyword beside its body,
+// or a restriction its format names, says of null what an alias keeping
+// nothing does.
+func scalarBase(loweringContext lowering.Ctx, schema *statement.Schema, st stand, target ir.TypeID) ir.TypeRef {
+	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(st.position(schema))).ref(loweringContext, target)
+}
+
 // aliasHomes returns the homes of the alias over target hoisted for schema,
 // written at pointer and standing where st says: those homesAt gives the
 // position, whose visit built no node.

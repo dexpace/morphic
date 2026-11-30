@@ -265,7 +265,8 @@ func TestUnion_TwoShapelessUnionsSharingNoValueBesideTheirBodyWarn(t *testing.T)
 // anyOf, read as its own keywords and the union it elects, by the null that
 // union admits where it admits null alone, whatever the union it passes over
 // admits. Beside an object, which keeps null out, the nullable-inference
-// policy lifts that null, so the position is null alone and warns of nothing.
+// policy lifts that null, so the position is null alone, warning only of the
+// branch of the anyOf it passes over that admits no null.
 func TestUnion_AnEntryElectingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {allOf: [{type: string}, {oneOf: [{type: 'null'}], anyOf: [{type: string}]}]}
@@ -279,10 +280,15 @@ func TestUnion_AnEntryElectingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 	obj, ok := typeByName(doc, "Obj").(*ir.Enum)
 	require.True(t, ok, "Obj is null alone; got %T", typeByName(doc, "Obj"))
 	assert.Empty(t, obj.Members)
+	var objWarned []string
 	for _, diagnostic := range diags {
-		assert.False(t, diagnostic.Severity == ir.SeverityWarning && strings.Contains(string(diagnostic.Provenance.Pointer), "/Obj"),
-			"Obj warns of nothing: %s", diagnostic.Message)
+		if diagnostic.Severity == ir.SeverityWarning && strings.Contains(string(diagnostic.Provenance.Pointer), "/Obj") {
+			objWarned = append(objWarned, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
+		}
 	}
+	require.Len(t, objWarned, 1)
+	assert.Contains(t, objWarned[0], "/components/schemas/Obj/allOf/1/anyOf: 1 of the 2 branches of this anyOf", "the object branch admits no null")
+	assert.Contains(t, objWarned[0], "anyOf/1: object")
 	for name, names := range want {
 		var warned []string
 		for _, diagnostic := range diags {
