@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -86,5 +87,28 @@ func TestScalar_WritersOfATextVariantsBoundMeet(t *testing.T) {
 		} else {
 			assert.Empty(t, entries, "%s: no writer stays on the Union", name)
 		}
+	}
+}
+
+// TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple pins two steps on a
+// Scalar carrying a number as text, an inline principal's and a position's
+// own, whose common multiple neither writes: the Scalar keeps that multiple
+// under its own key, no_ir_home, its report naming it, and no writer apart.
+func TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+		"    Principal: {allOf: [{type: string, format: int64}, {multipleOf: 2}, {multipleOf: 3}]}\n"+
+		"    Own: {type: string, format: int64, multipleOf: 2, allOf: [{multipleOf: 3}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"Principal", "Own"} {
+		sc, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, name)
+		require.Len(t, sc.Unmodeled, 1, "%s keeps no writer apart", name)
+		entry, kept := sc.Unmodeled["openapi:multipleOf"]
+		require.True(t, kept, name)
+		assert.Equal(t, "6", string(entry.Value), name)
+		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, name)
+		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, string(entry.Provenance.Pointer))
+		assert.Contains(t, message, "meet in 6", name)
 	}
 }

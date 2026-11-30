@@ -94,7 +94,7 @@ var schemaRecursion = []string{
 	"composeMixin", "composeModel", "composedVariant", "contentSchemaRef", "discriminatorDefault",
 	"discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
 	"fillModelProperties", "fillRefEntry", "finishUnread", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome",
-	"holdBuiltAround", "internOwnNode", "keepAround", "keepFailedRefs", "keepTagBeside",
+	"holdBuiltAround", "internOwnNode", "keepAround", "keepFailedRefs", "keepTagBeside", "keepTextAround",
 	"keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys", "keepUnreadShared",
 	"keptEntrySite", "keptOn", "lower",
 	"lowerAllOf",
