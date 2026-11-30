@@ -115,6 +115,13 @@ is a variant's type name (`ir/discriminator-route-repeated`). A mark inside `Map
 a consumer ignoring the mark writes the name, where one ignoring the second map only decodes less.
 The OpenAPI compiler does not fill the field yet (#1863).
 
+A variant or subtype no route reaches, no `Mapping` entry, decode-only route or `Default` naming its
+type, nor beside a union's empty `Mapping` the name of its type, is one a decoder reaches only by
+recognizing it. `pass.Validate` reports each as an info, `pass/discriminator-unrouted-variant`, at
+the union or base holding the discriminator: a union's variant, and each model below a base along
+`ir.Supertypes`, at every discriminator above it (#1844). A variant admitting `null` alone carries no
+tag and draws none.
+
 A subtype's `DiscriminatorValue` is the tag by which a discriminator on one of its ancestors routes
 to it: a key that discriminator's `Mapping` names it under, or else the name the source routes it
 by. It is empty on a model no one tag routes to, such as one no discriminator routes, as none routes

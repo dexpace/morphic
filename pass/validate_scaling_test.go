@@ -88,8 +88,8 @@ func TestValidate_DiscriminatorRoutesCostLinearWork(t *testing.T) {
 }
 
 // chainedProperties is n+1 models chained by Base, the top declaring property
-// "property/kind", shaped further by mutate.
-func chainedProperties(n int, mutate func(model *ir.Model)) (ir.TypeRegistry, ir.TypeID) {
+// "property/kind".
+func chainedProperties(n int) (ir.TypeRegistry, ir.TypeID) {
 	chain := func(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/c%05d", i)) }
 	types := ir.TypeRegistry{"type/string": &ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString}}
 	for i := 0; i <= n; i++ {
@@ -99,26 +99,31 @@ func chainedProperties(n int, mutate func(model *ir.Model)) (ir.TypeRegistry, ir
 		} else {
 			model.Base = &ir.TypeRef{Target: chain(i - 1)}
 		}
-		if mutate != nil {
-			mutate(model)
-		}
 		types[model.ID] = model
 	}
 	return types, chain(n)
 }
 
 // exposureShapes are the documents whose exposed-property questions Validate
-// asks once per site: a chain of discriminators, each tagging the property its
-// top declares, and n operations each sending the chain's bottom as multipart
-// with that property encoded as a part. Every question is answered yes.
+// asks once per site: a discriminator below each model of a chain, each
+// tagging the property the chain's top declares, and n operations each
+// sending the chain's bottom as multipart with that property encoded as a
+// part. Every question is answered yes. A discriminator sits on a model with
+// no subtype, so none has a subtype it leaves unrouted, which would report a
+// finding per pair of discriminator and subtype below it.
 func exposureShapes() map[string]func(n int) *ir.Document {
 	return map[string]func(n int) *ir.Document{
-		"a chain of discriminators tagging the top's property": func(n int) *ir.Document {
-			types, _ := chainedProperties(n, func(model *ir.Model) { model.Discriminator = &ir.Discriminator{Property: "property/kind"} })
+		"discriminators below a chain tagging its top's property": func(n int) *ir.Document {
+			types, _ := chainedProperties(n)
+			for i := 0; i <= n; i++ {
+				id := ir.TypeID(fmt.Sprintf("type/d%05d", i))
+				types[id] = &ir.Model{ID: id, Base: &ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("type/c%05d", i))},
+					Discriminator: &ir.Discriminator{Property: "property/kind"}}
+			}
 			return &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: types}
 		},
 		"multipart parts naming the top's property of the bottom": func(n int) *ir.Document {
-			types, bottom := chainedProperties(n, nil)
+			types, bottom := chainedProperties(n)
 			operations := make([]ir.Operation, n)
 			for i := range operations {
 				operations[i] = ir.Operation{ID: ir.OperationID(fmt.Sprintf("op%05d", i)), Request: &ir.Payload{Contents: []ir.Content{{
