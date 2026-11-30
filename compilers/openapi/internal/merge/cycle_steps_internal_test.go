@@ -49,6 +49,16 @@ func (w *countingWalk) Alike(a, b ir.Provenance) bool {
 	return w.stubWalk.Alike(a, b)
 }
 
+func (w *countingWalk) AdmitsAlike(a, b ir.TypeID) bool {
+	w.asked++
+	return w.stubWalk.AdmitsAlike(a, b)
+}
+
+func (w *countingWalk) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+	w.asked++
+	return w.stubWalk.AnnotationsCarried(kept, other)
+}
+
 func (w *countingWalk) Admits(at ir.Provenance, kind JSONInstanceKind) (admits, exact bool) {
 	w.asked++
 	return w.stubWalk.Admits(at, kind)

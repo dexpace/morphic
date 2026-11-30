@@ -6,6 +6,7 @@ package annotation
 import (
 	"bytes"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"slices"
@@ -71,4 +72,19 @@ func ReferenceSites(raw ir.RawValue) ([]jsontext.Pointer, bool) {
 			sites = append(sites, at)
 		}
 	}
+}
+
+// ReferenceAlone reports whether raw is an object writing one member, a
+// reference keyword referenceKeywords lists whose value is a string: what it
+// says is what that reference names, however a dialect reads other keywords.
+func ReferenceAlone(raw ir.RawValue) bool {
+	var members map[string]jsontext.Value
+	if json.Unmarshal(raw, &members) != nil || len(members) != 1 {
+		return false
+	}
+	alone := false
+	for keyword, value := range members {
+		alone = slices.Contains(referenceKeywords, keyword) && value.Kind() == '"'
+	}
+	return alone
 }
