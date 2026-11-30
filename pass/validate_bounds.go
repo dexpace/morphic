@@ -52,10 +52,10 @@ func primitiveShape(primitiveKind ir.PrimitiveKind) shape {
 	}
 }
 
-// bounds holds the tightest of each bound the positions of a chain of types
-// declare together, so a value must meet every one. The numeric ends are held
-// as numbers and as written, for a message to quote; the counts point at the
-// document's own fields, so holding them allocates nothing.
+// bounds is what one set of bounds holds a value to, the set every set the
+// value is held to meets in (boundSets.bounds). The numeric ends are held as
+// numbers and as written, for a message to quote; the counts point at the
+// set's own fields, so holding them allocates nothing.
 type bounds struct {
 	lo, hi                       ir.Decimal
 	loText, hiText               ir.BigVal
@@ -66,19 +66,22 @@ type bounds struct {
 	minProperties, maxProperties *int64
 }
 
-// and conjoins the bounds constraints declares into b. A numeric bound that
-// does not parse is passed over: irverify reports it.
-func (b *bounds) and(constraints *ir.Constraints) {
+// boundsOf reads the bounds constraints declares, a nil set declaring none:
+// of a bound and its exclusive form, the tighter. A numeric bound that does
+// not parse is passed over: irverify reports it.
+func boundsOf(constraints *ir.Constraints) bounds {
+	var b bounds
 	if constraints == nil {
-		return
+		return b
 	}
 	b.raise(constraints.Min, false)
 	b.raise(constraints.ExclusiveMin, true)
 	b.lower(constraints.Max, false)
 	b.lower(constraints.ExclusiveMax, true)
-	b.minLen, b.maxLen = greater(b.minLen, constraints.MinLength), lesser(b.maxLen, constraints.MaxLength)
-	b.minItems, b.maxItems = greater(b.minItems, constraints.MinItems), lesser(b.maxItems, constraints.MaxItems)
-	b.minProperties, b.maxProperties = greater(b.minProperties, constraints.MinProperties), lesser(b.maxProperties, constraints.MaxProperties)
+	b.minLen, b.maxLen = constraints.MinLength, constraints.MaxLength
+	b.minItems, b.maxItems = constraints.MinItems, constraints.MaxItems
+	b.minProperties, b.maxProperties = constraints.MinProperties, constraints.MaxProperties
+	return b
 }
 
 // raise takes bigVal as the lower end where it is greater than the one held, or
@@ -109,68 +112,6 @@ func (b *bounds) lower(bigVal *ir.BigVal, open bool) {
 	if c := decimal.Cmp(b.hi); !b.hiSet || c < 0 || (c == 0 && open) {
 		b.hi, b.hiText, b.hiSet, b.hiOpen = decimal, *bigVal, true, open
 	}
-}
-
-// greater returns the greater of two minimums, either of which may be unset.
-func greater(a, b *int64) *int64 {
-	if a == nil || (b != nil && *b > *a) {
-		return b
-	}
-	return a
-}
-
-// lesser returns the lesser of two maximums, either of which may be unset.
-func lesser(a, b *int64) *int64 {
-	if a == nil || (b != nil && *b < *a) {
-		return b
-	}
-	return a
-}
-
-// settle follows alias scalars from target to the end of their chain, however
-// long, conjoining what each declares into b, and returns the shape the value
-// is, the type the chain ends at, and whether a scalar or list on the way holds
-// an encoding. The type is nil where the chain meets nothing declared or meets
-// a scalar twice, and the shape then is shapeNotChecked; the set of scalars
-// read bounds the walk.
-func settle(doc *ir.Document, target ir.TypeID, b *bounds) (shape, ir.TypeDef, bool) {
-	encoded := false
-	read := map[ir.TypeID]bool{}
-	for !read[target] {
-		td := doc.Types[target]
-		if ir.IsNilTypeDef(td) {
-			return shapeNotChecked, nil, encoded
-		}
-		switch t := td.(type) {
-		case *ir.Scalar:
-			b.and(t.Constraints)
-			encoded = encoded || t.Encoding != nil
-			if t.Base == nil {
-				return shapeNotChecked, td, encoded
-			}
-			read[target] = true
-			target = t.Base.Target
-		case *ir.Primitive:
-			return primitiveShape(t.PrimitiveKind), td, encoded
-		case *ir.List:
-			b.and(t.Constraints)
-			return shapeList, td, encoded || t.Encoding != nil
-		case *ir.Tuple:
-			b.and(t.Constraints)
-			return shapeList, td, encoded
-		case *ir.Model:
-			b.and(t.Constraints)
-			return shapeObject, td, encoded
-		case *ir.MapT:
-			b.and(t.Constraints)
-			return shapeObject, td, encoded
-		case *ir.Any:
-			return shapeAnything, td, encoded
-		default:
-			return shapeNotChecked, td, encoded
-		}
-	}
-	return shapeNotChecked, nil, encoded
 }
 
 // empty reports whether the bounds b holds admit no value of shape shapeValue.
@@ -230,19 +171,19 @@ func (b *bounds) describe(shapeValue shape) string {
 // has none of its own (a list, a tuple, a model, a map). It is told where the
 // contradiction completes: the chain alone already admitting no value is the
 // type that holds the first part's to tell, so it is left to it.
-func unsatisfiable(doc *ir.Document, own *ir.Constraints, target ir.TypeID, self shape) string {
+func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, self shape) string {
 	if own == nil {
 		return ""
 	}
-	var b bounds
+	var chain boundSets
 	shapeValue := self
 	if shapeValue == shapeNotChecked {
-		shapeValue, _, _ = settle(doc, target, &b)
+		shapeValue, _, _, chain = chains.settle(target)
 	}
-	if b.empty(shapeValue) {
+	if alone := chain.bounds(); alone.empty(shapeValue) {
 		return ""
 	}
-	b.and(own)
+	b := chain.then(boundSetsOf(own)).bounds()
 	if !b.empty(shapeValue) {
 		return ""
 	}
@@ -254,18 +195,18 @@ func unsatisfiable(doc *ir.Document, own *ir.Constraints, target ir.TypeID, self
 // apply to (pass/bounds-admit-no-value, docs/ir/constraints.md). It does not
 // judge an exclusive pair with no integer between, nor a multiple none of the
 // range holds: ir.Decimal compares and does no arithmetic.
-func checkBounds(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
+func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
 		td := doc.Types[id]
-		if why := typeUnsatisfiable(doc, td); why != "" {
+		if why := chains.typeUnsatisfiable(td); why != "" {
 			diags = append(diags, diagAt("pass/bounds-admit-no-value", why,
 				string(id), td.Common().Provenance))
 		}
 	}
 	var keys []ir.PropertyID
 	eachPosition(doc, live, &keys, func(positionValue *position) {
-		if why := unsatisfiable(doc, positionValue.own, positionValue.typ.Target, shapeNotChecked); why != "" {
+		if why := chains.unsatisfiable(positionValue.own, positionValue.typ.Target, shapeNotChecked); why != "" {
 			diags = append(diags, diagAt("pass/bounds-admit-no-value", why, positionValue.node, positionValue.from))
 		}
 	})
@@ -275,12 +216,12 @@ func checkBounds(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
 // typeUnsatisfiable is unsatisfiable for the bounds td declares itself: read
 // with the chain typeBounds names, or, for a union, kind by kind
 // (unionUnsatisfiable).
-func typeUnsatisfiable(doc *ir.Document, td ir.TypeDef) string {
+func (chains *aliasChains) typeUnsatisfiable(td ir.TypeDef) string {
 	if union, isUnion := td.(*ir.Union); isUnion {
 		return unionUnsatisfiable(union.Constraints)
 	}
 	own, target, self := typeBounds(td)
-	return unsatisfiable(doc, own, target, self)
+	return chains.unsatisfiable(own, target, self)
 }
 
 // unionShapes are the shapes a union's own bounds are judged for, one per kind
@@ -295,8 +236,7 @@ func unionUnsatisfiable(own *ir.Constraints) string {
 	if own == nil {
 		return ""
 	}
-	var b bounds
-	b.and(own)
+	b := boundsOf(own)
 	for _, shape := range unionShapes {
 		if b.empty(shape) {
 			return b.describe(shape)

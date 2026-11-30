@@ -15,7 +15,8 @@ import (
 // the place declares, the bounds it declares beside it, and whether its value
 // is written in an encoding of its own.
 type valueSite struct {
-	doc *ir.Document
+	// chains reads the alias chains the site's type reaches.
+	chains *aliasChains
 	// node and from place a finding at the entity that holds the value.
 	node string
 	from ir.Provenance
@@ -35,16 +36,16 @@ type valueSite struct {
 // writes and an example the docs. The judgement is shallow, of kind, enum
 // members, a literal, null, whole numbers and declared bounds. What it leaves
 // alone, such as a content's examples (#1949), is listed in docs/ir/values.md.
-func checkValues(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
+func checkValues(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
 		typeCommon := doc.Types[id].Common()
-		site := valueSite{doc: doc, node: string(id), from: typeCommon.Provenance, ref: ir.TypeRef{Target: id}, typeLevel: true}
+		site := valueSite{chains: chains, node: string(id), from: typeCommon.Provenance, ref: ir.TypeRef{Target: id}, typeLevel: true}
 		diags = site.appendExamples(diags, typeCommon.Examples)
 	}
 	var keys []ir.PropertyID
 	eachPosition(doc, live, &keys, func(positionValue *position) {
-		site := valueSite{doc: doc, node: positionValue.node, from: positionValue.from, ref: positionValue.typ, own: positionValue.own, encoded: positionValue.encoded}
+		site := valueSite{chains: chains, node: positionValue.node, from: positionValue.from, ref: positionValue.typ, own: positionValue.own, encoded: positionValue.encoded}
 		if why := site.fits(positionValue.def); why != "" {
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
 		}
@@ -52,7 +53,7 @@ func checkValues(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
 	})
 	var params []ir.ParameterID
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		diags = appendScenarioValues(diags, doc, &operation, &params)
+		diags = appendScenarioValues(diags, chains, &operation, &params)
 	})
 	return diags
 }
@@ -86,14 +87,14 @@ func exampleLabel(ex *ir.Example, i int) string {
 // what they stand for does not admit: each input parameter, against the
 // parameter of its ID, and the content of the error a scenario ends in, against
 // the error's type. params holds the sorted IDs of one input.
-func appendScenarioValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir.Operation, params *[]ir.ParameterID) []ir.Diagnostic {
+func appendScenarioValues(diags []ir.Diagnostic, chains *aliasChains, operation *ir.Operation, params *[]ir.ParameterID) []ir.Diagnostic {
 	for i := range operation.Examples {
 		ex := &operation.Examples[i]
 		if ex.Input != nil {
-			diags = appendInputValues(diags, doc, operation, ex, i, params)
+			diags = appendInputValues(diags, chains, operation, ex, i, params)
 		}
 		if ex.Error != nil {
-			site := valueSite{doc: doc, node: string(operation.ID), from: operation.Provenance, ref: ex.Error.Type}
+			site := valueSite{chains: chains, node: string(operation.ID), from: operation.Provenance, ref: ex.Error.Type}
 			if why := site.fits(&ex.Error.Content); why != "" {
 				diags = append(diags, site.finding("pass/example-outside-type",
 					"scenario "+exampleLabel(ex, i)+" error "+why))
@@ -107,7 +108,7 @@ func appendScenarioValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir
 // operation, whose value the parameter's type does not admit, in the order of
 // their IDs. An input naming a parameter operation does not declare is skipped:
 // pass/param-binding-mismatch has it.
-func appendInputValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir.Operation, ex *ir.Example, i int,
+func appendInputValues(diags []ir.Diagnostic, chains *aliasChains, operation *ir.Operation, ex *ir.Example, i int,
 	params *[]ir.ParameterID,
 ) []ir.Diagnostic {
 	*params = (*params)[:0]
@@ -120,7 +121,7 @@ func appendInputValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir.Op
 		if pm == nil {
 			continue
 		}
-		site := valueSite{doc: doc, node: string(operation.ID), from: operation.Provenance, ref: pm.Type, own: pm.Constraints}
+		site := valueSite{chains: chains, node: string(operation.ID), from: operation.Provenance, ref: pm.Type, own: pm.Constraints}
 		value := ex.Input.Params[id]
 		if why := site.fits(&value); why != "" {
 			diags = append(diags, site.finding("pass/example-outside-type",
@@ -148,9 +149,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	if value == nil || value.Kind == ir.ValueRefKind || value.Kind == ir.ValueConstructor {
 		return ""
 	}
-	var b bounds
-	b.and(s.own)
-	sh, td, enc := settle(s.doc, s.ref.Target, &b)
+	sh, td, enc, chain := s.chains.settle(s.ref.Target)
 	if td == nil || sh == shapeAnything {
 		return ""
 	}
@@ -182,6 +181,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	if s.encoded || enc || sh == shapeNotChecked {
 		return ""
 	}
+	b := boundSetsOf(s.own).then(chain).bounds()
 	return fitsShape(value, sh, target, &b)
 }
 

@@ -153,8 +153,8 @@ var callShapeBaseline = map[string]map[string]int{
 	"ir": {
 		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
 		// ir.AliasChainIndex reads its types through, and the steps and joins
-		// an ir.AliasChainAnswers and an ir.AliasChainSegmentJoins are built of:
-		// designed seams.
+		// an ir.AliasChainAnswers and an ir.AliasChainSegmentJoins are built of,
+		// pass's run readings among them: designed seams (GitHub #1478).
 		"compilers/openapi":                      2,
 		"compilers/openapi/internal/compileddoc": 1,
 		"compilers/openapi/internal/convention":  2,
@@ -166,7 +166,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"internal/harness":                       1,
 		"ir/irfacts":                             5,
 		"ir/irverify":                            2,
-		"pass":                                   18,
+		"pass":                                   21,
 	},
 }
 
