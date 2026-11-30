@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -183,8 +184,9 @@ func TestElection_AnEntryWritingBothElectsAgainstThePosition(t *testing.T) {
 // allOf, on one entry, on two in either order and one allOf deeper, in either
 // order of the branches and the components: the position admits null alone,
 // the closed empty Enum behind a nullable reference keeping both unions as
-// degraded_lowering, with no warning, as null is a value every conjunct admits
-// (GitHub #2011, #2111).
+// degraded_lowering, as null is a value every conjunct admits, the one warning
+// naming at the oneOf its object branch, which the rest leaves dead (GitHub
+// #2011, #2111).
 func TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept(t *testing.T) {
 	t.Parallel()
 	const body = "{$ref: '#/components/schemas/TN'}"
@@ -207,7 +209,9 @@ func TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept(t *te
 						one, anyOf = reversedBranches(t, one), reversedBranches(t, anyOf)
 					}
 					doc, diags := compileSpellingsAlike(t, site, version, unionPairSpellings(body, one, anyOf))
-					requireErrorsAndWarnings(t, diags, nil)
+					index := map[bool]int{false: 0, true: 1}[reversed]
+					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
+						pointer: string(site.at) + "/allOf/1/oneOf", contains: []string{fmt.Sprintf("oneOf/%d: object", index)}}})
 					requireNullAloneKeepingBoth(t, doc, site)
 				})
 			}

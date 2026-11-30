@@ -204,7 +204,7 @@ func keepStandingDead(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pos
 		return nil
 	}
 	positionPointer := st.pointer(unionAt.at)
-	if readElectedUnion(loweringContext, position).restObject {
+	if readElectedUnion(loweringContext, position).restKinds&kindObject != 0 {
 		// The report names an entry's union by the entry it is written on.
 		reported := unionAt
 		reported.entry = st.of != nil
@@ -331,10 +331,9 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 			branchDiags = append(branchDiags, keepEntryUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 		}
 	}
-	if position := st.position(schema); readElectedUnion(loweringContext, position).widened {
-		// A union the policy leaves null alone reports its dead branches.
-		branchDiags = append(branchDiags, diagDeadBesideBody(loweringContext, position, st.pointer(pointer))...)
-	}
+	// A union leaving null alone names its dead branches, as every union
+	// keeping one does (diagDeadBesideBody).
+	branchDiags = append(branchDiags, diagDeadBesideBody(loweringContext, st.position(schema), st.pointer(pointer))...)
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 	return built, ref, slices.Concat(diags, branchDiags, nullDiags, liftedNullFindings(loweringContext, st.position(schema), schema, pointer))
 }
@@ -379,7 +378,14 @@ func preserveNullOnlyUnion(loweringContext lowering.Ctx, td ir.TypeDef, position
 	// preserveUnusedCombinator, are never reached from this arm, so this is the
 	// only place either combinator gets a home.
 	why := "every branch admits only the null value"
-	if slices.Contains(readElectedUnion(loweringContext, position).dead, true) {
+	switch reading := readElectedUnion(loweringContext, position); {
+	case reading.widened && reading.lifted >= 0:
+		why = "no branch shares a value with the rest of this schema, but the nullable-inference policy reads its null " +
+			"branch as admitting null over the whole position"
+	case reading.widened:
+		why = "no branch shares a value with the rest of this schema, but the nullable-inference policy reads its " +
+			"nullable: true as admitting null over the whole position"
+	case slices.Contains(reading.dead, true):
 		why = "no branch shares a value with the rest of this schema but null"
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,

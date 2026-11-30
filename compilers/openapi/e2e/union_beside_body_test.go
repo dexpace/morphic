@@ -550,6 +550,42 @@ func TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest(t *testing.T) {
 		"two unions sharing no value draw one report")
 }
 
+// TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo holds a
+// boolean branch beside a rest admitting an object or a string, the union on
+// an entry, beside an allOf and flat, to no variant, kept, with one warning
+// whose words say what the rest admits, never objects alone, as beside an
+// object; and two unions sharing no value to one warning (GitHub #2089).
+func TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{$ref: '#/components/schemas/A'}, {type: boolean}]"
+	doc, diags := compileAnnotationSpec(t, "rest", admissionSpec("3.1.0", "",
+		"A: {type: object, properties: {a: {type: string}}}",
+		"ObjEntry: {allOf: [{type: object}, {"+union+"}]}",
+		"OSEntry: {allOf: [{type: [object, string]}, {"+union+"}]}",
+		"OSBeside: {allOf: [{type: [object, string]}], "+union+"}",
+		"OSFlat: {type: [object, string], "+union+"}",
+		"ObjFlat: {type: object, "+union+"}",
+		"Two: {allOf: [{oneOf: [{type: string}, {type: integer}]}, {oneOf: [{type: boolean}, {type: 'null'}]}]}"))
+	for _, name := range []string{"ObjEntry", "OSEntry", "OSBeside", "OSFlat", "ObjFlat"} {
+		union, ok := kindNode(t, doc, componentID(name)).(*ir.Union)
+		require.True(t, ok, name)
+		assert.Len(t, union.Variants, 1, "%s: the boolean branch is no variant", name)
+		assert.Contains(t, union.Unmodeled, "openapi:oneOf/1", name)
+		messages := messagesBeneath(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name)
+		require.Len(t, messages, 1, name)
+		assert.Contains(t, messages[0], "boolean", name)
+		if strings.HasPrefix(name, "OS") {
+			assert.NotContains(t, messages[0], "objects alone", "%s: the rest admits a string too", name)
+		}
+	}
+	for _, name := range []string{"OSBeside", "OSFlat"} {
+		assert.Contains(t, messagesBeneath(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name)[0], "object or string", name)
+	}
+	assert.Contains(t, messagesBeneath(diags, diag.UnsatisfiableSchema, "/components/schemas/ObjFlat")[0], "admits objects alone")
+	assert.Equal(t, 1, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/Two"),
+		"two unions sharing no value draw one report")
+}
+
 // notInfos is the findings of findings that are not infos.
 func notInfos(findings []string) []string {
 	return slices.DeleteFunc(slices.Clone(findings), isInfo)

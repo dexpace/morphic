@@ -109,7 +109,8 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 		}
 		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+word)
 	}
-	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls}
+	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls,
+		admits: readElectedUnion(loweringContext, body).restKinds &^ kindNull}
 	deadReportValue.branches, deadReportValue.key, _ = unionAtValue.branches(loweringContext)
 	if unionAtValue.entry {
 		deadReportValue.on = pathFrom(pointer, unionAtValue.at)
@@ -135,19 +136,24 @@ type deadReport struct {
 	listed   string
 	routes   string
 	dead     int
-	nulls    bool
+	// admits is what the body admits, null aside.
+	admits kindSet
+	nulls  bool
 }
 
-// subject opens a report of a union beside its body, which admits objects
-// alone, and null where it does not keep it out, in which case a dead branch
-// admits no null either (deadBranch): it returns the opening and how to say
-// that a branch admits some of what the body admits, and none of it.
-func (r deadReport) subject(forbids bool) (opening, either, neither string) {
-	if forbids {
-		return "the body beside this " + r.key + " admits objects alone, and", "an object", "no object"
+// subject opens a report of a union beside its body, which admits the kinds
+// r.admits names, and null where it does not keep it out, in which case a dead
+// branch admits no null either (deadBranch): it returns the opening and how to
+// say that a branch admits none of what the body admits.
+func (r deadReport) subject(forbids bool) (opening, neither string) {
+	admits, none := "objects alone", "no object"
+	if r.admits != kindObject {
+		admits, none = "only an instance of type "+instanceWords(r.admits), "none of them"
 	}
-	return "the body beside this " + r.key + " admits objects alone, null aside, and", "an object or null",
-		"no object and no null"
+	if forbids {
+		return "the body beside this " + r.key + " admits " + admits + ", and", none
+	}
+	return "the body beside this " + r.key + " admits " + admits + ", null aside, and", none + " and no null"
 }
 
 // some is the report of dead branches beside live ones: they are no variants,
@@ -171,7 +177,7 @@ func (r deadReport) some(forbids, kept bool) string {
 		return fmt.Sprintf("%d of the %d branches of this %s %s nothing but null, which the rest of this schema keeps "+
 			"out (%s), so no instance satisfies %s: %s", r.dead, len(r.branches), r.key, verb, r.listed, pronoun, rest)
 	}
-	opening, _, neither := r.subject(forbids)
+	opening, neither := r.subject(forbids)
 	return fmt.Sprintf("%s %d of its branches %s %s (%s), so no instance satisfies %s: %s",
 		opening, r.dead, verb, neither, r.listed, pronoun, rest)
 }
