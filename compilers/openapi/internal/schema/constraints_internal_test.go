@@ -16,6 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -162,4 +163,23 @@ func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	got := collectionBoundsMetWithFoldedEntries(nil, entry, boundHomes{collection: true})
 	require.NotNil(t, got)
 	assert.Equal(t, new(int64(2)), got.MinItems)
+}
+
+// TestTextVoiceBounds_WritersMeetingInNoValueGiveNone holds the reading of a
+// text variant's bounds to the fold's: two voices writing patterns no one
+// value holds meet in none, so the variant takes neither, and a bound one
+// voice writes alone it takes from that voice.
+func TestTextVoiceBounds_WritersMeetingInNoValueGiveNone(t *testing.T) {
+	t.Parallel()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", ""+
+		"    L: {type: [string, boolean], format: int64}\n"+
+		"    A: {pattern: a, minLength: 2}\n"+
+		"    B: {pattern: b}\n"))
+	voices := []annotation.FoldedAllOfEntry{
+		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "A"))},
+		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "B"))},
+	}
+	got := textVoiceBounds(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "L")), voices)
+	assert.Equal(t, keyBit("minLength"), got.met)
+	assert.Equal(t, map[string]int{"minLength": 0}, got.kept)
 }

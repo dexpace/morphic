@@ -412,12 +412,13 @@ func TestKeywordReach_AFormatBesideARefToAnEnumRestrictsItAtACarrier(t *testing.
 // assertEnumsAre holds the Enums doc holds to the components named.
 func assertEnumsAre(t *testing.T, doc *ir.Document, names ...string) {
 	t.Helper()
-	var got, want []ir.TypeID
+	var got []ir.TypeID
 	for id, td := range doc.Types {
 		if _, ok := td.(*ir.Enum); ok {
 			got = append(got, id)
 		}
 	}
+	want := make([]ir.TypeID, 0, len(names))
 	for _, name := range names {
 		want = append(want, componentID(name))
 	}

@@ -17,8 +17,9 @@ import (
 // besideRefTargets are the scalars, and the links over them, the outcome
 // cases are written beside: plain primitives, an Encoding a target carries of
 // its own and through a link restricting it, a format primitive, a link
-// electing a number as text, one naming a type its target excludes, and a
-// loop of links.
+// electing a number as text, one naming a type its target excludes, a loop of
+// links, an enum with and without a format and a link restricting it, and an
+// object and a const, which are no scalar.
 const besideRefTargets = `    S: {type: string}
     I: {type: integer}
     SX: {type: string, format: x-other}
@@ -32,6 +33,11 @@ const besideRefTargets = `    S: {type: string}
     TypedLink: {allOf: [{$ref: '#/components/schemas/S'}], type: integer}
     LoopA: {allOf: [{$ref: '#/components/schemas/LoopB'}], maxLength: 2}
     LoopB: {allOf: [{$ref: '#/components/schemas/LoopA'}], maxLength: 3}
+    E: {type: string, enum: [a, b]}
+    EF: {type: string, enum: [a, b], format: date}
+    EnumLink: {allOf: [{$ref: '#/components/schemas/E'}, {format: email}]}
+    Obj: {type: object}
+    Const: {type: string, const: a}
 `
 
 // TestBesideRef_ReadsEachOutcome holds the reading of a format or content
@@ -60,6 +66,13 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 		"{" + ref("TypedLink") + ", format: uuid}":               besideRefNone,
 		"{" + ref("LoopA") + ", format: uuid}":                   besideRefNone,
 		"{" + ref("S") + ", format: uuid, contentEncoding: b}":   besideRefNone,
+		"{" + ref("E") + ", format: uuid}":                       besideRefRestricts,
+		"{" + ref("E") + ", contentEncoding: base64}":            besideRefNone,
+		"{" + ref("EnumLink") + ", format: email}":               besideRefRestates,
+		"{" + ref("EnumLink") + ", format: uuid}":                besideRefKept,
+		"{" + ref("EF") + ", format: uuid}":                      besideRefNone,
+		"{" + ref("Obj") + ", format: uuid}":                     besideRefNone,
+		"{" + ref("Const") + ", format: uuid}":                   besideRefNone,
 	}
 	var spec strings.Builder
 	spec.WriteString(besideRefTargets)

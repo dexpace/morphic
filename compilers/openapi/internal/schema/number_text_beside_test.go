@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,6 +33,57 @@ func TestScalar_ABoundBesideANumberAsTextPrincipalIsKeptAsItsOwn(t *testing.T) {
 		entry, kept := sc.Unmodeled[keyword]
 		if assert.True(t, kept, "%s is kept", keyword) {
 			assert.Equal(t, want, entry.Reason, keyword)
+		}
+	}
+}
+
+// TestScalar_WritersOfATextVariantsBoundMeet pins the value bounds a type
+// list's variant carrying a number as text takes of the list and the conjuncts
+// beside it: the writers of a bound meet, and the variant keeps the writing of
+// the value they meet in, the list's or a conjunct's; writers meeting in no
+// value one of them writes, two steps, or in none, two patterns, are kept on
+// the Union as entries, the variant keeping none. A 3.1 numeric exclusive
+// bound meets apart from its plain twin, and a draft-04 bound with its
+// boolean modifier.
+func TestScalar_WritersOfATextVariantsBoundMeet(t *testing.T) {
+	t.Parallel()
+	const list = "{type: [string, boolean], format: int64"
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+		"    Voice: {allOf: ["+list+"}, {minimum: 31}, {minimum: 40}]}\n"+
+		"    List: {allOf: ["+list+", minimum: 40}, {minimum: 31}]}\n"+
+		"    Exclusive: {allOf: ["+list+"}, {minimum: 5, exclusiveMinimum: 31}, {exclusiveMinimum: 40}]}\n"+
+		"    Draft: {$schema: 'http://json-schema.org/draft-04/schema#', allOf: ["+list+
+		"}, {minimum: 31}, {minimum: 40}]}\n"+
+		"    Steps: {allOf: ["+list+"}, {multipleOf: 2}, {multipleOf: 3}]}\n"+
+		"    Patterns: {allOf: ["+list+"}, {pattern: a}, {pattern: b}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name, want := range map[string]map[string]string{
+		"Voice":     {"openapi:minimum": "40"},
+		"List":      {"openapi:minimum": "40"},
+		"Exclusive": {"openapi:minimum": "5", "openapi:exclusiveMinimum": "40"},
+		"Draft":     {"openapi:minimum": "40"},
+		"Steps":     {},
+		"Patterns":  {},
+	} {
+		variant, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/type/0")].(*ir.Scalar)
+		require.True(t, ok, name)
+		got := map[string]string{}
+		for key, entry := range variant.Unmodeled {
+			got[key] = string(entry.Value)
+		}
+		assert.Equal(t, want, got, "%s: the variant keeps the value its writers meet in", name)
+		union := typeByName(doc, name)
+		require.NotNil(t, union, name)
+		var entries []string
+		for key := range union.Common().Unmodeled {
+			if strings.HasPrefix(key, "openapi:allOf/") {
+				entries = append(entries, key)
+			}
+		}
+		if len(want) == 0 {
+			assert.Len(t, entries, 2, "%s: the writers stay on the Union", name)
+		} else {
+			assert.Empty(t, entries, "%s: no writer stays on the Union", name)
 		}
 	}
 }
