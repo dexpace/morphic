@@ -182,8 +182,8 @@ yourself. These rules are the ways that reading still lies.
   accesses, so one run is no verdict, and reports the same race once per process, so each run is its
   own `go test -count=1`. Run it at least 10 times and report the rate. A plant caught in fewer than
   every run moves to a path more tests take, or its rate is the result.
-- **Why.** A race planted in `pass`' `checkPropIDRefs` was reported in 3 of 14 runs, one on a path
-  many `pass` tests take in 5 of 5, so a single run read either way could be wrong (#1438).
+- **Why.** A race planted in `pass`' `checkPropertyIDRefs` was reported in 3 of 14 runs, one on a
+  path many `pass` tests take in 5 of 5, so a single run read either way could be wrong (#1438).
 - **Probe.** `for i in $(seq 10); do go test -race -count=1 ./<pkg> 2>&1 | grep -c 'WARNING: DATA RACE'; done`,
   counting the runs above 0.
 
@@ -337,3 +337,14 @@ yourself. These rules are the ways that reading still lies.
   exactly that case.
 - **Why.** An entry can be guarded only by accident: an unrelated fixture that happened to fail.
   Tidying the fixture removes the guard without any test noticing (#544).
+
+## Plant a mismatched pair where one value widens to a set
+`mismatched-pair-after-widening`
+
+- **Rule.** When a change widens one value to a set, such as a parameter to the parameters, list
+  the checks that read the old value, plant an input where they now read different members, and run
+  it on `main` and the head: two checks that compared one value need no longer agree.
+- **Why.** #1199 widened an archtest check from a helper's first parameter to all of them, and
+  `a.Helper(); t.Fatal(1)` passed on the head where `main` reported it, while all 75 plants, each a
+  matched pair, reddened (#1199).
+- **Probe.** The mismatched input's verdict on both builds, side by side.

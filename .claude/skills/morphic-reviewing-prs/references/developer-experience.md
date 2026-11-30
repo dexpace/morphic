@@ -33,7 +33,9 @@ finding breaks.
 - **Rule.** For a file split or a cross-package move, read each moved declaration's comment against
   its callers, and the `doc.go` of each package a declaration moves into against what arrives. Grep
   the whole repository for every moved name, and for the new package's name used as an ordinary
-  word. A divided document takes `references/developer-experience.md#moved-prose`.
+  word; in-package renames and deletions take
+  `references/consistency.md#renamed-names-leave-no-trace`. A divided document takes
+  `references/developer-experience.md#moved-prose`.
 - **Why.** Byte-identical moves shipped false comments: 8 in #1064, 4 in #1073, 22 in #1099. A
   cross-package move broke comments in files it never touched (#1104). A move of a function and a
   variable into `internal/testspec` left its `doc.go` saying it holds only constants (#1540).
@@ -62,8 +64,8 @@ finding breaks.
   each rewrapped paragraph for a line opening with block markup. A comparison with the original
   cannot object: the text matches.
 - **Why.** Kotlin's table kept cells reading "the same" of a Go column it had lost, citations
-  outlived the passages they named, and a reflowed line rendered as a list, all past word and link
-  checks (#1179, #1184).
+  outlived the read-throughs they named, and a reflowed line rendered as a list, all past word and
+  link checks (#1179, #1184).
 - **Probe.** `git grep -nwE 'the same|there|too|also' -- <files>`, each section's first line for a
   pronoun, `git show <rev>:<cited file> | grep -c <name>` for each name cited, and
   `awk 'FNR==1{p="";c=0;f=($0=="---")} f{if(FNR>1&&$0=="---")f=0;next}/^\040{0,3}(\140{3}|~{3})/{c=!c;p="";next}c{next} p ~ /^[[:alpha:]]/ && /^ {0,3}([-*] |[0-9]+\. |>|#+ |-+ *$|=+ *$)/{print FILENAME":"FNR} {p=$0}' <files>`.

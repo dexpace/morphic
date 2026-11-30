@@ -20,12 +20,12 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
+	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/whole"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
@@ -64,9 +64,9 @@ func compileBounded(t *testing.T, src string, limits Limits) (*ir.Document, []ir
 // messageOf returns the message of the first diagnostic carrying code.
 func messageOf(t *testing.T, diags []ir.Diagnostic, code string) string {
 	t.Helper()
-	for _, d := range diags {
-		if d.Code == code {
-			return d.Message
+	for _, diagnostic := range diags {
+		if diagnostic.Code == code {
+			return diagnostic.Message
 		}
 	}
 	t.Fatalf("no diagnostic with code %q in %+v", code, diags)
@@ -251,10 +251,10 @@ func TestCompile_AnUnboundedAliasBudgetStillRefusesABomb(t *testing.T) {
 func TestLoadOptions_ReadsEachBudgetAsLimitsSpellsIt(t *testing.T) {
 	t.Parallel()
 	src := compilers.Source{Path: "spec.yaml"}
-	resolved := func(l Limits) []budget.Limit {
-		o := Options{Limits: l}.withDefaults()
-		phase := loadOptions(o, nil, src)
-		lowered := loweringPolicy(o)
+	resolved := func(limits Limits) []budget.Limit {
+		options := Options{Limits: limits}.withDefaults()
+		phase := loadOptions(options, nil, src)
+		lowered := loweringPolicy(options)
 		return []budget.Limit{phase.MaxSourceBytes, phase.MaxSourceNodes, lowered.Schema.Limits.MaxEnumMembers,
 			phase.MaxAliasSurplus, phase.MaxExternalDocuments, lowered.MaxReferenceExpansion}
 	}
@@ -380,6 +380,7 @@ func TestRun_RefusesAtEveryPhaseBoundaryOnCancellation(t *testing.T) {
 	}{
 		{"before the component schemas are lowered", 0},
 		{"after the service walk", 1},
+		{"after target attachment and pruning", 2},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -387,7 +388,7 @@ func TestRun_RefusesAtEveryPhaseBoundaryOnCancellation(t *testing.T) {
 			ctx := &ctxtest.Countdown{Context: t.Context(), Left: tc.live}
 
 			doc, diags, err := run(ctx, servicetest.Context(t, openapitest.EmptySpec, service.Policy{}), inferences{},
-				compile.NewTypes(), whole.New)
+				compile.NewTypes(), compileddoc.New)
 
 			require.ErrorIs(t, err, context.Canceled)
 			assert.Nil(t, doc, "a partial registry is never assembled into a Document")
@@ -424,24 +425,40 @@ components:
 		require.NoError(t, err)
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: live}
 		_, diags, err := run(ctx, service.New(rootSrcIndex, loaded, loweringPolicy(Options{}.withDefaults())), inferencesOf(Options{}.withDefaults()),
-			compile.NewTypes(), whole.New)
+			compile.NewTypes(), compileddoc.New)
 		return ctx.Calls, diags, err
 	}
 	moved := func(diags []ir.Diagnostic) bool {
 		return openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Pet/discriminator")
 	}
-	// Pet's is the one settlement, so the settling asks once, second to last,
-	// and the boundary after it asks last.
+	// Uncancelled, Pet's settlement moves the discriminator; cancelling right
+	// before it skips the settlement and stops at the boundary after Finish,
+	// while one call later lets the settlement run and still stops at that
+	// boundary before target attachment and pruning.
 	calls, diags, err := runUntil(math.MaxInt)
 	require.NoError(t, err)
 	require.True(t, moved(diags), "uncancelled, the settlement moves the discriminator")
 
-	seen, diags, err := runUntil(calls - 2)
+	// Find the exact call index where the settlement runs: the last live count
+	// where the discriminator has not moved yet is the settling's own check.
+	settleAt := -1
+	for live := range calls {
+		_, tryDiags, tryErr := runUntil(live)
+		require.ErrorIs(t, tryErr, context.Canceled)
+		if moved(tryDiags) {
+			settleAt = live - 1
+			break
+		}
+	}
+	require.GreaterOrEqual(t, settleAt, 0, "cancellation before the settlement must skip it")
+
+	seen, diags, err := runUntil(settleAt)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.False(t, moved(diags), "a cancelled settling takes no settlement")
-	assert.Equal(t, calls, seen, "and the boundary after it still asks")
+	assert.Equal(t, settleAt+2, seen, "and the boundary after Finish still asks")
 
-	_, diags, err = runUntil(calls - 1)
+	seenAfter, diags, err := runUntil(settleAt + 1)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.True(t, moved(diags), "one call later the settlement ran and only the boundary refused")
+	assert.Equal(t, settleAt+2, seenAfter, "and stopped at the boundary after Finish")
 }

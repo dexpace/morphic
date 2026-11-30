@@ -34,7 +34,7 @@ var errNoSource = errors.New("no source was recorded for the declaration")
 // A declaration with no pointer is skipped, since PreserveInto overwrites a
 // collapsed key; no production path produces one. A source that will not
 // render is reported as an error (GitHub #144).
-func (g *Merger) keepLosingDeclaration(dst *ir.Property, loser ir.Provenance, source Source) []ir.Diagnostic {
+func (g *Merger) keepLosingDeclaration(dst *ir.Property, loser ir.Provenance, source DeclarationConstructRenderer) []ir.Diagnostic {
 	pointer := loser.Pointer
 	if pointer == "" {
 		return nil
@@ -42,7 +42,11 @@ func (g *Merger) keepLosingDeclaration(dst *ir.Property, loser ir.Provenance, so
 	key := losingDeclarationKey + string(pointer)
 	raw, err := render(source)
 	if err != nil {
-		return []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.UnpreservableConstruct, g.Doc.At(pointer),
+		at := g.Doc.At(pointer)
+		if g.DiscardedSites != nil {
+			*g.DiscardedSites = append(*g.DiscardedSites, at)
+		}
+		return []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.UnpreservableConstruct, at,
 			"%s could not be kept verbatim under Unmodeled and is represented in the IR "+
 				"in no form at all: %s", key, err.Error())}
 	}
@@ -55,7 +59,7 @@ func (g *Merger) keepLosingDeclaration(dst *ir.Property, loser ir.Provenance, so
 }
 
 // render calls source, or fails with errNoSource when there is none.
-func render(source Source) (ir.RawValue, error) {
+func render(source DeclarationConstructRenderer) (ir.RawValue, error) {
 	if source == nil {
 		return nil, errNoSource
 	}
