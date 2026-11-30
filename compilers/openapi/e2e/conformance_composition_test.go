@@ -1111,7 +1111,7 @@ func assertUnionInlineBranches(t *testing.T, doc *ir.Document, diags []ir.Diagno
 func assertAllOfUnionBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	found, err := pass.Validate(t.Context(), doc)
 	require.NoError(t, err)
-	var notes []string
+	notes := make([]string, 0, len(found))
 	for _, finding := range found {
 		notes = append(notes, finding.Code+" "+finding.Message)
 	}
