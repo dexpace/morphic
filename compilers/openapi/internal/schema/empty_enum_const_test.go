@@ -90,3 +90,25 @@ func TestEmptyEnum_BesideAConstTypedByNoPrimitiveIsTheTopType(t *testing.T) {
 		assert.Len(t, diags, 1, "%s: %+v", schema, diags)
 	}
 }
+
+// TestEmptyEnum_BesideSetsSharingNoneOrATargetsSetStaysApart holds `enum: []`
+// beside sets that share no member among themselves, and beside a set a $ref's
+// target states: the empty enum is no one fact there, so every set is kept,
+// the empty one included, under the warning that the conjuncts share no value.
+func TestEmptyEnum_BesideSetsSharingNoneOrATargetsSetStaysApart(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    SE: {type: string, enum: [a, b]}
+    Apart: {allOf: [{enum: []}, {enum: [a]}, {enum: [b]}]}
+    Target: {allOf: [{enum: []}, {$ref: '#/components/schemas/SE'}]}
+`))
+	for name, kept := range map[string][]string{
+		"Apart":  {"openapi:allOf/0", "openapi:allOf/1", "openapi:allOf/2"},
+		"Target": {"openapi:$ref", "openapi:enum"},
+	} {
+		enum, ok := typeByName(doc, name).(*ir.Enum)
+		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		assert.Empty(t, enum.Members, name)
+		assert.ElementsMatch(t, kept, unmodeledKeys(enum.Unmodeled), name)
+		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, severitiesAt(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name), name)
+	}
+}
