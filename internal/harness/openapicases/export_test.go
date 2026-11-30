@@ -51,5 +51,7 @@ func Reasons() map[string]string {
 			"entries lowers to a different carrier or type shape than written flat",
 		"apart-unions": "#2110: an anyOf and oneOf placed apart beside and on an allOf entry are not elected " +
 			"together as when written on one schema",
+		"custom-vocabulary": "#2376: a schema naming a custom meta-schema is read with every vocabulary its " +
+			"OpenAPI version's dialect holds, so a keyword of one the meta-schema leaves out still asserts",
 	}
 }
