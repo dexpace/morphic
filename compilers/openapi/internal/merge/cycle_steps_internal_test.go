@@ -437,3 +437,125 @@ func TestStagedMints_AStagedIDTheRegistryHoldsIsAnError(t *testing.T) {
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 	assert.Contains(t, diags[0].Message, "which the registry holds")
 }
+
+// TestWrittenParts_OrdersAsWrittenAndTakesEachOnce pins the parts a model a
+// cycle's fold composes takes in a staged model's place: ordered as their
+// declarations are written whatever order they arrive in, a part reached twice
+// once, where first written.
+func TestWrittenParts_OrdersAsWrittenAndTakesEachOnce(t *testing.T) {
+	t.Parallel()
+	part := func(target ir.TypeID, at jsontext.Pointer) composedPart {
+		return composedPart{target: target, place: ptrAt(at), brought: at}
+	}
+	got := writtenParts([]composedPart{
+		part("type/C", "/C/properties/id"), part("type/A", "/A/properties/id"), part("type/B", "/B/properties/id"),
+		part("type/A", "/D/properties/id"),
+	})
+
+	targets := make([]ir.TypeID, len(got))
+	for i, part := range got {
+		targets[i] = part.target
+	}
+	assert.Equal(t, []ir.TypeID{"type/A", "type/B", "type/C"}, targets)
+	assert.Equal(t, jsontext.Pointer("/A/properties/id"), got[0].brought, "the first written of a part reached twice")
+}
+
+// TestStagedMints_ARestagedIDForgetsItsParts pins what a step composing a
+// staged model takes in its place: the parts the model staged at that ID now
+// composes, none where a later step staged another node there.
+func TestStagedMints_ARestagedIDForgetsItsParts(t *testing.T) {
+	t.Parallel()
+	reg := cycleRegistry()
+	stubbed, _ := stubMerger(reg)
+	staged := &stagedMints{FieldDeclarationContext: stubbed.walk, nodes: map[ir.TypeID]stagedMint{}, registered: stubResolve(reg),
+		heldAsPart: map[ir.TypeID]bool{}, registeredAt: map[ir.TypeID]bool{}, parts: map[ir.TypeID][]composedPart{}}
+	id := staged.Mint("/A/allOf/properties/id", &ir.Model{Mixins: []ir.TypeRef{{Target: "type/m/A"}}}, nil, nil)
+	staged.holdParts(id, []composedPart{{target: "type/m/A"}})
+	held, ok := staged.partsOf(id)
+	require.True(t, ok)
+	require.Len(t, held, 1)
+
+	staged.Mint("/A/allOf/properties/id", &ir.Enum{ValueType: ir.PrimitiveString}, nil, nil)
+
+	_, ok = staged.partsOf(id)
+	assert.False(t, ok, "the enum staged since composes nothing")
+}
+
+// TestSettleCompositionCycle_ANodeNoLaterFoldKeepsIsNeverRegistered pins the
+// commit of a cycle's fold: a ring meeting two enums, whose node the first
+// step stages, then an integer no value of which they hold, which the last
+// step keeps, registers no node, as nothing the member reaches was staged.
+func TestSettleCompositionCycle_ANodeNoLaterFoldKeepsIsNeverRegistered(t *testing.T) {
+	t.Parallel()
+	reg := cycleRegistry()
+	enum := func(id ir.TypeID, values ...string) ir.TypeID {
+		members := make([]ir.EnumMember, len(values))
+		for i, value := range values {
+			members[i] = ir.EnumMember{Value: stringValue(value)}
+		}
+		reg[id] = &ir.Enum{ID: id, ValueType: ir.PrimitiveString, Members: members}
+		return id
+	}
+	members := cycleOf(reg,
+		cycleMember{name: "A", next: "B", target: enum("type/enum/A", "a", "b", "c")},
+		cycleMember{name: "B", next: "C", target: enum("type/enum/B", "b", "c", "d")},
+		cycleMember{name: "C", next: "A", target: "type/primitive/integer"})
+	stubbed, _ := stubMerger(reg)
+
+	SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+
+	assert.Equal(t, ir.TypeID("type/primitive/integer"), idOf(t, reg, "type/A").Type.Target)
+	assert.Empty(t, composedNodes(reg), "the enum the first step staged is registered nowhere")
+	assert.Zero(t, stubbed.walk.minted)
+}
+
+// TestSettleCompositionCycle_APartBringingAMembersDeclarationIsAnError pins
+// the component's boundary: a part outside it composes no member, since one
+// that did would be in it, so a part's table naming a member's own
+// declaration is an internal error, and that declaration is not brought again
+// beside the member's own.
+func TestSettleCompositionCycle_APartBringingAMembersDeclarationIsAnError(t *testing.T) {
+	t.Parallel()
+	reg := cycleRegistry()
+	members := cycleOf(reg,
+		cycleMember{name: "A", next: "B", target: "type/primitive/string"},
+		cycleMember{name: "B", next: "A", target: "type/primitive/string"})
+	reg["type/O"] = &ir.Model{ID: "type/O"}
+	a := reg["type/A"].(*ir.Model)
+	a.Mixins = append(a.Mixins, ir.TypeRef{Target: "type/O"})
+	members[0].Compose("type/O", "/A/allOf/1")
+	bID := reg["type/B"].(*ir.Model)
+	tables := map[ir.TypeID]RedeclaredWireNameTable{
+		"type/O": {"id": DeclaredAt(ir.PropertyDecl{Owner: "type/B", Property: &bID.Properties[0]})},
+	}
+	stubbed, _ := stubMerger(reg)
+
+	diags, _ := SettleCompositionCycle(members, stubbed.Merger, tables, map[string]bool{"id": true})
+
+	require.Len(t, diags, 1, "%+v", diags)
+	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
+	assert.Equal(t, jsontext.Pointer("/A/allOf/1"), diags[0].Provenance.Pointer)
+	assert.Contains(t, diags[0].Message, `brings "id" as type/B declares it`)
+}
+
+// TestSettleCompositionCycle_ATableNamesOnlySharedNames pins the tables a
+// cycle settles: a name one member alone declares stands in every member's
+// table only where another model declares it too, as a member's own names
+// stand only where shared.
+func TestSettleCompositionCycle_ATableNamesOnlySharedNames(t *testing.T) {
+	t.Parallel()
+	for _, shared := range []bool{true, false} {
+		reg := cycleRegistry()
+		members := cycleOf(reg,
+			cycleMember{name: "A", next: "B", target: "type/primitive/string"},
+			cycleMember{name: "B", next: "A", target: "type/primitive/string"})
+		members[0].MergeProperty(declared("solo", "type/primitive/string", "/A/properties/solo"), written(`{"own":true}`), "")
+		stubbed, _ := stubMerger(reg)
+
+		_, tables := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{},
+			map[string]bool{"id": true, "solo": shared})
+
+		_, named := tables["type/B"]["solo"]
+		assert.Equal(t, shared, named, "solo shared %t", shared)
+	}
+}

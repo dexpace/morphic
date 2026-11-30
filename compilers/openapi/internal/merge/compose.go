@@ -125,6 +125,14 @@ func (b *builder) composedParts(cs []conjunct) []composedPart {
 	if !took {
 		return parts
 	}
+	return writtenParts(parts)
+}
+
+// writtenParts returns parts ordered as their declarations are written
+// (compareSourceOrder), whichever step of a cycle's fold met them, and each
+// part reached twice once, where first written. A chain folds its
+// declarations in that order, so parts a step takes arrive in it already.
+func writtenParts(parts []composedPart) []composedPart {
 	slices.SortStableFunc(parts, func(x, y composedPart) int { return compareSourceOrder(x.place, y.place) })
 	seen := make(map[ir.TypeID]bool, len(parts))
 	return slices.DeleteFunc(parts, func(part composedPart) bool {

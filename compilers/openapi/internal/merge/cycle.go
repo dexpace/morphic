@@ -31,9 +31,8 @@ func SettleCompositionCycle(members []*ModelPropertyDeclarations, merger Merger,
 	for _, member := range members {
 		inComponent[member.m.ID] = true
 	}
-	brought, inherited := componentBrought(members, merger, tables, inComponent)
+	brought, inherited, diags := componentBrought(members, merger, tables, inComponent)
 	own := componentOwn(members)
-	diags := make([]ir.Diagnostic, 0, len(own))
 	for _, wire := range slices.Sorted(maps.Keys(own)) {
 		diags = append(diags, settleAcross(members, merger, slices.Concat(own[wire], brought[wire]))...)
 		delete(brought, wire)
@@ -47,22 +46,30 @@ func SettleCompositionCycle(members []*ModelPropertyDeclarations, merger Merger,
 // componentBrought returns, by wire name, the declarations the parts of the
 // component's members outside it bring, each brought once (leftOf) through the
 // entry naming its part in the member composing it, and the one declaration
-// each name its parts leave one of.
+// each name its parts leave one of. A part outside the component brings no
+// declaration a member makes, since a part composing a member is in the
+// component: one that does is an internal error, and is not brought.
 func componentBrought(members []*ModelPropertyDeclarations, merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable,
 	inComponent map[ir.TypeID]bool,
-) (map[string][]declaration, RedeclaredWireNameTable) {
+) (map[string][]declaration, RedeclaredWireNameTable, []ir.Diagnostic) {
 	type broughtCandidate struct {
 		candidate
 		parts []composedEntry
 	}
 	byWire := map[string][]broughtCandidate{}
+	var diags []ir.Diagnostic
 	for _, member := range members {
 		parts := member.parts()
 		for i, part := range parts {
-			for wire, declared := range tables[part.target] {
-				if !inComponent[declared.Owner] {
-					byWire[wire] = append(byWire[wire], broughtCandidate{decl: declared, part: i, parts: parts})
+			for _, wire := range slices.Sorted(maps.Keys(tables[part.target])) {
+				declared := tables[part.target][wire]
+				if inComponent[declared.Owner] {
+					diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, merger.Doc.At(part.at),
+						"internal: %s, outside a cycle of compositions, brings %q as %s declares it, a model of the cycle", part.target,
+						wire, declared.Owner))
+					continue
 				}
+				byWire[wire] = append(byWire[wire], broughtCandidate{decl: declared, part: i, parts: parts})
 			}
 		}
 	}
@@ -82,7 +89,7 @@ func componentBrought(members []*ModelPropertyDeclarations, merger Merger, table
 			inherited[wire] = left[0].decl
 		}
 	}
-	return out, inherited
+	return out, inherited, diags
 }
 
 // componentOwn returns, by wire name, every declaration the component's
