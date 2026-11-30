@@ -275,8 +275,8 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   PR's head, not `main`. Only where the diff does not apply, report that no test ran.
 - **Why.** A PR's body stated a count with another PR merged in, which conflicted with `main` in six
   files the first does not touch, while the first's files applied cleanly to its head (#2366).
-- **Probe.** `git diff "$(git merge-base <head> origin/main)" <head> -- <files> | git apply -3`
-  from a detached worktree of the other PR's head exits 0.
+- **Probe.** `git diff "origin/main...<head>" -- <files> | git apply -3` from a detached worktree of
+  the other PR's head exits 0.
 
 ## Run the skills lint on each trial merge of a skill edit
 `trial-merge-lints-the-skills`

@@ -101,7 +101,7 @@ gives. A clock does none of that reliably; a counter does.
 
 - **Rule.** Count through, in order: a budget or seam the code has; a seam the change adds that
   production sets and a test replaces or wraps, as `OnVerify` wraps the engine's verifier, since a
-  parameter only tests set is an option no caller sets
+  parameter only tests set is an option with no production caller
   (`.claude/skills/morphic-designing-code/references/design-rules.md#no-forwarding-layer`); failing
   both, no test, but statement counts from a coverage profile at n, 2n and 4n in the PR body
   (`references/finding-cost.md#attribute-by-statement-counts`), the gap no test holds stated as

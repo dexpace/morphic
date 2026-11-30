@@ -29,8 +29,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   count is evaded by reordering parameters, and misses 34 of the 40 functions taking
   `allOfComposition`, 28 of them after `lowering.Ctx` at 4a7a384c9 (#2377).
 - **Probe.** Beside the receiver count `references/design-rules.md#functional-core` gives, read each
-  function this lists for a field read; one whose signature wraps, or holds a parenthesis, before
-  the type goes unlisted:
+  function this lists for a field read; it misses a signature wrapping or holding a parenthesis
+  before the type:
   `git grep -hE '^func [[:alnum:]_]+(\[[^]]*\])?\(([^()]*[ ,])?\*?<Type>(\[[^]]*\])?[,)]' -- ':(glob)<dir>/*.go' ':!*_test.go'`.
 
 ## Shed a function from a type by giving it the narrower input it reads

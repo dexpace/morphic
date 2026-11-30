@@ -209,7 +209,7 @@ the rule here rather than reading it across.
 - **Rule.** Rule 5.28 binds: a zero an unset field or a miss produces must not pass for a member
   chosen on purpose. An enum starts at `iota + 1`, names its zero for the unset state (`NoRole`,
   `FormatNone`), or, where unset means the zero member, says so in that constant's comment, as
-  `idRequired` in `ir/idpositions.go` does. A new enum meets this whatever its neighbours do.
+  `idRequired` in `ir/idpositions.go` does.
 - **Why.** 44 of 65 enums starting at `iota` did so at an ordinary member saying nothing of their
   zero, and `typemap.Found`'s zero was `Exact`, the value `Lookup` returned beside `false` on a
   miss (#2305, #2308, #2378).
