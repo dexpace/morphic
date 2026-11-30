@@ -91,6 +91,7 @@ func TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat(t *testing.T) {
 			assert.Equal(t, got, backward[cell.component], "the declaration order decides nothing")
 			flat := forward[strings.Replace(cell.component, strings.ReplaceAll(cell.spelling, " ", ""), "flat", 1)]
 			require.Len(t, flat.kept, 1, "the flat spelling keeps it once")
+			assert.True(t, flat.reported, "and reports it under openapi/unhomed-construct")
 			if cell.principal == 1 && cell.spelling != "own" {
 				// The type list's text variant holds what its own entry writes, so
 				// one written elsewhere is kept on the Union, where a second
@@ -133,7 +134,7 @@ func textBoundsKept(t *testing.T, lines []string, cells []textCell) map[string]k
 			}
 		}
 		for _, diagnostic := range diags {
-			if diagnostic.Code == diag.DegradedConstruct && strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+cell.component+"/") &&
+			if diagnostic.Code == diag.UnhomedConstruct && strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+cell.component+"/") &&
 				strings.HasPrefix(diagnostic.Message, cell.keyword+" bounds no number written as text") {
 				keptTextValue.reported = true
 			}

@@ -166,7 +166,7 @@ func TestAllOf_ANodeHoldingMoreThanBoundsIsAdoptedInEitherOrder(t *testing.T) {
 			for _, order := range [][2]string{{tc.a, tc.b}, {tc.b, tc.a}} {
 				property, doc, diags := redeclared(t, order[0], order[1])
 
-				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/1/properties/v"), property.Type.Target)
+				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target)
 				assert.Empty(t, property.Unmodeled)
 				assert.Empty(t, diags)
 				node := doc.Types[property.Type.Target]

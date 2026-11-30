@@ -1060,7 +1060,7 @@ func TestAllOf_EveryDistributedVariantSharesOneComposedField(t *testing.T) {
         - {$ref: '#/components/schemas/D'}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	const shared = ir.TypeID("type/composed/components/schemas/S/allOf/1/properties/data")
+	const shared = ir.TypeID("type/composed/components/schemas/S/allOf/properties/data")
 	for _, variant := range []ir.TypeID{
 		"type/composed/components/schemas/S/oneOf/0",
 		"type/composed/components/schemas/S/oneOf/1",
@@ -1779,7 +1779,7 @@ func TestAllOf_ContainersOfDifferentModelsComposeTheirMembers(t *testing.T) {
         - {type: object, properties: {v: %s}}
         - {type: object, properties: {v: %s}}
 `
-	field := "type/composed/components/schemas/T/allOf/1/properties/v"
+	field := "type/composed/components/schemas/T/allOf/properties/v"
 	for _, tc := range []struct {
 		shape  string
 		member func(ir.TypeDef) ir.TypeRef

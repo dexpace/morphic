@@ -102,7 +102,7 @@ func TestFold_EnumsAreJudgedByTheValuesTheyShare(t *testing.T) {
 	}
 
 	got, reg, recorded := foldOf("type/ab", "type/bc")
-	require.Equal(t, composedAt(declaredAt(1)), got.Type.Target)
+	require.Equal(t, composedAt(foldKey), got.Type.Target)
 	enum, ok := reg[got.Type.Target].(*ir.Enum)
 	require.True(t, ok)
 	require.Len(t, enum.Members, 1)
@@ -123,7 +123,7 @@ func TestFold_ANarrowerListAdoptsTheBroadersDetail(t *testing.T) {
 	t.Parallel()
 	for _, order := range [][]ir.TypeID{{"type/ints-described", "type/i32s"}, {"type/i32s", "type/ints-described"}} {
 		got, reg, recorded := foldOf(order...)
-		require.Equal(t, composedAt(declaredAt(1)), got.Type.Target, "%v", order)
+		require.Equal(t, composedAt(foldKey), got.Type.Target, "%v", order)
 		list, ok := reg[got.Type.Target].(*ir.List)
 		require.True(t, ok, "%v", order)
 		assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, "%v", order)
@@ -191,9 +191,9 @@ func TestFold_ContainersOfModelsComposeTheirMembers(t *testing.T) {
 	} {
 		for _, order := range [][]ir.TypeID{{tc.a, tc.b}, {tc.b, tc.a}} {
 			got, reg, recorded := foldOf(order...)
-			require.Equal(t, composedAt(declaredAt(1)), got.Type.Target, "%v", order)
+			require.Equal(t, composedAt(foldKey), got.Type.Target, "%v", order)
 			member := tc.member(reg[got.Type.Target])
-			require.Equal(t, composedAt(declaredAt(1)+tc.at), member.Target, "%v", order)
+			require.Equal(t, composedAt(foldKey+tc.at), member.Target, "%v", order)
 			model, ok := reg[member.Target].(*ir.Model)
 			require.True(t, ok, "%v", order)
 			assert.ElementsMatch(t, []ir.TypeID{"type/A", "type/B"}, targetsOf(model.Mixins), "%v", order)
@@ -426,8 +426,8 @@ func TestFold_TuplesBuildWhatFollowsTheirPositions(t *testing.T) {
 	tu, ok := reg[got.Type.Target].(*ir.Tuple)
 	require.True(t, ok)
 	require.NotNil(t, tu.Rest)
-	assert.Equal(t, composedAt(declaredAt(1)+"/items"), tu.Rest.Target)
-	assert.Equal(t, composedAt(declaredAt(1)+"/prefixItems/0"), tu.ElementTypes[0].Target)
+	assert.Equal(t, composedAt(foldKey+"/items"), tu.Rest.Target)
+	assert.Equal(t, composedAt(foldKey+"/prefixItems/0"), tu.ElementTypes[0].Target)
 	assert.Empty(t, *recorded)
 }
 
@@ -495,7 +495,7 @@ func TestFold_AValueIsJudgedByTheNodeTheFieldHolds(t *testing.T) {
 
 			got := stubbed.fold(decls)
 
-			assert.Equal(t, composedAt(declaredAt(1)), got.Type.Target, "%s (order %d)", tc.name, i)
+			assert.Equal(t, composedAt(foldKey), got.Type.Target, "%s (order %d)", tc.name, i)
 			assert.Nil(t, got.Default, "%s (order %d)", tc.name, i)
 			require.Len(t, *recorded, 1, "%s (order %d)", tc.name, i)
 			assert.Equal(t, declaredAt(i), (*recorded)[0].Provenance.Pointer, "%s (order %d)", tc.name, i)
@@ -550,7 +550,7 @@ func TestFold_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 
 			got := stubbed.fold(declsOf(order...))
 
-			require.Equal(t, composedAt(declaredAt(1)), got.Type.Target, label)
+			require.Equal(t, composedAt(foldKey), got.Type.Target, label)
 			tc.check(t, stubbed.Reg[got.Type.Target], label)
 			assert.Empty(t, *recorded, label)
 			assert.Empty(t, got.Unmodeled, label)

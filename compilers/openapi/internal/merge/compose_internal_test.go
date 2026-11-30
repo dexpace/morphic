@@ -63,10 +63,15 @@ func composeRegistry() map[ir.TypeID]ir.TypeDef {
 }
 
 // declaredAt is where the nth declaration of a field is written, each in an
-// allOf entry of one schema, so the second names the field (fieldSpan).
+// allOf entry of one schema.
 func declaredAt(n int) jsontext.Pointer {
 	return jsontext.Pointer(fmt.Sprintf("/s/allOf/%d/properties/data", n))
 }
+
+// foldKey is where a fold of declarations at declaredAt mints its node: the
+// narrowest schema holding them, then allOf/properties and the field's name,
+// which no order of the declarations moves.
+const foldKey jsontext.Pointer = "/s/allOf/properties/data"
 
 // nthDecl is the nth declaration of a field, of target.
 func nthDecl(n int, target ir.TypeID) declaration {
@@ -87,15 +92,17 @@ func declsOf(targets ...ir.TypeID) []declaration {
 
 // TestFold_RedeclaredModelsCompose pins what a field declared as several models,
 // or as a model beside a map or a union, takes: a model the fold mints,
-// composing each once as a written allOf of them does, its Base the first taking
-// part in a discriminator hierarchy at any depth. Nothing is lost, so
-// nothing is kept and nothing reported, and a bare `{}` beside the models adds
-// no conjunct.
+// composing each once as a written allOf of them does, its Base the first
+// declaration the walk places in a discriminator hierarchy, reading the source
+// as the written allOf's election does, whatever the registry holds. Nothing is
+// lost, so nothing is kept and nothing reported, and a bare `{}` beside the
+// models adds no conjunct.
 func TestFold_RedeclaredModelsCompose(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		targets []ir.TypeID
+		placed  []int
 		base    ir.TypeID
 		mixins  []ir.TypeID
 	}{
@@ -103,14 +110,15 @@ func TestFold_RedeclaredModelsCompose(t *testing.T) {
 		{name: "an inline object, then a component", targets: []ir.TypeID{"type/in0", "type/B"}, base: "type/B", mixins: []ir.TypeID{"type/in0"}},
 		{name: "two inline objects stay mixins", targets: []ir.TypeID{"type/in0", "type/in1"}, mixins: []ir.TypeID{"type/in0", "type/in1"}},
 		{name: "two components stay mixins, in order", targets: []ir.TypeID{"type/B", "type/A"}, mixins: []ir.TypeID{"type/B", "type/A"}},
-		{name: "a discriminated component is the base", targets: []ir.TypeID{"type/A", "type/Pet"}, base: "type/Pet", mixins: []ir.TypeID{"type/A"}},
-		{name: "the first discriminated component is", targets: []ir.TypeID{"type/Dog", "type/A", "type/Pet"}, base: "type/Dog", mixins: []ir.TypeID{"type/A", "type/Pet"}},
-		{name: "a subtype of a discriminated component is", targets: []ir.TypeID{"type/A", "type/Mid"}, base: "type/Mid", mixins: []ir.TypeID{"type/A"}},
-		{name: "a deeper one, through an alias", targets: []ir.TypeID{"type/A", "type/Low"}, base: "type/Low", mixins: []ir.TypeID{"type/A"}},
-		{name: "a cycle of subtypes declaring none is not", targets: []ir.TypeID{"type/A", "type/loopA"}, mixins: []ir.TypeID{"type/A", "type/loopA"}},
-		{name: "a union holding a declared discriminator is", targets: []ir.TypeID{"type/A", "type/tagged"}, base: "type/tagged", mixins: []ir.TypeID{"type/A"}},
-		{name: "a model under one is", targets: []ir.TypeID{"type/A", "type/byTag"}, base: "type/byTag", mixins: []ir.TypeID{"type/A"}},
-		{name: "a union holding an inferred one is not", targets: []ir.TypeID{"type/A", "type/guessed"}, mixins: []ir.TypeID{"type/A", "type/guessed"}},
+		{name: "a declaration the walk places is the base", targets: []ir.TypeID{"type/A", "type/Pet"}, placed: []int{1}, base: "type/Pet", mixins: []ir.TypeID{"type/A"}},
+		{name: "the first it places is", targets: []ir.TypeID{"type/Dog", "type/A", "type/Pet"}, placed: []int{0, 2}, base: "type/Dog", mixins: []ir.TypeID{"type/A", "type/Pet"}},
+		{name: "one placed though its type holds no discriminator", targets: []ir.TypeID{"type/A", "type/B"}, placed: []int{1}, base: "type/B", mixins: []ir.TypeID{"type/A"}},
+		{name: "a union placed though it holds no discriminator", targets: []ir.TypeID{"type/apart", "type/A"}, placed: []int{0}, base: "type/apart", mixins: []ir.TypeID{"type/A"}},
+		{name: "a discriminated component the walk does not place is not", targets: []ir.TypeID{"type/A", "type/Pet"}, mixins: []ir.TypeID{"type/A", "type/Pet"}},
+		{name: "nor a subtype of one", targets: []ir.TypeID{"type/A", "type/Mid"}, mixins: []ir.TypeID{"type/A", "type/Mid"}},
+		{name: "nor a deeper one, through an alias", targets: []ir.TypeID{"type/A", "type/Low"}, mixins: []ir.TypeID{"type/A", "type/Low"}},
+		{name: "nor a union holding a declared discriminator", targets: []ir.TypeID{"type/A", "type/tagged"}, mixins: []ir.TypeID{"type/A", "type/tagged"}},
+		{name: "nor a model under one", targets: []ir.TypeID{"type/A", "type/byTag"}, mixins: []ir.TypeID{"type/A", "type/byTag"}},
 		{name: "one type declared twice composes once, where the later is", targets: []ir.TypeID{"type/A", "type/B", "type/A"}, mixins: []ir.TypeID{"type/B", "type/A"}},
 		{name: "`{}` adds no conjunct", targets: []ir.TypeID{"type/top", "type/A", "type/in2"}, base: "type/A", mixins: []ir.TypeID{"type/in2"}},
 		{name: "an alias of `{}` saying nothing of its values adds none", targets: []ir.TypeID{"type/A", "type/B", "type/topDoc"}, mixins: []ir.TypeID{"type/A", "type/B"}},
@@ -127,10 +135,13 @@ func TestFold_RedeclaredModelsCompose(t *testing.T) {
 			t.Parallel()
 			reg := composeRegistry()
 			stubbed, recorded := stubMerger(reg)
+			for _, i := range tc.placed {
+				stubbed.walk.hierarchy = append(stubbed.walk.hierarchy, declaredAt(i))
+			}
 
 			got := stubbed.fold(declsOf(tc.targets...))
 
-			require.Equal(t, composedAt(declaredAt(1)), got.Type.Target, "the field takes the minted model")
+			require.Equal(t, composedAt(foldKey), got.Type.Target, "the field takes the minted model")
 			model, ok := reg[got.Type.Target].(*ir.Model)
 			require.True(t, ok, "the minted model is registered")
 			assert.Empty(t, cmp.Diff(tc.mixins, targetsOf(model.Mixins)), "mixins")
@@ -330,14 +341,20 @@ func TestFold_AliasesOfOneModelComposeThoughTheirBoundsMeet(t *testing.T) {
 	assert.Empty(t, *recorded)
 }
 
-// TestFold_AComposedFieldAdoptsOnlyANull pins what a composed field takes of the
-// values its declarations write. A null follows the field's null admission. Any
-// other value describes one conjunct, and nothing judges it against a model, so
-// it is reported and kept rather than adopted as the whole field's, whichever
-// declaration wrote it.
-func TestFold_AComposedFieldAdoptsOnlyANull(t *testing.T) {
+// TestFold_AComposedFieldAdoptsWhatItsCompositionAdmits pins what a composed
+// field takes of the values its declarations write: a value every model it
+// composes admits, a null where the field admits null, and nothing either
+// model refuses, which is reported and kept, whichever declaration wrote it.
+func TestFold_AComposedFieldAdoptsWhatItsCompositionAdmits(t *testing.T) {
 	t.Parallel()
-	object := ir.Value{Kind: ir.ValueObject}
+	text := func(s string) ir.Value { return ir.Value{Kind: ir.ValueString, String: s} }
+	object := func(names ...string) ir.Value {
+		value := ir.Value{Kind: ir.ValueObject}
+		for _, name := range names {
+			value.Object = append(value.Object, ir.Field{Name: name, Value: text("s")})
+		}
+		return value
+	}
 	null := ir.Value{Kind: ir.ValueNull}
 	for _, tc := range []struct {
 		name     string
@@ -346,15 +363,23 @@ func TestFold_AComposedFieldAdoptsOnlyANull(t *testing.T) {
 		nullable bool
 		adopted  bool
 	}{
-		{name: "an object the first declaration writes", at: 0, value: object},
-		{name: "an object the second declaration writes", at: 1, value: object},
+		{name: "an object both models admit, the first declaration writes", at: 0, value: object("y"), adopted: true},
+		{name: "the same object, the second writes", at: 1, value: object("y"), adopted: true},
+		{name: "an object missing what the inline model requires", at: 0, value: object()},
+		{name: "an object whose member the component refuses", at: 1, value: object("x", "y")},
 		{name: "a null where the field admits null", at: 1, value: null, nullable: true, adopted: true},
 		{name: "a null where it does not", at: 0, value: null},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			stubbed, recorded := stubMerger(composeRegistry())
-			decls := declsOf("type/A", "type/in1")
+			reg := composeRegistry()
+			maps.Copy(reg, narrowingRegistry())
+			reg["type/typed"] = &ir.Model{ID: "type/typed", Provenance: ptrAt("/components/schemas/Typed"),
+				Properties: []ir.Property{{WireName: "x", Type: primitiveRef(ir.PrimitiveInteger)}}}
+			reg["type/typedIn1"] = &ir.Model{ID: "type/typedIn1", Anonymous: true, Provenance: ptrAt(declaredAt(1)),
+				Properties: []ir.Property{{WireName: "y", Type: primitiveRef(ir.PrimitiveString), Required: true}}}
+			stubbed, recorded := stubMerger(reg)
+			decls := declsOf("type/typed", "type/typedIn1")
 			decls[0].property.Type.Nullable, decls[1].property.Type.Nullable = tc.nullable, tc.nullable
 			decls[tc.at].property.Default = &tc.value
 

@@ -730,7 +730,7 @@ func TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds(t *testin
 	}{
 		{"the narrower second", list("maxItems: 5"), list("maxItems: 3"), "type/anonymous/components/schemas/T/allOf/1/properties/v"},
 		{"the narrower first", list("maxItems: 3"), list("maxItems: 5"), "type/anonymous/components/schemas/T/allOf/0/properties/v"},
-		{"meeting", list("minItems: 1"), list("maxItems: 3"), "type/composed/components/schemas/T/allOf/1/properties/v"},
+		{"meeting", list("minItems: 1"), list("maxItems: 3"), "type/composed/components/schemas/T/allOf/properties/v"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -744,7 +744,7 @@ func TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds(t *testin
 		})
 	}
 	doc, _ := settledSpec(t, tagsSchema, list("minItems: 1"), list("maxItems: 3"))
-	irList, ok := doc.Types["type/composed/components/schemas/T/allOf/1/properties/v"].(*ir.List)
+	irList, ok := doc.Types["type/composed/components/schemas/T/allOf/properties/v"].(*ir.List)
 	require.True(t, ok, "two lists whose elements meet stand on a list built of both")
 	element, ok := doc.Types[irList.ElementType.Target].(*ir.Scalar)
 	require.True(t, ok, "whose element is built of both elements")

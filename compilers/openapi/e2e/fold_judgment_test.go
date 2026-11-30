@@ -1,0 +1,499 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package e2e_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	yaml "go.yaml.in/yaml/v3"
+
+	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pass"
+)
+
+// allOfReversed is spec with every allOf's entries in the opposite order, the
+// one change JSON Schema gives no meaning to.
+func allOfReversed(t *testing.T, spec string) string {
+	t.Helper()
+	var root yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(spec), &root))
+	stack := []*yaml.Node{&root}
+	for len(stack) > 0 {
+		node := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if node.Kind == yaml.MappingNode {
+			for i := 0; i+1 < len(node.Content); i += 2 {
+				if node.Content[i].Value == "allOf" && node.Content[i+1].Kind == yaml.SequenceNode {
+					slices.Reverse(node.Content[i+1].Content)
+				}
+			}
+		}
+		stack = append(stack, node.Content...)
+	}
+	out, err := yaml.Marshal(&root)
+	require.NoError(t, err)
+	return string(out)
+}
+
+// inBothAllOfOrders runs check over spec as written and with every allOf
+// reversed.
+func inBothAllOfOrders(t *testing.T, spec string, check func(t *testing.T, spec string)) {
+	t.Helper()
+	t.Run("as written", func(t *testing.T) { check(t, spec) })
+	t.Run("allOf reversed", func(t *testing.T) { check(t, allOfReversed(t, spec)) })
+}
+
+// compiledAndValidated is spec compiled, written to compile, and the findings
+// of the compile and of pass.Validate over the document, as morphic compile
+// reports both.
+func compiledAndValidated(t *testing.T, spec string) (*ir.Document, []ir.Diagnostic) {
+	t.Helper()
+	doc, diags := compileUnrefused(t, spec)
+	validated, err := pass.Validate(t.Context(), doc)
+	require.NoError(t, err)
+	return doc, append(slices.Clone(diags), validated...)
+}
+
+// componentMemberOf is the property of the model the component name declares
+// whose wire name is wire.
+func componentMemberOf(t *testing.T, doc *ir.Document, name, wire string) ir.Property {
+	t.Helper()
+	model, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/"+name)].(*ir.Model)
+	require.True(t, ok, "%s is a model", name)
+	for _, property := range model.Properties {
+		if property.WireName == wire {
+			return property
+		}
+	}
+	require.Failf(t, "no member", "%s declares no %s", name, wire)
+	return ir.Property{}
+}
+
+// fieldComparisonReports lists the findings of diags saying how declarations
+// of a field compare, each as its code and pointer.
+func fieldComparisonReports(diags []ir.Diagnostic) []string {
+	var out []string
+	for _, diagnostic := range diags {
+		if strings.Contains(diagnostic.Message, "declarations of field") {
+			out = append(out, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
+		}
+	}
+	return out
+}
+
+// chainEnd is the primitive kind the alias chain from ref ends at, and false
+// where it ends at a node of another kind.
+func chainEnd(doc *ir.Document, ref ir.TypeRef) (ir.PrimitiveKind, bool) {
+	for range len(doc.Types) + 1 {
+		switch node := doc.Types[ref.Target].(type) {
+		case *ir.Primitive:
+			return node.PrimitiveKind, true
+		case *ir.Scalar:
+			if node.Base == nil {
+				return "", false
+			}
+			ref = *node.Base
+		default:
+			return "", false
+		}
+	}
+	return "", false
+}
+
+// TestFoldJudgment_ANullDefaultAtAUnionAdmittingNullIsAdopted holds GitHub
+// #2208's reproduction: a member redeclared as a union one of whose variants
+// admits null takes the default null one declaration writes, as the same
+// schema outside a fold does, nothing reported, in either entry order and at
+// 3.0 with the variant written nullable.
+func TestFoldJudgment_ANullDefaultAtAUnionAdmittingNullIsAdopted(t *testing.T) {
+	t.Parallel()
+	for version, variant := range map[string]string{"3.1.0": `{type: [string, "null"]}`, "3.0.3": `{type: string, nullable: true}`} {
+		union := "{oneOf: [" + variant + ", {type: integer}]"
+		spec := admissionSpec(version, "",
+			"M: {allOf: [{type: object, properties: {f: "+union+"}}}, {type: object, properties: {f: "+union+", default: null}}}]}",
+			"Plain: {type: object, properties: {f: "+union+", default: null}}}")
+		t.Run(version, func(t *testing.T) {
+			inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+				doc, diags := compiledAndValidated(t, spec)
+				for _, name := range []string{"M", "Plain"} {
+					member := componentMemberOf(t, doc, name, "f")
+					require.NotNil(t, member.Default, "%s %s.f", version, name)
+					assert.Equal(t, ir.ValueNull, member.Default.Kind, "%s %s.f", version, name)
+				}
+				assert.Empty(t, fieldComparisonReports(diags), version)
+				assert.Empty(t, codedPointers(diags, "pass/default-outside-type"), version)
+			})
+		})
+	}
+}
+
+// TestFoldJudgment_NullAloneIsNarrowerThanAnythingAdmittingNull holds GitHub
+// #1857's reproduction and its counterpart: a declaration admitting null
+// alone, enum or const, is narrower than one admitting null, so the member
+// takes its type with nothing reported in either order, and disjoint from one
+// admitting no null, a conflict whose member takes the later declaration's
+// type.
+func TestFoldJudgment_NullAloneIsNarrowerThanAnythingAdmittingNull(t *testing.T) {
+	t.Parallel()
+	for _, nullOnly := range []string{"{enum: [null]}", "{const: null}"} {
+		spec := admissionSpec("3.1.0", "",
+			"A: {type: object, properties: {r: "+nullOnly+"}}",
+			`D: {allOf: [{$ref: '#/components/schemas/A'}, {type: object, properties: {r: {type: [string, "null"]}}}]}`,
+			`E: {allOf: [{type: object, properties: {r: {type: [string, "null"]}}}, {$ref: '#/components/schemas/A'}]}`,
+			"H: {allOf: [{$ref: '#/components/schemas/A'}, {type: object, properties: {r: {}}}]}",
+			"J: {allOf: [{$ref: '#/components/schemas/A'}, {type: object, properties: {r: {type: string}}}]}",
+			"K: {allOf: [{type: object, properties: {r: {type: string}}}, {$ref: '#/components/schemas/A'}]}")
+		doc, diags := compiledAndValidated(t, spec)
+		nullType := componentMemberOf(t, doc, "A", "r").Type
+		require.True(t, nullType.Nullable, "%s: a null-only declaration admits null through its reference", nullOnly)
+		for _, name := range []string{"D", "E", "H"} {
+			assert.Equal(t, nullType, componentMemberOf(t, doc, name, "r").Type, "%s: %s.r admits null alone", nullOnly, name)
+		}
+		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), componentMemberOf(t, doc, "J", "r").Type.Target, "%s: J.r, the later's", nullOnly)
+		assert.Equal(t, nullType, componentMemberOf(t, doc, "K", "r").Type, "%s: K.r, the later's", nullOnly)
+		var conflicts []string
+		for _, diagnostic := range diags {
+			if diagnostic.Code == diag.ConflictingRedecl {
+				conflicts = append(conflicts, diagnostic.Provenance.Node)
+			}
+		}
+		slices.Sort(conflicts)
+		assert.Equal(t, []string{"property/openapi/components/schemas/J/allOf/1/properties/r", string(componentMemberOf(t, doc, "K", "r").ID)},
+			conflicts, "%s: one conflict for each disjoint pair, none for a narrower one", nullOnly)
+	}
+}
+
+// TestFoldJudgment_TwoValueSetsSharingOnlyNullMeetAtNull holds GitHub #1894's
+// reproduction: two declarations each admitting null beside a member the
+// other does not list meet at null alone, a closed enum of no member keyed on
+// the declarations, behind a nullable reference, with nothing reported, in
+// either order and at 3.0 too.
+func TestFoldJudgment_TwoValueSetsSharingOnlyNullMeetAtNull(t *testing.T) {
+	t.Parallel()
+	for version, sets := range map[string][2]string{
+		"3.1.0": {"{enum: [a, null]}", "{enum: [b, null]}"},
+		"3.0.3": {"{type: string, enum: [a], nullable: true}", "{type: string, enum: [b], nullable: true}"},
+	} {
+		spec := admissionSpec(version, "",
+			"F: {allOf: [{type: object, properties: {f: "+sets[0]+"}}, {type: object, properties: {f: "+sets[1]+"}}]}")
+		t.Run(version, func(t *testing.T) {
+			inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+				doc, diags := compiledAndValidated(t, spec)
+				member := componentMemberOf(t, doc, "F", "f")
+				assert.Equal(t, ir.TypeID("type/composed/components/schemas/F/allOf/properties/f"), member.Type.Target, version)
+				assert.True(t, member.Type.Nullable, version)
+				enum, ok := doc.Types[member.Type.Target].(*ir.Enum)
+				require.True(t, ok, "%s: the meet is an enum", version)
+				assert.Empty(t, enum.Members, version)
+				assert.True(t, enum.Closed, version)
+				assert.Empty(t, fieldComparisonReports(diags), version)
+			})
+		})
+	}
+}
+
+// TestFoldJudgment_NotesAndInertKeywordsDecideNothing holds GitHub #1889's,
+// #2005's and #2040's reproductions, and two aliases of one type differing in
+// their examples: the judgment compares what two declarations admit, so a
+// note, a use-bound keyword or a keyword applying to none of the other side's
+// kinds is inert, one applying to the narrower kind meets with it, and the
+// member takes the same type in either order with no report.
+func TestFoldJudgment_NotesAndInertKeywordsDecideNothing(t *testing.T) {
+	t.Parallel()
+	text, integer, uuid := ir.PrimitiveString, ir.PrimitiveInteger, ir.PrimitiveUUID
+	for _, tc := range []struct {
+		name, first, second string
+		want                ir.PrimitiveKind
+	}{
+		{"two strings keeping a minimum", "{type: string, minimum: 1}", "{type: string, minimum: 2}", text},
+		{"a string and a bare items", "{type: string}", "{items: {type: string}}", text},
+		{"a string and a bare prefixItems", "{type: string}", "{prefixItems: [{type: string}]}", text},
+		{"an integer and a bare items", "{type: integer}", "{items: {type: string}}", integer},
+		{"a string and a bare format of text", "{type: string}", "{format: uuid}", uuid},
+		{"an integer and a union bounding only text", "{type: integer}", "{anyOf: [{type: string}, {type: integer}], maxLength: 5}", integer},
+	} {
+		spec := admissionSpec("3.1.0", "",
+			"T: {allOf: [{type: object, properties: {p: "+tc.first+"}}, {type: object, properties: {p: "+tc.second+"}}]}")
+		t.Run(tc.name, func(t *testing.T) {
+			inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+				doc, diags := compiledAndValidated(t, spec)
+				kind, ok := chainEnd(doc, componentMemberOf(t, doc, "T", "p").Type)
+				assert.True(t, ok, tc.name)
+				assert.Equal(t, tc.want, kind, tc.name)
+				assert.Empty(t, fieldComparisonReports(diags), tc.name)
+			})
+		})
+	}
+}
+
+// TestFoldJudgment_AliasesDifferingInExamplesAreOneType holds the two folds of
+// the golden spec's firewall_anomaly_package: aliases of string differing only
+// in their examples are one type, the field taking the least target, with no
+// overlap reported, in either order.
+func TestFoldJudgment_AliasesDifferingInExamplesAreOneType(t *testing.T) {
+	t.Parallel()
+	spec := admissionSpec("3.1.0", "",
+		"AName: {type: string, example: x, readOnly: true, description: the name}",
+		"Name: {type: string, example: y, readOnly: true, description: the name}",
+		"Def: {type: object, properties: {name: {$ref: '#/components/schemas/Name'}}}",
+		"Pkg: {allOf: [{$ref: '#/components/schemas/Def'}, {type: object, properties: {name: {$ref: '#/components/schemas/AName'}}}]}")
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/AName"), componentMemberOf(t, doc, "Pkg", "name").Type.Target)
+		assert.Empty(t, fieldComparisonReports(diags))
+	})
+}
+
+// TestFoldJudgment_TwoUnionsAlikeMeetTheirBounds holds GitHub #2041's
+// reproduction: two declarations of one union, each with a bound beside it,
+// are one type holding the meet of both bounds, as two scalars of one base
+// are, in either order, with nothing reported.
+func TestFoldJudgment_TwoUnionsAlikeMeetTheirBounds(t *testing.T) {
+	t.Parallel()
+	union := "{oneOf: [{type: string}, {type: integer}]"
+	for _, tc := range []struct {
+		name          string
+		first, second string
+		want          *ir.Constraints
+	}{
+		{"a minimum and a maximum", union + ", minLength: 2}", union + ", maxLength: 8}", &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(8))}},
+		{"two minimums", union + ", minLength: 4}", union + ", minLength: 2}", &ir.Constraints{MinLength: new(int64(4))}},
+		{"one bounded", union + ", minLength: 2}", union + "}", &ir.Constraints{MinLength: new(int64(2))}},
+	} {
+		spec := admissionSpec("3.1.0", "",
+			"T: {allOf: [{type: object, properties: {p: "+tc.first+"}}, {type: object, properties: {p: "+tc.second+"}}]}")
+		t.Run(tc.name, func(t *testing.T) {
+			inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+				doc, diags := compiledAndValidated(t, spec)
+				node, ok := doc.Types[componentMemberOf(t, doc, "T", "p").Type.Target].(*ir.Union)
+				require.True(t, ok, "%s: the member is the union", tc.name)
+				assert.Equal(t, tc.want, node.Constraints, tc.name)
+				assert.Empty(t, fieldComparisonReports(diags), tc.name)
+			})
+		})
+	}
+}
+
+// TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit holds GitHub #1671's
+// reproduction: a structure refusing some kinds only through a not of a type,
+// a union or an if, read through its allOf, admits every integer, so an
+// integer declaration beside it is narrower and the member is integer with no
+// conflict in either order, while a not refusing integers stays a conflict.
+func TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit(t *testing.T) {
+	t.Parallel()
+	structure := func(name string) string {
+		return "{allOf: [{$ref: '#/components/schemas/" + name + "'}], properties: {a: {type: string}}}"
+	}
+	spec := admissionSpec("3.1.0", "",
+		"NotStr: {not: {type: string}}",
+		"NotInt: {not: {type: integer}}",
+		"ObjOrInt: {anyOf: [{type: object}, {type: integer}]}",
+		"ObjElseInt: {if: {required: [k]}, then: {type: object}, else: {type: integer}}",
+		"T: {allOf: [{properties: {f: {type: integer}}}, {properties: {f: "+structure("NotStr")+"}}]}",
+		"U: {allOf: [{properties: {f: {type: integer}}}, {properties: {f: "+structure("ObjOrInt")+"}}]}",
+		"V: {allOf: [{properties: {f: {type: integer}}}, {properties: {f: "+structure("ObjElseInt")+"}}]}",
+		"W: {allOf: [{properties: {f: {type: integer}}}, {properties: {f: "+structure("NotInt")+"}}]}")
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		for _, name := range []string{"T", "U", "V"} {
+			assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), componentMemberOf(t, doc, name, "f").Type.Target, name)
+		}
+		pointers := codedPointers(diags, diag.ConflictingRedecl)
+		conflicts := make([]string, 0, len(pointers))
+		for _, pointer := range pointers {
+			conflicts = append(conflicts, strings.SplitN(strings.TrimPrefix(pointer, "/components/schemas/"), "/", 2)[0])
+		}
+		assert.Equal(t, []string{"W"}, conflicts)
+	})
+}
+
+// TestFoldJudgment_AFieldsCompositionElectsItsBaseAsAWrittenAllOfDoes holds
+// GitHub #1901's reproduction: a member redeclared as two models composes them
+// as a written allOf of them does, its Base the one whose source takes part in
+// a discriminator hierarchy, though that one lowers to a union holding no
+// discriminator, in either order.
+func TestFoldJudgment_AFieldsCompositionElectsItsBaseAsAWrittenAllOfDoes(t *testing.T) {
+	t.Parallel()
+	spec := admissionSpec("3.1.0", "",
+		"A: {type: object, required: [kind], properties: {kind: {type: string}, a: {type: string}}}",
+		"B: {type: object, required: [kind], properties: {kind: {type: string}, b: {type: string}}}",
+		"S: {type: object, properties: {s: {type: string}}}",
+		"T: {type: object, properties: {t: {type: string}}}",
+		"URoot: {oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}], discriminator: {propertyName: kind}}",
+		"Y: {allOf: [{$ref: '#/components/schemas/URoot'}], oneOf: [{$ref: '#/components/schemas/S'}, {$ref: '#/components/schemas/T'}]}",
+		"Other: {type: object, properties: {x: {type: string}}}",
+		"Written: {allOf: [{$ref: '#/components/schemas/Other'}, {$ref: '#/components/schemas/Y'}]}",
+		"Holder: {allOf: [{type: object, properties: {p: {$ref: '#/components/schemas/Other'}}}, {type: object, properties: {p: {$ref: '#/components/schemas/Y'}}}]}")
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, _ := compiledAndValidated(t, spec)
+		written, ok := doc.Types["type/openapi/components/schemas/Written"].(*ir.Model)
+		require.True(t, ok)
+		require.NotNil(t, written.Base)
+		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Y"), written.Base.Target)
+		minted, ok := doc.Types[componentMemberOf(t, doc, "Holder", "p").Type.Target].(*ir.Model)
+		require.True(t, ok, "the member is a model composing both")
+		require.NotNil(t, minted.Base, "it elects a Base as Written does")
+		assert.Equal(t, written.Base.Target, minted.Base.Target)
+		assert.Equal(t, []ir.TypeRef{{Target: "type/openapi/components/schemas/Other"}}, minted.Mixins)
+	})
+}
+
+// TestValueAdmission_PassJudgesUnionsAndModelsOnACompiledDocument holds the
+// value admission rows on the real compiler: each use's default is judged by
+// one reader, a union by its variants and a model by its composition, and
+// reported where it says no, at the use, and nowhere a fact it cannot read
+// leaves it unknown. Where a row also rests on how a bound is kept beside an
+// instant, its keyword is left out of the row's name.
+func TestValueAdmission_PassJudgesUnionsAndModelsOnACompiledDocument(t *testing.T) {
+	t.Parallel()
+	spec := admissionSpec("3.1.0", "",
+		"Bars: {properties: {bar: {type: integer}}, required: [bar]}",
+		"Foos: {properties: {foo: {type: string}}, required: [foo]}",
+		"B: {type: object, properties: {a: {type: integer}}, additionalProperties: {type: string}}",
+		"C: {allOf: [{$ref: '#/components/schemas/B'}], properties: {c: {type: boolean}}}",
+		"D: {type: object, required: [z], properties: {z: {type: integer}}}",
+		"CB: {allOf: [{$ref: '#/components/schemas/B'}], unevaluatedProperties: false}",
+		"BU: {type: object, properties: {a: {type: integer}}, unevaluatedProperties: false}",
+		"CB2: {allOf: [{$ref: '#/components/schemas/BU'}], properties: {b: {type: integer}}, unevaluatedProperties: false}",
+		"DB: {type: object, required: [b], properties: {b: {type: integer}}}",
+		"NB: {type: object, properties: {a: {type: integer}, b: {type: integer}}, not: {required: [b]}}",
+		"CN: {allOf: [{$ref: '#/components/schemas/NB'}], properties: {c: {type: integer}}}",
+		"Str: {type: string}",
+		"PC: {type: object, required: [p], properties: {p: {$ref: '#/components/schemas/Str', not: {const: bad}}}}",
+		"QC: {type: object, required: [p], properties: {p: {type: string}}}",
+		"P1: {minLength: 5}",
+		"M1: {type: object, required: [p], properties: {p: {$ref: '#/components/schemas/P1'}}}",
+		"M2: {type: object, required: [p], properties: {p: {type: string}}}",
+		"Nullable: {type: [string, 'null'], maxLength: 9}",
+		"H: {type: object, properties: {"+strings.Join([]string{
+			"u: {oneOf: [{type: string}, {type: integer}], default: true}",
+			"ui: {oneOf: [{type: string}, {type: integer}], default: 3}",
+			"s: {oneOf: [{$ref: '#/components/schemas/Bars'}, {$ref: '#/components/schemas/Foos'}], default: {bar: 2}}",
+			"sboth: {oneOf: [{$ref: '#/components/schemas/Bars'}, {$ref: '#/components/schemas/Foos'}], default: {foo: x, bar: 2}}",
+			"snone: {oneOf: [{$ref: '#/components/schemas/Bars'}, {$ref: '#/components/schemas/Foos'}], default: {}}",
+			"cz: {$ref: '#/components/schemas/C', default: {z: 1}}",
+			"cc: {$ref: '#/components/schemas/C', default: {c: true}}",
+			"ucd: {oneOf: [{$ref: '#/components/schemas/C'}, {$ref: '#/components/schemas/D'}], default: {z: 1}}",
+			"cb: {$ref: '#/components/schemas/CB', default: {a: 1, z: x}}",
+			"cb2: {oneOf: [{$ref: '#/components/schemas/CB2'}, {$ref: '#/components/schemas/DB'}], default: {b: 1}}",
+			"vo: {oneOf: [{$ref: '#/components/schemas/CN'}, {$ref: '#/components/schemas/DB'}], default: {b: 1}}",
+			"carrier: {oneOf: [{$ref: '#/components/schemas/PC'}, {$ref: '#/components/schemas/QC'}], default: {p: bad}}",
+			"dt: {oneOf: [{type: string, format: date-time, maxLength: 5}, {type: string}], default: '2024-01-01T00:00:00Z'}",
+			"tm1: {oneOf: [{$ref: '#/components/schemas/M1'}, {$ref: '#/components/schemas/M2'}], default: {p: ab}}",
+			"tm2: {oneOf: [{$ref: '#/components/schemas/M1'}, {$ref: '#/components/schemas/M2'}], default: {p: abcdef}}",
+			"topNull: {$ref: '#/components/schemas/P1', default: null}",
+			"nul: {allOf: [{$ref: '#/components/schemas/Nullable'}], type: string, minLength: 2, default: null}",
+		}, ", ")+"}}")
+	_, diags := compiledAndValidated(t, spec)
+	var refused []string
+	for _, diagnostic := range diags {
+		if diagnostic.Code == "pass/default-outside-type" {
+			refused = append(refused, strings.TrimPrefix(diagnostic.Provenance.Node, "property/openapi/components/schemas/H/properties/"))
+		}
+	}
+	slices.Sort(refused)
+	assert.Equal(t, []string{"cc", "cz", "nul", "sboth", "snone", "tm2", "u"}, refused)
+}
+
+// TestValueAdmission_ACycleOfUnionsJudgesAlikeWhereverItIsEntered holds the
+// union cycle A anyOf [B, C], B anyOf [A, integer], C anyOf [B, string]: a
+// default judged through A and through C draws the same verdict, and the two
+// orders of a union over A and C do too.
+func TestValueAdmission_ACycleOfUnionsJudgesAlikeWhereverItIsEntered(t *testing.T) {
+	t.Parallel()
+	spec := admissionSpec("3.1.0", "",
+		"A: {anyOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/C'}]}",
+		"B: {anyOf: [{$ref: '#/components/schemas/A'}, {type: integer}]}",
+		"C: {anyOf: [{$ref: '#/components/schemas/B'}, {type: string}]}",
+		"P: {type: object, properties: {"+strings.Join([]string{
+			"viaA: {$ref: '#/components/schemas/A', default: x}",
+			"viaC: {$ref: '#/components/schemas/C', default: x}",
+			"ac: {anyOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/C'}], default: true}",
+			"ca: {anyOf: [{$ref: '#/components/schemas/C'}, {$ref: '#/components/schemas/A'}], default: true}",
+		}, ", ")+"}}")
+	_, diags := compiledAndValidated(t, spec)
+	refused := map[string]bool{}
+	for _, diagnostic := range diags {
+		if diagnostic.Code == "pass/default-outside-type" {
+			refused[strings.TrimPrefix(diagnostic.Provenance.Node, "property/openapi/components/schemas/P/properties/")] = true
+		}
+	}
+	assert.Equal(t, refused["viaA"], refused["viaC"], "entered at A or at C: %v", refused)
+	assert.Equal(t, refused["ac"], refused["ca"], "either variant order: %v", refused)
+	assert.Empty(t, refused, "each member of a cycle answers unknown, so nothing is refused")
+}
+
+// TestFoldJudgment_AHierarchyIsReadInTheDeclarationsOwnDocument holds GitHub
+// #1901's shape with the declarations another document writes: whether a
+// declaration takes part in a discriminator hierarchy is read where it is
+// written, so the field composes as in one document, its Base the union the
+// source composes a hierarchy through, in either order of the entries.
+func TestFoldJudgment_AHierarchyIsReadInTheDeclarationsOwnDocument(t *testing.T) {
+	t.Parallel()
+	const other = `openapi: 3.1.0
+info: {title: o, version: "1"}
+paths: {}
+components:
+  schemas:
+    A: {type: object, required: [kind], properties: {kind: {type: string}, a: {type: string}}}
+    B: {type: object, required: [kind], properties: {kind: {type: string}, b: {type: string}}}
+    S: {type: object, properties: {s: {type: string}}}
+    T: {type: object, properties: {t: {type: string}}}
+    URoot: {oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}], discriminator: {propertyName: kind}}
+    Y: {allOf: [{$ref: '#/components/schemas/URoot'}], oneOf: [{$ref: '#/components/schemas/S'}, {$ref: '#/components/schemas/T'}]}
+    Other: {type: object, properties: {x: {type: string}}}
+    HOther: {type: object, properties: {p: {$ref: '#/components/schemas/Other'}}}
+    HY: {type: object, properties: {p: {$ref: '#/components/schemas/Y'}}}
+`
+	main := admissionSpec("3.1.0", "",
+		"Holder: {allOf: [{$ref: './other.yaml#/components/schemas/HOther'}, {$ref: './other.yaml#/components/schemas/HY'}]}")
+	inBothAllOfOrders(t, main, func(t *testing.T, spec string) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(other), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "main.yaml"), []byte(spec), 0o600))
+		doc, diags := compileDir(t, dir, openapi.Options{})
+		openapitest.RequireNoErrorDiags(t, diags)
+		minted, ok := doc.Types[componentMemberOf(t, doc, "Holder", "p").Type.Target].(*ir.Model)
+		require.True(t, ok, "the member is a model composing both")
+		require.NotNil(t, minted.Base, "it elects a Base as one document does")
+		assert.Equal(t, ir.TypeID("type/openapi@other.yaml/components/schemas/Y"), minted.Base.Target)
+		assert.Equal(t, []ir.TypeRef{{Target: "type/openapi@other.yaml/components/schemas/Other"}}, minted.Mixins)
+	})
+}
+
+// TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsVocabulary holds the fold's
+// source vocabulary over what the base judged typed: a length kept beside a
+// uuid is read by its keyword, a default it admits adopted and one it refuses
+// reported and kept, and a kept pattern, which it cannot read, leaves the
+// default unadopted, in either order of the entries.
+func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsVocabulary(t *testing.T) {
+	t.Parallel()
+	const id = "'00000000-0000-0000-0000-000000000000'"
+	field := func(name, kept string) string {
+		return name + ": {allOf: [{type: object, properties: {p: {type: string, format: uuid, " + kept + "}}}, " +
+			"{type: object, properties: {p: {type: string, format: uuid, default: " + id + "}}}]}"
+	}
+	spec := admissionSpec("3.1.0", "",
+		field("LengthMet", "maxLength: 40"),
+		field("LengthBroken", "minLength: 37"),
+		field("Pattern", "pattern: '^0'"))
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		for name, adopted := range map[string]bool{"LengthMet": true, "LengthBroken": false, "Pattern": false} {
+			member := componentMemberOf(t, doc, name, "p")
+			assert.Equal(t, adopted, member.Default != nil, "%s: the default is adopted", name)
+			assert.Equal(t, map[bool]int{true: 0, false: 1}[adopted],
+				infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "admits the default"), "%s: and reported where not", name)
+		}
+	})
+}

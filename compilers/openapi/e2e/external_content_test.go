@@ -1157,10 +1157,10 @@ components:
 	require.NoError(t, err)
 	assert.Empty(t, diags)
 	for _, tc := range []struct{ model, composed, mixin ir.TypeID }{
-		{"type/openapi/components/schemas/F", "type/composed/components/schemas/F/allOf/1/properties/p", "type/openapi/components/schemas/A"},
+		{"type/openapi/components/schemas/F", "type/composed/components/schemas/F/allOf/properties/p", "type/openapi/components/schemas/A"},
 		{
 			"type/openapi@other.yaml/components/schemas/F",
-			"type/composed@other.yaml/components/schemas/F/allOf/1/properties/p",
+			"type/composed@other.yaml/components/schemas/F/allOf/properties/p",
 			"type/openapi@other.yaml/components/schemas/A",
 		},
 	} {
@@ -1218,7 +1218,7 @@ components:
 		want  ir.PropertyID
 	}{
 		{"type/openapi/components/schemas/F", "property/openapi/components/schemas/F/allOf/0/properties/p"},
-		{"type/openapi@other.yaml/components/schemas/F", "property/composed@other.yaml/components/schemas/F/allOf/1/properties/p"},
+		{"type/openapi@other.yaml/components/schemas/F", "property/composed@other.yaml/components/schemas/F/allOf/properties/p"},
 	} {
 		model, ok := doc.Types[tc.model].(*ir.Model)
 		require.True(t, ok, tc.model)

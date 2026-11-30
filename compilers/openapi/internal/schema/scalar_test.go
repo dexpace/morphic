@@ -349,11 +349,11 @@ func TestScalar_ANumberAsTextIsItsNumberOnAString(t *testing.T) {
 // TestScalar_ANumberAsTextKeepsItsBoundsVerbatim pins the value bounds beside a
 // number carried as text. Its Constraints speak of the number, and none of them
 // does: a length or a pattern bounds the text, and a numeric bound no string
-// instance. Each is kept verbatim on the Scalar under no_ir_home, with an info
-// at it, neither the Scalar nor a property or parameter carrying it holds a
-// bound, and the carrier keeps no copy. A format the table pairs with string
-// keeps its bounds, and an alias an allOf refinement lowers to loses none of
-// its own.
+// instance. Each is kept verbatim on the Scalar under no_ir_home, with an
+// unhomed-construct info at it, neither the Scalar nor a property or
+// parameter carrying it holds a bound, and the carrier keeps no copy. A length
+// beside a date, whose value is no text either, its carrier keeps verbatim,
+// and an alias an allOf refinement lowers to loses none of its own.
 func TestScalar_ANumberAsTextKeepsItsBoundsVerbatim(t *testing.T) {
 	t.Parallel()
 	const bounds = `pattern: "^[0-9]+$", minLength: 1, maxLength: 20, minimum: 5, exclusiveMaximum: 100, multipleOf: 5`
@@ -397,15 +397,15 @@ components:
 				assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
 				assert.Equal(t, at+jsontext.Pointer("/"+keyword), entry.Provenance.Pointer)
 			}
-			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, string(at)+"/"+keyword),
+			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, string(at)+"/"+keyword),
 				"%s: keeping %s is reported at it", at, keyword)
 		}
 		assert.Len(t, sc.Unmodeled, len(keywords), "%s keeps nothing else", at)
 	}
 	assert.Empty(t, properties["p"].Unmodeled, "the property keeps no copy of what its node keeps")
 	assert.Empty(t, params[0].Unmodeled, "the parameter keeps no copy of what its node keeps")
-	require.NotNil(t, properties["d"].Constraints, "a date keeps the length bound of its text")
-	assert.Equal(t, new(int64(10)), properties["d"].Constraints.MaxLength)
+	assert.Nil(t, properties["d"].Constraints, "a date holds no length of its text")
+	assert.Equal(t, ir.ReasonNoIRHome, properties["d"].Unmodeled["openapi:maxLength"].Reason, "its carrier keeps it verbatim")
 
 	scalar, ok := typeByName(doc, "R").(*ir.Scalar)
 	require.True(t, ok, "the refinement owns an alias")

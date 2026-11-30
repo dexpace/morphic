@@ -233,11 +233,10 @@ func TestFold_NodesThatMeetStandOnAMintedNode(t *testing.T) {
 			inOrders(t, nodeDecls(t, reg, node, lower, upper), func(t *testing.T, ordered []declaration) {
 				t.Helper()
 				stubbed, recorded := stubMerger(reg)
-				_, field := fieldSpan(ordered)
 
 				got := stubbed.fold(ordered)
 
-				require.Equal(t, composedAt(field), got.Type.Target, "the node takes the composed namespace")
+				require.Equal(t, composedAt(foldKey), got.Type.Target, "the node takes the composed key no order moves")
 				minted := reg[got.Type.Target]
 				assert.Equal(t, node(0, nil).Kind(), minted.Kind())
 				assert.Equal(t, want, boundsOf(minted))

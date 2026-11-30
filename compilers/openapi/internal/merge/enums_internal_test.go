@@ -135,7 +135,7 @@ func TestFold_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 			}
 			enum, ok := reg[got.Type.Target].(*ir.Enum)
 			require.True(t, ok, "%v", order)
-			assert.Equal(t, composedAt(declaredAt(1)), got.Type.Target, "%v", order)
+			assert.Equal(t, composedAt(foldKey), got.Type.Target, "%v", order)
 			assert.Equal(t, ir.PrimitiveInteger, enum.ValueType, "%v: of the narrower value type", order)
 			assert.Equal(t, tc.values, valuesOf(enum), "%v", order)
 		}
