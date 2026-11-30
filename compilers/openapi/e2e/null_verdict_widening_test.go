@@ -61,20 +61,29 @@ func widenedNulls(t *testing.T, version string, spellings map[string]string) (ma
 // null states it, whichever object of the conjunction writes it, so the four
 // spellings of one conjunction lower alike, notes, extensions, use-bound
 // keywords and bounds beside it stopping nothing, each null read in reported.
+// What states the null is said by the reference, kept nowhere.
 func TestNullVerdict_ThePolicyWidensAReferenceAlikeInEverySpelling(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ version, keywords string }{
 		{"3.1.0", "type: [object, 'null']"},
 		{"3.1.0", "type: [object, 'null'], description: d, x-e: 1, readOnly: true, minProperties: 1"},
 		{"3.0.3", "type: object, nullable: true"},
+		{"3.1.0", "type: 'null'"},
+		{"3.1.0", "const: null"},
+		{"3.1.0", "enum: [null]"},
 	} {
 		t.Run(tc.version+" "+tc.keywords, func(t *testing.T) {
 			t.Parallel()
-			nulls, diags := widenedNulls(t, tc.version, widenedSpellings(tc.keywords))
-			for spelling, null := range nulls {
-				assert.Equal(t, inferredNull, null, spelling)
+			spellings := widenedSpellings(tc.keywords)
+			doc, diags := compileNullableVerified(t, widenedHolder(tc.version, spellings), false)
+			properties := holderProperties(t, doc)
+			for spelling := range spellings {
+				property, ok := properties[strings.ReplaceAll(spelling, " ", "_")]
+				require.True(t, ok, spelling)
+				assert.Equal(t, inferredNull, nullOf(property.Type), spelling)
+				assert.Empty(t, property.Unmodeled, "%s: the reference says the null", spelling)
 			}
-			assert.Len(t, openapitest.PointersOf(diags, diag.InferredNullable), len(nulls), "one info per spelling read in")
+			assert.Len(t, openapitest.PointersOf(diags, diag.InferredNullable), len(spellings), "one info per spelling read in")
 		})
 	}
 }

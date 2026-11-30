@@ -192,13 +192,13 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 			// Encoding for (lowerPrincipal), so the entry keeps none again.
 			return !set
 		case standsHere:
-			return keyBit(key) != 0 || said(admissionReaderValue, refinementValue, typed, bs, key)
+			return keyBit(key) != 0 || said(admissionReaderValue, refinementValue, typed, position, bs, key)
 		case key == "enum" && passesOverEnum(bs):
 			// A conjunct's own election passes its enum over, kept as the same
 			// schema written alone keeps it, whatever the value set says.
 			return false
 		default:
-			return said(admissionReaderValue, refinementValue, typed, bs, key)
+			return said(admissionReaderValue, refinementValue, typed, position, bs, key)
 		}
 	}
 }
@@ -332,7 +332,7 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	admissionReader := newAdmissionReader(loweringContext)
 	var held keySet
 	for _, key := range nodeKeywords {
-		if said(&admissionReader, refinementValue, typed, schema, key) {
+		if said(&admissionReader, refinementValue, typed, schema, schema, key) {
 			held |= keyBit(key)
 		}
 	}
@@ -373,21 +373,23 @@ func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded
 }
 
 // said reports whether the principal of refinementValue already says what
-// schema's keyword key does: what it admits holds it, a union one of whose
-// branches it restates (unionHeld), the $ref principal's referent writes it
-// alike (restatedByReferent), or it is a format the value set it lowered
+// schema's keyword key, written in position's conjunction, does: what it
+// admits holds it, a union one of whose branches it restates (unionHeld), the
+// null the policy widens the position's reference by (saysTheIdiomsNull), the
+// $ref principal's referent writes it alike (restatedByReferent), or it is a
+// format the value set it lowered
 // to, typed, holds in its ValueType, that format's primitive or a narrower one,
 // or a redaction. A type that ValueType holds, its values hold too. No value
 // set is said where the sets share no member, and a principal admitting no
 // value says no set or union: each is kept as written
 // (docs/compilers/openapi.md#allof-refinement).
-func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
+func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, position, schema *statement.Schema, key string) bool {
 	if (refinementValue.sharesNoMember || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
 		// Sets sharing no member are each kept, though an empty one, within
 		// every set, says them all.
 		return false
 	}
-	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || saysTheIdiomsNull(admissionReaderValue.c, schema, key) {
+	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || saysTheIdiomsNull(admissionReaderValue.c, position, schema, key) {
 		return true
 	}
 	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
@@ -396,11 +398,11 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 	return typed.ok && key == "format" && (annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema))
 }
 
-// saysTheIdiomsNull reports whether key, a value keyword schema writes, says
-// the null the nullable-inference policy widens schema's one reference by
-// (nullIdiomConsumes), which the reference holds.
-func saysTheIdiomsNull(loweringContext lowering.Ctx, schema *statement.Schema, key string) bool {
-	return (key == "type" || key == "enum" || key == "const") && nullIdiomConsumes(loweringContext, schema, schema)
+// saysTheIdiomsNull reports whether key, a value keyword schema writes in the
+// conjunction of position, says the null the nullable-inference policy widens
+// position's one reference by (nullIdiomConsumes), which the reference holds.
+func saysTheIdiomsNull(loweringContext lowering.Ctx, position, schema *statement.Schema, key string) bool {
+	return (key == "type" || key == "enum" || key == "const") && nullIdiomConsumes(loweringContext, position, schema)
 }
 
 // restatedByReferent reports whether key, a keyword schema writes as a mapping
