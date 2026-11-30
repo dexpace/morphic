@@ -511,3 +511,24 @@ func routesToSubtypes(reg ir.TypeRegistry, model *ir.Model, named []ir.TypeID) b
 	}
 	return true
 }
+
+// discriminatorFactsBuilt keys the count of document indexes the run's
+// model-discriminator settlement built.
+type discriminatorFactsBuilt struct{}
+
+// discriminatorFactsCount returns how many document indexes the run's
+// model-discriminator settlement built, which only the tests read.
+func discriminatorFactsCount(loweringContext lowering.Ctx) *int {
+	return lowering.ReadOncePerRun(loweringContext, discriminatorFactsBuilt{}, func() *int { return new(int) })
+}
+
+// ancestorStepsTaken keys the count of composition edges the climb to
+// discriminated ancestors followed.
+type ancestorStepsTaken struct{}
+
+// ancestorStepCount returns how many composition edges the climb to each
+// schema's discriminated ancestors followed in the run, which only the tests
+// read.
+func ancestorStepCount(loweringContext lowering.Ctx) *int {
+	return lowering.ReadOncePerRun(loweringContext, ancestorStepsTaken{}, func() *int { return new(int) })
+}
