@@ -222,7 +222,7 @@ func stated(schema *statement.Schema) bool {
 // allOf entry that closed the model outright leaves it holding the keyword no
 // longer.
 func closureTyped(loweringContext lowering.Ctx, schema *statement.Schema, built builtPosition) bool {
-	if !annotation.ClosesAfterComposition(schema) {
+	if !closesAfterComposition(loweringContext, schema) {
 		return false
 	}
 	switch built.node.(type) {
@@ -272,7 +272,7 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 ) []ir.Diagnostic {
 	td := built.node
 	site := nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer)
-	site.Closure = closureTyped(loweringContext, schema, *built)
+	site.Typed = unevaluatedTyped(loweringContext, schema, *built)
 	a, diags := ReadAnnotations(loweringContext, site, pointer)
 	held, heldDiags := principalDiscriminatorKeys(loweringContext, schema, pointer, target)
 	kept := annotation.MergeUnmodeled(a.Unmodeled, held)

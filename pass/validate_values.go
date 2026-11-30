@@ -159,11 +159,8 @@ func (s *valueSite) fits(value *ir.Value) string {
 	case *ir.Union, *ir.External:
 		return ""
 	case *ir.Enum:
-		if slices.ContainsFunc(t.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) }) ||
-			(value.Kind == ir.ValueNull && nullOK) {
-			return ""
-		}
-		return "is not a member of enum " + string(target)
+		b := boundSetsOf(s.own).then(chain).bounds()
+		return s.enumFits(t, value, target, enc, &b)
 	case *ir.Literal:
 		if same(&t.Value, value) || (value.Kind == ir.ValueNull && nullOK) {
 			return ""
@@ -183,6 +180,33 @@ func (s *valueSite) fits(value *ir.Value) string {
 	}
 	b := boundSetsOf(s.own).then(chain).bounds()
 	return fitsShape(value, sh, target, &b)
+}
+
+// enumFits returns why value is no value of enum, the type target names, or ""
+// where it is one (docs/ir/enums.md#bounds): a member it lists, or a value of
+// its ValueType an open enum takes, each within the bounds b holds, the enum's
+// own among them. A closed enum refuses any other, and a flags enum, which may
+// combine members, is not judged further, nor is a value written in an
+// encoding. Null is a member only where the site's reference admits it.
+func (s *valueSite) enumFits(enum *ir.Enum, value *ir.Value, target ir.TypeID, encoded bool, b *bounds) string {
+	nullOK := s.ref.Nullable || s.typeLevel
+	sh := primitiveShape(enum.ValueType)
+	listed := slices.ContainsFunc(enum.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) })
+	switch {
+	case value.Kind == ir.ValueNull && nullOK:
+		return ""
+	case !listed && (enum.Closed || value.Kind == ir.ValueNull):
+		return "is not a member of enum " + string(target)
+	case !listed && enum.Flags, s.encoded || encoded, sh == shapeNotChecked:
+		return ""
+	case listed:
+		if outside(value, sh, b) {
+			return "lies outside the bounds declared for it"
+		}
+		return ""
+	default:
+		return fitsShape(value, sh, target, b)
+	}
 }
 
 // fitsShape returns why value, which is not null, is no value of shape sh, the

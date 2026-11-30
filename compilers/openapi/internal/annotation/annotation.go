@@ -183,9 +183,21 @@ type SchemaPositionAnnotationSources struct {
 	Referents []*statement.Schema
 	// Dialect is what the dialect Node is read in spells otherwise than 2020-12.
 	Dialect Dialect
-	// Closure says the node Node lowered to holds its `unevaluatedProperties:
-	// false` as its openness, so no entry keeps it. The zero value keeps it.
+	// Typed says which unevaluated keywords of Node the node it lowered to
+	// holds, so no entry keeps them. The zero value keeps each.
+	Typed Typed
+}
+
+// Typed says which unevaluated keywords of a schema the node it lowered to
+// holds (docs/compilers/openapi.md#validation-only).
+type Typed struct {
+	// Closure says the node holds `unevaluatedProperties: false` as its
+	// openness.
 	Closure bool
+	// CatchAll says it holds an unevaluatedProperties schema as its catch-all.
+	CatchAll bool
+	// Items says it holds unevaluatedItems as its elements or its rest.
+	Items bool
 }
 
 // Dialect is what a schema's dialect spells otherwise than JSON Schema
@@ -307,9 +319,9 @@ func DeclaresRedaction(schema *statement.Schema) bool {
 // This is the one place the site-versus-referent choice is made, so no
 // position attaching annotations makes it apart.
 func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc provenance.Doc) (Set, []ir.Diagnostic) {
-	out, diags := readLocal(st.Node, pointer, doc, true, st.Dialect, st.Closure)
+	out, diags := readLocal(st.Node, pointer, doc, true, st.Dialect, st.Typed)
 	for _, foldedAllOfEntry := range st.FoldedAllOfEntries {
-		foldedEntry, foldedEntryDiags := readLocal(foldedAllOfEntry.Node, foldedAllOfEntry.At, doc, false, Dialect{Dependencies: foldedAllOfEntry.Dependencies}, false)
+		foldedEntry, foldedEntryDiags := readLocal(foldedAllOfEntry.Node, foldedAllOfEntry.At, doc, false, Dialect{Dependencies: foldedAllOfEntry.Dependencies}, Typed{})
 		out.Unpreserved = append(out.Unpreserved, foldedEntry.Unpreserved...)
 		if out.XML == nil {
 			out.XML = foldedEntry.XML
@@ -358,9 +370,9 @@ type VoiceKept struct {
 // position, rather than a folded entry, whose dialect keywords, discriminator
 // and unevaluated keywords no fold reads and whose residue keeps them, dialect
 // is what its dialect spells otherwise
-// (SchemaPositionAnnotationSources.Dialect), and closure is
-// SchemaPositionAnnotationSources.Closure.
-func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, own bool, dialect Dialect, closure bool) (Set, []ir.Diagnostic) {
+// (SchemaPositionAnnotationSources.Dialect), and typed is
+// SchemaPositionAnnotationSources.Typed.
+func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, own bool, dialect Dialect, typed Typed) (Set, []ir.Diagnostic) {
 	var out Set
 	out.XML = XMLHints(schema.XML())
 
@@ -369,7 +381,7 @@ func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenanc
 
 	ext, extDiags := SchemaExtensions(extensionsIn(schema), doc, pointer, "")
 	sub, subDiags := subObjectKeys(schema, out.XML, pointer, doc, own)
-	kept, unpreserved, keptDiags := unmodeledAt(schema, pointer, doc, own, dialect, closure)
+	kept, unpreserved, keptDiags := unmodeledAt(schema, pointer, doc, own, dialect, typed)
 
 	diags := make([]ir.Diagnostic, 0, len(exDiags)+len(extDiags)+len(subDiags)+len(keptDiags))
 	diags = append(diags, exDiags...)
@@ -475,7 +487,7 @@ func definedNodeType(v string) bool {
 // instead of modelling, each under the reason saying which it is
 // (docs/ir/unmodeled.md#reasons): validation logic the IR draws a boundary
 // against (docs/ir/boundaries.md#validation-only-constructs), and JSON Schema
-// resource/dialect metadata the IR excludes on purpose. own and closure are
+// resource/dialect metadata the IR excludes on purpose. own and typed are
 // readLocal's.
 //
 // The content vocabulary is not read here even though it is data with an IR
@@ -484,9 +496,9 @@ func definedNodeType(v string) bool {
 // package can answer — schema.recordUnplacedContent asks the node that was
 // built rather than the keyword that was written.
 func unmodeledAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, own bool, dialect Dialect,
-	closure bool,
+	typed Typed,
 ) (ir.Unmodeled, []ir.Provenance, []ir.Diagnostic) {
-	vOnly, unpreserved, diags := validationOnlyAt(schema, pointer, doc, dialect, own, closure)
+	vOnly, unpreserved, diags := validationOnlyAt(schema, pointer, doc, dialect, own, typed)
 	if !own {
 		return vOnly, unpreserved, diags
 	}

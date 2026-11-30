@@ -1160,7 +1160,9 @@ referencing position, with why, and the position lowers without it: a schema pos
 type, any other position to nothing at all, so the parameter, response or body it would have named
 is absent. Each is reported once, where it is written, in whichever document, and a `$ref`, a
 schema's or a reference object's, whose chain ends on another failing `$ref` is not reported for it,
-as that one is. A reference object whose hop lands on a position holding no object of its kind, such
+as that one is. A schema `$ref` its readers meet several times, as a union branch beside structure,
+an `allOf` entry and the `$ref` a position names it by, is one fact: the report the first of them
+draws is the one kept, worded as that reader words it. A reference object whose hop lands on a position holding no object of its kind, such
 as a string or a `null` under an extension, draws that error, worded as a schema `$ref`'s is (`it
 names a position that holds no parameter`), and nothing is reported at the position, whichever
 reference reaches it first.
@@ -1224,6 +1226,7 @@ and in what a reference reaches outside its model alike. A Path Item's
 `$ref` is the item's own field, read the same way: one that names nothing is read as left out, and
 the item as what else it writes.
 - Tests: `e2e.TestCompile_ExternalFileRefIsNotReadByDefault`,
+  `e2e.TestUnresolvedRef_ABranchPastTheMergeBoundIsReportedOnce`,
   `e2e.TestCompile_AFetchedDocumentMayNotReachAMorePrivateAddress`,
   `e2e.TestCompile_AnAddressOneDocumentCannotReachIsStillReadForAnother`,
   `e2e.TestCompile_APrivateDocumentMayReachAPrivateAddressButNotALocalOne`,
@@ -2564,11 +2567,14 @@ as its flat twin, the keyword over the target's JSON type, reads. The target is 
 chain of `$ref`s and of the links writing beside one, each link's own reading moving its root or its
 `Encoding`, and no bound of the election's read cuts that chain. A target whose `allOf` holds no
 `$ref` is read as its flat twin, `{allOf: [{type: string}, {maxLength: 3}]}` as
-`{type: string, maxLength: 3}`, and a `type` the target or a conjunct writes is read by its kinds
-with `null` set aside, so `{type: [string, 'null']}` reads as `{type: string, nullable: true}`. One
-landing on more than 1024 schemas, its links and its end, is not read, so the keyword is not read
-against the scalar it ends on, and the position draws one `openapi/budget-exceeded` error. A
-format selecting no primitive of its own, as `{type: integer, format: uuid}` selects none, makes
+`{type: string, maxLength: 3}`, its format and content vocabulary read off whichever conjuncts
+write them, so `{allOf: [{type: string}, {format: date-time}, {contentMediaType: text/plain}]}` is
+read as one schema writing all three, and a `type` the target or a conjunct writes is read by its
+kinds with `null` set aside, so `{type: [string, 'null']}` reads as
+`{type: string, nullable: true}`. One landing on more than 1024 schemas, its links and its end, is
+not read, so the keyword is not read against the scalar it ends on, and the position draws one
+`openapi/budget-exceeded` error. A format selecting no primitive of its own, as
+`{type: integer, format: uuid}` selects none, makes
 the position a `Scalar` whose `Base`
 is the reference and whose `Encoding` is the twin's, as a bound beside a use restricts it, where the
 chain carries no `Encoding`: one of the same name restates it, and one of another name is kept as a
@@ -2582,7 +2588,8 @@ at the position where it is written beside the format. One selecting the root, o
 beside `int32`, says nothing, and one neither within nor wider, `date-time` beside `date`, is kept.
 At a carrier, a property, a parameter or a header, the restriction is a node of the position's own,
 as the flat spelling's `Scalar` is. The content vocabulary reads so beside a target rooted at
-`string` or `bytes` ([`content-vocabulary`](#content-vocabulary)). Beside a `$ref` to an enum of
+`string` or `bytes`, and beside one whose value is read from the text as
+[`content-vocabulary`](#content-vocabulary) says. Beside a `$ref` to an enum of
 one type writing no format or content keyword of its own, a format selecting no primitive of its
 own restricts the reference so, its `Encoding` naming the format: the members stay the enum's, and
 none is copied. One selecting a primitive, `int32` or `int64` over `integer`, `float` over `number`,
@@ -2626,6 +2633,11 @@ is no object ([`union-beside-structure`](#union-beside-structure)), so `{allOf: 
 b]}, {enum: [b, c]}]}, {enum: [b, x]}]}` is the `Enum` of `b`; where none does, the closed empty
 `Enum`. Where they admit an object or an array, every kind among them, it is the top type, as no entry
 was elected to give that shape and a node of the kind would assert members or items none states.
+An entry's `type` naming exactly the kinds the position is then, null aside, names what its node
+is, so it says nothing beyond it and is neither kept nor reported:
+`{allOf: [{type: string, contentEncoding: base64}, {type: string, contentMediaType: text/plain}]}`
+lowers as written flat, and of `{allOf: [{type: string}, {enum: [a, 1]}]}` the `enum` alone is
+kept; a `type` naming more, `[string, integer]` beside a `string`, is kept with its entry.
 Words admitting alike part only where a node reads a
 keyword from its principal alone, `items`, `prefixItems`, `additionalItems` and the content
 vocabulary: of those writing every such keyword another writes, and alike, one is elected, and
@@ -4243,8 +4255,12 @@ other than `null`, in order, each lowered from the same schema as that type alon
 applies to it, and named by it: for `object` or `array` a node hoisted at `<pointer>/type/<index>`,
 and for a scalar type the shared primitive, or a `Scalar` hoisted at that pointer where the variant
 holds what the primitive cannot, a value bound, a format naming an encoding or the content
-vocabulary. The pointer holds a type's name and no schema, so nothing else is interned there.
-Where an `allOf` entry the position lowers from writes the list
+vocabulary. The pointer holds a type's name and no schema, so nothing else is interned there, and
+a variant reads its schema where the schema is written, in the dialect written there, as a node of
+the schema's own does: its properties, the nodes beneath it, what it keeps and what it reports name
+the source's places, never one beneath `<pointer>/type/<index>`, so two variants reading one schema
+share its declarations, and a `$ref` to a schema beneath it, a `contentSchema` among them, reads the
+node the variant reads. Where an `allOf` entry the position lowers from writes the list
 ([`allof-refinement`](#allof-refinement)), `<pointer>` is the position's: the variants are parts of
 the position's node, built from the whole conjunction, where the same keywords written flat there
 put them. A `$ref` to the entry builds a `Union` of its own, its variants under the entry's pointer,
@@ -5322,14 +5338,16 @@ branches hold, which a `oneOf` rejects and whose two branches may say two things
 by two primitives; a nullable branch; a construct a branch keeps verbatim for any reason but being a
 vendor extension, such as a constraint its `Literal` has no home for, which narrows the branch and
 would not narrow a member; a branch whose `Provenance.Inferred` names a heuristic, whose mark no
-member could carry; one fact two places say of one value; and a bound written beside the union,
-which its `Constraints` hold ([`constraints`](#constraints)) and the pass moves onto no `Enum`,
-whose `Constraints` no compiler fills yet ([enums](../ir/enums.md#bounds)). A union
-of numbers, or of values of several kinds, is outside this rule and stays a union.
+member could carry; one fact two places say of one value; a bound written beside the union that
+binds no string, which no `Enum` of strings holds; and a union holding bounds that another union
+names, which reads no member of it in place. A length or a `pattern` written beside the union, which
+its `Constraints` hold ([`constraints`](#constraints)), moves onto the `Enum` with its values, in the
+`Enum`'s own `Constraints` ([enums](../ir/enums.md#bounds)). A union of numbers, or of values of
+several kinds, is outside this rule and stays a union.
 
 - Cases: `string-const-union`
 - Tests: `e2e.TestStringConstUnion_NormalizesToItsEnumSpelling`,
-  `e2e.TestStringConstUnion_ABoundBesideTheSetKeepsTheUnion`
+  `e2e.TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum`
 
 ### `enum-const`
 
@@ -5360,8 +5378,12 @@ member types no value, and draws nothing. An enumeration an `Enum` cannot hold �
 member, or members of different kinds — lowers to a `Union` of `Literal`s over its entries but
 `null` instead, reported as an info `openapi/degraded-construct` at the schema, and a member whose
 value cannot convert makes the enumeration such a union, its own variant the top type, reported as
-an `openapi/degraded-construct` warning at the member. That union is exclusive unless an instance
-can match two variants: an entry it holds repeats, or one lowered to the top type. `enum: []` lowers
+an `openapi/degraded-construct` warning at the member. A `type` every member is a value of restates
+the union and is kept and reported nowhere, written flat, beside an `allOf` or on its entry:
+`{type: array, enum: [[1, 2], [3]]}` lowers as `{enum: [[1, 2], [3]]}`; one a member is no value
+of, `type: integer` beside `enum: [1, two]`, is kept verbatim with the info at the schema. That union
+is exclusive unless an instance can match two variants: an entry it holds repeats, or one lowered to
+the top type. `enum: []` lowers
 to a closed `Enum` with no members, a position accepting no value, reported as an
 `openapi/empty-enum` warning. An entry repeating an earlier entry's value, compared as JSON Schema
 compares instances, is kept, each occurrence a member of its own ([enums](../ir/enums.md)), and
@@ -5414,6 +5436,8 @@ lowered first.
   `schema.TestLiteral_ValueTypeReadsTheTypeAndFormatItsValueFits`,
   `schema.TestConst_NullLowersAsAnEnumOfNullAlone`,
   `schema.TestEnum_ReportsWhyAFormatStayedVerbatim`,
+  `e2e.TestLiteralUnion_ATypeEveryMemberHasLowersAsTheEnumAlone`,
+  `e2e.TestLiteralUnion_ATypeAMemberLacksIsKept`,
   `schema.TestScalar_AnEncodedFormatBesideAValueSetLowersAsByteDoes`,
   `schema.TestEnum_NarrowsARedeclaredPrimitiveInEitherOrder`,
   `schema.TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues`,
@@ -5434,7 +5458,10 @@ lowered first.
 or a schema to `Model.AdditionalProperties`, whose `Value` types every key no property names. An
 object whose one member fact is that catch-all lowers to a `MapT` instead
 ([containers](../ir/containers.md)). `unevaluatedProperties: false` lowers to `Additional` closed
-after composition where no `additionalProperties` is written beside it. An `additionalProperties` of
+after composition where no `additionalProperties` is written beside it and every evaluator it
+reaches is one the IR types ([`validation-only`](#validation-only)), and an `unevaluatedProperties`
+schema to the catch-all's `Value` where that holds and nothing its composition brings evaluates
+members past the flattening's. An `additionalProperties` of
 any value evaluates every property that `properties` and `patternProperties` leave (JSON Schema
 2020-12 §10.3.2.3), which leaves `unevaluatedProperties` nothing to apply to (§11.3), so beside one
 the object's openness is `additionalProperties`' alone, closed for `false` and a catch-all for
@@ -5457,7 +5484,11 @@ leaves the position no instance, which one warning at the position says.
 `minProperties` and `maxProperties` lower to the `Model`'s `Constraints`, which bound the property
 set's cardinality as against `Additional`'s openness, or to a `MapT`'s, which bound its entry count,
 and to the node alone: a property, a parameter or a header naming the node holds neither
-([`constraints`](#constraints)). Written with no `type` beside a union whose branches each declare
+([`constraints`](#constraints)). Each model states its own, and an instance meets the counts of every
+model it composes, which a reader joins ([the flattening](../ir/models.md#the-flattening)); a cycle
+of models composing one another whose joined counts admit no object is reported once, as an
+`openapi/unsatisfiable-schema` warning at the member written first, since no member of it tells it
+as a model composing a crossed one does. Written with no `type` beside a union whose branches each declare
 an object, either is a body the union distributes into
 ([`union-beside-structure`](#union-beside-structure)): each variant is a model over its branch
 holding the closure or the catch-all, as beside `type: object`.
@@ -5508,7 +5539,9 @@ the model with an `additionalProperties`, which evaluates every member, and is k
 logic; beside one writing patterns alone it closes the model after composition.
 
 - Cases: `maps`, `constraints`, `allof-position-constraints`, `allof-nested-inline`
+- Codes: `openapi/unsatisfiable-schema`
 - Tests: `schema.TestObject_CatchAllBesideAnotherFactStaysModel`,
+  `openapi.TestCrossedCompositionCycles_ReportsEachCycleOnceAtItsFirstMember`,
   `schema.TestObject_MapAndNothingElseLowersToMapT`,
   `schema.TestObject_AnInertClosureLeavesAMap`,
   `schema.TestModel_UnevaluatedPropertiesClosedAfterComposition`,
@@ -5608,11 +5641,13 @@ kept verbatim, such as one under `not`, is not reported.
 `prefixItems`, which 2020-12 applies to every element past them: `items: false` leaves no `Rest`, an
 absent `items` reads as `true`, the top type, and either of those or a schema lowers exactly as a
 `List`'s `items` would, at the same pointer and under the same hint. An `unevaluatedItems` beside
-them stays the verbatim entry [`validation-only`](#validation-only) keeps, as it does beside a
-`List`, reported as an info `openapi/validation-only-keyword`: beside an `items` it is inert and
-kept with that `items`, and beside `prefixItems` alone it is live, so `Rest`, the top type an
-absent `items` reads as, admits elements the entry refuses unless composition evaluates them, and
-the entry is what closes the tuple. The same holds of a `List`'s `ElementType`.
+an `items` is inert and kept with that `items`, as [`validation-only`](#validation-only) keeps it,
+reported as an info `openapi/validation-only-keyword`. Beside `prefixItems` alone it is live, and
+where every evaluator it reaches is one the IR types it types the elements past the prefix, so
+nothing is kept: `false` leaves no `Rest`, and a schema is the `Rest`, lowered at its own pointer;
+a `List` writing neither `items` nor `prefixItems` takes it as its `ElementType` the same way.
+Reaching a `contains`, or reached through an `allOf` entry or a `$ref`, it stays that verbatim
+entry, beside the `Rest` or `ElementType` an absent `items` reads as.
 
 JSON Schema drafts 4, 6 and 7 and 2019-09 write a tuple as `items` holding a list, its rest as the
 `additionalItems` beside it. In a schema read in one of them where it is written
@@ -5657,8 +5692,6 @@ saying what a document of its version writes instead, and the lowering reads `it
   `reftable.TestTuples_AListOfItemsHoldsSchemas`, `load.TestLandingTargets`,
   `specrules.TestCheck_AnItemsListFollowsTheSchemasRows`,
   `schema.TestLower_PrefixItemsBesideAListedTupleIsKept`
-- Status: open: whether a `Rest` or an `ElementType` beside a live `unevaluatedItems: false` is
-  typed rather than left to the entry (#1883).
 
 ### `shape-applicator`
 
@@ -5852,15 +5885,20 @@ under `number`, whose `Encoding` is `string`, a number written as the text of it
 `Encoding.Name` is the format as written, case kept, with no `WireType`, since the compiler knows no
 registry of formats beyond these, and the table leaves out `time`, RFC 3339's `full-time`, because
 it carries an offset and the `time` primitive holds none
-([primitives](../ir/primitives.md#offsets)). A `contentEncoding` beside such a format, a numeric or
-an unknown one names the encoding instead; where the two name different encodings the format is
-kept verbatim under `openapi:format` (`no_ir_home`) with an info `openapi/degraded-construct` at it.
-A format of the first kind so kept leaves the primitive and the `WireType` it selects in place,
-while a numeric format so kept selects no base, since the string is then that encoding's text and
-not a number's:
-`{type: string, format: int64, contentEncoding: base64}` lowers to a `Scalar` over `string` under
+([primitives](../ir/primitives.md#offsets)). A `contentEncoding` beside a format names the encoding
+instead; where the format names another encoding, or reads a value from the text, it is kept
+verbatim under `openapi:format` (`no_ir_home`) with an info `openapi/unhomed-construct` at it. A
+format reading a value from the text, an instant's, a date's, a time's, a duration's, `uuid`'s,
+`uri`'s, `http-date`'s, a string `unixtime`'s or a number's written as its text, so kept selects no
+base: the string is then that encoding's text, whose content once decoded is binary data (JSON Schema
+Validation 2020-12 §8.3), while a format describes the text it is written on (§7.3), so
+`{type: string, format: date-time, contentEncoding: base64}` and
+`{type: string, format: int64, contentEncoding: base64}` each lower to a `Scalar` over `string` under
 `base64` with no `WireType`, as the encoding alone does
-([`content-vocabulary`](#content-vocabulary)). A scalar hoisted for its format carries the bounds
+([`content-vocabulary`](#content-vocabulary)). A format whose base is `bytes` keeps it, and the
+`WireType` it selects: `{type: string, format: byte, contentEncoding: base64url}` is `bytes` under
+`base64url`, its format kept. The two may be written on different conjuncts of an `allOf`, each
+reaching any conjunct, and lower as written flat, the format kept where it is written. A scalar hoisted for its format carries the bounds
 written beside it, but for a number carried as text, whose `Constraints` speak of the number
 ([constraints](../ir/constraints.md#constraints)): a length or a `pattern` bounds its text and a
 numeric bound no string instance, so each value bound written beside it is kept verbatim under
@@ -5885,7 +5923,7 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
 ([`type-arrays`](#type-arrays)).
 
 - Cases: `encoding-byte`, `scalar-format`
-- Codes: `openapi/degraded-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unhomed-construct`
 - Tests: `schema.TestLower_ATypeArraysFormatIsTheVariantsItPairsWith`,
   `e2e.TestNumberText_TwoWritersOfABoundMeet`,
   `e2e.TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt`,
@@ -5894,7 +5932,10 @@ table pairs with `string`, `byte` and `http-date` among them, is the `string` va
   `schema.TestScalar_UnknownFormatPerBaseType`,
   `schema.TestScalar_EncodedFormatPairings`,
   `schema.TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt`,
-  `schema.TestScalar_AnEncodedFormatBesideContentEncodingKeepsItsPrimitive`,
+  `schema.TestScalar_AnEncodedFormatBesideContentEncodingReadsTheText`,
+  `e2e.TestContentEncoding_AFormatReadFromTheTextIsKeptAndTheBaseStaysString`,
+  `e2e.TestContentEncoding_ABytesFormatKeepsBytes`,
+  `e2e.TestContentEncoding_OnAnotherConjunctReadsTheFormatAsFlat`,
   `schema.TestScalar_ANumberAsTextIsItsNumberOnAString`,
   `schema.TestScalar_ANumberAsTextKeepsItsBoundsVerbatim`,
   `e2e.TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat`,
@@ -6166,8 +6207,8 @@ wherever it stands.
 
 `minimum`, `maximum` and `multipleOf` lower to `Min`, `Max` and `MultipleOf`, and `minLength`,
 `maxLength` and `pattern` to `MinLength`, `MaxLength` and `Pattern` as written, in the `Constraints`
-of the node the position owns (a `Scalar`, the `Union` a `oneOf` or `anyOf` lowers to), or of its
-carrier, a `Property` or a `Parameter`, where it owns none; `minItems`, `maxItems` and `uniqueItems`
+of the node the position owns (a `Scalar`, the `Union` a `oneOf` or `anyOf` lowers to, an `Enum`
+or the `Union` of literals a mixed `enum` lowers to), or of its carrier, a `Property` or a `Parameter`, where it owns none; `minItems`, `maxItems` and `uniqueItems`
 to the `List`'s, and a `Tuple`'s per [`tuples`](#tuples), or, where the position lowers to a
 reference (a `$ref` site, a collapsed union or an expanded `$dynamicRef`), to the `Constraints`
 of the alias or carrier it owns where the types the position admits include `array`, as does one on
@@ -6230,9 +6271,12 @@ node's kind decides what it holds, whatever the position admits: a `Model` or a 
 counts alone, as its instances are objects, a `List` or a `Tuple` the collection bounds, and a
 `Union` those its variants take, or its variants where the position builds them, a type list's
 ([`type-arrays`](#type-arrays)) or a distributed union's, each those of the kinds it admits, its
-branch's within the body's ([`union-beside-structure`](#union-beside-structure)). A bound its kind does not take, and one
-beside a node the compiler gives no `Constraints` (an `Enum`, a `Literal`, the `Union` of literals a
-mixed `enum` lowers to), is kept verbatim on the node under `openapi:<keyword>` (`degraded_lowering`),
+branch's within the body's ([`union-beside-structure`](#union-beside-structure)), and an `Enum`
+those of the kinds of the values it lists, closed or open, as does the `Union` of literals a mixed
+`enum` lowers to ([enums](../ir/enums.md#bounds)), its position's own beside an `allOf` and an inline
+entry's folding there among them, since a closed enum's bound can refuse a member it lists. A bound
+its kind does not take, and one beside a `Literal`, which holds none, is kept verbatim on the node
+under `openapi:<keyword>` (`degraded_lowering`),
 once, with an info `openapi/degraded-construct` naming the node it lowered to, as
 [`shape-applicator`](#shape-applicator) keeps a collection bound on an object
 ([unions](../ir/unions.md#bounds-beside-a-union)), and one an inline `allOf` entry writes there is
@@ -6259,7 +6303,8 @@ it, or as the one entry of an `allOf` with a bound beside the `allOf`, cuts noth
 lowers as the same schema without the `$ref` does, its own `type` deciding the node that holds the
 bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
 
-- Cases: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`
+- Cases: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`,
+  `enum-bounds`
 - Codes: `openapi/invalid-numeric-literal`, `openapi/invalid-exclusive-bound`,
   `openapi/degraded-construct`
 - Tests: `schema.TestConstraints_ABoundIsReadWhereItsTypeTakesIt`,
@@ -6310,7 +6355,7 @@ bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
   `schema.TestFoldedAllOfEntries_ABoundTheComposedModelCannotTakeKeepsItsEntry`,
   `schema.TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome`,
   `schema.TestConstraints_AReferenceLandingOnAPropertyReadsItsNode`,
-  `e2e.TestStringConstUnion_ABoundBesideTheSetKeepsTheUnion`,
+  `e2e.TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum`,
   `schema.TestConstraints_ACountATypeCannotTakeIsKeptUnread`,
   `schema.TestConstraints_AModifierATypeCannotTakeIsKeptUnread`,
   `schema.TestKeywordAppliesTo_ReadsEveryValueBoundAndTheContentVocabularyByItsKind`,
@@ -6355,11 +6400,26 @@ position owns, one entry per family: `not`, `dependentSchemas`, `dependentRequir
 `propertyNames` each under `openapi:<keyword>`, at the keyword; and three families each folded into
 one object, at the schema — `if`, `then` and `else` under `openapi:if-then-else`, `contains` with
 `minContains` and `maxContains` under `openapi:contains`, and `unevaluatedProperties` with
-`unevaluatedItems` under `openapi:unevaluated`, every form of each but an `unevaluatedProperties:
-false` the node the position lowered to holds as a model's closure
-([`additional-properties`](#additional-properties)): a `Model` closed after composition, or a
+`unevaluatedItems` under `openapi:unevaluated`, every form of each but one the node the position
+lowered to types: an `unevaluatedProperties: false` it holds as a model's closure
+([`additional-properties`](#additional-properties)), a `Model` closed after composition, or a
 `Union` whose variants the schema builds itself, a type list's or a distributed union's
-([`union-beside-structure`](#union-beside-structure)), one of them such a `Model`. Anywhere else,
+([`union-beside-structure`](#union-beside-structure)), one of them such a `Model`; an
+`unevaluatedProperties` schema a `Model` holds as its catch-all; and an `unevaluatedItems` a `List`
+or a `Tuple` holds as its elements past the prefix ([`tuples`](#tuples)). An unevaluated keyword is
+typed only where every keyword its evaluation reaches that evaluates a location is one the IR
+types: own `properties`, `patternProperties`, a catch-all, `items` and `prefixItems`, every schema
+an `allOf` entry brings, inline or through a `$ref`, transitively, and a `oneOf` whose branches
+require disjoint `const` or `enum` tags. One reaching an `if`, a `dependentSchemas`, a `contains`,
+an `anyOf`, or a `oneOf` whose branches may overlap, a discriminator beside it or not, beside it or
+in a schema a composition brings, is kept, closing no model, and that of a distributed union once,
+on the `Union`. A dynamic reference it reaches is read through where it expands, as its `$ref` twin
+is ([`dynamic-ref`](#dynamic-ref)), and one that does not, an `allOf` entry beside another conjunct
+among them, is kept so too. An `unevaluatedProperties` schema is the catch-all only where nothing its
+composition brings writes an `additionalProperties`, nor, through a `$ref`, a `patternProperties` or
+a closure after composition, each of which evaluates members the catch-all would read beyond; an
+inline entry's `patternProperties` are the model's own. An `unevaluatedItems` reached through an
+`allOf` entry or a `$ref` is kept. Anywhere else,
 on a scalar, an enum, a list, a `$ref` site's alias or carrier, a plain union, a model a `false`
 `allOf` entry closed or the top type, that form is kept with the others, so a consumer finds the
 family under one key whatever the position lowered to. In JSON Schema these two keywords apply
@@ -6411,6 +6471,9 @@ unreferenced `$defs` tables or unreferenced reusable components.
   `unevaluated-at-every-outcome`, `kept-ref-landings`
 - Codes: `openapi/validation-only-keyword`
 - Tests: `annotation.TestValidationOnlyAt_KeepsEveryKeywordItClaims`,
+  `e2e.TestUnevaluated_ATypedReachIsLoweredAsItsTwin`,
+  `e2e.TestUnevaluated_AnUntypedEvaluatorKeepsTheKeyword`,
+  `e2e.TestUnevaluated_AnInertOrComposedReachIsKeptAsAtTheBase`,
   `e2e.TestOlderDrafts_DependenciesAreValidationOnly`,
   `e2e.TestEntryDialect_ADraftsDependenciesIsKeptAsFlat`,
   `schema.TestLower_ValidationOnlyKeywords`,
@@ -6596,12 +6659,27 @@ selecting no primitive does there ([`allof-refinement`](#allof-refinement)): the
 `Scalar` over the reference carrying the `Encoding`, keeping nothing. Over a chain carrying an
 `Encoding` of another name the position is the use of the reference, keeping each keyword under
 `degraded_lowering` with one info at the position, worded as for a kept `format`, as the node is a
-`Scalar`.
+`Scalar`. Beside a `$ref` to a scalar whose value is read from the text, an instant, a date, a time,
+a duration, a `uuid`, a `uri` or a number written as its text, a `contentEncoding` of another name
+makes the string that encoding's text, as written flat ([`string-formats`](#string-formats)): the
+conjunct writing it is elected, so the position is a `Scalar` over `string` under the encoding, and
+the `$ref` is kept as a beaten one is, under `openapi:$ref`, `degraded_lowering`, with one info at
+the entry writing it, or at the position where it is written beside the keyword. Without a
+`contentEncoding`, the flat spelling keeping the primitive, the vocabulary restricts such a
+reference as it does a `string`'s. Beside a `$ref` the vocabulary is read as written flat wherever it is
+written: `contentEncoding` on one conjunct and `contentMediaType` with `contentSchema` on another,
+or on the target or a link of its chain, build one `Encoding`, the conjuncts' before the chain's,
+and a chain's `Encoding` naming no encoding, a media type alone, is none of another name. Kept
+beside a target carrying another encoding, an entry's keyword is reported as a kept `format` is.
 
 - Cases: `content-vocabulary`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestContentVocabulary_LowersToEncoding`,
   `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt`,
+  `e2e.TestContentEncoding_BesideAReferenceToATextReadScalarLowersAsItsFlatTwin`,
+  `schema.TestBesideRef_AContentEncodingBesideATextRootIsTheEncodedString`,
+  `e2e.TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget`,
+  `schema.TestBesideRef_ContentIsReadAcrossConjunctsAndTheTargetChain`,
   `schema.TestContentVocabulary_KeptWhereNoEncodingHolds`,
   `schema.TestContentVocabulary_ANumberTakesNone`,
   `schema.TestLower_ATypeArraysContentIsTheStringVariants`

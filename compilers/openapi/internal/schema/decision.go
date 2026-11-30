@@ -107,6 +107,10 @@ const (
 	// refFormatNarrows marks one beside a format that, read over its target's
 	// type, selects a primitive narrower than the target's (besideRefElects).
 	refFormatNarrows
+	// refContentEncodesText marks one beside a contentEncoding that makes
+	// the string its target's root is read from that encoding's text
+	// (besideRefElects).
+	refContentEncodesText
 	// refNullJoint marks one of conjuncts admitting null alone together: the
 	// position is the null type, a use of no target (nullJointDecision).
 	refNullJoint

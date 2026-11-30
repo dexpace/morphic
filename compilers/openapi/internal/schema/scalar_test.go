@@ -207,13 +207,16 @@ func TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt(t *testing.T) {
 	}
 }
 
-// TestScalar_AnEncodedFormatBesideContentEncodingKeepsItsPrimitive pins a
+// TestScalar_AnEncodedFormatBesideContentEncodingReadsTheText pins a
 // contentEncoding naming another encoding beside an encoded pairing: on a
-// string it takes Encoding.Name, as beside byte, and on an integer, which it
-// does not apply to, takes nothing, while the primitive and the wire type the
-// format selects stay (docs/compilers/openapi.md#string-formats).
+// string it takes Encoding.Name, as beside byte, and a format read from the
+// text names the text inside the encoding, not the decoded bytes, so the base
+// stays the string with no WireType (GitHub #1908), while byte keeps its bytes;
+// on an integer, which it does not apply to, it takes nothing, and the
+// primitive and the wire type the format selects stay
+// (docs/compilers/openapi.md#string-formats).
 // TestContentVocabulary_KeptWhereNoEncodingHolds holds what each keeps.
-func TestScalar_AnEncodedFormatBesideContentEncodingKeepsItsPrimitive(t *testing.T) {
+func TestScalar_AnEncodedFormatBesideContentEncodingReadsTheText(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		schema string
@@ -222,10 +225,10 @@ func TestScalar_AnEncodedFormatBesideContentEncodingKeepsItsPrimitive(t *testing
 	}{
 		{"{type: string, format: byte, contentEncoding: base64url}", ir.PrimitiveBytes,
 			ir.Encoding{Name: "base64url", WireType: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}}},
-		{"{type: string, format: http-date, contentEncoding: base64}", ir.PrimitiveDatetimeOffset,
+		{"{type: string, format: http-date, contentEncoding: base64}", ir.PrimitiveString,
 			ir.Encoding{Name: "base64"}},
-		{"{type: string, format: unixtime, contentEncoding: base64}", ir.PrimitiveDatetimeOffset,
-			ir.Encoding{Name: "base64", WireType: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}}},
+		{"{type: string, format: unixtime, contentEncoding: base64}", ir.PrimitiveString,
+			ir.Encoding{Name: "base64"}},
 		{"{type: integer, format: unixtime, contentEncoding: base64}", ir.PrimitiveDatetimeOffset,
 			ir.Encoding{Name: "unixTimestamp", WireType: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveInteger)}}},
 	} {
@@ -236,7 +239,7 @@ func TestScalar_AnEncodedFormatBesideContentEncodingKeepsItsPrimitive(t *testing
 			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
 			require.True(t, ok, "the format hoists a Scalar")
 			require.NotNil(t, sc.Base)
-			assert.Equal(t, ir.PrimitiveTypeID(tc.base), sc.Base.Target, "the format still selects the primitive")
+			assert.Equal(t, ir.PrimitiveTypeID(tc.base), sc.Base.Target, "the base the encoding leaves the format to select")
 			require.NotNil(t, sc.Encoding)
 			assert.Empty(t, cmp.Diff(tc.want, *sc.Encoding), "contentEncoding names the encoding")
 		})

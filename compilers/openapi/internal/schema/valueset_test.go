@@ -104,20 +104,21 @@ func TestValueSet_AnEmptyEnumBesideACompositionIsNotElected(t *testing.T) {
 
 // TestValueSet_ABoundBesideAnEntrysValueSetIsKeptByItsKeyword pins what the
 // entry writing a value set writes beside it that the node has no field for: a
-// bound no value set holds is kept under its keyword, at the entry, once, and
-// the entry is not kept whole for it.
+// bound of another kind than the values it lists, which no Enum holds (GitHub
+// #2004), is kept under its keyword, at the entry, once, and the entry is not
+// kept whole for it.
 func TestValueSet_ABoundBesideAnEntrysValueSetIsKeptByItsKeyword(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
-    S: {allOf: [{$ref: '#/components/schemas/Str'}, {enum: [a], minLength: 3}]}
+    S: {allOf: [{$ref: '#/components/schemas/Str'}, {enum: [a], minimum: 3}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	en, ok := typeByName(doc, "S").(*ir.Enum)
 	require.True(t, ok, "got %T", typeByName(doc, "S"))
-	assert.Equal(t, []string{"openapi:$ref", "openapi:minLength"}, unmodeledKeys(en.Unmodeled))
-	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/1/minLength"), en.Unmodeled["openapi:minLength"].Provenance.Pointer)
+	assert.Equal(t, []string{"openapi:$ref", "openapi:minimum"}, unmodeledKeys(en.Unmodeled))
+	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/1/minimum"), en.Unmodeled["openapi:minimum"].Provenance.Pointer)
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
-		"/components/schemas/S/allOf/1"), "no home for minLength")
+		"/components/schemas/S/allOf/1"), "no home for minimum")
 }
 
 // TestValueSet_SetsAlikeTheElectionCannotTellApartElectNone pins two value sets

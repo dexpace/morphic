@@ -85,8 +85,8 @@ values it does not list too. A bound of another kind, as a `maxItems` beside an 
 bounds no value the enum holds, so a compiler keeps it verbatim
 ([degraded constructs](./boundaries.md#degraded-constructs)) and `irverify` reports one on the node
 (`ir/bound-of-another-kind`). A value set mixing kinds lowers to a `Union` of literals, whose
-bounds are the union's own ([unions](./unions.md#bounds-beside-a-union)). The OpenAPI compiler keeps
-every bound beside an enum verbatim until it fills the field (#2004).
+bounds are the union's own ([unions](./unions.md#bounds-beside-a-union)). The OpenAPI compiler fills
+the field, and keeps a bound beside a `const` verbatim, since a `Literal` holds none.
 
 ## The empty enum
 

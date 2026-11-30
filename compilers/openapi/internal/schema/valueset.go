@@ -254,7 +254,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		// it keeps unread what they leave before the principal keeps its own. A
 		// value set of the other keyword the position writes is one the
 		// principal's election passes over, kept as written beside it.
-		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReads(schema, built.node)}
+		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReadsBeside(loweringContext, schema, bs, built.node) | valueSetBoundsRead(schema, built.node, site.boundTakes(loweringContext))}
 		ownDispatch := dispatchOf(schema).besideAllOf()
 		apart := site.sharesNoMember(loweringContext)
 		refinementValue, _ := refinementOf(loweringContext, schema, pointer)
@@ -319,7 +319,7 @@ func lowerRefSets(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 	site := standingValueSet(schema, pointer, stand{})
 	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: refSetsType(loweringContext, site, joint), Closed: true}
-		return td, valueSetReads(schema, td)
+		return td, valueSetReads(loweringContext, schema, td)
 	})
 }
 
