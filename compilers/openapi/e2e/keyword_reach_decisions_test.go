@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -156,6 +157,48 @@ func TestKeywordReach_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T
 	} {
 		assert.Equal(t, ir.KindList, silentShapeOf(t, typed).Kind, "%s stays a list", typed)
 	}
+}
+
+// TestKeywordReach_ACommentStaysInItsOwnObject holds `$comment` to the schema
+// object writing it: conjuncts writing different comments, beside the allOf or
+// on entries, do not disagree, so no entry is kept and nothing reports one, in
+// either declaration order (docs/compilers/openapi.md#allof-inline-residue).
+func TestKeywordReach_ACommentStaysInItsOwnObject(t *testing.T) {
+	t.Parallel()
+	schemas := []string{
+		"Entries: {type: string, allOf: [{$comment: c}, {$comment: d}]}",
+		"Members: {allOf: [{type: object, properties: {a: {type: string}}, $comment: c}, {type: object, $comment: d}]}",
+		"Beside: {$comment: k, allOf: [{type: string, $comment: c}]}",
+	}
+	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+		doc, diags := parseVerified(t, admissionSpec("3.1.0", "", schemas...))
+		assert.Empty(t, diags, "no comment draws a report")
+		for _, name := range []string{"Entries", "Members", "Beside"} {
+			assert.Empty(t, keptOn(kindNode(t, doc, componentID(name))), "%s keeps no entry", name)
+		}
+	})
+}
+
+// TestKeywordReach_AnItemsMovesWithItsPrefixItems holds 2020-12's `items` to
+// the `prefixItems` its own object writes: written apart from them it holds
+// every element, the prefix's too, so it disagrees with an `items` written
+// beside them, and a `prefixItems` written apart from an `items` disagrees with
+// the group writing both, each entry kept whole with the info saying so, in
+// either declaration order (docs/compilers/openapi.md#allof-inline-residue).
+func TestKeywordReach_AnItemsMovesWithItsPrefixItems(t *testing.T) {
+	t.Parallel()
+	schemas := []string{
+		"Apart: {type: array, prefixItems: [{type: string}], allOf: [{items: {type: integer}}]}",
+		"Group: {allOf: [{type: array, prefixItems: [{type: string}], items: {type: integer}}, {type: array, prefixItems: [{type: string}]}]}",
+	}
+	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
+		doc, diags := parseVerified(t, admissionSpec("3.1.0", "", schemas...))
+		for name, kept := range map[string]string{"Apart": "openapi:allOf/0", "Group": "openapi:allOf/1"} {
+			assert.Equal(t, degradedKept(kept), keptOn(kindNode(t, doc, componentID(name))), name)
+			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
+				"/components/schemas/"+name+"/"+strings.TrimPrefix(kept, "openapi:")), "disagree", name)
+		}
+	})
 }
 
 // TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace holds GitHub #2056's

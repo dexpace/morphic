@@ -3168,6 +3168,8 @@ one drawn at the position for entries keeping a value alike (above).
   `openapi/unpreservable-construct`
 - Tests: `schema.TestAllOfEntryFolding_AFalseFlagAgreesWithATrue`,
   `e2e.TestKeywordReach_EntriesAgreeingOnAKeywordFoldItApartFromAnother`,
+  `e2e.TestKeywordReach_ACommentStaysInItsOwnObject`,
+  `e2e.TestKeywordReach_AnItemsMovesWithItsPrefixItems`,
   `e2e.TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth`,
   `e2e.TestPrincipalApart_AParameterSchemaHoldsBoth`,
   `e2e.TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt`,
