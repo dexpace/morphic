@@ -718,7 +718,8 @@ type inlinePosition struct {
 // schema and a parameter's schema alike: into a Model's openness where the
 // position built one closed after composition, itself or as a variant of a
 // union it built, and verbatim under openapi:unevaluated, once, wherever it
-// built anything else (docs/compilers/openapi.md#validation-only).
+// built anything else or the keyword reaches an evaluator the IR does not type
+// (docs/compilers/openapi.md#validation-only).
 func TestClosureTyped_EveryOutcomeKeepsWhatItDoesNotType(t *testing.T) {
 	t.Parallel()
 	const live, base = "'#/components/schemas/Live'", "'#/components/schemas/Base'"
@@ -740,8 +741,10 @@ func TestClosureTyped_EveryOutcomeKeepsWhatItDoesNotType(t *testing.T) {
 		{"a model", "{type: object, properties: {k: {type: string}}, unevaluatedProperties: false}", true},
 		{"a composition", "{allOf: [{$ref: " + live + "}, {type: object, properties: {k: {type: string}}}], unevaluatedProperties: false}", true},
 		{"a type array with an object", "{type: [object, string], properties: {k: {type: string}}, unevaluatedProperties: false}", true},
-		{"a distributed union", "{type: object, properties: {k: {type: string}}, oneOf: [{$ref: " + live + "}, {$ref: " + base + "}], " +
-			"unevaluatedProperties: false}", true},
+		// Branches requiring no disjoint tags may both match, which only
+		// the kept keyword refuses (GitHub #1904).
+		{"a distributed union whose branches may overlap", "{type: object, properties: {k: {type: string}}, oneOf: [{$ref: " + live + "}, {$ref: " + base + "}], " +
+			"unevaluatedProperties: false}", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

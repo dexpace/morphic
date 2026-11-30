@@ -142,3 +142,32 @@ func TestScalar_StepsPastAWholePrincipalKeepEachWriter(t *testing.T) {
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at), "keeps otherwise", at)
 	}
 }
+
+// TestScalar_AContentEncodingOnAnotherConjunctLeavesNoNumberAsText pins a
+// number written as text whose contentEncoding another conjunct writes: the
+// string is that encoding's text, so the Scalar is over string under the
+// encoding, holding a length as a string's bound, the format kept where it is
+// written and the contentEncoding nowhere else, as written flat. Where the
+// contentEncoding names the number's own encoding the text stays the number.
+func TestScalar_AContentEncodingOnAnotherConjunctLeavesNoNumberAsText(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+		"    Encoded: {allOf: [{type: string, format: int64, maxLength: 3}, {contentEncoding: base64}]}\n"+
+		"    Restated: {allOf: [{type: string, format: int64, maxLength: 3}, {contentEncoding: string}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	encoded, ok := typeByName(doc, "Encoded").(*ir.Scalar)
+	require.True(t, ok)
+	require.NotNil(t, encoded.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), encoded.Base.Target)
+	assert.Equal(t, &ir.Encoding{Name: "base64"}, encoded.Encoding)
+	require.NotNil(t, encoded.Constraints)
+	assert.Equal(t, new(int64(3)), encoded.Constraints.MaxLength, "a length bounds the text")
+	require.Len(t, encoded.Unmodeled, 1)
+	assert.Equal(t, ir.ReasonNoIRHome, encoded.Unmodeled["openapi:format"].Reason)
+	assert.Equal(t, "/components/schemas/Encoded/allOf/0/format", string(encoded.Unmodeled["openapi:format"].Provenance.Pointer))
+	restated, ok := typeByName(doc, "Restated").(*ir.Scalar)
+	require.True(t, ok)
+	require.NotNil(t, restated.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInt64), restated.Base.Target, "the text stays the number")
+	assert.Nil(t, restated.Constraints, "a number as text holds no length")
+}

@@ -573,13 +573,15 @@ func TestRefinement_AnInlinePrincipalReportsInOrder(t *testing.T) {
 			},
 		},
 		"a value set at items": {
-			version: "3.1.0", schema: "{type: array, items: {allOf: [{enum: [a, b], maxLength: 3, minimum: 1}], maxLength: 5}}",
+			// An Enum of strings holds a length (GitHub #2004), so the bounds
+			// it has no home for are numeric.
+			version: "3.1.0", schema: "{type: array, items: {allOf: [{enum: [a, b], maximum: 1, minimum: 1}], maximum: 5}}",
 			want: []string{
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items/allOf/0",
 				"info " + diag.DegradedConstruct + " /components/schemas/P/items",
 			},
-			messages: []string{"write maxLength otherwise", "no home for minimum", "no home for maxLength"},
+			messages: []string{"write maximum otherwise", "no home for minimum", "no home for maximum"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1268,9 +1270,9 @@ func TestRefinement_ARefToAPrincipalNamesItsTypedNode(t *testing.T) {
 // a const beside an allOf that refines is one of its conjuncts, not its rival. It
 // lowers as if no allOf were written where it is the principal, with what the
 // entries say folded as written beside it, and a narrower entry is the
-// principal. An entry writing what the enum has no field for stays whole, though
-// the enum holds its format. Beside an allOf that composes, the enum still wins
-// and keeps the allOf.
+// principal. An entry's bound of the kind the enum lists goes to the Enum's
+// Constraints, beside the format its ValueType holds (GitHub #2004). Beside an
+// allOf that composes, the enum still wins and keeps the allOf.
 func TestRefinement_AValueSetBesideTheAllOfIsAConjunct(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Flat: {type: string, enum: [a], description: the level, deprecated: true}
@@ -1302,9 +1304,9 @@ func TestRefinement_AValueSetBesideTheAllOfIsAConjunct(t *testing.T) {
 	bounded, ok := typeByName(doc, "Bounded").(*ir.Enum)
 	require.True(t, ok, "got %T", typeByName(doc, "Bounded"))
 	assert.Equal(t, ir.PrimitiveInt64, bounded.ValueType)
-	assert.Equal(t, []string{"openapi:maximum"}, unmodeledKeys(bounded.Unmodeled))
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
-		"/components/schemas/Bounded/allOf/0"), "no home for maximum written on this inline entry")
+	assert.Equal(t, &ir.Constraints{Max: new(ir.BigVal("10"))}, bounded.Constraints)
+	assert.Empty(t, bounded.Unmodeled)
+	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Bounded/allOf/0"))
 
 	composes, ok := typeByName(doc, "Composes").(*ir.Enum)
 	require.True(t, ok)
@@ -1478,8 +1480,9 @@ func TestRefinement_AValueComparesAsAnEnumEntryDoes(t *testing.T) {
 // principal, and in either order the position is the primitive of the kinds
 // they admit together, or the top type where those are an array, keeping both
 // with a report at each: whole where they write one keyword apart, else each
-// keyword under its own key. Beside the allOf, the keywords there decide, as
-// they do wherever no entry is elected.
+// keyword under its own key, but a type naming exactly the primitive, which
+// the node restates. Beside the allOf, the keywords there decide, as they do
+// wherever no entry is elected.
 func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -1488,20 +1491,23 @@ func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 		primitive ir.PrimitiveKind
 		// keys are what it keeps, both entries whole where nil.
 		keys []string
+		// reported is the one entry drawing a report, both where "".
+		reported string
 	}{
-		"two hoisting formats": {"{type: string, format: email}", "{type: string, format: hostname}", ir.PrimitiveString, nil},
-		"two table formats":    {"{type: string, format: date}", "{type: string, format: uuid}", ir.PrimitiveString, nil},
+		"two hoisting formats": {"{type: string, format: email}", "{type: string, format: hostname}", ir.PrimitiveString, nil, ""},
+		"two table formats":    {"{type: string, format: date}", "{type: string, format: uuid}", ir.PrimitiveString, nil, ""},
 		"a format and a bare wider one": {"{type: integer, format: int32}", "{type: integer, format: uint32}",
-			ir.PrimitiveInteger, nil},
+			ir.PrimitiveInteger, nil, ""},
 		"two element types": {"{type: array, items: {type: string}}", "{type: array, items: {type: integer}}",
-			ir.PrimitiveAny, nil},
+			ir.PrimitiveAny, nil, ""},
 		"a value set reaching past a type": {"{type: string}", "{enum: [a, 1]}", ir.PrimitiveString,
-			[]string{"openapi:enum", "openapi:type"}},
-		"two type lists": {"{type: [string, boolean]}", "{type: [string, integer]}", ir.PrimitiveString, nil},
+			[]string{"openapi:enum"}, "{enum: [a, 1]}"},
+		"two type lists": {"{type: [string, boolean]}", "{type: [string, integer]}", ir.PrimitiveString, nil, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			for _, entries := range []string{tc.a + ", " + tc.b, tc.b + ", " + tc.a} {
+			for _, order := range [][]string{{tc.a, tc.b}, {tc.b, tc.a}} {
+				entries := strings.Join(order, ", ")
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Holder:\n      type: object\n"+
 					"      properties:\n        f: {allOf: ["+entries+"]}\n"))
 				openapitest.RequireNoErrorDiags(t, diags)
@@ -1512,9 +1518,11 @@ func TestRefinement_ATieOfKindsNeitherWithinTheOtherElectsNone(t *testing.T) {
 					keys = []string{"openapi:allOf/0", "openapi:allOf/1"}
 				}
 				assert.Equal(t, keys, slices.Sorted(maps.Keys(property.Unmodeled)), entries)
-				assert.Equal(t, []jsontext.Pointer{
-					"/components/schemas/Holder/properties/f/allOf/0", "/components/schemas/Holder/properties/f/allOf/1",
-				}, openapitest.PointersOf(diags, diag.DegradedConstruct), entries)
+				reported := []jsontext.Pointer{"/components/schemas/Holder/properties/f/allOf/0", "/components/schemas/Holder/properties/f/allOf/1"}
+				if tc.reported != "" {
+					reported = []jsontext.Pointer{jsontext.Pointer(fmt.Sprintf("/components/schemas/Holder/properties/f/allOf/%d", slices.Index(order, tc.reported)))}
+				}
+				assert.Equal(t, reported, openapitest.PointersOf(diags, diag.DegradedConstruct), entries)
 			}
 		})
 	}
@@ -1550,10 +1558,10 @@ func TestRefinement_AlikeConjunctsPartOnWhatTheirNodeReads(t *testing.T) {
 		reports int
 	}{
 		"one writes content": {"", "{type: string}", "{type: string, contentEncoding: base64}", 0, false, "", 0},
-		// Each content keyword reaches the node off its writer, a Scalar of its
-		// own, and the type both write alike is one report.
+		// The content vocabulary reaches any conjunct, and the type both write
+		// the string node they lower to restates: nothing is kept or reported.
 		"each writes other": {"", "{type: string, contentEncoding: base64}", "{type: string, contentMediaType: text/plain}",
-			0, false, "type/anonymous/components/schemas/Holder/properties/f", 1},
+			0, false, "type/anonymous/components/schemas/Holder/properties/f", 0},
 		"a union written twice":  {"", union, union, 0, false, "", 0},
 		"words beside the allOf": {"type: string, ", "{type: string, description: d}", "{type: string, minLength: 1}", 0, false, "", 0},
 		"a set beside the allOf": {"enum: [a, b], ", "{enum: [b, a]}", "{enum: [a, b], description: d}", 0, false,

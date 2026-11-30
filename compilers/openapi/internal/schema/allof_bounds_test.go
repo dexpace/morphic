@@ -329,7 +329,7 @@ func TestAllOf_TheBindingCountPastTheDecimalRangeIsRefusedInEveryOrder(t *testin
 			require.Len(t, diags, 1, "%v %v: one report", order, beside)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity, "%v %v", order, beside)
 			assert.Equal(t, diag.UnpreservableConstruct, diags[0].Code, "%v %v", order, beside)
-			assert.Equal(t, jsontext.Pointer(at), diags[0].Provenance.Pointer, "%v %v", order, beside)
+			assert.Equal(t, jsontext.Pointer(at+"/maxLength"), diags[0].Provenance.Pointer, "%v %v: at the count", order, beside)
 		}
 	}
 }

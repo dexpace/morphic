@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"slices"
 	"strings"
@@ -105,17 +106,17 @@ func TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce(t *testing.T) {
 
 // TestEntryKept_AnEntryOfAnUndecidedAllOfIsReportedAgainstTheKeywordsBesideIt
 // pins the report of what an entry keeps where no entry is elected: the
-// position lowered by the keywords beside the allOf, the top type here, and
-// says so, not that it is a use of a conjunct.
+// position lowered by the kinds its entries admit together, a string here,
+// and says so, not that it is a use of a conjunct. The entry's type naming
+// that string the node restates, so that entry keeps and reports nothing.
 func TestEntryKept_AnEntryOfAnUndecidedAllOfIsReportedAgainstTheKeywordsBesideIt(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: [{type: string}, {enum: [a, 1]}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	for _, at := range []string{"/components/schemas/S/allOf/0", "/components/schemas/S/allOf/1"} {
-		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at)
-		assert.Contains(t, message, "as no entry of it is the one it lowers from", at)
-		assert.NotContains(t, message, "a use of one of its allOf conjuncts", at)
-	}
+	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S/allOf/1")
+	assert.Contains(t, message, "as no entry of it is the one it lowers from")
+	assert.NotContains(t, message, "a use of one of its allOf conjuncts")
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/S/allOf/1"}, openapitest.PointersOf(diags, diag.DegradedConstruct))
 }
 
 // ghostLowering is what a component lowers to, with each $ref it keeps taken

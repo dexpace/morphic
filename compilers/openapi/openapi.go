@@ -265,6 +265,7 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 	// merged report's message changes, so the rewrite above reads them first.
 	acc.AppendAll(merge.ReportOnce(settled, out.Types))
 	acc.AppendAll(pruneDiags)
+	acc.AppendAll(crossedCompositionCycles(out.Types))
 	// What is read once the document is whole is read here, in the one order
 	// docs/compilers/openapi.md#policies gives: links, then promotions, then
 	// inferences, an inference filling only what no keyword or promotion

@@ -315,7 +315,7 @@
                       "nullable": false
                     },
                     "encoding": {
-                      "property/openapi/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/type/1/properties/file": {
+                      "property/openapi/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/properties/file": {
                         "inferred": "binary-inference",
                         "contentTypes": [
                           "image/png"
@@ -904,7 +904,7 @@
       },
       "properties": [
         {
-          "id": "property/openapi/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/type/1/properties/file",
+          "id": "property/openapi/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/properties/file",
           "name": {
             "source": "file",
             "canonical": "file"
@@ -927,7 +927,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/type/1/properties/file"
+            "pointer": "/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/properties/file"
           }
         }
       ],

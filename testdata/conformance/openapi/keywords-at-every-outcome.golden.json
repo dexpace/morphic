@@ -114,7 +114,7 @@
       },
       "properties": [
         {
-          "id": "property/openapi/components/schemas/Homed/type/1/properties/a",
+          "id": "property/openapi/components/schemas/Homed/properties/a",
           "name": {
             "source": "a",
             "canonical": "a"
@@ -137,7 +137,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/Homed/type/1/properties/a"
+            "pointer": "/components/schemas/Homed/properties/a"
           }
         }
       ],

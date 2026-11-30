@@ -14,7 +14,6 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
@@ -126,6 +125,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	}
 	requireMembers(model, compositionRequired(schema.ObjectKeywords().Required, comp))
 	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, schema, comp)...)
+	diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, comp.pointer)...)
 	diags = append(diags, diagComposedClosure(loweringContext, model, schema, comp)...)
 	diags = append(diags, applyFalseEntries(loweringContext, model, comp)...)
 	if discriminated {
@@ -515,7 +515,7 @@ func objectVariant(loweringContext lowering.Ctx, ref *statement.Statement) (ir.T
 	if i < 0 {
 		return "", false
 	}
-	return in.IDs().ForPointer(at.Pointer + ids.Ptr("type", strconv.Itoa(i))), true
+	return in.IDs().ForPointer(typeVariantAt(at.Pointer, i)), true
 }
 
 // keepUncomposedRefs keeps beside model the $ref entries of its composition,
@@ -553,9 +553,7 @@ func fillRefEntry(loweringContext lowering.Ctx, ts *compile.Types, fields modelF
 	id, ok := resolveSchemaRef(loweringContext, ts, b)
 	if !ok {
 		if !onLoop(b) {
-			keyword, ref := refSpelling(b)
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, allOfEntryValue.pointer,
-				"unresolved allOf %s %q%s", keyword, ref, unresolvedWhy(loweringContext, b)))
+			diags = append(diags, unresolvedRefReport(loweringContext, allOfEntryValue.pointer, b, "unresolved allOf %s %q%s"))
 		}
 		return diags, false
 	}

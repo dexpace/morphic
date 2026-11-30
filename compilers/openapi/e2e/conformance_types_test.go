@@ -550,11 +550,13 @@ func assertInertClosures(t *testing.T, doc *ir.Document) {
 }
 
 // assertTuples pins what each prefixItems tuple admits past its elements and
-// the bounds beside them (GitHub #597). Only `items: false` closes a tuple, and
-// a typed rest is lowered into the type graph as a List's items is, at the same
+// the bounds beside them (GitHub #597). `items: false` closes a tuple, and so
+// does an unevaluatedItems false nothing else evaluates past the head, and a
+// typed rest is lowered into the type graph as a List's items is, at the same
 // pointer and under the same hint. All of it is modeled, so no tuple keeps
-// anything beside itself or reports a degradation. An unevaluatedItems beside
-// them is kept, with the items that leaves it inert.
+// anything beside itself or reports a degradation. An unevaluatedItems an
+// items leaves inert, or one beside contains, is kept, the first with that
+// items.
 func assertTuples(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	i64 := func(v int64) *int64 { return &v }
 	pair := []ir.TypeRef{{Target: "type/primitive/string"}, {Target: "type/primitive/integer"}}
@@ -592,7 +594,6 @@ func assertTuples(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 
 	for name, want := range map[string]string{
 		"InertPair": `{"items":true,"unevaluatedItems":false}`,
-		"LivePair":  `{"unevaluatedItems":false}`,
 		"InertList": `{"items":{"type":"string"},"unevaluatedItems":{"type":"integer"}}`,
 		"LiveList":  `{"unevaluatedItems":false}`,
 	} {
@@ -602,13 +603,18 @@ func assertTuples(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		assert.Contains(t, diagsAt(diags, "openapi/validation-only-keyword", "/components/schemas/"+name),
 			ir.SeverityInfo, name)
 	}
-	for _, name := range []string{"InertPair", "LivePair"} {
-		tup, ok := typeByName(doc, name).(*ir.Tuple)
-		require.True(t, ok, name)
-		if assert.NotNil(t, tup.Rest, name) {
-			assert.Equal(t, ir.TypeID("type/primitive/any"), tup.Rest.Target, "%s: the entry, not Rest, says what may follow", name)
-		}
+	inert, ok := typeByName(doc, "InertPair").(*ir.Tuple)
+	require.True(t, ok)
+	if assert.NotNil(t, inert.Rest) {
+		assert.Equal(t, ir.TypeID("type/primitive/any"), inert.Rest.Target, "items, not the inert entry, says what may follow")
 	}
+	// Nothing beside a live unevaluatedItems false evaluates an element past
+	// the head, so it is typed as items false is, and kept nowhere (GitHub
+	// #1883); beside contains, which the IR does not type, it stays kept.
+	live, ok := typeByName(doc, "LivePair").(*ir.Tuple)
+	require.True(t, ok)
+	assert.Nil(t, live.Rest, "no element follows the head")
+	assert.NotContains(t, live.Unmodeled, "openapi:unevaluated")
 }
 
 func assertLiteralConst(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {

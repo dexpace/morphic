@@ -23,8 +23,8 @@ import (
 // exactly one, so overlapping variants must not exclude each other; with an
 // integer width, integer and number name the same primitive, and the two
 // variants stay, for an emitter to keep apart (docs/emitters/targets/go/unions.md).
-// The Union stands where st says, and each variant, which no source pointer
-// names, under it at /type/<i>, built from what the Union reads beside schema.
+// The Union stands where st says, each variant under it (typeVariantAt),
+// reading schema where it is written, at pointer.
 func lowerUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, list typeArray,
 	st stand,
 ) (builtPosition, []ir.Diagnostic) {
@@ -39,8 +39,7 @@ func lowerUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		var read keySet
 		variants := make([]ir.Variant, 0, len(types))
 		for i, variantKind := range types {
-			vptr := at + ids.Ptr("type", strconv.Itoa(i))
-			vb, shared, vDiags := lowerTypeVariant(loweringContext, ts, depth, schema, vptr, variantKind, list)
+			vb, shared, vDiags := lowerTypeVariant(loweringContext, ts, depth, schema, pointer, typeVariantAt(at, i), variantKind, list)
 			read |= vb.read | shared
 			variantCloses = variantCloses || vb.closesAfterComposition
 			diags = append(diags, vDiags...)
@@ -124,35 +123,43 @@ func objectWritersBeside(loweringContext lowering.Ctx, schema *statement.Schema,
 	})
 }
 
-// lowerTypeVariant lowers the variant of schema's type array that st names, at
-// pointer, as lowerTyped lowers st alone, but for what applies to another
-// listed type (docs/compilers/openapi.md#type-arrays). An object variant holds
-// no discriminator, which no $ref or mapping can name it by: the union keeps
-// it. A variant reads, of schema and list's folded entries, the value bounds
-// of the kinds of st the position admits (boundKinds), an array one the
-// collection bounds. A scalar one holding them, the format or the content
-// vocabulary is its own Scalar, else the shared primitive, returning what it
-// read.
-func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, st statement.JSONSchemaTypeName,
+// typeVariantAt is where the variant of index i of the type list a position
+// standing at at writes stands, which no source pointer names: its node's own
+// pointer, for every reader minting or naming the variant.
+func typeVariantAt(at jsontext.Pointer, i int) jsontext.Pointer {
+	return at + ids.Ptr("type", strconv.Itoa(i))
+}
+
+// lowerTypeVariant lowers the variant of schema's type array that st names,
+// standing at at, reading schema where it is written, at pointer, as
+// lowerTyped lowers st alone, but for what applies to another listed type
+// (docs/compilers/openapi.md#type-arrays). An object variant holds no
+// discriminator, which no $ref or mapping can name it by. A variant reads, of
+// schema and list's folded entries, the value bounds of the kinds of st the
+// position admits (boundKinds), an array one the collection bounds. A scalar
+// one holding them, the format or the content vocabulary is a Scalar,
+// else the shared primitive, returning what it read.
+func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, st statement.JSONSchemaTypeName,
 	list typeArray,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	takes := typeKinds(st) & boundKinds(loweringContext, schema)
-	variantHomes := typeHome(schema, st, list.types, takes)
+	content := contentWriters(schema, pointer, list.foldedEntries).encoding.Node
+	variantHomes := typeHome(schema, content, st, list.types, takes)
 	switch st {
 	case statement.KindObject:
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, false /* discriminated */, takes, list.foldedEntries, list.writers)
+		built, diags := lowerModelAt(loweringContext, ts, depth, schema, pointer, at, false /* discriminated */, takes, list.foldedEntries, list.writers)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, pointer, list.foldedEntries, variantHomes)
+		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, at, list.foldedEntries, variantHomes)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	default:
-		shape := scalarShapeOf(schema, st, variantFormat(voicedFormat(schema, list.foldedEntries), st, list.types))
+		shape := scalarShapeOf(content, st, variantFormat(voicedFormat(schema, list.foldedEntries), st, list.types))
 		shape.shared = shape.shared && !voicesContent(st, list.foldedEntries)
 		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, variantHomes) {
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
@@ -162,7 +169,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 			text = textVoiceBounds(loweringContext, schema, list.foldedEntries)
 			variantHomes.textYields = text.yields
 		}
-		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), variantHomes, list.foldedEntries, pointer, stand{held: list.held})
+		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), variantHomes, list.foldedEntries, pointer, stand{at: at, held: list.held})
 		if built.node != nil {
 			// A variant carrying a number as text keeps the value its list and
 			// voices meet in, as one written flat keeps the list's own.
