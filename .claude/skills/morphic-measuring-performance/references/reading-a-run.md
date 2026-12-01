@@ -45,7 +45,7 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
   each side's range under 1% (#1205, #1210).
 - **Probe.** `GOMAXPROCS=1 GOGC=off /usr/bin/time -l <bin> compile -- <spec>`, three alternating
   runs a side after each binary's first
-  (`references/reading-a-run.md#fresh-binary-first-run-unread`): a range wider than the gap is
+  (`references/reading-a-run.md#fresh-binary-first-run-unread`): a gap narrower than the range is
   noise. Its resident set is total allocation
   (`references/reading-a-run.md#resident-set-without-collector`).
 
