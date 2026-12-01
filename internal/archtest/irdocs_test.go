@@ -109,7 +109,7 @@ func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeDocFile(t, filepath.Join(root, filepath.FromSlash(skillsTree), "s", "SKILL.md"),
-		"Their-design and repair-design work cite no page.\nSee ir-design §4.3.\n")
+		"Their-design work cites no page.\nSee ir-design §4.3.\n")
 	writeDocFile(t, filepath.Join(root, "a", "a.go"), "package a\n\n"+
 		"// Cites ir-design §4.3, and ir-design\n// §4.4, and `ir-design.md` §5.\n"+
 		"// Also docs/emitter-design.md, docs/ir/models.md and docs/emitters/README.md.\n")
