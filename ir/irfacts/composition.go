@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/stronglyconnected"
 )
 
 // CompositionReaches reports whether from's composition reaches to: a path of
@@ -157,7 +158,7 @@ func CompositionStronglyConnectedComponents(types ir.TypeRegistry, ids []ir.Type
 			}
 		}
 	}
-	components := newTarjan(edges).run()
+	components := stronglyconnected.Components(edges)
 	out := make([][]ir.TypeID, len(components))
 	for c, members := range components {
 		out[c] = make([]ir.TypeID, len(members))

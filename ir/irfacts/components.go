@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/stronglyconnected"
 )
 
 // Recursive reports whether a value of exactly the type id names can hold, at
@@ -38,7 +39,7 @@ type components struct {
 // component has another vertex, or it has an edge to itself.
 func newComponents(typeGraphValue *typeGraph) *components {
 	componentsValue := &components{of: make(map[ir.TypeID][]ir.TypeID, len(typeGraphValue.ids)), recursive: map[ir.TypeID]bool{}}
-	for _, vertices := range newTarjan(typeGraphValue.next).run() {
+	for _, vertices := range stronglyconnected.Components(typeGraphValue.next) {
 		var shapes []int
 		for _, v := range vertices {
 			if v%2 == 0 {

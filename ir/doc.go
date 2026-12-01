@@ -15,6 +15,7 @@
 // [Supertypes], [IsSubtype], [ExposedProperties], [FlattenedProperties] and
 // [NarrowedShapes] over composition; [AsMap].
 //
-// It imports only the standard library and does no I/O; its plain-data types
-// are safe for concurrent reads.
+// It imports only the standard library and the two packages below it that
+// know no morphic concept, stronglyconnected and rfc3339, and does no I/O; its
+// plain-data types are safe for concurrent reads.
 package ir

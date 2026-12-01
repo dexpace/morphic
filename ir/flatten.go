@@ -3,6 +3,8 @@
 
 package ir
 
+import "github.com/dexpace/morphic/stronglyconnected"
+
 // Flattening is the shape of a model across its composition, as
 // [FlattenedProperties] computes it (docs/ir/models.md#the-flattening), and
 // [NarrowedShapes] for each shape over a union: its properties, and which of
@@ -89,13 +91,6 @@ func flattenedPropertiesOver(node func(TypeID) (TypeDef, bool), aliases *AliasCh
 	return flattenerValue.flatten(root)
 }
 
-// What a flattener's met holds for a type that is not a model on the walk's
-// way: a model it has read, and an entry's target that names no model.
-const (
-	metRead        = -1
-	metUnflattened = -2
-)
-
 // flattener is the state of one [FlattenedProperties] walk.
 type flattener struct {
 	types TypeRegistry
@@ -106,11 +101,10 @@ type flattener struct {
 	node       func(TypeID) (TypeDef, bool)
 	aliases    *AliasChainIndex
 	aliasReads *int
-	// met numbers each model the walk has met in the order it met them, until
-	// it reads the model, and marks each entry target naming no model.
-	met map[TypeID]int
-	// finished are the models the walk is done composing but has yet to read,
-	// in the order it finished them.
+	// met marks each entry target naming no model the walk has recorded.
+	met map[TypeID]bool
+	// finished are the models the walk has left, every entry of theirs
+	// followed, but has yet to read, in the order it left them.
 	finished []frame
 	// members are the wire names read so far, in layout order, and index
 	// places each name among them.
@@ -142,17 +136,11 @@ type member struct {
 	reads []PropertyDecl
 }
 
-// frame is a model the walk has met: the next of its composition entries to
-// follow, the number met gives it, its low-link as Tarjan's algorithm keeps
-// it, equal to number only for the first model of a component the walk met, and
-// how many models were finished when it was met.
+// frame is a model the walk has met, a vertex of the composition it searches:
+// the model's ID and its node.
 type frame struct {
-	id     TypeID
-	m      *Model
-	next   int
-	number int
-	low    int
-	since  int
+	id TypeID
+	m  *Model
 }
 
 // flatten is [FlattenedProperties] over f's registry.
@@ -221,59 +209,50 @@ func (f *flattener) memberCountBounds(root TypeID) *Constraints {
 }
 
 // walk reads the model id names and every model it composes in layout order.
-// It finds the composition's strongly connected components as Tarjan's
-// algorithm does, and reads each when its first model finishes, so a model is
-// read after every model it composes, unless that one composes it too; the
-// models of one component are read in the order they finished. Each model is
-// met once, so the walk follows at most every entry of the models it meets.
+// It finds the composition's strongly connected components with a
+// stronglyconnected.Search, the flattener its visitor, and reads each as it
+// closes, so a model is read after every model it composes, unless that one
+// composes it too; the models of one component are read in the order the walk
+// left them. Each model is met once, so the walk follows at most every entry
+// of the models it meets.
 func (f *flattener) walk(id TypeID, model *Model) {
-	f.met = map[TypeID]int{}
+	f.met = map[TypeID]bool{}
 	f.index = map[string]int{}
-	stack := []frame{f.meet(id, model)}
-	for len(stack) > 0 {
-		f.steps++
-		top := &stack[len(stack)-1]
-		if target, more := entry(top.m, top.next); more {
-			top.next++
-			if pid, pm, fresh := f.parent(target, top); fresh {
-				stack = append(stack, f.meet(pid, pm))
-			}
-			continue
-		}
-		done := *top
-		stack = stack[:len(stack)-1]
-		if len(stack) > 0 {
-			below := &stack[len(stack)-1]
-			below.low = min(below.low, done.low)
-		}
-		f.finish(done)
-	}
+	stronglyconnected.NewSearch[frame](f).From(frame{id: id, m: model})
 }
 
-// meet numbers the model id names as the next the walk meets.
-func (f *flattener) meet(id TypeID, model *Model) frame {
-	number := len(f.met)
-	f.met[id] = number
-	return frame{id: id, m: model, number: number, low: number, since: len(f.finished)}
+// Edge returns the model from's composition entry at index composes in, which
+// the search follows, an entry naming no model leading to none (parent), and
+// false past from's last entry. Each call is a step.
+func (f *flattener) Edge(from frame, index int) (to frame, follow, more bool) {
+	f.steps++
+	target, more := entry(from.m, index)
+	if !more {
+		return frame{}, false, false
+	}
+	id, model, isModel := f.parent(target)
+	return frame{id: id, m: model}, isModel, true
 }
 
-// finish records that the walk is done composing fr. When fr is the first
-// model of its component the walk met, the component is every model finished
-// since then and not yet read, and they are read now, in the order they
-// finished.
-func (f *flattener) finish(fr frame) {
-	f.finished = append(f.finished, fr)
-	if fr.low < fr.number {
-		return
+// LeaveVertex records that the walk has followed every entry of left, which it
+// reads once its component closes.
+func (f *flattener) LeaveVertex(left frame) {
+	f.finished = append(f.finished, left)
+}
+
+// CloseComponent reads the models of a component as it closes: the last of the
+// models the walk has left and not read, as many as members holds, in the
+// order it left them. A narrowing walk records first the component holding its
+// root, the first model met, which is the last to close.
+func (f *flattener) CloseComponent(members []frame) {
+	since := len(f.finished) - len(members)
+	if f.narrow != nil && members[0].id == f.narrow.root {
+		f.narrow.readRoot(f.finished[since:])
 	}
-	if f.narrow != nil && fr.number == 0 {
-		f.narrow.readRoot(f.finished[fr.since:])
+	for _, model := range f.finished[since:] {
+		f.emit(model.id, model.m)
 	}
-	for _, frame := range f.finished[fr.since:] {
-		f.met[frame.id] = metRead
-		f.emit(frame.id, frame.m)
-	}
-	f.finished = f.finished[:fr.since]
+	f.finished = f.finished[:since]
 }
 
 // entry returns the target of model's i-th composition entry, counting its Base
@@ -296,14 +275,13 @@ func entry(model *Model, i int) (TypeID, bool) {
 	return "", false
 }
 
-// parent returns the model an entry of from naming target composes in, read
-// through alias scalars and, in a [NarrowedShapes] walk, through the variant
-// it reads in a union's place, and whether the walk is yet to meet it. One met
-// and not yet read shares a component with from, which from's low then says.
-// An entry naming no model is recorded as unflattened, as written or as the
-// variant standing in its place writes it, the first time the walk reads it,
-// and an unset one names nothing at all.
-func (f *flattener) parent(target TypeID, from *frame) (TypeID, *Model, bool) {
+// parent returns the model an entry naming target composes in, read through
+// alias scalars and, in a [NarrowedShapes] walk, through the variant it reads
+// in a union's place, and false where it names none. An entry naming no model
+// is recorded as unflattened, as written or as the variant standing in its
+// place writes it, the first time the walk reads it, and an unset one names
+// nothing at all.
+func (f *flattener) parent(target TypeID) (TypeID, *Model, bool) {
 	if target == "" {
 		return "", nil, false
 	}
@@ -313,8 +291,8 @@ func (f *flattener) parent(target TypeID, from *frame) (TypeID, *Model, bool) {
 	}
 	model, ok := f.typeAt(id).(*Model)
 	if !ok || model == nil {
-		if _, marked := f.met[target]; !marked {
-			f.met[target] = metUnflattened
+		if !f.met[target] {
+			f.met[target] = true
 			f.unflattened = append(f.unflattened, target)
 		}
 		if f.narrow != nil {
@@ -322,14 +300,7 @@ func (f *flattener) parent(target TypeID, from *frame) (TypeID, *Model, bool) {
 		}
 		return "", nil, false
 	}
-	number, met := f.met[id]
-	if !met {
-		return id, model, true
-	}
-	if number != metRead {
-		from.low = min(from.low, number)
-	}
-	return "", nil, false
+	return id, model, true
 }
 
 // resolve returns the type id stands for: id itself unless it names an alias

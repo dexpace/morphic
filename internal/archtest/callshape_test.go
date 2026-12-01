@@ -137,6 +137,12 @@ var callShapeBaseline = map[string]map[string]int{
 		"compilers/openapi":                    1,
 		"compilers/openapi/internal/operation": 1,
 	},
+	"stronglyconnected": {
+		// What a Search asks of the graph its Visitor reads and tells of each
+		// vertex it leaves and each component it closes, ir's composition walk
+		// the visitor: traversal callbacks.
+		"ir": 3,
+	},
 	"engine/internal/atomicfile": {
 		// Replace calls the fill it is handed before it returns: an immediate
 		// callback.
