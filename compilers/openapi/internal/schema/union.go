@@ -112,10 +112,9 @@ func keepBesideStandingUnion(loweringContext lowering.Ctx, schema *statement.Sch
 	if st.of == nil {
 		diags = append(diags, keepEntryUnions(loweringContext, unmodeled, schema, pointer)...)
 	}
-	if conjoinsRefBody(loweringContext, st.position(schema)) {
-		// Each variant holds the body's type and bounds, as the allOf of the
-		// body and its branch does (refConjoinedVariant).
-		return nil, keySetOf(append([]string{"type"}, valueConstraintKeywords...)...), diags
+	if ref, conjoined := conjoinedRefBody(loweringContext, st.position(schema)); conjoined {
+		cons, read, consDiags := refBodyBounds(loweringContext, unmodeled, st.position(schema), st.pointer(pointer), ref)
+		return cons, read, append(diags, consDiags...)
 	}
 	cons, consDiags := ConstraintsOf(loweringContext, unmodeled, schema, st.foldedEntries(loweringContext, schema, pointer), pointer, st.homes.value)
 	return cons, nodeBoundsRead(schema, st.homes.value, cons, *unmodeled), append(diags, consDiags...)

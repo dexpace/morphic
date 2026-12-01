@@ -4625,15 +4625,15 @@ so the position is that branch's node so conjoined, a `Scalar` over it holding t
 and no `Union` of one variant: `{type: string, oneOf: [{type: integer}, {format: uuid}]}` is
 `uuid`, keeping the union as below. A body holding one `$ref` to a scalar, beside it of a shape
 only a `type` naming the scalar's kind and bounds, the union on the position or on an entry writing
-nothing else, is conjoined so too, each variant what the `allOf` of the body and its branch lowers
-to, lowered by the conjunction lowering itself ([`allof-refinement`](#allof-refinement)), its node
-minted at the branch's key: `{allOf: [{$ref: B}], oneOf: [{format: uuid}, {format: date}]}` over a
+nothing else, is conjoined so too, each variant what the `allOf` of the body's `$ref`, the `type`
+beside it, and its branch lowers to, lowered by the conjunction lowering itself
+([`allof-refinement`](#allof-refinement)), its node minted at the branch's key: `{allOf: [{$ref: B}], oneOf: [{format: uuid}, {format: date}]}` over a
 string `B` is the `Union` of the `uuid` and the `date`, each keeping the `$ref`, as a recognized
 format beside a `$ref` to a scalar does, where an unrecognized one restricts `B`; a `$ref` branch,
 one writing beside its `$ref` too, is what the `allOf` of the two `$refs` is; and `{allOf: [{$ref:
-B}, {maxLength: 5}], oneOf: [{format: uuid}, {format: date}]}` is the `Union` of the two, each
-holding the `maxLength`. `B`'s own bounds stay `B`'s, reached through the `$ref`, and the body's are
-each variant's and none of the `Union`'s; its notes are the position's. Where none does, the body's node keeps the union, at a property a
+B}, {maxLength: 5}], oneOf: [{format: uuid}, {format: date}]}` is the `Union` of the two holding
+the `maxLength` in its `Constraints`, as beside a `type` written inline, no variant holding it.
+`B`'s own bounds stay `B`'s, reached through the `$ref`; the body's notes are the position's. Where none does, the body's node keeps the union, at a property a
 node of its own in every spelling. The union holding a dead branch is kept once,
 `degraded_lowering`, and else `validation_only`. Beside a union of an object and another kind the
 body distributes by kind: an object branch's variant composes the body's keywords that apply to
@@ -4960,6 +4960,7 @@ judged as one whose branches declare shape.
   `e2e.TestUnionBesideBody_ATypeListBranchIsSplitByKind`,
   `e2e.TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf`,
   `schema.TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf`,
+  `schema.TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline`,
   `schema.TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds`,
   `schema.TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat`,
   `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,

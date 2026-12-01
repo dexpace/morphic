@@ -216,8 +216,7 @@ var refBodyShared = []string{
 	"TwinFoo: {allOf: [{$ref: '#/components/schemas/B'}, {format: foo}]}",
 	"TwinU: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/U'}]}",
 	"TwinC: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/C'}]}",
-	"TwinBoundedUuid: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5}, {format: uuid}]}",
-	"TwinBoundedDate: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5}, {format: date}]}",
+	"TwinDate: {allOf: [{$ref: '#/components/schemas/B'}, {format: date}]}",
 	"TwinTypedUuid: {allOf: [{$ref: '#/components/schemas/B'}, {type: string}, {format: uuid}]}",
 	"TwinTypedShort: {allOf: [{$ref: '#/components/schemas/B'}, {type: string}, {minLength: 2}]}",
 	"TwinDescribedC: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/C', description: c}]}",
@@ -227,7 +226,7 @@ var refBodyShared = []string{
 // refBodyTwins names, for each $ref-body row, the twin of each of its
 // branches: the allOf of the body and that branch, written as a component.
 var refBodyTwins = map[string][]string{
-	"Formats": {"TwinUuid", "TwinFoo"}, "Refs": {"TwinU", "TwinC"}, "Bounded": {"TwinBoundedUuid", "TwinBoundedDate"},
+	"Formats": {"TwinUuid", "TwinFoo"}, "Refs": {"TwinU", "TwinC"}, "Bounded": {"TwinUuid", "TwinDate"},
 	"Typed": {"TwinTypedUuid", "TwinTypedShort"}, "RefSiblings": {"TwinDescribedC", "TwinBoundedU"},
 }
 
@@ -262,8 +261,8 @@ func sameNode(t *testing.T, want, got bodyView, label string) {
 // at 3.0 and 3.1: a recognized format the primitive it elects with the $ref
 // kept, an unrecognized one restricting the target, a $ref branch, one
 // writing beside its $ref too, the one of the two $refs the election keeps,
-// and a type or a bound beside the body's $ref in each variant. The target's
-// bounds stay its own, and the Union holds none of the body's.
+// and a type beside the body's $ref in each variant. The target's bounds stay
+// its own, and the body's own are the Union's, as beside an inline type.
 func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
 	const body = "$ref: '#/components/schemas/B'"
@@ -287,7 +286,11 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 				union := readings[false][row]["Flat"]["component"].View
 				require.Equal(t, ir.KindUnion, union.Kind, row)
 				require.Len(t, union.Variants, len(names), row)
-				assert.Empty(t, union.Constraints, "%s: the bounds are the target's and each variant's", row)
+				wantBounds := ""
+				if row == "Bounded" {
+					wantBounds = `{"maxLength":5,"uniqueItems":false}`
+				}
+				assert.Equal(t, wantBounds, union.Constraints, "%s: the target's bounds stay its own, the body's are the Union's", row)
 				assert.Empty(t, union.Kept, "%s: each variant conjoins the body", row)
 				for i, name := range names {
 					sameNode(t, viewOfComponent(doc, name, ""), union.Variants[i], row+" "+name)
