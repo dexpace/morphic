@@ -138,35 +138,16 @@ func leafVerdict(node TypeDef, sourceFormats SourceFormatAdmissions, value *Valu
 }
 
 // primitiveVerdict judges value against a primitive kind: null only for the
-// top type, and any other value by PrimitiveAdmits where it judges the kind,
-// unknown where it holds no judge.
+// top type, and any other value as PrimitiveAdmits judges it, unknown where it
+// holds no judge of the kind.
 func primitiveVerdict(kind PrimitiveKind, value *Value) verdict {
 	switch {
 	case kind == PrimitiveAny:
 		return admitted()
 	case value.Kind == ValueNull:
 		return refused()
-	case !primitiveJudged(kind):
-		return undecided()
 	default:
-		return verdictOf(PrimitiveAdmits(kind, *value))
-	}
-}
-
-// primitiveJudged reports whether PrimitiveAdmits holds a judge of kind: every
-// kind ir declares but bytes, whose values an encoding writes.
-func primitiveJudged(kind PrimitiveKind) bool {
-	switch kind {
-	case PrimitiveBytes:
-		return false
-	case PrimitiveBool, PrimitiveString, PrimitiveInt8, PrimitiveInt16, PrimitiveInt32, PrimitiveInt64,
-		PrimitiveUint8, PrimitiveUint16, PrimitiveUint32, PrimitiveUint64, PrimitiveInteger, PrimitiveFloat32,
-		PrimitiveFloat64, PrimitiveFloat, PrimitiveNumber, PrimitiveDecimal, PrimitiveDecimal128, PrimitiveDate,
-		PrimitiveTime, PrimitiveDatetime, PrimitiveDatetimeOffset, PrimitiveDuration, PrimitiveURL, PrimitiveUUID,
-		PrimitiveAny:
-		return true
-	default:
-		return false
+		return verdict{admission: PrimitiveAdmits(kind, *value)}
 	}
 }
 

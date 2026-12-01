@@ -963,22 +963,26 @@ func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, td ir.TypeDef, sites []ir.Pro
 }
 
 // literalAgainst compares a literal's value with a kind: the literal is
-// narrower when the kind admits it. When it does not, the pair is disjoint
-// where the kind has a judge, and an overlap where it has none (judged), as
-// bytes has none. A null is judged against the kind's side's nullability, not
-// its kind: narrower where the side admits null, disjoint where it does not.
+// narrower where the kind admits it, the pair disjoint where the kind refuses
+// it, and an overlap where the kind has no judge (valueKind.admits), as bytes
+// has none. A null is judged against the kind's side's nullability, not its
+// kind: narrower where the side admits null, disjoint where it does not.
 func literalAgainst(value ir.Value, kind valueKind, nullable bool) relation {
-	switch {
-	case value.Kind == ir.ValueNull && nullable:
-		return firstTypeIsNarrower
-	case value.Kind == ir.ValueNull:
+	if value.Kind == ir.ValueNull {
+		if nullable {
+			return firstTypeIsNarrower
+		}
 		return relDisjoint
-	case kind.admits(value):
+	}
+	switch kind.admits(value) {
+	case ir.AdmitsYes:
 		return firstTypeIsNarrower
-	case !kind.judged():
+	case ir.AdmitsNo:
+		return relDisjoint
+	case ir.AdmitsUnknown:
 		return relOverlap
 	default:
-		return relDisjoint
+		return relOverlap
 	}
 }
 
@@ -1195,24 +1199,21 @@ type valueKind struct {
 	unjudged bool
 }
 
-// admits reports whether value is a value of k: of its held format where it has
-// one, which narrows string (kindOf), of nothing where k is unjudged, and
-// otherwise of its primitive kind.
-func (k valueKind) admits(value ir.Value) bool {
+// admits judges whether value is a value of k: of its held format where it has
+// one, which narrows string (kindOf), and otherwise of its primitive kind
+// (ir.PrimitiveAdmits). It answers unknown where k has no judge: bytes has
+// none, and neither has a kind an encoding leaves unjudged.
+func (k valueKind) admits(value ir.Value) ir.Admission {
 	switch {
 	case k.unjudged:
-		return false
+		return ir.AdmitsUnknown
 	case k.format == "":
 		return ir.PrimitiveAdmits(k.primitive, value)
 	default:
 		inFormat, _ := admitsFormat(k.format, value)
-		return inFormat
+		return admissionOf(inFormat)
 	}
 }
-
-// judged reports whether k has a judge that can refuse a value: bytes has
-// none, and neither has a kind an encoding leaves unjudged.
-func (k valueKind) judged() bool { return k.primitive != ir.PrimitiveBytes && !k.unjudged }
 
 // heldFormat returns the format enc names where the compiler holds its grammar
 // (admitsFormat) and enc says nothing else. An Encoding that also gives a wire

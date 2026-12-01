@@ -654,19 +654,19 @@ func TestTypeJudge_AnEncodedScalarRelatesAsItsValues(t *testing.T) {
 	}
 }
 
-// TestValueKind_AnUnjudgedKindAdmitsNothing pins admits and literalAgainst on
-// a kind an encoding leaves unjudged: no value is shown to be one of it, an
-// RFC 3339 text no more than any, so a literal overlaps it rather than being
-// narrower or disjoint, as against bytes.
-func TestValueKind_AnUnjudgedKindAdmitsNothing(t *testing.T) {
+// TestValueKind_AnUnjudgedKindAnswersUnknown pins admits and literalAgainst
+// on a kind an encoding leaves unjudged: no value is shown to be one of it or
+// not, an RFC 3339 text no more than any, so a literal overlaps it rather than
+// being narrower or disjoint, as against bytes.
+func TestValueKind_AnUnjudgedKindAnswersUnknown(t *testing.T) {
 	t.Parallel()
 	offset := valueKind{primitive: ir.PrimitiveDatetimeOffset}
 	unjudged := valueKind{primitive: ir.PrimitiveDatetimeOffset, unjudged: true}
 	for _, value := range []ir.Value{stringValue("2020-01-01T00:00:00Z"), stringValue("Sun, 06 Nov 1994 08:49:37 GMT"), number("1")} {
-		assert.False(t, unjudged.admits(value), "%v", value)
+		assert.Equal(t, ir.AdmitsUnknown, unjudged.admits(value), "%v", value)
 		assert.Equal(t, relOverlap, literalAgainst(value, unjudged, false), "%v", value)
 	}
-	assert.True(t, offset.admits(stringValue("2020-01-01T00:00:00Z")), "the judged kind reads its own text")
+	assert.Equal(t, ir.AdmitsYes, offset.admits(stringValue("2020-01-01T00:00:00Z")), "the judged kind reads its own text")
 	assert.Equal(t, relDisjoint, literalAgainst(stringValue("Sun, 06 Nov 1994 08:49:37 GMT"), offset, false))
 }
 

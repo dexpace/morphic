@@ -427,7 +427,7 @@ func enumMemberPrimitive(entries []enumEntry) (ir.PrimitiveKind, bool) {
 // enumMembersAre asks of the members they lower to.
 func entriesAre(entries []enumEntry, primitive ir.PrimitiveKind) bool {
 	for _, enumEntry := range entries {
-		if !ir.PrimitiveAdmits(primitive, enumEntry.val) {
+		if ir.PrimitiveAdmits(primitive, enumEntry.val) != ir.AdmitsYes {
 			return false
 		}
 	}
@@ -644,7 +644,9 @@ func hoistLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSet
 // object, which no primitive types. A refinement's value set is then typed by
 // every conjunct (valueSetSite.valueType).
 func literalValueType(schema *statement.Schema, val ir.Value) ir.PrimitiveKind {
-	if primitive, ok := declaredPrimitive(schema, func(primitiveKind ir.PrimitiveKind) bool { return ir.PrimitiveAdmits(primitiveKind, val) }); ok {
+	if primitive, ok := declaredPrimitive(schema, func(primitiveKind ir.PrimitiveKind) bool {
+		return ir.PrimitiveAdmits(primitiveKind, val) == ir.AdmitsYes
+	}); ok {
 		return primitive
 	}
 
@@ -779,7 +781,7 @@ func membersTyped(members []ir.EnumMember, schema *statement.Schema) bool {
 // enumMembersAre reports whether every member's value is a value of primitive.
 func enumMembersAre(members []ir.EnumMember, primitive ir.PrimitiveKind) bool {
 	for _, enumMember := range members {
-		if !ir.PrimitiveAdmits(primitive, enumMember.Value) {
+		if ir.PrimitiveAdmits(primitive, enumMember.Value) != ir.AdmitsYes {
 			return false
 		}
 	}
