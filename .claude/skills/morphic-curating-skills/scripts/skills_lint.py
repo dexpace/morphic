@@ -130,7 +130,7 @@ ELSEWHERE = {
 CODE_LITERAL = r'"([a-z0-9]+/[a-z0-9]+(-[a-z0-9]+)*)"'
 CODE_FAMILY = r'"([a-z0-9]+/[a-z0-9-]*)" *\+ *[^"+]+ *\+ *"([a-z0-9-]+)"'
 CODE_NAME = r"([A-Za-z_][A-Za-z0-9_]*) *= *" + CODE_LITERAL + " *$"
-CODE_JOIN = r'([A-Za-z_][A-Za-z0-9_.]*) *\+ *"/" *\+'
+CODE_JOIN = r'([A-Za-z_][A-Za-z0-9_]*) *\+ *"/" *\+'
 # The words a family's expression, or what a join adds, stands for.
 CODE_WORDS = "[a-z0-9]+(?:-[a-z0-9]+)*"
 # The Go files of the module that build its codes: neither a test nor a testdata fixture.
@@ -187,7 +187,7 @@ def declared_codes(root: Path) -> re.Pattern[str]:
         if e.returncode != 1:  # 1: no line matched, as in a tree declaring no code
             raise
         out = ""
-    forms, bound, joined = set(), {}, set()
+    forms, bound, joined = set(), set(), set()
     # git prints the longest match starting first on a line, so a literal inside a family or a
     # binding is read out of it, and a binding ends its line, or it would hide a family it heads.
     for match in out.splitlines():
@@ -195,11 +195,10 @@ def declared_codes(root: Path) -> re.Pattern[str]:
         if family := re.fullmatch(CODE_FAMILY, match):
             forms.add(re.escape(family[1]) + CODE_WORDS + re.escape(family[2]))
         if binding := re.fullmatch(CODE_NAME, match):
-            bound.setdefault(binding[1], set()).add(binding[2])
+            bound.add((binding[1], binding[2]))
         if join := re.fullmatch(CODE_JOIN, match):
-            joined.add(join[1].rsplit(".", 1)[-1])
-    forms.update(re.escape(code + "/") + CODE_WORDS
-                 for name in joined for code in bound.get(name, ()))
+            joined.add(join[1])
+    forms.update(re.escape(code + "/") + CODE_WORDS for name, code in bound if name in joined)
     return re.compile("|".join(sorted(forms)) or "(?!)")
 
 
