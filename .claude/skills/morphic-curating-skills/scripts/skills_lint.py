@@ -183,11 +183,11 @@ def declared_codes(root: Path, known: set[str]) -> re.Pattern[str]:
         if not f.endswith(".go") or f.endswith("_test.go") or "testdata" in f.split("/"):
             continue
         source = (root / f).read_text(errors="replace")
-        forms.update(re.escape(literal[1]) for literal in CODE_LITERAL.finditer(source))
-        forms.update(re.escape(family[1]) + CODE_WORDS + re.escape(family[2])
-                     for family in CODE_FAMILY.finditer(source))
-        bound.update((binding[1], binding[2]) for binding in CODE_NAME.finditer(source))
-        joined.update(join[1] for join in CODE_JOIN.finditer(source))
+        forms.update(map(re.escape, CODE_LITERAL.findall(source)))
+        forms.update(re.escape(head) + CODE_WORDS + re.escape(tail)
+                     for head, tail in CODE_FAMILY.findall(source))
+        bound.update(CODE_NAME.findall(source))
+        joined.update(CODE_JOIN.findall(source))
     forms.update(re.escape(code + "/") + CODE_WORDS for name, code in bound if name in joined)
     return re.compile("|".join(sorted(forms)) or "(?!)")
 
