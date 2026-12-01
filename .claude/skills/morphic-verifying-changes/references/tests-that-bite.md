@@ -212,16 +212,16 @@ is not behaviour held.
   killed all three (#1145).
 - **Probe.** The plant, run against the random test alone.
 
-## Write a test for an API not built yet against a stand-in that builds
+## Test an API not built yet against a stand-in that builds
 `test-first-against-a-stand-in`
 
 - **Rule.** Declare the planned signature first, as a stand-in that builds and returns zero values
   or an error saying it is not built, so the tests' red is `--- FAIL` naming each, not a build
   failure (`references/mutation.md#read-the-kill-in-the-output`). Until its caller lands, it takes
-  an `apiRoots` entry in `internal/archtest`. The stand-in and its tests may be one commit that
-  builds and vets with only those tests failing, pushed only with the commit filling it, never
-  merged unfilled.
-- **Why.** A builder given a plan naming an API not yet built settled alone where its tests live,
-  what they build against and what counts as their red (#2364).
+  an `apiRoots` entry (`CONTRIBUTING.md`'s "Code only tests call is test code"). The stand-in and
+  its tests may be one commit that builds and vets with only those tests failing, pushed only with
+  the commit filling it, never merged unfilled.
+- **Why.** A builder given a plan naming an unbuilt API settled alone where its tests live, what
+  they build against and what counts as red (#2364).
 - **Probe.** At the stand-in's commit, `go vet` passes and `go test -run '<tests>'` prints
   `--- FAIL` for each, no `[build failed]`; at the fill's, they pass.
