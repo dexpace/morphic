@@ -80,6 +80,8 @@ class LintTest(unittest.TestCase):
         self.toolchain = Path(self.dir.name) / "empty-goroot" / "src"
         self.toolchain.mkdir(parents=True)
         fixture(self.root)
+        # A repository, untracked files and all, as the codes are read through git grep.
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
 
     def tearDown(self):
         self.dir.cleanup()
@@ -89,7 +91,8 @@ class LintTest(unittest.TestCase):
         top_level = {"docs", "ir", "pass", "cmd", "internal", ".claude"}
         tests = {"TestKnown", "TestKnown_Case"}
         on_disk = {p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file()}
-        lint = skills_lint.Linter(self.root, top_level, tests, on_disk - self.ignored, files,
+        codes = skills_lint.declared_codes(self.root)
+        lint = skills_lint.Linter(self.root, top_level, tests, codes, on_disk - self.ignored, files,
                                   self.toolchain if toolchain is None else toolchain)
         return lint.run(), lint.findings
 
@@ -188,7 +191,7 @@ class LintTest(unittest.TestCase):
         # Each span below names no repository path, by its form or by its first segment.
         elsewhere = ("`/components/schemas`, `-o=/dev/null`, `:(exclude)*/x.go`, `+(a/b)`, "
                      "`[[:alnum:]]/x`, `http://h/x`, `<owner>/<repo>`, `origin/main`, "
-                     "`go/types`, `runtime/metrics`, `golang.org/x/exp`, `openapi/cyclic-ref`, "
+                     "`go/types`, `runtime/metrics`, `golang.org/x/exp`, "
                      "`.git/info/exclude`, `_test.go`, `./...`.\n")
         # A misspelt or renamed first segment is held in a span and in a command, never in
         # prose, where words join with a slash.
@@ -217,23 +220,36 @@ class LintTest(unittest.TestCase):
         n = GOOD_SKILL.count("\n") + 1
         self.assertEqual(self.lint()[1], [f"{skill}:{n}: gone/a.go does not exist"])
 
-    def test_a_span_shaped_as_a_diagnostic_code_names_no_path(self):
+    def test_a_span_naming_a_declared_code_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # ir, pass and engine are tracked, as in the repository; no Go file declares a code here.
-        write(self.root, "ir/a.go", "package ir\n")
-        write(self.root, "pass/p.go", "package pass\n")
-        write(self.root, "engine/e.go", "package engine\n")
+        # A code is declared by a literal in a Go file the module builds, never in a test or a
+        # testdata fixture; ir and pass are tracked, as in the repository.
+        write(self.root, "ir/codes.go", 'package ir\n\nconst (\n'
+              '\tauth = "ir/unresolved-auth-space"\n\tdup = "ir/duplicate-property-id"\n'
+              '\tstep = "ir/2-step"\n)\n')
+        write(self.root, "pass/p.go", 'package pass\n\nvar code = "pass/example-outside-type"\n')
+        write(self.root, "engine/e.go",
+              'package engine\n\nconst c = "engine/unrecognized-format"\n')
+        write(self.root, "compilers/compile/c.go",
+              'package compile\n\nconst c = "compile/registry-refused"\n')
+        write(self.root, "compilers/openapi/d.go",
+              'package openapi\n\nconst c = "openapi/cyclic-ref"\n')
+        write(self.root, "ir/codes_test.go", 'package ir\n\nconst c = "ir/test-only-code"\n')
+        write(self.root, "ir/testdata/f.go", 'package f\n\nconst c = "ir/fixture-code"\n')
         good = ("Codes `ir/unresolved-auth-space`, `ir/duplicate-property-id`, "
                 "`pass/example-outside-type`, `ir/2-step`, `compile/registry-refused`,\n"
-                "`engine/unrecognized-format`,\n"
+                "`engine/unrecognized-format`, `openapi/cyclic-ref`,\n"
                 "command `grep ir/unresolved-auth-space ir/a.go`, prose ir/unresolved-auth-space, "
                 "pass/example-outside-type.\n")
         bad = ("Not codes: `ir/duplicate-`, `ir/nosuchpkg`, `ir/Bad-Code`, `ir/no-such/a.go`, "
                "`ir/no/such-code`,\n"
                "decorated `./ir/unresolved-auth-space`, `ir/unresolved-auth-space:1`, "
                "[x](ir/unresolved-auth-space),\n"
-               "missing `ir/nope.go`, `pass/gone.go`, `compile/gone.go`, `engine/gone.go` and "
-               "prose pass/nope.go.\n")
+               "missing `ir/nope.go`, `pass/gone.go`, `compile/gone.go`, `engine/gone.go`, "
+               "`openapi/gone.go` and prose pass/nope.go,\n"
+               "undeclared `ir/bogus-code`, `compile/registry-refusd`, `openapi/no-such-code`, "
+               "`ir/test-only-code`, `ir/fixture-code`, command `grep pass/bogus-code ir/a.go` and "
+               "prose ir/bogus-code.\n")
         write(self.root, skill, GOOD_SKILL + good + bad)
         n = GOOD_SKILL.count("\n") + 4
         want = [
@@ -249,7 +265,15 @@ class LintTest(unittest.TestCase):
             f"{skill}:{n + 2}: pass/gone.go does not exist",
             f"{skill}:{n + 2}: compile/gone.go does not exist",
             f"{skill}:{n + 2}: engine/gone.go does not exist",
+            f"{skill}:{n + 2}: openapi/gone.go does not exist",
             f"{skill}:{n + 2}: pass/nope.go does not exist",
+            f"{skill}:{n + 3}: ir/bogus-code does not exist",
+            f"{skill}:{n + 3}: compile/registry-refusd does not exist",
+            f"{skill}:{n + 3}: openapi/no-such-code does not exist",
+            f"{skill}:{n + 3}: ir/test-only-code does not exist",
+            f"{skill}:{n + 3}: ir/fixture-code does not exist",
+            f"{skill}:{n + 3}: pass/bogus-code does not exist",
+            f"{skill}:{n + 3}: ir/bogus-code does not exist",
         ]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
@@ -728,6 +752,17 @@ class LoadTreeTest(unittest.TestCase):
         self.assertEqual(known, {".gitignore", "ir/a.go", "ir/a_test.go", "données/b_test.go",
                                  "ir/new_test.go", "scripts/new.py", "notes/café.md"},
                          "untracked files count, and ignored or deleted ones do not")
+
+
+class DeclaredCodesTest(unittest.TestCase):
+    def test_a_failing_git_grep_raises(self):
+        # Exit 1 means no line matched, which every fixture declaring no code reaches; any other
+        # status is a grep that did not run, and reading it as no code would hide that.
+        def git(root: Path, *args: str) -> str:
+            raise subprocess.CalledProcessError(128, ["git", *args])
+        with mock.patch.object(skills_lint, "git", git), \
+                self.assertRaises(subprocess.CalledProcessError):
+            skills_lint.declared_codes(Path("repo"))
 
 
 class GoSourcesTest(unittest.TestCase):

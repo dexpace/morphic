@@ -11,9 +11,9 @@ Prints one "path:line: problem" per finding, the line left out for one about a w
 summary line. Exit 0 when clean, 1 on a finding, 2 when it cannot run or finds no skill to check.
 Each rule in a reference is held to the format morphic-curating-skills gives. Scripts are executable
 Python 3.14, declared in their first line and a PEP 723 script block, with the standard library only
-and a test_<name>.py beside each. A span shaped as an ir/ or pass/ diagnostic code is no path, and
-a path the tree lacks may name the Go toolchain's sources, which `go env GOROOT` locates; where go
-cannot say, the lint stops and says so. A Go name spelled `Name` in `path/to/file.go` on one line
+and a test_<name>.py beside each. A span naming a diagnostic code the module declares is no path,
+and a path the tree lacks may name the Go toolchain's sources, which `go env GOROOT` locates; where
+go cannot say, the lint stops and says so. A Go name spelled `Name` in `path/to/file.go` on one line
 is held to what that file declares. A SKILL.md body spells no $ before a digit, which the skill
 loader replaces with an argument.
 """
@@ -118,15 +118,15 @@ ELSEWHERE = {
     "go": "a Go package",
     "golang.org": "a Go module",
     "runtime": "a Go package",
-    "openapi": "a diagnostic code",
     "refs": "a git ref",
     "repos": "a GitHub REST API path",
 }
-# A diagnostic code under ir/, pass/, compile/ or engine/, such as ir/duplicate-property-id:
-# lowercase words joined by hyphens. No directory there holds a hyphen, and the root holds no
-# compile/, so the shape names no path, and, as with an openapi/ code, the code itself is not looked
-# up: an invented code in that shape passes (#2296).
-DIAGNOSTIC_CODE = re.compile(r"(?:ir|pass|compile|engine)/[a-z0-9]+(?:-[a-z0-9]+)+")
+# A diagnostic code as a Go file declares one, a string literal holding a prefix, a slash and
+# lowercase words joined by hyphens, such as "ir/duplicate-type-id", in git grep's extended syntax.
+# A media type such as "application/x-ndjson" matches too, which lets a span naming one pass.
+CODE_LITERAL = r'"[a-z0-9]+/[a-z0-9]+(-[a-z0-9]+)+"'
+# The Go files of the module that declare its codes: neither a test nor a testdata fixture.
+CODE_FILES = ("*.go", ":(exclude)*_test.go", ":(exclude,glob)**/testdata/**")
 # A file named without its directory, such as `sweep.py`; a suffix such as `_test.go` is none.
 BARE_FILE = re.compile(r"[A-Za-z0-9][\w.-]*\.(go|md|py|yaml|yml|json|txt)")
 # A path below the toolchain's src, as path_word leaves one, with GO_ENV_GOROOT folded into $GOROOT
@@ -165,6 +165,21 @@ def load_tree(root: Path) -> tuple[set[str], set[str], set[str]]:
     if not tests:
         raise RuntimeError("found no declared test, so a test name cannot be checked")
     return top_level, tests, known
+
+
+def declared_codes(root: Path) -> set[str]:
+    """Return every diagnostic code the module at root declares, each CODE_LITERAL in CODE_FILES,
+    untracked ones included, so a skill can name a code before its file is staged. A code built
+    from parts, such as "ir/duplicate-" + noun + "-id", or of one word, such as
+    "openapi/validation", is not read: a span names it as the source spells it,
+    ir/duplicate-<noun>-id."""
+    try:
+        out = git(root, "grep", "--untracked", "-ohE", CODE_LITERAL, "--", *CODE_FILES)
+    except subprocess.CalledProcessError as e:
+        if e.returncode != 1:  # 1: no line matched, as in a tree declaring no code
+            raise
+        out = ""
+    return {literal.strip('"') for literal in out.split()}
 
 
 def go_sources(root: Path) -> Path | None:
@@ -250,9 +265,11 @@ def rule_bullets(block: list[str]) -> tuple[list[list[str]], list[int]]:
 
 
 class Linter:
-    def __init__(self, root: Path, top_level: set[str], tests: set[str], known: set[str],
-                 files: list[Path], toolchain: Path):
+    def __init__(self, root: Path, top_level: set[str], tests: set[str], codes: set[str],
+                 known: set[str], files: list[Path], toolchain: Path):
         self.root, self.top_level, self.tests, self.files = root, top_level, tests, files
+        # The diagnostic codes the module declares, which a span names rather than a path.
+        self.codes = codes
         # The Go toolchain's src, which a path the tree lacks may name.
         self.toolchain = toolchain
         # The tree a clone holds, as load_tree lists it, with each directory above a file: a path
@@ -510,10 +527,10 @@ class Linter:
         skill for its own references/ and scripts/, then to the repository, which holds a scripts/
         of its own, giving the skill's reason when neither holds it, and to the repository
         otherwise. A path is held up to a #entry, a line suffix or its first wildcard, and ./...
-        names the module's packages. A DIAGNOSTIC_CODE is None too, as is a path the tree lacks that
-        names the Go toolchain's sources. The reason names shown, the path as a span wrote it, where
-        p has been read out of that spelling."""
-        if DIAGNOSTIC_CODE.fullmatch(p):
+        names the module's packages. A code the module declares is None too, as is a path the tree
+        lacks that names the Go toolchain's sources. The reason names shown, the path as a span
+        wrote it, where p has been read out of that spelling."""
+        if p in self.codes:
             return None
         rel = LINE_SUFFIX.sub("", p.removeprefix("./").split("#", 1)[0]).split("*", 1)[0]
         rel = "" if rel == "..." else rel.removesuffix("/...").rstrip("/")
@@ -648,7 +665,7 @@ def findings(root: Path) -> tuple[int, list[str]]:
         raise RuntimeError(
             "cannot locate the Go toolchain's sources; standard-library paths not checked")
     files = [root / f for f in sorted(known) if f.startswith(".claude/skills/")]
-    lint = Linter(root, top_level, tests, known, files, toolchain)
+    lint = Linter(root, top_level, tests, declared_codes(root), known, files, toolchain)
     return lint.run(), lint.findings
 
 
