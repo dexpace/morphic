@@ -68,20 +68,20 @@ func TestDocuments_CiteNoRetiredPage(t *testing.T) {
 // left unread.
 func retiredCitations(root string) ([]string, error) {
 	var problems []string
-	for _, tree := range documentTrees() {
-		err := keydoc.Walk(root, tree, func(path string) error {
-			rel := keydoc.Rel(root, path)
-			if rel == retiredTest || !slices.Contains([]string{".go", ".md", ".yaml", ".yml"}, filepath.Ext(path)) {
-				return nil
-			}
-			text, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			problems = append(problems, retiredIn(rel, text)...)
+	visit := func(path string) error {
+		rel := keydoc.Rel(root, path)
+		if rel == retiredTest || !slices.Contains([]string{".go", ".md", ".yaml", ".yml"}, filepath.Ext(path)) {
 			return nil
-		})
+		}
+		text, err := os.ReadFile(path)
 		if err != nil {
+			return err
+		}
+		problems = append(problems, retiredIn(rel, text)...)
+		return nil
+	}
+	for _, tree := range documentTrees() {
+		if err := keydoc.Walk(root, tree, visit); err != nil {
 			return nil, err
 		}
 	}
