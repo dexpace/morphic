@@ -149,6 +149,16 @@ func keywordBinds(keyword ConstraintKeyword, kind ValueKind) bool {
 	}
 }
 
+// ConstraintsAdmit judges value against the keywords of constraints alone, as
+// a [ValueAdmissionReader] judges the bounds beside a type: no where a bound
+// or a count binding a value of its kind excludes it, unknown where a pattern,
+// a precision or a scale, which ir does not read, would otherwise admit it,
+// and yes otherwise, a keyword of another kind saying nothing. Nil
+// constraints admit every value.
+func ConstraintsAdmit(constraints *Constraints, value Value) Admission {
+	return constraintsVerdict(constraints, &value, 0).admission
+}
+
 // constraintsVerdict judges value against every keyword of constraints that
 // bounds a value of its kind: a bound or a count excluding it refuses it, a
 // pattern, a precision or a scale, which ir does not read, answers unknown, and
@@ -261,6 +271,16 @@ func sameValueVerdict(a, b *Value, depth int) verdict {
 	return verdictOf(x == y)
 }
 
+// CanonicalValueSpelling spells value as one JSON text whatever its spelling,
+// the one reading of whether two values are one JSON value: a number by its
+// Decimal, so 1 and 1.0 spell alike, and an object's members sorted by name,
+// so their order does not count. It reports false for a value JSON does not
+// spell (bytes, a symbol, a reference, a constructor, a non-finite number), a
+// number no Decimal holds, and one nested past maxAdmitsDepth.
+func CanonicalValueSpelling(value Value) (string, bool) {
+	return canonicalValue(&value, 0)
+}
+
 // canonicalValue spells value as one JSON text whatever its spelling: a number
 // by its Decimal, an object's members sorted by name. It reports false for a
 // value JSON does not spell, a number no Decimal holds, and one nested past
@@ -278,7 +298,10 @@ func canonicalValue(value *Value, depth int) (string, bool) {
 		return strconv.Quote(value.String), true
 	case ValueNumber:
 		decimal, err := value.Number.Decimal()
-		return decimal.String(), err == nil
+		if err != nil {
+			return "", false
+		}
+		return decimal.String(), true
 	case ValueList:
 		parts := make([]string, len(value.List))
 		for i := range value.List {

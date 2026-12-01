@@ -147,7 +147,7 @@ func joinViews(near, far aliasView) aliasView {
 // every alias of its chain say together, and false where none can stand. A
 // closed enum or a const holds none: bounds every value it lists meets say
 // nothing of it, and false is returned where they cut a value or have no judge
-// (admitsConstraints), since the node they leave lists values none of its
+// (ir.ConstraintsAdmit), since the node they leave lists values none of its
 // declarations do. An open enum's bounds also constrain the values it does not
 // list, which no node of its kind holds, so false is returned for any.
 func endBounds(end ir.TypeDef, bounds *ir.Constraints) (*ir.Constraints, bool) {
@@ -157,10 +157,10 @@ func endBounds(end ir.TypeDef, bounds *ir.Constraints) (*ir.Constraints, bool) {
 			return nil, false
 		}
 		return nil, !slices.ContainsFunc(n.Members, func(enumMember ir.EnumMember) bool {
-			return !admitsConstraints(bounds, enumMember.Value)
+			return ir.ConstraintsAdmit(bounds, enumMember.Value) != ir.AdmitsYes
 		})
 	case *ir.Literal:
-		return nil, admitsConstraints(bounds, n.Value)
+		return nil, ir.ConstraintsAdmit(bounds, n.Value) == ir.AdmitsYes
 	default:
 		return bounds, true
 	}

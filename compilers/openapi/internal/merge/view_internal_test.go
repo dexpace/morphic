@@ -50,6 +50,7 @@ func viewRegistry() map[ir.TypeID]ir.TypeDef {
 	alias("type/C-docs", "type/C", described("near"), nil)
 	alias("type/C-max", "type/C", ir.TypeCommon{}, &ir.Constraints{MaxLength: new(int64(3))})
 	alias("type/C-cut", "type/C", ir.TypeCommon{}, &ir.Constraints{MaxLength: new(int64(2))})
+	alias("type/C-pattern", "type/C", ir.TypeCommon{}, &ir.Constraints{Pattern: "^a"})
 	alias("type/S-min", "type/S", ir.TypeCommon{}, &ir.Constraints{MinLength: new(int64(2))})
 	alias("type/S-pattern", "type/S", ir.TypeCommon{}, &ir.Constraints{Pattern: "^a"})
 	alias("type/S-pattern-b", "type/S-pattern", ir.TypeCommon{}, &ir.Constraints{Pattern: "^b"})
@@ -131,7 +132,7 @@ func TestView_ReadsAnAliasAsTheNodeItStandsFor(t *testing.T) {
 	assert.Nil(t, tuple.Constraints, "a chain bounding nothing adds no bounds")
 
 	for _, id := range []ir.TypeID{
-		"type/E-cut", "type/E-pattern", "type/OE-max", "type/C-cut", "type/S-pattern-b", "type/L-encoded", "type/L-ref", "type/Ref-docs",
+		"type/E-cut", "type/E-pattern", "type/OE-max", "type/C-cut", "type/C-pattern", "type/S-pattern-b", "type/L-encoded", "type/L-ref", "type/Ref-docs",
 		"type/Model-docs", "type/gone", "type/gone-deep", "type/S", "type/E", "type/primitive/string",
 	} {
 		td, _ := registryValue.resolve(id)

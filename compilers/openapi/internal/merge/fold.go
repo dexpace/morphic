@@ -936,7 +936,8 @@ func (f *folding) adopts(i int, value ir.Value) bool {
 	}
 	own := &f.decls[i].property
 	judge := f.g.judgeAt(f.typeAt, f.decls[i].sites())
-	if !admitsConstraints(boundsBeyond(allBounds(judge, &f.merged), allBounds(judge, own)), value) || !othersEntriesAdmit(f, i, value) {
+	beyond := boundsBeyond(allBounds(judge, &f.merged), allBounds(judge, own))
+	if ir.ConstraintsAdmit(beyond, value) != ir.AdmitsYes || !othersEntriesAdmit(f, i, value) {
 		return false
 	}
 	if len(f.conjuncts) == 0 && f.ownType(judge, i) {

@@ -683,6 +683,26 @@ func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsVocabulary(t *testing.T) {
 	})
 }
 
+// TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted holds the
+// fold to the value admission reader on a member another declaration types
+// with an enum whose own bound refuses one of its members: the default 2 a
+// declaration writes alone is not adopted, and is reported and kept, in
+// either order of the entries, so pass finds no default to report.
+func TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted(t *testing.T) {
+	t.Parallel()
+	spec := admissionSpec("3.1.0", "",
+		"E: {type: integer, enum: [1, 2], maximum: 1}",
+		"X: {allOf: [{properties: {p: {$ref: '#/components/schemas/E'}}}, {properties: {p: {default: 2}}}]}")
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		member := componentMemberOf(t, doc, "X", "p")
+		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/E"), member.Type.Target)
+		assert.Nil(t, member.Default, "the default the enum's bound refuses")
+		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/X", "admits the default"))
+		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
+	})
+}
+
 // foldKeepsMessage is how the fold's info at a declaration it keeps keywords
 // of apart on a node it builds begins.
 const foldKeepsMessage = `field "p": the other declarations write `

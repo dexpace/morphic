@@ -213,6 +213,59 @@ func TestFold_TheJudgmentsVerdictIsWhatIsReported(t *testing.T) {
 	}
 }
 
+// TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes holds the fold's
+// adoption of a default to the value admission reader's answer for the
+// field's type, on the types where a reading of merge's own once parted from
+// it, in both orders: beside a declaration of the top type, which the field
+// takes the type's node over, and beside one of the same type, except where
+// that type refuses its own declaration's value, which the fold leaves to
+// that declaration.
+func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
+	t.Parallel()
+	reg := judgeRegistry()
+	reg["type/enum-capped"] = &ir.Enum{ID: "type/enum-capped", ValueType: ir.PrimitiveInteger, Closed: true,
+		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}, Constraints: &ir.Constraints{Max: new(ir.BigVal("1"))}}
+	reg["type/enum-open"] = &ir.Enum{ID: "type/enum-open", ValueType: ir.PrimitiveInteger,
+		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}}
+	reg["type/tuple-i32"] = &ir.Tuple{ID: "type/tuple-i32", ElementTypes: []ir.TypeRef{primitiveRef(ir.PrimitiveInt32)}}
+	reg["type/union-i32-string"] = &ir.Union{ID: "type/union-i32-string", Closed: true,
+		Variants: []ir.Variant{{Type: primitiveRef(ir.PrimitiveInt32)}, {Type: primitiveRef(ir.PrimitiveString)}}}
+	top := ir.TypeID("type/primitive/any")
+	for _, tc := range []struct {
+		name    string
+		typ     ir.TypeID
+		value   ir.Value
+		want    ir.Admission
+		besides []ir.TypeID
+	}{
+		{"a closed enum's member its bound refuses", "type/enum-capped", number("2"), ir.AdmitsNo, []ir.TypeID{top}},
+		{"a value an open enum does not list", "type/enum-open", number("3"), ir.AdmitsYes, []ir.TypeID{top, "type/enum-open"}},
+		{"null at a degraded top type", "type/any", ir.Value{Kind: ir.ValueNull}, ir.AdmitsYes, []ir.TypeID{"type/any"}},
+		{"a tuple's one position", "type/tuple-i32", ir.Value{Kind: ir.ValueList, List: []ir.Value{number("1")}}, ir.AdmitsYes,
+			[]ir.TypeID{top, "type/tuple-i32"}},
+		{"a union's second variant", "type/union-i32-string", stringValue("a"), ir.AdmitsYes, []ir.TypeID{top, "type/union-i32-string"}},
+	} {
+		stubbed, _ := stubMerger(reg)
+		require.Equal(t, tc.want, stubbed.ValueAdmissionReader.Admits(ref(tc.typ), tc.value), tc.name)
+		for _, beside := range tc.besides {
+			for order := range 2 {
+				stubbed, _ := stubMerger(reg)
+				typed := ir.Property{WireName: "x", Type: ref(tc.typ), Provenance: ptrAt("/allOf/0/properties/x")}
+				valued := ir.Property{WireName: "x", Type: ref(beside), Default: &tc.value, Provenance: ptrAt("/allOf/1/properties/x")}
+				if order == 1 {
+					typed.Provenance, valued.Provenance = valued.Provenance, typed.Provenance
+					typed, valued = valued, typed
+				}
+
+				dst := foldTwo(stubbed, typed, valued, written(`{"type":"x"}`))
+
+				assert.Equal(t, ref(tc.typ).Target, dst.Type.Target, "%s beside %s, order %d", tc.name, beside, order)
+				assert.Equal(t, tc.want == ir.AdmitsYes, dst.Default != nil, "%s beside %s, order %d", tc.name, beside, order)
+			}
+		}
+	}
+}
+
 // reconcileBothOrders reconciles kinds a and b in both declaration orders and
 // returns what each order recorded and merged.
 func reconcileBothOrders(t *testing.T, a, b ir.PrimitiveKind) (dsts [2]ir.Property, diags [2][]ir.Diagnostic) {

@@ -56,8 +56,9 @@ func (r relation) flipped() relation {
 	return r
 }
 
-// maxJudgeDepth bounds the nesting of containers the judgment compares and of
-// the values it judges, so a deep or cyclic registry cannot recurse without end.
+// maxJudgeDepth bounds the nesting of containers the judgment compares, so a
+// deep or cyclic registry cannot recurse without end. A value is judged and
+// spelled by ir, to ir's own bound.
 const maxJudgeDepth = 8
 
 // typeJudge compares two types of one field, and judges whether a value is one
@@ -1337,13 +1338,13 @@ func rewritesText(enc *ir.Encoding, primitiveKind ir.PrimitiveKind) bool {
 	return enc != nil && enc.Name != "" && typeformat.Relate(primitiveKind, ir.PrimitiveString) == typeformat.ANarrower
 }
 
-// sameValue reports whether a and b are one JSON value: canonicalValue spells
-// them alike, so a number compares by magnitude, 1 and 1.0 being one, and an
-// object by its members whatever their order. A value canonicalValue cannot
-// spell compares deeply.
+// sameValue reports whether a and b are one JSON value: ir spells them alike
+// (ir.CanonicalValueSpelling), so a number compares by magnitude, 1 and 1.0
+// being one, and an object by its members whatever their order. A value ir
+// cannot spell compares deeply.
 func sameValue(a, b ir.Value) bool {
-	ak, aok := canonicalValue(a, 0)
-	bk, bok := canonicalValue(b, 0)
+	ak, aok := ir.CanonicalValueSpelling(a)
+	bk, bok := ir.CanonicalValueSpelling(b)
 	if aok && bok {
 		return ak == bk
 	}

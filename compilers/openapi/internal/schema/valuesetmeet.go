@@ -154,21 +154,17 @@ func branchMembers(loweringContext lowering.Ctx, st *statement.Statement, rel js
 }
 
 // bodyJudge judges a member of a union of value sets by the body beside it:
-// by the kinds the rest of its conjunction admits, and through the value
-// reader by the bounds schema and its inline entries write, which refuses
-// only what a bound it reads refuses, a pattern it reads none of leaving the
-// member in.
+// by the kinds the rest of its conjunction admits, and by the bounds schema
+// and its inline entries write (ir.ConstraintsAdmit), which refuse only what a
+// bound ir reads refuses, a pattern it reads none of leaving the member in.
 type bodyJudge struct {
 	kinds  kindSet
-	reader *ir.ValueAdmissionReader
-	bounds []ir.TypeRef
+	bounds []*ir.Constraints
 }
 
 // bodyJudgeOf returns the judge of the body of schema's conjunction, rest being
 // what that body admits.
 func bodyJudgeOf(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) bodyJudge {
-	anyID := ir.PrimitiveTypeID(ir.PrimitiveAny)
-	judgeNodes := []ir.TypeDef{&ir.Primitive{ID: anyID, PrimitiveKind: ir.PrimitiveAny}}
 	judge := bodyJudge{kinds: rest.kinds}
 	at, _ := siteOf(schema)
 	writers := []*statement.Schema{schema}
@@ -177,18 +173,13 @@ func bodyJudgeOf(loweringContext lowering.Ctx, schema *statement.Schema, rest co
 			writers = append(writers, entry.Schema)
 		}
 	}
-	for i, writer := range writers {
+	for _, writer := range writers {
 		var scratch ir.Unmodeled
 		cons, _ := ConstraintsOf(loweringContext, &scratch, writer, nil, at.Pointer, kindString|kindNumber)
-		if cons == nil {
-			continue
+		if cons != nil {
+			judge.bounds = append(judge.bounds, cons)
 		}
-		id := compile.TypeID("judge", strconv.Itoa(i))
-		judgeNodes = append(judgeNodes, &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: anyID}, Constraints: cons})
-		judge.bounds = append(judge.bounds, ir.TypeRef{Target: id})
 	}
-	node := judgeLookup(judgeNodes)
-	judge.reader = ir.NewValueAdmissionReader(node, ir.NewAliasChainIndex(node), nil)
 	return judge
 }
 
@@ -205,10 +196,10 @@ func judgeLookup(judgeNodes []ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
 }
 
 // refuses reports whether j refuses member: its kind is none the body
-// admits, or a bound the reader reads excludes its value.
+// admits, or a bound ir reads excludes its value.
 func (j bodyJudge) refuses(member unionMember) bool {
-	return member.kind&j.kinds == 0 || slices.ContainsFunc(j.bounds, func(bound ir.TypeRef) bool {
-		return j.reader.Admits(bound, member.value) == ir.AdmitsNo
+	return member.kind&j.kinds == 0 || slices.ContainsFunc(j.bounds, func(bounds *ir.Constraints) bool {
+		return ir.ConstraintsAdmit(bounds, member.value) == ir.AdmitsNo
 	})
 }
 
