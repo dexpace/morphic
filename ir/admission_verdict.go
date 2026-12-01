@@ -79,9 +79,13 @@ func sourceAnswer(answer Admission, asked bool) verdict {
 // keptEntryVerdict judges value against the entries unmodeled keeps, in key
 // order: an entry validating what the IR does not model, or a degraded one,
 // makes a yes unknown; a no_ir_home entry is vocabulary's to judge; any other
-// asserts nothing of a value.
+// asserts nothing of a value. A node keeping none, as most do, costs no
+// allocation.
 func keptEntryVerdict(unmodeled Unmodeled, vocabulary SourceVocabularyAdmissionReader, value *Value) verdict {
 	judged := admitted()
+	if len(unmodeled) == 0 {
+		return judged
+	}
 	for _, key := range slices.Sorted(maps.Keys(unmodeled)) {
 		entry := unmodeled[key]
 		switch entry.Reason {
@@ -117,6 +121,9 @@ func askEncoding(vocabulary SourceVocabularyAdmissionReader, encoding *Encoding,
 // an agreeing keyword refuses it, unknown where a conflicting keyword applies
 // to a value of its kind and it would otherwise say yes.
 func intersectionVerdict(bounds ConstraintIntersection, value *Value, depth int) verdict {
+	if bounds.conflicting == 0 {
+		return constraintsVerdict(bounds.constraints, value, depth)
+	}
 	conflicting := bounds.ConflictingKeywords()
 	judged := constraintsVerdict(bounds.Constraints().WithoutKeywords(conflicting...), value, depth)
 	for _, keyword := range conflicting {
@@ -261,8 +268,12 @@ func distinctVerdict(values []Value, depth int) verdict {
 
 // sameValueVerdict judges whether a and b are one JSON value, a number by its
 // magnitude and an object whatever its members' order: unknown where either
-// cannot be spelled canonically.
+// cannot be spelled canonically. Two scalars compare as their spellings would,
+// without spelling them (sameScalar).
 func sameValueVerdict(a, b *Value, depth int) verdict {
+	if same, compared := sameScalar(a, b); compared {
+		return verdictOf(same)
+	}
 	x, okX := canonicalValue(a, depth)
 	y, okY := canonicalValue(b, depth)
 	if !okX || !okY {
@@ -279,6 +290,37 @@ func sameValueVerdict(a, b *Value, depth int) verdict {
 // number no Decimal holds, and one nested past maxAdmitsDepth.
 func CanonicalValueSpelling(value Value) (string, bool) {
 	return canonicalValue(&value, 0)
+}
+
+// sameScalar reports whether a and b, each a null, a bool, a string or a
+// number, are one value, as their canonical spellings say: two kinds never,
+// two numbers by magnitude. compared is false where either is of another kind
+// or a number no Decimal holds, which only spelling them decides.
+func sameScalar(a, b *Value) (same, compared bool) {
+	if !spelledAlone(a.Kind) || !spelledAlone(b.Kind) {
+		return false, false
+	}
+	switch {
+	case a.Kind != b.Kind:
+		return false, true
+	case a.Kind == ValueBool:
+		return a.Bool == b.Bool, true
+	case a.Kind == ValueString:
+		return a.String == b.String, true
+	case a.Kind == ValueNumber:
+		x, errX := a.Number.Decimal()
+		y, errY := b.Number.Decimal()
+		return x.Cmp(y) == 0, errX == nil && errY == nil
+	default:
+		return true, true // two nulls
+	}
+}
+
+// spelledAlone reports whether a value of kind is a JSON scalar, which
+// canonicalValue spells from itself alone: a null, a bool, a string or a
+// number.
+func spelledAlone(kind ValueKind) bool {
+	return kind == ValueNull || kind == ValueBool || kind == ValueString || kind == ValueNumber
 }
 
 // canonicalValue spells value as one JSON text whatever its spelling: a number

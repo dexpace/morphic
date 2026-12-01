@@ -92,16 +92,11 @@ func (call *admissionCall) localVerdict(id TypeID, node TypeDef, value *Value, d
 	if _, isModel := node.(*Model); isModel {
 		return call.modelVerdict(id, value, depth)
 	}
+	if judged, leaf := leafVerdict(node, call.reader.sourceVocabulary, value, depth); leaf {
+		return judged, nil
+	}
 	kept := keptEntryVerdict(node.Common().Unmodeled, call.reader.sourceVocabulary, value)
 	switch typed := node.(type) {
-	case *Primitive:
-		return kept.and(primitiveVerdict(typed.PrimitiveKind, value)), nil
-	case *Any:
-		return kept, nil
-	case *Enum:
-		return kept.and(enumVerdict(typed, value, depth)), nil
-	case *Literal:
-		return kept.and(sameValueVerdict(&typed.Value, value, depth)), nil
 	case *List:
 		return kept.and(call.listVerdict(typed, value, depth)), nil
 	case *Tuple:
@@ -119,6 +114,27 @@ func (call *admissionCall) localVerdict(id TypeID, node TypeDef, value *Value, d
 		// alias but a cyclic one, which is never judged.
 		return kept.and(undecided()), nil
 	}
+}
+
+// leafVerdict is what node decides of value where it is a leaf, a node no
+// other type is judged through: a primitive, the top type, an enum or a
+// literal, each beside the entries it keeps. It reports false for any other
+// node.
+func leafVerdict(node TypeDef, vocabulary SourceVocabularyAdmissionReader, value *Value, depth int) (verdict, bool) {
+	var local verdict
+	switch typed := node.(type) {
+	case *Primitive:
+		local = primitiveVerdict(typed.PrimitiveKind, value)
+	case *Any:
+		local = admitted()
+	case *Enum:
+		local = enumVerdict(typed, value, depth)
+	case *Literal:
+		local = sameValueVerdict(&typed.Value, value, depth)
+	default:
+		return verdict{}, false
+	}
+	return keptEntryVerdict(node.Common().Unmodeled, vocabulary, value).and(local), true
 }
 
 // primitiveVerdict judges value against a primitive kind: null only for the

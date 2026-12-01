@@ -142,6 +142,16 @@ func (sets boundSets) intersection() ir.ConstraintIntersection {
 	return sets.met
 }
 
+// refuse reports whether ir refuses value by the keywords the sets agree on
+// (ir.ConstraintsAdmit); no set refuses nothing.
+func (sets boundSets) refuse(value *ir.Value) bool {
+	if sets.count == 0 {
+		return false
+	}
+	met := sets.intersection()
+	return ir.ConstraintsAdmit(met.Constraints().WithoutKeywords(met.ConflictingKeywords()...), *value) == ir.AdmitsNo
+}
+
 // bounds returns what the sets bound a value by: every keyword one set
 // states, and of several, each keyword they agree on, a keyword no one value
 // holds being judged by none.

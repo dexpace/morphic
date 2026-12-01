@@ -590,6 +590,46 @@ func TestValueAdmission_PassJudgesUnionsAndModelsOnACompiledDocument(t *testing.
 	assert.Equal(t, []string{"bu", "cc", "cmBad", "cz", "nul", "sboth", "snone", "tm2", "u", "uaNone"}, refused)
 }
 
+// TestValueAdmission_PassJudgesAPositionByItsTypeAndItsOwnBounds holds pass
+// to the value admission reader at a position: the default an int32 range, a
+// date's grammar, a step, uniqueItems, an element type or a minimum refuses
+// is reported at its property, each judged against the type and the bounds
+// written beside it, and the nearest one each admits is not.
+func TestValueAdmission_PassJudgesAPositionByItsTypeAndItsOwnBounds(t *testing.T) {
+	t.Parallel()
+	refused := map[string]string{
+		"i32":   "{type: integer, format: int32, default: 3000000000}",
+		"step":  "{type: integer, multipleOf: 2, default: 3}",
+		"date":  "{type: string, format: date, default: '2020-13-45'}",
+		"uniq":  "{type: array, items: {type: integer}, uniqueItems: true, default: [1, 1]}",
+		"items": "{type: array, items: {type: integer}, default: [a]}",
+		"min":   "{type: integer, minimum: 0, default: -1}",
+	}
+	admitted := map[string]string{
+		"i32":   "{type: integer, format: int32, default: 2147483647}",
+		"step":  "{type: integer, multipleOf: 2, default: 4}",
+		"date":  "{type: string, format: date, default: '2020-12-31'}",
+		"uniq":  "{type: array, items: {type: integer}, uniqueItems: true, default: [1, 2]}",
+		"items": "{type: array, items: {type: integer}, default: [1]}",
+		"min":   "{type: integer, minimum: 0, default: 0}",
+	}
+	members := func(properties map[string]string) string {
+		written := make([]string, 0, len(properties))
+		for _, name := range slices.Sorted(maps.Keys(properties)) {
+			written = append(written, name+": "+properties[name])
+		}
+		return "{type: object, properties: {" + strings.Join(written, ", ") + "}}"
+	}
+	_, diags := compiledAndValidated(t, admissionSpec("3.1.0", "", "Refused: "+members(refused), "Admitted: "+members(admitted)))
+	want := make([]string, 0, len(refused))
+	for _, name := range slices.Sorted(maps.Keys(refused)) {
+		want = append(want, "/components/schemas/Refused/properties/"+name)
+	}
+	got := codedPointers(diags, "pass/default-outside-type")
+	slices.Sort(got)
+	assert.Equal(t, want, got)
+}
+
 // TestValueAdmission_ACycleOfUnionsJudgesAlikeWhereverItIsEntered holds the
 // union cycle A anyOf [B, C], B anyOf [A, integer], C anyOf [B, string]: a
 // default judged through A and through C draws the same verdict, and the two

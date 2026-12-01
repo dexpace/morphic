@@ -128,6 +128,61 @@ func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 	}
 }
 
+// TestValidate_APositionsValueIsJudgedByItsTypeAndItsOwnBounds holds a
+// default to what the value admission reader reads of its position, the type
+// and the bounds declared beside it: a fixed-width integer's range, a date's
+// grammar, a step, distinct items, a list's elements and a minimum, each
+// beside the nearest value admitted.
+func TestValidate_APositionsValueIsJudgedByItsTypeAndItsOwnBounds(t *testing.T) {
+	t.Parallel()
+	int32T := ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveInt32)}
+	dateT := ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveDate)}
+	integers := &ir.List{ID: "type/ints", ElementType: intT}
+	list := func(values ...*ir.Value) *ir.Value {
+		listed := &ir.Value{Kind: ir.ValueList}
+		for _, value := range values {
+			listed.List = append(listed.List, *value)
+		}
+		return listed
+	}
+	at := func(typ ir.TypeRef, value *ir.Value, own *ir.Constraints) *ir.Document {
+		doc := modelOf(property("property/a/c", typ, func(property *ir.Property) { property.Default, property.Constraints = value, own }))
+		for _, td := range []ir.TypeDef{integers,
+			&ir.Primitive{ID: int32T.Target, PrimitiveKind: ir.PrimitiveInt32}, &ir.Primitive{ID: dateT.Target, PrimitiveKind: ir.PrimitiveDate}} {
+			doc.Types[td.Common().ID] = td
+		}
+		return doc
+	}
+	ints := ir.TypeRef{Target: "type/ints"}
+	want := func(message string) []finding { return []finding{{"property/a/c", "default " + message}} }
+	for _, tc := range []struct {
+		name string
+		doc  *ir.Document
+		want []finding
+	}{
+		{"an int32 past its range", at(int32T, number("3000000000"), nil), want("is no value type/primitive/int32 admits")},
+		{"an int32 at its range's end", at(int32T, number("2147483647"), nil), nil},
+		{"a value off the position's step", at(intT, number("3"), &ir.Constraints{MultipleOf: big("2")}),
+			want("lies outside the bounds declared for it")},
+		{"a value on it", at(intT, number("4"), &ir.Constraints{MultipleOf: big("2")}), nil},
+		{"a date its grammar refuses", at(dateT, text("2020-13-45"), nil), want("is no value type/primitive/date admits")},
+		{"a date it admits", at(dateT, text("2020-12-31"), nil), nil},
+		{"items the position holds distinct repeated", at(ints, list(number("1"), number("1")), &ir.Constraints{UniqueItems: true}),
+			want("lies outside the bounds declared for it")},
+		{"distinct items", at(ints, list(number("1"), number("2")), &ir.Constraints{UniqueItems: true}), nil},
+		{"an element of another kind", at(ints, list(text("a")), nil), want("is no value type/ints admits")},
+		{"an element of its kind", at(ints, list(number("1")), nil), nil},
+		{"a value below the position's minimum", at(intT, number("-1"), numeric("0", "", "", "")),
+			want("lies outside the bounds declared for it")},
+		{"a value at it", at(intT, number("0"), numeric("0", "", "", "")), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, found(t, tc.doc, defaultCode))
+		})
+	}
+}
+
 // TestValidate_AParametersDefaultIsHeldToItsType holds a parameter's default to
 // its type at the parameter, as a property's is held at the property.
 func TestValidate_AParametersDefaultIsHeldToItsType(t *testing.T) {

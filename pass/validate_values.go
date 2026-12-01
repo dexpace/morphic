@@ -6,7 +6,6 @@ package pass
 import (
 	"slices"
 	"strconv"
-	"unicode/utf8"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -33,10 +32,10 @@ type valueSite struct {
 // checkValues reports each default and each example whose value its type does
 // not admit (pass/default-outside-type, pass/example-outside-type,
 // docs/ir/values.md): two codes, since a default reaches the code an emitter
-// writes and an example the docs. Past kind, enum members, a literal, null,
-// whole numbers and declared bounds, the run's value admission reader judges
-// the rest (valueSite.admitted). What it leaves alone, such as a content's
-// examples (#1949), is listed in docs/ir/values.md.
+// writes and an example the docs. Past enum members, a literal and null, the
+// run's value admission reader judges the value against the type and the
+// bounds the position declares (valueSite.admitted). What it leaves alone,
+// such as a content's examples (#1949), is listed in docs/ir/values.md.
 func checkValues(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
@@ -147,9 +146,9 @@ func parameterOf(operation *ir.Operation, id ir.ParameterID) *ir.Parameter {
 // type nothing declares, one holding anything or an external type, a value
 // written in an encoding, and one of another kind than a container or model a
 // heuristic shaped (Provenance.Inferred). Past the membership, null and
-// encoding checks, the type is asked of the run's value admission reader
-// (admitted), which judges a union by its variants and a Model by its
-// composition.
+// encoding checks, in that order (GitHub #2178), the run's value admission
+// reader judges the value against the type and the position's own bounds
+// (admitted).
 func (s *valueSite) fits(value *ir.Value) string {
 	if value == nil || value.Kind == ir.ValueRefKind || value.Kind == ir.ValueConstructor {
 		return ""
@@ -158,21 +157,20 @@ func (s *valueSite) fits(value *ir.Value) string {
 	if td == nil || sh == shapeAnything {
 		return ""
 	}
-	target := s.ref.Target
 	nullOK := s.ref.Nullable || s.typeLevel
+	bounds := boundSetsOf(s.own).then(chain)
 	switch t := td.(type) {
 	case *ir.External:
 		return ""
 	case *ir.Enum:
-		b := boundSetsOf(s.own).then(chain).bounds()
-		return s.enumFits(t, value, target, enc, &b)
+		return s.enumFits(t, value, enc, bounds)
 	case *ir.Literal:
 		if same(&t.Value, value) || (value.Kind == ir.ValueNull && nullOK) {
 			return ""
 		}
-		return "is not the value of literal " + string(target)
+		return "is not the value of literal " + string(s.ref.Target)
 	default:
-		// a value of any other type is judged by its kind below
+		// a value of any other type is judged by the reader below
 	}
 	if holdsParts(sh) && !admits(sh, value.Kind) && td.Common().Provenance.Inferred != "" {
 		return "" // a heuristic gave the node its kind, so the source may admit every kind, null among them
@@ -183,13 +181,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	if s.encoded || enc {
 		return ""
 	}
-	if sh != shapeNotChecked {
-		b := boundSetsOf(s.own).then(chain).bounds()
-		if why := fitsShape(value, sh, target, &b); why != "" || !holdsParts(sh) {
-			return why
-		}
-	}
-	return s.admitted(value)
+	return s.admitted(value, sh, bounds)
 }
 
 // fitsNull returns why null, value, is no value of the site's type, of shape
@@ -201,73 +193,107 @@ func (s *valueSite) fitsNull(value *ir.Value, sh shape, nullOK bool) string {
 	case nullOK:
 		return ""
 	case sh == shapeNotChecked:
-		return s.admitted(value)
+		return s.admitted(value, sh, boundSets{})
 	default:
 		return "is null, and " + string(s.ref.Target) + " is not nullable here"
 	}
 }
 
 // holdsParts reports whether a value of shape sh holds values of its own, a
-// list's elements or an object's members, which fitsShape does not judge.
+// list's elements or an object's members.
 func holdsParts(sh shape) bool { return sh == shapeList || sh == shapeObject }
 
-// admitted returns why the run's value admission reader refuses value for the
-// site's type, or "" where it admits value or cannot tell: a finding rests on
-// a no alone. It is asked what fitsShape does not judge: a union by its
-// variants, null included, which a variant may admit, a Model by its
-// composition, a container by its parts. The reader judges the type, never the
-// bounds the position declares beside it, which fitsShape reads.
-func (s *valueSite) admitted(value *ir.Value) string {
+// admitted returns why the run's value admission reader refuses value at the
+// site, or "" where it admits value or cannot tell: a finding rests on a no
+// alone. The reader judges the type, its alias chain's bounds among them, and
+// the bounds the position declares beside it: a primitive by its grammar, a
+// union by its variants, null included, which a variant may admit, a Model by
+// its composition, a container by its parts. bounds, the position's and its
+// chain's, word the finding (refusal).
+func (s *valueSite) admitted(value *ir.Value, sh shape, bounds boundSets) string {
+	if why, apart := readApart(value, sh, s.ref.Target); apart {
+		return why
+	}
+	judged := *value
+	if sh == shapeText && value.Kind == ir.ValueSymbol {
+		judged.Kind = ir.ValueString // a symbol at a text position is judged as the text it holds
+	}
 	ref := s.ref
 	ref.Nullable = ref.Nullable || s.typeLevel
-	if s.chains.admission.Admits(ref, *value) != ir.AdmitsNo {
+	if s.chains.admission.AdmitsAtPosition(ref, s.own, judged) != ir.AdmitsNo {
 		return ""
 	}
-	return "is no value " + string(s.ref.Target) + " admits"
+	return refusal(&judged, sh, s.ref.Target, bounds)
 }
 
-// enumFits returns why value is no value of enum, the type target names, or ""
-// where it is one (docs/ir/enums.md#bounds): a member it lists, or a value of
-// its ValueType an open enum takes, each within the bounds b holds, the enum's
-// own among them. A closed enum refuses any other, and a flags enum, which may
-// combine members, is not judged further, nor is a value written in an
-// encoding. Null is a member only where the site's reference admits it.
-func (s *valueSite) enumFits(enum *ir.Enum, value *ir.Value, target ir.TypeID, encoded bool, b *bounds) string {
+// readApart returns pass's own answer for value at a position of shape sh
+// typed target, where pass and the value admission reader read the value
+// apart and which reading stands is not settled, and false for any other
+// value, which the reader judges: at bytes, a value of another kind than
+// bytes or a string is refused and a string, which an encoding writes, is not
+// measured; a non-finite number at a number and a number no Decimal holds,
+// which irverify reports, are not judged.
+func readApart(value *ir.Value, sh shape, target ir.TypeID) (string, bool) {
+	switch {
+	case sh == shapeBytes && value.Kind != ir.ValueBytes:
+		if admits(sh, value.Kind) {
+			return "", true
+		}
+		return "is " + kindWords(value.Kind) + ", and " + string(target) + " holds " + shapeWords(sh), true
+	case sh == shapeNumber && value.Kind != ir.ValueNumber && admits(sh, value.Kind):
+		return "", true
+	case (sh == shapeNumber || sh == shapeInteger) && value.Kind == ir.ValueNumber:
+		_, err := value.Number.Decimal()
+		return "", err != nil
+	default:
+		return "", false
+	}
+}
+
+// refusal says why value, which the reader refused at a position typed
+// target, of shape sh, is none of its values: its kind, where the shape holds
+// another; a fraction, where it holds integers; the bounds the position and
+// its chain declare, where ir refuses value by them (ir.ConstraintsAdmit);
+// and otherwise that the type does not admit it.
+func refusal(value *ir.Value, sh shape, target ir.TypeID, bounds boundSets) string {
+	switch {
+	case sh != shapeNotChecked && value.Kind != ir.ValueNull && !admits(sh, value.Kind):
+		return "is " + kindWords(value.Kind) + ", and " + string(target) + " holds " + shapeWords(sh)
+	case sh == shapeInteger && fraction(value):
+		return "is no integer, and " + string(target) + " holds one"
+	case bounds.refuse(value):
+		return "lies outside the bounds declared for it"
+	default:
+		return "is no value " + string(target) + " admits"
+	}
+}
+
+// fraction reports whether value, a number, is shown to be no whole one.
+func fraction(value *ir.Value) bool {
+	decimal, err := value.Number.Decimal()
+	return err == nil && !decimal.IsInt()
+}
+
+// enumFits returns why value is no value of enum, the type the site names, or
+// "" where it is one (docs/ir/enums.md#bounds): a member it lists, or a value
+// an open enum takes, each as the reader judges it against the enum, its
+// bounds and the position's (admitted). A closed enum refuses any other, and a
+// flags enum, which may combine members, is not judged further, nor is a value
+// written in an encoding. Null is a member only where the site's reference
+// admits it.
+func (s *valueSite) enumFits(enum *ir.Enum, value *ir.Value, encoded bool, bounds boundSets) string {
 	nullOK := s.ref.Nullable || s.typeLevel
-	sh := primitiveShape(enum.ValueType)
 	listed := slices.ContainsFunc(enum.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) })
 	switch {
 	case value.Kind == ir.ValueNull && nullOK:
 		return ""
 	case !listed && (enum.Closed || value.Kind == ir.ValueNull):
-		return "is not a member of enum " + string(target)
-	case !listed && enum.Flags, s.encoded || encoded, sh == shapeNotChecked:
-		return ""
-	case listed:
-		if outside(value, sh, b) {
-			return "lies outside the bounds declared for it"
-		}
+		return "is not a member of enum " + string(s.ref.Target)
+	case !listed && enum.Flags, s.encoded || encoded:
 		return ""
 	default:
-		return fitsShape(value, sh, target, b)
+		return s.admitted(value, primitiveShape(enum.ValueType), bounds)
 	}
-}
-
-// fitsShape returns why value, which is not null, is no value of shape sh, the
-// shape of target, or lies outside the bounds b holds.
-func fitsShape(value *ir.Value, sh shape, target ir.TypeID, b *bounds) string {
-	if !admits(sh, value.Kind) {
-		return "is " + kindWords(value.Kind) + ", and " + string(target) + " holds " + shapeWords(sh)
-	}
-	if sh == shapeInteger {
-		if decimal, err := value.Number.Decimal(); err == nil && !decimal.IsInt() {
-			return "is no integer, and " + string(target) + " holds one"
-		}
-	}
-	if outside(value, sh, b) {
-		return "lies outside the bounds declared for it"
-	}
-	return ""
 }
 
 // admits reports whether a value of kind valueKind is one a type of shape sh
@@ -339,50 +365,6 @@ func kindWords(valueKind ir.ValueKind) string {
 	default:
 		return "a " + string(valueKind)
 	}
-}
-
-// outside reports whether value, a value its shape admits, lies outside the
-// bounds b holds: a number beyond an end, a string, bytes, list or object of a
-// count beyond a limit. A string for bytes is not measured.
-func outside(value *ir.Value, sh shape, b *bounds) bool {
-	switch {
-	case sh == shapeText:
-		return beyond(int64(utf8.RuneCountInString(value.String)), b.minLen, b.maxLen)
-	case sh == shapeBytes && value.Kind == ir.ValueBytes:
-		return beyond(int64(len(value.Bytes)), b.minLen, b.maxLen)
-	case sh == shapeList:
-		return beyond(int64(len(value.List)), b.minItems, b.maxItems)
-	case sh == shapeObject:
-		return beyond(int64(len(value.Object)), b.minProperties, b.maxProperties)
-	case (sh == shapeNumber || sh == shapeInteger) && value.Kind == ir.ValueNumber:
-		decimal, err := value.Number.Decimal()
-		return err == nil && ((b.loSet && below(decimal.Cmp(b.lo), b.loOpen)) || (b.hiSet && below(-decimal.Cmp(b.hi), b.hiOpen)) ||
-			offStep(decimal, b.step))
-	default:
-		return false
-	}
-}
-
-// offStep reports whether decimal is shown to be no integral multiple of step
-// (ir.IsMultipleOf): a step that does not parse, or a judgment past its bound,
-// shows nothing.
-func offStep(decimal ir.Decimal, step *ir.BigVal) bool {
-	if step == nil {
-		return false
-	}
-	stepDecimal, err := step.Decimal()
-	return err == nil && ir.IsMultipleOf(decimal, stepDecimal) == ir.AdmitsNo
-}
-
-// below reports whether a number whose comparison with an end of the range is c,
-// negative when it lies on the wrong side, is outside it: equal counts where
-// the end is open.
-func below(c int, open bool) bool { return c < 0 || (c == 0 && open) }
-
-// beyond reports whether n is under the minimum or over the maximum, either of
-// which may be unset.
-func beyond(n int64, minimum, maximum *int64) bool {
-	return (minimum != nil && n < *minimum) || (maximum != nil && n > *maximum)
 }
 
 // same reports whether two values are the same one, as an enum member is a

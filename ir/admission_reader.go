@@ -50,8 +50,50 @@ func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *Ali
 // from a union's variant, never from a Base on an alias chain, and the top
 // type a chain ends on admits it whatever ref says.
 func (reader *ValueAdmissionReader) Admits(ref TypeRef, value Value) Admission {
+	return reader.AdmitsAtPosition(ref, nil, value)
+}
+
+// AdmitsAtPosition judges value at a position typed ref that declares the
+// bounds own beside its type, nil where it declares none: against the type,
+// as Admits does, and against own, each bound binding a value of its kind
+// (ConstraintsAdmit).
+func (reader *ValueAdmissionReader) AdmitsAtPosition(ref TypeRef, own *Constraints, value Value) Admission {
+	judged, leaf := reader.judgeLeaf(ref, &value)
+	if !leaf {
+		judged = reader.judgeWhole(ref, value)
+	}
+	return judged.and(constraintsVerdict(own, &value, 0)).admission
+}
+
+// judgeLeaf judges value against the type ref names where its alias chain
+// ends on a leaf (leafVerdict), which no walk of the value's nodes needs, and
+// reports false for any other type. It keeps no state, so it allocates
+// nothing of its own.
+func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (verdict, bool) {
+	if value.Kind == ValueNull && ref.Nullable {
+		return admitted(), true
+	}
+	facts, held := reader.chains.AnswerFor(ref.Target)
+	if !held {
+		return undecided(), true
+	}
+	end, _, _ := reader.aliasChains.ChainEnd(ref.Target)
+	node, found := reader.node(end)
+	if !found || IsNilTypeDef(node) {
+		return verdict{}, false
+	}
+	local, leaf := leafVerdict(node, reader.sourceVocabulary, value, 0)
+	if !leaf {
+		return verdict{}, false
+	}
+	return facts.judge(reader.sourceVocabulary, value, 0).and(local), true
+}
+
+// judgeWhole judges value against the type ref names by a walk of the
+// value's nodes, holding what the walk reads for this call alone.
+func (reader *ValueAdmissionReader) judgeWhole(ref TypeRef, value Value) verdict {
 	call := admissionCall{reader: reader, memo: map[admissionKey]verdict{}, nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{}}
-	return call.judgeRef(ref, &value, 0).admission
+	return call.judgeRef(ref, &value, 0)
 }
 
 // nodeOf returns the node at id, reading it once for the call, nil where

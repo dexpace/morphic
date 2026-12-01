@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -556,4 +557,105 @@ func TestValueAdmissionReader_ReadsAModelAsItStandsAtEachCall(t *testing.T) {
 
 	registry["type/M"] = &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true)}}
 	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/M-alias"), value), "a model registered in its place since")
+}
+
+// TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType pins
+// AdmitsAtPosition: a value is judged against the type, as Admits judges it,
+// and against the bounds the position declares beside it, each binding a
+// value of its kind, a pattern ir does not read leaving a yes unknown, over a
+// leaf, an enum whose own bound refuses one of its members, and a list a
+// walk of the value judges.
+func TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes(
+		&ir.Enum{ID: "type/capped", ValueType: ir.PrimitiveInteger, Closed: true,
+			Members: []ir.EnumMember{{Value: numberValue("1")}, {Value: numberValue("2")}}, Constraints: &ir.Constraints{Max: new(ir.BigVal("1"))}},
+		&ir.List{ID: "type/list", ElementType: primitiveRef(ir.PrimitiveInteger)},
+		&ir.List{ID: "type/list-of-ghosts", ElementType: refTo("type/ghost")},
+	)
+	reader := readerOver(registry, nil)
+	atMostOne := &ir.Constraints{Max: new(ir.BigVal("1"))}
+	for _, tc := range []struct {
+		name  string
+		ref   ir.TypeRef
+		own   *ir.Constraints
+		value ir.Value
+		want  ir.Admission
+	}{
+		{"within the position's bound", primitiveRef(ir.PrimitiveInteger), atMostOne, numberValue("1"), ir.AdmitsYes},
+		{"past it, though the type admits it", primitiveRef(ir.PrimitiveInteger), atMostOne, numberValue("2"), ir.AdmitsNo},
+		{"of a kind the type refuses, within it", primitiveRef(ir.PrimitiveInteger), atMostOne, textValue("1"), ir.AdmitsNo},
+		{"a pattern ir does not read", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}, textValue("a"), ir.AdmitsUnknown},
+		{"null at a nullable reference, which no bound binds", nullableTo(ir.PrimitiveTypeID(ir.PrimitiveString)),
+			&ir.Constraints{MinLength: new(int64(1))}, nullValue(), ir.AdmitsYes},
+		{"an enum's member its own bound refuses", refTo("type/capped"), nil, numberValue("2"), ir.AdmitsNo},
+		{"the member it admits", refTo("type/capped"), nil, numberValue("1"), ir.AdmitsYes},
+		{"a list within the position's count", refTo("type/list"), &ir.Constraints{MaxItems: new(int64(1))},
+			listValueOf(numberValue("1")), ir.AdmitsYes},
+		{"a list past it", refTo("type/list"), &ir.Constraints{MaxItems: new(int64(1))},
+			listValueOf(numberValue("1"), numberValue("2")), ir.AdmitsNo},
+		{"repeated items where the position holds them distinct", refTo("type/list"), &ir.Constraints{UniqueItems: true},
+			listValueOf(numberValue("1"), numberValue("1e0")), ir.AdmitsNo},
+		{"an element of a type the registry does not hold", refTo("type/list-of-ghosts"), nil,
+			listValueOf(numberValue("1")), ir.AdmitsUnknown},
+		{"a value of that type", refTo("type/ghost"), nil, numberValue("1"), ir.AdmitsUnknown},
+	} {
+		assert.Equal(t, tc.want, reader.AdmitsAtPosition(tc.ref, tc.own, tc.value), tc.name)
+		if tc.own == nil {
+			assert.Equal(t, tc.want, reader.Admits(tc.ref, tc.value), "Admits is a position declaring no bounds: %s", tc.name)
+		}
+	}
+}
+
+// TestValueAdmissionReader_JudgesALeafWithoutAllocating holds the claim that
+// judging a value of a primitive, an alias bounding one, an enum or a literal
+// allocates nothing of the reader's own, the path every scalar default of a
+// document takes; a number spelled with a point is left out, as reading it
+// (ir.BigVal.Decimal) allocates. It is not run in parallel: AllocsPerRun
+// measures the process.
+func TestValueAdmissionReader_JudgesALeafWithoutAllocating(t *testing.T) {
+	registry := admissionTypes(
+		aliasOf("type/short", primitiveRef(ir.PrimitiveString), &ir.Constraints{MaxLength: new(int64(5))}),
+		&ir.Enum{ID: "type/colors", ValueType: ir.PrimitiveString, Closed: true,
+			Members: []ir.EnumMember{{Value: textValue("red")}, {Value: textValue("green")}}},
+		&ir.Literal{ID: "type/one", Value: numberValue("1")},
+	)
+	reader := readerOver(registry, nil)
+	own := &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(10))}
+	for _, row := range []admissionRow{
+		{"a primitive", primitiveRef(ir.PrimitiveString), textValue("d"), ir.AdmitsYes},
+		{"an alias bounding one", refTo("type/short"), textValue("d"), ir.AdmitsYes},
+		{"an enum", refTo("type/colors"), textValue("green"), ir.AdmitsYes},
+		{"a literal", refTo("type/one"), numberValue("1e0"), ir.AdmitsYes},
+	} {
+		require.Equal(t, row.want, reader.AdmitsAtPosition(row.ref, own, row.value), row.name)
+		allocations := testing.AllocsPerRun(20, func() { reader.AdmitsAtPosition(row.ref, own, row.value) })
+		assert.Zero(t, allocations, row.name)
+	}
+}
+
+// TestValueAdmissionReader_ComparesTwoScalarsAsTheirSpellingsWould pins the
+// comparison of a literal's or an enum member's scalar value with the value
+// judged, made without spelling either: one kind and value alike, a number by
+// its magnitude, and two kinds or two values apart, a number no Decimal holds
+// left unknown.
+func TestValueAdmissionReader_ComparesTwoScalarsAsTheirSpellingsWould(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes(
+		&ir.Literal{ID: "type/text", Value: textValue("red")},
+		&ir.Literal{ID: "type/number", Value: numberValue("1")},
+		&ir.Literal{ID: "type/true", Value: boolValue(true)},
+		&ir.Literal{ID: "type/null", Value: nullValue()},
+	)
+	assertAdmissions(t, registry, []admissionRow{
+		{"the text", refTo("type/text"), textValue("red"), ir.AdmitsYes},
+		{"another text", refTo("type/text"), textValue("green"), ir.AdmitsNo},
+		{"the number spelled otherwise", refTo("type/number"), numberValue("1e0"), ir.AdmitsYes},
+		{"another number", refTo("type/number"), numberValue("2"), ir.AdmitsNo},
+		{"the text the number spells", refTo("type/number"), textValue("1"), ir.AdmitsNo},
+		{"a number no Decimal holds", refTo("type/number"), numberValue("1p4"), ir.AdmitsUnknown},
+		{"the bool", refTo("type/true"), boolValue(true), ir.AdmitsYes},
+		{"the other bool", refTo("type/true"), boolValue(false), ir.AdmitsNo},
+		{"null, the literal's value", refTo("type/null"), nullValue(), ir.AdmitsYes},
+	})
 }

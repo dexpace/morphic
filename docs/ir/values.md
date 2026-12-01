@@ -55,12 +55,18 @@ non-finite, so no OpenAPI or AsyncAPI document lowers to them.
 `pass.Validate` reports a default a position's type does not admit, `pass/default-outside-type`, and
 an example it does not admit, `pass/example-outside-type`, each a warning. They are two codes because
 a default is written into the code an emitter generates and an example reaches its documentation. The
-reading is the value's kind against the shape of the type, an enum's members and the bounds it holds of
-their kind, a literal's value, null where the position is not nullable, whole numbers for an integer,
-and the bounds the position declares with those of the alias scalars it reaches, `MultipleOf` among
-them. Past those, the value is judged as the one value admission reader judges it
-(`ir.ValueAdmissionReader`), reported only where it says no: a union by its variants, a `Model` by its
-composition, a list's elements and an object's members. The reader holds no source's vocabulary here,
+reading is an enum's members, a literal's value and null where the position is not nullable, in that
+order, and past those the value is judged as the one value admission reader judges it at the position
+(`ir.ValueAdmissionReader.AdmitsAtPosition`), against the type and the bounds the position declares
+beside it, and reported only where it says no. That reads the value's kind and each primitive's
+grammar (a fixed-width integer's range, whole numbers for an integer, a date's, a time's, a `uuid`'s),
+the bounds of the type, of the alias scalars it reaches and of the position, `MultipleOf` and
+`UniqueItems` among them, an enum's bounds over a member it lists, a union by its variants, a `Model`
+by its composition, a list's elements and an object's members. These readings stay `pass`'s own, the
+reader's being another and which stands not yet settled: a value of another kind than bytes or a
+string is refused at a `bytes` type, a string there is not measured, a non-finite number at a number
+type is not judged, nor is a number no `Decimal` holds, which `irverify` reports; and a symbol at a
+string type is judged as the text it holds. The reader holds no source's vocabulary here,
 so a value only an entry kept verbatim would refuse is not reported. Nor does it refuse a value a fact
 it cannot read may admit: one of another kind than a container or a `Model` a heuristic shaped
 (`Provenance.Inferred`), here at the position too; a member a `Model` closed after composition does
