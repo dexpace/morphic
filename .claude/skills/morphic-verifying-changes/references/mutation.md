@@ -115,13 +115,11 @@ yourself. These rules are the ways that reading still lies.
 ## Stop a plant run by each `timeout`'s own pid
 `stop-a-plant-run`
 
-- **Rule.** Before the next restore, freeze and list a plant run's processes, then kill the run and
-  each listed by its own pid (`references/toolchain.md#list-a-run-by-descent`), each `timeout`
-  (`gtimeout` on macOS) included: `timeout` moves itself and its command into a group of their own,
-  which a kill of the run's group misses. See every listed process gone before `git reset`.
+- **Rule.** Before the next restore, stop a plant run by
+  `references/toolchain.md#list-a-run-by-descent`, which lists each `timeout` (`gtimeout` on macOS)
+  a kill of the run's group misses: `timeout` moves itself and its command into a group of their own.
 - **Why.** A run's group killed, `timeout` and its `sleep` lived on; a kill of `timeout` ended both
-  (#1603). A check by session took `setsid` and `ps -s`, which macOS lacks (#2301). With each
-  `gtimeout` killed before its loop, the loop started another (#2379).
+  (#1603). A check by session took `setsid` and `ps -s`, which macOS lacks (#2301).
 - **Probe.** `bash -c 'set -m; bash -c "timeout 25 sleep 24 & wait" & sleep 1; kill -- -$!; sleep 1; pgrep -lf "sleep 24"'`
   still lists `timeout` and `sleep` (on macOS, `gtimeout` from `coreutils`).
 

@@ -217,9 +217,8 @@
 - **Rule.** Before stopping a run, freeze and list its processes at every depth, so none starts
   another: `kill -STOP <its pid>`, then
   `k() { for p in $(pgrep -P "$1"); do kill -STOP "$p"; echo "$p"; k "$p"; done; }; k <its pid>`.
-  `pgrep -P` lists only children, and a kill orphans what it misses. Then `kill -KILL` the run and
-  each listed (a stopped process holds `TERM`), and see `ps -o pid=,comm= -p <them, comma-separated>`
-  print nothing.
+  Then `kill -KILL` the run and each listed (a stopped process holds `TERM`), and see
+  `ps -o pid=,comm= -p <them, comma-separated>` print nothing.
 - **Why.** `pgrep -P` missed a `gtimeout` that `xargs` started, and a loop whose listed `gtimeout`
   was killed started another (#2379).
 - **Probe.** With `k` defined, `bash -c 'echo 1 | xargs -I{} timeout 30 sleep 29' & sleep 1; kill -STOP $!; k $!`
