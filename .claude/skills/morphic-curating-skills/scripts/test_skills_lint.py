@@ -279,11 +279,13 @@ class LintTest(unittest.TestCase):
         # A family is a literal head, one expression and a literal tail on one line, read where a
         # binding heads it too; a join adds words below a code a name is bound to, and a name never
         # joined, bound to nothing or bound to more than a literal builds nothing. A name is read
-        # whole, never as the tail of a longer identifier.
+        # whole, never as the tail of a longer identifier. A family is read with or without spaces
+        # around its plus signs, as pass/validate_refs.go writes one without.
         write(self.root, "ir/irverify/dup.go", 'package irverify\n\nfunc code(c Class) string {\n'
               '\treturn "ir/duplicate-" + ir.RefNoun(c) + "-id"\n}\n')
         write(self.root, "ir/irverify/head.go",
-              'package irverify\n\nvar head = "ir/a-b" + noun + "-c"\n')
+              'package irverify\n\nvar head = "ir/a-b" + noun + "-c"\n'
+              'var tight = "pass/t-"+noun+"-u"\n')
         write(self.root, "compilers/openapi/diag.go", 'package diag\n\nconst (\n'
               '\tValidation = "openapi/validation"\n\tBound = "pass/bound-code"\n'
               '\tdéjàValidation = "pass/stale"\n)\n')
@@ -296,8 +298,8 @@ class LintTest(unittest.TestCase):
               'func split(noun string) (string, string) {\n\thead := "ir/split" + noun\n'
               '\ttail := noun + "-c"\n\treturn head, tail\n}\n')
         good = ("Codes `ir/duplicate-property-id`, `ir/duplicate-enummember-id`, `ir/a-bx-c`, "
-                "`ir/a-b`,\n`openapi/validation`, `openapi/validation/validation-type-mismatch` "
-                "and `pass/bound-code`.\n")
+                "`ir/a-b`,\n`openapi/validation`, `openapi/validation/validation-type-mismatch`, "
+                "`pass/t-x-u` and `pass/bound-code`.\n")
         bad = ("Not codes: `ir/duplicate-property`, `ir/duplicate-id`, `openapi/validation/`,\n"
                "`openapi/validation/Bad`, `pass/bound-code/extra` and `pass/key-x`,\n"
                "`pass/keyed/more`, `pass/stale/x` and `ir/splitx-c`.\n")
