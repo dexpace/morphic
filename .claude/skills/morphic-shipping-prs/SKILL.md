@@ -85,6 +85,6 @@ from the live copy (`references/commits-and-prs.md#edit-pr-body-from-live-copy`)
 
 ## References
 
-- `references/commits-and-prs.md`: commit and PR text, scope and recorded decisions.
+- `references/commits-and-prs.md`: commit and PR text, rewording, scope and recorded decisions.
 - `references/closing-issues.md`: closing issues.
 - `references/merging-main.md`: merging `main` in without losing either side.
