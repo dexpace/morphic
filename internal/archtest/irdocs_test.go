@@ -77,7 +77,13 @@ func retiredCitations(root string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		problems = append(problems, retiredIn(rel, text)...)
+		if !bytes.Contains(text, []byte(retiredStem)) {
+			return nil
+		}
+		for _, m := range retiredCitation.FindAllIndex(text, -1) {
+			line := 1 + strings.Count(string(text[:m[0]]), "\n")
+			problems = append(problems, fmt.Sprintf("%s:%d names a design tree as one page", rel, line))
+		}
 		return nil
 	}
 	for _, tree := range documentTrees() {
@@ -86,20 +92,6 @@ func retiredCitations(root string) ([]string, error) {
 		}
 	}
 	return problems, nil
-}
-
-// retiredIn reports each use of a design tree's former name in text, the
-// contents of the file at rel.
-func retiredIn(rel string, text []byte) []string {
-	if !bytes.Contains(text, []byte(retiredStem)) {
-		return nil
-	}
-	var problems []string
-	for _, m := range retiredCitation.FindAllIndex(text, -1) {
-		line := 1 + strings.Count(string(text[:m[0]]), "\n")
-		problems = append(problems, fmt.Sprintf("%s:%d names a design tree as one page", rel, line))
-	}
-	return problems
 }
 
 // TestRetiredCitations_ReportsEachForm plants each spelling the page was cited
