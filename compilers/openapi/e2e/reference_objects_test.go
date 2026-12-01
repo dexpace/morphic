@@ -347,15 +347,17 @@ components:
 		t.Helper()
 		const cyclic = "error " + diag.CyclicRef + " /components/"
 		assert.Equal(t, []string{
-			cyclic + "requestBodies/RA: cyclic $ref: the chain of $refs through #/components/requestBodies/RA, " +
-				"#/components/requestBodies/RB comes back to where it started and never reaches a request body",
-			cyclic + "responses/Self: cyclic $ref: the chain of $refs through #/components/responses/Self comes back " +
-				"to where it started and never reaches a response",
-			cyclic + "responses/T1: cyclic $ref: the chain of $refs through #/components/responses/T1, " +
-				"#/components/responses/T2, #/components/responses/T3 comes back to where it started and never " +
-				"reaches a response",
-			cyclic + "schemas/S1: cyclic $ref: the chain of $refs through #/components/schemas/S1, " +
-				"#/components/schemas/S2 comes back to where it started and never reaches a schema",
+			cyclic + "requestBodies/RA: cyclic $ref: #/components/requestBodies/RA, #/components/requestBodies/RB, " +
+				"each a request body, refer only to each other by $ref, so none of them defines one; give one of " +
+				"them a definition of its own",
+			cyclic + "responses/Self: cyclic $ref: #/components/responses/Self, a response, refers only to itself " +
+				"by $ref, so it defines none; give it a definition of its own",
+			cyclic + "responses/T1: cyclic $ref: #/components/responses/T1, #/components/responses/T2, " +
+				"#/components/responses/T3, each a response, refer only to each other by $ref, so none of them " +
+				"defines one; give one of them a definition of its own",
+			cyclic + "schemas/S1: cyclic $ref: #/components/schemas/S1, #/components/schemas/S2 refer only to " +
+				"each other, by $ref or by an allOf of one $ref, so none of them constrains a value; give one of " +
+				"them a type, properties or another constraint",
 		}, placedFindings(diags))
 	})
 }
