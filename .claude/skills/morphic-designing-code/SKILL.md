@@ -43,9 +43,9 @@ Each row names a rule and code to copy.
 
 ## Already checked
 
-Leave function caps, `modernize`, layering, a method cap's receivers
-(`references/design-rules.md#function-over-a-type-is-its-method` counts functions), reachability
-and `callShapeBaseline` to `.golangci.yml` and `internal/archtest`, and cost claims to
+Leave function caps, `modernize`, layering, method caps' receivers (functions:
+`references/design-rules.md#function-over-a-type-is-its-method`), reachability and
+`callShapeBaseline` to `.golangci.yml` and `internal/archtest`, and cost claims to
 `morphic-measuring-performance`.
 
 ## References
