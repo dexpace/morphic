@@ -24,8 +24,8 @@ sections below.
   (`references/large-changes.md#decision-admits-one-result`), and the tracker searched again
   before the build (`references/large-changes.md#re-search-the-tracker-before-the-build`). It
   decides each fact once and implements each rule once across its spellings
-  (`.claude/skills/morphic-designing-code/references/design-rules.md#decide-once`,
-  `.claude/skills/morphic-designing-code/references/design-rules.md#one-rule-one-implementation`).
+  (`.claude/skills/morphic-designing-code/references/deciding-once.md#decide-once`,
+  `.claude/skills/morphic-designing-code/references/deciding-once.md#one-rule-one-implementation`).
 - **Handing work on** points at the design and caps every count
   (`references/large-changes.md#handoff-points-at-the-design`); a changed decision changes every
   record of it (`references/large-changes.md#changed-decision-updates-every-record`).

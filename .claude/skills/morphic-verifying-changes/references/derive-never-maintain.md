@@ -49,7 +49,7 @@ two together both ways.
 
 - **Rule.** When a parser, derivation, seed list or validity rule exists twice, compute it once in
   a shared helper; a second reading in production takes
-  `.claude/skills/morphic-designing-code/references/design-rules.md#decide-once`, and a checking
+  `.claude/skills/morphic-designing-code/references/deciding-once.md#decide-once`, and a checking
   reading takes `references/derive-never-maintain.md#table-only-for-a-checking-reading`. When the
   writer starts refusing an input, the checker refuses it in the same change. A guard sharing a
   deliverer's predicate stays
@@ -66,7 +66,7 @@ two together both ways.
 - **Rule.** A shared edge-case table is the remedy only for a reading meant to check another (a
   verifier and its writer, an oracle and the code it judges). State that role in a comment at the
   second reading. Any other second reading in production takes
-  `.claude/skills/morphic-designing-code/references/design-rules.md#decide-once`.
+  `.claude/skills/morphic-designing-code/references/deciding-once.md#decide-once`.
 - **Why.** Holding production copies to tests let them drift: #1016 deleted the cycle pre-scan,
   #2132 deleted three schema predictions, and `declaresPositionScoped` drifted thrice (#138, #1053,
   #2009) (#2280).
