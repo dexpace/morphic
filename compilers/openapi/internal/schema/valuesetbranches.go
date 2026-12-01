@@ -5,7 +5,6 @@ package schema
 
 import (
 	"cmp"
-	"encoding/json/jsontext"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
@@ -35,12 +33,10 @@ const maxMemberJudgments = 4096
 const maxBranchHops = 64
 
 // setMember is one member of the value set the rest of a conjunction states:
-// its value, its key (memberOf), and where it is first written below the
-// position.
+// its value and its key (memberOf).
 type setMember struct {
 	value ir.Value
 	key   string
-	rel   jsontext.Pointer
 }
 
 // judgeSetMembers is out, the reading of elected, a union of typed branches
@@ -141,7 +137,7 @@ func writesTypedBranch(loweringContext lowering.Ctx, branches []statement.Subsch
 
 // restSetMembers returns the members of the value set rest states, the
 // conjunction of schema, in the order schema and its inline allOf entries
-// write them (valueSetWriters), each once and where first written, and false
+// write them (valueSetWriters), each once, and false
 // where one is not written inline, is no scalar, converts to no value, or
 // where the rest admits null, which no member is but the reference holds.
 func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) ([]setMember, bool) {
@@ -151,7 +147,7 @@ func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest
 	var out []setMember
 	seen := map[string]bool{}
 	for _, written := range valueSetWriters(loweringContext, schema) {
-		member, kind, ok := setMemberOf(written.node, written.rel)
+		member, kind, ok := setMemberOf(written)
 		if !ok || kind&(kindArray|kindObject|kindNull) != 0 {
 			return nil, false
 		}
@@ -163,43 +159,34 @@ func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest
 	return out, len(out) > 0 && len(out) == rest.set.size()
 }
 
-// writtenValue is one value an enum or a const writes, and where below the
-// position.
-type writtenValue struct {
-	node *yaml.Node
-	rel  jsontext.Pointer
-}
-
 // valueSetWriters returns each value the enums and consts of schema and its
 // inline allOf entries write, in that order.
-func valueSetWriters(loweringContext lowering.Ctx, schema *statement.Schema) []writtenValue {
-	var out []writtenValue
-	add := func(writer *statement.Schema, rel jsontext.Pointer) {
-		for i, node := range writer.Enum() {
-			out = append(out, writtenValue{node: node, rel: rel + ids.Ptr("enum", strconv.Itoa(i))})
-		}
+func valueSetWriters(loweringContext lowering.Ctx, schema *statement.Schema) []*yaml.Node {
+	var out []*yaml.Node
+	add := func(writer *statement.Schema) {
+		out = append(out, writer.Enum()...)
 		if constant := writer.Const(); constant != nil {
-			out = append(out, writtenValue{node: constant, rel: rel + ids.Ptr("const")})
+			out = append(out, constant)
 		}
 	}
-	add(schema, "")
+	add(schema)
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		if entry.Ref == nil && stated(entry.Schema) {
-			add(entry.Schema, entry.Rel)
+			add(entry.Schema)
 		}
 	}
 	return out
 }
 
-// setMemberOf returns the member node writes at rel with its kind, and false
-// where it converts to no value or keys none.
-func setMemberOf(node *yaml.Node, rel jsontext.Pointer) (setMember, kindSet, bool) {
+// setMemberOf returns the member node writes with its kind, and false where
+// it converts to no value or keys none.
+func setMemberOf(node *yaml.Node) (setMember, kindSet, bool) {
 	val, err := value.FromNode(node)
 	key, kind, keyed := memberOf(node)
 	if err != nil || !keyed {
 		return setMember{}, 0, false
 	}
-	return setMember{value: val, key: key, rel: rel}, kind, true
+	return setMember{value: val, key: key}, kind, true
 }
 
 // refusedMember is a member of a value set a union it is conjoined with
@@ -503,35 +490,19 @@ func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMe
 	return reading.refusedSetMembers, reading.setMeet.size() == 0
 }
 
-// refusedSetMemberReports reports the members of the value set site lowers
-// that a union it is conjoined with refuses: each where it is first written
-// below the position, as a value no instance is, but where the unions refuse
-// every one, once at the position, naming each, as a schema no instance
-// satisfies.
+// refusedSetMemberReports reports, once at the position site's value set
+// lowers at, wherever the set and the unions are written, the members of the
+// set a union it is conjoined with refuses (judgeSetMembers,
+// judgeReferencedUnions): each named, ordered by its key, with how many of
+// the refusing union's branches it satisfies, as values no instance is, or,
+// where the unions refuse every member, as a schema no instance satisfies
+// (docs/compilers/openapi.md#union-beside-structure).
 func refusedSetMemberReports(loweringContext lowering.Ctx, site valueSetSite) []ir.Diagnostic {
 	refused, none := site.refusedByUnion(loweringContext)
-	if none && len(refused) > 0 {
-		return []ir.Diagnostic{noMemberSatisfiesReport(loweringContext, site, refused)}
+	if len(refused) == 0 {
+		return nil
 	}
-	out := make([]ir.Diagnostic, 0, len(refused))
-	for _, member := range refused {
-		why := "satisfies no branch of " + member.by.named() + ", which JSON Schema conjoins with it"
-		if member.admittedBy > 1 {
-			why = "satisfies " + strconv.Itoa(member.admittedBy) + " branches of " + member.by.named() +
-				", which admits a value satisfying exactly one"
-		}
-		out = append(out, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer()+member.rel,
-			"member %s of this value set %s, so no instance is that value: what this position lowers to leaves it out, "+
-				"and %s", describeValue(member.value), why, member.by.keptAs()))
-	}
-	return out
-}
-
-// noMemberSatisfiesReport is the one report, at site's position, of a value
-// set every member of which, refused, a union it is conjoined with refuses:
-// how many of that union's branches each satisfies, each named with its union
-// where more than one refuses.
-func noMemberSatisfiesReport(loweringContext lowering.Ctx, site valueSetSite, refused []refusedMember) ir.Diagnostic {
+	refused = slices.SortedFunc(slices.Values(refused), func(a, b refusedMember) int { return strings.Compare(a.key, b.key) })
 	by := refused[0].by
 	several := slices.ContainsFunc(refused, func(member refusedMember) bool { return member.by != by })
 	judged := make([]string, 0, len(refused))
@@ -545,19 +516,23 @@ func noMemberSatisfiesReport(loweringContext lowering.Ctx, site valueSetSite, re
 		}
 		judged = append(judged, describeValue(member.value)+" satisfies "+count)
 	}
-	if several {
-		return loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),
-			"no member of this value set satisfies every union JSON Schema conjoins with it (%s), so no instance "+
-				"satisfies this schema: it lowers to the enum with no member", strings.Join(judged, ", "))
+	refusing, kept := "every union JSON Schema conjoins with it", ""
+	if !several {
+		admits := "one of its branches"
+		if by.keyword == "oneOf" {
+			admits = "exactly one of its branches"
+		}
+		refusing = by.named() + ", which JSON Schema conjoins with it and which admits a value satisfying " + admits
+		kept = ", and " + by.keptAs()
 	}
-	admits := "one of its branches"
-	if by.keyword == "oneOf" {
-		admits = "exactly one of its branches"
+	if none {
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),
+			"no member of this value set satisfies %s (%s), so no instance satisfies this schema: it lowers to the enum "+
+				"with no member%s", refusing, strings.Join(judged, ", "), kept)}
 	}
-	return loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),
-		"no member of this value set satisfies %s, which JSON Schema conjoins with it and which admits a value "+
-			"satisfying %s (%s), so no instance satisfies this schema: it lowers to the enum with no member, and %s",
-		by.named(), admits, strings.Join(judged, ", "), by.keptAs())
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),
+		"this value set lists values that do not satisfy %s (%s), so no instance is one of them: what this position "+
+			"lowers to leaves them out%s", refusing, strings.Join(judged, ", "), kept)}
 }
 
 // landedUnion is a union a $ref lands on, with the context of the document
@@ -609,7 +584,8 @@ func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schem
 	}
 	rest := restOfConjunction(loweringContext, schema, c)
 	members, read := restSetMembers(loweringContext, schema, rest)
-	if !rest.set.fixed || !read {
+	if !rest.set.fixed || !read || rest.kinds&^kindNull == 0 {
+		// Conjuncts sharing no kind are reported as such, once.
 		return out
 	}
 	if out.meets {

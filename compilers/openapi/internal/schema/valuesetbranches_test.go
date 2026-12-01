@@ -18,7 +18,8 @@ import (
 // typedSetRow is a schema writing a union of typed branches beside a value
 // set, and what judging the set's members against the union leaves: the
 // members the Enum holds, nil where the node is no Enum, whether the union is
-// kept, and the member refused, "" for none.
+// kept, and the member refused, as the report at the position names it, ""
+// for none.
 type typedSetRow struct {
 	schema  string
 	members []string
@@ -55,8 +56,8 @@ func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 			"FalseBranch": {"{enum: [a, b], anyOf: [false, {type: string}]}", both, false, ""},
 			"RefChain":    {"{enum: [a, b], oneOf: [{$ref: '#/components/schemas/StrRef'}, {type: integer}]}", both, false, ""},
 			"RefTrue":     {"{enum: [a, b], oneOf: [{$ref: '#/components/schemas/Anything'}, {type: integer}]}", both, false, ""},
-			"ConstBranch": {"{enum: [a, b], oneOf: [{const: a}, {type: string, maxLength: 0}]}", []string{"a"}, true, "/enum/1"},
-			"TwoBranches": {"{enum: [a, b], oneOf: [{type: string}, {enum: [a]}]}", []string{"b"}, true, "/enum/0"},
+			"ConstBranch": {"{enum: [a, b], oneOf: [{const: a}, {type: string, maxLength: 0}]}", []string{"a"}, true, `"b"`},
+			"TwoBranches": {"{enum: [a, b], oneOf: [{type: string}, {enum: [a]}]}", []string{"b"}, true, `"a"`},
 			"Inferred":    {"{enum: [a, b], oneOf: [{properties: {p: {}}}, {type: string}]}", both, true, ""},
 			"Not":         {"{enum: [a, b], oneOf: [{type: string, not: {const: b}}, {type: integer}]}", both, true, ""},
 			"Format":      {"{enum: [a, b], anyOf: [{type: string, format: uuid}, {type: integer}]}", both, true, ""},
@@ -68,7 +69,7 @@ func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 			"RefLoop":     {"{enum: [a, b], oneOf: [{$ref: '#/components/schemas/LoopA'}, {type: string}]}", both, true, ""},
 			"Unresolved":  {"{enum: [a, b], oneOf: [{$ref: '#/components/schemas/Missing'}, {type: string}]}", both, true, ""},
 			"NullBranch":  {"{enum: [a, b], oneOf: [null, {type: string}]}", both, true, ""},
-			"Mixed":       {"{enum: [a, 1, true], anyOf: [{type: string}, {type: integer}]}", nil, true, "/enum/2"},
+			"Mixed":       {"{enum: [a, 1, true], anyOf: [{type: string}, {type: integer}]}", nil, true, "true"},
 			"ArrayMember": {"{enum: [a, [1]], oneOf: [{type: string}, {type: integer}]}", nil, true, ""},
 			"NullMember":  {"{enum: [a, null], oneOf: [{type: [string, 'null']}, {type: integer}]}", []string{"a"}, true, ""},
 			"Passed":      {"{enum: [a, b], oneOf: [{type: string}, {type: integer}], anyOf: [{type: string}]}", both, true, ""},
@@ -112,19 +113,21 @@ func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 					continue
 				}
 				require.Len(t, refused, 1, name)
-				assert.Equal(t, "/components/schemas/"+name+row.refused, string(refused[0].Provenance.Pointer), name)
+				assert.Contains(t, refused[0].Message, row.refused+" satisfies", name)
 			}
 		})
 	}
 }
 
-// refusedMembersOf returns the warnings at a member of the component name's
-// value set, at its enum or its const.
+// refusedMembersOf returns the unsatisfiable-schema warnings at the component
+// name itself, where the members of its value set a union refuses are
+// reported, and at a member of its enum or its const, where none is.
 func refusedMembersOf(diags []ir.Diagnostic, name string) []ir.Diagnostic {
 	var out []ir.Diagnostic
 	for _, diagnostic := range warningsUnder(diags, name) {
 		at := string(diagnostic.Provenance.Pointer)
-		if diagnostic.Code == diag.UnsatisfiableSchema && (strings.Contains(at, "/enum/") || strings.HasSuffix(at, "/const")) {
+		if diagnostic.Code == diag.UnsatisfiableSchema && (at == "/components/schemas/"+name ||
+			strings.Contains(at, "/enum/") || strings.HasSuffix(at, "/const")) {
 			out = append(out, diagnostic)
 		}
 	}
@@ -144,8 +147,11 @@ func TestTypedBranches_AMemberTwoBranchesOfAOneOfAdmitIsReportedSo(t *testing.T)
 	two, none := refusedMembersOf(diags, "Two"), refusedMembersOf(diags, "None")
 	require.Len(t, two, 1)
 	require.Len(t, none, 1)
-	assert.Contains(t, two[0].Message, "satisfies 2 branches of the oneOf")
-	assert.Contains(t, none[0].Message, "satisfies no branch of the anyOf")
+	assert.Equal(t, "/components/schemas/Two", string(two[0].Provenance.Pointer))
+	assert.Contains(t, two[0].Message, `the oneOf beside it, which JSON Schema conjoins with it and which admits a value `+
+		`satisfying exactly one of its branches ("a" satisfies 2)`)
+	assert.Contains(t, none[0].Message, `the anyOf beside it, which JSON Schema conjoins with it and which admits a value `+
+		`satisfying one of its branches ("b" satisfies none)`)
 	every := warningsUnder(diags, "Every")
 	require.Len(t, every, 1)
 	assert.Equal(t, "/components/schemas/Every", string(every[0].Provenance.Pointer))
@@ -176,8 +182,8 @@ func TestReferencedUnions_JudgeASetAsOneWrittenBesideIt(t *testing.T) {
 		seventeen = append(seventeen, "m"+strings.Repeat("x", i))
 	}
 	rows := map[string]typedSetRow{
-		"Beside":     {"{$ref: '#/components/schemas/U', enum: [a, bb]}", []string{"bb"}, false, "/enum/0"},
-		"Entry":      {"{enum: [a, bb], " + refU + "}", []string{"bb"}, false, "/enum/0"},
+		"Beside":     {"{$ref: '#/components/schemas/U', enum: [a, bb]}", []string{"bb"}, false, `"a"`},
+		"Entry":      {"{enum: [a, bb], " + refU + "}", []string{"bb"}, false, `"a"`},
 		"Satisfied":  {"{enum: [bb], " + refU + "}", []string{"bb"}, false, ""},
 		"NoUnion":    {"{enum: [a, bb], allOf: [{$ref: '#/components/schemas/Str'}]}", []string{"a", "bb"}, false, ""},
 		"Anything":   {"{enum: [a, bb], allOf: [{$ref: '#/components/schemas/Anything'}]}", []string{"a", "bb"}, false, ""},
@@ -208,7 +214,8 @@ func TestReferencedUnions_JudgeASetAsOneWrittenBesideIt(t *testing.T) {
 			continue
 		}
 		require.Len(t, refused, 1, name)
-		assert.Equal(t, "/components/schemas/"+name+row.refused, string(refused[0].Provenance.Pointer), name)
+		assert.Equal(t, "/components/schemas/"+name, string(refused[0].Provenance.Pointer), name)
+		assert.Contains(t, refused[0].Message, row.refused+" satisfies", name)
 		assert.Contains(t, refused[0].Message, "the oneOf a $ref it is conjoined with names", name)
 		assert.Equal(t, ir.ReasonValidationOnly, td.Common().Unmodeled["openapi:enum"].Reason, name)
 	}
@@ -217,12 +224,14 @@ func TestReferencedUnions_JudgeASetAsOneWrittenBesideIt(t *testing.T) {
 // TestReferencedUnions_AWholeRefusalNamesEachRefusingUnion holds the one
 // report of a value set refused whole to the union refusing it, one a $ref
 // names among them, and, where several refuse its members, to each member's.
+// Conjuncts sharing no kind draw their own report and no second.
 func TestReferencedUnions_AWholeRefusalNamesEachRefusingUnion(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", referencedUnionComponents(t)+
 		"    Whole: {$ref: '#/components/schemas/U', enum: [a]}\n"+
 		"    Several: {enum: [a, ccc], oneOf: [{type: string, maxLength: 2}, {type: integer}], "+
-		"allOf: [{$ref: '#/components/schemas/U'}]}\n"))
+		"allOf: [{$ref: '#/components/schemas/U'}]}\n"+
+		"    Disjoint: {enum: [a, bb], allOf: [{$ref: '#/components/schemas/U'}, {type: integer}]}\n"))
 	at := func(name string) []string {
 		var out []string
 		for _, diagnostic := range diags {
@@ -241,6 +250,9 @@ func TestReferencedUnions_AWholeRefusalNamesEachRefusingUnion(t *testing.T) {
 	require.Len(t, several, 1)
 	assert.Contains(t, several[0], `"a" satisfies 2 of the branches of the oneOf a $ref it is conjoined with names`)
 	assert.Contains(t, several[0], `"ccc" satisfies none of the branches of the oneOf beside it`)
+	disjoint := at("Disjoint")
+	require.Len(t, disjoint, 1, "conjuncts sharing no kind draw their own report alone")
+	assert.Contains(t, disjoint[0], "share no value")
 }
 
 // TestReferencedUnions_ARefusalNamesOneUnionInEitherOrder holds the union a
@@ -254,10 +266,8 @@ func TestReferencedUnions_ARefusalNamesOneUnionInEitherOrder(t *testing.T) {
 		"    Written: {enum: [a, bb, ccc], allOf: ["+refU+", "+refW+"]}\n"+
 		"    Reversed: {enum: [a, bb, ccc], allOf: ["+refW+", "+refU+"]}\n"))
 	written, reversed := refusedMembersOf(diags, "Written"), refusedMembersOf(diags, "Reversed")
-	require.Len(t, written, 2)
-	require.Len(t, reversed, 2)
-	for i := range written {
-		assert.Equal(t, written[i].Message, reversed[i].Message, "%s", written[i].Provenance.Pointer)
-	}
-	assert.Contains(t, written[0].Message, `"a" of this value set satisfies 2 branches of the oneOf`)
+	require.Len(t, written, 1)
+	require.Len(t, reversed, 1)
+	assert.Equal(t, written[0].Message, reversed[0].Message)
+	assert.Contains(t, written[0].Message, `"a" satisfies 2 of the branches of the oneOf`)
 }

@@ -173,9 +173,9 @@ func TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing(t *testing.T) {
 // and others do not narrows the position to the Enum of those that do, in
 // every spelling, at 3.0 and 3.1, at a component and at a property: the enum
 // is kept as validation_only, holding the members refused, and the union as
-// the rule keeps one beside a body that is no object, and each refused member
-// draws one warning where it is written. A oneOf refuses a member two of its
-// branches admit, which its anyOf twin admits.
+// the rule keeps one beside a body that is no object, and the refused member
+// draws one warning at the position, none where it is written. A oneOf
+// refuses a member two of its branches admit, which its anyOf twin admits.
 func TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
@@ -214,8 +214,9 @@ func TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum(t *te
 						assert.Equal(t, expected.members, at.View.Members, label)
 						assert.Equal(t, expected.kept, at.View.Kept["openapi:"+keyword], label)
 						assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:enum"], label)
-						assert.Equal(t, 1, unsatisfiableAt(diags, prefix+typedSetEntry(spelling)+expected.refused),
-							"%s refuses %s", label, expected.refused)
+						assert.Equal(t, 1, unsatisfiableAt(diags, prefix), "%s refuses %s", label, expected.refused)
+						assert.Zero(t, unsatisfiableAt(diags, prefix+typedSetEntry(spelling)+expected.refused),
+							"%s at %s", label, expected.refused)
 					}
 				}
 			}
@@ -270,7 +271,8 @@ func TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion(t *testin
 // at 3.0 and 3.1: a oneOf refuses a member two branches admit or every one
 // refuses, and admits one exactly one admits beside no unknown; an anyOf
 // admits a member one admits and refuses one every one refuses. A member left
-// unknown stays in the Enum, and each refused one draws one warning.
+// unknown stays in the Enum, and the refused one draws one warning at the
+// position.
 func TestUnionBesideValueSet_EachBranchIsCountedThreeWays(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
@@ -299,13 +301,14 @@ func TestUnionBesideValueSet_EachBranchIsCountedThreeWays(t *testing.T) {
 				expected := cases[row.name]
 				for spelling := range row.spellings {
 					at := readings[false][row.name][spelling]["component"]
-					prefix := "/components/schemas/" + row.name + "_" + spelling + typedSetEntry(spelling)
+					prefix := "/components/schemas/" + row.name + "_" + spelling
 					label := row.name + " " + spelling + " at " + version
 					require.Equal(t, ir.KindEnum, at.View.Kind, label)
 					assert.Equal(t, expected.members, at.View.Members, label)
 					assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:enum"], label)
+					assert.Equal(t, 1, unsatisfiableAt(diags, prefix), label)
 					for _, refused := range expected.refused {
-						assert.Equal(t, 1, unsatisfiableAt(diags, prefix+refused), "%s refuses %s", label, refused)
+						assert.Zero(t, unsatisfiableAt(diags, prefix+typedSetEntry(spelling)+refused), "%s at %s", label, refused)
 					}
 				}
 			}
@@ -404,10 +407,10 @@ func TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue(t *testin
 // members of an enum of several value types are judged against a oneOf or an
 // anyOf of typed branches beside it, written bare and on an allOf's one entry:
 // the position is the Union of the literals of those it does not refuse, a
-// member the reader cannot judge among them, each refused member drawing one
-// warning where it is written, or, where it refuses every one, the untyped
-// closed Enum with no member, drawing one at the position. The enum and the
-// union are kept.
+// member the reader cannot judge among them, or, where it refuses every one,
+// the untyped closed Enum with no member; either way one warning at the
+// position names the refused members, none where they are written. The enum
+// and the union are kept.
 func TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember(t *testing.T) {
 	t.Parallel()
 	stringAndOne := []string{fmt.Sprint(ir.Value{Kind: ir.ValueString, String: "a"}), fmt.Sprint(ir.Value{Kind: ir.ValueNumber, Number: "1"})}
@@ -451,18 +454,14 @@ func TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember(t *testing.T) {
 			} else {
 				require.Equal(t, ir.KindUnion, at.View.Kind, label)
 				assert.Equal(t, expected.kept, variantMembers(at.View), label)
-				assert.Zero(t, unsatisfiableAt(diags, prefix), label)
+				requireOneReportNaming(t, diags, prefix, label, "the "+keyword+" beside it", "true")
 			}
 			entry := ""
 			if spelling == "Entry" {
 				entry = "/allOf/0"
 			}
 			for _, member := range expected.refused {
-				want := 1
-				if expected.kept == nil {
-					want = 0
-				}
-				assert.Equal(t, want, unsatisfiableAt(diags, prefix+entry+member), "%s %s", label, member)
+				assert.Zero(t, unsatisfiableAt(diags, prefix+entry+member), "%s %s", label, member)
 			}
 		}
 	}
@@ -489,7 +488,7 @@ func requireOneReportNaming(t *testing.T, diags []ir.Diagnostic, pointer, label,
 		}
 	}
 	require.Len(t, messages, 1, "%s draws one report at the position", label)
-	assert.Contains(t, messages[0], "satisfies "+union+",", label)
+	assert.Contains(t, messages[0], union, label)
 	for _, member := range members {
 		assert.Contains(t, messages[0], member+" satisfies", label)
 	}
@@ -506,9 +505,9 @@ const (
 // is judged against a union a $ref it is conjoined with names, beside it at
 // 3.1 or as an allOf entry, as against one written beside it: the position is
 // the Enum of the members not refused, keeping the enum as validation_only,
-// each refused member drawing one warning where it is written, or, refused
-// whole, the closed Enum with no member drawing one at the position, which
-// names each refusing union where several refuse.
+// or, refused whole, the closed Enum with no member; either way one warning at
+// the position names the refused members, and each refusing union where
+// several refuse.
 func TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike(t *testing.T) {
 	t.Parallel()
 	refU, refV := "{$ref: '#/components/schemas/U'}", "{$ref: '#/components/schemas/V'}"
@@ -536,8 +535,8 @@ func TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike(t *testing.T) {
 		require.Equal(t, ir.KindEnum, at.View.Kind, spelling)
 		assert.Equal(t, []string{fmt.Sprint(ir.Value{Kind: ir.ValueNumber, Number: "1.5"})}, at.View.Members, spelling)
 		assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:enum"], spelling)
-		assert.Equal(t, 1, unsatisfiableAt(diags, prefix+"/enum/0"), spelling)
-		assert.Zero(t, unsatisfiableAt(diags, prefix+"/enum/1"), spelling)
+		requireOneReportNaming(t, diags, prefix, spelling, "the oneOf", "1")
+		assert.Zero(t, unsatisfiableAt(diags, prefix+"/enum/0"), spelling)
 	}
 	for spelling := range rows[1].spellings {
 		at := readings[false]["Whole"][spelling]["component"]
@@ -558,6 +557,34 @@ func TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike(t *testing.T) {
 	require.Len(t, messages, 1)
 	assert.Contains(t, messages[0], `"a" satisfies none of the branches of the anyOf a $ref it is conjoined with names`)
 	assert.Contains(t, messages[0], `"bb" satisfies none of the branches of the oneOf beside it`)
+}
+
+// TestUnionBesideValueSet_ARefusalIsReportedOnceAtThePosition holds that the
+// members a union refuses draw one warning, at the position, however the
+// value set and the union are written: flat, the set split over allOf entries
+// both writing the refused member, in either order, or the union behind a
+// $ref. No warning sits where a member is written, so where one sits turns on
+// no order.
+func TestUnionBesideValueSet_ARefusalIsReportedOnceAtThePosition(t *testing.T) {
+	t.Parallel()
+	oneOf := "oneOf: [{type: integer}, {type: number}]"
+	rows := []spellingRow{{"Once", map[string]string{
+		"Flat":     "{" + oneOf + ", enum: [1, 1.5]}",
+		"Split":    "{" + oneOf + ", allOf: [{enum: [1, 1.5]}, {enum: [1, 1.5, 2]}]}",
+		"Reversed": "{" + oneOf + ", allOf: [{enum: [1, 1.5, 2]}, {enum: [1, 1.5]}]}",
+		"Ref":      "{allOf: [{$ref: '#/components/schemas/U'}, {enum: [1, 1.5]}, {enum: [1, 1.5, 2]}]}",
+	}}}
+	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", []string{referencedUnion}, rows)
+	requireOrderFree(t, readings, rows)
+	diags := compileTypedSetRows(t, "3.1.0", rows)
+	for spelling := range rows[0].spellings {
+		at := readings[false]["Once"][spelling]["component"]
+		require.Equal(t, ir.KindEnum, at.View.Kind, spelling)
+		assert.Equal(t, []string{fmt.Sprint(ir.Value{Kind: ir.ValueNumber, Number: "1.5"})}, at.View.Members, spelling)
+		prefix := "/components/schemas/Once_" + spelling
+		requireOneReportNaming(t, diags, prefix, spelling, "the oneOf", "1")
+		assert.Equal(t, 1, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, prefix), spelling)
+	}
 }
 
 // requireOrderFree holds every spelling of rows at each position to read

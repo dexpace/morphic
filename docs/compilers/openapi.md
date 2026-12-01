@@ -5028,11 +5028,13 @@ value set: `{enum: [a, b], oneOf: [{type: string, description: d}, {type: intege
 of `a` and `b` keeping the `oneOf`.
 Where the union refuses some, the position is what a flat `enum` of the others lowers to, the `Enum`
 of them, or the `Union` of their literals where they are of several kinds
-([`enum-const`](#enum-const)), and each member refused draws one `openapi/unsatisfiable-schema`
-warning where it is written. Where it refuses every one, the position is the closed `Enum` with no
-member, typed as the value set types it, by no primitive where its members are of several kinds,
-and draws one `openapi/unsatisfiable-schema` warning, at the position, naming each member and how
-many of the union's branches it satisfies. Either way the union is kept once, as beside any body
+([`enum-const`](#enum-const)). Where it refuses every one, the position is the closed `Enum` with
+no member, typed as the value set types it, by no primitive where its members are of several kinds.
+Either way the members refused draw one `openapi/unsatisfiable-schema` warning, at the position,
+however the set and the union are written, flat, over `allOf` entries or behind a `$ref`, naming
+each, how many of the refusing union's branches it satisfies and, where several refuse, that union;
+none is drawn where a member is written, so where the report sits turns on no order of entries, as
+for value sets sharing no member. Either way the union is kept once, as beside any body
 that is no object, and the `enum` or the `const` as `validation_only`, which holds the members
 refused: `{enum: [a, b], oneOf: [{type: string}, {enum: [a]}]}` is the `Enum` of `b`, `a`
 satisfying two branches, `{enum: [a, 1, true], anyOf: [{type: string}, {type: integer}]}` the
@@ -5179,6 +5181,7 @@ judged as one whose branches declare shape.
   `e2e.TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember`,
   `e2e.TestUnionBesideValueSet_EachBranchIsCountedThreeWays`,
   `e2e.TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike`,
+  `e2e.TestUnionBesideValueSet_ARefusalIsReportedOnceAtThePosition`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
   `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
   `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,
