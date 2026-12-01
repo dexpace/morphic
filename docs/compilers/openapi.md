@@ -2669,7 +2669,8 @@ b]}]}` is the `Enum` of `true`, and `{allOf: [{enum: [1, true, x]}, {enum: [1, t
 [integer, string]}]}` that of `1`, the other conjuncts' kinds leaving it. Sets whose shared members
 another conjunct's kinds exclude admit no value: the top type, with the warning that they share no
 value ([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)), where sets sharing no member are
-point 4's. A union whose branches write a value set and nothing beside it but notes is one set
+point 4's. A union whose branches write a value set and nothing beside it that says anything of a
+value, a note, an extension, an anchor, an identifier or a comment among what says nothing, is one set
 conjunct, the members of its branches, a `oneOf`'s those one branch alone holds, beside an `enum` or
 `const` in every spelling: where every member of the rest's set lies within it, it says nothing and
 is neither kept nor reported, so `{allOf: [{anyOf: [{enum: [s1, s2]}, {enum: [p]}]}, {enum: [s1,
@@ -2907,6 +2908,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `e2e.TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits`,
   `e2e.TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum`,
   `schema.TestLowerComponentSchemas_AUnionOfValueSetsTakesTheEnumBudget`,
+  `schema.TestValueSetUnion_AnIdentifierOnABranchSaysNothing`,
   `e2e.TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef`,
   `e2e.TestRefConjunction_AnEntrysValueSetLowersAlikeInEitherOrder`,
   `e2e.TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling`,

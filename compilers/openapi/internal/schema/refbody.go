@@ -84,12 +84,12 @@ func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema, holder 
 }
 
 // writesOnlyBound reports whether schema writes, of a shape, only a type
-// naming kind, any one where kind is empty, and value bounds, beside notes,
-// extensions, identifiers, a discriminator and its own allOf and unions.
+// naming kind, any one where kind is empty, and value bounds, beside keys
+// saying nothing of a value, a discriminator and its own allOf and unions.
 func writesOnlyBound(schema *statement.Schema, kind statement.JSONSchemaTypeName) bool {
 	return !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
 		switch {
-		case !bodyKeyword(key.Name):
+		case !bodyKeyword(schema, key):
 			return false
 		case key.Name == "type":
 			types := schema.Types()
@@ -100,20 +100,20 @@ func writesOnlyBound(schema *statement.Schema, kind statement.JSONSchemaTypeName
 	})
 }
 
-// bodyKeyword reports whether a keyword a body writes beside its unions says
-// what each variant conjoins: none of a note, an extension, an identifier, a
-// discriminator, an allOf or a union, which the position's own node keeps.
-func bodyKeyword(name string) bool {
-	return !slices.Contains([]string{"oneOf", "anyOf", "allOf", "discriminator"}, name) && !slices.Contains(noteKeywords, name) &&
-		!strings.HasPrefix(name, "x-") && !strings.HasPrefix(name, "$")
+// bodyKeyword reports whether key, which schema, a body, writes beside its
+// unions, says what each variant conjoins: none saying nothing of a value
+// (keySaysNothing), a discriminator, an allOf or a union, which the
+// position's own node keeps.
+func bodyKeyword(schema *statement.Schema, key statement.Key) bool {
+	return !slices.Contains([]string{"oneOf", "anyOf", "allOf", "discriminator"}, key.Name) && !keySaysNothing(schema, key)
 }
 
 // writesBesideUnion reports whether schema writes a keyword beside its
-// unions, its allOf and its $ref but for notes, extensions, identifiers and a
+// unions, its allOf and its $ref that says anything of a value but a
 // discriminator: a type, a value set, a bound or another keyword saying more
 // of the body.
 func writesBesideUnion(schema *statement.Schema) bool {
-	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool { return bodyKeyword(key.Name) })
+	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool { return bodyKeyword(schema, key) })
 }
 
 // notBodyKeywords returns the keys schema and its inline entries write that no
@@ -129,7 +129,7 @@ func notBodyKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []s
 	}
 	for _, writer := range writers {
 		for _, key := range writer.Keys {
-			if !bodyKeyword(key.Name) && key.Name != "allOf" && !slices.Contains(out, key.Name) {
+			if !bodyKeyword(writer, key) && key.Name != "allOf" && !slices.Contains(out, key.Name) {
 				out = append(out, key.Name)
 			}
 		}

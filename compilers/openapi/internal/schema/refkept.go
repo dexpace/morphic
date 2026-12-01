@@ -650,8 +650,8 @@ func restatesReferentKinds(loweringContext lowering.Ctx, refinementValue refinem
 
 // restates reports whether pairs, what a keyword's mapping writes as the
 // schema written, say what target does: target writes each alike, and each
-// other key it writes is a note or an extension. A key either writes as the
-// keyword left out says nothing, so it is no pair and no other key.
+// other key it writes says nothing (keySaysNothing). A key either writes as
+// the keyword left out says nothing, so it is no pair and no other key.
 func restates(pairs []nodeview.Pair, written, target *statement.Schema) bool {
 	seen := make(map[string]bool, len(pairs))
 	for _, pair := range pairs {
@@ -666,8 +666,7 @@ func restates(pairs []nodeview.Pair, written, target *statement.Schema) bool {
 		}
 	}
 	return !slices.ContainsFunc(target.Keys, func(key statement.Key) bool {
-		return !seen[key.Name] && !strings.HasPrefix(key.Name, "x-") && !slices.Contains(noteKeywords, key.Name) &&
-			!annotation.WritesKeywordLeftOut(target, key.Name)
+		return !seen[key.Name] && !keySaysNothing(target, key)
 	})
 }
 

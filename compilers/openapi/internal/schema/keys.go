@@ -5,11 +5,25 @@ package schema
 
 import (
 	"slices"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
+
+// keySaysNothing reports whether key, which schema writes, says nothing of the
+// instance schema applies to: a note keyword, an extension, an identifier or
+// meta keyword naming the schema or its resource (specrules.SlotResource, in
+// any dialect's spelling) or a comment, or a key written as left out
+// (annotation.WritesKeywordLeftOut). Every reader asking whether a schema
+// writes anything beside some keywords asks it.
+func keySaysNothing(schema *statement.Schema, key statement.Key) bool {
+	return slices.Contains(noteKeywords, key.Name) || strings.HasPrefix(key.Name, "x-") ||
+		specrules.SlotOf(key.Name) == specrules.SlotResource || annotation.WritesKeywordLeftOut(schema, key.Name)
+}
 
 // hasKey reports whether schema writes key and it is read: a null is the
 // keyword left out unless the keyword holds an instance (statement.Schema.Key).
