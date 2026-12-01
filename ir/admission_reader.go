@@ -78,8 +78,8 @@ func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (verdic
 		return undecided(), true
 	}
 	end, _, _ := reader.aliasChains.ChainEnd(ref.Target)
-	node, found := reader.node(end)
-	if !found || IsNilTypeDef(node) {
+	node := reader.nodeAt(end)
+	if node == nil {
 		return verdict{}, false
 	}
 	local, leaf := leafVerdict(node, reader.sourceVocabulary, value, 0)
@@ -96,16 +96,22 @@ func (reader *ValueAdmissionReader) judgeWhole(ref TypeRef, value Value) verdict
 	return call.judgeRef(ref, &value, 0)
 }
 
+// nodeAt returns the node the lookup finds at id, nil where there is none.
+func (reader *ValueAdmissionReader) nodeAt(id TypeID) TypeDef {
+	typeDef, held := reader.node(id)
+	if !held || IsNilTypeDef(typeDef) {
+		return nil
+	}
+	return typeDef
+}
+
 // nodeOf returns the node at id, reading it once for the call, nil where
 // there is none.
 func (call *admissionCall) nodeOf(id TypeID) TypeDef {
 	if typeDef, read := call.nodes[id]; read {
 		return typeDef
 	}
-	typeDef, held := call.reader.node(id)
-	if !held || IsNilTypeDef(typeDef) {
-		typeDef = nil
-	}
+	typeDef := call.reader.nodeAt(id)
 	call.nodes[id] = typeDef
 	return typeDef
 }
