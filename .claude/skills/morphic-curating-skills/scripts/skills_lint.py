@@ -11,7 +11,7 @@ Prints one "path:line: problem" per finding, the line left out for one about a w
 summary line. Exit 0 when clean, 1 on a finding, 2 when it cannot run or finds no skill to check.
 Each rule in a reference is held to the format morphic-curating-skills gives. Scripts are executable
 Python 3.14, declared in their first line and a PEP 723 script block, with the standard library only
-and a test_<name>.py beside each. A span naming a diagnostic code the module declares is no path,
+and a test_<name>.py beside each. A span naming a diagnostic code the module builds is no path,
 and a path the tree lacks may name the Go toolchain's sources, which `go env GOROOT` locates; where
 go cannot say, the lint stops and says so. A Go name spelled `Name` in `path/to/file.go` on one line
 is held to what that file declares. A SKILL.md body spells no $ before a digit, which the skill
@@ -121,11 +121,19 @@ ELSEWHERE = {
     "refs": "a git ref",
     "repos": "a GitHub REST API path",
 }
-# A diagnostic code as a Go file declares one, a string literal holding a prefix, a slash and
-# lowercase words joined by hyphens, such as "ir/duplicate-type-id", in git grep's extended syntax.
-# A media type such as "application/x-ndjson" matches too, which lets a span naming one pass.
-CODE_LITERAL = r'"[a-z0-9]+/[a-z0-9]+(-[a-z0-9]+)+"'
-# The Go files of the module that declare its codes: neither a test nor a testdata fixture.
+# How a Go file builds a diagnostic code, each form in git grep's extended syntax and grouped for
+# re: a string literal holding a prefix, a slash and lowercase words joined by hyphens, such as
+# "openapi/validation"; a family, a literal head, one expression and a literal tail, as
+# "ir/duplicate-" + noun + "-id"; a name bound to a literal ending its line; and a name joined to
+# more words by a "/", as diag.Validation + "/" + class. A media type or an import path is a
+# literal too, which lets a span naming one pass.
+CODE_LITERAL = r'"([a-z0-9]+/[a-z0-9]+(-[a-z0-9]+)*)"'
+CODE_FAMILY = r'"([a-z0-9]+/[a-z0-9-]*)" *\+ *[^"+]+ *\+ *"([a-z0-9-]+)"'
+CODE_NAME = r"([A-Za-z_][A-Za-z0-9_]*) *= *" + CODE_LITERAL + " *$"
+CODE_JOIN = r'([A-Za-z_][A-Za-z0-9_.]*) *\+ *"/" *\+'
+# The words a family's expression, or what a join adds, stands for.
+CODE_WORDS = "[a-z0-9]+(?:-[a-z0-9]+)*"
+# The Go files of the module that build its codes: neither a test nor a testdata fixture.
 CODE_FILES = ("*.go", ":(exclude)*_test.go", ":(exclude,glob)**/testdata/**")
 # A file named without its directory, such as `sweep.py`; a suffix such as `_test.go` is none.
 BARE_FILE = re.compile(r"[A-Za-z0-9][\w.-]*\.(go|md|py|yaml|yml|json|txt)")
@@ -167,19 +175,32 @@ def load_tree(root: Path) -> tuple[set[str], set[str], set[str]]:
     return top_level, tests, known
 
 
-def declared_codes(root: Path) -> set[str]:
-    """Return every diagnostic code the module at root declares, each CODE_LITERAL in CODE_FILES,
-    untracked ones included, so a skill can name a code before its file is staged. A code built
-    from parts, such as "ir/duplicate-" + noun + "-id", or of one word, such as
-    "openapi/validation", is not read: a span names it as the source spells it,
-    ir/duplicate-<noun>-id."""
+def declared_codes(root: Path) -> re.Pattern[str]:
+    """Return what matches each diagnostic code the module at root builds in CODE_FILES, untracked
+    ones included, so a skill can name a code before its file is staged: each CODE_LITERAL, each
+    CODE_FAMILY with words for its expression, and each code a CODE_JOIN builds below a literal
+    its name is bound to, read by one git grep."""
     try:
-        out = git(root, "grep", "--untracked", "-ohE", CODE_LITERAL, "--", *CODE_FILES)
+        out = git(root, "grep", "--untracked", "-ohE", "-e", CODE_FAMILY, "-e", CODE_NAME,
+                  "-e", CODE_JOIN, "-e", CODE_LITERAL, "--", *CODE_FILES)
     except subprocess.CalledProcessError as e:
         if e.returncode != 1:  # 1: no line matched, as in a tree declaring no code
             raise
         out = ""
-    return {literal.strip('"') for literal in out.split()}
+    forms, bound, joined = set(), {}, set()
+    # git prints the longest match starting first on a line, so a literal inside a family or a
+    # binding is read out of it, and a binding ends its line, or it would hide a family it heads.
+    for match in out.splitlines():
+        forms.update(re.escape(literal[1]) for literal in re.finditer(CODE_LITERAL, match))
+        if family := re.fullmatch(CODE_FAMILY, match):
+            forms.add(re.escape(family[1]) + CODE_WORDS + re.escape(family[2]))
+        if binding := re.fullmatch(CODE_NAME, match):
+            bound.setdefault(binding[1], set()).add(binding[2])
+        if join := re.fullmatch(CODE_JOIN, match):
+            joined.add(join[1].rsplit(".", 1)[-1])
+    forms.update(re.escape(code + "/") + CODE_WORDS
+                 for name in joined for code in bound.get(name, ()))
+    return re.compile("|".join(sorted(forms)) or "(?!)")
 
 
 def go_sources(root: Path) -> Path | None:
@@ -265,10 +286,10 @@ def rule_bullets(block: list[str]) -> tuple[list[list[str]], list[int]]:
 
 
 class Linter:
-    def __init__(self, root: Path, top_level: set[str], tests: set[str], codes: set[str],
+    def __init__(self, root: Path, top_level: set[str], tests: set[str], codes: re.Pattern[str],
                  known: set[str], files: list[Path], toolchain: Path):
         self.root, self.top_level, self.tests, self.files = root, top_level, tests, files
-        # The diagnostic codes the module declares, which a span names rather than a path.
+        # What matches the diagnostic codes the module builds, which a span names, not a path.
         self.codes = codes
         # The Go toolchain's src, which a path the tree lacks may name.
         self.toolchain = toolchain
@@ -527,10 +548,10 @@ class Linter:
         skill for its own references/ and scripts/, then to the repository, which holds a scripts/
         of its own, giving the skill's reason when neither holds it, and to the repository
         otherwise. A path is held up to a #entry, a line suffix or its first wildcard, and ./...
-        names the module's packages. A code the module declares is None too, as is a path the tree
+        names the module's packages. A code the module builds is None too, as is a path the tree
         lacks that names the Go toolchain's sources. The reason names shown, the path as a span
         wrote it, where p has been read out of that spelling."""
-        if p in self.codes:
+        if self.codes.fullmatch(p):
             return None
         rel = LINE_SUFFIX.sub("", p.removeprefix("./").split("#", 1)[0]).split("*", 1)[0]
         rel = "" if rel == "..." else rel.removesuffix("/...").rstrip("/")

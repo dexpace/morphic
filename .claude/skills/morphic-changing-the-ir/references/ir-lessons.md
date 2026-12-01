@@ -137,7 +137,7 @@ design.
   fingerprint cannot excuse the repeat.
 - **Why.** On #1977 at `162f83147`, a `composed` model and the inline `anon` model at one pointer
   minted the same settled property ID, failing `morphic compile --verify` with a duplicate
-  property ID (`ir/duplicate-<noun>-id`, exit 2) past four review rounds (#1980).
+  property ID (`ir/duplicate-property-id`, exit 2) past four review rounds (#1980).
 - **Probe.** `go run ./cmd/morphic compile --verify` on #1980's two-owner spec (exit 2 at
   `162f83147`, exit 0 at `main`).
 

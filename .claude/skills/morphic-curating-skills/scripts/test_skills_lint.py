@@ -277,6 +277,33 @@ class LintTest(unittest.TestCase):
         ]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
+    def test_a_code_built_from_parts_names_no_path(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # A family is a literal head, one expression and a literal tail, read where a binding heads
+        # it too; a join adds words below a code a name is bound to, and a name never joined or
+        # bound to nothing builds nothing.
+        write(self.root, "ir/irverify/dup.go", 'package irverify\n\nfunc code(c Class) string {\n'
+              '\treturn "ir/duplicate-" + ir.RefNoun(c) + "-id"\n}\n')
+        write(self.root, "ir/irverify/head.go",
+              'package irverify\n\nvar head = "ir/a-b" + noun + "-c"\n')
+        write(self.root, "compilers/openapi/diag.go", 'package diag\n\nconst (\n'
+              '\tValidation = "openapi/validation"\n\tBound = "pass/bound-code"\n)\n')
+        write(self.root, "compilers/openapi/rules.go", 'package specrules\n\n'
+              'func add(class string) string { return diag.Validation+"/"+class }\n'
+              'func other(key, rest string) string { return key + "/" + rest }\n')
+        good = ("Codes `ir/duplicate-property-id`, `ir/duplicate-enummember-id`, `ir/a-bx-c`, "
+                "`ir/a-b`,\n`openapi/validation`, `openapi/validation/validation-type-mismatch` "
+                "and `pass/bound-code`.\n")
+        bad = ("Not codes: `ir/duplicate-property`, `ir/duplicate-id`, `openapi/validation/`,\n"
+               "`openapi/validation/Bad`, `pass/bound-code/extra` and `pass/key-x`.\n")
+        write(self.root, skill, GOOD_SKILL + good + bad)
+        n = GOOD_SKILL.count("\n") + 3
+        want = [f"{skill}:{n}: {code} does not exist"
+                for code in ("ir/duplicate-property", "ir/duplicate-id", "openapi/validation/")]
+        want += [f"{skill}:{n + 1}: {code} does not exist"
+                 for code in ("openapi/validation/Bad", "pass/bound-code/extra", "pass/key-x")]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
     def test_a_pattern_or_a_ref_in_a_span_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         # Each holds a "/" in a form no repository path takes: a pattern, a ref, a refspec or a
