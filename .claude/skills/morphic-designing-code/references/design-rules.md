@@ -97,8 +97,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** A lowering deciding one node's fields from another node reads that node's source schema
   through the bindings, not its registry node (`Node`, `NodeAt` in `compilers/compile/types.go`),
-  except the position's own node built before the read and a node its build registered before the
-  read at an ID only that build mints, as `variantNodes` in
+  except a node the position's own build registered before the read, its own node or one at an ID
+  only that build mints, as `variantNodes` in
   `compilers/openapi/internal/schema/declaration.go` reads the inline variants `buildsVariants`
   says the schema builds itself. A `$ref`'d variant is another declaration's node.
 - **Why.** A referenced node registers when its own declaration lowers or its build returns, so
