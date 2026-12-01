@@ -137,11 +137,12 @@ ones.
   leaves the reader to assemble the state from history. A comment carries only one issue's closing
   evidence or what `CLAUDE.md` asks one for, such as a re-rank's reason, and the body says whatever
   of it the state needs.
-- **Why.** An update of #1918's progress was begun as a comment and moved into the body at the
-  maintainer's request (#1918), and the rule's Probe read the re-rank comment `CLAUDE.md` asks for
-  as a breach (#2306).
-- **Probe.** `gh issue view <N> --json body` alone gives the latest state, each comment since the
-  last body edit giving one issue's closing evidence or answering a `CLAUDE.md` request.
+- **Why.** #1918's progress update, begun as a comment, moved into the body at the maintainer's
+  request (#1918), and the Probe read the re-rank comment `CLAUDE.md` asks for as a breach (#2306).
+- **Probe.** `gh issue view <N> --json body` alone gives the latest state; each comment after the
+  body's `lastEditedAt`, as
+  `gh api graphql -f query='{repository(owner:"dexpace",name:"morphic"){issue(number:<N>){lastEditedAt comments(last:100){nodes{createdAt body}}}}}'`
+  prints, gives one issue's closing evidence or answers `CLAUDE.md`.
 
 ## Review each slice as it lands, the foundation first
 `review-each-slice-as-it-lands`
