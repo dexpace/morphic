@@ -38,7 +38,8 @@ func (j typeJudge) enums(a, b *ir.Enum) relation {
 	case !related, aWithin && bWithin && (kinds == bothNodesHoldPart || !ordered):
 		return relUnrelated
 	}
-	detail := j.detailOf(extras{Common: a.TypeCommon}, extras{Common: b.TypeCommon})
+	detail := j.detailOf(extras{Common: a.TypeCommon, Kinds: primitiveKinds(a.ValueType)},
+		extras{Common: b.TypeCommon, Kinds: primitiveKinds(b.ValueType)})
 	detail.adoptable = detail.adoptable && ordered
 	return verdict(holding{a: aWithin, b: bWithin}.and(kinds), detail)
 }
@@ -167,7 +168,8 @@ func (j typeJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) relatio
 	if !scalarSaysOnlyFormat(&bare) {
 		return relOverlap
 	}
-	return verdict(holding{a: true}, j.detailOf(extras{Common: lit.TypeCommon}, extras{Common: scalar.TypeCommon}))
+	return verdict(holding{a: true}, j.detailOf(extras{Common: lit.TypeCommon, Kinds: typeformat.EveryInstanceKind},
+		extras{Common: scalar.TypeCommon, Kinds: typeformat.EveryInstanceKind}))
 }
 
 // bothEnums returns a and b as enums, and false where either is not one.

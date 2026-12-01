@@ -41,8 +41,8 @@ type Types struct {
 	pending    []Settlement
 	// reported counts the entries of refused that Finish has reported.
 	reported int
-	// minted counts the nodes Register added, so settle can tell them from a
-	// node a settlement wrote past it.
+	// minted counts the nodes Register and PrimitiveRef added, so settle can
+	// tell them from a node a settlement wrote past both.
 	minted int
 	// registered holds the IDs Register stores while a settlement runs, whose
 	// aliases settle copies once it returns.
@@ -284,6 +284,7 @@ func (t *Types) Building(id ir.TypeID) bool {
 func (t *Types) PrimitiveRef(primitiveKind ir.PrimitiveKind) ir.TypeRef {
 	id := ir.PrimitiveTypeID(primitiveKind)
 	if _, ok := t.reg[id]; !ok {
+		t.minted++
 		t.reg[id] = &ir.Primitive{
 			ID:            id,
 			Provenance:    ir.Provenance{Source: ir.NoSource},

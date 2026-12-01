@@ -6,6 +6,7 @@ package merge
 import (
 	"slices"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -24,11 +25,11 @@ type AliasChainReadings struct {
 	// document, so its answer is a function of the site and the kind alone.
 	walk FieldDeclarationContext
 	// top answers whether a chain, read from its second link, stands for the
-	// top type (registry.topAt), and bounded whether an alias on it holds
-	// bounds (boundsBeside); adds joins what the aliases between two links add
+	// top type (registry.topAt), and bounded the kinds the bounds an alias on
+	// it holds apply to (boundsBeside); adds joins what the aliases between two links add
 	// beyond their Bases (standsFor).
 	top     *ir.AliasChainAnswers[bool]
-	bounded *ir.AliasChainAnswers[bool]
+	bounded *ir.AliasChainAnswers[typeformat.JSONInstanceKinds]
 	adds    *ir.AliasChainSegmentJoins[aliasAdds]
 	// admits holds, by kind of instance, what a chain's aliases say of an
 	// instance of that kind (admissionThrough), each built on first use.
@@ -46,8 +47,10 @@ func NewAliasChainReadings(node func(ir.TypeID) (ir.TypeDef, bool), index *ir.Al
 	readings := &AliasChainReadings{node: node, index: index, walk: walk, kinds: map[ir.TypeID]kindLink{}}
 	readings.top = ir.NewAliasChainAnswers(index, func(_ ir.TypeID, typeDef ir.TypeDef) bool { return isTop(typeDef) },
 		func(scalar *ir.Scalar, next bool) bool { return next && aliasAddsNothingBeyondBase(scalar, false) })
-	readings.bounded = ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) bool { return false },
-		func(scalar *ir.Scalar, next bool) bool { return next || scalar.Constraints != nil })
+	readings.bounded = ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) typeformat.JSONInstanceKinds { return 0 },
+		func(scalar *ir.Scalar, next typeformat.JSONInstanceKinds) typeformat.JSONInstanceKinds {
+			return next | boundKinds(scalar.Constraints)
+		})
 	readings.adds = ir.NewAliasChainSegmentJoins(index, linkAdds, joinAdds)
 	readings.views = ir.NewAliasChainSegmentJoins(index, linkView, joinViews)
 	return readings
@@ -73,9 +76,10 @@ func joinAdds(near, far aliasAdds) aliasAdds {
 // instanceAdmission is what a chain says of an instance of one kind: whether
 // every site of it admits every instance of the kind
 // (FieldDeclarationContext.Admits), its end a structure, and whether each of
-// them says nothing beyond its Base, none carried.
+// them says nothing beyond its Base, none carried; and whether a site of it
+// admits none.
 type instanceAdmission struct {
-	admits, saysNothing bool
+	admits, saysNothing, none bool
 }
 
 // admissionOf returns the readings' answers for an instance of kind, read from
@@ -92,10 +96,12 @@ func (readings *AliasChainReadings) admissionOf(kind JSONInstanceKind) *ir.Alias
 			return instanceAdmission{admits: true, saysNothing: true}
 		},
 		func(scalar *ir.Scalar, next instanceAdmission) instanceAdmission {
-			if !next.admits || !sourceAdmits(readings.walk, scalar.Provenance, kind) {
-				return instanceAdmission{}
+			admission := sourceAdmission(readings.walk, scalar.Provenance, kind)
+			out := instanceAdmission{none: next.none || admission == AdmitsNoneOfKind}
+			if next.admits && admission == AdmitsEveryOfKind {
+				out.admits, out.saysNothing = true, next.saysNothing && aliasAddsNothingBeyondBase(scalar, false)
 			}
-			return instanceAdmission{admits: true, saysNothing: next.saysNothing && aliasAddsNothingBeyondBase(scalar, false)}
+			return out
 		})
 	readings.admits[kind] = answers
 	return answers

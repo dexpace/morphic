@@ -984,3 +984,30 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 		}), "%v: the declaration naming DN is kept", order)
 	}
 }
+
+// TestAllOf_AFormatAloneMeetsTheKindItNarrows pins a field declared as a
+// string and as a schema writing a format alone: the two meet at the format's
+// primitive in either order, with no report of the fold, while a format of
+// another kind's text leaves the two overlapping.
+func TestAllOf_AFormatAloneMeetsTheKindItNarrows(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		kind, format string
+		want         ir.TypeID
+	}{
+		{"string", "uuid", ir.PrimitiveTypeID(ir.PrimitiveUUID)},
+		{"integer", "int64", ir.PrimitiveTypeID(ir.PrimitiveInt64)},
+	} {
+		kind, format := "{type: "+tc.kind+"}", "{format: "+tc.format+"}"
+		for _, order := range [][2]string{{kind, format}, {format, kind}} {
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(
+				"    T: {allOf: [{properties: {f: "+order[0]+"}}, {properties: {f: "+order[1]+"}}]}\n"))
+			openapitest.RequireNoErrorDiags(t, diags)
+			assert.Equal(t, tc.want, propertyOf(t, doc, "T", "f").Type.Target, "%v", order)
+			assert.Empty(t, propertyOf(t, doc, "T", "f").Unmodeled, "%v", order)
+			for _, diagnostic := range diags {
+				assert.NotContains(t, diagnostic.Message, "declarations of field", "%v", order)
+			}
+		}
+	}
+}

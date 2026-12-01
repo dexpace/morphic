@@ -160,7 +160,38 @@ func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
 
 	assert.False(t, fields.Interned(at))
 	admits, exact := fields.Admits(at, merge.InstanceString)
-	assert.False(t, admits)
+	assert.Equal(t, merge.AdmitsSomeOfKind, admits)
 	assert.False(t, exact)
 	assert.False(t, fields.InDiscriminatorHierarchy(at))
+}
+
+// TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind pins what the fold reads
+// of a source against the instances of a kind: every one, none, or some, the
+// null among them, exactly, a note beside a `not`'s type saying nothing; a
+// `not` of a schema saying more than a type, or of a $ref, is read inexactly,
+// deciding nothing.
+func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
+	t.Parallel()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    NotStr: {not: {type: string}}\n"+
+		"    Min: {minimum: 5}\n    Loose: {not: {type: string, minLength: 1}}\n"+
+		"    NotRef: {not: {$ref: '#/components/schemas/Min'}}\n    NotNoted: {not: {type: string, description: d}}\n"))
+	fields := modelFields{c: lowerer.Ctx, ts: lowerer.Types}
+	for _, tc := range []struct {
+		name  string
+		kind  merge.JSONInstanceKind
+		want  merge.KindAdmission
+		exact bool
+	}{
+		{"NotStr", merge.InstanceString, merge.AdmitsNoneOfKind, true},
+		{"NotStr", merge.InstanceInteger, merge.AdmitsEveryOfKind, true},
+		{"NotStr", merge.InstanceNull, merge.AdmitsSomeOfKind, true},
+		{"Min", merge.InstanceInteger, merge.AdmitsSomeOfKind, true},
+		{"Loose", merge.InstanceInteger, merge.AdmitsSomeOfKind, false},
+		{"NotRef", merge.InstanceInteger, merge.AdmitsSomeOfKind, false},
+		{"NotNoted", merge.InstanceString, merge.AdmitsNoneOfKind, true},
+	} {
+		admits, exact := fields.Admits(ir.Provenance{Pointer: jsontext.Pointer("/components/schemas/" + tc.name)}, tc.kind)
+		assert.Equal(t, tc.want, admits, "%s, kind %d", tc.name, tc.kind)
+		assert.Equal(t, tc.exact, exact, "%s, kind %d", tc.name, tc.kind)
+	}
 }

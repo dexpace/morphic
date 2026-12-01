@@ -96,7 +96,7 @@ type nodeDetail struct {
 func (j typeJudge) detailOf(a, b extras) nodeDetail {
 	holdingValue, adoptable := fieldHolding(reflect.ValueOf(a.Encoding), reflect.ValueOf(b.Encoding))
 	um, umOK := unmodeledHolding(a.Common.Unmodeled, b.Common.Unmodeled, j.sites.walk)
-	judgedUm, _ := unmodeledHolding(judgedEntries(a.Common.Unmodeled), judgedEntries(b.Common.Unmodeled), j.sites.walk)
+	judgedUm, _ := unmodeledHolding(judgedAgainst(a.Common.Unmodeled, b.Kinds), judgedAgainst(b.Common.Unmodeled, a.Kinds), j.sites.walk)
 	ex, exOK := fieldHolding(reflect.ValueOf(a.Common.Examples), reflect.ValueOf(b.Common.Examples))
 	besideNotes := holdingValue.and(judgedUm)
 	holdingValue, adoptable = holdingValue.and(um).and(ex), adoptable && umOK && exOK && ex == bothNodesHoldPart
@@ -173,9 +173,9 @@ func unmodeledHolding(a, b ir.Unmodeled, walk FieldDeclarationContext) (holding,
 // to set it gives it. differ hears of each later one setting it otherwise, and
 // of each setting otherwise a field base sets, -1 naming base: by its index,
 // the index of the one it took the value from, the name a document spells the
-// field with, and which of others give that value. Base keeps its site and its
-// examples, which nothing adopts (detailOf).
-func adopt(base ir.TypeCommon, others []ir.TypeCommon, walk FieldDeclarationContext,
+// field with, and which of others give that value. Base keeps its site, its
+// examples (detailOf) and its Unmodeled (builder.meetEntries).
+func adopt(base ir.TypeCommon, others []ir.TypeCommon,
 	differ func(lost, kept int, field string, agrees func(k int) bool),
 ) ir.TypeCommon {
 	said := func(typeCommon ir.TypeCommon) reflect.Value {
@@ -191,7 +191,6 @@ func adopt(base ir.TypeCommon, others []ir.TypeCommon, walk FieldDeclarationCont
 	for i := range out.NumField() {
 		adoptField(own.Field(i), out.Field(i), theirs, i, jsonName(out.Type().Field(i)), differ)
 	}
-	base.Unmodeled = adoptUnmodeled(base.Unmodeled, others, walk, differ)
 	return base
 }
 
@@ -223,38 +222,4 @@ func adoptField(own, out reflect.Value, theirs []reflect.Value, i int, name stri
 func jsonName(f reflect.StructField) string {
 	name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 	return name
-}
-
-// adoptUnmodeled returns own with each key of others' Unmodeled it lacks, the
-// first to keep one giving it, its provenance with it. differ hears of a later
-// one keeping the key otherwise, and of one keeping otherwise a key own keeps,
-// with -1 for own. It writes to no map it was given.
-func adoptUnmodeled(own ir.Unmodeled, others []ir.TypeCommon, walk FieldDeclarationContext,
-	differ func(lost, kept int, field string, agrees func(k int) bool),
-) ir.Unmodeled {
-	out := maps.Clone(own)
-	takenFrom := map[string]int{}
-	for k, typeCommon := range others {
-		for _, key := range slices.Sorted(maps.Keys(typeCommon.Unmodeled)) {
-			entry := typeCommon.Unmodeled[key]
-			kept, ok := out[key]
-			switch {
-			case !ok:
-				if out == nil {
-					out = ir.Unmodeled{}
-				}
-				out[key], takenFrom[key] = entry, k
-			case !sameEntry(walk, kept, entry):
-				setter, taken := takenFrom[key]
-				if !taken {
-					setter = -1
-				}
-				differ(k, setter, key, func(other int) bool {
-					entry, holds := others[other].Unmodeled[key]
-					return holds && sameEntry(walk, kept, entry)
-				})
-			}
-		}
-	}
-	return out
 }

@@ -59,7 +59,7 @@ func (w *countingWalk) AnnotationsCarried(kept, other ir.TypeID) (alike, carried
 	return w.stubWalk.AnnotationsCarried(kept, other)
 }
 
-func (w *countingWalk) Admits(at ir.Provenance, kind JSONInstanceKind) (admits, exact bool) {
+func (w *countingWalk) Admits(at ir.Provenance, kind JSONInstanceKind) (admits KindAdmission, exact bool) {
 	w.asked++
 	return w.stubWalk.Admits(at, kind)
 }
