@@ -47,10 +47,10 @@ type keptEntry struct {
 	// share once the node settles, for its report.
 	reason ir.UnmodeledReason
 	// text is the value bounds the position's own node or holder keeps
-	// verbatim, its value text of another kind, textRoot says which, whose
+	// verbatim, its value of another kind, root saying which, whose
 	// Constraints hold none of them own keeps (keepTextBounds).
-	text     keySet
-	textRoot textRoot
+	text keySet
+	root boundRoot
 	// carried keeps each keyword the carrier holding the position has no field
 	// for, as it keeps its own, nil at a node.
 	carried CarrierKeepers
@@ -491,7 +491,7 @@ func claimOwnKeywords(loweringContext lowering.Ctx, ts *compile.Types, claims *a
 	diags = claimKeptAs(loweringContext, claims, site, kept, diags, keptAsResidue)
 	diags = append(diags, claimKeeping(loweringContext, claims, site, bs, keeping{keys: text, reason: ir.ReasonNoIRHome,
 		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTextBounds(loweringContext, unmodeled, bs, keys, at, keptEntryValue.textRoot)
+			return keepTextBounds(loweringContext, unmodeled, bs, keys, at, keptEntryValue.root)
 		}})...)
 	where := namesOf(keptEntryValue.entry).where
 	unhomedKeeping := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {

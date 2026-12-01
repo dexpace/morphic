@@ -106,11 +106,11 @@ func modelTakes(takes kindSet) kindSet {
 // keepTextBounds keeps each of bounds, value bounds schema writes, verbatim on
 // unmodeled, under openapi:<keyword> with no_ir_home, for a position whose
 // value is text of another kind, root says which, whose Constraints hold none
-// (textRoot), with an info at each: those written beside the position's own
+// (boundRoot), with an info at each: those written beside the position's own
 // keywords, and those an inline allOf entry keeps (claimOwnKeywords). The node
 // or carrier holding the position's bounds keeps them, and nothing else does.
 func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, bounds []string, pointer jsontext.Pointer,
-	root textRoot,
+	root boundRoot,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, keyword := range bounds {
@@ -125,7 +125,7 @@ func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 
 // keepTextBoundAs is keepTextBounds for one bound, keyword, kept under key.
 func keepTextBoundAs(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword, key string, pointer jsontext.Pointer,
-	root textRoot,
+	root boundRoot,
 ) []ir.Diagnostic {
 	kept, diags := annotation.PreserveNodeInto(unmodeled, key, keyNode(schema, keyword), ir.ReasonNoIRHome, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
 	if kept {
@@ -136,8 +136,8 @@ func keepTextBoundAs(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, sche
 
 // textBoundKept reports keyword, a bound written at pointer of text of root's
 // kind, kept verbatim (keepTextBounds).
-func textBoundKept(loweringContext lowering.Ctx, keyword string, pointer jsontext.Pointer, root textRoot) ir.Diagnostic {
-	return loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, pointer+ids.Ptr(keyword), "%s%s; kept verbatim under Unmodeled", keyword, root.boundsNone())
+func textBoundKept(loweringContext lowering.Ctx, keyword string, pointer jsontext.Pointer, root boundRoot) ir.Diagnostic {
+	return loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, pointer+ids.Ptr(keyword), "%s%s; kept verbatim under Unmodeled", keyword, root.boundsNone(keyword))
 }
 
 // keepMetTextBound keeps met, the value the writers of the bound keyword meet
@@ -146,12 +146,12 @@ func textBoundKept(loweringContext lowering.Ctx, keyword string, pointer jsontex
 // written at pointer, whose Constraints hold none (keepTextBounds), with an
 // info naming the value.
 func keepMetTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keyword string, met ir.RawValue, pointer jsontext.Pointer,
-	root textRoot,
+	root boundRoot,
 ) []ir.Diagnostic {
 	at := pointer + ids.Ptr(keyword)
 	annotation.PreserveInto(unmodeled, annotation.EntryKey("", keyword), met, ir.ReasonNoIRHome, loweringContext.Place().At(at))
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
-		"%s%s; its writers meet in %s, kept under Unmodeled", keyword, root.boundsNone(), met)}
+		"%s%s; its writers meet in %s, kept under Unmodeled", keyword, root.boundsNone(keyword), met)}
 }
 
 // exclusiveIsBoolean reports whether schema spells an exclusive bound as a
@@ -414,7 +414,7 @@ func referenceConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 // the position schema is written at, at pointer, or of the principal standing
 // for it, those of homes.heldText it and the position's own schema beside its
 // allOf (foldedEntries' Beside) write: its value is text of another kind
-// (textRoot.heldKept), so its Constraints hold none of them (keepTextBounds).
+// (boundRoot.heldKept), so its Constraints hold none of them (keepTextBounds).
 // The position, the outermost writer, takes the plain key; a principal
 // writing a bound alike is that one writing, and one writing it otherwise
 // takes its entry key. An allOf entry writing one keeps it as its own

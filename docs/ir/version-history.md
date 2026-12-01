@@ -1414,4 +1414,14 @@ it sees. Changes made together in one bump are listed together under it.
   a number written as text is kept so too, where it was kept `degraded_lowering`, and the info reporting a
   bound kept beside a number written as text moves from `openapi/degraded-construct` to
   `openapi/unhomed-construct`. On the golden spec, 50 schema objects move 51 keywords
-  ([`string-formats`](../compilers/openapi.md#string-formats)).
+  ([`string-formats`](../compilers/openapi.md#string-formats)). Every bound binds only the kind its
+  node's value is: a numeric bound beside `unixtime` on a `number` or an `integer`, which bounds the
+  seconds an instant is written as, is kept so too, where the `Constraints` of the `Scalar`, of an
+  alias over a reference to one or of a carrier over one held it
+  ([`numeric-formats`](../compilers/openapi.md#numeric-formats)). An `Enum`'s root is its
+  `ValueType`, and a `Union` of literals' each `Literal`'s, rather than the `format` beside its
+  members: an `Enum` of `string` whose members are no value of that format, and a reference to one,
+  holds a length or a `pattern` where it kept it, an `Enum` a conjunct's `format` alone types as an
+  instant keeps one where it held it, and a numeric bound beside an `Enum` of `string` is kept
+  `degraded_lowering` where it was kept `no_ir_home` ([`constraints`](../compilers/openapi.md#constraints)).
+  The golden spec, which writes neither, compiles as before.

@@ -27,21 +27,26 @@ type Constraints struct {
 ```
 
 Constraints speak of the value, the instance of the node's logical type, and never of its wire form
-([the type table](../emitters/contract/type-table.md#a-row-keyed-by-an-encoding)). A keyword of the
-text, a length or a pattern, binds only text: it reaches a node's `Constraints` only
-where the node's value is that text, a `Scalar` whose chain's root is `string` or `any` and whose
-encodings name no `WireType`, or `bytes` no encoding names, whose length counts octets; an `Enum`
-whose `ValueType` is `string`; or a `Union` whose variants of the text's kind are such text or
-string `Literal`s. Wherever the value is text of another kind, for every other root (an instant, a
-date, a time, a duration, a `uuid`, a `url`, bytes written as base64, a number written as its
-text), the bound says nothing of the value: the length of the text an `int64` or an instant
-travels as bounds no `int64` and no instant. A compiler keeps it verbatim
-([boundaries](./boundaries.md)), with `ReasonNoIRHome`, on the node or carrier that wrote it,
-rather than move it onto the value, and keeps so a numeric bound written beside a number written as
-text, which JSON Schema applies to no string. A numeric bound reaches `Constraints` only where
-the root takes numbers carried as JSON numbers, or is `any`. The OpenAPI compiler does so for every
-root ([`string-formats`](../compilers/openapi.md#string-formats)), but it still holds a numeric
-bound beside `format: unixtime` on a number or an integer as a bound of the instant (#1851).
+([the type table](../emitters/contract/type-table.md#a-row-keyed-by-an-encoding)). So a bound binds
+only the kind its node's value is: it reaches a node's `Constraints` only where the node's root kind
+is the bound's wire kind, the kind of instance the bound applies to. A length or a pattern reaches
+it where the value is that text: a `Scalar` whose chain's root is `string` or `any` and whose
+encodings name no `WireType`, or `bytes` no encoding names, whose length counts octets. A numeric
+bound reaches it where the value is that JSON number: a `Scalar` whose chain's root is a numeric
+primitive no `WireType` carries, or `any`. An `Enum`'s root is its `ValueType`, so an `Enum` of
+`string` or `bytes` takes the length and pattern, one of a numeric type the numeric bounds, and one
+of `any` both. A `Union` takes a bound where each variant of the bound's kind is such a value or a
+`Literal` whose `ValueType` is such a root. Wherever the instance is the written form of a value of
+another kind, the bound says nothing of the value, for every such root: one written as text (an
+instant, a date, a time, a duration, a `uuid`, a `url`, bytes written as base64, a number written as
+its text) and one written as a number (an instant's seconds since the epoch). The length of the text
+an `int64` or an instant travels as bounds no `int64` and no instant, and a minimum of the seconds
+an instant travels as bounds no instant. A compiler keeps such a bound verbatim
+([boundaries](./boundaries.md)), with `ReasonNoIRHome`, on the node or carrier that wrote it, rather
+than move it onto the value, and keeps so a numeric bound written beside a number written as text,
+which JSON Schema applies to no string. The OpenAPI compiler does so for every root
+([`string-formats`](../compilers/openapi.md#string-formats),
+[`numeric-formats`](../compilers/openapi.md#numeric-formats)).
 
 A count field, `MinLength`, `MaxLength`, `MinItems`, `MaxItems`, `MinProperties` or `MaxProperties`,
 holds a count from 0 to 2^63−1. A source may write a larger one, as JSON Schema's counts have no
@@ -59,9 +64,8 @@ union, which admits what any of its branches does, and a set of values, which ad
 kinds, and every type where none of them declares one. It keeps one written beside other types
 verbatim under `Unmodeled` with `ReasonDegradedLowering`: beside them, it bounds nothing they admit,
 so a length written beside a reference to a list bounds nothing the reference names, and a numeric
-bound beside a set of strings nothing the set holds. An encoded value holds those of them the
-paragraph above places on it: none of a text written as another kind, and a numeric bound beside a
-number written as an instant.
+bound beside a set of strings nothing the set holds. An encoded value holds none the paragraph
+above keeps: none of the text or the number a value of another kind is written as.
 
 A bound has one home, the node a use owns, else its carrier
 ([annotations](./annotations.md#one-structural-home-per-declaration)), and stands only on a node

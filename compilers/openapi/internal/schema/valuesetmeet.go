@@ -253,15 +253,15 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 	site := standingValueSet(schema, pointer, st)
 	site.unionMembers = true
 	takes := meetBoundKinds(loweringContext, schema, reading.meetMembers)
-	homes := boundHomes{value: takes}.heldOver(boundRootOf(loweringContext, schema), takes)
 	entries := make([]enumEntry, 0, len(reading.meetMembers))
 	for i, member := range reading.meetMembers {
 		entries = append(entries, enumEntry{node: member.node, val: member.value, at: pointer + member.rel, index: i})
 	}
 	var diags []ir.Diagnostic
 	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td, nodeDiags := enumNode(loweringContext, ts, site, common, entries, homes)
+		td, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes)
 		diags = append(diags, nodeDiags...)
+		homes := valueSetHomes(takes, valueSetNodeRoot(loweringContext, site, td, entries))
 		if enum, isEnum := td.(*ir.Enum); isEnum {
 			enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, homes, diags)
 		}
@@ -297,7 +297,7 @@ func lowerMeetPastBudget(loweringContext lowering.Ctx, ts *compile.Types, schema
 
 // meetBoundKinds is the kinds whose value bounds the node a union of value
 // sets beside schema lowers to holds, members being those the body admits: as
-// a flat enum of them takes them (valueSetSite.homes), those of the
+// a flat enum of them takes them (valueSetSite.boundTakes), those of the
 // members, null aside, that schema's position admits, or every scalar kind
 // where there is no member.
 func meetBoundKinds(loweringContext lowering.Ctx, schema *statement.Schema, members []unionMember) kindSet {

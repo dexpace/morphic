@@ -18,7 +18,7 @@ import (
 // boundHomes says which bounds the position an allOf is written at has a field
 // for, so that an entry writing one folds there: the value bounds that apply to
 // a value of the kinds value (keywordAppliesTo), and the collection bounds;
-// those a value of text of another kind keeps verbatim (textRoot); and what
+// those a value of text of another kind keeps verbatim (boundRoot); and what
 // its builder reads off whichever conjunct writes it: the `items` group a List
 // or a Tuple reads (elementWriter), the format a Scalar takes (voicedFormat),
 // and the content vocabulary one over a string takes.
@@ -26,12 +26,12 @@ type boundHomes struct {
 	value      kindSet
 	collection bool
 	// otherText is the value bounds the Scalar built for the position keeps
-	// verbatim, its value text of another kind (textRoot.ownKept), as its
+	// verbatim, its value text of another kind (boundRoot.ownKept), as its
 	// build and the keepers of its voices keep them; heldText those the node
 	// or carrier holding the position's bounds over such a value keeps itself
 	// (keepHeldText), which it reads; root what that text is of.
 	otherText, heldText keySet
-	root                textRoot
+	root                boundRoot
 	// textKeeps is the value bounds a type list's variant carrying text of
 	// another kind takes of its voices, the met value kept (textVoiceBounds).
 	textKeeps keySet
@@ -67,9 +67,9 @@ func (h boundHomes) valueReads(schema *statement.Schema) keySet {
 }
 
 // heldOver returns h holding, of the bounds of the kinds it holds, none of a
-// string's where root, what the value is the text of, is no text, and keeping
+// kind root, what the value is, marks as written as another value, and keeping
 // those itself (heldText), admits the kinds the position admits.
-func (h boundHomes) heldOver(root textRoot, admits kindSet) boundHomes {
+func (h boundHomes) heldOver(root boundRoot, admits kindSet) boundHomes {
 	h.root, h.heldText = root, root.heldKept(admits)
 	h.value = root.heldTakes(h.value)
 	return h
@@ -138,7 +138,8 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		if twin := refinement.besideRef.twinOf(entry.schema.Schema); twin != "" {
 			return typingHomes(entry.schema.Schema, entry.schema.Schema, twinTyping(typingOf(loweringContext, entry.schema.Schema), twin), takes)
 		}
-		homes := nodeHomes(loweringContext, entry.schema.Schema, principalDispatch(*entry), takes, root)
+		principal := principalDispatch(*entry)
+		homes := nodeHomes(loweringContext, entry.schema.Schema, principal, takes, heldRoot(loweringContext, refinement, schema, pointer, principal, root))
 		if homes.otherText != 0 {
 			voices := stand{of: schema, at: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
 			homes = textHomes(loweringContext, homes, entry.schema.Schema, entry.pointer, voices, takes)
@@ -149,11 +150,24 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	if refined && refinement.sharesNoMember && dispatch.won == "" {
 		return boundHomes{} // the closed empty Enum of $ref sets (lowerRefSets)
 	}
-	homes := nodeHomes(loweringContext, schema, dispatch, takes, root)
+	homes := nodeHomes(loweringContext, schema, dispatch, takes, heldRoot(loweringContext, refinement, schema, pointer, dispatch, root))
 	if homes.otherText != 0 {
 		homes = textHomes(loweringContext, homes, schema, pointer, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), takes)
 	}
 	return homes
+}
+
+// heldRoot returns the boundRoot of the node the position schema, written at
+// pointer and refined as refinementValue says, builds by dispatchValue: an
+// enum's, its ValueType's (valueSetRootAt), as its build reads it
+// (valueSetHomes), and any other's root, what its schemas read say.
+func heldRoot(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, pointer jsontext.Pointer,
+	dispatchValue dispatch, root boundRoot,
+) boundRoot {
+	if dispatchValue.won == "enum" {
+		return valueSetRootAt(loweringContext, refinementValue, schema, pointer)
+	}
+	return root
 }
 
 // textHomes returns homes, those of the node principal, written at pointer,
@@ -220,7 +234,7 @@ type textVoices struct {
 // root, each bound whose met value t keeps from one of voices or keeps itself,
 // and returns the reports (keepTextBounds, keepMetTextBound).
 func (t textVoices) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, voices []annotation.FoldedAllOfEntry, pointer jsontext.Pointer,
-	root textRoot,
+	root boundRoot,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for i, voice := range voices {
@@ -255,7 +269,7 @@ type metWriting struct {
 }
 
 // textVoiceBounds returns what a node carrying text of another kind takes of
-// the value bounds of keys, those it keeps (textRoot.ownKept), list and voices,
+// the value bounds of keys, those it keeps (boundRoot.ownKept), list and voices,
 // the conjuncts list is read beside, write (#2117). The writers of each bound
 // meet as any bound's do (boundReading),
 // and the node keeps the writing of the value they meet in, the list's before
@@ -411,9 +425,9 @@ func ownBound(loweringContext lowering.Ctx, schema *statement.Schema, keyword st
 // those the Scalar built for each type typingOf names takes; a List's or a
 // Tuple's collection bounds, a type list's variant's among them; a union's
 // value bounds where it is the node, none beside it (hasUnionSiblings); and
-// an object's property counts. An enum or a union holds none of text of
-// another kind, root saying what its position's text is of (heldOver).
-func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchValue dispatch, takes kindSet, root textRoot) boundHomes {
+// an object's property counts. An enum or a union holds none of a kind root
+// marks (heldOver), an enum's root being its ValueType's (heldRoot).
+func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchValue dispatch, takes kindSet, root boundRoot) boundHomes {
 	switch dispatchValue.won {
 	case "const":
 		return boundHomes{}
@@ -441,7 +455,7 @@ func typingHomes(schema, content *statement.Schema, typingValue typing, takes ki
 		homes.value |= typeHomes.value
 		homes.collection = homes.collection || typeHomes.collection
 		homes.otherText |= typeHomes.otherText
-		homes.root = max(homes.root, typeHomes.root)
+		homes.root |= typeHomes.root
 		homes.elements = homes.elements || typeHomes.elements
 		homes.format = homes.format || typeHomes.format
 		homes.content = homes.content || typeHomes.content
@@ -461,13 +475,13 @@ func typeHome(schema, content *statement.Schema, st statement.JSONSchemaTypeName
 	default:
 		// A type list's variant takes the format only where no other listed
 		// type pairs with it (variantFormat), as lowerTypeVariant builds it.
-		root := shapeTextRoot(content, st, scalarShapeOf(content, st, variantFormat(writtenFormat(schema), st, types)))
-		if root == rootText {
+		root := shapeBoundRoot(content, st, scalarShapeOf(content, st, variantFormat(writtenFormat(schema), st, types)))
+		if root == rootIsValue {
 			return boundHomes{value: takes & typeKinds(st), format: true, content: takesContent(typeKinds(st))}
 		}
-		// Its string instances are text of another kind, whose bounds it keeps;
-		// a number written as text takes no content vocabulary.
-		return boundHomes{otherText: root.ownKept(), root: root, value: takes & typeKinds(st) &^ kindString, format: true,
-			content: root == rootValue && takesContent(typeKinds(st))}
+		// Its instances are written as a value of another kind, whose bounds
+		// it keeps; a number written as text takes no content vocabulary.
+		return boundHomes{otherText: root.ownKept(), root: root, value: root.heldTakes(takes & typeKinds(st)), format: true,
+			content: root&rootTextOfNumber == 0 && takesContent(typeKinds(st))}
 	}
 }

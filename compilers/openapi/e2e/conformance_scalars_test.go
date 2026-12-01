@@ -369,6 +369,14 @@ func assertEncodedFormats(t *testing.T, doc *ir.Document, model *ir.Model) {
 	minLength := unmodeledEntry(t, sc.Unmodeled, "openapi:minLength")
 	assert.Equal(t, ir.ReasonNoIRHome, minLength.Reason, "the Scalar keeps it verbatim")
 	assert.Equal(t, ir.RawValue("29"), minLength.Value)
+	resetAt, ok := propertyByWire(model, "resetAt")
+	require.True(t, ok)
+	seconds, ok := doc.Types[resetAt.Type.Target].(*ir.Scalar)
+	require.True(t, ok)
+	assert.Nil(t, seconds.Constraints, "a minimum of the seconds an instant is written as bounds no instant")
+	minimum := unmodeledEntry(t, seconds.Unmodeled, "openapi:minimum")
+	assert.Equal(t, ir.ReasonNoIRHome, minimum.Reason, "the Scalar keeps it verbatim")
+	assert.Equal(t, ir.RawValue("0"), minimum.Value)
 }
 
 // assertSelectedPrimitives pins the table's pairings this spec writes: each

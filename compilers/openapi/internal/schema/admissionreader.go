@@ -279,10 +279,14 @@ func (w *admissionReader) written(schema *statement.Schema, nullable bool) admit
 		out.items = items
 	}
 	if form, ok := formOf(schema); ok {
-		out.forms, out.text = []scalarForm{form}, formTextRoot(schema)
+		out.forms, out.root = []scalarForm{form}, formBoundRoot(schema)
 		if form.listed && form.primitive.StrictlyWithin(ir.PrimitiveInteger) {
 			out.kinds &= kindInteger | kindNull
 		}
+	}
+	if root, set := writtenSetRoot(w.c, schema); set {
+		// A value set's members are what its node's ValueType types them.
+		out.root = root
 	}
 	if enumWritten(schema) {
 		out = out.and(w.valueSet(valueSetOf{schema, "enum"}, schema.Enum()))
