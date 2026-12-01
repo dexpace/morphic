@@ -256,9 +256,8 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 
 - **Rule.** A PR drifted from `main` conflicts with any head, so only the files a head adds to the
   PR's conflicts with `main` are the change's. Where a conflict leaves no merged tree, search the
-  PR's added lines for each removed name,
-  `git diff "$(git merge-base origin/main <pr head>)" <pr head> | grep '^+'`, and report that no
-  test ran on that merge; a claim needing a tree takes
+  PR's added lines for each removed name, `git diff "origin/main...<pr head>" | grep '^+'`, and
+  report that no test ran on that merge; a claim needing a tree takes
   `references/merging-main.md#claim-on-the-other-heads-tree`.
 - **Why.** Twelve of 26 open PRs conflicted with a head, each conflict their own with `main`, and
   none left a tree to test (#1583).
