@@ -321,7 +321,7 @@ func keepTextAround(loweringContext lowering.Ctx, ts *compile.Types, st stand, b
 // textBounds is the keeping of bounds, the value bounds schema, written at
 // pointer, writes on a Scalar carrying text of root's kind, which holds none
 // of them (keepTextBounds).
-func textBounds(loweringContext lowering.Ctx, schema *statement.Schema, bounds []string, pointer jsontext.Pointer, root textRoot) keeping {
+func textBounds(loweringContext lowering.Ctx, schema *statement.Schema, bounds []string, pointer jsontext.Pointer, root boundRoot) keeping {
 	return keeping{keys: bounds, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, root)
 	}}

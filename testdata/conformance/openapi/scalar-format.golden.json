@@ -220,6 +220,16 @@
       "anonymous": true,
       "docs": {},
       "sensitive": false,
+      "unmodeled": {
+        "openapi:minimum": {
+          "reason": "no_ir_home",
+          "value": 0,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Holder/properties/resetAt/minimum"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Holder/properties/resetAt"
@@ -227,10 +237,6 @@
       "base": {
         "target": "type/primitive/datetime_offset",
         "nullable": false
-      },
-      "constraints": {
-        "min": "0",
-        "uniqueItems": false
       },
       "encoding": {
         "name": "unixTimestamp",
@@ -1322,6 +1328,15 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Holder/properties/modified/minLength"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/unhomed-construct",
+      "message": "minimum bounds the number a value of another kind is written as, not the value its Constraints speak of: a bound binds only the kind its node's value is; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Holder/properties/resetAt/minimum"
       }
     }
   ],

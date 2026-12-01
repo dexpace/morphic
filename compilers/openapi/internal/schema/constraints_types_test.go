@@ -141,17 +141,17 @@ func boundLiteral(keyword string) string {
 // TestConstraints_ABoundIsReadWhereItsTypeTakesIt pins every value bound beside
 // each of the six types, a number hoisted as a Scalar for its format, and a
 // string or integer a format encodes as an instant or bytes, at a component, a
-// property, items and a parameter: it
-// reaches Constraints exactly where the type is one it applies to, and is kept
-// verbatim under openapi:<keyword> once, with one info, everywhere else
-// (docs/compilers/openapi.md#constraints). A length or a pattern of a string
-// an instant or bytes are written as binds only text, so it is kept with no IR
-// home and one info at the keyword (docs/ir/constraints.md#constraints).
+// property, items and a parameter: it reaches Constraints exactly where the
+// type is one it applies to, and is kept verbatim once, with one info,
+// everywhere else (docs/compilers/openapi.md#constraints). A bound binds only
+// the kind its node's value is, so one of the text or the seconds an instant
+// or bytes are written as is kept with no IR home
+// (docs/ir/constraints.md#constraints).
 func TestConstraints_ABoundIsReadWhereItsTypeTakesIt(t *testing.T) {
 	t.Parallel()
 	shapes := map[string]struct {
 		typ, shape string
-		otherText  bool
+		otherKind  bool
 	}{
 		"string": {"string", "type: string", false}, "integer": {"integer", "type: integer", false},
 		"number": {"number", "type: number", false}, "boolean": {"boolean", "type: boolean", false},
@@ -159,7 +159,7 @@ func TestConstraints_ABoundIsReadWhereItsTypeTakesIt(t *testing.T) {
 		"formatted number":      {"number", "type: number, format: x-mine", false},
 		"string as an instant":  {"string", "type: string, format: http-date", true},
 		"string as bytes":       {"string", "type: string, format: base64url", true},
-		"integer as an instant": {"integer", "type: integer, format: unixtime", false},
+		"integer as an instant": {"integer", "type: integer, format: unixtime", true},
 	}
 	for keyword, takers := range boundTypes {
 		for name, tc := range shapes {
@@ -170,7 +170,7 @@ func TestConstraints_ABoundIsReadWhereItsTypeTakesIt(t *testing.T) {
 				taken := slices.Contains(takers, tc.typ)
 				for _, site := range sitesOf(t, doc) {
 					infos := diagsAtPointer(diags, diag.DegradedConstruct, site.pointer)
-					if taken && tc.otherText {
+					if taken && tc.otherKind {
 						assert.False(t, site.holds(keyword), site.pointer)
 						assert.Equal(t, 1, site.keeps(keyword), site.pointer)
 						assert.Empty(t, infos, site.pointer)

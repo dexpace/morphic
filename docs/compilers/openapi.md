@@ -6217,8 +6217,9 @@ reaching any conjunct, and lower as written flat, the format kept where it is wr
 of the text, a length or a `pattern`, binds only text, as `Constraints` speak of the value
 ([constraints](../ir/constraints.md#constraints)): it reaches the `Constraints` of a node whose
 value is that text, a `Scalar` whose chain ends on `string` or the top type with no `WireType`, or
-on `binary`'s `bytes`, whose length counts octets, an `Enum` whose `ValueType` is `string`, or a
-`Union` whose string variants are such text or string `Literal`s. Beside a string whose value is of
+on `binary`'s `bytes`, whose length counts octets, an `Enum` whose `ValueType`, its root, is
+`string`, or a `Union` whose string variants are such text or `Literal`s whose `ValueType` is
+`string` ([`constraints`](#constraints)). Beside a string whose value is of
 another kind, every other pairing above (an instant, a date, a time, a duration, a `uuid`, a
 `url`, `byte`'s or `base64url`'s bytes, `http-date`'s or a string `unixtime`'s instant) and a
 number written as its text, it is kept verbatim under `openapi:<keyword>` (`no_ir_home`) with an
@@ -6294,20 +6295,26 @@ hoisted `Scalar` over the type's primitive that keeps the format as `Encoding.Na
 `contentEncoding` beside a `string`'s `unixtime` takes that field, and the format is kept verbatim
 under `openapi:format` (`no_ir_home`) with an info `openapi/degraded-construct` at it; beside a
 number's format it applies to strings alone and takes nothing from it
-([`content-vocabulary`](#content-vocabulary)). Beside a type array, a format the table pairs with a
+([`content-vocabulary`](#content-vocabulary)). A numeric bound beside `unixtime` on a `number` or an
+`integer` bounds the seconds the instant is written as, not the instant the `Scalar`'s
+`Constraints` speak of, so it is kept verbatim under `openapi:<keyword>` (`no_ir_home`) with an
+info `openapi/unhomed-construct` at it, on the node or carrier that wrote it, as
+[`string-formats`](#string-formats) keeps a length beside an instant written as text: on the
+`Scalar` the format hoists, on an alias over a reference to one, decided from the referent's
+schema, on a carrier over such a reference, on a type list's variant and on a `Union` a branch of
+which is such seconds. Beside a type array, a format the table pairs with a
 listed number is that variant's alone, so a width beside `integer` and `number` is both variants'
 ([`type-arrays`](#type-arrays)).
 
 - Cases: `scalar-format`
-- Codes: `openapi/degraded-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unhomed-construct`
 - Tests: `schema.TestScalar_NumericFormatPairings`,
   `schema.TestScalar_EncodedFormatPairings`,
+  `schema.TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt`,
+  `schema.TestBoundRoot_ANumericBoundBesideAnInstantsSecondsIsKept`,
   `schema.TestContentVocabulary_KeptWhereNoEncodingHolds`,
   `schema.TestContentVocabulary_ANumberTakesNone`,
   `schema.TestLower_ATypeArraysFormatIsTheVariantsItPairsWith`
-- Status: partly built: a numeric bound beside `unixtime` on a `number` or an `integer` lands in the
-  `Scalar`'s `Constraints`, which speak of the instant, though it bounds the seconds it travels as
-  (#1851).
 
 ### `password`
 
@@ -6556,10 +6563,17 @@ instances of one kind and lets any other through (JSON Schema Validation 2020-12
 the numeric bounds, the exclusive ones among them, where it admits `integer` or `number`,
 `minLength`, `maxLength` and `pattern` where it admits `string`, the collection bounds where it
 admits `array`, and `minProperties` and `maxProperties` where it admits `object`; `boolean` and
-`null` take none. A length or a `pattern` binds only text, and a numeric bound a number written as
-text binds no more: beside a string whose value is of another kind, one written as text, neither
-reaches `Constraints`, each kept verbatim on the node or carrier that wrote it
-([`string-formats`](#string-formats)). The types a position admits are those its node lowers from: the kinds its own
+`null` take none. A bound binds only the kind its node's value is
+([constraints](../ir/constraints.md#constraints)): beside a string whose value is of another kind,
+written as its text, a length and a `pattern`, beside a number written as text a numeric bound too,
+and beside a number whose value is of another kind, an instant's seconds, a numeric bound, reach no
+`Constraints`, each kept verbatim under `openapi:<keyword>` (`no_ir_home`) with an info
+`openapi/unhomed-construct` on the node or carrier that wrote it ([`string-formats`](#string-formats),
+[`numeric-formats`](#numeric-formats)). An `Enum`'s root is its `ValueType`, and a `Union` of
+literals' each `Literal`'s, so what its members are, not the `format` beside them, decides:
+`{type: string, format: date-time, enum: [abc], maxLength: 3}`, whose member is no instant, is an
+`Enum` of `string` holding the length, a reference to it holds one beside it, and an enum an `allOf`
+entry's `format` alone types as instants keeps one. The types a position admits are those its node lowers from: the kinds its own
 `type` declares and the members of its `enum` or `const` have, that every schema it names admits
 too: what its `$ref` lands on, the keywords beside each `$ref` of the chain read with it, each
 `allOf` entry, a `oneOf` or `anyOf`, which admits what any of its branches does, a branch of null
@@ -6646,8 +6660,10 @@ bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
 - Cases: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`,
   `enum-bounds`
 - Codes: `openapi/invalid-numeric-literal`, `openapi/invalid-exclusive-bound`,
-  `openapi/degraded-construct`
+  `openapi/degraded-construct`, `openapi/unhomed-construct`
 - Tests: `schema.TestConstraints_ABoundIsReadWhereItsTypeTakesIt`,
+  `schema.TestBoundRoot_AnEnumsRootIsItsValueType`,
+  `schema.TestBoundRoot_AReferencedValueSetIsReadByItsNodesType`,
   `e2e.TestValueAdmission_AValueSetsTextBoundJudgesItsTextMembers`,
   `schema.TestConstraints_SeveralBoundsATypeCannotTakeDrawOneReport`,
   `schema.TestConstraints_APositionDeclaringNoTypeReadsEveryBound`,

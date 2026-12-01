@@ -54,9 +54,9 @@ type outcomeKeeps struct {
 	cutBy string
 	// textMet is what the writers of the bounds of the node carrying text of
 	// another kind the position lowers to meet in (boundHomes.textMet), and
-	// textRoot what that text is of.
-	textMet  textVoices
-	textRoot textRoot
+	// root what that text is of.
+	textMet textVoices
+	root    boundRoot
 	// setsApart marks a refinement whose value sets share no member, which its
 	// one warning reports, so no conjunct keeping one reports it apart, and
 	// setsBesideEmpty one whose `enum: []` is the one fact beside sets sharing
@@ -95,7 +95,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	}
 	typed := refinedValueType(loweringContext, refinement, schema, pointer)
 	homes := homesAt(loweringContext, schema, target, pointer)
-	otherOutcomeKeeps.textMet, otherOutcomeKeeps.textRoot = homes.textMet, homes.root
+	otherOutcomeKeeps.textMet, otherOutcomeKeeps.root = homes.textMet, homes.root
 	standing := standsAtPosition(loweringContext, refinement, target, pointer)
 	if refinement.principal != nil {
 		degraded, validation := keptUnion(loweringContext, schema)
@@ -186,7 +186,7 @@ func finishEntryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, re
 	pair, constElected bool, pointer jsontext.Pointer,
 ) {
 	for i := range entries {
-		entries[i].text, entries[i].textRoot = homes.otherText|homes.heldText, homes.root
+		entries[i].text, entries[i].root = homes.otherText|homes.heldText, homes.root
 		entries[i].contentKeptBeside = refinementValue.besideRef.keepsContentOf(entries[i].entry.schema.Schema)
 		entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinementValue, entries[i], pair)
 		if constElected {
@@ -732,7 +732,7 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, ts *c
 	for _, keyword := range slices.Sorted(maps.Keys(k.textMet.values)) {
 		for _, writer := range k.textMet.consumed[keyword] {
 			if writer == schema {
-				claimKeeping(loweringContext, claims, positionSite(k.comp.pointer), schema, textBounds(loweringContext, schema, []string{keyword}, pointer, k.textRoot))
+				claimKeeping(loweringContext, claims, positionSite(k.comp.pointer), schema, textBounds(loweringContext, schema, []string{keyword}, pointer, k.root))
 				continue
 			}
 			at := slices.IndexFunc(k.comp.entries, func(allOfEntryValue allOfEntry) bool {
@@ -743,9 +743,9 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, ts *c
 			}
 			entry := k.comp.entries[at]
 			site := entrySiteAt(k.comp, entry.pointer, annotation.WritesBeside)
-			kept := keptEntry{entry: entry, residue: []string{keyword}, own: []string{keyword}, text: keyBit(keyword), textRoot: k.textRoot}
+			kept := keptEntry{entry: entry, residue: []string{keyword}, own: []string{keyword}, text: keyBit(keyword), root: k.root}
 			claims.AddEntry(keptEntrySite(loweringContext, ts, k.comp, kept, site, report))
-			claimKeeping(loweringContext, claims, site, writer, textBounds(loweringContext, writer, []string{keyword}, entry.pointer, k.textRoot))
+			claimKeeping(loweringContext, claims, site, writer, textBounds(loweringContext, writer, []string{keyword}, entry.pointer, k.root))
 		}
 	}
 }
@@ -786,7 +786,7 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, ts *compi
 			return keepTagBeside(loweringContext, ts, unmodeled, schema, keys, pointer)
 		}},
 		{keys: k.text, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, k.textRoot)
+			return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, k.root)
 		}},
 		{keys: k.validation, reason: ir.ReasonValidationOnly, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			diags := make([]ir.Diagnostic, 0, len(keys))
