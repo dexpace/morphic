@@ -34,13 +34,13 @@ busy machine measures the machine.
   (`references/reading-a-run.md#check-the-base-build`).
 - Build the head in the command that measures it: no revision tells a stale build of an uncommitted
   tree from a fresh one (`references/reading-a-run.md#build-head-where-measured`).
-- Planting the defect a cost test names applies here as anywhere: a quadratic loop, an uncharged
-  step, an eager render.
+- Plant the defect a cost test names: a quadratic loop, an uncharged step, an eager render.
 
 ## References
 
 - `references/cost-tests.md`: tests that pin a cost: counting work, marginal growth, allocation
   counts under instrumentation, seams, renders, process-wide counters, write boundaries.
 - `references/finding-cost.md`: where cost hides: claims, later stages, fuzz workers, profile
-  shares, callers, switch arms, generated shapes, quadratic appends, escapes, reused maps.
+  shares, callers, switch arms, generated shapes, quadratic appends and escapes, escape sites,
+  reflect iterators, reused maps.
 - `references/reading-a-run.md`: taking a reading: builds, counters, runs, controls, durations.
