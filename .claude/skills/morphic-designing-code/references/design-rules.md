@@ -184,14 +184,14 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** Add no wrapper, re-export or helper that only forwards a call or supplies one argument:
   call the function. Add an interface only for a second implementation or a seam a test uses, and
-  an option only with a production caller setting it. The second user decides where code goes,
-  not what is built before it exists.
+  an option or parameter only where production sets it. The second user decides where code goes,
+  not what is built beforehand.
 - **Why.** Three of the hoisting helpers' six methods were one-line delegations (#195), four
   wrappers only supplied the source index and swallowed diagnostics (#199), and a re-export gave one
   call two spellings and a false dependency (#1100). Members only tests reached were removed, and
   are now refused (#1122).
 - **Probe.** Each new function does more than call another, each new interface has two
-  implementations or a test seam, each new option a production caller;
+  implementations or a test seam, each new option or parameter a production caller;
   `go test ./internal/archtest` passes.
 
 ## Weigh a maintained tool's feature before a hand-rolled mechanism
