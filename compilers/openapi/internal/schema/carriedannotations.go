@@ -35,20 +35,13 @@ func (m *sameMeaning) carries(kept, other ir.TypeID) bool {
 }
 
 // chainAnnotations returns the annotations the node id names gives, with
-// those of each node its chain of bare aliases reaches (bareAlias), as far as
-// the judgment's bound.
+// those of each node its chain of bare aliases reaches (bareAliasChain).
 func (m *sameMeaning) chainAnnotations(id ir.TypeID) map[givenAnnotation]bool {
 	items := map[givenAnnotation]bool{}
-	for range maxMeaningPairs {
-		node, held := m.nodes.node(id)
-		for _, item := range annotationsOf(node, held) {
+	for at := range m.bareAliasChain(id) {
+		for _, item := range annotationsOf(m.nodes.node(at)) {
 			items[item] = true
 		}
-		base, bare := bareAlias(node, held)
-		if !bare {
-			break
-		}
-		id = base
 	}
 	return items
 }
