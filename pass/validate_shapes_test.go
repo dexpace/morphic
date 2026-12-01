@@ -129,6 +129,25 @@ func TestValidate_ADefaultIsHeldToTheShapeOfItsType(t *testing.T) {
 	}
 }
 
+// TestValidate_ANonFiniteElementOfAListOfFloatsIsOneOfItsValues holds a
+// default's elements to a list of float64: an infinity and a NaN are values of
+// the element type and draw nothing, and a string draws the finding.
+func TestValidate_ANonFiniteElementOfAListOfFloatsIsOneOfItsValues(t *testing.T) {
+	t.Parallel()
+	floats := &ir.List{ID: "type/floats", ElementType: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveFloat64)}}
+	for name, tc := range map[string]struct {
+		elements []ir.Value
+		want     int
+	}{
+		"an infinity and a NaN": {[]ir.Value{{Kind: ir.ValueInfinity}, {Kind: ir.ValueNegativeInfinity}, {Kind: ir.ValueNaN}}, 0},
+		"a string":              {[]ir.Value{*text("s")}, 1},
+	} {
+		doc := shapesDoc(property("property/a/x", ir.TypeRef{Target: floats.ID}, defaulted(&ir.Value{Kind: ir.ValueList, List: tc.elements})))
+		doc.Types[floats.ID] = floats
+		assert.Len(t, found(t, doc, defaultCode), tc.want, name)
+	}
+}
+
 // TestValidate_ADefaultIsHeldToTheBoundsOfItsShape holds a default of a count
 // of bytes, members or items and a number to the bounds its position declares
 // at either end, and leaves a value the bounds do not apply to alone.
