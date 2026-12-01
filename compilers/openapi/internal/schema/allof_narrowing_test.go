@@ -142,7 +142,7 @@ func TestAllOf_NonBareNarrowingIsOrderInvariant(t *testing.T) {
 func TestAllOf_AnUnknownFormatWinsInEitherOrder(t *testing.T) {
 	t.Parallel()
 	plain := "{type: string}"
-	formatted := "{type: string, format: hex-token, minLength: 8, default: x, description: the token}"
+	formatted := "{type: string, format: hex-token, minLength: 8, default: deadbeef, description: the token}"
 	for i, order := range [][2]string{{plain, formatted}, {formatted, plain}} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec("", order[0], order[1]))
 		openapitest.RequireNoErrorDiags(t, diags)
@@ -153,7 +153,7 @@ func TestAllOf_AnUnknownFormatWinsInEitherOrder(t *testing.T) {
 
 		assert.Equal(t, ir.KindScalar, doc.Types[property.Type.Target].Kind(), "the format's scalar types the field (order %d)", i)
 		require.NotNil(t, property.Default, "order %d", i)
-		assert.Equal(t, "x", property.Default.String, "order %d", i)
+		assert.Equal(t, "deadbeef", property.Default.String, "order %d", i)
 		assert.Nil(t, property.Constraints, "order %d", i)
 		sc, ok := doc.Types[property.Type.Target].(*ir.Scalar)
 		require.True(t, ok, "order %d", i)
@@ -800,22 +800,24 @@ func TestAllOf_ADefaultIsJudgedByTheNodeTheFieldHolds(t *testing.T) {
 	}
 }
 
-// TestAllOf_ADefaultIsItsOwnTypesWhicheverDeclarationTheNodeCopies pins a
-// default written against its own declaration's type, where the field's node
-// is one the fold built: two lists of one enum, each holding a bound, meet in
-// a list whose element is the copy one declaration hoisted. The default lists
-// a value the enum lacks, which its own declaration answers for, so the field
-// keeps it with nothing reported, whichever declaration wrote it and whichever
-// the built list's element copies.
-func TestAllOf_ADefaultIsItsOwnTypesWhicheverDeclarationTheNodeCopies(t *testing.T) {
+// TestAllOf_ADefaultItsOwnTypeRefusesIsNotAdoptedWhicheverDeclarationTheNodeCopies
+// pins a default written against its own declaration's type, where the field's
+// node is one the fold built: two lists of one enum, each holding a bound, meet
+// in a list whose element is the copy one declaration hoisted. The default
+// lists a value the enum lacks, which that type refuses, so the field does not
+// adopt it, and one info at the declaration that wrote it says so, whichever
+// declaration that is and whichever the built list's element copies.
+func TestAllOf_ADefaultItsOwnTypeRefusesIsNotAdoptedWhicheverDeclarationTheNodeCopies(t *testing.T) {
 	t.Parallel()
 	const items = "items: {type: string, enum: [x, y]}"
 	valued, bare := "{type: array, maxItems: 5, default: [q, q, q], "+items+"}", "{type: array, minItems: 3, "+items+"}"
-	for _, order := range [][2]string{{valued, bare}, {bare, valued}} {
+	for i, order := range [][2]string{{valued, bare}, {bare, valued}} {
 		property, _, diags := redeclared(t, order[0], order[1])
-		assert.Empty(t, diags, "%v", order)
-		require.NotNil(t, property.Default, "%v", order)
-		assert.Len(t, property.Default.List, 3, "%v", order)
+		assert.Nil(t, property.Default, "%v", order)
+		require.Len(t, diags, 1, "%v", order)
+		assert.Equal(t, diag.DegradedConstruct, diags[0].Code, "%v", order)
+		assert.Equal(t, fmt.Sprintf("/components/schemas/T/allOf/%d/properties/v", i), string(diags[0].Provenance.Pointer), "%v", order)
+		assert.Contains(t, diags[0].Message, "admits the default", "%v", order)
 	}
 }
 

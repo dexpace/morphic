@@ -751,6 +751,35 @@ func TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted(t *testing.T
 	})
 }
 
+// TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted holds the fold to the
+// value admission reader where a declaration writes a value beside the type
+// the field keeps: a default the enum's own bound refuses is not adopted, and
+// is reported and kept, while one only a pattern the reader cannot read might
+// refuse is adopted, in either order of the entries.
+func TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
+	t.Parallel()
+	field := func(name, target, value string) string {
+		ref := "$ref: '#/components/schemas/" + target + "'"
+		return name + ": {allOf: [{properties: {p: {" + ref + ", default: " + value + "}}}, {properties: {p: {" + ref + "}}}]}"
+	}
+	spec := admissionSpec("3.1.0", "",
+		"E: {type: integer, enum: [1, 2], maximum: 1}",
+		"S: {type: string, pattern: '^a'}",
+		field("Refused", "E", "2"),
+		field("Unjudged", "S", "b"))
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		refused := componentMemberOf(t, doc, "Refused", "p")
+		assert.Nil(t, refused.Default, "the default the enum's bound refuses")
+		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Refused", "admits the default"))
+		assert.Len(t, refused.Unmodeled, 1, "the declaration writing it is kept")
+		unjudged := componentMemberOf(t, doc, "Unjudged", "p")
+		assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "b"}, unjudged.Default, "a default only a pattern might refuse")
+		assert.Zero(t, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Unjudged", "admits the default"))
+		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
+	})
+}
+
 // foldKeepsMessage is how the fold's info at a declaration it keeps keywords
 // of apart on a node it builds begins.
 const foldKeepsMessage = `field "p": the other declarations write `

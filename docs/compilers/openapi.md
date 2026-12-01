@@ -3764,10 +3764,12 @@ which nothing here evaluates, leaves it unknown, so no value beside one is taken
 declaration keeps verbatim with no IR home is read by its keyword. Every
 declaration's value is held by the same checks to each bound the field keeps that another
 declaration brought, on the property or on a node. A value is its declaration's own to answer for
-against a bound it states itself at the value the field keeps, so a default its own bound refuses
-stays, and against its own type where that is the field's but for bounds; a node the merge builds
-can hold members or values the declaration's own does not, so a value written beside it is judged
-against that node. No declaration's type is a composed field's own, so a composed field takes a
+against a bound it states itself at the value the field keeps on the property, so a default its own
+bound there refuses stays. Against its own type, where that is the field's but for bounds, a value
+is refused only where the value admission reader says that type refuses it, a bound the type's node
+holds included, and taken where the reader cannot tell, as beside a `pattern`; a node the merge
+builds can hold members or values the declaration's own does not, so a value written beside it is
+judged against that node. No declaration's type is a composed field's own, so a composed field takes a
 value every model it composes admits. A value the field does not take is reported in an info
 `openapi/degraded-construct` at
 each declaration that wrote it, which is kept verbatim beside the field. Of the values it takes, the
@@ -4048,13 +4050,13 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestMembers_AMemberAPartSettledIsJudgedWhereItsTypeIsWritten`,
   `schema.TestMembers_AMemberAPartMeetsIsJudgedAtEachDeclarationItHolds`,
   `schema.TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten`,
-  `schema.TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten`,
+  `schema.TestMembers_ABroughtMembersDefaultItsOwnTypeRefusesIsNotAdopted`,
   `schema.TestMembers_ASettledMembersInlineTypeIsNoBaseOfWhatComposesIt`,
   `schema.TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes`,
   `schema.TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten`,
   `schema.TestMembers_ADeclarationASettledModelHoldsKeepsWhereItsTypeIsWritten`,
   `schema.TestMembers_TheSettlementAsksItsContextBeforeEachModel`,
-  `schema.TestAllOf_ADefaultIsItsOwnTypesWhicheverDeclarationTheNodeCopies`,
+  `schema.TestAllOf_ADefaultItsOwnTypeRefusesIsNotAdoptedWhicheverDeclarationTheNodeCopies`,
   `merge.TestTypeSites_NamesWhereAFoldedTypesNodesAreWritten`,
   `merge.TestBuiltSites_ReadsNoMoreNodesThanItsBound`,
   `merge.TestHoistedAt_ReadsEachPlaceADeclarationHoldsItsType`,
@@ -4145,6 +4147,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `ir.TestConstraintsAdmit_JudgesEachKeyword`,
   `merge.TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes`,
   `e2e.TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted`,
+  `e2e.TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted`,
   `ir.TestMultipleOfAdmits_JudgesExactly`,
   `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,

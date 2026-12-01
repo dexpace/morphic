@@ -197,8 +197,8 @@ func TestMembers_AMemberAPartSettledIsJudgedWhereItsTypeIsWritten(t *testing.T) 
 // the fold built, whose element the second declaration hoisted. Folded with
 // another entry's list of that enum, the element reads as written at the
 // part's declaration: the lists meet in the tightest bounds, and the other
-// entry's default, listing a value the enum lacks, is its own type's to answer
-// for, as written inline.
+// entry's default, listing a value the enum lacks, is refused by that type,
+// reported where it is written and not adopted, as written inline.
 func TestMembers_AMemberAPartMeetsIsJudgedAtEachDeclarationItHolds(t *testing.T) {
 	t.Parallel()
 	list := func(rest string) string { return "{type: object, properties: {b: {type: array, " + rest + "}}}" }
@@ -219,15 +219,19 @@ func TestMembers_AMemberAPartMeetsIsJudgedAtEachDeclarationItHolds(t *testing.T)
 		require.Empty(t, irverify.Verify(doc))
 
 		three, five := int64(3), int64(5)
-		for _, model := range []string{"Ref", "Inline"} {
+		leafAt := map[bool]string{true: "0", false: "1"}[leafFirst]
+		for model, writtenAt := range map[string]string{
+			"Ref": "/components/schemas/S2/properties/b", "Inline": "/components/schemas/Inline/allOf/" + leafAt + "/properties/b",
+		} {
 			name := fmt.Sprintf("%s, leaf first %v", model, leafFirst)
 			b := propertyOf(t, doc, model, "b")
 			met, isList := doc.Types[b.Type.Target].(*ir.List)
 			require.True(t, isList, name)
 			assert.Equal(t, &ir.Constraints{MinItems: &three, MaxItems: &five}, met.Constraints, name)
-			require.NotNil(t, b.Default, name)
-			assert.Len(t, b.Default.List, 3, name)
-			assert.Empty(t, diagsUnder(diags, "/components/schemas/"+model+"/"), name)
+			assert.Nil(t, b.Default, name)
+			refusals := diagsAtPointer(diags, diag.DegradedConstruct, writtenAt)
+			require.Len(t, refusals, 1, name)
+			assert.Contains(t, refusals[0].Message, "admits the default", name)
 		}
 	}
 }
@@ -277,14 +281,14 @@ func TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten(t *testi
 	}
 }
 
-// TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten pins the
+// TestMembers_ABroughtMembersDefaultItsOwnTypeRefusesIsNotAdopted pins the
 // default a settled member an entry brings holds, written against its own
 // type: the part declares a list of strings and then one of an enum, giving
 // the default, beside another entry's list of that enum, whose copy the built
-// list takes. The default lists a value the enum lacks, which its own
-// declaration answers for, so the member keeps it in either entry order, as
-// the part's own member does.
-func TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten(t *testing.T) {
+// list takes. The default lists a value the enum lacks, which that type
+// refuses, so the part's own member does not adopt it, and the member another
+// model brings from the part holds none either, in either entry order.
+func TestMembers_ABroughtMembersDefaultItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 	t.Parallel()
 	list := func(rest, items string) string {
 		return "{type: object, properties: {b: {type: array, " + rest + ", items: {type: string" + items + "}}}}"
@@ -299,8 +303,9 @@ func TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten(t *testin
 		require.Empty(t, irverify.Verify(doc))
 
 		b := propertyOf(t, doc, "Ref", "b")
-		require.NotNil(t, b.Default, "%v", order)
-		assert.Equal(t, propertyOf(t, doc, "S", "b").Default, b.Default, "%v", order)
+		assert.Nil(t, propertyOf(t, doc, "S", "b").Default, "%v", order)
+		assert.Nil(t, b.Default, "%v", order)
+		assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S/allOf/1/properties/b"), 1, "%v", order)
 		assert.Empty(t, diagsUnder(diags, "/components/schemas/Ref/"), "%v", order)
 	}
 }

@@ -491,12 +491,18 @@ func TestFold_AnExampleIsHeldToTheBoundsOthersBringAsAWhole(t *testing.T) {
 
 // TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind pins what a declaration
 // of a node alike the field's answers for. Its type is the field's but for bounds,
-// so an encoding, which admits no value, refuses nothing it wrote; a bound another
-// declaration brought to the node does, whether the field took a declared node or
-// a minted one.
+// so an encoding the value admission reader cannot read refuses nothing it wrote;
+// a bound another declaration brought to the node does, whether the field took a
+// declared node or a minted one.
 func TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind(t *testing.T) {
 	t.Parallel()
-	node := boundedNodeKinds()["a scalar"]
+	text := primitiveRef(ir.PrimitiveString)
+	node := func(n int, constraints *ir.Constraints) ir.TypeDef {
+		scalar, isScalar := boundedNodeKinds()["a scalar"](n, constraints).(*ir.Scalar)
+		require.True(t, isScalar)
+		scalar.Base = &text
+		return scalar
+	}
 	short, long := stringValue("abc"), stringValue("abcdefgh")
 	maxFive := &ir.Constraints{MaxLength: new(int64(5))}
 	for _, tc := range []struct {

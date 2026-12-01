@@ -925,10 +925,10 @@ func sameExamples(a, b []ir.Example) bool {
 // where the run's value admission reader says the field's type admits it, as
 // the field's reference, a union's variant or the top type does; and any other
 // value every bound another declaration brought admits, and every entry
-// another kept verbatim, where decls[i]'s own type is the field's, but for
-// those bounds (ownType), or the reader says the field's type admits. A value a
-// declaration writes against its own type and bounds is that declaration's to
-// answer for, and a composed field has no declaration whose type it is.
+// another kept verbatim, where the reader says the field's type admits it, or,
+// where decls[i]'s own type is the field's but for those bounds (ownType), does
+// not refuse it, which a fact it cannot read never does. A composed field has
+// no declaration whose type it is.
 func (f *folding) adopts(i int, value ir.Value) bool {
 	reader := valueAdmission(f.g.registry())
 	if value.Kind == ir.ValueNull {
@@ -940,10 +940,11 @@ func (f *folding) adopts(i int, value ir.Value) bool {
 	if ir.ConstraintsAdmit(beyond, value) != ir.AdmitsYes || !othersEntriesAdmit(f, i, value) {
 		return false
 	}
+	admission := reader.Admits(f.merged.Type, value)
 	if len(f.conjuncts) == 0 && f.ownType(judge, i) {
-		return true
+		return admission != ir.AdmitsNo
 	}
-	return reader.Admits(f.merged.Type, value) == ir.AdmitsYes
+	return admission == ir.AdmitsYes
 }
 
 // othersEntriesAdmit reports whether each keyword a declaration of the cone
