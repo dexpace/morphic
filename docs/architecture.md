@@ -209,10 +209,12 @@ nothing tells a whole answer from a cut one. `Registry.Detect` treats a `Detect`
 the engine a pass (§2.2).
 
 What a document holds whatever produced it, the namespaces, a service and a well-formed source table
-among them, is `irverify`'s, and `compile.Types.Finish` hands a compiler its registry with the
-diagnostics it reports, a `compile/alias-base-rewritten` error for each alias a settlement changed
-as a reading of its chain takes it and a `compile/registry-refused` error for each entry the registry refused among them. The engine does not run `irverify` by default: it slows a run, and the harness runs every
-compile of the whole corpus verified. `RunOptions.Verify` (`--verify`) runs it for a compiler under
+among them, is `irverify`'s. `compile.Types.Finish` hands a compiler its registry with the
+diagnostics it reports, among them a `compile/alias-base-rewritten` error for each alias a
+settlement changed, itself or the node its `Base` names, in what a reader of the alias chain takes
+from it, and a `compile/registry-refused` error for each entry the registry refused. The engine
+does not run `irverify` by default: it slows a run, and the harness runs every compile of the whole
+corpus verified. `RunOptions.Verify` (`--verify`) runs it for a compiler under
 development, over the compiler's document and over each document a pass returns, and over the one
 `RunDocument` is handed, and fails the run with an `engine.VerifyError` carrying every violation,
 wrapping the contract error of the stage that returned the document. It also fingerprints each

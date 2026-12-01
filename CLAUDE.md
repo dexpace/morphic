@@ -324,11 +324,19 @@ These all exist already — extend them rather than building a parallel mechanis
   separate from `ir.Diagnostic`, which reports problems in the source spec.
 - **Case oracles**: `internal/harness/openapicases` writes the OpenAPI compiler's schema cases, one
   document per case, as products of axes its `Axes` names: version, target schema, construct (each
-  keyword of the rule table at two values), a second construct (`none` at the core, outside it a
-  keyword written in one unit with the first), position and spelling, and the JSON Schema Test
-  Suite's groups written as defaults. `internal/harness`'s case
-  oracles judge each case, the first two against a neighbour: spelling (a use spelt another way
-  lowers alike, up to decorators), presence (a keyword changes what compiles, and again when its
+  keyword of the rule table at two values), a second construct (`none` at the core, outside it
+  another keyword written with the first), position and spelling, and the JSON Schema Test Suite's
+  groups written as defaults. Most spellings write a use of the target `T` with the case's keywords
+  moved as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The body-split spellings
+  write the target's own body split across `allOf` entries, and must lower as the flat body does.
+  The apart spellings, outside the core, put the construct and the second construct apart, one
+  beside the `allOf` and one on an entry, and must lower as the two written together do.
+  Its `spellings.go` lists them all. Leaving the construct out can leave a case of another
+  spelling, as it does for an apart spelling, and the presence oracle then compares the two
+  relocated, as the spelling oracle compares a spelling with its partner
+  (`CaseDocument.RelocateAbsent`). `internal/harness`'s case oracles judge each case,
+  the first two against a neighbour: spelling (a use spelt another way lowers alike, up to
+  decorators), presence (a keyword changes what compiles, and again when its
   value changes, unless it says why nothing carries it) and instance (the suite's valid instances
   are admitted, except that an instance of another kind than a node the compiler marked
   `kind-inference` is excused: that policy, on by default, narrows a schema naming no kind to one,
@@ -407,7 +415,8 @@ assertion shapes:
   pointer (`untied`): it forgives itself alone, nothing at or beneath it. Of a
   tied member it compares what its fold settles from every declaration alike: whether it is
   required or secret and where it is visible, and its deprecation, docs, name and XML hints where
-  conflicts alone tied it (`statedAlone`), since a tie any other report carrying a pair states, a
+  conflicts alone tied it (`tiedByConflictsAlone` in `ties.go`) and it overrides no declaration a
+  tie decided (`statedAlone`), since a tie any other report carrying a pair states, a
   docs report among them, decides what the member folds over every declaration. So a
   dependence of a member settled from a tied one that the tie does not explain passes, #2099's
   among them where it lands on such a member, though #2099's own documents are found. Of a

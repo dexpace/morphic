@@ -248,6 +248,29 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    for a read of the model beside the statement, `TestMethodsPerType_StayUnderTheCap`,
    `TestDocComments_StayUnderTheCap`, `TestSuppressions_NoDirectiveStandsInTheSource`,
    `TestCallShape_HeldToTheBaseline`. Nothing fails for code in the wrong file of its package.
+
+   A schema rule shares three readings with every other rule, and goes through each rather than
+   reading for itself:
+
+   - **What a node keeps.** Record each keyword the rule keeps as a pending keep on the node's
+     `annotation.KeptKeywordClaims`, through `schema`'s `claims.go`. Where each is kept is decided
+     once, when the node settles. Never write a node's `Unmodeled` yourself: a keyword two writers
+     keep would then be kept twice, or under the wrong writer's key.
+     *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
+     grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
+     shapes.
+   - **Whether a schema admits null.** Ask `nullVerdictOf` in `schema`'s `nullverdict.go`, which
+     reads each schema once a run, across its references and its `allOf`, under the
+     nullable-inference policy. Never read `nullable`, or a `null` in a `type` list, yourself.
+     *Fails if missed:* `TestCore_SpellingsHoldTheRecord` and
+     `TestCore_EveryKeywordIsCarriedEverywhere` in `internal/harness/openapicases`, for a reading
+     that differs at a case the core writes.
+   - **Which union a position lowers.** `readConjunction` in `schema`'s `conjunction.go` lists the
+     `oneOf`s and `anyOf`s a position and its inline `allOf` entries write, and chooses the one the
+     position lowers. Never list them, or choose among them, yourself.
+     *Fails if missed:* `e2e.TestUnionBesideBody_EverySpellingLowersAlike` and
+     `schema.TestConjunction_UnionsNoElectionPicksAreKept`, for a reading that changes with where a
+     union is written.
 4. **Add a conformance case and a unit test.** Write a minimal spec at
    `testdata/conformance/openapi/<name>.yaml` that exercises the rule, add an entry to
    `conformanceCases()` in `compilers/openapi/e2e/conformance_test.go` naming its assertion, list it
@@ -434,9 +457,10 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    and canonical names with `compilers/compile`, declare in `Document.IDSpaces` every namespace an
    ID lives in, source-addressed as well as minted (`docs/ir/identity.md`), and stamp
    `ir.IRVersion`. Once the last lowering returns, take the registry from `compile.Types.Finish` and
-   report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does: they carry a
-   `compile/alias-base-rewritten` error for each alias a settlement changed as a reading of its
-   chain takes it and a `compile/registry-refused` error for each entry the registry refused. Take
+   report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does. They carry a
+   `compile/alias-base-rewritten` error for each alias a settlement changed, itself or the node its
+   `Base` names, in what a reader of the alias chain takes from it, and a
+   `compile/registry-refused` error for each entry the registry refused. Take
    the `*compile.Types` as a parameter, as `run` does, so a test can drive the refusal no source
    provokes. Name each source in `Document.Sources` with the format it was recognized as and
    `ir.SourceHash` of its bytes, in `SourceTable`'s order, and after them each document a reference
