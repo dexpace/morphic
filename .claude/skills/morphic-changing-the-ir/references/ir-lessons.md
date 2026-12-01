@@ -246,14 +246,16 @@ design.
 - **Probe.** `git show 632099c95 --stat -- ir/document.go docs/ir/version-history.md` lists both
   files for `0.42.0`.
 
-## A moved provenance pointer bumps nothing; a class recording another place does
+## A moved provenance pointer alone bumps nothing; a class recording another place does
 `moved-provenance-pointer`
 
-- **Rule.** A lowering recording another `Provenance.Pointer` for a node changes a value, not a
-  key's meaning, and bumps nothing, its ID moving with it where
-  `docs/ir/identity.md#what-irverify-holds` ties the two. A change to which place every node of a
-  class records, such as its use site or its declaration, changes what the key means, and bumps
-  `IRVersion` with the row's `meaning` (`docs/ir/ir-version.md`).
+- **Rule.** A node recording another `Provenance.Pointer` changes a value, not a key's meaning,
+  and bumps nothing, its ID moving with it where `docs/ir/identity.md#what-irverify-holds` ties
+  the two. A hint composed from that position, as
+  `commonFor` in `compilers/openapi/internal/schema/hoist.go` composes an anonymous node's, moves
+  too, and `SKILL.md`'s Version step decides the bump. A change to which place a whole class
+  records, such as use site or declaration, changes the key's meaning and bumps `IRVersion` with
+  the row's `meaning` (`docs/ir/ir-version.md`).
 - **Why.** #1009 bumped to `0.17.0` at an unchanged shape when each node another file declares
   moved from its use site to its declaration, and the skill said nothing of one node's pointer
   moving (#2346).
