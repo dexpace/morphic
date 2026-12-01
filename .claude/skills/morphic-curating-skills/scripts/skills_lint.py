@@ -127,12 +127,11 @@ ELSEWHERE = {
 # ending its line; and a name joined to more words by a "/", as diag.Validation + "/" + class. A
 # name starts at a word boundary, so the tail of a longer identifier is none. A media type or an
 # import path is a literal too, which lets a span naming one pass.
-CODE_LITERAL = re.compile(r'"([a-z0-9]+/[a-z0-9]+(-[a-z0-9]+)*)"')
-CODE_FAMILY = re.compile(r'"([a-z0-9]+/[a-z0-9-]*)" *\+ *[^"+\n]+ *\+ *"([a-z0-9-]+)"')
+CODE_WORDS = "[a-z0-9]+(?:-[a-z0-9]+)*"
+CODE_LITERAL = re.compile(f'"([a-z0-9]+/{CODE_WORDS})"')
+CODE_FAMILY = re.compile(r'"([a-z0-9]+/[a-z0-9-]*)" *\+[^"+\n]+\+ *"([a-z0-9-]+)"')
 CODE_NAME = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*) *= *" + CODE_LITERAL.pattern + " *$", re.M)
 CODE_JOIN = re.compile(r'\b([A-Za-z_][A-Za-z0-9_]*) *\+ *"/" *\+')
-# The words a family's expression, or what a join adds, stands for.
-CODE_WORDS = "[a-z0-9]+(?:-[a-z0-9]+)*"
 # A file named without its directory, such as `sweep.py`; a suffix such as `_test.go` is none.
 BARE_FILE = re.compile(r"[A-Za-z0-9][\w.-]*\.(go|md|py|yaml|yml|json|txt)")
 # A path below the toolchain's src, as path_word leaves one, with GO_ENV_GOROOT folded into $GOROOT
