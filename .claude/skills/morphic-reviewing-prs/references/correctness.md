@@ -85,13 +85,15 @@ both builds' results.
 
 - **Rule.** Where a change moves where a report is raised, collected or deduplicated (a return up a
   frame, another phase, a new dedupe), name each code whose order beside it the move can change,
-  generate the shapes raising both, each kind crossed with the keywords beside it at each position,
-  and diff each shape's diagnostics in order between `$main` and the head. Findings are output in
-  the order reported (`docs/cli.md`), so a difference is a behaviour change the PR body states or
-  the change fixes; a corpus sweep or a sorted-multiset comparison cannot see it.
+  generate the shapes raising both into a directory, each kind crossed with the keywords beside it
+  at each position, and sweep them:
+  `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py -b "$main" <directory>`.
+  Findings are output in the order reported (`docs/cli.md`), so a moved order, which the sweep
+  lists as `diagnostics` alone, is a behaviour change the PR body states or the change fixes; the
+  committed corpus or a sorted-multiset comparison cannot show it.
 - **Why.** Across a refactor, 1,044 of 6,370 generated shapes reported their findings in another
   order while every committed spec stayed byte-equal (#2356).
-- **Probe.** The generator's count of shapes whose ordered lists differ.
+- **Probe.** The sweep's count of specs that differ.
 
 ## Run a query command as a differential
 `query-differential`
