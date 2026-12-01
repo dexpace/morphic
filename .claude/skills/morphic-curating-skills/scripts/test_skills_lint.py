@@ -219,8 +219,8 @@ class LintTest(unittest.TestCase):
 
     def test_a_span_naming_a_declared_code_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # A code is declared by a literal in a Go file the module builds, never in a test or a
-        # testdata fixture; ir and pass are tracked, as in the repository.
+        # A code is declared by a literal in a Go file the module builds, never in a test, a
+        # testdata fixture or a file of another kind; ir and pass are tracked, as in the repository.
         write(self.root, "ir/codes.go", 'package ir\n\nconst (\n'
               '\tauth = "ir/unresolved-auth-space"\n\tdup = "ir/duplicate-property-id"\n'
               '\tstep = "ir/2-step"\n)\n')
@@ -233,6 +233,7 @@ class LintTest(unittest.TestCase):
               'package openapi\n\nconst c = "openapi/cyclic-ref"\n')
         write(self.root, "ir/codes_test.go", 'package ir\n\nconst c = "ir/test-only-code"\n')
         write(self.root, "ir/testdata/f.go", 'package f\n\nconst c = "ir/fixture-code"\n')
+        write(self.root, "ir/codes.md", 'Retired: "ir/document-only-code".\n')
         good = ("Codes `ir/unresolved-auth-space`, `ir/duplicate-property-id`, "
                 "`pass/example-outside-type`, `ir/2-step`, `compile/registry-refused`,\n"
                 "`engine/unrecognized-format`, `openapi/cyclic-ref`,\n"
@@ -245,8 +246,8 @@ class LintTest(unittest.TestCase):
                "missing `ir/nope.go`, `pass/gone.go`, `compile/gone.go`, `engine/gone.go`, "
                "`openapi/gone.go` and prose pass/nope.go,\n"
                "undeclared `ir/bogus-code`, `compile/registry-refusd`, `openapi/no-such-code`, "
-               "`ir/test-only-code`, `ir/fixture-code`, command `grep pass/bogus-code ir/a.go` and "
-               "prose ir/bogus-code.\n")
+               "`ir/test-only-code`, `ir/fixture-code`, `ir/document-only-code`, command "
+               "`grep pass/bogus-code ir/a.go` and prose ir/bogus-code.\n")
         write(self.root, skill, GOOD_SKILL + good + bad)
         n = GOOD_SKILL.count("\n") + 4
         want = [
@@ -269,6 +270,7 @@ class LintTest(unittest.TestCase):
             f"{skill}:{n + 3}: openapi/no-such-code does not exist",
             f"{skill}:{n + 3}: ir/test-only-code does not exist",
             f"{skill}:{n + 3}: ir/fixture-code does not exist",
+            f"{skill}:{n + 3}: ir/document-only-code does not exist",
             f"{skill}:{n + 3}: pass/bogus-code does not exist",
             f"{skill}:{n + 3}: ir/bogus-code does not exist",
         ]
