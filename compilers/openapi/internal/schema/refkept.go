@@ -154,7 +154,6 @@ func entryResidues(position refinedPosition) (residues [][]string, refEntries []
 		if refinement.principalIs(entry) && entry.schema.Ref != nil || principalTwin(position.admissionReader, refinement, entry) {
 			continue
 		}
-		standsHere := position.standing && refinement.principalIs(entry)
 		switch {
 		case conjoinedEntry(loweringContext, schema, entry):
 			// Each variant of the union conjoins it, as an allOf of the two.
@@ -164,17 +163,39 @@ func entryResidues(position refinedPosition) (residues [][]string, refEntries []
 			// The empty enum within its target is the one fact: the target says
 			// its own (emptyEnumBeside).
 		case stated(entry.schema.Schema):
-			// The principal's node keeps what it passes over (preserveUnusedCombinator).
-			// An enum a const passes over, the conjunct's own or one elected
-			// elsewhere, is kept as the same schema written alone keeps it,
-			// whatever the value set says.
-			passed := !standsHere && (passesOverEnum(entry.schema.Schema) || position.constElected && !refinement.principalIs(entry))
-			read := passingOverEnum(residueRead(position, entry, i), passed)
-			read = restatedType(read, entry.schema.Schema, undecided, position.admissionReader.nullable)
-			residues[i] = unmergedEntryKeys(entry.schema.Schema, lessPattern(read, standsHere && patternBeside(schema, entry.schema.Schema, position.homes)))
+			residues[i] = inlineEntryResidue(position, entry, i, undecided)
 		}
 	}
 	return residues, refEntries
+}
+
+// inlineEntryResidue returns what entry, the inline allOf entry of position at
+// index at, writes that is read nowhere the position lowered (residueRead),
+// undecided being the kinds the node of an allOf choosing no entry is typed by
+// (undecidedKinds).
+func inlineEntryResidue(position refinedPosition, entry allOfEntry, at int, undecided kindSet) []string {
+	bs := entry.schema.Schema
+	standsHere := position.standing && position.refinement.principalIs(entry)
+	read := residueRead(position, entry, at)
+	if !standsHere && (passesOverEnum(bs) || position.constElected && !position.refinement.principalIs(entry)) {
+		// The principal's node keeps what it passes over (preserveUnusedCombinator).
+		// An enum a const passes over, the conjunct's own or one chosen
+		// elsewhere, is kept as the same schema written alone keeps it,
+		// whatever the value set says.
+		read = read.without("enum")
+	}
+	if undecided != 0 && writesType(bs) && writtenKinds(bs, position.admissionReader.nullable)&^kindNull == undecided {
+		// A type naming exactly the kinds the node is typed by, null aside,
+		// says nothing beyond it: the node is what the type names. A type
+		// naming more is kept.
+		read = read.also("type")
+	}
+	if standsHere && patternBeside(position.schema, bs, position.homes) {
+		// One field holds one pattern, the position's, so the principal's is
+		// residue where the two disagree (ConstraintsOf).
+		read = read.without("pattern")
+	}
+	return unmergedEntryKeys(bs, read)
 }
 
 // refinedPosition is the position schema, written at pointer, that refinement
@@ -239,16 +260,6 @@ func conjoinsOwnUnion(loweringContext lowering.Ctx, position *statement.Schema) 
 	return ownsElectedUnion(loweringContext, position) && readElectedUnion(loweringContext, position).standing == unionConjoined
 }
 
-// passingOverEnum is read, a reader of what an entry writes, but reading no
-// enum where passed says a const elected elsewhere passes it over, so it is
-// kept as the same enum written beside the const is.
-func passingOverEnum(read func(string) bool, passed bool) func(string) bool {
-	if !passed {
-		return read
-	}
-	return func(key string) bool { return key != "enum" && read(key) }
-}
-
 // entryUnionWhy says why a union keptEntryValue, an entry of the
 // allOf schema writes, keeps is no variant's, where the entry is the value set
 // refinementValue lowers to: the same union written beside the allOf with
@@ -285,6 +296,20 @@ func referenceOutcomeKeeps(loweringContext lowering.Ctx, schema *statement.Schem
 	return outcomeKeepsValue
 }
 
+// keywordRead reports whether a keyword an allOf entry writes is read where
+// its position lowered, so the entry does not keep it (unmergedEntryKeys).
+type keywordRead func(keyword string) bool
+
+// without returns r reading keyword no more, so the entry keeps it.
+func (r keywordRead) without(keyword string) keywordRead {
+	return func(key string) bool { return key != keyword && r(key) }
+}
+
+// also returns r reading keyword too, so the entry does not keep it.
+func (r keywordRead) also(keyword string) keywordRead {
+	return func(key string) bool { return key == keyword || r(key) }
+}
+
 // residueRead returns which keys entry, the allOf entry of position at index
 // at, writes are read where the position lowered: a wrapper's allOf, what the
 // entry folds (allOfEntryFolding.folds), what the principal says (said) but a
@@ -295,7 +320,7 @@ func referenceOutcomeKeeps(loweringContext lowering.Ctx, schema *statement.Schem
 // content vocabulary are kept; another principal's union is its node's, or
 // the collapsed reference's (collapsedPrincipal), its content its own
 // (unplacedContent).
-func residueRead(position refinedPosition, entry allOfEntry, at int) func(string) bool {
+func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead {
 	loweringContext, refinementValue, schema := position.loweringContext, position.refinement, position.schema
 	bs := entry.schema.Schema
 	speaks := position.foldedEntries.folds(loweringContext, bs, at)
@@ -360,17 +385,6 @@ func undecidedKinds(loweringContext lowering.Ctx, refinementValue refinement, sc
 	return kinds
 }
 
-// restatedType returns read, which keys of the entry schema are read, reading
-// too a type naming exactly kinds, those the node of an allOf electing no
-// entry is typed by (undecidedKinds), null aside: the node is what the type
-// names, so it says nothing beyond it. A type naming more is kept.
-func restatedType(read func(string) bool, schema *statement.Schema, kinds kindSet, nullable bool) func(string) bool {
-	if kinds == 0 || !writesType(schema) || writtenKinds(schema, nullable)&^kindNull != kinds {
-		return read
-	}
-	return func(key string) bool { return key == "type" || read(key) }
-}
-
 // passesOverEnum reports whether schema's own election lowers its const and
 // passes over the enum it writes beside it (recordSkippedFamilies).
 func passesOverEnum(schema *statement.Schema) bool {
@@ -393,16 +407,6 @@ func lowersFrom(principal *allOfEntry, allOfEntryValue allOfEntry) bool {
 		return true
 	}
 	return allOfEntryValue.wrapper && strings.HasPrefix(string(principal.pointer), string(allOfEntryValue.pointer)+"/")
-}
-
-// lessPattern returns read, which keys of an inline principal are read, less
-// its pattern where residue says the node holds the position's instead, so the
-// principal's is residue, and the two disagree (ConstraintsOf).
-func lessPattern(read func(string) bool, residue bool) func(string) bool {
-	if !residue {
-		return read
-	}
-	return func(key string) bool { return key != "pattern" && read(key) }
 }
 
 // patternBeside reports whether schema writes a pattern beside its allOf
