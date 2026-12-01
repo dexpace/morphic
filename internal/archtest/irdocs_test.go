@@ -132,6 +132,6 @@ func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 		"doc.md:2 names a design tree as one page",
 		"spec.yaml:1 names a design tree as one page",
 		"spec.yml:1 names a design tree as one page",
-		".claude/skills/s/SKILL.md:2 names a design tree as one page",
+		skillsTree + "/s/SKILL.md:2 names a design tree as one page",
 	}, problems)
 }
