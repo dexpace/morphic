@@ -10,7 +10,6 @@ for each step a closing issue's Direction asks. No narrative, dates or first per
 command beside it does not derive, bar a Why's evidence, measured as the Probe asks and pinned by an
 issue, a merged PR or a revision, never an open PR. A Why may cite the PR that adds its rule, when
 that PR's own work showed the failure: the rule lands only if that PR merges, so by then it is a
-merged PR.
-`gh api 'repos/{owner}/{repo}/issues/<N>' --jq 'select(.pull_request) | .pull_request.merged_at // .state'`
-prints `open` or `closed` for an unmerged PR, which pins nothing but the rule it adds. Cite a rule
-as `references/<file>.md#<key>`, from another skill by its full path.
+merged PR. `gh pr view <N> --json state --jq .state` prints `OPEN` or `CLOSED` for an unmerged PR,
+which pins nothing but the rule it adds. Cite a rule as `references/<file>.md#<key>`, from another
+skill by its full path.
