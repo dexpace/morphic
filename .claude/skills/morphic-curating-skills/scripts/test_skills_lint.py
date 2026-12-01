@@ -89,9 +89,7 @@ class LintTest(unittest.TestCase):
         top_level = {"docs", "ir", "pass", "cmd", "internal", ".claude"}
         tests = {"TestKnown", "TestKnown_Case"}
         on_disk = {p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file()}
-        known = on_disk - self.ignored
-        lint = skills_lint.Linter(self.root, top_level, tests,
-                                  skills_lint.declared_codes(self.root, known), known, files,
+        lint = skills_lint.Linter(self.root, top_level, tests, on_disk - self.ignored, files,
                                   self.toolchain if toolchain is None else toolchain)
         return lint.run(), lint.findings
 

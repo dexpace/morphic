@@ -277,11 +277,11 @@ def rule_bullets(block: list[str]) -> tuple[list[list[str]], list[int]]:
 
 
 class Linter:
-    def __init__(self, root: Path, top_level: set[str], tests: set[str], codes: re.Pattern[str],
-                 known: set[str], files: list[Path], toolchain: Path):
+    def __init__(self, root: Path, top_level: set[str], tests: set[str], known: set[str],
+                 files: list[Path], toolchain: Path):
         self.root, self.top_level, self.tests, self.files = root, top_level, tests, files
         # What matches the diagnostic codes the module builds, which a span names, not a path.
-        self.codes = codes
+        self.codes = declared_codes(root, known)
         # The Go toolchain's src, which a path the tree lacks may name.
         self.toolchain = toolchain
         # The tree a clone holds, as load_tree lists it, with each directory above a file: a path
@@ -677,7 +677,7 @@ def findings(root: Path) -> tuple[int, list[str]]:
         raise RuntimeError(
             "cannot locate the Go toolchain's sources; standard-library paths not checked")
     files = [root / f for f in sorted(known) if f.startswith(".claude/skills/")]
-    lint = Linter(root, top_level, tests, declared_codes(root, known), known, files, toolchain)
+    lint = Linter(root, top_level, tests, known, files, toolchain)
     return lint.run(), lint.findings
 
 
