@@ -329,8 +329,9 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** A ring of three models each redeclaring `id` as another enum, folded pairwise with each
   step registered, ended in `compile/registry-refused` and kept the first fold's `b, c, d` where all
   three meet at `c, d` (#2370).
-- **Probe.** Three declarations in all six orders compile with no `compile/registry-refused` and to
-  one registry; a plant registering each step's node reddens that test.
+- **Probe.** `references/design-rules.md#fold-the-whole-set`'s triple sweep compiles with no
+  `compile/registry-refused` and to one registry; a plant registering each step's node reddens that
+  test.
 
 ## Refuse a callback's whole operation through one choke point
 `refusal-inside-a-callback`
