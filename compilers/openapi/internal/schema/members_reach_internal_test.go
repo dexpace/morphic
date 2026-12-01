@@ -171,7 +171,8 @@ func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
 // `not` of a schema saying more than a type, or of a $ref, is read inexactly,
 // deciding nothing. An `if` sends a kind its condition admits whole to its
 // `then`, one it admits none of to its `else`, and any other to either, as
-// does a condition read loosely: each row as a validator judges it.
+// each kind a condition read loosely admits. No row contradicts a validator:
+// IfLoose, read as admitting some integers, admits every one.
 func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    NotStr: {not: {type: string}}\n"+
