@@ -313,10 +313,12 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 
 // adoptInto returns built, the node nodes[0] stands for with its members built,
 // holding the bounds every node says together and what else each of nodes[1:]
-// adds: all a reference to each would read. A keyword or a field two give
-// differently is the first's, and the later one is reported where its
-// declaration is written and kept verbatim, as foldDocs keeps a property's. A
-// literal takes no bounds, since every node meeting it admits its value.
+// adds: all a reference to each would read. A field two give differently is
+// the first's, and the later one is reported where its declaration is written
+// and kept verbatim, as foldDocs keeps a property's; what they keep under
+// Unmodeled meets as meetEntries says, an enum of no member keeping each
+// declaration whole. A literal takes no bounds, since every node meeting it
+// admits its value.
 func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) ir.TypeDef {
 	sets := make([]*ir.Constraints, len(b.f.decls))
 	for k, td := range nodes {
@@ -332,11 +334,13 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		others[k] = *td.Common()
 	}
 	typeCommon := built.Common()
-	*typeCommon = adopt(*typeCommon, others, b.f.g.Walk, func(lost, kept int, field string, agrees func(k int) bool) {
+	*typeCommon = adopt(*typeCommon, others, func(lost, kept int, field string, agrees func(k int) bool) {
 		b.differ(all[lost+1].decl, all[kept+1].decl, field, agreeingDeclarations(all, func(k int) bool {
 			return k == kept+1 || k > 0 && agrees(k-1)
 		}))
 	})
+	enum, isEnum := built.(*ir.Enum)
+	typeCommon.Unmodeled = b.meetEntries(typeCommon.Unmodeled, all, nodes, isEnum && len(enum.Members) == 0)
 	b.keepExamples(typeCommon.Examples, all, nodes)
 	if list, ok := built.(*ir.List); ok && list.Encoding == nil {
 		b.adoptEncoding(list, all, nodes)

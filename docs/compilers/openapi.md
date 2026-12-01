@@ -3579,7 +3579,8 @@ table lists it on, or every kind where it lists none), as `minimum` kept beside 
 So two nodes differing in them alone are one type, and neither gives way to the other as a copy
 does, since each keeps what the other lacks; a copy only the model holds that says a note the node
 the field takes does not gives it to a node the merge builds of the two, and one saying a note
-otherwise is reported and kept verbatim, as a meeting reports a detail. A `format` an alias of the
+otherwise is reported and kept verbatim, as a meeting reports a detail, but for one kept under
+`Unmodeled`, which the node holds as below. A `format` an alias of the
 top type keeps, beside a bare kind it applies to and that the format table pairs it with, meets that
 kind at the format's primitive where the alias keeps nothing else applying to it, no encoding and no
 bound: `{format: uuid}` beside `string` is `uuid`, in either order, holding what else the alias
@@ -3607,7 +3608,19 @@ models a list of a model composing both, each in either order. Every node it min
 the `composed` namespace, an enum's members too, and derives from its position: the declaration
 naming the field, as a composed model does below, or a position beneath it. Where two declarations
 meeting the winner give one detail differently, the later's is kept and the earlier reported and
-kept, as a property's detail is. Where no node holds every declaration meeting the winner, as when
+kept, as a property's detail is, but for what they keep verbatim under `Unmodeled`, which the node
+holds as one position holds what its `allOf`'s entries keep
+([`allof-inline-residue`](#allof-inline-residue)): a key every node keeping it keeps alike once, as
+the first written keeps it, under that entry's reason and with no report of its own, the
+declaration's own lowering having reported it; and a keyword they keep apart under one key per
+declaration the model holds alone, the declaration's pointer below the schema holding every
+declaration, holding an object of each keyword that declaration keeps apart, under
+`degraded_lowering`, with one info `openapi/degraded-construct` at the declaration. So
+`{type: string, minimum: 1}` beside `{type: string, minimum: 2}`, which admit every string alike, is
+a `string` alias minted at the fold's key keeping `openapi:allOf/0/properties/p: {minimum: 1}` and
+`openapi:allOf/1/properties/p: {minimum: 2}`, in either order. One another model brings keeps its
+own on its node there, and the enum of no member below, which keeps each declaration whole under
+that key, keeps only the keys kept alike. Where no node holds every declaration meeting the winner, as when
 three meet in pairs but no member holds all of theirs, or no value is in every enum, the field keeps
 the winner's node, and each declaration meeting it is dropped and reported as an overlap. Where the
 declarations leave the winner's node as it stands, because only a keyword with no order differs, the
@@ -4165,7 +4178,13 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits`,
   `merge.TestFold_ADroppedDeclarationsShapeGoesWithIt`,
   `schema.TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind`,
-  `e2e.TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit`
+  `e2e.TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit`,
+  `merge.TestFold_NodesKeepingAKeywordApartKeepItUnderEachDeclaration`,
+  `merge.TestMeetEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole`,
+  `merge.TestFold_ACopyKeepingAUseBoundKeywordApartKeepsItUnderItsDeclaration`,
+  `e2e.TestFoldJudgment_NotesAndInertKeywordsDecideNothing`,
+  `e2e.TestFoldJudgment_AFoldKeepsWhatOnePositionKeeps`,
+  `e2e.TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce`
 - Status: partly built: a structure whose read takes in an `if` takes it as admitting what either
   branch admits, though its condition may send every instance of a kind to a branch refusing it,
   and an alias of the top type keeping an `if` is narrowed by no kind (#1671); two enums of value types neither within the other (`int32` against `uint32`) overlap,

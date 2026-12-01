@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -125,23 +126,17 @@ func TestFold_ValueSetsSharingNullAloneMeetAtNull(t *testing.T) {
 }
 
 // TestFold_ACopyTheModelHoldsAloneGivesItsNotes pins copies differing in what
-// says nothing of their values: one the model holds alone giving examples or a
-// use-bound keyword otherwise than the node the field takes is reported and
-// kept, naming as kept the first copy agreeing with the node, and the field
-// names the copy written first. A copy another model brings stays there, so it
-// gives the node nothing.
+// says nothing of their values: one the model holds alone giving examples
+// otherwise than the node the field takes is reported and kept, naming as kept
+// the first copy agreeing with the node, and the field names the copy written
+// first. A copy another model brings stays there, so it gives the node nothing.
 func TestFold_ACopyTheModelHoldsAloneGivesItsNotes(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	example := func(v string) []ir.Example { return []ir.Example{{Value: new(stringValue(v))}} }
-	readOnly := func(v string) ir.Unmodeled {
-		return ir.Unmodeled{"openapi:readOnly": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(v)}}
-	}
 	for name, nodes := range map[string][3]*ir.Scalar{
 		"examples": {{ID: "type/s0", Base: &text, Examples: example("a")}, {ID: "type/s1", Base: &text, Examples: example("b")},
 			{ID: "type/s2", Base: &text, Examples: example("a")}},
-		"a kept readOnly": {{ID: "type/s0", Base: &text, Unmodeled: readOnly("true")}, {ID: "type/s1", Base: &text, Unmodeled: readOnly("false")},
-			{ID: "type/s2", Base: &text, Unmodeled: readOnly("true")}},
 	} {
 		for _, order := range [][3]int{{0, 1, 2}, {2, 1, 0}} {
 			reg := narrowingRegistry()
@@ -161,6 +156,38 @@ func TestFold_ACopyTheModelHoldsAloneGivesItsNotes(t *testing.T) {
 				"%s: the first written agreeing with the node is named kept", name)
 			assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(1)), name)
 		}
+	}
+}
+
+// TestFold_ACopyKeepingAUseBoundKeywordApartKeepsItUnderItsDeclaration pins
+// copies the model holds alone keeping a use-bound keyword apart: the field
+// takes a node minted at the fold's key keeping each declaration's under its
+// own key, with one info at each, in either order, and keeps no declaration
+// verbatim.
+func TestFold_ACopyKeepingAUseBoundKeywordApartKeepsItUnderItsDeclaration(t *testing.T) {
+	t.Parallel()
+	text := primitiveRef(ir.PrimitiveString)
+	for _, values := range [][3]string{{"true", "false", "false"}, {"false", "false", "true"}} {
+		reg := narrowingRegistry()
+		targets := make([]ir.TypeID, 3)
+		want := ir.Unmodeled{}
+		for n, value := range values {
+			targets[n] = ir.TypeID("type/s" + strconv.Itoa(n))
+			reg[targets[n]] = hoisted(n, &ir.Scalar{ID: targets[n], Base: &text,
+				Unmodeled: ir.Unmodeled{"openapi:readOnly": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(value)}}})
+			want["openapi:allOf/"+strconv.Itoa(n)+"/properties/data"] = ir.UnmodeledEntry{Reason: ir.ReasonDegradedLowering,
+				Value: ir.RawValue(`{"readOnly":` + value + `}`), Provenance: ptrAt(declaredAt(n))}
+		}
+		stubbed, recorded := stubMerger(reg)
+
+		got := stubbed.fold(declsOf(targets...))
+
+		assert.Equal(t, composedAt(foldKey), got.Type.Target, "%v", values)
+		node, ok := reg[got.Type.Target].(*ir.Scalar)
+		require.True(t, ok, "%v", values)
+		assert.Equal(t, want, node.Unmodeled, "%v", values)
+		assert.Len(t, *recorded, 3, "%v: one info at each declaration", values)
+		assert.Empty(t, got.Unmodeled, "%v", values)
 	}
 }
 

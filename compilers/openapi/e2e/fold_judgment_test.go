@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -678,6 +679,120 @@ func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsVocabulary(t *testing.T) {
 			assert.Equal(t, adopted, member.Default != nil, "%s: the default is adopted", name)
 			assert.Equal(t, map[bool]int{true: 0, false: 1}[adopted],
 				infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "admits the default"), "%s: and reported where not", name)
+		}
+	})
+}
+
+// foldKeepsMessage is how the fold's info at a declaration it keeps keywords
+// of apart on a node it builds begins.
+const foldKeepsMessage = `field "p": the other declarations write `
+
+// TestFoldJudgment_AFoldKeepsWhatOnePositionKeeps holds GitHub #1889's
+// reproduction and its neighbours: declarations of a field each keeping, with
+// no IR home, keywords that decide nothing of what they admit fold to one node
+// minted at the fold's key, keeping a keyword written with one value once,
+// under its own key and reason, and each keyword kept apart under the key of
+// each declaration keeping it, an object of what that declaration keeps
+// apart, with one info at the declaration, in either order, and no report
+// that the declarations compare.
+func TestFoldJudgment_AFoldKeepsWhatOnePositionKeeps(t *testing.T) {
+	t.Parallel()
+	type kept struct {
+		value   string
+		reason  ir.UnmodeledReason
+		pointer string
+	}
+	for _, tc := range []struct {
+		name    string
+		entries [2]string
+		// want is each key the node keeps, by the index of the entry whose
+		// provenance and value it holds; a value of "" is the entry's own
+		// keyword, spelled in plain.
+		want map[string]func(order [2]int) kept
+		// infos is how many of the fold's infos at declarations it keeps apart.
+		infos int
+	}{
+		{"two minimums apart", [2]string{"{type: string, minimum: 1}", "{type: string, minimum: 2}"},
+			map[string]func([2]int) kept{
+				"openapi:allOf/0/properties/p": func(order [2]int) kept {
+					return kept{fmt.Sprintf(`{"minimum":%d}`, order[0]+1), ir.ReasonDegradedLowering, "/components/schemas/T/allOf/0/properties/p"}
+				},
+				"openapi:allOf/1/properties/p": func(order [2]int) kept {
+					return kept{fmt.Sprintf(`{"minimum":%d}`, order[1]+1), ir.ReasonDegradedLowering, "/components/schemas/T/allOf/1/properties/p"}
+				},
+			}, 2},
+		{"a minimum alike and a maximum apart",
+			[2]string{"{type: string, minimum: 1, maximum: 3}", "{type: string, minimum: 1, maximum: 4}"},
+			map[string]func([2]int) kept{
+				"openapi:minimum": func([2]int) kept {
+					return kept{"1", ir.ReasonDegradedLowering, "/components/schemas/T/allOf/0/properties/p/minimum"}
+				},
+				"openapi:allOf/0/properties/p": func(order [2]int) kept {
+					return kept{fmt.Sprintf(`{"maximum":%d}`, order[0]+3), ir.ReasonDegradedLowering, "/components/schemas/T/allOf/0/properties/p"}
+				},
+				"openapi:allOf/1/properties/p": func(order [2]int) kept {
+					return kept{fmt.Sprintf(`{"maximum":%d}`, order[1]+3), ir.ReasonDegradedLowering, "/components/schemas/T/allOf/1/properties/p"}
+				},
+			}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, order := range [][2]int{{0, 1}, {1, 0}} {
+				spec := admissionSpec("3.1.0", "", "T: {allOf: [{type: object, properties: {p: "+tc.entries[order[0]]+
+					"}}, {type: object, properties: {p: "+tc.entries[order[1]]+"}}]}")
+				doc, diags := compiledAndValidated(t, spec)
+				member := componentMemberOf(t, doc, "T", "p")
+				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/p"), member.Type.Target, "%v", order)
+				node, ok := doc.Types[member.Type.Target].(*ir.Scalar)
+				require.True(t, ok, "%v: the member is a minted alias", order)
+				assert.Equal(t, &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, node.Base, "%v", order)
+				got := map[string]kept{}
+				for key, entry := range node.Unmodeled {
+					got[key] = kept{string(entry.Value), entry.Reason, string(entry.Provenance.Pointer)}
+				}
+				want := map[string]kept{}
+				for key, of := range tc.want {
+					want[key] = of(order)
+				}
+				assert.Equal(t, want, got, "%v", order)
+				assert.Empty(t, member.Unmodeled, "%v: no declaration is kept verbatim beside the field", order)
+				assert.Empty(t, fieldComparisonReports(diags), "%v", order)
+				var infos []string
+				for _, diagnostic := range diags {
+					if strings.HasPrefix(diagnostic.Message, foldKeepsMessage) {
+						assert.Equal(t, diag.DegradedConstruct, diagnostic.Code, "%v", order)
+						infos = append(infos, string(diagnostic.Provenance.Pointer))
+					}
+				}
+				slices.Sort(infos)
+				assert.Equal(t, []string{"/components/schemas/T/allOf/0/properties/p", "/components/schemas/T/allOf/1/properties/p"}[:tc.infos],
+					infos, "%v: one info at each declaration keeping apart", order)
+			}
+		})
+	}
+}
+
+// TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce holds
+// the enum of no member two value sets sharing null alone meet in: each
+// declaration is kept whole under its own key, which a keyword the two keep
+// apart writes nothing more under, with one info each.
+func TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce(t *testing.T) {
+	t.Parallel()
+	spec := admissionSpec("3.1.0", "",
+		"F: {allOf: [{type: object, properties: {f: {type: [string, 'null'], enum: [a, null], minimum: 1}}}, "+
+			"{type: object, properties: {f: {type: [string, 'null'], enum: [b, null], minimum: 2}}}]}")
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		member := componentMemberOf(t, doc, "F", "f")
+		enum, ok := doc.Types[member.Type.Target].(*ir.Enum)
+		require.True(t, ok, "the meet is an enum")
+		assert.Empty(t, enum.Members)
+		assert.ElementsMatch(t, []string{"openapi:allOf/0/properties/f", "openapi:allOf/1/properties/f"}, slices.Collect(maps.Keys(enum.Unmodeled)))
+		for key, entry := range enum.Unmodeled {
+			assert.Contains(t, string(entry.Value), `"enum"`, "%s keeps the declaration whole", key)
+		}
+		for _, diagnostic := range diags {
+			assert.False(t, strings.HasPrefix(diagnostic.Message, `field "f": the other declarations write `), diagnostic.Message)
 		}
 	})
 }
