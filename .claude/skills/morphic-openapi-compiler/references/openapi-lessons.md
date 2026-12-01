@@ -359,8 +359,8 @@ canary. A behaviour found that the page lacks is added there.
 - **Rule.** A walk over a schema's conjuncts is a reader through a reference
   (`references/openapi-lessons.md#resolve-to-true-target`): a schema that writes only a `$ref` keeps
   it in its statement's `Schema.Ref`, outside its `Entries`, so a walk reading `Entries` alone stops
-  at `R: {$ref: T}` and never reaches `T`. Test the two-hop spelling beside its one-hop twin
-  (`references/lossless-and-diagnostics.md#every-spelling-of-one-concept`).
+  at `R: {$ref: T}` and never reaches `T`. Until the schema cases write the chain (#2404), test it
+  beside its one-hop twin (`references/lossless-and-diagnostics.md#reference-chain-beside-its-twin`).
 - **Why.** An unevaluated keyword's reach walked `Entries` alone, so `allOf: [$ref: R]`, with `R`
   only a `$ref` to a schema writing `if`, lowered closed while its one-hop twin was kept (#2372).
 - **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additional` and
