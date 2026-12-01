@@ -316,9 +316,9 @@ and every diagnostic is true, located, and decided from what actually happened.
   `Nullable` at every reference, and a header written with `content` lowered as untyped (#101,
   #185).
 - **Probe.** For a spelling `internal/harness/openapicases` writes (a named schema's `$ref` beside
-  its keywords or in an `allOf`), the `spelling` row of `go run ./cmd/morphic-harness -cases full`
-  finds nothing, and `-case-index N` reproduces one it finds. For the others, build a table of the
-  spellings and assert identical IR and diagnostic codes.
+  its keywords or in an `allOf`), `go run ./cmd/morphic-harness -cases full` reports no spelling
+  finding the records leave unexplained, and `-case-index N` reproduces one. For the others, build a
+  table of the spellings and assert identical IR and diagnostic codes.
 
 ## Write a reference chain beside its one-hop twin until the schema cases write it
 `reference-chain-beside-its-twin`
