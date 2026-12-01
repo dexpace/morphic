@@ -2721,7 +2721,8 @@ value, a note, an extension, an anchor, an identifier or a comment among what sa
 conjunct, the members of its branches, a `oneOf`'s those one branch alone holds, beside an `enum` or
 `const` in every spelling: where every member of the rest's set lies within it, it says nothing and
 is neither kept nor reported, so `{allOf: [{anyOf: [{enum: [s1, s2]}, {enum: [p]}]}, {enum: [s1,
-p]}]}` is the `Enum` of `s1` and `p`; where some do, the position is the `Enum` of those, the union
+p]}]}` is the `Enum` of `s1` and `p`; where some do, the position is the `Enum` of those, or the
+`Union` of their literals where they are of several kinds, keeping the rest's `enum`, the union
 kept once and each branch holding none of them named dead at the union keyword, as beside a body that
 is no object ([`union-beside-structure`](#union-beside-structure)), so `{allOf: [{anyOf: [{enum: [a,
 b]}, {enum: [b, c]}]}, {enum: [b, x]}]}` is the `Enum` of `b`; where none does, the closed empty
@@ -4994,20 +4995,25 @@ type, exclusive for a `oneOf`, so a member satisfies a `oneOf` where exactly one
 and every other refuses it, and an `anyOf` where one admits it. A branch is read through its `$ref`s
 to the schema object whose `type`, value set and bounds it writes; a `pattern` or a `format` there,
 a keyword it does not read, such as `not`, an `allOf` or keywords beside a `$ref`, or kinds the
-kind-inference policy read, leave a member unknown. Where every member satisfies the union, it says
+kind-inference policy read, leave a member unknown, which is no refusal: the member stays. The
+members are judged whatever kinds of value they are. Where every member satisfies the union, it says
 nothing: it is neither kept nor reported, nor are its dead branches, and the position is the value
 set, in every spelling, written flat, bare, beside an `allOf` or on its entry: `{type: string, enum:
 [a, b], oneOf: [{type: string}, {type: integer}]}` is the `Enum` of `a` and `b` keeping nothing.
-Where only some do, the `Enum` the value set lowers to holds those, and where none does, it is the
-closed `Enum` with no member, keeping, either way, the union once, as beside any body that is no
-object, and the `enum` or the `const` as `validation_only`, which holds the members refused; each
-member refused draws one `openapi/unsatisfiable-schema` warning where it is written: `{enum: [a, b],
-oneOf: [{type: string}, {enum: [a]}]}` is the `Enum` of `b`, `a` satisfying two branches, and
-`{const: a, anyOf: [{type: string, minLength: 2}, {type: integer}]}` the closed `Enum` with no
-member. Where a member is unknown, those satisfying the union are of several kinds, or none does
-and the members are, which no one `Enum` types, a member is written by no such value set, or the
-judgments, a member against a branch each, pass 4096, the union stands as its branches' kinds read
-it.
+Where the union refuses some, the position is what a flat `enum` of the others lowers to, the `Enum`
+of them, or the `Union` of their literals where they are of several kinds
+([`enum-const`](#enum-const)), and each member refused draws one `openapi/unsatisfiable-schema`
+warning where it is written. Where it refuses every one, the position is the closed `Enum` with no
+member, typed as the value set types it, by no primitive where its members are of several kinds,
+and draws one `openapi/unsatisfiable-schema` warning, at the position, naming each member and how
+many of the union's branches it satisfies. Either way the union is kept once, as beside any body
+that is no object, and the `enum` or the `const` as `validation_only`, which holds the members
+refused: `{enum: [a, b], oneOf: [{type: string}, {enum: [a]}]}` is the `Enum` of `b`, `a`
+satisfying two branches, `{enum: [a, 1, true], anyOf: [{type: string}, {type: integer}]}` the
+`Union` of the literals `a` and `1`, and `{const: a, anyOf: [{type: string, minLength: 2}, {type:
+integer}]}` the closed `Enum` with no member. Where the union refuses no member and leaves one
+unknown, a member is written by no such value set, or the judgments, a member against a branch
+each, pass 4096, the union stands as its branches' kinds read it.
 
 A schema a `discriminator` on an `allOf` ancestor routes to, by a `mapping` key or by its name as a
 component ([`discriminator-value`](#discriminator-value)), is not distributed either: the route names
@@ -5142,7 +5148,7 @@ judged as one whose branches declare shape.
   `e2e.TestUnionBesideValueSet_TypedBranchesRefusingEveryMemberLeaveNoValue`,
   `e2e.TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue`,
   `e2e.TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion`,
-  `e2e.TestUnionBesideValueSet_AMixedSetNoMemberSatisfiesLeavesTheUnion`,
+  `e2e.TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
   `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
   `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,

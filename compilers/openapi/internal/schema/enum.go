@@ -69,6 +69,14 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		node, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes)
 		diags = append(diags, nodeDiags...)
 		enum, isEnum := node.(*ir.Enum)
+		if union, isUnion := node.(*ir.Union); isUnion {
+			if _, meets := site.meet(loweringContext); meets {
+				// The Union of literals holds what the sets share, as an Enum
+				// would below, so the set is kept.
+				diags = append(diags, keepElectedSet(loweringContext, &union.Unmodeled, site, "enum")...)
+				diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
+			}
+		}
 		if !isEnum {
 			return node
 		}
@@ -571,7 +579,7 @@ func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 // docs/compilers/openapi.md#allof-refinement).
 func keepElectedSet(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
 	reason := ir.ReasonDegradedLowering
-	if refused, _ := site.refusedByUnion(loweringContext); len(refused) > 0 {
+	if refused, _, _ := site.refusedByUnion(loweringContext); len(refused) > 0 {
 		reason = ir.ReasonValidationOnly
 	}
 	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.set, keyword, reason, site.written)

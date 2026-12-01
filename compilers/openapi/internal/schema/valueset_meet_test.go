@@ -94,6 +94,28 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 	}
 }
 
+// TestValueSetUnion_AMeetOfSeveralKindsKeepsTheSet holds that a union of
+// value sets sharing members of several kinds with the enum beside it lowers
+// to the Union of the literals of those, keeping the enum, as the Enum of a
+// meet of one kind keeps it, so the member left out stays in the IR.
+func TestValueSetUnion_AMeetOfSeveralKindsKeepsTheSet(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    Mixed: {enum: [a, 1, true], anyOf: [{enum: [a, 1]}, {enum: [x]}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	union, ok := typeByName(doc, "Mixed").(*ir.Union)
+	require.True(t, ok, "got %T", typeByName(doc, "Mixed"))
+	values := make([]string, 0, len(union.Variants))
+	for _, variant := range union.Variants {
+		literal, isLiteral := doc.Types[variant.Type.Target].(*ir.Literal)
+		require.True(t, isLiteral, "%s", variant.Type.Target)
+		values = append(values, literal.Value.String+string(literal.Value.Number))
+	}
+	assert.Equal(t, []string{"a", "1"}, values)
+	assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:enum"].Reason)
+	assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:anyOf"].Reason)
+}
+
 // keptUnder reports whether unmodeled keeps keyword under its own key or
 // within an entry kept whole.
 func keptUnder(unmodeled ir.Unmodeled, keyword string) (string, bool) {

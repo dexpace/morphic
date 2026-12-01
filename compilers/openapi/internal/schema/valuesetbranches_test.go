@@ -28,12 +28,12 @@ type typedSetRow struct {
 
 // TestTypedBranches_EachBranchIsReadOrLeftUnjudged holds what judging a value
 // set's members against a union of typed branches reads: `true`, `false`, a
-// $ref chain, a const and a member two oneOf branches admit are judged. A
-// branch the kind-inference policy read, a `not`, a format, a content keyword,
-// an enum beside a const, a value no JSON holds, a $ref loop or landing
-// nowhere, a null branch or a 3.0 flag leaves a member unjudged, as do members
-// of several kinds, a list or null member, a second union, a const 3.0 lacks
-// and judgments past their bound: the union stands as its kinds read it.
+// $ref chain, a const, a member two oneOf branches admit and members of
+// several kinds are judged. A branch the kind-inference policy read, a `not`,
+// a format, a content keyword, an enum beside a const, a value no JSON holds,
+// a $ref loop or landing nowhere, a null branch or a 3.0 flag leaves a member
+// unjudged, as do a list or null member, a second union, a const 3.0 lacks and
+// judgments past their bound: the union stands as its kinds read it.
 func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 	t.Parallel()
 	// The judgments are a member against a branch each: 16 by 256 take the
@@ -68,7 +68,7 @@ func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 			"RefLoop":     {"{enum: [a, b], oneOf: [{$ref: '#/components/schemas/LoopA'}, {type: string}]}", both, true, ""},
 			"Unresolved":  {"{enum: [a, b], oneOf: [{$ref: '#/components/schemas/Missing'}, {type: string}]}", both, true, ""},
 			"NullBranch":  {"{enum: [a, b], oneOf: [null, {type: string}]}", both, true, ""},
-			"Mixed":       {"{enum: [a, 1, true], anyOf: [{type: string}, {type: integer}]}", nil, true, ""},
+			"Mixed":       {"{enum: [a, 1, true], anyOf: [{type: string}, {type: integer}]}", nil, true, "/enum/2"},
 			"ArrayMember": {"{enum: [a, [1]], oneOf: [{type: string}, {type: integer}]}", nil, true, ""},
 			"NullMember":  {"{enum: [a, null], oneOf: [{type: [string, 'null']}, {type: integer}]}", []string{"a"}, true, ""},
 			"Passed":      {"{enum: [a, b], oneOf: [{type: string}, {type: integer}], anyOf: [{type: string}]}", both, true, ""},
@@ -130,15 +130,21 @@ func refusedMembersOf(diags []ir.Diagnostic, name string) []ir.Diagnostic {
 
 // TestTypedBranches_AMemberTwoBranchesOfAOneOfAdmitIsReportedSo holds the
 // report of a member a oneOf refuses for satisfying two of its branches to
-// that count, and that of one satisfying none to its keyword.
+// that count, and that of one satisfying none to its keyword, and the one
+// report of a set the oneOf refuses whole to each member's count.
 func TestTypedBranches_AMemberTwoBranchesOfAOneOfAdmitIsReportedSo(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Two: {enum: [a, b], oneOf: [{type: string}, {enum: [a]}]}\n"+
-			"    None: {enum: [a, b], anyOf: [{enum: [a]}, {type: integer}]}\n"))
+			"    None: {enum: [a, b], anyOf: [{enum: [a]}, {type: integer}]}\n"+
+			"    Every: {enum: [a, bb], oneOf: [{type: string, maxLength: 1}, {maxLength: 1}]}\n"))
 	two, none := refusedMembersOf(diags, "Two"), refusedMembersOf(diags, "None")
 	require.Len(t, two, 1)
 	require.Len(t, none, 1)
 	assert.Contains(t, two[0].Message, "satisfies 2 branches of the oneOf")
 	assert.Contains(t, none[0].Message, "satisfies no branch of the anyOf")
+	every := warningsUnder(diags, "Every")
+	require.Len(t, every, 1)
+	assert.Equal(t, "/components/schemas/Every", string(every[0].Provenance.Pointer))
+	assert.Contains(t, every[0].Message, `exactly one of its branches ("a" satisfies 2, "bb" satisfies none)`)
 }
