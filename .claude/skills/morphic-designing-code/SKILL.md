@@ -50,5 +50,5 @@ Leave function caps, `modernize`, layering, method caps' receivers (functions:
 
 ## References
 
-- `references/design-rules.md` and `references/deciding-once.md`: the rules the table names, with
-  their costs.
+- `references/design-rules.md` and `references/deciding-once.md`: the table's rules, and folding
+  declarations, with their costs.
