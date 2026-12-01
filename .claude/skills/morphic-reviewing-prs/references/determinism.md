@@ -32,9 +32,11 @@ The matrix is each construct and fact by order and limit, with the diff each pro
 
 - **Rule.** Where a verdict turns on a limit, a count or an exemption for whichever comes first,
   compile both declaration orders at each limit from below the document's cost to above it, and
-  diff the verdicts and diagnostics (`references/determinism.md#charged-walk-sorts-its-map`). The
-  order oracle compiles at the default limits alone, so it passes such a verdict on any document
-  whose cost is far from them.
+  diff the verdicts and diagnostics (`references/determinism.md#charged-walk-sorts-its-map`). A
+  memo reused across charged walks takes
+  `.claude/skills/morphic-verifying-changes/references/differentials.md#memo-across-charged-walks`.
+  The order oracle compiles at the default limits alone, so it passes such a verdict on any
+  document whose cost is far from them.
 - **Why.** A 3.2 path item's first `additionalOperations` entry went uncharged, so the order of two
   entries decided the total, and the oracle passed it on every committed spec (#1470, #1519).
 - **Probe.** Plant a first-is-free exemption, and confirm the sweep reports the two orders apart.
