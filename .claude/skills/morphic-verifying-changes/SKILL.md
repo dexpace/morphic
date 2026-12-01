@@ -36,8 +36,8 @@ goes to the type owning the broken state
   (`references/differentials.md#validate-the-instrument-first`).
 - Read every result line: an uncompiled mutant, an unrun test and another test's panic look like
   verdicts.
-- Iterate with `go test` on the packages you touched; before calling it done take `make gate` or
-  CI's run on the final head: `go test` passing is not the coverage gate
+- Iterate with `go test` on touched packages; before calling it done take `make gate` or CI's run
+  on the final head: `go test` passing is not the coverage gate
   (`references/toolchain.md#coverage-per-package`), and the gate neither races
   (`references/toolchain.md#race-before-done`) nor runs the full schema cases
   (`references/toolchain.md#cases-before-done`).
@@ -46,7 +46,7 @@ goes to the type owning the broken state
 
 `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py` compiles a corpus at a base
 and the working tree, printing each side's exit codes and each spec differing past its IR version.
-It judges nothing: `references/differentials.md` reads the codes.
+It judges nothing: `references/differentials.md` reads the codes, `--help` the options.
 
 ## References
 
@@ -54,7 +54,7 @@ It judges nothing: `references/differentials.md` reads the codes.
 - `references/derive-never-maintain.md`: counts, lists and copies that drift.
 - `references/sweep-every-site.md`: every site and sentence a change touches.
 - `references/tests-that-bite.md`: tests that fail when the code is wrong.
-- `references/assertions-and-reach.md`: what an assertion and a fixture actually reach.
+- `references/assertions-and-reach.md`: what an assertion and a fixture reach.
 - `references/checkers.md`: scanners, lint and archtest rules that reach what they claim.
 - `references/mutation.md`: planting defects without fooling yourself.
 - `references/differentials.md`: controls, corpus sweeps and generated inputs.

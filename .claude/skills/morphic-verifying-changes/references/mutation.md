@@ -117,7 +117,8 @@ yourself. These rules are the ways that reading still lies.
 
 - **Rule.** Before the next restore, stop a plant run by
   `references/toolchain.md#list-a-run-by-descent`, which lists each `timeout` (`gtimeout` on macOS)
-  a kill of the run's group misses: `timeout` moves itself and its command into a group of their own.
+  a kill of the run's group misses: `timeout` moves itself and its command into a group of their
+  own, so that kill leaves `go test` building or testing the tree the restore is about to change.
 - **Why.** A run's group killed, `timeout` and its `sleep` lived on; a kill of `timeout` ended both
   (#1603). A check by session took `setsid` and `ps -s`, which macOS lacks (#2301).
 - **Probe.** `bash -c 'set -m; bash -c "timeout 25 sleep 24 & wait" & sleep 1; kill -- -$!; sleep 1; pgrep -lf "sleep 24"'`
