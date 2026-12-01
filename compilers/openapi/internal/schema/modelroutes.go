@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
@@ -35,6 +36,9 @@ const KeptMappingKey = "openapi:discriminator/mapping"
 type modelDiscriminators struct {
 	held     map[ir.TypeID]*heldDiscriminator
 	deferred bool
+	// admission is the settlement's value admission reader (valueAdmission),
+	// built at its first question.
+	admission *ir.ValueAdmissionReader
 }
 
 // heldDiscriminator is one model's discriminator as the store holds it.
@@ -374,9 +378,43 @@ func (t *routeTable) pins(id ir.TypeID) []string {
 }
 
 // refusesName reports whether the tag member of id refuses its name, as the
-// discriminator-inference policy reads it.
+// discriminator-inference policy reads it: the strings the member pins leave
+// it out, or a declaration of the member refuses it as a value
+// (declarationRefuses).
 func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
-	return t.held.c.DiscriminatorInference.Honours() && !t.tagOf(id).admits(name)
+	if !t.held.c.DiscriminatorInference.Honours() {
+		return false
+	}
+	return !t.tagOf(id).admits(name) || t.declarationRefuses(id, name)
+}
+
+// declarationRefuses reports whether a declaration of the tag member of id,
+// the one its flattening takes or one it overrides, refuses name as a string
+// value at its position, as the value admission reader judges it: an instance
+// meets every declaration.
+func (t *routeTable) declarationRefuses(id ir.TypeID, name string) bool {
+	member, declared := flatMember(ir.FlattenedProperties(t.reg, id), t.property)
+	if !declared {
+		return false
+	}
+	value := ir.Value{Kind: ir.ValueString, String: name}
+	for _, declaration := range slices.Concat([]ir.PropertyDecl{member.PropertyDecl}, member.Overridden) {
+		if t.valueAdmission().AdmitsAtPosition(declaration.Property.Type, declaration.Property.Constraints, value) == ir.AdmitsNo {
+			return true
+		}
+	}
+	return false
+}
+
+// valueAdmission returns the settlement's value admission reader over its
+// registry, of the kind the folds ask (merge.NewFoldValueAdmissionReader) over
+// the run's alias index, built at its first question.
+func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
+	store := modelDiscriminatorsOf(t.held.c)
+	if store.admission == nil {
+		store.admission = merge.NewFoldValueAdmissionReader(registryLookup(t.reg), RunAliasChainIndex(t.held.c, t.reg))
+	}
+	return store.admission
 }
 
 // tagOf returns what an instance of id holds at the tag.
