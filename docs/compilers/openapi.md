@@ -4922,9 +4922,10 @@ one writes it or every one writes it alike, each routing it as beside it. Entrie
 ones route nothing, each kept whole, in whichever order they are written. One on the union's own
 entry routes the union standing alone. So
 where the union's entry and the schema beside the `allOf` each write a different one, the entry's
-routes the union. Where the union does not distribute, the one beside the `allOf` is kept on the
-`Union` under `openapi:discriminator` (`degraded_lowering`), with an info
-`openapi/degraded-construct` at the schema. So
+routes the union, and the one beside the `allOf` is kept on the `Union` under
+`openapi:discriminator` (`degraded_lowering`), its values read as every kept discriminator's are,
+with an info `openapi/degraded-construct` at the schema, whether the union stands alone or
+distributes across another entry's members. So
 `{allOf: [{oneOf: [X, Y], discriminator: {propertyName: k}}], discriminator: {propertyName: j}}`
 is the `Union` of `X` and `Y` routed by `k`, keeping `j`. The `discriminator` routing the union
 does so as one beside it does, a `mapping` entry naming no schema
@@ -5162,6 +5163,7 @@ judged as one whose branches declare shape.
   `schema.TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline`,
   `schema.TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds`,
   `schema.TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat`,
+  `schema.TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot`,
   `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
   `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,

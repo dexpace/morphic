@@ -1296,6 +1296,55 @@ func TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin(t *testing.T) {
 	}
 }
 
+// TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot
+// holds a discriminator written beside an allOf whose entry writes the union
+// and a discriminator of its own: the Union is routed by the entry's, and the
+// one beside the allOf is kept on it verbatim, its route resolved and one info
+// said at the schema, whether the union distributes over the allOf, another
+// entry declaring members, or stands alone, in either declaration order. It was
+// dropped where the union distributes, with no report.
+func TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot(t *testing.T) {
+	t.Parallel()
+	const entry = "        - oneOf: [{$ref: '#/components/schemas/Cat'}, {$ref: '#/components/schemas/Dog'}]\n" +
+		"          discriminator: {propertyName: kind}\n"
+	const beside = "      discriminator: {propertyName: kind, mapping: {c: '#/components/schemas/Cat'}}\n"
+	const rest = "    Cat: {type: object, properties: {kind: {type: string}, lives: {type: integer}}}\n" +
+		"    Dog: {type: object, properties: {kind: {type: string}, bark: {type: boolean}}}\n"
+	for _, c := range []struct{ name, members string }{
+		{"distributing over the allOf", "        - {type: object, properties: {kind: {type: string}}}\n"},
+		{"standing alone", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			pet := "    Pet:\n      allOf:\n" + c.members + entry + beside
+			for _, doc := range discriminatedOrders(t, "3.1.0", pet, rest) {
+				union, ok := typeByName(doc, "Pet").(*ir.Union)
+				require.True(t, ok, "Pet is the Union; got %T", typeByName(doc, "Pet"))
+				require.NotNil(t, union.Discriminator)
+				assert.NotContains(t, union.Discriminator.Mapping, "c", "the entry's discriminator routes the Union")
+				kept, held := union.Unmodeled["openapi:discriminator"]
+				require.True(t, held, "the discriminator beside the allOf is kept; got %v", union.Unmodeled)
+				assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
+				assert.JSONEq(t, `{"propertyName": "kind", "mapping": {"c": "#/components/schemas/Cat"}}`, string(kept.Value))
+				assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/mapping/c": componentID("Cat")}, kept.Targets)
+				said := reportsAt(doc.Diagnostics, "/components/schemas/Pet")
+				assert.Equal(t, 1, countContaining(said, "holds the discriminator its inline allOf entry writes"), "%v", said)
+			}
+		})
+	}
+}
+
+// countContaining counts the messages holding text.
+func countContaining(messages []string, text string) int {
+	count := 0
+	for _, message := range messages {
+		if strings.Contains(message, text) {
+			count++
+		}
+	}
+	return count
+}
+
 // TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat holds a
 // discriminator on an allOf entry, the union beside the allOf or on another
 // entry, in either order of the entries, at 3.0 and 3.1, to the flat

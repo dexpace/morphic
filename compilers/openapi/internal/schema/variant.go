@@ -76,6 +76,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	built.claims.Join(claims)
 	if built.node != nil {
 		built.closesAfterComposition = variantCloses
+		diags = append(diags, keepPassedTag(loweringContext, schema, unionAtValue, pointer, built)...)
 		// The union read schema's discriminator, so one it cannot hold says why.
 		diags = append(diags, keepUnreadAcross(loweringContext, schema, taglessShape(nil, schema, distributedShape), 0, pointer, stand{}, &built)...)
 	}
@@ -85,6 +86,20 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	}
 	return built, append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.CompositionLowering, pointer,
 		"oneOf/anyOf %s; the composition is distributed across the union variants", where))
+}
+
+// keepPassedTag keeps on the Union built holds the discriminator schema,
+// written at pointer, writes beside its allOf where the Union holds the one
+// the entry writing the union writes (unionAtValue), as where the union does
+// not distribute (keepTagBeside). keepUnreadAcross reads a discriminator the
+// Union holds as schema's, which would leave this one unkept.
+func keepPassedTag(loweringContext lowering.Ctx, schema *statement.Schema, unionAtValue unionAt, pointer jsontext.Pointer, built builtPosition,
+) []ir.Diagnostic {
+	union, isUnion := built.node.(*ir.Union)
+	if !isUnion || union.Discriminator == nil || schema.Discriminator() == nil || unionAtValue.discAt == pointer {
+		return nil
+	}
+	return keepTagBeside(loweringContext, &union.Unmodeled, schema, []string{"discriminator"}, pointer)
 }
 
 // keepEntryResidue claims on claims, the Union's, what each inline entry of
