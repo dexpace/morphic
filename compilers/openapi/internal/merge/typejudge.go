@@ -980,10 +980,8 @@ func literalAgainst(value ir.Value, kind valueKind, nullable bool) relation {
 	case ir.AdmitsNo:
 		return relDisjoint
 	case ir.AdmitsUnknown:
-		return relOverlap
-	default:
-		return relOverlap
 	}
+	return relOverlap
 }
 
 // noMemberMeets reports whether kind refuses every member of en, each judged
