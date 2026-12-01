@@ -180,7 +180,7 @@ whether the answer means anything.
 - **Why.** The order oracle passes a charge turning on order at default budgets (#1519), and a memo
   reused across charged walks is one such charge (#2348).
 - **Probe.** Two readers of one memoized target, the first set near its budget: compile both orders
-  at that budget and diff the documents and diagnostics.
+  at the first reader's spend and one below it, and diff the documents and diagnostics.
 
 ## Never compare cmp.Diff text across runs
 `cmp-diff-random`

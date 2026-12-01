@@ -112,7 +112,7 @@ yourself. These rules are the ways that reading still lies.
   read as build failures while other work cleared the shared cache (#1333).
 - **Probe.** `df -h` and `du -sh "$GOCACHE"` before and after a batch.
 
-## Stop a plant run by each `timeout`'s own pid
+## Stop a plant run by freezing and killing each of its processes
 `stop-a-plant-run`
 
 - **Rule.** Before the next restore, stop a plant run by
