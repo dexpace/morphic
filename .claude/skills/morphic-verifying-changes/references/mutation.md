@@ -116,10 +116,9 @@ yourself. These rules are the ways that reading still lies.
 `stop-a-plant-run`
 
 - **Rule.** Before the next restore, stop a plant run by
-  `references/toolchain.md#list-a-run-by-descent`, which freezes, lists and kills every process
-  under it at every depth: a kill of the run's group alone misses each `timeout`, which moves itself
-  and its command into a group of their own, leaving `go test` building or testing the tree the
-  restore is about to change.
+  `references/toolchain.md#list-a-run-by-descent`: a kill of the run's group alone misses each
+  `timeout`, which moves itself and its command into a group of their own, leaving `go test`
+  building or testing the tree the restore is about to change.
 - **Why.** A run's group killed, `timeout` and its `sleep` lived on; a kill of `timeout` ended both
   (#1603). A check by session took `setsid` and `ps -s`, which macOS lacks (#2301).
 - **Probe.** `bash -c 'set -m; bash -c "timeout 25 sleep 24 & wait" & sleep 1; kill -- -$!; sleep 1; pgrep -lf "sleep 24"'`
