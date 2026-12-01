@@ -1280,10 +1280,15 @@ it sees. Changes made together in one bump are listed together under it.
   refuses the document on the new `targets` member.
 - **0.74.0** — two members. `Discriminator.DecodeOnlyRoutes` (`decodeOnlyRoutes`, omitted when
   empty) maps a wire value to the type a payload carrying it routes to, for each route the source
-  gives that `Mapping` leaves out: a decoder reads it after `Mapping`, or after a union's variant
-  type names where its `Mapping` is empty, and an encoder never writes it
-  ([models](./models.md#discriminator)), and `irverify` reports a tag one discriminator routes by
-  two spellings (`ir/discriminator-route-repeated`). `Enum.Constraints` (`constraints`, omitted when
+  gives that `Mapping` leaves out ([models](./models.md#discriminator)). A decoder routes by
+  `Mapping`, then `DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag
+  from the `Mapping` of the discriminator it writes for. `DiscriminatorValue` routes nothing. It
+  names the key that a discriminator on one of the subtype's ancestors routes it by, so it is what
+  an encoder writes only through that discriminator. `irverify` reports a tag one discriminator
+  routes by two spellings, a key both `Mapping` and `DecodeOnlyRoutes` hold or, beside a union's
+  empty `Mapping`, a decode-only key that is a variant's type name
+  (`ir/discriminator-route-repeated`), and validation reports a variant or subtype no route reaches
+  (`pass/discriminator-unrouted-variant`). `Enum.Constraints` (`constraints`, omitted when
   nil) holds the bounds an enum's schema writes of the kinds of value its `ValueType` holds, closed
   or open ([enums](./enums.md#bounds)), and `ir/bound-of-another-kind` holds an enum to them. A
   consumer pinned to 0.73.0 refuses a document carrying either member. The OpenAPI compiler writes

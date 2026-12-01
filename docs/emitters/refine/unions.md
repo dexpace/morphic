@@ -203,11 +203,11 @@ The designs this was weighed against:
 ## A value no variant recognizes
 
 All four wire shapes decode in one order: the variant the tag or the key names, or the one
-recognition finds; on a discriminated union, a tag is routed by `Discriminator.Mapping`, or by a
-variant's type name where a union's `Mapping` is nil, then by `DecodeOnlyRoutes`, the routes a
-decoder reads and an encoder never writes ([discriminator](../../ir/models.md#discriminator)); then,
-for a tag that names none or no tag at all, the one recognition finds among the variants no tag
-routes to
+recognition finds. A decoder routes by `Mapping`, then `DecodeOnlyRoutes`, then recognition, then
+`Default` ([discriminator](../../ir/models.md#discriminator)): on a discriminated union, a tag is
+routed by `Discriminator.Mapping`, or by a variant's type name where a union's `Mapping` is nil, then
+by `DecodeOnlyRoutes`, the routes a decoder reads and an encoder never writes; then, for a tag that
+names none or no tag at all, the one recognition finds among the variants no tag routes to
 ([below](#the-tag-a-variants-value-carries)); then `Discriminator.Default`; then, on an `Open` union
 ([plan policy](../plan/policy.md)), the fallback; and otherwise a coded decode error. A tag that
 names a variant whose body fails to decode is an error either way: the variant is known, and the
@@ -262,11 +262,14 @@ property the discriminator names, or the tuple element at its `TupleElementIndex
 sits outside the variant's value, in an `Envelope` or as the one key of a key-tagged union, no
 declaration admits or refuses it, so every tag routing to a variant is its own, a key-tagged
 variant's being its wire name. A polymorphic base routes a subtype by its `Mapping`, which holds its
-whole route table, not by the subtype's `DiscriminatorValue`
-([discriminator](../../ir/models.md#discriminator)), and the subtype owns each of those routes its
-member admits. A decode-only route is no tag a variant owns, since no encoder writes it.
+whole route table, and the subtype owns each of those routes its member admits.
+`DiscriminatorValue` routes nothing. It names the key that a discriminator on one of the subtype's
+ancestors routes it by, so it is what an encoder writes only through that discriminator
+([discriminator](../../ir/models.md#discriminator)). A decode-only route is no tag a variant owns,
+since no encoder writes it.
 
-- **Encoding.** A variant with one own tag writes it at the tag's member, whatever the value holds
+- **Encoding.** An encoder picks the tag from the `Mapping` of the discriminator it writes for. A
+  variant with one own tag writes it at the tag's member, whatever the value holds
   there, and adds the member where the variant declares none: the variant fixes its tag, so a caller
   need not set it, and a value built with the member unset does not go out with a tag nothing
   routes. A variant with several, as an alias in the mapping gives one, writes the tag its value

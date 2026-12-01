@@ -5417,7 +5417,9 @@ entry routes it too, a component of the entry document, as OpenAPI resolves an i
 a branch naming another document's component, or an inline one, has no name to be routed by. A
 `Discriminator` holds every route the source gives: `Mapping` each one a consumer writing an instance
 picks the tag from, and `DecodeOnlyRoutes` each one a decoder reads and an encoder never writes
-([models](../ir/models.md#discriminator)), so no tag is spelled in both. The IR routes by a variant
+([models](../ir/models.md#discriminator)), so no tag is spelled in both. A decoder routes by
+`Mapping`, then `DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from
+the `Mapping` of the discriminator it writes for. The IR routes by a variant
 type's name only where a union's `Mapping` is nil, so a union's `Mapping` holds the name route to
 each variant no entry routes, the name keying its variant, wherever a nil one would not say it: where
 the `mapping` holds an entry, where a variant's type is not the component its branch names, as an
@@ -5450,8 +5452,10 @@ route, which `pass/discriminator-unrouted-variant` notes once, at the nearest mo
 a discriminator, naming the subtype, and as routing only through its subtypes where that
 discriminator routes one below it, as `pass/discriminator-missing-variant` reports at the node
 holding the discriminator. Its `DiscriminatorValue` keeps the tag the rule
-[`discriminator-value`](#discriminator-value) reads, and is no route of the base's: a consumer reads
-a discriminator's routes from its `Mapping` and `DecodeOnlyRoutes` alone. Every route to a type
+[`discriminator-value`](#discriminator-value) reads. `DiscriminatorValue` routes nothing. It names
+the key that a discriminator on one of the subtype's ancestors routes it by, so it is what an
+encoder writes only through that discriminator: a consumer reads a discriminator's routes from its
+`Mapping` and `DecodeOnlyRoutes` alone. Every route to a type
 that is neither the model nor a subtype of it is set aside, the others staying typed: the entries
 kept verbatim in one object, `Unmodeled["openapi:discriminator/mapping"]`, spelled as the source's
 `mapping` writes them, the `defaultMapping` in `Unmodeled["openapi:discriminator/defaultMapping"]`,
