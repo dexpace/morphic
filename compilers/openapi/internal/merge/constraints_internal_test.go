@@ -4,15 +4,11 @@
 package merge
 
 import (
-	"go/constant"
-	"go/types"
-	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -111,30 +107,14 @@ func TestSameNumber_SeparatesOneValueFromTwo(t *testing.T) {
 	}
 }
 
-// TestConstraintKeywords_AreEveryKeywordIRDeclares holds the keywords the
-// merge reads, ir.ConstraintKeywordMin to ir.ConstraintKeywordPatternMessage,
-// to every ir.ConstraintKeyword the ir sources declare, in order, and the
-// name a report gives each to the JSON Schema keyword it lowers from, so a
-// keyword ir adds is neither skipped by the merge nor reported unnamed.
-func TestConstraintKeywords_AreEveryKeywordIRDeclares(t *testing.T) {
+// TestKeywordValue_NamesEachKeywordByTheOneItLowersFrom holds the name a
+// report gives each keyword ir.ConstraintKeywords yields to the JSON Schema
+// keyword it lowers from, so a keyword ir adds is not reported unnamed, and
+// names the zero value, which no keyword is, by its number.
+func TestKeywordValue_NamesEachKeywordByTheOneItLowersFrom(t *testing.T) {
 	t.Parallel()
-	pkg, err := decls.Load("github.com/dexpace/morphic/ir")
-	require.NoError(t, err)
-	var declared []ir.ConstraintKeyword
-	for c := range pkg.Objects[*types.Const]() {
-		named, isNamed := c.Type().(*types.Named)
-		if !c.Exported() || !isNamed || named.Obj().Name() != "ConstraintKeyword" {
-			continue
-		}
-		value, exact := constant.Uint64Val(c.Val())
-		require.True(t, exact, "%s is an unsigned constant", c.Name())
-		declared = append(declared, ir.ConstraintKeyword(value))
-	}
-	slices.Sort(declared)
-	assert.Equal(t, declared, slices.Collect(constraintKeywords()))
-
 	var names []string
-	for keyword := range constraintKeywords() {
+	for keyword := range ir.ConstraintKeywords() {
 		name, _, _ := keywordValue(&ir.Constraints{}, keyword)
 		names = append(names, name)
 	}
@@ -142,8 +122,8 @@ func TestConstraintKeywords_AreEveryKeywordIRDeclares(t *testing.T) {
 		"minimum", "exclusiveMinimum", "maximum", "exclusiveMaximum", "multipleOf", "precision", "scale",
 		"minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "pattern", "patternMessage",
 	}, names)
-	name, value, quoted := keywordValue(&ir.Constraints{}, ir.ConstraintKeywordPatternMessage+1)
-	assert.Equal(t, []any{"keyword 15", "", false}, []any{name, value, quoted}, "a keyword past the declared ones")
+	name, value, quoted := keywordValue(&ir.Constraints{}, 0)
+	assert.Equal(t, []any{"keyword 0", "", false}, []any{name, value, quoted}, "the zero value, which names no keyword")
 }
 
 // TestSame_SaysOneThingOfEveryKeyword pins Same: two sets saying one value of

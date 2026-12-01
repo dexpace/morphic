@@ -168,7 +168,7 @@ func boundKinds(constraints *ir.Constraints) typeformat.JSONInstanceKinds {
 	if constraints.UniqueItems {
 		kinds |= typeformat.InstanceKindsKeywordAppliesTo("uniqueItems", nil)
 	}
-	for keyword := range constraintKeywords() {
+	for keyword := range ir.ConstraintKeywords() {
 		if name, value, _ := keywordValue(constraints, keyword); value != "" {
 			kinds |= typeformat.InstanceKindsKeywordAppliesTo(name, nil)
 		}
