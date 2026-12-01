@@ -59,10 +59,13 @@ type finder struct {
 	objLandings map[objectKey]bool
 	// tupled is each schema the parser's model cannot hold, by the schema
 	// writing it (tupleOf).
-	tupled  map[DocumentPointer]DocumentPointer
-	pending []root
-	covered map[root]bool
-	roots   map[DocumentPointer]state
+	tupled map[DocumentPointer]DocumentPointer
+	// discriminators is each discriminator object a schema the walks read
+	// writes, by where it is written (noteDiscriminator).
+	discriminators map[DocumentPointer]*yaml.Node
+	pending        []root
+	covered        map[root]bool
+	roots          map[DocumentPointer]state
 }
 
 // newFinder returns a finder over docs that has found nothing, noting what the
@@ -70,7 +73,8 @@ type finder struct {
 func newFinder(docsValue *docs, workValue *work, ids *identifiers) *finder {
 	return &finder{docs: docsValue, ids: ids, work: workValue, sites: map[DocumentPointer]bool{}, mappingSites: map[mappingKey]bool{},
 		objects: map[objectKey]bool{}, landings: map[DocumentPointer]bool{}, objLandings: map[objectKey]bool{},
-		tupled: map[DocumentPointer]DocumentPointer{}, covered: map[root]bool{}, roots: map[DocumentPointer]state{}}
+		tupled: map[DocumentPointer]DocumentPointer{}, discriminators: map[DocumentPointer]*yaml.Node{}, covered: map[root]bool{},
+		roots: map[DocumentPointer]state{}}
 }
 
 // walk reads every position below rootValue by the grammar, noting each schema position
@@ -280,13 +284,14 @@ func (w *finder) landOn(from DocumentPointer, hop Hop) {
 	w.expansions = append(w.expansions, expansion{from: from, to: hop.Target})
 }
 
-// mappingsOf notes each value of the discriminator the schema at at, holding
-// node, writes that names no schema component of the source
-// (Config.Components): a URI reference, with a fragment or without, as OpenAPI
-// reads a value naming no schema. The parser reads none
+// mappingsOf notes the discriminator the schema at at, holding node, writes
+// (noteDiscriminator), and each value of it that names no schema component of
+// the source (Config.Components): a URI reference, with a fragment or without,
+// as OpenAPI reads a value naming no schema. The parser reads none
 // (docs/parser-library.md#mapping-unresolved), so each is bound here.
 func (w *finder) mappingsOf(node *yaml.Node, at DocumentPointer) {
 	disc := DocumentPointer{Doc: at.Doc, Pointer: at.Pointer.AppendToken("discriminator")}
+	w.noteDiscriminator(w.docs.list[at.Doc].view, node, at)
 	for _, mappingValue := range mappingValues(w.docs.list[at.Doc].view, node) {
 		if w.docs.components[mappingValue.Value] {
 			continue

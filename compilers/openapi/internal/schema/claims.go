@@ -12,7 +12,6 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
@@ -187,7 +186,7 @@ func reportsByKey(kept ir.Unmodeled, diags []ir.Diagnostic) (map[string][]int, [
 // says it stands. Each writer is read once, but for a writing of a bound the
 // value its writers meet in replaces (textVoices.consumedFrom), which the node
 // holds as no value of its own.
-func claimWritings(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition, kept []keptEntry,
+func claimWritings(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition, kept []keptEntry,
 	principal *allOfEntry, met textVoices, claimed ...string,
 ) {
 	keywords := map[string]bool{}
@@ -213,7 +212,7 @@ func claimWritings(loweringContext lowering.Ctx, ts *compile.Types, claims *anno
 		}
 		site := entrySiteAt(comp, entry.pointer, role)
 		if claimWritten(loweringContext, claims, site, entry.schema.Schema, keywords, met.consumedFrom(entry.schema.Schema)) {
-			claims.AddEntry(loweredEntrySite(loweringContext, ts, comp, entry, site))
+			claims.AddEntry(loweredEntrySite(loweringContext, comp, entry, site))
 		}
 	}
 }

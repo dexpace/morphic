@@ -68,19 +68,29 @@ type ScalarChain struct {           // a Scalar's Base chain walked to its root 
     Encoding    *ir.Encoding        // the encoding declared nearest this scalar; nil = the root's
 }
 
-type DiscrimFacts struct {                 // Mapping/Default resolved to TypeIDs, never names (INV3)
+type DiscrimFacts struct {                 // routes resolved to TypeIDs, never names (INV3)
     Locator           DiscrimLocator       // property | property_name | index
     WireKey           string               // wire name of the tag property ("" when Locator == index)
     TupleElementIndex *int                 // positional tag element (Erlang tagged tuples); nil otherwise
-    Mapping           map[string]ir.TypeID // wire tag value → variant ID: every route, those a union's nil
-                                           // Mapping leaves to its variants' type names written out
+    Mapping           map[string]ir.TypeID // wire tag value → variant ID: every route an encoder may
+                                           // write, those a union's nil Mapping leaves to its variants'
+                                           // type names written out
                                            // (../refine/unions.md#the-tag-a-variants-value-carries)
+    DecodeOnlyRoutes  map[string]ir.TypeID // wire tag value → variant ID: each route a decoder reads
+                                           // after Mapping and an encoder never writes; nil = none
     Default           ir.TypeID            // variant for absent/unrecognized tag; "" = none
     Envelope          string               // "" = inline tag | "object" = {kind,value} wrapper
     EnvelopeValueName string               // wire name of the envelope value property (Envelope=="object")
 }
 type DiscrimLocator string                 // "property" | "property_name" | "index"
 ```
+
+`DiscrimFacts` carries both route maps as the IR's `Discriminator` holds them
+([discriminator](../../ir/models.md#discriminator)). A decoder routes by `Mapping`, then
+`DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from the `Mapping` of
+the discriminator it writes for. `DiscriminatorValue` routes nothing. It names the key that a
+discriminator on one of the subtype's ancestors routes it by, so it is what an encoder writes only
+through that discriminator.
 
 Note what `TypePlan` does *not* do: it does not choose Go's sealed interface vs a native union, does
 not case anything, does not resolve reserved words, and does not copy a fact the IR states outright

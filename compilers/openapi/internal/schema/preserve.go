@@ -32,13 +32,20 @@ import (
 // annotation directly: each feeds failed conversions into RecordDiscardedSite
 // on lowering.Ctx so post-settlement pruning removes landings beneath
 // unpreservable constructs without inspecting diagnostics by code or pulling
-// lowering.Ctx down into annotation.
+// lowering.Ctx down into annotation, and keeps whole each discriminator within
+// what it keeps (KeepDiscriminatorsWithin), whose values are references.
 
-// ReadAnnotations reads site's annotations at pointer and records any
-// unpreservable construct provenances as discarded sites for pruning.
+// ReadAnnotations reads site's annotations at pointer, records any
+// unpreservable construct provenances as discarded sites for pruning, and keeps
+// whole each discriminator a validation-only entry of the site or a voice
+// holds.
 func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositionAnnotationSources, pointer jsontext.Pointer) (annotation.Set, []ir.Diagnostic) {
 	set, diags := annotation.Read(site, pointer, loweringContext.Place())
 	recordDiscardedSites(loweringContext, set.Unpreserved)
+	diags = append(diags, keepValidationOnlyDiscriminators(loweringContext, set.Unmodeled)...)
+	for _, voice := range set.Voices {
+		diags = append(diags, keepValidationOnlyDiscriminators(loweringContext, voice.Unmodeled)...)
+	}
 	return set, diags
 }
 
@@ -49,10 +56,13 @@ func preserveNode(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, key str
 ) (bool, []ir.Diagnostic) {
 	prov := loweringContext.Place().At(at)
 	kept, diags := annotation.PreserveNodeInto(unmodeled, key, node, reason, prov)
-	if !kept && len(diags) > 0 {
-		RecordDiscardedSite(loweringContext, prov)
+	if !kept {
+		if len(diags) > 0 {
+			RecordDiscardedSite(loweringContext, prov)
+		}
+		return false, diags
 	}
-	return kept, diags
+	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, at)...)
 }
 
 // withoutUnconvertibleExtensions returns node, an entry kept whole, without
@@ -86,10 +96,13 @@ func preserveSchemaKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 	reason ir.UnmodeledReason, pointer jsontext.Pointer,
 ) (bool, []ir.Diagnostic) {
 	kept, diags := annotation.PreserveSchemaKeyword(unmodeled, schema, keyword, reason, pointer, loweringContext.Place())
-	if !kept && len(diags) > 0 {
-		RecordDiscardedSite(loweringContext, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+	if !kept {
+		if len(diags) > 0 {
+			RecordDiscardedSite(loweringContext, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+		}
+		return false, diags
 	}
-	return kept, diags
+	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, pointer+ids.Ptr(keyword))...)
 }
 
 // preserveValidationOnlyKeyword keeps a validation-only keyword of schema at
@@ -99,10 +112,13 @@ func preserveValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.U
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	kept, diags := annotation.PreserveValidationOnlyKeyword(unmodeled, schema, keyword, pointer, loweringContext.Place())
-	if !kept && len(diags) > 0 {
-		RecordDiscardedSite(loweringContext, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+	if !kept {
+		if len(diags) > 0 {
+			RecordDiscardedSite(loweringContext, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+		}
+		return diags
 	}
-	return diags
+	return append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, pointer+ids.Ptr(keyword))...)
 }
 
 // PreserveUnknownKeywords records every keyword schema writes that no field of

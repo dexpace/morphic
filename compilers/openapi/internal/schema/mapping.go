@@ -298,8 +298,7 @@ func routeEntry(loweringContext lowering.Ctx, ts *compile.Types, discriminator *
 ) (ir.TypeID, bool, []ir.Diagnostic) {
 	chain, ok := chainOf(loweringContext, discriminator, value)
 	if !ok {
-		return "", false, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, at,
-			"%s references unresolved schema %q%s", subject, value, mappingWhy(loweringContext, discriminator, value))}
+		return "", false, valueNamingNothing(loweringContext, discriminator, value, subject, at)
 	}
 	if branchIndexValue == nil {
 		id, ok := hierarchyRoute(loweringContext, ts, chain)
@@ -340,22 +339,6 @@ func mappingWhy(loweringContext lowering.Ctx, discriminator *statement.Discrimin
 	}
 	return ": the entry document declares no schema component of that name, and as a URI reference " +
 		cmp.Or(strings.TrimPrefix(why, ": "), "it names no schema")
-}
-
-// resolveDiscriminatorRoutes resolves the mapping and defaultMapping values of
-// s's discriminator, written at pointer, where no node holds it and it is kept
-// verbatim, unread: each value reaches what it names as a reference does, so
-// the type each chain ends on is promised a node, and one naming no schema is
-// reported at its entry, as on a model.
-func resolveDiscriminatorRoutes(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	discriminator := schema.Discriminator()
-	if discriminator == nil {
-		return nil
-	}
-	mapping, diags := discriminatorMapping(loweringContext, ts, discriminator, nil, pointer)
-	def, defaultDiags := discriminatorDefault(loweringContext, ts, discriminator, nil, pointer)
-	recordKeptDiscriminatorRoutes(loweringContext, pointer+ids.Ptr("discriminator"), discriminator, mapping, def)
-	return append(diags, defaultDiags...)
 }
 
 // tagsOf keys the keys each type a discriminator's mapping routes to on a model

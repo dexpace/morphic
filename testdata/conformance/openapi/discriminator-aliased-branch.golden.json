@@ -369,6 +369,10 @@
           "cat": "type/anonymous/components/schemas/Pet/oneOf/0",
           "dog": "type/openapi/components/schemas/Dog"
         },
+        "decodeOnlyRoutes": {
+          "Cat": "type/anonymous/components/schemas/Pet/oneOf/0",
+          "Dog": "type/openapi/components/schemas/Dog"
+        },
         "inferred": false
       },
       "closed": true,
@@ -429,6 +433,9 @@
           "dog": "type/openapi/components/schemas/Dog",
           "tom": "type/anonymous/components/schemas/Twins/oneOf/0"
         },
+        "decodeOnlyRoutes": {
+          "Dog": "type/openapi/components/schemas/Dog"
+        },
         "inferred": false
       },
       "closed": true,
@@ -477,6 +484,9 @@
         "mapping": {
           "Dog": "type/openapi/components/schemas/Dog",
           "cat": "type/anonymous/components/schemas/Unknown/oneOf/0"
+        },
+        "decodeOnlyRoutes": {
+          "Cat": "type/anonymous/components/schemas/Unknown/oneOf/0"
         },
         "inferred": false
       },

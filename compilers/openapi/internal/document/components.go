@@ -8,6 +8,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
@@ -42,9 +43,13 @@ func retainUnreferencedComponents(serviceContext service.Ctx) (ir.Unmodeled, []i
 			if serviceContext.Reached(pointer) {
 				continue
 			}
-			_, keptDiags := annotation.PreserveNodeInto(&out, "openapi:"+ids.Scope("components", section, entry.Key),
+			kept, keptDiags := annotation.PreserveNodeInto(&out, "openapi:"+ids.Scope("components", section, entry.Key),
 				entry.Val, ir.ReasonNoIRHome, serviceContext.Place().At(pointer))
 			diags = append(diags, keptDiags...)
+			if kept {
+				// A discriminator's values are references wherever it is kept.
+				diags = append(diags, schema.KeepDiscriminatorsWithin(serviceContext.Ctx, nil, pointer)...)
+			}
 		}
 	}
 	if view.Exhausted() {

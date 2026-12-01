@@ -25,7 +25,7 @@ func checkDiscriminatorRoutes(doc *ir.Document) []Violation {
 			continue
 		}
 		var typeNames map[string]bool
-		if union != nil && len(discriminator.Mapping) == 0 {
+		if union != nil {
 			typeNames = variantTypeNames(doc, union, names.Emptied())
 		}
 		for key := range discriminator.DecodeOnlyRoutes {
@@ -64,16 +64,14 @@ func discriminatorOf(td ir.TypeDef) (*ir.Discriminator, *ir.Union) {
 	}
 }
 
-// variantTypeNames fills names, empty, with the name of each type a variant of
-// union names, the tags its empty Mapping routes by, and returns it. A variant
-// naming no type of the registry, or a type with no name, routes by none.
+// variantTypeNames fills names, empty, with the tag each variant of union is
+// routed by its type's name (ir.VariantNameRoute), and returns it. None is
+// beside a Mapping holding an entry, and a variant naming no type of the
+// registry, which checkReferentialIntegrity reports, or a type with no name,
+// routes by none.
 func variantTypeNames(doc *ir.Document, union *ir.Union, names map[string]bool) map[string]bool {
 	for _, variant := range union.Variants {
-		target := doc.Types[variant.Type.Target]
-		if ir.IsNilTypeDef(target) {
-			continue // a type the registry does not hold, which checkReferentialIntegrity reports
-		}
-		if name := target.Common().Name.Source; name != "" {
+		if name, byName := ir.VariantNameRoute(union, doc.Types[variant.Type.Target]); byName {
 			names[name] = true
 		}
 	}

@@ -141,7 +141,7 @@ func families(doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []fun
 		func() []ir.Diagnostic { return checkCatchAllEncodingKeys(doc) },
 		func() []ir.Diagnostic { return checkPayloadRequired(doc) },
 		func() []ir.Diagnostic { return checkPropertyIDRefs(read.properties, read.refs, read.truncated) },
-		func() []ir.Diagnostic { return checkDiscriminators(doc, live, facts) },
+		func() []ir.Diagnostic { return checkDiscriminators(doc, live, facts, chains) },
 		func() []ir.Diagnostic { return checkRepeatedVariants(doc, live) },
 		func() []ir.Diagnostic { return checkDuplicateWireNames(doc, live) },
 		func() []ir.Diagnostic { return checkAmbiguousAliases(doc, live) },

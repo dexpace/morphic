@@ -323,7 +323,6 @@ func TestAllOf_NestedWrapperWithResidueKeptVerbatim(t *testing.T) {
 		residue string
 		whole   bool
 	}{
-		{"discriminator", "discriminator: {propertyName: kind}", "discriminator", false},
 		{"oneOf", "oneOf: [{type: string}]", "oneOf", false},
 		{"unevaluatedProperties false", "unevaluatedProperties: false", "unevaluatedProperties", true},
 		{"type set with an array", `type: [object, array]`, "type", false},

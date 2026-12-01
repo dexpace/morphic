@@ -185,7 +185,11 @@
       "discriminator": {
         "propertyName": "kind",
         "mapping": {
+          "Animal": "type/openapi/components/schemas/Animal",
           "bird": "type/openapi/components/schemas/Bird"
+        },
+        "decodeOnlyRoutes": {
+          "Bird": "type/openapi/components/schemas/Bird"
         },
         "inferred": false
       },
@@ -624,20 +628,17 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:discriminator": {
-          "reason": "degraded_lowering",
+        "openapi:discriminator/mapping": {
+          "reason": "no_ir_home",
           "value": {
-            "mapping": {
-              "cat": "#/components/schemas/Cat"
-            },
-            "propertyName": "kind"
+            "cat": "#/components/schemas/Cat"
           },
           "targets": {
-            "/mapping/cat": "type/openapi/components/schemas/Cat"
+            "/cat": "type/openapi/components/schemas/Cat"
           },
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/Mixed/discriminator"
+            "pointer": "/components/schemas/Mixed/discriminator/mapping"
           }
         },
         "openapi:oneOf": {
@@ -666,6 +667,14 @@
       },
       "abstract": false,
       "positional": false,
+      "discriminator": {
+        "propertyName": "kind",
+        "mapping": {
+          "Kitten": "type/openapi/components/schemas/Kitten",
+          "Mixed": "type/openapi/components/schemas/Mixed"
+        },
+        "inferred": false
+      },
       "inputOnly": false
     },
     "type/openapi/components/schemas/Pet": {
@@ -712,6 +721,9 @@
           "Dog": "type/openapi/components/schemas/Dog",
           "cat": "type/openapi/components/schemas/Cat"
         },
+        "decodeOnlyRoutes": {
+          "Cat": "type/openapi/components/schemas/Cat"
+        },
         "inferred": false
       },
       "closed": true,
@@ -757,7 +769,12 @@
       "discriminator": {
         "propertyName": "kind",
         "mapping": {
+          "Shape": "type/openapi/components/schemas/Shape",
+          "Square": "type/openapi/components/schemas/Square",
           "circle": "type/openapi/components/schemas/Circle"
+        },
+        "decodeOnlyRoutes": {
+          "Circle": "type/openapi/components/schemas/Circle"
         },
         "inferred": false
       },
@@ -847,6 +864,9 @@
         "propertyName": "kind",
         "mapping": {
           "car": "type/composed/components/schemas/Vehicle/oneOf/0"
+        },
+        "decodeOnlyRoutes": {
+          "Car": "type/composed/components/schemas/Vehicle/oneOf/0"
         },
         "inferred": false
       },
@@ -963,11 +983,20 @@
     },
     {
       "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "the discriminator routes to a type that is not a subtype of the model holding it, so it cannot stay there; kept verbatim under Unmodeled beside the union it was written for",
+      "code": "openapi/unhomed-construct",
+      "message": "the mapping routes \"cat\" to \"#/components/schemas/Cat\", which is neither the model holding the discriminator nor a subtype of it; the entry is kept verbatim under Unmodeled, the other routes typed",
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Mixed/discriminator"
+        "pointer": "/components/schemas/Mixed/discriminator/mapping/cat"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/unhomed-construct",
+      "message": "the discriminator beside this union routes this branch by its component name, \"Cat\", which names a type that is neither the model holding the discriminator nor a subtype of it; no route is written for it",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Mixed/oneOf/1"
       }
     }
   ],

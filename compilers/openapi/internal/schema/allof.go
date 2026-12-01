@@ -120,7 +120,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	fields := newModelFields(loweringContext, ts, model)
 	base, hasBase := selectAllOfBase(loweringContext, comp.entries, schema, common.ID)
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, schema, base, hasBase, claims)...)
-	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil, textVoices{})
+	claimWritings(loweringContext, claims, schema, comp, comp.kept, nil, textVoices{})
 	if !propertiesRestated(loweringContext, schema, comp) {
 		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 	}
@@ -130,9 +130,11 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	diags = append(diags, diagComposedClosure(loweringContext, model, schema, comp)...)
 	diags = append(diags, applyFalseEntries(loweringContext, model, comp)...)
 	if discriminated {
-		discriminator, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
+		written := modelDiscriminator(loweringContext, schema)
+		discriminator, discDiags := lowerDiscriminator(loweringContext, ts, written.discriminator, pointer+written.rel, model, nil)
 		diags = append(diags, discDiags...)
 		model.Discriminator = discriminator
+		holdModelDiscriminator(loweringContext, ts, written, pointer, model)
 	}
 	var first *statement.Schema // the base's hierarchy tags the model first
 	if hasBase {
@@ -261,6 +263,9 @@ type allOfComposition struct {
 	// kept is what each inline entry keeps verbatim beside the Model
 	// composing them, by index (entryKeeps).
 	kept []keptEntry
+	// discriminatorWriter is the inline entry whose discriminator the Model
+	// composing the entries holds (modelDiscriminator), nil for none.
+	discriminatorWriter *statement.Schema
 }
 
 // folding is what a's entries fold at the position, as allOfEntryFoldingOf
@@ -321,6 +326,9 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	}
 	if unionAt, _, ok := entryUnion(loweringContext, schema, pointer); ok {
 		comp.conjoins = unionAt.at
+	}
+	if written := modelDiscriminator(loweringContext, schema); written.writer != schema {
+		comp.discriminatorWriter = written.writer
 	}
 	comp.kept = entryKeeps(loweringContext, schema, comp, func(i int) []string { return compositionResidue(loweringContext, schema, comp, i) },
 		comp.folding(), catchAllKeyword)
@@ -432,7 +440,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 			if !restated {
 				diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
 			}
-			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, claims, comp, i, nodeShape(ir.KindModel))...)
+			diags = append(diags, preserveUnmergedEntry(loweringContext, claims, comp, i, nodeShape(ir.KindModel))...)
 		case composesRef(loweringContext, entry, position):
 			refDiags, resolved := fillRefEntry(loweringContext, ts, fields, entry, hasBase && i == base)
 			diags = append(diags, refDiags...)
@@ -443,7 +451,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 			uncomposed = append(uncomposed, wholeRefEntry{entry: entry})
 		}
 	}
-	apart, failedDiags := keepFailedRefs(loweringContext, ts, claims, comp, failed)
+	apart, failedDiags := keepFailedRefs(loweringContext, claims, comp, failed)
 	diags = append(diags, failedDiags...)
 	return append(diags, keepUncomposedRefs(loweringContext, ts, model, comp.pointer, apart, uncomposed)...)
 }
@@ -617,12 +625,12 @@ func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, comp allOf
 // says: each keyword under its own key and reason, or the entry whole under a
 // key comp gives it, so sibling entries never overwrite one another
 // (docs/compilers/openapi.md#allof-inline-residue).
-func preserveUnmergedEntry(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, comp allOfComposition, i int, shape string,
+func preserveUnmergedEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, comp allOfComposition, i int, shape string,
 ) []ir.Diagnostic {
 	keptEntryValue := comp.kept[i]
 	disjoint := len(comp.disjoint) > 0
 	warn := entryExcludesObject(keptEntryValue.entry.schema.Schema) && !disjoint
-	return claimKeptEntry(loweringContext, ts, claims, comp, keptEntryValue, annotation.WritesBeside, shape, warn, func(otherKeptEntry keptEntry) ir.Diagnostic {
+	return claimKeptEntry(loweringContext, claims, comp, keptEntryValue, annotation.WritesBeside, shape, warn, func(otherKeptEntry keptEntry) ir.Diagnostic {
 		return diagUnmergedEntry(loweringContext, otherKeptEntry, disjoint)
 	})
 }
@@ -650,6 +658,7 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 	conjoined := comp.conjoins != "" && entry.pointer == comp.conjoins
 	liftedAt, lifted := liftedEntryUnion(loweringContext, position, comp.pointer)
 	closes := comp.closer.entryAt(entry.pointer)
+	taken := comp.discriminatorWriter == entry.schema.Schema
 	homes := comp.homes
 	homes.value |= splitTakes(loweringContext, position)
 	return unmergedEntryKeys(entry.schema.Schema, func(keyword string) bool {
@@ -657,7 +666,7 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 			folds(loweringContext, entry.schema.Schema, keyword, homes)
 		consumed := mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) && (!objectKeys.has(keyword) || !noObject)
 		return consumed || folded || typeRead && keyword == "type" ||
-			keyword == "discriminator" && routesUnion(loweringContext, position, entry.schema.Schema) ||
+			keyword == "discriminator" && (taken || routesUnion(loweringContext, position, entry.schema.Schema)) ||
 			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword)) ||
 			keyword == lifted && entry.pointer+ids.Ptr(keyword) == liftedAt
 	})
@@ -832,7 +841,7 @@ func selectAllOfBase(loweringContext lowering.Ctx, entries []allOfEntry, positio
 // composition of schema lowers to; an empty id is no node, which none names.
 func routesTo(loweringContext lowering.Ctx, schema *statement.Schema, id ir.TypeID) bool {
 	return slices.ContainsFunc(append([]*statement.Schema{schema}, discriminatedAncestors(loweringContext, schema)...), func(a *statement.Schema) bool {
-		discriminator := a.Discriminator()
+		discriminator := modelDiscriminator(loweringContext, a).discriminator
 		return discriminator != nil && len(mappingTagsFor(loweringContext, discriminator, id)) > 0
 	})
 }
@@ -861,6 +870,6 @@ type inHierarchyOf struct {
 // naming schema asks, so it is read once a run.
 func inHierarchy(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return lowering.ReadOncePerRun(loweringContext, inHierarchyOf{schema}, func() bool {
-		return schema.Discriminator() != nil || len(discriminatedAncestors(loweringContext, schema)) > 0
+		return discriminates(loweringContext, schema) || len(discriminatedAncestors(loweringContext, schema)) > 0
 	})
 }

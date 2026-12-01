@@ -464,10 +464,11 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 	referenceTargetTable.loops, referenceTargetTable.steps, referenceTargetTable.limit, referenceTargetTable.exhausted = b.loops, b.work.steps.Spent(), b.work.steps.Limit(), b.work.steps.Exhausted()
 	referenceTargetTable.dynamic = dynamicAnchorsOf(b.ids, referenceTargetTable.exhausted, reached)
 	dialects := dialectsByDocument(withLandingRoots(b.find, b.ids.dialects))
+	discriminators := discriminatorsByDocument(b.find.discriminators)
 	for id, document := range b.docs.list {
 		reached := b.docs.reached[DocID(id)]
 		referenceTargetTable.docs = append(referenceTargetTable.docs, ReferencedDocument{Name: document.name, Self: document.self, Root: document.root, Unreached: !reached,
-			Dialects: dialects[DocID(id)]})
+			Dialects: dialects[DocID(id)], Discriminators: discriminators[DocID(id)]})
 		referenceTargetTable.truncated = referenceTargetTable.truncated || reached && document.view.Exhausted()
 	}
 	reach := b.attribute(referenceTargetTable)
@@ -537,15 +538,17 @@ func (b *binder) attribute(referenceTargetTable *ReferenceTargetTable) map[Docum
 // Unreached reports that only a pass that did not stand asked for it, so that
 // nothing the table holds is in it: a reference read it as a location before a
 // later document declared that URI. Dialects is each schema resource root in it
-// that names its dialect, in pointer order.
+// that names its dialect, in pointer order, and Discriminators each
+// discriminator object a schema the walks read in it writes.
 type ReferencedDocument struct {
 	Name string
 	// Self is the URI the document's $self names, resolved against Name, or
 	// empty for none: a second name of the document, and its base.
-	Self      string
-	Root      *yaml.Node
-	Dialects  []DialectRoot
-	Unreached bool
+	Self           string
+	Root           *yaml.Node
+	Dialects       []DialectRoot
+	Discriminators Discriminators
+	Unreached      bool
 }
 
 // ReferenceTargetTable is every reference a source holds, a schema's $ref or a

@@ -667,12 +667,13 @@ func TestOneOf_CoDeclaredNotDistributedReasons(t *testing.T) {
 	}
 	assert.Contains(t, both.Unmodeled, "openapi:anyOf", "the Union keeps it once")
 	// One more is settling's, once the registry is whole: Discriminated's
-	// discriminator routes to A, no subtype of its model, so it stays beside
-	// the union it was written for.
+	// discriminator routes to A, no subtype of its model, by the name its
+	// branch names, so that route is set aside and the discriminator stays.
 	assert.Contains(t,
-		openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
-			"/components/schemas/Discriminated/discriminator"),
-		"not a subtype of the model holding it")
+		openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo,
+			"/components/schemas/Discriminated/oneOf/0"),
+		"neither the model holding the discriminator nor a subtype of it")
+	assert.NotNil(t, typeByName(doc, "Discriminated").(*ir.Model).Discriminator)
 	infos := 0
 	for _, diagnostic := range diags {
 		if diagnostic.Code == diag.DegradedConstruct && diagnostic.Severity == ir.SeverityInfo &&
@@ -680,7 +681,7 @@ func TestOneOf_CoDeclaredNotDistributedReasons(t *testing.T) {
 			infos++
 		}
 	}
-	assert.Equal(t, 3, infos, "the pair, the declined discriminated shape and the kept discriminator once each; got %+v", diags)
+	assert.Equal(t, 2, infos, "the pair and the declined discriminated shape once each; got %+v", diags)
 }
 
 // restatingTargets declares the components the restating cases' $refs name.
