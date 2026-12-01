@@ -242,3 +242,22 @@ func TestReferencedUnions_AWholeRefusalNamesEachRefusingUnion(t *testing.T) {
 	assert.Contains(t, several[0], `"a" satisfies 2 of the branches of the oneOf a $ref it is conjoined with names`)
 	assert.Contains(t, several[0], `"ccc" satisfies none of the branches of the oneOf beside it`)
 }
+
+// TestReferencedUnions_ARefusalNamesOneUnionInEitherOrder holds the union a
+// member's report names, where two unions $refs name both refuse it, to the
+// one standing first, whichever $ref the allOf writes first.
+func TestReferencedUnions_ARefusalNamesOneUnionInEitherOrder(t *testing.T) {
+	t.Parallel()
+	refU, refW := "{$ref: '#/components/schemas/U'}", "{$ref: '#/components/schemas/W'}"
+	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", referencedUnionComponents(t)+
+		"    W: {anyOf: [{type: string, minLength: 3}, {type: boolean}]}\n"+
+		"    Written: {enum: [a, bb, ccc], allOf: ["+refU+", "+refW+"]}\n"+
+		"    Reversed: {enum: [a, bb, ccc], allOf: ["+refW+", "+refU+"]}\n"))
+	written, reversed := refusedMembersOf(diags, "Written"), refusedMembersOf(diags, "Reversed")
+	require.Len(t, written, 2)
+	require.Len(t, reversed, 2)
+	for i := range written {
+		assert.Equal(t, written[i].Message, reversed[i].Message, "%s", written[i].Provenance.Pointer)
+	}
+	assert.Contains(t, written[0].Message, `"a" of this value set satisfies 2 branches of the oneOf`)
+}

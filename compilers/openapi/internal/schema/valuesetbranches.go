@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"slices"
 	"strconv"
@@ -16,6 +17,8 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -558,15 +561,17 @@ func noMemberSatisfiesReport(loweringContext lowering.Ctx, site valueSetSite, re
 }
 
 // landedUnion is a union a $ref lands on, with the context of the document
-// holding it.
+// holding it and where the schema writing it stands.
 type landedUnion struct {
 	at    lowering.Ctx
 	union conjunctionUnion
+	site  reftable.DocumentPointer
 }
 
 // referencedUnions returns the union each $ref schema conjoins, beside it or
 // as an allOf entry, lands on elects, read through $refs as a branch is
-// (branchLanding).
+// (branchLanding), ordered by where each stands, pointer first, so the union
+// a report names refusing a member does not turn on the order of the $refs.
 func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []landedUnion {
 	var out []landedUnion
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
@@ -578,9 +583,13 @@ func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []
 			continue
 		}
 		if union, elects := readConjunction(at, landed.Schema).electedUnion(); elects {
-			out = append(out, landedUnion{at: at, union: union})
+			site, _ := siteOf(landed.Schema)
+			out = append(out, landedUnion{at: at, union: union, site: site})
 		}
 	}
+	slices.SortStableFunc(out, func(a, b landedUnion) int {
+		return cmp.Or(provenance.ComparePointers(a.site.Pointer, b.site.Pointer), cmp.Compare(a.site.Doc, b.site.Doc))
+	})
 	return out
 }
 
