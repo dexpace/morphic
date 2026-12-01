@@ -37,9 +37,8 @@ ones.
 `design-against-its-base`
 
 - **Rule.** Write a design when its change is next to be built, and record the commit it was
-  checked against. Before building, re-check each finding whose files `main` has changed since, and
-  the tracker (`references/large-changes.md#re-search-the-tracker-before-the-build`). A design
-  written earlier, on a base still moving, is input to the next design, never its truth.
+  checked against. Before building, re-check each finding whose files `main` has changed since. A
+  design written earlier, on a base still moving, is input to the next design, never its truth.
 - **Why.** Asked to move faster, the work before #1918 started every remaining design at once on
   bases still moving; twenty were never built, and #1918 had to read them as "input, never truth"
   (#1918).
