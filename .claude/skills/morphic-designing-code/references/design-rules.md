@@ -2,6 +2,7 @@
 
 How new code keeps scaling with the document, takes the next format and emitter without a rewrite,
 and stays simple. Each rule is a cost a later refactor or performance change had to pay.
+`references/deciding-once.md` holds the rules on deciding a fact once and folding declarations.
 
 ## Write a function of what it reads, not a method on a growing struct
 `functional-core`
