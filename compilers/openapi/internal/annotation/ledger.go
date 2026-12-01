@@ -424,7 +424,7 @@ func newSettlement(claims *KeptKeywordClaims, position ir.Provenance) *settlemen
 	for i, claim := range claims.claims {
 		ledger.bySite[claim.WrittenBy.Pointer] = append(ledger.bySite[claim.WrittenBy.Pointer], i)
 		ledger.settled[i].apartAt = claim.WrittenBy.Pointer
-		unit := cmpOr(claim.Modifies, claim.Key)
+		unit := cmp.Or(claim.Modifies, claim.Key)
 		at, seen := byUnit[unit]
 		if !seen {
 			at = len(ledger.units)
@@ -471,14 +471,6 @@ func (ledger *settlement) join(w *writing, i int) {
 		w.read = !slices.ContainsFunc(w.members, func(j int) bool { return !ledger.claims[j].Read })
 	default:
 	}
-}
-
-// cmpOr returns a where it is not empty, else b.
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // renderOf renders w's members, each as key and canonical value, by key.
