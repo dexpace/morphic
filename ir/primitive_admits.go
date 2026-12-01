@@ -34,8 +34,10 @@ const (
 // PrimitiveAdmits judges whether value is a value of the primitive kind
 // primitiveKind, exactly, the one primitive admission check: a bounded read of
 // a number rather than a conversion, so an exponent no machine type holds is
-// refused, not overflowed. It answers unknown for a kind it holds no judge of:
-// bytes, whose values an encoding writes, and a kind ir does not declare.
+// refused, not overflowed. An IEEE 754 kind, a binary float or decimal128,
+// admits the infinities and NaN too. It answers unknown for a kind it holds no
+// judge of: bytes, whose values an encoding writes, and a kind ir does not
+// declare.
 //
 // A null is not judged here: whether null is a value depends on the
 // reference's nullability, not on a kind.
@@ -66,9 +68,12 @@ func PrimitiveAdmits(primitiveKind PrimitiveKind, value Value) Admission {
 	case PrimitiveInteger:
 		decimal, ok := decimalOf(value)
 		return admissionOf(ok && decimal.IsInt())
-	case PrimitiveNumber, PrimitiveFloat, PrimitiveDecimal:
+	case PrimitiveNumber, PrimitiveDecimal:
 		_, ok := decimalOf(value)
 		return admissionOf(ok)
+	case PrimitiveFloat:
+		_, ok := decimalOf(value)
+		return admissionOf(ok || isNonFinite(value.Kind))
 	case PrimitiveDecimal128:
 		return admissionOf(admitsDecimal128(value))
 	case PrimitiveFloat32:
@@ -124,10 +129,19 @@ func inRange(value Value, lo, hi BigVal) bool {
 	return ok && lowErr == nil && highErr == nil && decimal.IsInt() && decimal.Cmp(low) >= 0 && decimal.Cmp(high) <= 0
 }
 
-// admitsDecimal128 reports whether value fits IEEE 754 decimal128: at most 34
-// significant digits, the leading one no higher than 10^6144 and the last no
-// lower than 10^-6176.
+// isNonFinite reports whether a value of kind is an infinity or NaN, which the
+// IEEE 754 kinds alone hold (docs/ir/primitives.md#containment).
+func isNonFinite(kind ValueKind) bool {
+	return kind == ValueInfinity || kind == ValueNegativeInfinity || kind == ValueNaN
+}
+
+// admitsDecimal128 reports whether value fits IEEE 754 decimal128: an infinity
+// or NaN, or a number of at most 34 significant digits, the leading one no
+// higher than 10^6144 and the last no lower than 10^-6176.
 func admitsDecimal128(value Value) bool {
+	if isNonFinite(value.Kind) {
+		return true
+	}
 	decimal, ok := decimalOf(value)
 	if !ok {
 		return false
@@ -140,12 +154,15 @@ func admitsDecimal128(value Value) bool {
 	return digits <= decimal128Digits && decimal.Exponent() <= decimal128MaxMsdExp && lowest >= decimal128MinLowExp
 }
 
-// admitsFloat reports whether value rounds to a finite value of a binary float
-// of the given width, which strconv settles exactly: rounding is allowed, as
-// OpenAPI floats round, and a magnitude at or past the point where
-// round-to-nearest overflows is a range error. The float it returns is not
-// kept, so no value passes through one.
+// admitsFloat reports whether value is an infinity or NaN, or a number that
+// rounds to a finite value of a binary float of the given width, which strconv
+// settles exactly: rounding is allowed, as OpenAPI floats round, and a
+// magnitude at or past the point where round-to-nearest overflows is a range
+// error. The float it returns is not kept, so no value passes through one.
 func admitsFloat(value Value, bits int) bool {
+	if isNonFinite(value.Kind) {
+		return true
+	}
 	decimal, ok := decimalOf(value)
 	if !ok {
 		return false

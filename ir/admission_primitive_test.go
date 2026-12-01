@@ -231,6 +231,43 @@ func TestPrimitiveAdmits_ReadsAHugeExponentWithoutMaterializingIt(t *testing.T) 
 	assert.Less(t, time.Since(start), 5*time.Second)
 }
 
+// TestPrimitiveAdmits_AnIEEEKindAdmitsTheInfinitiesAndNaN pins the values the
+// IEEE 754 kinds alone hold (docs/ir/primitives.md#containment): each binary
+// float and decimal128 admits both infinities and NaN, and every other kind
+// refuses them, as no decimal holds one.
+func TestPrimitiveAdmits_AnIEEEKindAdmitsTheInfinitiesAndNaN(t *testing.T) {
+	t.Parallel()
+	ieee := []ir.PrimitiveKind{ir.PrimitiveFloat32, ir.PrimitiveFloat64, ir.PrimitiveFloat, ir.PrimitiveDecimal128}
+	others := []ir.PrimitiveKind{ir.PrimitiveNumber, ir.PrimitiveDecimal, ir.PrimitiveInteger, ir.PrimitiveInt32, ir.PrimitiveUint64, ir.PrimitiveString}
+	for _, valueKind := range []ir.ValueKind{ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN} {
+		for _, primitiveKind := range ieee {
+			assert.Equal(t, ir.AdmitsYes, ir.PrimitiveAdmits(primitiveKind, ir.Value{Kind: valueKind}), "%s of %s", primitiveKind, valueKind)
+		}
+		for _, primitiveKind := range others {
+			assert.Equal(t, ir.AdmitsNo, ir.PrimitiveAdmits(primitiveKind, ir.Value{Kind: valueKind}), "%s of %s", primitiveKind, valueKind)
+		}
+	}
+}
+
+// TestValueAdmissionReader_AdmitsTheInfinitiesAndNaNAtAFloat pins the reader
+// over a list of float64, whose elements may be infinite or NaN, against a
+// list of numbers, which no decimal can be.
+func TestValueAdmissionReader_AdmitsTheInfinitiesAndNaNAtAFloat(t *testing.T) {
+	t.Parallel()
+	float64Ref, numberRef := primitiveRef(ir.PrimitiveFloat64), primitiveRef(ir.PrimitiveNumber)
+	reader := readerOver(admissionTypes(
+		&ir.Primitive{ID: float64Ref.Target, PrimitiveKind: ir.PrimitiveFloat64},
+		&ir.Primitive{ID: numberRef.Target, PrimitiveKind: ir.PrimitiveNumber},
+		&ir.List{ID: "type/floats", ElementType: float64Ref},
+		&ir.List{ID: "type/numbers", ElementType: numberRef},
+	), nil)
+	nonFinite := listValueOf(ir.Value{Kind: ir.ValueInfinity}, ir.Value{Kind: ir.ValueNegativeInfinity}, ir.Value{Kind: ir.ValueNaN})
+
+	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/floats"), nonFinite))
+	assert.Equal(t, ir.AdmitsYes, reader.Admits(float64Ref, ir.Value{Kind: ir.ValueNaN}))
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/numbers"), nonFinite))
+}
+
 // TestParsesRFC3339_ReadsEachProduction pins the four RFC 3339 §5.6
 // productions the IR's time primitives and a held time format read: a
 // partial-time and a local date-time carry no offset, a full-time and a
