@@ -134,6 +134,16 @@ func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, asse
 	return common.ID
 }
 
+// Primitive is FieldDeclarationContext.Primitive: the primitive of kind,
+// registered where the stub holds none.
+func (w *stubWalk) Primitive(kind ir.PrimitiveKind) ir.TypeID {
+	id := ir.PrimitiveTypeID(kind)
+	if _, held := w.reg[id]; !held {
+		w.reg[id] = &ir.Primitive{ID: id, PrimitiveKind: kind}
+	}
+	return id
+}
+
 // Stage is FieldDeclarationContext.Stage: the node takes composedAt's ID.
 func (w *stubWalk) Stage(pointer jsontext.Pointer, node ir.TypeDef, _ []jsontext.Pointer) ir.TypeID {
 	node.Common().ID = composedAt(pointer)
@@ -212,10 +222,20 @@ func sitelessNode(node ir.TypeDef) any {
 	return typeDef
 }
 
-// Admits is FieldDeclarationContext.Admits: every kind, exactly, under
-// /untyped.
-func (w *stubWalk) Admits(at ir.Provenance, _ JSONInstanceKind) (admits, exact bool) {
-	return untypedAt(at), true
+// Admits is FieldDeclarationContext.Admits: every instance under /untyped,
+// none under /refusing, and some elsewhere, exactly, and every one inexactly
+// under /loose.
+func (w *stubWalk) Admits(at ir.Provenance, _ JSONInstanceKind) (admits KindAdmission, exact bool) {
+	switch {
+	case untypedAt(at):
+		return AdmitsEveryOfKind, true
+	case strings.HasPrefix(string(at.Pointer), "/loose/"):
+		return AdmitsEveryOfKind, false
+	case strings.HasPrefix(string(at.Pointer), "/refusing/"):
+		return AdmitsNoneOfKind, true
+	default:
+		return AdmitsSomeOfKind, true
+	}
 }
 
 // InDiscriminatorHierarchy is FieldDeclarationContext.InDiscriminatorHierarchy:

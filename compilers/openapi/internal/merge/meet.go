@@ -62,6 +62,11 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 	if k := slices.IndexFunc(nodes, isLiteral); k > 0 {
 		all[0], all[k], nodes[0], nodes[k] = all[k], all[0], nodes[k], nodes[0]
 	}
+	if _, bare := nodes[0].(*ir.Primitive); bare && len(nodes) == 2 {
+		// A bare kind meets only an alias keeping a format (formatMeetKind),
+		// which the node is built from.
+		all[0], all[1], nodes[0], nodes[1] = all[1], all[0], nodes[1], nodes[0]
+	}
 	built, ok := b.build(all, nodes, pointer, depth)
 	if !ok {
 		b.failed = true
@@ -70,6 +75,9 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 	built = b.adoptInto(built, all, nodes)
 	if reused, ok := reusedNode(built, all, nodes, written); ok {
 		return reused
+	}
+	if scalar, alias := built.(*ir.Scalar); alias && scalar.Base != nil && aliasAddsNothingBeyondBase(scalar, false) {
+		return scalar.Base.Target
 	}
 	if enum, ok := built.(*ir.Enum); ok && len(enum.Members) == 0 {
 		b.keepValueSets(enum, all)
@@ -158,6 +166,9 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 		out := *n
 		return &out, len(nodes) == 2
 	case *ir.Scalar:
+		if bare, ok := nodes[len(nodes)-1].(*ir.Primitive); ok && len(nodes) == 2 {
+			return b.formatMeet(n, bare)
+		}
 		out := *n
 		return &out, sameKind[*ir.Scalar](nodes)
 	case *ir.Union:
@@ -302,10 +313,12 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 
 // adoptInto returns built, the node nodes[0] stands for with its members built,
 // holding the bounds every node says together and what else each of nodes[1:]
-// adds: all a reference to each would read. A keyword or a field two give
-// differently is the first's, and the later one is reported where its
-// declaration is written and kept verbatim, as foldDocs keeps a property's. A
-// literal takes no bounds, since every node meeting it admits its value.
+// adds: all a reference to each would read. A field two give differently is
+// the first's, and the later one is reported where its declaration is written
+// and kept verbatim, as foldDocs keeps a property's; what they keep under
+// Unmodeled meets as meetEntries says, an enum of no member keeping each
+// declaration whole. A literal takes no bounds, since every node meeting it
+// admits its value.
 func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) ir.TypeDef {
 	sets := make([]*ir.Constraints, len(b.f.decls))
 	for k, td := range nodes {
@@ -321,11 +334,14 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		others[k] = *td.Common()
 	}
 	typeCommon := built.Common()
-	*typeCommon = adopt(*typeCommon, others, b.f.g.Walk, func(lost, kept int, field string, agrees func(k int) bool) {
+	*typeCommon = adopt(*typeCommon, others, func(lost, kept int, field string, agrees func(k int) bool) {
 		b.differ(all[lost+1].decl, all[kept+1].decl, field, agreeingDeclarations(all, func(k int) bool {
 			return k == kept+1 || k > 0 && agrees(k-1)
 		}))
 	})
+	enum, isEnum := built.(*ir.Enum)
+	typeCommon.Unmodeled = b.meetEntries(typeCommon.Unmodeled, all, nodes, isEnum && len(enum.Members) == 0,
+		bindsText(b.f.g.registry(), built))
 	b.keepExamples(typeCommon.Examples, all, nodes)
 	if list, ok := built.(*ir.List); ok && list.Encoding == nil {
 		b.adoptEncoding(list, all, nodes)

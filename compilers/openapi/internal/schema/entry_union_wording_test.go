@@ -18,7 +18,8 @@ import (
 // finding naming it with the entry's other keywords the node has no home for,
 // whatever the principal, and the co-declared wording only where the entry is
 // the value set the position lowers to, as that set and union beside the allOf
-// are co-declared.
+// are co-declared. Each union refuses a member of the value set beside it, so
+// it says something and is kept.
 func TestAllOf_AnEntrysUnionIsReportedAsItsBesideSpellingIs(t *testing.T) {
 	t.Parallel()
 	const types = `    Arr: {type: array, items: {type: string}}
@@ -27,8 +28,8 @@ func TestAllOf_AnEntrysUnionIsReportedAsItsBesideSpellingIs(t *testing.T) {
 	for schema, want := range map[string]string{
 		"{allOf: [{$ref: '#/components/schemas/Arr'}, {items: {type: integer}, oneOf: [{type: array, maxItems: 5}, {type: boolean}]}]}": "has no home for items, oneOf written on this inline entry",
 		"{allOf: [{$ref: '#/components/schemas/Arr'}, {oneOf: [{type: array, maxItems: 5}, {type: boolean}]}]}":                         "has no home for oneOf written on this inline entry",
-		"{allOf: [{type: string, enum: [a, b]}, {oneOf: [{type: string, maxLength: 5}, {type: boolean}]}]}":                             "has no home for oneOf written on this inline entry",
-		"{allOf: [{$ref: '#/components/schemas/Str'}, {enum: [a, b], oneOf: [{type: string}, {type: integer}]}]}":                       "oneOf/anyOf co-declared with structural keywords",
+		"{allOf: [{type: string, enum: [a, bb]}, {oneOf: [{type: string, maxLength: 1}, {type: boolean}]}]}":                            "has no home for oneOf written on this inline entry",
+		"{allOf: [{$ref: '#/components/schemas/Str'}, {enum: [a, b], oneOf: [{enum: [a]}, {type: integer}]}]}":                          "oneOf/anyOf co-declared with structural keywords",
 	} {
 		_, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", types+"    S: "+schema+"\n"))
 		var messages []string

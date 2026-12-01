@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -15,8 +16,8 @@ const maxVariantReads = 64
 
 // unionArms relates a type to an untagged union, each read through aliases, by
 // the union's variants: the type is within the union where it is within one
-// variant (withinUnion) and nothing on the way bounds the union's values
-// (boundsBeside), and a closed union within the type where every variant is
+// variant (withinUnion) and nothing on the way bounds the union's values of a
+// kind the type's are (boundsBeside), and a closed union within the type where every variant is
 // (unionWithin). Two unions, a tagged union, or a type neither holds, are
 // unrelated here. A variant is judged on its union's side, against the site
 // that union was declared at (declarationSites), so swapping a and b flips the
@@ -32,10 +33,10 @@ func unionArms(typeJudgeValue typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeR
 	}
 	if bUnion {
 		against := func(typeRef ir.TypeRef) relation { return typeJudgeValue.relateAt(a, typeRef, depth+1) }
-		return byVariants(typeJudgeValue, against, bu, !boundsBeside(typeJudgeValue.registry, bt))
+		return byVariants(typeJudgeValue, against, bu, !boundsBeside(typeJudgeValue.registry, bt, typeJudgeValue.typeKinds(a, at)))
 	}
 	against := func(typeRef ir.TypeRef) relation { return typeJudgeValue.relateAt(typeRef, b, depth+1).flipped() }
-	return byVariants(typeJudgeValue, against, au, !boundsBeside(typeJudgeValue.registry, at)).flipped()
+	return byVariants(typeJudgeValue, against, au, !boundsBeside(typeJudgeValue.registry, at, typeJudgeValue.typeKinds(b, bt))).flipped()
 }
 
 // unionsAlike relates two untagged unions alike in all but their bounds: of one
@@ -53,9 +54,10 @@ func unionsAlike(j typeJudge, a ir.TypeRef, au *ir.Union, b ir.TypeRef, bu *ir.U
 	if !sameSet(j, variantTypes(au), variantTypes(bu), same, depth) {
 		return relUnrelated
 	}
-	rel := verdict(boundsHolding(au.Constraints, bu.Constraints), j.detailOf(extras{Common: au.TypeCommon}, extras{Common: bu.TypeCommon}))
+	rel := verdict(boundsHolding(au.Constraints, bu.Constraints), j.detailOf(extras{Common: au.TypeCommon, Kinds: typeformat.EveryInstanceKind},
+		extras{Common: bu.TypeCommon, Kinds: typeformat.EveryInstanceKind}))
 	if rel == relSame {
-		return j.sites.copies(a, au, b, bu)
+		return j.sites.alikeInValues(a, au, b, bu)
 	}
 	return rel
 }
@@ -70,20 +72,21 @@ func variantTypes(union *ir.Union) []ir.TypeRef {
 }
 
 // boundsBeside reports whether td, a union read through aliases, or an alias
-// on the way holds bounds of its own. Each bounds the values of its kind
-// whichever variant holds them (docs/ir/unions.md#bounds-beside-a-union),
-// which the variants do not say, so a type within one of them is not shown to
-// be within td, and a field taking it would lose them.
-func boundsBeside(registryValue registry, td ir.TypeDef) bool {
-	if union, ok := registryValue.unaliased(td).(*ir.Union); ok && union.Constraints != nil {
+// on the way holds a bound of its own applying to kinds (boundKinds). Each
+// bounds the values of its kind whichever variant holds them
+// (docs/ir/unions.md#bounds-beside-a-union), which the variants do not say, so
+// a type of those kinds within one of them is not shown to be within td, and a
+// field taking it would lose them. A bound of another kind says nothing of it.
+func boundsBeside(registryValue registry, td ir.TypeDef, kinds typeformat.JSONInstanceKinds) bool {
+	if union, ok := registryValue.unaliased(td).(*ir.Union); ok && boundKinds(union.Constraints)&kinds != 0 {
 		return true
 	}
 	scalar, alias := td.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
 		return false
 	}
-	bounded, read := registryValue.chainsFrom(scalar.Base.Target).bounded.AnswerFor(scalar.Base.Target)
-	return scalar.Constraints != nil || read && bounded
+	bounded, _ := registryValue.chainsFrom(scalar.Base.Target).bounded.AnswerFor(scalar.Base.Target)
+	return (boundKinds(scalar.Constraints)|bounded)&kinds != 0
 }
 
 // byVariants relates a type to union, an untagged union, where against is the

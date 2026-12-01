@@ -17,13 +17,15 @@ import (
 )
 
 // valueSetUnionSpellings writes union, a union of value sets, beside set
-// flat, beside an allOf of the set, and on an entry before and after it.
+// flat, beside an allOf of the set, on an entry before and after it, and with
+// it on one entry beside a string.
 func valueSetUnionSpellings(union, set string) map[string]string {
 	return map[string]string{
-		"Flat":     "{" + union + ", " + set + "}",
-		"Beside":   "{allOf: [{" + set + "}], " + union + "}",
-		"Entry":    "{allOf: [{" + union + "}, {" + set + "}]}",
-		"EntryRev": "{allOf: [{" + set + "}, {" + union + "}]}",
+		"Flat":      "{" + union + ", " + set + "}",
+		"Beside":    "{allOf: [{" + set + "}], " + union + "}",
+		"Entry":     "{allOf: [{" + union + "}, {" + set + "}]}",
+		"EntryRev":  "{allOf: [{" + set + "}, {" + union + "}]}",
+		"EntryBoth": "{allOf: [{type: string}, {" + set + ", " + union + "}]}",
 	}
 }
 

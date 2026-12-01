@@ -1598,8 +1598,9 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Empty(t, withCode(diags, diag.ConflictingRedecl), "a union is not compared")
 	assert.Equal(t, ir.TypeID("type/primitive/string"), irProperty.Type.Target)
-	assert.Contains(t, irProperty.Unmodeled, "openapi:properties", "the structure's own keyword is kept beside the use")
-	assert.Len(t, irProperty.Unmodeled, 2, "and so is the union the merge did not compare")
+	assert.Len(t, irProperty.Unmodeled, 1, "the union the merge did not compare is kept")
+	assert.NotContains(t, irProperty.Unmodeled, "openapi:properties",
+		"the structure's own keyword goes with the declaration kept, as its type's shape does")
 
 	// A oneOf and an anyOf on one entry distribute the oneOf over the structure,
 	// as on two entries: a union, which the merge does not compare either.

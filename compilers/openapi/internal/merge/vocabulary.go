@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -39,25 +40,104 @@ func (sourceVocabularyAdmission) AdmitsUnderEncoding(encoding *ir.Encoding, valu
 }
 
 // AdmitsUnderKeptEntry judges value against the keyword entry keeps, by the
-// keyword its key names (keptEntryKeyword): a length bounds a string's code
-// points and a numeric bound a number, each admitting a value of another kind;
-// a pattern or a format answers unknown, as the compiler reads neither here;
-// a note, a use-bound keyword, a kept default and the content vocabulary
-// assert nothing of a value; any other answers unknown.
+// keyword its key names (keptEntryKeyword): a value of no kind the keyword
+// applies to (typeformat.InstanceKindsKeywordAppliesTo) is admitted, a length
+// bounds a string's code points and a numeric bound a number; a pattern or a
+// format answers unknown, as the compiler reads neither here; a note, a
+// use-bound keyword, a kept default and the content vocabulary assert nothing
+// of a value; any other answers unknown, as does a value of no JSON kind.
 func (sourceVocabularyAdmission) AdmitsUnderKeptEntry(key string, entry ir.UnmodeledEntry, value ir.Value) ir.Admission {
-	switch keyword := keptEntryKeyword(key); keyword {
+	keyword := keptEntryKeyword(key)
+	kinds, isInstance := valueInstanceKinds(value)
+	switch {
+	case !isInstance:
+		return ir.AdmitsUnknown
+	case typeformat.InstanceKindsKeywordAppliesTo(keyword, entry.Value)&kinds == 0:
+		return ir.AdmitsYes
+	}
+	switch keyword {
 	case "minLength", "maxLength":
 		return lengthAdmission(keyword, entry.Value, value)
 	case "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf":
 		return numberAdmission(keyword, entry.Value, value)
-	case "$comment", "title", "description", "readOnly", "writeOnly", "default", "example", "examples",
-		"deprecated", "externalDocs", "xml", "contentMediaType", "contentEncoding", "contentSchema":
+	case "default", "example", "examples", "contentMediaType", "contentEncoding", "contentSchema":
 		return ir.AdmitsYes
 	default:
-		if strings.HasPrefix(keyword, "x-") {
+		if fieldNoteKeyword(keyword) {
 			return ir.AdmitsYes
 		}
 		return ir.AdmitsUnknown
+	}
+}
+
+// fieldNoteKeyword reports whether keyword says something of a field rather
+// than of its values: a note, a use-bound keyword or an extension.
+func fieldNoteKeyword(keyword string) bool {
+	switch keyword {
+	case "$comment", "title", "description", "readOnly", "writeOnly", "deprecated", "externalDocs", "xml":
+		return true
+	default:
+		return strings.HasPrefix(keyword, "x-")
+	}
+}
+
+// withoutShapeEntries returns given, what the declaration written at
+// declared, one the field drops, keeps on its property, less each entry
+// describing the type that lost, which goes with it as its default,
+// constraints and examples do (docs/compilers/openapi.md#allof-redeclared-property):
+// a keyword the declaration writes itself, kept under its own key for want of
+// a home on its type, but one saying something of the field
+// (fieldNoteKeyword), which folds as its docs do. What a fold kept of other
+// declarations stays. It writes to no map it was given.
+func withoutShapeEntries(declared ir.Provenance, given ir.Unmodeled) ir.Unmodeled {
+	var out ir.Unmodeled
+	for key, entry := range given {
+		keyword, ok := strings.CutPrefix(key, annotation.EntryKey("", ""))
+		shape := ok && !strings.Contains(keyword, "/") && !fieldNoteKeyword(keyword) && writtenAtOrUnder(entry.Provenance, declared)
+		if shape {
+			continue
+		}
+		if out == nil {
+			out = ir.Unmodeled{}
+		}
+		out[key] = entry
+	}
+	return out
+}
+
+// writtenAtOrUnder reports whether at is declared or a place within it, in its
+// document.
+func writtenAtOrUnder(at, declared ir.Provenance) bool {
+	return at.Source == declared.Source &&
+		(at.Pointer == declared.Pointer || strings.HasPrefix(string(at.Pointer), string(declared.Pointer)+"/"))
+}
+
+// valueInstanceKinds returns the JSON instance kind value is, a number with
+// no fraction an integer, and false for a value no JSON instance spells, a
+// symbol, bytes, a reference or a constructor.
+func valueInstanceKinds(value ir.Value) (typeformat.JSONInstanceKinds, bool) {
+	switch value.Kind {
+	case ir.ValueNull:
+		return typeformat.InstanceNull, true
+	case ir.ValueBool:
+		return typeformat.InstanceBool, true
+	case ir.ValueString:
+		return typeformat.InstanceText, true
+	case ir.ValueNumber:
+		if number, err := value.Number.Decimal(); err == nil && number.IsInt() {
+			return typeformat.InstanceInteger, true
+		}
+		return typeformat.InstanceNumber, true
+	case ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
+		return typeformat.InstanceNumber, true
+	case ir.ValueList:
+		return typeformat.InstanceArray, true
+	case ir.ValueObject:
+		return typeformat.InstanceObject, true
+	case ir.ValueBytes, ir.ValueSymbol, ir.ValueRefKind, ir.ValueConstructor:
+		return 0, false
+	default:
+		return 0, false
 	}
 }
 
@@ -74,13 +154,10 @@ func keptEntryKeyword(key string) string {
 	return keyword
 }
 
-// lengthAdmission judges value against a kept length, keyword holding the
-// count written: a string by its code points, any other value admitted, and a
-// count that is no whole number unknown.
+// lengthAdmission judges value, a string, against a kept length, keyword
+// holding the count written: by its code points, and a count that is no whole
+// number unknown.
 func lengthAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Admission {
-	if value.Kind != ir.ValueString {
-		return ir.AdmitsYes
-	}
 	var count int64
 	if err := json.Unmarshal(written, &count); err != nil || count < 0 {
 		return ir.AdmitsUnknown
@@ -92,13 +169,9 @@ func lengthAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Adm
 	return admissionOf(length <= count)
 }
 
-// numberAdmission judges value against a kept numeric bound or step: a number
-// by the bound, any other value admitted, and a bound that reads as no number
-// unknown.
+// numberAdmission judges value, a number, against a kept numeric bound or
+// step, and a bound or a value that reads as no number answers unknown.
 func numberAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Admission {
-	if value.Kind != ir.ValueNumber {
-		return ir.AdmitsYes
-	}
 	bound, err := ir.ParseDecimal(strings.TrimSpace(string(written)))
 	if err != nil {
 		return ir.AdmitsUnknown

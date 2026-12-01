@@ -1,0 +1,202 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package merge
+
+import (
+	"encoding/json/v2"
+	"maps"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
+	"github.com/dexpace/morphic/ir"
+)
+
+// instanceKindsOf is the set of JSON instance kinds a value of kind may be,
+// the one conversion between the two readings: a number is an integer or one
+// with a fraction, and the null none, as no keyword applies to it.
+func instanceKindsOf(kind JSONInstanceKind) typeformat.JSONInstanceKinds {
+	switch kind {
+	case InstanceString:
+		return typeformat.InstanceText
+	case InstanceInteger:
+		return typeformat.InstanceInteger
+	case InstanceNumber:
+		return typeformat.InstanceInteger | typeformat.InstanceNumber
+	case InstanceBoolean:
+		return typeformat.InstanceBool
+	case InstanceArray:
+		return typeformat.InstanceArray
+	case InstanceObject:
+		return typeformat.InstanceObject
+	default:
+		return typeformat.InstanceNull
+	}
+}
+
+// primitiveKinds is the set of JSON instance kinds a value of primitiveKind
+// may be (primitiveInstance), every kind for the top type.
+func primitiveKinds(primitiveKind ir.PrimitiveKind) typeformat.JSONInstanceKinds {
+	if primitiveKind == ir.PrimitiveAny {
+		return typeformat.EveryInstanceKind
+	}
+	return instanceKindsOf(primitiveInstance(primitiveKind))
+}
+
+// scalarKinds is the set of JSON instance kinds the values of scalar are:
+// those of the kind they travel as (travelsAs, registry.kindOf), every kind
+// where the walk reads none.
+func (r registry) scalarKinds(scalar *ir.Scalar) typeformat.JSONInstanceKinds {
+	if scalar.Base == nil {
+		return typeformat.EveryInstanceKind
+	}
+	kind, ok := r.kindOf(ir.TypeRef{Target: travelsAs(r.resolve, scalar)})
+	if !ok {
+		return typeformat.EveryInstanceKind
+	}
+	return primitiveKinds(kind.primitive)
+}
+
+// inertBeside reports whether the entry kept under key applies to none of
+// kinds (typeformat.InstanceKindsKeywordAppliesTo), a bound or a format a
+// value of those kinds satisfies whatever it says: no part of a verdict on
+// what a node holding it admits against a node of those kinds
+// (docs/compilers/openapi.md#allof-redeclared-property).
+func inertBeside(key string, entry ir.UnmodeledEntry, kinds typeformat.JSONInstanceKinds) bool {
+	return typeformat.InstanceKindsKeywordAppliesTo(keptEntryKeyword(key), entry.Value)&kinds == 0
+}
+
+// judgedAgainst returns the entries of unmodeled a verdict on values reads
+// against a node whose values are of kinds: those judgedEntries reads, less
+// each inert beside kinds (inertBeside). It writes to no map it was given.
+func judgedAgainst(unmodeled ir.Unmodeled, kinds typeformat.JSONInstanceKinds) ir.Unmodeled {
+	judged := judgedEntries(unmodeled)
+	var out ir.Unmodeled
+	for key, entry := range judged {
+		if inertBeside(key, entry, kinds) {
+			if out == nil {
+				out = maps.Clone(judged)
+			}
+			delete(out, key)
+		}
+	}
+	if out == nil {
+		return judged
+	}
+	return out
+}
+
+// formatMeetKind returns the primitive td meets the bare kind bareKind at, and
+// false where it meets none: td is an alias of the top type keeping a format
+// that applies to bareKind (typeformat.InstanceKindsKeywordAppliesTo) and that
+// bareKind's JSON type pairs with in the format table, and keeping nothing
+// else that applies to it, no encoding and no bound, so `{format: uuid}`
+// beside `string` meets at `uuid`.
+func formatMeetKind(r registry, td ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
+	scalar, ok := td.(*ir.Scalar)
+	if !ok || scalar.Base == nil || scalar.Encoding != nil || scalar.Constraints != nil {
+		return "", false
+	}
+	formatKey := annotation.EntryKey("", "format")
+	base, held := r.resolve(scalar.Base.Target)
+	entry, kept := scalar.Unmodeled[formatKey]
+	jsonType, typed := bareJSONType(bareKind)
+	if !held || !isTop(base) || !kept || !typed {
+		return "", false
+	}
+	kinds := primitiveKinds(bareKind)
+	for key, other := range scalar.Unmodeled {
+		if key != formatKey && !inertBeside(key, other, kinds) {
+			return "", false
+		}
+	}
+	var format string
+	if inertBeside(formatKey, entry, kinds) || json.Unmarshal(entry.Value, &format) != nil {
+		return "", false
+	}
+	return typeformat.Lookup(jsonType + "/" + format)
+}
+
+// bareJSONType returns the JSON type the bare kind primitiveKind is written
+// as, the type a format table row pairs a format with, and false for a kind
+// no row is written on bare.
+func bareJSONType(primitiveKind ir.PrimitiveKind) (string, bool) {
+	if primitiveKind == ir.PrimitiveString {
+		return "string", true
+	}
+	if primitiveKind == ir.PrimitiveInteger {
+		return "integer", true
+	}
+	if primitiveKind == ir.PrimitiveNumber {
+		return "number", true
+	}
+	return "", false
+}
+
+// formatMeet returns the node alias, an alias of the top type keeping a
+// format, meets bare at (formatMeetKind): alias over the primitive the format
+// pairs bare's type with, registered where the build is no dry run, the format
+// then held by that primitive and no longer kept. The field's reference says
+// what null it admits. It is false where the two meet at none.
+func (b *builder) formatMeet(alias *ir.Scalar, bare *ir.Primitive) (ir.TypeDef, bool) {
+	met, ok := formatMeetKind(b.f.g.registry(), alias, bare.PrimitiveKind)
+	if !ok {
+		return nil, false
+	}
+	target := ir.PrimitiveTypeID(met)
+	if !b.dry {
+		target = b.f.g.Walk.Primitive(met)
+	}
+	out := *alias
+	out.Base = &ir.TypeRef{Target: target}
+	out.Unmodeled = maps.Clone(alias.Unmodeled)
+	delete(out.Unmodeled, annotation.EntryKey("", "format"))
+	if len(out.Unmodeled) == 0 {
+		out.Unmodeled = nil
+	}
+	return &out, true
+}
+
+// boundKinds is the set of JSON instance kinds the bounds constraints holds
+// apply to, each read by the keyword it lowers from (keywordValue), none for
+// nil.
+func boundKinds(constraints *ir.Constraints) typeformat.JSONInstanceKinds {
+	if constraints == nil {
+		return 0
+	}
+	var kinds typeformat.JSONInstanceKinds
+	if constraints.UniqueItems {
+		kinds |= typeformat.InstanceKindsKeywordAppliesTo("uniqueItems", nil)
+	}
+	for keyword := range constraintKeywords() {
+		if name, value, _ := keywordValue(constraints, keyword); value != "" {
+			kinds |= typeformat.InstanceKindsKeywordAppliesTo(name, nil)
+		}
+	}
+	return kinds
+}
+
+// typeKinds is the set of JSON instance kinds the values of ref, naming td,
+// are: those of the kind it ends in (registry.kindOf), an object for a model or
+// a map, an array for a list or a tuple, a literal's own, and every kind for
+// any other type.
+func (j typeJudge) typeKinds(ref ir.TypeRef, td ir.TypeDef) typeformat.JSONInstanceKinds {
+	if kind, ok := j.kindOf(ref); ok {
+		return primitiveKinds(kind.primitive)
+	}
+	end := j.unaliased(td)
+	if lit, ok := end.(*ir.Literal); ok {
+		if kinds, isInstance := valueInstanceKinds(lit.Value); isInstance {
+			return kinds
+		}
+		return typeformat.EveryInstanceKind
+	}
+	kind := instanceKind(end)
+	if kind == ir.KindModel {
+		return typeformat.InstanceObject
+	}
+	if kind == ir.KindList {
+		return typeformat.InstanceArray
+	}
+	return typeformat.EveryInstanceKind
+}

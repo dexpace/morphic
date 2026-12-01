@@ -274,11 +274,12 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, position, bs),
 			listComposesMembers(loweringContext, refinementValue, position, key):
 			return true
+		case unionKeyword(key) && unionSaid(readElectedUnion(loweringContext, position).standing):
+			// A union the rest's members all satisfy says nothing, whichever
+			// conjunct writes it.
+			return true
 		case standsHere && unionKeyword(key):
 			return !set
-		case unionKeyword(key) && unionSaid(readElectedUnion(loweringContext, position).standing):
-			// A union of value sets the rest's members all satisfy says nothing.
-			return true
 		case unionKeyword(key):
 			// A union the position does not lower from is kept, as the
 			// union reading decides it (keptUnionReason), whatever the

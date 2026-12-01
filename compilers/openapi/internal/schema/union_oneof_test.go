@@ -973,7 +973,7 @@ func TestOneOf_CoDeclaredRestatingBranchDeclaresNoShape(t *testing.T) {
 `, "openapi:oneOf"},
 		"RestatesTheBodysEnum": {"3.1.0", `      type: string
       enum: [x, y]
-      oneOf: [{enum: [x, y], minLength: 1}]
+      oneOf: [{enum: [x, y], minLength: 1, pattern: '^[xy]'}]
 `, "openapi:oneOf"},
 		"RestatesTheBodysFormat": {"3.1.0", `      type: string
       format: uri

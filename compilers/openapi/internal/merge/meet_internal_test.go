@@ -390,8 +390,8 @@ func TestFold_AnEnumWithinAnotherAdoptsItsDetail(t *testing.T) {
 
 // TestFold_ANarrowerListAdoptsWhatTheBroaderKeeps pins what a node keeps under
 // Unmodeled: adopted with the provenance it was kept at, in either order, and a
-// key two declarations meeting the first keep differently is the first's, the
-// other reported and kept.
+// key two declarations meeting the first keep differently kept under each
+// one's own key, as an object of what it keeps apart, each reported once.
 func TestFold_ANarrowerListAdoptsWhatTheBroaderKeeps(t *testing.T) {
 	t.Parallel()
 	kept := func(v string) ir.Unmodeled {
@@ -425,9 +425,13 @@ func TestFold_ANarrowerListAdoptsWhatTheBroaderKeeps(t *testing.T) {
 
 	irList, ok := reg[got.Type.Target].(*ir.List)
 	require.True(t, ok)
-	assert.Equal(t, kept("2"), irList.Unmodeled)
-	require.Len(t, *recorded, 1)
-	assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer)
+	assert.Equal(t, ir.Unmodeled{
+		"openapi:allOf/1/properties/data": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`{"x-a":1}`), Provenance: ptrAt(declaredAt(1))},
+		"openapi:allOf/2/properties/data": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`{"x-a":2}`), Provenance: ptrAt(declaredAt(2))},
+	}, irList.Unmodeled)
+	require.Len(t, *recorded, 2)
+	assert.Equal(t, []jsontext.Pointer{declaredAt(1), declaredAt(2)}, []jsontext.Pointer{(*recorded)[0].Provenance.Pointer, (*recorded)[1].Provenance.Pointer})
+	assert.Empty(t, got.Unmodeled, "no declaration is kept verbatim beside the field")
 }
 
 // TestFold_TuplesBuildWhatFollowsTheirPositions pins a tuple's rest: two tuples

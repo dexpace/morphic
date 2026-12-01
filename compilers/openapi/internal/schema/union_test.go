@@ -885,10 +885,13 @@ func TestLower_UnionWithStructuralSiblingVariants(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	// A's body is a model, so its union is distributed across it, a branch
-	// admitting an object among them; the others' is none, so each keeps its
-	// union verbatim.
+	// admitting an object among them; B's and D's is none, so each keeps its
+	// union verbatim. C's const satisfies its union, which then says nothing.
 	assert.Equal(t, readDistributed, unionReading(doc, "A"))
-	for _, name := range []string{"B", "C", "D"} {
+	literal, isLiteral := typeByName(doc, "C").(*ir.Literal)
+	require.True(t, isLiteral, "C is its const")
+	assert.NotContains(t, literal.Unmodeled, "openapi:oneOf", "C keeps no union")
+	for _, name := range []string{"B", "D"} {
 		td := typeByName(doc, name)
 		require.NotNil(t, td, "type %s present", name)
 		typeCommon := td.Common()

@@ -91,6 +91,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		if _, meets := site.meet(loweringContext); meets {
 			// The node holds what the sets share, so each set is kept.
 			diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
+			diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
 		}
 		enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, homes, diags)
 		return enum
