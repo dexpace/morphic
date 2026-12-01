@@ -266,6 +266,46 @@ func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
 	}
 }
 
+// TestFold_ReadsAModelAsItStandsAtEachFold pins each fold's value admission
+// reader of its own (withFoldReader): a model a required member was placed on
+// since an earlier fold read it is read as it stands, so the default that fold
+// adopted is not adopted again.
+func TestFold_ReadsAModelAsItStandsAtEachFold(t *testing.T) {
+	t.Parallel()
+	reg := judgeRegistry()
+	model := &ir.Model{ID: "type/settling", Properties: []ir.Property{
+		{ID: "property/settling/a", WireName: "a", Type: primitiveRef(ir.PrimitiveString)}}}
+	reg[model.ID] = model
+	stubbed, _ := stubMerger(reg)
+	value := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: stringValue("x")}}}
+	fold := func() *ir.Value {
+		typed := ir.Property{WireName: "x", Type: ref(model.ID), Provenance: ptrAt("/allOf/0/properties/x")}
+		valued := ir.Property{WireName: "x", Type: ref(model.ID), Default: &value, Provenance: ptrAt("/allOf/1/properties/x")}
+		return foldTwo(stubbed, typed, valued, written(`{"type":"x"}`)).Default
+	}
+	require.NotNil(t, fold(), "the model admits the default")
+
+	model.Properties = append(model.Properties,
+		ir.Property{ID: "property/settling/b", WireName: "b", Type: primitiveRef(ir.PrimitiveString), Required: true})
+	assert.Nil(t, fold(), "a member required since")
+}
+
+// TestMerger_WithFoldReaderLeavesTheRunsReader pins withFoldReader: a fold
+// reads through a reader of its own, leaving the Merger's as it was, and a
+// Merger holding none folds through one a judgment builds (valueAdmission).
+func TestMerger_WithFoldReaderLeavesTheRunsReader(t *testing.T) {
+	t.Parallel()
+	stubbed, _ := stubMerger(judgeRegistry())
+	run := stubbed.ValueAdmissionReader
+	fold := stubbed.withFoldReader()
+	require.NotNil(t, fold.ValueAdmissionReader)
+	assert.NotSame(t, run, fold.ValueAdmissionReader, "a fold reads through its own")
+	assert.Same(t, run, stubbed.ValueAdmissionReader, "the Merger keeps the run's")
+
+	bare := &Merger{}
+	assert.Same(t, bare, bare.withFoldReader(), "a Merger holding none is left as it is")
+}
+
 // reconcileBothOrders reconciles kinds a and b in both declaration orders and
 // returns what each order recorded and merged.
 func reconcileBothOrders(t *testing.T, a, b ir.PrimitiveKind) (dsts [2]ir.Property, diags [2][]ir.Diagnostic) {

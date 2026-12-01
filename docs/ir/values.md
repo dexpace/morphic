@@ -66,6 +66,12 @@ Whether a type admits a value is answered by one value admission reader
   depth bound, or a fact the source format holds. Unknown is neither: a consumer acting on a yes or
   on a no does nothing on an unknown.
 
+One reader reads each node, alias chain, model composition and enum's members once for its life,
+so a caller whose models change between calls, as the OpenAPI fold's do while a settlement places
+their members, judges each span of calls through a reader of its own
+(`ir.ValueAdmissionReader.Fresh`, one a fold). Every judgment of one type against one node of a value
+is counted, and `AdmitsAtPositionWithin` stops at a limit, unknown.
+
 The same three verdicts say whether a primitive kind admits a value (`ir.PrimitiveAdmits`, the
 one judge of a kind's grammar) and whether a value is a multiple of a `MultipleOf`
 (`ir.MultipleOfAdmits`). A kind with no judge answers unknown: `bytes`, whose values an encoding
@@ -114,7 +120,9 @@ constructor, a type holding anything (an alias chain ending at the top type incl
 type, an unknown type and a position written in an encoding are not judged. The sites are a property's, a parameter's and a header's default and
 examples, a type's own examples (a null one says the example is absent and is not judged), and in an
 operation's examples each input parameter against the parameter it names, and the error content
-against the error's type.
+against the error's type. One run judges its values in at most `maxValueJudgments` judgments: the
+value they run out at draws the error `pass/budget-exceeded`, and it and every value after it go
+unjudged.
 
 Not judged: a content's and a message's examples, which are in a media type's format, not the type's
 value (whether a JSON content's are held is #1949); a scenario's `Body` and `Output`, which are one

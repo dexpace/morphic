@@ -202,6 +202,9 @@ var integerFields = map[string]string{
 	"admissionSearch.found":    "how many types a value node's walk has opened, a count",
 	"admissionSearch.open":     "the order a value node's walk opened each type on its stack in, not a position in any IR slice",
 	"verdict.admission":        "a reader's answer, an enumeration, not a position",
+	"admissionCall.left":       "how many judgments an Admits call may still take, a count",
+	"enumMembers.shallowest":   "the least depth a list or object member is spelled at, a count of levels",
+	"enumMembers.count":        "how many members an enum lists, a count",
 
 	// An ir.Editor's own state, which is no part of a document either.
 	"serviceTree.work": "how many nodes an edit has stepped through, and elements it has built, in the service tree, a count",

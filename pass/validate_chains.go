@@ -15,8 +15,12 @@ type aliasChains struct {
 	index   *ir.AliasChainIndex
 	aliases *ir.AliasChainAnswers[aliasesSay]
 	// admission judges a value against a type over the same index, asking no
-	// source format: pass holds none.
+	// source format: pass holds none. judgments is what it may still take for
+	// the run's values, and unjudged the finding at the first value it had
+	// none left for, nil until one comes (valueSite.admitted).
 	admission *ir.ValueAdmissionReader
+	judgments int
+	unjudged  *ir.Diagnostic
 	// joined holds the member counts of each model's composition read
 	// (memberCounts), by the type naming the model; counted says a model of
 	// types writes a member count, where none doing so leaves every join its
@@ -57,7 +61,7 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 		}
 	}
 	return &aliasChains{types: types, index: index, aliases: aliases, admission: ir.NewValueAdmissionReader(lookup, index, nil),
-		joined: map[ir.TypeID]*ir.Constraints{}, counted: counted}
+		judgments: maxValueJudgments, joined: map[ir.TypeID]*ir.Constraints{}, counted: counted}
 }
 
 // settle reads the chain of alias scalars from target to its end, however

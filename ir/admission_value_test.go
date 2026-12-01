@@ -515,6 +515,90 @@ func TestValueAdmissionReader_ReadsEachChainOnceForManyValues(t *testing.T) {
 	assert.True(t, marginalGrowthHolds(costs), "lookups at 1,000, 2,000 and 4,000 links: %v", costs)
 }
 
+// unionOfModels is the oneOf type/U of n models, M_i requiring k_i, which
+// the object holding k_i alone matches.
+func unionOfModels(n int) ir.TypeRegistry {
+	registry := admissionTypes()
+	union := &ir.Union{ID: "type/U", Exclusive: true, Closed: true}
+	for i := range n {
+		id := ir.TypeID(fmt.Sprintf("type/M%d", i))
+		registry[id] = &ir.Model{ID: id, Properties: []ir.Property{propertyOf(id, fmt.Sprintf("k%d", i), primitiveRef(ir.PrimitiveString), true)}}
+		union.Variants = append(union.Variants, ir.Variant{Type: refTo(id)})
+	}
+	registry[union.ID] = union
+	return registry
+}
+
+// TestValueAdmissionReader_ReadsEachModelOnceForManyValues pins one reader
+// judging many values against a oneOf of many models: its lookups do not grow
+// with the values, each model read once for the reader's life, where reading
+// them again for each value would grow with the values times the models.
+func TestValueAdmissionReader_ReadsEachModelOnceForManyValues(t *testing.T) {
+	t.Parallel()
+	const models = 50
+	var costs [3]int
+	for i, values := range []int{models, 2 * models, 4 * models} {
+		reads := 0
+		lookup := admissionLookupOf(unionOfModels(models), &reads)
+		reader := ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil)
+		for j := range values {
+			value := objectOf(fmt.Sprintf("k%d", j%models), textValue("x"))
+			require.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/U"), value), "value %d", j)
+		}
+		costs[i] = reads
+	}
+	assert.Equal(t, costs[0], costs[2], "lookups for 50, 100 and 200 values over 50 models: %v", costs)
+}
+
+// TestValueAdmissionReader_TakesAJudgmentForEachTypeAndValueNode pins what
+// AdmitsAtPositionWithin counts: one judgment for a leaf, three for a oneOf
+// of two primitives, the union and each variant, and three for a list of two
+// integers, the list and each element. Within that many it answers as
+// AdmitsAtPosition does, spending them all, and one fewer stops it, unknown,
+// as does a negative limit.
+func TestValueAdmissionReader_TakesAJudgmentForEachTypeAndValueNode(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes(
+		admissionUnion("type/int-or-text", true, primitiveRef(ir.PrimitiveInteger), primitiveRef(ir.PrimitiveString)),
+		&ir.List{ID: "type/integers", ElementType: primitiveRef(ir.PrimitiveInteger)},
+	)
+	reader := readerOver(registry, nil)
+	for _, tc := range []struct {
+		row       admissionRow
+		judgments int
+	}{
+		{admissionRow{"a leaf", primitiveRef(ir.PrimitiveString), textValue("a"), ir.AdmitsYes}, 1},
+		{admissionRow{"a union", refTo("type/int-or-text"), numberValue("3"), ir.AdmitsYes}, 3},
+		{admissionRow{"a list", refTo("type/integers"), listValueOf(numberValue("1"), textValue("2")), ir.AdmitsNo}, 3},
+	} {
+		admission, spent, ok := reader.AdmitsAtPositionWithin(tc.row.ref, nil, tc.row.value, tc.judgments+2)
+		assert.Equal(t, []any{tc.row.want, tc.judgments, true}, []any{admission, spent, ok}, "%s, with judgments to spare", tc.row.name)
+		admission, spent, ok = reader.AdmitsAtPositionWithin(tc.row.ref, nil, tc.row.value, tc.judgments)
+		assert.Equal(t, []any{tc.row.want, tc.judgments, true}, []any{admission, spent, ok}, "%s, within them", tc.row.name)
+		admission, spent, ok = reader.AdmitsAtPositionWithin(tc.row.ref, nil, tc.row.value, tc.judgments-1)
+		assert.Equal(t, []any{ir.AdmitsUnknown, tc.judgments - 1, false}, []any{admission, spent, ok}, "%s, one short", tc.row.name)
+		admission, spent, ok = reader.AdmitsAtPositionWithin(tc.row.ref, nil, tc.row.value, -1)
+		assert.Equal(t, []any{ir.AdmitsUnknown, 0, false}, []any{admission, spent, ok}, "%s, below none", tc.row.name)
+	}
+}
+
+// TestValueAdmissionReader_ReadsAnEnumsMembersOnce pins an enum's members
+// read once for every value judged: a member listed after a first judgment is
+// read neither by that reader nor by one it makes Fresh, which shares what it
+// read of them, and a new reader reads it.
+func TestValueAdmissionReader_ReadsAnEnumsMembersOnce(t *testing.T) {
+	t.Parallel()
+	enum := &ir.Enum{ID: "type/E", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{{Value: textValue("red")}}}
+	registry := admissionTypes(enum)
+	reader := readerOver(registry, nil)
+	require.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/E"), textValue("green")))
+
+	enum.Members = append(enum.Members, ir.EnumMember{Value: textValue("green")})
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/E"), textValue("green")), "the members as the reader first read them")
+	assert.Equal(t, ir.AdmitsNo, reader.Fresh().Admits(refTo("type/E"), textValue("green")), "and as a Fresh reader shares them")
+	assert.Equal(t, ir.AdmitsYes, readerOver(registry, nil).Admits(refTo("type/E"), textValue("green")), "a new reader reads them anew")
+}
+
 // nestedUnionTypes is the nesting of d unions, L_j oneOf [A_j, B_j], each a
 // closed model declaring x of L_j+1 and a member named for its side, L_d an
 // alias of string.
@@ -558,12 +642,12 @@ func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 	assert.True(t, marginalGrowthHolds(costs), "lookups at depths 4, 8 and 16: %v", costs)
 }
 
-// TestValueAdmissionReader_ReadsAModelAsItStandsAtEachCall pins what one
-// reader holds between calls: an alias chain's facts, and nothing of a model a
-// compiler may still settle. After a first judgment through an alias, a member
-// required since, an entry kept on the model since, and a model registered in
-// its place since, are each read by the next call.
-func TestValueAdmissionReader_ReadsAModelAsItStandsAtEachCall(t *testing.T) {
+// TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh pins what one
+// reader holds between calls: a model as it first read it, so a member
+// required since goes unread by the next call, while a Fresh reader reads it
+// as it stands, as it does an entry kept on the model since and a model
+// registered in its place since.
+func TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh(t *testing.T) {
 	t.Parallel()
 	model := &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "a", primitiveRef(ir.PrimitiveString), false)}}
 	registry := admissionTypes(model, aliasOf("type/M-alias", refTo("type/M"), nil))
@@ -572,14 +656,15 @@ func TestValueAdmissionReader_ReadsAModelAsItStandsAtEachCall(t *testing.T) {
 	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/M-alias"), value))
 
 	model.Properties = append(model.Properties, propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true))
-	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/M-alias"), value), "a member required since")
+	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/M-alias"), value), "the model as the reader first read it")
+	assert.Equal(t, ir.AdmitsNo, reader.Fresh().Admits(refTo("type/M-alias"), value), "a member required since")
 
 	model.Properties = model.Properties[:1]
 	model.Unmodeled = ir.Unmodeled{"not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{}`)}}
-	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/M-alias"), value), "an entry kept since")
+	assert.Equal(t, ir.AdmitsUnknown, reader.Fresh().Admits(refTo("type/M-alias"), value), "an entry kept since")
 
 	registry["type/M"] = &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true)}}
-	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/M-alias"), value), "a model registered in its place since")
+	assert.Equal(t, ir.AdmitsNo, reader.Fresh().Admits(refTo("type/M-alias"), value), "a model registered in its place since")
 }
 
 // TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType pins

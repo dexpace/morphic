@@ -51,10 +51,14 @@ type admissionSearch struct {
 // value node, committing answers by strongly connected component in Tarjan's
 // order. Every edge is judged, with no early exit, no answer is read before
 // its component closes, every member of a component holding a cycle answers
-// unknown, and each closed one is kept for the call.
+// unknown, and each closed one is kept for the call. Each type it opens takes
+// a judgment, and one it has none left for answers unknown.
 func (call *admissionCall) judgeNode(id TypeID, value *Value, depth int) verdict {
 	if judged, settled := call.memo[admissionKey{id, value}]; settled {
 		return judged
+	}
+	if !call.take() {
+		return undecided()
 	}
 	search := admissionSearch{call: call, value: value, depth: depth, open: map[TypeID]int{}}
 	search.push(id)
@@ -66,7 +70,7 @@ func (call *admissionCall) judgeNode(id TypeID, value *Value, depth int) verdict
 
 // push opens the type id: its own verdict and its edges.
 func (search *admissionSearch) push(id TypeID) {
-	node := search.call.nodeOf(id)
+	node := search.call.reader.nodeOf(id)
 	local, edges := search.call.localVerdict(id, node, search.value, search.depth)
 	search.frames = append(search.frames, admissionFrame{
 		id: id, node: node, edges: edges, local: local, discovery: search.found, low: search.found,
@@ -101,6 +105,10 @@ func (search *admissionSearch) step() {
 	if discovery, onStack := search.open[end]; onStack {
 		top.low = min(top.low, discovery)
 		top.selfEdge = top.selfEdge || end == top.id
+		top.edgeVerdicts = append(top.edgeVerdicts, undecided())
+		return
+	}
+	if !search.call.take() {
 		top.edgeVerdicts = append(top.edgeVerdicts, undecided())
 		return
 	}

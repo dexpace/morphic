@@ -92,7 +92,7 @@ func (call *admissionCall) localVerdict(id TypeID, node TypeDef, value *Value, d
 	if _, isModel := node.(*Model); isModel {
 		return call.modelVerdict(id, value, depth)
 	}
-	if judged, leaf := leafVerdict(node, call.reader.sourceFormats, value, depth); leaf {
+	if judged, leaf := call.reader.leafVerdict(node, value, depth); leaf {
 		return judged, nil
 	}
 	kept := keptEntryVerdict(node.Common().Unmodeled, call.reader.sourceFormats, value)
@@ -120,7 +120,7 @@ func (call *admissionCall) localVerdict(id TypeID, node TypeDef, value *Value, d
 // other type is judged through: a primitive, the top type, an enum or a
 // literal, each beside the entries it keeps. It reports false for any other
 // node.
-func leafVerdict(node TypeDef, sourceFormats SourceFormatAdmissions, value *Value, depth int) (verdict, bool) {
+func (reader *ValueAdmissionReader) leafVerdict(node TypeDef, value *Value, depth int) (verdict, bool) {
 	var local verdict
 	switch typed := node.(type) {
 	case *Primitive:
@@ -128,13 +128,13 @@ func leafVerdict(node TypeDef, sourceFormats SourceFormatAdmissions, value *Valu
 	case *Any:
 		local = admitted()
 	case *Enum:
-		local = enumVerdict(typed, value, depth)
+		local = reader.enumVerdict(typed, value, depth)
 	case *Literal:
 		local = sameValueVerdict(&typed.Value, value, depth)
 	default:
 		return verdict{}, false
 	}
-	return keptEntryVerdict(node.Common().Unmodeled, sourceFormats, value).and(local), true
+	return keptEntryVerdict(node.Common().Unmodeled, reader.sourceFormats, value).and(local), true
 }
 
 // primitiveVerdict judges value against a primitive kind: null only for the
@@ -154,20 +154,19 @@ func primitiveVerdict(kind PrimitiveKind, value *Value) verdict {
 // enumVerdict judges value against an enum: a listed member admits it and its
 // bounds judge it; a closed enum refuses any other, a flags enum may combine
 // members and so answers unknown, and an open enum judges another by its value
-// kind and its bounds.
-func enumVerdict(enum *Enum, value *Value, depth int) verdict {
+// kind and its bounds. The members are read once for the reader's life
+// (enumMembers), and a value is looked up among them.
+func (reader *ValueAdmissionReader) enumVerdict(enum *Enum, value *Value, depth int) verdict {
 	bounds := constraintsVerdict(enum.Constraints, value, depth)
-	member := refused()
-	for i := range enum.Members {
-		same := sameValueVerdict(&enum.Members[i].Value, value, depth)
-		if same.admission == AdmitsYes {
-			return bounds
-		}
-		if same.admission == AdmitsUnknown {
-			member = undecided()
-		}
+	members, read := reader.enums[enum]
+	if !read {
+		members = readEnumMembers(enum.Members)
+		reader.enums[enum] = members
 	}
+	member := members.judge(value, depth)
 	switch {
+	case member.admission == AdmitsYes:
+		return bounds
 	case enum.Flags:
 		return bounds.and(undecided())
 	case enum.Closed:
