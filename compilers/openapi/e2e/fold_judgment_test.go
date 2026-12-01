@@ -875,6 +875,43 @@ func TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue(t *testing.T) {
 	})
 }
 
+// TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished holds the
+// report on two declarations' types to what the judgment showed, in either
+// order of the entries: int32 and uint32 share values; a const the value
+// admission reader says a kind node refuses shares none, a conflict; and an
+// alias of the top type whose if the read does not follow, or a const beside
+// bytes, which the reader cannot judge, is reported as neither.
+func TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished(t *testing.T) {
+	t.Parallel()
+	field := func(name, first, second string) string {
+		return name + ": {allOf: [{properties: {a: {" + first + "}}}, {properties: {a: {" + second + "}}}]}"
+	}
+	spec := admissionSpec("3.1.0", "",
+		"NoInt: {if: {minimum: 0}, then: false, else: {type: string}}",
+		"Count: {type: integer, description: a count}",
+		field("Unread", "type: integer", "$ref: '#/components/schemas/NoInt'"),
+		field("Unjudged", "const: abc", "type: string, format: binary"),
+		field("Refused", "const: abc", "$ref: '#/components/schemas/Count'"),
+		field("Shared", "type: integer, format: int32", "type: integer, format: uint32"))
+	const undecided, overlap, disjoint = "cannot show to share a value or to share none", "whose values overlap", "incompatible types"
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		_, diags := compiledAndValidated(t, spec)
+		for name, want := range map[string]struct{ code, says string }{
+			"Unread":   {diag.DegradedConstruct, undecided},
+			"Unjudged": {diag.DegradedConstruct, undecided},
+			"Refused":  {diag.ConflictingRedecl, disjoint},
+			"Shared":   {diag.DegradedConstruct, overlap},
+		} {
+			reports := componentFindings(diags, name)
+			require.Len(t, reports, 1, name)
+			assert.Contains(t, reports[0], " "+want.code+" ", name)
+			for _, says := range []string{undecided, overlap, disjoint} {
+				assert.Equal(t, says == want.says, strings.Contains(reports[0], says), "%s: %s", name, says)
+			}
+		}
+	})
+}
+
 // componentFindings lists each finding of diags at or below the component name,
 // as its severity, code, pointer and message with the component's own pointer
 // written as one placeholder, so two components' findings compare.

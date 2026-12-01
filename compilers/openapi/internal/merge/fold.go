@@ -543,6 +543,8 @@ func (f *folding) drop(i int) {
 		}
 	case relOverlap, secondTypeIsNarrower, relMeet:
 		reportLoss(f, i, f.winner, kept, loser, "whose values overlap but that the merge does not narrow to one")
+	case relUndecided:
+		reportLoss(f, i, f.winner, kept, loser, "that the merge cannot show to share a value or to share none")
 	default:
 		reportLoss(f, i, f.winner, kept, loser, "that the merge does not compare")
 	}
