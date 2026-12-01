@@ -20,9 +20,9 @@ a `baseRefName` read before the retarget still names the deleted branch, take
 Before the PR exists, as before a branch's first push, the base is the branch it will target, `$h`
 the branch, the worktree is added at the branch's head, and `<N>` is the number the push checklist
 in `morphic-shipping-prs` derives. Where the PR is open and
-`git log --oneline "refs/rv<session>/<N>..$h"` lists commits after the fetch, the worktree is added
-at `$h`, the first `--is-ancestor` check still holding the fetched ref, and the gate cell stays
-unreached until a push gives that head a run
+`git show-ref -q --verify "refs/heads/$h" && git log --oneline "refs/rv<session>/<N>..$h"` lists
+commits after the fetch, the worktree is added at `$h`, the first `--is-ancestor` check still
+holding the fetched ref, and the gate cell stays unreached until a push gives that head a run
 (`references/rounds.md#unfinished-run-leaves-its-cell-unreached`).
 
 Each round reviews the tree as it will land, in a throwaway worktree
