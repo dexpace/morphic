@@ -10,7 +10,7 @@ import (
 
 // maxMultipleDigits bounds the digits the multipleOf arithmetic reads
 // (styleguide bounded-everything rule): the significant digits of a value and
-// a step between them in [IsMultipleOf], and the numerator in lowest terms of
+// a step between them in [MultipleOfAdmits], and the numerator in lowest terms of
 // each step and of their common multiple in a step meet. Its cost grows with
 // the square of them, and no step a document means has this many.
 const maxMultipleDigits = 1024
@@ -32,11 +32,12 @@ const maxStrippedExponent = stepFactorsPerDigit * maxMultipleDigits
 // coefficient passes one of those bounds and is refused unread.
 const maxStepCoefficientDigits = stepFactorsPerDigit * maxMultipleDigits
 
-// IsMultipleOf reports whether value is an integral multiple of step, exactly.
-// It answers unknown for a step that is not positive, which divides nothing,
-// and for literals of more than 1,024 significant digits between them, whose
-// division it does not read.
-func IsMultipleOf(value, step Decimal) Admission {
+// MultipleOfAdmits judges value against a multipleOf of step, exactly: yes
+// where value is an integral multiple of step, no where it is not. It answers
+// unknown for a step that is not positive, which divides nothing, and for
+// literals of more than 1,024 significant digits between them, whose division
+// it does not read.
+func MultipleOfAdmits(step, value Decimal) Admission {
 	if step.Sign() <= 0 || len(value.Digits())+len(step.Digits()) > maxMultipleDigits {
 		return AdmitsUnknown
 	}

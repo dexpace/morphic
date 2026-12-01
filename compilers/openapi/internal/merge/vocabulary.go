@@ -191,7 +191,7 @@ func numberAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Adm
 	case "exclusiveMaximum":
 		return admissionOf(order < 0)
 	default:
-		return ir.IsMultipleOf(number, bound)
+		return ir.MultipleOfAdmits(bound, number)
 	}
 }
 

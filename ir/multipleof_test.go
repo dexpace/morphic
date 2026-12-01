@@ -21,12 +21,12 @@ func decimalOf(t *testing.T, text string) ir.Decimal {
 	return decimal
 }
 
-// TestIsMultipleOf_JudgesExactly pins the multipleOf judgment a value is held
+// TestMultipleOfAdmits_JudgesExactly pins the multipleOf judgment a value is held
 // to. Each row is one a float division gets wrong, or one where no answer is
 // claimed: a decimal step float64 cannot hold, values far apart in scale,
 // magnitudes no rational builds, steps whose powers of two and five outrun the
 // shift, and a step that is not positive, which divides nothing.
-func TestIsMultipleOf_JudgesExactly(t *testing.T) {
+func TestMultipleOfAdmits_JudgesExactly(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name        string
@@ -61,17 +61,17 @@ func TestIsMultipleOf_JudgesExactly(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, ir.IsMultipleOf(decimalOf(t, tc.value), decimalOf(t, tc.step)))
+			assert.Equal(t, tc.want, ir.MultipleOfAdmits(decimalOf(t, tc.step), decimalOf(t, tc.value)))
 		})
 	}
 }
 
-// TestIsMultipleOf_ReadsAtMost1024DigitsBetweenItsLiterals pins the judgment's
+// TestMultipleOfAdmits_ReadsAtMost1024DigitsBetweenItsLiterals pins the judgment's
 // bound: literals of 1,024 significant digits between them are judged, and
 // one more answers unknown, a default of 1,024 sevens under a step of 7 among
 // them, a multiple the judgment does not read. Each row past the bound has
 // another answer without it.
-func TestIsMultipleOf_ReadsAtMost1024DigitsBetweenItsLiterals(t *testing.T) {
+func TestMultipleOfAdmits_ReadsAtMost1024DigitsBetweenItsLiterals(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		value, step string
@@ -84,6 +84,6 @@ func TestIsMultipleOf_ReadsAtMost1024DigitsBetweenItsLiterals(t *testing.T) {
 		"1,016 digits and 8, not a multiple": {strings.Repeat("6", 1015) + "7", strings.Repeat("3", 8), ir.AdmitsNo},
 		"a long step and a short value":      {"6", strings.Repeat("3", 1024), ir.AdmitsUnknown},
 	} {
-		assert.Equal(t, tc.want, ir.IsMultipleOf(decimalOf(t, tc.value), decimalOf(t, tc.step)), name)
+		assert.Equal(t, tc.want, ir.MultipleOfAdmits(decimalOf(t, tc.step), decimalOf(t, tc.value)), name)
 	}
 }

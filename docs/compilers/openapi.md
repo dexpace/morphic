@@ -4092,7 +4092,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `ir.TestConstraintsAdmit_JudgesEachKeyword`,
   `merge.TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes`,
   `e2e.TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted`,
-  `ir.TestIsMultipleOf_JudgesExactly`,
+  `ir.TestMultipleOfAdmits_JudgesExactly`,
   `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
   `merge.TestClassify_ALiteralOverlapsWhatHoldsValues`,

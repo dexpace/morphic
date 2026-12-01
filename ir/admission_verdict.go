@@ -201,7 +201,7 @@ func constraintsVerdict(constraints *Constraints, value *Value, depth int) verdi
 }
 
 // numberVerdict judges a number against the numeric keywords of constraints:
-// each bound, then multipleOf (IsMultipleOf), and a precision or a scale, which
+// each bound, then multipleOf (MultipleOfAdmits), and a precision or a scale, which
 // ir does not read, as unknown. A bound or a number no Decimal holds is
 // unknown too.
 func numberVerdict(constraints *Constraints, number BigVal) verdict {
@@ -234,7 +234,7 @@ func numberVerdict(constraints *Constraints, number BigVal) verdict {
 		if err != nil {
 			judged = judged.and(undecided())
 		} else {
-			judged = judged.and(verdict{admission: IsMultipleOf(decimal, step)})
+			judged = judged.and(verdict{admission: MultipleOfAdmits(step, decimal)})
 		}
 	}
 	if constraints.Precision != nil || constraints.Scale != nil {
