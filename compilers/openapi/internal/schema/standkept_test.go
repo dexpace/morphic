@@ -220,20 +220,24 @@ func TestPrincipalKept_ADraftsDependenciesBesideAKeyNoDialectDefines(t *testing.
 // on an inline principal whose node holds a string's bounds and one beside the
 // allOf: a field holds one pattern, the position's, as the keywords beside an
 // allOf stand, and the principal, disagreeing, is kept whole with its own,
-// whatever node it builds. A node holding no such bound keeps both verbatim.
+// whatever node it builds. A node holding no such bound keeps both verbatim,
+// and one whose value is text of another kind, bytes or an instant, keeps both
+// with no IR home, the position's under the plain key and the principal's in
+// its entry (docs/ir/constraints.md#constraints).
 func TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Union: {allOf: [{oneOf: [{type: string}, {type: integer}], pattern: '^p$'}], pattern: '^b$'}\n"+
 			"    TypeList: {allOf: [{type: [string, boolean], pattern: '^p$'}], pattern: '^b$'}\n"+
 			"    Scalar: {allOf: [{type: string, format: byte, pattern: '^p$'}], pattern: '^b$'}\n"+
+			"    Instant: {allOf: [{type: string, format: date-time, pattern: '^p$'}], pattern: '^b$'}\n"+
+			"    InstantAlike: {allOf: [{type: string, format: date-time, pattern: '^p$'}], pattern: '^p$'}\n"+
 			"    Shared: {allOf: [{type: string, pattern: '^p$'}], pattern: '^b$'}\n"+
 			"    Alike: {allOf: [{oneOf: [{type: string}, {type: integer}], pattern: '^p$'}], pattern: '^p$'}\n"+
 			"    List: {allOf: [{type: array, items: {type: string}, pattern: '^p$'}], pattern: '^b$'}\n"))
 	held := map[string]*ir.Constraints{
 		"Union":    doc.Types[componentID("Union")].(*ir.Union).Constraints,
 		"TypeList": doc.Types["type/anonymous/components/schemas/TypeList/type/0"].(*ir.Scalar).Constraints,
-		"Scalar":   doc.Types[componentID("Scalar")].(*ir.Scalar).Constraints,
 		"Shared":   doc.Types[componentID("Shared")].(*ir.Scalar).Constraints,
 	}
 	for name, cons := range held {
@@ -249,6 +253,16 @@ func TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth(t *testing.T) {
 	assert.Empty(t, keptOn(t, doc, "Alike"))
 	assert.Equal(t, map[string]string{"openapi:allOf/0": `{"pattern":"^p$"} [degraded_lowering]`, "openapi:pattern": `"^b$" [degraded_lowering]`},
 		keptOn(t, doc, "List"))
+	for name, want := range map[string]map[string]string{
+		"Scalar":  {"openapi:allOf/0": `{"pattern":"^p$"} [no_ir_home]`, "openapi:pattern": `"^b$" [no_ir_home]`},
+		"Instant": {"openapi:allOf/0": `{"format":"date-time","pattern":"^p$","type":"string"} [no_ir_home]`, "openapi:pattern": `"^b$" [no_ir_home]`},
+		// One writing, kept once.
+		"InstantAlike": {"openapi:pattern": `"^p$" [no_ir_home]`},
+	} {
+		assert.Nil(t, doc.Types[componentID(name)].(*ir.Scalar).Constraints, name)
+		assert.Equal(t, want, keptOn(t, doc, name), name)
+		assert.Len(t, reportsAt(diags, "/components/schemas/"+name+"/pattern"), 1, name)
+	}
 }
 
 // TestPrincipalKept_AKeywordTheNodeReadsIsNotAlsoKept pins a keyword an inline

@@ -195,7 +195,7 @@ func TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt(t *testing.T) {
 		assert.Equal(t, "6", string(unmodeledEntry(t, kept, "openapi:multipleOf").Value), "%s keeps the multiple", name)
 		assert.Equal(t, ir.ReasonNoIRHome, kept["openapi:multipleOf"].Reason, name)
 		assert.Len(t, kept, 1, "%s keeps no writer apart", name)
-		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, string(kept["openapi:multipleOf"].Provenance.Pointer))
+		message := openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo, string(kept["openapi:multipleOf"].Provenance.Pointer))
 		assert.Contains(t, message, "meet in 6", name)
 	}
 	pattern := typeByName(doc, "P")

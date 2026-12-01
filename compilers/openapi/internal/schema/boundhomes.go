@@ -18,22 +18,27 @@ import (
 // boundHomes says which bounds the position an allOf is written at has a field
 // for, so that an entry writing one folds there: the value bounds that apply to
 // a value of the kinds value (keywordAppliesTo), and the collection bounds;
-// whether the node it owns carries a number as text, which holds none of an
-// entry's value bounds (keepTextBounds); and what its builder reads off
-// whichever conjunct writes it: the `items` group a List or a Tuple reads
-// (elementWriter), the format a Scalar takes (voicedFormat), and the content
-// vocabulary one over a string takes.
+// those a value of text of another kind keeps verbatim (textRoot); and what
+// its builder reads off whichever conjunct writes it: the `items` group a List
+// or a Tuple reads (elementWriter), the format a Scalar takes (voicedFormat),
+// and the content vocabulary one over a string takes.
 type boundHomes struct {
 	value      kindSet
 	collection bool
-	numberText bool
-	// textKeeps is the value bounds a type list's variant carrying a number as
-	// text takes of its voices, the met value kept (textVoiceBounds).
+	// otherText is the value bounds the Scalar built for the position keeps
+	// verbatim, its value text of another kind (textRoot.ownKept), as its
+	// build and the keepers of its voices keep them; heldText those the node
+	// or carrier holding the position's bounds over such a value keeps itself
+	// (keepHeldText), which it reads; root what that text is of.
+	otherText, heldText keySet
+	root                textRoot
+	// textKeeps is the value bounds a type list's variant carrying text of
+	// another kind takes of its voices, the met value kept (textVoiceBounds).
 	textKeeps keySet
 	// textYields is the list's own value bounds such a variant keeps a voice's
 	// value of, or the value they meet in, instead.
 	textYields keySet
-	// textMet is, of a Scalar carrying a number as text, what its writers of
+	// textMet is, of a Scalar carrying text of another kind, what its writers of
 	// each value bound meet in (textVoiceBounds): which writings the met value
 	// replaces, and the value no writer writes.
 	textMet  textVoices
@@ -44,15 +49,30 @@ type boundHomes struct {
 
 // reads returns the bounds schema writes that a node holding what h says reads,
 // schema being the position's own schema or a folded entry of it: the value
-// bounds of the kinds h.value names (boundsRead), and where h.collection holds,
-// the collection bounds a field states, uniqueItems only where it holds it,
-// true (referenceHolds).
+// bounds (valueReads), and where h.collection holds, the collection bounds a
+// field states, uniqueItems only where it holds it, true (referenceHolds).
 func (h boundHomes) reads(schema *statement.Schema) keySet {
-	out := boundsRead(schema, h.value, nil)
+	out := h.valueReads(schema)
 	if h.collection {
 		out |= heldCollectionReads(schema)
 	}
 	return out
+}
+
+// valueReads returns the value bounds schema writes that a node holding what h
+// says reads: those of the kinds h.value names (boundsRead), and those it keeps
+// itself, its value text of another kind (h.heldText).
+func (h boundHomes) valueReads(schema *statement.Schema) keySet {
+	return boundsRead(schema, h.value, nil) | keySetOf(writtenKept(schema, h.heldText)...)
+}
+
+// heldOver returns h holding, of the bounds of the kinds it holds, none of a
+// string's where root, what the value is the text of, is no text, and keeping
+// those itself (heldText), admits the kinds the position admits.
+func (h boundHomes) heldOver(root textRoot, admits kindSet) boundHomes {
+	h.root, h.heldText = root, root.heldKept(admits)
+	h.value = root.heldTakes(h.value)
+	return h
 }
 
 // heldCollectionReads returns the collection bounds of schema a field states,
@@ -82,14 +102,16 @@ func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.T
 	}
 	if refPrincipal && LoweredToOwnNode(loweringContext, pointer, target) {
 		// That alias takes the value bounds alone; a collection bound is kept.
-		return boundHomes{value: boundKinds(loweringContext, schema)}
+		takes := boundKinds(loweringContext, schema)
+		return boundHomes{value: takes}.heldOver(boundRootOf(loweringContext, schema), takes)
 	}
 	if !LoweredToOwnNode(loweringContext, pointer, target) {
 		takes := boundKinds(loweringContext, schema)
 		inline := !refined || refinement.principal == nil || refinement.principal.schema.Ref == nil
 		kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
-		return boundHomes{value: takes, collection: refined && refinement.principal != nil && takes&kindArray != 0,
+		homes := boundHomes{value: takes, collection: refined && refinement.principal != nil && takes&kindArray != 0,
 			format: inline && scalarKindsOnly(kinds)}
+		return homes.heldOver(targetRootOf(loweringContext, schema, target), takes)
 	}
 	return boundsHeldAt(loweringContext, schema, pointer)
 }
@@ -106,7 +128,7 @@ func scalarKindsOnly(kinds kindSet) bool {
 // built it, that principal's (nodeHomes), none for a $ref's or a value set's
 // but an enum's, and otherwise what schema's own dispatch builds.
 func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) boundHomes {
-	takes := boundKinds(loweringContext, schema)
+	takes, root := boundKinds(loweringContext, schema), boundRootOf(loweringContext, schema)
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	if refined && refinement.principal != nil {
 		entry := refinement.principal
@@ -116,8 +138,8 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		if twin := refinement.besideRef.twinOf(entry.schema.Schema); twin != "" {
 			return typingHomes(entry.schema.Schema, entry.schema.Schema, twinTyping(typingOf(loweringContext, entry.schema.Schema), twin), takes)
 		}
-		homes := nodeHomes(loweringContext, entry.schema.Schema, principalDispatch(*entry), takes)
-		if homes.numberText {
+		homes := nodeHomes(loweringContext, entry.schema.Schema, principalDispatch(*entry), takes, root)
+		if homes.otherText != 0 {
 			voices := stand{of: schema, at: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
 			homes = textHomes(loweringContext, homes, entry.schema.Schema, entry.pointer, voices, takes)
 		}
@@ -127,15 +149,15 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	if refined && refinement.sharesNoMember && dispatch.won == "" {
 		return boundHomes{} // the closed empty Enum of $ref sets (lowerRefSets)
 	}
-	homes := nodeHomes(loweringContext, schema, dispatch, takes)
-	if homes.numberText {
+	homes := nodeHomes(loweringContext, schema, dispatch, takes, root)
+	if homes.otherText != 0 {
 		homes = textHomes(loweringContext, homes, schema, pointer, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), takes)
 	}
 	return homes
 }
 
 // textHomes returns homes, those of the node principal, written at pointer,
-// builds carrying a number as text by its own keywords, as voices, the
+// builds carrying text of another kind by its own keywords, as voices, the
 // conjuncts it is read beside, leave them: a contentEncoding one writes makes
 // the string that encoding's text (encodedText), so the node holds what a
 // string's holds, and otherwise it holds what it takes of their bounds
@@ -146,19 +168,19 @@ func textHomes(loweringContext lowering.Ctx, homes boundHomes, principal *statem
 	if content := contentWriters(principal, pointer, voices).encoding.Node; content != principal {
 		homes = typingHomes(principal, content, typingOf(loweringContext, principal), takes)
 	}
-	if !homes.numberText {
+	if homes.otherText == 0 {
 		return homes
 	}
 	return withTextMet(loweringContext, homes, principal, voices)
 }
 
-// withTextMet returns homes, those of the node principal builds carrying a
-// number as text, holding what it takes of voices (textVoiceBounds): a type
+// withTextMet returns homes, those of the node principal builds carrying text
+// of another kind, holding what it takes of voices (textVoiceBounds): a type
 // list's variant every bound they meet in, which it keeps itself, and a
 // Scalar the meeting of each bound, each writer the met value says more than
 // consumed, the one writing it kept where it is read.
 func withTextMet(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, voices []annotation.FoldedAllOfEntry) boundHomes {
-	text := textVoiceBounds(loweringContext, principal, voices)
+	text := textVoiceBounds(loweringContext, principal, voices, homes.otherText)
 	if len(effectiveTypes(principal)) > 1 {
 		homes.textKeeps = text.met
 		return homes
@@ -181,7 +203,7 @@ func (t textVoices) consumedFrom(schema *statement.Schema) keySet {
 	return out
 }
 
-// textVoices is what a node carrying a number as text takes of the value
+// textVoices is what a node carrying text of another kind takes of the value
 // bounds its own schema, the list, and its voices write (textVoiceBounds):
 // those whose writers meet, the list's a value it does not write replaces,
 // the voice each is kept from where one writes the value, the value they meet
@@ -194,21 +216,23 @@ type textVoices struct {
 	consumed map[string][]*statement.Schema
 }
 
-// keep keeps on unmodeled, of a type list's variant written at pointer, each
-// bound whose met value t keeps from one of voices or keeps itself, and
-// returns the reports (keepTextBounds, keepMetTextBound).
-func (t textVoices) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, voices []annotation.FoldedAllOfEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+// keep keeps on unmodeled, of a type list's variant written at pointer over
+// root, each bound whose met value t keeps from one of voices or keeps itself,
+// and returns the reports (keepTextBounds, keepMetTextBound).
+func (t textVoices) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, voices []annotation.FoldedAllOfEntry, pointer jsontext.Pointer,
+	root textRoot,
+) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for i, voice := range voices {
 		bounds := slices.DeleteFunc(declaredConstraints(voice.Node), func(keyword string) bool {
 			writer, kept := t.kept[keyword]
 			return !kept || writer != i
 		})
-		diags = append(diags, keepTextBounds(loweringContext, unmodeled, voice.Node, bounds, pointer)...)
+		diags = append(diags, keepTextBounds(loweringContext, unmodeled, voice.Node, bounds, pointer, root)...)
 	}
 	for _, keyword := range valueConstraintKeywords {
 		if value, met := t.values[keyword]; met {
-			diags = append(diags, keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer)...)
+			diags = append(diags, keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer, root)...)
 		}
 	}
 	return diags
@@ -230,14 +254,15 @@ type metWriting struct {
 	writer   int
 }
 
-// textVoiceBounds returns what a node carrying a number as text takes of the
-// value bounds list and voices, the conjuncts list is read beside, write
-// (#2117). The writers of each bound meet as any bound's do (boundReading),
+// textVoiceBounds returns what a node carrying text of another kind takes of
+// the value bounds of keys, those it keeps (textRoot.ownKept), list and voices,
+// the conjuncts list is read beside, write (#2117). The writers of each bound
+// meet as any bound's do (boundReading),
 // and the node keeps the writing of the value they meet in, the list's before
 // a voice's and of voices the first, or that value where none writes it, as two
 // steps meet in their common multiple. Writers meeting in none, two patterns,
 // give none, and the position keeps them.
-func textVoiceBounds(loweringContext lowering.Ctx, list *statement.Schema, voices []annotation.FoldedAllOfEntry) textVoices {
+func textVoiceBounds(loweringContext lowering.Ctx, list *statement.Schema, voices []annotation.FoldedAllOfEntry, keys keySet) textVoices {
 	out := textVoices{kept: map[string]int{}, values: map[string]ir.RawValue{}, consumed: map[string][]*statement.Schema{}}
 	listBounds := writtenBounds(loweringContext, list)
 	voiceBounds := make([]*ir.Constraints, len(voices))
@@ -245,6 +270,9 @@ func textVoiceBounds(loweringContext lowering.Ctx, list *statement.Schema, voice
 		voiceBounds[i] = writtenBounds(loweringContext, voice.Node)
 	}
 	for _, keyword := range valueConstraintKeywords {
+		if !keys.has(keyword) {
+			continue
+		}
 		met, ok := metWriter(loweringContext, keyword, list, listBounds, voices, voiceBounds)
 		if !ok {
 			continue
@@ -377,24 +405,25 @@ func ownBound(loweringContext lowering.Ctx, schema *statement.Schema, keyword st
 	}
 }
 
-// nodeHomes returns which bounds the node schema lowers to by the dispatch
-// dispatchValue holds, as its builder reads them of the voices, takes the kinds
-// its position admits: none of a const's, an enum's value bounds of the kinds
-// it lists (listedKinds), those of the types a Scalar built for each type its
-// lowering names (typingOf) takes, an array's List's or Tuple's collection
-// bounds, a type list's variant's among them, a oneOf's or anyOf's value bounds
-// alone where the union is the node, none beside it (hasUnionSiblings), and an
-// object's property counts, which lowerModel reads of a type list's voices.
-func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchValue dispatch, takes kindSet) boundHomes {
+// nodeHomes returns which bounds the node schema lowers to by dispatchValue
+// holds, as its builder reads them of the voices, takes the kinds its position
+// admits: none of a const's; an enum's of the kinds it lists (listedKinds);
+// those the Scalar built for each type typingOf names takes; a List's or a
+// Tuple's collection bounds, a type list's variant's among them; a union's
+// value bounds where it is the node, none beside it (hasUnionSiblings); and
+// an object's property counts. An enum or a union holds none of text of
+// another kind, root saying what its position's text is of (heldOver).
+func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchValue dispatch, takes kindSet, root textRoot) boundHomes {
 	switch dispatchValue.won {
 	case "const":
 		return boundHomes{}
 	case "enum":
-		return boundHomes{value: takes & listedKinds(loweringContext, schema)}
+		listed := takes & listedKinds(loweringContext, schema)
+		return boundHomes{value: listed}.heldOver(root, listed)
 	default:
 	}
 	if declaresUnion(schema) && !hasUnionSiblings(loweringContext, schema) {
-		return boundHomes{value: takes}
+		return boundHomes{value: takes}.heldOver(root, takes)
 	}
 	return typingHomes(schema, schema, typingOf(loweringContext, schema), takes)
 }
@@ -411,7 +440,8 @@ func typingHomes(schema, content *statement.Schema, typingValue typing, takes ki
 		typeHomes := typeHome(schema, content, st, typingValue.types, takes)
 		homes.value |= typeHomes.value
 		homes.collection = homes.collection || typeHomes.collection
-		homes.numberText = homes.numberText || typeHomes.numberText
+		homes.otherText |= typeHomes.otherText
+		homes.root = max(homes.root, typeHomes.root)
 		homes.elements = homes.elements || typeHomes.elements
 		homes.format = homes.format || typeHomes.format
 		homes.content = homes.content || typeHomes.content
@@ -431,9 +461,13 @@ func typeHome(schema, content *statement.Schema, st statement.JSONSchemaTypeName
 	default:
 		// A type list's variant takes the format only where no other listed
 		// type pairs with it (variantFormat), as lowerTypeVariant builds it.
-		if carriesText(content, st, variantFormat(writtenFormat(schema), st, types)) {
-			return boundHomes{numberText: true, format: true}
+		root := shapeTextRoot(content, st, scalarShapeOf(content, st, variantFormat(writtenFormat(schema), st, types)))
+		if root == rootText {
+			return boundHomes{value: takes & typeKinds(st), format: true, content: takesContent(typeKinds(st))}
 		}
-		return boundHomes{value: takes & typeKinds(st), format: true, content: takesContent(typeKinds(st))}
+		// Its string instances are text of another kind, whose bounds it keeps;
+		// a number written as text takes no content vocabulary.
+		return boundHomes{otherText: root.ownKept(), root: root, value: takes & typeKinds(st) &^ kindString, format: true,
+			content: root == rootValue && takesContent(typeKinds(st))}
 	}
 }

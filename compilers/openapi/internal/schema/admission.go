@@ -156,7 +156,7 @@ func (w *admissionWalk) settleCycle(members []*statement.Statement) {
 	}
 	for _, member := range members {
 		settled := w.store.read[member]
-		settled.admitted = admitted{kinds: settled.admitted.kinds, items: settled.admitted.items}
+		settled.admitted = admitted{kinds: settled.admitted.kinds, items: settled.admitted.items, text: settled.admitted.text}
 		settled.reads, settled.members = 1, 0
 	}
 }

@@ -46,9 +46,11 @@ type keptEntry struct {
 	// reason is what the entry kept whole is kept as, the reason its claims
 	// share once the node settles, for its report.
 	reason ir.UnmodeledReason
-	// numberText says the position's own node carries a number as text, whose
-	// Constraints hold no value bound own keeps (keepTextBounds).
-	numberText bool
+	// text is the value bounds the position's own node or holder keeps
+	// verbatim, its value text of another kind, textRoot says which, whose
+	// Constraints hold none of them own keeps (keepTextBounds).
+	text     keySet
+	textRoot textRoot
 	// carried keeps each keyword the carrier holding the position has no field
 	// for, as it keeps its own, nil at a node.
 	carried CarrierKeepers
@@ -462,7 +464,7 @@ func claimOwnKeywords(loweringContext lowering.Ctx, ts *compile.Types, claims *a
 	logical := validationOnlyKeys(loweringContext, bs, at, dialect)
 	for _, key := range keptEntryValue.own {
 		switch twin := TwinKeyword(loweringContext, bs, key); {
-		case keptEntryValue.numberText && slices.Contains(valueConstraintKeywords, key):
+		case keptEntryValue.text.has(key):
 			text = append(text, key)
 		case annotation.DialectKeyword(twin):
 			diags = append(diags, annotation.KeepDialectKeyword(&kept, bs, key, at, loweringContext.Place(), dialect)...)
@@ -489,7 +491,7 @@ func claimOwnKeywords(loweringContext lowering.Ctx, ts *compile.Types, claims *a
 	diags = claimKeptAs(loweringContext, claims, site, kept, diags, keptAsResidue)
 	diags = append(diags, claimKeeping(loweringContext, claims, site, bs, keeping{keys: text, reason: ir.ReasonNoIRHome,
 		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTextBounds(loweringContext, unmodeled, bs, keys, at)
+			return keepTextBounds(loweringContext, unmodeled, bs, keys, at, keptEntryValue.textRoot)
 		}})...)
 	where := namesOf(keptEntryValue.entry).where
 	unhomedKeeping := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
