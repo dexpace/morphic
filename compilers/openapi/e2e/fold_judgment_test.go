@@ -912,6 +912,48 @@ func TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished(t *testi
 	})
 }
 
+// TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants holds a default
+// written beside a union to each variant's own bounds, those a variant writes
+// beside its $ref included, counted across the variants, in either order of
+// the entries: a oneOf refuses a value two variants admit or none does, and
+// takes one exactly one admits while every other refuses it; one a variant's
+// pattern leaves unknown is not refused; an anyOf takes a value any variant
+// admits.
+func TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants(t *testing.T) {
+	t.Parallel()
+	ref := func(target string) string { return "$ref: '#/components/schemas/" + target + "'" }
+	field := func(name, union, value string) string {
+		return name + ": {allOf: [{properties: {p: {" + ref(union) + ", default: " + value + "}}}, {properties: {p: {" + ref(union) + "}}}]}"
+	}
+	spec := admissionSpec("3.1.0", "",
+		"Text: {type: string, description: text}",
+		"One: {oneOf: [{"+ref("Text")+", maxLength: 5}, {"+ref("Text")+", minLength: 3}]}",
+		"Any: {anyOf: [{"+ref("Text")+", maxLength: 5}, {"+ref("Text")+", minLength: 3}]}",
+		"OnePattern: {oneOf: [{type: string, pattern: '^a'}, {type: integer}]}",
+		field("OneTwoAdmit", "One", "abcd"),
+		field("OneOneAdmits", "One", "ab"),
+		field("AnyTwoAdmit", "Any", "abcd"),
+		field("OneNoneAdmits", "OnePattern", "true"),
+		field("OneUnknown", "OnePattern", "abc"))
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		for name, taken := range map[string]*ir.Value{
+			"OneTwoAdmit":   nil,
+			"OneOneAdmits":  {Kind: ir.ValueString, String: "ab"},
+			"AnyTwoAdmit":   {Kind: ir.ValueString, String: "abcd"},
+			"OneNoneAdmits": nil,
+			"OneUnknown":    {Kind: ir.ValueString, String: "abc"},
+		} {
+			assert.Equal(t, taken, componentMemberOf(t, doc, name, "p").Default, name)
+			refusals := 0
+			if taken == nil {
+				refusals = 1
+			}
+			assert.Equal(t, refusals, infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "admits the default"), name)
+		}
+	})
+}
+
 // componentFindings lists each finding of diags at or below the component name,
 // as its severity, code, pointer and message with the component's own pointer
 // written as one placeholder, so two components' findings compare.

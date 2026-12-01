@@ -4164,6 +4164,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `e2e.TestFoldJudgment_APropertysOwnBoundJudgesAValueAsItsNodesDoes`,
   `e2e.TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue`,
   `e2e.TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished`,
+  `e2e.TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants`,
   `ir.TestMultipleOfAdmits_JudgesExactly`,
   `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
