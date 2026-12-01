@@ -45,13 +45,15 @@ var loweringRecursions = [][]string{
 	// policy may lift a null branch of its union, or its oneOf may refuse a
 	// null two branches leave in, the schema reads that union
 	// (settleUnionNull), which reads the verdicts of what its conjunction
-	// holds, settled before it, through nullVerdictOf. A union reading asked
-	// while another is under way is not read and is reported
-	// (nullVerdicts.lifting), so the walk nests once.
+	// holds, settled before it, through nullVerdictOf, and so does the reading
+	// of a value set against a union a $ref names (judgeReferencedUnions). A
+	// union reading asked while another is under way is not read and is
+	// reported (nullVerdicts.lifting), so the walk nests once.
 	{
-		"NullAlone", "admitsBodyNull", "bodyNull", "branchFate", "cutRest", "electedBranchFate", "nullBranch",
-		"nullVerdictOf", "nullWalk.run", "nullWalk.settle", "oneOfLeavesNullTwice", "policyWidens",
-		"readElectedUnion", "restOfConjunction", "schemaAdmitsNull", "settleUnionNull",
+		"NullAlone", "admitsBodyNull", "bodyNull", "branchFate", "cutRest", "electedBranchFate",
+		"judgeReferencedUnions", "nullBranch", "nullVerdictOf", "nullWalk.run", "nullWalk.settle",
+		"oneOfLeavesNullTwice", "policyWidens", "readElectedUnion", "restOfConjunction", "schemaAdmitsNull",
+		"settleUnionNull",
 	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item
 	// holding operations of its own (docs/ir/http-binding.md), so the operation
