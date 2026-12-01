@@ -809,8 +809,10 @@ components:
 	assert.Empty(t, doc.Types["type/openapi/components/schemas/LiteralMappingNoFalseTarget"].Common().Unmodeled["openapi:if-then-else"].Targets)
 	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/mapping/a": "type/openapi/components/schemas/Cat"},
 		doc.Types["type/openapi/components/schemas/CollapsedDiscBesideSibling"].Common().Unmodeled["openapi:discriminator"].Targets)
-	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/mapping/sub": "type/anonymous/components/schemas/BesideKeptUnionDisc/$defs/Sub"},
-		doc.Types["type/openapi/components/schemas/BesideKeptUnionDisc"].Common().Unmodeled["openapi:discriminator"].Targets)
+	// BesideKeptUnionDisc routes itself by its name, so only the entry naming
+	// no subtype is kept, apart, naming what it lowered to.
+	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/sub": "type/anonymous/components/schemas/BesideKeptUnionDisc/$defs/Sub"},
+		doc.Types["type/openapi/components/schemas/BesideKeptUnionDisc"].Common().Unmodeled["openapi:discriminator/mapping"].Targets)
 	assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/TransitiveHoistedDisc/$defs/Deep"))
 	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/$ref": "type/anonymous/components/schemas/TransitiveHoistedDisc/$defs/Deep"},
 		doc.Types["type/anonymous/components/schemas/TransitiveHoistedDisc/$defs/Mapped"].Common().Unmodeled["openapi:not"].Targets)

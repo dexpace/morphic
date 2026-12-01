@@ -99,6 +99,13 @@ func (chains *aliasChains) settle(target ir.TypeID) (shape, ir.TypeDef, bool, bo
 	}
 }
 
+// end returns the type id's chain of alias scalars stands for, id where it
+// names no alias (ir.AliasChainIndex.ChainEnd).
+func (chains *aliasChains) end(id ir.TypeID) ir.TypeID {
+	end, _, _ := chains.index.ChainEnd(id)
+	return end
+}
+
 // leadsToUnion reports whether id is a union, or an alias scalar whose chain
 // ends at one, however long; a cycle of them reaches none.
 func (chains *aliasChains) leadsToUnion(id ir.TypeID) bool {

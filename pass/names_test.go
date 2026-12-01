@@ -151,6 +151,10 @@ func TestNames_ReportsEachScope(t *testing.T) {
 				byPosition("op", `in parameter choice 0 of operation op, variants 0 ("fromTo") and 1 ("from_to") share the `+
 					`neutral name "from_to"`),
 			}},
+		{"a union's variants, a type listed twice read once and kept first", withTypes(&ir.Union{ID: "type/u", Name: named("U"),
+			Variants: []ir.Variant{{Name: hinted("apple"), Type: ir.TypeRef{Target: "type/a"}},
+				{Name: hinted("apple"), Type: ir.TypeRef{Target: "type/b"}}, {Name: hinted("apple"), Type: ir.TypeRef{Target: "type/a"}}}}),
+			[]ir.Diagnostic{collision("type/u", `in union type/u, variants type/a and type/b share the neutral name "apple"`)}},
 		{"a union's variants whose words break apart", withTypes(&ir.Union{ID: "type/u", Name: named("U"),
 			Variants: []ir.Variant{{Name: hinted("credit_card"), Type: ir.TypeRef{Target: "type/a"}},
 				{Name: hinted("creditcard"), Type: ir.TypeRef{Target: "type/b"}}}}),

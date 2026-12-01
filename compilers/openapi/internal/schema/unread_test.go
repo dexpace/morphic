@@ -264,7 +264,8 @@ func TestUnplacedDiscriminator_IsKeptAtEveryUnionSite(t *testing.T) {
 // keeps any keyword the node has no field for. Each was dropped in silence.
 // Beside a $ref to an object the discriminator is the composition's, so a
 // Model over the target holds it, at a component, a property and a parameter
-// alike, and on an entry it is kept with the entry, as on any inline entry.
+// alike, and on an allOf entry beside its $ref, which is the model's as any
+// inline entry's is (GitHub #2052).
 func TestHomelessDiscriminator_IsKeptBesideEveryOtherNode(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, homelessSpec)
@@ -290,7 +291,7 @@ func TestHomelessDiscriminator_IsKeptBesideEveryOtherNode(t *testing.T) {
 	require.True(t, ok)
 	operation := doc.Services[0].Groups[0].Operations[0]
 	require.Len(t, operation.Params, 1)
-	for _, id := range []ir.TypeID{componentID("RefD"), holder.Properties[0].Type.Target, operation.Params[0].Type.Target} {
+	for _, id := range []ir.TypeID{componentID("RefD"), componentID("Sub"), holder.Properties[0].Type.Target, operation.Params[0].Type.Target} {
 		model, isModel := doc.Types[id].(*ir.Model)
 		require.True(t, isModel, "%s is the model over the object", id)
 		require.NotNil(t, model.Discriminator, id)
@@ -298,14 +299,8 @@ func TestHomelessDiscriminator_IsKeptBesideEveryOtherNode(t *testing.T) {
 		require.NotNil(t, model.Base, id)
 		assert.Equal(t, componentID("Cat"), model.Base.Target, id)
 	}
-	// A discriminator an entry writes beside its $ref is kept on the
-	// composition under its own key, as on an entry of its own.
-	sub, ok := typeByName(doc, "Sub").(*ir.Model)
-	require.True(t, ok)
-	assertKeptDiscriminator(t, sub.Unmodeled, "/components/schemas/Sub/allOf/0")
-
 	marshaled := marshalForTest(t, doc)
-	assert.Equal(t, len(owners)+1, strings.Count(marshaled, `"openapi:discriminator"`)+
+	assert.Equal(t, len(owners), strings.Count(marshaled, `"openapi:discriminator"`)+
 		strings.Count(marshaled, `"openapi:schema/discriminator"`), "one entry per position, none duplicated")
 }
 

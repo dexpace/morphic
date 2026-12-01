@@ -537,12 +537,14 @@ var rules = map[string][]string{
 	// What a document says about itself: its info, and what the objects around
 	// it write that lowers to no node of its own. It runs after both walks and
 	// reaches neither: the compiler hands it the context and assigns what it
-	// returns onto the Document.
+	// returns onto the Document. It asks schema only to keep whole each
+	// discriminator within a component it keeps verbatim.
 	"compilers/openapi/internal/document": {module + "/ir",
 		module + "/compilers/openapi/internal/annotation",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/schema",
 		module + "/compilers/openapi/internal/service",
 		"github.com/speakeasy-api/openapi/extensions",
 		"github.com/speakeasy-api/openapi/openapi"},

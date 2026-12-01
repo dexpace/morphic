@@ -500,10 +500,10 @@ func keepItemParams(serviceContext service.Ctx, into carrier, pi *soa.PathItem, 
 		key := "openapi:" + into.scope + string(ids.ParamPath(p.GetName(), string(p.GetIn()), occurrence))
 		kept, keepDiags := annotation.PreserveNodeInto(into.unmodeled, key, rp.GetCore().GetRootNode(),
 			ir.ReasonNoIRHome, serviceContext.Place().At(entry))
-		if kept {
-			schema.RecordReached(serviceContext.Ctx, entry)
-		}
 		diags = append(diags, keepDiags...)
+		if kept {
+			diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, entry)...)
+		}
 	}
 	return diags
 }

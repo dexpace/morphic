@@ -83,8 +83,8 @@ func TestVerify_AVariantWhoseTypeIsUnnamedOrMissingRoutesNoName(t *testing.T) {
 
 // TestVerify_AModelDiscriminatorsRoutesAreHeldToo holds a model's
 // discriminator to one spelling of each tag too: a key both maps hold. A
-// hierarchy routes by its subtypes' DiscriminatorValue, never by a type name,
-// so beside no mapping a key spelling one is a route of its own.
+// hierarchy routes by its Mapping alone, never by a type name, so beside no
+// mapping a key spelling one is a route of its own.
 func TestVerify_AModelDiscriminatorsRoutesAreHeldToo(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

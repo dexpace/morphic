@@ -112,8 +112,9 @@ func TestDiscriminatorInference_ReadsAUnionItsSubtypesCompose(t *testing.T) {
 
 // TestDiscriminatorValue_AUnionListsTheSchemaItsBranchEndsOn pins what a
 // union written in another document lists: the schemas its $ref branches end
-// on there, as discriminatedAncestors reads a $ref, so a subtype it lists is
-// routed by its name and one it does not is not
+// on there, as discriminatedAncestors reads a $ref. A name routes only a
+// component of the entry document (GitHub #1829), so neither the subtype it
+// lists nor one it does not is tagged by its name
 // (docs/compilers/openapi.md#discriminator-value), in either declaration order.
 func TestDiscriminatorValue_AUnionListsTheSchemaItsBranchEndsOn(t *testing.T) {
 	t.Parallel()
@@ -134,7 +135,7 @@ components:
         bird: {$ref: './pets.yaml#/components/schemas/Bird'}
 `)
 		openapitest.RequireNoErrorDiags(t, diags)
-		for name, tag := range map[string]string{"Cat": "Cat", "Bird": ""} {
+		for name, tag := range map[string]string{"Cat": "", "Bird": ""} {
 			model, ok := doc.Types[ir.TypeID("type/openapi@pets.yaml/components/schemas/"+name)].(*ir.Model)
 			require.True(t, ok, "%s lowers to a model", name)
 			assert.Equal(t, tag, model.DiscriminatorValue, name)

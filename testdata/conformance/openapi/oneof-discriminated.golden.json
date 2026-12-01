@@ -197,6 +197,10 @@
           "cat": "type/openapi/components/schemas/Cat",
           "dog": "type/openapi/components/schemas/Dog"
         },
+        "decodeOnlyRoutes": {
+          "Cat": "type/openapi/components/schemas/Cat",
+          "Dog": "type/openapi/components/schemas/Dog"
+        },
         "inferred": false
       },
       "closed": true,

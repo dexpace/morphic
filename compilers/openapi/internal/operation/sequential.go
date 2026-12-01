@@ -81,7 +81,7 @@ func keepItemEncoding(serviceContext service.Ctx, content *ir.Content, media *so
 	if !kept {
 		return diags
 	}
-	schema.RecordReached(serviceContext.Ctx, at)
+	diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
 	return append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 		"itemEncoding belongs to a media type that is not multipart, where it has no effect, so Content.ItemEncoding "+
 			"has none; kept verbatim under Unmodeled"))
@@ -130,7 +130,7 @@ func positionalEncoding(serviceContext service.Ctx, content *ir.Content, media *
 		nodeview.Child(root, "itemEncoding"), ir.ReasonNoIRHome, serviceContext.Place().At(itemAt))
 	diags = append(diags, itemDiags...)
 	if itemKept {
-		schema.RecordReached(serviceContext.Ctx, itemAt)
+		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, itemAt)...)
 	}
 	if !kept {
 		// Reaching here means prefixEncoding is declared — that is the only reason
@@ -141,7 +141,7 @@ func positionalEncoding(serviceContext service.Ctx, content *ir.Content, media *
 			"prefixEncoding is declared but its source node could not be read; it is "+
 				"represented in the IR in no form at all"))
 	}
-	schema.RecordReached(serviceContext.Ctx, at)
+	diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
 	return append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, mediaPtr,
 		"prefixEncoding is positional and has no per-item IR home; it and any itemEncoding are kept under Unmodeled"))
 }

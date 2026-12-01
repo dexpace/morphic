@@ -250,12 +250,19 @@ components:
 // a pointer names a position in that document, as such a $ref does, and so does
 // a defaultMapping. One that is a component's name is an implicit connection,
 // which the specification recommends resolving against the entry document, so
-// it names the source's component.
+// it names the source's component. Each target composes the discriminated
+// schema, a subtype its routes keep typed.
 func TestExternalContent_AMappingNamesAsTheSpecificationSays(t *testing.T) {
 	t.Parallel()
+	const d = "components/responses/D/content/application~1json/schema"
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(foreignContent), 0o600))
-	root := foreignRoot("  /op:\n    get:\n      responses: {\"200\": {$ref: './ext.yaml#/components/responses/D'}}\n")
+	// Each Thing composes the discriminated schema, so every route stays typed.
+	ext := strings.Replace(foreignContent, "Thing: {type: object, properties: {theirs: {type: string}}}",
+		"Thing: {allOf: [{$ref: '#/"+d+"'}], properties: {theirs: {type: string}}}", 1)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(ext), 0o600))
+	root := strings.Replace(foreignRoot("  /op:\n    get:\n      responses: {\"200\": {$ref: './ext.yaml#/components/responses/D'}}\n"),
+		"Thing: {type: object, properties: {ours: {type: integer}}}",
+		"Thing: {allOf: [{$ref: './ext.yaml#/"+d+"'}], properties: {ours: {type: integer}}}", 1)
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
 		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
@@ -264,13 +271,14 @@ func TestExternalContent_AMappingNamesAsTheSpecificationSays(t *testing.T) {
 
 	assert.False(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool { return diagnostic.Code == "openapi/unresolved-ref" }),
 		"every mapping value resolves: %+v", diags)
-	ext := ids.In("ext.yaml")
-	model, ok := doc.Types[ext.AnonymousType("/components/responses/D/content/application~1json/schema")].(*ir.Model)
+	model, ok := doc.Types[ids.In("ext.yaml").AnonymousType("/"+d)].(*ir.Model)
 	require.True(t, ok, "the response's schema is lowered as a model, where ext.yaml declares it")
 	require.NotNil(t, model.Discriminator)
-	theirs := ext.NamedType("/components/schemas/Thing")
-	assert.Equal(t, map[string]ir.TypeID{"byName": "type/openapi/components/schemas/Thing", "byRef": theirs},
-		model.Discriminator.Mapping)
+	theirs := ids.In("ext.yaml").NamedType("/components/schemas/Thing")
+	ours := ir.TypeID("type/openapi/components/schemas/Thing")
+	assert.Equal(t, map[string]ir.TypeID{"byName": ours, "byRef": theirs}, model.Discriminator.Mapping)
+	assert.Equal(t, map[string]ir.TypeID{"Thing": ours}, model.Discriminator.DecodeOnlyRoutes,
+		"the entry document's Thing an entry routes is routed by its name too")
 	assert.Equal(t, theirs, model.Discriminator.Default)
 }
 
@@ -304,13 +312,15 @@ const sourceNamer = `paths:
 func TestExternalContent_ASourcePositionItNamesIsTheSources(t *testing.T) {
 	t.Parallel()
 	const (
-		obj = "/paths/~1b/get/responses/200/content/application~1json/schema"
-		ref = "/paths/~1c/get/responses/200/content/application~1json/schema"
+		obj    = "/paths/~1b/get/responses/200/content/application~1json/schema"
+		ref    = "/paths/~1c/get/responses/200/content/application~1json/schema"
+		mapped = "/paths/~1x/get/responses/200/content/application~1json/schema"
 	)
 	items := map[string]string{
 		"a": "  /a: {$ref: './ext.yaml#/paths/~1x'}\n",
 		"b": "  /b:\n    get:\n      responses:\n        \"200\":\n          description: ok\n" +
-			"          content: {application/json: {schema: {type: object, properties: {t: {$ref: '#/components/schemas/Thing'}}}}}\n",
+			"          content: {application/json: {schema: {allOf: [{$ref: './ext.yaml#" + mapped + "'}], " +
+			"type: object, properties: {t: {$ref: '#/components/schemas/Thing'}}}}}\n",
 		"c": "  /c:\n    get:\n      responses:\n        \"200\":\n          description: ok\n" +
 			"          content: {application/json: {schema: {$ref: '#/components/schemas/Thing'}}}\n",
 	}
@@ -323,7 +333,10 @@ func TestExternalContent_ASourcePositionItNamesIsTheSources(t *testing.T) {
 		}
 		dir := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(sourceNamer), 0o600))
-		root := foreignRoot(paths.String())
+		// The object and the source's Thing compose the discriminated schema,
+		// so each route stays typed.
+		root := strings.Replace(foreignRoot(paths.String()), "Thing: {type: object, properties: {ours: {type: integer}}}",
+			"Thing: {allOf: [{$ref: './ext.yaml#"+mapped+"'}], properties: {ours: {type: integer}}}", 1)
 		doc, diags, err := openapi.New().Compile(t.Context(),
 			[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(root)}},
 			compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
@@ -413,16 +426,21 @@ func TestExternalContent_APointerPastItsRefNamesItsContent(t *testing.T) {
 			assert.Equal(t, target, property.Type.Target, name)
 		}
 	}
+	// The mapping's row has ext.yaml's Pet compose the discriminated schema, a
+	// subtype its route keeps typed.
+	petUnderD := strings.Replace(passedContent, "Pet: {type: object, properties: {theirs: {type: string}}}",
+		"Pet: {allOf: [{$ref: 'root.yaml#/paths/~1d/get/responses/200/content/application~1json/schema'}], "+
+			"properties: {theirs: {type: string}}}", 1)
 	for _, c := range []struct {
-		name, item string
-		check      func(t *testing.T, doc *ir.Document)
+		name, item, ext string
+		check           func(t *testing.T, doc *ir.Document)
 	}{
-		{"an entry", "  /b: {get: {responses: {\"200\": {$ref: '#/paths/~1a/get/responses/200'}}}}\n", objectReadsTheirs},
+		{"an entry", "  /b: {get: {responses: {\"200\": {$ref: '#/paths/~1a/get/responses/200'}}}}\n", passedContent, objectReadsTheirs},
 		{"a schema $ref", "  /c: {get: {responses: {\"200\": {description: ok, content: " +
-			"{application/json: {schema: {$ref: '#" + object + "'}}}}}}}\n", objectReadsTheirs},
+			"{application/json: {schema: {$ref: '#" + object + "'}}}}}}}\n", passedContent, objectReadsTheirs},
 		{"a mapping's read-through", "  /d: {get: {responses: {\"200\": {description: ok, content: {application/json: " +
 			"{schema: {type: object, properties: {k: {type: string}}, discriminator: {propertyName: k, " +
-			"mapping: {x: '#" + alias + "'}}}}}}}}}\n", func(t *testing.T, doc *ir.Document) {
+			"mapping: {x: '#" + alias + "'}}}}}}}}}\n", petUnderD, func(t *testing.T, doc *ir.Document) {
 			t.Helper()
 			model, ok := doc.Types[ir.TypeID("type/anonymous/paths/~1d/get/responses/200/content/application~1json/schema")].(*ir.Model)
 			require.True(t, ok, "the mapping's schema is lowered as a model")
@@ -438,7 +456,7 @@ func TestExternalContent_APointerPastItsRefNamesItsContent(t *testing.T) {
 			// One directory for both orders, so that the reports naming ext.yaml
 			// compare alike.
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(passedContent), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "ext.yaml"), []byte(c.ext), 0o600))
 			for _, paths := range []string{c.item + a, a + c.item} {
 				root := passingRoot(paths)
 				doc, diags, err := openapi.New().Compile(t.Context(),
@@ -697,7 +715,8 @@ func TestExternalContent_AnAliasedRefNamingTheSourceKeepsWhatItNames(t *testing.
 // #765), and a response schema under /paths a schema $ref names (GitHub #766).
 // Each resolved only where the source's own path item lowered it first, and
 // was reported unresolved otherwise; bound by position, each resolves in
-// either declaration order, to the same document.
+// either declaration order, to the same document. The raw YAML composes the
+// discriminated schema, a subtype its route keeps typed.
 func TestExternalContent_ASourcePositionItNamesByFileResolvesInEitherOrder(t *testing.T) {
 	t.Parallel()
 	const schema = "/get/responses/200/content/application~1json/schema"
@@ -718,7 +737,7 @@ func TestExternalContent_ASourcePositionItNamesByFileResolvesInEitherOrder(t *te
                 type: object
                 properties: {kind: {type: string}}
                 discriminator: {propertyName: kind, mapping: {cat: 'root.yaml#/x-lib/Cat'}}
-`, "x-lib:\n  Cat: {type: object, properties: {meow: {type: string}}}\n", []string{
+`, "x-lib:\n  Cat: {allOf: [{$ref: './ext.yaml#/paths/~1b" + schema + "'}], properties: {meow: {type: string}}}\n", []string{
 			"  /b: {$ref: './ext.yaml#/paths/~1b'}\n",
 			"  /a:\n    get:\n      responses:\n        \"200\":\n          description: ok\n" +
 				"          content: {application/json: {schema: {$ref: '#/x-lib/Cat'}}}\n",

@@ -429,18 +429,19 @@ components:
 		return ctx.Calls, diags, err
 	}
 	moved := func(diags []ir.Diagnostic) bool {
-		return openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Pet/discriminator")
+		return openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/Pet/discriminator/mapping/cat")
 	}
-	// Uncancelled, Pet's settlement moves the discriminator; cancelling right
+	// Uncancelled, Pet's settlement sets the entry routing to Cat, no subtype,
+	// aside; cancelling right
 	// before it skips the settlement and stops at the boundary after Finish,
 	// while one call later lets the settlement run and still stops at that
 	// boundary before target attachment and pruning.
 	calls, diags, err := runUntil(math.MaxInt)
 	require.NoError(t, err)
-	require.True(t, moved(diags), "uncancelled, the settlement moves the discriminator")
+	require.True(t, moved(diags), "uncancelled, the settlement sets the entry aside")
 
 	// Find the exact call index where the settlement runs: the last live count
-	// where the discriminator has not moved yet is the settling's own check.
+	// where the entry is not set aside yet is the settling's own check.
 	settleAt := -1
 	for live := range calls {
 		_, tryDiags, tryErr := runUntil(live)

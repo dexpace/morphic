@@ -26,6 +26,8 @@ type nameReader struct {
 	// than the name, since a name compared joined is not a string the scope
 	// holds.
 	seen scratchstate.Map[uint64, int]
+	// variants maps each type a union's variants name to the first naming it.
+	variants scratchstate.Map[ir.TypeID, int]
 	// hash makes the keys of seen, under one seed for the whole run, and
 	// joined holds the words it hashes with their separators left out.
 	hash   maphash.Hash

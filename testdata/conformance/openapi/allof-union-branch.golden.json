@@ -1868,7 +1868,11 @@
       "discriminator": {
         "property": "property/openapi/components/schemas/Pet/properties/kind",
         "mapping": {
+          "Pet": "type/openapi/components/schemas/Pet",
           "dog": "type/openapi/components/schemas/Dog"
+        },
+        "decodeOnlyRoutes": {
+          "Dog": "type/openapi/components/schemas/Dog"
         },
         "inferred": false
       },

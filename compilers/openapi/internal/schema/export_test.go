@@ -23,10 +23,6 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// MaxDiscriminatorAncestorDepth is maxDiscriminatorAncestorDepth, for the
-// external tests.
-const MaxDiscriminatorAncestorDepth = maxDiscriminatorAncestorDepth
-
 // MaxChainHops is maxChainHops, for the external tests.
 const MaxChainHops = maxChainHops
 
@@ -126,6 +122,28 @@ func LowerSpecCountingNullReads(t *testing.T, src string) (*ir.Document, []ir.Di
 // loweringContext's run has made, kept in the run's read-once store.
 func nullVerdictReads(loweringContext lowering.Ctx) int {
 	return nullVerdictStore(loweringContext).reads
+}
+
+// LowerSpecCountingDiscriminatorFacts lowers src as LowerSpec does, and
+// returns too how many irfacts.DocumentFacts the run's model-discriminator
+// store built for its settlement.
+func LowerSpecCountingDiscriminatorFacts(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
+	t.Helper()
+	lowerer, diags := LoweredFor(t, src)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	doc := lowerer.Document(t)
+	return doc, append(diags, lowerer.Diags.List()...), *discriminatorFactsCount(lowerer.Ctx)
+}
+
+// LowerSpecCountingAncestorSteps lowers src as LowerSpec does, and returns too
+// how many composition edges the climb to each schema's discriminated
+// ancestors followed in the run.
+func LowerSpecCountingAncestorSteps(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
+	t.Helper()
+	lowerer, diags := LoweredFor(t, src)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	doc := lowerer.Document(t)
+	return doc, append(diags, lowerer.Diags.List()...), *ancestorStepCount(lowerer.Ctx)
 }
 
 // NewRawLowerer builds a fixture over a hand-constructed document, bypassing the

@@ -598,7 +598,8 @@ func assertDiscriminatorInlineSubtype(t *testing.T, doc *ir.Document, _ []ir.Dia
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok, "the base is a Model")
 	require.NotNil(t, pet.Discriminator)
-	assert.Empty(t, pet.Discriminator.Mapping, "every tag in this document is implicit")
+	assert.Equal(t, map[string]ir.TypeID{"Pet": componentID("Pet"), "Dog": componentID("Dog")}, pet.Discriminator.Mapping,
+		"every tag in this document is implicit, and a name routes only a component")
 
 	for _, tc := range []struct {
 		id    ir.TypeID
@@ -661,20 +662,24 @@ func assertDiscriminatorTransitive(t *testing.T, doc *ir.Document, _ []ir.Diagno
 }
 
 // assertDiscriminatorAliasMapping covers a mapping that spells two keys for one
-// subtype (GitHub #410). Model.DiscriminatorValue holds one value and a mapping
-// is unordered, so the subtype takes the smallest key in byte order whichever
-// was written first — the fixture writes the larger first — while the base's
-// mapping keeps both, and the election is reported at the subtype as
-// information since nothing is lost. A key naming a component that is only a
-// $ref routes to what it names, on the base and on a union, whose value naming
-// a schema by its $id resolves too (docs/compilers/openapi.md#discriminator).
+// subtype (GitHub #410). DiscriminatorValue holds one value and a mapping is
+// unordered, so the subtype takes the smallest key in byte order whichever was
+// written first, while the base's mapping keeps both, the election reported at
+// the subtype as information. A key naming a component that is only a $ref
+// routes to what it names, on the base and on a union, a value naming a
+// schema by its $id resolving too (docs/compilers/openapi.md#discriminator);
+// such a component composes what it names, so the base routes it by its name.
 func assertDiscriminatorAliasMapping(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok, "the base is a Model")
 	require.NotNil(t, pet.Discriminator)
 	dogID, catID := componentID("Dog"), componentID("Cat")
-	assert.Equal(t, map[string]ir.TypeID{"alpha": dogID, "zulu": dogID, "cat": catID, "kitten": catID},
-		pet.Discriminator.Mapping, "the base keeps every key, a component that is a $ref read through")
+	assert.Equal(t, map[string]ir.TypeID{"alpha": dogID, "zulu": dogID, "cat": catID, "kitten": catID,
+		"Pet": componentID("Pet"), "CatAlias": componentID("CatAlias"), "CatNote": componentID("CatNote")},
+		pet.Discriminator.Mapping, "the base keeps every key, a component that is a $ref read through, and routes itself "+
+			"and each component composing it by its name")
+	assert.Equal(t, map[string]ir.TypeID{"Dog": dogID, "Cat": catID}, pet.Discriminator.DecodeOnlyRoutes,
+		"the names of the subtypes the keys route are decode-only")
 
 	for name, tag := range map[string]string{"Dog": "alpha", "Cat": "cat"} {
 		sub, ok := doc.Types[componentID(name)].(*ir.Model)
@@ -711,11 +716,34 @@ func assertDiscriminatorDefaultMapping(t *testing.T, doc *ir.Document, diags []i
 		"and it is read separately from the mapping")
 }
 
+// assertDiscriminatorDecodeOnly covers Discriminator.DecodeOnlyRoutes: each
+// route the source gives that Mapping leaves out, a name an entry routes under
+// another key, or one a subtype's pinned tag refuses, on a union and on a
+// hierarchy alike, so no tag has two routes.
+func assertDiscriminatorDecodeOnly(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+	require.Len(t, diags, 1, "%+v", diags)
+	assert.Equal(t, diag.InferredDiscriminator, diags[0].Code, "the one report reads Hound's tag off its pin")
+	pets, ok := doc.Types[componentID("Pets")].(*ir.Union)
+	require.True(t, ok, "Pets is a union")
+	require.NotNil(t, pets.Discriminator)
+	assert.Equal(t, map[string]ir.TypeID{"dog": componentID("Dog"), "Cat": componentID("Cat")}, pets.Discriminator.Mapping)
+	assert.Equal(t, map[string]ir.TypeID{"Dog": componentID("Dog")}, pets.Discriminator.DecodeOnlyRoutes,
+		"the name an entry routes under another key is decode-only")
+
+	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
+	require.True(t, ok, "Pet is a model")
+	require.NotNil(t, pet.Discriminator)
+	assert.Equal(t, map[string]ir.TypeID{"Pet": componentID("Pet"), "lab": componentID("Labrador"), "hound": componentID("Hound")},
+		pet.Discriminator.Mapping, "the base's whole route table")
+	assert.Equal(t, map[string]ir.TypeID{"Labrador": componentID("Labrador"), "Hound": componentID("Hound")},
+		pet.Discriminator.DecodeOnlyRoutes, "an entry's subtype and a subtype pinning another tag are routed by their names for a decoder")
+}
+
 // assertDiscriminatedUnionBesideModel pins where a discriminator goes when its
-// union is kept verbatim beside a model. Pet's routes are not subtypes of it,
-// so pass.Validate would reject the discriminator on the model; it moves whole
-// to Unmodeled beside the union. Vehicle, a type array, lowers to the union
-// its one object branch leaves, which the discriminator routes. Shape's and Animal's
+// union is kept verbatim beside a model. Pet's branches are no subtypes of it,
+// so Pet is their union. Mixed keeps its discriminator, the entry routing to
+// Cat, no subtype of it, kept alone verbatim. Vehicle, a type array, lowers to
+// the union its one object branch leaves, which the discriminator routes. Shape's and Animal's
 // routes are true allOf subtypes, Bird composing its union as a mixin rather
 // than distributing it, so each model keeps it, and the document validates
 // clean.
@@ -734,12 +762,13 @@ func assertDiscriminatedUnionBesideModel(t *testing.T, doc *ir.Document, diags [
 
 	mixed, ok := doc.Types[componentID("Mixed")].(*ir.Model)
 	require.True(t, ok, "Kitten composes Mixed, so Mixed stays a model")
-	assert.Nil(t, mixed.Discriminator, "Mixed routes to a non-subtype, so the model does not carry it")
-	entry, ok := mixed.Unmodeled["openapi:discriminator"]
-	require.True(t, ok, "Mixed keeps it verbatim instead")
-	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
+	require.NotNil(t, mixed.Discriminator, "Mixed keeps the routes to itself and its subtype")
+	assert.Equal(t, map[string]ir.TypeID{"Kitten": componentID("Kitten"), "Mixed": componentID("Mixed")}, mixed.Discriminator.Mapping)
+	assert.NotContains(t, mixed.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
 	assert.Contains(t, mixed.Unmodeled, "openapi:oneOf", "beside the union it routes through")
-	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Mixed/discriminator"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"),
+		"the entry routing to Cat, no subtype, is kept alone and reported")
+	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Mixed/discriminator"))
 
 	bird, ok := doc.Types[componentID("Bird")].(*ir.Model)
 	require.True(t, ok, "Bird writes allOf to Animal, whose route keeps it a subtype")
@@ -812,11 +841,16 @@ func assertDiscriminatedUnionDistributed(t *testing.T, doc *ir.Document, diags [
 // the union redeclaring the tag as a string included; none where the names are
 // them; a discriminator for an undeclared union whose variants each require a
 // property pinned to a distinct string; and none where a pinned value is no
-// string or no variant need carry the property.
+// string or no variant need carry the property. A union it leaves to the
+// document, its inline variants named by nothing, has each noted as unrouted.
 func assertDiscriminatorInferred(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	found, err := pass.Validate(t.Context(), doc)
 	require.NoError(t, err)
-	assert.Empty(t, found)
+	require.Len(t, found, 2, "%v", found)
+	for _, finding := range found {
+		assert.Equal(t, "pass/discriminator-unrouted-variant", finding.Code)
+		assert.Equal(t, string(componentID("Overlapping")), finding.Provenance.Node)
+	}
 
 	format := unionNamed(t, doc, "Format")
 	require.NotNil(t, format.Discriminator)
@@ -1103,7 +1137,19 @@ func assertUnionInlineBranches(t *testing.T, doc *ir.Document, diags []ir.Diagno
 func assertAllOfUnionBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	found, err := pass.Validate(t.Context(), doc)
 	require.NoError(t, err)
-	assert.Empty(t, found)
+	notes := make([]string, 0, len(found))
+	for _, finding := range found {
+		notes = append(notes, finding.Code+" "+finding.Message)
+	}
+	// Kennel's resident composes Pet and distributes its union, so each of its
+	// variants is a subtype of Pet no route names, which validation notes.
+	const residentVariant = "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/"
+	require.Len(t, notes, 2, "%v", notes)
+	slices.Sort(notes)
+	for i, note := range notes {
+		assert.True(t, strings.HasPrefix(note, "pass/discriminator-unrouted-variant "), note)
+		assert.Contains(t, note, residentVariant+[]string{"0", "1"}[i], note)
+	}
 
 	for name, bases := range map[string][]ir.TypeID{
 		"Record":     {componentID("WithoutData"), componentID("WithData")},

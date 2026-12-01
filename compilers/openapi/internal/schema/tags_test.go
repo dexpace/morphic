@@ -348,7 +348,7 @@ func taggedOrders(t *testing.T, union, rest string) []*ir.Document {
 	for _, src := range []string{union + rest, rest + union} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", src))
 		openapitest.RequireNoErrorDiags(t, diags)
-		assert.Empty(t, validated(t, doc), "the document must validate")
+		assert.Empty(t, routeFindings(t, doc), "the document must validate")
 		doc.Diagnostics = diags
 		docs = append(docs, doc)
 	}
