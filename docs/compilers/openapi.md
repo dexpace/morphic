@@ -4984,13 +4984,16 @@ kind-inference policy read, leave a member unknown. Where every member satisfies
 nothing: it is neither kept nor reported, nor are its dead branches, and the position is the value
 set, in every spelling, written flat, bare, beside an `allOf` or on its entry: `{type: string, enum:
 [a, b], oneOf: [{type: string}, {type: integer}]}` is the `Enum` of `a` and `b` keeping nothing.
-Where only some do, the `Enum` the value set lowers to holds those, keeping the `enum` and the union
-as beside any body that is no object, and each member refused draws one
-`openapi/unsatisfiable-schema` warning where it is written: `{enum: [a, b], oneOf: [{type: string},
-{enum: [a]}]}` is the `Enum` of `b`, `a` satisfying two branches. Where a member is unknown, none
-satisfies the union, those that do are of several kinds, a member is written by no such value set,
-or the judgments, a member against a branch each, pass 4096, the union stands as its branches' kinds
-read it.
+Where only some do, the `Enum` the value set lowers to holds those, and where none does, it is the
+closed `Enum` with no member, keeping, either way, the union once, as beside any body that is no
+object, and the `enum` or the `const` as `validation_only`, which holds the members refused; each
+member refused draws one `openapi/unsatisfiable-schema` warning where it is written: `{enum: [a, b],
+oneOf: [{type: string}, {enum: [a]}]}` is the `Enum` of `b`, `a` satisfying two branches, and
+`{const: a, anyOf: [{type: string, minLength: 2}, {type: integer}]}` the closed `Enum` with no
+member. Where a member is unknown, those satisfying the union are of several kinds, or none does
+and the members are, which no one `Enum` types, a member is written by no such value set, or the
+judgments, a member against a branch each, pass 4096, the union stands as its branches' kinds read
+it.
 
 A schema a `discriminator` on an `allOf` ancestor routes to, by a `mapping` key or by its name as a
 component ([`discriminator-value`](#discriminator-value)), is not distributed either: the route names
@@ -5122,7 +5125,10 @@ judged as one whose branches declare shape.
   `e2e.TestUnionBesideValueSet_TypedBranchesEveryMemberSatisfiesSayNothing`,
   `e2e.TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing`,
   `e2e.TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum`,
+  `e2e.TestUnionBesideValueSet_TypedBranchesRefusingEveryMemberLeaveNoValue`,
+  `e2e.TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue`,
   `e2e.TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion`,
+  `e2e.TestUnionBesideValueSet_AMixedSetNoMemberSatisfiesLeavesTheUnion`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
   `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
   `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,
