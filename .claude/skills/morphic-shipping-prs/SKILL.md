@@ -44,7 +44,7 @@ grep -niE "${pat:?}" "$o"; grep -nE "${cs:?}" "$o"
 `git status` is empty, as the push carries HEAD; judge each hit. Grep the PR's text the same way
 (`gh pr view N --json title,body --jq '.title, .body'`), and an edited body before its send.
 
-Once every hit is fixed or justified, push behind the linter
+With every hit fixed or justified, push behind the linter
 (`references/commits-and-prs.md#lint-the-touched-packages`), the skills lint and the subject check
 (`references/commits-and-prs.md#pushed-subject-is-disclosed`), which gate it by exit status. `<title>`
 serves until the PR opens.
@@ -85,6 +85,7 @@ from the live copy (`references/commits-and-prs.md#edit-pr-body-from-live-copy`)
 
 ## References
 
-- `references/commits-and-prs.md`: commit and PR text, rewording, scope and recorded decisions.
+- `references/commits-and-prs.md`: commit and PR text, rewording, scope, recorded decisions, commit
+  contents.
 - `references/closing-issues.md`: closing issues.
 - `references/merging-main.md`: merging `main` in without losing either side.
