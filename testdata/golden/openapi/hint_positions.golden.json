@@ -6515,6 +6515,7 @@
       "discriminator": {
         "property": "property/openapi/components/schemas/Kennel/properties/kind",
         "mapping": {
+          "Kennel": "type/openapi/components/schemas/Kennel",
           "routed": "type/anonymous/components/schemas/Positions/properties/routed",
           "routedBranch": "type/anonymous/components/schemas/Positions/properties/routedBranch"
         },

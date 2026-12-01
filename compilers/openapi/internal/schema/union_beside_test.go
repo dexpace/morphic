@@ -520,9 +520,10 @@ func TestAllOf_ADiscriminatedEntryUnionDistributesAsBeside(t *testing.T) {
 // TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes pins a
 // union on an allOf entry whose schema's discriminator routes to a branch
 // composing the schema (docs/compilers/openapi.md#union-beside-structure): the
-// union is kept under its keyword, and the discriminator on the model only where
-// every type it routes to is a subtype, as beside the union, else kept verbatim
-// and reported, so the document validates in either declaration order.
+// union is kept under its keyword. Mixed's entry routing to Cat, no subtype, is
+// kept alone, its routes to itself and Puppy typed; ByName's route to Cat by
+// the name its branch names is set aside alike, its routes to itself and Kitten
+// typed. The document validates in either declaration order.
 func TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes(t *testing.T) {
 	t.Parallel()
 	for _, doc := range discriminatedOrders(t, "3.1.0", `    Mixed:
@@ -541,14 +542,22 @@ func TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes(t *testi
       allOf: [{$ref: '#/components/schemas/ByName'}, {type: object, properties: {age: {type: integer}}}]
     Cat: {type: object, properties: {kind: {type: string}, meow: {type: boolean}}}
 `) {
-		for _, name := range []string{"Mixed", "ByName"} {
-			model, ok := typeByName(doc, name).(*ir.Model)
-			require.True(t, ok, "%s is a hierarchy's base; got %T", name, typeByName(doc, name))
-			assert.Nil(t, model.Discriminator, "%s routes to Cat, no subtype of it, by a mapping or by name", name)
-			assert.Contains(t, model.Unmodeled, "openapi:discriminator", name)
-			assert.Contains(t, model.Unmodeled, "openapi:oneOf", "%s: the union is kept under its keyword", name)
-			assert.True(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.DegradedConstruct, "/components/schemas/"+name+"/discriminator"))
-		}
+		mixed, ok := typeByName(doc, "Mixed").(*ir.Model)
+		require.True(t, ok, "Mixed is a hierarchy's base; got %T", typeByName(doc, "Mixed"))
+		require.NotNil(t, mixed.Discriminator, "Mixed keeps the routes to itself and Puppy")
+		assert.Equal(t, map[string]ir.TypeID{"Puppy": componentID("Puppy"), "Mixed": componentID("Mixed")}, mixed.Discriminator.Mapping)
+		assert.NotContains(t, mixed.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
+		assert.Contains(t, mixed.Unmodeled, "openapi:oneOf", "Mixed: the union is kept under its keyword")
+		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"), 1,
+			"the entry routing to Cat, no subtype, is kept alone and reported")
+		byName, ok := typeByName(doc, "ByName").(*ir.Model)
+		require.True(t, ok, "ByName is a hierarchy's base; got %T", typeByName(doc, "ByName"))
+		require.NotNil(t, byName.Discriminator, "ByName keeps the routes to itself and Kitten")
+		assert.Equal(t, map[string]ir.TypeID{"Kitten": componentID("Kitten"), "ByName": componentID("ByName")}, byName.Discriminator.Mapping)
+		assert.NotContains(t, byName.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
+		assert.Contains(t, byName.Unmodeled, "openapi:oneOf", "ByName: the union is kept under its keyword")
+		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, "/components/schemas/ByName/allOf/1/oneOf/1"), 1,
+			"the branch naming Cat, no subtype, routes nothing, and is reported")
 	}
 }
 
@@ -782,11 +791,13 @@ func wireNames(properties []ir.Property) []string {
 // route names it, it distributes as the same union beside the allOf does, in
 // either declaration order, and where a mapping key or the name of its
 // component routes to it, it stays a tagged model composing the union as a
-// mixin (GitHub #1695).
+// mixin (GitHub #1695). Each distributed variant is a subtype of Pet no route
+// names, which validation notes.
 func TestUnion_AnEntryUnionNoRouteNamesDistributesAsBeside(t *testing.T) {
 	t.Parallel()
 	const sizes = "oneOf: [{$ref: '#/components/schemas/Small'}, {$ref: '#/components/schemas/Big'}]"
-	for _, doc := range discriminatedOrders(t, "3.1.0", `    Pet:
+	told := slices.Repeat([]string{"pass/discriminator-unrouted-variant"}, 4)
+	for _, doc := range discriminatedOrdersTold(t, "3.1.0", `    Pet:
       type: object
       properties: {kind: {type: string}}
       discriminator:
@@ -802,7 +813,7 @@ func TestUnion_AnEntryUnionNoRouteNamesDistributesAsBeside(t *testing.T) {
         beside: {allOf: [{$ref: '#/components/schemas/Pet'}], `+sizes+`}
         branch: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sizes+`}]}
         gerbil: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sizes+`}]}
-`) {
+`, told) {
 		beside, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/beside"].(*ir.Union)
 		require.True(t, ok, "beside the allOf, the union distributes")
 		branch, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/branch"].(*ir.Union)
@@ -961,7 +972,7 @@ func TestOneOf_CoDeclaredDiscriminatorRoutesTheComposedVariants(t *testing.T) {
 			for _, src := range []string{union + variants, variants + union} {
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer(c.version, src))
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Empty(t, validated(t, doc), "every route names a variant")
+				assert.Empty(t, routeFindings(t, doc), "every route names a variant")
 				union, ok := typeByName(doc, "U").(*ir.Union)
 				require.True(t, ok, "the body distributes; got %T", typeByName(doc, "U"))
 				require.NotNil(t, union.Discriminator)
@@ -1283,6 +1294,55 @@ func TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin(t *testing.T) {
 			assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason, name)
 		}
 	}
+}
+
+// TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot
+// holds a discriminator written beside an allOf whose entry writes the union
+// and a discriminator of its own: the Union is routed by the entry's, and the
+// one beside the allOf is kept on it verbatim, its route resolved and one info
+// said at the schema, whether the union distributes over the allOf, another
+// entry declaring members, or stands alone, in either declaration order. It was
+// dropped where the union distributes, with no report.
+func TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot(t *testing.T) {
+	t.Parallel()
+	const entry = "        - oneOf: [{$ref: '#/components/schemas/Cat'}, {$ref: '#/components/schemas/Dog'}]\n" +
+		"          discriminator: {propertyName: kind}\n"
+	const beside = "      discriminator: {propertyName: kind, mapping: {c: '#/components/schemas/Cat'}}\n"
+	const rest = "    Cat: {type: object, properties: {kind: {type: string}, lives: {type: integer}}}\n" +
+		"    Dog: {type: object, properties: {kind: {type: string}, bark: {type: boolean}}}\n"
+	for _, c := range []struct{ name, members string }{
+		{"distributing over the allOf", "        - {type: object, properties: {kind: {type: string}}}\n"},
+		{"standing alone", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			pet := "    Pet:\n      allOf:\n" + c.members + entry + beside
+			for _, doc := range discriminatedOrders(t, "3.1.0", pet, rest) {
+				union, ok := typeByName(doc, "Pet").(*ir.Union)
+				require.True(t, ok, "Pet is the Union; got %T", typeByName(doc, "Pet"))
+				require.NotNil(t, union.Discriminator)
+				assert.NotContains(t, union.Discriminator.Mapping, "c", "the entry's discriminator routes the Union")
+				kept, held := union.Unmodeled["openapi:discriminator"]
+				require.True(t, held, "the discriminator beside the allOf is kept; got %v", union.Unmodeled)
+				assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
+				assert.JSONEq(t, `{"propertyName": "kind", "mapping": {"c": "#/components/schemas/Cat"}}`, string(kept.Value))
+				assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/mapping/c": componentID("Cat")}, kept.Targets)
+				said := reportsAt(doc.Diagnostics, "/components/schemas/Pet")
+				assert.Equal(t, 1, countContaining(said, "holds the discriminator its inline allOf entry writes"), "%v", said)
+			}
+		})
+	}
+}
+
+// countContaining counts the messages holding text.
+func countContaining(messages []string, text string) int {
+	count := 0
+	for _, message := range messages {
+		if strings.Contains(message, text) {
+			count++
+		}
+	}
+	return count
 }
 
 // TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat holds a

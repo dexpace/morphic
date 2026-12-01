@@ -82,8 +82,14 @@ OpenAPI asks that the payload hold the property and says only that a schema shou
 a variant typing it as a number owns the tags whose text is that number's literal ([the tag a
 variant's value carries](../emitters/refine/unions.md#the-tag-a-variants-value-carries)). So
 `pass.Validate` holds a union's discriminator to its routes, each naming a variant, and reports
-nothing a variant declares of the tag, nor yet a closed variant declaring no such property, which no
-tagged payload can be (#1807). A rule refusing a variant that does not declare the tag would
+nothing a variant declares of the tag. It warns, `pass/discriminator-variant-refuses-tag`, only at
+a variant no payload carrying the tag can be, where the tag is a property inline: the variant's
+flattening holds no member of the tag's name, and a model or map of its composition along `Base`
+and `Mixins` refuses one by its closure ([catch-alls](./models.md#catch-alls)). A closed model
+refuses it; a catch-all writing no pattern refuses it where its key type refuses the tag's name, or
+its value type every tag a route names the variant by, which none does where `Default` routes to
+it; and a model closed after composition refuses it where nothing its own composition holds, a
+catch-all or a union, evaluates it (#1807). A rule refusing a variant that does not declare the tag would
 refuse OpenAPI's own shape, a `oneOf` of schemas a `discriminator` beside it tags, and warning where
 one leaves it optional or a number would report documents the compiler lowers as written: on the
 golden spec (spec @`86556f6f`, morphic @`0cd087ff6`), of the 551 variants of the 145 unions a
@@ -108,7 +114,9 @@ keeps both variants, as it keeps every branch, and `pass.Validate` reports the l
 `pass/exclusive-union-repeated-variant` where the union is exclusive, which then admits less than
 the source seems to say, and as an info `pass/inclusive-union-redundant-variant` where it is not.
 Each case has a code of its own, so a consumer selecting findings by code can take the redundant
-repeat without the one that narrows what the union admits.
+repeat without the one that narrows what the union admits. The two variants share their name
+because they share their type, so the names pass leaves the later out of the union's scope rather
+than report the pair as a collision ([naming](./naming.md#names-one-scope-shares), #1828).
 
 ## Bounds beside a union
 

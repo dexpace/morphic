@@ -23,25 +23,26 @@ const maxReportedTags = 3
 
 // deferUnionTags queues the discriminator-inference policy's reading of the
 // union union, unionAtValue lowered at pointer, where the policy is on: for the
-// discriminator standing with it declaring no mapping, or for none at all
+// discriminator standing with it, of the variants its mapping leaves out, all
+// of them where it declares none, or for none at all
 // (docs/compilers/openapi.md#discriminator-inference). It reads what each
 // variant's type says of its tag, which only a registry every node is interned
-// in answers in any declaration order, so it is a settlement. A mapping the
-// document declares is read as written, beside the routes it implies
-// (spellImplicitRoutes), so one of those its variant rejects stands (#1798). A
-// discriminator union cannot hold (tagLocated) leaves union untagged, so
-// nothing is read.
+// in answers in any declaration order, so it is a settlement. A discriminator
+// union cannot hold (tagLocated) leaves union untagged, so nothing is read.
 func deferUnionTags(loweringContext lowering.Ctx, ts *compile.Types, unionAtValue unionAt, union *ir.Union, pointer jsontext.Pointer) {
 	if !loweringContext.DiscriminatorInference.Honours() {
 		return
 	}
-	if unionAtValue.disc != nil && (len(unionAtValue.disc.Mapping) > 0 || union.Discriminator == nil) {
+	if unionAtValue.disc != nil && union.Discriminator == nil {
 		return
 	}
 	tags := unionTags{c: loweringContext, id: union.ID, pointer: pointer}
 	if unionAtValue.disc != nil {
 		tags.at = unionAtValue.discAt + ids.Ptr("discriminator")
 		tags.implicit = implicitRoutes(loweringContext, unionAtValue)
+		for _, entry := range unionAtValue.disc.Mapping {
+			tags.entries = append(tags.entries, entry.Value)
+		}
 	}
 	ts.Defer(tags)
 }
@@ -58,6 +59,7 @@ type unionTags struct {
 	pointer  jsontext.Pointer // where the union is written
 	at       jsontext.Pointer // the discriminator's, "" for none
 	implicit []implicitRoute  // per variant; nil for no discriminator
+	entries  []string         // the keys the declared mapping writes
 }
 
 // Settle reads the union's tags, and writes them where the policy reads one.
@@ -66,10 +68,14 @@ func (t unionTags) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnosti
 	if !ok || union == nil {
 		return t.invariant("is not registered as one")
 	}
-	if t.at != "" {
+	switch {
+	case t.at != "" && len(t.entries) > 0:
+		return t.mapLeftOut(reg, union)
+	case t.at != "":
 		return t.mapDeclared(reg, union)
+	default:
+		return t.inferUndeclared(reg, union)
 	}
-	return t.inferUndeclared(reg, union)
 }
 
 // invariant reports a union the settlement finds otherwise than its lowering
@@ -84,7 +90,8 @@ func (t unionTags) invariant(why string) []ir.Diagnostic {
 // other shares and the implicit mapping does not route each by all it admits:
 // one rejecting the component name it routes by, one admitting another
 // string, or one naming no component. Where each admits that name alone, the
-// implicit mapping already says it.
+// implicit mapping already says it. Each name the reading replaces stays a
+// route, decode-only, unless it is one of the strings mapped to its variant.
 func (t unionTags) mapDeclared(reg ir.TypeRegistry, union *ir.Union) []ir.Diagnostic {
 	discriminator := union.Discriminator
 	if discriminator == nil {
@@ -99,12 +106,147 @@ func (t unionTags) mapDeclared(reg ir.TypeRegistry, union *ir.Union) []ir.Diagno
 		return nil
 	}
 	discriminator.Mapping = tagMapping(tags, union.Variants)
+	discriminator.DecodeOnlyRoutes = nil
+	t.replacedNames(discriminator, union.Variants, allVariants(len(union.Variants)))
 	union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
 	return []ir.Diagnostic{t.c.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.at,
 		"the discriminator declares no mapping, and OpenAPI's implicit mapping routes each variant only by the "+
 			"name of the component it names, not by what it admits for %q (%s); "+
 			"mapped by the values each admits, marked inferred",
 		discriminator.PropertyName, disagreements(tags, t.implicit))}
+}
+
+// mapLeftOut maps the variants the declared mapping of union leaves out by
+// the strings each admits for its tag property (GitHub #1798), where every one
+// of them pins a set no other variant admits and no entry spells, and the
+// implicit mapping does not route each by all it admits. Their implied routes
+// are replaced; each name replaced stays a route, decode-only, unless it is
+// one of the strings mapped to its variant or an entry keys it.
+func (t unionTags) mapLeftOut(reg ir.TypeRegistry, union *ir.Union) []ir.Diagnostic {
+	discriminator := union.Discriminator
+	if discriminator == nil {
+		return t.invariant("holds no discriminator, though its source declares one")
+	}
+	if len(t.implicit) != len(union.Variants) {
+		return t.invariant("has a variant no branch stands for")
+	}
+	leftOut := t.leftOut(discriminator, union.Variants)
+	if len(leftOut) == 0 {
+		return nil
+	}
+	tags, ok := t.leftOutTags(reg, union, leftOut)
+	if !ok {
+		return nil
+	}
+	for i, variant := range leftOut {
+		if route := t.implicit[variant]; route.named && discriminator.Mapping[route.name] == union.Variants[variant].Type.Target {
+			delete(discriminator.Mapping, route.name)
+		}
+		for _, tag := range tags[i] {
+			addRoute(&discriminator.Mapping, tag, union.Variants[variant].Type.Target)
+		}
+	}
+	t.replacedNames(discriminator, union.Variants, leftOut)
+	union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
+	implicit := make([]implicitRoute, len(leftOut))
+	for i, variant := range leftOut {
+		implicit[i] = t.implicit[variant]
+	}
+	return []ir.Diagnostic{t.c.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.at,
+		"the discriminator's mapping leaves variants out, which OpenAPI's implicit mapping routes only by the "+
+			"name of the component each names, not by what it admits for %q (%s); "+
+			"mapped by the values each admits, marked inferred",
+		discriminator.PropertyName, disagreements(tags, implicit))}
+}
+
+// leftOut returns the index of each variant of variants no entry of the
+// declared mapping routes, in variant order.
+func (t unionTags) leftOut(discriminator *ir.Discriminator, variants []ir.Variant) []int {
+	byEntry := map[ir.TypeID]bool{}
+	for _, key := range t.entries {
+		if target, ok := discriminator.Mapping[key]; ok {
+			byEntry[target] = true
+		}
+	}
+	var out []int
+	for i, variant := range variants {
+		if !byEntry[variant.Type.Target] {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// leftOutTags returns the strings each left-out variant pins for the tag, in
+// the order of leftOut, and false unless each pins a set no other variant
+// admits and no entry spells, and the implicit mapping routes some left-out
+// variant by other than all it admits.
+func (t unionTags) leftOutTags(reg ir.TypeRegistry, union *ir.Union, leftOut []int) ([][]string, bool) {
+	tagReadings := readingsOf(t.c)
+	flats := flattenVariants(reg, union.Variants)
+	property := union.Discriminator.PropertyName
+	read := make([]tagSet, len(flats))
+	for i, flat := range flats {
+		member, declared := flat.byName[property]
+		read[i] = tagReadings.object(reg, flat.flat, member, declared, property)
+	}
+	tags := make([][]string, 0, len(leftOut))
+	byName := true
+	for _, variant := range leftOut {
+		if !read[variant].pins() || !t.pinnedAlone(read, variant) {
+			return nil, false
+		}
+		tags = append(tags, read[variant].strings)
+		byName = byName && t.implicit[variant].routesExactly(read[variant].strings)
+	}
+	return tags, !byName
+}
+
+// pinnedAlone reports whether no variant but the one at variant admits a
+// string it pins, and no entry spells one.
+func (t unionTags) pinnedAlone(read []tagSet, variant int) bool {
+	for _, tag := range read[variant].strings {
+		if slices.Contains(t.entries, tag) {
+			return false
+		}
+		for other, set := range read {
+			if other != variant && set.admits(tag) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// replacedNames routes each name the policy's reading replaced, the implied
+// route of each variant at replaced, decode-only, unless it is one of the
+// strings mapped to its variant, an entry keys it, or two branches name it.
+func (t unionTags) replacedNames(discriminator *ir.Discriminator, variants []ir.Variant, replaced []int) {
+	count := map[string]int{}
+	for _, route := range t.implicit {
+		if route.named {
+			count[route.name]++
+		}
+	}
+	for _, variant := range replaced {
+		route := t.implicit[variant]
+		if !route.named || count[route.name] != 1 || slices.Contains(t.entries, route.name) {
+			continue
+		}
+		if _, mapped := discriminator.Mapping[route.name]; mapped {
+			continue
+		}
+		addRoute(&discriminator.DecodeOnlyRoutes, route.name, variants[variant].Type.Target)
+	}
+}
+
+// allVariants returns the index of each of n variants.
+func allVariants(n int) []int {
+	out := make([]int, n)
+	for i := range out {
+		out[i] = i
+	}
+	return out
 }
 
 // routedByName reports whether the implicit mapping routes each variant by all

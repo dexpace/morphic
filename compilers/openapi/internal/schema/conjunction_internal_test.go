@@ -123,5 +123,5 @@ func TestConjunction_ReportsAskedOfNoSuchUnionSayNothing(t *testing.T) {
 	assert.Empty(t, diagDeadBesideBody(lowerer.Ctx, plain, "/components/schemas/Plain"))
 	assert.Empty(t, diagRefusedBranches(lowerer.Ctx, kept, "/components/schemas/Kept"))
 	assert.Empty(t, diagUnionApartFromBody(lowerer.Ctx, conjunctionSchema(t, lowerer, "Composed"), "/components/schemas/Composed"))
-	assert.Empty(t, keptEntryUnion(lowerer.Ctx, lowerer.Types, kept, "/components/schemas/Kept", builtPosition{}))
+	assert.Empty(t, keptEntryUnion(lowerer.Ctx, kept, "/components/schemas/Kept", builtPosition{}))
 }

@@ -251,7 +251,7 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	if built.node != nil {
 		ownTarget := ir.TypeRef{Target: built.id}
 		declDiags := declarationOn(loweringContext, schema, ownTarget, pointer, home, &built)
-		keptDiags := keptOn(loweringContext, ts, schema, ownTarget, pointer, &built, 0)
+		keptDiags := keptOn(loweringContext, schema, ownTarget, pointer, &built, 0)
 		settledDiags := settleNode(loweringContext, schema, ownTarget, pointer, &built)
 		findings := slices.Concat(diags, settledDiags, afterDiags, declDiags, keptDiags)
 		if built.pending {
@@ -311,7 +311,7 @@ func hoistOneReference(loweringContext lowering.Ctx, ts *compile.Types, pointer 
 // reference keeps unread, but what its node's build read, and the entries its
 // refinement left (keepsAtOutcome). A carrier keeps them where the position
 // owns no node (PreserveRefSiteKeywords).
-func keptOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition,
+func keptOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition,
 	read keySet,
 ) []ir.Diagnostic {
 	keeps := keepsAtOutcome(loweringContext, schema, target, pointer)
@@ -328,7 +328,7 @@ func keptOn(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.S
 	if LoweredToOwnNode(loweringContext, pointer, target) {
 		standing = built.node
 	}
-	return keeps.record(loweringContext, ts, &built.claims, schema, pointer, standing, built.shape, nil)
+	return keeps.record(loweringContext, &built.claims, schema, pointer, standing, built.shape, nil)
 }
 
 // lowerSchemaBody lowers the body itself, handling the $dynamicRef expansion and
@@ -382,7 +382,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 			built, aliasDiags = internAlias(loweringContext, ts, schema, pointer, scalarBase(loweringContext, schema, st, built.id), st)
 			bodyDiags = append(bodyDiags, aliasDiags...)
 		}
-		afterDiags = append(afterDiags, keptEntryUnion(loweringContext, ts, schema, pointer, built)...)
+		afterDiags = append(afterDiags, keptEntryUnion(loweringContext, schema, pointer, built)...)
 	}
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 	return built, ref, bodyDiags, append(afterDiags, nullDiags...)
@@ -455,13 +455,13 @@ func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) boo
 // conjunction elects and keeps it (entryKeeps): the discriminator standing
 // with the union stays on that node, held to its routes as one beside a kept
 // union is, and the union's dead branches are reported as beside the allOf.
-func keptEntryUnion(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
+func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
 	unionAtValue, elected := electedUnionAt(loweringContext, schema, pointer)
 	if !elected || !unionAtValue.entry {
 		return nil
 	}
 	if built.node != nil && classifyUnionSiblings(loweringContext, schema, pointer) != unionAlone {
-		deferDiscriminatorBesideUnion(loweringContext, ts, schema, unionAtValue.holder, pointer, built.node)
+		deferDiscriminatorBesideUnion(loweringContext, schema, unionAtValue.holder, built.node)
 	}
 	switch classifyUnionSiblings(loweringContext, schema, pointer) {
 	case unionDeadBesideBody:

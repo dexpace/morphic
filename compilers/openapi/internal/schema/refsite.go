@@ -49,7 +49,7 @@ func PreserveRefSiteKeywords(loweringContext lowering.Ctx, ts *compile.Types, cl
 	if js == nil || !stated(js.Schema) || js.Ref != nil || LoweredToOwnNode(loweringContext, pointer, typeRef) {
 		return nil
 	}
-	return keepsAtOutcome(loweringContext, js.Schema, typeRef, pointer).record(loweringContext, ts, claims, js.Schema, pointer, nil, "", carried)
+	return keepsAtOutcome(loweringContext, js.Schema, typeRef, pointer).record(loweringContext, claims, js.Schema, pointer, nil, "", carried)
 }
 
 // refTypeRef resolves a $ref position to its target's stable ID, carrying the
@@ -166,12 +166,14 @@ func resolveAt(loweringContext lowering.Ctx, ts *compile.Types, at reftable.Docu
 type PrunedDiagnostic = merge.PrunedDiagnostic
 
 // runTrackers holds run-scoped tracking state for post-lowering attachment and
-// seeded pruning: kept verbatim discriminator routes, explicitly reached schema
-// positions (hoisted targets and external schemas), the active reference
-// reserver, alternate fold diagnostics for anonymous losers, and TypeIDs or
-// dropped provenances explicitly superseded during lowering and settlement.
+// seeded pruning: kept verbatim discriminator routes, the positions their
+// values lead to yet to be promised, explicitly reached schema positions
+// (hoisted targets and external schemas), the active reference reserver,
+// alternate fold diagnostics for anonymous losers, and TypeIDs or dropped
+// provenances explicitly superseded during lowering and settlement.
 type runTrackers struct {
 	keptDiscriminatorRoutes map[LandingSite][]Landing
+	keptTargets             []link
 	reachedSchemas          map[reftable.DocumentPointer]bool
 	pendingReached          []reftable.DocumentPointer
 	reserver                *refReserver
@@ -200,12 +202,15 @@ func recordReachedSchema(loweringContext lowering.Ctx, pos reftable.DocumentPoin
 	}
 }
 
-// RecordReached marks pointer in loweringContext's document as a position
+// KeptVerbatimAt marks pointer in loweringContext's document as a position
 // preserved verbatim by lowering (such as a kept encoding, callback, parameter,
-// or content entry) so ReserveNodesAtReferenceTargets reserves schema $ref
-// targets reachable beneath it without consulting unvisited components.
-func RecordReached(loweringContext lowering.Ctx, pointer jsontext.Pointer) {
+// or content entry), so ReserveNodesAtReferenceTargets reserves schema $ref
+// targets reachable beneath it without consulting unvisited components, and
+// keeps whole each discriminator written within it (KeepDiscriminatorsWithin),
+// returning what that reports.
+func KeptVerbatimAt(loweringContext lowering.Ctx, pointer jsontext.Pointer) []ir.Diagnostic {
 	recordReachedSchema(loweringContext, loweringContext.Position(pointer))
+	return KeepDiscriminatorsWithin(loweringContext, nil, pointer)
 }
 
 // recordDiscarded records id as explicitly superseded or dropped during this
@@ -276,6 +281,7 @@ type refReserver struct {
 // without entering unreferenced $defs or definitions tables, so unvisited
 // reusable components and unreferenced definitions never mint orphan nodes.
 func ReserveNodesAtReferenceTargets(loweringContext lowering.Ctx, ts *compile.Types) {
+	promiseKeptTargets(loweringContext, ts, runTrackersOf(loweringContext))
 	table := loweringContext.Bindings().Table()
 	var sites []reftable.ReferenceSite
 	for _, entry := range table.Entries() {
@@ -501,7 +507,9 @@ func namesReferent(loweringContext lowering.Ctx, st *statement.Statement) bool {
 // siblings is aliased, keeping them.
 func hoistSubSchema(loweringContext lowering.Ctx, ts *compile.Types, decl *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
 	defer func() {
-		if trackers := runTrackersOf(loweringContext); trackers.reserver != nil {
+		trackers := runTrackersOf(loweringContext)
+		promiseKeptTargets(loweringContext, ts, trackers)
+		if trackers.reserver != nil {
 			trackers.reserver.drain(loweringContext, ts, trackers)
 		}
 	}()

@@ -241,6 +241,7 @@ func hoistHolding(loweringContext lowering.Ctx, ts *compile.Types, pointer jsont
 func forgetDiscarded(loweringContext lowering.Ctx, td ir.TypeDef) {
 	if model, isModel := td.(*ir.Model); isModel {
 		membersOf(loweringContext).forget(model)
+		modelDiscriminatorsOf(loweringContext).forget(model)
 	}
 }
 

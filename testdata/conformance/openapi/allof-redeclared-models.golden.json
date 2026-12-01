@@ -2539,6 +2539,10 @@
       "positional": false,
       "discriminator": {
         "property": "property/openapi/components/schemas/Pet/properties/kind",
+        "mapping": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "Pet": "type/openapi/components/schemas/Pet"
+        },
         "inferred": false
       },
       "inputOnly": false

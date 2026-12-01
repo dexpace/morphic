@@ -13,15 +13,20 @@ import (
 )
 
 // checkDiscriminators reports discriminator mappings whose target either does
-// not exist or is not a legal variant/subtype, and a model discriminator whose
-// tag property the model does not expose. facts indexes doc.
-func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.DocumentFacts) []ir.Diagnostic {
+// not exist or is not a legal variant/subtype, a model discriminator whose
+// tag property the model does not expose, a union variant no payload carrying
+// its tag can be, and a variant or subtype no route reaches. facts indexes
+// doc, live is its sorted live types, and chains the run's readings of its
+// alias chains.
+func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.DocumentFacts, chains *aliasChains) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	var read mappingReads
+	var read discriminatorReads
 	for _, id := range live {
 		switch t := doc.Types[id].(type) {
 		case *ir.Union:
 			diags = append(diags, checkUnionDiscriminator(doc, t, &read)...)
+			diags = append(diags, checkVariantTags(chains, live, t, &read.tags)...)
+			diags = append(diags, checkUnroutedVariants(chains, t, &read.routes)...)
 		case *ir.Model:
 			diags = append(diags, checkModelDiscriminator(doc, facts, t, &read)...)
 		default:
@@ -30,22 +35,23 @@ func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.Docu
 			// kind must add a case above rather than fall through here.
 		}
 	}
-	return diags
+	return append(diags, checkUnroutedSubtypes(chains, live, &read.routes)...)
 }
 
-// mappingReads is what checkDiscriminators reads each discriminator through,
-// so none costs a collection of its own: a union's variant targets, and a
-// mapping's keys, sorted.
-type mappingReads struct {
+// discriminatorReads is what checkDiscriminators reads each discriminator
+// through, so none costs a collection of its own: a union's variant targets,
+// a mapping's keys, sorted, and what the tag and route checks read.
+type discriminatorReads struct {
 	variants scratchstate.Map[ir.TypeID, bool]
 	keys     []string
+	tags     variantTagReads
+	routes   routeReads
 }
 
 // checkUnionDiscriminator requires each mapping target to be one of the union's
 // variant targets. It asks nothing of what a variant declares of the tag
-// (docs/ir/unions.md#tag-modes), so a closed variant declaring no tag member,
-// which no tagged payload can be, passes (GitHub #1807).
-func checkUnionDiscriminator(doc *ir.Document, union *ir.Union, read *mappingReads) []ir.Diagnostic {
+// (docs/ir/unions.md#tag-modes), which checkVariantTags reads.
+func checkUnionDiscriminator(doc *ir.Document, union *ir.Union, read *discriminatorReads) []ir.Diagnostic {
 	if union.Discriminator == nil {
 		return nil
 	}
@@ -63,7 +69,7 @@ func checkUnionDiscriminator(doc *ir.Document, union *ir.Union, read *mappingRea
 // Abstract, whose own instances are a payload too
 // (docs/ir/models.md#discriminator), and the tag property to be one this model
 // exposes. Its routes and tag are asked of facts, the one index of the run.
-func checkModelDiscriminator(doc *ir.Document, facts *irfacts.DocumentFacts, model *ir.Model, read *mappingReads) []ir.Diagnostic {
+func checkModelDiscriminator(doc *ir.Document, facts *irfacts.DocumentFacts, model *ir.Model, read *discriminatorReads) []ir.Diagnostic {
 	if model.Discriminator == nil {
 		return nil
 	}
@@ -104,7 +110,7 @@ func checkDiscriminatorProperty(facts *irfacts.DocumentFacts, model *ir.Model) [
 // not referentially closed, while pass/discriminator-missing-variant says this
 // discriminator cannot route that wire value, which a polymorphic decoder's
 // emitter subscribes to. Neither consumer should need the other's code.
-func checkMapping(doc *ir.Document, discriminator *ir.Discriminator, where string, read *mappingReads,
+func checkMapping(doc *ir.Document, discriminator *ir.Discriminator, where string, read *discriminatorReads,
 	member func(ir.TypeID) bool,
 ) []ir.Diagnostic {
 	diags := checkRoutes(doc, discriminator.Mapping, "mapping", where, read, member)
@@ -121,7 +127,7 @@ func checkMapping(doc *ir.Document, discriminator *ir.Discriminator, where strin
 // checkRoutes reports each target routes maps a wire value to that is no legal
 // target (mappingTarget), labelling its position as a route of kind, such as
 // "mapping", keyed by its wire value.
-func checkRoutes(doc *ir.Document, routes map[string]ir.TypeID, kind, where string, read *mappingReads,
+func checkRoutes(doc *ir.Document, routes map[string]ir.TypeID, kind, where string, read *discriminatorReads,
 	member func(ir.TypeID) bool,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic

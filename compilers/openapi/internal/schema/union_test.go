@@ -776,10 +776,13 @@ func TestLower_ATypeArrayKeepsItsDiscriminatorOnTheUnion(t *testing.T) {
 			"    Cat: {allOf: [{$ref: '#/components/schemas/Holder/properties/pet'}], type: object}\n", `"mapping"`,
 			holder, "type/anonymous" + holder, ir.KindModel, map[string]string{"Cat": "cat"}},
 	}
+	// The union routing nothing holds a nil Mapping beside two inline variants
+	// with no name to be routed by, which validation notes, one each.
+	told := map[string][]string{"beside a union, no route": {"pass/discriminator-unrouted-variant", "pass/discriminator-unrouted-variant"}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			for _, doc := range discriminatedOrders(t, c.version, c.schema, c.rest) {
+			for _, doc := range discriminatedOrdersTold(t, c.version, c.schema, c.rest, told[c.name]) {
 				if strings.HasPrefix(c.name, "beside a union") {
 					// The type list beside a union of an object and a string
 					// distributes by kind, and the discriminator routes that Union.
