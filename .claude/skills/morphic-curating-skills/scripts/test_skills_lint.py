@@ -80,8 +80,6 @@ class LintTest(unittest.TestCase):
         self.toolchain = Path(self.dir.name) / "empty-goroot" / "src"
         self.toolchain.mkdir(parents=True)
         fixture(self.root)
-        # A repository, untracked files and all, as the codes are read through git grep.
-        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
 
     def tearDown(self):
         self.dir.cleanup()
@@ -91,8 +89,9 @@ class LintTest(unittest.TestCase):
         top_level = {"docs", "ir", "pass", "cmd", "internal", ".claude"}
         tests = {"TestKnown", "TestKnown_Case"}
         on_disk = {p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file()}
-        codes = skills_lint.declared_codes(self.root)
-        lint = skills_lint.Linter(self.root, top_level, tests, codes, on_disk - self.ignored, files,
+        known = on_disk - self.ignored
+        lint = skills_lint.Linter(self.root, top_level, tests,
+                                  skills_lint.declared_codes(self.root, known), known, files,
                                   self.toolchain if toolchain is None else toolchain)
         return lint.run(), lint.findings
 
@@ -279,29 +278,39 @@ class LintTest(unittest.TestCase):
 
     def test_a_code_built_from_parts_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # A family is a literal head, one expression and a literal tail, read where a binding heads
-        # it too; a join adds words below a code a name is bound to, and a name never joined or
-        # bound to nothing builds nothing.
+        # A family is a literal head, one expression and a literal tail on one line, read where a
+        # binding heads it too; a join adds words below a code a name is bound to, and a name never
+        # joined, bound to nothing or bound to more than a literal builds nothing. A name is read
+        # whole, never as the tail of a longer identifier.
         write(self.root, "ir/irverify/dup.go", 'package irverify\n\nfunc code(c Class) string {\n'
               '\treturn "ir/duplicate-" + ir.RefNoun(c) + "-id"\n}\n')
         write(self.root, "ir/irverify/head.go",
               'package irverify\n\nvar head = "ir/a-b" + noun + "-c"\n')
         write(self.root, "compilers/openapi/diag.go", 'package diag\n\nconst (\n'
-              '\tValidation = "openapi/validation"\n\tBound = "pass/bound-code"\n)\n')
+              '\tValidation = "openapi/validation"\n\tBound = "pass/bound-code"\n'
+              '\tdéjàValidation = "pass/stale"\n)\n')
         write(self.root, "compilers/openapi/rules.go", 'package specrules\n\n'
+              'var keyed = "pass/keyed" + suffix\n\n'
               'func add(class string) string { return diag.Validation+"/"+class }\n'
-              'func other(key, rest string) string { return key + "/" + rest }\n')
+              'func other(key, rest string) string { return key + "/" + rest }\n'
+              'func more(rest string) string { return keyed + "/" + rest }\n'
+              'func stale(rest string) string { return déjàBound + "/" + rest }\n'
+              'func split(noun string) (string, string) {\n\thead := "ir/split" + noun\n'
+              '\ttail := noun + "-c"\n\treturn head, tail\n}\n')
         good = ("Codes `ir/duplicate-property-id`, `ir/duplicate-enummember-id`, `ir/a-bx-c`, "
                 "`ir/a-b`,\n`openapi/validation`, `openapi/validation/validation-type-mismatch` "
                 "and `pass/bound-code`.\n")
         bad = ("Not codes: `ir/duplicate-property`, `ir/duplicate-id`, `openapi/validation/`,\n"
-               "`openapi/validation/Bad`, `pass/bound-code/extra` and `pass/key-x`.\n")
+               "`openapi/validation/Bad`, `pass/bound-code/extra` and `pass/key-x`,\n"
+               "`pass/keyed/more`, `pass/stale/x` and `ir/splitx-c`.\n")
         write(self.root, skill, GOOD_SKILL + good + bad)
         n = GOOD_SKILL.count("\n") + 3
         want = [f"{skill}:{n}: {code} does not exist"
                 for code in ("ir/duplicate-property", "ir/duplicate-id", "openapi/validation/")]
         want += [f"{skill}:{n + 1}: {code} does not exist"
                  for code in ("openapi/validation/Bad", "pass/bound-code/extra", "pass/key-x")]
+        want += [f"{skill}:{n + 2}: {code} does not exist"
+                 for code in ("pass/keyed/more", "pass/stale/x", "ir/splitx-c")]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_pattern_or_a_ref_in_a_span_names_no_path(self):
@@ -779,17 +788,6 @@ class LoadTreeTest(unittest.TestCase):
         self.assertEqual(known, {".gitignore", "ir/a.go", "ir/a_test.go", "données/b_test.go",
                                  "ir/new_test.go", "scripts/new.py", "notes/café.md"},
                          "untracked files count, and ignored or deleted ones do not")
-
-
-class DeclaredCodesTest(unittest.TestCase):
-    def test_a_failing_git_grep_raises(self):
-        # Exit 1 means no line matched, which every fixture declaring no code reaches; any other
-        # status is a grep that did not run, and reading it as no code would hide that.
-        def git(root: Path, *args: str) -> str:
-            raise subprocess.CalledProcessError(128, ["git", *args])
-        with mock.patch.object(skills_lint, "git", git), \
-                self.assertRaises(subprocess.CalledProcessError):
-            skills_lint.declared_codes(Path("repo"))
 
 
 class GoSourcesTest(unittest.TestCase):

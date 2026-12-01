@@ -121,20 +121,18 @@ ELSEWHERE = {
     "refs": "a git ref",
     "repos": "a GitHub REST API path",
 }
-# How a Go file builds a diagnostic code, each form in git grep's extended syntax and grouped for
-# re: a string literal holding a prefix, a slash and lowercase words joined by hyphens, such as
-# "openapi/validation"; a family, a literal head, one expression and a literal tail, as
-# "ir/duplicate-" + noun + "-id"; a name bound to a literal ending its line; and a name joined to
-# more words by a "/", as diag.Validation + "/" + class. A media type or an import path is a
-# literal too, which lets a span naming one pass.
-CODE_LITERAL = r'"([a-z0-9]+/[a-z0-9]+(-[a-z0-9]+)*)"'
-CODE_FAMILY = r'"([a-z0-9]+/[a-z0-9-]*)" *\+ *[^"+]+ *\+ *"([a-z0-9-]+)"'
-CODE_NAME = r"([A-Za-z_][A-Za-z0-9_]*) *= *" + CODE_LITERAL + " *$"
-CODE_JOIN = r'([A-Za-z_][A-Za-z0-9_]*) *\+ *"/" *\+'
+# How a Go file builds a diagnostic code: a string literal holding a prefix, a slash and lowercase
+# words joined by hyphens, such as "openapi/validation"; a family, a literal head, one expression
+# and a literal tail on one line, as "ir/duplicate-" + noun + "-id"; a name bound to a literal
+# ending its line; and a name joined to more words by a "/", as diag.Validation + "/" + class. A
+# name starts at a word boundary, so the tail of a longer identifier is none. A media type or an
+# import path is a literal too, which lets a span naming one pass.
+CODE_LITERAL = re.compile(r'"([a-z0-9]+/[a-z0-9]+(-[a-z0-9]+)*)"')
+CODE_FAMILY = re.compile(r'"([a-z0-9]+/[a-z0-9-]*)" *\+ *[^"+\n]+ *\+ *"([a-z0-9-]+)"')
+CODE_NAME = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*) *= *" + CODE_LITERAL.pattern + " *$", re.M)
+CODE_JOIN = re.compile(r'\b([A-Za-z_][A-Za-z0-9_]*) *\+ *"/" *\+')
 # The words a family's expression, or what a join adds, stands for.
 CODE_WORDS = "[a-z0-9]+(?:-[a-z0-9]+)*"
-# The Go files of the module that build its codes: neither a test nor a testdata fixture.
-CODE_FILES = ("*.go", ":(exclude)*_test.go", ":(exclude,glob)**/testdata/**")
 # A file named without its directory, such as `sweep.py`; a suffix such as `_test.go` is none.
 BARE_FILE = re.compile(r"[A-Za-z0-9][\w.-]*\.(go|md|py|yaml|yml|json|txt)")
 # A path below the toolchain's src, as path_word leaves one, with GO_ENV_GOROOT folded into $GOROOT
@@ -175,29 +173,24 @@ def load_tree(root: Path) -> tuple[set[str], set[str], set[str]]:
     return top_level, tests, known
 
 
-def declared_codes(root: Path) -> re.Pattern[str]:
-    """Return what matches each diagnostic code the module at root builds in CODE_FILES, untracked
-    ones included, so a skill can name a code before its file is staged: each CODE_LITERAL, each
-    CODE_FAMILY with words for its expression, and each code a CODE_JOIN builds below a literal
-    its name is bound to, read by one git grep."""
-    try:
-        out = git(root, "grep", "--untracked", "-ohE", "-e", CODE_FAMILY, "-e", CODE_NAME,
-                  "-e", CODE_JOIN, "-e", CODE_LITERAL, "--", *CODE_FILES)
-    except subprocess.CalledProcessError as e:
-        if e.returncode != 1:  # 1: no line matched, as in a tree declaring no code
-            raise
-        out = ""
+def declared_codes(root: Path, known: set[str]) -> re.Pattern[str]:
+    """Return what matches each diagnostic code the module at root builds in the files of known,
+    untracked ones included, so a skill can name a code before its file is staged: each
+    CODE_LITERAL, each CODE_FAMILY with words for its expression, and each code a CODE_JOIN builds
+    below a literal its name is bound to."""
     forms, bound, joined = set(), set(), set()
-    # git prints the longest match starting first on a line, so a literal inside a family or a
-    # binding is read out of it, and a binding ends its line, or it would hide a family it heads.
-    for match in out.splitlines():
-        forms.update(re.escape(literal[1]) for literal in re.finditer(CODE_LITERAL, match))
-        if family := re.fullmatch(CODE_FAMILY, match):
-            forms.add(re.escape(family[1]) + CODE_WORDS + re.escape(family[2]))
-        if binding := re.fullmatch(CODE_NAME, match):
-            bound.add((binding[1], binding[2]))
-        if join := re.fullmatch(CODE_JOIN, match):
-            joined.add(join[1])
+    for f in known:
+        *directories, file_name = f.split("/")
+        # The Go files that build the module, which leave out tests and testdata fixtures.
+        if (not file_name.endswith(".go") or file_name.endswith("_test.go")
+                or "testdata" in directories):
+            continue
+        source = (root / f).read_text(errors="replace")
+        forms.update(re.escape(literal[1]) for literal in CODE_LITERAL.finditer(source))
+        forms.update(re.escape(family[1]) + CODE_WORDS + re.escape(family[2])
+                     for family in CODE_FAMILY.finditer(source))
+        bound.update((binding[1], binding[2]) for binding in CODE_NAME.finditer(source))
+        joined.update(join[1] for join in CODE_JOIN.finditer(source))
     forms.update(re.escape(code + "/") + CODE_WORDS for name, code in bound if name in joined)
     return re.compile("|".join(sorted(forms)) or "(?!)")
 
@@ -685,7 +678,7 @@ def findings(root: Path) -> tuple[int, list[str]]:
         raise RuntimeError(
             "cannot locate the Go toolchain's sources; standard-library paths not checked")
     files = [root / f for f in sorted(known) if f.startswith(".claude/skills/")]
-    lint = Linter(root, top_level, tests, declared_codes(root), known, files, toolchain)
+    lint = Linter(root, top_level, tests, declared_codes(root, known), known, files, toolchain)
     return lint.run(), lint.findings
 
 
