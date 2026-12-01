@@ -429,6 +429,16 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
+      "unmodeled": {
+        "openapi:additionalProperties": {
+          "reason": "degraded_lowering",
+          "value": false,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/RefAdditionalProperties/additionalProperties"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefAdditionalProperties"
@@ -1089,6 +1099,15 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefConst"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "additionalProperties also applies to a, which the composition brings and its own object does not declare; the model takes it as the closed subtype written, and it is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/RefAdditionalProperties/additionalProperties"
       }
     },
     {

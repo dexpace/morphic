@@ -197,8 +197,8 @@ func TestMembers_AMemberAPartSettledIsJudgedWhereItsTypeIsWritten(t *testing.T) 
 // the fold built, whose element the second declaration hoisted. Folded with
 // another entry's list of that enum, the element reads as written at the
 // part's declaration: the lists meet in the tightest bounds, and the other
-// entry's default, listing a value the enum lacks, is its own type's to answer
-// for, as written inline.
+// entry's default, listing a value the enum lacks, is refused by that type,
+// reported where it is written and not adopted, as written inline.
 func TestMembers_AMemberAPartMeetsIsJudgedAtEachDeclarationItHolds(t *testing.T) {
 	t.Parallel()
 	list := func(rest string) string { return "{type: object, properties: {b: {type: array, " + rest + "}}}" }
@@ -219,15 +219,19 @@ func TestMembers_AMemberAPartMeetsIsJudgedAtEachDeclarationItHolds(t *testing.T)
 		require.Empty(t, irverify.Verify(doc))
 
 		three, five := int64(3), int64(5)
-		for _, model := range []string{"Ref", "Inline"} {
+		leafAt := map[bool]string{true: "0", false: "1"}[leafFirst]
+		for model, writtenAt := range map[string]string{
+			"Ref": "/components/schemas/S2/properties/b", "Inline": "/components/schemas/Inline/allOf/" + leafAt + "/properties/b",
+		} {
 			name := fmt.Sprintf("%s, leaf first %v", model, leafFirst)
 			b := propertyOf(t, doc, model, "b")
 			met, isList := doc.Types[b.Type.Target].(*ir.List)
 			require.True(t, isList, name)
 			assert.Equal(t, &ir.Constraints{MinItems: &three, MaxItems: &five}, met.Constraints, name)
-			require.NotNil(t, b.Default, name)
-			assert.Len(t, b.Default.List, 3, name)
-			assert.Empty(t, diagsUnder(diags, "/components/schemas/"+model+"/"), name)
+			assert.Nil(t, b.Default, name)
+			refusals := diagsAtPointer(diags, diag.DegradedConstruct, writtenAt)
+			require.Len(t, refusals, 1, name)
+			assert.Contains(t, refusals[0].Message, "admits the default", name)
 		}
 	}
 }
@@ -277,14 +281,14 @@ func TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten(t *testi
 	}
 }
 
-// TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten pins the
+// TestMembers_ABroughtMembersDefaultItsOwnTypeRefusesIsNotAdopted pins the
 // default a settled member an entry brings holds, written against its own
 // type: the part declares a list of strings and then one of an enum, giving
 // the default, beside another entry's list of that enum, whose copy the built
-// list takes. The default lists a value the enum lacks, which its own
-// declaration answers for, so the member keeps it in either entry order, as
-// the part's own member does.
-func TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten(t *testing.T) {
+// list takes. The default lists a value the enum lacks, which that type
+// refuses, so the part's own member does not adopt it, and the member another
+// model brings from the part holds none either, in either entry order.
+func TestMembers_ABroughtMembersDefaultItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 	t.Parallel()
 	list := func(rest, items string) string {
 		return "{type: object, properties: {b: {type: array, " + rest + ", items: {type: string" + items + "}}}}"
@@ -299,8 +303,9 @@ func TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten(t *testin
 		require.Empty(t, irverify.Verify(doc))
 
 		b := propertyOf(t, doc, "Ref", "b")
-		require.NotNil(t, b.Default, "%v", order)
-		assert.Equal(t, propertyOf(t, doc, "S", "b").Default, b.Default, "%v", order)
+		assert.Nil(t, propertyOf(t, doc, "S", "b").Default, "%v", order)
+		assert.Nil(t, b.Default, "%v", order)
+		assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S/allOf/1/properties/b"), 1, "%v", order)
 		assert.Empty(t, diagsUnder(diags, "/components/schemas/Ref/"), "%v", order)
 	}
 }
@@ -606,38 +611,39 @@ func TestMembers_AUnionBoundedBesideItIsNotTakenForAVariant(t *testing.T) {
 }
 
 // TestMembers_AModelTheMergeComposesNamesItsMembersApart pins the members a
-// model the merge composes settles, a field's composition and a distributed
-// variant, each at the pointer of the schema written there, which settles a
-// member of that name too: the two are different properties, so each takes an
-// identity of its own, and the document verifies.
+// model the merge composes settles, a field's composition, at the fold's key,
+// and a distributed variant, at the pointer of the schema written there, beside
+// a schema settling a member of that name too: the two are different
+// properties, so each takes an identity of its own, and the document verifies.
 func TestMembers_AModelTheMergeComposesNamesItsMembersApart(t *testing.T) {
 	t.Parallel()
 	const parts = `    X1: {type: object, properties: {y: {type: integer, enum: [1, 2]}}}
     X2: {type: object, properties: {y: {type: number}}}
     X3: {type: object, properties: {y: {type: integer}}}
 `
-	for name, tc := range map[string]struct{ schemas, at string }{
+	for name, tc := range map[string]struct{ schemas, at, composedAt string }{
 		"a field's composition": {schemas: parts + `    A: {type: object, properties: {x: {$ref: '#/components/schemas/X1'}}}
     M:
       allOf: [{$ref: '#/components/schemas/A'}]
       properties:
         x: {allOf: [{$ref: '#/components/schemas/X2'}, {$ref: '#/components/schemas/X3'}]}
-`, at: "components/schemas/M/properties/x"},
+`, at: "components/schemas/M/properties/x", composedAt: "components/schemas/M/allOf/properties/x"},
 		"a distributed variant": {schemas: parts + `    C: {type: object, properties: {w: {type: string}}}
     U:
       allOf: [{$ref: '#/components/schemas/X1'}]
       oneOf:
         - allOf: [{$ref: '#/components/schemas/X2'}, {$ref: '#/components/schemas/X3'}]
         - $ref: '#/components/schemas/C'
-`, at: "components/schemas/U/oneOf/0"},
+`, at: "components/schemas/U/oneOf/0", composedAt: "components/schemas/U/oneOf/0"},
 	} {
 		doc, _ := composedDoc(t, tc.schemas)
 
-		for space, id := range map[string]ir.PropertyID{
-			"anonymous": ir.PropertyID("property/composed/" + tc.at + "/allOf/properties/y"),
-			"composed":  ir.PropertyID("property/composed/" + tc.at + "/allOf/allOf/properties/y"),
-		} {
-			model, ok := doc.Types[ir.TypeID("type/"+space+"/"+tc.at)].(*ir.Model)
+		for space, at := range map[string]string{"anonymous": tc.at, "composed": tc.composedAt} {
+			id := ir.PropertyID("property/composed/" + at + "/allOf/properties/y")
+			if space == "composed" {
+				id = ir.PropertyID("property/composed/" + at + "/allOf/allOf/properties/y")
+			}
+			model, ok := doc.Types[ir.TypeID("type/"+space+"/"+at)].(*ir.Model)
 			require.True(t, ok, "%s: the %s model", name, space)
 			property, ok := openapitest.PropertiesByWire(model.Properties)["y"]
 			require.True(t, ok, "%s: the %s model settles y", name, space)

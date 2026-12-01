@@ -220,20 +220,24 @@ func TestPrincipalKept_ADraftsDependenciesBesideAKeyNoDialectDefines(t *testing.
 // on an inline principal whose node holds a string's bounds and one beside the
 // allOf: a field holds one pattern, the position's, as the keywords beside an
 // allOf stand, and the principal, disagreeing, is kept whole with its own,
-// whatever node it builds. A node holding no such bound keeps both verbatim.
+// whatever node it builds. A node holding no such bound keeps both verbatim,
+// and one whose value is text of another kind, bytes or an instant, keeps both
+// with no IR home, the position's under the plain key and the principal's in
+// its entry (docs/ir/constraints.md#constraints).
 func TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Union: {allOf: [{oneOf: [{type: string}, {type: integer}], pattern: '^p$'}], pattern: '^b$'}\n"+
 			"    TypeList: {allOf: [{type: [string, boolean], pattern: '^p$'}], pattern: '^b$'}\n"+
 			"    Scalar: {allOf: [{type: string, format: byte, pattern: '^p$'}], pattern: '^b$'}\n"+
+			"    Instant: {allOf: [{type: string, format: date-time, pattern: '^p$'}], pattern: '^b$'}\n"+
+			"    InstantAlike: {allOf: [{type: string, format: date-time, pattern: '^p$'}], pattern: '^p$'}\n"+
 			"    Shared: {allOf: [{type: string, pattern: '^p$'}], pattern: '^b$'}\n"+
 			"    Alike: {allOf: [{oneOf: [{type: string}, {type: integer}], pattern: '^p$'}], pattern: '^p$'}\n"+
 			"    List: {allOf: [{type: array, items: {type: string}, pattern: '^p$'}], pattern: '^b$'}\n"))
 	held := map[string]*ir.Constraints{
 		"Union":    doc.Types[componentID("Union")].(*ir.Union).Constraints,
 		"TypeList": doc.Types["type/anonymous/components/schemas/TypeList/type/0"].(*ir.Scalar).Constraints,
-		"Scalar":   doc.Types[componentID("Scalar")].(*ir.Scalar).Constraints,
 		"Shared":   doc.Types[componentID("Shared")].(*ir.Scalar).Constraints,
 	}
 	for name, cons := range held {
@@ -249,6 +253,16 @@ func TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth(t *testing.T) {
 	assert.Empty(t, keptOn(t, doc, "Alike"))
 	assert.Equal(t, map[string]string{"openapi:allOf/0": `{"pattern":"^p$"} [degraded_lowering]`, "openapi:pattern": `"^b$" [degraded_lowering]`},
 		keptOn(t, doc, "List"))
+	for name, want := range map[string]map[string]string{
+		"Scalar":  {"openapi:allOf/0": `{"pattern":"^p$"} [no_ir_home]`, "openapi:pattern": `"^b$" [no_ir_home]`},
+		"Instant": {"openapi:allOf/0": `{"format":"date-time","pattern":"^p$","type":"string"} [no_ir_home]`, "openapi:pattern": `"^b$" [no_ir_home]`},
+		// One writing, kept once.
+		"InstantAlike": {"openapi:pattern": `"^p$" [no_ir_home]`},
+	} {
+		assert.Nil(t, doc.Types[componentID(name)].(*ir.Scalar).Constraints, name)
+		assert.Equal(t, want, keptOn(t, doc, name), name)
+		assert.Len(t, reportsAt(diags, "/components/schemas/"+name+"/pattern"), 1, name)
+	}
 }
 
 // TestPrincipalKept_AKeywordTheNodeReadsIsNotAlsoKept pins a keyword an inline
@@ -462,7 +476,7 @@ func TestPrincipalKept_AFailedKeepingLeavesWhatItsReportsName(t *testing.T) {
 // its own: it is kept verbatim, its routes resolved, and reported as kept
 // beside the discriminator the Union holds, never for want of a home, which a
 // Union has; a keyword with none is reported apart, and beside a Union holding
-// none the discriminator is not said to be beside one.
+// none the discriminator stands with it.
 func TestPrincipalKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -483,9 +497,13 @@ func TestPrincipalKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds(t *testing
 	assert.Contains(t, said[1], "holds the discriminator its inline allOf entry writes")
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnresolvedRef, "/components/schemas/Two/discriminator/mapping/x"),
 		"the kept discriminator's mapping is resolved")
-	said = reportsAt(diags, "/components/schemas/None")
-	require.Len(t, said, 1)
-	assert.NotContains(t, said[0], "holds the discriminator", "a Union holding none is not said to hold its branch's")
+	// Beside a union holding none, the discriminator beside the allOf stands
+	// with it, and nothing is kept or said.
+	none, ok := doc.Types[componentID("None")].(*ir.Union)
+	require.True(t, ok)
+	require.NotNil(t, none.Discriminator)
+	assert.Equal(t, "b", none.Discriminator.PropertyName)
+	assert.Empty(t, reportsAt(diags, "/components/schemas/None"))
 }
 
 // TestPrincipalKept_WhatABuildKeepsIsHeldAgainstThePositions pins the keywords
@@ -527,7 +545,11 @@ func TestPrincipalKept_WhatABuildKeepsIsHeldAgainstThePositions(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{"openapi:format": `"byte" [no_ir_home]`}, keptOn(t, doc, "Alike"))
 	assert.Empty(t, reportsAt(diags, "/components/schemas/Alike"), "one writing, reported at the entry alone")
-	assert.Equal(t, map[string]string{"openapi:anyOf": `[{"type":"string"},{"type":"boolean"}] [degraded_lowering]`}, keptOn(t, doc, "UnionAlike"))
+	assert.Equal(t, map[string]string{
+		"openapi:anyOf": `[{"type":"string"},{"type":"boolean"}] [degraded_lowering]`,
+		// Its integer branch shares no kind with the anyOf, so it is dead.
+		"openapi:oneOf": `[{"type":"string"},{"type":"integer"}] [degraded_lowering]`,
+	}, keptOn(t, doc, "UnionAlike"))
 	assert.Empty(t, reportsAt(diags, "/components/schemas/UnionAlike"))
 	whole := keptOn(t, doc, "Whole")
 	assert.Contains(t, whole["openapi:allOf/0"], `"anyOf":[{"type":"string"},{"type":"boolean"}]`)
@@ -686,6 +708,8 @@ func TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce(t *testing.T) {
 			kept: map[string]string{
 				"openapi:anyOf":   `[{"type":"string"},{"type":"number"}] [degraded_lowering]`,
 				"openapi:allOf/0": `{"anyOf":[{"type":"string"},{"type":"boolean"}]} [degraded_lowering]`,
+				// Its integer branch shares no kind with the anyOfs, so it is dead.
+				"openapi:oneOf": `[{"type":"string"},{"type":"integer"}] [degraded_lowering]`,
 			}, atEntry: 1, atSelf: 1}, nil},
 		{keptCase{name: "Refused", schema: "{allOf: [{allOf: [{type: string, foo: 2}], foo: 3}], foo: " + unpreservableValue + "}",
 			kept: map[string]string{"openapi:foo": "3 [out_of_scope]", "openapi:allOf/0/allOf/0": `{"foo":2} [out_of_scope]`}}, nil},

@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/ir"
@@ -620,42 +619,6 @@ func TestFold_AnEntryAlikeInTwoDocumentsKeepsOneWhateverTheOrder(t *testing.T) {
 	}
 }
 
-// TestOwnership_ReadsEachModelsCompositionOnce pins what sorting one name's
-// candidates costs: each model's composition is read once, however many other
-// candidates ask whether it composes theirs, so the reads grow with the
-// candidates, not their square. Each candidate's model composes a chain as
-// deep as the judge's walk reads, and none composes another, so every one is
-// left.
-func TestOwnership_ReadsEachModelsCompositionOnce(t *testing.T) {
-	t.Parallel()
-	reads := func(n int) int {
-		reg := map[ir.TypeID]ir.TypeDef{"type/link-0": declaring("type/link-0")}
-		for i := 1; i <= maxComposedParts; i++ {
-			id := ir.TypeID(fmt.Sprintf("type/link-%d", i))
-			reg[id] = &ir.Model{ID: id, Base: &ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("type/link-%d", i-1))}}
-		}
-		cs := make([]candidate, n)
-		for i := range cs {
-			owner := ir.TypeID(fmt.Sprintf("type/owner-%d", i))
-			property := declared("p", "type/primitive/string", "/"+string(owner)+"/p")
-			last := ir.TypeID(fmt.Sprintf("type/link-%d", maxComposedParts))
-			reg[owner] = &ir.Model{ID: owner, Base: &ir.TypeRef{Target: last}, Properties: []ir.Property{property}}
-			cs[i] = candidate{decl: DeclaredAt(ir.PropertyDecl{Owner: owner, Property: &property}), part: i}
-		}
-		count := 0
-		ownership := newOwnership(registry{resolve: func(id ir.TypeID) (ir.TypeDef, bool) {
-			count++
-			td, ok := reg[id]
-			return td, ok
-		}}, nil)
-
-		require.Len(t, ownership.left(cs), n, "no model composes another")
-		return count
-	}
-	a, b := reads(50), reads(100)
-	assert.LessOrEqual(t, float64(b), 2.5*float64(a), "reads at 50 and 100 candidates: %d, %d", a, b)
-}
-
 // chainTo returns reg with a chain of depth models above base, each composing
 // the one below it, and the top one's ID.
 func chainTo(reg map[ir.TypeID]ir.TypeDef, base ir.TypeID, depth int) ir.TypeID {
@@ -668,128 +631,27 @@ func chainTo(reg map[ir.TypeID]ir.TypeDef, base ir.TypeID, depth int) ir.TypeID 
 	return below
 }
 
-// countingRegistry returns a registry reading reg, and the count of its reads.
-func countingRegistry(reg map[ir.TypeID]ir.TypeDef) (registry, *int) {
-	count := new(int)
-	return registry{resolve: func(id ir.TypeID) (ir.TypeDef, bool) {
-		*count++
-		td, ok := reg[id]
-		return td, ok
-	}}, count
-}
-
-// leafOver returns a registry holding t/Base declaring p and t/Leaf
-// redeclaring it, which composes t/Base through a chain of depth models and,
-// where direct, as a mixin too, and a candidate of each, Leaf's part first.
-func leafOver(depth int, direct bool) (map[ir.TypeID]ir.TypeDef, []candidate) {
-	reg := map[ir.TypeID]ir.TypeDef{}
-	baseP := declared("p", "type/primitive/integer", "/Base/p")
-	reg["type/Base"] = &ir.Model{ID: "type/Base", Properties: []ir.Property{baseP}}
-	top := chainTo(reg, "type/Base", depth)
-	leafP := declared("p", "type/primitive/integer", "/Leaf/p")
-	leaf := &ir.Model{ID: "type/Leaf", Base: &ir.TypeRef{Target: top}, Properties: []ir.Property{leafP}}
-	if direct {
-		leaf.Mixins = []ir.TypeRef{{Target: "type/Base"}}
-	}
-	reg["type/Leaf"] = leaf
-	return reg, []candidate{
-		{decl: DeclaredAt(ir.PropertyDecl{Owner: "type/Leaf", Property: &leafP}), part: 0},
-		{decl: DeclaredAt(ir.PropertyDecl{Owner: "type/Base", Property: &baseP}), part: 1},
-	}
-}
-
-// TestOwnership_LeavesOutADeclarationAnotherComposesAtAnyDepth pins that a
-// declaration another candidate's model composes stands within it however deep
-// that model's hierarchy nests, past the judge's walk too: a model composing a
-// hierarchy and its base again folds the hierarchy's declaration alone.
-func TestOwnership_LeavesOutADeclarationAnotherComposesAtAnyDepth(t *testing.T) {
+// TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth pins that a
+// declaration one part brings stands within another part's composition however
+// deep the hierarchy between them nests, past the 64 levels a walk once read:
+// a model composing a hierarchy and its base again folds nothing, the
+// hierarchy's own declaration narrowing the base's there already.
+func TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth(t *testing.T) {
 	t.Parallel()
-	for _, depth := range []int{1, maxComposedParts, 4 * maxComposedParts} {
-		reg, cs := leafOver(depth, false)
-		registry, _ := countingRegistry(reg)
+	for _, depth := range []int{1, 64, 65, 256} {
+		reg := membersRegistry()
+		top := chainTo(reg, "type/B", depth)
+		near, ok := reg["type/level-1"].(*ir.Model)
+		require.True(t, ok)
+		near.Properties = []ir.Property{declared("p", "type/primitive/string", "/level-1/p")}
 
-		left := newOwnership(registry, nil).left(cs)
+		diags := settledModel(t, reg, "type/M", "/M", partAt(top, "0"), partAt("type/B", "1"))
 
-		require.Len(t, left, 1, "at depth %d", depth)
-		assert.Equal(t, ir.TypeID("type/Leaf"), left[0].decl.Owner, "at depth %d", depth)
+		assert.Empty(t, diags, "depth %d: the base's declaration stands within the hierarchy", depth)
+		model, ok := reg["type/M"].(*ir.Model)
+		require.True(t, ok)
+		assert.Empty(t, model.Properties, "depth %d: nothing folded", depth)
 	}
-}
-
-// TestOwnership_ReadsPastAPartNamingNoType pins a composition one of whose
-// parts names no type, as a reference left dangling does: the walk reads past
-// it to the rest, so the base it reaches beside it is still found.
-func TestOwnership_ReadsPastAPartNamingNoType(t *testing.T) {
-	t.Parallel()
-	reg, cs := leafOver(3, false)
-	leaf, ok := reg["type/Leaf"].(*ir.Model)
-	require.True(t, ok)
-	leaf.Mixins = []ir.TypeRef{*leaf.Base}
-	leaf.Base = &ir.TypeRef{Target: "type/missing"}
-	registry, _ := countingRegistry(reg)
-
-	left := newOwnership(registry, nil).left(cs)
-
-	require.Len(t, left, 1)
-	assert.Equal(t, ir.TypeID("type/Leaf"), left[0].decl.Owner)
-}
-
-// TestOwnership_AWalkReturningToItsModelReadsOnToTheOthers pins a walk whose
-// model's composition leads back to the model: it is none of the others the
-// walk reads on for, so the walk passes it and reaches a candidate's model
-// read after it, whose declaration then stands within the walk's own.
-func TestOwnership_AWalkReturningToItsModelReadsOnToTheOthers(t *testing.T) {
-	t.Parallel()
-	reg := map[ir.TypeID]ir.TypeDef{}
-	declaring := func(id ir.TypeID, parts ...ir.TypeID) candidate {
-		model := &ir.Model{ID: id, Properties: []ir.Property{declared("p", "type/primitive/string", "/"+string(id)+"/p")}}
-		for _, part := range parts {
-			model.Mixins = append(model.Mixins, ir.TypeRef{Target: part})
-		}
-		reg[id] = model
-		return candidate{decl: DeclaredAt(ir.PropertyDecl{Owner: id, Property: &model.Properties[0]})}
-	}
-	top := declaring("type/top", "type/loop")
-	reg["type/loop"] = &ir.Model{ID: "type/loop", Mixins: []ir.TypeRef{{Target: "type/top"}, {Target: "type/near"}, {Target: "type/mid"}}}
-	reg["type/mid"] = &ir.Model{ID: "type/mid", Base: &ir.TypeRef{Target: "type/far"}}
-	near, far := declaring("type/near"), declaring("type/far")
-	near.part, far.part = 1, 2
-
-	left := newOwnership(registry{resolve: stubResolve(reg)}, nil).left([]candidate{top, near, far})
-
-	require.Len(t, left, 1, "each other declaration stands within the first's composition")
-	assert.Equal(t, ir.TypeID("type/top"), left[0].decl.Owner)
-}
-
-// TestOwnership_StopsOnceItReachesEveryOtherModel pins what telling one
-// candidate from another costs where one model composes the other directly
-// beside a deep hierarchy: the walk stops at the first level, so a hierarchy
-// composing a shared base at every level costs its size, not its depth squared.
-func TestOwnership_StopsOnceItReachesEveryOtherModel(t *testing.T) {
-	t.Parallel()
-	reads := func(depth int) int {
-		reg, cs := leafOver(depth, true)
-		registry, count := countingRegistry(reg)
-
-		require.Len(t, newOwnership(registry, nil).left(cs), 1, "at depth %d", depth)
-		return *count
-	}
-	assert.Equal(t, reads(10), reads(1000), "reads at depth 10 and 1,000")
-}
-
-// TestOwnership_ChargesWhatItReadsAndLeavesInWhatACutWalkMisses pins the
-// run's reads as the walk's bound: each type it reads is charged, and a walk
-// they cut short tells nothing, so both candidates are left and the reads say
-// they ran out, which the settlement reports.
-func TestOwnership_ChargesWhatItReadsAndLeavesInWhatACutWalkMisses(t *testing.T) {
-	t.Parallel()
-	reg, cs := leafOver(100, false)
-	registry, _ := countingRegistry(reg)
-	reads := budget.New(budget.AtMost(50))
-
-	left := newOwnership(registry, &reads).left(cs)
-
-	assert.Len(t, left, 2, "a cut walk shows no candidate within another")
-	assert.True(t, reads.Exhausted(), "the walk charged its reads")
 }
 
 // TestPropertyIndex_ADiscriminatorNamingAnAppendedMemberNamesItsID pins the

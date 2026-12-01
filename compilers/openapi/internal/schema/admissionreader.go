@@ -36,7 +36,7 @@ type admissionReader struct {
 	c lowering.Ctx
 	// nullable reports whether the dialect c reads its schemas in defines the
 	// nullable keyword (specrules.SchemaRules.Defines). A schema the read
-	// reaches elsewhere is read in its own document's (definesNullableAt).
+	// reaches elsewhere is read in its own document's (definesNullableFor).
 	nullable bool
 	reads    budget.Budget
 	members  budget.Budget
@@ -94,7 +94,7 @@ func lowered(admissionReaderValue *admissionReader, js *statement.Statement) adm
 // loweredFrom is what admission admits as the node its statement lowers to
 // does (asLowered), spending what its read takes in. Where the statement is an
 // allOf entry, admission is the reading of the composition listing it
-// (conjunctAdmission, besideAdmission).
+// (composedEntryAdmission).
 func (w *admissionReader) loweredFrom(admission *admission) admitted {
 	return asLowered(admission, w.take(admission))
 }
@@ -268,17 +268,6 @@ func (w *admissionReader) union(branches []statement.Subschema) admitted {
 	return out
 }
 
-// definesNullableAt reports whether the dialect of the document holding js
-// defines nullable: where loweringContext's bindings place js, that document's,
-// and loweringContext's own for a schema they do not place.
-func definesNullableAt(loweringContext lowering.Ctx, js *statement.Statement) bool {
-	at, ok := siteOf(js.Schema)
-	if !ok {
-		return loweringContext.SchemaRules().Defines("nullable")
-	}
-	return definesNullableIn(loweringContext, at.Doc)
-}
-
 // written reads the keywords schema itself writes that say what a value is, in
 // a dialect defining nullable where nullable says: `type`, which a `nullable`
 // adds null to there, `format`, `enum`, `const` and `items`. A schema in c's
@@ -290,10 +279,14 @@ func (w *admissionReader) written(schema *statement.Schema, nullable bool) admit
 		out.items = items
 	}
 	if form, ok := formOf(schema); ok {
-		out.forms = []scalarForm{form}
+		out.forms, out.root = []scalarForm{form}, formBoundRoot(schema)
 		if form.listed && form.primitive.StrictlyWithin(ir.PrimitiveInteger) {
 			out.kinds &= kindInteger | kindNull
 		}
+	}
+	if root, set := writtenSetRoot(w.c, schema); set {
+		// A value set's members are what its node's ValueType types them.
+		out.root = root
 	}
 	if enumWritten(schema) {
 		out = out.and(w.valueSet(valueSetOf{schema, "enum"}, schema.Enum()))

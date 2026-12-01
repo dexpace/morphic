@@ -89,6 +89,9 @@ func diffSequenceInvariants(first *ir.Document, firstDiags []ir.Diagnostic, seco
 	if wrong := contradicted(written, reversed, stated, tied); len(wrong) > 0 {
 		found = append(found, "a tie's reports name the declaration the member takes as the one that lost:\n"+strings.Join(wrong, "\n"))
 	}
+	if alike := alikeByOrder(first, second, written, reversed, tied, ties.members, perm.written); len(alike) > 0 {
+		found = append(found, "a member names one of two nodes alike by sequence order:\n"+strings.Join(alike, "\n"))
+	}
 	return strings.Join(found, "\n"), len(found) == 0, ""
 }
 

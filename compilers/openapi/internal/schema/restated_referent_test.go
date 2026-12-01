@@ -18,7 +18,7 @@ import (
 // restatedTargets are list targets an entry's items is written beside: each
 // list's items a $ref to an element, the element written plainly, with a note
 // beside it, with another extension, with a bound, with a keyword written as
-// left out, or naming nothing.
+// left out, with an anchor or an identifier, or naming nothing.
 const restatedTargets = `    Flag: {type: string, x-auditable: true}
     Noted: {type: string, x-auditable: true, description: a flag}
     Extended: {type: string, x-auditable: true, x-other: 1}
@@ -30,6 +30,10 @@ const restatedTargets = `    Flag: {type: string, x-auditable: true}
     ShortFlags: {type: array, items: {$ref: '#/components/schemas/Short'}}
     UnboundedFlags: {type: array, items: {$ref: '#/components/schemas/Unbounded'}}
     GhostFlags: {type: array, items: {$ref: '#/components/schemas/Missing'}}
+    Anchored: {type: string, x-auditable: true, $anchor: flag}
+    Identified: {type: string, x-auditable: true, $id: 'https://example.com/flag'}
+    AnchoredFlags: {type: array, items: {$ref: '#/components/schemas/Anchored'}}
+    IdentifiedFlags: {type: array, items: {$ref: '#/components/schemas/Identified'}}
 `
 
 // TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing pins an
@@ -56,11 +60,13 @@ func TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing(t *test
         narrower: {allOf: [{$ref: '#/components/schemas/Flags'}, {items: {type: string, x-auditable: true, maxLength: 3}}]}
         wider: {allOf: [{$ref: '#/components/schemas/ShortFlags'}, {items: `+entry+`}]}
         ghost: {allOf: [{$ref: '#/components/schemas/GhostFlags'}, {items: `+entry+`}]}
+        anchored: {allOf: [{$ref: '#/components/schemas/AnchoredFlags'}, {items: `+entry+`}]}
+        identified: {allOf: [{$ref: '#/components/schemas/IdentifiedFlags'}, {items: `+entry+`}]}
     UnboundedComponent: {allOf: [{$ref: '#/components/schemas/Flags'}, {items: `+unbounded+`}]}
 `))
 	for wire, kept := range map[string]bool{
 		"same": false, "noted": false, "extended": false, "unboundedTarget": false, "unboundedEntry": false, "unboundedBoth": false,
-		"narrower": true, "wider": true, "ghost": true,
+		"narrower": true, "wider": true, "ghost": true, "anchored": false, "identified": false,
 	} {
 		property := propertyOf(t, doc, "Holder", wire)
 		at := "/components/schemas/Holder/properties/" + wire + "/allOf/1"
@@ -84,11 +90,12 @@ func TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing(t *test
 	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/UnboundedComponent/allOf/1"))
 }
 
-// TestRestatedReferent_ACopyInAnotherDocumentSaysSomething pins the
-// comparison to one document: an entry's items written alike with the items
-// of a referent in another document restates nothing, as two copies in two
-// documents are read apart, so the entry is kept.
-func TestRestatedReferent_ACopyInAnotherDocumentSaysSomething(t *testing.T) {
+// TestRestatedReferent_ACopyInAnotherDocumentRestatesWhereItReadsAlike pins
+// the comparison across documents: an entry's items written alike with the
+// items of a referent in another document, each read in its own document,
+// restate them where the two read alike, by one dialect and with no reference
+// landing apart, so the entry is consumed, as in one document.
+func TestRestatedReferent_ACopyInAnotherDocumentRestatesWhereItReadsAlike(t *testing.T) {
 	t.Parallel()
 	doc, diags, _ := compileBeside(t, map[string]string{"other.yaml": openapitest.ComponentSpecVer("3.1.0", restatedTargets)},
 		openapitest.ComponentSpecVer("3.1.0", `    Holder:
@@ -97,7 +104,7 @@ func TestRestatedReferent_ACopyInAnotherDocumentSaysSomething(t *testing.T) {
         f: {allOf: [{$ref: 'other.yaml#/components/schemas/Flags'}, {items: {type: string, x-auditable: true}}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Contains(t, propertyOf(t, doc, "Holder", "f").Unmodeled, "openapi:items")
+	assert.NotContains(t, propertyOf(t, doc, "Holder", "f").Unmodeled, "openapi:items")
 }
 
 // TestRestatedReferent_TwoRefsReadAgainstDifferentBasesSayDifferently pins

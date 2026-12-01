@@ -729,8 +729,9 @@ actions:
 		}
 	}
 	want := []ir.Diagnostic{{Severity: ir.SeverityError, Code: diag.CyclicRef,
-		Message: "cyclic $ref: the chain of $refs through #/components/schemas/A, #/components/schemas/B " +
-			"comes back to where it started and never reaches a schema",
+		Message: "cyclic $ref: #/components/schemas/A, #/components/schemas/B refer only to each other, by $ref or by an " +
+			"allOf of one $ref, so none of them constrains a value; give one of them a type, properties or " +
+			"another constraint",
 		Provenance: ir.Provenance{Pointer: "/components/schemas/A"}}}
 	assert.Empty(t, cmp.Diff(want, errs))
 	// A, on the loop, lowers to the top type; B writes a type beside its $ref,
@@ -1150,8 +1151,9 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 // which only a 3.0 document reads as a modifier: for a component schema
 // (declaration.go homeDeclaration) and for a parameter's schema (params.go
 // fillParamSchema), each through schema.ConstraintsOf. And a oneOf that will
-// not render is reported rather than kept (union.go preserveBranchSets), which
-// is an error a clean fixture cannot carry.
+// not render, its one branch declaring no shape against the string, is
+// reported rather than kept (union.go preserveBranchSets), which is an error a
+// clean fixture cannot carry.
 func TestCompile_OverlayIsCreditedWithAKeptModifierAndAnUnkeptBranchSet(t *testing.T) {
 	t.Parallel()
 	const spec = `openapi: 3.0.3
@@ -1182,7 +1184,7 @@ actions:
       exclusiveMaximum: true
   - target: $.components.schemas.Str
     update:
-      oneOf: [{enum: [.nan]}]
+      oneOf: [{example: .nan}]
 `
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},

@@ -1321,7 +1321,7 @@
       "inputOnly": false
     },
     "type/openapi/components/schemas/RenderFormats": {
-      "kind": "scalar",
+      "kind": "union",
       "id": "type/openapi/components/schemas/RenderFormats",
       "name": {
         "source": "RenderFormats",
@@ -1330,31 +1330,36 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
-      "unmodeled": {
-        "openapi:oneOf": {
-          "reason": "degraded_lowering",
-          "value": [
-            {
-              "format": "date"
-            },
-            {
-              "format": "uri"
-            }
-          ],
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/RenderFormats/oneOf"
-          }
-        }
-      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RenderFormats"
       },
-      "base": {
-        "target": "type/primitive/string",
-        "nullable": false
-      }
+      "variants": [
+        {
+          "name": {
+            "hint": "variant_0"
+          },
+          "type": {
+            "target": "type/primitive/date",
+            "nullable": false
+          },
+          "docs": {}
+        },
+        {
+          "name": {
+            "hint": "variant_1"
+          },
+          "type": {
+            "target": "type/primitive/url",
+            "nullable": false
+          },
+          "docs": {}
+        }
+      ],
+      "exclusive": true,
+      "wireTagged": false,
+      "closed": true,
+      "inputOnly": false
     },
     "type/openapi/components/schemas/RenderJoint": {
       "kind": "model",
@@ -1412,7 +1417,7 @@
       },
       "properties": [
         {
-          "id": "property/openapi/components/schemas/RenderJoint/allOf/0/properties/kind",
+          "id": "property/openapi/components/schemas/RenderJoint/properties/kind",
           "name": {
             "source": "kind",
             "canonical": "kind"
@@ -1435,7 +1440,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/RenderJoint/allOf/0/properties/kind"
+            "pointer": "/components/schemas/RenderJoint/properties/kind"
           }
         },
         {
@@ -1676,6 +1681,18 @@
       "closed": true,
       "inputOnly": false
     },
+    "type/primitive/date": {
+      "kind": "primitive",
+      "id": "type/primitive/date",
+      "name": {},
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": -1
+      },
+      "primitiveKind": "date"
+    },
     "type/primitive/integer": {
       "kind": "primitive",
       "id": "type/primitive/integer",
@@ -1801,15 +1818,6 @@
     },
     {
       "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and the body is not a model, so it carries no composition to distribute into; union branches kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/RenderFormats"
-      }
-    },
-    {
-      "severity": "info",
       "code": "openapi/validation-only-keyword",
       "message": "validation-only keyword \"oneOf\" kept verbatim under Unmodeled",
       "provenance": {
@@ -1840,7 +1848,7 @@
     {
       "format": "openapi@3.1",
       "path": "union-restated-branches.yaml",
-      "hash": "02b3dc8fbd5d5fd8891e53025c13825d9af390f3ba2cac86c9753ebe66e19033"
+      "hash": "a332dce5817e1ca2da7ebd0c5c6d555d122a14060693f3ae8b8972b0564d76c0"
     }
   ]
 }

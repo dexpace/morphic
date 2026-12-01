@@ -1,8 +1,6 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-//go:build pending
-
 package e2e_test
 
 import (
@@ -20,6 +18,8 @@ import (
 // keeping the union and the members (GitHub #2046).
 func TestVariantBounds_AStringBoundBesideAnArrayAndAStringBranchGoesToTheString(t *testing.T) {
 	t.Parallel()
+	t.Skip("a body split by kind across a union holding no object branch is not decided: " +
+		"the object keywords beside it would reach no variant")
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		for _, order := range [][]string{{"Arr", "Str"}, {"Str", "Arr"}} {
 			t.Run(fmt.Sprintf("%s/%v", version, order), func(t *testing.T) {

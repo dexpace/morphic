@@ -4,7 +4,7 @@
 package ir
 
 // modelFacts is what a [ValueAdmissionReader] reads of a model's composition,
-// once for the life of the reader: its flattening, its members by wire name,
+// once an Admits call: its flattening, its members by wire name,
 // and the models it composes along Base and Mixins through alias scalars, the
 // model first, with what those and the aliases between them keep.
 type modelFacts struct {
@@ -17,14 +17,18 @@ type modelFacts struct {
 	// holdsUnion reports that the composition names a union, whose variants
 	// may evaluate a member no model of it declares.
 	holdsUnion bool
+	// holdsMap reports that the composition names a map, whose catch-all
+	// evaluates every member, the map judging its value.
+	holdsMap bool
 }
 
-// modelFactsOf returns the facts of the model at id, read once.
-func (reader *ValueAdmissionReader) modelFactsOf(id TypeID) *modelFacts {
-	if facts, read := reader.models[id]; read {
+// modelFactsOf returns the facts of the model at id, read once a call.
+func (call *admissionCall) modelFactsOf(id TypeID) *modelFacts {
+	if facts, read := call.models[id]; read {
 		return facts
 	}
-	facts := &modelFacts{flat: flattenedPropertiesOver(reader.lookup, reader.aliasChains, id), declared: map[string]*FlatProperty{}}
+	reader := call.reader
+	facts := &modelFacts{flat: flattenedPropertiesOver(call.lookup, reader.aliasChains, id), declared: map[string]*FlatProperty{}}
 	for i := range facts.flat.Properties {
 		member := &facts.flat.Properties[i]
 		facts.declared[member.Property.EffectiveWireName()] = member
@@ -32,14 +36,14 @@ func (reader *ValueAdmissionReader) modelFactsOf(id TypeID) *modelFacts {
 	seen := map[TypeID]bool{id: true}
 	for queue := []TypeID{id}; len(queue) > 0; queue = queue[1:] {
 		facts.composition = append(facts.composition, queue[0])
-		model, _ := reader.nodeOf(queue[0]).(*Model)
+		model, _ := call.nodeOf(queue[0]).(*Model)
 		for _, part := range ComposedOf(model) {
 			chain, held := reader.chains.AnswerFor(part)
 			end, _, _ := reader.aliasChains.ChainEnd(part)
 			if held && end != part {
 				facts.aliases = append(facts.aliases, chain)
 			}
-			switch reader.nodeOf(end).(type) {
+			switch call.nodeOf(end).(type) {
 			case *Model:
 				if !seen[end] {
 					seen[end] = true
@@ -47,11 +51,13 @@ func (reader *ValueAdmissionReader) modelFactsOf(id TypeID) *modelFacts {
 				}
 			case *Union:
 				facts.holdsUnion = true
+			case *MapT:
+				facts.holdsMap = true
 			default:
 			}
 		}
 	}
-	reader.models[id] = facts
+	call.models[id] = facts
 	return facts
 }
 
@@ -65,16 +71,16 @@ func (reader *ValueAdmissionReader) modelFactsOf(id TypeID) *modelFacts {
 // read.
 func (call *admissionCall) modelVerdict(id TypeID, value *Value, depth int) (verdict, []admissionEdge) {
 	if value.Kind != ValueObject {
-		return refused(), nil
+		return kindRefused(call.nodeOf(id)), nil
 	}
 	reader := call.reader
-	facts := reader.modelFactsOf(id)
+	facts := call.modelFactsOf(id)
 	judged := constraintsVerdict(facts.flat.MemberCountBounds, value, depth)
 	for _, model := range facts.composition {
-		judged = judged.and(keptEntryVerdict(reader.nodeOf(model).Common().Unmodeled, reader.sourceVocabulary, value))
+		judged = judged.and(keptEntryVerdict(call.nodeOf(model).Common().Unmodeled, reader.sourceFormats, value))
 	}
 	for _, chain := range facts.aliases {
-		judged = judged.and(chain.judge(reader.sourceVocabulary, value, depth))
+		judged = judged.and(chain.judge(reader.sourceFormats, value, depth))
 	}
 	judged = judged.and(requiredVerdict(facts.flat, value))
 	for i := range value.Object {
@@ -119,7 +125,7 @@ func (call *admissionCall) memberVerdict(facts *modelFacts, field *Field, depth 
 		}
 	}
 	for _, model := range facts.composition {
-		own := call.reader.modelFactsOf(model)
+		own := call.modelFactsOf(model)
 		if _, declared := own.declared[field.Name]; !declared {
 			judged = judged.and(call.closureVerdict(model, own, field, depth))
 		}
@@ -130,13 +136,13 @@ func (call *admissionCall) memberVerdict(facts *modelFacts, field *Field, depth 
 // declarationVerdict judges a member's value against one declaration of it:
 // its type, and its own bounds, encoding and kept entries.
 func (call *admissionCall) declarationVerdict(property *Property, value *Value, depth int) verdict {
-	vocabulary := call.reader.sourceVocabulary
+	sourceFormats := call.reader.sourceFormats
 	judged := call.judgeRef(property.Type, value, depth+1)
 	judged = judged.and(constraintsVerdict(property.Constraints, value, depth+1))
 	if property.Encoding != nil {
-		judged = judged.and(askEncoding(vocabulary, property.Encoding, value))
+		judged = judged.and(askEncoding(sourceFormats, property.Encoding, value))
 	}
-	return judged.and(keptEntryVerdict(property.Unmodeled, vocabulary, value))
+	return judged.and(keptEntryVerdict(property.Unmodeled, sourceFormats, value))
 }
 
 // closureVerdict judges a member the model at id's own flattening declares
@@ -145,7 +151,7 @@ func (call *admissionCall) declarationVerdict(property *Property, value *Value, 
 // model is open, none where it is closed, and where it is closed after
 // composition, one some model of its own composition evaluates.
 func (call *admissionCall) closureVerdict(id TypeID, own *modelFacts, field *Field, depth int) verdict {
-	model, _ := call.reader.nodeOf(id).(*Model)
+	model, _ := call.nodeOf(id).(*Model)
 	catchAll := model.AdditionalProperties
 	switch {
 	case catchAll != nil && len(catchAll.Patterns) > 0:
@@ -168,12 +174,21 @@ func (call *admissionCall) closureVerdict(id TypeID, own *modelFacts, field *Fie
 // evaluatedVerdict is whether a member a model closed after composition
 // declares none for is one its own composition evaluates: yes where a model of
 // it holds a catch-all with a value, which then judges the member as that
-// model's closure, unknown where one holds patterns alone or the composition
-// names a union, whose variants may evaluate it, and no otherwise.
+// model's closure, or where it names a map, whose catch-all evaluates every
+// member and judges it as an entry of the composition; unknown where one holds
+// patterns alone, keeps an entry ir cannot read, an applicator that may
+// evaluate it among them, or the composition names a union, whose variants
+// may evaluate it; and no otherwise.
 func (call *admissionCall) evaluatedVerdict(own *modelFacts) verdict {
+	if own.holdsMap {
+		return admitted()
+	}
 	judged := refused()
 	for _, id := range own.composition {
-		model, _ := call.reader.nodeOf(id).(*Model)
+		model, _ := call.nodeOf(id).(*Model)
+		if keepsUnreadAssertion(model.Unmodeled) {
+			judged = undecided()
+		}
 		switch catchAll := model.AdditionalProperties; {
 		case catchAll == nil:
 		case catchAll.Value != nil:
@@ -185,5 +200,19 @@ func (call *admissionCall) evaluatedVerdict(own *modelFacts) verdict {
 	if own.holdsUnion {
 		return undecided()
 	}
+	if judged.admission == AdmitsNo {
+		judged.unevaluatedOnly = true
+	}
 	return judged
+}
+
+// keepsUnreadAssertion reports whether unmodeled keeps an entry validating what
+// the IR does not model, or a degraded one, which ir reads no further.
+func keepsUnreadAssertion(unmodeled Unmodeled) bool {
+	for _, entry := range unmodeled {
+		if entry.Reason == ReasonValidationOnly || entry.Reason == ReasonDegradedLowering {
+			return true
+		}
+	}
+	return false
 }

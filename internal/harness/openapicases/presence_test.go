@@ -59,9 +59,9 @@ func TestCore_EveryKeywordIsCarriedEverywhere(t *testing.T) {
 	}
 	unlisted, changed, stale, unreasoned := record.Judge(found, openapicases.Reasons())
 	assert.Empty(t, unlisted, "a finding the record does not list: fix the compiler, or list it with its reason (-update)")
-	assert.Empty(t, changed)
+	assert.Empty(t, changed, changedAdvice)
 	assert.Empty(t, stale, "a line whose finding is gone: delete it (-update)")
-	assert.Empty(t, unreasoned)
+	assert.Empty(t, unreasoned, unreasonedAdvice)
 
 	askedAt := map[string]map[string]int{}
 	for _, result := range results {
@@ -129,9 +129,10 @@ func keywords(t *testing.T) []string {
 // oracle asks to its neighbours: the case leaving the construct out (remapping
 // apart spellings to the remaining construct's spelling, empty entry spellings
 // to wrap, body-split spellings without a row second to inline, and row seconds
-// to that row's case), and for a carried keyword the case writing its other
-// value. The none construct and a keyword's other value name none. A second is
-// held at one position (alone).
+// to that row's case), compared relocated where so remapped, and for a carried
+// keyword or one replacing a member of the target's body the case writing its
+// other value. The none construct and a keyword's other value name none. A
+// second is held at one position (alone).
 func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {
 	cases := openapicases.New()
 	axes := cases.Axes()
@@ -182,12 +183,16 @@ func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {
 			absent[5] = spellingIndex("wrap")
 		}
 		assert.Equal(t, absent, doc.Absent, "%v", at)
+		assert.Equal(t, absent[5] != at[5] && doc.Equal != nil && !doc.Replaces, doc.RelocateAbsent,
+			"%v: a neighbour in another spelling is compared relocated", at)
 		assert.Equal(t, doc.Carried, doc.Reason == "", "%v: a keyword nothing carries says why", at)
 		if doc.Replaces {
 			replaced = append(replaced, axes[1].Values[at[1]].Name+"/"+name)
 		}
 		if !doc.Carried {
 			kept = append(kept, name)
+		}
+		if !doc.Carried && !doc.Replaces {
 			assert.Nil(t, doc.Other, "%v", at)
 			continue
 		}
@@ -195,8 +200,82 @@ func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {
 		assert.Equal(t, name+"~", axes[2].Values[doc.Other[2]].Name, "%v", at)
 	}
 	slices.Sort(kept)
-	assert.Equal(t, notCarried, slices.Compact(kept))
+	assert.Equal(t, slices.Concat(notCarried, []string{"anyOf", "nullable", "oneOf"}), slices.Compact(kept),
+		"the controls, nullable where the policy widens nothing (TestWrite_ANullableCarriesNothingWhereItWidensNothing), "+
+			"and a union beside a value set it admits (TestWrite_AUnionCarriesNothingBesideAValueSetItAdmits)")
 	slices.Sort(replaced)
 	assert.Equal(t, []string{"array/items", "enum/enum", "map/additionalProperties", "object/properties", "union/oneOf"},
 		slices.Compact(replaced), "the keyword a target writes already is replaced, not added")
+}
+
+// TestWrite_AUnionCarriesNothingBesideAValueSetItAdmits pins the contexts a
+// oneOf or an anyOf carries nothing in, each saying why: beside a value set
+// written at the use, every member of which it admits, and no other union
+// there, it says nothing. Beside a value set written behind the target's
+// reference or of members no scalar, with a second union beside it, or with
+// no value set, it is carried. A oneOf the union target writes already is
+// replaced, and names its other value.
+func TestWrite_AUnionCarriesNothingBesideAValueSetItAdmits(t *testing.T) {
+	cases := openapicases.New()
+	for _, tc := range []struct {
+		name    string
+		carried bool
+	}{
+		{"3.1.0/string/anyOf/enum/component/beside", false},
+		{"3.0.3/integer/oneOf/enum/property/inlineSecondOnEntry", false},
+		{"3.1.0/enum/anyOf/none/component/inline", false},
+		{"3.2.0/enum/oneOf/none/items/kindOnEntry", false},
+		{"3.1.0/union/anyOf/enum/component/wrap", false},
+		{"3.1.0/union/oneOf/enum/component/inline", false},
+		{"3.1.0/union/anyOf/enum/component/inline", true},
+		{"3.1.0/enum/anyOf/none/component/beside", true},
+		{"3.1.0/array/oneOf/enum/component/inline", true},
+		{"3.1.0/object/anyOf/enum/component/beside", true},
+		{"3.1.0/formatted/anyOf/none/component/inline", true},
+		{"3.1.0/string/oneOf/none/component/inline", true},
+	} {
+		i, ok := indexIn(cases.Axes(), strings.Split(tc.name, "/"))
+		require.True(t, ok, tc.name)
+		at, err := harness.Coordinates(cases, i)
+		require.NoError(t, err)
+		doc, ok := cases.Write(at)
+		require.True(t, ok, tc.name)
+		assert.Equal(t, tc.carried, doc.Carried, tc.name)
+		assert.Equal(t, tc.carried, doc.Reason == "", tc.name)
+		assert.Equal(t, tc.carried || doc.Replaces, doc.Other != nil, tc.name)
+	}
+}
+
+// TestWrite_ANullableCarriesNothingWhereItWidensNothing pins the contexts a 3.0
+// nullable: true carries nothing in, each saying why: a conjunction holding a
+// reference, the target's or a second's, beside which a conjunct writes a
+// union, a value set or structure, or which holds two. Where the policy
+// widens the one reference, or the conjunction holds none, it is carried.
+func TestWrite_ANullableCarriesNothingWhereItWidensNothing(t *testing.T) {
+	cases := openapicases.New()
+	for _, tc := range []struct {
+		name    string
+		carried bool
+	}{
+		{"3.0.3/string/nullable/oneOf/component/beside", false},
+		{"3.0.3/string/nullable/enum/property/wrap", false},
+		{"3.0.3/string/nullable/secondRef/items/entry", false},
+		{"3.0.3/object/nullable/properties/component/secondOnEntry", false},
+		{"3.0.3/object/nullable/additionalProperties/component/besideEntry", false},
+		{"3.0.3/object/nullable/secondRef/component/kindOnEntry", false},
+		{"3.0.3/string/nullable/secondRef/component/inline", true},
+		{"3.0.3/string/nullable/oneOf/component/inline", true},
+		{"3.0.3/string/nullable/none/component/beside", true},
+		{"3.0.3/string/nullable/description/component/beside", true},
+		{"3.0.3/string/nullable/targetType/component/entry", true},
+	} {
+		i, ok := indexIn(cases.Axes(), strings.Split(tc.name, "/"))
+		require.True(t, ok, tc.name)
+		at, err := harness.Coordinates(cases, i)
+		require.NoError(t, err)
+		doc, ok := cases.Write(at)
+		require.True(t, ok, tc.name)
+		assert.Equal(t, tc.carried, doc.Carried, tc.name)
+		assert.Equal(t, tc.carried, doc.Reason == "", tc.name)
+	}
 }

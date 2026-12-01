@@ -287,9 +287,29 @@ func newFactsIDs(n int) factsIDs {
 // whose models routes to the next (a closure per target is quadratic there), a
 // base routing to every model below it, alone and beside an unrelated model
 // naming two supertypes, a chain's properties asked of the models below them,
-// and usage on a chain of discriminated bases.
+// usage on a chain of discriminated bases, and GitHub #1993's chain mixing in
+// a fresh model at every level, asked whether the level below composes it.
 func factsWorkShapes() map[string]factsWorkShape {
 	return map[string]factsWorkShape{
+		"each level of a chain asked of the fresh mixin above it": {
+			doc: func(n int) *ir.Document {
+				defs := factsChain(n, func(i int, model *ir.Model) {
+					if i > 0 {
+						model.Mixins = []ir.TypeRef{{Target: factsBaseID(i - 1)}}
+					}
+				})
+				for k := range n {
+					defs = append(defs, irtest.ModelOf(factsBaseID(k), nil))
+				}
+				return irtest.DocOf(defs...)
+			},
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, n int) (yes int) {
+				for i := 1; i <= n; i++ {
+					yes += factsCount(documentFacts.CompositionReaches(ids.chain[i-1], ids.bases[i-1]))
+				}
+				return yes
+			},
+		},
 		"many bases routing to the bottom of one chain": {
 			doc: func(n int) *ir.Document {
 				defs := factsChain(n, nil)

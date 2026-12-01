@@ -38,8 +38,10 @@ func (j typeJudge) enums(a, b *ir.Enum) relation {
 	case !related, aWithin && bWithin && (kinds == bothNodesHoldPart || !ordered):
 		return relUnrelated
 	}
-	detail, adoptable := j.detailOf(extras{Common: a.TypeCommon}, extras{Common: b.TypeCommon})
-	return verdict(holding{a: aWithin, b: bWithin}.and(kinds), detail, adoptable && ordered)
+	detail := j.detailOf(extras{Common: a.TypeCommon, Kinds: primitiveKinds(a.ValueType)},
+		extras{Common: b.TypeCommon, Kinds: primitiveKinds(b.ValueType)})
+	detail.adoptable = detail.adoptable && ordered
+	return verdict(holding{a: aWithin, b: bWithin}.and(kinds), detail)
 }
 
 // valueTypeHolding is the holding of two enums' value types: the narrower says
@@ -124,7 +126,7 @@ type memberIndex struct {
 func indexMembers(ms []ir.EnumMember) memberIndex {
 	memberIndexValue := memberIndex{members: ms, byValue: make(map[string]int, len(ms))}
 	for i, enumMember := range ms {
-		key, ok := canonicalValue(enumMember.Value, 0)
+		key, ok := ir.CanonicalValueSpelling(enumMember.Value)
 		if !ok {
 			memberIndexValue.rest = append(memberIndexValue.rest, i)
 			continue
@@ -139,7 +141,7 @@ func indexMembers(ms []ir.EnumMember) memberIndex {
 // find returns the position of the first member holding value, and false where
 // none does.
 func (x memberIndex) find(value ir.Value) (int, bool) {
-	if key, ok := canonicalValue(value, 0); ok {
+	if key, ok := ir.CanonicalValueSpelling(value); ok {
 		i, found := x.byValue[key]
 		return i, found
 	}
@@ -166,8 +168,8 @@ func (j typeJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) relatio
 	if !scalarSaysOnlyFormat(&bare) {
 		return relOverlap
 	}
-	detail, adoptable := j.detailOf(extras{Common: lit.TypeCommon}, extras{Common: scalar.TypeCommon})
-	return verdict(holding{a: true}, detail, adoptable)
+	return verdict(holding{a: true}, j.detailOf(extras{Common: lit.TypeCommon, Kinds: typeformat.EveryInstanceKind},
+		extras{Common: scalar.TypeCommon, Kinds: typeformat.EveryInstanceKind}))
 }
 
 // bothEnums returns a and b as enums, and false where either is not one.

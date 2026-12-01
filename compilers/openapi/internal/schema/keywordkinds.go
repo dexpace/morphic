@@ -4,33 +4,45 @@
 package schema
 
 import (
+	"encoding/json/jsontext"
+
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 )
 
-// keywordKinds maps each keyword JSON Schema applies to instances of some types
-// alone to the kinds of those types: the numeric bounds to numbers, the string
-// bounds and the content vocabulary to strings, and the property counts to
-// objects (JSON Schema Validation 2020-12 §6.2, §6.3, §6.5 and §8, which the
-// earlier drafts group alike). An instance of another kind satisfies such a
-// keyword (JSON Schema Core 2020-12 §7.6.1), so it says nothing of a value only
-// other kinds can be. The collection bounds are left to the List and Tuple
-// readers, which ask the node.
-var keywordKinds = map[string]kindSet{
-	"exclusiveMaximum": kindNumber,
-	"exclusiveMinimum": kindNumber,
-	"maximum":          kindNumber,
-	"minimum":          kindNumber,
-	"multipleOf":       kindNumber,
-	"maxLength":        kindString,
-	"minLength":        kindString,
-	"pattern":          kindString,
-	"contentEncoding":  kindString,
-	"contentMediaType": kindString,
-	"contentSchema":    kindString,
-	"maxProperties":    kindObject,
-	"minProperties":    kindObject,
+// keywordAppliesTo returns the kinds keyword, written with value, constrains,
+// as the applies-to table reads them (typeformat.InstanceKindsKeywordAppliesTo):
+// the numeric bounds a number, the string bounds and the content vocabulary a
+// string, the property counts an object (JSON Schema Validation 2020-12 §6.2,
+// §6.3, §6.5 and §8, which the earlier drafts group alike). An instance of
+// another kind satisfies such a keyword (JSON Schema Core 2020-12 §7.6.1), so
+// it says nothing of a value only other kinds can be.
+func keywordAppliesTo(keyword string, value jsontext.Value) kindSet {
+	return kindsOfInstances(typeformat.InstanceKindsKeywordAppliesTo(keyword, value))
+}
+
+// instanceKindSets maps each JSON instance kind to its kindSet.
+var instanceKindSets = []struct {
+	instance typeformat.JSONInstanceKinds
+	kinds    kindSet
+}{
+	{typeformat.InstanceInteger, kindInteger}, {typeformat.InstanceNumber, kindFraction}, {typeformat.InstanceText, kindString},
+	{typeformat.InstanceArray, kindArray}, {typeformat.InstanceObject, kindObject}, {typeformat.InstanceBool, kindBoolean},
+	{typeformat.InstanceNull, kindNull},
+}
+
+// kindsOfInstances is the kindSet of instances, the one conversion between
+// the two.
+func kindsOfInstances(instances typeformat.JSONInstanceKinds) kindSet {
+	var out kindSet
+	for _, pair := range instanceKindSets {
+		if instances&pair.instance != 0 {
+			out |= pair.kinds
+		}
+	}
+	return out
 }
 
 // boundKinds returns the kinds a reader of the bounds schema writes takes:
@@ -79,28 +91,26 @@ func writerTakes(takes kindSet, schema *statement.Schema) kindSet {
 	return takes & declaredInstanceTypes(schema)
 }
 
-// taken reports whether a reader of values of the kinds takes reads keyword:
-// whether keyword applies to a value of one of them. One the table does not list
-// applies to every value.
+// taken reports whether a reader of values of the kinds takes reads keyword,
+// a value bound or the content vocabulary: whether keyword applies to a value
+// of one of them (keywordAppliesTo).
 func taken(takes kindSet, keyword string) bool {
-	kinds, listed := keywordKinds[keyword]
-	return !listed || takes&kinds != 0
+	return takes&keywordAppliesTo(keyword, nil) != 0
 }
 
 // boundsFor returns the groups of value bounds annotation.Constraints reads for
-// a reader of the kinds takes: the numeric bounds for a number, the string
-// bounds for a string and the property counts for an object, as keywordKinds
-// gives each keyword its kinds.
+// a reader of the kinds takes: each group whose keywords apply to one of them
+// (keywordAppliesTo), the numeric bounds for a number, the string bounds for a
+// string and the property counts for an object.
 func boundsFor(takes kindSet) annotation.Bounds {
 	var b annotation.Bounds
-	if takes&kindNumber != 0 {
-		b |= annotation.NumberBounds
-	}
-	if takes&kindString != 0 {
-		b |= annotation.StringBounds
-	}
-	if takes&kindObject != 0 {
-		b |= annotation.ObjectBounds
+	for _, group := range []struct {
+		keyword string
+		bounds  annotation.Bounds
+	}{{"minimum", annotation.NumberBounds}, {"minLength", annotation.StringBounds}, {"minProperties", annotation.ObjectBounds}} {
+		if takes&keywordAppliesTo(group.keyword, nil) != 0 {
+			b |= group.bounds
+		}
 	}
 	return b
 }

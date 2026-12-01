@@ -7,8 +7,6 @@
 package e2e_test
 
 import (
-	"maps"
-	"slices"
 	"strings"
 	"testing"
 
@@ -77,38 +75,42 @@ func TestStringConstUnion_NormalizesToItsEnumSpelling(t *testing.T) {
 	}
 }
 
-// TestStringConstUnion_ABoundBesideTheSetKeepsTheUnion pins a bound written
-// beside a union of string consts: the Union holds it, which an Enum has no
-// field for, so pass.ConstUnions leaves the union, while the enum spelling's
-// Enum keeps the bound verbatim. Neither carrier holds it, each leaving it to
-// the node it names (docs/compilers/openapi.md#string-const-union, GitHub
-// #1924, #1988).
-func TestStringConstUnion_ABoundBesideTheSetKeepsTheUnion(t *testing.T) {
+// TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum pins a bound written
+// beside a union of string consts: the union is one value-set conjunct with
+// the bound, so the compiled node is the Enum of the consts the bound admits,
+// holding the bound in its Constraints, as the enum spelling's Enum holds it,
+// keeping the union once as validation logic, which pass.ConstUnions leaves
+// as it is. Neither carrier holds the bound, each leaving it to the node it
+// names (docs/compilers/openapi.md#string-const-union, GitHub #1924, #1988).
+func TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum(t *testing.T) {
 	t.Parallel()
 	doc := compileComponentSpec(t, openapitest.ComponentSpec(`
-    Union: {oneOf: [{const: a}, {const: bb}], maxLength: 1}
-    Enum: {type: string, enum: [a, bb], maxLength: 1}
+    Union: {oneOf: [{const: a}, {const: b}], maxLength: 1}
+    Enum: {type: string, enum: [a, b], maxLength: 1}
     H:
       type: object
       properties:
-        u: {oneOf: [{const: a}, {const: bb}], maxLength: 1}
-        e: {type: string, enum: [a, bb], maxLength: 1}
+        u: {oneOf: [{const: a}, {const: b}], maxLength: 1}
+        e: {type: string, enum: [a, b], maxLength: 1}
 `))
 	got, diags := pass.ConstUnions{}.Run(t.Context(), doc)
 	require.Empty(t, diags)
-
 	want := &ir.Constraints{MaxLength: new(int64(1))}
 	for _, id := range []ir.TypeID{componentID("Union"), "type/anonymous/components/schemas/H/properties/u"} {
-		union, ok := got.Types[id].(*ir.Union)
-		require.True(t, ok, "%s stays a union, got %T", id, got.Types[id])
-		assert.Same(t, doc.Types[id], got.Types[id], id)
-		assert.Equal(t, want, union.Constraints, id)
-		assert.Empty(t, union.Unmodeled, id)
+		enum, ok := doc.Types[id].(*ir.Enum)
+		require.True(t, ok, "%s compiles to an enum, got %T", id, doc.Types[id])
+		assert.Same(t, enum, got.Types[id], "%s: the pass leaves it", id)
+		assert.Equal(t, ir.PrimitiveString, enum.ValueType, id)
+		require.Len(t, enum.Members, 2, id)
+		assert.Equal(t, []string{"a", "b"}, []string{enum.Members[0].Value.String, enum.Members[1].Value.String}, id)
+		assert.Equal(t, want, enum.Constraints, id)
+		assert.Equal(t, ir.ReasonValidationOnly, enum.Unmodeled["openapi:oneOf"].Reason, "%s keeps the union once", id)
 	}
 	for _, id := range []ir.TypeID{componentID("Enum"), "type/anonymous/components/schemas/H/properties/e"} {
 		enum, ok := got.Types[id].(*ir.Enum)
 		require.True(t, ok, "%s is an enum, got %T", id, got.Types[id])
-		assert.Equal(t, []string{"openapi:maxLength"}, slices.Sorted(maps.Keys(enum.Unmodeled)), id)
+		assert.Equal(t, want, enum.Constraints, id)
+		assert.Empty(t, enum.Unmodeled, id)
 	}
 	model, ok := typeByName(got, "H").(*ir.Model)
 	require.True(t, ok)

@@ -4,12 +4,14 @@
 package schema_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -122,6 +124,47 @@ func TestRestatedProperties_AnEntrySayingMoreComposes(t *testing.T) {
 			require.NotNil(t, model.Base, "%s %s", entry, name)
 			assert.Equal(t, componentID("Obj"), model.Base.Target, "%s %s", entry, name)
 			assert.NotEmpty(t, model.Properties, "%s %s: the entry's properties are its own", entry, name)
+		}
+	}
+}
+
+// TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike
+// holds an entry restating, as written, the property the schema its $ref names
+// declares in another document, in either order of the entries: each read in
+// its own document, the copy restates it where the two read alike, its
+// references landing on one target, and the position then declares no member
+// of its own; it says something where a relative $ref lands on each
+// document's own schema, or where the documents read schemas by another
+// dialect, and the member is folded there.
+func TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike(t *testing.T) {
+	t.Parallel()
+	common := "openapi: 3.1.0\ninfo: {title: c, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    X: {type: string, maxLength: 3}\n"
+	for name, tc := range map[string]struct {
+		version, declaration string
+		restates             bool
+	}{
+		"no reference":                       {"3.1.0", "{type: string}", true},
+		"a reference landing alike":          {"3.1.0", "{$ref: 'common.yaml#/components/schemas/X'}", true},
+		"a relative reference landing apart": {"3.1.0", "{$ref: '#/components/schemas/X'}", false},
+		"another dialect":                    {"3.0.3", "{type: string}", false},
+		"a reference alone, another dialect": {"3.0.3", "{$ref: 'common.yaml#/components/schemas/X'}", true},
+	} {
+		other := "openapi: " + tc.version + "\ninfo: {title: o, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
+			"    X: {type: integer}\n    S: {type: object, properties: {a: " + tc.declaration + "}}\n"
+		for _, refFirst := range []bool{true, false} {
+			entries := []string{"{$ref: 'other.yaml#/components/schemas/S'}", "{type: object, properties: {a: " + tc.declaration + "}}"}
+			if !refFirst {
+				entries[0], entries[1] = entries[1], entries[0]
+			}
+			root := openapitest.ComponentSpecVer("3.1.0", "    X: {type: boolean}\n    M: {allOf: ["+entries[0]+", "+entries[1]+"]}\n")
+			doc, diags, _ := compileFiles(t, map[string]string{"other.yaml": other, "common.yaml": common}, root,
+				openapi.Options{AllowExternalRefs: true})
+
+			openapitest.RequireNoErrorDiags(t, diags)
+			model, isModel := typeByName(doc, "M").(*ir.Model)
+			require.True(t, isModel, "%s, $ref first %t", name, refFirst)
+			declares := slices.ContainsFunc(model.Properties, func(property ir.Property) bool { return property.WireName == "a" })
+			assert.Equal(t, !tc.restates, declares, "%s, $ref first %t: M declares a member of its own", name, refFirst)
 		}
 	}
 }

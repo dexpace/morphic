@@ -166,7 +166,7 @@ func TestAllOf_ANodeHoldingMoreThanBoundsIsAdoptedInEitherOrder(t *testing.T) {
 			for _, order := range [][2]string{{tc.a, tc.b}, {tc.b, tc.a}} {
 				property, doc, diags := redeclared(t, order[0], order[1])
 
-				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/1/properties/v"), property.Type.Target)
+				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target)
 				assert.Empty(t, property.Unmodeled)
 				assert.Empty(t, diags)
 				node := doc.Types[property.Type.Target]
@@ -329,7 +329,7 @@ func TestAllOf_TheBindingCountPastTheDecimalRangeIsRefusedInEveryOrder(t *testin
 			require.Len(t, diags, 1, "%v %v: one report", order, beside)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity, "%v %v", order, beside)
 			assert.Equal(t, diag.UnpreservableConstruct, diags[0].Code, "%v %v", order, beside)
-			assert.Equal(t, jsontext.Pointer(at), diags[0].Provenance.Pointer, "%v %v", order, beside)
+			assert.Equal(t, jsontext.Pointer(at+"/maxLength"), diags[0].Provenance.Pointer, "%v %v: at the count", order, beside)
 		}
 	}
 }

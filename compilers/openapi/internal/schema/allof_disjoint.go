@@ -157,9 +157,10 @@ func readWords(read admitted) string {
 // contradictionShape describes what the refinement refinementValue of schema,
 // whose conjuncts share no value, lowered as, for diagDisjointConjuncts: the
 // closed empty Enum of sets sharing no member, else the value set elected
-// before them, else the union an inline principal writes,
-// else what the keywords beside the allOf write, a family or a type, else the
-// top type, where they write neither.
+// before them, else what the keywords beside the allOf write, a family or a
+// type, else the top type, where they write neither. No union is the
+// principal of conjuncts sharing no value: decide reads them so only where
+// none is (unionPrincipal).
 func contradictionShape(refinementValue refinement, schema *statement.Schema) string {
 	if refinementValue.sharesNoMember {
 		// The set elected lowers to the closed empty Enum, a const among them.
@@ -167,9 +168,6 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 	}
 	if won := electedSet(refinementValue, schema); won != "" {
 		return "the " + won + " it lowered as"
-	}
-	if refinementValue.principal != nil && refinementValue.principal.schema.Ref == nil && declaresUnion(refinementValue.principal.schema.Schema) {
-		return unionShape
 	}
 	if kinds := declaredInstanceTypes(schema); kinds != anyInstance {
 		return "the " + instanceWords(kinds) + " it lowered as"
@@ -336,7 +334,7 @@ func toldWhereWritten(loweringContext lowering.Ctx, st *statement.Statement) boo
 			return true
 		case st.Ref == nil && len(st.AllOf) > 0:
 			return conjunctsShareNothing(loweringContext, st.Schema)
-		case st.Ref == nil && (keepsDeadUnion(loweringContext, st.Schema) || keepsUnionApartFromBody(loweringContext, st.Schema)):
+		case st.Ref == nil && keepsDeadUnion(loweringContext, st.Schema):
 			return true
 		}
 		next, _ := declaredOf(loweringContext, st)
@@ -388,29 +386,11 @@ func unionAtoms(loweringContext lowering.Ctx, keyword string, branches []stateme
 }
 
 // nullShared reports whether the conjuncts of the allOf schema writes may share
-// a null: each may admit it wherever the IR holds it, as mayAdmitNull reads it,
-// so one keeping it out, a union none of whose branches admits it among them,
-// leaves none to share. Where the read passes the walk's budget, which
-// conjuncts it reached would follow their order, so each is read on its own:
-// one that keeps null out within its own budget decides, and otherwise they
-// share it.
+// a null: the schema's verdict admits it wherever the IR holds it, so one
+// keeping it out, a union none of whose branches admits it among them, leaves
+// none to share.
 func nullShared(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	nullsValue := newNulls(loweringContext)
-	nullsValue.variants = true
-	if nullReading := nullsValue.conjunct(loweringContext.Statements().Read(schema), nullSite{}); !nullsValue.conjuncts.Exhausted() {
-		return nullReading.admits(loweringContext)
-	}
-	keepsOut := func(read func(otherNulls *nulls) nullReading) bool {
-		anotherNulls := newNulls(loweringContext)
-		anotherNulls.variants = true
-		return read(&anotherNulls).forbids(loweringContext) && !anotherNulls.conjuncts.Exhausted()
-	}
-	if keepsOut(func(otherNulls *nulls) nullReading { return otherNulls.own(schema) }) {
-		return false
-	}
-	return !slices.ContainsFunc(conjunctsIn(loweringContext, schema), func(b *statement.Statement) bool {
-		return keepsOut(func(otherNulls *nulls) nullReading { return otherNulls.conjunct(b, nullSite{}) })
-	})
+	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext)
 }
 
 // empty reports whether a admits no value by itself, the null included as
@@ -422,13 +402,13 @@ func empty(loweringContext lowering.Ctx, a conjunctAtom) bool {
 	}
 	switch {
 	case a.st != nil:
-		return !mayAdmitNull(loweringContext, a.st, nil)
+		return !nullVerdictOf(loweringContext, a.st).mayAdmit(loweringContext)
 	case a.union != nil:
 		return !slices.ContainsFunc(a.union, func(b statement.Subschema) bool {
-			return mayAdmitNull(loweringContext, loweringContext.Statements().Subschema(b), nil)
+			return nullVerdictOf(loweringContext, loweringContext.Statements().Subschema(b)).mayAdmit(loweringContext)
 		})
 	default:
-		return typeNullVerdict(a.words) != nullAdmitted
+		return typeNullVerdict(a.words) != nullAdmittedByReference
 	}
 }
 
@@ -505,13 +485,6 @@ func pairApart(loweringContext lowering.Ctx, schema *statement.Schema) []string 
 	return pairReadingOf(loweringContext, schema).apart
 }
 
-// pairNullAlone reports whether the oneOf and the anyOf written for the
-// position schema, read as pairApart reads them, admit null and nothing else
-// together, neither admitting null alone by itself.
-func pairNullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return pairReadingOf(loweringContext, schema).nullAlone
-}
-
 // pairReading is what a position's oneOf and anyOf admit together: named
 // apart where nothing, and whether null alone.
 type pairReading struct {
@@ -527,7 +500,7 @@ func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) pairR
 			return pairReading{}
 		}
 		admissionReader := newAdmissionReader(loweringContext)
-		admissionReader.nullable = definesNullableAt(loweringContext, loweringContext.Statements().Read(schema))
+		admissionReader.nullable = definesNullableFor(loweringContext, schema)
 		pairReadsValue := pairReads{joint: admitted{kinds: kindAny}}
 		pairReadsValue.read(&admissionReader, "", schema)
 		for _, entry := range comp.entries {
@@ -566,11 +539,9 @@ func (p *pairReads) read(admissionReaderValue *admissionReader, at string, schem
 		read := admissionReaderValue.union(branches)
 		p.joint = p.joint.and(read)
 		p.nullUnion = p.nullUnion || read.reachable() && read.kinds == kindNull
-		word := readWords(read)
-		if !read.reachable() {
-			word = noValue
-		}
-		if word != "" {
+		// A union admitting no value leaves every branch of the other dead,
+		// so no union read here is one (readElectedUnion).
+		if word := readWords(read); word != "" {
 			p.names = append(p.names, strings.TrimPrefix(at+"/"+key, "/")+": "+word)
 		}
 	}

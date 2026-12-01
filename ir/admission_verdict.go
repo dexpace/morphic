@@ -12,15 +12,14 @@ import (
 )
 
 // verdict is one judgment a [ValueAdmissionReader] makes: its answer, and for
-// a yes whether it rests on a fact no reader read, a kept entry or an encoding
-// with no source vocabulary to ask, which a oneOf counts as unknown.
+// a no whether it rests only on members a model closed after composition does
+// not evaluate, which an anyOf's other variants may (unevaluatedOnly).
 type verdict struct {
-	admission Admission
-	unread    bool
+	admission       Admission
+	unevaluatedOnly bool
 }
 
-// admitted, refused and undecided are the three answers, a yes resting on no
-// unread fact.
+// admitted, refused and undecided are the three answers.
 func admitted() verdict  { return verdict{admission: AdmitsYes} }
 func refused() verdict   { return verdict{admission: AdmitsNo} }
 func undecided() verdict { return verdict{admission: AdmitsUnknown} }
@@ -33,17 +32,25 @@ func verdictOf(ok bool) verdict {
 	return refused()
 }
 
-// and is both judgments at once: no where either refuses, unknown where
-// either cannot say, and otherwise a yes resting on what either rests on.
+// and is both judgments at once: no where either refuses, resting only on
+// members left unevaluated where every no does, unknown where either cannot
+// say, and otherwise yes.
 func (judged verdict) and(other verdict) verdict {
 	switch {
 	case judged.admission == AdmitsNo || other.admission == AdmitsNo:
-		return refused()
+		return verdict{admission: AdmitsNo,
+			unevaluatedOnly: judged.leftUnevaluatedOrNotNo() && other.leftUnevaluatedOrNotNo()}
 	case judged.admission == AdmitsUnknown || other.admission == AdmitsUnknown:
 		return undecided()
 	default:
-		return verdict{admission: AdmitsYes, unread: judged.unread || other.unread}
+		return admitted()
 	}
+}
+
+// leftUnevaluatedOrNotNo reports whether judged is no refusal, or one resting
+// only on members left unevaluated.
+func (judged verdict) leftUnevaluatedOrNotNo() bool {
+	return judged.admission != AdmitsNo || judged.unevaluatedOnly
 }
 
 // capped is the judgment where a fact the reader cannot read bears on it: a
@@ -55,60 +62,56 @@ func (judged verdict) capped() verdict {
 	return judged
 }
 
-// sourceAnswer is an answer a source vocabulary gave, as a verdict: a yes or a
-// no is a fact read, and nil vocabulary leaves a yes resting on what it did
-// not read.
-func sourceAnswer(answer Admission, asked bool) verdict {
-	if !asked {
-		return verdict{admission: AdmitsYes, unread: true}
-	}
-	return verdict{admission: answer}
-}
-
 // keptEntryVerdict judges value against the entries unmodeled keeps, in key
 // order: an entry validating what the IR does not model, or a degraded one,
-// makes a yes unknown; a no_ir_home entry is vocabulary's to judge; any other
-// asserts nothing of a value.
-func keptEntryVerdict(unmodeled Unmodeled, vocabulary SourceVocabularyAdmissionReader, value *Value) verdict {
+// makes a yes unknown; a no_ir_home entry is sourceFormats' to judge; any other
+// asserts nothing of a value. A node keeping none, as most do, costs no
+// allocation.
+func keptEntryVerdict(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions, value *Value) verdict {
 	judged := admitted()
+	if len(unmodeled) == 0 {
+		return judged
+	}
 	for _, key := range slices.Sorted(maps.Keys(unmodeled)) {
 		entry := unmodeled[key]
 		switch entry.Reason {
 		case ReasonValidationOnly, ReasonDegradedLowering:
 			judged = judged.capped()
 		case ReasonNoIRHome:
-			judged = judged.and(askKeptEntry(vocabulary, key, entry, value))
+			judged = judged.and(askKeptEntry(sourceFormats, key, entry, value))
 		case ReasonVendorExtension, ReasonOutOfScope:
 		}
 	}
 	return judged
 }
 
-// askKeptEntry is vocabulary's judgment of value against a kept no_ir_home
-// entry, unread where there is no vocabulary.
-func askKeptEntry(vocabulary SourceVocabularyAdmissionReader, key string, entry UnmodeledEntry, value *Value) verdict {
-	if vocabulary == nil {
-		return sourceAnswer(AdmitsUnknown, false)
+// askKeptEntry is sourceFormats' judgment of value against a kept no_ir_home
+// entry, unknown where there is no source format to ask.
+func askKeptEntry(sourceFormats SourceFormatAdmissions, key string, entry UnmodeledEntry, value *Value) verdict {
+	if sourceFormats == nil {
+		return undecided()
 	}
-	return sourceAnswer(vocabulary.AdmitsUnderKeptEntry(key, entry, *value), true)
+	return verdict{admission: sourceFormats.AdmitsUnderUnmodeledEntry(key, entry, *value)}
 }
 
-// askEncoding is vocabulary's judgment of value against an encoding, unread
-// where there is no vocabulary.
-func askEncoding(vocabulary SourceVocabularyAdmissionReader, encoding *Encoding, value *Value) verdict {
-	if vocabulary == nil {
-		return sourceAnswer(AdmitsUnknown, false)
+// askEncoding is sourceFormats' judgment of value against an encoding, unknown
+// where there is no source format to ask.
+func askEncoding(sourceFormats SourceFormatAdmissions, encoding *Encoding, value *Value) verdict {
+	if sourceFormats == nil {
+		return undecided()
 	}
-	return sourceAnswer(vocabulary.AdmitsUnderEncoding(encoding, *value), true)
+	return verdict{admission: sourceFormats.AdmitsUnderEncoding(encoding, *value)}
 }
 
 // intersectionVerdict judges value against an intersection of bounds: no where
 // an agreeing keyword refuses it, unknown where a conflicting keyword applies
 // to a value of its kind and it would otherwise say yes.
 func intersectionVerdict(bounds ConstraintIntersection, value *Value, depth int) verdict {
-	conflicting := bounds.ConflictingKeywords()
-	judged := constraintsVerdict(bounds.Constraints().WithoutKeywords(conflicting...), value, depth)
-	for _, keyword := range conflicting {
+	if bounds.conflicting == 0 {
+		return constraintsVerdict(bounds.constraints, value, depth)
+	}
+	judged := constraintsVerdict(bounds.AgreedConstraints(), value, depth)
+	for _, keyword := range bounds.ConflictingKeywords() {
 		if keywordBinds(keyword, value.Kind) {
 			judged = judged.capped()
 		}
@@ -117,14 +120,14 @@ func intersectionVerdict(bounds ConstraintIntersection, value *Value, depth int)
 }
 
 // keywordBinds reports whether keyword bounds a value of kind: a number's
-// bounds and digits a number, a length or a pattern a text, a length bytes too,
-// an item count a list and a member count an object. Every other kind JSON
-// Schema leaves the keyword to ignore.
+// bounds and digits a number, an infinity or NaN, a length or a pattern a
+// text, a length bytes too, an item count a list and a member count an
+// object. Every other kind JSON Schema leaves the keyword to ignore.
 func keywordBinds(keyword ConstraintKeyword, kind ValueKind) bool {
 	switch keyword {
 	case ConstraintKeywordMin, ConstraintKeywordExclusiveMin, ConstraintKeywordMax, ConstraintKeywordExclusiveMax,
 		ConstraintKeywordMultipleOf, ConstraintKeywordPrecision, ConstraintKeywordScale:
-		return kind == ValueNumber
+		return kind == ValueNumber || isNonFinite(kind)
 	case ConstraintKeywordMinLength, ConstraintKeywordMaxLength:
 		return kind == ValueString || kind == ValueBytes
 	case ConstraintKeywordPattern, ConstraintKeywordPatternMessage:
@@ -138,6 +141,16 @@ func keywordBinds(keyword ConstraintKeyword, kind ValueKind) bool {
 	}
 }
 
+// ConstraintsAdmit judges value against the keywords of constraints alone, as
+// a [ValueAdmissionReader] judges the bounds beside a type: no where a bound
+// or a count binding a value of its kind excludes it, unknown where a pattern,
+// a precision or a scale, which ir does not read, would otherwise admit it,
+// and yes otherwise, a keyword of another kind saying nothing. Nil
+// constraints admit every value.
+func ConstraintsAdmit(constraints *Constraints, value Value) Admission {
+	return constraintsVerdict(constraints, &value, 0).admission
+}
+
 // constraintsVerdict judges value against every keyword of constraints that
 // bounds a value of its kind: a bound or a count excluding it refuses it, a
 // pattern, a precision or a scale, which ir does not read, answers unknown, and
@@ -147,8 +160,8 @@ func constraintsVerdict(constraints *Constraints, value *Value, depth int) verdi
 		return admitted()
 	}
 	switch value.Kind {
-	case ValueNumber:
-		return numberVerdict(constraints, value.Number)
+	case ValueNumber, ValueInfinity, ValueNegativeInfinity, ValueNaN:
+		return numberVerdict(constraints, value)
 	case ValueString:
 		judged := verdictOf(within(int64(utf8.RuneCountInString(value.String)), constraints.MinLength, constraints.MaxLength))
 		if constraints.Pattern != "" {
@@ -165,21 +178,25 @@ func constraintsVerdict(constraints *Constraints, value *Value, depth int) verdi
 		return judged
 	case ValueObject:
 		return verdictOf(within(int64(len(value.Object)), constraints.MinProperties, constraints.MaxProperties))
-	case ValueNull, ValueBool, ValueSymbol, ValueRefKind, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
+	case ValueNull, ValueBool, ValueSymbol, ValueRefKind, ValueConstructor:
 		return admitted()
 	default:
 		return admitted()
 	}
 }
 
-// numberVerdict judges a number against the numeric keywords of constraints:
-// each bound, then multipleOf (IsMultipleOf), and a precision or a scale, which
-// ir does not read, as unknown. A bound or a number no Decimal holds is
-// unknown too.
-func numberVerdict(constraints *Constraints, number BigVal) verdict {
-	decimal, err := number.Decimal()
-	if err != nil {
-		return undecided()
+// numberVerdict judges a number, an infinity or NaN against the numeric
+// keywords of constraints: each bound (numericOrder), then multipleOf
+// (multipleOfVerdict), and a precision or a scale, which ir does not read, as
+// unknown. A bound or a number no Decimal holds is unknown too.
+func numberVerdict(constraints *Constraints, value *Value) verdict {
+	var decimal Decimal
+	if value.Kind == ValueNumber {
+		read, err := value.Number.Decimal()
+		if err != nil {
+			return undecided()
+		}
+		decimal = read
 	}
 	judged := admitted()
 	for _, bound := range []struct {
@@ -199,20 +216,52 @@ func numberVerdict(constraints *Constraints, number BigVal) verdict {
 			judged = judged.and(undecided())
 			continue
 		}
-		judged = judged.and(verdictOf(bound.holds(decimal.Cmp(limit))))
+		order, ordered := numericOrder(value.Kind, decimal, limit)
+		judged = judged.and(verdictOf(ordered && bound.holds(order)))
 	}
 	if constraints.MultipleOf != nil {
-		step, err := constraints.MultipleOf.Decimal()
-		if err != nil {
-			judged = judged.and(undecided())
-		} else {
-			judged = judged.and(verdict{admission: IsMultipleOf(decimal, step)})
-		}
+		judged = judged.and(multipleOfVerdict(*constraints.MultipleOf, value.Kind, decimal))
 	}
 	if constraints.Precision != nil || constraints.Scale != nil {
 		judged = judged.capped()
 	}
 	return judged
+}
+
+// numericOrder is how a value of kind, decimal where it is a number, compares
+// with a finite limit, as Decimal.Cmp answers: an infinity lies past every
+// limit on its side, and NaN is ordered against none, so ordered is false and
+// no bound holds it.
+func numericOrder(kind ValueKind, decimal, limit Decimal) (order int, ordered bool) {
+	switch kind {
+	case ValueNumber:
+		return decimal.Cmp(limit), true
+	case ValueInfinity:
+		return 1, true
+	case ValueNegativeInfinity:
+		return -1, true
+	case ValueNaN, ValueNull, ValueBool, ValueString, ValueBytes, ValueSymbol, ValueList, ValueObject, ValueRefKind, ValueConstructor:
+		// numberVerdict asks of a number, an infinity or NaN alone.
+		return 0, false
+	default:
+		return 0, false
+	}
+}
+
+// multipleOfVerdict judges a value of kind, decimal where it is a number,
+// against the step multipleOf: a number as MultipleOfAdmits says, and an
+// infinity or NaN, which no division by a step makes an integer, refused. A
+// step no Decimal holds is unknown.
+func multipleOfVerdict(multipleOf BigVal, kind ValueKind, decimal Decimal) verdict {
+	step, err := multipleOf.Decimal()
+	switch {
+	case err != nil:
+		return undecided()
+	case kind != ValueNumber:
+		return refused()
+	default:
+		return verdict{admission: MultipleOfAdmits(step, decimal)}
+	}
 }
 
 // within reports whether n lies between the inclusive counts low and high,
@@ -240,14 +289,59 @@ func distinctVerdict(values []Value, depth int) verdict {
 
 // sameValueVerdict judges whether a and b are one JSON value, a number by its
 // magnitude and an object whatever its members' order: unknown where either
-// cannot be spelled canonically.
+// cannot be spelled canonically. Two scalars compare as their spellings would,
+// without spelling them (sameScalar).
 func sameValueVerdict(a, b *Value, depth int) verdict {
+	if same, compared := sameScalar(a, b); compared {
+		return verdictOf(same)
+	}
 	x, okX := canonicalValue(a, depth)
 	y, okY := canonicalValue(b, depth)
 	if !okX || !okY {
 		return undecided()
 	}
 	return verdictOf(x == y)
+}
+
+// CanonicalValueSpelling spells value as one JSON text whatever its spelling,
+// the one reading of whether two values are one JSON value: a number by its
+// Decimal, so 1 and 1.0 spell alike, and an object's members sorted by name,
+// so their order does not count. It reports false for a value JSON does not
+// spell (bytes, a symbol, a reference, a constructor, a non-finite number), a
+// number no Decimal holds, and one nested past maxAdmitsDepth.
+func CanonicalValueSpelling(value Value) (string, bool) {
+	return canonicalValue(&value, 0)
+}
+
+// sameScalar reports whether a and b, each a null, a bool, a string or a
+// number, are one value, as their canonical spellings say: two kinds never,
+// two numbers by magnitude. compared is false where either is of another kind
+// or a number no Decimal holds, which only spelling them decides.
+func sameScalar(a, b *Value) (same, compared bool) {
+	if !spelledAlone(a.Kind) || !spelledAlone(b.Kind) {
+		return false, false
+	}
+	switch {
+	case a.Kind != b.Kind:
+		return false, true
+	case a.Kind == ValueBool:
+		return a.Bool == b.Bool, true
+	case a.Kind == ValueString:
+		return a.String == b.String, true
+	case a.Kind == ValueNumber:
+		x, errX := a.Number.Decimal()
+		y, errY := b.Number.Decimal()
+		return x.Cmp(y) == 0, errX == nil && errY == nil
+	default:
+		return true, true // two nulls
+	}
+}
+
+// spelledAlone reports whether a value of kind is a JSON scalar, which
+// canonicalValue spells from itself alone: a null, a bool, a string or a
+// number.
+func spelledAlone(kind ValueKind) bool {
+	return kind == ValueNull || kind == ValueBool || kind == ValueString || kind == ValueNumber
 }
 
 // canonicalValue spells value as one JSON text whatever its spelling: a number
@@ -267,7 +361,10 @@ func canonicalValue(value *Value, depth int) (string, bool) {
 		return strconv.Quote(value.String), true
 	case ValueNumber:
 		decimal, err := value.Number.Decimal()
-		return decimal.String(), err == nil
+		if err != nil {
+			return "", false
+		}
+		return decimal.String(), true
 	case ValueList:
 		parts := make([]string, len(value.List))
 		for i := range value.List {

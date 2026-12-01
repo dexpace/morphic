@@ -104,12 +104,12 @@ func TestElection_TwoRefsWrittenAlikeGoByTheirEntries(t *testing.T) {
 // TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads holds that of two
 // entries admitting alike, the pick turns on the keywords a node reads from
 // its principal alone, whichever is written first: one writing all the other
-// does and more is the principal, keeping nothing, and two
-// writing them otherwise, or one keyword with values that differ, elect
-// neither, the position the string both admit, or the top type where they
-// admit an array, keeping a type both write alike once, or both whole where
-// they write one keyword apart. The node reads the content either writes; a
-// group written otherwise keeps one entry whole.
+// does and more is the principal, keeping nothing, and two writing them
+// otherwise, or one keyword with values that differ, elect neither, the
+// position the string both admit, or the top type where they admit an array,
+// keeping no type naming the string it is, or both whole where they write
+// one keyword apart. The node reads the content either writes; a group
+// written otherwise keeps one entry whole.
 func TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -126,12 +126,11 @@ func TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads(t *testing.T) {
 			"{type: string, contentMediaType: application/json, contentSchema: {type: object}}", ir.KindScalar,
 			map[string]ir.UnmodeledReason{entryKey(0): ir.ReasonNoIRHome}, ""},
 		{"OtherContent", "{type: string, contentEncoding: base64}",
-			"{type: string, contentMediaType: application/json}", ir.KindPrimitive, map[string]ir.UnmodeledReason{
-				"openapi:type": ir.ReasonDegradedLowering,
-			}, ir.PrimitiveString},
+			"{type: string, contentMediaType: application/json}", ir.KindPrimitive, nil, ir.PrimitiveString},
 		{"DisagreeingContent", "{type: string, contentMediaType: application/json}",
-			"{type: string, contentMediaType: text/plain}", ir.KindPrimitive, degradedKept(entryKey(0), entryKey(1)),
-			ir.PrimitiveString},
+			"{type: string, contentMediaType: text/plain}", ir.KindPrimitive, map[string]ir.UnmodeledReason{
+				entryKey(0): ir.ReasonNoIRHome, entryKey(1): ir.ReasonNoIRHome,
+			}, ir.PrimitiveString},
 		{"DisagreeingTuple", "{type: array, prefixItems: [{type: string}]}",
 			"{type: array, prefixItems: [{type: integer}]}", ir.KindPrimitive, degradedKept(entryKey(0), entryKey(1)),
 			ir.PrimitiveAny},

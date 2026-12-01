@@ -41,8 +41,8 @@ type Types struct {
 	pending    []Settlement
 	// reported counts the entries of refused that Finish has reported.
 	reported int
-	// minted counts the nodes Register added, so settle can tell them from a
-	// node a settlement wrote past it.
+	// minted counts the nodes Register and PrimitiveRef added, so settle can
+	// tell them from a node a settlement wrote past both.
 	minted int
 	// registered holds the IDs Register stores while a settlement runs, whose
 	// aliases settle copies once it returns.
@@ -166,6 +166,20 @@ func (t *Types) claimSpace(id ir.TypeID, minted bool) {
 // so a caller must not rely on build running — it is the interning table, not a
 // constructor.
 func (t *Types) Intern(pointer string, id ir.TypeID, build func() ir.TypeDef) ir.TypeID {
+	return t.intern(pointer, id, build, false)
+}
+
+// InternMinted is Intern for a node a lowering mints at coordinate, a key no
+// source pointer spells, in a namespace of minted nodes: a position lowered
+// in place of another, which stands where that one would but holds no source
+// coordinate of its own.
+func (t *Types) InternMinted(coordinate string, id ir.TypeID, build func() ir.TypeDef) ir.TypeID {
+	return t.intern(coordinate, id, build, true)
+}
+
+// intern is Intern and InternMinted, minted saying which namespace id claims
+// (claimSpace).
+func (t *Types) intern(pointer string, id ir.TypeID, build func() ir.TypeDef, minted bool) ir.TypeID {
 	if existing, ok := t.byPointer[pointer]; ok {
 		return existing
 	}
@@ -174,7 +188,7 @@ func (t *Types) Intern(pointer string, id ir.TypeID, build func() ir.TypeDef) ir
 		return id
 	}
 
-	t.claimSpace(id, false)
+	t.claimSpace(id, minted)
 	t.claimID(id, pointer)
 	t.byPointer[pointer] = id
 	td := build() // may recurse; a self-reference hits byPointer above
@@ -284,6 +298,7 @@ func (t *Types) Building(id ir.TypeID) bool {
 func (t *Types) PrimitiveRef(primitiveKind ir.PrimitiveKind) ir.TypeRef {
 	id := ir.PrimitiveTypeID(primitiveKind)
 	if _, ok := t.reg[id]; !ok {
+		t.minted++
 		t.reg[id] = &ir.Primitive{
 			ID:            id,
 			Provenance:    ir.Provenance{Source: ir.NoSource},

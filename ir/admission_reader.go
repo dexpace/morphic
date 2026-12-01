@@ -3,14 +3,16 @@
 
 package ir
 
-// SourceVocabularyAdmissionReader answers what ir cannot read, in the caller's
-// own vocabulary: an encoding names a format ir holds no grammar of, and a
-// kept no_ir_home entry a keyword ir has no field for.
-type SourceVocabularyAdmissionReader interface {
+// SourceFormatAdmissions answers what ir cannot read, in the terms of the
+// source format the IR was compiled from: an encoding names a format ir holds
+// no grammar of, and a kept no_ir_home entry a keyword ir has no field for
+// (docs/ir/values.md#admission-verdicts).
+type SourceFormatAdmissions interface {
 	// AdmitsUnderEncoding judges value against an encoding ir does not read.
 	AdmitsUnderEncoding(encoding *Encoding, value Value) Admission
-	// AdmitsUnderKeptEntry judges value against a no_ir_home entry a node keeps.
-	AdmitsUnderKeptEntry(key string, entry UnmodeledEntry, value Value) Admission
+	// AdmitsUnderUnmodeledEntry judges value against a no_ir_home entry a node
+	// keeps.
+	AdmitsUnderUnmodeledEntry(key string, entry UnmodeledEntry, value Value) Admission
 }
 
 // maxAdmitsDepth bounds how deep into a value a [ValueAdmissionReader]
@@ -18,34 +20,27 @@ type SourceVocabularyAdmissionReader interface {
 // unknown.
 const maxAdmitsDepth = 64
 
-// ValueAdmissionReader judges values against the types one lookup finds: yes
-// only where it has read every fact the IR holds about the type that bears on
-// the value, no where one of those facts refuses it, and unknown otherwise. It
-// reads each alias chain's facts, and each model's composition, once for the
-// life of the reader, and is not safe for concurrent use.
+// ValueAdmissionReader judges values against the types one lookup finds, each
+// answer an [Admission] (docs/ir/values.md#admission-verdicts). It reads each
+// alias chain's facts once for the life of the reader, and each node and
+// model's composition once an Admits call, since what a model holds may change
+// between calls while a compiler settles its members. It is not safe for
+// concurrent use.
 type ValueAdmissionReader struct {
-	node             func(TypeID) (TypeDef, bool)
-	aliasChains      *AliasChainIndex
-	sourceVocabulary SourceVocabularyAdmissionReader
+	node          func(TypeID) (TypeDef, bool)
+	aliasChains   *AliasChainIndex
+	sourceFormats SourceFormatAdmissions
 	// chains holds what each alias chain adds to the type it ends on.
 	chains *AliasChainAnswers[*aliasChainFacts]
-	// nodes holds each node node has found, nil where it found none.
-	nodes map[TypeID]TypeDef
-	// models holds what each model judged reads of its composition.
-	models map[TypeID]*modelFacts
 }
 
 // NewValueAdmissionReader returns a reader over the types node finds, reading
 // alias chains through aliasChains, an index over the same types, and asking
-// sourceVocabulary, which may be nil, what ir cannot read. With no vocabulary,
-// a yes resting on an unread fact stays a yes, but a oneOf counts it as
-// unknown.
+// sourceFormats, which may be nil, what ir cannot read. Where it is nil, what
+// it would be asked answers unknown.
 func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *AliasChainIndex,
-	sourceVocabulary SourceVocabularyAdmissionReader) *ValueAdmissionReader {
-	reader := &ValueAdmissionReader{
-		node: node, aliasChains: aliasChains, sourceVocabulary: sourceVocabulary,
-		nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{},
-	}
+	sourceFormats SourceFormatAdmissions) *ValueAdmissionReader {
+	reader := &ValueAdmissionReader{node: node, aliasChains: aliasChains, sourceFormats: sourceFormats}
 	reader.chains = NewAliasChainAnswers(aliasChains,
 		func(TypeID, TypeDef) *aliasChainFacts { return &aliasChainFacts{} }, addAliasFacts)
 	return reader
@@ -55,27 +50,75 @@ func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *Ali
 // from a union's variant, never from a Base on an alias chain, and the top
 // type a chain ends on admits it whatever ref says.
 func (reader *ValueAdmissionReader) Admits(ref TypeRef, value Value) Admission {
-	call := admissionCall{reader: reader, memo: map[admissionKey]verdict{}}
-	return call.judgeRef(ref, &value, 0).admission
+	return reader.AdmitsAtPosition(ref, nil, value)
 }
 
-// nodeOf returns the node at id, reading it once for the life of the reader,
-// nil where there is none.
-func (reader *ValueAdmissionReader) nodeOf(id TypeID) TypeDef {
-	if typeDef, read := reader.nodes[id]; read {
-		return typeDef
+// AdmitsAtPosition judges value at a position typed ref that declares the
+// bounds own beside its type, nil where it declares none: against the type,
+// as Admits does, and against own, each bound binding a value of its kind
+// (ConstraintsAdmit).
+func (reader *ValueAdmissionReader) AdmitsAtPosition(ref TypeRef, own *Constraints, value Value) Admission {
+	judged, leaf := reader.judgeLeaf(ref, &value)
+	if !leaf {
+		judged = reader.judgeWhole(ref, value)
 	}
+	return judged.and(constraintsVerdict(own, &value, 0)).admission
+}
+
+// judgeLeaf judges value against the type ref names where its alias chain
+// ends on a leaf (leafVerdict), which no walk of the value's nodes needs, and
+// reports false for any other type. It keeps no state, so it allocates
+// nothing of its own.
+func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (verdict, bool) {
+	if value.Kind == ValueNull && ref.Nullable {
+		return admitted(), true
+	}
+	facts, held := reader.chains.AnswerFor(ref.Target)
+	if !held {
+		return undecided(), true
+	}
+	end, _, _ := reader.aliasChains.ChainEnd(ref.Target)
+	node := reader.nodeAt(end)
+	if node == nil {
+		return verdict{}, false
+	}
+	local, leaf := leafVerdict(node, reader.sourceFormats, value, 0)
+	if !leaf {
+		return verdict{}, false
+	}
+	return facts.judge(reader.sourceFormats, value, 0).and(local), true
+}
+
+// judgeWhole judges value against the type ref names by a walk of the
+// value's nodes, holding what the walk reads for this call alone.
+func (reader *ValueAdmissionReader) judgeWhole(ref TypeRef, value Value) verdict {
+	call := admissionCall{reader: reader, memo: map[admissionKey]verdict{}, nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{}}
+	return call.judgeRef(ref, &value, 0)
+}
+
+// nodeAt returns the node the lookup finds at id, nil where there is none.
+func (reader *ValueAdmissionReader) nodeAt(id TypeID) TypeDef {
 	typeDef, held := reader.node(id)
 	if !held || IsNilTypeDef(typeDef) {
-		typeDef = nil
+		return nil
 	}
-	reader.nodes[id] = typeDef
+	return typeDef
+}
+
+// nodeOf returns the node at id, reading it once for the call, nil where
+// there is none.
+func (call *admissionCall) nodeOf(id TypeID) TypeDef {
+	if typeDef, read := call.nodes[id]; read {
+		return typeDef
+	}
+	typeDef := call.reader.nodeAt(id)
+	call.nodes[id] = typeDef
 	return typeDef
 }
 
 // lookup is nodeOf in the form a flattening reads.
-func (reader *ValueAdmissionReader) lookup(id TypeID) (TypeDef, bool) {
-	typeDef := reader.nodeOf(id)
+func (call *admissionCall) lookup(id TypeID) (TypeDef, bool) {
+	typeDef := call.nodeOf(id)
 	return typeDef, typeDef != nil
 }
 
@@ -88,10 +131,14 @@ type admissionKey struct {
 
 // admissionCall is one Admits call's state: the answers its walks have
 // settled, by type and value node, so a type reached by two paths is judged
-// once against each node.
+// once against each node, and the nodes and models' compositions it has read.
 type admissionCall struct {
 	reader *ValueAdmissionReader
 	memo   map[admissionKey]verdict
+	// nodes holds each node the call has read, nil where the lookup found none.
+	nodes map[TypeID]TypeDef
+	// models holds what each model judged reads of its composition.
+	models map[TypeID]*modelFacts
 }
 
 // judgeRef judges the value node value, depth levels into the value, against
@@ -122,5 +169,5 @@ func (call *admissionCall) throughChain(ref TypeRef, value *Value, depth int) (v
 		return undecided(), "", false
 	}
 	end, _, _ := call.reader.aliasChains.ChainEnd(ref.Target)
-	return facts.judge(call.reader.sourceVocabulary, value, depth), end, true
+	return facts.judge(call.reader.sourceFormats, value, depth), end, true
 }

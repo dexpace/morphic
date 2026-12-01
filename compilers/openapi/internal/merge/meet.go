@@ -45,15 +45,15 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 		return base.ref.Target
 	}
 	all := append([]member{base}, partners...)
-	nodes := make([]ir.TypeDef, len(all))
-	reg := registry{b.f.g.resolve}
+	nodes, written := make([]ir.TypeDef, len(all)), make([]ir.Provenance, len(all))
+	reg := b.f.g.registry()
 	for k, member := range all {
 		td, ok := reg.resolve(member.ref.Target)
 		if !ok {
 			b.failed = true
 			return base.ref.Target
 		}
-		nodes[k] = td
+		nodes[k], written[k] = td, td.Common().Provenance
 	}
 	stop := reg.sharedLink(nodes...)
 	for k, td := range nodes {
@@ -62,16 +62,98 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 	if k := slices.IndexFunc(nodes, isLiteral); k > 0 {
 		all[0], all[k], nodes[0], nodes[k] = all[k], all[0], nodes[k], nodes[0]
 	}
+	if _, bare := nodes[0].(*ir.Primitive); bare && len(nodes) == 2 {
+		// A bare kind meets only an alias keeping a format (formatMeetKind),
+		// which the node is built from.
+		all[0], all[1], nodes[0], nodes[1] = all[1], all[0], nodes[1], nodes[0]
+	}
 	built, ok := b.build(all, nodes, pointer, depth)
 	if !ok {
 		b.failed = true
 		return base.ref.Target
 	}
 	built = b.adoptInto(built, all, nodes)
-	if reflect.DeepEqual(built, nodes[0]) {
-		return all[0].ref.Target
+	if reused, ok := reusedNode(built, all, nodes, written); ok {
+		return reused
+	}
+	if scalar, alias := built.(*ir.Scalar); alias && scalar.Base != nil && aliasAddsNothingBeyondBase(scalar, false) {
+		return scalar.Base.Target
+	}
+	if enum, ok := built.(*ir.Enum); ok && len(enum.Members) == 0 {
+		b.keepValueSets(enum, all)
 	}
 	return b.mint(pointer, built, nil)
+}
+
+// everyAdmitsNull reports whether every member's reference admits null, so two
+// value sets sharing no other member meet at null alone (typeJudge.nullMeet).
+func everyAdmitsNull(all []member) bool {
+	return !slices.ContainsFunc(all, func(memberValue member) bool { return !memberValue.ref.Nullable })
+}
+
+// keepValueSets keeps on enum, the closed enum of no member value sets
+// sharing null alone meet in, the set each declaration the model holds alone
+// gives, verbatim, as one position keeps each set its allOf writes: under its
+// own key (keptDeclarationKey), each with an info. A set another model's
+// declaration brings stays there. A dry run keeps nothing.
+func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
+	if b.dry {
+		return
+	}
+	for _, memberValue := range all {
+		declaration := b.f.decls[memberValue.decl]
+		if declaration.via != nil {
+			continue
+		}
+		at := declaration.property.Provenance
+		for _, diagnostic := range b.f.g.keepVerbatim(&enum.Unmodeled, keptDeclarationKey(b.f.field, at.Pointer), at, declaration.source) {
+			b.f.notes[memberValue.decl] = append(b.f.notes[memberValue.decl], note{sev: diagnostic.Severity, code: diagnostic.Code,
+				message: diagnostic.Message, at: diagnostic.Provenance})
+		}
+		b.f.note(memberValue.decl, ir.SeverityInfo, diag.DegradedConstruct,
+			"field %q admits null alone, the one value the value sets of its declarations share, as a closed enum "+
+				"of no member behind a nullable reference; the set the declaration at %s gives is kept verbatim "+
+				"under Unmodeled at that enum", b.f.merged.WireName, b.f.at(memberValue.decl, memberValue.decl))
+	}
+}
+
+// reusedNode returns the least target (compareWrittenTargets, each written
+// where written says) of the members all whose node, of nodes, is built but for
+// where it was declared (sitelessCopy), and false where none is: the meet names
+// a node a declaration already gives rather than minting a copy of it,
+// whichever declaration lists it first.
+func reusedNode(built ir.TypeDef, all []member, nodes []ir.TypeDef, written []ir.Provenance) (ir.TypeID, bool) {
+	var reused ir.TypeID
+	var reusedAt ir.Provenance
+	for k, td := range nodes {
+		target := all[k].ref.Target
+		if (reused == "" || compareWrittenTargets(target, written[k], reused, reusedAt) < 0) && sitelessCopy(built, td) {
+			reused, reusedAt = target, written[k]
+		}
+	}
+	return reused, reused != ""
+}
+
+// sitelessCopy reports whether a and b are nodes of one kind equal but for
+// where each was declared (siteless) and their enum members' IDs, notes
+// included, so naming one in the other's place loses nothing.
+func sitelessCopy(a, b ir.TypeDef) bool {
+	av, bv := reflect.ValueOf(a), reflect.ValueOf(b)
+	if av.Type() != bv.Type() {
+		return false
+	}
+	x, y := reflect.New(av.Type().Elem()).Elem(), reflect.New(bv.Type().Elem()).Elem()
+	x.Set(av.Elem())
+	y.Set(bv.Elem())
+	x.FieldByName("TypeCommon").Set(reflect.ValueOf(siteless(*a.Common())))
+	y.FieldByName("TypeCommon").Set(reflect.ValueOf(siteless(*b.Common())))
+	if members := x.FieldByName("Members"); members.IsValid() {
+		xm, _ := reflect.TypeAssert[[]ir.EnumMember](members)
+		ym, _ := reflect.TypeAssert[[]ir.EnumMember](y.FieldByName("Members"))
+		members.Set(reflect.ValueOf(idless(xm)))
+		y.FieldByName("Members").Set(reflect.ValueOf(idless(ym)))
+	}
+	return reflect.DeepEqual(x.Interface(), y.Interface())
 }
 
 // build returns nodes[0] holding what each of nodes[1:] adds: its members built
@@ -84,14 +166,22 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 		out := *n
 		return &out, len(nodes) == 2
 	case *ir.Scalar:
+		if bare, ok := nodes[len(nodes)-1].(*ir.Primitive); ok && len(nodes) == 2 {
+			return b.formatMeet(n, bare)
+		}
 		out := *n
 		return &out, sameKind[*ir.Scalar](nodes)
+	case *ir.Union:
+		// Unions meet only where their variants are the same (unionsAlike), so
+		// the node is the first's, holding the bounds every one says.
+		out := *n
+		return &out, sameKind[*ir.Union](nodes)
 	case *ir.Enum:
 		out := *n
 		out.Members = sharedBy(n.Members, nodes[1:])
 		valueType, narrowest := narrowestValueType(nodes)
 		out.ValueType = valueType
-		return &out, narrowest && len(out.Members) > 0
+		return &out, narrowest && (len(out.Members) > 0 || everyAdmitsNull(all))
 	case *ir.List:
 		out := *n
 		out.ElementType = b.settle(membersOf(all, nodes, func(list *ir.List) ir.TypeRef { return list.ElementType }), pointer+"/items", depth)
@@ -210,20 +300,25 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 				return ms[position.winner].ref
 			}
 		}
-		base, partners := position.meeting(all)
+		base, partners := position.meeting(all, unheldCopy(b.f, position))
 		target = b.meetNode(base, partners, pointer, depth+1)
+		if !b.dry {
+			markApart(b.f, position, all, target, depth+1)
+		}
 	}
-	ref := position.null(registry{b.f.g.resolve}, all, depth+1)
+	ref := position.null(b.f.g.registry(), all, depth+1)
 	ref.Target = target
 	return ref
 }
 
 // adoptInto returns built, the node nodes[0] stands for with its members built,
 // holding the bounds every node says together and what else each of nodes[1:]
-// adds: all a reference to each would read. A keyword or a field two give
-// differently is the first's, and the later one is reported where its
-// declaration is written and kept verbatim, as foldDocs keeps a property's. A
-// literal takes no bounds, since every node meeting it admits its value.
+// adds: all a reference to each would read. A field two give differently is
+// the first's, and the later one is reported where its declaration is written
+// and kept verbatim, as foldDocs keeps a property's; what they keep under
+// Unmodeled meets as meetEntries says, an enum of no member keeping each
+// declaration whole. A literal takes no bounds, since every node meeting it
+// admits its value.
 func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) ir.TypeDef {
 	sets := make([]*ir.Constraints, len(b.f.decls))
 	for k, td := range nodes {
@@ -239,13 +334,33 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		others[k] = *td.Common()
 	}
 	typeCommon := built.Common()
-	*typeCommon = adopt(*typeCommon, others, b.f.g.Walk, func(lost, kept int, field string, agrees func(k int) bool) {
-		b.differ(all[lost+1].decl, all[kept+1].decl, field, agreeingDeclarations(all[1:], agrees))
+	*typeCommon = adopt(*typeCommon, others, func(lost, kept int, field string, agrees func(k int) bool) {
+		b.differ(all[lost+1].decl, all[kept+1].decl, field, agreeingDeclarations(all, func(k int) bool {
+			return k == kept+1 || k > 0 && agrees(k-1)
+		}))
 	})
+	enum, isEnum := built.(*ir.Enum)
+	typeCommon.Unmodeled = b.meetEntries(typeCommon.Unmodeled, all, nodes, isEnum && len(enum.Members) == 0,
+		bindsText(b.f.g.registry(), built))
+	b.keepExamples(typeCommon.Examples, all, nodes)
 	if list, ok := built.(*ir.List); ok && list.Encoding == nil {
 		b.adoptEncoding(list, all, nodes)
 	}
 	return built
+}
+
+// keepExamples reports, as adoptInto reports a field, each of nodes[1:] giving
+// examples otherwise than the built node keeps, built: no node adopts another's
+// examples, which nothing shows it admits, so they are kept verbatim with
+// their declaration. Only a copy of the node built from (meeting) can give
+// any, as examples only one node gives leave two nodes no meet.
+func (b *builder) keepExamples(built []ir.Example, all []member, nodes []ir.TypeDef) {
+	gives := func(k int) bool { return k == 0 || sameExamples(nodes[k].Common().Examples, built) }
+	for k, td := range nodes[1:] {
+		if examples := td.Common().Examples; len(examples) > 0 && !sameExamples(examples, built) {
+			b.differ(all[k+1].decl, all[0].decl, "examples", agreeingDeclarations(all, gives))
+		}
+	}
 }
 
 // adoptEncoding sets on list, a list giving no encoding, the first one
@@ -270,9 +385,9 @@ func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef)
 }
 
 // disagree is folding.disagree, heard only where the build is not a dry run.
-func (b *builder) disagree(i, kept int, detail string, agrees func(j int) bool) {
+func (b *builder) disagree(i, kept int, field, detail string, agrees func(j int) bool) {
 	if !b.dry {
-		b.f.disagree(i, kept, detail, agrees)
+		b.f.disagree(i, kept, field, detail, agrees)
 	}
 }
 
@@ -287,7 +402,7 @@ func (b *builder) differ(decl, kept int, field string, agrees func(j int) bool) 
 	keptBy := keptDeclaration(b.f, kept, agrees, jointField)
 	notePair(b.f, decl, keptBy, ir.SeverityInfo, diag.DegradedConstruct, fmt.Sprintf(
 		"declarations of field %q give the %s of a type it holds differently; kept the one the declaration at %s "+
-			"gives over the one at %s, which %s", b.f.merged.WireName, field, b.f.at(keptBy, decl), b.f.at(decl, decl),
+			"gives over the one at %s, which %s", b.f.merged.WireName, field, atOf(b.f, keptBy, decl, jointField), atOf(b.f, decl, decl, jointField),
 		b.f.decls[decl].keptAs()), jointField)
 }
 

@@ -43,7 +43,7 @@ func modelDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema) 
 // entryDiscriminator is modelDiscriminator's reading of the entries of
 // schema, which writes no discriminator of its own.
 func entryDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema) writtenDiscriminator {
-	if declaresUnion(schema) || entryUnionIndexOf(loweringContext, schema).ok {
+	if _, elects := readConjunction(loweringContext, schema).electedUnion(); declaresUnion(schema) || elects {
 		return writtenDiscriminator{}
 	}
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {

@@ -126,6 +126,9 @@ func withoutEmptyKeys(doc *ir.Document) (*ir.Document, []ir.Diagnostic) {
 func families(doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []func() []ir.Diagnostic {
 	// Sorted once for the run, and written by no family.
 	live := liveTypeIDs(doc)
+	// Each alias chain is read once for the run, however many values and
+	// positions reach it.
+	chains := newAliasChains(doc)
 	// A family that ranges a map sorts its keys first. A new family takes a row of
 	// twoFindings in validate_determinism_test.go, which holds it to one order.
 	return []func() []ir.Diagnostic{
@@ -138,7 +141,7 @@ func families(doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []fun
 		func() []ir.Diagnostic { return checkCatchAllEncodingKeys(doc) },
 		func() []ir.Diagnostic { return checkPayloadRequired(doc) },
 		func() []ir.Diagnostic { return checkPropertyIDRefs(read.properties, read.refs, read.truncated) },
-		func() []ir.Diagnostic { return checkDiscriminators(doc, live, facts) },
+		func() []ir.Diagnostic { return checkDiscriminators(doc, live, facts, chains) },
 		func() []ir.Diagnostic { return checkRepeatedVariants(doc, live) },
 		func() []ir.Diagnostic { return checkDuplicateWireNames(doc, live) },
 		func() []ir.Diagnostic { return checkAmbiguousAliases(doc, live) },
@@ -149,9 +152,9 @@ func families(doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []fun
 		func() []ir.Diagnostic { return checkOneWay(doc) },
 		func() []ir.Diagnostic { return checkDefaultResponses(doc) },
 		func() []ir.Diagnostic { return checkArgsOutsideGraphQL(doc, live) },
-		func() []ir.Diagnostic { return checkBounds(doc, live) },
-		func() []ir.Diagnostic { return checkValues(doc, live) },
-		func() []ir.Diagnostic { return checkCompositionCyclesAndInfiniteTypes(doc, live) },
+		func() []ir.Diagnostic { return checkBounds(doc, chains, live) },
+		func() []ir.Diagnostic { return checkValues(doc, chains, live) },
+		func() []ir.Diagnostic { return checkCompositionCyclesAndInfiniteTypes(doc, chains, live) },
 	}
 }
 

@@ -32,7 +32,7 @@ func meetRegistry() map[ir.TypeID]ir.TypeDef {
 		return out
 	}
 	enum := func(id ir.TypeID, n int, values ...string) {
-		reg[id] = &ir.Enum{ID: id, Anonymous: true, Provenance: at(n),
+		reg[id] = &ir.Enum{ID: id, Anonymous: true, Provenance: at(n), Closed: true,
 			ValueType: ir.PrimitiveString, Members: members(n, values...)}
 	}
 	enum("type/ab", 0, "a", "b")
@@ -102,7 +102,7 @@ func TestFold_EnumsAreJudgedByTheValuesTheyShare(t *testing.T) {
 	}
 
 	got, reg, recorded := foldOf("type/ab", "type/bc")
-	require.Equal(t, composedAt(declaredAt(1)), got.Type.Target)
+	require.Equal(t, composedAt(foldKey), got.Type.Target)
 	enum, ok := reg[got.Type.Target].(*ir.Enum)
 	require.True(t, ok)
 	require.Len(t, enum.Members, 1)
@@ -123,7 +123,7 @@ func TestFold_ANarrowerListAdoptsTheBroadersDetail(t *testing.T) {
 	t.Parallel()
 	for _, order := range [][]ir.TypeID{{"type/ints-described", "type/i32s"}, {"type/i32s", "type/ints-described"}} {
 		got, reg, recorded := foldOf(order...)
-		require.Equal(t, composedAt(declaredAt(1)), got.Type.Target, "%v", order)
+		require.Equal(t, composedAt(foldKey), got.Type.Target, "%v", order)
 		list, ok := reg[got.Type.Target].(*ir.List)
 		require.True(t, ok, "%v", order)
 		assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, "%v", order)
@@ -191,9 +191,9 @@ func TestFold_ContainersOfModelsComposeTheirMembers(t *testing.T) {
 	} {
 		for _, order := range [][]ir.TypeID{{tc.a, tc.b}, {tc.b, tc.a}} {
 			got, reg, recorded := foldOf(order...)
-			require.Equal(t, composedAt(declaredAt(1)), got.Type.Target, "%v", order)
+			require.Equal(t, composedAt(foldKey), got.Type.Target, "%v", order)
 			member := tc.member(reg[got.Type.Target])
-			require.Equal(t, composedAt(declaredAt(1)+tc.at), member.Target, "%v", order)
+			require.Equal(t, composedAt(foldKey+tc.at), member.Target, "%v", order)
 			model, ok := reg[member.Target].(*ir.Model)
 			require.True(t, ok, "%v", order)
 			assert.ElementsMatch(t, []ir.TypeID{"type/A", "type/B"}, targetsOf(model.Mixins), "%v", order)
@@ -236,36 +236,58 @@ func TestFold_AMeetingNoNodeHoldsKeepsTheWinner(t *testing.T) {
 }
 
 // TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept pins a detail two
-// declarations meeting the winner each add, differently: the minted node takes
-// the later's, and the earlier is reported, naming the detail as a document
-// spells it, and kept, its narrower element still adopted. The report names
-// as kept the first written of the declarations giving the detail kept, so a
-// fourth agreeing with the third, written after it, changes nothing.
+// declarations meeting the winner each add, differently. The two are copies
+// differing in a note, so the minted node takes the note of the copy written
+// first, whichever declaration that is (GitHub #2099), and the other is
+// reported, naming the detail as a document spells it, and kept, its narrower
+// element still adopted. The report names as kept the first written of the
+// declarations giving the detail kept, so a fourth agreeing with the copy
+// "one", written after both, changes nothing.
 func TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept(t *testing.T) {
 	t.Parallel()
 	for name, targets := range map[string][]ir.TypeID{
 		"three declarations": {"type/ints-min", "type/i32s-one", "type/i32s-other"},
-		"a fourth agreeing":  {"type/ints-min", "type/i32s-one", "type/i32s-other", "type/i32s-other-again"},
+		"a fourth agreeing":  {"type/ints-min", "type/i32s-one", "type/i32s-other", "type/i32s-one-again"},
 	} {
-		reg := meetRegistry()
-		reg["type/ints-min"] = &ir.List{ID: "type/ints-min", Anonymous: true, Provenance: ptrAt(declaredAt(0)),
-			ElementType: primitiveRef(ir.PrimitiveInteger), Constraints: &ir.Constraints{MinItems: new(int64(1))}}
-		reg["type/i32s-other-again"] = &ir.List{ID: "type/i32s-other-again", Anonymous: true,
-			Provenance: ptrAt(declaredAt(3)), Docs: ir.Docs{Description: "other"}, ElementType: primitiveRef(ir.PrimitiveInt32)}
-		stubbed, recorded := stubMerger(reg)
+		for _, order := range [][]ir.TypeID{targets, {targets[0], targets[2], targets[1]}, append([]ir.TypeID{targets[1], targets[0]}, targets[2:]...)} {
+			reg := meetRegistry()
+			reg["type/ints-min"] = &ir.List{ID: "type/ints-min", Anonymous: true, Provenance: ptrAt(declaredAt(0)),
+				ElementType: primitiveRef(ir.PrimitiveInteger), Constraints: &ir.Constraints{MinItems: new(int64(1))}}
+			reg["type/i32s-one-again"] = &ir.List{ID: "type/i32s-one-again", Anonymous: true,
+				Provenance: ptrAt(declaredAt(3)), Docs: ir.Docs{Description: "one"}, ElementType: primitiveRef(ir.PrimitiveInt32)}
+			placeAtDeclarations(reg, order)
+			stubbed, recorded := stubMerger(reg)
 
-		got := stubbed.fold(declsOf(targets...))
+			got := stubbed.fold(declsOf(order...))
 
-		list, ok := reg[got.Type.Target].(*ir.List)
-		require.True(t, ok, name)
-		assert.Equal(t, "other", list.Docs.Description, name)
-		assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, name)
-		assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, list.Constraints, name)
-		require.Len(t, *recorded, 1, name)
-		assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer, name)
-		assert.Equal(t, []ir.Related{{Role: ir.RelatedKept, Provenance: ptrAt(declaredAt(2))}}, (*recorded)[0].Related, name)
-		assert.Contains(t, (*recorded)[0].Message, "give the docs of a type", "the detail is named as a document spells it: %s", name)
-		assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(1)), name)
+			list, ok := reg[got.Type.Target].(*ir.List)
+			require.True(t, ok, name)
+			first, second := slices.Index(order, "type/i32s-one"), slices.Index(order, "type/i32s-other")
+			note := "one"
+			if second < first {
+				first, second, note = second, first, "other"
+			}
+			assert.Equal(t, note, list.Docs.Description, name)
+			assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, name)
+			assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, list.Constraints, name)
+			other := declaredAt(second)
+			require.Len(t, *recorded, 1, name)
+			assert.Equal(t, other, (*recorded)[0].Provenance.Pointer, name)
+			kept := declaredAt(first)
+			assert.Equal(t, []ir.Related{{Role: ir.RelatedKept, Provenance: ptrAt(kept)}}, (*recorded)[0].Related, name)
+			assert.Contains(t, (*recorded)[0].Message, "give the docs of a type", "the detail is named as a document spells it: %s", name)
+			assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(other), name)
+		}
+	}
+}
+
+// placeAtDeclarations writes each anonymous node of targets at the declaration
+// declsOf gives it, so the node is hoisted there.
+func placeAtDeclarations(reg map[ir.TypeID]ir.TypeDef, targets []ir.TypeID) {
+	for i, target := range targets {
+		if typeCommon := reg[target].Common(); typeCommon.Anonymous {
+			typeCommon.Provenance = ptrAt(declaredAt(i))
+		}
 	}
 }
 
@@ -368,8 +390,8 @@ func TestFold_AnEnumWithinAnotherAdoptsItsDetail(t *testing.T) {
 
 // TestFold_ANarrowerListAdoptsWhatTheBroaderKeeps pins what a node keeps under
 // Unmodeled: adopted with the provenance it was kept at, in either order, and a
-// key two declarations meeting the first keep differently is the first's, the
-// other reported and kept.
+// key two declarations meeting the first keep differently kept under each
+// one's own key, as an object of what it keeps apart, each reported once.
 func TestFold_ANarrowerListAdoptsWhatTheBroaderKeeps(t *testing.T) {
 	t.Parallel()
 	kept := func(v string) ir.Unmodeled {
@@ -403,9 +425,13 @@ func TestFold_ANarrowerListAdoptsWhatTheBroaderKeeps(t *testing.T) {
 
 	irList, ok := reg[got.Type.Target].(*ir.List)
 	require.True(t, ok)
-	assert.Equal(t, kept("2"), irList.Unmodeled)
-	require.Len(t, *recorded, 1)
-	assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer)
+	assert.Equal(t, ir.Unmodeled{
+		"openapi:allOf/1/properties/data": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`{"x-a":1}`), Provenance: ptrAt(declaredAt(1))},
+		"openapi:allOf/2/properties/data": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`{"x-a":2}`), Provenance: ptrAt(declaredAt(2))},
+	}, irList.Unmodeled)
+	require.Len(t, *recorded, 2)
+	assert.Equal(t, []jsontext.Pointer{declaredAt(1), declaredAt(2)}, []jsontext.Pointer{(*recorded)[0].Provenance.Pointer, (*recorded)[1].Provenance.Pointer})
+	assert.Empty(t, got.Unmodeled, "no declaration is kept verbatim beside the field")
 }
 
 // TestFold_TuplesBuildWhatFollowsTheirPositions pins a tuple's rest: two tuples
@@ -426,8 +452,8 @@ func TestFold_TuplesBuildWhatFollowsTheirPositions(t *testing.T) {
 	tu, ok := reg[got.Type.Target].(*ir.Tuple)
 	require.True(t, ok)
 	require.NotNil(t, tu.Rest)
-	assert.Equal(t, composedAt(declaredAt(1)+"/items"), tu.Rest.Target)
-	assert.Equal(t, composedAt(declaredAt(1)+"/prefixItems/0"), tu.ElementTypes[0].Target)
+	assert.Equal(t, composedAt(foldKey+"/items"), tu.Rest.Target)
+	assert.Equal(t, composedAt(foldKey+"/prefixItems/0"), tu.ElementTypes[0].Target)
 	assert.Empty(t, *recorded)
 }
 
@@ -495,7 +521,7 @@ func TestFold_AValueIsJudgedByTheNodeTheFieldHolds(t *testing.T) {
 
 			got := stubbed.fold(decls)
 
-			assert.Equal(t, composedAt(declaredAt(1)), got.Type.Target, "%s (order %d)", tc.name, i)
+			assert.Equal(t, composedAt(foldKey), got.Type.Target, "%s (order %d)", tc.name, i)
 			assert.Nil(t, got.Default, "%s (order %d)", tc.name, i)
 			require.Len(t, *recorded, 1, "%s (order %d)", tc.name, i)
 			assert.Equal(t, declaredAt(i), (*recorded)[0].Provenance.Pointer, "%s (order %d)", tc.name, i)
@@ -550,7 +576,7 @@ func TestFold_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 
 			got := stubbed.fold(declsOf(order...))
 
-			require.Equal(t, composedAt(declaredAt(1)), got.Type.Target, label)
+			require.Equal(t, composedAt(foldKey), got.Type.Target, label)
 			tc.check(t, stubbed.Reg[got.Type.Target], label)
 			assert.Empty(t, *recorded, label)
 			assert.Empty(t, got.Unmodeled, label)

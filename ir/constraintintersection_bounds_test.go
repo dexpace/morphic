@@ -34,9 +34,9 @@ func TestConstraintKeyword_AnUndeclaredKeywordIsSetByNone(t *testing.T) {
 // set for one holding uniqueItems alone, which says something.
 func TestConstraintIntersection_HoldsUniqueItemsAlone(t *testing.T) {
 	t.Parallel()
-	assert.Nil(t, ir.ConstraintIntersectionOf(&ir.Constraints{}).Constraints())
+	assert.Nil(t, ir.ConstraintIntersectionOf(&ir.Constraints{}).ConstraintsKeepingReceiverOnConflict())
 	assert.Equal(t, &ir.Constraints{UniqueItems: true},
-		intersectionOf(&ir.Constraints{}, &ir.Constraints{UniqueItems: true}).Constraints())
+		intersectionOf(&ir.Constraints{}, &ir.Constraints{UniqueItems: true}).ConstraintsKeepingReceiverOnConflict())
 }
 
 // TestConstraintIntersection_RefusesLiteralsNoDecimalHolds pins a bound or a
@@ -61,7 +61,7 @@ func TestConstraintIntersection_RefusesLiteralsNoDecimalHolds(t *testing.T) {
 		for _, pair := range [][2]ir.BigVal{{unread, other}, {other, unread}} {
 			met := intersectionOf(set(pair[0]), set(pair[1]))
 			assert.Equal(t, []ir.ConstraintKeyword{keyword}, met.ConflictingKeywords(), "%s: %s and %s", name, pair[0], pair[1])
-			assert.True(t, ir.SameKeywordValue(set(pair[0]), met.Constraints(), keyword), "%s: the receiver's kept", name)
+			assert.True(t, ir.SameKeywordValue(set(pair[0]), met.ConstraintsKeepingReceiverOnConflict(), keyword), "%s: the receiver's kept", name)
 		}
 	}
 }

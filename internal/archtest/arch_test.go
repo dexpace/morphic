@@ -59,7 +59,7 @@ var rules = map[string][]string{
 	// What every compiler shares: the type registry, diagnostics and the naming
 	// and ID grammars. It reaches ir alone, so no compiler's vocabulary rides in.
 	"compilers/compile": {module + "/ir"},
-	"compilers/openapi": {module + "/ir", module + "/compilers", module + "/compilers/compile",
+	"compilers/openapi": {module + "/ir", module + "/ir/irfacts", module + "/compilers", module + "/compilers/compile",
 		module + "/compilers/openapi/internal" + subtreeSuffix},
 	// The diagnostic vocabulary sits at the bottom of the compiler's own import
 	// graph: every package that reports anything reaches it, so it must reach
@@ -329,8 +329,8 @@ var rules = map[string][]string{
 	// relation between two kinds that table and ir's value domains give. It is its
 	// own package because merge reads the relation and may not import schema,
 	// whose walk reads the table, and the table is no part of merge's fold. It
-	// reaches ir alone.
-	"compilers/openapi/internal/typeformat": {module + "/ir"},
+	// reaches ir, and specrules for the kinds each keyword's slot applies to.
+	"compilers/openapi/internal/typeformat": {module + "/ir", module + "/compilers/openapi/internal/specrules"},
 	// The vendor-extension promotion policy: which extension fills which typed
 	// field. It reads what a node keeps in Unmodeled, never the source, so it
 	// reaches diag for what it reports and ids for the scope a key is kept under,

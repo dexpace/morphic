@@ -90,7 +90,9 @@ each kind has its own field. `Pointer` is the structural locator into a source a
 but an RFC 6901 pointer, which is what lets a consumer walk it with `jsontext.Pointer`'s methods.
 `Position` is for a finding made on a raw node the parser hands back, and is the form editors turn
 into a link. Such a finding carries the node's `Pointer` beside it whenever the parsed tree holds
-the node, so it is placed where a lowering finding about the same construct is. The position stands
+the node, so it is placed where a lowering finding about the same construct is. A node minted at a
+key naming no construct ([identity](./identity.md#the-id-grammar)) takes that key's path as its
+`Pointer`, and its source position from what it was assembled from. The position stands
 alone for a part of the source no pointer reaches, such as a later document of a YAML stream or a
 pair a `<<` merge key brings in, which the merged document holds at another pointer; and for the
 document's top-level mapping, whose pointer is the empty one, which beside a position reads as none.

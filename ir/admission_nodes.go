@@ -64,16 +64,16 @@ func addAliasFacts(scalar *Scalar, next *aliasChainFacts) *aliasChainFacts {
 }
 
 // judge is what the facts decide of value: its bounds, each encoding and kept
-// entry as vocabulary judges it, and a yes unknown where an alias keeps an
+// entry as sourceFormats judges it, and a yes unknown where an alias keeps an
 // entry ir cannot read. Where an encoding writes another type on the wire, the
 // value is not one the types below read, so only a no stands.
-func (facts *aliasChainFacts) judge(vocabulary SourceVocabularyAdmissionReader, value *Value, depth int) verdict {
+func (facts *aliasChainFacts) judge(sourceFormats SourceFormatAdmissions, value *Value, depth int) verdict {
 	judged := intersectionVerdict(facts.bounds, value, depth)
 	for link := facts.encodings; link != nil; link = link.next {
-		judged = judged.and(askEncoding(vocabulary, link.encoding, value))
+		judged = judged.and(askEncoding(sourceFormats, link.encoding, value))
 	}
 	for link := facts.entries; link != nil; link = link.next {
-		judged = judged.and(askKeptEntry(vocabulary, link.key, link.entry, value))
+		judged = judged.and(askKeptEntry(sourceFormats, link.key, link.entry, value))
 	}
 	if facts.unreadAssertion || facts.rewritesWire {
 		judged = judged.capped()
@@ -92,16 +92,11 @@ func (call *admissionCall) localVerdict(id TypeID, node TypeDef, value *Value, d
 	if _, isModel := node.(*Model); isModel {
 		return call.modelVerdict(id, value, depth)
 	}
-	kept := keptEntryVerdict(node.Common().Unmodeled, call.reader.sourceVocabulary, value)
+	if judged, leaf := leafVerdict(node, call.reader.sourceFormats, value, depth); leaf {
+		return judged, nil
+	}
+	kept := keptEntryVerdict(node.Common().Unmodeled, call.reader.sourceFormats, value)
 	switch typed := node.(type) {
-	case *Primitive:
-		return kept.and(primitiveVerdict(typed.PrimitiveKind, value)), nil
-	case *Any:
-		return kept, nil
-	case *Enum:
-		return kept.and(enumVerdict(typed, value, depth)), nil
-	case *Literal:
-		return kept.and(sameValueVerdict(&typed.Value, value, depth)), nil
 	case *List:
 		return kept.and(call.listVerdict(typed, value, depth)), nil
 	case *Tuple:
@@ -121,36 +116,38 @@ func (call *admissionCall) localVerdict(id TypeID, node TypeDef, value *Value, d
 	}
 }
 
+// leafVerdict is what node decides of value where it is a leaf, a node no
+// other type is judged through: a primitive, the top type, an enum or a
+// literal, each beside the entries it keeps. It reports false for any other
+// node.
+func leafVerdict(node TypeDef, sourceFormats SourceFormatAdmissions, value *Value, depth int) (verdict, bool) {
+	var local verdict
+	switch typed := node.(type) {
+	case *Primitive:
+		local = primitiveVerdict(typed.PrimitiveKind, value)
+	case *Any:
+		local = admitted()
+	case *Enum:
+		local = enumVerdict(typed, value, depth)
+	case *Literal:
+		local = sameValueVerdict(&typed.Value, value, depth)
+	default:
+		return verdict{}, false
+	}
+	return keptEntryVerdict(node.Common().Unmodeled, sourceFormats, value).and(local), true
+}
+
 // primitiveVerdict judges value against a primitive kind: null only for the
-// top type, and any other value by PrimitiveAdmits where it judges the kind,
-// unknown where it holds no judge.
+// top type, and any other value as PrimitiveAdmits judges it, unknown where it
+// holds no judge of the kind.
 func primitiveVerdict(kind PrimitiveKind, value *Value) verdict {
 	switch {
 	case kind == PrimitiveAny:
 		return admitted()
 	case value.Kind == ValueNull:
 		return refused()
-	case !primitiveJudged(kind):
-		return undecided()
 	default:
-		return verdictOf(PrimitiveAdmits(kind, *value))
-	}
-}
-
-// primitiveJudged reports whether PrimitiveAdmits holds a judge of kind: every
-// kind ir declares but bytes, whose values an encoding writes.
-func primitiveJudged(kind PrimitiveKind) bool {
-	switch kind {
-	case PrimitiveBytes:
-		return false
-	case PrimitiveBool, PrimitiveString, PrimitiveInt8, PrimitiveInt16, PrimitiveInt32, PrimitiveInt64,
-		PrimitiveUint8, PrimitiveUint16, PrimitiveUint32, PrimitiveUint64, PrimitiveInteger, PrimitiveFloat32,
-		PrimitiveFloat64, PrimitiveFloat, PrimitiveNumber, PrimitiveDecimal, PrimitiveDecimal128, PrimitiveDate,
-		PrimitiveTime, PrimitiveDatetime, PrimitiveDatetimeOffset, PrimitiveDuration, PrimitiveURL, PrimitiveUUID,
-		PrimitiveAny:
-		return true
-	default:
-		return false
+		return verdict{admission: PrimitiveAdmits(kind, *value)}
 	}
 }
 
@@ -184,11 +181,11 @@ func enumVerdict(enum *Enum, value *Value, depth int) verdict {
 // element type admits, held to its bounds and its encoding.
 func (call *admissionCall) listVerdict(list *List, value *Value, depth int) verdict {
 	if value.Kind != ValueList {
-		return refused()
+		return kindRefused(list)
 	}
 	judged := constraintsVerdict(list.Constraints, value, depth)
 	if list.Encoding != nil {
-		judged = judged.and(askEncoding(call.reader.sourceVocabulary, list.Encoding, value))
+		judged = judged.and(askEncoding(call.reader.sourceFormats, list.Encoding, value))
 	}
 	for i := range value.List {
 		judged = judged.and(call.judgeRef(list.ElementType, &value.List[i], depth+1))
@@ -201,7 +198,7 @@ func (call *admissionCall) listVerdict(list *List, value *Value, depth int) verd
 // held to its bounds.
 func (call *admissionCall) tupleVerdict(tuple *Tuple, value *Value, depth int) verdict {
 	if value.Kind != ValueList {
-		return refused()
+		return kindRefused(tuple)
 	}
 	judged := constraintsVerdict(tuple.Constraints, value, depth)
 	for i := range value.List {
@@ -222,7 +219,7 @@ func (call *admissionCall) tupleVerdict(tuple *Tuple, value *Value, depth int) v
 // type admits, held to its bounds.
 func (call *admissionCall) mapVerdict(mapType *MapT, value *Value, depth int) verdict {
 	if value.Kind != ValueObject {
-		return refused()
+		return kindRefused(mapType)
 	}
 	judged := constraintsVerdict(mapType.Constraints, value, depth)
 	for i := range value.Object {
@@ -239,4 +236,14 @@ func (call *admissionCall) keyVerdict(key *TypeRef, name string, depth int) verd
 		return admitted()
 	}
 	return call.judgeRef(*key, &Value{Kind: ValueString, String: name}, depth+1)
+}
+
+// kindRefused is a container's or a model's verdict on a value of another
+// kind: no, but unknown where a heuristic gave the node its shape
+// (Provenance.Inferred), since the source may admit values of every kind.
+func kindRefused(node TypeDef) verdict {
+	if node.Common().Provenance.Inferred != "" {
+		return undecided()
+	}
+	return refused()
 }

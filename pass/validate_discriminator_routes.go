@@ -44,7 +44,7 @@ type hierarchyWalk struct {
 // (docs/ir/models.md#discriminator). A decoder reaches such a variant only by
 // recognizing it. A variant admitting null alone carries no tag, and is left
 // alone.
-func checkUnroutedVariants(doc *ir.Document, union *ir.Union, read *routeReads) []ir.Diagnostic {
+func checkUnroutedVariants(chains *aliasChains, union *ir.Union, read *routeReads) []ir.Diagnostic {
 	if union.Discriminator == nil {
 		return nil
 	}
@@ -52,11 +52,11 @@ func checkUnroutedVariants(doc *ir.Document, union *ir.Union, read *routeReads) 
 	routed := read.routedBy(union.Discriminator)
 	for _, variant := range union.Variants {
 		target := variant.Type.Target
-		if routed[target] || admitsNullAlone(doc.Types, variant.Type) {
+		if routed[target] || admitsNullAlone(chains, variant.Type) {
 			continue
 		}
 		routed[target] = true // a type two variants name is reported once
-		if _, byName := ir.VariantNameRoute(union, doc.Types[target]); !byName {
+		if _, byName := ir.VariantNameRoute(union, chains.types[target]); !byName {
 			diags = append(diags, unroutedVariant("union", union.ID, "variant", target))
 		}
 	}
@@ -71,20 +71,20 @@ func checkUnroutedVariants(doc *ir.Document, union *ir.Union, read *routeReads) 
 // reaches it from first, so a chain of discriminators costs one walk. One
 // whose holder routes a model reached through it is worded as routing only
 // through its subtypes. live is the run's sorted live types.
-func checkUnroutedSubtypes(doc *ir.Document, live []ir.TypeID, read *routeReads) []ir.Diagnostic {
+func checkUnroutedSubtypes(chains *aliasChains, live []ir.TypeID, read *routeReads) []ir.Diagnostic {
 	walk := &read.walk
 	walk.start(len(live))
 	for vertex, id := range live {
-		walk.holds[vertex] = discriminatorOfModel(doc.Types[id]) != nil
+		walk.holds[vertex] = discriminatorOfModel(chains.types[id]) != nil
 	}
 	if !slices.Contains(walk.holds, true) {
 		return nil
 	}
 	if read.index == nil {
-		read.index = newSubtypeIndex(doc.Types, live)
+		read.index = newSubtypeIndex(chains, live)
 	}
 	walk.down(read.index)
-	walk.markRouted(doc.Types, live)
+	walk.markRouted(chains.types, live)
 	walk.markRoutedBelow()
 	var diags []ir.Diagnostic
 	for vertex, holder := range walk.nearest {
@@ -242,11 +242,11 @@ func unroutedVariant(holder string, id ir.TypeID, part string, target ir.TypeID)
 // nullable reference to a closed Enum with no member, read through its alias
 // scalars, which is how the IR spells such a position
 // (docs/ir/enums.md#the-empty-enum).
-func admitsNullAlone(types ir.TypeRegistry, ref ir.TypeRef) bool {
+func admitsNullAlone(chains *aliasChains, ref ir.TypeRef) bool {
 	if !ref.Nullable {
 		return false
 	}
-	enum, isEnum := types[aliasEnd(types, ref.Target)].(*ir.Enum)
+	enum, isEnum := chains.types[chains.end(ref.Target)].(*ir.Enum)
 	return isEnum && enum != nil && enum.Closed && len(enum.Members) == 0
 }
 
@@ -268,18 +268,18 @@ type supertypeEdge struct {
 // newSubtypeIndex indexes the supertype edges of the models among live, the
 // sorted live types of types. A supertype a model names that is no live type
 // is left out, as no discriminator sits on it.
-func newSubtypeIndex(types ir.TypeRegistry, live []ir.TypeID) *subtypeIndex {
+func newSubtypeIndex(chains *aliasChains, live []ir.TypeID) *subtypeIndex {
 	var edges []supertypeEdge
 	for child, id := range live {
-		model, isModel := types[id].(*ir.Model)
+		model, isModel := chains.types[id].(*ir.Model)
 		if !isModel || model == nil {
 			continue
 		}
 		if model.Base != nil {
-			edges = appendSupertypeEdge(edges, types, live, model.Base.Target, int32(child))
+			edges = appendSupertypeEdge(edges, chains, live, model.Base.Target, int32(child))
 		}
 		for _, conformance := range model.Implements {
-			edges = appendSupertypeEdge(edges, types, live, conformance.Target, int32(child))
+			edges = appendSupertypeEdge(edges, chains, live, conformance.Target, int32(child))
 		}
 	}
 	slices.SortFunc(edges, func(a, b supertypeEdge) int {
@@ -296,10 +296,10 @@ func newSubtypeIndex(types ir.TypeRegistry, live []ir.TypeID) *subtypeIndex {
 	return index
 }
 
-// appendSupertypeEdge appends the edge from the type target stands for,
-// aliasEnd's, to child, where that type is live.
-func appendSupertypeEdge(edges []supertypeEdge, types ir.TypeRegistry, live []ir.TypeID, target ir.TypeID, child int32) []supertypeEdge {
-	parent, held := slices.BinarySearch(live, aliasEnd(types, target))
+// appendSupertypeEdge appends the edge from the type target stands for, its
+// alias chain's end, to child, where that type is live.
+func appendSupertypeEdge(edges []supertypeEdge, chains *aliasChains, live []ir.TypeID, target ir.TypeID, child int32) []supertypeEdge {
+	parent, held := slices.BinarySearch(live, chains.end(target))
 	if !held {
 		return edges
 	}
@@ -310,17 +310,4 @@ func appendSupertypeEdge(edges []supertypeEdge, types ir.TypeRegistry, live []ir
 // supertypes.
 func (index *subtypeIndex) childrenOf(vertex int32) []int32 {
 	return index.children[index.first[vertex]:index.first[vertex+1]]
-}
-
-// aliasEnd returns the type target stands for, read through at most
-// maxAliasHops alias scalars, so a cycle of aliases ends.
-func aliasEnd(types ir.TypeRegistry, target ir.TypeID) ir.TypeID {
-	for range maxAliasHops {
-		base, alias := ir.AliasBase(types, target)
-		if !alias {
-			return target
-		}
-		target = base
-	}
-	return target
 }

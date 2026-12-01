@@ -1,2 +1,7 @@
 # What the instance oracle finds at the core cases, and the reason each finding
 # stands: case name, what was found, reason (Reasons).
+3.1.0/vocabulary.json%2Fschema that uses custom metaschema with no validation vocabulary/property/beside	"no validation: invalid number, but it still validates"	custom-vocabulary
+3.1.0/vocabulary.json%2Fschema that uses custom metaschema with no validation vocabulary/property/besideEntry	"no validation: invalid number, but it still validates"	custom-vocabulary
+3.1.0/vocabulary.json%2Fschema that uses custom metaschema with no validation vocabulary/property/entry	"no validation: invalid number, but it still validates"	custom-vocabulary
+3.1.0/vocabulary.json%2Fschema that uses custom metaschema with no validation vocabulary/property/nested	"no validation: invalid number, but it still validates"	custom-vocabulary
+3.1.0/vocabulary.json%2Fschema that uses custom metaschema with no validation vocabulary/property/wrap	"no validation: invalid number, but it still validates"	custom-vocabulary

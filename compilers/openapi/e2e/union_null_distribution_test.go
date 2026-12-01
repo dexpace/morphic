@@ -22,14 +22,16 @@ var nullSpellings = []string{"{type: 'null'}", "{enum: [null]}", "{const: null}"
 // distributedBodies are bodies beside a union of two objects and a null
 // branch, each with whether the reference to the position admits null: a body
 // writing `type: object` forbids it, one listing null in its type admits it,
-// and one writing no type says nothing of it, so the null branch decides.
+// and one writing no type says nothing of it, so the null branch decides. A
+// closure would refuse the members the branches require, leaving no object
+// branch (TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing).
 var distributedBodies = []struct {
 	name, body string
 	nullable   bool
 }{
 	{"Typed", "type: object, properties: {p: {type: string}}", false},
 	{"TypedNull", "type: [object, 'null'], properties: {p: {type: string}}", true},
-	{"Closed", "additionalProperties: false", true},
+	{"Untyped", "properties: {p: {type: string}}", true},
 }
 
 // TestUnionNullVariant_ADistributedUnionLiftsItsNullBranch holds a union with a

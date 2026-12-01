@@ -25,7 +25,7 @@ type admissionRow struct {
 }
 
 // assertAdmissions judges each row with a reader over registry and no source
-// vocabulary.
+// format.
 func assertAdmissions(t *testing.T, registry ir.TypeRegistry, rows []admissionRow) {
 	t.Helper()
 	reader := readerOver(registry, nil)
@@ -145,9 +145,9 @@ func TestValueAdmissionReader_JudgesEveryKeywordByItsKind(t *testing.T) {
 // composition beside its models' own: an alias between two models holds the
 // object to its bounds, a member the composing model redeclares is admitted by
 // the composed declaration too, a declaration's encoding and a model's kept
-// no_ir_home entry are unread with no vocabulary, a catch-all of patterns
-// alone in a composition closed after it might evaluate a member, and a
-// closure of no mode ir declares decides nothing.
+// no_ir_home entry answer unknown with no source format to ask, a catch-all
+// of patterns alone in a composition closed after it might evaluate a member,
+// and a closure of no mode ir declares decides nothing.
 func TestValueAdmissionReader_JudgesWhatACompositionKeeps(t *testing.T) {
 	t.Parallel()
 	integer, text := primitiveRef(ir.PrimitiveInteger), primitiveRef(ir.PrimitiveString)
@@ -177,8 +177,8 @@ func TestValueAdmissionReader_JudgesWhatACompositionKeeps(t *testing.T) {
 		{"past it", refTo("type/Via"), objectOf("a", numberValue("1"), "b", numberValue("2")), ir.AdmitsNo},
 		{"a member both declarations admit", refTo("type/Redeclared"), objectOf("a", numberValue("1")), ir.AdmitsYes},
 		{"one the composed declaration refuses", refTo("type/Redeclared"), objectOf("a", textValue("x")), ir.AdmitsNo},
-		{"a member under an encoding no vocabulary reads", refTo("type/Encoded"), objectOf("at", textValue("x")), ir.AdmitsYes},
-		{"an object under a kept entry no vocabulary reads", refTo("type/Noted"), objectOf(), ir.AdmitsYes},
+		{"a member under an encoding no source format reads", refTo("type/Encoded"), objectOf("at", textValue("x")), ir.AdmitsUnknown},
+		{"an object under a kept entry no source format reads", refTo("type/Noted"), objectOf(), ir.AdmitsUnknown},
 		{"a member patterns alone might evaluate", refTo("type/AfterPatterns"), objectOf("y", numberValue("1")), ir.AdmitsUnknown},
 		{"a member a closure of no declared mode governs", refTo("type/Odd"), objectOf("y", numberValue("1")), ir.AdmitsUnknown},
 	})
@@ -220,7 +220,7 @@ func TestValueAdmissionReader_AnswersUnknownWhereNoTypeIsRead(t *testing.T) {
 		{"a text two patterns bound", refTo("type/twoPatterns"), textValue("a"), ir.AdmitsUnknown},
 		{"a text past a length beside them", refTo("type/twoPatterns"), textValue("ab"), ir.AdmitsNo},
 		{"a number two patterns do not bound", refTo("type/twoPatterns"), numberValue("1"), ir.AdmitsYes},
-		{"a list under an encoding no vocabulary reads", refTo("type/encodedList"), listValueOf(textValue("x")), ir.AdmitsYes},
+		{"a list under an encoding no source format reads", refTo("type/encodedList"), listValueOf(textValue("x")), ir.AdmitsUnknown},
 		{"a list whose uniqueness cannot be read, holding a symbol its element type refuses", refTo("type/encodedList"),
 			listValueOf(textValue("x"), ir.Value{Kind: ir.ValueSymbol, String: "x"}), ir.AdmitsNo},
 		{"a text past a length beside a pattern", refTo("type/patternedShort"), textValue("ab"), ir.AdmitsNo},
@@ -237,24 +237,24 @@ func TestValueAdmissionReader_AnswersUnknownWhereNoTypeIsRead(t *testing.T) {
 	assert.Equal(t, ir.AdmitsUnknown, unheld.Admits(text, textValue("x")), "a node the reader's own lookup does not hold")
 }
 
-// countingVocabulary answers yes for every encoding, counting how often it is
+// countingSourceFormat answers yes for every encoding, counting how often it is
 // asked.
-type countingVocabulary struct{ asked *int }
+type countingSourceFormat struct{ asked *int }
 
-// AdmitsUnderEncoding is ir.SourceVocabularyAdmissionReader.AdmitsUnderEncoding.
-func (vocabulary countingVocabulary) AdmitsUnderEncoding(*ir.Encoding, ir.Value) ir.Admission {
-	*vocabulary.asked++
+// AdmitsUnderEncoding is ir.SourceFormatAdmissions.AdmitsUnderEncoding.
+func (sourceFormat countingSourceFormat) AdmitsUnderEncoding(*ir.Encoding, ir.Value) ir.Admission {
+	*sourceFormat.asked++
 	return ir.AdmitsYes
 }
 
-// AdmitsUnderKeptEntry is ir.SourceVocabularyAdmissionReader.AdmitsUnderKeptEntry.
-func (vocabulary countingVocabulary) AdmitsUnderKeptEntry(string, ir.UnmodeledEntry, ir.Value) ir.Admission {
+// AdmitsUnderUnmodeledEntry is ir.SourceFormatAdmissions.AdmitsUnderUnmodeledEntry.
+func (sourceFormat countingSourceFormat) AdmitsUnderUnmodeledEntry(string, ir.UnmodeledEntry, ir.Value) ir.Admission {
 	return ir.AdmitsYes
 }
 
 // TestValueAdmissionReader_JudgesEachTypeOncePerValueNode pins the memo of a
 // closed component's answers by what is judged rather than read: nested
-// unions whose every variant reaches one encoded leaf ask the vocabulary of
+// unions whose every variant reaches one encoded leaf ask the source format of
 // it once for each of the two references naming it, at every depth, where
 // judging each path again doubles the asks at every level.
 func TestValueAdmissionReader_JudgesEachTypeOncePerValueNode(t *testing.T) {
@@ -269,7 +269,7 @@ func TestValueAdmissionReader_JudgesEachTypeOncePerValueNode(t *testing.T) {
 		for range d {
 			value = objectOf("x", value, "A", textValue("a"))
 		}
-		reader := readerOver(registry, countingVocabulary{asked: &asks[i]})
+		reader := readerOver(registry, countingSourceFormat{asked: &asks[i]})
 		assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/L0"), value))
 	}
 	assert.Equal(t, [3]int{2, 2, 2}, asks, "the leaf is one value node, its type judged once beside each reference")

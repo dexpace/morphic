@@ -27,6 +27,10 @@ type construct struct {
 	components object
 	// reason says why nothing carries the keyword; empty for one carried.
 	reason string
+	// inertIn says why the keyword carries nothing in the unit a case writes
+	// it in, on a target in a spelling, and "" where it carries something; nil
+	// for a keyword reason decides alone.
+	inertIn func(targetValue target, unit written, spelling string) string
 	// stays is where the spellings write a keyword none moves; the comment on
 	// each such row of the table says why.
 	stays stays
@@ -176,8 +180,8 @@ func sharedConstructs() []construct {
 		{keyword: "allOf", targets: []string{objectTarget}, values: fixed("allOf",
 			`[{"type": "object", "properties": {"q": {"type": "integer"}}}]`,
 			`[{"type": "object", "properties": {"q": {"type": "boolean"}}}]`)},
-		{keyword: "oneOf", values: narrowing("oneOf")},
-		{keyword: "anyOf", values: narrowing("anyOf")},
+		{keyword: "oneOf", values: narrowing("oneOf"), inertIn: unionSaidBySet},
+		{keyword: "anyOf", values: narrowing("anyOf"), inertIn: unionSaidBySet},
 		{keyword: "not", values: fixed("not", `{"enum": ["n"]}`, `{"enum": ["z"]}`)},
 		{keyword: "items", targets: arrayTargets(), values: fixed("items", `{"type": "integer"}`, `{"type": "boolean"}`)},
 		{keyword: "properties", targets: objectTargets(), values: fixed("properties",
@@ -195,10 +199,81 @@ func sharedConstructs() []construct {
 	}
 }
 
+// nullableWidensNothing says why a 3.0 nullable: true carries nothing in unit,
+// written on targetValue in spelling: where the conjunction holds a reference
+// and a second one, or a conjunct beside it writing a union, structure or a
+// value set, the nullable-inference policy widens nothing, and the conjunct
+// conjoins the null the keyword adds to its type back out
+// (docs/compilers/openapi.md#nullable). It is "" where the keyword widens.
+func nullableWidensNothing(targetValue target, unit written, spelling string) string {
+	references, beside := len(unit.entries), unit.members
+	if isBodySpelling(spelling) {
+		beside = slices.Concat(beside, targetValue.body)
+	} else {
+		references++
+	}
+	if references == 0 || references == 1 && !slices.ContainsFunc(beside, stopsWidening) {
+		return ""
+	}
+	return "a conjunct beside it excludes null; the nullable-inference policy reads only a lone reference, " +
+		"beside which no conjunct writes a union, structure or value set, as widening (docs/compilers/openapi.md#nullable)"
+}
+
+// stopsWidening reports whether memberValue, a keyword beside a reference,
+// keeps the nullable-inference policy from widening it: a union, a keyword
+// applying to an instance's members or elements, or a value set, none of
+// whose values in a case is null.
+func stopsWidening(memberValue member) bool {
+	switch memberValue.name {
+	case "oneOf", "anyOf", "enum", "const", "properties", "items", "prefixItems", "additionalProperties", "patternProperties":
+		return true
+	default:
+		return false
+	}
+}
+
+// unionSaidBySet says why a oneOf or an anyOf carries nothing in unit, written
+// on targetValue in spelling: beside a value set written at the use, and no
+// other union there, each member of which narrowing's union admits by exactly
+// one branch (narrowingAdmitsSetMembers), the union says nothing, and the
+// position is the value set (docs/compilers/openapi.md#union-beside-structure).
+// It is "" where the union carries something: no such value set is written at
+// the use, or a second union stands beside it, which leaves it as before.
+func unionSaidBySet(targetValue target, unit written, spelling string) string {
+	atUse := unit.members
+	if isBodySpelling(spelling) {
+		atUse = targetValue.body.with(unit.members)
+	}
+	unions := slices.DeleteFunc(slices.Clone(atUse), func(memberValue member) bool {
+		return memberValue.name != "oneOf" && memberValue.name != "anyOf"
+	})
+	if !narrowingAdmitsSetMembers(targetValue) || len(unions) > 1 ||
+		!slices.ContainsFunc(atUse, func(memberValue member) bool { return memberValue.name == "enum" || memberValue.name == "const" }) {
+		return ""
+	}
+	return "every member of the value set beside it satisfies it, so it says nothing: the position is the value set " +
+		"(docs/compilers/openapi.md#union-beside-structure)"
+}
+
+// narrowingAdmitsSetMembers reports whether each value narrowing writes on
+// targetValue admits, by exactly one branch, every member of a value set a case
+// writes beside it: the target's first instance, which the enum row's first
+// value writes, and the members of an enum its body writes. A formatted
+// string's instances are longer than the first branch's maxLength, and an
+// object's, an array's or a map's are no scalar, which no member is judged as.
+func narrowingAdmitsSetMembers(targetValue target) bool {
+	switch targetValue.name {
+	case stringTarget, enumTarget, integerTarget, unionTarget:
+		return true
+	default:
+		return false
+	}
+}
+
 // openAPIConstructs are the fields OpenAPI itself defines on a Schema Object.
 func openAPIConstructs() []construct {
 	return []construct{
-		{keyword: "nullable", span: only30, values: fixed("nullable", "true", "false")},
+		{keyword: "nullable", span: only30, values: fixed("nullable", "true", "false"), inertIn: nullableWidensNothing},
 		// It routes the union written beside it (docs/compilers/openapi.md#allof-inline-residue).
 		{keyword: "discriminator", targets: []string{objectTarget}, values: fixed("discriminator",
 			`{"propertyName": "a"}`, `{"propertyName": "b"}`), stays: besideToo},

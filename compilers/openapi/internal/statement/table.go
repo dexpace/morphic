@@ -45,6 +45,9 @@ type MemoizingSchemaReader struct {
 	// expansions holds the reference each schema object writing a dynamic
 	// one makes once expanded (Expansion), built once.
 	expansions map[*Schema]*Schema
+	// conjoined holds each conjunction of a position with one branch of its
+	// union (Conjoined), built once.
+	conjoined map[conjoinedKey]*Statement
 	// reads counts the schema objects read, which the tests hold to one each,
 	// and lookups the statements Of looks up, which they hold Read to none of
 	// for a schema Of has built the statement of.
@@ -57,7 +60,7 @@ func NewTable(src Source) *MemoizingSchemaReader {
 	return &MemoizingSchemaReader{
 		src: src, schemas: map[*model]*Schema{}, statements: map[*model]*Statement{},
 		besideRefs: map[*Schema]*Schema{}, references: map[*Schema]*Schema{}, without: map[withoutKey]*Schema{},
-		expansions: map[*Schema]*Schema{},
+		expansions: map[*Schema]*Schema{}, conjoined: map[conjoinedKey]*Statement{},
 	}
 }
 
@@ -225,13 +228,22 @@ func index(schema *Schema) {
 // each entry's schema object and never an entry's statement, so it adds no
 // recursion.
 func (t *MemoizingSchemaReader) flatten(st *Statement) {
+	t.flattenFrom(st, st.AllOf, nil)
+}
+
+// flattenFrom appends to st's entries those of list, each flattened as flatten
+// flattens an allOf entry, the first of the lists it walks: its entry i is
+// written at rels[i] below st's schema where rels names one each, and at
+// /allOf/<i> where rels is nil.
+func (t *MemoizingSchemaReader) flattenFrom(st *Statement, list []Subschema, rels []jsontext.Pointer) {
 	type frame struct {
 		list  []Subschema
+		rels  []jsontext.Pointer
 		next  int
 		owner *Schema
 		rel   jsontext.Pointer
 	}
-	stack := []frame{{list: st.AllOf}}
+	stack := []frame{{list: list, rels: rels}}
 	for len(stack) > 0 {
 		frameValue := &stack[len(stack)-1]
 		if frameValue.next == len(frameValue.list) {
@@ -244,6 +256,9 @@ func (t *MemoizingSchemaReader) flatten(st *Statement) {
 		}
 		entry := t.read(frameValue.list[frameValue.next].m)
 		rel := frameValue.rel + "/allOf/" + jsontext.Pointer(strconv.Itoa(frameValue.next))
+		if frameValue.rels != nil {
+			rel = frameValue.rels[frameValue.next]
+		}
 		frameValue.next++
 		if conjoins(entry) {
 			st.Entries = append(st.Entries, AllOfConjunct{Schema: t.reference(entry), Rel: rel, Split: true})
@@ -256,6 +271,67 @@ func (t *MemoizingSchemaReader) flatten(st *Statement) {
 		}
 		st.Entries = append(st.Entries, AllOfConjunct{Schema: entry, Rel: rel, Capped: wraps})
 	}
+}
+
+// Conjoined returns the statement of the allOf of a position's body and
+// branch, the statement of one branch of a union, written at rel below
+// position, the schema the position's statement reads: position's keys but
+// those drop names, the reference it writes beside them, and its conjuncts
+// but holder, the entry at that Rel writing the union, and those beneath it,
+// each but a reference less the keys drop names, then branch's,
+// flattened as an allOf entry is. Its Rels stay position's, so the lowering
+// reads each conjunct where it is written. It is built once per position and
+// branch.
+func (t *MemoizingSchemaReader) Conjoined(position *Schema, drop []string, holder jsontext.Pointer, branch *Statement, rel jsontext.Pointer,
+) *Statement {
+	key := conjoinedKey{position: position, rel: rel}
+	if st, ok := t.conjoined[key]; ok {
+		return st
+	}
+	conjunction := *t.Without(position, drop)
+	conjunction.BesideRef, conjunction.AllOf = position.BesideRef, nil
+	for i, sub := range position.AllOf {
+		if "/allOf/"+jsontext.Pointer(strconv.Itoa(i)) != holder {
+			conjunction.AllOf = append(conjunction.AllOf, sub)
+		}
+	}
+	sub := Subschema{m: branch.m}
+	conjunction.AllOf = append(conjunction.AllOf, sub)
+	st := &Statement{Schema: &conjunction}
+	conjunction.of = st
+	for _, entry := range t.Read(position).Entries {
+		if holder != "" && (entry.Rel == holder || strings.HasPrefix(string(entry.Rel), string(holder)+"/")) {
+			continue
+		}
+		if entry.Ref == nil {
+			entry.Schema = t.withoutBeside(entry.Schema, drop)
+		}
+		st.Entries = append(st.Entries, entry)
+	}
+	t.flattenFrom(st, []Subschema{sub}, []jsontext.Pointer{rel})
+	t.conjoined[key] = st
+	return st
+}
+
+// withoutBeside is Without for an allOf entry, which may write its keys beside
+// a reference: the keys beside it read less those drop names, still naming
+// that reference as written beside them (Schema.WrittenBeside).
+func (t *MemoizingSchemaReader) withoutBeside(schema *Schema, drop []string) *Schema {
+	less := t.Without(schema, drop)
+	if less == schema || schema.WrittenBeside == nil {
+		return less
+	}
+	beside := *less
+	beside.WrittenBeside = schema.WrittenBeside
+	beside.of = &Statement{Schema: &beside}
+	return &beside
+}
+
+// conjoinedKey names the conjunction of a position with the branch written at
+// rel below it (Conjoined).
+type conjoinedKey struct {
+	position *Schema
+	rel      jsontext.Pointer
 }
 
 // conjoins reports whether s writes a reference and a key beside it that it

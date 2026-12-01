@@ -465,7 +465,8 @@ compilers/openapi/                  the public face, and nothing else
     nodeview/    the raw source read the way the resolver reads it
     ids/         OpenAPI pointer arithmetic and ID derivation
     value/       value and BigVal lowering
-    annotation/  the site model and the facet readers (+ constraints, from 3.2)
+    annotation/  the site model, the facet readers (+ constraints, from 3.2), and the
+                 pending keeps a node holds until it settles (KeptKeywordClaims)
     merge/       allOf property reconciliation
     resolve/     reference resolution
     schema/      schema ⇄ compose (⇄ hoist) — the recursive core

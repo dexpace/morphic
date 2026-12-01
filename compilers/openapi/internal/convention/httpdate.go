@@ -8,7 +8,6 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,12 +22,12 @@ const httpDateEncoding = "http-date"
 // datetime_offset none of them names an encoding for. It reports each such
 // header, whose format says RFC 3339's text. The rule is
 // docs/compilers/openapi.md#http-date-inference.
-func httpDate(policy HTTPDateInference, promoter promotion.Promoter, reg ir.TypeRegistry, header *ir.Header) []ir.Diagnostic {
+func httpDate(policy HTTPDateInference, chains *chainReadings, header *ir.Header) []ir.Diagnostic {
 	if !policy.Honours() || header.Encoding != nil || header.Prefix != nil ||
 		!httpDateField(header.EffectiveWireName()) {
 		return nil
 	}
-	if !instant(promoter, reg, header.Type.Target) {
+	if !instant(chains, header.Type.Target) {
 		return nil
 	}
 	header.Encoding = &ir.Encoding{Name: httpDateEncoding}
@@ -46,7 +45,7 @@ func httpDate(policy HTTPDateInference, promoter promotion.Promoter, reg ir.Type
 // its own, and its type reads as an instant: on the parameter itself, as its
 // type may be one a $ref shares. A parameter in any other location is not read,
 // whatever its name. The rule is docs/compilers/openapi.md#http-date-inference.
-func httpDateParam(policy HTTPDateInference, promoter promotion.Promoter, compiledDocumentView *compileddoc.CompiledDocumentView,
+func httpDateParam(policy HTTPDateInference, chains *chainReadings, compiledDocumentView *compileddoc.CompiledDocumentView,
 	operation *ir.Operation,
 ) []ir.Diagnostic {
 	if !policy.Honours() || len(operation.Params) == 0 {
@@ -57,7 +56,7 @@ func httpDateParam(policy HTTPDateInference, promoter promotion.Promoter, compil
 	for i := range operation.Params {
 		parameter := &operation.Params[i]
 		name, bound := headerName(ix, parameter)
-		if !bound || parameter.Encoding != nil || !httpDateField(name) || !instant(promoter, compiledDocumentView.Types, parameter.Type.Target) {
+		if !bound || parameter.Encoding != nil || !httpDateField(name) || !instant(chains, parameter.Type.Target) {
 			continue
 		}
 		parameter.Encoding = &ir.Encoding{Name: httpDateEncoding}
@@ -84,8 +83,8 @@ func headerName(ix compileddoc.ParamIndex, parameter *ir.Parameter) (string, boo
 
 // instant reports whether id reads, through its scalars, as a datetime_offset
 // none of them names an encoding for.
-func instant(promoter promotion.Promoter, reg ir.TypeRegistry, id ir.TypeID) bool {
-	ch, ok := readChain(promoter, reg, id)
+func instant(chains *chainReadings, id ir.TypeID) bool {
+	ch, ok := chains.read(id)
 	return ok && !ch.encoded && ch.primitive == ir.PrimitiveDatetimeOffset
 }
 

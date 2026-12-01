@@ -586,13 +586,13 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			},
 		},
 		{
+			// The live keyword types the elements (GitHub #1883).
 			name: "items beside an unevaluatedItems, which it leaves live",
-			null: "    A:\n      type: array\n      items: null\n      unevaluatedItems: false\n",
-			twin: "    A:\n      type: array\n      unevaluatedItems: false\n",
+			null: "    A:\n      type: array\n      items: null\n      unevaluatedItems: {type: string}\n",
+			twin: "    A:\n      type: array\n      unevaluatedItems: {type: string}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
-				assert.Equal(t, top, asKind[*ir.List](t, td).ElementType)
+				assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), asKind[*ir.List](t, td).ElementType.Target)
 			},
-			kept: map[string]string{"openapi:unevaluated": `{"unevaluatedItems":false}`},
 		},
 		{
 			name: "not",
@@ -940,7 +940,7 @@ func TestUntypedKinds_ACycleBesideADeclaredObjectIsThatObject(t *testing.T) {
 		variant := doc.Types[union.Variants[0].Type.Target]
 		assert.Equal(t, ir.KindModel, variant.Kind(), "off %v", off)
 		assert.Empty(t, variant.Common().Provenance.Inferred, "off %v: the object is declared, not inferred", off)
-		assert.Contains(t, variant.Common().Unmodeled, "openapi:anyOf", "off %v: the anyOf kept on the variant", off)
+		assert.Contains(t, union.Unmodeled, "openapi:anyOf", "off %v: the anyOf kept once, on the Union", off)
 		assert.NotEqual(t, lowering.KindInferenceHeuristic, td.Common().Provenance.Inferred, "off %v", off)
 	}
 }

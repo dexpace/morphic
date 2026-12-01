@@ -576,13 +576,16 @@ func TestLower_ConstraintOnlyUnionIsValidationOnly(t *testing.T) {
 	// logic, not shape — dependentRequired's sibling — so the structural body
 	// survives and the union is preserved under ReasonValidationOnly, the reason
 	// a validation emitter selects on
-	// (docs/ir/boundaries.md#validation-only-constructs).
+	// (docs/ir/boundaries.md#validation-only-constructs). The members it
+	// requires are declared, so the closure refuses neither.
 	spec := openapitest.ComponentSpec(`    Thing:
       type: object
       additionalProperties: false
       required: [common]
       properties:
         common: {type: string}
+        a: {type: string}
+        b: {type: string}
       oneOf:
         - {required: [a]}
         - {required: [b]}
@@ -592,7 +595,7 @@ func TestLower_ConstraintOnlyUnionIsValidationOnly(t *testing.T) {
 
 	model, ok := doc.Types[componentID("Thing")].(*ir.Model)
 	require.True(t, ok, "structural body lowers to a Model, not a bare Union")
-	require.Len(t, model.Properties, 1)
+	require.Len(t, model.Properties, 3)
 	assert.Equal(t, "common", model.Properties[0].Name.Source)
 	assert.True(t, model.Properties[0].Required)
 	assert.Equal(t, ir.AdditionalClosed, model.Additional)
@@ -733,7 +736,8 @@ func TestLower_ATypeListedTwiceIsNotExclusive(t *testing.T) {
 // TestLower_ATypeArrayKeepsItsDiscriminatorOnTheUnion pins that a type array's
 // object variant holds no discriminator (GitHub #853): no type can be its
 // subtype, so the discriminator is kept unread on the union, whatever it
-// routes to and whether or not a union is written beside it. A subtype keeps
+// routes to; beside a union of an object and a string, the type list
+// distributes by kind and the discriminator routes that Union. A subtype keeps
 // the tag the discriminator gives it, and composes the union's object variant
 // as its Base: the union admits a string, which no model composes.
 func TestLower_ATypeArrayKeepsItsDiscriminatorOnTheUnion(t *testing.T) {
@@ -772,10 +776,23 @@ func TestLower_ATypeArrayKeepsItsDiscriminatorOnTheUnion(t *testing.T) {
 			"    Cat: {allOf: [{$ref: '#/components/schemas/Holder/properties/pet'}], type: object}\n", `"mapping"`,
 			holder, "type/anonymous" + holder, ir.KindModel, map[string]string{"Cat": "cat"}},
 	}
+	// The union routing nothing holds a nil Mapping beside two inline variants
+	// with no name to be routed by, which validation notes, one each.
+	told := map[string][]string{"beside a union, no route": {"pass/discriminator-unrouted-variant", "pass/discriminator-unrouted-variant"}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			for _, doc := range discriminatedOrders(t, c.version, c.schema, c.rest) {
+			for _, doc := range discriminatedOrdersTold(t, c.version, c.schema, c.rest, told[c.name]) {
+				if strings.HasPrefix(c.name, "beside a union") {
+					// The type list beside a union of an object and a string
+					// distributes by kind, and the discriminator routes that Union.
+					union, ok := doc.Types[c.union].(*ir.Union)
+					require.True(t, ok, "the body distributes by kind; got %T", doc.Types[c.union])
+					require.NotNil(t, union.Discriminator)
+					assert.Equal(t, "kind", union.Discriminator.PropertyName)
+					assert.NotContains(t, union.Unmodeled, "openapi:discriminator")
+					continue
+				}
 				assertKeptOnTheUnion(t, doc, c.union, c.at, c.want, c.variant)
 				for name, tag := range c.tags {
 					sub, ok := typeByName(doc, name).(*ir.Model)
@@ -871,10 +888,13 @@ func TestLower_UnionWithStructuralSiblingVariants(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	// A's body is a model, so its union is distributed across it, a branch
-	// admitting an object among them; the others' is none, so each keeps its
-	// union verbatim.
+	// admitting an object among them; B's and D's is none, so each keeps its
+	// union verbatim. C's const satisfies its union, which then says nothing.
 	assert.Equal(t, readDistributed, unionReading(doc, "A"))
-	for _, name := range []string{"B", "C", "D"} {
+	literal, isLiteral := typeByName(doc, "C").(*ir.Literal)
+	require.True(t, isLiteral, "C is its const")
+	assert.NotContains(t, literal.Unmodeled, "openapi:oneOf", "C keeps no union")
+	for _, name := range []string{"B", "D"} {
 		td := typeByName(doc, name)
 		require.NotNil(t, td, "type %s present", name)
 		typeCommon := td.Common()

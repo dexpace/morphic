@@ -103,46 +103,55 @@ func modelTakes(takes kindSet) kindSet {
 	return takes & kindObject
 }
 
-// carriesText reports whether the Scalar a type st that schema writes lowers
-// to, taking format, carries a number written as its text (scalarShapeOf),
-// whose Constraints would speak of the number rather than the text
-// (docs/ir/constraints.md#constraints).
-func carriesText(schema *statement.Schema, st statement.JSONSchemaTypeName, format string) bool {
-	shape := scalarShapeOf(schema, st, format)
-	return shape.format == numberTextEncoding && shape.wire != nil
-}
-
 // keepTextBounds keeps each of bounds, value bounds schema writes, verbatim on
-// unmodeled, under openapi:<keyword> with no_ir_home, for a position carrying a
-// number as text, whose Constraints hold none (carriesText), with an info at
-// each: those written beside the position's own keywords, and those an inline
-// allOf entry keeps (claimOwnKeywords). The node keeps them, and a carrier of
-// it keeps none (CarrierConstraintsOf).
-func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, bounds []string, pointer jsontext.Pointer) []ir.Diagnostic {
+// unmodeled, under openapi:<keyword> with no_ir_home, for a position whose
+// value is text of another kind, root says which, whose Constraints hold none
+// (boundRoot), with an info at each: those written beside the position's own
+// keywords, and those an inline allOf entry keeps (claimOwnKeywords). The node
+// or carrier holding the position's bounds keeps them, and nothing else does.
+func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, bounds []string, pointer jsontext.Pointer,
+	root boundRoot,
+) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, keyword := range bounds {
 		kept, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
 		diags = append(diags, keptDiags...)
 		if kept {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(keyword),
-				"%s bounds no number written as text, whose Constraints speak of the number: a length or a "+
-					"pattern bounds the text, and any other bound no string instance; kept verbatim under Unmodeled",
-				keyword))
+			diags = append(diags, textBoundKept(loweringContext, keyword, pointer, root))
 		}
 	}
 	return diags
 }
 
+// keepTextBoundAs is keepTextBounds for one bound, keyword, kept under key.
+func keepTextBoundAs(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword, key string, pointer jsontext.Pointer,
+	root boundRoot,
+) []ir.Diagnostic {
+	kept, diags := annotation.PreserveNodeInto(unmodeled, key, keyNode(schema, keyword), ir.ReasonNoIRHome, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+	if kept {
+		diags = append(diags, textBoundKept(loweringContext, keyword, pointer, root))
+	}
+	return diags
+}
+
+// textBoundKept reports keyword, a bound written at pointer of text of root's
+// kind, kept verbatim (keepTextBounds).
+func textBoundKept(loweringContext lowering.Ctx, keyword string, pointer jsontext.Pointer, root boundRoot) ir.Diagnostic {
+	return loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, pointer+ids.Ptr(keyword), "%s%s; kept verbatim under Unmodeled", keyword, root.boundsNone(keyword))
+}
+
 // keepMetTextBound keeps met, the value the writers of the bound keyword meet
 // in that none of them writes, on unmodeled under openapi:<keyword> with
-// no_ir_home, for a node carrying a number as text written at pointer, whose
-// Constraints hold none (keepTextBounds), with an info naming the value.
-func keepMetTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keyword string, met ir.RawValue, pointer jsontext.Pointer) []ir.Diagnostic {
+// no_ir_home, for a node whose value is text of another kind, root says which,
+// written at pointer, whose Constraints hold none (keepTextBounds), with an
+// info naming the value.
+func keepMetTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keyword string, met ir.RawValue, pointer jsontext.Pointer,
+	root boundRoot,
+) []ir.Diagnostic {
 	at := pointer + ids.Ptr(keyword)
 	annotation.PreserveInto(unmodeled, annotation.EntryKey("", keyword), met, ir.ReasonNoIRHome, loweringContext.Place().At(at))
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
-		"%s bounds no number written as text, whose Constraints speak of the number: a length or a pattern bounds the "+
-			"text, and any other bound no string instance; its writers meet in %s, kept under Unmodeled", keyword, met)}
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
+		"%s%s; its writers meet in %s, kept under Unmodeled", keyword, root.boundsNone(keyword), met)}
 }
 
 // exclusiveIsBoolean reports whether schema spells an exclusive bound as a
@@ -192,7 +201,7 @@ func keepCounts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, writers [
 				continue
 			}
 			ok, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, writer.Node, keyword, ir.ReasonDegradedLowering, writer.At)
-			diags = append(diags, stampConstraintDiags(loweringContext, keptDiags, writer.At)...)
+			diags = append(diags, stampConstraintDiags(loweringContext, keptDiags, writer.At+ids.Ptr(keyword))...)
 			if ok {
 				kept = append(kept, keyword)
 			}
@@ -393,11 +402,46 @@ func referenceConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 	}
 	homes := homesAt(loweringContext, schema, target, pointer)
 	cons, diags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, homes.value)
+	diags = append(diags, keepHeldText(loweringContext, unmodeled, schema, foldedEntries, pointer, homes)...)
 	if !referenceHoldsCollection(homes) {
 		return cons, diags
 	}
 	cons = merge.Constraints(cons, heldCollectionBounds(schema))
 	return collectionBoundsMetWithFoldedEntries(cons, foldedEntries, homes), diags
+}
+
+// keepHeldText keeps on unmodeled, the node or carrier holding the bounds of
+// the position schema is written at, at pointer, or of the principal standing
+// for it, those of homes.heldText it and the position's own schema beside its
+// allOf (foldedEntries' Beside) write: its value is text of another kind
+// (boundRoot.heldKept), so its Constraints hold none of them (keepTextBounds).
+// The position, the outermost writer, takes the plain key; a principal
+// writing a bound alike is that one writing, and one writing it otherwise
+// takes its entry key. An allOf entry writing one keeps it as its own
+// (claimOwnKeywords).
+func keepHeldText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry,
+	pointer jsontext.Pointer, homes boundHomes,
+) []ir.Diagnostic {
+	if homes.heldText == 0 {
+		return nil
+	}
+	var diags []ir.Diagnostic
+	var plain []string
+	besides := slices.DeleteFunc(slices.Clone(foldedEntries), func(foldedAllOfEntry annotation.FoldedAllOfEntry) bool { return !foldedAllOfEntry.Beside })
+	for _, beside := range besides {
+		diags = append(diags, keepTextBounds(loweringContext, unmodeled, beside.Node, writtenKept(beside.Node, homes.heldText), beside.At, homes.root)...)
+	}
+	for _, keyword := range writtenKept(schema, homes.heldText) {
+		at := slices.IndexFunc(besides, func(beside annotation.FoldedAllOfEntry) bool { return hasKey(beside.Node, keyword) })
+		switch {
+		case at < 0:
+			plain = append(plain, keyword)
+		case !keyWrittenAlike(besides[at].Node, schema, keyword):
+			scope := strings.TrimPrefix(string(pointer), string(besides[at].At)+"/")
+			diags = append(diags, keepTextBoundAs(loweringContext, unmodeled, schema, keyword, annotation.EntryKey(scope, keyword), pointer, homes.root)...)
+		}
+	}
+	return append(diags, keepTextBounds(loweringContext, unmodeled, schema, plain, pointer, homes.root)...)
 }
 
 // collectionBoundsMetWithFoldedEntries is cons met with the collection bounds

@@ -408,3 +408,27 @@ func TestRewriteIndices_RewritesTheIndicesOfReversedSequences(t *testing.T) {
 		})
 	}
 }
+
+// TestRewriteIndices_ReadsAnEntryDistributedKeyAsItsEntry holds the walk to a
+// composed key minted for a union an entry of a reversed allOf distributes:
+// "allOf/-/<k>" names index k of that allOf, which is erased and rebased as
+// an index written plainly is, the marker kept (GitHub #2101).
+func TestRewriteIndices_ReadsAnEntryDistributedKeyAsItsEntry(t *testing.T) {
+	t.Parallel()
+	written := sequences{"/c/X/allOf": 2, "/c/X/allOf/0/allOf": 2}
+	moved := sequences{"/c/X/allOf": 2, "/c/X/allOf/1/allOf": 2}
+	for _, tc := range []struct{ name, in, erased, rebased string }{
+		{"a variant an entry distributes", "type/composed/c/X/allOf/-/1/oneOf/0",
+			"type/composed/c/X/allOf/-/-/oneOf/0", "type/composed/c/X/allOf/-/0/oneOf/0"},
+		{"a variant a nested entry distributes", "type/composed/c/X/allOf/-/0/allOf/1/oneOf/0",
+			"type/composed/c/X/allOf/-/-/allOf/-/oneOf/0", "type/composed/c/X/allOf/-/1/allOf/1/oneOf/0"},
+		{"its provenance pointer", "/c/X/allOf/-/1/oneOf/0", "/c/X/allOf/-/-/oneOf/0", "/c/X/allOf/-/0/oneOf/0"},
+		{"a marker past the sequence's length", "/c/X/allOf/-/2/oneOf/0", "/c/X/allOf/-/2/oneOf/0", "/c/X/allOf/-/2/oneOf/0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.erased, erase(tc.in, written))
+			assert.Equal(t, tc.rebased, rebase(tc.in, moved))
+		})
+	}
+}

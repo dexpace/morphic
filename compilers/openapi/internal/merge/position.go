@@ -23,6 +23,9 @@ type position struct {
 	members []member
 	// rel[i][j] is the judgment of members[i]'s type against members[j]'s.
 	rel [][]relation
+	// written is where each member's target node is written, the zero
+	// provenance for one the registry does not hold (compareTargets).
+	written []ir.Provenance
 	// winner is the member whose type holds the most members' types.
 	winner int
 	// conjuncts are the members the position composes (composition), or none.
@@ -34,10 +37,13 @@ type position struct {
 // (widestCone) and the conjuncts (composition).
 func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) position {
 	n := len(ms)
-	positionValue := position{members: ms, rel: make([][]relation, n)}
+	positionValue := position{members: ms, rel: make([][]relation, n), written: make([]ir.Provenance, n)}
 	for i := range n {
 		positionValue.rel[i] = make([]relation, n)
 		positionValue.rel[i][i] = relSame
+		if td, ok := g.resolve(ms[i].ref.Target); ok {
+			positionValue.written[i] = td.Common().Provenance
+		}
 	}
 	sites := make([][]ir.Provenance, len(decls))
 	for _, member := range ms {
@@ -51,7 +57,7 @@ func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) posi
 		}
 	}
 	positionValue.winner = positionValue.widestCone()
-	positionValue.conjuncts = positionValue.composition(registry{g.resolve})
+	positionValue.conjuncts = positionValue.composition(g.registry())
 	return positionValue
 }
 
@@ -64,11 +70,12 @@ func (p position) holds(i, j int) bool {
 
 // widestCone returns the member whose type holds the most members' types: of
 // those holding as many, the one standing for its type (stands), and of
-// different types the last, where a spec writes the specialization. Where one
-// type is within every other, it is the intersection and wins whatever the
-// order; where types meet, each holds the other, and the winner's node takes
-// what each it meets adds (builder). Otherwise the position keeps the type that
-// loses the fewest members, and each it loses is reported.
+// different types the last, where a spec writes the specialization. A type
+// within every other is the intersection and wins whatever the order; types
+// that meet each hold the other, and the winner's node takes what each adds
+// (builder). Otherwise the type losing the fewest members is kept, each loss
+// reported. Of the winner's copies the least wins (leastOfItsCopies), so no
+// order of them decides which node the field names.
 func (p position) widestCone() int {
 	best, widest := 0, 0
 	for i := range p.members {
@@ -82,26 +89,55 @@ func (p position) widestCone() int {
 			best, widest = i, width
 		}
 	}
+	return p.leastOfItsCopies(best)
+}
+
+// leastOfItsCopies returns, of winner and every member whose type is the same
+// as its, the one standing for the rest (stands): the least target, which a
+// tie in the loop above may have passed over where a copy came before a member
+// of another type it then lost to.
+func (p position) leastOfItsCopies(winner int) int {
+	best := winner
+	for k := range p.members {
+		if p.rel[winner][k] == relSame && p.compareTargets(k, best) < 0 {
+			best = k
+		}
+	}
 	return best
 }
 
 // stands reports whether member i stands for member j, the two of one type: the
-// one whose target sorts first, so no declaration order decides which node the
-// field names, else the later.
+// one whose target is the least (compareTargets), so no declaration order
+// decides which node the field names, else the later.
 func (p position) stands(i, j int) bool {
-	if a, b := p.members[i].ref.Target, p.members[j].ref.Target; a != b {
-		return a < b
+	if order := p.compareTargets(i, j); order != 0 {
+		return order < 0
 	}
 	return i > j
 }
 
+// compareTargets orders the targets of members i and j as a fold names the
+// least of nodes alike (compareWrittenTargets), zero where they name one.
+func (p position) compareTargets(i, j int) int {
+	a, b := p.members[i].ref.Target, p.members[j].ref.Target
+	if a == b {
+		return 0
+	}
+	return compareWrittenTargets(a, p.written[i], b, p.written[j])
+}
+
 // meeting returns the winner and each other member of the cone whose type
-// meets its (relMeet), the members a node holding them all is built of, the
-// later first: what two give differently is the first's (builder.adoptInto).
-func (p position) meeting(cone func(k int) bool) (member, []member) {
+// meets its (relMeet), or is a copy of it whose node nothing else holds
+// (unheldCopy), the members a node holding them all is built of, the later
+// first: what two give differently is the first's (builder.adoptInto). A copy
+// differing in its notes alone gives them to that node, so no note is lost.
+func (p position) meeting(cone, unheldCopy func(k int) bool) (member, []member) {
 	var partners []member
 	for k, member := range slices.Backward(p.members) {
-		if k != p.winner && cone(k) && p.rel[p.winner][k] == relMeet {
+		if k == p.winner || !cone(k) {
+			continue
+		}
+		if rel := p.rel[p.winner][k]; rel == relMeet || rel == relSame && member.ref.Target != p.members[p.winner].ref.Target && unheldCopy(k) {
 			partners = append(partners, member)
 		}
 	}

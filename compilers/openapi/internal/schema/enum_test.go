@@ -613,8 +613,6 @@ func TestEnum_AMemberNoTypeAdmitsIsReportedAndKept(t *testing.T) {
 		{"an integer written with a point", `{type: integer, enum: [1.0, 2]}`, ir.PrimitiveInteger, nil},
 		{"binary with no type", `{enum: [!!binary aGk=, !!binary aG8=]}`, ir.PrimitiveBytes, nil},
 		{"members of their type", `{type: number, enum: [1, 2.5]}`, ir.PrimitiveNumber, nil},
-		{"a string under null alone", `{type: "null", enum: [a, null]}`, ir.PrimitiveString, []string{"/enum/0"}},
-		{"numbers under a null list", `{type: ["null"], enum: [1, 2]}`, ir.PrimitiveNumber, []string{"/enum/0", "/enum/1"}},
 		{"a string under a nullable integer", `{type: [integer, "null"], enum: [a, null]}`, ir.PrimitiveString,
 			[]string{"/enum/0"}},
 	}
@@ -641,6 +639,40 @@ func TestEnum_AMemberNoTypeAdmitsIsReportedAndKept(t *testing.T) {
 				assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
 					"lowered to an enum whose members are not all values of its declared type,", "the keeping says why")
 			}
+		})
+	}
+}
+
+// TestEnum_ATypeOfNullAloneDecidesOverItsMembers pins
+// docs/compilers/openapi.md#null-alone for an enum beside a type of null
+// alone: the type decides, so the position is the closed Enum with no member,
+// each member it excludes reported at itself, and the enum, not the type, is
+// kept verbatim, as no node holds what it lists.
+func TestEnum_ATypeOfNullAloneDecidesOverItsMembers(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		schema   string
+		rejected []string
+	}{
+		"a string under null alone": {`{type: "null", enum: [a, null]}`, []string{"/enum/0"}},
+		"numbers under a null list": {`{type: ["null"], enum: [1, 2]}`, []string{"/enum/0", "/enum/1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    E: "+tc.schema+"\n"))
+			openapitest.RequireNoErrorDiags(t, diags)
+			var want []jsontext.Pointer
+			for _, r := range tc.rejected {
+				want = append(want, jsontext.Pointer("/components/schemas/E"+r))
+			}
+			assert.Equal(t, want, unsatisfiableWarnings(diags), "each member the type excludes, and only it")
+			enum, isEnum := doc.Types[componentID("E")].(*ir.Enum)
+			require.True(t, isEnum, "got %T", doc.Types[componentID("E")])
+			assert.Empty(t, enum.Members)
+			assert.True(t, enum.Closed)
+			assert.Contains(t, enum.Unmodeled, "openapi:enum")
+			assert.Equal(t, ir.ReasonDegradedLowering, enum.Unmodeled["openapi:enum"].Reason)
+			assert.NotContains(t, enum.Unmodeled, "openapi:type", "the type is read")
 		})
 	}
 }
@@ -1074,4 +1106,26 @@ func TestLiteral_ValueTypeReadsTheTypeAndFormatItsValueFits(t *testing.T) {
 				"a const no instance matches is reported at it, and only then")
 		})
 	}
+}
+
+// TestEnum_ATypeEveryListedMemberHasRestatesTheUnionOfLiterals pins a type
+// beside an enum lowering to a union of literals: every member a value of a
+// kind it names, flat or beside the allOf whose entry writes the enum, it
+// restates the union and is kept nowhere; one a member is no value of is kept;
+// and beside the bottom a const and an enum sharing no list lower to, it is
+// kept as the bottom keeps the position's own keywords.
+func TestEnum_ATypeEveryListedMemberHasRestatesTheUnionOfLiterals(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+		"    Flat: {type: [array, object], enum: [[1], {a: 1}]}\n"+
+		"    Beside: {allOf: [{enum: [[1], [2]]}], type: array}\n"+
+		"    Lacking: {type: array, enum: [[1], {a: 1}]}\n"+
+		"    Bottom: {allOf: [{const: [1], enum: [[2]]}], type: array}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name, kept := range map[string]bool{"Flat": false, "Beside": false, "Lacking": true, "Bottom": true} {
+		_, keeps := typeByName(doc, name).Common().Unmodeled["openapi:type"]
+		assert.Equal(t, kept, keeps, name)
+	}
+	_, isModel := typeByName(doc, "Bottom").(*ir.Model)
+	assert.True(t, isModel, "a const and an enum sharing no list lower to the bottom")
 }

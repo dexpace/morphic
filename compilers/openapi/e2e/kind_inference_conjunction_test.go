@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -441,13 +442,14 @@ func TestKindInference_AFormBodyKeysNoPartItsModelLacks(t *testing.T) {
 const restatingObjects = "oneOf: [{type: object, required: [a]}, {type: object, required: [b]}]}"
 
 // TestKindInference_WhatAPositionSaysIsReadOffWhatItLowersTo holds the readers
-// asking whether a position already says what a keyword does to the node what
-// it compares to lowers to: a property set the policy reads as an object, as a
-// property or an allOf entry of a body, restates `type: object`, a branch
-// writing `items` admits no string beside a string the allOf lowers to, and
-// branches the policy reads as objects take a bare `required`; with the policy
-// off, each is the top type. Keywords beside branches each declaring an object
-// are that object under either policy, as beside `type: object`.
+// asking whether a position says what a keyword does to what it compares to
+// lowers to: a property set the policy reads as an object
+// restates `type: object`, and branches it reads as objects take a bare
+// `required`; with the policy off, each is the top type. A branch writing
+// `items` beside a string declares shape, so the branches conjoin with it.
+// Keywords beside branches declaring an object are that object; where they
+// close it, every branch requires a member the closure refuses, so the
+// position is the closed model keeping the union, with one warning.
 func TestKindInference_WhatAPositionSaysIsReadOffWhatItLowersTo(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -469,14 +471,14 @@ func TestKindInference_WhatAPositionSaysIsReadOffWhatItLowersTo(t *testing.T) {
 	want := map[bool]map[string]outcome{
 		false: {
 			"Nested":       {ir.KindModel, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}},
-			"HeldUnion":    {ir.KindScalar, map[string]ir.UnmodeledReason{}},
+			"HeldUnion":    {ir.KindUnion, map[string]ir.UnmodeledReason{}},
 			"BareRequired": {ir.KindUnion, map[string]ir.UnmodeledReason{}},
 			"Entry":        {ir.KindModel, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}},
 			"RefEntry":     {ir.KindModel, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}},
 		},
 		true: {
 			"Nested":    {ir.KindUnion, map[string]ir.UnmodeledReason{}},
-			"HeldUnion": {ir.KindScalar, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}},
+			"HeldUnion": {ir.KindUnion, map[string]ir.UnmodeledReason{}},
 			"BareRequired": {ir.KindScalar, map[string]ir.UnmodeledReason{
 				"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:required": ir.ReasonDegradedLowering}},
 			"Entry":    {ir.KindUnion, map[string]ir.UnmodeledReason{}},
@@ -484,9 +486,10 @@ func TestKindInference_WhatAPositionSaysIsReadOffWhatItLowersTo(t *testing.T) {
 		},
 	}
 	for _, off := range []bool{false, true} {
-		for _, name := range []string{"Closed", "Required", "Typed"} {
+		for _, name := range []string{"Required", "Typed"} {
 			want[off][name] = outcome{ir.KindModel, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}}
 		}
+		want[off]["Closed"] = outcome{ir.KindModel, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}}
 	}
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {
@@ -494,7 +497,8 @@ func TestKindInference_WhatAPositionSaysIsReadOffWhatItLowersTo(t *testing.T) {
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				for _, off := range []bool{false, true} {
 					doc, diags := compileKindInference(t, "says", admissionSpec(version, "", schemas...), off)
-					requireErrorsAndWarnings(t, diags, nil)
+					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
+						pointer: "/components/schemas/Closed", contains: []string{"oneOf/0: a", "oneOf/1: b"}}})
 					for name, outcome := range want[off] {
 						td := kindNode(t, doc, componentID(name))
 						assert.Equal(t, outcome.kind, td.Kind(), "%s off=%t", name, off)

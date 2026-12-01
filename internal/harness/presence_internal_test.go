@@ -5,6 +5,7 @@ package harness
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -108,6 +109,10 @@ func TestPresent_JudgesAKeywordAgainstItsNeighbours(t *testing.T) {
 			map[string]string{"none": "b", "kw": "b", "kw~": "c"}, OutcomeOK, ""},
 		{"replacing and equal to its other value", replacingDocs,
 			map[string]string{"none": "a", "kw": "b", "kw~": "b"}, OutcomeNotCarried, "value discarded\nequal to kw~"},
+		{"replacing, nothing carrying it, and equal to its other value", replacingNotCarriedDocs,
+			map[string]string{"none": "a", "kw": "b", "kw~": "b"}, OutcomeOK, ""},
+		{"replacing, nothing carrying it, and differing from its other value", replacingNotCarriedDocs,
+			map[string]string{"none": "b", "kw": "b", "kw~": "c"}, OutcomeNotCarried, "carried\nwhy not\ndiffers from kw~"},
 		{"not carried and equal to absent", notCarriedDocs,
 			map[string]string{"none": "a", "kw": "a", "kw~": "c"}, OutcomeOK, ""},
 		{"not carried and differing from absent", notCarriedDocs,
@@ -135,6 +140,16 @@ func TestPresent_JudgesAKeywordAgainstItsNeighbours(t *testing.T) {
 func replacingDocs(i int) CaseDocument {
 	doc := carriedDocs(i)
 	doc.Replaces = true
+	return doc
+}
+
+// replacingNotCarriedDocs writes the keyword as one replacing a member its
+// target writes that nothing carries: it is held to its other value alone.
+func replacingNotCarriedDocs(i int) CaseDocument {
+	doc := notCarriedDocs(i)
+	if i == caseWrite {
+		doc.Replaces, doc.Other = true, []int{caseOther}
+	}
 	return doc
 }
 
@@ -254,6 +269,12 @@ func TestPresent_AssertsWhatACaseMustSay(t *testing.T) {
 		}, map[string]*ir.Document{"none": named("a"), "kw": named("a")}, "names no other value"},
 		{"a document that does not encode", carriedDocs,
 			map[string]*ir.Document{"none": named("a"), "kw": badExtDoc(), "kw~": named("c")}, "does not encode"},
+		{"a relocation naming no partner", func(i int) CaseDocument {
+			doc := relocatedDocs(notCarriedDocs)(i)
+			doc.Equal = nil
+			return doc
+		}, map[string]*ir.Document{"none": named("a"), "kw": named("a")}, "names no relocation"},
+		{"a relocation of a neighbour a replacement does not compare", relocatedDocs(replacingDocs), map[string]*ir.Document{"none": named("a"), "kw": named("b"), "kw~": named("c")}, "does not compare"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			swapDocuments(t, tc.docs, nil, "")
@@ -315,4 +336,100 @@ func TestPresent_ANeighbourTheCasesWriteNothingForIsAPanic(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, OutcomePanic, res.Outcome)
 	assert.Contains(t, res.Detail, "writes nothing")
+}
+
+// entryErased is the relocation of a spelling writing the keyword on an allOf
+// entry into the coordinates of one writing it flat: it leaves "/allOf/0" out.
+func entryErased(s string) string { return strings.ReplaceAll(s, "/allOf/0", "") }
+
+// relocatedDocs writes the keyword as write does, its case written in another
+// spelling than the case leaving it out, which entryErased relocates into.
+func relocatedDocs(write func(i int) CaseDocument) func(i int) CaseDocument {
+	return func(i int) CaseDocument {
+		doc := write(i)
+		if i == caseWrite {
+			doc.Equal = &Equal{To: []int{caseNone}, Rule: "rule", Relocate: entryErased}
+			doc.RelocateAbsent = true
+		}
+		return doc
+	}
+}
+
+// TestPresent_ComparesAnotherSpellingRelocated holds a case whose neighbour
+// leaving the keyword out is written in another spelling to the documents
+// relocated: what relocation makes one is no difference, and a difference it
+// leaves standing, as a keyword that changes the document draws, is found.
+// The same documents compared as written differ by where they say it.
+func TestPresent_ComparesAnotherSpellingRelocated(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		write   func(i int) CaseDocument
+		docs    map[string]string
+		outcome Outcome
+		detail  string
+	}{
+		{"not carried, alike once relocated", relocatedDocs(notCarriedDocs),
+			map[string]string{"none": "c", "kw": "c/allOf/0"}, OutcomeOK, ""},
+		{"not carried, a difference relocation leaves", relocatedDocs(notCarriedDocs),
+			map[string]string{"none": "c", "kw": "d/allOf/0"}, OutcomeNotCarried, "carried\nwhy not\ndiffers from none"},
+		{"not carried, compared as written", notCarriedDocs,
+			map[string]string{"none": "c", "kw": "c/allOf/0"}, OutcomeNotCarried, "carried\nwhy not\ndiffers from none"},
+		{"carried, alike once relocated", relocatedDocs(carriedDocs),
+			map[string]string{"none": "c", "kw": "c/allOf/0", "kw~": "e/allOf/0"}, OutcomeNotCarried, "changes nothing\nequal to none"},
+		{"carried, a value alike once relocated", relocatedDocs(carriedDocs),
+			map[string]string{"none": "c", "kw": "d/allOf/0", "kw~": "d"}, OutcomeNotCarried, "value discarded\nequal to kw~"},
+		{"carried, differing from both", relocatedDocs(carriedDocs),
+			map[string]string{"none": "c", "kw": "d/allOf/0", "kw~": "e/allOf/0"}, OutcomeOK, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			docs := map[string]*ir.Document{}
+			for n, title := range tc.docs {
+				docs[n] = named(title)
+			}
+			swapDocuments(t, docs, nil, "")
+
+			verdict := presenceOf(t, presenceProduct(tc.write))
+
+			assert.True(t, verdict.Asked())
+			assert.Equal(t, tc.outcome, verdict.Outcome)
+			assert.Equal(t, tc.detail, verdict.Detail)
+		})
+	}
+}
+
+// TestRelocatedTrees_DeclinesWhatItCannotCompare holds a relocated read to
+// the spelling oracle's declines: two names of one object relocating to one,
+// and a tree nesting past the bound. A text that is no JSON is a panic.
+func TestRelocatedTrees_DeclinesWhatItCannotCompare(t *testing.T) {
+	deep := strings.Repeat("[", maxSpellingDepth+2) + strings.Repeat("]", maxSpellingDepth+2)
+	for _, tc := range []struct {
+		name, text string
+		want       Decline
+	}{
+		{"two names relocating to one", `{"c": 1, "c/allOf/0": 2}`, DeclineRelocationCollides},
+		{"a tree nesting past the bound", deep, DeclineTooDeep},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			trees, why := relocatedTrees([]string{`{"c": 1}`, tc.text}, entryErased)
+			assert.Nil(t, trees)
+			assert.Equal(t, tc.want, why)
+		})
+	}
+	assert.Panics(t, func() { relocatedTrees([]string{"{"}, entryErased) }, "a text that is no JSON")
+}
+
+// TestPresent_DeclinesWhereRelocationCollides holds a case whose document
+// names two places one once relocated to the spelling oracle's decline: the
+// two cannot be compared by what they say.
+func TestPresent_DeclinesWhereRelocationCollides(t *testing.T) {
+	colliding := named("c")
+	colliding.Unmodeled = ir.Unmodeled{
+		"openapi:c":         {Reason: ir.ReasonVendorExtension, Value: ir.RawValue("1")},
+		"openapi:c/allOf/0": {Reason: ir.ReasonVendorExtension, Value: ir.RawValue("2")},
+	}
+	swapDocuments(t, map[string]*ir.Document{"none": named("c"), "kw": colliding}, nil, "")
+
+	verdict := presenceOf(t, presenceProduct(relocatedDocs(notCarriedDocs)))
+
+	assert.Equal(t, declined(OraclePresence, DeclineRelocationCollides), verdict)
 }

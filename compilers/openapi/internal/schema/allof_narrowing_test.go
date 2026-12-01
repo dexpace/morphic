@@ -6,6 +6,8 @@ package schema_test
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -140,7 +142,7 @@ func TestAllOf_NonBareNarrowingIsOrderInvariant(t *testing.T) {
 func TestAllOf_AnUnknownFormatWinsInEitherOrder(t *testing.T) {
 	t.Parallel()
 	plain := "{type: string}"
-	formatted := "{type: string, format: hex-token, minLength: 8, default: x, description: the token}"
+	formatted := "{type: string, format: hex-token, minLength: 8, default: deadbeef, description: the token}"
 	for i, order := range [][2]string{{plain, formatted}, {formatted, plain}} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec("", order[0], order[1]))
 		openapitest.RequireNoErrorDiags(t, diags)
@@ -151,7 +153,7 @@ func TestAllOf_AnUnknownFormatWinsInEitherOrder(t *testing.T) {
 
 		assert.Equal(t, ir.KindScalar, doc.Types[property.Type.Target].Kind(), "the format's scalar types the field (order %d)", i)
 		require.NotNil(t, property.Default, "order %d", i)
-		assert.Equal(t, "x", property.Default.String, "order %d", i)
+		assert.Equal(t, "deadbeef", property.Default.String, "order %d", i)
 		assert.Nil(t, property.Constraints, "order %d", i)
 		sc, ok := doc.Types[property.Type.Target].(*ir.Scalar)
 		require.True(t, ok, "order %d", i)
@@ -295,8 +297,8 @@ func TestAllOf_TwoEqualListsRefuseANullTheMergeDoesNotAdmit(t *testing.T) {
 // TestAllOf_IdenticalNodesAreOneType compiles a field written twice with the
 // same enum, const or format, in either order. Two inline copies are one type,
 // and a component wins over an inline copy of itself: no diagnostic and nothing
-// kept. Two components declared alike are two types the source named apart: an
-// info, with the later kept and the earlier's $ref kept verbatim.
+// kept. Two components declared alike are one type too, the least, in either
+// order: an info, with the other's $ref kept verbatim.
 func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 	t.Parallel()
 	for _, body := range []string{
@@ -319,7 +321,7 @@ func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 				{[2]string{body, body}, "type/anonymous/components/schemas/T/allOf/0/properties/v", true},
 				{[2]string{p, body}, componentID("P"), true},
 				{[2]string{body, p}, componentID("P"), true},
-				{[2]string{p, q}, componentID("Q"), false},
+				{[2]string{p, q}, componentID("P"), false},
 				{[2]string{q, p}, componentID("P"), false},
 			} {
 				doc, diags := schema.LowerSpec(t, nonBareSpec(extra, tc.order[0], tc.order[1]))
@@ -334,7 +336,7 @@ func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 				} else {
 					require.Len(t, diags, 1, "order %d", i)
 					assert.Equal(t, diag.DegradedConstruct, diags[0].Code, "order %d", i)
-					assert.Len(t, property.Unmodeled, 1, "the earlier $ref is kept (order %d)", i)
+					assert.Len(t, property.Unmodeled, 1, "the other $ref is kept (order %d)", i)
 				}
 				for _, name := range []string{"P", "Q"} {
 					td, ok := doc.Types[componentID(name)]
@@ -352,8 +354,9 @@ func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 // TestAllOf_ARefToAnInlineNodeIsDeclaredApart compiles a field redeclared as
 // a $ref to a node written inline elsewhere (X/properties/c), in either order.
 // That node was declared apart from the field, as a component is: it wins over
-// an inline copy of itself, and against a $ref to its twin (X/properties/d) the
-// pair is an info, with the later kept and the earlier's $ref kept verbatim.
+// an inline copy of itself, and with a $ref to its twin (X/properties/d) it is
+// one type, the least, in either order: an info, with the other's $ref kept
+// verbatim.
 func TestAllOf_ARefToAnInlineNodeIsDeclaredApart(t *testing.T) {
 	t.Parallel()
 	const enum = "{type: string, enum: [a, b]}"
@@ -367,7 +370,7 @@ func TestAllOf_ARefToAnInlineNodeIsDeclaredApart(t *testing.T) {
 	}{
 		{[2]string{c, enum}, at("c"), true},
 		{[2]string{enum, c}, at("c"), true},
-		{[2]string{c, d}, at("d"), false},
+		{[2]string{c, d}, at("c"), false},
 		{[2]string{d, c}, at("c"), false},
 	} {
 		doc, diags := schema.LowerSpec(t, nonBareSpec(extra, tc.order[0], tc.order[1]))
@@ -383,7 +386,7 @@ func TestAllOf_ARefToAnInlineNodeIsDeclaredApart(t *testing.T) {
 		}
 		require.Len(t, diags, 1, "order %d", i)
 		assert.Equal(t, diag.DegradedConstruct, diags[0].Code, "order %d", i)
-		assert.Len(t, property.Unmodeled, 1, "the earlier $ref is kept (order %d)", i)
+		assert.Len(t, property.Unmodeled, 1, "the other $ref is kept (order %d)", i)
 	}
 }
 
@@ -764,12 +767,12 @@ func TestAllOf_EnumsSharingSomeValuesMeetInAnEnumOfThem(t *testing.T) {
 	property, doc, diags := redeclared(t, "{type: string, enum: [a, b]}", "{type: string, enum: [b, c]}")
 
 	assert.Empty(t, diags)
-	require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/1/properties/v"), property.Type.Target)
+	require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target)
 	enum, ok := doc.Types[property.Type.Target].(*ir.Enum)
 	require.True(t, ok)
 	require.Len(t, enum.Members, 1)
 	assert.Equal(t, "b", enum.Members[0].Value.String)
-	assert.Equal(t, ir.EnumMemberID("enum-member/composed/components/schemas/T/allOf/1/properties/v/string:b"), enum.Members[0].ID)
+	assert.Equal(t, ir.EnumMemberID("enum-member/composed/components/schemas/T/allOf/properties/v/string:b"), enum.Members[0].ID)
 	assert.Empty(t, validated(t, doc), "the minted enum's members live where irverify holds them")
 	declared, ok := doc.Types["type/anonymous/components/schemas/T/allOf/0/properties/v"].(*ir.Enum)
 	require.True(t, ok)
@@ -797,22 +800,24 @@ func TestAllOf_ADefaultIsJudgedByTheNodeTheFieldHolds(t *testing.T) {
 	}
 }
 
-// TestAllOf_ADefaultIsItsOwnTypesWhicheverDeclarationTheNodeCopies pins a
-// default written against its own declaration's type, where the field's node
-// is one the fold built: two lists of one enum, each holding a bound, meet in
-// a list whose element is the copy one declaration hoisted. The default lists
-// a value the enum lacks, which its own declaration answers for, so the field
-// keeps it with nothing reported, whichever declaration wrote it and whichever
-// the built list's element copies.
-func TestAllOf_ADefaultIsItsOwnTypesWhicheverDeclarationTheNodeCopies(t *testing.T) {
+// TestAllOf_ADefaultItsOwnTypeRefusesIsNotAdoptedWhicheverDeclarationTheNodeCopies
+// pins a default written against its own declaration's type, where the field's
+// node is one the fold built: two lists of one enum, each holding a bound, meet
+// in a list whose element is the copy one declaration hoisted. The default
+// lists a value the enum lacks, which that type refuses, so the field does not
+// adopt it, and one info at the declaration that wrote it says so, whichever
+// declaration that is and whichever the built list's element copies.
+func TestAllOf_ADefaultItsOwnTypeRefusesIsNotAdoptedWhicheverDeclarationTheNodeCopies(t *testing.T) {
 	t.Parallel()
 	const items = "items: {type: string, enum: [x, y]}"
 	valued, bare := "{type: array, maxItems: 5, default: [q, q, q], "+items+"}", "{type: array, minItems: 3, "+items+"}"
-	for _, order := range [][2]string{{valued, bare}, {bare, valued}} {
+	for i, order := range [][2]string{{valued, bare}, {bare, valued}} {
 		property, _, diags := redeclared(t, order[0], order[1])
-		assert.Empty(t, diags, "%v", order)
-		require.NotNil(t, property.Default, "%v", order)
-		assert.Len(t, property.Default.List, 3, "%v", order)
+		assert.Nil(t, property.Default, "%v", order)
+		require.Len(t, diags, 1, "%v", order)
+		assert.Equal(t, diag.DegradedConstruct, diags[0].Code, "%v", order)
+		assert.Equal(t, fmt.Sprintf("/components/schemas/T/allOf/%d/properties/v", i), string(diags[0].Provenance.Pointer), "%v", order)
+		assert.Contains(t, diags[0].Message, "admits the default", "%v", order)
 	}
 }
 
@@ -837,7 +842,7 @@ func TestAllOf_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 	} {
 		property, doc, diags := redeclared(t, order[0], order[1])
 		assert.Empty(t, diags, "%v", order)
-		require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/1/properties/v"), property.Type.Target, "%v", order)
+		require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target, "%v", order)
 		enum, ok := doc.Types[property.Type.Target].(*ir.Enum)
 		require.True(t, ok, "%v", order)
 		assert.Equal(t, ir.PrimitiveInteger, enum.ValueType, "%v", order)
@@ -879,7 +884,7 @@ func TestAllOf_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 			assert.Empty(t, diags, "%v", order)
 			property := propertyOf(t, doc, "T", "v")
 			assert.Empty(t, property.Unmodeled, "%v", order)
-			require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/1/properties/v"), property.Type.Target, "%v", order)
+			require.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target, "%v", order)
 			target := property.Type.Target
 			if tc.list {
 				list, ok := doc.Types[target].(*ir.List)
@@ -896,11 +901,11 @@ func TestAllOf_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 }
 
 // TestAllOf_AnAliasIsJudgedByWhatItAdds pins, in both entry orders, what an
-// alias adds to the node it stands for: docs read field by field down its
-// chain; a bound on an open enum, which no node of its kind holds, judged as
-// written; one alias of the top type within the other; and null alone, so the
-// node it stands for is within it, while one adding docs too, or holding null
-// beside a node it would be within, overlaps it. A field keeping a type the
+// alias adds to the node it stands for: docs read down its chain; a bound on an
+// open enum, which no node of its kind holds, as written; one alias of the top
+// type within the other; and null alone, so the node it stands for is within
+// it, one adding docs too overlapping it, and one beside a wider node within
+// it, the field admitting null where both uses do. A field keeping a type the
 // other refuses reports it and keeps that one verbatim.
 func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 	t.Parallel()
@@ -938,9 +943,7 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 		{alias: "NAny", other: "E1", want: componentID("E1"), docs: ir.Docs{Description: "e1"}},
 		{alias: "MN", other: "M", want: componentID("M")},
 		{alias: "LN", other: "L", want: componentID("L")},
-		{alias: "NAny", other: "E3", kept: true},
-		// DN and E1 each lend their own description, which the field reports too.
-		{alias: "DN", other: "E1", kept: true, reports: 1},
+		{alias: "NAny", other: "E3", want: componentID("NAny")},
 	} {
 		for _, order := range [][2]string{{ref(tc.alias), ref(tc.other)}, {ref(tc.other), ref(tc.alias)}} {
 			doc, diags := settledSpec(t, components, order[0], order[1])
@@ -959,12 +962,54 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 			if tc.want != "" {
 				assert.Equal(t, tc.want, property.Type.Target, "%v", order)
 			} else {
-				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/1/properties/v"), property.Type.Target, "%v", order)
+				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target, "%v", order)
 			}
 			if tc.docs.Summary != "" || tc.docs.Description != "" {
 				assert.Equal(t, tc.docs, doc.Types[property.Type.Target].Common().Docs, "%v", order)
 			}
 			assert.Empty(t, validated(t, doc), "%v", order)
+		}
+	}
+
+	// DN and E1 each lend their own description, which the field reports, and
+	// the declaration naming DN, which the field does not name, is kept.
+	for _, order := range [][2]string{{ref("DN"), ref("E1")}, {ref("E1"), ref("DN")}} {
+		doc, diags := settledSpec(t, components, order[0], order[1])
+		openapitest.RequireNoErrorDiags(t, diags)
+		property := propertyOf(t, doc, "T", "v")
+		assert.Equal(t, componentID("E1"), property.Type.Target, "%v: E1 is narrower", order)
+		assert.True(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
+			return strings.Contains(diagnostic.Message, "give its description differently")
+		}), "%v: the descriptions are reported", order)
+		assert.True(t, slices.ContainsFunc(slices.Collect(maps.Values(property.Unmodeled)), func(entry ir.UnmodeledEntry) bool {
+			return strings.Contains(string(entry.Value), "schemas/DN")
+		}), "%v: the declaration naming DN is kept", order)
+	}
+}
+
+// TestAllOf_AFormatAloneMeetsTheKindItNarrows pins a field declared as a
+// string and as a schema writing a format alone: the two meet at the format's
+// primitive in either order, with no report of the fold, while a format of
+// another kind's text leaves the two overlapping.
+func TestAllOf_AFormatAloneMeetsTheKindItNarrows(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		kind, format string
+		want         ir.TypeID
+	}{
+		{"string", "uuid", ir.PrimitiveTypeID(ir.PrimitiveUUID)},
+		{"integer", "int64", ir.PrimitiveTypeID(ir.PrimitiveInt64)},
+	} {
+		kind, format := "{type: "+tc.kind+"}", "{format: "+tc.format+"}"
+		for _, order := range [][2]string{{kind, format}, {format, kind}} {
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(
+				"    T: {allOf: [{properties: {f: "+order[0]+"}}, {properties: {f: "+order[1]+"}}]}\n"))
+			openapitest.RequireNoErrorDiags(t, diags)
+			assert.Equal(t, tc.want, propertyOf(t, doc, "T", "f").Type.Target, "%v", order)
+			assert.Empty(t, propertyOf(t, doc, "T", "f").Unmodeled, "%v", order)
+			for _, diagnostic := range diags {
+				assert.NotContains(t, diagnostic.Message, "declarations of field", "%v", order)
+			}
 		}
 	}
 }

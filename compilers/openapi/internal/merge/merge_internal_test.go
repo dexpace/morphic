@@ -6,6 +6,7 @@ package merge
 import (
 	"encoding/json/jsontext"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -84,29 +85,46 @@ func (s *stubbed) fold(decls []declaration) ir.Property {
 	return merged
 }
 
-// stubMerger returns a stubbed Merger over reg, and what its folds report.
+// stubMerger returns a stubbed Merger over reg, and what its folds report. Its
+// alias index and readings read reg live, as a run's read the registry its
+// settlement receives.
 func stubMerger(reg map[ir.TypeID]ir.TypeDef) (*stubbed, *[]ir.Diagnostic) {
+	return stubMergerOver(reg, stubResolve(reg))
+}
+
+// stubMergerOver is stubMerger with its alias index and readings built over
+// lookup, which a cost test counts.
+func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup func(ir.TypeID) (ir.TypeDef, bool)) (*stubbed, *[]ir.Diagnostic) {
 	walk := &stubWalk{reg: reg}
 	recorded := &[]ir.Diagnostic{}
-	return &stubbed{Reg: reg, Walk: walk, walk: walk, recorded: recorded}, recorded
+	index := ir.NewAliasChainIndex(lookup)
+	merger := Merger{Reg: reg, Walk: walk, AliasChainIndex: index, AliasChainReadings: NewAliasChainReadings(lookup, index, walk),
+		ValueAdmissionReader: NewFoldValueAdmissionReader(lookup, index)}
+	return &stubbed{Merger: merger, walk: walk, recorded: recorded}, recorded
 }
 
 // stubWalk is the walk a test folds under. Mint registers a node in reg under
 // composedAt's ID and counts it in minted, Interned answers for the schemas
 // interned lists, Alike reads every two sites against one base unless apart
-// says they are read apart, and Admits answers untypedAt, exactly.
+// says they are read apart, AdmitsAlike reads two nodes alike where they encode
+// alike but for their sites, Admits answers untypedAt, exactly, IsComposedOf
+// answers composedOf where set and reg's composition otherwise, and
+// InDiscriminatorHierarchy answers for the declarations hierarchy lists.
 type stubWalk struct {
-	reg      map[ir.TypeID]ir.TypeDef
-	interned []jsontext.Pointer
-	apart    bool
-	minted   int
-	brought  map[ir.TypeID][]jsontext.Pointer
+	reg        map[ir.TypeID]ir.TypeDef
+	composedOf func(id, target ir.TypeID) bool
+	interned   []jsontext.Pointer
+	hierarchy  []jsontext.Pointer
+	apart      bool
+	alike      map[[2]ir.TypeID]bool
+	minted     int
+	brought    map[ir.TypeID][]jsontext.Pointer
 }
 
 // Mint is FieldDeclarationContext.Mint.
-func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, _ []jsontext.Pointer) ir.TypeID {
+func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
 	common := node.Common()
-	common.ID = composedAt(pointer)
+	common.ID = w.Stage(pointer, node, assembled)
 	w.reg[common.ID] = node
 	w.minted++
 	if w.brought == nil {
@@ -116,18 +134,114 @@ func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, _ []
 	return common.ID
 }
 
+// Primitive is FieldDeclarationContext.Primitive: the primitive of kind,
+// registered where the stub holds none.
+func (w *stubWalk) Primitive(kind ir.PrimitiveKind) ir.TypeID {
+	id := ir.PrimitiveTypeID(kind)
+	if _, held := w.reg[id]; !held {
+		w.reg[id] = &ir.Primitive{ID: id, PrimitiveKind: kind}
+	}
+	return id
+}
+
+// Stage is FieldDeclarationContext.Stage: the node takes composedAt's ID.
+func (w *stubWalk) Stage(pointer jsontext.Pointer, node ir.TypeDef, _ []jsontext.Pointer) ir.TypeID {
+	node.Common().ID = composedAt(pointer)
+	return node.Common().ID
+}
+
 // Interned is FieldDeclarationContext.Interned.
-func (w *stubWalk) Interned(pointer jsontext.Pointer) bool {
-	return slices.Contains(w.interned, pointer)
+func (w *stubWalk) Interned(at ir.Provenance) bool {
+	return slices.Contains(w.interned, at.Pointer)
+}
+
+// IsComposedOf is FieldDeclarationContext.IsComposedOf: composedOf's answer
+// where set, and otherwise whether a path along ir.ComposedOf leads from id to
+// target in reg, read to its end.
+func (w *stubWalk) IsComposedOf(id, target ir.TypeID) bool {
+	if w.composedOf != nil {
+		return w.composedOf(id, target)
+	}
+	seen := map[ir.TypeID]bool{id: true}
+	queue := []ir.TypeID{id}
+	for len(queue) > 0 {
+		typeDef, ok := w.reg[queue[len(queue)-1]]
+		queue = queue[:len(queue)-1]
+		if !ok {
+			continue
+		}
+		for _, part := range ir.ComposedOf(typeDef) {
+			if part == target {
+				return true
+			}
+			if !seen[part] {
+				seen[part] = true
+				queue = append(queue, part)
+			}
+		}
+	}
+	return false
 }
 
 // Alike is FieldDeclarationContext.Alike.
 func (w *stubWalk) Alike(ir.Provenance, ir.Provenance) bool { return !w.apart }
 
-// Admits is FieldDeclarationContext.Admits: every kind, exactly, under
-// /untyped.
-func (w *stubWalk) Admits(at ir.Provenance, _ JSONInstanceKind) (admits, exact bool) {
-	return untypedAt(at), true
+// AdmitsAlike is FieldDeclarationContext.AdmitsAlike: two nodes reg holds
+// encoded alike but for their sites (siteless), or a pair alike lists.
+func (w *stubWalk) AdmitsAlike(a, b ir.TypeID) bool {
+	nodeA, heldA := w.reg[a]
+	nodeB, heldB := w.reg[b]
+	return w.alike[[2]ir.TypeID{a, b}] || heldA && heldB && reflect.DeepEqual(sitelessNode(nodeA), sitelessNode(nodeB))
+}
+
+// AnnotationsCarried is FieldDeclarationContext.AnnotationsCarried: kept and
+// other admit alike (AdmitsAlike), and other's own docs and deprecation say
+// nothing or what kept's say.
+func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+	type annotations struct {
+		docs        ir.Docs
+		deprecation *ir.Deprecation
+	}
+	of := func(id ir.TypeID) annotations {
+		node, held := w.reg[id]
+		if !held {
+			return annotations{}
+		}
+		return annotations{node.Common().Docs, node.Common().Deprecation}
+	}
+	alike, others := w.AdmitsAlike(kept, other), of(other)
+	return alike, alike && (reflect.DeepEqual(others, annotations{}) || reflect.DeepEqual(of(kept), others))
+}
+
+// sitelessNode is a copy of node with its TypeCommon siteless.
+func sitelessNode(node ir.TypeDef) any {
+	copied := reflect.New(reflect.TypeOf(node).Elem())
+	copied.Elem().Set(reflect.ValueOf(node).Elem())
+	typeDef, _ := reflect.TypeAssert[ir.TypeDef](copied)
+	*typeDef.Common() = siteless(*typeDef.Common())
+	return typeDef
+}
+
+// Admits is FieldDeclarationContext.Admits: every instance under /untyped,
+// none under /refusing, and some elsewhere, exactly, and every one inexactly
+// under /loose.
+func (w *stubWalk) Admits(at ir.Provenance, _ JSONInstanceKind) (admits KindAdmission, exact bool) {
+	switch {
+	case untypedAt(at):
+		return AdmitsEveryOfKind, true
+	case strings.HasPrefix(string(at.Pointer), "/loose/"):
+		return AdmitsEveryOfKind, false
+	case strings.HasPrefix(string(at.Pointer), "/refusing/"):
+		return AdmitsNoneOfKind, true
+	default:
+		return AdmitsSomeOfKind, true
+	}
+}
+
+// InDiscriminatorHierarchy is FieldDeclarationContext.InDiscriminatorHierarchy:
+// the declarations hierarchy lists take part, and no other.
+func (w *stubWalk) InDiscriminatorHierarchy(at ir.Provenance) bool {
+	return slices.Contains(w.hierarchy, at.Pointer)
 }
 
 // composedAt is the ID stubMerger mints a composition under, for the field the

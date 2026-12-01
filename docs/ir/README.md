@@ -37,7 +37,7 @@ spec — field names and shapes in them are normative, receiver methods and help
 | [containers](./containers.md) | `List`, `MapT`, `Tuple`, `Literal`, `External`, `Any` |
 | [properties](./properties.md) | `Property` and `Visibility` |
 | [constraints](./constraints.md) | `Constraints`, `Encoding`, `XMLHints` |
-| [values](./values.md) | `Value`, `BigVal` and the typed-data channel |
+| [values](./values.md) | `Value`, `BigVal`, the typed-data channel and the verdicts a value is admitted by |
 | [derived-facts](./derived-facts.md) | What `ir/irfacts` derives: subtypes, exposed properties, usage, recursion, correlation keys |
 
 **The service layer**
@@ -74,6 +74,24 @@ spec — field names and shapes in them are normative, receiver methods and help
 
 [open-questions](./open-questions.md) records what is undecided. The lowering each format without a
 compiler is planned to follow is [`planned-lowerings.md`](../compilers/planned-lowerings.md).
+
+## Words
+
+These documents, and the compilers' rules that cite them, use each word below in this one sense. A
+change that needs a new term adds it here, or to a compiler's own list, such as the table of words
+the rules use that opens the [OpenAPI compiler's rules](../compilers/openapi.md).
+
+| Word | Meaning |
+|---|---|
+| node | A type the document's `Types` registry holds, of any kind. A node of a parsed YAML source is always a *YAML node*. |
+| admits | A type admits a value that is valid against it. |
+| answer | The result of asking whether a type admits a value, an `ir.Admission`: yes, no, or unknown where a fact the reader could not read might decide. |
+| alias chain | The nodes met from a `Scalar` by following `Base` while each node is a `Scalar` with a `Base` ([scalars](./scalars.md#aliases)). |
+| chain end | The first node on an alias chain that is no such `Scalar`: the type the chain names. |
+| Unmodeled entry | One key of an `Unmodeled` map, with the value written verbatim under it, its reason and its provenance ([unmodeled](./unmodeled.md#what-an-entry-carries)). It is always written in full: in a compiler's rules, an *entry* alone is an `allOf` element. |
+| holds, home | A field holds a fact, and that field is the fact's home. A fact the IR has no field for is *unhomed*, and is kept under `no_ir_home`. |
+| chosen, decided | Where declarations disagree, a finding names the one taken over the others, the *chosen* one, under the role `kept` (`ir.RelatedKept`), and each node whose outcome it fixed under the role `decided` (`ir.RelatedDecided`). |
+| intersection | Constraints holding together, as JSON Schema's `allOf` conjoins them. The IR has no intersection node ([boundaries](./boundaries.md#deliberate-exclusions)). |
 
 ## Design rules
 

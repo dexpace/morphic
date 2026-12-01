@@ -152,7 +152,15 @@ func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 		Type:   oas3.NewTypeFromString(oas3.SchemaTypeString),
 		Format: new("int64"),
 	})
-	assert.Equal(t, boundHomes{numberText: true, format: true}, boundsHeldAt(lowerer.Ctx, numText, "/components/schemas/NumText"))
+	assert.Equal(t, boundHomes{otherText: keySetOf(valueConstraintKeywords...), root: rootTextOfNumber, format: true},
+		boundsHeldAt(lowerer.Ctx, numText, "/components/schemas/NumText"))
+
+	instant := StandaloneSchema(&oas3.Schema{
+		Type:   oas3.NewTypeFromString(oas3.SchemaTypeString),
+		Format: new("date-time"),
+	})
+	assert.Equal(t, boundHomes{otherText: keySetOf("maxLength", "minLength", "pattern"), root: rootTextOfValue, format: true, content: true},
+		boundsHeldAt(lowerer.Ctx, instant, "/components/schemas/Instant"), "an instant's text holds no length or pattern of its own")
 
 	js := &oas3.JSONSchema[oas3.Referenceable]{}
 	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{minItems: 2}"), js)
@@ -179,7 +187,7 @@ func TestTextVoiceBounds_WritersMeetingInNoValueGiveNone(t *testing.T) {
 		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "A"))},
 		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "B"))},
 	}
-	got := textVoiceBounds(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "L")), voices)
+	got := textVoiceBounds(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "L")), voices, rootTextOfNumber.ownKept())
 	assert.Equal(t, keyBit("minLength"), got.met)
 	assert.Equal(t, map[string]int{"minLength": 0}, got.kept)
 }

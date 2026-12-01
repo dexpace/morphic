@@ -36,12 +36,14 @@ func TestKeptEntryKeyword_AClosureTheEntryCannotTypeKeepsTheEntryWhole(t *testin
 			finds: []keptFinding{keptDegraded("/allOf/{i}", "additionalProperties")},
 		},
 		{
-			// The principal declares a member inline: a $ref's target declares none
-			// the closure reads (docs/compilers/openapi.md#additional-properties).
+			// The principal declares a member inline, which the closure also
+			// applies to: it types the model, kept verbatim with one info naming
+			// the member, and the entry is not kept whole
+			// (docs/compilers/openapi.md#additional-properties).
 			name: "closure-where-two-conjuncts-declare-members", principal: "{type: object, properties: {a: {type: string}}}",
-			keyword: "properties: {b: {type: string}}, additionalProperties: false", whole: true,
-			want:  degradedKept("openapi:allOf/{i}"),
-			finds: []keptFinding{keptDegraded("/allOf/{i}", "additionalProperties")},
+			keyword: "properties: {b: {type: string}}, additionalProperties: false",
+			want:    degradedKept("openapi:additionalProperties"),
+			finds:   []keptFinding{keptDegraded("/allOf/{i}/additionalProperties", "additionalProperties", "a")},
 		},
 		{
 			// The entry takes the reason the keyword has beside the allOf.
@@ -275,10 +277,13 @@ func TestKeptEntryKeyword_AChoiceIsKeptUnderItsKeywordWithItsReason(t *testing.T
 			finds: []keptFinding{keptValidationOnly("anyOf")},
 		},
 		{
+			// Its boolean branch shares no kind with the string, so the union is
+			// kept whole, its dead branch reported at the union.
 			name: "one-of-saying-more-than-a-string", principal: keptString, twin: true,
 			keyword: "oneOf: [{type: string, maxLength: 5}, {type: boolean}]",
 			want:    degradedKept("openapi:oneOf"),
-			finds:   []keptFinding{keptDegraded("/allOf/{i}", "oneOf")},
+			finds: []keptFinding{keptDegraded("/allOf/{i}", "oneOf"),
+				{severity: ir.SeverityWarning, code: diag.UnsatisfiableSchema, at: "/allOf/{i}/oneOf", words: []string{"oneOf/1: boolean"}}},
 		},
 		{
 			name: "one-of-sharing-no-kind-with-an-object", principal: keptObj, twin: true,
@@ -648,12 +653,13 @@ func TestKeptEntryKeyword_AValueSetPrincipalsEntryKeepsWhatTheBesideSpellingKeep
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				doc, diags := compileAnnotationSpec(t, "valueset", admissionSpec(version, "", schemas...))
 				want := map[string]ir.UnmodeledReason{
-					"openapi:$ref": ir.ReasonDegradedLowering, "openapi:pattern": ir.ReasonDegradedLowering,
+					"openapi:$ref":   ir.ReasonDegradedLowering,
 					"openapi:x-note": ir.ReasonVendorExtension, "openapi:fancy": ir.ReasonOutOfScope,
 				}
 				for _, name := range []string{"Entry", "Beside"} {
-					_, ok := kindNode(t, doc, componentID(name)).(*ir.Enum)
+					enum, ok := kindNode(t, doc, componentID(name)).(*ir.Enum)
 					require.True(t, ok, "%s is the value set", name)
+					assert.Equal(t, &ir.Constraints{Pattern: "^a"}, enum.Constraints, "%s holds the pattern of its kind (GitHub #2004)", name)
 					got := keptKeywordsOf(doc, name)
 					assert.Equal(t, want, keptKeywordReasons(got), name)
 					for key, entries := range got {
@@ -661,11 +667,11 @@ func TestKeptEntryKeyword_AValueSetPrincipalsEntryKeepsWhatTheBesideSpellingKeep
 					}
 				}
 				keptFindingsUnder(t, diags, "Entry", []keptFinding{
-					keptDegraded("", "pattern"), keptDegraded("/allOf/0", "$ref"),
+					keptDegraded("/allOf/0", "$ref"),
 					keptInfo(diag.UnknownSchemaKeyword, "/allOf/1/fancy", "fancy"),
 				})
 				keptFindingsUnder(t, diags, "Beside", []keptFinding{
-					keptDegraded("", "pattern"), keptDegraded("/allOf/0", "$ref"),
+					keptDegraded("/allOf/0", "$ref"),
 					keptInfo(diag.UnknownSchemaKeyword, "/fancy", "fancy"),
 				})
 			})

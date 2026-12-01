@@ -96,13 +96,32 @@ func LowerSpecWith(t *testing.T, src string, policy lowering.Policy) (*ir.Docume
 }
 
 // LowerSpecCountingLands lowers src as LowerSpec does, and returns too how
-// many hop readings were made reading what a $ref lands on.
+// many readings the run's null verdict made of a $ref landing on another, each
+// hop of an alias chain read once.
 func LowerSpecCountingLands(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
 	t.Helper()
 	lowerer, diags := LoweredFor(t, src)
 	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 	doc := lowerer.Document(t)
-	return doc, append(diags, lowerer.Diags.List()...), *landingCount(lowerer.Ctx)
+	return doc, append(diags, lowerer.Diags.List()...), nullVerdictStore(lowerer.Ctx).aliasReads
+}
+
+// LowerSpecCountingNullReads lowers src as LowerSpec does, and returns too how
+// many readings of a schema the run's null verdict made: one for each schema
+// read once from its own keywords and its dependencies' verdicts, and one for
+// each re-read a cycle's fixpoints make (nullVerdictReads).
+func LowerSpecCountingNullReads(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
+	t.Helper()
+	lowerer, diags := LoweredFor(t, src)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	doc := lowerer.Document(t)
+	return doc, append(diags, lowerer.Diags.List()...), nullVerdictReads(lowerer.Ctx)
+}
+
+// nullVerdictReads is the count of readings the null verdict of
+// loweringContext's run has made, kept in the run's read-once store.
+func nullVerdictReads(loweringContext lowering.Ctx) int {
+	return nullVerdictStore(loweringContext).reads
 }
 
 // LowerSpecCountingDiscriminatorFacts lowers src as LowerSpec does, and

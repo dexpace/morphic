@@ -55,9 +55,22 @@ func (intersection ConstraintIntersection) Intersect(other ConstraintIntersectio
 	return ConstraintIntersection{constraints: &met, conflicting: conflicting}
 }
 
-// Constraints is a new value holding every keyword, a conflicting one at the
-// value it keeps, and nil where it holds none.
-func (intersection ConstraintIntersection) Constraints() *Constraints {
+// AgreedConstraints is a new value holding every keyword the intersected sets
+// agree on, a conflicting one left out, as no one value states it, and nil
+// where it holds none: what a value is held to.
+func (intersection ConstraintIntersection) AgreedConstraints() *Constraints {
+	agreed := intersection.constraints.WithoutKeywords(intersection.ConflictingKeywords()...)
+	if agreed.holdsNothing() {
+		return nil
+	}
+	return agreed
+}
+
+// ConstraintsKeepingReceiverOnConflict is a new value holding every keyword, a
+// conflicting one at the receiver's value, which no other set agrees on, and
+// nil where it holds none: what a fold keeping the receiver's declaration
+// writes. A value is held to AgreedConstraints instead.
+func (intersection ConstraintIntersection) ConstraintsKeepingReceiverOnConflict() *Constraints {
 	if intersection.constraints.holdsNothing() {
 		return nil
 	}

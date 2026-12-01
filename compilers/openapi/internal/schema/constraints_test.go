@@ -730,7 +730,7 @@ func TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds(t *testin
 	}{
 		{"the narrower second", list("maxItems: 5"), list("maxItems: 3"), "type/anonymous/components/schemas/T/allOf/1/properties/v"},
 		{"the narrower first", list("maxItems: 3"), list("maxItems: 5"), "type/anonymous/components/schemas/T/allOf/0/properties/v"},
-		{"meeting", list("minItems: 1"), list("maxItems: 3"), "type/composed/components/schemas/T/allOf/1/properties/v"},
+		{"meeting", list("minItems: 1"), list("maxItems: 3"), "type/composed/components/schemas/T/allOf/properties/v"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -744,7 +744,7 @@ func TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds(t *testin
 		})
 	}
 	doc, _ := settledSpec(t, tagsSchema, list("minItems: 1"), list("maxItems: 3"))
-	irList, ok := doc.Types["type/composed/components/schemas/T/allOf/1/properties/v"].(*ir.List)
+	irList, ok := doc.Types["type/composed/components/schemas/T/allOf/properties/v"].(*ir.List)
 	require.True(t, ok, "two lists whose elements meet stand on a list built of both")
 	element, ok := doc.Types[irList.ElementType.Target].(*ir.Scalar)
 	require.True(t, ok, "whose element is built of both elements")
@@ -1151,7 +1151,7 @@ func TestConstraints_ACountPastTheDecimalRangeIsRefused(t *testing.T) {
 		assert.Equal(t, ir.SeverityError, diagnostic.Severity, "%+v", diagnostic)
 		assert.Equal(t, diag.UnpreservableConstruct, diagnostic.Code, "%+v", diagnostic)
 	}
-	assert.Equal(t, jsontext.Pointer("/components/schemas/S"), diags[0].Provenance.Pointer)
+	assert.Equal(t, jsontext.Pointer("/components/schemas/S/maxLength"), diags[0].Provenance.Pointer, "at the count")
 }
 
 // TestConstraints_ACountTheLoadPhaseRefusesReachesNoField pins a count literal
@@ -1197,6 +1197,8 @@ func heldBounds(td ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.Union:
 		return n.Constraints
+	case *ir.Enum:
+		return n.Constraints
 	default:
 		return nil
 	}
@@ -1204,8 +1206,8 @@ func heldBounds(td ir.TypeDef) *ir.Constraints {
 
 // TestConstraints_ACountAVariantKeepsIsKeptOnce pins a count no field states
 // beside a type array: kept where the variant whose type reads it keeps it, and
-// not again on the union, with one report, and on the union alone where no
-// listed type reads it.
+// not again on the union, with one report where the count is written (GitHub
+// #1888), and on the union alone where no listed type reads it.
 func TestConstraints_ACountAVariantKeepsIsKeptOnce(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -1218,7 +1220,7 @@ func TestConstraints_ACountAVariantKeepsIsKeptOnce(t *testing.T) {
 		variant := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/"+at)]
 		require.NotNil(t, variant, name)
 		assert.Equal(t, []string{"openapi:maxLength"}, unmodeledKeys(variant.Common().Unmodeled), name)
-		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/"+name+"/"+at), name)
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/"+name), "%s: reported where it is written", name)
 	}
 	assert.Equal(t, []string{"openapi:maxLength"}, unmodeledKeys(typeByName(doc, "None").Common().Unmodeled))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,

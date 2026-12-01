@@ -625,6 +625,27 @@ func TestFlattenedProperties_StepsCountEachTypeARedactionReads(t *testing.T) {
 	assert.Equal(t, steps("missing")+10, steps(scalarAt(0)), "each scalar a redaction reads through is a step")
 }
 
+// TestFlattenedProperties_StepsCountEachAliasAnEntryReadsOnce holds FlattenSteps
+// to a step for each alias scalar an entry is read through, each once a walk:
+// a Base at the head of n aliases costs n steps more than one naming the end,
+// and a second entry naming the head again costs what one naming the end
+// does, past the 64 links a walk once read.
+func TestFlattenedProperties_StepsCountEachAliasAnEntryReadsOnce(t *testing.T) {
+	t.Parallel()
+	steps := func(n int, entries ...ir.TypeID) int {
+		doc := irtest.DocOf(owning("end", nil, wired("end.p", "p")), owning("m", mixing(entries...)))
+		for i := range n {
+			doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+		}
+		doc.Types[scalarAt(n)] = irtest.ScalarOf(scalarAt(n), "end")
+		return ir.FlattenSteps(doc.Types, "m")
+	}
+	for _, n := range []int{0, 1, 5, 70} {
+		assert.Equal(t, steps(n, "end")+n+1, steps(n, scalarAt(0)), "%d aliases above the last: each a step", n)
+		assert.Equal(t, steps(n, scalarAt(0), "end"), steps(n, scalarAt(0), scalarAt(0)), "%d: a chain read twice costs it once", n)
+	}
+}
+
 // scalarAt is the ID of the i-th scalar of a chain.
 func scalarAt(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("s%04d", i)) }
 

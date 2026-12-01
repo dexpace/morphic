@@ -220,3 +220,40 @@ func TestRegistryOf_TakesAMapKeyedByANamedString(t *testing.T) {
 		})
 	}
 }
+
+// TestDerivation_NamesTheFunctionsCompileDeclares holds derivation to the
+// module: each ID type ir declares is named by the function of that name
+// compilers/compile declares, and one it declares none for is said to have
+// none, so a function added or removed there reddens the message that names it.
+func TestDerivation_NamesTheFunctionsCompileDeclares(t *testing.T) {
+	t.Parallel()
+	load := func(path string) *types.Package {
+		cfg := &packages.Config{
+			Mode: packages.NeedName | packages.NeedTypes | packages.NeedImports | packages.NeedDeps,
+			Env:  append(os.Environ(), "GOPACKAGESDRIVER=off"),
+		}
+		pkgs, err := packages.Load(cfg, path)
+		require.NoError(t, err)
+		require.Len(t, pkgs, 1)
+		require.Zero(t, packages.PrintErrors(pkgs))
+		return pkgs[0].Types
+	}
+	ir := load(irPath)
+	compile := load(compilePath)
+
+	kinds := idTypes(ir)
+	require.NotEmpty(t, kinds)
+	for _, kind := range kinds {
+		if !token.IsExported(kind) {
+			continue // a compiler cannot name it, so no message does
+		}
+		function, declared := compile.Scope().Lookup(kind).(*types.Func)
+		if declared {
+			assert.Equal(t, "derive it with compile."+kind+"(space, path)", derivation(kind))
+			assert.Equal(t, kind, function.Signature().Results().At(0).Type().(*types.Named).Obj().Name(),
+				"compile.%s must return the ID type it is named for", kind)
+			continue
+		}
+		assert.Contains(t, derivation(kind), "has no function for ir."+kind, "compile declares no %s", kind)
+	}
+}

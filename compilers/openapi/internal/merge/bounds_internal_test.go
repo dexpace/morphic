@@ -233,11 +233,10 @@ func TestFold_NodesThatMeetStandOnAMintedNode(t *testing.T) {
 			inOrders(t, nodeDecls(t, reg, node, lower, upper), func(t *testing.T, ordered []declaration) {
 				t.Helper()
 				stubbed, recorded := stubMerger(reg)
-				_, field := fieldSpan(ordered)
 
 				got := stubbed.fold(ordered)
 
-				require.Equal(t, composedAt(field), got.Type.Target, "the node takes the composed namespace")
+				require.Equal(t, composedAt(foldKey), got.Type.Target, "the node takes the composed key no order moves")
 				minted := reg[got.Type.Target]
 				assert.Equal(t, node(0, nil).Kind(), minted.Kind())
 				assert.Equal(t, want, boundsOf(minted))
@@ -492,12 +491,18 @@ func TestFold_AnExampleIsHeldToTheBoundsOthersBringAsAWhole(t *testing.T) {
 
 // TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind pins what a declaration
 // of a node alike the field's answers for. Its type is the field's but for bounds,
-// so an encoding, which admits no value, refuses nothing it wrote; a bound another
-// declaration brought to the node does, whether the field took a declared node or
-// a minted one.
+// so an encoding the value admission reader cannot read refuses nothing it wrote;
+// a bound another declaration brought to the node does, whether the field took a
+// declared node or a minted one.
 func TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind(t *testing.T) {
 	t.Parallel()
-	node := boundedNodeKinds()["a scalar"]
+	text := primitiveRef(ir.PrimitiveString)
+	node := func(n int, constraints *ir.Constraints) ir.TypeDef {
+		scalar, isScalar := boundedNodeKinds()["a scalar"](n, constraints).(*ir.Scalar)
+		require.True(t, isScalar)
+		scalar.Base = &text
+		return scalar
+	}
 	short, long := stringValue("abc"), stringValue("abcdefgh")
 	maxFive := &ir.Constraints{MaxLength: new(int64(5))}
 	for _, tc := range []struct {
@@ -694,7 +699,7 @@ func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 			want: []heard{{lost: 1, kept: 2, agreeing: []int{0, 2}}}},
 	} {
 		var got []heard
-		meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(lost, kept int, _ string, agrees func(j int) bool) {
+		meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(lost, kept int, _, _ string, agrees func(j int) bool) {
 			said := heard{lost: lost, kept: kept}
 			for j := range tc.sets {
 				if agrees(j) {
@@ -727,7 +732,7 @@ func TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T) {
 			before := func(i, j int) bool { return i == writtenFirst && j != writtenFirst }
 			conflicts := 0
 
-			met := meetConstraints(tc.sets, before, func(int, int, string, func(int) bool) { conflicts++ })
+			met := meetConstraints(tc.sets, before, func(int, int, string, string, func(int) bool) { conflicts++ })
 
 			require.NotNil(t, met, name)
 			assert.Equal(t, *tc.read(tc.sets[writtenFirst]), *tc.read(met), "%s, set %d written first", name, writtenFirst)
@@ -743,9 +748,7 @@ func TestKeptValueGivers_NeverNamesTheLosingSet(t *testing.T) {
 	t.Parallel()
 	step := &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}
 	sets := []*ir.Constraints{step, step}
-	multipleOf := constraintKeywords[slices.IndexFunc(constraintKeywords, func(keyword constraintKeyword) bool { return keyword.set(step) })]
-
-	by, agrees := keptValueGivers(sets, multipleOf, step, 0, 1)
+	by, agrees := keptValueGivers(sets, ir.ConstraintKeywordMultipleOf, step, 0, 1)
 
 	assert.Equal(t, 1, by)
 	assert.False(t, agrees(0), "the losing set")
@@ -779,7 +782,7 @@ func TestMeetConstraints_SaysTheDifferenceFromTheValueKept(t *testing.T) {
 			want: "conflicting multipleOf (5 and " + longest + ")", kept: "5"},
 	} {
 		var said []string
-		met := meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(_, _ int, detail string, _ func(int) bool) {
+		met := meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(_, _ int, _, detail string, _ func(int) bool) {
 			said = append(said, detail)
 		})
 

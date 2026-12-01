@@ -48,8 +48,10 @@ func typeArrayCases() []typeArrayCase {
 			[]typeArrayVariant{node(&ir.Constraints{Min: new(ir.BigVal("1"))}), node(nil)}, nil},
 		{"a string bound beside an object", "{type: [string, object], properties: {a: {type: string}}, minLength: 2}",
 			[]typeArrayVariant{node(&ir.Constraints{MinLength: new(int64(2))}), node(nil)}, nil},
+		// The string variant is a date's text, whose length its variant keeps
+		// verbatim rather than holds (docs/ir/constraints.md#constraints).
 		{"a bound of each group beside a paired format", "{type: [string, integer], format: date, minimum: 1, minLength: 2}",
-			[]typeArrayVariant{node(&ir.Constraints{MinLength: new(int64(2))}), node(&ir.Constraints{Min: new(ir.BigVal("1"))})}, nil},
+			[]typeArrayVariant{node(nil), node(&ir.Constraints{Min: new(ir.BigVal("1"))})}, nil},
 		{"a string bound alone", "{type: [string, integer], maxLength: 3}",
 			[]typeArrayVariant{node(&ir.Constraints{MaxLength: new(int64(3))}), primitive(ir.PrimitiveInteger)}, nil},
 		{"a numeric bound both numbers take", "{type: [integer, number], minimum: 1}",
@@ -238,4 +240,45 @@ func TestLower_ATypeArraysContentIsTheStringVariants(t *testing.T) {
 		openapitest.AssertInfoDiagAt(t, diags, site.pointer+"/contentEncoding")
 	}
 	assert.Len(t, diags, 4)
+}
+
+// TestTypeArray_AnObjectVariantComposesTheMembersBesideTheList holds a type
+// list of a string and an object, its properties and required list written
+// flat, on an allOf entry beside the list, beside an allOf holding the list,
+// and on a second entry in either order, to one lowering: the Union of the
+// string and a Model holding the required integer a, nothing kept and nothing
+// reported (docs/compilers/openapi.md#type-arrays).
+func TestTypeArray_AnObjectVariantComposesTheMembersBesideTheList(t *testing.T) {
+	t.Parallel()
+	const list, members = "type: [string, object]", "properties: {a: {type: integer}}, required: [a]"
+	spellings := map[string]string{
+		"Flat":       "{" + list + ", " + members + "}",
+		"Entry":      "{" + list + ", allOf: [{" + members + "}]}",
+		"Beside":     "{allOf: [{" + list + "}], " + members + "}",
+		"Entries":    "{allOf: [{" + list + "}, {" + members + "}]}",
+		"EntriesRev": "{allOf: [{" + members + "}, {" + list + "}]}",
+	}
+	var written strings.Builder
+	for name, spelled := range spellings {
+		written.WriteString("    " + name + ": " + spelled + "\n")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name := range spellings {
+		union, ok := typeByName(doc, name).(*ir.Union)
+		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		assert.Empty(t, union.Unmodeled, name)
+		require.Len(t, union.Variants, 2, name)
+		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), union.Variants[0].Type.Target, name)
+		model, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Model)
+		require.True(t, ok, "%s: the object variant is a Model", name)
+		require.Len(t, model.Properties, 1, name)
+		assert.Equal(t, "a", model.Properties[0].WireName, name)
+		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), model.Properties[0].Type.Target, name)
+		assert.True(t, model.Properties[0].Required, name)
+		for _, diagnostic := range diags {
+			assert.False(t, strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+name+"/") ||
+				string(diagnostic.Provenance.Pointer) == "/components/schemas/"+name, "%s: %s", name, diagnostic.Message)
+		}
+	}
 }

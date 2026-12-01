@@ -54,13 +54,13 @@ func TestPartUnions_ReadAUnionOncePerRun(t *testing.T) {
 	reg, models := unionRegistry()
 	ref := ir.TypeRef{Target: "type/u"}
 	decls := []*ir.Property{{Type: ref}}
-	readers := map[string]func(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool)){
-		"a part's flags": func(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool)) {
-			partTypeFlags(unions, node, ref, true /* multipart */)
-			partTypeFlags(unions, node, ref, false)
+	readers := map[string]func(unions *partUnions, chains *runChains){
+		"a part's flags": func(unions *partUnions, chains *runChains) {
+			partTypeFlags(unions, chains, ref, true /* multipart */)
+			partTypeFlags(unions, chains, ref, false)
 		},
-		"a part's values": func(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool)) {
-			partValues(unions, node, decls)
+		"a part's values": func(unions *partUnions, chains *runChains) {
+			partValues(unions, chains, decls)
 		},
 	}
 	for name, read := range readers {
@@ -70,9 +70,9 @@ func TestPartUnions_ReadAUnionOncePerRun(t *testing.T) {
 			for _, parts := range []int{1, 8} {
 				n := 0
 				unions := newPartUnions()
-				node := countingNode(reg, models, &n)
+				chains := chainsThrough(reg, countingNode(reg, models, &n))
 				for range parts {
-					read(unions, node)
+					read(unions, chains)
 				}
 				reads[parts] = n
 			}
@@ -92,17 +92,17 @@ func TestPartUnions_ReadADefaultContentTypeOncePerRun(t *testing.T) {
 	reg, models := unionRegistry()
 	reg["type/list"] = &ir.List{ID: "type/list", ElementType: ir.TypeRef{Target: "type/u"}}
 	rules := specrules.Table().EncodingRules("3.1.0")
-	partOf := func(id ir.TypeID) func(*partUnions, func(ir.TypeID) (ir.TypeDef, bool)) {
-		return func(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool)) {
-			pe := withDefaultContentType(unions, node, rules, &ir.Property{Type: ir.TypeRef{Target: id}}, unencoded, ir.PartEncoding{})
+	partOf := func(id ir.TypeID) func(*partUnions, *runChains) {
+		return func(unions *partUnions, chains *runChains) {
+			pe := withDefaultContentType(unions, chains, rules, &ir.Property{Type: ir.TypeRef{Target: id}}, unencoded, ir.PartEncoding{})
 			assert.Equal(t, []string{"application/json"}, pe.ContentTypes, "a part of objects takes JSON")
 		}
 	}
-	item := func(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool)) {
-		got := unions.itemDefault(node, rules, ir.TypeRef{Target: "type/u"}, unencoded)
+	item := func(unions *partUnions, chains *runChains) {
+		got := unions.itemDefault(chains, rules, ir.TypeRef{Target: "type/u"}, unencoded)
 		assert.Equal(t, []string{"application/json"}, got, "an item of objects takes JSON")
 	}
-	readers := map[string]func(*partUnions, func(ir.TypeID) (ir.TypeDef, bool)){
+	readers := map[string]func(*partUnions, *runChains){
 		"a part of the union":      partOf("type/u"),
 		"a part listing the union": partOf("type/list"),
 		"an item of the union":     item,
@@ -114,9 +114,9 @@ func TestPartUnions_ReadADefaultContentTypeOncePerRun(t *testing.T) {
 			for _, parts := range []int{1, 8} {
 				n := 0
 				unions := newPartUnions()
-				node := countingNode(reg, models, &n)
+				chains := chainsThrough(reg, countingNode(reg, models, &n))
 				for range parts {
-					read(unions, node)
+					read(unions, chains)
 				}
 				reads[parts] = n
 			}
@@ -127,10 +127,10 @@ func TestPartUnions_ReadADefaultContentTypeOncePerRun(t *testing.T) {
 
 	n := 0
 	unions := newPartUnions()
-	node := countingNode(reg, models, &n)
-	partOf("type/list")(unions, node)
+	chains := chainsThrough(reg, countingNode(reg, models, &n))
+	partOf("type/list")(unions, chains)
 	first := n
-	item(unions, node)
+	item(unions, chains)
 	assert.LessOrEqual(t, n-first, unionWidth, "an item of the union reads its members' values, not its variants again")
 }
 
@@ -147,25 +147,22 @@ func TestPartUnions_KeepsADefaultContentTypeByAllItTurnsOn(t *testing.T) {
 		"type/tags":   &ir.List{ID: "type/tags", ElementType: ir.TypeRef{Target: "type/text"}},
 		"type/nested": &ir.List{ID: "type/nested", ElementType: ir.TypeRef{Target: "type/tags"}},
 	}
-	node := func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, ok := reg[id]
-		return td, ok
-	}
 	v31, v32 := specrules.Table().EncodingRules("3.1.0"), specrules.Table().EncodingRules("3.2.0")
-	part := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) func(*testing.T, *partUnions) []string {
-		return func(t *testing.T, partUnionsValue *partUnions) []string {
+	type reading = func(*testing.T, *partUnions, *runChains) []string
+	part := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) reading {
+		return func(t *testing.T, partUnionsValue *partUnions, chains *runChains) []string {
 			t.Helper()
-			types, ok := partUnionsValue.partDefault(node, rules, &ir.Property{Type: ir.TypeRef{Target: of}}, by)
+			types, ok := partUnionsValue.partDefault(chains, rules, &ir.Property{Type: ir.TypeRef{Target: of}}, by)
 			require.True(t, ok, "the values of a part of %s are read", of)
 			return types
 		}
 	}
-	item := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) func(*testing.T, *partUnions) []string {
-		return func(_ *testing.T, partUnionsValue *partUnions) []string {
-			return partUnionsValue.itemDefault(node, rules, ir.TypeRef{Target: of}, by)
+	item := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) reading {
+		return func(_ *testing.T, partUnionsValue *partUnions, chains *runChains) []string {
+			return partUnionsValue.itemDefault(chains, rules, ir.TypeRef{Target: of}, by)
 		}
 	}
-	for name, pair := range map[string][2]func(*testing.T, *partUnions) []string{
+	for name, pair := range map[string][2]reading{
 		"a part and an item of one list":   {part("type/tags", v32, unencoded), item("type/tags", v32, unencoded)},
 		"an item under two minors' rules":  {item("type/tags", v31, unencoded), item("type/tags", v32, unencoded)},
 		"an item encoded and not":          {item("type/text", v31, unencoded), item("type/text", v31, encoded)},
@@ -174,12 +171,13 @@ func TestPartUnions_KeepsADefaultContentTypeByAllItTurnsOn(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			alone := pair[1](t, newPartUnions())
-			require.NotEqual(t, pair[0](t, newPartUnions()), alone, "the two readings differ")
+			chains := chainsOver(reg)
+			alone := pair[1](t, newPartUnions(), chains)
+			require.NotEqual(t, pair[0](t, newPartUnions(), chains), alone, "the two readings differ")
 
 			shared := newPartUnions()
-			pair[0](t, shared)
-			assert.Equal(t, alone, pair[1](t, shared), "the second reading takes its own answer")
+			pair[0](t, shared, chains)
+			assert.Equal(t, alone, pair[1](t, shared, chains), "the second reading takes its own answer")
 		})
 	}
 }

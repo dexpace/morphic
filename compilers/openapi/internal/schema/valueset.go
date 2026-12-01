@@ -22,12 +22,15 @@ import (
 // for a refinement's inline principal, whose node is the position's while its
 // members and reports stay where they are written
 // (docs/compilers/openapi.md#allof-refinement). member marks a member of an
-// enum lowered as a union of literals, which no conjunct types.
+// enum lowered as a union of literals, which no conjunct types. unionMembers
+// marks the members of a union of value sets beside a body
+// (lowerValueSetMeet), written in its branches (memberLiteral).
 type valueSetSite struct {
-	set     *statement.Schema
-	at      stand
-	written jsontext.Pointer
-	member  bool
+	set          *statement.Schema
+	at           stand
+	written      jsontext.Pointer
+	member       bool
+	unionMembers bool
 }
 
 // standingValueSet is the site of the value set schema, written at pointer,
@@ -39,7 +42,7 @@ func standingValueSet(schema *statement.Schema, pointer jsontext.Pointer, st sta
 // memberSite is the site of a member of vs's set lowered as a Literal of its
 // own at at, typed by its value and its set's schema alone.
 func (vs valueSetSite) memberSite(at jsontext.Pointer) valueSetSite {
-	return valueSetSite{set: vs.set, written: at, member: true}
+	return valueSetSite{set: vs.set, written: at, member: true, unionMembers: vs.unionMembers}
 }
 
 // pointer returns where the node vs lowers to stands.
@@ -50,8 +53,9 @@ func (vs valueSetSite) pointer() jsontext.Pointer {
 // valueType types the node vs lowers to: own, what its set's schema selects,
 // narrowed by every conjunct where its position refines (conjunctPrimitive),
 // fits saying which primitives the values are of, but where the conjuncts
-// admit null alone together, whose node is typed as `{type: 'null'}` types it
-// (docs/compilers/openapi.md#null-alone). The position is the stand's, else
+// admit null alone together, and where a union they elect leaves null alone
+// (unionLeavesNullAlone), whose node is typed as `{type: 'null'}` types it,
+// by no kind (docs/compilers/openapi.md#null-alone). The position is the stand's, else
 // the set's own; a member has none.
 func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
 	if vs.member {
@@ -60,6 +64,11 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 	position := vs.set
 	if vs.at.of != nil {
 		position = vs.at.of
+	}
+	if readElectedUnion(loweringContext, position).standing == unionLeavesNullAlone {
+		// The conjunction admits null alone, as `{type: 'null'}` does, which
+		// types its node by no kind, whatever kind the body names.
+		return ir.PrimitiveAny
 	}
 	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
 	if !refines || refinement.joint.reachable() && sharedKinds(refinement.joint)&refinement.joint.kinds == kindNull {
@@ -86,6 +95,38 @@ func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 		return refinement.sharesNoMember
 	}
 	return ownSetsApart(loweringContext, vs.set) == setsEmpty
+}
+
+// meet returns what the value sets vs's position states share where none
+// lies within every other: its conjuncts' (refinement.meet), or its rest's
+// and a union of value sets beside it (readValueSetUnion), that first; and
+// false where they do not. Only an enum's or a const's own lowering asks, so
+// vs is no member's site (memberSite).
+func (vs valueSetSite) meet(loweringContext lowering.Ctx) (admitted, bool) {
+	position := vs.set
+	if vs.at.of != nil {
+		position = vs.at.of
+	}
+	if reading := readElectedUnion(loweringContext, position); reading.meets {
+		return reading.setMeet, true
+	}
+	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
+	return refinement.joint, refines && refinement.meet
+}
+
+// enumMembers returns the members of the enum vs's set writes the node holds:
+// each, but where the position's value sets meet (meet), those they share of
+// the kinds every conjunct leaves.
+func (vs valueSetSite) enumMembers(loweringContext lowering.Ctx) []*yaml.Node {
+	members := vs.set.Enum()
+	shared, meets := vs.meet(loweringContext)
+	if !meets {
+		return members
+	}
+	return slices.DeleteFunc(slices.Clone(members), func(member *yaml.Node) bool {
+		key, kind, keyed := memberOf(member)
+		return !keyed || !shared.hasMember(key) || kind&shared.kinds == 0
+	})
 }
 
 // setsApart is how the const and the enum one schema writes stand, where
@@ -154,16 +195,10 @@ func valueSetPrincipal(refinementValue refinement) (allOfEntry, bool) {
 	if allOfEntryValue == nil || allOfEntryValue.schema.Ref != nil {
 		return allOfEntry{}, false
 	}
-	if won := principalDispatch(*allOfEntryValue).won; won == "const" || won == "enum" || won == "" && nullAlone(allOfEntryValue.schema.Schema) {
+	if won := principalDispatch(*allOfEntryValue).won; won == "const" || won == "enum" || won == "" && typeOfNullAlone(allOfEntryValue.schema.Schema) {
 		return *allOfEntryValue, true
 	}
 	return allOfEntry{}, false
-}
-
-// nullAlone reports whether schema writes a type naming null alone, which
-// lowers to the value set of null (lowerNullAlone).
-func nullAlone(schema *statement.Schema) bool {
-	return writesType(schema) && len(effectiveTypes(schema)) == 0
 }
 
 // electedSet names the keyword of the value set refinementValue, a refinement
@@ -219,7 +254,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		// it keeps unread what they leave before the principal keeps its own. A
 		// value set of the other keyword the position writes is one the
 		// principal's election passes over, kept as written beside it.
-		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReads(schema, built.node)}
+		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReadsBeside(loweringContext, schema, bs, built.node) | valueSetBoundsRead(schema, built.node, site.homesOf(loweringContext, built.node))}
 		ownDispatch := dispatchOf(schema).besideAllOf()
 		apart := site.sharesNoMember(loweringContext)
 		refinementValue, _ := refinementOf(loweringContext, schema, pointer)
@@ -272,7 +307,7 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 			return setType{primitive: refSetsType(loweringContext, site, refinementValue.joint), ok: true}
 		}
 	}
-	return setType{primitive: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), ok: nullAlone(site.set)}
+	return setType{primitive: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), ok: typeOfNullAlone(site.set)}
 }
 
 // lowerRefSets lowers schema, written at pointer, whose conjuncts' value sets
@@ -284,7 +319,7 @@ func lowerRefSets(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 	site := standingValueSet(schema, pointer, stand{})
 	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: refSetsType(loweringContext, site, joint), Closed: true}
-		return td, valueSetReads(schema, td)
+		return td, valueSetReads(loweringContext, schema, td)
 	})
 }
 
@@ -311,7 +346,7 @@ func enumSetType(loweringContext lowering.Ctx, site valueSetSite) setType {
 	if !loweringContext.Limits.MaxEnumMembers.Admits(len(written)) {
 		return setType{}
 	}
-	kept := slices.DeleteFunc(readEnum(written), enumEntry.isNull)
+	kept := slices.DeleteFunc(readEnum(written, site.written), enumEntry.isNull)
 	primitive, ok := enumMemberPrimitive(kept)
 	if !ok {
 		return setType{primitive: site.enumType(loweringContext, admitsEvery, primitive)}
@@ -344,7 +379,9 @@ func admitsEvery(ir.PrimitiveKind) bool { return true }
 // literalType is the ValueType a Literal of val takes at vs
 // (literalValueType), narrowed where its position refines.
 func (vs valueSetSite) literalType(loweringContext lowering.Ctx, val ir.Value) ir.PrimitiveKind {
-	return vs.valueType(loweringContext, literalValueType(vs.set, val), func(primitiveKind ir.PrimitiveKind) bool { return ir.PrimitiveAdmits(primitiveKind, val) })
+	return vs.valueType(loweringContext, literalValueType(vs.set, val), func(primitiveKind ir.PrimitiveKind) bool {
+		return ir.PrimitiveAdmits(primitiveKind, val) == ir.AdmitsYes
+	})
 }
 
 // valueTypeHoldsFormat reports whether a value set typed primitive holds the

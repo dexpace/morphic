@@ -35,11 +35,17 @@ var errNoSource = errors.New("no source was recorded for the declaration")
 // collapsed key; no production path produces one. A source that will not
 // render is reported as an error (GitHub #144).
 func (g *Merger) keepLosingDeclaration(dst *ir.Property, loser ir.Provenance, source DeclarationConstructRenderer) []ir.Diagnostic {
-	pointer := loser.Pointer
-	if pointer == "" {
+	if loser.Pointer == "" {
 		return nil
 	}
-	key := losingDeclarationKey + string(pointer)
+	return g.keepVerbatim(&dst.Unmodeled, losingDeclarationKey+string(loser.Pointer), loser, source)
+}
+
+// keepVerbatim keeps the declaration at loser, rendered by source, verbatim
+// under key in dst, and reports, as an error, a source that will not render
+// (keepLosingDeclaration).
+func (g *Merger) keepVerbatim(dst *ir.Unmodeled, key string, loser ir.Provenance, source DeclarationConstructRenderer) []ir.Diagnostic {
+	pointer := loser.Pointer
 	raw, err := render(source)
 	if err != nil {
 		at := g.Doc.At(pointer)
@@ -53,8 +59,7 @@ func (g *Merger) keepLosingDeclaration(dst *ir.Property, loser ir.Provenance, so
 	// Degraded lowering (docs/ir/boundaries.md#degraded-constructs,
 	// docs/compilers/openapi.md#allof-redeclared-property): the IR has no
 	// combinator for two shapes or two defaults at one position.
-	annotation.PreserveInto(&dst.Unmodeled, key, raw,
-		ir.ReasonDegradedLowering, loser)
+	annotation.PreserveInto(dst, key, raw, ir.ReasonDegradedLowering, loser)
 	return nil
 }
 

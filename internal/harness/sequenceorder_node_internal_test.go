@@ -233,6 +233,28 @@ func TestMintedPosition_ReadsThePositionsAFoldBuildsAMemberAt(t *testing.T) {
 	}
 }
 
+// TestAtFoldKey_ReadsEachPlaceTheKeyIsWritten pins the fold's key read in a
+// minted node's pointer: a schema holding the member, then allOf, properties
+// and its name, at the key or at a position a fold builds a member at beneath
+// it, wherever in the pointer it stands, so a key a schema not holding the
+// member writes first passes on to the next.
+func TestAtFoldKey_ReadsEachPlaceTheKeyIsWritten(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		member, erased string
+		want           bool
+	}{
+		{"/X/allOf/0/properties/p", "/X/allOf/properties/p", true},
+		{"/X/allOf/0/properties/p", "/X/allOf/properties/p/items", true},
+		{"/X/allOf/properties/p/allOf/0/properties/p", "/X/allOf/properties/p/allOf/properties/p", true},
+		{"/X/allOf/0/properties/p", "/X/allOf/properties/p/allOf/properties/p", false},
+		{"/Y/properties/p", "/X/allOf/properties/p", false},
+		{"/X/allOf/0/properties/p", "/X/properties/p", false},
+	} {
+		assert.Equal(t, tc.want, atFoldKey(tc.member, tc.erased), "%s at %s", tc.member, tc.erased)
+	}
+}
+
 // TestCanonicalForm_ForgivesANodeATieNamesWhereverItSits pins a node a moved
 // report names, away from any tie site: a document whose member differs there
 // reads as one that does not, in its own form and in its flattened shape, and

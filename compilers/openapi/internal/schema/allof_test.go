@@ -295,11 +295,11 @@ func TestAllOf_MultiRefWithUnresolvedDoesNotAnchor(t *testing.T) {
 }
 
 // TestAllOf_EmptyAllOfBesideNonObjectTypeNamesBoth pins that an entry whose
-// empty allOf was not flattened lists allOf among the kept keywords on the
-// warning arm too: only a capped entry leaves it out. The union on the other
-// entry keeps the composition its rules distribute, where the same null shared
-// by type alone is the null type. The source breaks the schema's minItems, an
-// error the load reports and parseFull tolerates.
+// empty allOf was not flattened lists allOf among the keywords it keeps: only
+// a capped entry leaves it out. Conjuncts sharing null alone, a union among
+// them, are the null type, the closed empty Enum no Model is, so the entry's
+// report is an info. The source breaks the schema's minItems, an error the
+// load reports and parseFull tolerates.
 func TestAllOf_EmptyAllOfBesideNonObjectTypeNamesBoth(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpec(nestedAB+`    M:
@@ -307,9 +307,13 @@ func TestAllOf_EmptyAllOfBesideNonObjectTypeNamesBoth(t *testing.T) {
         - {type: [string, 'null'], allOf: []}
         - {oneOf: [{type: object, properties: {u: {type: string}}}, {type: 'null'}]}
 `))
-	message := openapitest.DiagMessageAt(t, doc.Diagnostics, diag.UnsatisfiableSchema,
-		ir.SeverityWarning, "/components/schemas/M/allOf/0")
-	assert.Contains(t, message, "the entry (type, allOf) is kept verbatim", "naming every keyword it holds")
+	node, ok := typeByName(doc, "M").(*ir.Enum)
+	require.True(t, ok, "the null type; got %T", typeByName(doc, "M"))
+	assert.True(t, node.Closed)
+	assert.Empty(t, node.Members)
+	message := openapitest.DiagMessageAt(t, doc.Diagnostics, diag.DegradedConstruct,
+		ir.SeverityInfo, "/components/schemas/M/allOf/0")
+	assert.Contains(t, message, "the entry (allOf) is kept verbatim", "naming the allOf it holds")
 }
 
 // TestAllOf_FalseEntryClosesTheCatchAllItForbids pins that a `false` allOf

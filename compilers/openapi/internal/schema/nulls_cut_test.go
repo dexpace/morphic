@@ -12,13 +12,13 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 )
 
-// TestLower_AChainEndTheConjunctBudgetCutsShortIsReadAgain pins that what a
-// reference site lands on is kept for the later sites of its chain only where
-// the read that made it ran within its conjunct budget: two properties naming
-// a chain of two aliases over a schema of a few members read each hop once, and
-// over one of more members than the budget (256) reads the hops again for the
-// second property, as a read with a budget of its own may read the rest.
-func TestLower_AChainEndTheConjunctBudgetCutsShortIsReadAgain(t *testing.T) {
+// TestLower_AChainEndIsReadOnceWhateverItsWidth pins that what a reference
+// site lands on is read once per compile for every later site of its chain,
+// however many schemas the end conjoins: two properties naming a chain of two
+// aliases read each hop once over an end of a few members and over one of
+// more members than a walk on a budget of 256 schemas read, since no reading
+// is cut short (docs/compilers/openapi.md#nullable).
+func TestLower_AChainEndIsReadOnceWhateverItsWidth(t *testing.T) {
 	t.Parallel()
 	reads := func(members int) int {
 		end := strings.TrimSuffix(strings.Repeat("{type: string}, ", members), ", ")
@@ -32,9 +32,6 @@ func TestLower_AChainEndTheConjunctBudgetCutsShortIsReadAgain(t *testing.T) {
 		return count
 	}
 
-	within := reads(10)
-	cut := reads(300)
-
-	assert.Equal(t, 3, within, "read once per hop")
-	assert.Greater(t, cut, within, "a reading the budget cut short is read again by the next site")
+	assert.Equal(t, 3, reads(10), "read once per hop")
+	assert.Equal(t, 3, reads(300), "read once per hop, though the end conjoins more schemas than a budget held")
 }

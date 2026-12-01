@@ -5,6 +5,7 @@ package merge
 
 import (
 	"cmp"
+	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/ir"
@@ -21,4 +22,11 @@ func writtenBefore(a, b ir.Provenance) bool {
 // files each holding one schema write the same pointers.
 func compareSourceOrder(a, b ir.Provenance) int {
 	return cmp.Or(cmp.Compare(a.Source, b.Source), provenance.ComparePointers(a.Pointer, b.Pointer))
+}
+
+// compareWrittenTargets orders two nodes, a written at aAt and b at bAt, as a
+// fold names the least of nodes alike: by where each is written
+// (compareSourceOrder), then by ID, which orders two written at one place.
+func compareWrittenTargets(a ir.TypeID, aAt ir.Provenance, b ir.TypeID, bAt ir.Provenance) int {
+	return cmp.Or(compareSourceOrder(aAt, bAt), strings.Compare(string(a), string(b)))
 }

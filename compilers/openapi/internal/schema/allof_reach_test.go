@@ -143,21 +143,21 @@ func TestAllOf_ACappedEntryNotAnObjectNamesItsUnflattenedAllOf(t *testing.T) {
 }
 
 // TestUnion_APairReadPastTheCapsDrawsNoDisjointReport holds a oneOf beside an
-// anyOf whose branches share no kind: read within the caps the pair draws the
-// warning that no instance satisfies it, and read past them, three hundred
-// branches wide, it decides nothing and draws none, as a read a bound cuts
-// draws no disjoint report.
+// anyOf whose branches share a kind and no value: read within the caps the
+// pair draws the warning that no instance satisfies it, and read past them,
+// three hundred branches wide, it decides nothing and draws none, as a read a
+// bound cuts draws no disjoint report.
 func TestUnion_APairReadPastTheCapsDrawsNoDisjointReport(t *testing.T) {
 	t.Parallel()
 	var targets strings.Builder
 	refs := make([]string, 0, 300)
 	for i := range 300 {
-		targets.WriteString("    S" + strconv.Itoa(i) + ": {type: string}\n")
+		targets.WriteString("    S" + strconv.Itoa(i) + ": {type: string, enum: [s" + strconv.Itoa(i) + "]}\n")
 		refs = append(refs, "{$ref: '#/components/schemas/S"+strconv.Itoa(i)+"'}")
 	}
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", targets.String()+
-		"    Wide: {oneOf: ["+strings.Join(refs, ", ")+"], anyOf: [{type: boolean}, {type: integer}]}\n"+
-		"    Narrow: {oneOf: ["+strings.Join(refs[:3], ", ")+"], anyOf: [{type: boolean}, {type: integer}]}\n"))
+		"    Wide: {oneOf: ["+strings.Join(refs, ", ")+"], anyOf: [{type: string, enum: [zz]}]}\n"+
+		"    Narrow: {oneOf: ["+strings.Join(refs[:3], ", ")+"], anyOf: [{type: string, enum: [zz]}]}\n"))
 
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Narrow"), 1, "the control reads the pair")
@@ -413,7 +413,7 @@ components:
 	redeclared := withCode(diags, diag.ConflictingRedecl)
 	require.Len(t, redeclared, 1, "the redeclared member is read through the alias: %+v", diags)
 	assert.Contains(t, redeclared[0].Message,
-		"incompatible types type/primitive/string and type/composed@other.yaml/components/schemas/Tree/allOf/1/properties/children")
+		"incompatible types type/primitive/string and type/composed@other.yaml/components/schemas/Tree/allOf/1/allOf/properties/children")
 }
 
 // TestMembers_AModelOverAnAliasSettlesAfterTheModelItNames holds a model
@@ -446,7 +446,7 @@ func TestMembers_AModelOverAnAliasSettlesAfterTheModelItNames(t *testing.T) {
 		redeclared := withCode(diags, diag.ConflictingRedecl)
 		require.Len(t, redeclared, 1, "%s: %+v", composer, diags)
 		assert.Contains(t, redeclared[0].Message,
-			"incompatible types type/primitive/string and type/composed/components/schemas/Zed/properties/children", composer)
+			"incompatible types type/primitive/string and type/composed/components/schemas/Zed/allOf/properties/children", composer)
 	}
 }
 

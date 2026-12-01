@@ -163,7 +163,7 @@ highlights, and the list moves to a specification of its own when the compiler l
 - scalar wire variants → Encoding under the IR's names
   ([encodings](../ir/constraints.md#encodings)): `sint32`/`sint64` → `zigzag`,
   `fixed32`/`fixed64`/`sfixed32`/`sfixed64` → `fixed`
-- non-finite float defaults (`inf`, `-inf`, `nan`) → Value kinds `inf`, `neginf`, `nan`
+- non-finite float defaults (`inf`, `-inf`, `nan`) → Value kinds `infinity`, `negative-infinity`, `nan`
 - `extend` fields → Property.ExtensionOf, extension ranges → Model.ExtensionRanges
 - well-known types → External (wrapper types → External or nullable primitive per injectable policy)
 - custom options → namespaced Unmodeled (proto-JSON), file options keyed by path in

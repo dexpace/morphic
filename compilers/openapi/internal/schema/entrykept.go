@@ -34,7 +34,7 @@ type keptEntry struct {
 	// consumes.
 	own []string
 	// validation is what of own is a union of validation logic
-	// (entryUnionReason).
+	// (keptUnionReason).
 	validation []string
 	// whole is why the entry is kept whole for a cause read before lowering,
 	// keptApart where none is.
@@ -45,9 +45,11 @@ type keptEntry struct {
 	// reason is what the entry kept whole is kept as, the reason its claims
 	// share once the node settles, for its report.
 	reason ir.UnmodeledReason
-	// numberText says the position's own node carries a number as text, whose
-	// Constraints hold no value bound own keeps (keepTextBounds).
-	numberText bool
+	// text is the value bounds the position's own node or holder keeps
+	// verbatim, its value of another kind, root saying which, whose
+	// Constraints hold none of them own keeps (keepTextBounds).
+	text keySet
+	root boundRoot
 	// carried keeps each keyword the carrier holding the position has no field
 	// for, as it keeps its own, nil at a node.
 	carried CarrierKeepers
@@ -55,6 +57,10 @@ type keptEntry struct {
 	// union written beside the allOf says it (lowerCoDeclaredUnion), "" where
 	// the entry's position composes.
 	unionWhy string
+	// contentKeptBeside says the entry's content vocabulary is kept beside a
+	// $ref to a target carrying an Encoding of another name, reported as a
+	// kept format is (keywordBesideRef.keepsContentOf).
+	contentKeptBeside bool
 	// setsApart says the position's value sets share no member, which its one
 	// warning reports, so the entry's own reports name none of them.
 	setsApart bool
@@ -121,7 +127,8 @@ func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		out[i].folded = allOfEntryFoldingValue.entryFoldsIntoPosition != nil && allOfEntryFoldingValue.entryFoldsIntoPosition[i]
 		out[i].own = kept
 		for _, key := range kept {
-			if (key == "oneOf" || key == "anyOf") && entryUnionReason(loweringContext, schema, comp, i) == ir.ReasonValidationOnly {
+			if (key == "oneOf" || key == "anyOf") && comp.entries[i].schema.Ref == nil &&
+				keptUnionReason(loweringContext, schema, conjunctionUnion{holder: comp.entries[i].schema.Schema, keyword: key}) == ir.ReasonValidationOnly {
 				out[i].validation = append(out[i].validation, key)
 			}
 		}
@@ -252,98 +259,55 @@ func readsElsewhere(loweringContext lowering.Ctx, comp allOfComposition, allOfEn
 	}) && !readsAtPosition(loweringContext, allOfEntryValue)
 }
 
-// entryUnionReason is the reason the oneOf or anyOf the inline entry at index i
-// of comp, the allOf schema writes, is kept under, as the union beside schema
-// would be: validation logic where its branches declare no shape against
-// schema, and degraded where they do or the union shares no kind with the rest
-// (docs/compilers/openapi.md#union-beside-structure). Where schema refines to
-// no union, each kept union is judged with the others, as beside schema
-// (keptUnion).
-func entryUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, i int) ir.UnmodeledReason {
-	holder := comp.entries[i].schema.Schema
-	choice := holder.ChoiceKeywords()
-	sets := [][]statement.Subschema{choice.OneOf, choice.AnyOf}
-	if refinesToNoUnion(loweringContext, schema) {
-		sets = entryUnionSets(comp)
+// keptUnionReason is the reason u, a union the conjunction of schema writes
+// that a node keeps verbatim, is kept under, as one written beside the allOf
+// would be (docs/compilers/openapi.md#union-beside-structure): where the
+// union the conjunction elects is kept beside its body, every union is kept
+// as that one is (electedKeptReason); otherwise a union passed over, or of a
+// conjunction electing none, is validation logic where its branches declare no
+// shape against the body, and degraded where they do
+// (docs/compilers/openapi.md#competing-keywords).
+func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, u conjunctionUnion) ir.UnmodeledReason {
+	if reason, kept := electedKeptReason(loweringContext, schema); kept {
+		return reason
 	}
-	if unionApart(loweringContext, schema, comp, i) || setsDeclareShape(loweringContext, schema, holder, sets...) ||
-		keptWithElected(loweringContext, schema, comp.pointer) || pairedWithNullOnly(loweringContext, schema) {
+	if setsDeclareShape(loweringContext, schema, u.branches()) {
 		return ir.ReasonDegradedLowering
 	}
 	return ir.ReasonValidationOnly
 }
 
-// refinesToNoUnion reports whether schema, writing no union, refines to a
-// principal writing none, so every union its entries write is kept beside it.
-func refinesToNoUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	decision := decisionOf(loweringContext, schema)
-	if !decision.refines || declaresUnion(schema) {
-		return false
+// electedKeptReason returns the reason the union schema's conjunction elects
+// is kept under beside its body, and false where it is not kept but lowered:
+// validation logic where its branches declare no shape against the body and
+// none is dead, else degraded.
+func electedKeptReason(loweringContext lowering.Ctx, schema *statement.Schema) (ir.UnmodeledReason, bool) {
+	elected, ok := readConjunction(loweringContext, schema).electedUnion()
+	if !ok {
+		return "", false
 	}
-	return decision.principalAt < 0 || !declaresUnion(entryStatement(loweringContext, schema, decision.principalAt).Schema)
-}
-
-// entryUnionSets returns the branch sets of every union comp's inline entries
-// write, in order.
-func entryUnionSets(comp allOfComposition) [][]statement.Subschema {
-	var sets [][]statement.Subschema
-	for _, entry := range comp.entries {
-		if entry.schema.Ref != nil {
-			continue
+	reading := readElectedUnion(loweringContext, schema)
+	switch reading.standing {
+	case unionLeavesNoBranch, unionLeavesNullAlone:
+		return ir.ReasonDegradedLowering, true
+	case unionKeptByBody:
+		if slices.Contains(reading.dead, true) || setsDeclareShape(loweringContext, schema, elected.branches()) {
+			return ir.ReasonDegradedLowering, true
 		}
-		choice := entry.schema.ChoiceKeywords()
-		sets = append(sets, choice.OneOf, choice.AnyOf)
-	}
-	return sets
-}
-
-// pairedWithNullOnly reports whether schema refines to the union one inline
-// entry of its allOf writes, of a pair (electsOneOfPair), every branch of which
-// is a null branch: the position lowers as null alone, which keeps the union
-// passed over as degraded_lowering, as the same two beside the allOf do, a body
-// beside them or none (docs/compilers/openapi.md#union-null-only).
-func pairedWithNullOnly(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return electsOneOfPair(loweringContext, schema) && allNullUnion(loweringContext, schema, entryStatement(loweringContext, schema, decisionOf(loweringContext, schema).principalAt).Schema)
-}
-
-// keptWithElected reports whether schema, written at pointer, elects the union
-// an entry of its allOf writes and keeps it whole on that entry, as the shapes
-// of docs/compilers/openapi.md#union-beside-structure do, which keep every
-// other union as they keep that one, as degraded_lowering, as beside the allOf.
-func keptWithElected(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
-	unionAt, _, distributed := entryUnion(loweringContext, schema, pointer)
-	return unionAt.holder != nil && !distributed
-}
-
-// unionApart reports whether the oneOf and anyOf the inline entry at index i of
-// comp writes, with those other inline entries write where schema writes none,
-// share no kind with what the rest of schema, the schema writing comp, admits,
-// the entries' other keywords among it: no instance satisfies them together, as
-// admissionReader.conjuncts reads two unions beside the allOf. A read cut short
-// says no.
-func unionApart(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, i int) bool {
-	admissionReader := newAdmissionReader(loweringContext)
-	bs := comp.entries[i].schema.Schema
-	union := unionsIn(&admissionReader, bs)
-	rest := admissionReader.written(schema, admissionReader.nullable).and(admissionReader.written(bs, admissionReader.nullable))
-	if declaresUnion(schema) {
-		rest = rest.and(unionsIn(&admissionReader, schema))
-	}
-	for j, entry := range comp.entries {
-		switch {
-		case j == i || !stated(entry.schema.Schema):
-		case entry.schema.Ref != nil:
-			rest = rest.and(admissionReader.of(entry.schema))
-		case !declaresUnion(schema) && declaresUnion(entry.schema.Schema):
-			// Unions on two entries are read together, as two beside the
-			// allOf are (unionAside).
-			union = union.and(unionsIn(&admissionReader, entry.schema.Schema))
-			rest = rest.and(admissionReader.written(entry.schema.Schema, admissionReader.nullable))
+		return ir.ReasonValidationOnly, true
+	case unionBesideAModel:
+		at, _ := siteOf(schema)
+		switch classifyUnionSiblings(loweringContext, schema, at.Pointer) {
+		case unionValidationOnly:
+			return ir.ReasonValidationOnly, true
+		case unionDistributed, unionRoutedSubtype:
+			return "", false
 		default:
-			rest = rest.and(inlineConjunct(&admissionReader, entry.schema.Schema))
+			return ir.ReasonDegradedLowering, true
 		}
+	default:
+		return "", false
 	}
-	return !admissionReader.incomplete() && rest.reachable() && union.kinds&^kindNull != 0 && rest.kinds&union.kinds == 0
 }
 
 // claimKeptEntry claims what keptEntryValue, an inline entry of comp written
@@ -499,7 +463,7 @@ func claimOwnKeywords(loweringContext lowering.Ctx, claims *annotation.KeptKeywo
 	logical := validationOnlyKeys(loweringContext, bs, at, dialect)
 	for _, key := range keptEntryValue.own {
 		switch twin := TwinKeyword(loweringContext, bs, key); {
-		case keptEntryValue.numberText && slices.Contains(valueConstraintKeywords, key):
+		case keptEntryValue.text.has(key):
 			text = append(text, key)
 		case annotation.DialectKeyword(twin):
 			diags = append(diags, annotation.KeepDialectKeyword(&kept, bs, key, at, loweringContext.Place(), dialect)...)
@@ -526,7 +490,7 @@ func claimOwnKeywords(loweringContext lowering.Ctx, claims *annotation.KeptKeywo
 	diags = claimKeptAs(loweringContext, claims, site, kept, diags, keptAsResidue)
 	diags = append(diags, claimKeeping(loweringContext, claims, site, bs, keeping{keys: text, reason: ir.ReasonNoIRHome,
 		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTextBounds(loweringContext, unmodeled, bs, keys, at)
+			return keepTextBounds(loweringContext, unmodeled, bs, keys, at, keptEntryValue.root)
 		}})...)
 	where := namesOf(keptEntryValue.entry).where
 	unhomedKeeping := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
@@ -558,7 +522,7 @@ func (k keptEntry) claimElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodel
 			}
 		}
 		*diags = append(*diags, reports...)
-	case slices.Contains(contentKeywords, key):
+	case slices.Contains(contentKeywords, key) && !k.contentKeptBeside:
 		*diags = append(*diags, keepContentKeyword(loweringContext, kept, bs, key, at, noEncodingField)...)
 	case slices.Contains(k.validation, key):
 		*diags = append(*diags, preserveValidationOnlyKeyword(loweringContext, kept, bs, key, at)...)

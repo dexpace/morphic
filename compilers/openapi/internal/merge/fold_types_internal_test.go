@@ -168,10 +168,11 @@ func TestFold_ADroppedTypeTakesNothingWithItEvenUnjudged(t *testing.T) {
 
 // TestFold_TheJudgmentsVerdictIsWhatIsReported pins the three
 // paths of the fold: a disjoint pair warns, an overlapping pair draws an info,
-// and one target declared twice judges null alone and adopts a default.
+// and one target declared twice judges null alone and adopts a default its type
+// admits.
 func TestFold_TheJudgmentsVerdictIsWhatIsReported(t *testing.T) {
 	t.Parallel()
-	value := stringValue("x")
+	value := number("1")
 	for _, tc := range []struct {
 		name      string
 		a, b      ir.TypeID
@@ -208,6 +209,59 @@ func TestFold_TheJudgmentsVerdictIsWhatIsReported(t *testing.T) {
 			assert.Empty(t, *recorded, "%s (order %d)", tc.name, i)
 			assert.Equal(t, tc.dflt, dst.Default, "the default is adopted (%s, order %d)", tc.name, i)
 			assert.Empty(t, dst.Unmodeled, "%s (order %d)", tc.name, i)
+		}
+	}
+}
+
+// TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes holds the fold's
+// adoption of a default to the value admission reader's answer for the
+// field's type, on the types where a reading of merge's own once parted from
+// it, in both orders: beside a declaration of the top type, which the field
+// takes the type's node over, and beside one of the same type, except where
+// that type refuses its own declaration's value, which the fold leaves to
+// that declaration.
+func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
+	t.Parallel()
+	reg := judgeRegistry()
+	reg["type/enum-capped"] = &ir.Enum{ID: "type/enum-capped", ValueType: ir.PrimitiveInteger, Closed: true,
+		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}, Constraints: &ir.Constraints{Max: new(ir.BigVal("1"))}}
+	reg["type/enum-open"] = &ir.Enum{ID: "type/enum-open", ValueType: ir.PrimitiveInteger,
+		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}}
+	reg["type/tuple-i32"] = &ir.Tuple{ID: "type/tuple-i32", ElementTypes: []ir.TypeRef{primitiveRef(ir.PrimitiveInt32)}}
+	reg["type/union-i32-string"] = &ir.Union{ID: "type/union-i32-string", Closed: true,
+		Variants: []ir.Variant{{Type: primitiveRef(ir.PrimitiveInt32)}, {Type: primitiveRef(ir.PrimitiveString)}}}
+	top := ir.TypeID("type/primitive/any")
+	for _, tc := range []struct {
+		name    string
+		typ     ir.TypeID
+		value   ir.Value
+		want    ir.Admission
+		besides []ir.TypeID
+	}{
+		{"a closed enum's member its bound refuses", "type/enum-capped", number("2"), ir.AdmitsNo, []ir.TypeID{top}},
+		{"a value an open enum does not list", "type/enum-open", number("3"), ir.AdmitsYes, []ir.TypeID{top, "type/enum-open"}},
+		{"null at a degraded top type", "type/any", ir.Value{Kind: ir.ValueNull}, ir.AdmitsYes, []ir.TypeID{"type/any"}},
+		{"a tuple's one position", "type/tuple-i32", ir.Value{Kind: ir.ValueList, List: []ir.Value{number("1")}}, ir.AdmitsYes,
+			[]ir.TypeID{top, "type/tuple-i32"}},
+		{"a union's second variant", "type/union-i32-string", stringValue("a"), ir.AdmitsYes, []ir.TypeID{top, "type/union-i32-string"}},
+	} {
+		stubbed, _ := stubMerger(reg)
+		require.Equal(t, tc.want, stubbed.ValueAdmissionReader.Admits(ref(tc.typ), tc.value), tc.name)
+		for _, beside := range tc.besides {
+			for order := range 2 {
+				stubbed, _ := stubMerger(reg)
+				typed := ir.Property{WireName: "x", Type: ref(tc.typ), Provenance: ptrAt("/allOf/0/properties/x")}
+				valued := ir.Property{WireName: "x", Type: ref(beside), Default: &tc.value, Provenance: ptrAt("/allOf/1/properties/x")}
+				if order == 1 {
+					typed.Provenance, valued.Provenance = valued.Provenance, typed.Provenance
+					typed, valued = valued, typed
+				}
+
+				dst := foldTwo(stubbed, typed, valued, written(`{"type":"x"}`))
+
+				assert.Equal(t, ref(tc.typ).Target, dst.Type.Target, "%s beside %s, order %d", tc.name, beside, order)
+				assert.Equal(t, tc.want == ir.AdmitsYes, dst.Default != nil, "%s beside %s, order %d", tc.name, beside, order)
+			}
 		}
 	}
 }
@@ -409,11 +463,13 @@ func twinRegistry() map[ir.TypeID]ir.TypeDef {
 }
 
 // TestFold_IdenticalNodesAreOneType pins, in both orders, that two
-// hoisted Enum, Literal or Scalar nodes equal but for what names their site are
-// one type, the one whose ID sorts first standing for both: no diagnostic and
-// nothing kept aside. A named node wins over a hoisted copy of itself, and two
-// named ones, or a pair that differs in a field, member order included, are an
-// overlap reported as info, the later kept.
+// hoisted Enum, Literal or Scalar nodes equal but for what names their site and
+// their notes are one type, the one written first standing for both, each
+// hoisted at its own declaration, or the one holding every note: no diagnostic
+// and nothing kept aside (GitHub #1889). A
+// named node wins over a hoisted copy of itself, and two named ones, or a pair
+// that differs in a field, member order included, are an overlap reported as
+// info, the later kept.
 func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -427,9 +483,9 @@ func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 		{"two identical scalars", "type/hex/1", "type/hex/2", true, ""},
 		{"enums that differ in the provenance of an extension", "type/enum/x-ext1", "type/enum/x-ext2", true, ""},
 		{"a named enum against a hoisted copy", "type/enum/x-named", "type/enum/x1", true, "type/enum/x-named"},
-		{"two named enums declared alike", "type/enum/x-named", "type/enum/x-named2", false, ""},
+		{"two named enums declared alike", "type/enum/x-named", "type/enum/x-named2", false, "type/enum/x-named"},
 		{"enums that differ in an extension's value", "type/enum/x-ext1", "type/enum/x-ext-valued", false, ""},
-		{"enums that differ in a description", "type/enum/x1", "type/enum/x-described", false, ""},
+		{"enums that differ in a description", "type/enum/x1", "type/enum/x-described", true, "type/enum/x-described"},
 		{"enums that differ in member order", "type/enum/x1", "type/enum/x-reordered", false, ""},
 		{"scalars that differ in a constraint", "type/hex/1", "type/hex/min", true, "type/hex/min"},
 	} {
@@ -452,7 +508,7 @@ func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 				switch {
 				case want != "":
 				case tc.same:
-					want = min(tc.a, tc.b)
+					want = order[0]
 				default:
 					want = order[1]
 				}

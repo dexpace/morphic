@@ -47,6 +47,10 @@ type admitted struct {
 	joined []map[string]kindSet
 	forms  []scalarForm
 	items  *statement.Statement
+	// root is what its string and number instances are (formBoundRoot), the
+	// marks of every conjunct or branch it reads: a bound of a kind a branch
+	// writes as another value is no bound of the union's value alone.
+	root boundRoot
 }
 
 // hasMember reports whether a's value set holds the member keyed key.
@@ -93,6 +97,7 @@ func (a admitted) and(b admitted) admitted {
 	out := a
 	out.kinds &= b.kinds
 	out.forms = slices.Concat(a.forms, b.forms)
+	out.root = a.root | b.root
 	if out.items == nil {
 		out.items = b.items
 	}
@@ -125,7 +130,7 @@ func sharedValues(a, b admitted) map[string]kindSet {
 // format or element schema an instance is held to, and whose value set joins
 // theirs.
 func (a admitted) or(b admitted) admitted {
-	out := admitted{kinds: a.kinds | b.kinds, fixed: a.fixed && b.fixed}
+	out := admitted{kinds: a.kinds | b.kinds, fixed: a.fixed && b.fixed, root: a.root | b.root}
 	if out.fixed {
 		out.values, out.joined = joinSets(a, b)
 	}

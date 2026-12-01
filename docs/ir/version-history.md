@@ -1287,14 +1287,15 @@ it sees. Changes made together in one bump are listed together under it.
   nil) holds the bounds an enum's schema writes of the kinds of value its `ValueType` holds, closed
   or open ([enums](./enums.md#bounds)), and `ir/bound-of-another-kind` holds an enum to them. A
   consumer pinned to 0.73.0 refuses a document carrying either member. The OpenAPI compiler writes
-  `DecodeOnlyRoutes`: the name of each variant or subtype an entry routes under another key, each
-  name the discriminator-inference policy replaces, and each name a subtype's tag refuses. A model
-  discriminator's `Mapping` now holds its whole route table, the model's own name and each subtype it
-  routes beside its entries, where a subtype's `DiscriminatorValue` routed it; that field keeps its
-  value and routes nothing. An entry or `defaultMapping` routing to neither the model nor a subtype
-  is kept verbatim apart, the other routes typed, where the whole discriminator was kept
-  ([`discriminator`](../compilers/openapi.md#discriminator)). On the golden spec 245 routes become
-  decode-only, under 45 unions, and nothing else changes.
+  `Enum.Constraints` (below) and `DecodeOnlyRoutes`: the name of each variant or subtype an entry
+  routes under another key, each name the discriminator-inference policy replaces, and each name a
+  subtype's tag refuses. A model discriminator's `Mapping` now holds its whole route table, the
+  model's own name and each subtype it routes beside its entries, where a subtype's
+  `DiscriminatorValue` routed it; that field keeps its value and routes nothing. An entry or
+  `defaultMapping` routing to neither the model nor a subtype is kept verbatim apart, the other
+  routes typed, where the whole discriminator was kept
+  ([`discriminator`](../compilers/openapi.md#discriminator)). On the golden spec this makes 245
+  routes decode-only, under 45 unions.
   The OpenAPI compiler lowers an expanded dynamic reference at a position no carrier holds to the
   type of the position it names, as a `$ref` there is, where an alias holding only its `Base` stood:
   written alone, or beside only keywords no node holds (`$anchor`, `$comment`, `$defs`,
@@ -1354,4 +1355,81 @@ it sees. Changes made together in one bump are listed together under it.
   no member ([`allof-refinement`](../compilers/openapi.md#allof-refinement),
   [`enum-const`](../compilers/openapi.md#enum-const)). Every `$dynamicRef` kept as the `$ref` it
   spells, one resolving and one naming nothing alike, is kept under `openapi:$dynamicRef`, not
-  `openapi:$ref`, at its entry's pointer as before.
+  `openapi:$ref`, at its entry's pointer as before. Every `Scalar`'s `Base.Nullable` is what its own
+  schema admits ([aliases](./scalars.md#aliases)): an alias keeping a union beside a scalar body or a
+  keyword the body does not read, and a restriction such as `{type: string, format: byte, nullable:
+  true}`, carry on `Base` the null their schema admits, marked inferred where only the
+  nullable-inference policy admits it, where their `Base` admitted none. Under that policy a
+  position whose conjunction it reads as admitting null, beside a union none of whose branches
+  shares a value with the rest, is the closed `Enum` with no member, that null alone, where a
+  `Model` stood; a `const: null` or `enum: [null]` beside one `$ref` to a target admitting no null
+  is the nullable reference to it, marked inferred, where a closed empty `Enum` stood; and a
+  reference whose null only the policy reads in names it in `Inferred`, so 29 of the golden spec's
+  references move from a declared null to an inferred one. The OpenAPI compiler fills
+  `Enum.Constraints` with the bounds of the kinds of the values an `enum` lists, closed or open, its
+  position's own and an inline `allOf` entry's folding there, where it kept them verbatim under `openapi:<keyword>` with
+  a finding, and the `Union` of literals a mixed `enum` lowers to holds them in its own `Constraints`
+  alike; a bound of another kind, and one beside a `const`, stays kept
+  ([`constraints`](../compilers/openapi.md#constraints)). `pass.ConstUnions` folds a union of
+  strings holding a length or a `pattern` into the `Enum` of its values, the bounds in the `Enum`'s
+  `Constraints`, where it left the union
+  ([`string-const-union`](../compilers/openapi.md#string-const-union)). Beside a `contentEncoding`
+  naming another encoding, a format reading a value from the text, an instant's, a date's, a time's,
+  a duration's, `uuid`'s, `uri`'s, `http-date`'s, a string `unixtime`'s or a number's written as its
+  text, leaves the `Scalar`'s `Base` `string` with no `WireType`, where it named the format's
+  primitive, and the format is kept verbatim; every format kept beside a `contentEncoding` is
+  reported under `openapi/unhomed-construct`
+  ([`string-formats`](../compilers/openapi.md#string-formats)). An unevaluated keyword is typed
+  where every evaluator it reaches is one the IR types: `unevaluatedItems` beside `prefixItems`
+  alone is the `Tuple`'s `Rest`, none for `false`, and with neither `items` nor `prefixItems` the
+  `List`'s `ElementType`, where the top type stood and the keyword was kept; an
+  `unevaluatedProperties` schema is the `Model`'s catch-all `Value`; and an
+  `unevaluatedProperties: false` reaching an `if`, a `dependentSchemas`, a `contains`, an `anyOf` or
+  a `oneOf` whose branches may overlap closes no model after composition, the keyword kept, a
+  distributed union's once, on the `Union`
+  ([`validation-only`](../compilers/openapi.md#validation-only)); the reach reads through a schema
+  writing its reference alone, each branch of a `oneOf` and a dynamic reference where it expands, so
+  an `if` met there keeps the keyword as written directly. A type list's variant reads its
+  schema where it is written, in the dialect written there: the IDs and pointers of the properties
+  and nodes beneath a variant, and of what it keeps and reports, move from beneath
+  `<pointer>/type/<index>` to the places the source writes them, while each variant's own ID stays
+  ([`type-arrays`](../compilers/openapi.md#type-arrays)). A cycle of models composing one another
+  whose joined member counts admit no object draws one `openapi/unsatisfiable-schema` warning at its
+  member written first ([`additional-properties`](../compilers/openapi.md#additional-properties)).
+  A `contentEncoding` beside a `$ref` to a scalar whose value is read from the text is a `Scalar`
+  over `string` under the encoding, the `$ref` kept under `openapi:$ref`, `degraded_lowering`,
+  where it was the reference keeping the keyword, and `contentMediaType` alone there restricts the
+  reference; beside a `$ref` the content vocabulary is read across every conjunct and the target's
+  chain, the `Encoding` holding the media type and content schema written anywhere, as written flat
+  ([`content-vocabulary`](../compilers/openapi.md#content-vocabulary)). A format and a
+  `contentEncoding` written on different conjuncts lower as written flat: the `Scalar` is over
+  `string` where it was over the format's primitive, a number written as text holds a length as a
+  string's bound, and the format is kept where it is written, where one naming an encoding was
+  dropped ([`string-formats`](../compilers/openapi.md#string-formats)). An entry's `type` naming
+  exactly the kinds an `allOf` electing no entry lowers to is no longer kept under `openapi:type`,
+  and an entry kept whole for content its conjuncts write otherwise is kept `no_ir_home`, where its
+  `type` made it `degraded_lowering`; a `type` naming more is kept as before
+  ([`allof-refinement`](../compilers/openapi.md#allof-refinement)). A `type` every member of an
+  `enum` lowering to a `Union` of `Literal`s is a value of, a 3.0 `nullable` admitting a null
+  member, is no longer kept on the union under `openapi:type`: on the golden spec, nine response
+  properties named `errors` lose it, their info naming `items` alone
+  ([`enum-const`](../compilers/openapi.md#enum-const)). A length or a `pattern` binds only text: written
+  beside a string whose value is of another kind, an instant, a date, a `uuid`, a `url`, bytes
+  written as base64 and the rest, or a number written as its text, it is kept verbatim under
+  `openapi:<keyword>` (`no_ir_home`) with an `openapi/unhomed-construct` info on the node or carrier
+  that wrote it, where the `Constraints` of that node, of a property, a parameter or a header over a
+  shared primitive, or of an alias over a reference held it; a numeric bound beside a reference to
+  a number written as text is kept so too, where it was kept `degraded_lowering`, and the info reporting a
+  bound kept beside a number written as text moves from `openapi/degraded-construct` to
+  `openapi/unhomed-construct`. On the golden spec, 50 schema objects move 51 keywords
+  ([`string-formats`](../compilers/openapi.md#string-formats)). Every bound binds only the kind its
+  node's value is: a numeric bound beside `unixtime` on a `number` or an `integer`, which bounds the
+  seconds an instant is written as, is kept so too, where the `Constraints` of the `Scalar`, of an
+  alias over a reference to one or of a carrier over one held it
+  ([`numeric-formats`](../compilers/openapi.md#numeric-formats)). An `Enum`'s root is its
+  `ValueType`, and a `Union` of literals' each `Literal`'s, rather than the `format` beside its
+  members: an `Enum` of `string` whose members are no value of that format, and a reference to one,
+  holds a length or a `pattern` where it kept it, an `Enum` a conjunct's `format` alone types as an
+  instant keeps one where it held it, and a numeric bound beside an `Enum` of `string` is kept
+  `degraded_lowering` where it was kept `no_ir_home` ([`constraints`](../compilers/openapi.md#constraints)).
+  The golden spec, which writes neither, compiles as before.

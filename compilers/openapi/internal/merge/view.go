@@ -12,54 +12,158 @@ import (
 )
 
 // view returns the node the judgment compares, and the builder builds from, for
-// td (docs/compilers/openapi.md#allof-redeclared-property): td itself, or, where
-// td is a chain of aliases ending in an enum, a const, a Scalar, a list, a map or
-// a tuple, a copy of that node holding what the chain adds (chainBounds,
-// chainCommon), read down to stop, where the alias naming stop is the node. A
-// chain giving an encoding or bounds no one value states, or keeping a reference
-// under Unmodeled, which reads against where it is written, is td.
+// td (docs/compilers/openapi.md#allof-redeclared-property): td, or, for
+// a chain of aliases ending in an enum, a const, a Scalar, a list, a map or a
+// tuple, a copy of that node holding what the chain adds, read down to stop,
+// where the alias naming stop is the node, as where the chain ends on a
+// primitive. A chain giving an encoding or bounds no one value states, or
+// keeping a reference under Unmodeled, is td. What the aliases add is one join
+// (AliasChainReadings.views), costing a logarithm of the chain.
 func (r registry) view(td ir.TypeDef, stop ir.TypeID) ir.TypeDef {
-	chain, end := r.aliasedNode(td, stop)
-	if len(chain) == 0 || keepsReference(end) {
+	scalar, alias := td.(*ir.Scalar)
+	if !alias || scalar.Base == nil {
 		return td
 	}
-	for _, scalar := range chain {
-		if scalar.Encoding != nil || keepsReference(scalar) {
-			return td
+	readings := r.chainsFrom(scalar.Base.Target)
+	if stop != "" {
+		if out, read := readings.viewDownTo(scalar, stop); read {
+			return out
 		}
 	}
-	bounds, ok := chainBounds(chain, end)
-	if !ok {
-		return td
+	if end := readings.primitiveEnd(scalar); end != "" {
+		out, _ := readings.viewDownTo(scalar, end)
+		return out
 	}
-	if typeDef, ok := viewOf(end, chain, bounds); ok {
-		return typeDef
-	}
-	return td
+	return readings.viewToEnd(scalar)
 }
 
-// aliasedNode returns the aliases a chain from td leads through, td first, and
-// the node it ends in: the alias naming stop, the first node that is no alias,
-// or a Scalar over a kind, whose Base says what its values are rather than naming
-// another node. It returns no chain where a link names nothing the registry
-// holds or the chain runs past maxTypeResolveDepth aliases.
-func (r registry) aliasedNode(td ir.TypeDef, stop ir.TypeID) ([]*ir.Scalar, ir.TypeDef) {
-	var chain []*ir.Scalar
-	for range maxTypeResolveDepth + 1 {
-		scalar, alias := td.(*ir.Scalar)
-		if !alias || scalar.Base == nil || scalar.Base.Target == stop {
-			return chain, td
-		}
-		next, ok := r.resolve(scalar.Base.Target)
-		if !ok {
-			return nil, td
-		}
-		if _, kind := next.(*ir.Primitive); kind {
-			return chain, td
-		}
-		chain, td = append(chain, scalar), next
+// primitiveEnd returns the primitive scalar's chain ends on, and "" where it
+// ends on any other type, repeats one or names one the registry lacks.
+func (readings *AliasChainReadings) primitiveEnd(scalar *ir.Scalar) ir.TypeID {
+	end, _, cyclic := readings.index.ChainEnd(scalar.Base.Target)
+	if cyclic {
+		return ""
 	}
-	return nil, td
+	node, held := readings.node(end)
+	if _, primitive := node.(*ir.Primitive); !held || !primitive {
+		return ""
+	}
+	return end
+}
+
+// viewDownTo is the view of scalar read down to stop: the alias naming stop,
+// holding what every alias from scalar to it adds, that one among them, but
+// for the encoding of the alias naming stop, which the node itself holds. It
+// is false where stop is no link of scalar's chain, which reads as no stop.
+func (readings *AliasChainReadings) viewDownTo(scalar *ir.Scalar, stop ir.TypeID) (ir.TypeDef, bool) {
+	if scalar.Base.Target == stop {
+		return scalar, true
+	}
+	below, reaches := readings.views.JoinBetween(scalar.Base.Target, stop)
+	if !reaches {
+		return nil, false
+	}
+	joined := joinViews(linkView(scalar), below)
+	if joined.references || joined.encodedBefore {
+		return scalar, true
+	}
+	bounds := joined.lastBounds.Intersect(joined.bounds)
+	if len(bounds.ConflictingKeywords()) > 0 {
+		return scalar, true
+	}
+	out := *joined.last
+	out.TypeCommon, out.Constraints = viewCommon(joined.common, scalar, out.ID), bounds.AgreedConstraints()
+	return &out, true
+}
+
+// viewToEnd is the view of scalar read to the end of its chain, a node of no
+// primitive kind: a copy of it holding what every alias of the chain adds,
+// beside what it holds itself.
+func (readings *AliasChainReadings) viewToEnd(scalar *ir.Scalar) ir.TypeDef {
+	end, _, cyclic := readings.index.ChainEnd(scalar.Base.Target)
+	node, held := readings.node(end)
+	if cyclic || !held || ir.IsNilTypeDef(node) || keepsReference(node) {
+		return scalar
+	}
+	joined := linkView(scalar)
+	if scalar.Base.Target != end {
+		// The end of an acyclic chain is a link of it, so the join reads.
+		below, _ := readings.views.JoinBetween(scalar.Base.Target, end)
+		joined = joinViews(joined, below)
+	}
+	if joined.references || joined.encodedBefore || joined.encodedLast {
+		return scalar
+	}
+	met := ir.ConstraintIntersectionOf(boundsOf(node)).Intersect(joined.bounds.Intersect(joined.lastBounds))
+	if len(met.ConflictingKeywords()) > 0 {
+		return scalar
+	}
+	bounds, ok := endBounds(node, met.AgreedConstraints())
+	if !ok {
+		return scalar
+	}
+	common := viewCommon(nearerCommon(joined.common, *node.Common()), scalar, node.Common().ID)
+	if typeDef, ok := viewOf(node, common, bounds); ok {
+		return typeDef
+	}
+	return scalar
+}
+
+// aliasView is what a run of aliases down a chain adds, nearest first, as view
+// reads it: the bounds of all but the last and the last's own, which view meets
+// in the order the merge always has, the end's or the stop's first; the
+// TypeCommon a reference to the first reads (nearerCommon); whether any keeps a
+// reference under Unmodeled; whether any but the last, and the last, gives an
+// encoding; and the last alias itself.
+type aliasView struct {
+	bounds, lastBounds         ir.ConstraintIntersection
+	common                     ir.TypeCommon
+	last                       *ir.Scalar
+	references                 bool
+	encodedBefore, encodedLast bool
+}
+
+// linkView is what scalar alone adds.
+func linkView(scalar *ir.Scalar) aliasView {
+	return aliasView{lastBounds: ir.ConstraintIntersectionOf(scalar.Constraints), common: scalar.TypeCommon, last: scalar,
+		references: keepsReference(scalar), encodedLast: scalar.Encoding != nil}
+}
+
+// joinViews is what near and the run below it, far, add together: a join
+// associative in every field, so a range joins alike in every grouping.
+func joinViews(near, far aliasView) aliasView {
+	return aliasView{
+		bounds:        near.bounds.Intersect(near.lastBounds).Intersect(far.bounds),
+		lastBounds:    far.lastBounds,
+		common:        nearerCommon(near.common, far.common),
+		last:          far.last,
+		references:    near.references || far.references,
+		encodedBefore: near.encodedBefore || near.encodedLast || far.encodedBefore,
+		encodedLast:   far.encodedLast,
+	}
+}
+
+// endBounds returns the bounds a view of end holds, bounds being what end and
+// every alias of its chain say together, and false where none can stand. A
+// closed enum or a const holds none: bounds every value it lists meets say
+// nothing of it, and false is returned where they cut a value or have no judge
+// (ir.ConstraintsAdmit), since the node they leave lists values none of its
+// declarations do. An open enum's bounds also constrain the values it does not
+// list, which no node of its kind holds, so false is returned for any.
+func endBounds(end ir.TypeDef, bounds *ir.Constraints) (*ir.Constraints, bool) {
+	switch n := end.(type) {
+	case *ir.Enum:
+		if !n.Closed && !sameBounds(bounds, nil) {
+			return nil, false
+		}
+		return nil, !slices.ContainsFunc(n.Members, func(enumMember ir.EnumMember) bool {
+			return ir.ConstraintsAdmit(bounds, enumMember.Value) != ir.AdmitsYes
+		})
+	case *ir.Literal:
+		return nil, ir.ConstraintsAdmit(bounds, n.Value) == ir.AdmitsYes
+	default:
+		return bounds, true
+	}
 }
 
 // sharedLink returns the first node every alias chain from tds names, and ""
@@ -67,100 +171,97 @@ func (r registry) aliasedNode(td ir.TypeDef, stop ir.TypeID) ([]*ir.Scalar, ir.T
 // so where two meet they share the rest, and the first node they share is where
 // aliases of one node stop being read through: what each adds to it is judged
 // against what the others add, and a node built of them stays an alias of it.
+// No primitive counts (ir.AliasChainIndex.NearestSharedLink), and each pair
+// costs the logarithm of the chains' lengths.
 func (r registry) sharedLink(tds ...ir.TypeDef) ir.TypeID {
-	first := r.links(tds[0])
-	if len(first) == 0 {
+	first, alias := tds[0].(*ir.Scalar)
+	if !alias || first.Base == nil {
 		return ""
 	}
-	rest := make([][]ir.TypeID, len(tds)-1)
+	starts := make([]ir.TypeID, 0, len(tds))
+	for _, td := range tds {
+		if scalar, alias := td.(*ir.Scalar); alias && scalar.Base != nil {
+			starts = append(starts, scalar.Base.Target)
+		}
+	}
+	readings := r.chainsFrom(starts...)
+	var shared ir.TypeID
 	for k, td := range tds[1:] {
-		if rest[k] = r.links(td); len(rest[k]) == 0 {
+		scalar, alias := td.(*ir.Scalar)
+		if !alias || scalar.Base == nil {
 			return ""
 		}
-	}
-	for _, id := range first {
-		if !slices.ContainsFunc(rest, func(ids []ir.TypeID) bool { return !slices.Contains(ids, id) }) {
-			return id
+		link, ok := readings.nearestSharedLink(first, scalar)
+		switch {
+		case !ok:
+			return ""
+		case k == 0 || readings.index.ChainReaches(shared, link):
+			shared = link
 		}
 	}
-	return ""
+	return shared
 }
 
-// links returns the nodes an alias chain from td names, nearest first, down to
-// the node it ends in (aliasedNode).
-func (r registry) links(td ir.TypeDef) []ir.TypeID {
-	chain, _ := r.aliasedNode(td, "")
-	ids := make([]ir.TypeID, len(chain))
-	for k, scalar := range chain {
-		ids[k] = scalar.Base.Target
-	}
-	return ids
-}
-
-// chainBounds returns the bounds end and every alias of chain say together, and
-// false where two say a keyword no one value states. A closed enum or a const
-// holds none: bounds every value it lists meets say nothing of it, and false is
-// returned where they cut a value or have no judge (admitsConstraints), since
-// the node they leave lists values none of its declarations do. An open enum's
-// bounds also constrain the values it does not list, which no node of its kind
-// holds, so false is returned for any.
-func chainBounds(chain []*ir.Scalar, end ir.TypeDef) (*ir.Constraints, bool) {
-	bounds := boundsOf(end)
-	for _, scalar := range chain {
-		if sameBounds(scalar.Constraints, nil) {
-			continue
-		}
-		if !Meets(bounds, scalar.Constraints) {
-			return nil, false
-		}
-		var met ir.Constraints
-		bounds = Constraints(Constraints(&met, bounds), scalar.Constraints)
-	}
-	switch n := end.(type) {
-	case *ir.Enum:
-		if !n.Closed && !sameBounds(bounds, nil) {
-			return nil, false
-		}
-		return nil, !slices.ContainsFunc(n.Members, func(enumMember ir.EnumMember) bool {
-			return !admitsConstraints(bounds, enumMember.Value, 0)
-		})
-	case *ir.Literal:
-		return nil, admitsConstraints(bounds, n.Value, 0)
+// nearestSharedLink returns the first link the chains of a and b both name,
+// nearest a, and false where they share none: a's Base where b's chain names
+// it, b's where a's names it, and otherwise the first both name below them
+// (ir.AliasChainIndex.NearestSharedLink), no primitive counted.
+func (readings *AliasChainReadings) nearestSharedLink(a, b *ir.Scalar) (ir.TypeID, bool) {
+	x, y := a.Base.Target, b.Base.Target
+	switch {
+	case x == y || readings.index.ChainReaches(y, x):
+		return readings.noPrimitive(x)
+	case readings.index.ChainReaches(x, y):
+		return readings.noPrimitive(y)
 	default:
-		return bounds, true
+		return readings.index.NearestSharedLink(x, y)
 	}
 }
 
-// chainCommon returns the TypeCommon a reference to chain's first alias reads:
-// each field the nearest of chain and end sets, the documentation field by field
-// (nearerDocs), a redaction where any asks for it, and every Unmodeled key, the
-// nearest keeping it giving it. It holds the first alias's site but for the ID,
-// end's, beneath which an enum's members are named, and writes to no node.
-func chainCommon(chain []*ir.Scalar, end ir.TypeDef) ir.TypeCommon {
-	typeCommon := *end.Common()
-	id := typeCommon.ID
-	typeCommon.Unmodeled = maps.Clone(typeCommon.Unmodeled)
-	out := reflect.ValueOf(&typeCommon).Elem()
-	for _, scalar := range slices.Backward(chain) {
-		near := scalar.TypeCommon
-		kept, docs := typeCommon.Unmodeled, nearerDocs(typeCommon.Docs, near.Docs)
-		said := reflect.ValueOf(near)
-		for i := range out.NumField() {
-			if f := said.Field(i); !f.IsZero() {
-				out.Field(i).Set(f)
-			}
-		}
-		typeCommon.Unmodeled, typeCommon.Docs = kept, docs
-		for key, entry := range near.Unmodeled {
-			if typeCommon.Unmodeled == nil {
-				typeCommon.Unmodeled = ir.Unmodeled{}
-			}
-			typeCommon.Unmodeled[key] = entry
+// noPrimitive returns id where it names a node of the registry that is no
+// primitive, and false otherwise.
+func (readings *AliasChainReadings) noPrimitive(id ir.TypeID) (ir.TypeID, bool) {
+	node, held := readings.node(id)
+	if _, primitive := node.(*ir.Primitive); primitive || !held {
+		return "", false
+	}
+	return id, true
+}
+
+// nearerCommon returns the TypeCommon a reference to near's node reads where
+// it is an alias over far's: each field near sets in place of far's, the
+// documentation field by field (nearerDocs), and every Unmodeled key either
+// keeps, near's entry where both do. It writes to neither side's map, so the
+// joins of a range share them.
+func nearerCommon(near, far ir.TypeCommon) ir.TypeCommon {
+	out := far
+	unmodeled, docs := far.Unmodeled, nearerDocs(far.Docs, near.Docs)
+	fields, said := reflect.ValueOf(&out).Elem(), reflect.ValueOf(near)
+	for i := range fields.NumField() {
+		if f := said.Field(i); !f.IsZero() {
+			fields.Field(i).Set(f)
 		}
 	}
-	site := chain[0].TypeCommon
-	typeCommon.ID, typeCommon.Name, typeCommon.Anonymous, typeCommon.Provenance = id, site.Name, site.Anonymous, site.Provenance
-	return typeCommon
+	out.Docs, out.Unmodeled = docs, unmodeled
+	switch {
+	case len(near.Unmodeled) == 0:
+	case len(unmodeled) == 0:
+		out.Unmodeled = near.Unmodeled
+	default:
+		out.Unmodeled = maps.Clone(unmodeled)
+		maps.Copy(out.Unmodeled, near.Unmodeled)
+	}
+	return out
+}
+
+// viewCommon returns joined, what a reference to first reads, at first's site
+// but for the ID, id, the node's beneath which an enum's members are named,
+// holding a map of its own, as it writes to no node.
+func viewCommon(joined ir.TypeCommon, first *ir.Scalar, id ir.TypeID) ir.TypeCommon {
+	site := first.TypeCommon
+	joined.ID, joined.Name, joined.Anonymous, joined.Provenance = id, site.Name, site.Anonymous, site.Provenance
+	joined.Unmodeled = maps.Clone(joined.Unmodeled)
+	return joined
 }
 
 // nearerDocs returns far with each field near sets in its place, a description
@@ -179,67 +280,64 @@ func nearerDocs(far, near ir.Docs) ir.Docs {
 	return far
 }
 
-// viewOf returns a copy of end holding what a reference to chain's first alias
-// reads (chainCommon) and, where its kind holds them, bounds, and false where end
-// is of a kind the merge builds no node of: a model, a union or what the
-// judgment reads otherwise.
-func viewOf(end ir.TypeDef, chain []*ir.Scalar, bounds *ir.Constraints) (ir.TypeDef, bool) {
+// viewOf returns a copy of end holding typeCommon, what a reference to the
+// chain's first alias reads (nearerCommon), and, where its kind holds them,
+// bounds, and false where end is of a kind the merge builds no node of: a model,
+// a union or what the judgment reads otherwise.
+func viewOf(end ir.TypeDef, typeCommon ir.TypeCommon, bounds *ir.Constraints) (ir.TypeDef, bool) {
 	switch n := end.(type) {
 	case *ir.Enum:
 		out := *n
-		out.TypeCommon = chainCommon(chain, n)
+		out.TypeCommon = typeCommon
 		return &out, true
 	case *ir.Literal:
 		out := *n
-		out.TypeCommon = chainCommon(chain, n)
+		out.TypeCommon = typeCommon
 		return &out, true
 	case *ir.Scalar:
 		out := *n
-		out.TypeCommon, out.Constraints = chainCommon(chain, n), bounds
+		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
 	case *ir.List:
 		out := *n
-		out.TypeCommon, out.Constraints = chainCommon(chain, n), bounds
+		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
 	case *ir.MapT:
 		out := *n
-		out.TypeCommon, out.Constraints = chainCommon(chain, n), bounds
+		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
 	case *ir.Tuple:
 		out := *n
-		out.TypeCommon, out.Constraints = chainCommon(chain, n), bounds
+		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
 	default:
 		return nil, false
 	}
 }
 
-// standsFor relates td to the type id names where td is an alias whose chain
-// reaches id: a reference to td reads all id says, and td may say more, so td
-// is within it (firstTypeIsNarrower), unless a link admits null, which id
-// lacks. Such a chain whose every alias says nothing else
-// (aliasAddsNothingBeyondBase), docs included, adds only null, so id is within
-// td (secondTypeIsNarrower). Any other is relUnrelated, for the view to judge,
-// as is a td whose chain does not reach id. Docs count, as a use of td reads
-// them (docs/compilers/openapi.md#ref-use-site).
-func (r registry) standsFor(td ir.TypeDef, id ir.TypeID) relation {
-	null, says := false, false
-	for range maxTypeResolveDepth {
-		scalar, alias := td.(*ir.Scalar)
-		if !alias || scalar.Base == nil {
-			return relUnrelated
-		}
-		null, says = null || scalar.Base.Nullable, says || !aliasAddsNothingBeyondBase(scalar, false)
-		if scalar.Base.Target == id {
-			return addsNull(null, says)
-		}
-		next, ok := r.resolve(scalar.Base.Target)
-		if !ok {
-			return relUnrelated
-		}
-		td = next
+// standsFor relates td, named by a use admitting null where useNullable, to
+// the type id names where td is an alias whose chain reaches id: td reads all
+// id says and may say more, so it is within id (firstTypeIsNarrower), unless a
+// link admits null the use admits too (docs/ir/scalars.md#aliases). A chain
+// whose every alias says nothing else (aliasAddsNothingBeyondBase), docs
+// counting (docs/compilers/openapi.md#ref-use-site), adds only null, so id is
+// within td (secondTypeIsNarrower). Any other is relUnrelated, as is a td
+// whose chain does not reach id or repeats a type. The aliases between join
+// once (AliasChainReadings.adds).
+func (r registry) standsFor(td ir.TypeDef, id ir.TypeID, useNullable bool) relation {
+	scalar, alias := td.(*ir.Scalar)
+	if !alias || scalar.Base == nil {
+		return relUnrelated
 	}
-	return relUnrelated
+	null, says := useNullable && scalar.Base.Nullable, !aliasAddsNothingBeyondBase(scalar, false)
+	if scalar.Base.Target == id {
+		return addsNull(null, says)
+	}
+	below, reaches := r.chainsFrom(scalar.Base.Target).adds.JoinBetween(scalar.Base.Target, id)
+	if !reaches {
+		return relUnrelated
+	}
+	return addsNull(null || useNullable && below.null, says || below.says)
 }
 
 // addsNull relates an alias chain to the type it reaches by what it adds: one
@@ -254,11 +352,4 @@ func addsNull(null, says bool) relation {
 	default:
 		return relUnrelated
 	}
-}
-
-// nullThroughChain reports whether a link of td's alias chain admits null, so
-// td's values hold null whatever a reference to it says.
-func (r registry) nullThroughChain(td ir.TypeDef) bool {
-	chain, _ := r.aliasChain(td)
-	return slices.ContainsFunc(chain, func(scalar *ir.Scalar) bool { return scalar.Base.Nullable })
 }

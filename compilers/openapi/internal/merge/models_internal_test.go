@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // alikeRegistry holds a component Owner, inline copies of it written at the
@@ -94,8 +96,8 @@ func alikeRegistry() map[ir.TypeID]ir.TypeDef {
 // are, a component winning over an inline copy of itself and two inline copies
 // being one type, where each type they name, a nested object included, is
 // judged the same way. A model differing in a member, or naming a type that
-// relates otherwise, is unrelated, and two components alike overlap where what
-// they name is one type, so either composes as two models do.
+// relates otherwise, is unrelated, and two components alike are one type too,
+// declared apart, where what they name is one type, nested objects included.
 func TestTypeJudge_ModelsAlikeAreCopies(t *testing.T) {
 	t.Parallel()
 	reg := alikeRegistry()
@@ -107,8 +109,8 @@ func TestTypeJudge_ModelsAlikeAreCopies(t *testing.T) {
 		{"a component, then an inline copy", "type/Owner", "type/copy1", firstTypeIsNarrower},
 		{"an inline copy, then a component", "type/copy0", "type/Owner", secondTypeIsNarrower},
 		{"two inline copies", "type/copy0", "type/copy1", relSame},
-		{"two components alike, naming one nested type", "type/Home", "type/House", relOverlap},
-		{"two components alike, each nesting its own object", "type/Owner", "type/Twin", relUnrelated},
+		{"two components alike, naming one nested type", "type/Home", "type/House", relSame},
+		{"two components alike, each nesting its own object", "type/Owner", "type/Twin", relSame},
 		{"a copy naming a component where the other names a copy", "type/copy0", "type/copy1-addr", relUnrelated},
 		{"a copy with one more property", "type/copy0", "type/copy1-more", relUnrelated},
 		{"a copy requiring a property the other does not", "type/copy0", "type/copy1-required", relUnrelated},
@@ -155,8 +157,10 @@ func TestTypeJudge_ModelsKeepingAReferenceAreAlikeUnderOneBase(t *testing.T) {
 
 // TestFold_ModelsAlikeAreOneType pins what a field declared as alike models
 // takes: the component over an inline copy of it, whichever comes first, and the
-// first of two inline copies, with nothing kept or reported. Two components
-// alike still compose.
+// first of two inline copies, with nothing kept or reported. Of two components
+// alike it takes the least, whichever comes first, and keeps the declaration
+// naming the other verbatim with an info, one whose source will not render
+// reported as such, and one another model brings left declared there.
 func TestFold_ModelsAlikeAreOneType(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -167,7 +171,6 @@ func TestFold_ModelsAlikeAreOneType(t *testing.T) {
 		{"a component, then a copy", []ir.TypeID{"type/Owner", "type/copy1"}, "type/Owner"},
 		{"a copy, then a component", []ir.TypeID{"type/copy0", "type/Owner"}, "type/Owner"},
 		{"two copies", []ir.TypeID{"type/copy0", "type/copy1"}, "type/copy0"},
-		{"two components", []ir.TypeID{"type/Owner", "type/Twin"}, composedAt(declaredAt(1))},
 	} {
 		reg := alikeRegistry()
 		stubbed, recorded := stubMerger(reg)
@@ -181,6 +184,36 @@ func TestFold_ModelsAlikeAreOneType(t *testing.T) {
 		assert.Equal(t, tc.want, got.Type.Target, tc.name)
 		assert.Empty(t, *recorded, tc.name)
 		assert.Empty(t, got.Unmodeled, tc.name)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		targets []ir.TypeID
+		set     func(twin *declaration)
+		codes   []string
+		kept    int
+	}{
+		{"the least first", []ir.TypeID{"type/Owner", "type/Twin"}, nil, []string{diag.DegradedConstruct}, 1},
+		{"the least last", []ir.TypeID{"type/Twin", "type/Owner"}, nil, []string{diag.DegradedConstruct}, 1},
+		{"a source that will not render", []ir.TypeID{"type/Owner", "type/Twin"}, func(twin *declaration) { twin.source = nil },
+			[]string{diag.UnpreservableConstruct, diag.DegradedConstruct}, 0},
+		{"another model's declaration", []ir.TypeID{"type/Owner", "type/Twin"},
+			func(twin *declaration) { twin.via = &composedEntry{target: "type/other", at: "/other"} }, []string{}, 0},
+	} {
+		stubbed, recorded := stubMerger(alikeRegistry())
+		decls := declsOf(tc.targets...)
+		for i := range decls {
+			decls[i].source = written(`{"$ref":"t"}`)
+			if tc.targets[i] == "type/Twin" && tc.set != nil {
+				tc.set(&decls[i])
+			}
+		}
+
+		got := stubbed.fold(decls)
+
+		assert.Equal(t, ir.TypeID("type/Owner"), got.Type.Target, "%s: two components alike are one type, the least", tc.name)
+		assert.Equal(t, tc.codes, irtest.DiagCodes(*recorded), tc.name)
+		assert.Len(t, got.Unmodeled, tc.kept, "%s: the declaration naming Twin is kept verbatim", tc.name)
 	}
 }
 
@@ -249,4 +282,24 @@ func TestTypeJudge_NestedModelsCostTheirBudgetNotTheirWidthToTheDepth(t *testing
 
 	require.Equal(t, relUnrelated, rel, "past the budget the two are unrelated")
 	assert.LessOrEqual(t, reads, 4*maxModelPairs*width, "the reads grow with the budget, not with the width to the depth")
+}
+
+// TestTypeJudge_NodesTheWalkShowsAlikeAreCopies pins the judgment's last
+// resort: two nodes no rule relates, a copy and one with one more property,
+// are copies, by the rule sameNodes states, where the walk shows the two
+// admit alike (FieldDeclarationContext.AdmitsAlike), here two inline copies,
+// one type; where it does not, they stay unrelated.
+func TestTypeJudge_NodesTheWalkShowsAlikeAreCopies(t *testing.T) {
+	t.Parallel()
+	reg := alikeRegistry()
+	for alike, want := range map[bool]relation{true: relSame, false: relUnrelated} {
+		walk := &stubWalk{alike: map[[2]ir.TypeID]bool{}}
+		if alike {
+			walk.alike[[2]ir.TypeID{"type/copy0", "type/copy1-more"}] = true
+		}
+		typeJudgeValue := typeJudge{resolve: stubResolve(reg), sites: declarationSites{
+			walk: walk, written: [2][]ir.Provenance{sitesAt(declaredAt(0)), sitesAt(declaredAt(1))}}}
+
+		assert.Equal(t, want, typeJudgeValue.relate(ir.TypeRef{Target: "type/copy0"}, ir.TypeRef{Target: "type/copy1-more"}), "alike %t", alike)
+	}
 }

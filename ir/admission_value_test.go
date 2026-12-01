@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -38,10 +39,10 @@ func admissionLookupOf(registry ir.TypeRegistry, reads *int) func(ir.TypeID) (ir
 }
 
 // readerOver is a value admission reader over registry and an alias index of
-// its own, asking vocabulary what ir cannot read.
-func readerOver(registry ir.TypeRegistry, vocabulary ir.SourceVocabularyAdmissionReader) *ir.ValueAdmissionReader {
+// its own, asking sourceFormats what ir cannot read.
+func readerOver(registry ir.TypeRegistry, sourceFormats ir.SourceFormatAdmissions) *ir.ValueAdmissionReader {
 	lookup := admissionLookupOf(registry, nil)
-	return ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), vocabulary)
+	return ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), sourceFormats)
 }
 
 func refTo(id ir.TypeID) ir.TypeRef                 { return ir.TypeRef{Target: id} }
@@ -175,10 +176,13 @@ func TestValueAdmissionReader_JudgesAValueByItsConstraints(t *testing.T) {
 }
 
 // compositionTypes is the composition the model rows judge: B, an open object
-// typing a and, through its catch-all, every other member as a string; C
-// composing it with c; D requiring an integer z; CB, closed after composition
-// over B; BU, closed after composition declaring a; CB2, closed after
-// composition over BU, declaring b; and DB requiring an integer b.
+// typing a and every other member as a string; C composing it with c; D
+// requiring an integer z; CB, closed after composition over B; BU, closed
+// after composition declaring a; CB2, closed after composition over BU,
+// declaring b; DB requiring an integer b; CM, closed after composition over a
+// map of strings; CK, closed after composition keeping a dependentSchemas;
+// VBar and VBaz, closed after composition over a part requiring bar or baz,
+// and their anyOf and oneOf; and a model a heuristic shaped.
 func compositionTypes() []ir.TypeDef {
 	integer := primitiveRef(ir.PrimitiveInteger)
 	text := primitiveRef(ir.PrimitiveString)
@@ -196,6 +200,18 @@ func compositionTypes() []ir.TypeDef {
 		model("type/BU", ir.AdditionalClosedAfterComposition, nil, propertyOf("type/BU", "a", integer, false)),
 		model("type/CB2", ir.AdditionalClosedAfterComposition, new(refTo("type/BU")), propertyOf("type/CB2", "b", integer, false)),
 		model("type/Closed", ir.AdditionalClosed, nil, propertyOf("type/Closed", "a", integer, false)),
+		&ir.MapT{ID: "type/MapS", Value: text},
+		model("type/CM", ir.AdditionalClosedAfterComposition, new(refTo("type/MapS"))),
+		&ir.Model{ID: "type/CK", Additional: ir.AdditionalClosedAfterComposition, Properties: []ir.Property{propertyOf("type/CK", "a", integer, false)},
+			Unmodeled: ir.Unmodeled{"openapi:dependentSchemas": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"a":{"properties":{"z":{}}}}`)}}},
+		model("type/BarPart", ir.AdditionalUnspecified, nil, propertyOf("type/BarPart", "bar", text, true)),
+		model("type/BazPart", ir.AdditionalUnspecified, nil, propertyOf("type/BazPart", "baz", text, true)),
+		model("type/VBar", ir.AdditionalClosedAfterComposition, new(refTo("type/BarPart")), propertyOf("type/VBar", "foo", text, false)),
+		model("type/VBaz", ir.AdditionalClosedAfterComposition, new(refTo("type/BazPart")), propertyOf("type/VBaz", "foo", text, false)),
+		admissionUnion("type/AnyV", false, refTo("type/VBar"), refTo("type/VBaz")),
+		admissionUnion("type/OneV", true, refTo("type/VBar"), refTo("type/VBaz")),
+		&ir.Model{ID: "type/Inferred", Provenance: ir.Provenance{Inferred: "kind-inference"},
+			Properties: []ir.Property{propertyOf("type/Inferred", "a", integer, false)}},
 		admissionUnion("type/CorD", true, refTo("type/C"), refTo("type/D")),
 		admissionUnion("type/CB2orDB", true, refTo("type/CB2"), refTo("type/DB")),
 	}
@@ -205,7 +221,7 @@ func compositionTypes() []ir.TypeDef {
 // JSON Schema judges its composition: every model it composes along Base
 // admits the object, each by its own closure over the members its own
 // flattening declares none for, and a model closed after composition admits
-// the members some model of its own composition evaluates.
+// the members some model or map of its own composition evaluates.
 func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
 	t.Parallel()
 	reader := readerOver(admissionTypes(compositionTypes()...), nil)
@@ -226,7 +242,19 @@ func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
 		{"so oneOf [CB2, DB] admits it, DB alone matching", "type/CB2orDB", objectOf("b", numberValue("1")), ir.AdmitsYes},
 		{"and beside a member BU declares", "type/CB2orDB", objectOf("a", numberValue("1"), "b", numberValue("1")), ir.AdmitsYes},
 		{"a closed model refuses a member it does not declare", "type/Closed", objectOf("x", numberValue("1")), ir.AdmitsNo},
+		{"CM admits a member the map it composes evaluates", "type/CM", objectOf("z", textValue("s")), ir.AdmitsYes},
+		{"and refuses one the map's catch-all refuses", "type/CM", objectOf("z", numberValue("1")), ir.AdmitsNo},
+		{"BU, composing no catch-all, refuses a member it does not declare", "type/BU", objectOf("z", textValue("s")), ir.AdmitsNo},
+		{"CK, keeping an applicator that may evaluate it, cannot tell", "type/CK", objectOf("a", numberValue("1"), "z", textValue("s")), ir.AdmitsUnknown},
 		{"a model refuses what is no object", "type/D", numberValue("1"), ir.AdmitsNo},
+		{"a model a heuristic shaped cannot tell of another kind", "type/Inferred", textValue("s"), ir.AdmitsUnknown},
+		{"or of null", "type/Inferred", nullValue(), ir.AdmitsUnknown},
+		{"nor of its own kind where a member is refused", "type/Inferred", objectOf("a", textValue("s")), ir.AdmitsNo},
+		{"an anyOf whose variants each leave a member unevaluated cannot tell", "type/AnyV",
+			objectOf("foo", textValue("f"), "bar", textValue("b"), "baz", textValue("z")), ir.AdmitsUnknown},
+		{"a oneOf of them refuses it", "type/OneV", objectOf("foo", textValue("f"), "bar", textValue("b"), "baz", textValue("z")), ir.AdmitsNo},
+		{"an anyOf every variant of which refuses another way refuses", "type/AnyV", objectOf("foo", textValue("f")), ir.AdmitsNo},
+		{"an anyOf a variant of which evaluates every member admits", "type/AnyV", objectOf("foo", textValue("f"), "bar", textValue("b")), ir.AdmitsYes},
 	} {
 		assert.Equal(t, tc.want, reader.Admits(refTo(tc.model), tc.value), "%s", tc.name)
 	}
@@ -329,49 +357,72 @@ func TestValueAdmissionReader_ReadsATopTypedMemberByItsAliasBounds(t *testing.T)
 	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/Top"), objectOf("p", nullValue())), "null under a member of the top type")
 }
 
-// recordingVocabulary is a source vocabulary answering answer for every kept
+// TestValueAdmissionReader_HoldsAValueToTheBoundsAnAliasChainAgreesOn pins an
+// alias chain whose maximums no one value states, the nearer alias's 5 and the
+// farther one's, which no Decimal reads: neither refuses a number, which the
+// bound may still exclude, so one within the type answers unknown, past the
+// nearer maximum or not, and one the type refuses answers no.
+func TestValueAdmissionReader_HoldsAValueToTheBoundsAnAliasChainAgreesOn(t *testing.T) {
+	t.Parallel()
+	small := ir.PrimitiveTypeID(ir.PrimitiveUint8)
+	reader := readerOver(admissionTypes(
+		&ir.Primitive{ID: small, PrimitiveKind: ir.PrimitiveUint8},
+		aliasOf("type/near", refTo("type/far"), &ir.Constraints{Max: new(ir.BigVal("5"))}),
+		aliasOf("type/far", refTo(small), &ir.Constraints{Max: new(ir.BigVal("1p4"))}),
+	), nil)
+
+	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/near"), numberValue("100")), "past the nearer maximum")
+	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/near"), numberValue("3")), "within it")
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/near"), numberValue("300")), "past the type")
+}
+
+// recordingSourceFormat is a source format answering answer for every kept
 // entry and encoding, counting what it was asked.
-type recordingVocabulary struct {
+type recordingSourceFormat struct {
 	answer         ir.Admission
 	entries, codes *int
 }
 
-// AdmitsUnderEncoding is ir.SourceVocabularyAdmissionReader.AdmitsUnderEncoding.
-func (vocabulary recordingVocabulary) AdmitsUnderEncoding(*ir.Encoding, ir.Value) ir.Admission {
-	*vocabulary.codes++
-	return vocabulary.answer
+// AdmitsUnderEncoding is ir.SourceFormatAdmissions.AdmitsUnderEncoding.
+func (sourceFormat recordingSourceFormat) AdmitsUnderEncoding(*ir.Encoding, ir.Value) ir.Admission {
+	*sourceFormat.codes++
+	return sourceFormat.answer
 }
 
-// AdmitsUnderKeptEntry is ir.SourceVocabularyAdmissionReader.AdmitsUnderKeptEntry.
-func (vocabulary recordingVocabulary) AdmitsUnderKeptEntry(string, ir.UnmodeledEntry, ir.Value) ir.Admission {
-	*vocabulary.entries++
-	return vocabulary.answer
+// AdmitsUnderUnmodeledEntry is ir.SourceFormatAdmissions.AdmitsUnderUnmodeledEntry.
+func (sourceFormat recordingSourceFormat) AdmitsUnderUnmodeledEntry(string, ir.UnmodeledEntry, ir.Value) ir.Admission {
+	*sourceFormat.entries++
+	return sourceFormat.answer
 }
 
-// TestValueAdmissionReader_AsksTheSourceVocabularyWhatItCannotRead pins a kept
-// no_ir_home entry and an encoding ir does not read as the vocabulary's: its
-// yes and its no are facts read, and with no vocabulary the entry is unread,
-// a yes that a oneOf counts as unknown.
-func TestValueAdmissionReader_AsksTheSourceVocabularyWhatItCannotRead(t *testing.T) {
+// TestValueAdmissionReader_AsksTheSourceFormatWhatItCannotRead pins a kept
+// no_ir_home entry and an encoding ir does not read as the source format's:
+// its yes and its no are facts read, and with no source format to ask each
+// answers unknown, alone and as a variant of an anyOf or a oneOf, since no
+// fact read says yes.
+func TestValueAdmissionReader_AsksTheSourceFormatWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	keptLength := aliasOf("type/keptLength", primitiveRef(ir.PrimitiveString), nil)
 	keptLength.Unmodeled = ir.Unmodeled{"openapi:maxLength": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`3`)}}
 	encoded := aliasOf("type/encoded", primitiveRef(ir.PrimitiveString), nil)
 	encoded.Encoding = &ir.Encoding{Name: "x-unread", WireType: new(primitiveRef(ir.PrimitiveString))}
 	registry := admissionTypes(keptLength, encoded,
-		admissionUnion("type/keptOrInteger", true, refTo("type/keptLength"), primitiveRef(ir.PrimitiveInteger)))
+		admissionUnion("type/keptOrInteger", true, refTo("type/keptLength"), primitiveRef(ir.PrimitiveInteger)),
+		admissionUnion("type/keptOrIntegerAny", false, refTo("type/keptLength"), primitiveRef(ir.PrimitiveInteger)))
 	value := textValue("abcd")
 
-	unread := readerOver(registry, nil)
-	assert.Equal(t, ir.AdmitsYes, unread.Admits(refTo("type/keptLength"), value), "an unread entry leaves a yes")
-	assert.Equal(t, ir.AdmitsUnknown, unread.Admits(refTo("type/keptOrInteger"), value), "which a oneOf counts as unknown")
+	unasked := readerOver(registry, nil)
+	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/keptLength"), value), "an entry no source format reads")
+	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/encoded"), textValue("zzz")), "an encoding no source format reads")
+	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/keptOrInteger"), value), "a oneOf of the entry")
+	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/keptOrIntegerAny"), value), "an anyOf of the entry")
 
 	for _, answer := range []ir.Admission{ir.AdmitsYes, ir.AdmitsNo} {
 		entries, codes := 0, 0
-		reader := readerOver(registry, recordingVocabulary{answer: answer, entries: &entries, codes: &codes})
-		assert.Equal(t, answer, reader.Admits(refTo("type/keptLength"), value), "the vocabulary's %v on the entry", answer)
+		reader := readerOver(registry, recordingSourceFormat{answer: answer, entries: &entries, codes: &codes})
+		assert.Equal(t, answer, reader.Admits(refTo("type/keptLength"), value), "the source format's %v on the entry", answer)
 		assert.Equal(t, answer, reader.Admits(refTo("type/keptOrInteger"), value), "counted by the oneOf as read")
-		assert.Equal(t, answer, reader.Admits(refTo("type/encoded"), value), "the vocabulary's %v on the encoding", answer)
+		assert.Equal(t, answer, reader.Admits(refTo("type/encoded"), value), "the source format's %v on the encoding", answer)
 		assert.Positive(t, entries, "the kept entry is asked")
 		assert.Positive(t, codes, "the encoding is asked")
 	}
@@ -505,4 +556,129 @@ func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 		costs[i] = reads
 	}
 	assert.True(t, marginalGrowthHolds(costs), "lookups at depths 4, 8 and 16: %v", costs)
+}
+
+// TestValueAdmissionReader_ReadsAModelAsItStandsAtEachCall pins what one
+// reader holds between calls: an alias chain's facts, and nothing of a model a
+// compiler may still settle. After a first judgment through an alias, a member
+// required since, an entry kept on the model since, and a model registered in
+// its place since, are each read by the next call.
+func TestValueAdmissionReader_ReadsAModelAsItStandsAtEachCall(t *testing.T) {
+	t.Parallel()
+	model := &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "a", primitiveRef(ir.PrimitiveString), false)}}
+	registry := admissionTypes(model, aliasOf("type/M-alias", refTo("type/M"), nil))
+	reader := readerOver(registry, nil)
+	value := objectOf("a", textValue("x"))
+	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/M-alias"), value))
+
+	model.Properties = append(model.Properties, propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true))
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/M-alias"), value), "a member required since")
+
+	model.Properties = model.Properties[:1]
+	model.Unmodeled = ir.Unmodeled{"not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{}`)}}
+	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/M-alias"), value), "an entry kept since")
+
+	registry["type/M"] = &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true)}}
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/M-alias"), value), "a model registered in its place since")
+}
+
+// TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType pins
+// AdmitsAtPosition: a value is judged against the type, as Admits judges it,
+// and against the bounds the position declares beside it, each binding a
+// value of its kind, a pattern ir does not read leaving a yes unknown, over a
+// leaf, an enum whose own bound refuses one of its members, and a list a
+// walk of the value judges.
+func TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes(
+		&ir.Enum{ID: "type/capped", ValueType: ir.PrimitiveInteger, Closed: true,
+			Members: []ir.EnumMember{{Value: numberValue("1")}, {Value: numberValue("2")}}, Constraints: &ir.Constraints{Max: new(ir.BigVal("1"))}},
+		&ir.List{ID: "type/list", ElementType: primitiveRef(ir.PrimitiveInteger)},
+		&ir.List{ID: "type/list-of-ghosts", ElementType: refTo("type/ghost")},
+	)
+	reader := readerOver(registry, nil)
+	atMostOne := &ir.Constraints{Max: new(ir.BigVal("1"))}
+	for _, tc := range []struct {
+		name  string
+		ref   ir.TypeRef
+		own   *ir.Constraints
+		value ir.Value
+		want  ir.Admission
+	}{
+		{"within the position's bound", primitiveRef(ir.PrimitiveInteger), atMostOne, numberValue("1"), ir.AdmitsYes},
+		{"past it, though the type admits it", primitiveRef(ir.PrimitiveInteger), atMostOne, numberValue("2"), ir.AdmitsNo},
+		{"of a kind the type refuses, within it", primitiveRef(ir.PrimitiveInteger), atMostOne, textValue("1"), ir.AdmitsNo},
+		{"a pattern ir does not read", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}, textValue("a"), ir.AdmitsUnknown},
+		{"null at a nullable reference, which no bound binds", nullableTo(ir.PrimitiveTypeID(ir.PrimitiveString)),
+			&ir.Constraints{MinLength: new(int64(1))}, nullValue(), ir.AdmitsYes},
+		{"an enum's member its own bound refuses", refTo("type/capped"), nil, numberValue("2"), ir.AdmitsNo},
+		{"the member it admits", refTo("type/capped"), nil, numberValue("1"), ir.AdmitsYes},
+		{"a list within the position's count", refTo("type/list"), &ir.Constraints{MaxItems: new(int64(1))},
+			listValueOf(numberValue("1")), ir.AdmitsYes},
+		{"a list past it", refTo("type/list"), &ir.Constraints{MaxItems: new(int64(1))},
+			listValueOf(numberValue("1"), numberValue("2")), ir.AdmitsNo},
+		{"repeated items where the position holds them distinct", refTo("type/list"), &ir.Constraints{UniqueItems: true},
+			listValueOf(numberValue("1"), numberValue("1e0")), ir.AdmitsNo},
+		{"an element of a type the registry does not hold", refTo("type/list-of-ghosts"), nil,
+			listValueOf(numberValue("1")), ir.AdmitsUnknown},
+		{"a value of that type", refTo("type/ghost"), nil, numberValue("1"), ir.AdmitsUnknown},
+	} {
+		assert.Equal(t, tc.want, reader.AdmitsAtPosition(tc.ref, tc.own, tc.value), tc.name)
+		if tc.own == nil {
+			assert.Equal(t, tc.want, reader.Admits(tc.ref, tc.value), "Admits is a position declaring no bounds: %s", tc.name)
+		}
+	}
+}
+
+// TestValueAdmissionReader_JudgesALeafWithoutAllocating holds the claim that
+// judging a value of a primitive, an alias bounding one, an enum or a literal
+// allocates nothing of the reader's own, the path every scalar default of a
+// document takes; a number spelled with a point is left out, as reading it
+// (ir.BigVal.Decimal) allocates. It is not run in parallel: AllocsPerRun
+// measures the process.
+func TestValueAdmissionReader_JudgesALeafWithoutAllocating(t *testing.T) {
+	registry := admissionTypes(
+		aliasOf("type/short", primitiveRef(ir.PrimitiveString), &ir.Constraints{MaxLength: new(int64(5))}),
+		&ir.Enum{ID: "type/colors", ValueType: ir.PrimitiveString, Closed: true,
+			Members: []ir.EnumMember{{Value: textValue("red")}, {Value: textValue("green")}}},
+		&ir.Literal{ID: "type/one", Value: numberValue("1")},
+	)
+	reader := readerOver(registry, nil)
+	own := &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(10))}
+	for _, row := range []admissionRow{
+		{"a primitive", primitiveRef(ir.PrimitiveString), textValue("d"), ir.AdmitsYes},
+		{"an alias bounding one", refTo("type/short"), textValue("d"), ir.AdmitsYes},
+		{"an enum", refTo("type/colors"), textValue("green"), ir.AdmitsYes},
+		{"a literal", refTo("type/one"), numberValue("1e0"), ir.AdmitsYes},
+	} {
+		require.Equal(t, row.want, reader.AdmitsAtPosition(row.ref, own, row.value), row.name)
+		allocations := testing.AllocsPerRun(20, func() { reader.AdmitsAtPosition(row.ref, own, row.value) })
+		assert.Zero(t, allocations, row.name)
+	}
+}
+
+// TestValueAdmissionReader_ComparesTwoScalarsAsTheirSpellingsWould pins the
+// comparison of a literal's or an enum member's scalar value with the value
+// judged, made without spelling either: one kind and value alike, a number by
+// its magnitude, and two kinds or two values apart, a number no Decimal holds
+// left unknown.
+func TestValueAdmissionReader_ComparesTwoScalarsAsTheirSpellingsWould(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes(
+		&ir.Literal{ID: "type/text", Value: textValue("red")},
+		&ir.Literal{ID: "type/number", Value: numberValue("1")},
+		&ir.Literal{ID: "type/true", Value: boolValue(true)},
+		&ir.Literal{ID: "type/null", Value: nullValue()},
+	)
+	assertAdmissions(t, registry, []admissionRow{
+		{"the text", refTo("type/text"), textValue("red"), ir.AdmitsYes},
+		{"another text", refTo("type/text"), textValue("green"), ir.AdmitsNo},
+		{"the number spelled otherwise", refTo("type/number"), numberValue("1e0"), ir.AdmitsYes},
+		{"another number", refTo("type/number"), numberValue("2"), ir.AdmitsNo},
+		{"the text the number spells", refTo("type/number"), textValue("1"), ir.AdmitsNo},
+		{"a number no Decimal holds", refTo("type/number"), numberValue("1p4"), ir.AdmitsUnknown},
+		{"the bool", refTo("type/true"), boolValue(true), ir.AdmitsYes},
+		{"the other bool", refTo("type/true"), boolValue(false), ir.AdmitsNo},
+		{"null, the literal's value", refTo("type/null"), nullValue(), ir.AdmitsYes},
+	})
 }

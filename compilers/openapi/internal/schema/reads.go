@@ -94,12 +94,28 @@ func boundsRead(schema *statement.Schema, held kindSet, unmodeled ir.Unmodeled) 
 
 // nodeBoundsRead is boundsRead for the reader of a node's Constraints, cons:
 // where it holds none, it read none of its kinds, as no field holds what it
-// took, such as an empty pattern, and the node keeps the bound verbatim.
+// took, such as an empty pattern, and the node keeps the bound verbatim. A
+// count past what a field states it read all the same (countsAttempted).
 func nodeBoundsRead(schema *statement.Schema, held kindSet, cons *ir.Constraints, unmodeled ir.Unmodeled) keySet {
+	attempted := countsAttempted(schema, held)
 	if cons == nil {
 		held = 0
 	}
-	return boundsRead(schema, held, unmodeled)
+	return boundsRead(schema, held, unmodeled) | attempted
+}
+
+// countsAttempted returns the counts schema writes past what a field states
+// (keptCount) that a reader of the kinds held keeps verbatim, or reports where
+// no JSON value holds them (keepCounts), so no other keeper attempts one
+// again and each is reported once (GitHub #1895).
+func countsAttempted(schema *statement.Schema, held kindSet) keySet {
+	var out keySet
+	for _, keyword := range valueCountKeywords {
+		if keptCount(schema, keyword, countOf(schema, keyword)) && taken(writerTakes(held, schema), keyword) {
+			out |= keyBit(keyword)
+		}
+	}
+	return out
 }
 
 // collectionReads returns the collection bounds schema writes that a List or a
@@ -154,7 +170,7 @@ func readBeside(schema *statement.Schema, td ir.TypeDef) keySet {
 // homes.collection asks of its voices', so it reads homes.value, not
 // homes.collection.
 func referenceReads(schema *statement.Schema, homes boundHomes) keySet {
-	out := boundsRead(schema, homes.value, nil)
+	out := homes.valueReads(schema)
 	if referenceHoldsCollection(homes) {
 		out |= heldCollectionReads(schema)
 	}

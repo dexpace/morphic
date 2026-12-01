@@ -24,25 +24,46 @@ import (
 // is a map and nothing else (objectNode): its value constraints, those that
 // apply to a value of the kinds takes, the property-set cardinality among them,
 // its own properties and which are required, its catch-all (fillAdditional)
-// and, where discriminated, the discriminator it declares, the bounds read of
-// foldedEntries too, a type list's voices. Outer frames finish its annotations.
-// Cardinality is read here, as an object-shaped schema owns its node before
-// lowerComponentSchema's internAlias fallback would run (GitHub #129).
+// and, where discriminated, the discriminator it declares. Outer frames finish
+// its annotations. Cardinality is read here, as an object-shaped schema owns
+// its node before lowerComponentSchema's internAlias fallback would run
+// (GitHub #129).
 func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
-	takes kindSet, foldedEntries []annotation.FoldedAllOfEntry,
+	takes kindSet,
+) (builtPosition, []ir.Diagnostic) {
+	return lowerModelAt(loweringContext, ts, depth, schema, pointer, pointer, discriminated, takes, nil, nil)
+}
+
+// lowerModelAt is lowerModel for a Model standing at at, a type list's object
+// variant's, while what it reads of schema it reads where schema is written,
+// at pointer, as its properties, kept entries and reports name
+// (docs/compilers/openapi.md#type-arrays), its bounds read of foldedEntries
+// too, the list's voices, and the members of writers, the conjuncts beside
+// the list.
+func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, discriminated bool,
+	takes kindSet, foldedEntries []annotation.FoldedAllOfEntry, writers []objectWriter,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	// takes names the kinds of the bounds schema and foldedEntries, the voices
 	// a type list's object variant reads, write, of which the Model holds an
 	// object's (modelTakes).
 	held := modelTakes(takes)
-	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, foldedEntries, pointer, held)
 		diags = append(diags, consDiags...)
 		model := &ir.Model{TypeCommon: common, Constraints: cons}
-		diags = append(diags, fillModelProperties(loweringContext, ts, depth, newModelFields(loweringContext, ts, model), schema, pointer)...)
+		fields := newModelFields(loweringContext, ts, model)
+		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 		requireMembers(model, schema.ObjectKeywords().Required)
+		for _, writer := range writers {
+			diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, writer.schema, writer.at)...)
+			requireMembers(model, writer.schema.ObjectKeywords().Required)
+		}
 		diags = append(diags, fillAdditional(loweringContext, ts, depth, model, schema, pointer)...)
+		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, pointer)...)
+		// Patterns matching a member the object declares apply to it too.
+		diags = append(diags, diagClosureReach(loweringContext, &model.Unmodeled, closure{schema: schema, at: pointer, own: true},
+			func() composedMembers { return membersOfConjunction(loweringContext, schema) })...)
 		if discriminated {
 			discriminator, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
 			diags = append(diags, discDiags...)
@@ -118,61 +139,127 @@ func (f modelFields) compose(target ir.TypeID, at jsontext.Pointer) {
 	membersOf(f.c).note(f)
 }
 
-// Interned reports whether a node stands at pointer of the model's document
-// (merge.FieldDeclarationContext.Interned).
-func (f modelFields) Interned(pointer jsontext.Pointer) bool {
-	_, ok := f.ts.Lookup(f.c.IDs().Coordinate(pointer))
+// Interned reports whether a node stands at the pointer at names, in at's own
+// document (merge.FieldDeclarationContext.Interned).
+func (f modelFields) Interned(at ir.Provenance) bool {
+	in, placed := lowering.InDocumentOf(f.c, at)
+	if !placed {
+		return false
+	}
+	_, ok := f.loweredAt(in.IDs().Coordinate(at.Pointer))
 	return ok
 }
 
-// place returns where provenance is in the bindings' table, read at f.c's
-// position for its pointer, as the model's own document holds it, and false for
-// a site in another document, such as a component a $ref there reached.
-func (f modelFields) place(provenance ir.Provenance) (reftable.DocumentPointer, bool) {
-	return f.c.Position(provenance.Pointer), provenance.Source == f.c.Place().At(provenance.Pointer).Source
-}
-
-// Alike is merge.FieldDeclarationContext.Alike. A site place does not place, or
-// one whose base the bindings cannot tell, is no match.
-func (f modelFields) Alike(a, b ir.Provenance) bool {
-	base := func(provenance ir.Provenance) (string, bool) {
-		at, placed := f.place(provenance)
-		uri, known := f.c.Bindings().Table().Base(at)
-		return uri, placed && known
-	}
-	ua, okA := base(a)
-	ub, okB := base(b)
-	return okA && okB && ua == ub
-}
-
-// Admits is merge.FieldDeclarationContext.Admits: the schema written at
-// provenance admits every instance of kind, as the run reads what its statement
-// admits (admissionOf), its value sets, unions and the keywords beside a $ref
-// among them, and no keyword it takes in refuses some instance of kind
-// (narrowedWithin), a variant read with every schema holding it
-// (variantHolders). A site place does not place, one holding no schema object,
-// and a read cut short or meeting a keyword it does not follow that could
-// refuse a kind (looseIn) are not exact, which keeps the verdict a structure
-// had before its source was read.
-func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKind) (admits, exact bool) {
-	at, placed := f.place(provenance)
+// InDiscriminatorHierarchy reports whether the declaration written at
+// provenance, read in its own document, writes a $ref whose run ends on a
+// stated schema taking part in a discriminator hierarchy (inHierarchy), as a
+// written allOf's election reads one (selectAllOfBase)
+// (merge.FieldDeclarationContext.InDiscriminatorHierarchy). A site place does
+// not place takes part in none.
+func (f modelFields) InDiscriminatorHierarchy(provenance ir.Provenance) bool {
+	in, at, placed := f.place(provenance)
 	if !placed {
-		return false, false
+		return false
 	}
-	st := f.c.Statements().At(at)
+	target := refBranchTarget(in, in.Statements().At(at))
+	return stated(target) && inHierarchy(in, target)
+}
+
+// loweredAt returns the ID of the node lowered at coordinate, and false where
+// none was (compile.Types.Lookup).
+func (f modelFields) loweredAt(coordinate string) (ir.TypeID, bool) {
+	return f.ts.Lookup(coordinate)
+}
+
+// Primitive is merge.FieldDeclarationContext.Primitive: the primitive of kind,
+// interned in the compile's registry.
+func (f modelFields) Primitive(kind ir.PrimitiveKind) ir.TypeID {
+	return f.ts.PrimitiveID(kind)
+}
+
+// IsComposedOf reports whether id is composed of target, as the round's reach
+// index answers (merge.FieldDeclarationContext.IsComposedOf;
+// members.isComposedOf).
+func (f modelFields) IsComposedOf(id, target ir.TypeID) bool {
+	return membersOf(f.c).isComposedOf(id, target)
+}
+
+// place returns the context reading provenance's own document, and where
+// provenance is in the bindings' table, and false for a Source no document
+// the compile read records (lowering.InDocumentOf), so a site is read alike
+// whichever model's walk asks.
+func (f modelFields) place(provenance ir.Provenance) (lowering.Ctx, reftable.DocumentPointer, bool) {
+	in, placed := lowering.InDocumentOf(f.c, provenance)
+	return in, in.Position(provenance.Pointer), placed
+}
+
+// Alike is merge.FieldDeclarationContext.Alike: the declarations at a and at
+// b admit exactly the same values, each read in its own document and dialect
+// (sameMeaning), judged on the nodes the settlement's registry holds.
+func (f modelFields) Alike(a, b ir.Provenance) bool {
+	return newSameMeaning(f.c, f.lowered()).declarations(a, b)
+}
+
+// AdmitsAlike is merge.FieldDeclarationContext.AdmitsAlike, judged on the
+// nodes the settlement's registry holds (sameMeaning).
+func (f modelFields) AdmitsAlike(a, b ir.TypeID) bool {
+	return newSameMeaning(f.c, f.lowered()).admitAlike([][2]ir.TypeID{{a, b}})
+}
+
+// AnnotationsCarried is merge.FieldDeclarationContext.AnnotationsCarried,
+// judged on the nodes the settlement's registry holds (sameMeaning).
+func (f modelFields) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+	return newSameMeaning(f.c, f.lowered()).annotationsCarried(kept, other)
+}
+
+// lowered finds the nodes lowered at a coordinate and those the settlement's
+// registry holds, which a judgment of meaning reads.
+func (f modelFields) lowered() loweredNodes {
+	return loweredNodes{at: f.loweredAt, node: registryLookup(membersOf(f.c).reg)}
+}
+
+// Admits is merge.FieldDeclarationContext.Admits: what the schema written at
+// provenance, read in its own document and dialect, admits of the instances of
+// kind, as the run reads its statement (admissionOf), a variant read with every
+// schema holding it (variantHolders), by kindAdmission. A site place does not
+// place, one holding no schema object, and a read cut short or meeting a
+// keyword it does not follow that could refuse a kind (looseIn) are not exact,
+// which keeps the verdict a structure had before its source was read.
+func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKind) (admits merge.KindAdmission, exact bool) {
+	in, at, placed := f.place(provenance)
+	if !placed {
+		return merge.AdmitsSomeOfKind, false
+	}
+	st := in.Statements().At(at)
 	if st.Truth != statement.Stated {
-		return false, false
+		return merge.AdmitsSomeOfKind, false
 	}
 	kinds, partial, inexact := anyInstance, kindSet(0), false
-	for _, read := range variantHolders(f.c, at, st) {
-		admission := admissionOf(f.c, read)
+	for _, read := range variantHolders(in, at, st) {
+		admission := admissionOf(in, read)
 		kinds, partial, inexact = kinds&admission.admits, partial|admission.partial, inexact || admission.loose
 	}
 	if inexact {
-		return false, false
+		return merge.AdmitsSomeOfKind, false
 	}
-	want := instanceKinds(kind)
-	return want != 0 && kinds&want == want && partial&want == 0, true
+	return kindAdmission(kinds, partial, instanceKinds(kind)), true
+}
+
+// kindAdmission is what a read admitting kinds, partial of them in part, admits
+// of the instances want names: every one where it admits them and no keyword
+// it takes in refuses some (narrowedWithin), none where it admits none, and
+// some otherwise, or where want names none, as of the null.
+func kindAdmission(kinds, partial, want kindSet) merge.KindAdmission {
+	switch {
+	case want == 0:
+		return merge.AdmitsSomeOfKind
+	case kinds&want == 0:
+		return merge.AdmitsNoneOfKind
+	case kinds&want == want && partial&want == 0:
+		return merge.AdmitsEveryOfKind
+	default:
+		return merge.AdmitsSomeOfKind
+	}
 }
 
 // variantHolders returns st, written at at, and where st is an entry of a
@@ -254,6 +341,23 @@ func instanceKinds(kind merge.JSONInstanceKind) kindSet {
 // schema is written is placed by the positions it is assembled from
 // (assembled).
 func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
+	id := f.Stage(pointer, node, assembled)
+	f.ts.Register(id, node)
+	membersOf(f.c).mint(id)
+	if model, ok := node.(*ir.Model); ok {
+		minted := newModelFields(f.c, f.ts, model)
+		for i, part := range ir.ComposedOf(model) {
+			minted.compose(part, brought[i])
+		}
+	}
+	return id
+}
+
+// Stage places node as Mint does, at the ID of a node no schema occupies
+// (ids.ComposedType), and returns that ID, registering and noting nothing
+// (merge.FieldDeclarationContext.Stage). A node it placed at pointer already is
+// placed alike: its members are beneath that ID.
+func (f modelFields) Stage(pointer jsontext.Pointer, node ir.TypeDef, assembled []jsontext.Pointer) ir.TypeID {
 	id := f.c.IDs().ComposedType(pointer)
 	site, common := commonFor(f.c, id, pointer), node.Common()
 	site.Provenance = f.c.Place().At(pointer, assembled...)
@@ -263,13 +367,6 @@ func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, as
 		enum.Members = membersBeneath(enum.Members, from, func(tail string) ir.EnumMemberID {
 			return f.c.IDs().ComposedMember(pointer, tail)
 		})
-	}
-	f.ts.Register(id, node)
-	if model, ok := node.(*ir.Model); ok {
-		minted := newModelFields(f.c, f.ts, model)
-		for i, part := range ir.ComposedOf(model) {
-			minted.compose(part, brought[i])
-		}
 	}
 	return id
 }
@@ -374,7 +471,7 @@ func requireMembers(model *ir.Model, required []string) {
 // which this sets only for `false` and for an `unevaluatedProperties: false`
 // no additionalProperties leaves inert (annotation.ClosesAfterComposition).
 func fillAdditional(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	return fillCatchAll(loweringContext, ts, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, annotation.ClosesAfterComposition(schema))
+	return fillCatchAll(loweringContext, ts, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))
 }
 
 // fillCatchAll is fillAdditional with its sources named: the

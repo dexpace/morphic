@@ -177,43 +177,54 @@ func TestScalar_EncodedFormatPairings(t *testing.T) {
 }
 
 // TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt pins that a scalar
-// hoisted for an encoded pairing carries the bounds written beside its format,
-// as one hoisted for byte or an unknown format does: as written, a length of
-// the text and a bound of the number the JSON type holds
-// (docs/compilers/openapi.md#string-formats).
+// hoisted for an encoded pairing keeps the bounds written beside its format
+// verbatim with no IR home and one info at each, as a bound binds only the
+// kind its node's value is: a length of the text an instant or bytes are
+// written as, and a bound of the seconds an instant is written as
+// (docs/compilers/openapi.md#string-formats,
+// docs/compilers/openapi.md#numeric-formats).
 func TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt(t *testing.T) {
 	t.Parallel()
-	three := int64(3)
 	for _, tc := range []struct {
 		schema string
-		want   ir.Constraints
+		want   *ir.Constraints
+		kept   string
 	}{
-		{"{type: string, format: http-date, minLength: 3}", ir.Constraints{MinLength: &three}},
-		{"{type: integer, format: unixtime, minimum: 0}", ir.Constraints{Min: new(ir.BigVal("0"))}},
-		{"{type: number, format: unixtime, exclusiveMaximum: 4102444800.5}",
-			ir.Constraints{ExclusiveMax: new(ir.BigVal("4102444800.5"))}},
-		{"{type: string, format: base64url, maxLength: 9}", ir.Constraints{MaxLength: new(int64(9))}},
+		{"{type: string, format: http-date, minLength: 3}", nil, "minLength"},
+		{"{type: integer, format: unixtime, minimum: 0}", nil, "minimum"},
+		{"{type: number, format: unixtime, exclusiveMaximum: 4102444800.5}", nil, "exclusiveMaximum"},
+		{"{type: string, format: base64url, maxLength: 9}", nil, "maxLength"},
 	} {
 		t.Run(tc.schema, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec("    A: "+tc.schema+"\n"))
-			assert.Empty(t, diags)
 			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
 			require.True(t, ok, "the format hoists a Scalar")
 			require.NotNil(t, sc.Encoding, "carrying the format")
-			require.NotNil(t, sc.Constraints, "and the bounds beside it")
-			assert.Empty(t, cmp.Diff(tc.want, *sc.Constraints))
+			assert.Empty(t, cmp.Diff(tc.want, sc.Constraints), "and the bounds beside it it holds")
+			if tc.kept == "" {
+				assert.Empty(t, diags)
+				assert.Empty(t, sc.Unmodeled)
+				return
+			}
+			assert.Equal(t, ir.ReasonNoIRHome, sc.Unmodeled["openapi:"+tc.kept].Reason, "a bound of its written form kept with no home")
+			require.Len(t, diags, 1)
+			assert.Equal(t, diag.UnhomedConstruct, diags[0].Code)
+			assert.Equal(t, jsontext.Pointer("/components/schemas/A/"+tc.kept), diags[0].Provenance.Pointer)
 		})
 	}
 }
 
-// TestScalar_AnEncodedFormatBesideContentEncodingKeepsItsPrimitive pins a
+// TestScalar_AnEncodedFormatBesideContentEncodingReadsTheText pins a
 // contentEncoding naming another encoding beside an encoded pairing: on a
-// string it takes Encoding.Name, as beside byte, and on an integer, which it
-// does not apply to, takes nothing, while the primitive and the wire type the
-// format selects stay (docs/compilers/openapi.md#string-formats).
+// string it takes Encoding.Name, as beside byte, and a format read from the
+// text names the text inside the encoding, not the decoded bytes, so the base
+// stays the string with no WireType (GitHub #1908), while byte keeps its bytes;
+// on an integer, which it does not apply to, it takes nothing, and the
+// primitive and the wire type the format selects stay
+// (docs/compilers/openapi.md#string-formats).
 // TestContentVocabulary_KeptWhereNoEncodingHolds holds what each keeps.
-func TestScalar_AnEncodedFormatBesideContentEncodingKeepsItsPrimitive(t *testing.T) {
+func TestScalar_AnEncodedFormatBesideContentEncodingReadsTheText(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		schema string
@@ -222,10 +233,10 @@ func TestScalar_AnEncodedFormatBesideContentEncodingKeepsItsPrimitive(t *testing
 	}{
 		{"{type: string, format: byte, contentEncoding: base64url}", ir.PrimitiveBytes,
 			ir.Encoding{Name: "base64url", WireType: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}}},
-		{"{type: string, format: http-date, contentEncoding: base64}", ir.PrimitiveDatetimeOffset,
+		{"{type: string, format: http-date, contentEncoding: base64}", ir.PrimitiveString,
 			ir.Encoding{Name: "base64"}},
-		{"{type: string, format: unixtime, contentEncoding: base64}", ir.PrimitiveDatetimeOffset,
-			ir.Encoding{Name: "base64", WireType: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}}},
+		{"{type: string, format: unixtime, contentEncoding: base64}", ir.PrimitiveString,
+			ir.Encoding{Name: "base64"}},
 		{"{type: integer, format: unixtime, contentEncoding: base64}", ir.PrimitiveDatetimeOffset,
 			ir.Encoding{Name: "unixTimestamp", WireType: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveInteger)}}},
 	} {
@@ -236,7 +247,7 @@ func TestScalar_AnEncodedFormatBesideContentEncodingKeepsItsPrimitive(t *testing
 			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
 			require.True(t, ok, "the format hoists a Scalar")
 			require.NotNil(t, sc.Base)
-			assert.Equal(t, ir.PrimitiveTypeID(tc.base), sc.Base.Target, "the format still selects the primitive")
+			assert.Equal(t, ir.PrimitiveTypeID(tc.base), sc.Base.Target, "the base the encoding leaves the format to select")
 			require.NotNil(t, sc.Encoding)
 			assert.Empty(t, cmp.Diff(tc.want, *sc.Encoding), "contentEncoding names the encoding")
 		})
@@ -349,11 +360,11 @@ func TestScalar_ANumberAsTextIsItsNumberOnAString(t *testing.T) {
 // TestScalar_ANumberAsTextKeepsItsBoundsVerbatim pins the value bounds beside a
 // number carried as text. Its Constraints speak of the number, and none of them
 // does: a length or a pattern bounds the text, and a numeric bound no string
-// instance. Each is kept verbatim on the Scalar under no_ir_home, with an info
-// at it, neither the Scalar nor a property or parameter carrying it holds a
-// bound, and the carrier keeps no copy. A format the table pairs with string
-// keeps its bounds, and an alias an allOf refinement lowers to loses none of
-// its own.
+// instance. Each is kept verbatim on the Scalar under no_ir_home, with an
+// unhomed-construct info at it, neither the Scalar nor a property or
+// parameter carrying it holds a bound, and the carrier keeps no copy. A length
+// beside a date, whose value is no text either, its carrier keeps verbatim,
+// and an alias an allOf refinement lowers to loses none of its own.
 func TestScalar_ANumberAsTextKeepsItsBoundsVerbatim(t *testing.T) {
 	t.Parallel()
 	const bounds = `pattern: "^[0-9]+$", minLength: 1, maxLength: 20, minimum: 5, exclusiveMaximum: 100, multipleOf: 5`
@@ -397,15 +408,15 @@ components:
 				assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
 				assert.Equal(t, at+jsontext.Pointer("/"+keyword), entry.Provenance.Pointer)
 			}
-			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, string(at)+"/"+keyword),
+			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnhomedConstruct, string(at)+"/"+keyword),
 				"%s: keeping %s is reported at it", at, keyword)
 		}
 		assert.Len(t, sc.Unmodeled, len(keywords), "%s keeps nothing else", at)
 	}
 	assert.Empty(t, properties["p"].Unmodeled, "the property keeps no copy of what its node keeps")
 	assert.Empty(t, params[0].Unmodeled, "the parameter keeps no copy of what its node keeps")
-	require.NotNil(t, properties["d"].Constraints, "a date keeps the length bound of its text")
-	assert.Equal(t, new(int64(10)), properties["d"].Constraints.MaxLength)
+	assert.Nil(t, properties["d"].Constraints, "a date holds no length of its text")
+	assert.Equal(t, ir.ReasonNoIRHome, properties["d"].Unmodeled["openapi:maxLength"].Reason, "its carrier keeps it verbatim")
 
 	scalar, ok := typeByName(doc, "R").(*ir.Scalar)
 	require.True(t, ok, "the refinement owns an alias")

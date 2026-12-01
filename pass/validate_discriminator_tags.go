@@ -14,7 +14,7 @@ import (
 // variantTagReads is what checkVariantTags reads every union through, kept
 // for the run: the variants of the union read so far, the walks over a
 // composition and their marks, each variant's reading for each tag, made
-// once, and the readers made at the first variant needing one.
+// once, and the member reader made at the first variant needing one.
 type variantTagReads struct {
 	listed     scratchstate.Map[ir.TypeID, bool]
 	reached    visits
@@ -23,7 +23,6 @@ type variantTagReads struct {
 	evaluators []ir.TypeID
 	readings   map[taggedVariant]*tagReading
 	members    *ir.MemberReader
-	admission  *ir.ValueAdmissionReader
 }
 
 // taggedVariant is a variant read for the member named tag.
@@ -56,7 +55,7 @@ func (reading *tagReading) refuse(part ir.TypeID, why string) {
 // name, and a model of its composition refuses one by its closure. Each type
 // is read once however many variants name it. live is the run's sorted live
 // types.
-func checkVariantTags(doc *ir.Document, live []ir.TypeID, union *ir.Union, read *variantTagReads) []ir.Diagnostic {
+func checkVariantTags(chains *aliasChains, live []ir.TypeID, union *ir.Union, read *variantTagReads) []ir.Diagnostic {
 	discriminator := union.Discriminator
 	if discriminator == nil || discriminator.PropertyName == "" || discriminator.Envelope != "" {
 		return nil
@@ -69,13 +68,13 @@ func checkVariantTags(doc *ir.Document, live []ir.TypeID, union *ir.Union, read 
 			continue
 		}
 		listed[target] = true
-		reading := read.readingOf(doc.Types, live, target, discriminator.PropertyName)
+		reading := read.readingOf(chains, live, target, discriminator.PropertyName)
 		if reading == nil {
 			continue
 		}
 		refuser, why := reading.refuser, reading.why
 		if refuser == "" {
-			refuser, why = read.routedRefuser(doc.Types, union, target, reading.catchAlls)
+			refuser, why = read.routedRefuser(chains, union, target, reading.catchAlls)
 		}
 		if refuser != "" {
 			diags = append(diags, diag(ir.SeverityWarning, "pass/discriminator-variant-refuses-tag",
@@ -92,19 +91,19 @@ func checkVariantTags(doc *ir.Document, live []ir.TypeID, union *ir.Union, read 
 // where its composition holds no closure that could refuse a member, or its
 // flattening holds one named tag. The composition is screened first, so a
 // variant composing no closure is never flattened.
-func (read *variantTagReads) readingOf(types ir.TypeRegistry, live []ir.TypeID, variant ir.TypeID, tag string) *tagReading {
+func (read *variantTagReads) readingOf(chains *aliasChains, live []ir.TypeID, variant ir.TypeID, tag string) *tagReading {
 	if read.readings == nil {
-		read.readings, read.members = map[taggedVariant]*tagReading{}, ir.NewMemberReader(types)
+		read.readings, read.members = map[taggedVariant]*tagReading{}, ir.NewMemberReader(chains.types)
 	}
 	key := taggedVariant{variant: variant, tag: tag}
 	if reading, readBefore := read.readings[key]; readBefore {
 		return reading
 	}
 	var reading *tagReading
-	read.parts = composition(types, live, variant, &read.reached, read.parts)
-	if slices.ContainsFunc(read.parts, func(part ir.TypeID) bool { return holdsClosure(types[part]) }) {
+	read.parts = composition(chains, live, variant, &read.reached, read.parts)
+	if slices.ContainsFunc(read.parts, func(part ir.TypeID) bool { return holdsClosure(chains.types[part]) }) {
 		if _, holds := read.members.Member(variant, tag); !holds {
-			reading = read.readParts(types, live, tag)
+			reading = read.readParts(chains, live, tag)
 		}
 	}
 	read.readings[key] = reading
@@ -117,21 +116,21 @@ func (read *variantTagReads) readingOf(types ir.TypeRegistry, live []ir.TypeID, 
 // a catch-all's types where one is written, unread where a pattern might match
 // the name, else none where the model is closed and, closed after
 // composition, none its own composition leaves unevaluated.
-func (read *variantTagReads) readParts(types ir.TypeRegistry, live []ir.TypeID, tag string) *tagReading {
+func (read *variantTagReads) readParts(chains *aliasChains, live []ir.TypeID, tag string) *tagReading {
 	reading := &tagReading{}
 	for _, part := range read.parts {
-		catchAll, additional := closureOf(types[part])
+		catchAll, additional := closureOf(chains.types[part])
 		switch {
 		case catchAll != nil && len(catchAll.Patterns) > 0:
 		case catchAll != nil && catchAll.Value != nil:
-			if catchAll.Key != nil && read.admits(types, *catchAll.Key, tag) == ir.AdmitsNo {
+			if catchAll.Key != nil && admitsText(chains, *catchAll.Key, tag) == ir.AdmitsNo {
 				reading.refuse(part, "types its catch-all's keys so that none is the tag's name")
 				continue
 			}
 			reading.catchAlls = append(reading.catchAlls, part)
 		case additional == ir.AdditionalClosed:
 			reading.refuse(part, "is closed")
-		case additional == ir.AdditionalClosedAfterComposition && !read.evaluated(types, live, part):
+		case additional == ir.AdditionalClosedAfterComposition && !read.evaluated(chains, live, part):
 			reading.refuse(part, "is closed after composition, and nothing it composes evaluates a member of that name")
 		default:
 		}
@@ -145,40 +144,33 @@ func (read *variantTagReads) readParts(types ir.TypeRegistry, live []ir.TypeID, 
 // routedRefuser returns the first of catchAlls whose catch-all's value type
 // refuses every tag the discriminator of union routes to variant, and why, or
 // nothing where each admits one or no tag is listed.
-func (read *variantTagReads) routedRefuser(types ir.TypeRegistry, union *ir.Union,
+func (read *variantTagReads) routedRefuser(chains *aliasChains, union *ir.Union,
 	variant ir.TypeID, catchAlls []ir.TypeID,
 ) (ir.TypeID, string) {
-	tags := routedTags(types, union, variant)
+	tags := routedTags(chains, union, variant)
 	if len(tags) == 0 {
 		return "", ""
 	}
 	for _, part := range catchAlls {
-		catchAll, _ := closureOf(types[part])
-		if !slices.ContainsFunc(tags, func(tag string) bool { return read.admits(types, *catchAll.Value, tag) != ir.AdmitsNo }) {
+		catchAll, _ := closureOf(chains.types[part])
+		if !slices.ContainsFunc(tags, func(tag string) bool { return admitsText(chains, *catchAll.Value, tag) != ir.AdmitsNo }) {
 			return part, "types its catch-all's values so that none is a tag routing to the variant"
 		}
 	}
 	return "", ""
 }
 
-// admits judges text, as a string value, against the type ref names, through
-// the run's admission reader, made at its first question.
-func (read *variantTagReads) admits(types ir.TypeRegistry, ref ir.TypeRef, text string) ir.Admission {
-	if read.admission == nil {
-		node := func(id ir.TypeID) (ir.TypeDef, bool) {
-			td, held := types[id]
-			return td, held
-		}
-		read.admission = ir.NewValueAdmissionReader(node, ir.NewAliasChainIndex(node), nil)
-	}
-	return read.admission.Admits(ref, ir.Value{Kind: ir.ValueString, String: text})
+// admitsText judges text, as a string value, against the type ref names,
+// through the run's admission reader.
+func admitsText(chains *aliasChains, ref ir.TypeRef, text string) ir.Admission {
+	return chains.admission.Admits(ref, ir.Value{Kind: ir.ValueString, String: text})
 }
 
 // routedTags lists the tags the discriminator of union routes to variant:
 // each key of its Mapping or DecodeOnlyRoutes naming it, and the name its type
 // routes it by (ir.VariantNameRoute). It is empty where Default names the
 // variant, which takes every tag no route lists.
-func routedTags(types ir.TypeRegistry, union *ir.Union, variant ir.TypeID) []string {
+func routedTags(chains *aliasChains, union *ir.Union, variant ir.TypeID) []string {
 	discriminator := union.Discriminator
 	if discriminator.Default == variant {
 		return nil
@@ -191,7 +183,7 @@ func routedTags(types ir.TypeRegistry, union *ir.Union, variant ir.TypeID) []str
 			}
 		}
 	}
-	if name, byName := ir.VariantNameRoute(union, types[variant]); byName {
+	if name, byName := ir.VariantNameRoute(union, chains.types[variant]); byName {
 		tags = append(tags, name)
 	}
 	return tags
@@ -202,28 +194,28 @@ func routedTags(types ir.TypeRegistry, union *ir.Union, variant ir.TypeID) []str
 // marking each live one in marks so it is listed once. Only a live model is
 // walked further, so the walk ends within the registry, a cyclic composition
 // included.
-func composition(types ir.TypeRegistry, live []ir.TypeID, root ir.TypeID, marks *visits, parts []ir.TypeID) []ir.TypeID {
+func composition(chains *aliasChains, live []ir.TypeID, root ir.TypeID, marks *visits, parts []ir.TypeID) []ir.TypeID {
 	marks.start(len(live))
-	parts = appendPart(types, live, marks, parts[:0], root)
+	parts = appendPart(chains, live, marks, parts[:0], root)
 	for i := 0; i < len(parts); i++ {
-		model, isModel := types[parts[i]].(*ir.Model)
+		model, isModel := chains.types[parts[i]].(*ir.Model)
 		if !isModel || model == nil {
 			continue
 		}
 		if model.Base != nil {
-			parts = appendPart(types, live, marks, parts, model.Base.Target)
+			parts = appendPart(chains, live, marks, parts, model.Base.Target)
 		}
 		for _, mixin := range model.Mixins {
-			parts = appendPart(types, live, marks, parts, mixin.Target)
+			parts = appendPart(chains, live, marks, parts, mixin.Target)
 		}
 	}
 	return parts
 }
 
-// appendPart appends the type target stands for, aliasEnd's, to parts unless
+// appendPart appends the type target stands for, its alias chain's end, to parts unless
 // it is a live type marks holds.
-func appendPart(types ir.TypeRegistry, live []ir.TypeID, marks *visits, parts []ir.TypeID, target ir.TypeID) []ir.TypeID {
-	target = aliasEnd(types, target)
+func appendPart(chains *aliasChains, live []ir.TypeID, marks *visits, parts []ir.TypeID, target ir.TypeID) []ir.TypeID {
+	target = chains.end(target)
 	if vertex, isLive := slices.BinarySearch(live, target); isLive && !marks.first(vertex) {
 		return parts
 	}
@@ -265,13 +257,13 @@ func closureOf(td ir.TypeDef) (*ir.AdditionalProperties, ir.AdditionalMode) {
 // evaluated reports whether the composition of the model at id, it and what
 // it composes along Base and Mixins, holds what evaluates a member none of it
 // declares: a catch-all, which a map is, or a union, a variant of which may.
-func (read *variantTagReads) evaluated(types ir.TypeRegistry, live []ir.TypeID, id ir.TypeID) bool {
-	read.evaluators = composition(types, live, id, &read.evaluating, read.evaluators)
+func (read *variantTagReads) evaluated(chains *aliasChains, live []ir.TypeID, id ir.TypeID) bool {
+	read.evaluators = composition(chains, live, id, &read.evaluating, read.evaluators)
 	for _, part := range read.evaluators {
-		if _, isUnion := types[part].(*ir.Union); isUnion {
+		if _, isUnion := chains.types[part].(*ir.Union); isUnion {
 			return true
 		}
-		if catchAll, _ := closureOf(types[part]); catchAll != nil {
+		if catchAll, _ := closureOf(chains.types[part]); catchAll != nil {
 			return true
 		}
 	}

@@ -199,6 +199,14 @@ func siblingKeywords(schema *statement.Schema) []string {
 // keyword, without building the list, as most schemas a reader asks of write
 // one.
 func writesSiblingKeyword(schema *statement.Schema) bool {
-	writes := func(siblingKeywordValue siblingKeyword) bool { return siblingKeywordValue.writes(schema) }
+	return writesSiblingKeywordBut(schema)
+}
+
+// writesSiblingKeywordBut is writesSiblingKeyword with the keywords named by
+// but left out.
+func writesSiblingKeywordBut(schema *statement.Schema, but ...string) bool {
+	writes := func(siblingKeywordValue siblingKeyword) bool {
+		return !slices.Contains(but, siblingKeywordValue.key) && siblingKeywordValue.writes(schema)
+	}
 	return slices.ContainsFunc(shapeKeywords, writes) || slices.ContainsFunc(narrowingKeywords, writes)
 }

@@ -37,6 +37,30 @@ func assertEnumString(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, "only", pinned.Members[0].Value.String)
 }
 
+// assertEnumBounds pins where a bound beside an enum lands: an Enum holds the
+// bounds of its value kind in its Constraints, closed or open, the Union of
+// literals a mixed enum lowers to holds them in its own, and a bound of
+// another kind stays kept verbatim (docs/ir/enums.md#bounds).
+func assertEnumBounds(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
+	for name, want := range map[string]*ir.Constraints{
+		"Mode":   {MaxLength: new(int64(8))},
+		"Region": {MinLength: new(int64(2)), Pattern: "^[a-z]+$"},
+		"Port":   {Min: new(ir.BigVal("1")), Max: new(ir.BigVal("65535"))},
+		"Tags":   nil,
+	} {
+		enum, ok := doc.Types[componentID(name)].(*ir.Enum)
+		require.True(t, ok, "%s is an enum; got %T", name, doc.Types[componentID(name)])
+		assert.Equal(t, want, enum.Constraints, name)
+	}
+	tags, ok := doc.Types[componentID("Tags")].(*ir.Enum)
+	require.True(t, ok)
+	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, tags.Unmodeled, "openapi:maxItems").Reason)
+	mixed, ok := doc.Types[componentID("Mixed")].(*ir.Union)
+	require.True(t, ok, "a mixed enum is a union of literals; got %T", doc.Types[componentID("Mixed")])
+	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(4))}, mixed.Constraints)
+	assert.NotContains(t, mixed.Unmodeled, "openapi:maxLength")
+}
+
 // assertStringConstUnion pins what the compiler keeps of a union of string
 // values for pass.ConstUnions to normalize (docs/compilers/openapi.md#string-const-union):
 // the union, its variants naming the types each branch lowers to, a const's
@@ -114,8 +138,9 @@ func assertTypeArrayNumeric(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // assertTypeArrayBounds pins each value bound beside a type array on the variant
 // whose type it applies to, a Scalar of its own at <pointer>/type/<index>, none
 // on the variant it does not, a format paired with one listed type on that
-// variant alone, one no listed type takes kept on the union, and nothing on the
-// property carrying one, a bound on an entry beside it included.
+// variant alone, a length of the text it is written as kept verbatim there,
+// one no listed type takes kept on the union, and nothing on the property
+// carrying one, a bound on an entry beside it included.
 func assertTypeArrayBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	variantOf := func(name string, i int) ir.TypeDef {
 		union, ok := doc.Types[componentID(name)].(*ir.Union)
@@ -137,15 +162,17 @@ func assertTypeArrayBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(2))}, held("OnBranch", 1))
 	assert.Empty(t, doc.Types[componentID("OnBranch")].Common().Unmodeled, "the entry folded")
 	assert.Equal(t, ir.PrimitiveInteger, primitiveOf(t, variantOf("Dated", 0)))
-	assert.Equal(t, &ir.Constraints{MinLength: new(int64(10))}, held("Dated", 1))
+	assert.Nil(t, held("Dated", 1), "a length of a date's text bounds no date")
 	dated, ok := variantOf("Dated", 1).(*ir.Scalar)
 	require.True(t, ok)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveDate), dated.Base.Target, "the string variant takes the date")
+	assert.Equal(t, ir.ReasonNoIRHome, unmodeledEntry(t, dated.Unmodeled, "openapi:minLength").Reason, "and keeps the length verbatim")
+	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/unhomed-construct", "/components/schemas/Dated/minLength"))
 
 	untaken := doc.Types[componentID("Untaken")]
 	assert.Equal(t, ir.RawValue("1"), unmodeledEntry(t, untaken.Common().Unmodeled, "openapi:minProperties").Value)
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/Untaken"))
-	assert.Len(t, diags, 1, "%+v", diags)
+	assert.Len(t, diags, 2, "%+v", diags)
 
 	holder, ok := doc.Types[componentID("Holder")].(*ir.Model)
 	require.True(t, ok)
@@ -338,8 +365,18 @@ func assertEncodedFormats(t *testing.T, doc *ir.Document, model *ir.Model) {
 	require.True(t, ok)
 	sc, ok := doc.Types[modified.Type.Target].(*ir.Scalar)
 	require.True(t, ok)
-	require.NotNil(t, sc.Constraints, "the bound beside the format stays on its Scalar")
-	assert.Equal(t, new(int64(29)), sc.Constraints.MinLength)
+	assert.Nil(t, sc.Constraints, "a length of the text an instant is written as bounds no instant")
+	minLength := unmodeledEntry(t, sc.Unmodeled, "openapi:minLength")
+	assert.Equal(t, ir.ReasonNoIRHome, minLength.Reason, "the Scalar keeps it verbatim")
+	assert.Equal(t, ir.RawValue("29"), minLength.Value)
+	resetAt, ok := propertyByWire(model, "resetAt")
+	require.True(t, ok)
+	seconds, ok := doc.Types[resetAt.Type.Target].(*ir.Scalar)
+	require.True(t, ok)
+	assert.Nil(t, seconds.Constraints, "a minimum of the seconds an instant is written as bounds no instant")
+	minimum := unmodeledEntry(t, seconds.Unmodeled, "openapi:minimum")
+	assert.Equal(t, ir.ReasonNoIRHome, minimum.Reason, "the Scalar keeps it verbatim")
+	assert.Equal(t, ir.RawValue("0"), minimum.Value)
 }
 
 // assertSelectedPrimitives pins the table's pairings this spec writes: each
@@ -607,12 +644,15 @@ func assertEncodingByte(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 
 	// A scalar that hoists a node because of its format must keep the bounds it
 	// wrote beside it: owning the pointer is what stops the shared alias path
-	// attaching them afterwards (GitHub #147).
-	require.NotNil(t, sc.Constraints, "the hoisted byte scalar carries its own bounds")
-	require.NotNil(t, sc.Constraints.MinLength)
-	assert.Equal(t, int64(5), *sc.Constraints.MinLength)
-	require.NotNil(t, sc.Constraints.MaxLength)
-	assert.Equal(t, int64(9), *sc.Constraints.MaxLength)
+	// attaching them afterwards (GitHub #147). A length of the base64 text is
+	// no bound of the bytes, so it keeps them verbatim
+	// (docs/ir/constraints.md#constraints).
+	assert.Nil(t, sc.Constraints, "the bytes' Constraints hold no length of their text")
+	for keyword, want := range map[string]string{"minLength": "5", "maxLength": "9"} {
+		kept := unmodeledEntry(t, sc.Unmodeled, "openapi:"+keyword)
+		assert.Equal(t, ir.RawValue(want), kept.Value, "the hoisted byte scalar keeps its own bounds")
+		assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, keyword)
+	}
 }
 
 // assertXMLNodeType32 pins GitHub #615's xml.nodeType: ir.XMLHints.NodeType

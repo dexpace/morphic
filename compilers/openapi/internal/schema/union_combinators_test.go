@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"encoding/json/jsontext"
 	"maps"
 	"slices"
 	"strings"
@@ -46,7 +47,7 @@ func TestUnionCombinators_CoDeclaredKeepsTheBoundsWrittenBesideIt(t *testing.T) 
 		},
 		{
 			name:     "a union kept as a degraded lowering",
-			schemas:  "    A: {type: number, minimum: 10, multipleOf: 5, oneOf: [{type: string}, {type: integer}]}\n",
+			schemas:  "    A: {type: number, minimum: 10, multipleOf: 5, oneOf: [{type: string}, {maximum: 99}]}\n",
 			unionKey: "openapi:oneOf",
 			reason:   ir.ReasonDegradedLowering,
 			want:     ir.Constraints{Min: &ten, MultipleOf: &five},
@@ -95,7 +96,8 @@ func TestUnionCombinators_CoDeclaredKeepsTheBoundsWrittenBesideIt(t *testing.T) 
 // and falls back to anyOf only when it is not, so a schema declaring both lost
 // the anyOf outright — no variant, no Unmodeled entry, no diagnostic. The two
 // conjoin, and one ir.Union carries one branch set, so the elected set stays the
-// union and the other is kept beside it.
+// union and the other is kept beside it. Its string branch shares no kind
+// with the anyOf, so it is dead and the oneOf is kept too.
 func TestUnionCombinators_PassedOverBranchSetIsKept(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    S:
@@ -106,7 +108,8 @@ func TestUnionCombinators_PassedOverBranchSetIsKept(t *testing.T) {
 
 	union, ok := typeByName(doc, "S").(*ir.Union)
 	require.True(t, ok, "the elected branch set still becomes the union")
-	assert.Len(t, union.Variants, 2, "one variant per oneOf branch")
+	assert.Len(t, union.Variants, 1, "one variant per live oneOf branch")
+	assert.Contains(t, union.Unmodeled, "openapi:oneOf", "the oneOf holding a dead branch is kept")
 	entry, ok := union.Unmodeled["openapi:anyOf"]
 	require.True(t, ok, "the set unionBranches passed over is kept; got %v", union.Unmodeled)
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
@@ -118,10 +121,10 @@ func TestUnionCombinators_PassedOverBranchSetIsKept(t *testing.T) {
 
 // TestUnionCombinators_NullBranchDoesNotCollapsePastTheAnyOf covers the second
 // site of the same preference. A {X, null} oneOf normally collapses to nullable
-// X, which resolves the position straight to X's own node — the shared string
-// primitive here — leaving the co-declared anyOf nowhere of its own to sit; it
-// was dropped there too. A schema writing both combinators is not nullable X in
-// the first place, so it stays a Union and keeps the loser on it.
+// X, which resolves the position straight to X's own node, leaving the
+// co-declared anyOf nowhere of its own to sit; it was dropped there too. Here
+// the anyOf keeps both the string and the null out, so every branch of the
+// oneOf is dead: the position is what nothing else says, keeping both.
 func TestUnionCombinators_NullBranchDoesNotCollapsePastTheAnyOf(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    S:
@@ -130,12 +133,11 @@ func TestUnionCombinators_NullBranchDoesNotCollapsePastTheAnyOf(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	union, ok := typeByName(doc, "S").(*ir.Union)
+	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
 	require.True(t, ok, "the collapse is declined; got %v", typeByName(doc, "S"))
-	require.Len(t, union.Variants, 1, "the null branch still lifts off the variant list")
-	assert.Equal(t, ir.TypeID("type/primitive/string"), union.Variants[0].Type.Target)
-	assert.Contains(t, union.Unmodeled, "openapi:anyOf",
-		"and the node the position now owns carries the set passed over")
+	assert.Contains(t, scalar.Unmodeled, "openapi:oneOf")
+	assert.Contains(t, scalar.Unmodeled, "openapi:anyOf", "and the node the position owns carries the set passed over")
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/S"))
 }
 
 // TestUnionCombinators_AKeptBranchSetDropsAnExtensionNoJSONHolds pins an anyOf
@@ -181,11 +183,11 @@ func TestUnionCombinators_KeepingIsOrderIndependent(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	for _, doc := range []*ir.Document{first, last} {
-		union, ok := typeByName(doc, "S").(*ir.Union)
-		require.True(t, ok, "the position is the Union that keeps the passed-over set")
-		require.Len(t, union.Variants, 1, "the null branch still lifts off the variant list")
-		require.Equal(t, ir.TypeID("type/anonymous/components/schemas/S/oneOf/0"), union.Variants[0].Type.Target,
-			"the union reaches the branch's own node, or the $ref is the only lowering that does")
+		scalar, ok := typeByName(doc, "S").(*ir.Scalar)
+		require.True(t, ok, "every branch is dead, so the position keeps both sets")
+		assert.Contains(t, scalar.Unmodeled, "openapi:anyOf")
+		require.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/S/oneOf/0"),
+			"the $ref lowers the branch at its own node")
 	}
 	assert.Empty(t, cmp.Diff(first, last, orderInvariantIR()...),
 		"declaring the reference before or after the union must not change the IR")
@@ -244,9 +246,9 @@ func TestCollapsedUnion_KeepsItsDiscriminatorAtEveryPosition(t *testing.T) {
 // TestCollapsedUnion_KeepsEveryUnreadKeywordItCannotHold pins that the collapse
 // keeps unread all a $ref site keeps, not a discriminator rule: a format
 // is no more at home on a nullable reference, nor is a collection bound beside
-// a reference to an object, which no array bound reads, while a null type,
-// which the reference's Nullable bit carries, is, so the alias keeps nothing
-// for it.
+// a reference to an object, which no array bound reads. A null type beside
+// the union is a body keeping the object out, so the position is null alone,
+// keeping the union (docs/compilers/openapi.md#union-null-only).
 func TestCollapsedUnion_KeepsEveryUnreadKeywordItCannotHold(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Cat: {type: object, properties: {kind: {type: string}}}
@@ -263,8 +265,49 @@ func TestCollapsedUnion_KeepsEveryUnreadKeywordItCannotHold(t *testing.T) {
 	assert.Regexp(t, "no home for format, maxItems declared", openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct,
 		ir.SeverityInfo, "/components/schemas/Bounded"))
 
-	assert.Empty(t, typeByName(doc, "NullTyped").Common().Unmodeled)
-	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/NullTyped"))
+	nullTyped, ok := typeByName(doc, "NullTyped").(*ir.Enum)
+	require.True(t, ok, "NullTyped is null alone; got %T", typeByName(doc, "NullTyped"))
+	assert.Empty(t, nullTyped.Members)
+	assert.Equal(t, []string{"openapi:oneOf"}, slices.Sorted(maps.Keys(nullTyped.Unmodeled)))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/NullTyped"))
+}
+
+// TestCollapsedUnion_ANullTypeKillsEveryOtherBranch holds a type naming null
+// alone beside a union of other kinds, flat or beside an allOf, and the 3.0
+// null written as a value set, to a body every branch shares no kind with:
+// the position is the closed empty Enum, keeping the union once, with one
+// warning that no instance satisfies it; at 3.0, whose `nullable: true` the
+// nullable-inference policy reads as null for the whole conjunction, that
+// warning sits at the union and names the dead branches alone
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestCollapsedUnion_ANullTypeKillsEveryOtherBranch(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		null := "type: 'null'"
+		if version == "3.0.3" {
+			null = "type: object, enum: [null], nullable: true"
+		}
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, `    Flat: {`+null+`, anyOf: [{type: string}, {type: integer}]}
+    Beside: {allOf: [{`+null+`}], anyOf: [{type: string}, {type: integer}]}
+`))
+		openapitest.RequireNoErrorDiags(t, diags)
+		for _, name := range []string{"Flat", "Beside"} {
+			bottom, ok := typeByName(doc, name).(*ir.Enum)
+			require.True(t, ok, "%s %s is the closed empty Enum; got %T", version, name, typeByName(doc, name))
+			assert.True(t, bottom.Closed, name)
+			assert.Empty(t, bottom.Members, name)
+			assert.Equal(t, []string{"openapi:anyOf"}, slices.Sorted(maps.Keys(bottom.Unmodeled)), "%s %s", version, name)
+			warned := slices.DeleteFunc(diagsUnder(diags, "/components/schemas/"+name), func(diagnostic ir.Diagnostic) bool {
+				return diagnostic.Code != diag.UnsatisfiableSchema
+			})
+			require.Len(t, warned, 1, "%s %s", version, name)
+			if version == "3.0.3" {
+				// The policy's null is a value of the position: the branches alone are reported.
+				assert.Equal(t, jsontext.Pointer("/components/schemas/"+name+"/anyOf"), warned[0].Provenance.Pointer, name)
+				assert.Contains(t, warned[0].Message, "so no instance satisfies them", name)
+			}
+		}
+	}
 }
 
 // TestCollapsedUnion_WithoutAReadDomainKeywordHoistsNothing pins that the same
@@ -328,3 +371,80 @@ components:
 `
 
 const nullableCat = "oneOf: [{$ref: '#/components/schemas/Cat'}, {type: 'null'}]"
+
+// TestCollapsedUnion_AWidenedNullReportsEachUnionsDeadBranches holds a 3.0
+// `nullable: true` beside two unions no branch of which lives, which the
+// nullable-inference policy reads as null for the whole conjunction: the
+// position is that null alone, and each union's dead branches are reported
+// once, at its keyword, the position not, as the policy off reports both.
+func TestCollapsedUnion_AWidenedNullReportsEachUnionsDeadBranches(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3",
+		"    P: {type: object, nullable: true, anyOf: [{type: string}, {type: integer}], oneOf: [{type: boolean}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	_, ok := typeByName(doc, "P").(*ir.Enum)
+	require.True(t, ok, "got %T", typeByName(doc, "P"))
+	var reported []jsontext.Pointer
+	for _, diagnostic := range diagsUnder(diags, "/components/schemas/P") {
+		if diagnostic.Code == diag.UnsatisfiableSchema {
+			reported = append(reported, diagnostic.Provenance.Pointer)
+		}
+	}
+	assert.ElementsMatch(t, []jsontext.Pointer{"/components/schemas/P/anyOf", "/components/schemas/P/oneOf"}, reported)
+}
+
+// TestCollapsedUnion_APassedBranchSayingNothingOfNullSharesIt holds the
+// passed-over union of a conjunction the nullable-inference policy reads as
+// admitting null to the branches keeping null out: beside its widening, which
+// leaves null alone, one saying nothing of null, {required: [a]}, admits it,
+// so it is no dead branch and draws no report, where a string beside it does;
+// beside a lifted null branch, the object's Model keeps the union, no branch
+// of it reported.
+func TestCollapsedUnion_APassedBranchSayingNothingOfNullSharesIt(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Lifted: {allOf: [{type: object, properties: {a: {type: string}}}, {oneOf: [{type: 'null'}], anyOf: [{}, {required: [a]}]}]}
+    Widened: {type: object, nullable: true, anyOf: [{required: [a]}, {type: string}], oneOf: [{type: boolean}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name, want := range map[string]struct {
+		kind     ir.TypeKind
+		reported []string
+	}{
+		"Lifted":  {kind: ir.KindModel},
+		"Widened": {ir.KindEnum, []string{"/components/schemas/Widened/anyOf: 1 of the 2 branches", "/components/schemas/Widened/oneOf: 1 of the 1 branches"}},
+	} {
+		require.Equal(t, want.kind, typeByName(doc, name).Kind(), name)
+		var reported []string
+		for _, diagnostic := range diagsUnder(diags, "/components/schemas/"+name) {
+			if diagnostic.Code == diag.UnsatisfiableSchema {
+				reported = append(reported, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message[:strings.Index(diagnostic.Message, " branches")+len(" branches")])
+			}
+		}
+		assert.ElementsMatch(t, want.reported, reported, name)
+	}
+}
+
+// TestCollapsedUnion_AWidenedNullReportsTheBranchesAClosureRefuses holds a
+// `nullable: true` the nullable-inference policy reads as null for the whole
+// conjunction beside a closure refusing a member every branch of its union
+// requires: the position admits that null alone, keeping the union, and the
+// one warning sits at the union, naming each branch's refused member, the
+// position not.
+func TestCollapsedUnion_AWidenedNullReportsTheBranchesAClosureRefuses(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    W: {type: object, nullable: true, properties: {a: {type: string}}, additionalProperties: false, oneOf: [{required: [z]}, {required: [y]}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	enum, ok := typeByName(doc, "W").(*ir.Enum)
+	require.True(t, ok, "got %T", typeByName(doc, "W"))
+	assert.Empty(t, enum.Members)
+	var warned []ir.Diagnostic
+	for _, diagnostic := range diagsUnder(diags, "/components/schemas/W") {
+		if diagnostic.Code == diag.UnsatisfiableSchema {
+			warned = append(warned, diagnostic)
+		}
+	}
+	require.Len(t, warned, 1)
+	assert.Equal(t, jsontext.Pointer("/components/schemas/W/oneOf"), warned[0].Provenance.Pointer)
+	assert.Contains(t, warned[0].Message, "requires a member the additionalProperties beside it refuses (oneOf/0: z; oneOf/1: y)")
+}

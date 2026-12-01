@@ -27,17 +27,26 @@ type Constraints struct {
 ```
 
 Constraints speak of the value, the instance of the node's logical type, and never of its wire form
-([the type table](../emitters/contract/type-table.md#a-row-keyed-by-an-encoding)). Under an
-[encoding](#encodings) that turns the value into another primitive, a bound the source wrote of the
-wire form is no bound of the value: the length or the pattern of the text an `int64` travels as
-bounds no `int64`, and a source's numeric bound written beside that text, which JSON Schema applies
-to no string, bounds nothing it says. A compiler keeps such a bound verbatim
-([boundaries](./boundaries.md)) rather than move it onto the value, as the OpenAPI compiler does for
-a number carried as text ([`string-formats`](../compilers/openapi.md#string-formats)); it still
-holds a length or pattern written beside `format: byte` or `base64url` as a bound of the bytes, one
-written beside `format: http-date`, or a numeric bound beside `format: unixtime`, as a bound of the
-instant, and one written beside a reference to a number carried as text as a bound of the number
-(#1851).
+([the type table](../emitters/contract/type-table.md#a-row-keyed-by-an-encoding)). So a bound binds
+only the kind its node's value is: it reaches a node's `Constraints` only where the node's root kind
+is the bound's wire kind, the kind of instance the bound applies to. A length or a pattern reaches
+it where the value is that text: a `Scalar` whose chain's root is `string` or `any` and whose
+encodings name no `WireType`, or `bytes` no encoding names, whose length counts octets. A numeric
+bound reaches it where the value is that JSON number: a `Scalar` whose chain's root is a numeric
+primitive no `WireType` carries, or `any`. An `Enum`'s root is its `ValueType`, so an `Enum` of
+`string` or `bytes` takes the length and pattern, one of a numeric type the numeric bounds, and one
+of `any` both. A `Union` takes a bound where each variant of the bound's kind is such a value or a
+`Literal` whose `ValueType` is such a root. Wherever the instance is the written form of a value of
+another kind, the bound says nothing of the value, for every such root: one written as text (an
+instant, a date, a time, a duration, a `uuid`, a `url`, bytes written as base64, a number written as
+its text) and one written as a number (an instant's seconds since the epoch). The length of the text
+an `int64` or an instant travels as bounds no `int64` and no instant, and a minimum of the seconds
+an instant travels as bounds no instant. A compiler keeps such a bound verbatim
+([boundaries](./boundaries.md)), with `ReasonNoIRHome`, on the node or carrier that wrote it, rather
+than move it onto the value, and keeps so a numeric bound written beside a number written as text,
+which JSON Schema applies to no string. The OpenAPI compiler does so for every root
+([`string-formats`](../compilers/openapi.md#string-formats),
+[`numeric-formats`](../compilers/openapi.md#numeric-formats)).
 
 A count field, `MinLength`, `MaxLength`, `MinItems`, `MaxItems`, `MinProperties` or `MaxProperties`,
 holds a count from 0 to 2^63−1. A source may write a larger one, as JSON Schema's counts have no
@@ -55,9 +64,8 @@ union, which admits what any of its branches does, and a set of values, which ad
 kinds, and every type where none of them declares one. It keeps one written beside other types
 verbatim under `Unmodeled` with `ReasonDegradedLowering`: beside them, it bounds nothing they admit,
 so a length written beside a reference to a list bounds nothing the reference names, and a numeric
-bound beside a set of strings nothing the set holds. An encoded value holds those its source type
-takes, where the paragraph above places them: a length or pattern beside a `string` written as bytes
-or an instant, and a numeric bound beside a number written as an instant.
+bound beside a set of strings nothing the set holds. An encoded value holds none the paragraph
+above keeps: none of the text or the number a value of another kind is written as.
 
 A bound has one home, the node a use owns, else its carrier
 ([annotations](./annotations.md#one-structural-home-per-declaration)), and stands only on a node
@@ -77,6 +85,12 @@ other end exactly, a `MinLength` above a `MaxLength`, and the same for items and
 once, at the type or position where the contradiction completes. A union's own bounds are judged
 kind by kind, the first kind of number, string, list and object they admit none of named, and a
 chain that reaches a union reads it no further ([unions](./unions.md#bounds-beside-a-union)). A
+model's member counts are judged across its composition, the join
+[`Flattening.MemberCountBounds`](./models.md#the-flattening) holds, and told at the first model whose
+join admits none, not again at one composing it; an enum's against the kind of value its `ValueType`
+holds ([enums](./enums.md#bounds)). A value is held to the same: a default or example of a model to
+the join, and one of an enum to its bounds, a value an open enum does not list judged by its kind
+and its bounds and refused for nothing else. A
 nullable position is still reported: the message names the kind of value that has none, and null
 stays admitted. Not judged: an exclusive pair with no integer between its ends, and a `MultipleOf`
 with no multiple in range, since `ir.Decimal` compares and does no arithmetic. A bound a schema's

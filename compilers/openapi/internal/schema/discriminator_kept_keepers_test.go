@@ -118,15 +118,15 @@ func TestKeptDiscriminator_ResolvesItsValuesAtEveryOtherKeeper(t *testing.T) {
 }
 
 // TestKeptDiscriminator_AValueALoweringReadsTooIsReportedOnce pins a
-// discriminator two readers read: an allOf entry kept whole for a closure it
-// does not type holds a property the model folds from it, whose discriminator
-// its node holds. The entry records the route it holds, and a value naming
-// nothing is reported once.
+// discriminator two readers read: an allOf entry kept whole for the
+// unevaluatedProperties it writes holds a property the model folds from it,
+// whose discriminator its node holds. The entry records the route it holds,
+// and a value naming nothing is reported once.
 func TestKeptDiscriminator_AValueALoweringReadsTooIsReportedOnce(t *testing.T) {
 	t.Parallel()
 	routed := "{type: object, discriminator: {propertyName: k, mapping: {a: '#/components/schemas/Nope', x: '#/components/schemas/X'}}}"
 	doc, diags := parseFull(t, keeperSpec("paths: {}\ncomponents:\n  schemas:\n    X: {type: object}\n"+
-		"    S: {allOf: [{type: object, properties: {a: {type: string}}}, {additionalProperties: false, properties: {p: "+routed+"}}]}\n"))
+		"    S: {allOf: [{type: object, properties: {a: {type: string}}}, {unevaluatedProperties: false, properties: {p: "+routed+"}}]}\n"))
 	kept := typeByName(doc, "S").Common().Unmodeled["openapi:allOf/1"]
 	require.Contains(t, string(kept.Value), "Nope", "the entry is kept whole")
 	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/properties/p/discriminator/mapping/x": componentID("X")}, kept.Targets)

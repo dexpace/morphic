@@ -91,6 +91,7 @@ func TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat(t *testing.T) {
 			assert.Equal(t, got, backward[cell.component], "the declaration order decides nothing")
 			flat := forward[strings.Replace(cell.component, strings.ReplaceAll(cell.spelling, " ", ""), "flat", 1)]
 			require.Len(t, flat.kept, 1, "the flat spelling keeps it once")
+			assert.True(t, flat.reported, "and reports it under openapi/unhomed-construct")
 			assert.Equal(t, flat, got, "kept and reported as the flat spelling is")
 		})
 	}
@@ -123,7 +124,7 @@ func textBoundsKept(t *testing.T, lines []string, cells []textCell) map[string]k
 			}
 		}
 		for _, diagnostic := range diags {
-			if diagnostic.Code == diag.DegradedConstruct && strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+cell.component+"/") &&
+			if diagnostic.Code == diag.UnhomedConstruct && strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+cell.component+"/") &&
 				strings.HasPrefix(diagnostic.Message, cell.keyword+" bounds no number written as text") {
 				keptTextValue.reported = true
 			}
@@ -194,7 +195,7 @@ func TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt(t *testing.T) {
 		assert.Equal(t, "6", string(unmodeledEntry(t, kept, "openapi:multipleOf").Value), "%s keeps the multiple", name)
 		assert.Equal(t, ir.ReasonNoIRHome, kept["openapi:multipleOf"].Reason, name)
 		assert.Len(t, kept, 1, "%s keeps no writer apart", name)
-		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, string(kept["openapi:multipleOf"].Provenance.Pointer))
+		message := openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo, string(kept["openapi:multipleOf"].Provenance.Pointer))
 		assert.Contains(t, message, "meet in 6", name)
 	}
 	pattern := typeByName(doc, "P")

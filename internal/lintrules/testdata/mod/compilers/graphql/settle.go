@@ -87,7 +87,7 @@ type notASettlement struct{}
 
 // Settle takes a registry it was not handed by compile.Types.Finish.
 func (notASettlement) Settle(reg ir.TypeRegistry) {
-	reg["a"] = nil // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement" "idderivations: spells an ir.TypeID as a constant outside compilers/compile; derive the ID through the framework"
+	reg["a"] = nil // want "registrywrites: writes a type registry outside ir and compilers/compile; go through compile.Types, or rewrite a node in a compile.Settlement" "idderivations: spells an ir.TypeID as a constant outside compilers/compile; derive it with compile.TypeID(space, path)"
 }
 
 // Settle is a function, not a method, whatever its name and what it takes.

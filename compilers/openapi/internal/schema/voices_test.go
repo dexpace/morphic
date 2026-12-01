@@ -17,7 +17,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -177,10 +179,15 @@ func TestFoldedAllOfEntries_KeptAndMetEntriesHoldAtEveryOutcome(t *testing.T) {
 					assert.Contains(t, got, tc.why, path)
 				}
 				assert.Empty(t, typeByName(doc, "S").Common().Docs.Description, "nothing a kept entry writes folds")
+				keeper := typeByName(doc, "S")
 				for _, model := range composedModels(t, doc) {
-					assert.ElementsMatch(t, tc.kept, keptEntries(model), model.ID)
+					if model.ID != keeper.Common().ID {
+						// A distributed union keeps what its entries keep once, on itself.
+						assert.Empty(t, keptEntries(model), model.ID)
+					}
 					assert.Equal(t, tc.cons, model.Constraints, model.ID)
 				}
+				assert.ElementsMatch(t, tc.kept, keptEntries(keeper), keeper.Common().ID)
 			})
 		}
 	}
@@ -206,10 +213,10 @@ func composedModels(t *testing.T, doc *ir.Document) []*ir.Model {
 	return out
 }
 
-// keptEntries returns the path of each allOf entry m keeps whole.
-func keptEntries(model *ir.Model) []string {
+// keptEntries returns the path of each allOf entry node keeps whole.
+func keptEntries(node ir.TypeDef) []string {
 	var out []string
-	for key := range model.Unmodeled {
+	for key := range node.Common().Unmodeled {
 		if path, ok := strings.CutPrefix(key, "openapi:"); ok && strings.HasPrefix(path, "allOf/") {
 			out = append(out, path)
 		}
@@ -480,8 +487,8 @@ func TestAllOfEntryFolding_ADisagreementIsReportedAsOne(t *testing.T) {
 
 	_, diags = parseFull(t, openapitest.ComponentSpec("    Obj: {type: object}\n"+
 		"    T: {allOf: [{$ref: '#/components/schemas/Obj'}, {nullable: true, properties: {a: {type: string}}}]}\n"))
-	got = openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/T/allOf/1")
-	assert.NotContains(t, got, disagreed, "an entry that folds keeps what it declares of a shape, disagreed on by nothing")
+	got = openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityInfo, "/components/schemas/T/allOf/1/nullable")
+	assert.NotContains(t, got, disagreed, "an entry's nullable the policy reads, disagreed on by nothing, folds and says what it admits")
 
 	deep := "{description: deep, allOf: [{type: object}]}"
 	for range statement.MaxFlattenDepth {
@@ -697,5 +704,47 @@ func TestAllOfEntryFolding_AnEntrysKeywordsBesideItsRefAreAFoldedEntry(t *testin
 			assert.Equal(t, tc.kept, slices.Sorted(maps.Keys(model.Unmodeled)))
 			assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/S/allOf/0"), "no node at the entry")
 		})
+	}
+}
+
+// TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy holds a 3.0
+// entry's `nullable: true` beside its `type`, a declared fact, to the null
+// reader's verdict under either policy, never kept as unread: beside a
+// description it admits null, and beside an entry or a $ref excluding null it
+// does not with the policy off, nor beside the $ref with it on, where the entry
+// writes properties. The policy's widening of the entry beside a string is
+// marked inferred (docs/compilers/openapi.md#allof-inline-residue).
+func TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy(t *testing.T) {
+	t.Parallel()
+	spec := openapitest.ComponentSpecVer("3.0.3", `    Obj: {type: object, properties: {s: {type: string}}}
+    Desc: {allOf: [{type: string, nullable: true}], description: d}
+    Two: {allOf: [{type: string, nullable: true}, {type: string}]}
+    Shaped: {allOf: [{$ref: '#/components/schemas/Obj'}, {type: object, nullable: true, properties: {f: {type: string}}}]}
+    Holder:
+      type: object
+      properties:
+        desc: {$ref: '#/components/schemas/Desc'}
+        two: {$ref: '#/components/schemas/Two'}
+        shaped: {$ref: '#/components/schemas/Shaped'}
+`)
+	for _, off := range []bool{false, true} {
+		doc, diags := schema.LowerSpecWith(t, spec, lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
+		openapitest.RequireNoErrorDiags(t, diags)
+		holder, ok := typeByName(doc, "Holder").(*ir.Model)
+		require.True(t, ok)
+		properties := openapitest.PropertiesByWire(holder.Properties)
+		for name, want := range map[string]ir.TypeRef{
+			"desc":   {Nullable: true},
+			"two":    {Nullable: !off, Inferred: map[bool]ir.Inferred{false: lowering.NullableInferenceHeuristic}[off]},
+			"shaped": {},
+		} {
+			label := fmt.Sprintf("%s off=%t", name, off)
+			assert.Equal(t, want.Nullable, properties[name].Type.Nullable, label)
+			assert.Equal(t, want.Inferred, properties[name].Type.Inferred, label)
+			component := strings.ToUpper(name[:1]) + name[1:]
+			assert.NotContains(t, typeByName(doc, component).Common().Unmodeled, "openapi:nullable", label)
+			assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/"+component+"/allOf/0"), label)
+			assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/"+component+"/allOf/1"), label)
+		}
 	}
 }

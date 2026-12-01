@@ -118,19 +118,20 @@ func unionReading(doc *ir.Document, name string) string {
 	if td == nil {
 		return ""
 	}
+	union, isUnion := td.(*ir.Union)
+	if isUnion && slices.ContainsFunc(union.Variants, func(variant ir.Variant) bool {
+		return strings.HasPrefix(string(variant.Type.Target), "type/composed/")
+	}) {
+		// A distributed Union keeps the union it passes over.
+		return readDistributed
+	}
 	for _, key := range []string{"openapi:oneOf", "openapi:anyOf"} {
 		if kept, ok := td.Common().Unmodeled[key]; ok {
 			return string(kept.Reason)
 		}
 	}
-	union, ok := td.(*ir.Union)
-	if !ok {
+	if !isUnion {
 		return ""
-	}
-	if slices.ContainsFunc(union.Variants, func(variant ir.Variant) bool {
-		return strings.HasPrefix(string(variant.Type.Target), "type/composed/")
-	}) {
-		return readDistributed
 	}
 	return readAlone
 }

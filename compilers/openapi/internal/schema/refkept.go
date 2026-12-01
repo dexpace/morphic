@@ -27,7 +27,7 @@ import (
 
 // outcomeKeeps is what a position that lowered to a reference keeps verbatim: the
 // unread keywords it wrote, described by shape where no refinement decided it,
-// the value bounds of those a number carried as text holds none of (text), the
+// the value bounds of those text of another kind holds none of (text), the
 // $ref entries of its allOf its lowering left unread, what its inline entries
 // keep (entryKeeps), the null branches a collapsed union lifts that say more
 // than their null (nullBranchKeeps), and the union keywords beside the allOf it
@@ -51,9 +51,11 @@ type outcomeKeeps struct {
 	// cutBy names the bound that cut the reading of a refinement electing no
 	// entry, reported once at the position for every conjunct kept (cutRead).
 	cutBy string
-	// textMet is what the writers of the bounds of the node carrying a number
-	// as text the position lowers to meet in (boundHomes.textMet).
+	// textMet is what the writers of the bounds of the node carrying text of
+	// another kind the position lowers to meet in (boundHomes.textMet), and
+	// root what that text is of.
 	textMet textVoices
+	root    boundRoot
 	// setsApart marks a refinement whose value sets share no member, which its
 	// one warning reports, so no conjunct keeping one reports it apart, and
 	// setsBesideEmpty one whose `enum: []` is the one fact beside sets sharing
@@ -92,10 +94,10 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	}
 	typed := refinedValueType(loweringContext, refinement, schema, pointer)
 	homes := homesAt(loweringContext, schema, target, pointer)
-	otherOutcomeKeeps.textMet = homes.textMet
+	otherOutcomeKeeps.textMet, otherOutcomeKeeps.root = homes.textMet, homes.root
 	standing := standsAtPosition(loweringContext, refinement, target, pointer)
 	if refinement.principal != nil {
-		degraded, validation := keptUnion(loweringContext, refinement, schema)
+		degraded, validation := keptUnion(loweringContext, schema)
 		if standing {
 			// A union the position writes as its standing principal does is
 			// one writing, the principal's (refinedUnread).
@@ -103,9 +105,13 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			alike := func(key string) bool { return keyWrittenAlike(schema, bs, key) }
 			degraded, validation = slices.DeleteFunc(degraded, alike), slices.DeleteFunc(validation, alike)
 		}
-		otherOutcomeKeeps.text, otherOutcomeKeeps.keywords = textBoundsOf(refinedUnread(loweringContext, refinement, schema, typed, homes, standing), homes.numberText)
+		otherOutcomeKeeps.text, otherOutcomeKeeps.keywords = textBoundsOf(refinedUnread(loweringContext, refinement, schema, typed, homes, standing), homes.otherText)
 		otherOutcomeKeeps.keywords = append(otherOutcomeKeeps.keywords, refinement.besideRef.keptContent(schema)...)
 		otherOutcomeKeeps.keywords, otherOutcomeKeeps.validation = append(otherOutcomeKeeps.keywords, degraded...), validation
+	} else {
+		// The keywords beside the allOf decide, and its own unions, which no
+		// lowering of them reads, are kept as beside a principal.
+		otherOutcomeKeeps.keywords, otherOutcomeKeeps.validation = keptUnion(loweringContext, schema)
 	}
 	collapsed := collapsedPrincipal(loweringContext, refinement, schema)
 	if collapsed {
@@ -114,7 +120,8 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 	foldedEntries := allOfEntryFoldingOf(loweringContext, schema)
 	admissionReader := newAdmissionReader(loweringContext)
 	constElected := electedSet(refinement, schema) == "const"
-	pair, loopLink := writesUnionPair(schema, refinement.comp), linksALoopAlone(schema, refinement.comp)
+	pair, loopLink := writesUnionPair(schema, refinement.comp), linksALoopAlone(loweringContext, schema, refinement.comp)
+	undecided := undecidedKinds(loweringContext, refinement, schema)
 	residues := make([][]string, len(refinement.comp.entries))
 	for i, entry := range refinement.comp.entries {
 		// A $ref principal keeps what is written beside it on its alias. An
@@ -126,6 +133,8 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		}
 		standsHere := standing && refinement.principalIs(entry)
 		switch {
+		case conjoinedEntry(loweringContext, schema, entry):
+			// Each variant of the union conjoins it, as an allOf of the two.
 		case keepsRef(refinement, entry, loopLink):
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
 		case entry.schema.Ref != nil:
@@ -138,12 +147,13 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 			// whatever the value set says.
 			passed := !standsHere && (passesOverEnum(entry.schema.Schema) || constElected && !refinement.principalIs(entry))
 			read := passingOverEnum(residueRead(loweringContext, &admissionReader, refinement, typed, entry, foldedEntries.folds(loweringContext, entry.schema.Schema, i), standsHere,
-				collapsed && refinement.principalIs(entry), homes, pair && !refinement.principalIs(entry)), passed)
+				collapsed && refinement.principalIs(entry), homes, schema), passed)
+			read = restatedType(read, entry.schema.Schema, undecided, admissionReader.nullable)
 			residues[i] = unmergedEntryKeys(entry.schema.Schema, lessPattern(read, standsHere && patternBeside(schema, entry.schema.Schema, homes)))
 		}
 	}
 	otherOutcomeKeeps.entries = entryKeeps(loweringContext, schema, refinement.comp, func(i int) []string { return residues[i] }, foldedEntries, isAdditionalProperties)
-	finishEntryKeeps(loweringContext, schema, refinement, otherOutcomeKeeps.entries, homes.numberText, pair, constElected, pointer)
+	finishEntryKeeps(loweringContext, schema, refinement, otherOutcomeKeeps.entries, homes, pair, constElected, pointer)
 	return otherOutcomeKeeps
 }
 
@@ -160,24 +170,35 @@ func keepsRef(refinementValue refinement, allOfEntryValue allOfEntry, loopLink b
 // lying on the loop, and schema stating nothing beside them. It keeps none of
 // them, as a bare $ref on a loop keeps none
 // (docs/compilers/openapi.md#reference-cycles).
-func linksALoopAlone(schema *statement.Schema, comp allOfComposition) bool {
-	return statesNothing(schema, 0, false) && !slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return !onLoop(entry.schema) })
+func linksALoopAlone(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) bool {
+	return holdsNothing(schema, 0, false, nullableSays(loweringContext, schema, nullIdiomConjunction(loweringContext, schema))) &&
+		!slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return !onLoop(entry.schema) })
 }
 
 // finishEntryKeeps says of each of entries, what the refinement of schema,
-// written at pointer, keeps of its conjuncts, whether the position's node
-// carries a number as text, why a union it keeps is no variant's, and where
+// written at pointer, keeps of its conjuncts, the value bounds the position's
+// node or holder, holding homes, keeps verbatim, its value text of another
+// kind, whether its content vocabulary is kept beside a $ref as a format is
+// (keepsContentOf), why a union it keeps is no variant's, and where
 // constElected says a const elected passes its enum over, the position.
-func finishEntryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, entries []keptEntry, numberText, pair, constElected bool,
-	pointer jsontext.Pointer,
+func finishEntryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, entries []keptEntry, homes boundHomes,
+	pair, constElected bool, pointer jsontext.Pointer,
 ) {
 	for i := range entries {
-		entries[i].numberText = numberText
-		entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinementValue, entries[i], i, pair)
+		entries[i].text, entries[i].root = homes.otherText|homes.heldText, homes.root
+		entries[i].contentKeptBeside = refinementValue.besideRef.keepsContentOf(entries[i].entry.schema.Schema)
+		entries[i].unionWhy = entryUnionWhy(loweringContext, schema, refinementValue, entries[i], pair)
 		if constElected {
 			entries[i].passedOverAt = pointer
 		}
 	}
+}
+
+// conjoinsOwnUnion reports whether position writes the union its conjunction
+// elects and lowers it as the Union of its live branches conjoined with the
+// body's kind (unionConjoined).
+func conjoinsOwnUnion(loweringContext lowering.Ctx, position *statement.Schema) bool {
+	return ownsElectedUnion(loweringContext, position) && readElectedUnion(loweringContext, position).standing == unionConjoined
 }
 
 // passingOverEnum is read, a reader of what an entry writes, but reading no
@@ -190,7 +211,7 @@ func passingOverEnum(read func(string) bool, passed bool) func(string) bool {
 	return func(key string) bool { return key != "enum" && read(key) }
 }
 
-// entryUnionWhy says why a union keptEntryValue, the entry at index i of the
+// entryUnionWhy says why a union keptEntryValue, an entry of the
 // allOf schema writes, keeps is no variant's, where the entry is the value set
 // refinementValue lowers to: the same union written beside the allOf with
 // that set is co-declared with it, and says so (lowerCoDeclaredUnion). It is
@@ -198,12 +219,12 @@ func passingOverEnum(read func(string) bool, passed bool) func(string) bool {
 // no home for, as written beside the allOf, or where a pair's election passes
 // it over (pair), which is reported as what the position lowered to
 // (refinedShape).
-func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, keptEntryValue keptEntry, i int, pair bool) string {
+func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, keptEntryValue keptEntry, pair bool) string {
 	set, isSet := valueSetPrincipal(refinementValue)
 	switch {
 	case pair || !slices.ContainsFunc(keptEntryValue.own, unionKeyword), !isSet || set.pointer != keptEntryValue.entry.pointer:
 		return ""
-	case unionApart(loweringContext, schema, refinementValue.comp, i):
+	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
 		return "none of its branches shares a kind with the allOf beside it, so no instance satisfies them together"
 	default:
 		return "the body is not a model, so it carries no composition to distribute into"
@@ -226,40 +247,87 @@ func referenceOutcomeKeeps(loweringContext lowering.Ctx, schema *statement.Schem
 	return outcomeKeepsValue
 }
 
-// residueRead reports whether a key the entry e of r writes is read where the
-// position lowered, leaving no residue: a wrapper's allOf, what folds of what
-// speaks says e folds, what the principal says (said) but a union of a pair (pair,
-// writesUnionPair), and a key of readDomain the principal standing at the
-// position, e where standsHere says so, reads or keeps on its node (keepUnread).
-// A value set's union and content vocabulary are kept, as its node holds
-// neither; another principal's union is its node's, or the collapsed
-// reference's (collapsedPrincipal), and its content vocabulary its own
-// reading's (unplacedContent).
+// residueRead reports whether a key entry e of r writes is read where the
+// position lowered: a wrapper's allOf, what speaks says e folds, what the
+// principal says (said) but a union it does not lower, the type and the
+// discriminator the position's union reads (unionReadsType, routesUnion), and
+// a key of readDomain the principal standing at the position, e where
+// standsHere says so, reads or keeps (keepUnread). A value set's union and
+// content vocabulary are kept; another principal's union is its node's, or the
+// collapsed reference's (collapsedPrincipal), its content its own
+// (unplacedContent).
 func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionReader, refinementValue refinement, typed setType, allOfEntryValue allOfEntry, speaks func(string) bool, standsHere, collapsed bool,
-	homes boundHomes, pair bool,
+	homes boundHomes, position *statement.Schema,
 ) func(string) bool {
+	typeRead := unionReadsType(loweringContext, position)
 	bs := allOfEntryValue.schema.Schema
 	_, set := valueSetPrincipal(refinementValue)
 	return func(key string) bool {
 		switch {
+		case (key == "format" || slices.Contains(contentKeywords, key)) && conjoinsOwnUnion(loweringContext, position):
+			// The Union of the conjoined branches holds no format or
+			// encoding of the body, which it keeps as written flat.
+			return false
 		case key == "allOf" && allOfEntryValue.wrapper, speaks(key) && folds(loweringContext, bs, key, homes), collapsed && unionKeyword(key):
 			return true
-		case pair && unionKeyword(key):
-			// A union of a pair is kept whatever the principal says, as one
-			// schema writing both keeps the one it passes over.
-			return false
+		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, position, bs),
+			listComposesMembers(loweringContext, refinementValue, position, key):
+			return true
+		case unionKeyword(key) && unionSaid(readElectedUnion(loweringContext, position).standing):
+			// A union the rest's members all satisfy says nothing, whichever
+			// conjunct writes it.
+			return true
 		case standsHere && unionKeyword(key):
 			return !set
+		case unionKeyword(key) && readElectedUnion(loweringContext, position).membersPastBudget > 0:
+			// One listing more members than the enum budget admits is refused
+			// whole, as an enum past it is (lowerMeetPastBudget).
+			return true
+		case unionKeyword(key):
+			// A union the position does not lower from is kept, as the
+			// union reading decides it (keptUnionReason), whatever the
+			// principal says.
+			return false
 		case standsHere && slices.Contains(contentKeywords, key):
 			// The principal's own reading keeps what its node holds no
 			// Encoding for (lowerPrincipal), so the entry keeps none again.
 			return !set
 		case standsHere:
-			return keyBit(key) != 0 || said(admissionReaderValue, refinementValue, typed, bs, key)
+			return keyBit(key) != 0 || said(admissionReaderValue, refinementValue, typed, position, bs, key)
 		default:
-			return said(admissionReaderValue, refinementValue, typed, bs, key)
+			return said(admissionReaderValue, refinementValue, typed, position, bs, key)
 		}
 	}
+}
+
+// undecidedKinds returns the kinds the node of schema, whose allOf refinement
+// elects no entry, is typed by where its conjuncts type it (undecidedTypes),
+// and none where an entry is elected, the keywords beside the allOf type it,
+// or it is the top type.
+func undecidedKinds(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) kindSet {
+	if refinementValue.principal != nil {
+		return 0
+	}
+	typingValue := typingOf(loweringContext, schema)
+	if typingValue.by != byConjuncts {
+		return 0
+	}
+	var kinds kindSet
+	for _, st := range typingValue.types {
+		kinds |= typeKinds(st)
+	}
+	return kinds
+}
+
+// restatedType returns read, which keys of the entry schema are read, reading
+// too a type naming exactly kinds, those the node of an allOf electing no
+// entry is typed by (undecidedKinds), null aside: the node is what the type
+// names, so it says nothing beyond it. A type naming more is kept.
+func restatedType(read func(string) bool, schema *statement.Schema, kinds kindSet, nullable bool) func(string) bool {
+	if kinds == 0 || !writesType(schema) || writtenKinds(schema, nullable)&^kindNull != kinds {
+		return read
+	}
+	return func(key string) bool { return key == "type" || read(key) }
 }
 
 // passesOverEnum reports whether schema's own election lowers its const and
@@ -332,10 +400,12 @@ func writesUnionPair(schema *statement.Schema, comp allOfComposition) bool {
 // outcome the same union written alone at a position has
 // (referenceOutcome): the reference says the union, its target the
 // branch and its Nullable the null branches, of which one saying more is kept
-// apart (nullBranchKeeps). A union schema elects over the other of a pair does
-// not collapse (pairedPrincipal).
+// apart (nullBranchKeeps). A union schema elects over the other of a pair,
+// or one its conjunction leaves null alone or with a dead branch, does not
+// collapse (unionCollapses).
 func collapsedPrincipal(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) bool {
-	if refinementValue.principal == nil || refinementValue.principal.schema.Ref != nil || !declaresUnion(refinementValue.principal.schema.Schema) || electsOneOfPair(loweringContext, schema) {
+	if refinementValue.principal == nil || refinementValue.principal.schema.Ref != nil || !declaresUnion(refinementValue.principal.schema.Schema) ||
+		!unionCollapses(loweringContext, schema, refinementValue.principal.schema.Schema) {
 		return false
 	}
 	shape, _ := referenceOutcome(loweringContext, refinementValue.principal.schema.Schema, refinementValue.principal.pointer)
@@ -357,16 +427,16 @@ func principalTwin(admissionReaderValue *admissionReader, refinementValue refine
 }
 
 // textBoundsOf splits unhomed, the keywords a position keeps, into the value
-// bounds a node carrying a number as text holds none of, where numberText says
-// the node carries one, which it keeps as it keeps them written beside its
-// own keywords (keepTextBounds), and the rest. A type list's are kept on its
-// Union, where the flat spelling keeps them on the variant carrying the text.
-func textBoundsOf(unhomed []string, numberText bool) (text, rest []string) {
-	if !numberText {
+// bounds of keys, those a node carrying text of another kind keeps verbatim,
+// which it keeps as it keeps them written beside its own keywords
+// (keepTextBounds), and the rest. A type list's are kept on its Union, where
+// the flat spelling keeps them on the variant carrying the text.
+func textBoundsOf(unhomed []string, keys keySet) (text, rest []string) {
+	if keys == 0 {
 		return nil, unhomed
 	}
 	for _, key := range unhomed {
-		if slices.Contains(valueConstraintKeywords, key) {
+		if keys.has(key) {
 			text = append(text, key)
 		} else {
 			rest = append(rest, key)
@@ -391,7 +461,20 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	admissionReader := newAdmissionReader(loweringContext)
 	var held keySet
 	for _, key := range nodeKeywords {
-		if said(&admissionReader, refinementValue, typed, schema, key) {
+		if said(&admissionReader, refinementValue, typed, schema, schema, key) {
+			held |= keyBit(key)
+		}
+	}
+	if routesUnion(loweringContext, schema, schema) {
+		held |= keyBit("discriminator")
+	}
+	if readElectedUnion(loweringContext, schema).standing == unionLeavesNullAlone {
+		// The position is null alone, which a type beside the union admits
+		// or the policy reads it as admitting: it says nothing more.
+		held |= keySetOf("type", "nullable")
+	}
+	for _, key := range []string{"properties", "required"} {
+		if listComposesMembers(loweringContext, refinementValue, schema, key) {
 			held |= keyBit(key)
 		}
 	}
@@ -421,22 +504,22 @@ func writesNone(schema *statement.Schema, keywords ...string) bool {
 }
 
 // keptUnion returns the union keywords schema writes beside an allOf that
-// lowered to its principal refinementValue, a keyword beside a refinement, that
-// the position keeps: none the principal says (unionHeld) but a union of a pair
-// (writesUnionPair), as validation logic those whose branches declare no shape,
-// as the same union beside any body is, and every other one degraded
-// (docs/compilers/openapi.md#allof-refinement).
-func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) (degraded, validation []string) {
+// lowered to its principal, a keyword beside a refinement, that the position
+// keeps: each, where the union its conjunction elects is written on an entry,
+// under the reason the union reading gives it (keptUnionReason), and none
+// where schema writes that union itself, which its union lowering keeps or
+// lowers (docs/compilers/openapi.md#union-beside-structure).
+func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded, validation []string) {
 	if !declaresUnion(schema) {
 		return nil, nil
 	}
-	shapeless := !unionBranchesDeclareShape(loweringContext, schema)
-	pair := writesUnionPair(schema, refinementValue.comp)
-	admissionReader := newAdmissionReader(loweringContext)
+	if elected, ok := readConjunction(loweringContext, schema).electedUnion(); ok && elected.holder == schema {
+		return nil, nil
+	}
 	for _, key := range []string{"oneOf", "anyOf"} {
 		switch {
-		case !hasKey(schema, key) || !pair && unionHeld(&admissionReader, refinementValue, schema, key):
-		case shapeless:
+		case !hasKey(schema, key):
+		case keptUnionReason(loweringContext, schema, conjunctionUnion{holder: schema, keyword: key}) == ir.ReasonValidationOnly:
 			validation = append(validation, key)
 		default:
 			degraded = append(degraded, key)
@@ -446,18 +529,19 @@ func keptUnion(loweringContext lowering.Ctx, refinementValue refinement, schema 
 }
 
 // said reports whether the principal of refinementValue already says what
-// schema's keyword key does: what it admits holds it, a union one of whose
-// branches it restates (unionHeld), the $ref principal's referent writes it
-// alike (restatedByReferent), or it is a format its value set's ValueType,
-// typed, holds, or a redaction. A node admitting null alone says a read
-// `nullable`. No value set is said where the sets share no member, and a
-// principal admitting no value says no set or union: each is kept as written
+// schema's keyword key, written in position's conjunction, does: what it
+// admits holds it, it is the null the policy widens the position's reference
+// by (saysTheIdiomsNull), the referent of a $ref principal writes it alike
+// (restatedByReferent), or it is a format or redaction its value set's
+// ValueType, typed, holds. A node of null alone says a read `nullable`. Sets
+// sharing no member or meeting, and a set beside a principal admitting no
+// value, are kept as written; a union is the union reading's to keep
 // (docs/compilers/openapi.md#allof-refinement).
-func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, schema *statement.Schema, key string) bool {
+func said(admissionReaderValue *admissionReader, refinementValue refinement, typed setType, position, schema *statement.Schema, key string) bool {
 	if refinementValue.besideRef.consumes(schema, key) {
 		return true
 	}
-	if (refinementValue.sharesNoMember || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
+	if (refinementValue.sharesNoMember || refinementValue.meet || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
 		// Sets sharing no member are each kept, though an empty one, within
 		// every set, says them all.
 		return false
@@ -466,7 +550,7 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 		held := refinementValue.held
 		return !held.fixed && held.kinds == kindNull && nullableRead(admissionReaderValue.c, schema)
 	}
-	if admissionReaderValue.holds(refinementValue.held, schema, key) || unionHeld(admissionReaderValue, refinementValue, schema, key) || key == "type" && nullIdiom(admissionReaderValue.c, schema) {
+	if admissionReaderValue.holds(refinementValue.held, schema, key) || saysTheIdiomsNull(admissionReaderValue.c, position, schema, key) {
 		return true
 	}
 	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
@@ -479,6 +563,13 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 		return true
 	}
 	return annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema)
+}
+
+// saysTheIdiomsNull reports whether key, a value keyword schema writes in the
+// conjunction of position, says the null the nullable-inference policy widens
+// position's one reference by (nullIdiomConsumes), which the reference holds.
+func saysTheIdiomsNull(loweringContext lowering.Ctx, position, schema *statement.Schema, key string) bool {
+	return (key == "type" || key == "enum" || key == "const") && nullIdiomConsumes(loweringContext, position, schema)
 }
 
 // restatedByReferent reports whether key, a keyword schema writes as a mapping
@@ -561,8 +652,8 @@ func restatesReferentKinds(loweringContext lowering.Ctx, refinementValue refinem
 
 // restates reports whether pairs, what a keyword's mapping writes as the
 // schema written, say what target does: target writes each alike, and each
-// other key it writes is a note or an extension. A key either writes as the
-// keyword left out says nothing, so it is no pair and no other key.
+// other key it writes says nothing (keySaysNothing). A key either writes as
+// the keyword left out says nothing, so it is no pair and no other key.
 func restates(pairs []nodeview.Pair, written, target *statement.Schema) bool {
 	seen := make(map[string]bool, len(pairs))
 	for _, pair := range pairs {
@@ -577,56 +668,13 @@ func restates(pairs []nodeview.Pair, written, target *statement.Schema) bool {
 		}
 	}
 	return !slices.ContainsFunc(target.Keys, func(key statement.Key) bool {
-		return !seen[key.Name] && !strings.HasPrefix(key.Name, "x-") && !slices.Contains(noteKeywords, key.Name) &&
-			!annotation.WritesKeywordLeftOut(target, key.Name)
+		return !seen[key.Name] && !keySaysNothing(target, key)
 	})
 }
 
 // noteKeywords are the keywords a schema writes to document its instance,
 // which no validation reads.
 var noteKeywords = []string{"title", "description", "example", "examples", "deprecated", "externalDocs", "$comment"}
-
-// unionHeld reports whether every value refinementValue holds satisfies
-// schema's oneOf or anyOf, the keyword key names: a branch says nothing
-// refinementValue's principal does not (admissionReader.restates), and for a
-// oneOf one alone, sharing no kind with any other, so that exactly one admits
-// each of its values. A branch is compared keyword by keyword, as what it
-// admits leaves its bounds and annotations unread, and one writing what no
-// reading compares says more. A read cut short says no, and so does a
-// principal admitting no value, which every branch holds vacuously: the union
-// is kept as written.
-func unionHeld(admissionReaderValue *admissionReader, refinementValue refinement, schema *statement.Schema, key string) bool {
-	if !refinementValue.held.reachable() {
-		return false
-	}
-	var branches []statement.Subschema
-	switch key {
-	case "oneOf":
-		branches = schema.ChoiceKeywords().OneOf
-	case "anyOf":
-		branches = schema.ChoiceKeywords().AnyOf
-	default:
-		return false
-	}
-	principal := admissionReaderValue.c.Statements().Read(nil)
-	if refinementValue.principal != nil {
-		principal = refinementValue.principal.schema
-	}
-	within, overlaps := 0, 0
-	for _, b := range branches {
-		branch := admissionReaderValue.c.Statements().Subschema(b)
-		switch {
-		case admissionReaderValue.restates(refinementValue.held, principal, branch):
-			within++
-		case refinementValue.held.kinds&lowered(admissionReaderValue, branch).kinds != 0:
-			overlaps++
-		}
-	}
-	if admissionReaderValue.incomplete() || within == 0 {
-		return false
-	}
-	return key == "anyOf" || (within == 1 && overlaps == 0)
-}
 
 // record claims on claims what k keeps, standing being the node the position
 // owns, nil where it owns none (refinedShape), named how the builder of an
@@ -683,7 +731,7 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, claim
 	for _, keyword := range slices.Sorted(maps.Keys(k.textMet.values)) {
 		for _, writer := range k.textMet.consumed[keyword] {
 			if writer == schema {
-				claimKeeping(loweringContext, claims, positionSite(k.comp.pointer), schema, textBounds(loweringContext, schema, []string{keyword}, pointer))
+				claimKeeping(loweringContext, claims, positionSite(k.comp.pointer), schema, textBounds(loweringContext, schema, []string{keyword}, pointer, k.root))
 				continue
 			}
 			at := slices.IndexFunc(k.comp.entries, func(allOfEntryValue allOfEntry) bool {
@@ -694,9 +742,9 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, claim
 			}
 			entry := k.comp.entries[at]
 			site := entrySiteAt(k.comp, entry.pointer, annotation.WritesBeside)
-			kept := keptEntry{entry: entry, residue: []string{keyword}, own: []string{keyword}, numberText: true}
+			kept := keptEntry{entry: entry, residue: []string{keyword}, own: []string{keyword}, text: keyBit(keyword), root: k.root}
 			claims.AddEntry(keptEntrySite(loweringContext, k.comp, kept, site, report))
-			claimKeeping(loweringContext, claims, site, writer, textBounds(loweringContext, writer, []string{keyword}, entry.pointer))
+			claimKeeping(loweringContext, claims, site, writer, textBounds(loweringContext, writer, []string{keyword}, entry.pointer, k.root))
 		}
 	}
 }
@@ -720,8 +768,8 @@ func keptBeside(claims *annotation.KeptKeywordClaims, standing ir.TypeDef, point
 
 // claimPositionKeeps claims what the position schema, written at pointer,
 // keeps of its own beside what it lowered to, shape: its unread keywords, a
-// discriminator beside one the node standing holds, the bounds a number
-// carried as text holds none of, the unions it keeps as validation logic, the
+// discriminator beside one the node standing holds, the bounds text of
+// another kind holds none of, the unions it keeps as validation logic, the
 // null branches a collapsed union lifts and the $ref conjuncts it leaves
 // unlowered, the last reported where written.
 func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
@@ -737,7 +785,7 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 			return keepTagBeside(loweringContext, unmodeled, schema, keys, pointer)
 		}},
 		{keys: k.text, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer)
+			return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, k.root)
 		}},
 		{keys: k.validation, reason: ir.ReasonValidationOnly, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			diags := make([]ir.Diagnostic, 0, len(keys))
@@ -978,6 +1026,10 @@ func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 		return "the format another conjunct of " + of + " writes, read over this $ref's target's type, selects a " +
 			"primitive narrower than the one the target is rooted at, and one node is rooted at one primitive, so " +
 			"the $ref is kept verbatim under Unmodeled"
+	case refContentEncodesText:
+		return "the contentEncoding another conjunct of " + of + " writes makes the string this $ref's target " +
+			"reads a value from that encoding's text, its content once decoded binary data, so the position is the " +
+			"string under the encoding, and the $ref is kept verbatim under Unmodeled"
 	case refNullJoint:
 		return "the conjuncts of " + of + " admit null alone together, so the position is the enum with no member " +
 			"a schema of null alone lowers to, a use of no target; the $ref is kept verbatim under Unmodeled"

@@ -104,15 +104,15 @@ func TestLedger_AnEntryKeptWholeIsReportedOnceNamingWhatItHolds(t *testing.T) {
 
 // TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt holds one report
 // per keyword kept, worded as the flat spelling words it: a union kept beside
-// a value set is explained alike on an entry and beside the allOf, and an
-// entry's unknown keywords draw one report each, at the keyword, as written
-// flat.
+// a value set is explained alike on an entry and beside the allOf, its dead
+// branch and the member of the set it refuses too, and an entry's unknown
+// keywords draw one report each, at the keyword, as written flat.
 func TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
 		"T: {type: string}",
-		"Beside: {allOf: [{$ref: '#/components/schemas/T'}], enum: [a, b], oneOf: [{type: string}, {type: integer}]}",
-		"Entry: {allOf: [{$ref: '#/components/schemas/T'}, {enum: [a, b], oneOf: [{type: string}, {type: integer}]}]}",
+		"Beside: {allOf: [{$ref: '#/components/schemas/T'}], enum: [a, b], oneOf: [{enum: [a]}, {type: integer}]}",
+		"Entry: {allOf: [{$ref: '#/components/schemas/T'}, {enum: [a, b], oneOf: [{enum: [a]}, {type: integer}]}]}",
 		"Flat: {type: object, k0a: 1, k0b: 1, k0c: 1}",
 		"Split: {type: object, allOf: [{k0a: 1, k0b: 1, k0c: 1}, {k1a: 1, k1b: 1, k1c: 1}]}",
 	))
@@ -120,9 +120,16 @@ func TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt(t *testing.T) {
 		unmodeledKeySet(typeByName(doc, "Entry").Common().Unmodeled))
 	beside := reportsNaming(diags, "/components/schemas/Beside", "oneOf")
 	entry := reportsNaming(diags, "/components/schemas/Entry", "oneOf")
-	if assert.Len(t, beside, 1) && assert.Len(t, entry, 1) {
-		assert.Equal(t, beside[0].Message, entry[0].Message, "one sentence for one reason")
+	messages := func(reports []ir.Diagnostic) []string {
+		out := make([]string, 0, len(reports))
+		for _, report := range reports {
+			out = append(out, report.Message)
+		}
+		slices.Sort(out)
+		return out
 	}
+	assert.Len(t, beside, 3, "the union's keep, its dead branch and the member it refuses")
+	assert.Equal(t, messages(beside), messages(entry), "one sentence for one reason")
 
 	flat := diagsAt(diags, diag.UnknownSchemaKeyword, "/components/schemas/Flat/k0a")
 	for _, entry := range []string{"allOf/0/k0", "allOf/1/k1"} {

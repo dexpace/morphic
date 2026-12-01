@@ -16,16 +16,17 @@ import (
 // not exist or is not a legal variant/subtype, a model discriminator whose
 // tag property the model does not expose, a union variant no payload carrying
 // its tag can be, and a variant or subtype no route reaches. facts indexes
-// doc, and live is its sorted live types.
-func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.DocumentFacts) []ir.Diagnostic {
+// doc, live is its sorted live types, and chains the run's readings of its
+// alias chains.
+func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.DocumentFacts, chains *aliasChains) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var read discriminatorReads
 	for _, id := range live {
 		switch t := doc.Types[id].(type) {
 		case *ir.Union:
 			diags = append(diags, checkUnionDiscriminator(doc, t, &read)...)
-			diags = append(diags, checkVariantTags(doc, live, t, &read.tags)...)
-			diags = append(diags, checkUnroutedVariants(doc, t, &read.routes)...)
+			diags = append(diags, checkVariantTags(chains, live, t, &read.tags)...)
+			diags = append(diags, checkUnroutedVariants(chains, t, &read.routes)...)
 		case *ir.Model:
 			diags = append(diags, checkModelDiscriminator(doc, facts, t, &read)...)
 		default:
@@ -34,7 +35,7 @@ func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.Docu
 			// kind must add a case above rather than fall through here.
 		}
 	}
-	return append(diags, checkUnroutedSubtypes(doc, live, &read.routes)...)
+	return append(diags, checkUnroutedSubtypes(chains, live, &read.routes)...)
 }
 
 // discriminatorReads is what checkDiscriminators reads each discriminator

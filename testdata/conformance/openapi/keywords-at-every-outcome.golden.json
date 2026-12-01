@@ -114,7 +114,7 @@
       },
       "properties": [
         {
-          "id": "property/openapi/components/schemas/Homed/type/1/properties/a",
+          "id": "property/openapi/components/schemas/Homed/properties/a",
           "name": {
             "source": "a",
             "canonical": "a"
@@ -137,7 +137,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/Homed/type/1/properties/a"
+            "pointer": "/components/schemas/Homed/properties/a"
           }
         }
       ],
@@ -1075,6 +1075,15 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/BesideAUnion"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/1: integer), so no instance satisfies it: the oneOf is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/BesideAUnion/oneOf"
       }
     }
   ],

@@ -76,17 +76,19 @@ alone.
 ## Bounds
 
 `Constraints` holds the bounds the enum's schema writes of the kinds of value its `ValueType` holds,
-by the row above ([constraints](./constraints.md#constraints)): `MinLength`, `MaxLength`, `Pattern`
-and `PatternMessage` where it holds text or bytes, `Min`, `Max`, `ExclusiveMin`, `ExclusiveMax`,
-`MultipleOf`, `Precision` and `Scale` where it holds numbers, both where it is `any`, and none where
-it holds booleans. A closed enum's bound can refuse a member it lists, as `maxLength: 2` refuses
+by the row above, its `ValueType` being its root ([constraints](./constraints.md#constraints)):
+`MinLength`, `MaxLength`, `Pattern` and `PatternMessage` where it is `string` or `bytes`, `Min`,
+`Max`, `ExclusiveMin`, `ExclusiveMax`, `MultipleOf`, `Precision` and `Scale` where it is a number,
+both where it is `any`, and none where it holds booleans. An enum of a value written as text, an
+instant or a `uuid`, holds none of a length or a pattern, which bounds the text and not the value,
+and a compiler keeps one verbatim with `ReasonNoIRHome`. A closed enum's bound can refuse a member it lists, as `maxLength: 2` refuses
 `abc` of `[ab, abc]`, so the members alone do not say what it says, and an open enum's bounds the
 values it does not list too. A bound of another kind, as a `maxItems` beside an enum of strings,
 bounds no value the enum holds, so a compiler keeps it verbatim
 ([degraded constructs](./boundaries.md#degraded-constructs)) and `irverify` reports one on the node
 (`ir/bound-of-another-kind`). A value set mixing kinds lowers to a `Union` of literals, whose
-bounds are the union's own ([unions](./unions.md#bounds-beside-a-union)). The OpenAPI compiler keeps
-every bound beside an enum verbatim until it fills the field (#2004).
+bounds are the union's own ([unions](./unions.md#bounds-beside-a-union)). The OpenAPI compiler fills
+the field, and keeps a bound beside a `const` verbatim, since a `Literal` holds none.
 
 ## The empty enum
 

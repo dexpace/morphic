@@ -3,9 +3,11 @@
 
 package ir
 
+import "strconv"
+
 // Admission is a reader's answer to whether a type admits a value: yes or no
 // where the facts it read decide, and unknown where a fact it could not read
-// might.
+// might (docs/ir/values.md#admission-verdicts).
 type Admission uint8
 
 const (
@@ -18,3 +20,18 @@ const (
 	// AdmitsNo is the answer where a fact the reader read refuses the value.
 	AdmitsNo
 )
+
+// String names the answer: yes, no or unknown, and admission(n) for a value
+// n no constant names.
+func (admission Admission) String() string {
+	switch admission {
+	case AdmitsYes:
+		return "yes"
+	case AdmitsNo:
+		return "no"
+	case AdmitsUnknown:
+		return "unknown"
+	default:
+		return "admission(" + strconv.Itoa(int(admission)) + ")"
+	}
+}

@@ -63,7 +63,7 @@ func TestBranchesSay_NoBranchesSayNothing(t *testing.T) {
 func TestPreserveNullOnlyUnion_NothingToKeep(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
-	diags := preserveNullOnlyUnion(lowerer.Ctx, &ir.Scalar{}, StandaloneSchema(&oas3.Schema{}), "/components/schemas/S")
+	diags := preserveNullOnlyUnion(lowerer.Ctx, &ir.Scalar{}, StandaloneSchema(&oas3.Schema{}), StandaloneSchema(&oas3.Schema{}), "/components/schemas/S")
 	assert.Empty(t, diags, "nothing was kept, so nothing is announced")
 }
 

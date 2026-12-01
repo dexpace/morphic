@@ -130,15 +130,14 @@ const (
 	kindM = "property/openapi/components/schemas/O/properties/m"
 )
 
-// TestAdmitted_ExcusesAnOtherKindOnlyWhereTheKindWasInferred holds the verdict
-// on a property of C defaulting to def under its schema to what the node it is
-// checked against and the default's kind decide: a default of another kind
-// than a node marked kind-inference is excused, and every other finding
-// stands, among them one of a member, an element or a bound of a marked node,
-// and any of an unmarked one. The validate pass judges no member, no element
-// and no bound of the node a decorator names, so a row asking one has the
-// finding drawn at the carrier.
-func TestAdmitted_ExcusesAnOtherKindOnlyWhereTheKindWasInferred(t *testing.T) {
+// TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingStands holds
+// the verdict on a property of C defaulting to def under its schema: a value
+// of another kind than a node marked kind-inference, the default or one at any
+// depth below it, draws nothing from the validate pass, and every other
+// finding stands, among them one of a member, an element or a bound of a
+// marked node, one beside a member of another kind, and any of an unmarked
+// node. A row asking what the pass may not judge has the finding drawn.
+func TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingStands(t *testing.T) {
 	const (
 		model  = `"M": {"properties": {"a": {"type": "string"}}, "required": ["a"], "maxProperties": 1}`
 		list   = `"L": {"items": {"type": "string"}, "maxItems": 1}`
@@ -146,6 +145,10 @@ func TestAdmitted_ExcusesAnOtherKindOnlyWhereTheKindWasInferred(t *testing.T) {
 		nested = `"O": {"type": "object", "properties": {"m": {"properties": {"a": {"type": "string"}}, "default": "s"}}}`
 		alias  = `"A": {"allOf": [{"$ref": "#/components/schemas/L"}], "description": "d"}`
 		aliasU = `"AU": {"allOf": [{"$ref": "#/components/schemas/U"}], "description": "d"}`
+		self   = `"N": {"minimum": 30, "properties": {"foo": {"$ref": "#/components/schemas/N"}, "a": {"type": "string"}}}`
+		listOf = `"LN": {"type": "array", "items": {"$ref": "#/components/schemas/N"}}, ` + self
+		root   = `"R": {"properties": {"foo": {"$ref": "#/components/schemas/R"}}, "additionalProperties": false}`
+		typedN = `"UN": {"type": "object", "properties": {"foo": {"$ref": "#/components/schemas/UN"}}}`
 	)
 	tests := []struct {
 		name    string
@@ -166,6 +169,14 @@ func TestAdmitted_ExcusesAnOtherKindOnlyWhereTheKindWasInferred(t *testing.T) {
 		{"marked node nested in an unmarked one", nested, "O", `"s"`, false, kindM, `"t"`},
 		{"alias of a marked list against an object", list + ", " + alias, "A", `{"a": 1}`, false, "", ""},
 		{"alias of an unmarked model against a string", typed + ", " + aliasU, "AU", `"s"`, false, "", `"t"`},
+		{"a member of another kind than the marked node it names", self, "N", `{"foo": 37}`, false, "", ""},
+		{"a member's member refused by its type", self, "N", `{"foo": {"a": 1}}`, false, "", `"t"`},
+		{"an excused member beside one refused by its type", self, "N", `{"foo": 37, "a": 1}`, false, "", `"t"`},
+		{"an element of another kind than a marked node", listOf, "LN", `[37, {"a": "x"}]`, false, "", ""},
+		{"an element refused by its member's type", listOf, "LN", `[37, {"a": 1}]`, false, "", `"t"`},
+		{"a member of another kind than a closed marked node", root, "R", `{"foo": false}`, false, "", ""},
+		{"a member a closed marked node does not declare", root, "R", `{"bar": false}`, false, "", `"t"`},
+		{"a member of another kind than the unmarked node it names", typedN, "UN", `{"foo": 37}`, false, "", `"t"`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

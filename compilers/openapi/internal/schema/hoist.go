@@ -46,7 +46,7 @@ type builtPosition struct {
 func internNode(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, build func(common ir.TypeCommon) (ir.TypeDef, keySet)) builtPosition {
 	id := loweringContext.IDs().ForPointer(pointer)
 	var built builtPosition
-	built.id = ts.Intern(loweringContext.IDs().Coordinate(pointer), id, func() ir.TypeDef {
+	buildNode := func() ir.TypeDef {
 		td, read := build(commonFor(loweringContext, id, pointer))
 		if !ir.IsNilTypeDef(td) {
 			built.node = td
@@ -54,30 +54,44 @@ func internNode(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontex
 			built.closesAfterComposition = closedAfterComposition(td)
 		}
 		return td
-	})
+	}
+	coordinate := loweringContext.IDs().Coordinate(pointer)
+	if _, minted := loweringContext.IDs().Minted(pointer); minted {
+		// A node minted in place of the position's own claims a minted
+		// namespace (lowering.Minting).
+		built.id = ts.InternMinted(coordinate, id, buildNode)
+		return built
+	}
+	built.id = ts.Intern(coordinate, id, buildNode)
 	return built
 }
 
 // commonFor builds the TypeCommon shared by every hoisted node at pointer. A
 // top-level component schema is named (source + canonical words); any deeper
 // inline position is anonymous and carries only the hint its coordinate names
-// it by (lowering.NameAt), whichever lowering builds it.
+// it by (lowering.NameAt), whichever lowering builds it. A node minted in
+// place of the position's own stands at its key, placed and named by the
+// pointer the context gives (lowering.Minting).
 func commonFor(loweringContext lowering.Ctx, id ir.TypeID, pointer jsontext.Pointer) ir.TypeCommon {
+	key, placedBy, minted := loweringContext.MintedAt(pointer)
+	if !minted {
+		key, placedBy = pointer, pointer
+	}
 	common := ir.TypeCommon{
 		ID:         id,
-		Provenance: loweringContext.Place().At(pointer),
+		Provenance: loweringContext.Place().At(key, placedBy),
 	}
-	switch name, state := ids.ComponentSchema(pointer); state {
+	switch name, state := ids.ComponentSchema(placedBy); state {
 	case ids.NamedComponent:
 		common.Name = ir.NamingFor(name)
 	case ids.UnnamedComponent:
 		// A component schema keyed "" is a declared top-level component in
 		// OpenAPISpace (Anonymous: false), carrying a minted "empty" hint
 		// (departing from GitHub #405).
-		common.Name = compile.NamingHint(lowering.NameAt(loweringContext, pointer))
+		common.Name = compile.NamingHint(lowering.NameAt(loweringContext, placedBy))
 	default:
 		common.Anonymous = true
-		common.Name = compile.NamingHint(lowering.NameAt(loweringContext, pointer))
+		common.Name = compile.NamingHint(lowering.NameAt(loweringContext, placedBy))
 	}
 	return common
 }
@@ -256,7 +270,17 @@ func aliasBounds(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 	}
 	homes := aliasHomes(loweringContext, schema, pointer, target, st)
 	cons, diags := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes.value)
-	return cons, kept, diags
+	return cons, kept, append(diags, keepHeldText(loweringContext, &kept, schema, foldedEntries, pointer, homes)...)
+}
+
+// scalarBase is the Base of the Scalar a schema's position builds over target,
+// that position standing where st says: target admitting null where the
+// position's own schema does, as every Scalar's Base says
+// (docs/ir/scalars.md#aliases), so an alias keeping a keyword beside its body,
+// or a restriction its format names, says of null what an alias keeping
+// nothing does.
+func scalarBase(loweringContext lowering.Ctx, schema *statement.Schema, st stand, target ir.TypeID) ir.TypeRef {
+	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(st.position(schema))).ref(loweringContext, target)
 }
 
 // aliasHomes returns the homes of the alias over target hoisted for schema,
