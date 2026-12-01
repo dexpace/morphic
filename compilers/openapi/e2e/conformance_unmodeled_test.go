@@ -683,14 +683,13 @@ func assertInadmissibleDefault(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	}
 }
 
-// narrowedProperty returns property property of the named component model.
 // assertAllOfRedeclaredBounds pins what a field keeps of the bounds its
 // declarations write, each order a model of its own, since the order oracle never
 // swaps a sequence. The fixture declares the looser bound first as well as last:
 // the first declaration's bound used to be kept, so a tighter one declared first
 // shows nothing. A bound the field implies draws no report and leaves no entry, a
-// pattern stays kept and reported, and a default another declaration's bound
-// refuses stays off the field while one its own bound refuses stands.
+// pattern stays kept and reported, and a default a bound refuses stays off the
+// field, whether another declaration wrote the bound or its own did.
 func assertAllOfRedeclaredBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	lo, hi, step := new(int64(2)), new(int64(10)), new(ir.BigVal("12"))
 	for _, tc := range []struct {
@@ -750,6 +749,8 @@ func assertAllOfRedeclaredBounds(t *testing.T, doc *ir.Document, diags []ir.Diag
 	for _, tc := range []struct{ model, wrote string }{
 		{"DefaultPastAnotherBoundDefaultFirst", "allOf/0"},
 		{"DefaultPastAnotherBoundBoundFirst", "allOf/1"},
+		{"DefaultPastItsOwnBoundFirst", "allOf/0"},
+		{"DefaultPastItsOwnBoundLast", "allOf/1"},
 	} {
 		property := narrowedProperty(t, doc, tc.model)
 		wrote := "/components/schemas/" + tc.model + "/" + tc.wrote + "/properties/p"
@@ -757,11 +758,9 @@ func assertAllOfRedeclaredBounds(t *testing.T, doc *ir.Document, diags []ir.Diag
 		assert.Contains(t, property.Unmodeled, "openapi:conflicting-redeclaration"+wrote, tc.model)
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", wrote), tc.model)
 	}
-	own := narrowedProperty(t, doc, "DefaultPastItsOwnBound")
-	require.NotNil(t, own.Default, "a default its own bound refuses is its own to answer for")
-	assert.Equal(t, "hello", own.Default.String)
 }
 
+// narrowedProperty returns property p of the named component model.
 func narrowedProperty(t *testing.T, doc *ir.Document, model string) ir.Property {
 	t.Helper()
 	irModel, ok := doc.Types[componentID(model)].(*ir.Model)

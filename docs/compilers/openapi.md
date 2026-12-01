@@ -3763,13 +3763,15 @@ length counted in code points, an item or property count and `uniqueItems`, whil
 which nothing here evaluates, leaves it unknown, so no value beside one is taken. A keyword another
 declaration keeps verbatim with no IR home is read by its keyword. Every
 declaration's value is held by the same checks to each bound the field keeps that another
-declaration brought, on the property or on a node. A value is its declaration's own to answer for
-against a bound it states itself at the value the field keeps on the property, so a default its own
-bound there refuses stays. Against its own type, where that is the field's but for bounds, a value
-is refused only where the value admission reader says that type refuses it, a bound the type's node
-holds included, and taken where the reader cannot tell, as beside a `pattern`; a node the merge
-builds can hold members or values the declaration's own does not, so a value written beside it is
-judged against that node. No declaration's type is a composed field's own, so a composed field takes a
+declaration brought, on the property or on a node, and to the bounds its own declaration states on
+the property, which bind it as the same bounds on its type's node do: `{$ref: T, minLength: 8}`
+refuses a shorter default as a `T` holding `minLength: 8` does, whether an `allOf` entry or a part's
+member writes it. A bound of its own refuses a value only where it says no, so its own `pattern`
+refuses none, whichever type the field keeps. Against its own type, where that is the field's but
+for bounds, a value is refused only where the value admission reader, judging it at its position,
+says no, and taken where it cannot tell, as beside a `pattern` on the node or on the property. A
+node the merge builds can hold members or values the declaration's own does not, so a value written
+beside it is judged against that node. No declaration's type is a composed field's own, so a composed field takes a
 value every model it composes admits. A value the field does not take is reported in an info
 `openapi/degraded-construct` at
 each declaration that wrote it, which is kept verbatim beside the field. Of the values it takes, the
@@ -4148,6 +4150,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes`,
   `e2e.TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted`,
   `e2e.TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted`,
+  `e2e.TestFoldJudgment_APropertysOwnBoundJudgesAValueAsItsNodesDoes`,
+  `e2e.TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue`,
   `ir.TestMultipleOfAdmits_JudgesExactly`,
   `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
@@ -4200,7 +4204,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_ANodeHoldingEveryBoundIsNotMinted`,
   `merge.TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheWinner`,
   `merge.TestFold_AliasesOfOneModelComposeThoughTheirBoundsMeet`,
-  `merge.TestFold_AValueIsHeldToTheBoundsOthersBring`,
+  `merge.TestFold_AValueIsHeldToEveryBoundAtItsPosition`,
   `merge.TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind`,
   `merge.TestFold_AValueOfABroaderMemberIsJudgedByTheField`,
   `merge.TestFold_AValueOnAListInAnotherDocumentIsJudgedAsItsOwn`,

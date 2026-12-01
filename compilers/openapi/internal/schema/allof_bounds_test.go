@@ -186,30 +186,32 @@ func TestAllOf_ANodeHoldingMoreThanBoundsIsAdoptedInEitherOrder(t *testing.T) {
 }
 
 // TestAllOf_ADefaultABoundOnThePropertyRefusesIsKeptInEitherOrder pins a default
-// against a bound another declaration wrote on the property, which lowers as the
-// same bound on a node does: not adopted, reported, and the declaration kept. A
-// declaration whose own bound refuses its own default is left to it.
+// against a bound on the property, which lowers as the same bound on a node does:
+// not adopted, reported, and the declaration kept, whether another declaration
+// wrote the bound or the one giving the default did.
 func TestAllOf_ADefaultABoundOnThePropertyRefusesIsKeptInEitherOrder(t *testing.T) {
 	t.Parallel()
-	valued, bound := "{type: string, default: hello}", "{type: string, maxLength: 3}"
-	for _, order := range []struct{ a, b, kept string }{
-		{valued, bound, "/components/schemas/T/allOf/0/properties/v"},
-		{bound, valued, "/components/schemas/T/allOf/1/properties/v"},
+	for name, tc := range map[string]struct{ valued, other string }{
+		"another's bound": {"{type: string, default: hello}", "{type: string, maxLength: 3}"},
+		"its own bound":   {"{type: string, maxLength: 3, default: hello}", "{type: string}"},
 	} {
-		property, _, diags := redeclared(t, order.a, order.b)
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, order := range []struct{ a, b, kept string }{
+				{tc.valued, tc.other, "/components/schemas/T/allOf/0/properties/v"},
+				{tc.other, tc.valued, "/components/schemas/T/allOf/1/properties/v"},
+			} {
+				property, _, diags := redeclared(t, order.a, order.b)
 
-		assert.Nil(t, property.Default)
-		assert.Equal(t, &ir.Constraints{MaxLength: new(int64(3))}, property.Constraints)
-		assert.Contains(t, property.Unmodeled, "openapi:conflicting-redeclaration"+order.kept)
-		require.Len(t, diags, 1)
-		assert.Equal(t, diag.DegradedConstruct, diags[0].Code)
-		assert.Equal(t, order.kept, string(diags[0].Provenance.Pointer))
+				assert.Nil(t, property.Default)
+				assert.Equal(t, &ir.Constraints{MaxLength: new(int64(3))}, property.Constraints)
+				assert.Contains(t, property.Unmodeled, "openapi:conflicting-redeclaration"+order.kept)
+				require.Len(t, diags, 1)
+				assert.Equal(t, diag.DegradedConstruct, diags[0].Code)
+				assert.Equal(t, order.kept, string(diags[0].Provenance.Pointer))
+			}
+		})
 	}
-
-	irProperty, _, diags := redeclared(t, "{type: string, maxLength: 3, default: hello}", "{type: string}")
-	require.NotNil(t, irProperty.Default, "a default its own bound refuses stays as it was")
-	assert.Equal(t, "hello", irProperty.Default.String)
-	assert.Empty(t, diags)
 }
 
 // TestAllOf_AFoldedDeclarationLeavesNoRecordOfItself pins what a field keeps of a

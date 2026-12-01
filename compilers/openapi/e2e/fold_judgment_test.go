@@ -780,6 +780,119 @@ func TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 	})
 }
 
+// TestFoldJudgment_APropertysOwnBoundJudgesAValueAsItsNodesDoes holds the fold
+// to every bound at a value's position: a length, a numeric bound and a pattern
+// the declaration writing the value states beside a $ref, on the property, judge
+// it as the same bound on the referenced node does, in either order of the
+// entries, whether an entry or a part's member declares it. Both draw one finding
+// at the declaration and keep its value off the field; a pattern, which the
+// reader cannot read, refuses neither.
+func TestFoldJudgment_APropertysOwnBoundJudgesAValueAsItsNodesDoes(t *testing.T) {
+	t.Parallel()
+	ref := func(target string) string { return "$ref: '#/components/schemas/" + target + "'" }
+	field := func(name, valued, other string) string {
+		return name + ": {allOf: [{properties: {p: {" + valued + "}}}, {properties: {p: {" + other + "}}}]}"
+	}
+	twins := []struct {
+		node, property string
+		taken          *ir.Value
+	}{
+		{node: "LengthOnNode", property: "LengthOnProperty"},
+		{node: "MaximumOnNode", property: "MaximumOnProperty"},
+		{node: "PatternOnNode", property: "PatternOnProperty", taken: &ir.Value{Kind: ir.ValueString, String: "b"}},
+		{node: "PartOnNode", property: "PartOnProperty"},
+	}
+	spec := admissionSpec("3.1.0", "",
+		"Token: {type: string, format: hex-token}",
+		"LongToken: {type: string, format: hex-token, minLength: 8}",
+		"Count: {type: integer, format: int32}",
+		"SmallCount: {type: integer, format: int32, maximum: 5}",
+		"PrefixedToken: {type: string, format: hex-token, pattern: '^a'}",
+		field("LengthOnNode", ref("LongToken")+", default: abc", ref("LongToken")),
+		field("LengthOnProperty", ref("Token")+", minLength: 8, default: abc", ref("Token")),
+		field("MaximumOnNode", ref("SmallCount")+", default: 9", ref("SmallCount")),
+		field("MaximumOnProperty", ref("Count")+", maximum: 5, default: 9", ref("Count")),
+		field("PatternOnNode", ref("PrefixedToken")+", default: b", ref("PrefixedToken")),
+		field("PatternOnProperty", ref("Token")+", pattern: '^a', default: b", ref("Token")),
+		"LongTokenPart: {properties: {p: {"+ref("LongToken")+", default: abc}}}",
+		"TokenPart: {properties: {p: {"+ref("Token")+", minLength: 8, default: abc}}}",
+		"PartOnNode: {allOf: [{"+ref("LongTokenPart")+"}, {properties: {p: {"+ref("LongToken")+"}}}]}",
+		"PartOnProperty: {allOf: [{"+ref("TokenPart")+"}, {properties: {p: {"+ref("Token")+"}}}]}")
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		for _, twin := range twins {
+			onNode, onProperty := componentMemberOf(t, doc, twin.node, "p"), componentMemberOf(t, doc, twin.property, "p")
+			assert.Equal(t, twin.taken, onNode.Default, twin.node)
+			assert.Equal(t, twin.taken, onProperty.Default, twin.property)
+			assert.Len(t, onProperty.Unmodeled, len(onNode.Unmodeled), "each keeps its declaration alike: %s", twin.property)
+			assert.Equal(t, componentFindings(diags, twin.node), componentFindings(diags, twin.property), twin.property)
+		}
+		assert.Len(t, componentFindings(diags, "LengthOnProperty"), 1, "the default the property's bound refuses is reported")
+		assert.Len(t, componentMemberOf(t, doc, "LengthOnProperty", "p").Unmodeled, 1, "and its declaration kept")
+		assert.Len(t, componentFindings(diags, "TokenPart"), 1, "as it is where a part's member declares it")
+		assert.Equal(t, componentFindings(diags, "LongTokenPart"), componentFindings(diags, "TokenPart"))
+		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
+	})
+}
+
+// TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue holds a value a
+// declaration broader than the field's type writes to the bound it states on its
+// property as to the same bound on its own node, in either order of the entries.
+// On the node the bound makes that type the narrower, so the field keeps it; on
+// the property the field keeps the other's type. Either way a length refusing the
+// value keeps it off the field, reported at the declaration, and a pattern, which
+// the reader cannot read, does not.
+func TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue(t *testing.T) {
+	t.Parallel()
+	field := func(name, valued string) string {
+		return name + ": {allOf: [{properties: {p: {$ref: '#/components/schemas/Host'}}}, {properties: {p: {" + valued + ", default: abc}}}]}"
+	}
+	spec := admissionSpec("3.1.0", "",
+		"Host: {type: string, description: a host name}",
+		"ShortText: {type: string, maxLength: 2}",
+		"PrefixedText: {type: string, pattern: '^x'}",
+		field("LengthOnNode", "$ref: '#/components/schemas/ShortText'"),
+		field("LengthOnProperty", "type: string, maxLength: 2"),
+		field("PatternOnNode", "$ref: '#/components/schemas/PrefixedText'"),
+		field("PatternOnProperty", "type: string, pattern: '^x'"))
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		host := ir.TypeID("type/openapi/components/schemas/Host")
+		assert.Equal(t, host, componentMemberOf(t, doc, "LengthOnProperty", "p").Type.Target, "the field keeps the narrower type")
+		assert.Equal(t, host, componentMemberOf(t, doc, "PatternOnProperty", "p").Type.Target, "the field keeps the narrower type")
+		for name, taken := range map[string]*ir.Value{
+			"LengthOnNode": nil, "LengthOnProperty": nil,
+			"PatternOnNode": {Kind: ir.ValueString, String: "abc"}, "PatternOnProperty": {Kind: ir.ValueString, String: "abc"},
+		} {
+			assert.Equal(t, taken, componentMemberOf(t, doc, name, "p").Default, name)
+			refusals := 0
+			if taken == nil {
+				refusals = 1
+			}
+			assert.Equal(t, refusals, infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "admits the default"), name)
+		}
+		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
+	})
+}
+
+// componentFindings lists each finding of diags at or below the component name,
+// as its severity, code, pointer and message with the component's own pointer
+// written as one placeholder, so two components' findings compare.
+func componentFindings(diags []ir.Diagnostic, name string) []string {
+	component := "/components/schemas/" + name
+	var out []string
+	for _, diagnostic := range diags {
+		at := string(diagnostic.Provenance.Pointer)
+		if at != component && !strings.HasPrefix(at, component+"/") {
+			continue
+		}
+		line := fmt.Sprintf("%s %s %s %s", diagnostic.Severity, diagnostic.Code, at, diagnostic.Message)
+		out = append(out, strings.ReplaceAll(line, component+"/", "/components/schemas/<component>/"))
+	}
+	slices.Sort(out)
+	return out
+}
+
 // foldKeepsMessage is how the fold's info at a declaration it keeps keywords
 // of apart on a node it builds begins.
 const foldKeepsMessage = `field "p": the other declarations write `
