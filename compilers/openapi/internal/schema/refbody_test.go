@@ -28,8 +28,9 @@ var refBodyBranches = []string{
 }
 
 // twinSpec writes, beside B, U and C, the position P, the body written with
-// a union of refBodyBranches, and Twin<i>, the allOf of the body and branch i.
-func twinSpec(body string) string {
+// a union of refBodyBranches, and Twin<i>, the allOf of twin, the body less
+// its own bounds, and branch i.
+func twinSpec(body, twin string) string {
 	src := `    B: {type: string, maxLength: 40}
     U: {type: string, format: uuid}
     C: {type: string, pattern: '^c'}
@@ -42,7 +43,7 @@ func twinSpec(body string) string {
 	}
 	src += "]}\n"
 	for i, branch := range refBodyBranches {
-		src += "    Twin" + string(rune('0'+i)) + ": {allOf: [{" + body + "}, " + branch + "]}\n"
+		src += "    Twin" + string(rune('0'+i)) + ": {allOf: [{" + twin + "}, " + branch + "]}\n"
 	}
 	return src
 }
@@ -95,32 +96,67 @@ func useOf(twin ir.TypeDef) (ir.TypeID, bool) {
 
 // TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf holds each variant of a
 // union beside a body holding one $ref to a string to what the allOf of that
-// body and its branch lowers to, written as a component: over a body that is
-// the $ref alone, one writing a bound beside it, on an entry or the $ref's
-// own object, and one writing its type. A
-// variant whose allOf is a use of a shared target is that target; the body's
-// bounds are each variant's and none of the Union's.
+// $ref, a type written beside it, and its branch lowers to, written as a
+// component: over a body that is the $ref alone, one writing a bound beside
+// it, on an entry or the $ref's own object, and one writing its type. A
+// variant whose allOf is a use of a shared target is that target. The body's
+// own bounds are the Union's, as beside a type written inline, and B's are
+// none of them.
 func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
-	for _, body := range []string{
-		"allOf: [{$ref: '#/components/schemas/B'}]",
-		"allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 9}]",
-		"allOf: [{$ref: '#/components/schemas/B'}], type: string",
-		"$ref: '#/components/schemas/B', maxLength: 9",
+	const ref = "$ref: '#/components/schemas/B'"
+	for _, row := range []struct{ body, twin string }{
+		{"allOf: [{" + ref + "}]", "allOf: [{" + ref + "}]"},
+		{"allOf: [{" + ref + "}, {maxLength: 9}]", "allOf: [{" + ref + "}]"},
+		{"allOf: [{" + ref + "}], type: string", "allOf: [{" + ref + "}], type: string"},
+		{ref + ", maxLength: 9", ref},
 	} {
-		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", twinSpec(body)))
+		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", twinSpec(row.body, row.twin)))
 		openapitest.RequireNoErrorDiags(t, diags)
 		union, ok := typeByName(doc, "P").(*ir.Union)
-		require.True(t, ok, "%s: P is a Union of its conjoined branches; got %T", body, typeByName(doc, "P"))
-		require.Len(t, union.Variants, len(refBodyBranches), body)
-		assert.Nil(t, union.Constraints, "%s: no bound is the Union's", body)
+		require.True(t, ok, "%s: P is a Union of its conjoined branches; got %T", row.body, typeByName(doc, "P"))
+		require.Len(t, union.Variants, len(refBodyBranches), row.body)
+		if row.body == row.twin {
+			assert.Nil(t, union.Constraints, "%s: B's bound is no Union's", row.body)
+		} else {
+			require.NotNil(t, union.Constraints, row.body)
+			assert.Equal(t, int64(9), *union.Constraints.MaxLength, "%s: the body's bound is the Union's", row.body)
+		}
 		for i, variant := range union.Variants {
 			twin := typeByName(doc, "Twin"+string(rune('0'+i)))
 			if use, isUse := useOf(twin); isUse {
-				assert.Equal(t, use, variant.Type.Target, "%s: branch %d is the target its allOf uses", body, i)
+				assert.Equal(t, use, variant.Type.Target, "%s: branch %d is the target its allOf uses", row.body, i)
 				continue
 			}
-			assert.Equal(t, nodeView(t, twin), nodeView(t, doc.Types[variant.Type.Target]), "%s: branch %d lowers as its allOf", body, i)
+			assert.Equal(t, nodeView(t, twin), nodeView(t, doc.Types[variant.Type.Target]), "%s: branch %d lowers as its allOf", row.body, i)
+		}
+	}
+}
+
+// TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline holds a bound written
+// beside a body's $ref, on an entry of the allOf or beside the $ref itself, to
+// the Union's Constraints, as a bound beside a type written inline is, in the
+// spellings a union beside such a body has.
+func TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{format: uuid}, {format: date}]"
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string}
+    Inline: {type: string, maxLength: 5, `+union+`}
+    Entry: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5}], `+union+`}
+    Sibling: {$ref: '#/components/schemas/B', maxLength: 5, `+union+`}
+    UnionEntry: {allOf: [{$ref: '#/components/schemas/B', maxLength: 5}, {`+union+`}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	inline, ok := typeByName(doc, "Inline").(*ir.Union)
+	require.True(t, ok)
+	for _, name := range []string{"Entry", "Sibling", "UnionEntry"} {
+		spelled, isUnion := typeByName(doc, name).(*ir.Union)
+		require.True(t, isUnion, "%s; got %T", name, typeByName(doc, name))
+		assert.Equal(t, inline.Constraints, spelled.Constraints, name)
+		assert.Len(t, spelled.Variants, len(inline.Variants), name)
+		assert.Empty(t, spelled.Unmodeled, "%s keeps nothing", name)
+		for _, variant := range spelled.Variants {
+			assert.Nil(t, doc.Types[variant.Type.Target].(*ir.Scalar).Constraints, "%s: no variant holds the body's bound", name)
 		}
 	}
 }

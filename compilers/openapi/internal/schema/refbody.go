@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -137,15 +138,33 @@ func notBodyKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []s
 	return out
 }
 
-// conjoinsRefBody reports whether the union schema's conjunction elects lowers
-// as the Union of its live branches, each conjoined with a body that is one
-// $ref (refBodyOf).
-func conjoinsRefBody(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+// conjoinedRefBody returns the body of schema's conjunction where the union it
+// elects lowers as the Union of its live branches, each conjoined with a body
+// holding one $ref (refBodyOf), and false otherwise.
+func conjoinedRefBody(loweringContext lowering.Ctx, schema *statement.Schema) (refBody, bool) {
 	if readElectedUnion(loweringContext, schema).standing != unionConjoined {
-		return false
+		return refBody{}, false
 	}
-	_, isRef := refBodyOf(loweringContext, schema)
-	return isRef
+	return refBodyOf(loweringContext, schema)
+}
+
+// refBodyBounds returns the value bounds ref, the body of position's
+// conjunction, written at at, writes beside its $ref, on position and on its
+// inline entries but the union's holder, of the kind its $ref's target is:
+// those the Union holds, as beside a body naming its type inline, the
+// variants holding none (refConjoinedVariant). It returns what it read of
+// position.
+func refBodyBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, position *statement.Schema, at jsontext.Pointer, ref refBody,
+) (*ir.Constraints, keySet, []ir.Diagnostic) {
+	var entries []annotation.FoldedAllOfEntry
+	for _, entry := range loweringContext.Statements().Read(position).Entries {
+		if entry.Ref == nil && stated(entry.Schema) && entry.Rel != ref.holder {
+			entries = append(entries, foldedEntryAt(loweringContext, entry.Schema, at+entry.Rel))
+		}
+	}
+	takes := kindOfType(ref.root.jsonType)
+	cons, diags := ConstraintsOf(loweringContext, unmodeled, position, entries, at, takes)
+	return cons, nodeBoundsRead(position, takes, cons, *unmodeled), diags
 }
 
 // conjoinedEntry reports whether entry, of schema's allOf, is a conjunct of
@@ -153,7 +172,7 @@ func conjoinsRefBody(loweringContext lowering.Ctx, schema *statement.Schema) boo
 // (refConjoinedVariant), so no refinement of schema keeps it: one but the
 // entry writing that union.
 func conjoinedEntry(loweringContext lowering.Ctx, schema *statement.Schema, entry allOfEntry) bool {
-	if !conjoinsRefBody(loweringContext, schema) {
+	if _, conjoined := conjoinedRefBody(loweringContext, schema); !conjoined {
 		return false
 	}
 	elected, _ := readConjunction(loweringContext, schema).electedUnion()
@@ -162,15 +181,17 @@ func conjoinedEntry(loweringContext lowering.Ctx, schema *statement.Schema, entr
 
 // refConjoinedVariant is the variant over b, a live branch written at vptr,
 // of a union beside body, whose conjunction's body is one $ref (refBodyOf):
-// what the allOf of that body and b lowers to, lowered by the conjunction
-// lowering itself over the two (statement.MemoizingSchemaReader.Conjoined), its
-// node minted at the branch's key (composedVariantKey) in place of the
-// position's own (lowering.Minting). The body's notes stay the position's.
+// what the allOf of that $ref, the type written beside it, and b lowers to,
+// lowered by the conjunction lowering itself over them
+// (statement.MemoizingSchemaReader.Conjoined), its node minted at the branch's
+// key (composedVariantKey) in place of the position's own (lowering.Minting).
+// The body's notes and its own bounds stay the position's, which the Union
+// holds as beside a body naming its type inline.
 func refConjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, b *statement.Statement, vptr jsontext.Pointer,
 	body composedBody, ref refBody,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	position := body.comp.pointer
-	conjunction := loweringContext.Statements().Conjoined(body.schema, notBodyKeywords(loweringContext, body.schema), ref.holder, b,
+	conjunction := loweringContext.Statements().Conjoined(body.schema, slices.Concat(notBodyKeywords(loweringContext, body.schema), valueConstraintKeywords), ref.holder, b,
 		vptr[len(position):])
 	minting := lowering.Minting(loweringContext, position, composedVariantKey(body, vptr), vptr)
 	return Ref(minting, ts, depth, conjunction, position)

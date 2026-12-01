@@ -18,7 +18,7 @@ import (
 // restatedTargets are list targets an entry's items is written beside: each
 // list's items a $ref to an element, the element written plainly, with a note
 // beside it, with another extension, with a bound, with a keyword written as
-// left out, or naming nothing.
+// left out, with an anchor or an identifier, or naming nothing.
 const restatedTargets = `    Flag: {type: string, x-auditable: true}
     Noted: {type: string, x-auditable: true, description: a flag}
     Extended: {type: string, x-auditable: true, x-other: 1}
@@ -30,6 +30,10 @@ const restatedTargets = `    Flag: {type: string, x-auditable: true}
     ShortFlags: {type: array, items: {$ref: '#/components/schemas/Short'}}
     UnboundedFlags: {type: array, items: {$ref: '#/components/schemas/Unbounded'}}
     GhostFlags: {type: array, items: {$ref: '#/components/schemas/Missing'}}
+    Anchored: {type: string, x-auditable: true, $anchor: flag}
+    Identified: {type: string, x-auditable: true, $id: 'https://example.com/flag'}
+    AnchoredFlags: {type: array, items: {$ref: '#/components/schemas/Anchored'}}
+    IdentifiedFlags: {type: array, items: {$ref: '#/components/schemas/Identified'}}
 `
 
 // TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing pins an
@@ -56,11 +60,13 @@ func TestRestatedReferent_AnEntryRestatingTheReferentsKeywordSaysNothing(t *test
         narrower: {allOf: [{$ref: '#/components/schemas/Flags'}, {items: {type: string, x-auditable: true, maxLength: 3}}]}
         wider: {allOf: [{$ref: '#/components/schemas/ShortFlags'}, {items: `+entry+`}]}
         ghost: {allOf: [{$ref: '#/components/schemas/GhostFlags'}, {items: `+entry+`}]}
+        anchored: {allOf: [{$ref: '#/components/schemas/AnchoredFlags'}, {items: `+entry+`}]}
+        identified: {allOf: [{$ref: '#/components/schemas/IdentifiedFlags'}, {items: `+entry+`}]}
     UnboundedComponent: {allOf: [{$ref: '#/components/schemas/Flags'}, {items: `+unbounded+`}]}
 `))
 	for wire, kept := range map[string]bool{
 		"same": false, "noted": false, "extended": false, "unboundedTarget": false, "unboundedEntry": false, "unboundedBoth": false,
-		"narrower": true, "wider": true, "ghost": true,
+		"narrower": true, "wider": true, "ghost": true, "anchored": false, "identified": false,
 	} {
 		property := propertyOf(t, doc, "Holder", wire)
 		at := "/components/schemas/Holder/properties/" + wire + "/allOf/1"

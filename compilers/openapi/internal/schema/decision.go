@@ -221,7 +221,7 @@ func unionAside(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // usesOneRef reports whether schema, whose flattened conjuncts are comp, is a
 // use of one target saying nothing of it: one conjunct is a $ref writing
 // nothing read beside it (oneQuietRef), and schema and every other conjunct
-// state nothing (statesNothing), a type naming what the target admits among
+// hold nothing (holdsNothing), a type naming what the target admits among
 // that nothing, or, where a carrier holds schema's position (carriedAt),
 // nothing but what binds the use (bindsUseOnly), which the carrier holds. It
 // is the reference, as the $ref alone is
@@ -236,7 +236,7 @@ func usesOneRef(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 	// target: the kinds a loop reads hold what schema itself writes.
 	loopsBack := refersBackTo(loweringContext, ref, schema) || onLoop(ref)
 	widened := nullIdiomConjunction(loweringContext, schema)
-	if loopsBack && !statesNothing(schema, 0, false, nullableSays(loweringContext, schema, widened)) {
+	if loopsBack && !holdsNothing(schema, 0, false, nullableSays(loweringContext, schema, widened)) {
 		return false
 	}
 	carried := carriedAt(loweringContext, schema)
@@ -245,7 +245,7 @@ func usesOneRef(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		refKinds = declaredKinds(loweringContext, ref)
 	}
 	quiet := func(statementSchema *statement.Schema, restated bool) bool {
-		return statesNothing(statementSchema, refKinds, restated, nullableSays(loweringContext, statementSchema, widened)) ||
+		return holdsNothing(statementSchema, refKinds, restated, nullableSays(loweringContext, statementSchema, widened)) ||
 			carried && bindsUseOnly(loweringContext, statementSchema, refKinds, restated)
 	}
 	for _, entry := range comp.entries {
@@ -357,15 +357,17 @@ func carriedAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return loweringContext.Bindings().ObjectAt(holder, reftable.RefParameter) != nil || loweringContext.Bindings().ObjectAt(holder, reftable.RefHeader) != nil
 }
 
-// statesNothing reports whether schema states nothing of the instance: `true`,
-// a value written as no schema (docs/compilers/openapi.md#null-schema), or a
-// schema object writing nothing but the allOf its statement flattens and keys
-// saying nothing (statement.ReadBeside): a comment, an anchor, schemas a
-// reference reaches, a keyword left out, a `type` naming refKinds alone, the
-// kinds a $ref beside it declares (typeNamesOnly), `properties` restating its
-// referent's, as restated says, and a `nullable` where saysNullable is false,
-// as nullableSays decides.
-func statesNothing(schema *statement.Schema, refKinds kindSet, restated, saysNullable bool) bool {
+// holdsNothing reports whether a node of schema would hold nothing beside its
+// reference: `true`, a value written as no schema
+// (docs/compilers/openapi.md#null-schema), or a schema object writing nothing
+// but the allOf its statement flattens and keys read beside a reference as
+// saying nothing (statement.ReadBeside), a `type` naming refKinds alone
+// (typeNamesOnly), `properties` restating its referent's, as restated says,
+// and a `nullable` where saysNullable is false (nullableSays). It is no
+// keySaysNothing, which asks whether a key bounds an instance: a $id says
+// nothing of one, yet the node holds it, and the $dynamicRef it scopes stays
+// kept there (schema.TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells).
+func holdsNothing(schema *statement.Schema, refKinds kindSet, restated, saysNullable bool) bool {
 	if schema.Truth == statement.Anything || schema.Truth == statement.Unwritten {
 		return true
 	}

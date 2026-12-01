@@ -16,7 +16,8 @@ import (
 
 // TestLinkRefOf_ReadsALinkAsAPureLinkIs pins which schemas a loop's reader
 // follows as a link (docs/compilers/openapi.md#reference-cycles): an allOf of
-// one $ref beside entries and keys saying nothing, nested in place, is one; an
+// one $ref beside entries and keys saying nothing, nested in place, an
+// identifier in a draft's spelling among them, is one; an
 // entry `false`, an entry or a key saying something, a second $ref and an allOf
 // nested past the flattening depth, whose entries go unread, are not.
 func TestLinkRefOf_ReadsALinkAsAPureLinkIs(t *testing.T) {
@@ -28,6 +29,7 @@ func TestLinkRefOf_ReadsALinkAsAPureLinkIs(t *testing.T) {
 		"{allOf: [" + ref + "]}": true,
 		"{allOf: [" + ref + ", true, {description: d}], $comment: c}": true,
 		"{allOf: [{allOf: [" + ref + "]}], x-a: 1}":                   true,
+		"{allOf: [" + ref + "], id: e}":                               true,
 		"{allOf: [" + ref + ", false]}":                               false,
 		"{allOf: [" + ref + ", {minLength: 2}]}":                      false,
 		"{allOf: [" + ref + "], type: string}":                        false,
