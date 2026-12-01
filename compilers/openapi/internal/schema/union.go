@@ -382,7 +382,7 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 		branchDiags = preserveNullOnlyUnion(loweringContext, built.node, st.position(schema), schema, pointer)
 		branchDiags = append(branchDiags, diagWidenedDead(loweringContext, st.position(schema), st.pointer(pointer))...)
 		if st.of == nil {
-			branchDiags = append(branchDiags, keepEntriesUnread(loweringContext, ts, built.node, schema, pointer, read)...)
+			branchDiags = append(branchDiags, keepEntriesUnread(loweringContext, built.node, schema, pointer, read)...)
 			branchDiags = append(branchDiags, keepEntryUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 		}
 	}
@@ -400,7 +400,7 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 // pointer, lowered to beside the allOf it writes, what each inline entry of
 // that allOf writes that td reads none of, read, as of schema's own keywords,
 // under the keys they have beside the allOf, so the spellings keep alike.
-func keepEntriesUnread(loweringContext lowering.Ctx, ts *compile.Types, td ir.TypeDef, schema *statement.Schema, pointer jsontext.Pointer, read keySet,
+func keepEntriesUnread(loweringContext lowering.Ctx, td ir.TypeDef, schema *statement.Schema, pointer jsontext.Pointer, read keySet,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var refs []wholeRefEntry

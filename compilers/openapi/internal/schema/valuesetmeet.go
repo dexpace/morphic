@@ -271,7 +271,7 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, st, built, 0)
 	diags = append(diags, unreadDiags...)
 	if built.node != nil {
-		diags = append(diags, keepEntriesUnread(loweringContext, ts, built.node, schema, pointer, built.read)...)
+		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
 	}
 	return built, append(diags, refusedMembers(loweringContext, pointer, reading.refusedMembers)...)
 }
@@ -290,7 +290,7 @@ func lowerMeetPastBudget(loweringContext lowering.Ctx, ts *compile.Types, schema
 	})
 	built, diags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, st, built, 0)
 	if built.node != nil {
-		diags = append(diags, keepEntriesUnread(loweringContext, ts, built.node, schema, pointer, built.read)...)
+		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
 	}
 	return built, append([]ir.Diagnostic{enumPastBudget(loweringContext, pointer, written)}, diags...)
 }

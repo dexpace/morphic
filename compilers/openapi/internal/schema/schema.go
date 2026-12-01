@@ -382,7 +382,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 			built, aliasDiags = internAlias(loweringContext, ts, schema, pointer, scalarBase(loweringContext, schema, st, built.id), st)
 			bodyDiags = append(bodyDiags, aliasDiags...)
 		}
-		afterDiags = append(afterDiags, keptEntryUnion(loweringContext, ts, schema, pointer, built)...)
+		afterDiags = append(afterDiags, keptEntryUnion(loweringContext, schema, pointer, built)...)
 	}
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 	return built, ref, bodyDiags, append(afterDiags, nullDiags...)
@@ -455,7 +455,7 @@ func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) boo
 // conjunction elects and keeps it (entryKeeps): the discriminator standing
 // with the union stays on that node, held to its routes as one beside a kept
 // union is, and the union's dead branches are reported as beside the allOf.
-func keptEntryUnion(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
+func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
 	unionAtValue, elected := electedUnionAt(loweringContext, schema, pointer)
 	if !elected || !unionAtValue.entry {
 		return nil
