@@ -1467,8 +1467,11 @@ no Document; so is an overlay's patched tree. A document an external reference r
 fails each reference naming it instead, as it fails the source's other refusals
 ([`source-budgets`](#source-budgets)): each is an `openapi/unresolved-ref` error saying why, and the
 rest of the document lowers. A loop of Reference Objects is found and reported the same way, its
-kind named in the report (`never reaches a request body`), and neither its members nor what leads
-into it lower or draw a report of their own. A pointer whose read passes a reference object whose
+kind named in the report (`each a request body, refer only to each other by $ref`), and neither its
+members nor what leads into it lower or draw a report of their own. The report names the loop's
+members, says they refer only to each other, so none of them constrains a value or defines one, and
+says to give one of them a definition of its own: for a schema, a type, properties or another
+constraint. A pointer whose read passes a reference object whose
 own read needs the first, as `A: {$ref: '#/components/responses/B/headers/H'}` beside
 `B: {$ref: '#/components/responses/A/headers/H'}`, is no loop but a read no order can make: each
 such `$ref` is an `openapi/unresolved-ref` error ([`references`](#references)). A schema reaching

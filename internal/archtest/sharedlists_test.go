@@ -10,12 +10,14 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/internal/decls"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // TestExportedLists_AreNotShared holds every production package to handing out
@@ -27,13 +29,19 @@ func TestExportedLists_AreNotShared(t *testing.T) {
 	t.Parallel()
 	pkgs, err := productionLoad()
 	require.NoError(t, err)
+	root := irtest.RepoRoot(t)
 	var found []string
 	for _, loadedPackage := range pkgs {
 		for _, shared := range sharedLists(loadedPackage) {
-			found = append(found, loadedPackage.Types.Path()+": "+shared)
+			found = append(found, relPosition(loadedPackage.Fset.Position(shared.pos), root)+": "+shared.name)
 		}
 	}
-	assert.Empty(t, found, "a package exposes its list through a predicate or a copy")
+	if len(found) > 0 {
+		t.Errorf("each of these hands out a list its package holds, which every importer then shares:\n  %s\n"+
+			"hand out a predicate that answers what callers ask of the list, or a copy of it (slices.Clone, "+
+			"maps.Clone), instead of the list itself",
+			strings.Join(found, "\n  "))
+	}
 }
 
 // plantedLists hands out a list it holds in each way sharedLists finds one,
@@ -221,18 +229,34 @@ func TestSharedLists_FindsEachPlant(t *testing.T) {
 		"func ThroughCall", "func ThroughLocal", "func ThroughMethod",
 		"var ArrayList", "var Arrayed", "var Embedded", "var KeywordSet", "var Nested", "var Planted",
 		"var Pointed", "var PointerToList", "var SliceList",
-	}, sharedLists(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset}))
+	}, sharedListNames(sharedLists(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset})))
 }
 
-// sharedLists returns, sorted, what loadedPackage exports that hands out a list
+// sharedListNames returns the name of each of shared.
+func sharedListNames(shared []sharedList) []string {
+	names := make([]string, len(shared))
+	for i, list := range shared {
+		names[i] = list.name
+	}
+	return names
+}
+
+// sharedList is one thing a package exports that hands out a list it holds:
+// what it is ("var Name", "func Name") and where it is declared.
+type sharedList struct {
+	name string
+	pos  token.Pos
+}
+
+// sharedLists returns, sorted by name, what loadedPackage exports that hands out a list
 // it holds: each package-level variable of a list type (listType), and each
 // function or method a result of which is package-level storage
 // (sharedReader.result).
-func sharedLists(loadedPackage *decls.Package) []string {
-	var found []string
+func sharedLists(loadedPackage *decls.Package) []sharedList {
+	var found []sharedList
 	for variable := range loadedPackage.Objects[*types.Var]() {
 		if variable.Exported() && listType(variable.Type(), true) {
-			found = append(found, "var "+variable.Name())
+			found = append(found, sharedList{"var " + variable.Name(), variable.Pos()})
 		}
 	}
 	reader := &sharedReader{info: loadedPackage.Info, declarations: map[*types.Func]*ast.FuncDecl{}, assigned: map[*types.Var][]assignment{}}
@@ -262,10 +286,10 @@ func sharedLists(loadedPackage *decls.Package) []string {
 			if declaration.Recv != nil {
 				name = types.ExprString(declaration.Recv.List[0].Type) + "." + name
 			}
-			found = append(found, "func "+name)
+			found = append(found, sharedList{"func " + name, declaration.Pos()})
 		}
 	}
-	slices.Sort(found)
+	slices.SortFunc(found, func(a, b sharedList) int { return strings.Compare(a.name, b.name) })
 	return found
 }
 

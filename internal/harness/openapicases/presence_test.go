@@ -59,9 +59,9 @@ func TestCore_EveryKeywordIsCarriedEverywhere(t *testing.T) {
 	}
 	unlisted, changed, stale, unreasoned := record.Judge(found, openapicases.Reasons())
 	assert.Empty(t, unlisted, "a finding the record does not list: fix the compiler, or list it with its reason (-update)")
-	assert.Empty(t, changed)
+	assert.Empty(t, changed, changedAdvice)
 	assert.Empty(t, stale, "a line whose finding is gone: delete it (-update)")
-	assert.Empty(t, unreasoned)
+	assert.Empty(t, unreasoned, unreasonedAdvice)
 
 	askedAt := map[string]map[string]int{}
 	for _, result := range results {
