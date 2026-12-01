@@ -234,14 +234,17 @@ func numberVerdict(constraints *Constraints, value *Value) verdict {
 // no bound holds it.
 func numericOrder(kind ValueKind, decimal, limit Decimal) (order int, ordered bool) {
 	switch kind {
+	case ValueNumber:
+		return decimal.Cmp(limit), true
 	case ValueInfinity:
 		return 1, true
 	case ValueNegativeInfinity:
 		return -1, true
-	case ValueNaN:
+	case ValueNaN, ValueNull, ValueBool, ValueString, ValueBytes, ValueSymbol, ValueList, ValueObject, ValueRefKind, ValueConstructor:
+		// numberVerdict asks of a number, an infinity or NaN alone.
 		return 0, false
 	default:
-		return decimal.Cmp(limit), true
+		return 0, false
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestKeywordBinds_NamesTheKindEachKeywordBounds pins which value each keyword
@@ -34,5 +35,28 @@ func TestKeywordBinds_NamesTheKindEachKeywordBounds(t *testing.T) {
 			}
 			assert.Equal(t, want, keywordBinds(keyword, kind), "keyword %d on %s", keyword, kind)
 		}
+	}
+}
+
+// TestNumericOrder_OrdersNoValueBesideANumberAnInfinityOrNaN pins numericOrder's
+// answers: a number by its decimal, each infinity past every limit on its side,
+// and NaN, any other kind and a kind no Value holds ordered against none.
+func TestNumericOrder_OrdersNoValueBesideANumberAnInfinityOrNaN(t *testing.T) {
+	t.Parallel()
+	two, err := ParseDecimal("2")
+	require.NoError(t, err)
+	three, err := ParseDecimal("3")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		kind    ValueKind
+		order   int
+		ordered bool
+	}{
+		{ValueNumber, -1, true}, {ValueInfinity, 1, true}, {ValueNegativeInfinity, -1, true},
+		{ValueNaN, 0, false}, {ValueString, 0, false}, {ValueKind("unheard-of"), 0, false},
+	} {
+		order, ordered := numericOrder(tc.kind, two, three)
+		assert.Equal(t, tc.order, order, "%s", tc.kind)
+		assert.Equal(t, tc.ordered, ordered, "%s", tc.kind)
 	}
 }
