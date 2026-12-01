@@ -179,10 +179,8 @@ def declared_codes(root: Path, known: set[str]) -> re.Pattern[str]:
     below a literal its name is bound to."""
     forms, bound, joined = set(), set(), set()
     for f in known:
-        *directories, file_name = f.split("/")
         # The Go files that build the module, which leave out tests and testdata fixtures.
-        if (not file_name.endswith(".go") or file_name.endswith("_test.go")
-                or "testdata" in directories):
+        if not f.endswith(".go") or f.endswith("_test.go") or "testdata" in f.split("/"):
             continue
         source = (root / f).read_text(errors="replace")
         forms.update(re.escape(literal[1]) for literal in CODE_LITERAL.finditer(source))
