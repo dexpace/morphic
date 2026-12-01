@@ -160,7 +160,7 @@ func TestValidate_AnExampleIsJudgedByTheOneValueAdmissionReader(t *testing.T) {
 }
 
 // TestValidate_AValueOnlyAKeptEntryRefusesDrawsNothing pins what pass gives up
-// by holding no format's vocabulary: a bound kept verbatim beside a type it
+// by holding no source format: a bound kept verbatim beside a type it
 // does not type is unread, so an over-long instant draws nothing, alone or as
 // a variant beside a string, until the bound is typed.
 func TestValidate_AValueOnlyAKeptEntryRefusesDrawsNothing(t *testing.T) {

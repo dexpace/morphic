@@ -15,22 +15,22 @@ import (
 
 // NewFoldValueAdmissionReader returns the value admission reader a fold asks
 // whether a type admits a value: one over the types node finds and their alias
-// chains, index, reading what ir cannot through the OpenAPI vocabulary
-// (sourceVocabularyAdmission). A run builds one and sets it on each Merger.
+// chains, index, reading what ir cannot as OpenAPI, the source format, reads it
+// (sourceFormatAdmissions). A run builds one and sets it on each Merger.
 func NewFoldValueAdmissionReader(node func(ir.TypeID) (ir.TypeDef, bool), index *ir.AliasChainIndex) *ir.ValueAdmissionReader {
-	return ir.NewValueAdmissionReader(node, index, sourceVocabularyAdmission{})
+	return ir.NewValueAdmissionReader(node, index, sourceFormatAdmissions{})
 }
 
-// sourceVocabularyAdmission judges a value against what the IR keeps of the
-// OpenAPI source but does not read (ir.SourceVocabularyAdmissionReader): a
+// sourceFormatAdmissions judges a value against what the IR keeps of the
+// OpenAPI source but does not read (ir.SourceFormatAdmissions): a
 // format the compiler holds the grammar of and no kind holds, and a keyword
 // kept verbatim with no IR home.
-type sourceVocabularyAdmission struct{}
+type sourceFormatAdmissions struct{}
 
 // AdmitsUnderEncoding judges value against encoding where it names a format
 // whose grammar the compiler holds (heldFormat), and answers unknown for any
 // other.
-func (sourceVocabularyAdmission) AdmitsUnderEncoding(encoding *ir.Encoding, value ir.Value) ir.Admission {
+func (sourceFormatAdmissions) AdmitsUnderEncoding(encoding *ir.Encoding, value ir.Value) ir.Admission {
 	format, held := heldFormat(encoding)
 	if !held {
 		return ir.AdmitsUnknown
@@ -39,14 +39,14 @@ func (sourceVocabularyAdmission) AdmitsUnderEncoding(encoding *ir.Encoding, valu
 	return admissionOf(admits)
 }
 
-// AdmitsUnderKeptEntry judges value against the keyword entry keeps, by the
+// AdmitsUnderUnmodeledEntry judges value against the keyword entry keeps, by the
 // keyword its key names (keptEntryKeyword): a value of no kind the keyword
 // applies to (typeformat.InstanceKindsKeywordAppliesTo) is admitted, a length
 // bounds a string's code points and a numeric bound a number; a pattern or a
 // format answers unknown, as the compiler reads neither here; a note, a
 // use-bound keyword, a kept default and the content vocabulary assert nothing
 // of a value; any other answers unknown, as does a value of no JSON kind.
-func (sourceVocabularyAdmission) AdmitsUnderKeptEntry(key string, entry ir.UnmodeledEntry, value ir.Value) ir.Admission {
+func (sourceFormatAdmissions) AdmitsUnderUnmodeledEntry(key string, entry ir.UnmodeledEntry, value ir.Value) ir.Admission {
 	keyword := keptEntryKeyword(key)
 	kinds, isInstance := valueInstanceKinds(value)
 	switch {

@@ -4191,7 +4191,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows`,
   `merge.TestFold_AFormatMeetsTheKindItNarrows`,
   `merge.TestBoundsBeside_ReadsEveryAliasOfTheChain`,
-  `merge.TestSourceVocabularyAdmission_ReadsAKeptEntryByItsKeyword`,
+  `merge.TestSourceFormatAdmissions_ReadsAKeptEntryByItsKeyword`,
   `schema.TestAllOf_AFormatAloneMeetsTheKindItNarrows`,
   `merge.TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits`,
   `merge.TestFold_ADroppedDeclarationsShapeGoesWithIt`,

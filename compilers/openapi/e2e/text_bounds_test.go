@@ -134,8 +134,8 @@ func TestTextBounds_ACarrierOverASharedPrimitiveKeepsItsOwn(t *testing.T) {
 
 // TestTextBounds_TheFoldStillRefusesAnOverlongInstant holds what moving a
 // length off an instant leaves: the fold reads the kept length through its
-// source vocabulary, so it still refuses an over-long default another
-// declaration writes, while pass, holding no format's vocabulary, no longer
+// source format, so it still refuses an over-long default another
+// declaration writes, while pass, holding no source format, no longer
 // reports the same default written beside its bound at one use.
 func TestTextBounds_TheFoldStillRefusesAnOverlongInstant(t *testing.T) {
 	t.Parallel()

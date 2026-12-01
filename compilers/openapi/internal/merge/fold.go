@@ -948,7 +948,7 @@ func (f *folding) adopts(i int, value ir.Value) bool {
 
 // othersEntriesAdmit reports whether each keyword a declaration of the cone
 // but decls[i] keeps verbatim with no IR home on its carrier, and decls[i]
-// does not keep alike, admits value as the OpenAPI vocabulary reads it
+// does not keep alike, admits value as OpenAPI, the source format, reads it
 // (carriedEntriesAdmit): a text bound kept beside a type that does not take it
 // binds the field's value as one typed would.
 func othersEntriesAdmit(f *folding, i int, value ir.Value) bool {
@@ -971,10 +971,10 @@ func othersEntriesAdmit(f *folding, i int, value ir.Value) bool {
 
 // carriedEntriesAdmit reports whether each keyword a field keeps verbatim with
 // no IR home, a text bound its type does not take among them, admits value as
-// the OpenAPI vocabulary reads it.
+// OpenAPI, the source format, reads it (sourceFormatAdmissions).
 func carriedEntriesAdmit(unmodeled ir.Unmodeled, value ir.Value) bool {
 	for key, entry := range unmodeled {
-		if entry.Reason == ir.ReasonNoIRHome && (sourceVocabularyAdmission{}).AdmitsUnderKeptEntry(key, entry, value) != ir.AdmitsYes {
+		if entry.Reason == ir.ReasonNoIRHome && (sourceFormatAdmissions{}).AdmitsUnderUnmodeledEntry(key, entry, value) != ir.AdmitsYes {
 			return false
 		}
 	}

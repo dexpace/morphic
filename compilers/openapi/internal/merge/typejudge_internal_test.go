@@ -708,8 +708,8 @@ func TestKindOf_ANumberAsTextIsAString(t *testing.T) {
 
 // TestFoldValueAdmissionReader_AdmitsPerNode pins the fold's value admission
 // reader (NewFoldValueAdmissionReader) over the nodes a fold meets, a held
-// format's grammar read through the OpenAPI vocabulary among them: a value is
-// adopted only where it says yes.
+// format's grammar among them (sourceFormatAdmissions): a value is adopted
+// only where it says yes.
 func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
 	t.Parallel()
 	reg := judgeRegistry()

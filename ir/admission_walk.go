@@ -88,7 +88,7 @@ func (search *admissionSearch) step() {
 	top.next++
 	judged, end, open := search.call.throughChain(edge.ref, search.value, search.depth)
 	if edge.unmodeled != nil {
-		judged = judged.and(keptEntryVerdict(edge.unmodeled, search.call.reader.sourceVocabulary, search.value))
+		judged = judged.and(keptEntryVerdict(edge.unmodeled, search.call.reader.sourceFormats, search.value))
 	}
 	if !open {
 		top.edgeVerdicts = append(top.edgeVerdicts, judged)

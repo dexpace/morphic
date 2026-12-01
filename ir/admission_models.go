@@ -77,10 +77,10 @@ func (call *admissionCall) modelVerdict(id TypeID, value *Value, depth int) (ver
 	facts := call.modelFactsOf(id)
 	judged := constraintsVerdict(facts.flat.MemberCountBounds, value, depth)
 	for _, model := range facts.composition {
-		judged = judged.and(keptEntryVerdict(call.nodeOf(model).Common().Unmodeled, reader.sourceVocabulary, value))
+		judged = judged.and(keptEntryVerdict(call.nodeOf(model).Common().Unmodeled, reader.sourceFormats, value))
 	}
 	for _, chain := range facts.aliases {
-		judged = judged.and(chain.judge(reader.sourceVocabulary, value, depth))
+		judged = judged.and(chain.judge(reader.sourceFormats, value, depth))
 	}
 	judged = judged.and(requiredVerdict(facts.flat, value))
 	for i := range value.Object {
@@ -136,13 +136,13 @@ func (call *admissionCall) memberVerdict(facts *modelFacts, field *Field, depth 
 // declarationVerdict judges a member's value against one declaration of it:
 // its type, and its own bounds, encoding and kept entries.
 func (call *admissionCall) declarationVerdict(property *Property, value *Value, depth int) verdict {
-	vocabulary := call.reader.sourceVocabulary
+	sourceFormats := call.reader.sourceFormats
 	judged := call.judgeRef(property.Type, value, depth+1)
 	judged = judged.and(constraintsVerdict(property.Constraints, value, depth+1))
 	if property.Encoding != nil {
-		judged = judged.and(askEncoding(vocabulary, property.Encoding, value))
+		judged = judged.and(askEncoding(sourceFormats, property.Encoding, value))
 	}
-	return judged.and(keptEntryVerdict(property.Unmodeled, vocabulary, value))
+	return judged.and(keptEntryVerdict(property.Unmodeled, sourceFormats, value))
 }
 
 // closureVerdict judges a member the model at id's own flattening declares

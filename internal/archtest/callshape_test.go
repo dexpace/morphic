@@ -160,7 +160,7 @@ var callShapeBaseline = map[string]map[string]int{
 		// through, and the steps and joins an ir.AliasChainAnswers and an
 		// ir.AliasChainSegmentJoins are built of, operation's and pass's run
 		// readings among them: designed seams (GitHub #1478). And the fold's
-		// ir.SourceVocabularyAdmissionReader, which the reader asks what ir
+		// ir.SourceFormatAdmissions, which the reader asks what ir
 		// cannot read: an immediate callback (GitHub #2208).
 		"compilers/openapi":                      2,
 		"compilers/openapi/internal/compileddoc": 1,

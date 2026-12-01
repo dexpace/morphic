@@ -66,7 +66,7 @@ by its composition, a list's elements and an object's members. These readings st
 reader's being another and which stands not yet settled: a value of another kind than bytes or a
 string is refused at a `bytes` type, a string there is not measured, a non-finite number at a number
 type is not judged, nor is a number no `Decimal` holds, which `irverify` reports; and a symbol at a
-string type is judged as the text it holds. The reader holds no source's vocabulary here,
+string type is judged as the text it holds. The reader asks no source format here,
 so a value only an entry kept verbatim would refuse is not reported. Nor does it refuse a value a fact
 it cannot read may admit: one of another kind than a container or a `Model` a heuristic shaped
 (`Provenance.Inferred`), here at the position too; a member a `Model` closed after composition does

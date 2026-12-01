@@ -39,10 +39,10 @@ func admissionLookupOf(registry ir.TypeRegistry, reads *int) func(ir.TypeID) (ir
 }
 
 // readerOver is a value admission reader over registry and an alias index of
-// its own, asking vocabulary what ir cannot read.
-func readerOver(registry ir.TypeRegistry, vocabulary ir.SourceVocabularyAdmissionReader) *ir.ValueAdmissionReader {
+// its own, asking sourceFormats what ir cannot read.
+func readerOver(registry ir.TypeRegistry, sourceFormats ir.SourceFormatAdmissions) *ir.ValueAdmissionReader {
 	lookup := admissionLookupOf(registry, nil)
-	return ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), vocabulary)
+	return ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), sourceFormats)
 }
 
 func refTo(id ir.TypeID) ir.TypeRef                 { return ir.TypeRef{Target: id} }
@@ -357,30 +357,31 @@ func TestValueAdmissionReader_ReadsATopTypedMemberByItsAliasBounds(t *testing.T)
 	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/Top"), objectOf("p", nullValue())), "null under a member of the top type")
 }
 
-// recordingVocabulary is a source vocabulary answering answer for every kept
+// recordingSourceFormat is a source format answering answer for every kept
 // entry and encoding, counting what it was asked.
-type recordingVocabulary struct {
+type recordingSourceFormat struct {
 	answer         ir.Admission
 	entries, codes *int
 }
 
-// AdmitsUnderEncoding is ir.SourceVocabularyAdmissionReader.AdmitsUnderEncoding.
-func (vocabulary recordingVocabulary) AdmitsUnderEncoding(*ir.Encoding, ir.Value) ir.Admission {
-	*vocabulary.codes++
-	return vocabulary.answer
+// AdmitsUnderEncoding is ir.SourceFormatAdmissions.AdmitsUnderEncoding.
+func (sourceFormat recordingSourceFormat) AdmitsUnderEncoding(*ir.Encoding, ir.Value) ir.Admission {
+	*sourceFormat.codes++
+	return sourceFormat.answer
 }
 
-// AdmitsUnderKeptEntry is ir.SourceVocabularyAdmissionReader.AdmitsUnderKeptEntry.
-func (vocabulary recordingVocabulary) AdmitsUnderKeptEntry(string, ir.UnmodeledEntry, ir.Value) ir.Admission {
-	*vocabulary.entries++
-	return vocabulary.answer
+// AdmitsUnderUnmodeledEntry is ir.SourceFormatAdmissions.AdmitsUnderUnmodeledEntry.
+func (sourceFormat recordingSourceFormat) AdmitsUnderUnmodeledEntry(string, ir.UnmodeledEntry, ir.Value) ir.Admission {
+	*sourceFormat.entries++
+	return sourceFormat.answer
 }
 
-// TestValueAdmissionReader_AsksTheSourceVocabularyWhatItCannotRead pins a kept
-// no_ir_home entry and an encoding ir does not read as the vocabulary's: its
-// yes and its no are facts read, and with no vocabulary the entry is unread,
+// TestValueAdmissionReader_AsksTheSourceFormatWhatItCannotRead pins a kept
+// no_ir_home entry and an encoding ir does not read as the source format's:
+// its yes and its no are facts read, and with no source format the entry is
+// unread,
 // a yes that a oneOf counts as unknown.
-func TestValueAdmissionReader_AsksTheSourceVocabularyWhatItCannotRead(t *testing.T) {
+func TestValueAdmissionReader_AsksTheSourceFormatWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	keptLength := aliasOf("type/keptLength", primitiveRef(ir.PrimitiveString), nil)
 	keptLength.Unmodeled = ir.Unmodeled{"openapi:maxLength": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`3`)}}
@@ -396,10 +397,10 @@ func TestValueAdmissionReader_AsksTheSourceVocabularyWhatItCannotRead(t *testing
 
 	for _, answer := range []ir.Admission{ir.AdmitsYes, ir.AdmitsNo} {
 		entries, codes := 0, 0
-		reader := readerOver(registry, recordingVocabulary{answer: answer, entries: &entries, codes: &codes})
-		assert.Equal(t, answer, reader.Admits(refTo("type/keptLength"), value), "the vocabulary's %v on the entry", answer)
+		reader := readerOver(registry, recordingSourceFormat{answer: answer, entries: &entries, codes: &codes})
+		assert.Equal(t, answer, reader.Admits(refTo("type/keptLength"), value), "the source format's %v on the entry", answer)
 		assert.Equal(t, answer, reader.Admits(refTo("type/keptOrInteger"), value), "counted by the oneOf as read")
-		assert.Equal(t, answer, reader.Admits(refTo("type/encoded"), value), "the vocabulary's %v on the encoding", answer)
+		assert.Equal(t, answer, reader.Admits(refTo("type/encoded"), value), "the source format's %v on the encoding", answer)
 		assert.Positive(t, entries, "the kept entry is asked")
 		assert.Positive(t, codes, "the encoding is asked")
 	}

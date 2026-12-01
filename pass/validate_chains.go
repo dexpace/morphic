@@ -14,8 +14,8 @@ type aliasChains struct {
 	types   ir.TypeRegistry
 	index   *ir.AliasChainIndex
 	aliases *ir.AliasChainAnswers[aliasesSay]
-	// admission judges a value against a type over the same index, reading no
-	// source's vocabulary: pass holds none.
+	// admission judges a value against a type over the same index, asking no
+	// source format: pass holds none.
 	admission *ir.ValueAdmissionReader
 	// joined holds the member counts of each model's composition read
 	// (memberCounts), by the type naming the model; counted says a model of

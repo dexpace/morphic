@@ -696,12 +696,12 @@ components:
 	})
 }
 
-// TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsVocabulary holds the fold's
-// source vocabulary over what the base judged typed: a length kept beside a
+// TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat holds the fold's
+// source format over what the base judged typed: a length kept beside a
 // uuid is read by its keyword, a default it admits adopted and one it refuses
 // reported and kept, and a kept pattern, which it cannot read, leaves the
 // default unadopted, in either order of the entries.
-func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsVocabulary(t *testing.T) {
+func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat(t *testing.T) {
 	t.Parallel()
 	const id = "'00000000-0000-0000-0000-000000000000'"
 	field := func(name, kept string) string {

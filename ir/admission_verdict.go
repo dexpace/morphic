@@ -13,7 +13,7 @@ import (
 
 // verdict is one judgment a [ValueAdmissionReader] makes: its answer; for a
 // yes whether it rests on a fact no reader read, a kept entry or an encoding
-// with no source vocabulary to ask, which a oneOf counts as unknown; and for a
+// with no source format to ask, which a oneOf counts as unknown; and for a
 // no whether it rests only on members a model closed after composition does
 // not evaluate, which an anyOf's other variants may (unevaluatedOnly).
 type verdict struct {
@@ -66,9 +66,9 @@ func (judged verdict) capped() verdict {
 	return judged
 }
 
-// sourceAnswer is an answer a source vocabulary gave, as a verdict: a yes or a
-// no is a fact read, and nil vocabulary leaves a yes resting on what it did
-// not read.
+// sourceAnswer is an answer a source format gave, as a verdict: a yes or a no
+// is a fact read, and no source format leaves a yes resting on what it did not
+// read.
 func sourceAnswer(answer Admission, asked bool) verdict {
 	if !asked {
 		return verdict{admission: AdmitsYes, unread: true}
@@ -78,10 +78,10 @@ func sourceAnswer(answer Admission, asked bool) verdict {
 
 // keptEntryVerdict judges value against the entries unmodeled keeps, in key
 // order: an entry validating what the IR does not model, or a degraded one,
-// makes a yes unknown; a no_ir_home entry is vocabulary's to judge; any other
+// makes a yes unknown; a no_ir_home entry is sourceFormats' to judge; any other
 // asserts nothing of a value. A node keeping none, as most do, costs no
 // allocation.
-func keptEntryVerdict(unmodeled Unmodeled, vocabulary SourceVocabularyAdmissionReader, value *Value) verdict {
+func keptEntryVerdict(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions, value *Value) verdict {
 	judged := admitted()
 	if len(unmodeled) == 0 {
 		return judged
@@ -92,29 +92,29 @@ func keptEntryVerdict(unmodeled Unmodeled, vocabulary SourceVocabularyAdmissionR
 		case ReasonValidationOnly, ReasonDegradedLowering:
 			judged = judged.capped()
 		case ReasonNoIRHome:
-			judged = judged.and(askKeptEntry(vocabulary, key, entry, value))
+			judged = judged.and(askKeptEntry(sourceFormats, key, entry, value))
 		case ReasonVendorExtension, ReasonOutOfScope:
 		}
 	}
 	return judged
 }
 
-// askKeptEntry is vocabulary's judgment of value against a kept no_ir_home
-// entry, unread where there is no vocabulary.
-func askKeptEntry(vocabulary SourceVocabularyAdmissionReader, key string, entry UnmodeledEntry, value *Value) verdict {
-	if vocabulary == nil {
+// askKeptEntry is sourceFormats' judgment of value against a kept no_ir_home
+// entry, unread where there is no source format.
+func askKeptEntry(sourceFormats SourceFormatAdmissions, key string, entry UnmodeledEntry, value *Value) verdict {
+	if sourceFormats == nil {
 		return sourceAnswer(AdmitsUnknown, false)
 	}
-	return sourceAnswer(vocabulary.AdmitsUnderKeptEntry(key, entry, *value), true)
+	return sourceAnswer(sourceFormats.AdmitsUnderUnmodeledEntry(key, entry, *value), true)
 }
 
-// askEncoding is vocabulary's judgment of value against an encoding, unread
-// where there is no vocabulary.
-func askEncoding(vocabulary SourceVocabularyAdmissionReader, encoding *Encoding, value *Value) verdict {
-	if vocabulary == nil {
+// askEncoding is sourceFormats' judgment of value against an encoding, unread
+// where there is no source format.
+func askEncoding(sourceFormats SourceFormatAdmissions, encoding *Encoding, value *Value) verdict {
+	if sourceFormats == nil {
 		return sourceAnswer(AdmitsUnknown, false)
 	}
-	return sourceAnswer(vocabulary.AdmitsUnderEncoding(encoding, *value), true)
+	return sourceAnswer(sourceFormats.AdmitsUnderEncoding(encoding, *value), true)
 }
 
 // intersectionVerdict judges value against an intersection of bounds: no where

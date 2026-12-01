@@ -12,7 +12,7 @@ import (
 )
 
 // keptLength reads the count the entry under key keeps verbatim where key
-// names a length, minLength or maxLength, as the fold's source-vocabulary
+// names a length, minLength or maxLength, as the fold's source-format
 // reader reads one (lengthAdmission): a whole number, at least zero. It is
 // false for any other key and for a count that is no such number.
 func keptLength(key string, entry ir.UnmodeledEntry) (keyword string, count int64, ok bool) {

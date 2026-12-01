@@ -3,14 +3,15 @@
 
 package ir
 
-// SourceVocabularyAdmissionReader answers what ir cannot read, in the caller's
-// own vocabulary: an encoding names a format ir holds no grammar of, and a
-// kept no_ir_home entry a keyword ir has no field for.
-type SourceVocabularyAdmissionReader interface {
+// SourceFormatAdmissions answers what ir cannot read, in the terms of the
+// source format the IR was compiled from: an encoding names a format ir holds
+// no grammar of, and a kept no_ir_home entry a keyword ir has no field for.
+type SourceFormatAdmissions interface {
 	// AdmitsUnderEncoding judges value against an encoding ir does not read.
 	AdmitsUnderEncoding(encoding *Encoding, value Value) Admission
-	// AdmitsUnderKeptEntry judges value against a no_ir_home entry a node keeps.
-	AdmitsUnderKeptEntry(key string, entry UnmodeledEntry, value Value) Admission
+	// AdmitsUnderUnmodeledEntry judges value against a no_ir_home entry a node
+	// keeps.
+	AdmitsUnderUnmodeledEntry(key string, entry UnmodeledEntry, value Value) Admission
 }
 
 // maxAdmitsDepth bounds how deep into a value a [ValueAdmissionReader]
@@ -26,21 +27,21 @@ const maxAdmitsDepth = 64
 // may change between calls while a compiler settles its members. It is not
 // safe for concurrent use.
 type ValueAdmissionReader struct {
-	node             func(TypeID) (TypeDef, bool)
-	aliasChains      *AliasChainIndex
-	sourceVocabulary SourceVocabularyAdmissionReader
+	node          func(TypeID) (TypeDef, bool)
+	aliasChains   *AliasChainIndex
+	sourceFormats SourceFormatAdmissions
 	// chains holds what each alias chain adds to the type it ends on.
 	chains *AliasChainAnswers[*aliasChainFacts]
 }
 
 // NewValueAdmissionReader returns a reader over the types node finds, reading
 // alias chains through aliasChains, an index over the same types, and asking
-// sourceVocabulary, which may be nil, what ir cannot read. With no vocabulary,
-// a yes resting on an unread fact stays a yes, but a oneOf counts it as
-// unknown.
+// sourceFormats, which may be nil, what ir cannot read. With no source
+// format, a yes resting on an unread fact stays a yes, but a oneOf counts it
+// as unknown.
 func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *AliasChainIndex,
-	sourceVocabulary SourceVocabularyAdmissionReader) *ValueAdmissionReader {
-	reader := &ValueAdmissionReader{node: node, aliasChains: aliasChains, sourceVocabulary: sourceVocabulary}
+	sourceFormats SourceFormatAdmissions) *ValueAdmissionReader {
+	reader := &ValueAdmissionReader{node: node, aliasChains: aliasChains, sourceFormats: sourceFormats}
 	reader.chains = NewAliasChainAnswers(aliasChains,
 		func(TypeID, TypeDef) *aliasChainFacts { return &aliasChainFacts{} }, addAliasFacts)
 	return reader
@@ -82,11 +83,11 @@ func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (verdic
 	if node == nil {
 		return verdict{}, false
 	}
-	local, leaf := leafVerdict(node, reader.sourceVocabulary, value, 0)
+	local, leaf := leafVerdict(node, reader.sourceFormats, value, 0)
 	if !leaf {
 		return verdict{}, false
 	}
-	return facts.judge(reader.sourceVocabulary, value, 0).and(local), true
+	return facts.judge(reader.sourceFormats, value, 0).and(local), true
 }
 
 // judgeWhole judges value against the type ref names by a walk of the
@@ -169,5 +170,5 @@ func (call *admissionCall) throughChain(ref TypeRef, value *Value, depth int) (v
 		return undecided(), "", false
 	}
 	end, _, _ := call.reader.aliasChains.ChainEnd(ref.Target)
-	return facts.judge(call.reader.sourceVocabulary, value, depth), end, true
+	return facts.judge(call.reader.sourceFormats, value, depth), end, true
 }

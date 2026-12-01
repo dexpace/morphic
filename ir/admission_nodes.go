@@ -64,16 +64,16 @@ func addAliasFacts(scalar *Scalar, next *aliasChainFacts) *aliasChainFacts {
 }
 
 // judge is what the facts decide of value: its bounds, each encoding and kept
-// entry as vocabulary judges it, and a yes unknown where an alias keeps an
+// entry as sourceFormats judges it, and a yes unknown where an alias keeps an
 // entry ir cannot read. Where an encoding writes another type on the wire, the
 // value is not one the types below read, so only a no stands.
-func (facts *aliasChainFacts) judge(vocabulary SourceVocabularyAdmissionReader, value *Value, depth int) verdict {
+func (facts *aliasChainFacts) judge(sourceFormats SourceFormatAdmissions, value *Value, depth int) verdict {
 	judged := intersectionVerdict(facts.bounds, value, depth)
 	for link := facts.encodings; link != nil; link = link.next {
-		judged = judged.and(askEncoding(vocabulary, link.encoding, value))
+		judged = judged.and(askEncoding(sourceFormats, link.encoding, value))
 	}
 	for link := facts.entries; link != nil; link = link.next {
-		judged = judged.and(askKeptEntry(vocabulary, link.key, link.entry, value))
+		judged = judged.and(askKeptEntry(sourceFormats, link.key, link.entry, value))
 	}
 	if facts.unreadAssertion || facts.rewritesWire {
 		judged = judged.capped()
@@ -92,10 +92,10 @@ func (call *admissionCall) localVerdict(id TypeID, node TypeDef, value *Value, d
 	if _, isModel := node.(*Model); isModel {
 		return call.modelVerdict(id, value, depth)
 	}
-	if judged, leaf := leafVerdict(node, call.reader.sourceVocabulary, value, depth); leaf {
+	if judged, leaf := leafVerdict(node, call.reader.sourceFormats, value, depth); leaf {
 		return judged, nil
 	}
-	kept := keptEntryVerdict(node.Common().Unmodeled, call.reader.sourceVocabulary, value)
+	kept := keptEntryVerdict(node.Common().Unmodeled, call.reader.sourceFormats, value)
 	switch typed := node.(type) {
 	case *List:
 		return kept.and(call.listVerdict(typed, value, depth)), nil
@@ -120,7 +120,7 @@ func (call *admissionCall) localVerdict(id TypeID, node TypeDef, value *Value, d
 // other type is judged through: a primitive, the top type, an enum or a
 // literal, each beside the entries it keeps. It reports false for any other
 // node.
-func leafVerdict(node TypeDef, vocabulary SourceVocabularyAdmissionReader, value *Value, depth int) (verdict, bool) {
+func leafVerdict(node TypeDef, sourceFormats SourceFormatAdmissions, value *Value, depth int) (verdict, bool) {
 	var local verdict
 	switch typed := node.(type) {
 	case *Primitive:
@@ -134,7 +134,7 @@ func leafVerdict(node TypeDef, vocabulary SourceVocabularyAdmissionReader, value
 	default:
 		return verdict{}, false
 	}
-	return keptEntryVerdict(node.Common().Unmodeled, vocabulary, value).and(local), true
+	return keptEntryVerdict(node.Common().Unmodeled, sourceFormats, value).and(local), true
 }
 
 // primitiveVerdict judges value against a primitive kind: null only for the
@@ -204,7 +204,7 @@ func (call *admissionCall) listVerdict(list *List, value *Value, depth int) verd
 	}
 	judged := constraintsVerdict(list.Constraints, value, depth)
 	if list.Encoding != nil {
-		judged = judged.and(askEncoding(call.reader.sourceVocabulary, list.Encoding, value))
+		judged = judged.and(askEncoding(call.reader.sourceFormats, list.Encoding, value))
 	}
 	for i := range value.List {
 		judged = judged.and(call.judgeRef(list.ElementType, &value.List[i], depth+1))
