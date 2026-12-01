@@ -211,18 +211,20 @@
 - **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -lf plant.py` lists a shell running no plant;
   after `kill` of `sh -c 'sleep 30 & wait'`, `ps -o ppid= -p <the sleep>` prints 1.
 
-## List a run's processes at every depth before stopping it
+## Freeze and list a run's processes before stopping it
 `list-a-run-by-descent`
 
-- **Rule.** Before any kill, list a run's processes at every depth,
-  `k() { for p in $(pgrep -P "$1"); do echo "$p"; k "$p"; done; }; k <the run's pid>`: `pgrep -P`
-  alone lists only children, and a kill orphans what it misses beyond the reach of any later walk.
-  Stop each by its pid, then see `ps -o pid=,comm= -p <them, comma-separated>` print nothing.
-- **Why.** For a run starting `gtimeout` through `xargs`, `pgrep -P <the run's pid>` listed no
-  `gtimeout`, which outlived a kill of the run's group (#2379).
-- **Probe.** With `k` defined, `bash -c 'echo 1 | xargs -I{} timeout 30 sleep 29' & sleep 1; k $!`
-  lists `xargs`, `timeout` and `sleep`, and `pgrep -P $!` lists `xargs` alone (on macOS,
-  `gtimeout` from `coreutils`).
+- **Rule.** Before stopping a run, freeze and list its processes at every depth, so none starts
+  another: `kill -STOP <its pid>`, then
+  `k() { for p in $(pgrep -P "$1"); do kill -STOP "$p"; echo "$p"; k "$p"; done; }; k <its pid>`.
+  `pgrep -P` lists only children, and a kill orphans what it misses. Then `kill -KILL` the run and
+  each listed (a stopped process holds `TERM`), and see `ps -o pid=,comm= -p <them, comma-separated>`
+  print nothing.
+- **Why.** `pgrep -P` missed a `gtimeout` that `xargs` started, and a loop whose listed `gtimeout`
+  was killed started another (#2379).
+- **Probe.** With `k` defined, `bash -c 'echo 1 | xargs -I{} timeout 30 sleep 29' & sleep 1; kill -STOP $!; k $!`
+  lists `xargs`, `timeout` and `sleep`, where `pgrep -P $!` lists `xargs` alone (on macOS,
+  `gtimeout`).
 
 ## Spell a class in `git grep -E` the POSIX way, and control every zero
 `git-grep-posix-classes`
