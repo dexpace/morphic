@@ -248,14 +248,16 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 `read-standing-reviews`
 
 - **Rule.** After the angles, not before, as a list read first sets the agenda as a PR body does,
-  read the PR's reviews and comments with the commit each was written on. Check each against the
-  head: one fixed is not reported again, one open is carried into the report, and one its author
-  declined is answered, not repeated (`references/rounds.md#disprove-a-decline`).
+  read the PR's reviews and comments with the commit each was written on, or a conversation
+  comment's time. Check each against the head: one fixed is not reported again, one open is
+  carried into the report, and one its author declined is answered, not repeated
+  (`references/rounds.md#disprove-a-decline`).
 - **Why.** A review requested changes while later work went on as though the PR only awaited an
-  approval, seen only when a status check happened to print it (#1169). #2179's conversation holds
-  three `nit:` findings that the review comments' path does not list.
+  approval, seen only when a status check happened to print it (#1169). #2179's conversation held
+  three `nit:` findings the review comments' path did not list (#2379).
 - **Probe.** `gh api --paginate repos/dexpace/morphic/pulls/<N>/reviews --jq '.[] | [.user.login, .state, .commit_id] | @tsv'`,
-  the same path ending `comments`, and the conversation's at `issues/<N>/comments`.
+  the same path ending `comments`, and `issues/<N>/comments`, printing `.created_at` for the
+  commit it lacks.
 
 ## Disprove the fact a decline rests on, as a finding
 `disprove-a-decline`
