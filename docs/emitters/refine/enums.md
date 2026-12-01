@@ -50,6 +50,17 @@ anonymous enums of `null` alone, each reached only through nullable references, 
 `result` among them ([enum-const](../../compilers/openapi.md#enum-const); spec @86556f6f), and none
 named. T-36 holds the rule.
 
+## A member the enum's bounds refuse
+
+An enum's `Constraints` ([enums](../../ir/enums.md#bounds)) can refuse a member it lists:
+`{type: string, enum: [a, abcd], maxLength: 3}` compiles to a closed `Enum` of both members with
+`MaxLength` 3, `abcd` kept, and no finding. The member list says what the document names and the
+bounds what it admits, and neither edits the other, so a closed enum keeps a constant for each
+member, `abcd` included, which decodes as the member it names, and its `Validate()` refuses the
+value by the enum's bounds like any other value of a bounded type
+([constraints](constraints.md)). A refiner never drops a member the bounds refuse, nor narrows the
+bounds to the members, since either changes what the document says.
+
 ## A member on the wire
 
 A member's wire form is its `WireName` where it has one, else its `Value` as the JSON kind its
