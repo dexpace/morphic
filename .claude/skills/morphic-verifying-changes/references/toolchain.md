@@ -222,7 +222,7 @@
   was killed started another (#2379).
 - **Probe.** With `k` defined, `bash -c 'echo 1 | xargs -I{} timeout 30 sleep 29' & sleep 1; kill -STOP $!; k $!`
   lists `xargs`, `timeout` and `sleep`, where `pgrep -P $!` lists `xargs` alone (on macOS,
-  `gtimeout`).
+  `gtimeout`); end them by the Rule's `kill -KILL`, as they stay stopped.
 
 ## Spell a class in `git grep -E` the POSIX way, and control every zero
 `git-grep-posix-classes`
