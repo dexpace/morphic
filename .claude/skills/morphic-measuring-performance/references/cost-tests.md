@@ -102,8 +102,7 @@ gives. A clock does none of that reliably; a counter does.
 - **Rule.** Count through, in order: the code's own budget
   (`references/cost-tests.md#count-work-not-wall-clock`) or seam
   (`references/cost-tests.md#counting-seam-for-optimizations`); a seam the change adds that
-  production sets and a test replaces or wraps, since a parameter only tests set is an option with
-  no production caller
+  production sets and a test replaces or wraps, never a parameter only tests set
   (`.claude/skills/morphic-designing-code/references/design-rules.md#no-forwarding-layer`); failing
   both, no test, but statement counts from a coverage profile at n, 2n and 4n in the PR body
   (`references/finding-cost.md#attribute-by-statement-counts`), the gap no test holds stated as
