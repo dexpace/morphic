@@ -120,14 +120,14 @@ func intersectionVerdict(bounds ConstraintIntersection, value *Value, depth int)
 }
 
 // keywordBinds reports whether keyword bounds a value of kind: a number's
-// bounds and digits a number, a length or a pattern a text, a length bytes too,
-// an item count a list and a member count an object. Every other kind JSON
-// Schema leaves the keyword to ignore.
+// bounds and digits a number, an infinity or NaN, a length or a pattern a
+// text, a length bytes too, an item count a list and a member count an
+// object. Every other kind JSON Schema leaves the keyword to ignore.
 func keywordBinds(keyword ConstraintKeyword, kind ValueKind) bool {
 	switch keyword {
 	case ConstraintKeywordMin, ConstraintKeywordExclusiveMin, ConstraintKeywordMax, ConstraintKeywordExclusiveMax,
 		ConstraintKeywordMultipleOf, ConstraintKeywordPrecision, ConstraintKeywordScale:
-		return kind == ValueNumber
+		return kind == ValueNumber || isNonFinite(kind)
 	case ConstraintKeywordMinLength, ConstraintKeywordMaxLength:
 		return kind == ValueString || kind == ValueBytes
 	case ConstraintKeywordPattern, ConstraintKeywordPatternMessage:
@@ -160,8 +160,8 @@ func constraintsVerdict(constraints *Constraints, value *Value, depth int) verdi
 		return admitted()
 	}
 	switch value.Kind {
-	case ValueNumber:
-		return numberVerdict(constraints, value.Number)
+	case ValueNumber, ValueInfinity, ValueNegativeInfinity, ValueNaN:
+		return numberVerdict(constraints, value)
 	case ValueString:
 		judged := verdictOf(within(int64(utf8.RuneCountInString(value.String)), constraints.MinLength, constraints.MaxLength))
 		if constraints.Pattern != "" {
@@ -178,21 +178,25 @@ func constraintsVerdict(constraints *Constraints, value *Value, depth int) verdi
 		return judged
 	case ValueObject:
 		return verdictOf(within(int64(len(value.Object)), constraints.MinProperties, constraints.MaxProperties))
-	case ValueNull, ValueBool, ValueSymbol, ValueRefKind, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
+	case ValueNull, ValueBool, ValueSymbol, ValueRefKind, ValueConstructor:
 		return admitted()
 	default:
 		return admitted()
 	}
 }
 
-// numberVerdict judges a number against the numeric keywords of constraints:
-// each bound, then multipleOf (MultipleOfAdmits), and a precision or a scale, which
-// ir does not read, as unknown. A bound or a number no Decimal holds is
-// unknown too.
-func numberVerdict(constraints *Constraints, number BigVal) verdict {
-	decimal, err := number.Decimal()
-	if err != nil {
-		return undecided()
+// numberVerdict judges a number, an infinity or NaN against the numeric
+// keywords of constraints: each bound (numericOrder), then multipleOf
+// (multipleOfVerdict), and a precision or a scale, which ir does not read, as
+// unknown. A bound or a number no Decimal holds is unknown too.
+func numberVerdict(constraints *Constraints, value *Value) verdict {
+	var decimal Decimal
+	if value.Kind == ValueNumber {
+		read, err := value.Number.Decimal()
+		if err != nil {
+			return undecided()
+		}
+		decimal = read
 	}
 	judged := admitted()
 	for _, bound := range []struct {
@@ -212,20 +216,49 @@ func numberVerdict(constraints *Constraints, number BigVal) verdict {
 			judged = judged.and(undecided())
 			continue
 		}
-		judged = judged.and(verdictOf(bound.holds(decimal.Cmp(limit))))
+		order, ordered := numericOrder(value.Kind, decimal, limit)
+		judged = judged.and(verdictOf(ordered && bound.holds(order)))
 	}
 	if constraints.MultipleOf != nil {
-		step, err := constraints.MultipleOf.Decimal()
-		if err != nil {
-			judged = judged.and(undecided())
-		} else {
-			judged = judged.and(verdict{admission: MultipleOfAdmits(step, decimal)})
-		}
+		judged = judged.and(multipleOfVerdict(*constraints.MultipleOf, value.Kind, decimal))
 	}
 	if constraints.Precision != nil || constraints.Scale != nil {
 		judged = judged.capped()
 	}
 	return judged
+}
+
+// numericOrder is how a value of kind, decimal where it is a number, compares
+// with a finite limit, as Decimal.Cmp answers: an infinity lies past every
+// limit on its side, and NaN is ordered against none, so ordered is false and
+// no bound holds it.
+func numericOrder(kind ValueKind, decimal, limit Decimal) (order int, ordered bool) {
+	switch kind {
+	case ValueInfinity:
+		return 1, true
+	case ValueNegativeInfinity:
+		return -1, true
+	case ValueNaN:
+		return 0, false
+	default:
+		return decimal.Cmp(limit), true
+	}
+}
+
+// multipleOfVerdict judges a value of kind, decimal where it is a number,
+// against the step multipleOf: a number as MultipleOfAdmits says, and an
+// infinity or NaN, which no division by a step makes an integer, refused. A
+// step no Decimal holds is unknown.
+func multipleOfVerdict(multipleOf BigVal, kind ValueKind, decimal Decimal) verdict {
+	step, err := multipleOf.Decimal()
+	switch {
+	case err != nil:
+		return undecided()
+	case kind != ValueNumber:
+		return refused()
+	default:
+		return verdict{admission: MultipleOfAdmits(step, decimal)}
+	}
 }
 
 // within reports whether n lies between the inclusive counts low and high,

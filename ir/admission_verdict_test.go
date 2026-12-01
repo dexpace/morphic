@@ -83,6 +83,52 @@ func TestConstraintsAdmit_JudgesEachKeyword(t *testing.T) {
 	}
 }
 
+// TestConstraintsAdmit_JudgesAnInfinityOrNaNByTheNumericKeywords pins the
+// non-finite values against each numeric keyword: an infinity lies past every
+// limit on its side, so it passes each bound below it and fails each above,
+// NaN is ordered against no limit, so it fails every bound, and neither is a
+// multiple of a step. NaN under no numeric keyword is admitted, a precision or
+// a scale leaves a yes unknown, and a bound no Decimal reads is unknown.
+func TestConstraintsAdmit_JudgesAnInfinityOrNaNByTheNumericKeywords(t *testing.T) {
+	t.Parallel()
+	infinity, negativeInfinity, nan := ir.Value{Kind: ir.ValueInfinity}, ir.Value{Kind: ir.ValueNegativeInfinity}, ir.Value{Kind: ir.ValueNaN}
+	minimum, exclusiveMinimum := &ir.Constraints{Min: new(ir.BigVal("-1e300"))}, &ir.Constraints{ExclusiveMin: new(ir.BigVal("-1e300"))}
+	maximum, exclusiveMaximum := &ir.Constraints{Max: new(ir.BigVal("1e300"))}, &ir.Constraints{ExclusiveMax: new(ir.BigVal("1e300"))}
+	step := &ir.Constraints{MultipleOf: new(ir.BigVal("1e-300"))}
+	for _, tc := range []struct {
+		name        string
+		constraints *ir.Constraints
+		value       ir.Value
+		want        ir.Admission
+	}{
+		{"an infinity, above a minimum", minimum, infinity, ir.AdmitsYes},
+		{"an infinity, above an exclusive minimum", exclusiveMinimum, infinity, ir.AdmitsYes},
+		{"an infinity, past a maximum", maximum, infinity, ir.AdmitsNo},
+		{"an infinity, past an exclusive maximum", exclusiveMaximum, infinity, ir.AdmitsNo},
+		{"an infinity, off a step", step, infinity, ir.AdmitsNo},
+		{"a negative infinity, below a minimum", minimum, negativeInfinity, ir.AdmitsNo},
+		{"a negative infinity, below an exclusive minimum", exclusiveMinimum, negativeInfinity, ir.AdmitsNo},
+		{"a negative infinity, within a maximum", maximum, negativeInfinity, ir.AdmitsYes},
+		{"a negative infinity, within an exclusive maximum", exclusiveMaximum, negativeInfinity, ir.AdmitsYes},
+		{"a negative infinity, off a step", step, negativeInfinity, ir.AdmitsNo},
+		{"NaN, against a minimum", minimum, nan, ir.AdmitsNo},
+		{"NaN, against an exclusive minimum", exclusiveMinimum, nan, ir.AdmitsNo},
+		{"NaN, against a maximum", maximum, nan, ir.AdmitsNo},
+		{"NaN, against an exclusive maximum", exclusiveMaximum, nan, ir.AdmitsNo},
+		{"NaN, off a step", step, nan, ir.AdmitsNo},
+		{"NaN, under no numeric keyword", &ir.Constraints{MaxLength: new(int64(0)), MaxItems: new(int64(0))}, nan, ir.AdmitsYes},
+		{"an infinity, beside a precision ir does not read", &ir.Constraints{Precision: new(int64(5))}, infinity, ir.AdmitsUnknown},
+		{"an infinity, past a maximum beside a scale", &ir.Constraints{Max: new(ir.BigVal("1")), Scale: new(int64(2))}, infinity, ir.AdmitsNo},
+		{"an infinity, against a bound outside the grammar", &ir.Constraints{Max: new(ir.BigVal("1p4"))}, infinity, ir.AdmitsUnknown},
+		{"NaN, against a step outside the grammar", &ir.Constraints{MultipleOf: new(ir.BigVal("2p1"))}, nan, ir.AdmitsUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, ir.ConstraintsAdmit(tc.constraints, tc.value))
+		})
+	}
+}
+
 // TestCanonicalValueSpelling_SpellsOneJSONValueOneWay pins the one spelling
 // two values are compared by: a number by its value, an object whatever the
 // order of its members, duplicate names among them, a string apart from the

@@ -170,14 +170,52 @@ func TestValidate_ADefaultIsHeldToTheBoundsOfItsShape(t *testing.T) {
 		{"a number over its maximum", intT, number("5"), numeric("", "", "4", ""), 1},
 		{"a number at an exclusive maximum", intT, number("4"), numeric("", "", "", "4"), 1},
 		{"a number at its maximum", intT, number("4"), numeric("", "", "4", ""), 0},
-		{"an infinity under bounds on numbers", ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveFloat64)},
-			&ir.Value{Kind: ir.ValueInfinity}, numeric("", "", "4", ""), 0},
+		{"an infinity past a maximum", ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveFloat64)},
+			&ir.Value{Kind: ir.ValueInfinity}, numeric("", "", "4", ""), 1},
 		{"a number that does not parse", intT, number("x"), numeric("", "", "4", ""), 0},
 		{"a bool under bounds", boolT, &ir.Value{Kind: ir.ValueBool}, lengths(0, 1), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			got := found(t, shapesDoc(property("property/a/x", tc.typ, func(property *ir.Property) { property.Default = tc.def; property.Constraints = tc.c })), defaultCode)
+			assert.Len(t, got, tc.want, "%v", got)
+		})
+	}
+}
+
+// TestValidate_AnInfinityOrNaNIsHeldToTheNumericBounds holds a non-finite
+// default to the numeric bounds its position declares, as the value admission
+// reader judges it: an infinity lies past every limit on its side, NaN within
+// none and neither on a step, and NaN under no numeric bound is a value of a
+// float. At a number of no IEEE 754 kind, none is a value.
+func TestValidate_AnInfinityOrNaNIsHeldToTheNumericBounds(t *testing.T) {
+	t.Parallel()
+	float64T, numberT := ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveFloat64)}, ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveNumber)}
+	infinity, negativeInfinity, nan := &ir.Value{Kind: ir.ValueInfinity}, &ir.Value{Kind: ir.ValueNegativeInfinity}, &ir.Value{Kind: ir.ValueNaN}
+	for _, tc := range []struct {
+		name string
+		typ  ir.TypeRef
+		def  *ir.Value
+		c    *ir.Constraints
+		want int
+	}{
+		{"an infinity above a minimum", float64T, infinity, numeric("4", "", "", ""), 0},
+		{"an infinity past an exclusive maximum", float64T, infinity, numeric("", "", "", "4"), 1},
+		{"a negative infinity within a maximum", float64T, negativeInfinity, numeric("", "", "4", ""), 0},
+		{"a negative infinity below a minimum", float64T, negativeInfinity, numeric("4", "", "", ""), 1},
+		{"a negative infinity below an exclusive minimum", float64T, negativeInfinity, numeric("", "4", "", ""), 1},
+		{"an infinity off a step", float64T, infinity, withMultiple(&ir.Constraints{}, "2"), 1},
+		{"NaN under a minimum", float64T, nan, numeric("4", "", "", ""), 1},
+		{"NaN under a maximum", float64T, nan, numeric("", "", "4", ""), 1},
+		{"NaN off a step", float64T, nan, withMultiple(&ir.Constraints{}, "2"), 1},
+		{"NaN under a length alone", float64T, nan, lengths(0, 1), 0},
+		{"an infinity at a number", numberT, infinity, nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc := shapesDoc(property("property/a/x", tc.typ, func(property *ir.Property) { property.Default = tc.def; property.Constraints = tc.c }))
+			doc.Types[numberT.Target] = &ir.Primitive{ID: numberT.Target, PrimitiveKind: ir.PrimitiveNumber}
+			got := found(t, doc, defaultCode)
 			assert.Len(t, got, tc.want, "%v", got)
 		})
 	}

@@ -231,8 +231,7 @@ func (s *valueSite) admitted(value *ir.Value, sh shape, bounds boundSets) string
 // apart and which reading stands is not settled, and false for any other
 // value, which the reader judges: at bytes, a value of another kind than
 // bytes or a string is refused and a string, which an encoding writes, is not
-// measured; a non-finite number at a number and a number no Decimal holds,
-// which irverify reports, are not judged.
+// measured; a number no Decimal holds, which irverify reports, is not judged.
 func readApart(value *ir.Value, sh shape, target ir.TypeID) (string, bool) {
 	switch {
 	case sh == shapeBytes && value.Kind != ir.ValueBytes:
@@ -240,8 +239,6 @@ func readApart(value *ir.Value, sh shape, target ir.TypeID) (string, bool) {
 			return "", true
 		}
 		return "is " + kindWords(value.Kind) + ", and " + string(target) + " holds " + shapeWords(sh), true
-	case sh == shapeNumber && value.Kind != ir.ValueNumber && admits(sh, value.Kind):
-		return "", true
 	case (sh == shapeNumber || sh == shapeInteger) && value.Kind == ir.ValueNumber:
 		_, err := value.Number.Decimal()
 		return "", err != nil

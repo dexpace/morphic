@@ -268,6 +268,32 @@ func TestValueAdmissionReader_AdmitsTheInfinitiesAndNaNAtAFloat(t *testing.T) {
 	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/numbers"), nonFinite))
 }
 
+// TestValueAdmissionReader_HoldsTheInfinitiesAndNaNToTheBoundsOfAFloat pins
+// the reader over a float64 that an alias chain bounds and over one a position
+// bounds: each judges an infinity and NaN by the numeric keywords
+// (ConstraintsAdmit), and a maximum the chain states no one value of leaves
+// what would be a yes unknown, an infinity being a value it binds.
+func TestValueAdmissionReader_HoldsTheInfinitiesAndNaNToTheBoundsOfAFloat(t *testing.T) {
+	t.Parallel()
+	float64Ref := primitiveRef(ir.PrimitiveFloat64)
+	reader := readerOver(admissionTypes(
+		&ir.Primitive{ID: float64Ref.Target, PrimitiveKind: ir.PrimitiveFloat64},
+		aliasOf("type/positive", float64Ref, &ir.Constraints{Min: new(ir.BigVal("0"))}),
+		aliasOf("type/near", refTo("type/far"), &ir.Constraints{Max: new(ir.BigVal("5"))}),
+		aliasOf("type/far", float64Ref, &ir.Constraints{Max: new(ir.BigVal("1p4"))}),
+	), nil)
+	infinity, negativeInfinity, nan := ir.Value{Kind: ir.ValueInfinity}, ir.Value{Kind: ir.ValueNegativeInfinity}, ir.Value{Kind: ir.ValueNaN}
+	atMost := &ir.Constraints{Max: new(ir.BigVal("4"))}
+
+	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/positive"), infinity), "above the chain's minimum")
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/positive"), negativeInfinity), "below it")
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/positive"), nan), "NaN against it")
+	assert.Equal(t, ir.AdmitsNo, reader.AdmitsAtPosition(float64Ref, atMost, infinity), "past the position's maximum")
+	assert.Equal(t, ir.AdmitsYes, reader.AdmitsAtPosition(float64Ref, atMost, negativeInfinity), "within it")
+	assert.Equal(t, ir.AdmitsNo, reader.AdmitsAtPosition(float64Ref, atMost, nan), "NaN against it")
+	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/near"), negativeInfinity), "beside a maximum no one value states")
+}
+
 // TestParsesRFC3339_ReadsEachProduction pins the four RFC 3339 §5.6
 // productions the IR's time primitives and a held time format read: a
 // partial-time and a local date-time carry no offset, a full-time and a

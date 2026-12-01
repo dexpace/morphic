@@ -41,14 +41,14 @@ not accidentally. `constructor` captures values built by named scalar constructo
 (`utcDateTime.now()`, `plainDate.fromISO("2024-05-06")`) — inherently non-literal, so compilers
 must not fold them.
 
-`inf`, `neginf` and `nan` are the IEEE 754 values no `BigVal` holds, each a kind of its own with no
-payload. A protobuf field may default to `inf`, `-inf` or `nan`, and every target language with an
-IEEE float type has a constant for each, so a source stating one is lossless only if the value
-channel can too. They are kinds rather than a flag on `number`, so a consumer switching on `Kind`
-meets them as kinds it must handle, never as a `number` whose `Number` is empty; a NaN keeps no
-payload bits, which no source format states. Keeping the decimal channel finite is still the rule:
-`BigVal` stays a JSON number, and `ir.Decimal` never reads one of these. No JSON instance is
-non-finite, so no OpenAPI or AsyncAPI document lowers to them.
+`infinity`, `negative-infinity` and `nan` are the IEEE 754 values no `BigVal` holds, each a kind of
+its own with no payload. A protobuf field may default to `inf`, `-inf` or `nan`, and every target
+language with an IEEE float type has a constant for each, so a source stating one is lossless only
+if the value channel can too. They are kinds rather than a flag on `number`, so a consumer switching
+on `Kind` meets them as kinds it must handle, never as a `number` whose `Number` is empty; a NaN
+keeps no payload bits, which no source format states. Keeping the decimal channel finite is still
+the rule: `BigVal` stays a JSON number, and `ir.Decimal` never reads one of these. No JSON instance
+is non-finite, so no OpenAPI or AsyncAPI document lowers to them.
 
 ## Admission verdicts
 
@@ -71,7 +71,12 @@ one judge of a kind's grammar) and whether a value is a multiple of a `MultipleO
 (`ir.MultipleOfAdmits`). A kind with no judge answers unknown: `bytes`, whose values an encoding
 writes, and a kind ir does not declare. The IEEE 754 kinds (`float32`, `float64`, `float` and
 `decimal128`) admit a value of kind `infinity`, `negative-infinity` or `nan`, which no other kind
-but `any` admits ([containment](./primitives.md#containment)).
+but `any` admits ([containment](./primitives.md#containment)). Against a type's or a position's
+numeric bounds an infinity lies past every limit on its side: `infinity` meets every minimum and
+exclusive minimum and fails every maximum and exclusive maximum, and `negative-infinity` the
+reverse. `nan` is ordered against no limit, so it fails every bound and is admitted only where none
+applies. Neither is a multiple of a `MultipleOf` step, no division by one making it an integer, and
+beside a `Precision` or a `Scale` a yes is unknown, as it is for a number.
 
 Two facts are in the terms of the source format the IR was compiled from, which ir holds no grammar
 of: an `Encoding` naming a format, and an `Unmodeled` entry kept under `no_ir_home`, a keyword with
@@ -95,9 +100,9 @@ the bounds of the type, of the alias scalars it reaches and of the position, `Mu
 `UniqueItems` among them, an enum's bounds over a member it lists, a union by its variants, a `Model`
 by its composition, a list's elements and an object's members. These readings stay `pass`'s own, the
 reader's being another and which stands not yet settled: a value of another kind than bytes or a
-string is refused at a `bytes` type, a string there is not measured, a non-finite number at a number
-type is not judged, nor is a number no `Decimal` holds, which `irverify` reports; and a symbol at a
-string type is judged as the text it holds. The reader asks no source format here,
+string is refused at a `bytes` type, a string there is not measured, a number no `Decimal` holds,
+which `irverify` reports, is not judged, and a symbol at a string type is judged as the text it
+holds. The reader asks no source format here,
 so a value only an entry kept verbatim would refuse is not reported. Nor does it refuse a value a fact
 it cannot read may admit: one of another kind than a container or a `Model` a heuristic shaped
 (`Provenance.Inferred`), here at the position too; a member a `Model` closed after composition does
