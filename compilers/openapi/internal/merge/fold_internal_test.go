@@ -476,6 +476,8 @@ func TestFold_DropRecordsAlternateMessageForAnonymousLoser(t *testing.T) {
 		{"disjoint primitive records nothing", relDisjoint, primLoser, true, string(primLoser), "", ""},
 		{"overlap anonymous records alternate", relOverlap, inlineAnon, true, "give types type/primitive/string and " + string(inlineAnon), "whose values overlap", string(inlineAnon)},
 		{"overlap primitive records nothing", relOverlap, primLoser, true, "give types type/primitive/string and " + string(primLoser), "", ""},
+		{"undecided anonymous records alternate", relUndecided, inlineAnon, true, "give types type/primitive/string and " + string(inlineAnon), "cannot show to share a value or to share none", string(inlineAnon)},
+		{"undecided primitive records nothing", relUndecided, primLoser, true, "give types type/primitive/string and " + string(primLoser), "", ""},
 		{"uncompared anonymous records alternate", relUnrelated, inlineAnon, true, "give types type/primitive/string and " + string(inlineAnon), "that the merge does not compare", string(inlineAnon)},
 		{"uncompared primitive records nothing", relUnrelated, primLoser, true, "give types type/primitive/string and " + string(primLoser), "", ""},
 	} {

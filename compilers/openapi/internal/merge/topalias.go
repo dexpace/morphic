@@ -27,9 +27,9 @@ func topAliasAgainstKind(j typeJudge, td ir.TypeDef, tdKind valueKind, sites []i
 	if !read {
 		return relUnrelated, false
 	}
-	own, exact := j.sites.walk.Admits(scalar.Provenance, kind)
+	own, exact := sourceAdmission(j.sites.walk, scalar.Provenance, kind)
 	switch {
-	case exact && own == AdmitsNoneOfKind || below.none:
+	case own == AdmitsNoneOfKind || below.none:
 		return relDisjoint, true
 	case !exact:
 		return relUndecided, true

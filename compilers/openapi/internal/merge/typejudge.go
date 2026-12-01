@@ -467,18 +467,20 @@ func chainsAsking(registryValue registry, walk FieldDeclarationContext, start ir
 // of kind (sourceAdmission): where the read cannot tell, the structure stays
 // disjoint from the other type.
 func sourceAdmits(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) bool {
-	return sourceAdmission(walk, at, kind) == AdmitsEveryOfKind
+	admission, _ := sourceAdmission(walk, at, kind)
+	return admission == AdmitsEveryOfKind
 }
 
 // sourceAdmission is what the source written at at admits of the instances of
-// kind, by a read of walk's (FieldDeclarationContext.Admits): one that does not
-// follow all the source writes decides nothing, read as admitting some.
-func sourceAdmission(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) KindAdmission {
-	admission, exact := walk.Admits(at, kind)
+// kind, by a read of walk's (FieldDeclarationContext.Admits), and whether that
+// read follows all the source writes: one that does not decides nothing, read
+// as admitting some.
+func sourceAdmission(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) (admission KindAdmission, exact bool) {
+	admission, exact = walk.Admits(at, kind)
 	if !exact {
-		return AdmitsSomeOfKind
+		return AdmitsSomeOfKind, false
 	}
-	return admission
+	return admission, true
 }
 
 // primitiveInstance returns the kind of JSON instance a value of primitiveKind
