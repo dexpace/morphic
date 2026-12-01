@@ -103,7 +103,7 @@ func retiredIn(rel string, text []byte) []string {
 }
 
 // TestRetiredCitations_ReportsEachForm plants each spelling the page was cited
-// by, and its name alone, beside citations of the tree and words that end in
+// by, and its name alone, beside citations of the tree and a word that ends in
 // the name, in the root and in a skill.
 func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 	t.Parallel()
