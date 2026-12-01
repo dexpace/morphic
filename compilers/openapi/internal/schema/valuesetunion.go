@@ -15,13 +15,13 @@ import (
 const maxValueSetSchemas = 256
 
 // readValueSetUnion is the reading of elected, the union the conjunction c
-// elects, where every branch of it is a value set (pureValueSets) and rest,
-// the rest of c, states one: the union is one value-set conjunct, the union
-// of its branches' members, a oneOf's those one branch alone holds. Where the rest's members all satisfy it, it says
-// nothing; else the body's node holds what the two share, the closed empty
-// Enum where they share none, each branch sharing no member dead
-// (docs/compilers/openapi.md#allof-refinement). It returns false for any
-// other union, which the branches' kinds decide.
+// elects, where every branch is a value set (pureValueSets) and rest, the rest
+// of c, states one: the union is one value-set conjunct, its branches'
+// members, a oneOf's those one branch alone holds. Where the rest's members
+// all satisfy it, it says nothing, unless a branch says what the set does not
+// (branchesSayNothingBeside); else the body's node holds what the two share,
+// each branch sharing no member dead (docs/compilers/openapi.md#allof-refinement).
+// It returns false for any other union, which the branches' kinds decide.
 func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, elected conjunctionUnion, rest conjunctionRest,
 ) (unionReading, bool) {
 	if len(c.passed()) > 0 || !pureValueSets(loweringContext, elected.branches()) {
@@ -40,14 +40,21 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 		return unionReading{}, false
 	}
 	out := unionReading{dead: make([]bool, len(elected.branches())), lifted: -1}
-	if admissionReaderValue.setWithin(rest.set, union) {
+	within := admissionReaderValue.setWithin(rest.set, union)
+	if within && branchesSayNothingBeside(loweringContext, elected.branches()) {
 		out.standing = unionSaysNothing
 		return out, true
 	}
 	for i, b := range elected.branches() {
 		out.dead[i] = admissionReaderValue.of(loweringContext.Statements().Subschema(b)).and(rest.set).size() == 0
 	}
-	out.standing, out.setMeet, out.meets = unionKeptByBody, rest.set.and(union), true
+	out.standing = unionKeptByBody
+	if within {
+		// A branch says what the set does not, which the union kept holds;
+		// the set stands whole.
+		return out, true
+	}
+	out.setMeet, out.meets = rest.set.and(union), true
 	return out, true
 }
 

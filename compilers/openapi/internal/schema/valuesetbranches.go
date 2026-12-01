@@ -41,13 +41,14 @@ type setMember struct {
 }
 
 // judgeSetMembers is out, the reading of elected, a union of typed branches
-// the conjunction c of schema elects, decided instead by the members of the
-// value set rest states, each judged against the union (judgeMembers): where
-// every member satisfies it, it says nothing; where it refuses some, or every
-// one, the position's node holds the others, the union kept and each refused
-// member reported (docs/compilers/openapi.md#union-beside-structure). A member
-// the reader cannot judge is no refusal, so where none is refused, or the
-// judgments pass their bound, out stands as the branches' kinds read it.
+// the conjunction c of schema elects, decided by the members of the value set
+// rest states, each judged against it (judgeMembers): where every member
+// satisfies it, it says nothing, unless a branch says what the set does not
+// (branchesSayNothingBeside); where it refuses some, or all, the position's
+// node holds the others, the union kept and each refusal reported
+// (docs/compilers/openapi.md#union-beside-structure). An unknown member is no
+// refusal: where none is refused, or the judgments pass their bound, out
+// stands as the branches' kinds read it.
 func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, elected conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
@@ -63,6 +64,11 @@ func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c c
 	switch {
 	case !judged, len(judgments.refused) == 0 && judgments.unknown:
 		return out
+	case len(judgments.refused) == 0 && !branchesSayNothingBeside(loweringContext, elected.branches()):
+		// Every member satisfies the union, but a branch says what the set
+		// does not, a note or an extension: the union is kept.
+		out.standing, out.kind = unionKeptByBody, ""
+		return out
 	case len(judgments.refused) == 0:
 		return unionReading{dead: make([]bool, len(out.dead)), lifted: -1, standing: unionSaysNothing}
 	}
@@ -74,6 +80,50 @@ func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c c
 		out.setMeet.values[member.key] = kind
 	}
 	return out
+}
+
+// branchesSayNothingBeside reports whether a union of branches every member
+// of the value set beside it satisfies says nothing that set does not: every
+// key each branch, or a union it nests, writes is a kind, a value set, a
+// bound, a $ref or a union, which the judgment read, or says nothing
+// (keySaysNothing) and is no note and no extension, which the union alone
+// holds. A read past maxValueSetSchemas says something.
+func branchesSayNothingBeside(loweringContext lowering.Ctx, branches []statement.Subschema) bool {
+	pending := slices.Clone(branches)
+	for read := 0; len(pending) > 0; read++ {
+		if read == maxValueSetSchemas {
+			return false
+		}
+		st := loweringContext.Statements().Subschema(pending[len(pending)-1])
+		pending = pending[:len(pending)-1]
+		if !stated(st.Schema) {
+			continue
+		}
+		if slices.ContainsFunc(st.Keys, func(key statement.Key) bool {
+			return hasKey(st.Schema, key.Name) && !saysNothingBesideTheSet(st.Schema, key)
+		}) {
+			return false
+		}
+		choice := st.ChoiceKeywords()
+		pending = append(pending, choice.OneOf...)
+		pending = append(pending, choice.AnyOf...)
+	}
+	return true
+}
+
+// saysNothingBesideTheSet reports whether key, written on a branch of a union
+// every member of the value set beside it satisfies, says nothing that set
+// does not (branchesSayNothingBeside).
+func saysNothingBesideTheSet(schema *statement.Schema, key statement.Key) bool {
+	switch {
+	case key.Slot == specrules.SlotNotes || strings.HasPrefix(key.Name, "x-"):
+		return false
+	case key.Slot == specrules.SlotKinds, key.Slot == specrules.SlotValues, key.Slot == specrules.SlotNumber,
+		key.Slot == specrules.SlotText, key.Slot == specrules.SlotReference, key.Slot == specrules.SlotChoice:
+		return true
+	default:
+		return keySaysNothing(schema, key)
+	}
 }
 
 // writesTypedBranch reports whether some one of branches is no value set

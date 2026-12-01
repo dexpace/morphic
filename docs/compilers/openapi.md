@@ -2721,7 +2721,9 @@ value, a note, an extension, an anchor, an identifier or a comment among what sa
 conjunct, the members of its branches, a `oneOf`'s those one branch alone holds, beside an `enum` or
 `const` in every spelling: where every member of the rest's set lies within it, it says nothing and
 is neither kept nor reported, so `{allOf: [{anyOf: [{enum: [s1, s2]}, {enum: [p]}]}, {enum: [s1,
-p]}]}` is the `Enum` of `s1` and `p`; where some do, the position is the `Enum` of those, or the
+p]}]}` is the `Enum` of `s1` and `p`, but where a branch, or a union it nests, writes a note or an
+extension, which keeps the union beside the set as written
+([`union-beside-structure`](#union-beside-structure)); where some do, the position is the `Enum` of those, or the
 `Union` of their literals where they are of several kinds, keeping the rest's `enum`, the union
 kept once and each branch holding none of them named dead at the union keyword, as beside a body that
 is no object ([`union-beside-structure`](#union-beside-structure)), so `{allOf: [{anyOf: [{enum: [a,
@@ -5004,6 +5006,12 @@ members are judged whatever kinds of value they are. Where every member satisfie
 nothing: it is neither kept nor reported, nor are its dead branches, and the position is the value
 set, in every spelling, written flat, bare, beside an `allOf` or on its entry: `{type: string, enum:
 [a, b], oneOf: [{type: string}, {type: integer}]}` is the `Enum` of `a` and `b` keeping nothing.
+That holds only where every key each branch writes says nothing the set does not: a kind, a value
+set, a bound, a `$ref` or a union, which the judgment reads, or a key saying nothing of an instance
+that is no note and no extension. A note, an example among them, or an extension on a branch keeps
+the union once, as where it refuses a member, its dead branches reported, the position still the
+value set: `{enum: [a, b], oneOf: [{type: string, description: d}, {type: integer}]}` is the `Enum`
+of `a` and `b` keeping the `oneOf`.
 Where the union refuses some, the position is what a flat `enum` of the others lowers to, the `Enum`
 of them, or the `Union` of their literals where they are of several kinds
 ([`enum-const`](#enum-const)), and each member refused draws one `openapi/unsatisfiable-schema`
@@ -5148,6 +5156,7 @@ judged as one whose branches declare shape.
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
   `e2e.TestUnionBesideValueSet_TypedBranchesEveryMemberSatisfiesSayNothing`,
   `e2e.TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing`,
+  `e2e.TestUnionBesideValueSet_ABranchSayingMoreThanTheSetIsKept`,
   `e2e.TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum`,
   `e2e.TestUnionBesideValueSet_TypedBranchesRefusingEveryMemberLeaveNoValue`,
   `e2e.TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue`,

@@ -28,12 +28,12 @@ type typedSetRow struct {
 
 // TestTypedBranches_EachBranchIsReadOrLeftUnjudged holds what judging a value
 // set's members against a union of typed branches reads: `true`, `false`, a
-// $ref chain, a const, a member two oneOf branches admit and members of
-// several kinds are judged. A branch the kind-inference policy read, a `not`,
-// a format, a content keyword, an enum beside a const, a value no JSON holds,
-// a $ref loop or landing nowhere, a null branch or a 3.0 flag leaves a member
-// unjudged, as do a list or null member, a second union, a const 3.0 lacks and
-// judgments past their bound: the union stands as its kinds read it.
+// $ref chain, a const, a member two oneOf branches admit and mixed kinds are
+// judged. Inferred kinds, a `not`, a format, a content keyword, an enum beside
+// a const, a value no JSON holds, a $ref loop or landing nowhere, a null
+// branch, a 3.0 flag, a list or null member, a second union, a const 3.0 lacks
+// and judgments past their bound leave members unjudged. A satisfied union
+// stays kept where a branch notes more, or its branches' read is cut.
 func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 	t.Parallel()
 	// The judgments are a member against a branch each: 16 by 256 take the
@@ -74,6 +74,9 @@ func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 			"Passed":      {"{enum: [a, b], oneOf: [{type: string}, {type: integer}], anyOf: [{type: string}]}", both, true, ""},
 			"AtBound":     {"{enum: [" + strings.Join(members(16), ", ") + "], anyOf: [" + branches(256) + "]}", members(16), false, ""},
 			"PastBound":   {"{enum: [" + strings.Join(members(17), ", ") + "], anyOf: [" + branches(241) + "]}", members(17), true, ""},
+			"Noted":       {"{enum: [a, b], oneOf: [{type: string, description: d}, {type: integer}]}", both, true, ""},
+			"Anchored":    {"{enum: [a, b], oneOf: [{type: string, $anchor: s}, {type: integer}]}", both, false, ""},
+			"PastSchemas": {"{enum: [a], anyOf: [" + branches(257) + "]}", []string{"a"}, true, ""},
 		},
 		"3.0.3": {
 			"Later":   {"{enum: [a, b], oneOf: [{const: a}, {type: integer}]}", both, true, ""},

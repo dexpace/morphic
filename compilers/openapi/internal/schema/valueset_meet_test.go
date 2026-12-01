@@ -46,7 +46,8 @@ func enumStrings(t *testing.T, td ir.TypeDef, label string) []string {
 // branches are value sets beside a value set, flat, beside an allOf and on an
 // entry in either order, to one set conjunct, its branches' members, a oneOf's
 // those one branch alone holds: every member of the set within the union,
-// the union says nothing and is neither kept nor reported; some, the Enum of
+// the union says nothing and is neither kept nor reported, but where a branch
+// writes a note or an extension, which keeps it; some, the Enum of
 // those, the union kept with its branches sharing none named dead at it; none,
 // the closed empty Enum (docs/compilers/openapi.md#allof-refinement).
 func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
@@ -62,6 +63,9 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 		"OneDead":    {"oneOf: [{enum: [a]}, {const: b}, {enum: [c]}]", "enum: [a, z]", []string{"a"}, true, true},
 		"OneTwice":   {"oneOf: [{enum: [a, b]}, {enum: [b, c]}]", "enum: [b, c]", []string{"c"}, true, false},
 		"NestedSays": {"anyOf: [{enum: [s1, s2]}, {anyOf: [{enum: [p]}, {const: s1}]}]", "enum: [s1, p]", []string{"s1", "p"}, false, false},
+		"EveryNoted": {"anyOf: [{enum: [a, b], description: d}, {enum: [b, c]}]", "enum: [b, a]", []string{"b", "a"}, true, false},
+		"NestedExtended": {"anyOf: [{enum: [s1, s2]}, {anyOf: [{enum: [p], x-n: 1}, {const: s1}]}]", "enum: [s1, p]",
+			[]string{"s1", "p"}, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

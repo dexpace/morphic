@@ -101,6 +101,50 @@ func TestUnionBesideValueSet_TypedBranchesEveryMemberSatisfiesSayNothing(t *test
 	}
 }
 
+// TestUnionBesideValueSet_ABranchSayingMoreThanTheSetIsKept holds that a
+// union every member of the enum beside it satisfies is kept where a branch
+// writes what the set does not say, a note, an example or an extension, in
+// every spelling at 3.0 and 3.1: the position is the enum as written, keeping
+// the union once and not the enum, and no member is reported.
+func TestUnionBesideValueSet_ABranchSayingMoreThanTheSetIsKept(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		example := "example: zz"
+		if version == "3.1.0" {
+			example = "examples: [zz]"
+		}
+		rows := typedSetRows(map[string][2]string{
+			"Description": {"enum: [a, b]", "oneOf: [{type: string, description: d}, {type: integer}]"},
+			"Extension":   {"enum: [a, b]", "anyOf: [{type: string}, {type: integer, x-bar: 2}]"},
+			"Example":     {"enum: [a, b]", "oneOf: [{type: string, " + example + "}, {type: integer}]"},
+		})
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			readings := compileSpellingRowsWith(t, openapi.Options{}, version, []string{"T: {type: string}"}, rows)
+			requireOrderFree(t, readings, rows)
+			diags := compileTypedSetRows(t, version, rows)
+			for _, row := range rows {
+				keyword := "openapi:oneOf"
+				if row.name == "Extension" {
+					keyword = "openapi:anyOf"
+				}
+				for spelling := range row.spellings {
+					at := readings[false][row.name][spelling]["component"]
+					label := row.name + " " + spelling + " at " + version
+					require.Equal(t, ir.KindEnum, at.View.Kind, label)
+					assert.Equal(t, stringMembers("a", "b"), at.View.Members, label)
+					assert.Contains(t, at.View.Kept, keyword, label)
+					assert.NotContains(t, at.View.Kept, "openapi:enum", label)
+					prefix := "/components/schemas/" + row.name + "_" + spelling + typedSetEntry(spelling)
+					for _, member := range []string{"/enum/0", "/enum/1"} {
+						assert.Zero(t, unsatisfiableAt(diags, prefix+member), "%s %s", label, member)
+					}
+				}
+			}
+		})
+	}
+}
+
 // TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing holds the same
 // of a const, at 3.1, which defines it: the position is its Literal, keeping
 // nothing.
