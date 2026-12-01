@@ -104,16 +104,31 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `name-what-it-holds`
 
 - **Rule.** A name is long, literal and plain: the specification's term where it has one
-  (`foldingAllOfEntries`, not `voicesAmong`), the kind of thing it declares (`Measurements`, not
-  an `Index` that indexes nothing), a question for a bool (`HasFilename`), and its type's noun for a
+  (`foldingAllOfEntries`, not `voicesAmong`), the kind it declares (`Measurements`, not an
+  `Index` that indexes nothing), a question for a bool (`HasFilename`), and its type's noun for a
   parameter (`schema`, not `s`). One letter names only a loop counter, a receiver, a comparison
   pair or a standard-library convention (`t *testing.T`). A figurative word, an abbreviation or a
-  noun another package uses otherwise is renamed, not explained in a doc comment.
+  noun another package uses otherwise is renamed, not explained in a doc comment
+  (`references/design-rules.md#one-sense-per-word`).
 - **Why.** Names that needed their comments, and comments that needed other coined names, left
   the code and the compiled IR unreadable to their owner (#2130).
 - **Probe.** This lists a change's one-letter parameters, and
   `references/design-rules.md#read-each-declared-name` reads the rest:
   `git diff origin/main -- '*.go' | grep -nE '^\+func [A-Za-z][^(]*\((.*[, ])?[a-z] [*A-Za-z.]+[,)]'`.
+
+## Keep each defined word to the one sense its glossary gives it
+`one-sense-per-word`
+
+- **Rule.** A word that `docs/ir/README.md#words`, or the table of words the rules use opening
+  `docs/compilers/openapi.md`, defines keeps that sense in code, comments and documents. A change
+  needing a new term adds it to the table in the same change. A word the table retires is not
+  written again, bar a diagnostic code, rule key or code name that keeps it.
+- **Why.** At 7ac4686c7 (#2354), `docs/compilers/openapi.md` wrote *entry* for an `allOf` element
+  and for an Unmodeled entry and *stand* in several senses, and the schema code's comments coined
+  *voice* and *ledger*, which no document defined.
+- **Probe.** This lists a change's added lines writing a retired word, each read for a code name
+  or key:
+  `git diff origin/main -U0 | grep -E '^\+[^+]' | grep -iwE 'stand(s|ing)?|voices?|claims?|ledgers?|elect(s|ed|ion)?|beats?|winners?|losers?|keepers?|meets?|joins?|silent|inert|verdicts?'`.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`
