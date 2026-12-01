@@ -24,7 +24,7 @@ func Constraints(dst, src *ir.Constraints) *ir.Constraints {
 	if src == nil {
 		return dst
 	}
-	if met := ir.ConstraintIntersectionOf(dst).Intersect(ir.ConstraintIntersectionOf(src)).Constraints(); met != nil {
+	if met := ir.ConstraintIntersectionOf(dst).Intersect(ir.ConstraintIntersectionOf(src)).ConstraintsKeepingReceiverOnConflict(); met != nil {
 		return met
 	}
 	return &ir.Constraints{}

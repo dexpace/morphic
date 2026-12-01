@@ -357,6 +357,25 @@ func TestValueAdmissionReader_ReadsATopTypedMemberByItsAliasBounds(t *testing.T)
 	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/Top"), objectOf("p", nullValue())), "null under a member of the top type")
 }
 
+// TestValueAdmissionReader_HoldsAValueToTheBoundsAnAliasChainAgreesOn pins an
+// alias chain whose maximums no one value states, the nearer alias's 5 and the
+// farther one's, which no Decimal reads: neither refuses a number, which the
+// bound may still exclude, so one within the type answers unknown, past the
+// nearer maximum or not, and one the type refuses answers no.
+func TestValueAdmissionReader_HoldsAValueToTheBoundsAnAliasChainAgreesOn(t *testing.T) {
+	t.Parallel()
+	small := ir.PrimitiveTypeID(ir.PrimitiveUint8)
+	reader := readerOver(admissionTypes(
+		&ir.Primitive{ID: small, PrimitiveKind: ir.PrimitiveUint8},
+		aliasOf("type/near", refTo("type/far"), &ir.Constraints{Max: new(ir.BigVal("5"))}),
+		aliasOf("type/far", refTo(small), &ir.Constraints{Max: new(ir.BigVal("1p4"))}),
+	), nil)
+
+	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/near"), numberValue("100")), "past the nearer maximum")
+	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/near"), numberValue("3")), "within it")
+	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/near"), numberValue("300")), "past the type")
+}
+
 // recordingSourceFormat is a source format answering answer for every kept
 // entry and encoding, counting what it was asked.
 type recordingSourceFormat struct {

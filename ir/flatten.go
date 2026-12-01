@@ -217,7 +217,7 @@ func (f *flattener) memberCountBounds(root TypeID) *Constraints {
 		}
 	}
 	f.steps = steps
-	return joined.Constraints()
+	return joined.AgreedConstraints()
 }
 
 // walk reads the model id names and every model it composes in layout order.

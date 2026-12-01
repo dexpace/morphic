@@ -346,7 +346,7 @@ func TestAliasChainSegmentJoins_IntersectsAChainOfDistinctPatternsToOneConflict(
 
 	require.True(t, ok)
 	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, joined.ConflictingKeywords())
-	constraints := joined.Constraints()
+	constraints := joined.ConstraintsKeepingReceiverOnConflict()
 	require.NotNil(t, constraints)
 	assert.Equal(t, "^p119", constraints.Pattern, "the nearest alias's")
 	assert.Equal(t, new(int64(2)), constraints.MaxLength, "the far alias's bound joins beside")

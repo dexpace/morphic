@@ -24,7 +24,7 @@ func boundsRelation(a, b *ir.Constraints) relation {
 	if len(met.ConflictingKeywords()) > 0 {
 		return relMeet
 	}
-	aHolds, bHolds := sameBounds(met.Constraints(), a), sameBounds(met.Constraints(), b)
+	aHolds, bHolds := sameBounds(met.AgreedConstraints(), a), sameBounds(met.AgreedConstraints(), b)
 	switch {
 	case aHolds && bHolds:
 		return relSame

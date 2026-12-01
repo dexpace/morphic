@@ -148,8 +148,7 @@ func (sets boundSets) refuse(value *ir.Value) bool {
 	if sets.count == 0 {
 		return false
 	}
-	met := sets.intersection()
-	return ir.ConstraintsAdmit(met.Constraints().WithoutKeywords(met.ConflictingKeywords()...), *value) == ir.AdmitsNo
+	return ir.ConstraintsAdmit(sets.intersection().AgreedConstraints(), *value) == ir.AdmitsNo
 }
 
 // bounds returns what the sets bound a value by: every keyword one set
@@ -159,5 +158,5 @@ func (sets boundSets) bounds() bounds {
 	if sets.count == 1 {
 		return boundsOf(sets.one)
 	}
-	return boundsOf(sets.met.Constraints().WithoutKeywords(sets.met.ConflictingKeywords()...))
+	return boundsOf(sets.met.AgreedConstraints())
 }

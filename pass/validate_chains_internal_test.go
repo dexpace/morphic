@@ -89,3 +89,23 @@ func TestAliasChains_JudgeTheKeywordsTheirSetsAgreeOn(t *testing.T) {
 	assert.Equal(t, "lies outside the bounds declared for it", site.fits(&ir.Value{Kind: ir.ValueString, String: "abcde"}))
 	assert.Empty(t, site.fits(&ir.Value{Kind: ir.ValueString, String: "zzz"}), "no pattern is judged")
 }
+
+// TestAliasChains_LeaveAKeywordTheirSetsConflictOnOut pins both readings pass
+// makes of a chain's bounds, each of the keywords its sets agree on: two
+// maximums no one value states, the nearer alias's 5 and the farther one's,
+// which no Decimal reads, neither meet a position's minimum of 10 into bounds
+// admitting no number nor word the finding on a number the type refuses.
+func TestAliasChains_LeaveAKeywordTheirSetsConflictOnOut(t *testing.T) {
+	t.Parallel()
+	small := ir.PrimitiveTypeID(ir.PrimitiveUint8)
+	doc := &ir.Document{IRVersion: ir.IRVersion, Types: ir.TypeRegistry{
+		small:       &ir.Primitive{ID: small, PrimitiveKind: ir.PrimitiveUint8},
+		"type/near": &ir.Scalar{ID: "type/near", Base: &ir.TypeRef{Target: "type/far"}, Constraints: &ir.Constraints{Max: new(ir.BigVal("5"))}},
+		"type/far":  &ir.Scalar{ID: "type/far", Base: &ir.TypeRef{Target: small}, Constraints: &ir.Constraints{Max: new(ir.BigVal("1p4"))}},
+	}}
+	chains := newAliasChains(doc)
+
+	assert.Empty(t, chains.unsatisfiable(&ir.Constraints{Min: new(ir.BigVal("10"))}, "type/near", shapeNotChecked))
+	site := valueSite{chains: chains, node: "property/p", ref: ir.TypeRef{Target: "type/near"}}
+	assert.Equal(t, "is no value type/near admits", site.fits(&ir.Value{Kind: ir.ValueNumber, Number: "300"}))
+}

@@ -72,7 +72,7 @@ func (readings *AliasChainReadings) viewDownTo(scalar *ir.Scalar, stop ir.TypeID
 		return scalar, true
 	}
 	out := *joined.last
-	out.TypeCommon, out.Constraints = viewCommon(joined.common, scalar, out.ID), bounds.Constraints()
+	out.TypeCommon, out.Constraints = viewCommon(joined.common, scalar, out.ID), bounds.AgreedConstraints()
 	return &out, true
 }
 
@@ -98,7 +98,7 @@ func (readings *AliasChainReadings) viewToEnd(scalar *ir.Scalar) ir.TypeDef {
 	if len(met.ConflictingKeywords()) > 0 {
 		return scalar
 	}
-	bounds, ok := endBounds(node, met.Constraints())
+	bounds, ok := endBounds(node, met.AgreedConstraints())
 	if !ok {
 		return scalar
 	}

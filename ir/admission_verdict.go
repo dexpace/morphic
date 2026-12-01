@@ -110,9 +110,8 @@ func intersectionVerdict(bounds ConstraintIntersection, value *Value, depth int)
 	if bounds.conflicting == 0 {
 		return constraintsVerdict(bounds.constraints, value, depth)
 	}
-	conflicting := bounds.ConflictingKeywords()
-	judged := constraintsVerdict(bounds.Constraints().WithoutKeywords(conflicting...), value, depth)
-	for _, keyword := range conflicting {
+	judged := constraintsVerdict(bounds.AgreedConstraints(), value, depth)
+	for _, keyword := range bounds.ConflictingKeywords() {
 		if keywordBinds(keyword, value.Kind) {
 			judged = judged.capped()
 		}
