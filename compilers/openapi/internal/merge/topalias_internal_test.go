@@ -17,9 +17,9 @@ import (
 // either order: disjoint where its source, or an alias below, admits no
 // instance of the kind; the kind narrower where every source admits every one
 // and a type replacing the alias loses nothing, what a node declared apart
-// keeps aside; an overlap where a source admits some, is read inexactly, or
-// the alias, hoisted where it is declared, keeps what a replacement loses; and
-// read as before where an alias keeps an `if`.
+// keeps aside; and an overlap where a source admits some, is read inexactly,
+// or the alias, hoisted where it is declared, keeps what a replacement loses.
+// An alias keeping an `if` is judged as any other, by what its source admits.
 func TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits(t *testing.T) {
 	t.Parallel()
 	top := primitiveRef(ir.PrimitiveAny)
@@ -58,7 +58,7 @@ func TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits(t *testing.T
 		{"a source admitting no integer", "type/refusing", integer, relDisjoint},
 		{"a source admitting some integers", "type/some", integer, relOverlap},
 		{"a source read inexactly", "type/loose", integer, relOverlap},
-		{"an if, read as before", "type/conditional", integer, relOverlap},
+		{"an if whose source admits every integer", "type/conditional", integer, secondTypeIsNarrower},
 		{"an if beside a source admitting none", "type/conditional-refusing", integer, relDisjoint},
 		{"an alias over one admitting none", "type/over-refusing", integer, relDisjoint},
 		{"an alias over one keeping an if", "type/over-conditional", integer, relOverlap},

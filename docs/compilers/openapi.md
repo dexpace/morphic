@@ -3611,10 +3611,10 @@ source and of each alias below it: disjoint where one admits no instance of the 
 {type: integer}}` beside `integer` is, a conflict; the other type narrower where each admits every
 instance and a type replacing the alias loses nothing it says, what a node declared apart keeps
 verbatim staying where it is declared, as `{not: {type: string}}` beside `integer` is; and an
-overlap otherwise. An alias keeping an `if` is narrowed by nothing. A value type or a structure of
-another instance type is narrower than it, in either order, where it and each alias naming it hold
-no more than an alias of `{}` may to be read as `{}`, and overlaps it otherwise, since a type
-replacing it would lose what it holds. So a structure written at the declaration
+overlap otherwise. A value type or a structure of another instance type is narrower than it, in
+either order, where it and each alias naming it hold no more than an alias of `{}` may to be read as
+`{}`, and overlaps it otherwise, since a type replacing it would lose what it holds. So a structure
+written at the declaration
 itself, which keeps its docs, deprecation and redaction on its own node, overlaps a value type or a
 structure of another instance type where it holds any of them; one a `$ref` reached carries them
 down to the field. Two such structures of different instance types overlap, sharing every value of
@@ -4259,10 +4259,9 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestTypeJudge_KeptLengthsAreReadAsBounds`,
   `merge.TestMeetEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart`,
   `merge.TestFold_InertLengthsAreKeptUnderEachDeclaration`
-- Status: partly built: an alias of the top type keeping an `if` is narrowed by no kind, and an
-  `if` schema leading back to the schema writing it, or written down an entry whose dynamic
-  reference is read unexpanded, is read as admitting some instances of each kind (#1671); two enums
-  of value types neither within the other (`int32` against `uint32`) overlap,
+- Status: partly built: an `if` schema leading back to the schema writing it, or written down an
+  entry whose dynamic reference is read unexpanded, is read as admitting some instances of each kind
+  (#1671); two enums of value types neither within the other (`int32` against `uint32`) overlap,
   keeping the later, though they share values, since the IR has no value type for what both admit;
   an alias adding docs to the null it adds is not read as adding null alone, though a reference
   carries an alias's docs to its use, since a use site whose `$ref` chain runs on past the alias

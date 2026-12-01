@@ -472,6 +472,7 @@ func TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit(t *testing.T) {
 		{"V", "ObjElseInt", "{if: {required: [k]}, then: {type: object}, else: {type: integer}}", diag.ConflictingRedecl},
 		{"W", "NotInt", "{not: {type: integer}}", diag.ConflictingRedecl},
 		{"X", "IntUnderThree", "{if: {minimum: 3}, then: {type: object}, else: {type: integer}}", diag.DegradedConstruct},
+		{"Y", "StrElseInt", "{if: {type: string}, then: {type: string}, else: {type: integer}}", narrower},
 		{"Z", "ObjUnlessStr", "{if: {type: string}, then: {type: integer}, else: {type: object}}", diag.ConflictingRedecl},
 	}
 	schemas := make([]string, 0, 2*len(rows))

@@ -4,7 +4,6 @@
 package merge
 
 import (
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -15,7 +14,7 @@ import (
 // disjoint where one admits no instance of kind; the other narrower where each
 // admits every one and a type replacing td loses nothing it says
 // (replacedLosesNothing); an overlap otherwise. It reads nothing for another
-// td, nor for one keeping an `if` that it does not find disjoint.
+// td.
 func topAliasAgainstKind(j typeJudge, td ir.TypeDef, tdKind valueKind, sites []ir.Provenance, depth int,
 	kind JSONInstanceKind,
 ) (relation, bool) {
@@ -31,10 +30,6 @@ func topAliasAgainstKind(j typeJudge, td ir.TypeDef, tdKind valueKind, sites []i
 	switch {
 	case own == AdmitsNoneOfKind || below.none:
 		return relDisjoint, true
-	case keepsCondition(scalar):
-		// An alias below keeping one says something of its values, so a
-		// type replacing it loses that (below.saysNothing).
-		return relUnrelated, false
 	case own == AdmitsEveryOfKind && below.admits && below.saysNothing &&
 		replacedLosesNothing(scalar, depth == 0 && !hoistedAt(td, sites)):
 		return secondTypeIsNarrower, true
@@ -55,14 +50,6 @@ func topAliasAgainstKindNode(j typeJudge, at ir.TypeDef, ak valueKind, aSites []
 	}
 	rel, _ := topAliasAgainstKind(j, bt, bk, bSites, depth, primitiveInstance(ak.primitive))
 	return rel.flipped()
-}
-
-// keepsCondition reports whether scalar keeps an `if` verbatim, which
-// topAliasAgainstKind narrows by no kind
-// (docs/compilers/openapi.md#allof-redeclared-property).
-func keepsCondition(scalar *ir.Scalar) bool {
-	_, kept := scalar.Unmodeled[annotation.EntryKey("", "if-then-else")]
-	return kept
 }
 
 // replacedLosesNothing reports whether a type replacing scalar, an alias of the
