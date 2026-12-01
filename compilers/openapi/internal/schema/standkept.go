@@ -105,7 +105,7 @@ func holdBuiltAround(loweringContext lowering.Ctx, st stand, built *builtPositio
 func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.WritingSite {
 	best := -1
 	for i, entry := range comp.entries {
-		if (at == entry.pointer || strings.HasPrefix(string(at), string(entry.pointer)+"/")) && (best < 0 || len(entry.pointer) > len(comp.entries[best].pointer)) {
+		if entry.pointer.Contains(at) && (best < 0 || len(entry.pointer) > len(comp.entries[best].pointer)) {
 			best = i
 		}
 	}
@@ -122,7 +122,7 @@ func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.
 // lowersFromPointer reports whether allOfEntryValue is the inline principal
 // written at principal, or a wrapper around it (lowersFrom).
 func lowersFromPointer(principal jsontext.Pointer, allOfEntryValue allOfEntry) bool {
-	return principal == allOfEntryValue.pointer || allOfEntryValue.wrapper && strings.HasPrefix(string(principal), string(allOfEntryValue.pointer)+"/")
+	return principal == allOfEntryValue.pointer || allOfEntryValue.wrapper && allOfEntryValue.pointer.Contains(principal)
 }
 
 // keptKeyword is the keyword an Unmodeled key names: what follows the prefix,

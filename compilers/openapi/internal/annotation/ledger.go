@@ -49,15 +49,13 @@ type WritingSite struct {
 // contains reports whether s stands around other: the position around every
 // writer, and an entry the position lowers from around each written inside it.
 func (s WritingSite) contains(other WritingSite) bool {
-	switch {
-	case s.Pointer == other.Pointer:
+	switch s.Role {
+	case WritesAtPosition:
 		return true
-	case s.Role == WritesAtPosition:
-		return true
-	case s.Role == WritesLoweredFrom:
-		return strings.HasPrefix(string(other.Pointer), string(s.Pointer)+"/")
+	case WritesLoweredFrom:
+		return s.Pointer.Contains(other.Pointer)
 	default:
-		return false
+		return s.Pointer == other.Pointer
 	}
 }
 
