@@ -88,7 +88,7 @@ func TestTypeKinds_ReadsWhatAValueOfATypeIs(t *testing.T) {
 // TestTypeJudge_AKeptKeywordOfAnotherKindIsInert pins the reading of what two
 // nodes keep: a keyword applying to none of the other's kinds, or a use-bound
 // one, decides nothing, so two strings keeping minimums apart, or two lists
-// keeping lengths apart, are one type, while two strings keeping lengths apart
+// keeping lengths apart, are one type, while two strings keeping patterns apart
 // are not, nor two opaque scalars, whose kinds nothing reads.
 func TestTypeJudge_AKeptKeywordOfAnotherKindIsInert(t *testing.T) {
 	t.Parallel()
@@ -101,7 +101,7 @@ func TestTypeJudge_AKeptKeywordOfAnotherKindIsInert(t *testing.T) {
 	}
 	reg := narrowingRegistry()
 	reg["type/min1"], reg["type/min2"] = scalar("type/min1", 0, "openapi:minimum", "1"), scalar("type/min2", 1, "openapi:minimum", "2")
-	reg["type/len1"], reg["type/len2"] = scalar("type/len1", 0, "openapi:maxLength", "1"), scalar("type/len2", 1, "openapi:maxLength", "2")
+	reg["type/len1"], reg["type/len2"] = scalar("type/len1", 0, "openapi:pattern", `"a"`), scalar("type/len2", 1, "openapi:pattern", `"b"`)
 	reg["type/ro"], reg["type/wo"] = scalar("type/ro", 0, "openapi:readOnly", "true"), scalar("type/wo", 1, "openapi:readOnly", "false")
 	reg["type/list1"], reg["type/list2"] = list("type/list1", 0, "1"), list("type/list2", 1, "2")
 	reg["type/opaque1"] = hoisted(0, &ir.Scalar{ID: "type/opaque1", Unmodeled: ir.Unmodeled{"openapi:minimum": kept("1")}})
@@ -115,7 +115,7 @@ func TestTypeJudge_AKeptKeywordOfAnotherKindIsInert(t *testing.T) {
 		{"two strings keeping minimums apart", "type/min1", "type/min2", relSame},
 		{"two strings keeping readOnly apart", "type/ro", "type/wo", relSame},
 		{"two lists keeping lengths apart", "type/list1", "type/list2", relSame},
-		{"two strings keeping lengths apart", "type/len1", "type/len2", relOverlap},
+		{"two strings keeping patterns apart", "type/len1", "type/len2", relOverlap},
 		{"two opaque scalars keeping minimums apart", "type/opaque1", "type/opaque2", relUnrelated},
 	} {
 		judgeAt := stubbed.judgeAt(sitesAt(declaredAt(0)), sitesAt(declaredAt(1)))

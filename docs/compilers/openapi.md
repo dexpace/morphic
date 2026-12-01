@@ -3618,9 +3618,15 @@ declaration, holding an object of each keyword that declaration keeps apart, und
 `degraded_lowering`, with one info `openapi/degraded-construct` at the declaration. So
 `{type: string, minimum: 1}` beside `{type: string, minimum: 2}`, which admit every string alike, is
 a `string` alias minted at the fold's key keeping `openapi:allOf/0/properties/p: {minimum: 1}` and
-`openapi:allOf/1/properties/p: {minimum: 2}`, in either order. One another model brings keeps its
-own on its node there, and the enum of no member below, which keeps each declaration whole under
-that key, keeps only the keys kept alike. Where no node holds every declaration meeting the winner, as when
+`openapi:allOf/1/properties/p: {minimum: 2}`, in either order. A `minLength` or `maxLength` kept
+verbatim on a node of a text kind, as a text bound over a text of another kind is, is read by its
+keyword as a bound, as the fold's held reader reads it: two nodes keeping one length at counts
+apart each say what the other lacks, so they meet in such a node, which keeps the narrowest, the
+least `maxLength` or the greatest `minLength`, under its own key, as the first written giving it
+keeps it, and each other declaration's under its key as above, in either order. So a looser length
+kept verbatim stays in the document, where a looser bound the IR types is owed nothing. One another
+model brings keeps its own on its node there, and the enum of no member below, which keeps each
+declaration whole under that key, keeps only the keys kept alike. Where no node holds every declaration meeting the winner, as when
 three meet in pairs but no member holds all of theirs, or no value is in every enum, the field keeps
 the winner's node, and each declaration meeting it is dropped and reported as an overlap. Where the
 declarations leave the winner's node as it stands, because only a keyword with no order differs, the
@@ -4184,7 +4190,12 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_ACopyKeepingAUseBoundKeywordApartKeepsItUnderItsDeclaration`,
   `e2e.TestFoldJudgment_NotesAndInertKeywordsDecideNothing`,
   `e2e.TestFoldJudgment_AFoldKeepsWhatOnePositionKeeps`,
-  `e2e.TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce`
+  `e2e.TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce`,
+  `merge.TestFold_KeptTextBoundsMeetByKeyword`,
+  `merge.TestKeptLength_ReadsALengthKeptAsACount`,
+  `merge.TestTypeJudge_KeptLengthsAreReadAsBounds`,
+  `merge.TestMeetEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart`,
+  `merge.TestFold_InertLengthsAreKeptUnderEachDeclaration`
 - Status: partly built: a structure whose read takes in an `if` takes it as admitting what either
   branch admits, though its condition may send every instance of a kind to a branch refusing it,
   and an alias of the top type keeping an `if` is narrowed by no kind (#1671); two enums of value types neither within the other (`int32` against `uint32`) overlap,

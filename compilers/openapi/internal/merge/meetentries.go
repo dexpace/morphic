@@ -18,12 +18,13 @@ import (
 // meetEntries returns what the node built from nodes keeps under Unmodeled,
 // own standing for nodes[0]'s and each node for the declaration all names at
 // its index, as one position keeps what its allOf's entries keep
-// (docs/compilers/openapi.md#allof-redeclared-property): a key every node
-// holding it keeps alike, once, as the first written keeps it; and a keyword
-// they keep apart under the key of each declaration the model holds alone
-// (keepApart). keepsWhole says the node keeps each such declaration
-// whole (keepValueSets), so it keeps only what is kept alike.
-func (b *builder) meetEntries(own ir.Unmodeled, all []member, nodes []ir.TypeDef, keepsWhole bool) ir.Unmodeled {
+// (docs/compilers/openapi.md#allof-redeclared-property): a key every holder
+// keeps alike once, as the first written keeps it; a keyword kept apart under
+// each key of a declaration the model holds alone (keepApart), but where
+// lengthsBound says the values are text, the narrowest of a length kept as a
+// count under its own (narrowestLength). keepsWhole says the node keeps each
+// declaration whole (keepValueSets), so only what is kept alike.
+func (b *builder) meetEntries(own ir.Unmodeled, all []member, nodes []ir.TypeDef, keepsWhole, lengthsBound bool) ir.Unmodeled {
 	entriesOf := func(k int) ir.Unmodeled {
 		if k == 0 {
 			return own
@@ -39,14 +40,19 @@ func (b *builder) meetEntries(own ir.Unmodeled, all []member, nodes []ir.TypeDef
 	var out ir.Unmodeled
 	apart := map[int]map[string]jsontext.Value{}
 	for _, key := range slices.Sorted(maps.Keys(holders)) {
-		if entry, alike := keptAlike(b.f.g.Walk, key, holders[key], entriesOf); alike {
+		held := holders[key]
+		if entry, alike := keptAlike(b.f.g.Walk, key, held, entriesOf); alike {
 			annotation.PreserveInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
 			continue
 		}
 		if keepsWhole {
 			continue
 		}
-		b.collectApart(apart, key, holders[key], all, entriesOf)
+		if entry, narrowest, ok := narrowestLength(key, held, entriesOf); ok && lengthsBound {
+			annotation.PreserveInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
+			held = slices.DeleteFunc(slices.Clone(held), narrowest)
+		}
+		b.collectApart(apart, key, held, all, entriesOf)
 	}
 	for _, decl := range slices.Sorted(maps.Keys(apart)) {
 		b.keepApart(&out, decl, apart[decl])

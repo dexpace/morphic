@@ -340,7 +340,8 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		}))
 	})
 	enum, isEnum := built.(*ir.Enum)
-	typeCommon.Unmodeled = b.meetEntries(typeCommon.Unmodeled, all, nodes, isEnum && len(enum.Members) == 0)
+	typeCommon.Unmodeled = b.meetEntries(typeCommon.Unmodeled, all, nodes, isEnum && len(enum.Members) == 0,
+		bindsText(b.f.g.registry(), built))
 	b.keepExamples(typeCommon.Examples, all, nodes)
 	if list, ok := built.(*ir.List); ok && list.Encoding == nil {
 		b.adoptEncoding(list, all, nodes)

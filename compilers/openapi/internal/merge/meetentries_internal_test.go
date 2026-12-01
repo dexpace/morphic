@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -128,12 +129,162 @@ func TestMeetEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole(t *testin
 	nodes := []ir.TypeDef{node(0, "1"), node(1, "2")}
 
 	assert.Equal(t, []string{"openapi:allOf/0/properties/data", "openapi:maximum"},
-		slices.Sorted(maps.Keys(b.meetEntries(nodes[0].Common().Unmodeled, all, nodes, false))), "one another model brings stays there")
-	assert.Equal(t, []string{"openapi:maximum"}, slices.Sorted(maps.Keys(b.meetEntries(nodes[0].Common().Unmodeled, all, nodes, true))),
+		slices.Sorted(maps.Keys(b.meetEntries(nodes[0].Common().Unmodeled, all, nodes, false, true))), "one another model brings stays there")
+	assert.Equal(t, []string{"openapi:maximum"}, slices.Sorted(maps.Keys(b.meetEntries(nodes[0].Common().Unmodeled, all, nodes, true, true))),
 		"an enum keeping each declaration whole keeps only what is kept alike")
 	assert.False(t, b.failed)
 
 	broken := node(1, "{")
-	b.meetEntries(nodes[0].Common().Unmodeled, []member{{decl: 0}, {decl: 0}}, []ir.TypeDef{nodes[0], broken}, false)
+	b.meetEntries(nodes[0].Common().Unmodeled, []member{{decl: 0}, {decl: 0}}, []ir.TypeDef{nodes[0], broken}, false, true)
 	assert.True(t, b.failed, "an entry no object holds fails the build")
+}
+
+// TestFold_KeptTextBoundsMeetByKeyword pins lengths declarations keep
+// verbatim with no IR home, as a text bound over a text of another kind is:
+// the declarations meet, the narrowest under the plain key, the least maximum
+// and the greatest minimum, as the first written giving it keeps it, and each
+// other declaration's under its own key, with one info, in both orders.
+func TestFold_KeptTextBoundsMeetByKeyword(t *testing.T) {
+	t.Parallel()
+	uuid := primitiveRef(ir.PrimitiveUUID)
+	for _, tc := range []struct {
+		name, keyword string
+		values        [3]string
+		plain         string
+	}{
+		{"maximums", "maxLength", [3]string{"40", "36", "36"}, "36"},
+		{"minimums", "minLength", [3]string{"30", "36", "32"}, "36"},
+	} {
+		for _, reversed := range []bool{false, true} {
+			values := tc.values
+			if reversed {
+				values = [3]string{values[2], values[1], values[0]}
+			}
+			reg := narrowingRegistry()
+			targets := make([]ir.TypeID, 3)
+			for n, value := range values {
+				targets[n] = ir.TypeID("type/s" + strconv.Itoa(n))
+				reg[targets[n]] = hoisted(n, &ir.Scalar{ID: targets[n], Base: &uuid,
+					Unmodeled: ir.Unmodeled{"openapi:" + tc.keyword: keptBy(n, tc.keyword, value, ir.ReasonNoIRHome)}})
+			}
+			stubbed, recorded := stubMerger(reg)
+
+			got := stubbed.fold(declsOf(targets...))
+
+			node, ok := reg[got.Type.Target].(*ir.Scalar)
+			require.True(t, ok, "%s, reversed %v", tc.name, reversed)
+			from := slices.Index(values[:], tc.plain)
+			want := map[string]entryRow{"openapi:" + tc.keyword: {tc.plain, ir.ReasonNoIRHome, declaredAt(from) + jsontext.Pointer("/"+tc.keyword)}}
+			var reports []string
+			for n, value := range values {
+				if value != tc.plain {
+					want["openapi:allOf/"+strconv.Itoa(n)+"/properties/data"] = entryRow{`{"` + tc.keyword + `":` + value + `}`,
+						ir.ReasonDegradedLowering, declaredAt(n)}
+					reports = append(reports, diag.DegradedConstruct+" "+string(declaredAt(n)))
+				}
+			}
+			assert.Equal(t, composedAt(foldKey), got.Type.Target, "%s, reversed %v", tc.name, reversed)
+			assert.Equal(t, want, rowsOf(node.Unmodeled), "%s, reversed %v", tc.name, reversed)
+			assert.Equal(t, reports, foldKeepsReports(*recorded), "%s, reversed %v", tc.name, reversed)
+			assert.Len(t, *recorded, len(reports), "%s, reversed %v: nothing else is reported", tc.name, reversed)
+		}
+	}
+}
+
+// TestKeptLength_ReadsALengthKeptAsACount pins which entries the fold reads as
+// a kept length: minLength or maxLength under its own key, written as a count,
+// and no other key, no count that is no whole number at least zero.
+func TestKeptLength_ReadsALengthKeptAsACount(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		key, value string
+		want       bool
+	}{
+		{"openapi:maxLength", "3", true},
+		{"openapi:minLength", "0", true},
+		{"openapi:maxLength/inner", "3", false},
+		{"openapi:minimum", "3", false},
+		{"openapi:maxLength", "-1", false},
+		{"openapi:maxLength", `"3"`, false},
+	} {
+		_, _, ok := keptLength(tc.key, ir.UnmodeledEntry{Value: ir.RawValue(tc.value)})
+		assert.Equal(t, tc.want, ok, "%s %s", tc.key, tc.value)
+	}
+}
+
+// TestTypeJudge_KeptLengthsAreReadAsBounds pins two nodes of a text kind
+// keeping lengths: apart, they meet; one keeping a length the other does not
+// is narrower; alike, they are one type; a length that is no count is read as
+// any kept entry, and one kept on an integer, inert, decides nothing.
+func TestTypeJudge_KeptLengthsAreReadAsBounds(t *testing.T) {
+	t.Parallel()
+	uuid, integer := primitiveRef(ir.PrimitiveUUID), primitiveRef(ir.PrimitiveInteger)
+	scalar := func(id ir.TypeID, n int, base ir.TypeRef, unmodeled ir.Unmodeled) *ir.Scalar {
+		return hoisted(n, &ir.Scalar{ID: id, Base: &base, Unmodeled: unmodeled})
+	}
+	length := func(n int, value string) ir.Unmodeled {
+		return ir.Unmodeled{"openapi:maxLength": keptBy(n, "maxLength", value, ir.ReasonNoIRHome)}
+	}
+	reg := narrowingRegistry()
+	reg["type/u40"], reg["type/u36"] = scalar("type/u40", 0, uuid, length(0, "40")), scalar("type/u36", 1, uuid, length(1, "36"))
+	reg["type/u40-again"] = scalar("type/u40-again", 1, uuid, length(1, "40"))
+	reg["type/u-documented"] = scalar("type/u-documented", 1, uuid, nil)
+	reg["type/u-documented"].Common().Docs.Description = "documented"
+	reg["type/u-text"], reg["type/u-text2"] = scalar("type/u-text", 0, uuid, length(0, `"40"`)), scalar("type/u-text2", 1, uuid, length(1, `"36"`))
+	reg["type/i40"], reg["type/i36"] = scalar("type/i40", 0, integer, length(0, "40")), scalar("type/i36", 1, integer, length(1, "36"))
+	stubbed, _ := stubMerger(reg)
+	judgeAt := stubbed.judgeAt(sitesAt(declaredAt(0)), sitesAt(declaredAt(1)))
+	for _, tc := range []struct {
+		name string
+		a, b ir.TypeID
+		want relation
+	}{
+		{"lengths apart", "type/u40", "type/u36", relMeet},
+		{"lengths alike", "type/u40", "type/u40-again", relSame},
+		{"a length beside docs", "type/u40", "type/u-documented", relMeet},
+		{"docs beside a length", "type/u-documented", "type/u40", relMeet},
+		{"lengths that are no counts", "type/u-text", "type/u-text2", relOverlap},
+		{"lengths on integers", "type/i40", "type/i36", relSame},
+	} {
+		assert.Equal(t, tc.want, judgeAt.relate(ref(tc.a), ref(tc.b)), tc.name)
+	}
+}
+
+// TestMeetEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart pins a
+// length two nodes keep apart where one keeps it as no count: no narrowest is
+// read, and each declaration keeps its own under its key.
+func TestMeetEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart(t *testing.T) {
+	t.Parallel()
+	uuid := primitiveRef(ir.PrimitiveUUID)
+	node := func(n int, value string) ir.TypeDef {
+		return &ir.Scalar{Base: &uuid, Unmodeled: ir.Unmodeled{"openapi:maxLength": keptBy(n, "maxLength", value, ir.ReasonNoIRHome)}}
+	}
+	stubbed, _ := stubMerger(narrowingRegistry())
+	b := builder{f: &folding{g: &stubbed.Merger, decls: declsOf("type/a", "type/b"), field: foldKey, notes: make([][]note, 2)}}
+	nodes := []ir.TypeDef{node(0, "3"), node(1, `"4"`)}
+
+	got := b.meetEntries(nodes[0].Common().Unmodeled, []member{{decl: 0}, {decl: 1}}, nodes, false, true)
+
+	assert.Equal(t, []string{"openapi:allOf/0/properties/data", "openapi:allOf/1/properties/data"}, slices.Sorted(maps.Keys(got)))
+}
+
+// TestFold_InertLengthsAreKeptUnderEachDeclaration pins lengths two integer
+// declarations keep apart: inert beside an integer's values, they are no
+// bound, so each is kept under its declaration's key and none under its own.
+func TestFold_InertLengthsAreKeptUnderEachDeclaration(t *testing.T) {
+	t.Parallel()
+	integer := primitiveRef(ir.PrimitiveInteger)
+	reg := narrowingRegistry()
+	for n, value := range []string{"3", "4"} {
+		id := ir.TypeID("type/i" + strconv.Itoa(n))
+		reg[id] = hoisted(n, &ir.Scalar{ID: id, Base: &integer,
+			Unmodeled: ir.Unmodeled{"openapi:maxLength": keptBy(n, "maxLength", value, ir.ReasonDegradedLowering)}})
+	}
+	stubbed, _ := stubMerger(reg)
+
+	got := stubbed.fold(declsOf("type/i0", "type/i1"))
+
+	node, ok := reg[got.Type.Target].(*ir.Scalar)
+	require.True(t, ok)
+	assert.Equal(t, []string{"openapi:allOf/0/properties/data", "openapi:allOf/1/properties/data"}, slices.Sorted(maps.Keys(node.Unmodeled)))
 }

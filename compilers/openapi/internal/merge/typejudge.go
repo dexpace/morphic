@@ -1063,7 +1063,14 @@ func (j typeJudge) scalars(a, b *ir.Scalar) relation {
 	}
 	values := boundsHolding(a.Constraints, b.Constraints)
 	kinds := j.scalarKinds(a)
-	detail := j.detailOf(extras{Common: a.TypeCommon, Kinds: kinds}, extras{Common: b.TypeCommon, Kinds: kinds})
+	ac, bc := a.TypeCommon, b.TypeCommon
+	if kinds&typeformat.InstanceText != 0 {
+		var aLengths, bLengths ir.Unmodeled
+		aLengths, ac.Unmodeled = splitKeptLengths(a.Unmodeled)
+		bLengths, bc.Unmodeled = splitKeptLengths(b.Unmodeled)
+		values = values.and(keptLengthsHolding(aLengths, bLengths))
+	}
+	detail := j.detailOf(extras{Common: ac, Kinds: kinds}, extras{Common: bc, Kinds: kinds})
 	if values == bothNodesHoldPart && detail.besideNotes != bothNodesHoldPart {
 		return relUnrelated
 	}
