@@ -4991,11 +4991,15 @@ where the rest of the conjunction admits no null and no second union is passed o
 branch of which is no value set ([`allof-refinement`](#allof-refinement)), whether the body would
 keep it or conjoin its branches with the body's kind (above), is judged member by member: the value
 reader judges each member against a `Union` of the branches, as the IR judges a value against a
-type, exclusive for a `oneOf`, so a member satisfies a `oneOf` where exactly one branch admits it
-and every other refuses it, and an `anyOf` where one admits it. A branch is read through its `$ref`s
-to the schema object whose `type`, value set and bounds it writes; a `pattern` or a `format` there,
-a keyword it does not read, such as `not`, an `allOf` or keywords beside a `$ref`, or kinds the
-kind-inference policy read, leave a member unknown, which is no refusal: the member stays. The
+type, exclusive for a `oneOf`, each branch saying yes, no or unknown of it: a `oneOf` admits a member
+exactly one branch admits and every other refuses, and refuses one two branches admit or every one
+refuses, and an `anyOf` admits a member one admits and refuses one every one refuses, whatever
+another leaves unknown; any other member is unknown. A branch is read through its `$ref`s to the
+schema object whose `type`, value set and bounds it writes; a `pattern` or a `format` there, a
+keyword it does not read, such as `not`, an `allOf` or keywords beside a `$ref`, or kinds the
+kind-inference policy read, leave it unknown of a member. An unknown member is no refusal: it stays.
+So `{enum: [ab, abcd], oneOf: [{maxLength: 3}, {maxLength: 4}, {pattern: '^a'}]}` refuses `ab`,
+which two branches admit, and keeps `abcd`, which one admits and the pattern leaves unknown. The
 members are judged whatever kinds of value they are. Where every member satisfies the union, it says
 nothing: it is neither kept nor reported, nor are its dead branches, and the position is the value
 set, in every spelling, written flat, bare, beside an `allOf` or on its entry: `{type: string, enum:
@@ -5149,6 +5153,7 @@ judged as one whose branches declare shape.
   `e2e.TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue`,
   `e2e.TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion`,
   `e2e.TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember`,
+  `e2e.TestUnionBesideValueSet_EachBranchIsCountedThreeWays`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
   `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
   `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,

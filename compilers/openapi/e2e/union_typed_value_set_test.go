@@ -221,6 +221,54 @@ func TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion(t *testin
 	}
 }
 
+// TestUnionBesideValueSet_EachBranchIsCountedThreeWays holds that a member is
+// judged branch by branch, each saying yes, no or unknown, in every spelling
+// at 3.0 and 3.1: a oneOf refuses a member two branches admit or every one
+// refuses, and admits one exactly one admits beside no unknown; an anyOf
+// admits a member one admits and refuses one every one refuses. A member left
+// unknown stays in the Enum, and each refused one draws one warning.
+func TestUnionBesideValueSet_EachBranchIsCountedThreeWays(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		set, union string
+		members    []string
+		refused    []string
+	}{
+		"OneOfTwiceBesideUnknown": {"enum: [ab, abcd]", "oneOf: [{maxLength: 3}, {maxLength: 4}, {pattern: '^a'}]",
+			stringMembers("abcd"), []string{"/enum/0"}},
+		"OneOfNoneOrOnce": {"enum: [abcd, abcde, abcdef]", "oneOf: [{maxLength: 3}, {maxLength: 4}, {minLength: 6, pattern: '^a'}]",
+			stringMembers("abcd", "abcdef"), []string{"/enum/1"}},
+		"AnyOf": {"enum: [a, ab, abc]", "anyOf: [{maxLength: 1}, {minLength: 3, pattern: '^a'}]",
+			stringMembers("a", "abc"), []string{"/enum/1"}},
+	}
+	rows := make([]spellingRow, 0, len(cases))
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		rows = append(rows, spellingRow{name, typedSetSpellings(cases[name].set, cases[name].union)})
+	}
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			readings := compileSpellingRowsWith(t, openapi.Options{}, version, []string{"T: {type: string}"}, rows)
+			requireOrderFree(t, readings, rows)
+			diags := compileTypedSetRows(t, version, rows)
+			for _, row := range rows {
+				expected := cases[row.name]
+				for spelling := range row.spellings {
+					at := readings[false][row.name][spelling]["component"]
+					prefix := "/components/schemas/" + row.name + "_" + spelling + typedSetEntry(spelling)
+					label := row.name + " " + spelling + " at " + version
+					require.Equal(t, ir.KindEnum, at.View.Kind, label)
+					assert.Equal(t, expected.members, at.View.Members, label)
+					assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:enum"], label)
+					for _, refused := range expected.refused {
+						assert.Equal(t, 1, unsatisfiableAt(diags, prefix+refused), "%s refuses %s", label, refused)
+					}
+				}
+			}
+		})
+	}
+}
+
 // TestUnionBesideValueSet_TypedBranchesRefusingEveryMemberLeaveNoValue holds
 // that a union of typed branches refusing every member of the enum beside it
 // narrows the position to the closed Enum with no member, in every spelling,
