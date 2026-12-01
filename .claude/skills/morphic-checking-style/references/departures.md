@@ -207,7 +207,9 @@ the rule here rather than reading it across.
 `enum-zero-states-its-meaning`
 
 - **Rule.** Rule 5.28 binds: a zero an unset field or a miss produces must not pass for a member
-  chosen on purpose. An enum starts at `iota + 1`, names its zero for the unset state (`NoRole`,
+  chosen on purpose, as
+  `.claude/skills/morphic-designing-code/references/design-rules.md#type-the-form` says of every
+  absent state. An enum starts at `iota + 1`, names its zero for the unset state (`NoRole`,
   `FormatNone`), or, where unset means the zero member, says so in that constant's comment, as
   `idRequired` in `ir/idpositions.go` does.
 - **Why.** 44 of 65 enums starting at `iota` did so at an ordinary member saying nothing of their
