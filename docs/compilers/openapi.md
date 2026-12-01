@@ -2669,7 +2669,8 @@ b]}]}` is the `Enum` of `true`, and `{allOf: [{enum: [1, true, x]}, {enum: [1, t
 [integer, string]}]}` that of `1`, the other conjuncts' kinds leaving it. Sets whose shared members
 another conjunct's kinds exclude admit no value: the top type, with the warning that they share no
 value ([`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts)), where sets sharing no member are
-point 4's. A union whose branches write a value set and nothing beside it but notes is one set
+point 4's. A union whose branches write a value set and nothing beside it that says anything of a
+value, a note, an extension, an anchor, an identifier or a comment among what says nothing, is one set
 conjunct, the members of its branches, a `oneOf`'s those one branch alone holds, beside an `enum` or
 `const` in every spelling: where every member of the rest's set lies within it, it says nothing and
 is neither kept nor reported, so `{allOf: [{anyOf: [{enum: [s1, s2]}, {enum: [p]}]}, {enum: [s1,
@@ -2680,11 +2681,17 @@ b]}, {enum: [b, c]}]}, {enum: [b, x]}]}` is the `Enum` of `b`; where none does, 
 `Enum`. Beside a body stating no value set but saying anything else, a `type` or a bound, it is one
 so too: JSON equality judges its members alike, so `2` is `2.0`, and the body's keywords judge each
 through the value reader, its kinds and the bounds the reader reads, a member one refuses dropped and
-reported, a pattern the reader reads none of leaving it in. The position is the closed `Enum` of the
-members left, typed by them, holding the body's bounds, the union kept once, as `validation_only`, or
-`degraded_lowering` where a branch holds none of them: `{type: string, oneOf: [{enum: [a, b]}, {enum:
-[b]}]}` is the `Enum` of `a`, and `{type: string, maxLength: 1, oneOf: [{enum: [a]}, {enum: [bb]}]}`
-that of `a`, `bb` reported. Members of two kinds, or null among them, leave the union as written. Where they admit an object or an array, every kind among them, it is the top type, as no entry
+reported, a pattern the reader reads none of leaving it in. The position is what a flat `enum` of
+the members left lowers to beside the body ([`enum-const`](#enum-const)), the union kept once, as
+`validation_only`, or `degraded_lowering` where a branch holds none of them: `{type: string, oneOf:
+[{enum: [a, b]}, {enum: [b]}]}` is the `Enum` of `a`, and `{type: string, maxLength: 1, oneOf: [{enum:
+[a]}, {enum: [bb]}]}` that of `a`, `bb` reported. Members of two kinds are the `Union` of literals a
+mixed `enum` is, each `Literal` minted in the composed namespace where its member is written, which
+the branch writing it, lowered alone, types by itself; a null member is the reference's, as an `enum`
+listing it makes it, under the version and the policy as they read that `enum`. Where the members
+left are null alone, the position admits null alone ([`union-null-only`](#union-null-only)). Where
+the branches list more members than the enum budget admits, none is read: the position is the top
+type an `enum` past it lowers to, with its error, the union kept nowhere. Where they admit an object or an array, every kind among them, it is the top type, as no entry
 was elected to give that shape and a node of the kind would assert members or items none states.
 An entry's `type` naming exactly the kinds the position is then, null aside, names what its node
 is, so it says nothing beyond it and is neither kept nor reported:
@@ -2899,6 +2906,9 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestValueSetUnion_IsOneSetConjunctInEverySpelling`,
   `schema.TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits`,
   `e2e.TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits`,
+  `e2e.TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum`,
+  `schema.TestLowerComponentSchemas_AUnionOfValueSetsTakesTheEnumBudget`,
+  `schema.TestValueSetUnion_AnIdentifierOnABranchSaysNothing`,
   `e2e.TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef`,
   `e2e.TestRefConjunction_AnEntrysValueSetLowersAlikeInEitherOrder`,
   `e2e.TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling`,
@@ -4704,13 +4714,17 @@ the body's bounds on `Union.Constraints`: `{type: string, anyOf: [{format: ipv4}
 is a `Union` of the two encodings. Where one branch alone lives, it is the choice the union leaves,
 so the position is that branch's node so conjoined, a `Scalar` over it holding the body's bounds,
 and no `Union` of one variant: `{type: string, oneOf: [{type: integer}, {format: uuid}]}` is
-`uuid`, keeping the union as below. A body that is one `$ref` to a scalar, written beside the
-unions with nothing else, is conjoined so too, each variant what the `allOf` of that `$ref` and its
-branch lowers to ([`allof-refinement`](#allof-refinement)): `{allOf: [{$ref: B}], oneOf: [{format:
-uuid}, {format: date}]}` over a string `B` is the `Union` of the `uuid` and the `date`, each keeping
-the `$ref`, as a recognized format beside a `$ref` to a scalar does, where an unrecognized one
-restricts `B`, and a `$ref` branch is the one of the two `$refs` that `allOf` keeps as its base,
-the other kept on it; `B`'s own bounds stay `B`'s, reached through the `$ref`. Where none does, the body's node keeps the union, at a property a
+`uuid`, keeping the union as below. A body holding one `$ref` to a scalar, beside it of a shape
+only a `type` naming the scalar's kind and bounds, the union on the position or on an entry writing
+nothing else, is conjoined so too, each variant what the `allOf` of the body and its branch lowers
+to, lowered by the conjunction lowering itself ([`allof-refinement`](#allof-refinement)), its node
+minted at the branch's key: `{allOf: [{$ref: B}], oneOf: [{format: uuid}, {format: date}]}` over a
+string `B` is the `Union` of the `uuid` and the `date`, each keeping the `$ref`, as a recognized
+format beside a `$ref` to a scalar does, where an unrecognized one restricts `B`; a `$ref` branch,
+one writing beside its `$ref` too, is what the `allOf` of the two `$refs` is; and `{allOf: [{$ref:
+B}, {maxLength: 5}], oneOf: [{format: uuid}, {format: date}]}` is the `Union` of the two, each
+holding the `maxLength`. `B`'s own bounds stay `B`'s, reached through the `$ref`, and the body's are
+each variant's and none of the `Union`'s; its notes are the position's. Where none does, the body's node keeps the union, at a property a
 node of its own in every spelling. The union holding a dead branch is kept once,
 `degraded_lowering`, and else `validation_only`. Beside a union of an object and another kind the
 body distributes by kind: an object branch's variant composes the body's keywords that apply to
@@ -5578,9 +5592,9 @@ binds no string, which no `Enum` of strings holds; and a union holding bounds th
 names, which reads no member of it in place. A length or a `pattern` a `Union` holds in its
 `Constraints` ([`constraints`](#constraints)) moves onto the `Enum` with its values, in the `Enum`'s
 own `Constraints` ([enums](../ir/enums.md#bounds)). A union written beside a body saying anything, a
-`type` or a bound, is one value-set conjunct with it, which the compiler itself lowers to the `Enum`
-of the members the body admits ([`allof-refinement`](#allof-refinement)), so this rule reads only a
-union written alone. A union of numbers, or of values of several kinds, is outside this rule and
+`type` or a bound, is one value-set conjunct with it, which the compiler itself lowers as the flat
+`enum` of the members the body admits ([`allof-refinement`](#allof-refinement)), so this rule reads
+only a union written alone. A union of numbers, or of values of several kinds, is outside this rule and
 stays a union.
 
 - Cases: `string-const-union`

@@ -439,6 +439,58 @@ func TestWithout_ReadsTheSchemaLessTheKeysNamed(t *testing.T) {
 	assert.Empty(t, st.Entries)
 }
 
+// TestConjoined_IsTheAllOfOfTheBodyAndOneBranch holds the conjunction of a
+// position with one branch of its union to the allOf of the two: the
+// position's keys but those dropped, its $ref beside them, its entries but the
+// one writing the union and those beneath it, and the branch's, flattened as
+// an entry, at the Rels where each is written. It is built once.
+func TestConjoined_IsTheAllOfOfTheBodyAndOneBranch(t *testing.T) {
+	t.Parallel()
+	table, loweringContext := tableOver(t, document("3.1.0",
+		"B: {type: string}",
+		"U: {type: string, format: uuid}",
+		"Flat: {$ref: '#/components/schemas/B', maxLength: 5, description: d, oneOf: [{format: uuid}, {$ref: '#/components/schemas/U', minLength: 1}]}",
+		"Entry: {allOf: [{$ref: '#/components/schemas/B'}, {oneOf: [{format: uuid}], allOf: [{minLength: 1}]}, {maxLength: 5}]}",
+		"Noted: {allOf: [{$ref: '#/components/schemas/B', maxLength: 5, description: e}, {minLength: 1, title: t}], oneOf: [{format: uuid}]}",
+	), rulesAt(t, "3.1.0", ""))
+	flat := table.At(component(loweringContext, "Flat"))
+	branches := flat.ChoiceKeywords().OneOf
+	require.Len(t, branches, 2)
+	conjoined := table.Conjoined(flat.Schema, []string{"description", "oneOf"}, "", table.Subschema(branches[1]), "/oneOf/1")
+	assert.Same(t, conjoined, table.Conjoined(flat.Schema, []string{"description", "oneOf"}, "", table.Subschema(branches[1]), "/oneOf/1"), "built once")
+	assert.Equal(t, []string{"maxLength"}, keyNames(conjoined.Schema))
+	assert.Same(t, flat.BesideRef, conjoined.BesideRef)
+	assert.Len(t, conjoined.AllOf, 1)
+	assert.Equal(t, []jsontext.Pointer{"", "/oneOf/1", "/oneOf/1"}, entryRels(conjoined), "the $ref, then the branch's $ref and what it writes beside it")
+	assert.Same(t, conjoined, table.Read(conjoined.Schema), "its statement is its own")
+
+	entry := table.At(component(loweringContext, "Entry"))
+	holder := slices.IndexFunc(entry.Entries, func(conjunct statement.AllOfConjunct) bool { return conjunct.Rel == "/allOf/1" })
+	require.GreaterOrEqual(t, holder, 0)
+	union := table.Read(entry.Entries[holder].Schema)
+	conjoined = table.Conjoined(entry.Schema, nil, "/allOf/1", table.Subschema(union.ChoiceKeywords().OneOf[0]), "/allOf/1/oneOf/0")
+	assert.Equal(t, []jsontext.Pointer{"/allOf/0", "/allOf/2", "/allOf/1/oneOf/0"}, entryRels(conjoined), "the entry writing the union and its own are left out")
+	assert.Len(t, conjoined.AllOf, 3)
+
+	noted := table.At(component(loweringContext, "Noted"))
+	conjoined = table.Conjoined(noted.Schema, []string{"oneOf", "description", "title"}, "", table.Subschema(noted.ChoiceKeywords().OneOf[0]), "/oneOf/0")
+	require.Len(t, conjoined.Entries, 4)
+	assert.NotNil(t, conjoined.Entries[0].Ref, "a reference is read whole")
+	assert.Equal(t, []string{"maxLength"}, keyNames(conjoined.Entries[1].Schema), "the keys beside it less those dropped")
+	assert.Same(t, noted.Entries[1].WrittenBeside, conjoined.Entries[1].WrittenBeside, "still beside the reference")
+	assert.Same(t, conjoined.Entries[1].Schema, table.Read(conjoined.Entries[1].Schema).Schema, "with a statement of its own")
+	assert.Equal(t, []string{"minLength"}, keyNames(conjoined.Entries[2].Schema))
+}
+
+// entryRels lists the Rel of each entry st lists.
+func entryRels(st *statement.Statement) []jsontext.Pointer {
+	out := make([]jsontext.Pointer, 0, len(st.Entries))
+	for _, entry := range st.Entries {
+		out = append(out, entry.Rel)
+	}
+	return out
+}
+
 // TestExpansion_IsAReferenceLandingWhereTheExpansionDoes pins the reference an
 // expanded dynamic reference makes: a schema object writing its keyword alone,
 // bound to the target as a $ref landing there is, listing no entry, and built

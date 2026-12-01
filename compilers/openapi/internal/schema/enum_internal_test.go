@@ -66,12 +66,12 @@ func TestEnumMembers_KeepsNoneBeneathAnIDNoMemberFits(t *testing.T) {
 	t.Parallel()
 	nodes := []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!str", Value: "a"}}
 
-	members, _, ok := enumMembers(readEnum(nodes), "type/openapi/components/schemas/E")
+	members, _, ok := enumMembers(readEnum(nodes, ""), "type/openapi/components/schemas/E")
 	require.True(t, ok)
 	assert.Equal(t, []ir.EnumMember{{ID: "enum-member/openapi/components/schemas/E/string:a", Name: ir.NamingFor("a"),
 		Value: ir.Value{Kind: ir.ValueString, String: "a"}}}, members)
 
-	members, primitive, ok := enumMembers(readEnum(nodes), "openapi/components/schemas/E")
+	members, primitive, ok := enumMembers(readEnum(nodes, ""), "openapi/components/schemas/E")
 	assert.False(t, ok, "no member is placed beneath an ID that is no type ID")
 	assert.Empty(t, members)
 	assert.Empty(t, primitive)

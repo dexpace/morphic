@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -214,16 +216,29 @@ var refBodyShared = []string{
 	"TwinFoo: {allOf: [{$ref: '#/components/schemas/B'}, {format: foo}]}",
 	"TwinU: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/U'}]}",
 	"TwinC: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/C'}]}",
+	"TwinBoundedUuid: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5}, {format: uuid}]}",
+	"TwinBoundedDate: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5}, {format: date}]}",
+	"TwinTypedUuid: {allOf: [{$ref: '#/components/schemas/B'}, {type: string}, {format: uuid}]}",
+	"TwinTypedShort: {allOf: [{$ref: '#/components/schemas/B'}, {type: string}, {minLength: 2}]}",
+	"TwinDescribedC: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/C', description: c}]}",
+	"TwinBoundedU: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/U', maxLength: 3}]}",
+}
+
+// refBodyTwins names, for each $ref-body row, the twin of each of its
+// branches: the allOf of the body and that branch, written as a component.
+var refBodyTwins = map[string][]string{
+	"Formats": {"TwinUuid", "TwinFoo"}, "Refs": {"TwinU", "TwinC"}, "Bounded": {"TwinBoundedUuid", "TwinBoundedDate"},
+	"Typed": {"TwinTypedUuid", "TwinTypedShort"}, "RefSiblings": {"TwinDescribedC", "TwinBoundedU"},
 }
 
 // forgiveLaterVersionRefSiblings takes out of a 3.0 document's spellings
-// writing keywords beside the body's $ref, flat and with the union on an
-// entry, the warning that a $ref's siblings are a later version's construct.
+// writing keywords beside a $ref the warning that a $ref's siblings are a
+// later version's construct.
 func forgiveLaterVersionRefSiblings(readings map[bool]map[string]map[string]map[string]spelledPosition) {
 	const later = "warning openapi/later-version-construct"
 	for _, byRow := range readings {
 		for _, bySpelling := range byRow {
-			for _, spelling := range []string{"Flat", "UnionEntry"} {
+			for spelling := range bySpelling {
 				for position, reading := range bySpelling[spelling] {
 					reading.Findings = slices.DeleteFunc(slices.Clone(reading.Findings), func(finding string) bool { return finding == later })
 					bySpelling[spelling][position] = reading
@@ -242,18 +257,22 @@ func sameNode(t *testing.T, want, got bodyView, label string) {
 }
 
 // TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf holds that a union
-// beside a body that is one $ref to a scalar is a Union of the branches, each
-// lowered as the allOf of that $ref and the branch lowers, in every spelling,
+// beside a body holding one $ref to a scalar is a Union of the branches, each
+// lowered as the allOf of the body and the branch lowers, in every spelling,
 // at 3.0 and 3.1: a recognized format the primitive it elects with the $ref
-// kept, an unrecognized one restricting the target, and a $ref branch the one
-// of the two $refs the election keeps as the base with the other kept. The
-// target's bounds stay its own, on no Constraints of the Union.
+// kept, an unrecognized one restricting the target, a $ref branch, one
+// writing beside its $ref too, the one of the two $refs the election keeps,
+// and a type or a bound beside the body's $ref in each variant. The target's
+// bounds stay its own, and the Union holds none of the body's.
 func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
 	const body = "$ref: '#/components/schemas/B'"
 	rows := conjunctionRows(map[string][2]string{
-		"Formats": {body, "oneOf: [{format: uuid}, {format: foo}]"},
-		"Refs":    {body, "anyOf: [{$ref: '#/components/schemas/U'}, {$ref: '#/components/schemas/C'}]"},
+		"Formats":     {body, "oneOf: [{format: uuid}, {format: foo}]"},
+		"Refs":        {body, "anyOf: [{$ref: '#/components/schemas/U'}, {$ref: '#/components/schemas/C'}]"},
+		"Bounded":     {body + ", maxLength: 5", "oneOf: [{format: uuid}, {format: date}]"},
+		"Typed":       {body + ", type: string", "anyOf: [{format: uuid}, {minLength: 2}]"},
+		"RefSiblings": {body, "oneOf: [{$ref: '#/components/schemas/C', description: c}, {$ref: '#/components/schemas/U', maxLength: 3}]"},
 	})
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {
@@ -263,14 +282,13 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 				forgiveLaterVersionRefSiblings(readings)
 			}
 			requireSpellingsAlike(t, readings, rows, "Flat")
-			twins := map[string][]string{"Formats": {"TwinUuid", "TwinFoo"}, "Refs": {"TwinU", "TwinC"}}
-			for row, names := range twins {
+			doc := compileRefTwins(t, version)
+			for row, names := range refBodyTwins {
 				union := readings[false][row]["Flat"]["component"].View
 				require.Equal(t, ir.KindUnion, union.Kind, row)
 				require.Len(t, union.Variants, len(names), row)
-				assert.Empty(t, union.Constraints, "%s: the target's bounds stay its own", row)
-				assert.Empty(t, union.Kept, "%s: each variant conjoins the $ref", row)
-				doc := compileRefTwins(t, version)
+				assert.Empty(t, union.Constraints, "%s: the bounds are the target's and each variant's", row)
+				assert.Empty(t, union.Kept, "%s: each variant conjoins the body", row)
 				for i, name := range names {
 					sameNode(t, viewOfComponent(doc, name, ""), union.Variants[i], row+" "+name)
 				}
@@ -355,5 +373,93 @@ func TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits(t *testing.T) {
 					"%s reports a refused member", row)
 			}
 		})
+	}
+}
+
+// flatEnumRows are the unions of value sets beside a body whose members span
+// two kinds or hold null, under a oneOf and an anyOf, each a body, a union and
+// the members a flat enum beside that body lists for them, in every spelling
+// (conjunctionSpellings), and each one's flat twin, a row of its own.
+func flatEnumRows(version string) (rows, twins []spellingRow) {
+	null := stringOrNull(version)
+	cases := map[string][3]string{
+		"MixedOneOf": {"maxLength: 3", "oneOf: [{enum: [a]}, {enum: [1]}]", "[a, 1]"},
+		"MixedAnyOf": {"maxLength: 3", "anyOf: [{enum: [a, 1]}, {enum: [b, 1]}]", "[a, 1, b]"},
+		"NullOneOf":  {null, "oneOf: [{enum: [a]}, {enum: [null]}]", "[a, null]"},
+		"NullAnyOf":  {null, "anyOf: [{enum: [a, null]}, {enum: [b]}]", "[a, null, b]"},
+		"BothOneOf":  {"maxLength: 3", "oneOf: [{enum: [a, null]}, {enum: [1]}]", "[a, null, 1]"},
+		"BothAnyOf":  {"maxLength: 3", "anyOf: [{enum: [a]}, {enum: [1, null]}]", "[a, 1, null]"},
+	}
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		written := cases[name]
+		rows = append(rows, spellingRow{name, conjunctionSpellings(written[0], written[1])})
+		twins = append(twins, spellingRow{"Twin" + name, map[string]string{"Flat": "{" + written[0] + ", enum: " + written[2] + "}"}})
+	}
+	return rows, twins
+}
+
+// asFlatTwin is view as its flat twin's is compared: the union it keeps aside,
+// and each variant's namespace, a Literal minted for a union's member where an
+// enum's own is hoisted.
+func asFlatTwin(view bodyView) bodyView {
+	view.Kept = nil
+	view.Variants = slices.Clone(view.Variants)
+	for i := range view.Variants {
+		view.Variants[i].Space = ""
+	}
+	return view
+}
+
+// withInfo is findings, as findingsBeneath lists them, with info among them
+// once.
+func withInfo(findings []string, info string) []string {
+	infos := []string{info}
+	var others []string
+	for _, finding := range findings {
+		if strings.HasPrefix(finding, "info ") {
+			infos = append(infos, finding)
+			continue
+		}
+		others = append(others, finding)
+	}
+	slices.Sort(infos)
+	return slices.Concat(slices.Compact(infos), others)
+}
+
+// TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum holds that a union
+// whose branches are all value sets, beside a body, lowers as the flat enum of
+// the members the body admits lowers, in every spelling, at 3.0 and 3.1 under
+// either policy, members spanning a string and a number or holding null:
+// two kinds make the Union of literals a mixed enum does, and a null is the
+// reference's as beside an enum listing it. The union is kept once, as
+// validation logic, the findings alike.
+func TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		rows, twins := flatEnumRows(version)
+		for policy, options := range policies {
+			t.Run(version+"/"+policy, func(t *testing.T) {
+				t.Parallel()
+				readings := compileSpellingRowsWith(t, options, version, nil, slices.Concat(rows, twins))
+				requireSpellingsAlike(t, readings, rows, "Flat")
+				for _, row := range rows {
+					for _, position := range []string{"component", "property"} {
+						got := readings[false][row.name]["Flat"][position]
+						want := readings[false]["Twin"+row.name]["Flat"][position]
+						if diff := cmp.Diff(asFlatTwin(want.View), asFlatTwin(got.View)); diff != "" {
+							t.Errorf("%s at the %s lowers as its flat enum (-twin +union):\n%s", row.name, position, diff)
+						}
+						kept := "anyOf"
+						if strings.HasSuffix(row.name, "OneOf") {
+							kept = "oneOf"
+						}
+						assert.Equal(t, withInfo(want.Findings, "info "+diag.ValidationOnlyKeyword), got.Findings,
+							"%s at the %s draws its flat enum's findings and the kept union's", row.name, position)
+						assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + kept: ir.ReasonValidationOnly}, got.View.Kept,
+							"%s keeps its union once", row.name)
+					}
+				}
+			})
+		}
 	}
 }

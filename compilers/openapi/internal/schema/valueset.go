@@ -22,12 +22,15 @@ import (
 // for a refinement's inline principal, whose node is the position's while its
 // members and reports stay where they are written
 // (docs/compilers/openapi.md#allof-refinement). member marks a member of an
-// enum lowered as a union of literals, which no conjunct types.
+// enum lowered as a union of literals, which no conjunct types. unionMembers
+// marks the members of a union of value sets beside a body
+// (lowerValueSetMeet), written in its branches (memberLiteral).
 type valueSetSite struct {
-	set     *statement.Schema
-	at      stand
-	written jsontext.Pointer
-	member  bool
+	set          *statement.Schema
+	at           stand
+	written      jsontext.Pointer
+	member       bool
+	unionMembers bool
 }
 
 // standingValueSet is the site of the value set schema, written at pointer,
@@ -39,7 +42,7 @@ func standingValueSet(schema *statement.Schema, pointer jsontext.Pointer, st sta
 // memberSite is the site of a member of vs's set lowered as a Literal of its
 // own at at, typed by its value and its set's schema alone.
 func (vs valueSetSite) memberSite(at jsontext.Pointer) valueSetSite {
-	return valueSetSite{set: vs.set, written: at, member: true}
+	return valueSetSite{set: vs.set, written: at, member: true, unionMembers: vs.unionMembers}
 }
 
 // pointer returns where the node vs lowers to stands.
@@ -343,7 +346,7 @@ func enumSetType(loweringContext lowering.Ctx, site valueSetSite) setType {
 	if !loweringContext.Limits.MaxEnumMembers.Admits(len(written)) {
 		return setType{}
 	}
-	kept := slices.DeleteFunc(readEnum(written), enumEntry.isNull)
+	kept := slices.DeleteFunc(readEnum(written, site.written), enumEntry.isNull)
 	primitive, ok := enumMemberPrimitive(kept)
 	if !ok {
 		return setType{primitive: site.enumType(loweringContext, admitsEvery, primitive)}

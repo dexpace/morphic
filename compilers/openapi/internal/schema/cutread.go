@@ -6,7 +6,6 @@ package schema
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -97,17 +96,15 @@ func saying(conjuncts []conjunct) []*conjunct {
 }
 
 // writesPastKinds reports whether schema writes a keyword the reading reads
-// other than its kinds, a note or an extension; own marks the keywords beside
-// an allOf, whose allOf is the conjunction itself.
+// other than its kinds and a key saying nothing (keySaysNothing); own marks
+// the keywords beside an allOf, whose allOf is the conjunction itself.
 func writesPastKinds(schema *statement.Schema, own bool) bool {
 	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
 		switch {
-		case !statement.ReadBeside(key, ""), own && key.Name == "allOf":
-			return false
-		case key.Name == "type", key.Name == "nullable", strings.HasPrefix(key.Name, "x-"):
+		case keySaysNothing(schema, key), own && key.Name == "allOf", key.Name == "type", key.Name == "nullable":
 			return false
 		default:
-			return !slices.Contains(noteKeywords, key.Name)
+			return true
 		}
 	})
 }

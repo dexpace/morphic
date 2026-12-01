@@ -113,6 +113,11 @@ func keepBesideStandingUnion(loweringContext lowering.Ctx, schema *statement.Sch
 	if st.of == nil {
 		diags = append(diags, keepEntryUnions(loweringContext, unmodeled, schema, pointer)...)
 	}
+	if conjoinsRefBody(loweringContext, st.position(schema)) {
+		// Each variant holds the body's type and bounds, as the allOf of the
+		// body and its branch does (refConjoinedVariant).
+		return nil, keySetOf(append([]string{"type"}, valueConstraintKeywords...)...), diags
+	}
 	foldedEntries := st.foldedEntries(loweringContext, schema, pointer)
 	cons, consDiags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, st.homes.value)
 	diags = append(append(diags, consDiags...), keepHeldText(loweringContext, unmodeled, schema, foldedEntries, pointer, st.homes)...)
@@ -228,6 +233,20 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	diags = append(diags, consDiags...)
 	read := scalarTypeRead(b.Schema) | shape.read | readElsewhere(b.Schema) | nodeBoundsRead(b.Schema, takes, cons, scalar.Unmodeled)
 	return ir.TypeRef{Target: id}, append(diags, registerConjoined(loweringContext, ts, scalar, b, vptr, unreadKeys(b.Schema, read))...)
+}
+
+// registerConjoined keeps on scalar, the node the branch b written at vptr
+// stands for as a variant, what b writes unread, and what b declares, as the
+// branch's own node would hold it, and registers it.
+func registerConjoined(loweringContext lowering.Ctx, ts *compile.Types, scalar *ir.Scalar, b *statement.Statement, vptr jsontext.Pointer,
+	unread []string,
+) []ir.Diagnostic {
+	diags := recordUnread(loweringContext, ts, &scalar.Unmodeled, b.Schema, unread, positionShape(scalar, b.Schema), vptr)
+	built := builtPosition{node: scalar, id: scalar.ID}
+	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: scalar.ID}, vptr, annotation.HomeOwnNode, &built)...)
+	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: scalar.ID}, vptr, &built)...)
+	ts.Register(scalar.ID, scalar)
+	return diags
 }
 
 // keepStandingDead keeps on unmodeled, the Union's, what the dead branches of

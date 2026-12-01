@@ -5,9 +5,7 @@ package schema
 
 import (
 	"slices"
-	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
@@ -76,15 +74,15 @@ func pureValueSets(loweringContext lowering.Ctx, branches []statement.Subschema)
 }
 
 // writesValueSetOnly reports whether schema writes an enum, a const or a
-// union, and nothing beside them but notes, extensions and keys written as
-// left out.
+// union, and nothing beside them that says anything of a value
+// (keySaysNothing).
 func writesValueSetOnly(schema *statement.Schema) bool {
 	sets := false
 	for _, key := range schema.Keys {
 		switch {
 		case key.Name == "enum", key.Name == "const", key.Name == "oneOf", key.Name == "anyOf":
 			sets = true
-		case slices.Contains(noteKeywords, key.Name), strings.HasPrefix(key.Name, "x-"), annotation.WritesKeywordLeftOut(schema, key.Name):
+		case keySaysNothing(schema, key):
 		default:
 			return false
 		}

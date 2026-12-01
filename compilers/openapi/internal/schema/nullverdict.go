@@ -9,6 +9,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/ir"
 )
 
 // nullVerdicts is the run's null verdicts, by statement, each settled once a
@@ -222,20 +223,19 @@ func (w *nullWalk) settle(frame *nullFrame) {
 }
 
 // settleUnionNull reads into the verdict of st, settled in store, what the
-// union st's conjunction elects says of null beyond its branches' verdicts:
-// where the nullable-inference policy lifts the null of a branch beside a
-// rest keeping null out, no branch of it living (unionReading.lifted), st is
-// null alone (docs/compilers/openapi.md#union-beside-structure); where a
-// oneOf refuses the null more than one live branch of it leaves in
-// (unionReading.refusesNull), st admits none but what the policy widens it by
+// union st's conjunction elects says of null beyond its branches': one
+// value-set conjunct with the body says what the flat enum of its members does
+// (meetNull); a null branch the nullable-inference policy lifts beside a rest
+// keeping null out, no branch living, makes st null alone
+// (docs/compilers/openapi.md#union-beside-structure); a oneOf refusing the null
+// two live branches leave in leaves st none the policy does not widen it by
 // (docs/compilers/openapi.md#union-null-only). The union reading reads only
-// settled verdicts, st's own among them, so one asked inside another is
-// recorded as unlifted rather than read.
+// settled verdicts, so one asked inside another is recorded unlifted.
 func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdicts, st *statement.Statement) {
 	verdict := store.of[st]
 	lifts := loweringContext.NullableInference.Honours() && verdict.lenient != nullAdmittedByReference && holdsNullBranch(loweringContext, st)
 	refuses := verdict != nullReadingAlike(nullForbidden) && holdsOneOf(st)
-	if !lifts && !refuses {
+	if !lifts && !refuses && !holdsValueSetUnion(loweringContext, st) {
 		return
 	}
 	if store.lifting {
@@ -246,6 +246,8 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdicts, st *stat
 	union := readElectedUnion(loweringContext, st.Schema)
 	store.lifting = false
 	switch {
+	case union.standing == unionMeetsBody:
+		verdict = meetNull(loweringContext, st, union.meetMembers, store.settled)
 	case lifts && union.widened && union.lifted >= 0:
 		verdict.lenient = nullAdmittedByReference
 	case refuses && union.refusesNull:
@@ -255,6 +257,49 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdicts, st *stat
 		}
 	}
 	store.of[st] = verdict
+}
+
+// meetNull is what st, whose conjunction's union of value sets is one
+// value-set conjunct with the body (unionMeetsBody), says of null over
+// verdictOf: what a flat enum listing members, those the body admits, says
+// beside the body, the union left out, the policy widening the two as it
+// widens that enum's schema (nullConjunctionRead.verdict).
+func meetNull(loweringContext lowering.Ctx, st *statement.Statement, members []unionMember, verdictOf func(*statement.Statement) nullReading) nullReading {
+	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()
+	read := readNull(loweringContext, st, nullSkip{schema: elected.holder, keyword: elected.keyword}, verdictOf)
+	listed := nullReadingAlike(membersNull(members))
+	read.total, read.own = read.total.conjoin(listed), read.own.conjoin(listed)
+	return read.verdict()
+}
+
+// membersNull is what an enum listing members says of null, as enumNullVerdict
+// reads one: silent where it lists none, admitted by the reference where it
+// lists null, and forbidden otherwise.
+func membersNull(members []unionMember) nullVerdict {
+	switch {
+	case len(members) == 0:
+		return nullSilent
+	case slices.ContainsFunc(members, func(member unionMember) bool { return member.value.Kind == ir.ValueNull }):
+		return nullAdmittedByReference
+	default:
+		return nullForbidden
+	}
+}
+
+// holdsValueSetUnion reports whether a conjunct of st's conjunction but a
+// reference writes a union every branch of which is a value set
+// (pureValueSets), the one kind of union a body meets as a value set.
+func holdsValueSetUnion(loweringContext lowering.Ctx, st *statement.Statement) bool {
+	if st.Truth != statement.Stated {
+		return false
+	}
+	return slices.ContainsFunc(nullConjuncts(st), func(conjunctValue statement.AllOfConjunct) bool {
+		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
+			return false
+		}
+		choice := conjunctValue.ChoiceKeywords()
+		return len(choice.OneOf) > 0 && pureValueSets(loweringContext, choice.OneOf) || len(choice.AnyOf) > 0 && pureValueSets(loweringContext, choice.AnyOf)
+	})
 }
 
 // holdsOneOf reports whether a conjunct of st's conjunction but a reference

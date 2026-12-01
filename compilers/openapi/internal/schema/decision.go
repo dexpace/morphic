@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"math/bits"
 	"slices"
-	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -738,12 +737,11 @@ func emptyEnumBeside(conjuncts []conjunct) ir.PrimitiveKind {
 }
 
 // writesNotesOnly reports whether schema writes nothing an instance is held
-// to but the allOf its statement flattens: notes, extensions and keys that say
-// nothing of the instance (statement.ReadBeside).
+// to but the allOf its statement flattens: keys that say nothing of a value
+// (keySaysNothing).
 func writesNotesOnly(schema *statement.Schema) bool {
 	return !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
-		return statement.ReadBeside(key, "") && (key.Name != "allOf" || len(schema.AllOf) == 0) &&
-			!slices.Contains(noteKeywords, key.Name) && !strings.HasPrefix(key.Name, "x-")
+		return !keySaysNothing(schema, key) && (key.Name != "allOf" || len(schema.AllOf) == 0)
 	})
 }
 

@@ -134,7 +134,7 @@ func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, targ
 		}
 		standsHere := standing && refinement.principalIs(entry)
 		switch {
-		case conjoinedRef(loweringContext, schema, entry):
+		case conjoinedEntry(loweringContext, schema, entry):
 			// Each variant of the union conjoins it, as an allOf of the two.
 		case keepsRef(refinement, entry, loopLink):
 			otherOutcomeKeeps.refEntries = append(otherOutcomeKeeps.refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
@@ -280,6 +280,10 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 			return true
 		case standsHere && unionKeyword(key):
 			return !set
+		case unionKeyword(key) && readElectedUnion(loweringContext, position).membersPastBudget > 0:
+			// One listing more members than the enum budget admits is refused
+			// whole, as an enum past it is (lowerMeetPastBudget).
+			return true
 		case unionKeyword(key):
 			// A union the position does not lower from is kept, as the
 			// union reading decides it (keptUnionReason), whatever the
@@ -649,8 +653,8 @@ func restatesReferentKinds(loweringContext lowering.Ctx, refinementValue refinem
 
 // restates reports whether pairs, what a keyword's mapping writes as the
 // schema written, say what target does: target writes each alike, and each
-// other key it writes is a note or an extension. A key either writes as the
-// keyword left out says nothing, so it is no pair and no other key.
+// other key it writes says nothing (keySaysNothing). A key either writes as
+// the keyword left out says nothing, so it is no pair and no other key.
 func restates(pairs []nodeview.Pair, written, target *statement.Schema) bool {
 	seen := make(map[string]bool, len(pairs))
 	for _, pair := range pairs {
@@ -665,8 +669,7 @@ func restates(pairs []nodeview.Pair, written, target *statement.Schema) bool {
 		}
 	}
 	return !slices.ContainsFunc(target.Keys, func(key statement.Key) bool {
-		return !seen[key.Name] && !strings.HasPrefix(key.Name, "x-") && !slices.Contains(noteKeywords, key.Name) &&
-			!annotation.WritesKeywordLeftOut(target, key.Name)
+		return !seen[key.Name] && !keySaysNothing(target, key)
 	})
 }
 

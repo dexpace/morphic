@@ -166,6 +166,20 @@ func (t *Types) claimSpace(id ir.TypeID, minted bool) {
 // so a caller must not rely on build running — it is the interning table, not a
 // constructor.
 func (t *Types) Intern(pointer string, id ir.TypeID, build func() ir.TypeDef) ir.TypeID {
+	return t.intern(pointer, id, build, false)
+}
+
+// InternMinted is Intern for a node a lowering mints at coordinate, a key no
+// source pointer spells, in a namespace of minted nodes: a position lowered
+// in place of another, which stands where that one would but holds no source
+// coordinate of its own.
+func (t *Types) InternMinted(coordinate string, id ir.TypeID, build func() ir.TypeDef) ir.TypeID {
+	return t.intern(coordinate, id, build, true)
+}
+
+// intern is Intern and InternMinted, minted saying which namespace id claims
+// (claimSpace).
+func (t *Types) intern(pointer string, id ir.TypeID, build func() ir.TypeDef, minted bool) ir.TypeID {
 	if existing, ok := t.byPointer[pointer]; ok {
 		return existing
 	}
@@ -174,7 +188,7 @@ func (t *Types) Intern(pointer string, id ir.TypeID, build func() ir.TypeDef) ir
 		return id
 	}
 
-	t.claimSpace(id, false)
+	t.claimSpace(id, minted)
 	t.claimID(id, pointer)
 	t.byPointer[pointer] = id
 	td := build() // may recurse; a self-reference hits byPointer above

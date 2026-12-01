@@ -304,3 +304,25 @@ func TestTypes_RegisterRefusesADifferentNodeUnderOneID(t *testing.T) {
 		assert.Same(t, held, got, tc.name)
 	}
 }
+
+// TestTypes_InternMintedClaimsAMintedNamespace holds a node interned at a
+// minted coordinate to what Intern holds a source one to, a revisit returning
+// the first ID, while its namespace is one minted nodes share: a node
+// registered there beside it is no refusal, and a source-addressed one is.
+func TestTypes_InternMintedClaimsAMintedNamespace(t *testing.T) {
+	t.Parallel()
+	types := compile.NewTypes()
+	id := types.InternMinted("minted:/p", "type/composed/p", func() ir.TypeDef { return &ir.Scalar{ID: "type/composed/p"} })
+	assert.Equal(t, ir.TypeID("type/composed/p"), id)
+	again := types.InternMinted("minted:/p", "type/composed/q", func() ir.TypeDef { return &ir.Any{} })
+	assert.Equal(t, id, again, "a revisit returns the first ID")
+	types.Register("type/composed/r", &ir.Scalar{ID: "type/composed/r"})
+	_, diags := types.Finish(t.Context())
+	assert.Empty(t, diags, "minted nodes share their namespace")
+
+	mixed := compile.NewTypes()
+	mixed.InternMinted("minted:/p", "type/composed/p", func() ir.TypeDef { return &ir.Scalar{ID: "type/composed/p"} })
+	mixed.Intern("/p", "type/composed/s", func() ir.TypeDef { return &ir.Scalar{ID: "type/composed/s"} })
+	_, diags = mixed.Finish(t.Context())
+	assert.Len(t, diags, 1, "a source-addressed node in a minted namespace is refused")
+}

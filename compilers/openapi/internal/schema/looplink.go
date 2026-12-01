@@ -5,7 +5,6 @@ package schema
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
@@ -40,8 +39,8 @@ func linkRefOf(loweringContext lowering.Ctx, st *statement.Statement) *statement
 
 // saysNothingBeside reports whether schema writes nothing saying anything of
 // the instance beside keyword and an allOf, whose entries are read apart:
-// `true`, or notes, identifiers, extensions and keys whose value is not read
-// alone. `false` and a schema whose merges ran past their limit say something.
+// `true`, or notes and keys saying nothing (keySaysNothing) alone. `false` and
+// a schema whose merges ran past their limit say something.
 func saysNothingBeside(schema *statement.Schema, keyword string) bool {
 	switch {
 	case schema.Truth == statement.Anything || schema.Truth == statement.Unwritten:
@@ -50,12 +49,8 @@ func saysNothingBeside(schema *statement.Schema, keyword string) bool {
 		return false
 	}
 	return !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
-		switch {
-		case key.Name == keyword, key.Name == "allOf", key.Slot == specrules.SlotNotes, key.Slot == specrules.SlotResource,
-			strings.HasPrefix(key.Name, "x-"):
-			return false
-		default:
-			return statement.ReadBeside(key, "")
-		}
+		// Every note, readOnly and default among them, is read as saying
+		// nothing of a link, as before the shared reading.
+		return key.Name != keyword && key.Name != "allOf" && key.Slot != specrules.SlotNotes && !keySaysNothing(schema, key)
 	})
 }

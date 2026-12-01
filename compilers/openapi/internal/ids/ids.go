@@ -160,11 +160,37 @@ func Namespaces(others ...DocumentIDNamespace) compile.Namespaces {
 // so it does.
 type DocumentIDNamespace struct {
 	label string
+	// mintAt is the one position whose node is minted at mintKey rather
+	// than hoisted at it, where mints says so (Minting).
+	mintAt, mintKey jsontext.Pointer
+	mints           bool
 }
 
 // In returns the document labelled label: its location, as the source's
 // directory reaches it. The empty label is the source's.
 func In(label string) DocumentIDNamespace { return DocumentIDNamespace{label: label} }
+
+// Source reports whether d names the source document's IDs.
+func (d DocumentIDNamespace) Source() bool { return d.label == "" }
+
+// Minting returns d where the schema at at lowers to a node minted in the
+// composed namespace at key (ComposedType), whose coordinate is that ID, which
+// no pointer spells: a position lowered in place of another node, as a union
+// variant conjoining a body with one branch is, which stands at its key and
+// nowhere at. Every other pointer derives as in d.
+func (d DocumentIDNamespace) Minting(at, key jsontext.Pointer) DocumentIDNamespace {
+	d.mintAt, d.mintKey, d.mints = at, key, true
+	return d
+}
+
+// Minted returns the key the node of the schema at pointer is minted at in d
+// (Minting), and false where it is hoisted at pointer.
+func (d DocumentIDNamespace) Minted(pointer jsontext.Pointer) (jsontext.Pointer, bool) {
+	if !d.mints || pointer != d.mintAt {
+		return "", false
+	}
+	return d.mintKey, true
+}
 
 // space returns space as d names it: space itself for the source, else
 // qualified by d.
@@ -178,8 +204,12 @@ func (d DocumentIDNamespace) space(space compile.Space) compile.Space {
 // Coordinate returns the key the type registry interns the schema at pointer
 // in d under: the pointer itself in the source, and the pointer behind d's
 // qualifier elsewhere, which no pointer spells, so one pointer in two
-// documents is two coordinates.
+// documents is two coordinates; the minted ID for the position d mints in
+// place of (Minting).
 func (d DocumentIDNamespace) Coordinate(pointer jsontext.Pointer) string {
+	if key, minted := d.Minted(pointer); minted {
+		return string(d.ComposedType(key))
+	}
 	if d.label == "" {
 		return string(pointer)
 	}
@@ -384,8 +414,12 @@ func componentEntryName(pointer jsontext.Pointer) (string, bool) {
 
 // ForPointer returns the stable TypeID for a schema hoisted at pointer in d:
 // the named-component ID for a top-level component schema, the anonymous
-// (hoisted-inline) ID otherwise.
+// (hoisted-inline) ID otherwise, and the composed one d mints for the
+// position it mints in place of (Minting).
 func (d DocumentIDNamespace) ForPointer(pointer jsontext.Pointer) ir.TypeID {
+	if key, minted := d.Minted(pointer); minted {
+		return d.ComposedType(key)
+	}
 	if schemaSpace(pointer) == OpenAPISpace {
 		return d.NamedType(pointer)
 	}
