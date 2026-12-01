@@ -36,9 +36,8 @@ type ValueAdmissionReader struct {
 
 // NewValueAdmissionReader returns a reader over the types node finds, reading
 // alias chains through aliasChains, an index over the same types, and asking
-// sourceFormats, which may be nil, what ir cannot read. With no source
-// format, a yes resting on an unread fact stays a yes, but a oneOf counts it
-// as unknown.
+// sourceFormats, which may be nil, what ir cannot read. Where it is nil, what
+// it would be asked answers unknown.
 func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *AliasChainIndex,
 	sourceFormats SourceFormatAdmissions) *ValueAdmissionReader {
 	reader := &ValueAdmissionReader{node: node, aliasChains: aliasChains, sourceFormats: sourceFormats}

@@ -168,21 +168,17 @@ func combineEdges(done admissionFrame) verdict {
 // unionVerdict counts a union's variants: an anyOf admits on any yes and
 // refuses where every variant refuses, but where one refuses only members it
 // leaves unevaluated, which another matching variant may evaluate; a oneOf
-// admits where exactly one says yes and every other no, a yes resting on an
-// unread fact counting as unknown, and refuses where two say yes or none does.
+// admits where exactly one says yes and every other no, and refuses where two
+// say yes or none does.
 // An open union may hold a variant it does not list, so refusing everywhere it
 // lists is unknown.
 func unionVerdict(union *Union, variants []verdict) verdict {
-	var yes, readYes, no int
-	unread, unevaluated := true, false
+	var yes, no int
+	unevaluated := false
 	for _, judged := range variants {
 		switch judged.admission {
 		case AdmitsYes:
 			yes++
-			if !judged.unread {
-				readYes++
-			}
-			unread = unread && judged.unread
 		case AdmitsNo:
 			no++
 			unevaluated = unevaluated || judged.unevaluatedOnly
@@ -193,10 +189,10 @@ func unionVerdict(union *Union, variants []verdict) verdict {
 	case no == len(variants) && union.Closed && (!unevaluated || union.Exclusive):
 		return refused()
 	case !union.Exclusive && yes > 0:
-		return verdict{admission: AdmitsYes, unread: unread}
-	case union.Exclusive && readYes > 1:
+		return admitted()
+	case union.Exclusive && yes > 1:
 		return refused()
-	case union.Exclusive && readYes == 1 && no == len(variants)-1:
+	case union.Exclusive && yes == 1 && no == len(variants)-1:
 		return admitted()
 	default:
 		return undecided()

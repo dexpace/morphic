@@ -11,19 +11,15 @@ import (
 	"unicode/utf8"
 )
 
-// verdict is one judgment a [ValueAdmissionReader] makes: its answer; for a
-// yes whether it rests on a fact no reader read, a kept entry or an encoding
-// with no source format to ask, which a oneOf counts as unknown; and for a
-// no whether it rests only on members a model closed after composition does
+// verdict is one judgment a [ValueAdmissionReader] makes: its answer, and for
+// a no whether it rests only on members a model closed after composition does
 // not evaluate, which an anyOf's other variants may (unevaluatedOnly).
 type verdict struct {
 	admission       Admission
-	unread          bool
 	unevaluatedOnly bool
 }
 
-// admitted, refused and undecided are the three answers, a yes resting on no
-// unread fact.
+// admitted, refused and undecided are the three answers.
 func admitted() verdict  { return verdict{admission: AdmitsYes} }
 func refused() verdict   { return verdict{admission: AdmitsNo} }
 func undecided() verdict { return verdict{admission: AdmitsUnknown} }
@@ -38,7 +34,7 @@ func verdictOf(ok bool) verdict {
 
 // and is both judgments at once: no where either refuses, resting only on
 // members left unevaluated where every no does, unknown where either cannot
-// say, and otherwise a yes resting on what either rests on.
+// say, and otherwise yes.
 func (judged verdict) and(other verdict) verdict {
 	switch {
 	case judged.admission == AdmitsNo || other.admission == AdmitsNo:
@@ -47,7 +43,7 @@ func (judged verdict) and(other verdict) verdict {
 	case judged.admission == AdmitsUnknown || other.admission == AdmitsUnknown:
 		return undecided()
 	default:
-		return verdict{admission: AdmitsYes, unread: judged.unread || other.unread}
+		return admitted()
 	}
 }
 
@@ -64,16 +60,6 @@ func (judged verdict) capped() verdict {
 		return undecided()
 	}
 	return judged
-}
-
-// sourceAnswer is an answer a source format gave, as a verdict: a yes or a no
-// is a fact read, and no source format leaves a yes resting on what it did not
-// read.
-func sourceAnswer(answer Admission, asked bool) verdict {
-	if !asked {
-		return verdict{admission: AdmitsYes, unread: true}
-	}
-	return verdict{admission: answer}
 }
 
 // keptEntryVerdict judges value against the entries unmodeled keeps, in key
@@ -100,21 +86,21 @@ func keptEntryVerdict(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions,
 }
 
 // askKeptEntry is sourceFormats' judgment of value against a kept no_ir_home
-// entry, unread where there is no source format.
+// entry, unknown where there is no source format to ask.
 func askKeptEntry(sourceFormats SourceFormatAdmissions, key string, entry UnmodeledEntry, value *Value) verdict {
 	if sourceFormats == nil {
-		return sourceAnswer(AdmitsUnknown, false)
+		return undecided()
 	}
-	return sourceAnswer(sourceFormats.AdmitsUnderUnmodeledEntry(key, entry, *value), true)
+	return verdict{admission: sourceFormats.AdmitsUnderUnmodeledEntry(key, entry, *value)}
 }
 
-// askEncoding is sourceFormats' judgment of value against an encoding, unread
-// where there is no source format.
+// askEncoding is sourceFormats' judgment of value against an encoding, unknown
+// where there is no source format to ask.
 func askEncoding(sourceFormats SourceFormatAdmissions, encoding *Encoding, value *Value) verdict {
 	if sourceFormats == nil {
-		return sourceAnswer(AdmitsUnknown, false)
+		return undecided()
 	}
-	return sourceAnswer(sourceFormats.AdmitsUnderEncoding(encoding, *value), true)
+	return verdict{admission: sourceFormats.AdmitsUnderEncoding(encoding, *value)}
 }
 
 // intersectionVerdict judges value against an intersection of bounds: no where

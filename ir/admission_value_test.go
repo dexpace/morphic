@@ -378,9 +378,9 @@ func (sourceFormat recordingSourceFormat) AdmitsUnderUnmodeledEntry(string, ir.U
 
 // TestValueAdmissionReader_AsksTheSourceFormatWhatItCannotRead pins a kept
 // no_ir_home entry and an encoding ir does not read as the source format's:
-// its yes and its no are facts read, and with no source format the entry is
-// unread,
-// a yes that a oneOf counts as unknown.
+// its yes and its no are facts read, and with no source format to ask each
+// answers unknown, alone and as a variant of an anyOf or a oneOf, since no
+// fact read says yes.
 func TestValueAdmissionReader_AsksTheSourceFormatWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	keptLength := aliasOf("type/keptLength", primitiveRef(ir.PrimitiveString), nil)
@@ -388,12 +388,15 @@ func TestValueAdmissionReader_AsksTheSourceFormatWhatItCannotRead(t *testing.T) 
 	encoded := aliasOf("type/encoded", primitiveRef(ir.PrimitiveString), nil)
 	encoded.Encoding = &ir.Encoding{Name: "x-unread", WireType: new(primitiveRef(ir.PrimitiveString))}
 	registry := admissionTypes(keptLength, encoded,
-		admissionUnion("type/keptOrInteger", true, refTo("type/keptLength"), primitiveRef(ir.PrimitiveInteger)))
+		admissionUnion("type/keptOrInteger", true, refTo("type/keptLength"), primitiveRef(ir.PrimitiveInteger)),
+		admissionUnion("type/keptOrIntegerAny", false, refTo("type/keptLength"), primitiveRef(ir.PrimitiveInteger)))
 	value := textValue("abcd")
 
-	unread := readerOver(registry, nil)
-	assert.Equal(t, ir.AdmitsYes, unread.Admits(refTo("type/keptLength"), value), "an unread entry leaves a yes")
-	assert.Equal(t, ir.AdmitsUnknown, unread.Admits(refTo("type/keptOrInteger"), value), "which a oneOf counts as unknown")
+	unasked := readerOver(registry, nil)
+	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/keptLength"), value), "an entry no source format reads")
+	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/encoded"), textValue("zzz")), "an encoding no source format reads")
+	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/keptOrInteger"), value), "a oneOf of the entry")
+	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/keptOrIntegerAny"), value), "an anyOf of the entry")
 
 	for _, answer := range []ir.Admission{ir.AdmitsYes, ir.AdmitsNo} {
 		entries, codes := 0, 0
