@@ -123,3 +123,17 @@ func TestCanonicalValueSpelling_SpellsOneJSONValueOneWay(t *testing.T) {
 		assert.Empty(t, spelling, tc.name)
 	}
 }
+
+// TestAdmission_StringNamesEachAnswer pins the word each answer prints as, and
+// the plain number a value no constant names prints with.
+func TestAdmission_StringNamesEachAnswer(t *testing.T) {
+	t.Parallel()
+	for admission, want := range map[ir.Admission]string{
+		ir.AdmitsYes:     "yes",
+		ir.AdmitsNo:      "no",
+		ir.AdmitsUnknown: "unknown",
+		ir.Admission(7):  "admission(7)",
+	} {
+		assert.Equal(t, want, admission.String())
+	}
+}
