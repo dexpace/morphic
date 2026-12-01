@@ -121,14 +121,13 @@
 
 - **Rule.** A script a non-interactive shell starts with `&` inherits SIGINT ignored, and bash
   cannot trap a signal it started ignoring, so an interrupt probe built that way reads alike with
-  the script's `trap ... INT` removed. Start the target through GNU `env --default-signal=INT`
-  (`genv` on macOS, from Homebrew's `coreutils`), or a launcher resetting the signal, and show the
-  probe bites by the same run with the trap removed.
+  the script's `trap ... INT` removed. Start the target through GNU `env --default-signal=INT`, or a
+  launcher resetting the signal, and show the probe bites by the same run with the trap removed.
 - **Why.** Under `bash -c '... & wait'`, an `INT` trap never ran and a script without one survived
   the interrupt (#1382, #1604).
 - **Probe.** `bash -c 'env --default-signal=INT bash -c "trap \"echo trapped\" INT; kill -INT \$\$" & wait'`
-  prints `trapped`; without `env --default-signal=INT` it prints nothing. On macOS spell `env` as
-  `genv`.
+  prints `trapped`; without `env --default-signal=INT` it prints nothing (on macOS, `genv` from
+  `coreutils`).
 
 ## A test's go children never reach a go wrapper on PATH
 `test-go-children-ignore-path`
