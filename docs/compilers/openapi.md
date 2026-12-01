@@ -5002,7 +5002,11 @@ keyword it does not read, such as `not`, an `allOf` or keywords beside a `$ref`,
 kind-inference policy read, leave it unknown of a member. An unknown member is no refusal: it stays.
 So `{enum: [ab, abcd], oneOf: [{maxLength: 3}, {maxLength: 4}, {pattern: '^a'}]}` refuses `ab`,
 which two branches admit, and keeps `abcd`, which one admits and the pattern leaves unknown. The
-members are judged whatever kinds of value they are. Where every member satisfies the union, it says
+members are judged whatever kinds of value they are, and against a union a `$ref` the position
+conjoins names, beside it or as an `allOf` entry, as against one written beside it, a member that
+union refuses left out and reported alike: `{$ref: U, enum: [1, 1.5]}`, `U` being `{oneOf: [{type:
+integer}, {type: number}]}`, is the `Enum` of `1.5`, as its flat twin is. There the `$ref` is kept,
+as beside any value set narrowing it, and a refusal by several unions names each. Where every member satisfies the union, it says
 nothing: it is neither kept nor reported, nor are its dead branches, and the position is the value
 set, in every spelling, written flat, bare, beside an `allOf` or on its entry: `{type: string, enum:
 [a, b], oneOf: [{type: string}, {type: integer}]}` is the `Enum` of `a` and `b` keeping nothing.
@@ -5163,6 +5167,7 @@ judged as one whose branches declare shape.
   `e2e.TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion`,
   `e2e.TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember`,
   `e2e.TestUnionBesideValueSet_EachBranchIsCountedThreeWays`,
+  `e2e.TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
   `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
   `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,

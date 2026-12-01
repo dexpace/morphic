@@ -359,7 +359,7 @@ func TestUnionBesideValueSet_TypedBranchesRefusingEveryMemberLeaveNoValue(t *tes
 						assert.True(t, at.View.Closed, label)
 						assert.Equal(t, expected.kept, at.View.Kept["openapi:"+keyword], label)
 						assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:enum"], label)
-						requireOneReportNaming(t, diags, prefix, label, keyword, expected.named...)
+						requireOneReportNaming(t, diags, prefix, label, "the "+keyword+" beside it", expected.named...)
 						for _, member := range []string{"/enum/0", "/enum/1"} {
 							assert.Zero(t, unsatisfiableAt(diags, prefix+typedSetEntry(spelling)+member), "%s %s", label, member)
 						}
@@ -394,7 +394,7 @@ func TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue(t *testin
 			assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:const"], label)
 			assert.Equal(t, ir.ReasonDegradedLowering, at.View.Kept["openapi:"+keyword], label)
 			prefix := "/components/schemas/" + row.name + "_" + spelling
-			requireOneReportNaming(t, diags, prefix, label, keyword, `"a"`)
+			requireOneReportNaming(t, diags, prefix, label, "the "+keyword+" beside it", `"a"`)
 			assert.Zero(t, unsatisfiableAt(diags, prefix+typedSetEntry(spelling)+"/const"), label)
 		}
 	}
@@ -447,7 +447,7 @@ func TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember(t *testing.T) {
 				assert.Empty(t, at.View.Members, label)
 				assert.True(t, at.View.Closed, label)
 				assert.Equal(t, ir.PrimitiveAny, at.View.ValueType, label)
-				requireOneReportNaming(t, diags, prefix, label, keyword, `"a"`, "1")
+				requireOneReportNaming(t, diags, prefix, label, "the "+keyword+" beside it", `"a"`, "1")
 			} else {
 				require.Equal(t, ir.KindUnion, at.View.Kind, label)
 				assert.Equal(t, expected.kept, variantMembers(at.View), label)
@@ -478,8 +478,9 @@ func variantMembers(view bodyView) []string {
 }
 
 // requireOneReportNaming holds the unsatisfiable-schema findings at pointer
-// itself to one, whose message names keyword and each of members.
-func requireOneReportNaming(t *testing.T, diags []ir.Diagnostic, pointer, label, keyword string, members ...string) {
+// itself to one, whose message names union, the union refusing the set, and
+// each of members.
+func requireOneReportNaming(t *testing.T, diags []ir.Diagnostic, pointer, label, union string, members ...string) {
 	t.Helper()
 	var messages []string
 	for _, diagnostic := range diags {
@@ -488,10 +489,75 @@ func requireOneReportNaming(t *testing.T, diags []ir.Diagnostic, pointer, label,
 		}
 	}
 	require.Len(t, messages, 1, "%s draws one report at the position", label)
-	assert.Contains(t, messages[0], "the "+keyword+" beside it", label)
+	assert.Contains(t, messages[0], "satisfies "+union+",", label)
 	for _, member := range members {
 		assert.Contains(t, messages[0], member+" satisfies", label)
 	}
+}
+
+// referencedUnion and referencedAnyOf are unions the rows of
+// TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike name by $ref.
+const (
+	referencedUnion = "U: {oneOf: [{type: integer}, {type: number}]}"
+	referencedAnyOf = "V: {anyOf: [{type: string, minLength: 2}, {type: boolean}]}"
+)
+
+// TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike holds that a value set
+// is judged against a union a $ref it is conjoined with names, beside it at
+// 3.1 or as an allOf entry, as against one written beside it: the position is
+// the Enum of the members not refused, keeping the enum as validation_only,
+// each refused member drawing one warning where it is written, or, refused
+// whole, the closed Enum with no member drawing one at the position, which
+// names each refusing union where several refuse.
+func TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike(t *testing.T) {
+	t.Parallel()
+	refU, refV := "{$ref: '#/components/schemas/U'}", "{$ref: '#/components/schemas/V'}"
+	rows := []spellingRow{
+		{"Twin", map[string]string{
+			"Flat":  "{oneOf: [{type: integer}, {type: number}], enum: [1, 1.5]}",
+			"Ref":   "{$ref: '#/components/schemas/U', enum: [1, 1.5]}",
+			"AllOf": "{enum: [1, 1.5], allOf: [" + refU + "]}",
+		}},
+		{"Whole", map[string]string{
+			"Ref":   "{$ref: '#/components/schemas/U', enum: [1, 2]}",
+			"AllOf": "{enum: [1, 2], allOf: [" + refU + "]}",
+		}},
+		{"Both", map[string]string{
+			"AllOf": "{enum: [a, bb], oneOf: [{type: string, maxLength: 1}, {type: integer}], allOf: [" + refV + "]}",
+		}},
+	}
+	shared := []string{referencedUnion, referencedAnyOf}
+	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", shared, rows)
+	requireOrderFree(t, readings, rows)
+	diags := compileTypedSetRows(t, "3.1.0", rows)
+	for spelling := range rows[0].spellings {
+		at := readings[false]["Twin"][spelling]["component"]
+		prefix := "/components/schemas/Twin_" + spelling
+		require.Equal(t, ir.KindEnum, at.View.Kind, spelling)
+		assert.Equal(t, []string{fmt.Sprint(ir.Value{Kind: ir.ValueNumber, Number: "1.5"})}, at.View.Members, spelling)
+		assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:enum"], spelling)
+		assert.Equal(t, 1, unsatisfiableAt(diags, prefix+"/enum/0"), spelling)
+		assert.Zero(t, unsatisfiableAt(diags, prefix+"/enum/1"), spelling)
+	}
+	for spelling := range rows[1].spellings {
+		at := readings[false]["Whole"][spelling]["component"]
+		require.Equal(t, ir.KindEnum, at.View.Kind, spelling)
+		assert.Empty(t, at.View.Members, spelling)
+		assert.Contains(t, at.View.Kept, "openapi:$ref", spelling)
+		requireOneReportNaming(t, diags, "/components/schemas/Whole_"+spelling, spelling, "the oneOf a $ref it is conjoined with names", "1", "2")
+	}
+	at := readings[false]["Both"]["AllOf"]["component"]
+	require.Equal(t, ir.KindEnum, at.View.Kind)
+	assert.Empty(t, at.View.Members)
+	var messages []string
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.UnsatisfiableSchema && diagnostic.Provenance.Pointer == "/components/schemas/Both_AllOf" {
+			messages = append(messages, diagnostic.Message)
+		}
+	}
+	require.Len(t, messages, 1)
+	assert.Contains(t, messages[0], `"a" satisfies none of the branches of the anyOf a $ref it is conjoined with names`)
+	assert.Contains(t, messages[0], `"bb" satisfies none of the branches of the oneOf beside it`)
 }
 
 // requireOrderFree holds every spelling of rows at each position to read
@@ -512,7 +578,7 @@ func requireOrderFree(t *testing.T, readings map[bool]map[string]map[string]map[
 // compileSpellingRowsWith writes them, and returns the diagnostics.
 func compileTypedSetRows(t *testing.T, version string, rows []spellingRow) []ir.Diagnostic {
 	t.Helper()
-	schemas := []string{"T: {type: string}", "Int: {type: integer}"}
+	schemas := []string{"T: {type: string}", "Int: {type: integer}", referencedUnion, referencedAnyOf}
 	var properties []string
 	for _, row := range rows {
 		for _, spelling := range slices.Sorted(maps.Keys(row.spellings)) {

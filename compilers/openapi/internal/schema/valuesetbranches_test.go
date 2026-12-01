@@ -151,3 +151,94 @@ func TestTypedBranches_AMemberTwoBranchesOfAOneOfAdmitIsReportedSo(t *testing.T)
 	assert.Equal(t, "/components/schemas/Every", string(every[0].Provenance.Pointer))
 	assert.Contains(t, every[0].Message, `exactly one of its branches ("a" satisfies 2, "bb" satisfies none)`)
 }
+
+// referencedUnionComponents are the components the referenced-union tests name:
+// a oneOf refusing a single character, which both its branches admit, a
+// string, the top type and an anyOf of 241 branches.
+func referencedUnionComponents(t *testing.T) string {
+	t.Helper()
+	return "    U: {oneOf: [{type: string, maxLength: 1}, {type: string, minLength: 1}]}\n" +
+		"    Str: {type: string}\n    Anything: true\n" +
+		"    Wide: {anyOf: [" + strings.Repeat("{type: string}, ", 240) + "{type: string}]}\n"
+}
+
+// TestReferencedUnions_JudgeASetAsOneWrittenBesideIt holds that the members of
+// a value set are judged against the union a $ref it is conjoined with lands
+// on, beside it or as an allOf entry: one it refuses is left out and reported.
+// None is where every member satisfies it, the $ref lands on no union, on the
+// top type or nowhere, a member is no scalar, a second union is passed over,
+// or the judgments pass their bound.
+func TestReferencedUnions_JudgeASetAsOneWrittenBesideIt(t *testing.T) {
+	t.Parallel()
+	refU := "allOf: [{$ref: '#/components/schemas/U'}]"
+	seventeen := make([]string, 0, 17)
+	for i := range 17 {
+		seventeen = append(seventeen, "m"+strings.Repeat("x", i))
+	}
+	rows := map[string]typedSetRow{
+		"Beside":     {"{$ref: '#/components/schemas/U', enum: [a, bb]}", []string{"bb"}, false, "/enum/0"},
+		"Entry":      {"{enum: [a, bb], " + refU + "}", []string{"bb"}, false, "/enum/0"},
+		"Satisfied":  {"{enum: [bb], " + refU + "}", []string{"bb"}, false, ""},
+		"NoUnion":    {"{enum: [a, bb], allOf: [{$ref: '#/components/schemas/Str'}]}", []string{"a", "bb"}, false, ""},
+		"Anything":   {"{enum: [a, bb], allOf: [{$ref: '#/components/schemas/Anything'}]}", []string{"a", "bb"}, false, ""},
+		"Unresolved": {"{enum: [a, bb], allOf: [{$ref: '#/components/schemas/Missing'}]}", []string{"a", "bb"}, false, ""},
+		"NotScalar":  {"{enum: [a, [1]], " + refU + "}", nil, false, ""},
+		"Passed": {"{enum: [a, bb], oneOf: [{type: string}, {type: integer}], anyOf: [{type: string}], " + refU + "}",
+			[]string{"a", "bb"}, true, ""},
+		"PastBound": {"{enum: [" + strings.Join(seventeen, ", ") + "], allOf: [{$ref: '#/components/schemas/Wide'}]}",
+			seventeen, false, ""},
+	}
+	var written strings.Builder
+	written.WriteString(referencedUnionComponents(t))
+	for name, row := range rows {
+		written.WriteString("    " + name + ": " + row.schema + "\n")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+	for name, row := range rows {
+		td := typeByName(doc, name)
+		require.NotNil(t, td, name)
+		if row.members != nil {
+			assert.Equal(t, row.members, enumStrings(t, td, name), name)
+		}
+		_, keptOneOf := td.Common().Unmodeled["openapi:oneOf"]
+		assert.Equal(t, row.kept, keptOneOf, "%s: the union is kept", name)
+		refused := refusedMembersOf(diags, name)
+		if row.refused == "" {
+			assert.Empty(t, refused, name)
+			continue
+		}
+		require.Len(t, refused, 1, name)
+		assert.Equal(t, "/components/schemas/"+name+row.refused, string(refused[0].Provenance.Pointer), name)
+		assert.Contains(t, refused[0].Message, "the oneOf a $ref it is conjoined with names", name)
+		assert.Equal(t, ir.ReasonValidationOnly, td.Common().Unmodeled["openapi:enum"].Reason, name)
+	}
+}
+
+// TestReferencedUnions_AWholeRefusalNamesEachRefusingUnion holds the one
+// report of a value set refused whole to the union refusing it, one a $ref
+// names among them, and, where several refuse its members, to each member's.
+func TestReferencedUnions_AWholeRefusalNamesEachRefusingUnion(t *testing.T) {
+	t.Parallel()
+	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", referencedUnionComponents(t)+
+		"    Whole: {$ref: '#/components/schemas/U', enum: [a]}\n"+
+		"    Several: {enum: [a, ccc], oneOf: [{type: string, maxLength: 2}, {type: integer}], "+
+		"allOf: [{$ref: '#/components/schemas/U'}]}\n"))
+	at := func(name string) []string {
+		var out []string
+		for _, diagnostic := range diags {
+			if diagnostic.Code == diag.UnsatisfiableSchema && string(diagnostic.Provenance.Pointer) == "/components/schemas/"+name {
+				out = append(out, diagnostic.Message)
+			}
+		}
+		return out
+	}
+	whole := at("Whole")
+	require.Len(t, whole, 1)
+	assert.Contains(t, whole[0], `satisfies the oneOf a $ref it is conjoined with names, which`)
+	assert.Contains(t, whole[0], `("a" satisfies 2)`)
+	assert.Contains(t, whole[0], "the $ref is kept verbatim under Unmodeled")
+	several := at("Several")
+	require.Len(t, several, 1)
+	assert.Contains(t, several[0], `"a" satisfies 2 of the branches of the oneOf a $ref it is conjoined with names`)
+	assert.Contains(t, several[0], `"ccc" satisfies none of the branches of the oneOf beside it`)
+}

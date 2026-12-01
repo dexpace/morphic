@@ -579,7 +579,7 @@ func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 // docs/compilers/openapi.md#allof-refinement).
 func keepElectedSet(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
 	reason := ir.ReasonDegradedLowering
-	if refused, _, _ := site.refusedByUnion(loweringContext); len(refused) > 0 {
+	if refused, _ := site.refusedByUnion(loweringContext); len(refused) > 0 {
 		reason = ir.ReasonValidationOnly
 	}
 	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.set, keyword, reason, site.written)
