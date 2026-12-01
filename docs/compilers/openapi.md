@@ -3591,24 +3591,30 @@ composing one of them, as `{allOf: [{minimum: 5}], properties: …}` does, is ju
 union of an object and another kind, makes no structure but a refinement
 ([`allof-refinement`](#allof-refinement)). The conflict is reported and the declaration the field
 does not keep is kept verbatim, since a field of either type alone would lose what the other says.
-Where that read meets what it does not follow but which could refuse a value of some kind, a
-`not` or an `if` holding a schema saying more than a type, a `dependentSchemas` holding a schema, a
-`$dynamicRef` or a `$recursiveRef` the bindings read as no `$ref`, a cycle of conjuncts or a `$ref`
-landing on no schema, the structure reads as stating its type; a `not` of a schema stating only a
-type refuses that type's instances alone, an `if` whose `then` and `else` each state only a type
-admits what either admits, and a `not` or an `if` written `null` is the keyword left out
-([`null-schema`](#null-schema)) and refuses nothing. An alias whose chain ends at the top type yet
-says something of its values, as `{not: {type: string}}` lowers to, is judged against a type ending in
-a kind by the same read of its source and of each alias below it: disjoint where one admits no
-instance of the kind, as `{not: {type: integer}}` beside `integer` is, a conflict; the other type
-narrower where each admits every instance and a type replacing the alias loses nothing it says, what
-a node declared apart keeps verbatim staying where it is declared, as `{not: {type: string}}` beside
-`integer` is; and an overlap otherwise. That read takes an `if` as either branch admitting, which
-shows a kind admitted at all and never admitted whole, so an alias keeping one is narrowed by
-nothing. A value type or a structure of another instance
-type is narrower than it, in either order, where it and each alias
-naming it hold no more than an alias of `{}` may to be read as `{}`, and overlaps it otherwise,
-since a type replacing it would lose what it holds. So a structure written at the declaration
+Where that read meets what it does not follow but which could refuse a value of some kind, a `not`
+holding a schema saying more than a type or an `if` whose `then` or `else` does, a
+`dependentSchemas` holding a schema, a `$dynamicRef` or a `$recursiveRef` the bindings read as no
+`$ref`, a cycle of conjuncts or a `$ref` landing on no schema, the structure reads as stating its
+type; a `not` of a schema stating only a type refuses that type's instances alone, and a `not` or an
+`if` written `null` is the keyword left out ([`null-schema`](#null-schema)) and refuses nothing. An
+`if` whose `then` and `else` each state only a type, or are left out, is read per kind by that same
+read of its `if` schema: a kind whose every instance the `if` admits meets its `then` alone, a kind
+it admits no instance of its `else` alone, and any other kind either branch, admitted only in part.
+So `{if: {required: [k]}, then: {type: object}, else: {type: integer}}` admits no integer, as
+`required` holds for every instance that is no object, and `{if: {minimum: 3}, then: {type: object},
+else: {type: integer}}` some integers. An `if` schema the read does not settle, one leading back to
+the schema writing it or one written down an `allOf` entry whose dynamic reference is read
+unexpanded beside another conjunct, is read as admitting some instances of each kind, so each kind
+meets either branch. An alias whose chain ends at the top type yet says something of its values, as
+`{not: {type: string}}` lowers to, is judged against a type ending in a kind by the same read of its
+source and of each alias below it: disjoint where one admits no instance of the kind, as `{not:
+{type: integer}}` beside `integer` is, a conflict; the other type narrower where each admits every
+instance and a type replacing the alias loses nothing it says, what a node declared apart keeps
+verbatim staying where it is declared, as `{not: {type: string}}` beside `integer` is; and an
+overlap otherwise. An alias keeping an `if` is narrowed by nothing. A value type or a structure of
+another instance type is narrower than it, in either order, where it and each alias naming it hold
+no more than an alias of `{}` may to be read as `{}`, and overlaps it otherwise, since a type
+replacing it would lose what it holds. So a structure written at the declaration
 itself, which keeps its docs, deprecation and redaction on its own node, overlaps a value type or a
 structure of another instance type where it holds any of them; one a `$ref` reached carries them
 down to the field. Two such structures of different instance types overlap, sharing every value of
@@ -4240,6 +4246,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits`,
   `merge.TestFold_ADroppedDeclarationsShapeGoesWithIt`,
   `schema.TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind`,
+  `schema.TestAdmissionOf_ReadsAnIfOnItsOwnCycleUnread`,
   `e2e.TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit`,
   `merge.TestFold_NodesKeepingAKeywordApartKeepItUnderEachDeclaration`,
   `merge.TestMeetEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole`,
@@ -4252,9 +4259,10 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestTypeJudge_KeptLengthsAreReadAsBounds`,
   `merge.TestMeetEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart`,
   `merge.TestFold_InertLengthsAreKeptUnderEachDeclaration`
-- Status: partly built: a structure whose read takes in an `if` takes it as admitting what either
-  branch admits, though its condition may send every instance of a kind to a branch refusing it,
-  and an alias of the top type keeping an `if` is narrowed by no kind (#1671); two enums of value types neither within the other (`int32` against `uint32`) overlap,
+- Status: partly built: an alias of the top type keeping an `if` is narrowed by no kind, and an
+  `if` schema leading back to the schema writing it, or written down an entry whose dynamic
+  reference is read unexpanded, is read as admitting some instances of each kind (#1671); two enums
+  of value types neither within the other (`int32` against `uint32`) overlap,
   keeping the later, though they share values, since the IR has no value type for what both admit;
   an alias adding docs to the null it adds is not read as adding null alone, though a reference
   carries an alias's docs to its use, since a use site whose `$ref` chain runs on past the alias
@@ -4391,8 +4399,9 @@ nothing: a cycle of `allOf` entries, a value no reading converts, or an entry ne
 `statement.MaxFlattenDepth`. An entry whose `$ref` lands on no schema, or on `$ref`s leading round a
 loop, is read as admitting every kind, so the conjuncts beside it are still reported where they
 share no value. A `$dynamicRef` the bindings read as
-no `$ref` masks nothing, and a `not`, an `if` or a `dependentSchemas` is not followed: a conjunct
-may admit less than is read, and conjuncts disjoint as read are disjoint. An `allOf` beside a
+no `$ref` masks nothing, and a `not`, an `if` or a `dependentSchemas` is followed no further than
+[`allof-redeclared-property`](#allof-redeclared-property) reads it: a conjunct may admit less than
+is read, and conjuncts disjoint as read are disjoint. An `allOf` beside a
 `$ref` ([`allof-beside-ref`](#allof-beside-ref)) does not compose and is not read. One passed over
 for a `const` or an `enum` ([`competing-keywords`](#competing-keywords)) is read as any composition
 is, the value set beside it among its conjuncts, so `{allOf: [{$ref: Obj}], enum: [a, b]}` warns as

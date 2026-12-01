@@ -169,12 +169,18 @@ func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
 // of a source against the instances of a kind: every one, none, or some, the
 // null among them, exactly, a note beside a `not`'s type saying nothing; a
 // `not` of a schema saying more than a type, or of a $ref, is read inexactly,
-// deciding nothing.
+// deciding nothing. An `if` sends a kind its condition admits whole to its
+// `then`, one it admits none of to its `else`, and any other to either, as
+// does a condition read loosely: each row as a validator judges it.
 func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    NotStr: {not: {type: string}}\n"+
 		"    Min: {minimum: 5}\n    Loose: {not: {type: string, minLength: 1}}\n"+
-		"    NotRef: {not: {$ref: '#/components/schemas/Min'}}\n    NotNoted: {not: {type: string, description: d}}\n"))
+		"    NotRef: {not: {$ref: '#/components/schemas/Min'}}\n    NotNoted: {not: {type: string, description: d}}\n"+
+		"    IfStr: {if: {type: string}, then: {type: string}, else: {type: integer}}\n"+
+		"    IfReq: {if: {required: [k]}, then: {type: object}, else: {type: integer}}\n"+
+		"    IfMin: {if: {minimum: 3}, then: {type: object}, else: {type: integer}}\n"+
+		"    IfLoose: {if: {not: {minLength: 1}}, then: {type: string}, else: {type: integer}}\n"))
 	fields := modelFields{c: lowerer.Ctx, ts: lowerer.Types}
 	for _, tc := range []struct {
 		name  string
@@ -189,6 +195,20 @@ func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 		{"Loose", merge.InstanceInteger, merge.AdmitsSomeOfKind, false},
 		{"NotRef", merge.InstanceInteger, merge.AdmitsSomeOfKind, false},
 		{"NotNoted", merge.InstanceString, merge.AdmitsNoneOfKind, true},
+		{"IfStr", merge.InstanceString, merge.AdmitsEveryOfKind, true},
+		{"IfStr", merge.InstanceInteger, merge.AdmitsEveryOfKind, true},
+		{"IfStr", merge.InstanceNumber, merge.AdmitsSomeOfKind, true},
+		{"IfStr", merge.InstanceObject, merge.AdmitsNoneOfKind, true},
+		{"IfReq", merge.InstanceInteger, merge.AdmitsNoneOfKind, true},
+		{"IfReq", merge.InstanceString, merge.AdmitsNoneOfKind, true},
+		{"IfReq", merge.InstanceObject, merge.AdmitsSomeOfKind, true},
+		{"IfMin", merge.InstanceInteger, merge.AdmitsSomeOfKind, true},
+		{"IfMin", merge.InstanceNumber, merge.AdmitsSomeOfKind, true},
+		{"IfMin", merge.InstanceObject, merge.AdmitsEveryOfKind, true},
+		{"IfMin", merge.InstanceString, merge.AdmitsNoneOfKind, true},
+		{"IfLoose", merge.InstanceString, merge.AdmitsSomeOfKind, true},
+		{"IfLoose", merge.InstanceInteger, merge.AdmitsSomeOfKind, true},
+		{"IfLoose", merge.InstanceObject, merge.AdmitsNoneOfKind, true},
 	} {
 		admits, exact := fields.Admits(ir.Provenance{Pointer: jsontext.Pointer("/components/schemas/" + tc.name)}, tc.kind)
 		assert.Equal(t, tc.want, admits, "%s, kind %d", tc.name, tc.kind)

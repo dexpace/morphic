@@ -190,6 +190,28 @@ func TestAdmissionOf_ACycleReadsAlikeWhicheverStatementIsAskedFirst(t *testing.T
 	}
 }
 
+// TestAdmissionOf_ReadsAnIfOnItsOwnCycleUnread holds a schema whose `if`
+// leads back to it to reading that `if` as admitting some of each kind, so
+// each kind goes to either branch and is admitted in part, whichever of the
+// two is asked first: the cycle's seed decides no branch.
+func TestAdmissionOf_ReadsAnIfOnItsOwnCycleUnread(t *testing.T) {
+	t.Parallel()
+	spec := openapitest.ComponentSpecVer("3.1.0",
+		"    A: {if: {$ref: '#/components/schemas/A'}, then: {type: string}, else: {type: integer}}\n")
+	for _, conditionFirst := range []bool{false, true} {
+		lowerer, _ := LoweredFor(t, spec)
+		holder := lowerer.Ctx.Statements().Of(lowerer.Doc.Components.Schemas.GetOrZero("A"))
+		condition := lowerer.Ctx.Statements().Subschema(holder.Logic.If)
+		if conditionFirst {
+			admissionOf(lowerer.Ctx, condition)
+		}
+		read := admissionOf(lowerer.Ctx, holder)
+		assert.Equal(t, kindString|kindInteger, read.admits, "condition first: %v", conditionFirst)
+		assert.Equal(t, kindString|kindInteger, read.partial, "condition first: %v", conditionFirst)
+		assert.False(t, read.loose, "condition first: %v", conditionFirst)
+	}
+}
+
 // TestAdmissionOf_VisitsEachStatementAndEdgeOnce holds a run's walks to one
 // visit of each statement they settle and one of each of its conjunct edges,
 // on a cycle and on a chain each read at three sizes, so the cost of the read
@@ -217,7 +239,7 @@ func TestAdmissionOf_VisitsEachStatementAndEdgeOnce(t *testing.T) {
 			store := admissionStore(lowerer.Ctx)
 			edges := 0
 			for st := range store.read {
-				edges += len(conjunctsOf(lowerer.Ctx, st))
+				edges += len(readEdgesOf(lowerer.Ctx, st))
 			}
 			assert.Equal(t, len(store.read), store.visits, "%s of %d: each statement once", tc.name, n)
 			assert.Equal(t, edges, store.edges, "%s of %d: each edge once", tc.name, n)

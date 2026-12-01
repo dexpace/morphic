@@ -457,34 +457,41 @@ func TestFoldJudgment_TwoUnionsAlikeMeetTheirBounds(t *testing.T) {
 
 // TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit holds GitHub #1671's
 // reproduction: a structure refusing some kinds only through a not of a type,
-// a union or an if, read through its allOf, admits every integer, so an
-// integer declaration beside it is narrower and the member is integer with no
-// conflict in either order, while a not refusing integers stays a conflict.
+// a union or an if, read through its allOf, beside an integer declaration, in
+// either order. One admitting every integer makes the integer narrower, with
+// nothing reported; one admitting none is a conflict; one admitting some, an
+// overlap. An if is read per kind: one holding for every integer sends each to
+// its then, one holding for none to its else, and one holding for some to
+// either.
 func TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit(t *testing.T) {
 	t.Parallel()
-	structure := func(name string) string {
-		return "{allOf: [{$ref: '#/components/schemas/" + name + "'}], properties: {a: {type: string}}}"
+	const narrower = ""
+	rows := []struct{ holder, source, written, want string }{
+		{"T", "NotStr", "{not: {type: string}}", narrower},
+		{"U", "ObjOrInt", "{anyOf: [{type: object}, {type: integer}]}", narrower},
+		{"V", "ObjElseInt", "{if: {required: [k]}, then: {type: object}, else: {type: integer}}", diag.ConflictingRedecl},
+		{"W", "NotInt", "{not: {type: integer}}", diag.ConflictingRedecl},
+		{"X", "IntUnderThree", "{if: {minimum: 3}, then: {type: object}, else: {type: integer}}", diag.DegradedConstruct},
+		{"Z", "ObjUnlessStr", "{if: {type: string}, then: {type: integer}, else: {type: object}}", diag.ConflictingRedecl},
 	}
-	spec := admissionSpec("3.1.0", "",
-		"NotStr: {not: {type: string}}",
-		"NotInt: {not: {type: integer}}",
-		"ObjOrInt: {anyOf: [{type: object}, {type: integer}]}",
-		"ObjElseInt: {if: {required: [k]}, then: {type: object}, else: {type: integer}}",
-		"T: {allOf: [{properties: {f: {type: integer}}}, {properties: {f: "+structure("NotStr")+"}}]}",
-		"U: {allOf: [{properties: {f: {type: integer}}}, {properties: {f: "+structure("ObjOrInt")+"}}]}",
-		"V: {allOf: [{properties: {f: {type: integer}}}, {properties: {f: "+structure("ObjElseInt")+"}}]}",
-		"W: {allOf: [{properties: {f: {type: integer}}}, {properties: {f: "+structure("NotInt")+"}}]}")
-	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+	schemas := make([]string, 0, 2*len(rows))
+	want := make([]string, 0, len(rows))
+	for _, row := range rows {
+		structure := "{allOf: [{$ref: '#/components/schemas/" + row.source + "'}], properties: {a: {type: string}}}"
+		schemas = append(schemas, row.source+": "+row.written,
+			row.holder+": {allOf: [{properties: {f: {type: integer}}}, {properties: {f: "+structure+"}}]}")
+		if row.want != narrower {
+			want = append(want, row.want+" /components/schemas/"+row.holder+"/allOf/0/properties/f")
+		}
+	}
+	inBothAllOfOrders(t, admissionSpec("3.1.0", "", schemas...), func(t *testing.T, spec string) {
 		doc, diags := compiledAndValidated(t, spec)
-		for _, name := range []string{"T", "U", "V"} {
-			assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), componentMemberOf(t, doc, name, "f").Type.Target, name)
+		for _, row := range rows {
+			if row.want == narrower {
+				assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), componentMemberOf(t, doc, row.holder, "f").Type.Target, row.holder)
+			}
 		}
-		pointers := codedPointers(diags, diag.ConflictingRedecl)
-		conflicts := make([]string, 0, len(pointers))
-		for _, pointer := range pointers {
-			conflicts = append(conflicts, strings.SplitN(strings.TrimPrefix(pointer, "/components/schemas/"), "/", 2)[0])
-		}
-		assert.Equal(t, []string{"W"}, conflicts)
+		assert.Equal(t, want, fieldComparisonReports(diags))
 	})
 }
 

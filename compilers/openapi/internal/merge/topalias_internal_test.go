@@ -19,8 +19,7 @@ import (
 // and a type replacing the alias loses nothing, what a node declared apart
 // keeps aside; an overlap where a source admits some, is read inexactly, or
 // the alias, hoisted where it is declared, keeps what a replacement loses; and
-// read as before where an alias keeps an `if`, whose read admits no kind
-// whole.
+// read as before where an alias keeps an `if`.
 func TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits(t *testing.T) {
 	t.Parallel()
 	top := primitiveRef(ir.PrimitiveAny)

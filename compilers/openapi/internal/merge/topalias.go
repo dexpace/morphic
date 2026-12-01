@@ -15,8 +15,7 @@ import (
 // disjoint where one admits no instance of kind; the other narrower where each
 // admits every one and a type replacing td loses nothing it says
 // (replacedLosesNothing); an overlap otherwise. It reads nothing for another
-// td, or one keeping an `if`, whose read shows a kind admitted at all, never
-// whole.
+// td, nor for one keeping an `if` that it does not find disjoint.
 func topAliasAgainstKind(j typeJudge, td ir.TypeDef, tdKind valueKind, sites []ir.Provenance, depth int,
 	kind JSONInstanceKind,
 ) (relation, bool) {
@@ -58,9 +57,9 @@ func topAliasAgainstKindNode(j typeJudge, at ir.TypeDef, ak valueKind, aSites []
 	return rel.flipped()
 }
 
-// keepsCondition reports whether scalar keeps an `if` verbatim: the walk reads
-// one as admitting what either of its branches admits, which shows a kind
-// admitted at all, never admitted whole.
+// keepsCondition reports whether scalar keeps an `if` verbatim, which
+// topAliasAgainstKind narrows by no kind
+// (docs/compilers/openapi.md#allof-redeclared-property).
 func keepsCondition(scalar *ir.Scalar) bool {
 	_, kept := scalar.Unmodeled[annotation.EntryKey("", "if-then-else")]
 	return kept
