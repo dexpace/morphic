@@ -4,10 +4,10 @@
 package schema
 
 import (
-	"context"
 	"encoding/json/jsontext"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
@@ -15,7 +15,6 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -105,13 +104,14 @@ func subtypeDiscriminatorValue(loweringContext lowering.Ctx, schema *statement.S
 	}
 	var ancestors []*statement.Schema
 	for _, level := range ancestorLevels(loweringContext, schema) {
+		level = slices.Clone(level)
 		slices.SortStableFunc(level, func(a, b *statement.Schema) int {
 			return compareTrueFirst(slices.Contains(lead, a), slices.Contains(lead, b))
 		})
 		ancestors = append(ancestors, level...)
 	}
 	for _, a := range ancestors {
-		tags := mappingTagsFor(loweringContext, a.Discriminator(), id)
+		tags := mappingTagsFor(loweringContext, modelDiscriminator(loweringContext, a).discriminator, id)
 		if len(tags) == 0 {
 			continue
 		}
@@ -125,14 +125,16 @@ func subtypeDiscriminatorValue(loweringContext lowering.Ctx, schema *statement.S
 			len(tags), strings.Join(tags, ", "))}
 	}
 	// Read the state, not only the name: a top-level entry of another kind, such
-	// as components/x-shared/Cat, has none to read (GitHub #572).
+	// as components/x-shared/Cat, has none to read (GitHub #572), and a name
+	// routes only a component of the entry document (componentNamed).
 	name, state := ids.ComponentSchema(pointer)
-	if state != ids.NamedComponent {
+	source := ids.DocumentIDNamespace{}
+	if state != ids.NamedComponent || source.NamedType(ids.Ptr("components", "schemas", name)) != id {
 		return subtypeTag{}, nil
 	}
 	for _, a := range ancestors {
 		if routesByName(loweringContext, a, schema) {
-			return subtypeTag{value: name, routed: true, byName: a.Discriminator()}, nil
+			return subtypeTag{value: name, routed: true, byName: modelDiscriminator(loweringContext, a).discriminator}, nil
 		}
 	}
 	return subtypeTag{}, nil
@@ -186,60 +188,12 @@ func standingUnion(loweringContext lowering.Ctx, a *statement.Schema) *statement
 	return elected.holder
 }
 
-// maxDiscriminatorAncestorDepth bounds how many composition levels
-// discriminatedAncestors climbs (styleguide bounded-everything rule). The visited
-// set below is what makes the walk terminate; this is the explicit limit, set far
-// beyond any hierarchy a source document plausibly declares.
-const maxDiscriminatorAncestorDepth = 256
-
 // discriminatedAncestors returns s's composition ancestors declaring a
-// discriminator, nearest first: the resolved targets of s's own $ref entries
-// in source order, then theirs, level by level. Nearest means fewest hops,
-// which decides between two ancestors whose mappings name the same subtype.
-//
-// The visited set bounds the work; the depth cap bounds only the levels. A
-// schema reached by several entries would be walked once per path, so the
-// frontier multiplies by the fan-out each level (2^level for a chain of
-// diamonds). TestAllOf_DiscriminatorValueCyclicComposition (cyclic) and
-// TestCompile_SharedCompositionAncestorsDoNotAmplify (acyclic) pin it.
+// discriminator, nearest first, level by level (ancestorLevels): nearest means
+// fewest hops, which decides between two ancestors whose mappings name the
+// same subtype.
 func discriminatedAncestors(loweringContext lowering.Ctx, schema *statement.Schema) []*statement.Schema {
 	return slices.Concat(ancestorLevels(loweringContext, schema)...)
-}
-
-// ancestorLevels is discriminatedAncestors level by level, nearest first. A
-// schema composing no discriminator at any depth (composesDiscriminator) has
-// none, and is answered without the walk.
-func ancestorLevels(loweringContext lowering.Ctx, schema *statement.Schema) [][]*statement.Schema {
-	if !composesDiscriminator(loweringContext, schema) {
-		return nil
-	}
-	store := discriminatorReachStore(loweringContext)
-	var out [][]*statement.Schema
-	visited := make(map[*statement.Schema]bool)
-	// schema is visited before the walk starts, so a composition cycle cannot
-	// bring it back as one of its own ancestors. Without this a schema in a
-	// cycle that declares a discriminator answers to its own mapping, which is
-	// a hierarchy of one thing standing above itself.
-	visited[schema] = true
-	level := []*statement.Schema{schema}
-	for depth := 0; depth < maxDiscriminatorAncestorDepth && len(level) > 0; depth++ {
-		next := make([]*statement.Schema, 0, len(level))
-		for _, cur := range level {
-			next = append(next, unvisitedRefTargets(loweringContext, cur, visited)...)
-		}
-		store.reads += len(next)
-		var found []*statement.Schema
-		for _, target := range next {
-			if target.Discriminator() != nil {
-				found = append(found, target)
-			}
-		}
-		if len(found) > 0 {
-			out = append(out, found)
-		}
-		level = next
-	}
-	return out
 }
 
 // composedByOf keys what composedByBranch read of one schema and the union
@@ -270,53 +224,39 @@ func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, un
 				target = refBranchTarget(loweringContext, st)
 			}
 			return stated(target) && slices.ContainsFunc(discriminatedAncestors(loweringContext, target),
-				func(a *statement.Schema) bool { return a.Discriminator() == discriminator })
+				func(a *statement.Schema) bool {
+					return modelDiscriminator(loweringContext, a).discriminator == discriminator
+				})
 		})
 	})
 }
 
-// unvisitedRefTargets returns the schemas s's $ref composition entries resolve
-// to, in source order, skipping those already seen and marking those it returns.
-// Marking as it enqueues rather than when the walk reaches them is what keeps a
-// schema two entries both name from being queued, and walked, twice.
-func unvisitedRefTargets(loweringContext lowering.Ctx, schema *statement.Schema, visited map[*statement.Schema]bool) []*statement.Schema {
-	var out []*statement.Schema
-	for b := range allOfRefEntries(loweringContext, schema) {
-		target := refBranchTarget(loweringContext, b)
-		if !stated(target) || visited[target] {
-			continue
-		}
-		visited[target] = true
-		out = append(out, target)
-	}
-	return out
-}
-
-// deferDiscriminatorBesideUnion queues a settlement for the discriminator
-// schema writes, which the model td holds beside the union holder writes, kept
-// verbatim: beside the model by lowerBesideUnmodeledUnion, or with its allOf
-// entry. A body that lowered to anything else holds none: its discriminator was
-// kept unread where the rest was, a multi-typed body's on its union
-// (lowerTypeVariant).
-func deferDiscriminatorBesideUnion(loweringContext lowering.Ctx, ts *compile.Types, schema, holder *statement.Schema, pointer jsontext.Pointer, td ir.TypeDef) {
+// deferDiscriminatorBesideUnion marks the discriminator schema writes, which
+// the model td holds beside the union holder writes, kept verbatim, as
+// standing beside it: beside the model by lowerBesideUnmodeledUnion, or with
+// its allOf entry. The run's settlement of model discriminators then routes
+// the components that union's branches name by their names. A body that
+// lowered to anything else holds none: its discriminator was kept unread
+// where the rest was, a multi-typed body's on its union (lowerTypeVariant).
+func deferDiscriminatorBesideUnion(loweringContext lowering.Ctx, schema, holder *statement.Schema, td ir.TypeDef) {
 	if isKind(td, ir.KindModel) {
-		ts.Defer(besideUnionDiscriminator{c: loweringContext, s: schema, pointer: pointer, model: td.Common().ID, named: namedBranches(loweringContext, schema, holder)})
+		modelDiscriminatorsOf(loweringContext).besideKeptUnion(loweringContext, td.Common().ID, schema, holder)
 	}
 }
 
 // namedBranches returns the components named by $ref among the branches of
-// the union holder elects at the position schema, in branch order: the types a
-// discriminator routes to by name when no mapping key routes to them. An inline
-// branch has no name and neither has any other position, so the discriminator
-// reaches those only through its mapping, which the model's Discriminator
-// already holds.
-func namedBranches(loweringContext lowering.Ctx, schema, holder *statement.Schema) []ir.TypeID {
+// the union holder elects at the position schema, in branch order, each once,
+// with where its branch is written: the types a discriminator routes to by
+// name. An inline branch has no name and neither has any other position, so
+// the discriminator reaches those only through its mapping.
+func namedBranches(loweringContext lowering.Ctx, schema, holder *statement.Schema) []namedBranch {
 	scope := loweringContext.RefScope()
-	branches, _, _ := unionBranches(loweringContext, schema, holder)
-	var named []ir.TypeID
-	for _, b := range branches {
-		if _, id, ok := componentNamed(scope, referenceOf(loweringContext, loweringContext.Statements().Subschema(b))); ok {
-			named = append(named, id)
+	branches, key, _ := unionBranches(loweringContext, schema, holder)
+	var named []namedBranch
+	for i, b := range branches {
+		name, id, ok := componentNamed(scope, referenceOf(loweringContext, loweringContext.Statements().Subschema(b)))
+		if ok && !slices.ContainsFunc(named, func(n namedBranch) bool { return n.id == id }) {
+			named = append(named, namedBranch{name: name, id: id, at: holder.At.Pointer + ids.Ptr(key, strconv.Itoa(i))})
 		}
 	}
 	return named
@@ -343,13 +283,14 @@ func componentNamed(scope componentlookup.Scope, b *statement.Statement) (string
 }
 
 // spellImplicitRoutes writes into the discriminator of union, the Union at
-// lowers, the route OpenAPI implies to each variant no mapping entry routes:
-// the name of the component its $ref branch names, unless another branch names
-// it too or an entry spells it. The IR routes by type name only where the
-// Mapping is nil (docs/ir/models.md#discriminator), so these are written where
-// it holds an entry, or a variant's type is not that component, as a composed
-// variant's or an alias's is not. A non-null branch lacking its variant is a
-// compiler bug, reported at pointer.
+// lowers, the route OpenAPI implies to each variant: the name of the
+// component its $ref branch names, unless another branch names it too or an
+// entry spells it. It is a Mapping key for a variant no entry routes, and
+// decode-only for one an entry routes under another key, whose writer takes
+// its tag from the Mapping alone. The routes are written out where a nil
+// Mapping, read as type names (docs/ir/models.md#discriminator), would not
+// say them. A non-null branch lacking its variant is a compiler bug, reported
+// at pointer.
 func spellImplicitRoutes(loweringContext lowering.Ctx, at unionAt, union *ir.Union, pointer jsontext.Pointer) []ir.Diagnostic {
 	discriminator := union.Discriminator
 	if discriminator == nil {
@@ -374,25 +315,32 @@ func spellImplicitRoutes(loweringContext lowering.Ctx, at unionAt, union *ir.Uni
 	for _, target := range discriminator.Mapping {
 		routed[target] = true
 	}
+	spelled := maps.Clone(discriminator.Mapping)
 	for i, implicitRoute := range routes {
-		variant := union.Variants[i].Type.Target
 		// An unnamed route writes nothing. count skips one too, but only as it
-		// counts named routes alone, so the guard says it where it is meant. A
-		// routed variant's name stays out though OpenAPI routes by it: a writer
-		// takes the variant's tag from the Mapping, which cannot mark a second
-		// route as only read (docs/compilers/openapi.md#discriminator).
-		if !implicitRoute.named || count[implicitRoute.name] != 1 || routed[variant] {
+		// counts named routes alone, so the guard says it where it is meant.
+		if !implicitRoute.named || count[implicitRoute.name] != 1 {
 			continue
 		}
-		if _, spelled := discriminator.Mapping[implicitRoute.name]; spelled {
+		if _, keyed := spelled[implicitRoute.name]; keyed {
 			continue
 		}
-		if discriminator.Mapping == nil {
-			discriminator.Mapping = map[string]ir.TypeID{}
+		variant := union.Variants[i].Type.Target
+		if routed[variant] {
+			addRoute(&discriminator.DecodeOnlyRoutes, implicitRoute.name, variant)
+			continue
 		}
-		discriminator.Mapping[implicitRoute.name] = variant
+		addRoute(&discriminator.Mapping, implicitRoute.name, variant)
 	}
 	return nil
+}
+
+// addRoute routes tag to target in routes, made where it is nil.
+func addRoute(routes *map[string]ir.TypeID, tag string, target ir.TypeID) {
+	if *routes == nil {
+		*routes = map[string]ir.TypeID{}
+	}
+	(*routes)[tag] = target
 }
 
 // implicitRoute is the route OpenAPI's implicit mapping takes to a union
@@ -410,12 +358,13 @@ func (r implicitRoute) routesExactly(set []string) bool {
 	return r.named && len(set) == 1 && set[0] == r.name
 }
 
-// typesAreNamed reports whether each variant whose branch names a component,
-// routes holding the route to each in order, is of that component's type, so
-// that the name of its type is its route.
+// typesAreNamed reports whether each variant's branch names a component of
+// the entry document, routes holding the route to each in order, and the
+// variant is of that component's type, so that the name of its type is its
+// route and no other variant's type name is read as one.
 func typesAreNamed(routes []implicitRoute, variants []ir.Variant) bool {
 	for i, implicitRoute := range routes {
-		if implicitRoute.named && implicitRoute.component != variants[i].Type.Target {
+		if !implicitRoute.named || implicitRoute.component != variants[i].Type.Target {
 			return false
 		}
 	}
@@ -441,80 +390,23 @@ func implicitRoutes(loweringContext lowering.Ctx, unionAtValue unionAt) []implic
 	return routes
 }
 
-// besideUnionDiscriminator settles a discriminator a model holds beside a
-// union kept verbatim. A model discriminator says the model is a hierarchy's
-// base, so it stays only where every type it routes to is a subtype
-// (ir.IsSubtype). Otherwise it moves, whole, to the model's Unmodeled, beside
-// the union it was written for, a route to the model itself among them, which
-// pass/validate takes from a concrete model (GitHub #1806).
-//
-// It is a settlement because only a lowered node says whether its type is a
-// subtype, and a subtype lowered after the model has no Base yet when the
-// model lowers.
-type besideUnionDiscriminator struct {
-	c       lowering.Ctx
-	s       *statement.Schema
-	pointer jsontext.Pointer
-	model   ir.TypeID   // holds the discriminator and keeps the union verbatim
-	named   []ir.TypeID // namedBranches
+// discriminatorFactsBuilt keys the count of document indexes the run's
+// model-discriminator settlement built.
+type discriminatorFactsBuilt struct{}
+
+// discriminatorFactsCount returns how many document indexes the run's
+// model-discriminator settlement built, which only the tests read.
+func discriminatorFactsCount(loweringContext lowering.Ctx) *int {
+	return lowering.ReadOncePerRun(loweringContext, discriminatorFactsBuilt{}, func() *int { return new(int) })
 }
 
-// Settle keeps the model's discriminator or moves it. A model holding none is
-// left alone: it declared none, or it was settled already, by the settlement a
-// reference deferred when it built the model before its declaration did.
-//
-// It moves only what it could copy (GitHub #144). One converting to no JSON,
-// such as one writing an extension `.nan`, is reported as unpreservable and
-// stays on the model rather than vanish, where pass/validate reports its
-// routes.
-//
-// A move leaving a map swaps in its MapT (ir.AsMap), which homes all the model
-// did; a later settlement leaves the map alone.
-func (d besideUnionDiscriminator) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	if mt, settled := reg[d.model].(*ir.MapT); settled && mt != nil {
-		return nil
-	}
-	model, isModel := reg[d.model].(*ir.Model)
-	if !isModel || model == nil {
-		return []ir.Diagnostic{d.c.DiagAt(ir.SeverityError, diag.InternalInvariant, d.pointer,
-			"internal: %q is no model, so the discriminator settlement deferred for it is not taken", d.model)}
-	}
-	if model.Discriminator == nil || routesToSubtypes(reg, model, d.named) {
-		return nil
-	}
-	at := d.pointer + ids.Ptr("discriminator")
-	kept, diags := preserveSchemaKeyword(d.c, &model.Unmodeled, d.s, "discriminator",
-		ir.ReasonDegradedLowering, d.pointer)
-	if !kept {
-		return diags
-	}
-	promotion.DropContained(d.c.Promoter(), &model.Unmodeled, "openapi:discriminator")
-	recordKeptDiscriminatorRoutes(d.c, at, d.s.Discriminator(), model.Discriminator.Mapping, model.Discriminator.Default)
-	model.Discriminator = nil
-	if mt, isMap := ir.AsMap(model); isMap {
-		reg[d.model] = mt
-	}
-	return append(diags, d.c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
-		"the discriminator routes to a type that is not a subtype of the model holding it, so it cannot "+
-			"stay there; kept verbatim under Unmodeled beside the union it was written for"))
-}
+// ancestorStepsTaken keys the count of composition edges the climb to
+// discriminated ancestors followed.
+type ancestorStepsTaken struct{}
 
-// routesToSubtypes reports whether every type model's discriminator routes to
-// is a subtype of model: each mapping target, the default, and each of named.
-// Each is one ir.IsSubtype walk rather than a question of an
-// irfacts.DocumentFacts, which indexes the whole registry: a settlement asks a
-// few questions, of a registry the settlements before it may have rewritten.
-// Walks are not shared between settlements (GitHub #1008).
-func routesToSubtypes(reg ir.TypeRegistry, model *ir.Model, named []ir.TypeID) bool {
-	doc := &ir.Document{Types: reg}
-	routes := slices.AppendSeq(slices.Clone(named), maps.Values(model.Discriminator.Mapping))
-	if model.Discriminator.Default != "" {
-		routes = append(routes, model.Discriminator.Default)
-	}
-	for _, target := range routes {
-		if !ir.IsSubtype(doc, target, model.ID) {
-			return false
-		}
-	}
-	return true
+// ancestorStepCount returns how many composition edges the climb to each
+// schema's discriminated ancestors followed in the run, which only the tests
+// read.
+func ancestorStepCount(loweringContext lowering.Ctx) *int {
+	return lowering.ReadOncePerRun(loweringContext, ancestorStepsTaken{}, func() *int { return new(int) })
 }

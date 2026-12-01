@@ -57,7 +57,7 @@ func lowerTypeList(loweringContext lowering.Ctx, ts *compile.Types, depth int, s
 		if typingValue.inferred {
 			markKindInferred(built.node)
 		}
-		diags = append(diags, keepUnreadAcross(loweringContext, ts, schema, nodeShape(ir.KindUnion), read, pointer, st, &built)...)
+		diags = append(diags, keepUnreadAcross(loweringContext, schema, nodeShape(ir.KindUnion), read, pointer, st, &built)...)
 	}
 	return built, diags
 }

@@ -68,6 +68,7 @@ func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 			discriminator, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
 			diags = append(diags, discDiags...)
 			model.Discriminator = discriminator
+			holdModelDiscriminator(loweringContext, ts, writtenDiscriminator{discriminator: schema.Discriminator(), writer: schema}, pointer, model)
 		}
 		return objectNode(model), modelReads(schema, model, held)
 	})

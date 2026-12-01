@@ -230,7 +230,7 @@ func TestReserveNodesAtReferenceTargets_SkipsUnreferencedDefs(t *testing.T) {
 	assert.Contains(t, chainPromised.Types, ir.TypeID("type/anonymous/components/schemas/Chain/$defs/D0000"))
 	assert.Contains(t, chainPromised.Types, ir.TypeID(fmt.Sprintf("type/anonymous/components/schemas/Chain/$defs/D%04d", chainLen-1)))
 
-	// RecordReached activates sites beneath an explicitly recorded container.
+	// KeptVerbatimAt activates sites beneath an explicitly recorded container.
 	lowerer, _ := schema.LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:
       type: object
       $defs:
@@ -242,7 +242,7 @@ func TestReserveNodesAtReferenceTargets_SkipsUnreferencedDefs(t *testing.T) {
       schema: {$ref: '#/components/schemas/Holder/$defs/X'}
 `)
 	lowerer.Diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
-	schema.RecordReached(lowerer.Ctx, "/components/parameters/Extra")
+	assert.Empty(t, schema.KeptVerbatimAt(lowerer.Ctx, "/components/parameters/Extra"), "it holds no discriminator")
 	schema.ReserveNodesAtReferenceTargets(lowerer.Ctx, lowerer.Types)
 	recordedDoc := lowerer.Document(t)
 	assert.Contains(t, recordedDoc.Types, ir.TypeID("type/anonymous/components/schemas/Holder/$defs/X"))

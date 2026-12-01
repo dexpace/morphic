@@ -118,7 +118,7 @@ func (s *sourceLandings) targetsFor(key string, entry ir.UnmodeledEntry) map[jso
 	case '"':
 		return s.matchString(raw, entry.Provenance.Pointer)
 	case '{', '[':
-		if !mightCarryLanding(raw, s.hasDiscriminator) {
+		if key != schema.KeptMappingKey && !mightCarryLanding(raw, s.hasDiscriminator) {
 			return nil
 		}
 		var parsed any

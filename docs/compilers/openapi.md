@@ -1628,8 +1628,9 @@ neither a section nor a reference, and the reference is followed as any other is
 ([`unreferenced-components`](#unreferenced-components)). Nothing models the nested Encoding fields.
 The binder places each field the rule table gives an object outside a schema that can hold a schema
 or a Reference Object, at every minor and whatever the parser's model holds, so a `$ref` written
-beneath a nested Encoding Object is bound and reported as any other is, and a schema one lands on
-there is built from the raw YAML, as one an extension holds is.
+beneath a nested Encoding Object is bound and reported as any other is, and so is a discriminator's
+mapping value there ([`discriminator`](#discriminator)), and a schema one lands on there is built
+from the raw YAML, as one an extension holds is.
 
 - Cases: `response-summary-32`, `xml-nodetype-32`, `nested-encoding-32`, `component-media-types-32`
 - Codes: `openapi/degraded-construct`, `openapi/unknown-key-unreachable`
@@ -1646,7 +1647,9 @@ nowhere — no node, no `Unmodeled` entry, no diagnostic — and a declaration t
 disappears in silence. Every component section with no registry is therefore kept: each entry no
 lowering reached is preserved verbatim at
 `Document.Unmodeled["openapi:components/<section>/<name>"]` under `no_ir_home`, at the entry's own
-pointer, with no diagnostic. The sections are `responses`, `parameters`, `examples`,
+pointer, with no diagnostic of its own; a discriminator within a kept entry has its values read as
+references, one naming no schema reported as an `openapi/unresolved-ref` error at its entry
+([`discriminator`](#discriminator)). The sections are `responses`, `parameters`, `examples`,
 `requestBodies`, `headers`, `links`, `callbacks`, `pathItems` and 3.2's `mediaTypes`, which is read
 at every version, as [`unmodeled-dialect-fields`](#unmodeled-dialect-fields) reads a field the
 parser does not model; `components/schemas` and `components/securitySchemes` are lowered
@@ -1680,8 +1683,9 @@ not making a mistake a warning could name. `Reason` is where that decision lives
 for an oversight.
 
 - Cases: `unreferenced-components`, `component-media-types-32`
-- Codes: `openapi/degraded-construct`
+- Codes: `openapi/degraded-construct`, `openapi/unresolved-ref`
 - Tests: `document.TestUnreferencedComponents_ReferenceNothingFollowsKeepsItsTarget`,
+  `schema.TestKeptDiscriminator_ResolvesItsValuesWhereverItIsKept`,
   `document.TestUnreferencedComponents_ReadAsTheParserReadsThem`,
   `document.TestUnreferencedComponents_SelfReferenceByFileNameReaches`,
   `document.TestUnreferencedComponents_MergeDepthBoundIsReported`,
@@ -3097,7 +3101,9 @@ aside, which the composed `Model` already restates, the `null` read as beside th
 [`allof-classification`](#allof-classification), its `allOf`, and the `oneOf` or `anyOf` the
 position lowers, distributing it across its variants or composing it as a mixin, with the
 `discriminator` the entry writes beside it, which routes it
-([`union-beside-structure`](#union-beside-structure)).
+([`union-beside-structure`](#union-beside-structure)), and, where no union stands with the
+conjunction, the first `discriminator` an entry writes, which the model holds
+([`discriminator`](#discriminator)).
 
 JSON Schema conjoins an `allOf`'s keywords with those beside it, so what an entry writes for the
 position reads as written beside the `allOf`, in a composition and in a refinement
@@ -4495,7 +4501,10 @@ its position (`variant_1`). An inline branch no title names that refines a `$ref
 3.0 annotates a branch, takes the hint that `$ref` takes as a branch of its own, as 3.1's spelling
 of the same branch, `{$ref: X, description: …}`, does, and the position's where that names nothing.
 Its node keeps the positional hint, which an outside `$ref` to the branch derives too; no emitter
-renders it, since a decorator collapses into its reference.
+renders it, since a decorator collapses into its reference. Two branches naming one type share its
+name because they share the type, which `pass/exclusive-union-repeated-variant` reports, so the names
+pass leaves the repeat out of the union's name scope, the first of them staying in it to collide with
+any other variant's name (`pass/name-collision`).
 
 - Cases: `oneof-discriminated`, `anyof-discriminated`, `anyof-untagged`, `union-decorated-branch`
 - Tests: `schema.TestUnion_ADecoratedBranchIsHintedAsItsRef`,
@@ -4877,8 +4886,8 @@ other branch names it, keys nothing in the `Mapping` either. The warning naming 
 names each such route, the `defaultMapping`, then each `mapping` key and then each component name,
 each in byte order, so a document whose routes are all the union's own compiles with no error; an
 entry naming a schema the union does not list still routes to it, which
-`pass/validate` reports. Where no branch lives, the discriminator routes nothing and is kept whole
-(below).
+`pass/validate` reports. Where no branch lives, the discriminator routes no branch, and is settled as
+below.
 
 A `discriminator` standing with the union, where no branch composes the schema (shape 3), routes
 the distributed union ([`discriminator`](#discriminator)): a `mapping` target, or the
@@ -4923,9 +4932,10 @@ one writes it or every one writes it alike, each routing it as beside it. Entrie
 ones route nothing, each kept whole, in whichever order they are written. One on the union's own
 entry routes the union standing alone. So
 where the union's entry and the schema beside the `allOf` each write a different one, the entry's
-routes the union. Where the union does not distribute, the one beside the `allOf` is kept on the
-`Union` under `openapi:discriminator` (`degraded_lowering`), with an info
-`openapi/degraded-construct` at the schema. So
+routes the union, and the one beside the `allOf` is kept on the `Union` under
+`openapi:discriminator` (`degraded_lowering`), its values read as every kept discriminator's are,
+with an info `openapi/degraded-construct` at the schema, whether the union stands alone or
+distributes across another entry's members. So
 `{allOf: [{oneOf: [X, Y], discriminator: {propertyName: k}}], discriminator: {propertyName: j}}`
 is the `Union` of `X` and `Y` routed by `k`, keeping `j`. The `discriminator` routing the union
 does so as one beside it does, a `mapping` entry naming no schema
@@ -5054,25 +5064,26 @@ which stays validation logic beside it whatever they repeat, and a `discriminato
 keeps the body where a branch composes it (shape 3).
 
 A `discriminator` beside any of these shapes whose body lowers to a `Model`, shape 3 written on an
-`allOf` entry among them and shape 5 on an entry, stays on that `Model` only when every type it
-routes to is a subtype of it
-at any depth (`ir.IsSubtype`): each `mapping` target,
-the `defaultMapping`, and each component a `$ref` branch names, which it routes to by name —
+`allOf` entry among them and shape 5 on an entry, stays on that `Model` and routes as a model's does
+([`discriminator`](#discriminator)): to the model itself and to its subtypes at any depth
+(`ir.Supertypes`, which counts no mixin), each component a `$ref` branch names routed by its name —
 `oneOf`'s branches where `oneOf` and `anyOf` are both declared, since `oneOf` wins. An inline branch,
-or one naming no component, is no route unless the `mapping` names it, and a route to the `Model`
-itself is none of its subtypes, though `pass/validate` takes one where the model is concrete.
-Otherwise the whole object (`propertyName`, `mapping`, `defaultMapping`) is kept verbatim in
-`Unmodeled["openapi:discriminator"]` on the node keeping the union, with an info
-`openapi/degraded-construct` at the discriminator; a subtype keeps the `DiscriminatorValue` its
-mapping key gives it, since that is still the tag its instances carry, and a body the move leaves
-holding a map and nothing else lowers to that map's `MapT` ([containers](../ir/containers.md)). A
-union whose branches declare no shape (`validation_only`) is held to the same rule. A multi-typed
-body leaves no discriminator to settle: [`type-arrays`](#type-arrays) keeps it on the `Union` the
-body lowers to, beside the kept union. The compiler decides once every node is interned
-(`compile.Settlement`), because neither the walk nor the source schemas can answer it: a subtype
-declared after the `Model` has no `Base` while the `Model` lowers, and a schema whose `allOf` names
-the `Model` may still lower to no subtype — an `enum`, a `const`, or an alias over a `$ref` beside
-it.
+or one naming no component, is no route unless the `mapping` names it. A route to a type that is
+neither the model nor a subtype of it is set aside, as on any model: an entry or the `defaultMapping`
+kept verbatim, and a branch's route by name left unwritten, with one info `openapi/unhomed-construct`
+at the branch, the union already holding the `$ref` verbatim. Where every route is set aside and none
+stays typed, as at a position with no name of its own, the whole object (`propertyName`, `mapping`,
+`defaultMapping`) is kept verbatim in `Unmodeled["openapi:discriminator"]` on the node keeping the
+union, with one info `openapi/degraded-construct` at the discriminator; a subtype keeps the
+`DiscriminatorValue` its mapping key gives it, since that is still the tag its instances carry, and a
+body that leaves holding a map and nothing else lowers to that map's `MapT`
+([containers](../ir/containers.md)). A union whose branches declare no shape (`validation_only`) is
+held to the same rule. A multi-typed body leaves no discriminator to settle:
+[`type-arrays`](#type-arrays) keeps it on the `Union` the body lowers to, beside the kept union. The
+compiler decides once every node is interned (`compile.Settlement`), because neither the walk nor the
+source schemas can answer it: a subtype declared after the `Model` has no `Base` while the `Model`
+lowers, and a schema whose `allOf` names the `Model` may still lower to no subtype — an `enum` or a
+`const` beside it.
 
 A union whose branches declare no shape at all (`oneOf: [{required: [a]}, {required: [b]}]`) is not
 a degradation and is not one of these shapes: it narrows the body without reshaping it, which is
@@ -5162,6 +5173,7 @@ judged as one whose branches declare shape.
   `schema.TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline`,
   `schema.TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds`,
   `schema.TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat`,
+  `schema.TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot`,
   `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
   `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,
@@ -5208,7 +5220,7 @@ judged as one whose branches declare shape.
   `e2e.TestCompile_AMappingToADeadBranchIsNoRoute`,
   `e2e.TestCompile_TheNameOfADeadBranchIsNoRoute`,
   `e2e.TestCompile_ADefaultMappingToADeadBranchIsNoRoute`,
-  `e2e.TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesIsKeptWhole`,
+  `e2e.TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesKeepsItsOwnRoute`,
   `schema.TestDiscriminator_ARouteToADeadBranchRoutesNowhere`,
   `e2e.TestEntryClosure_ADeadBranchDeclaringMembersLeavesTheClosureTyped`,
   `e2e.TestCompile_TwoUnionsOnEntriesKeepTheirBranchesApart`,
@@ -5246,7 +5258,7 @@ judged as one whose branches declare shape.
   `schema.TestOneOf_CoDeclaredUnresolvableBranchIsNotDistributed`,
   `schema.TestOneOf_CoDeclaredBranchAfterASkippedOneIsReported`,
   `e2e.TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop`,
-  `schema.TestDiscriminatorBesideUnion_LeavesAMapWhenItMoves`,
+  `schema.TestDiscriminatorBesideUnion_AMapKeepingARouteStaysAModel`,
   `schema.TestOneOf_CoDeclaredRestatingBranchDeclaresNoShape`,
   `schema.TestOneOf_CoDeclaredBranchSayingMoreDeclaresShape`,
   `schema.TestOneOf_CoDeclaredBranchSayingMoreBesideANonModel`,
@@ -5410,32 +5422,66 @@ its implicit mapping: 3.0.4, 3.1.1 and 3.2.0 say so ("_unless_ a `mapping` is pr
 value"), and 3.0.3 and 3.1.0, which those patch releases clarify, fail a value only where it matches
 no "implicit or explicit mapping". Their example maps the value `dog` to `Dog` "rather than the
 default (implicit) value of `Dog`", which the patch releases correct to "of
-`#/components/schemas/dog`", the reading `dog` itself takes with no entry. So the name of the
-component a variant's `$ref` branch names routes to the variant whether or not an entry routes it
-too. The IR routes by a variant type's name only where a union's `Mapping` is nil
-([models](../ir/models.md#discriminator)), so a union's `Mapping` holds the name route to each
-variant no entry routes, the name keying its variant, wherever a nil one would not say it: where the
-`mapping` holds an entry, or where a variant's type is not the component its branch names, as an
+`#/components/schemas/dog`", the reading `dog` itself takes with no entry. So the name of the component a variant's `$ref` branch names routes to the variant whether or not an
+entry routes it too, a component of the entry document, as OpenAPI resolves an implicit connection;
+a branch naming another document's component, or an inline one, has no name to be routed by. A
+`Discriminator` holds every route the source gives: `Mapping` each one a consumer writing an instance
+picks the tag from, and `DecodeOnlyRoutes` each one a decoder reads and an encoder never writes
+([models](../ir/models.md#discriminator)), so no tag is spelled in both. A decoder routes by
+`Mapping`, then `DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from
+the `Mapping` of the discriminator it writes for. The IR routes by a variant
+type's name only where a union's `Mapping` is nil, so a union's `Mapping` holds the name route to
+each variant no entry routes, the name keying its variant, wherever a nil one would not say it: where
+the `mapping` holds an entry, where a variant's type is not the component its branch names, as an
 alias for a keyword beside the `$ref` is not, nor a variant composed over its branch
-([`union-beside-structure`](#union-beside-structure)). A name two branches name, or one an entry
-spells already, keys nothing more, and an inline variant has none. The compiler leaves out the name
-of a variant an entry routes, though OpenAPI routes by it: a `Mapping` is what a consumer writing an
-instance picks the variant's tag from, and a map cannot mark one of two routes to a variant as read
-and never written, so the name written in would give the variant a second tag to write and nothing
-to say which. A hierarchy leaves out the name of a subtype a key tags in the same way, its
-`DiscriminatorValue` being a key ([`discriminator-value`](#discriminator-value)). A payload carrying
-such a name routes nowhere in the IR, or to `Default` where a 3.2 document declares
-`defaultMapping`. A variant the `defaultMapping` names and no entry routes is still routed by its
-name. With no `mapping`, and each variant whose branch names a component that component itself, the
-`Mapping` is nil and a union routes each variant by the name of its type, unless
-[`discriminator-inference`](#discriminator-inference) reads it off the tags the variants pin. A
-subtype the mapping names under several keys — an alias tag — takes the smallest in byte order as
-its `DiscriminatorValue` ([`discriminator-value`](#discriminator-value)), since the field holds one
-and a mapping's key order is not a property of the document, with every key kept in the base's
-`Mapping` and the election reported as an info `openapi/degraded-construct` at the subtype. A
-discriminator beside a node that routes by none is kept verbatim by
-[`shape-applicator`](#shape-applicator), and one beside a union written with structure, or on an
-`allOf` entry writing a union, is [`union-beside-structure`](#union-beside-structure)'s.
+([`union-beside-structure`](#union-beside-structure)), or where a variant has no name of the entry
+document to be routed by. A name two branches name, or one an entry spells already, keys nothing
+more, and an inline variant has none. The name of a variant an entry routes under another key is a
+decode-only route, since the name written into `Mapping` would give the variant a second tag to write
+and nothing to say which, and so is each name
+[`discriminator-inference`](#discriminator-inference) replaces. A variant the `defaultMapping` names
+and no entry routes is still routed by its name. With no `mapping`, and each variant whose branch
+names a component of the entry document that component itself, the `Mapping` is nil and a union
+routes each variant by the name of its type, unless
+[`discriminator-inference`](#discriminator-inference) reads it off the tags the variants pin.
+
+A model's `Mapping` holds its whole route table, read once every node is interned by one settlement
+of the run's model discriminators against one index of the document's facts (`irfacts.DocumentFacts`,
+`compile.Settlement`): each entry that routes to the model itself, which the compiler never makes
+`Abstract`, or to a subtype of it (`ir.Supertypes`, which counts no mixin), then the model's own
+component name, then each subtype it routes by name — every component of the entry document composing
+it at any depth, or, beside a union, each one a branch names ([`discriminator-value`](#discriminator-value)).
+A subtype no entry routes takes the strings it pins for the tag, as
+[`discriminator-inference`](#discriminator-inference) reads them, each one no other routed type pins
+and no entry spells: a routed type that admits a string without pinning it, as a plain `string` tag
+does, leaves it to the subtype pinning it. Its name is then decode-only, unless it is one of those
+strings; a subtype pinning none is routed by its name, decode-only where its tag refuses it; and a
+subtype an entry routes has its name decode-only. A name an entry keys is never another type's
+route, so a subtype whose name an entry keys elsewhere and whose pins another type takes has no
+route, which `pass/discriminator-unrouted-variant` notes once, at the nearest model above it holding
+a discriminator, naming the subtype, and as routing only through its subtypes where that
+discriminator routes one below it, as `pass/discriminator-missing-variant` reports at the node
+holding the discriminator. Its `DiscriminatorValue` keeps the tag the rule
+[`discriminator-value`](#discriminator-value) reads. `DiscriminatorValue` routes nothing. It names
+the key that a discriminator on one of the subtype's ancestors routes it by, so it is what an
+encoder writes only through that discriminator: a consumer reads a discriminator's routes from its
+`Mapping` and `DecodeOnlyRoutes` alone. Every route to a type
+that is neither the model nor a subtype of it is set aside, the others staying typed: the entries
+kept verbatim in one object, `Unmodeled["openapi:discriminator/mapping"]`, spelled as the source's
+`mapping` writes them, the `defaultMapping` in `Unmodeled["openapi:discriminator/defaultMapping"]`,
+both `no_ir_home` and each naming in its `Targets` the type it lowered to, and a route by the name a
+union's branch names left unwritten; each draws one info `openapi/unhomed-construct`, at the entry's
+value, the `defaultMapping` or the branch. A discriminator left with no typed route is kept whole
+instead, as [`union-beside-structure`](#union-beside-structure) keeps one. A discriminator an inline
+entry of the `allOf` writes, where no union stands with the conjunction, lowers as one written beside
+the `allOf`, whether or not the conjunction declares its `propertyName`, and is the model's. A
+subtype the mapping names under several keys — an alias tag — takes the smallest in byte order as its
+`DiscriminatorValue` ([`discriminator-value`](#discriminator-value)), since the field holds one and a
+mapping's key order is not a property of the document, with every key kept in the base's `Mapping`
+and the election reported as an info `openapi/degraded-construct` at the subtype. A discriminator
+beside a node that routes by none is kept verbatim by [`shape-applicator`](#shape-applicator), and
+one beside a union written with structure, or on an `allOf` entry writing a union, is
+[`union-beside-structure`](#union-beside-structure)'s.
 
 A `mapping` value, and a `defaultMapping`, is read as OpenAPI 3.0.4, 3.1.1 and 3.2.0 read it: "The
 `mapping` entry maps a specific property value to either a different schema component name, or to a
@@ -5474,16 +5520,50 @@ routes nowhere, its entry kept verbatim on the `Union`
 a loop, the value names no type: its entry is left out, unreported, since the failing `$ref` is
 reported where it is written, and the last position the chain reached is lowered all the same. A
 union's value naming the failing branch itself still routes to that branch's variant, as the branch
-meets the chain before it breaks. A discriminator kept unread, verbatim, has its values read in
-the same way, what each chain ends on lowered and a value naming no schema reported, since a value
-is a reference wherever its discriminator ends up.
+meets the chain before it breaks.
+
+A discriminator kept verbatim has its values read in the same way wherever it is kept, as a value is
+a reference wherever its discriminator ends up: one a node or carrier keeps whole for having no home
+for it, and one within what a keeper keeps verbatim, at any position the binder reads as a schema
+([`references`](#references)) — a keyword kept beside a node with no home for it, a validation-only
+keyword ([`validation-only`](#validation-only)), an `allOf` entry, a union's branches kept beside a
+body ([`union-beside-structure`](#union-beside-structure)), an OpenAPI object an operation keeps
+whole, such as an Encoding Object a 3.2 one nests, whose schemas no model holds and whose
+discriminator is read off the YAML as the binder reads it, or a component no reference reaches
+([`unreferenced-components`](#unreferenced-components)). A position a value's chain ends on is
+lowered and recorded on the kept entry's `UnmodeledEntry.Targets`, as a kept `$ref`'s landing is
+([`validation-only`](#validation-only)), but in such a component, whose `$ref`s are followed nowhere
+either. A value naming no schema is reported once at its entry, as an `openapi/unresolved-ref`
+error, however many readers read it: the node holding the discriminator and the keeper keeping it
+verbatim word it alike. A value under a keyword the schema's dialect does not define, such as
+`dependencies` outside JSON Schema draft 4, 6 and 7, is no reference, as no schema is written there.
+The extension and undefined keys a discriminator kept whole writes take no entry of their own beside
+it on the node keeping it, which holds them inside the kept one, but for an extension the promotion
+policy reads ([`extension-promotion`](#extension-promotion)).
 
 - Cases: `oneof-discriminated`, `discriminator-inheritance`, `discriminator-default-mapping`,
-  `discriminator-alias-mapping`, `nullable-union-discriminator`, `discriminator-aliased-branch`
-- Codes: `openapi/degraded-construct`, `openapi/unresolved-ref`
+  `discriminator-alias-mapping`, `nullable-union-discriminator`, `discriminator-aliased-branch`,
+  `discriminator-decode-only`
+- Codes: `openapi/degraded-construct`, `openapi/unresolved-ref`, `openapi/unhomed-construct`
 - Tests: `schema.TestHomelessDiscriminator_IsKeptBesideEveryOtherNode`,
   `schema.TestUnplacedDiscriminator_IsKeptAtEveryUnionSite`,
   `schema.TestKeptDiscriminator_ResolvesItsValuesAtEverySite`,
+  `schema.TestKeptDiscriminator_ResolvesItsValuesWhereverItIsKept`,
+  `schema.TestKeptDiscriminator_ReadsNoValueUnderAKeywordTheDialectLacks`,
+  `schema.TestKeptDiscriminator_ResolvesItsValuesAtEveryOtherKeeper`,
+  `schema.TestKeptDiscriminator_AValueALoweringReadsTooIsReportedOnce`,
+  `schema.TestKeptDiscriminator_RoutesAValueWhereNoModelHoldsTheSchema`,
+  `schema.TestKeptDiscriminator_RoutesAValueOfANodeBuiltOnceLoweringReturned`,
+  `schema.TestKeptDiscriminator_AValueWhoseChainBreaksRoutesNowhere`,
+  `schema.TestKeepDiscriminatorWhole_KeepsNothingOfASchemaWritingNone`,
+  `schema.TestKeptDiscriminator_ACollapsedUnionKeepsItsExtensionOnce`,
+  `schema.TestPrincipalKept_ADiscriminatorKeptPlainHoldsItsKeysOnce`,
+  `reftable.TestDiscriminators_WithinFindsEachWrittenAtOrBeneath`,
+  `reftable.TestDiscriminators_KeepsEachDocumentApart`,
+  `reftable.TestDiscriminators_AreInPointerOrderAtEveryBinding`,
+  `statement.TestWrittenDiscriminator_ReadsWhatTheBindingReads`,
+  `promotion.TestDropContainedWithin_DropsOnlyWhatLiesBeneath`,
+  `openapi.TestWithoutRereported`,
   `schema.TestDiscriminator_AnEmptyPropertyNameIsKeptVerbatim`,
   `schema.TestDiscriminator_AnEmptyPropertyNameBesideAnUntaggedUnionIsKeptForItsNode`,
   `e2e.TestMappingTargets_ADiscriminatorAReferenceReachesIsBoundWhereItSits`,
@@ -5502,18 +5582,31 @@ is a reference wherever its discriminator ends up.
   `schema.TestDiscriminatorMapping_LeavesAValueNamingNoVariantToValidate`,
   `schema.TestDiscriminatorMapping_ABrokenChainDrawsOnlyItsRefsError`,
   `schema.TestDiscriminatorMapping_WritesTheRoutesItImplies`,
-  `schema.TestMappingTagsFor_ReadsTheMappingOnce`
-- Status: partly built: a variant whose branch names a component of another document is routed by
-  its type's name where the `Mapping` is nil, and by nothing where it holds an entry (#1829); and a
-  payload tagged with the name of a union's variant or a hierarchy's subtype that an entry routes
-  reaches no variant, or `Default`, though OpenAPI routes it by that name, as the compiler writes no
-  `DecodeOnlyRoutes` yet (#1863).
+  `schema.TestMappingTagsFor_ReadsTheMappingOnce`,
+  `schema.TestDiscriminatorRoutes_AHierarchyMapsEveryRouteItGives`,
+  `schema.TestDiscriminatorRoutes_EachOfTwoDiscriminatorsMapsItsRoutes`,
+  `schema.TestDiscriminatorRoutes_AUnionRoutesEveryRouteTheSourceGives`,
+  `schema.TestDiscriminatorRoutes_ANameTheTagRefusesIsNoMappingKey`,
+  `schema.TestDiscriminatorRoutes_ARouteToItsOwnModelKeepsTheDiscriminator`,
+  `schema.TestDiscriminatorRoutes_AnEntryRoutingToNoSubtypeIsKeptOnItsModel`,
+  `schema.TestDiscriminatorRoutes_KeptEntriesShareOneObject`,
+  `schema.TestDiscriminatorRoutes_AnEntryDiscriminatorLowersAsOneBesideTheAllOf`,
+  `schema.TestDiscriminatorRoutes_AnEntryDiscriminatorNamingNoMemberLowersAsItsTwin`,
+  `schema.TestDiscriminatorRoutes_AVariantOfAnotherDocumentIsRoutedAlikeUnderEither`,
+  `schema.TestDiscriminatorRoutes_TheChecksReachACompiledDocument`,
+  `schema.TestDiscriminatorSettlement_BuildsOneIndexARun`,
+  `schema.TestModelRouteSettlement_ReportsWhatItCannotSettle`,
+  `schema.TestModelRouteSettlement_LeavesASettledMapAlone`
+- Status: partly built: a route to a schema composing the model only as a mixin, beside another
+  discriminated parent its `Base`, is kept verbatim and reaches no type (#2335).
 
 ### `discriminator-value`
 
 A subtype's wire tag lowers to `Model.DiscriminatorValue`, left empty on the base itself. It is read
-off the discriminators of the subtype's `allOf` ancestors — the `$ref` entries' targets, then
-theirs, level by level to the walk's depth bound, nearest first, a schema that declares none passed
+off the discriminators of the subtype's `allOf` ancestors — the `$ref` entries' targets, and the
+target of a component of the entry document writing a `$ref` and nothing beside it, which lowers to a
+`Model` with that `Base` and so is a subtype like any other, then theirs, level by level at any depth,
+nearest first, each kept at the least distance it is reached at, a schema that declares none passed
 through and no schema its own ancestor, the hierarchy of the subtype's `Base` before any other, so
 two discriminated parents mapping it tag it as its `Base`'s does whichever is written first
 ([`allof-classification`](#allof-classification)) — as the key an ancestor's `mapping` spells for the subtype,
@@ -5527,8 +5620,11 @@ discriminator routes by name, OpenAPI's implicit mapping, unless
 OpenAPI's conditions for a discriminator say which schemas it routes by name: one written beside no
 `oneOf` or `anyOf`, a parent schema, routes every schema building on it through `allOf`, and one
 beside either routes the schemas that union lists, where "all possible schemas MUST be listed
-explicitly": each schema a `$ref` branch, of the `oneOf` where both are written, ends on, in
-whichever document, as the ancestors are read. A schema composing a discriminated union that does
+explicitly": each schema a `$ref` branch, of the `oneOf` where both are written, ends on, as the
+ancestors are read. The ancestors are read once a run for every schema, over the composition edges
+condensed where they loop: a schema with two parents takes both answers, each ancestor at its least
+distance, and the members of a loop share what lies outside it, each adding the loop's other
+discriminated members at their distances from it, never itself. A schema composing a discriminated union that does
 not list it is a narrowing of that union, every instance of it an instance of one variant and
 carrying that variant's tag, so no tag routes to it and it carries none, and it composes the union
 as written ([models](../ir/models.md#a-union-a-composition-names)). Reading what such a schema
@@ -5553,7 +5649,10 @@ entry or beside the `allOf`, routes by name the schemas that union lists, as one
   `schema.TestAllOf_ExtensionSubtypeIsTaggedOnlyByAMapping`,
   `schema.TestDiscriminatorValue_TheImplicitMappingRoutesWhatAUnionLists`,
   `schema.TestRoutesByName_ReadsAUnionsListOnce`,
-  `schema.TestDiscriminatorValue_AUnionListsTheSchemaItsBranchEndsOn`
+  `schema.TestDiscriminatorValue_AUnionListsTheSchemaItsBranchEndsOn`,
+  `schema.TestAllOf_DiscriminatorValueTagsAChainOfAnyDepth`,
+  `schema.TestDiscriminatorValue_ClimbsAHierarchyLinearly`,
+  `schema.TestDiscriminatorRoutes_EveryLevelOfADeepHierarchyIsRouted`
 
 ### `discriminator-inference`
 
@@ -5601,7 +5700,14 @@ ask. Two unions and a subtype meet it:
    `openapi/inferred-discriminator` at the discriminator names the first variants it reads
    otherwise, with the first strings each admits. `Discriminator.Inferred` stays false: the tag
    property is declared. Variants sharing a string leave the routes to the document, since a
-   `Mapping` routes a tag to one variant.
+   `Mapping` routes a tag to one variant. Each name the reading replaces stays a route, in
+   `DecodeOnlyRoutes`, unless it is one of the strings mapped to its variant, as OpenAPI still
+   routes a payload carrying it ([`discriminator`](#discriminator)). A `mapping` naming some
+   variants is read the same way for the variants it leaves out: where each pins
+   strings no other variant admits and no entry spells, and the implicit mapping routes one by
+   other than all it admits, their implied routes are replaced by the strings they pin, marked and
+   reported alike, each name replaced decode-only unless it is one of those strings or an entry
+   keys it.
 2. A closed union of two or more variants declaring no discriminator, no variant admitting null,
    gets one where every variant requires a property and pins it to strings no other variant admits:
    the first such property in the first variant's layout order is its `PropertyName`, each string
@@ -5617,7 +5723,11 @@ ask. Two unions and a subtype meet it:
    its `Provenance.Inferred` names `discriminator-inference`, and an info
    `openapi/inferred-discriminator` at it names what it admits. Each subtype is read alone, so two
    admitting one string both carry it, as their instances do
-   ([models](../ir/models.md#discriminator)).
+   ([models](../ir/models.md#discriminator)). The base's `Mapping` maps each string a subtype it
+   routes by name pins, where no other routed type pins it and no entry spells it; one that only
+   admits it, as a plain `string` tag does, leaves it to the subtype pinning it, as an entry or
+   another name routes that type. The base then names the policy in its `Provenance.Inferred`
+   ([`discriminator`](#discriminator)).
 
 - Cases: `discriminator-inferred`
 - Codes: `openapi/inferred-discriminator`
@@ -5642,9 +5752,8 @@ ask. Two unions and a subtype meet it:
   `schema.TestDiscriminatorInference_ReadsTheTagASubtypeAdmits`,
   `schema.TestDiscriminatorInference_ReadsAUnionItsSubtypesCompose`,
   `schema.TestSubtypeTagReading_ReportsWhatItCannotSettle`,
-  `schema.TestDiscriminatorInference_JoinsTheMarksANodeCarries`
-- Status: partly built: a `mapping` naming some variants is read as written, so a route it implies
-  by a name its variant rejects stands (#1798).
+  `schema.TestDiscriminatorInference_JoinsTheMarksANodeCarries`,
+  `schema.TestDiscriminatorRoutes_ADeclaredMappingInfersWhatItLeavesOut`
 
 ### `string-const-union`
 
@@ -6853,7 +6962,8 @@ post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymou
 each position a chain of them passes, an alias keeping what it writes beside its `$ref`: the
 compiler reserves every position a reachable schema `$ref` lands on, hop by hop, starting from
 positions visited or kept verbatim by lowering, without reserving targets reached only from
-unreferenced `$defs` tables or unreferenced reusable components.
+unreferenced `$defs` tables or unreferenced reusable components. A discriminator within a kept
+keyword has its values read in the same way ([`discriminator`](#discriminator)).
 
 - Cases: `negation-not`, `dependent-required`, `schema-drafts`, `maps`, `tuples-prefixitems`,
   `unevaluated-at-every-outcome`, `kept-ref-landings`

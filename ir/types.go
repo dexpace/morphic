@@ -273,8 +273,10 @@ type Model struct {
 	ExtensionRanges []WireIDRange `json:"extensionRanges,omitempty"`
 	// Discriminator is set on the polymorphic base.
 	Discriminator *Discriminator `json:"discriminator,omitzero"`
-	// DiscriminatorValue is set on each subtype one tag routes to: that wire tag
-	// value (docs/ir/models.md#discriminator).
+	// DiscriminatorValue is set on each subtype one tag names. It routes
+	// nothing. It names the key that a discriminator on one of the subtype's
+	// ancestors routes it by, so it is what an encoder writes only through
+	// that discriminator (docs/ir/models.md#discriminator).
 	DiscriminatorValue string `json:"discriminatorValue,omitempty"`
 	// InputOnly marks GraphQL input types, which have distinct identity from
 	// output types.
@@ -332,13 +334,14 @@ type Discriminator struct {
 	// Mapping maps a wire value to the type it routes to, a union's variant or
 	// a hierarchy's base or subtype, and no value is empty. Nil on a union, it
 	// routes by type name; otherwise it holds the routes declared or inferred
-	// and the one the source implies to each variant they leave out. In a model
-	// hierarchy, each subtype's DiscriminatorValue routes to it too.
+	// and the one the source implies to each variant they leave out. On a
+	// model it is the whole route table. An encoder picks the tag from the
+	// Mapping of the discriminator it writes for.
 	Mapping map[string]TypeID `json:"mapping,omitempty"`
 	// DecodeOnlyRoutes maps a wire value to the type a payload carrying it
-	// routes to, for each route the source gives that Mapping leaves out: one a
-	// decoder reads after Mapping, or after a union's variant type names where
-	// Mapping is empty, and an encoder never writes
+	// routes to, for each route the source gives that Mapping leaves out,
+	// which an encoder never writes. A decoder routes by Mapping, then
+	// DecodeOnlyRoutes, then recognition, then Default
 	// (docs/ir/models.md#discriminator). Nil and empty both mean none.
 	DecodeOnlyRoutes map[string]TypeID `json:"decodeOnlyRoutes,omitempty"`
 	// Default is the variant to use when the tag is absent/unrecognized (OpenAPI

@@ -30,7 +30,8 @@ type Model struct {
     ExtensionRanges []WireIDRange  // wire-ID ranges reserved for third-party extension fields
                                    // (protobuf `extensions 100 to 199`)
     Discriminator  *Discriminator  // set on the polymorphic base
-    DiscriminatorValue string      // set on each subtype one tag routes to: that wire tag value
+    DiscriminatorValue string      // set on each subtype one tag routes to: the key one ancestor's
+                                   // discriminator routes it by; it routes nothing
     InputOnly      bool            // GraphQL input types; distinct identity from output types
 }
 
@@ -68,11 +69,12 @@ type Discriminator struct {
     Mapping           map[string]TypeID // wire value → the type it routes to: a union's variant, or a
                                         // hierarchy's base or subtype; nil on a union = infer by type
                                         // name, else the routes declared or inferred and the one the
-                                        // source implies to each variant they leave out; a hierarchy
-                                        // routes to each subtype by its DiscriminatorValue
+                                        // source implies to each variant they leave out; on a model,
+                                        // its whole route table
     DecodeOnlyRoutes  map[string]TypeID // wire value → the type it routes to, for each route the
-                                        // source gives that Mapping leaves out: a decoder reads it,
-                                        // an encoder never writes it; nil or empty = none
+                                        // source gives that Mapping leaves out: a decoder reads it
+                                        // after Mapping, an encoder never writes it; nil or
+                                        // empty = none
     Default           TypeID            // variant to use when the tag is absent/unrecognized
                                         // (OpenAPI 3.2 defaultMapping); zero = none
     Envelope          string            // "" = tag inline in the variant object;
@@ -109,17 +111,41 @@ component name, so a payload tagged `Dog` selects `Dog` beside an entry `dog: Do
 is a route of `DecodeOnlyRoutes`, of a union's discriminator and a hierarchy's alike, which holds
 every route the source's rule gives that `Mapping` leaves out, whether or not the variant admits
 the tag: left out, a payload carrying it would route to `Default`, which takes only a value the
-source routes nowhere. A decoder routes a payload by `Mapping`, or by a variant's type name where a
-union's `Mapping` is empty, then by `DecodeOnlyRoutes`, then by recognition, then to `Default`; an
-encoder, an example and `irfacts`' variant keys read `Mapping` alone. Each tag has one route, so
+source routes nowhere. A decoder routes by `Mapping`, then `DecodeOnlyRoutes`, then recognition,
+then `Default`, a union's empty `Mapping` routing each variant by its type's name. An encoder picks
+the tag from the `Mapping` of the discriminator it writes for, as an example and `irfacts`' variant
+keys read `Mapping` alone. Each tag has one route, so
 `irverify` reports a decode-only key `Mapping` holds, or, beside a union's empty `Mapping`, one that
 is a variant's type name (`ir/discriminator-route-repeated`). A mark inside `Mapping` was rejected:
 a consumer ignoring the mark writes the name, where one ignoring the second map only decodes less.
-The OpenAPI compiler does not fill the field yet (#1863).
 
-A subtype's `DiscriminatorValue` is the tag by which a discriminator on one of its ancestors routes
-to it: a key that discriminator's `Mapping` names it under, or else the name the source routes it
-by. It is empty on a model no one tag routes to, such as one no discriminator routes, as none routes
+A variant or subtype no route reaches, no `Mapping` entry, decode-only route or `Default` naming its
+type, nor beside a union's empty `Mapping` the name of its type, which a type with no name lacks, is
+one a decoder reaches only by recognizing it. `pass.Validate` reports each as an info,
+`pass/discriminator-unrouted-variant`, at the union or model holding the discriminator: a union's
+variant, and each model below a base along `ir.Supertypes` once, judged by the discriminator on the
+nearest model above it holding one (#1844), of two at one distance the one a breadth-first walk down
+from every discriminator, in ID order, reaches it from first. So a chain of discriminators draws one
+finding a model, not one a pair of discriminator and model below it. A subtype that discriminator
+routes no tag to, though it routes a model below it that no nearer discriminator judges, is
+abstract: the finding says it routes only through its subtypes, since it has no route of its own. A
+variant admitting `null` alone carries no tag and draws none. A variant with no name beside an empty
+`Mapping` is a fact of the source, which validation notes and `irverify` accepts, both reading the
+name route by `ir.VariantNameRoute`.
+
+A model's discriminator holds its whole route table: `Mapping` routes the model and each subtype it
+routes by every tag a writer may use, and `DecodeOnlyRoutes` each other tag the source routes by, so
+a consumer reads a base's routes from those two maps alone, never from its subtypes.
+`DiscriminatorValue` routes nothing. It names the key that a discriminator on one of the subtype's
+ancestors routes it by, so it is what an encoder writes only through that discriminator: a key that
+discriminator's `Mapping` names it under, or else the name the source routes it by. Another
+discriminator above the subtype may route it by another tag. With `Pet` and `Dog` each holding a
+discriminator, `Dog` mapping `lab` to `Labrador`, which composes `Dog`, `Labrador.DiscriminatorValue`
+is `lab`, while `Pet`'s `Mapping` keys `Labrador` under `Labrador` and routes no `lab`: an encoder
+writing a `Labrador` as a `Pet` writes `Labrador`, and one writing it as a `Dog` writes `lab`
+(`TestDiscriminatorRoutes_EachOfTwoDiscriminatorsMapsItsRoutes`,
+`compilers/openapi/internal/schema/discriminator_routes_test.go`).
+It is empty on a model no one tag routes to, such as one no discriminator routes, as none routes
 a schema composing a discriminated union that does not list it, each of its instances carrying the
 tag of the variant it is ([below](#a-union-a-composition-names)). Where the subtype admits no
 instance carrying the name it is routed by, a heuristic may read the tag off the strings it admits

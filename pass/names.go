@@ -174,7 +174,10 @@ func builtIn(td ir.TypeDef) bool {
 
 // typeParts reads the named parts of the type at id, its properties, members
 // or variants, as one scope, a union's variants compared joined. A model's are
-// its own properties; inherited reads the rest.
+// its own properties; inherited reads the rest. A variant naming the type an
+// earlier one names is read as naming nothing, which read passes over: the two
+// share a name because they share a type, which the repeated-variant finding
+// reports (docs/ir/unions.md#a-type-listed-twice).
 func (r *nameReader) typeParts(id ir.TypeID, td ir.TypeDef) {
 	switch t := td.(type) {
 	case *ir.Model:
@@ -186,13 +189,29 @@ func (r *nameReader) typeParts(id ir.TypeID, td ir.TypeDef) {
 			r.report(scope{in: "enum", id: string(id), one: "member", many: "members"})
 		}
 	case *ir.Union:
-		if r.readScope(byJoinedWords, len(t.Variants), func(i int) ir.Naming { return t.Variants[i].Name }) {
+		first := r.firstVariants(t)
+		if r.readScope(byJoinedWords, len(t.Variants), func(i int) ir.Naming {
+			if first[t.Variants[i].Type.Target] != i {
+				return ir.Naming{}
+			}
+			return t.Variants[i].Name
+		}) {
 			r.report(scope{in: "union", id: string(id), one: "variant", many: "variants",
 				ids: idsOf(len(t.Variants), func(i int) string { return string(t.Variants[i].Type.Target) })})
 		}
 	default:
 		// No other kind names its parts.
 	}
+}
+
+// firstVariants maps each type a variant of union names to the first variant
+// naming it, in a map r reuses for every union.
+func (r *nameReader) firstVariants(union *ir.Union) map[ir.TypeID]int {
+	first := r.variants.Emptied()
+	for i, variant := range slices.Backward(union.Variants) {
+		first[variant.Type.Target] = i
+	}
+	return first
 }
 
 // auth reads the document's auth schemes as one scope, in ID order.

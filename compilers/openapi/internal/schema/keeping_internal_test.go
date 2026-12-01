@@ -74,7 +74,7 @@ func TestKeptEntrySite_ReportsWhatItKeepsApartByItsWriters(t *testing.T) {
 	lowerer, js, at := componentOf(t, "    S: {allOf: [{type: string}, {x-k: 1}], x-k: 2}\n", "S")
 	comp := allOfEntries(lowerer.Ctx, js.Schema, at)
 	entry := comp.entries[1]
-	held := keptEntrySite(lowerer.Ctx, lowerer.Types, comp, keptEntry{entry: entry}, entrySiteAt(comp, entry.pointer, annotation.WritesBeside),
+	held := keptEntrySite(lowerer.Ctx, comp, keptEntry{entry: entry}, entrySiteAt(comp, entry.pointer, annotation.WritesBeside),
 		func(keptEntry) ir.Diagnostic { return ir.Diagnostic{} })
 	require.NotNil(t, held.ReportApart)
 

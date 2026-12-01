@@ -51,7 +51,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 			byKind: readElectedUnion(loweringContext, schema).standing == unionByKind}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, body.comp, composedShape)...)
 		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer)...)
-		diags = append(diags, keepEntryResidue(loweringContext, ts, &claims, schema, comp)...)
+		diags = append(diags, keepEntryResidue(loweringContext, &claims, schema, comp)...)
 		diags = append(diags, diagDistributedClosure(loweringContext, &common.Unmodeled, schema, comp, unionAtValue)...)
 		body.comp.kept = unkept(comp)
 		def, unionDiags := buildUnion(loweringContext, ts, unionAtValue, common,
@@ -76,8 +76,9 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	built.claims.Join(claims)
 	if built.node != nil {
 		built.closesAfterComposition = variantCloses
+		diags = append(diags, keepPassedTag(loweringContext, schema, unionAtValue, pointer, built)...)
 		// The union read schema's discriminator, so one it cannot hold says why.
-		diags = append(diags, keepUnreadAcross(loweringContext, ts, schema, taglessShape(nil, schema, distributedShape), 0, pointer, stand{}, &built)...)
+		diags = append(diags, keepUnreadAcross(loweringContext, schema, taglessShape(nil, schema, distributedShape), 0, pointer, stand{}, &built)...)
 	}
 	where := "co-declared with structural keywords"
 	if unionAtValue.holder != schema {
@@ -87,18 +88,32 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		"oneOf/anyOf %s; the composition is distributed across the union variants", where))
 }
 
+// keepPassedTag keeps on the Union built holds the discriminator schema,
+// written at pointer, writes beside its allOf where the Union holds the one
+// the entry writing the union writes (unionAtValue), as where the union does
+// not distribute (keepTagBeside). keepUnreadAcross reads a discriminator the
+// Union holds as schema's, which would leave this one unkept.
+func keepPassedTag(loweringContext lowering.Ctx, schema *statement.Schema, unionAtValue unionAt, pointer jsontext.Pointer, built builtPosition,
+) []ir.Diagnostic {
+	union, isUnion := built.node.(*ir.Union)
+	if !isUnion || union.Discriminator == nil || schema.Discriminator() == nil || unionAtValue.discAt == pointer {
+		return nil
+	}
+	return keepTagBeside(loweringContext, &union.Unmodeled, schema, []string{"discriminator"}, pointer)
+}
+
 // keepEntryResidue claims on claims, the Union's, what each inline entry of
 // comp, the allOf schema writes, keeps beside the composition the Union
 // distributes, once for every variant (docs/compilers/openapi.md#allof-inline-residue).
-func keepEntryResidue(loweringContext lowering.Ctx, ts *compile.Types, claims *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition,
+func keepEntryResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for i, entry := range comp.entries {
 		if entry.schema.Ref == nil {
-			diags = append(diags, preserveUnmergedEntry(loweringContext, ts, claims, comp, i, nodeShape(ir.KindUnion))...)
+			diags = append(diags, preserveUnmergedEntry(loweringContext, claims, comp, i, nodeShape(ir.KindUnion))...)
 		}
 	}
-	claimWritings(loweringContext, ts, claims, schema, comp, comp.kept, nil, textVoices{})
+	claimWritings(loweringContext, claims, schema, comp, comp.kept, nil, textVoices{})
 	return diags
 }
 
@@ -427,7 +442,7 @@ func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		variants = append(variants, ir.Variant{Name: compile.NamingHint(string(kind)), Type: ref})
 	}
 	built := builtPosition{node: &ir.Union{TypeCommon: common, Variants: variants, Exclusive: typesDisjoint(types), Closed: true}, id: common.ID, read: read}
-	diags = append(diags, keepUnreadAcross(loweringContext, ts, b.Schema, nodeShape(ir.KindUnion), keyBit("type"), vptr, stand{}, &built)...)
+	diags = append(diags, keepUnreadAcross(loweringContext, b.Schema, nodeShape(ir.KindUnion), keyBit("type"), vptr, stand{}, &built)...)
 	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, annotation.HomeOwnNode, &built)...)
 	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, &built)...)
 	ts.Register(common.ID, built.node)
