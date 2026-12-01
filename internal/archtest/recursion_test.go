@@ -14,6 +14,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -139,8 +140,85 @@ func TestLoweringRecursion_IsOnlyTheKnownCycles(t *testing.T) {
 	})
 	require.NotEmpty(t, cycles, "the schema walk is mutually recursive; finding none means the graph is wrong")
 
-	assert.Equal(t, loweringRecursions, cycles,
-		"the lowering call graph's recursion changed; anything joining one of these sets can no longer be moved alone")
+	if !slices.EqualFunc(loweringRecursions, cycles, slices.Equal[[]string]) {
+		t.Error(recursionChangeMessage(loweringRecursions, cycles))
+	}
+}
+
+// recursionChangeMessage says how the recursion found differs from the one
+// pinned: the cycles found and not pinned, those pinned and not found, each on
+// a line of its own and sorted, and what to do about either. Equal sets that
+// differ only in order are said to, because they have no cycle to list.
+func recursionChangeMessage(pinned, found [][]string) string {
+	asLines := func(cycles [][]string) map[string]bool {
+		lines := map[string]bool{}
+		for _, cycle := range cycles {
+			lines["{"+strings.Join(cycle, ", ")+"}"] = true
+		}
+		return lines
+	}
+	pinnedLines, foundLines := asLines(pinned), asLines(found)
+	added := slices.Sorted(maps.Keys(foundLines))
+	added = slices.DeleteFunc(added, func(line string) bool { return pinnedLines[line] })
+	removed := slices.Sorted(maps.Keys(pinnedLines))
+	removed = slices.DeleteFunc(removed, func(line string) bool { return foundLines[line] })
+
+	var message strings.Builder
+	message.WriteString("the lowering call graph's recursion changed in compilers/openapi:\n")
+	if len(added) == 0 && len(removed) == 0 {
+		message.WriteString("  the cycles are the pinned ones, listed in another order; list them in loweringRecursions " +
+			"longest first, ties by first member\n")
+	}
+	for _, line := range added {
+		message.WriteString("  new cycle:      " + line + "\n")
+	}
+	for _, line := range removed {
+		message.WriteString("  cycle now gone: " + line + "\n")
+	}
+	message.WriteString("what to do: a new recursion is allowed only against a depth counter checked against a " +
+		"named cap, so bound it that way, then update loweringRecursions in internal/archtest/recursion_test.go " +
+		"(this file), with the reason the cycle is allowed; for a cycle now gone, delete its entry there")
+	return message.String()
+}
+
+// TestRecursionChangeMessage_ListsOnlyTheDifference holds the failure text to
+// the cycles that differ, each on its own line, and to the instruction.
+func TestRecursionChangeMessage_ListsOnlyTheDifference(t *testing.T) {
+	t.Parallel()
+	pinned := [][]string{{"a", "b"}, {"c"}}
+	tests := []struct {
+		name  string
+		found [][]string
+		lines []string
+		not   []string
+	}{
+		{
+			name:  "one added, one gone",
+			found: [][]string{{"a", "b"}, {"d", "e"}},
+			lines: []string{"  new cycle:      {d, e}\n", "  cycle now gone: {c}\n"},
+			not:   []string{"{a, b}", "listed in another order"},
+		},
+		{
+			name:  "the same cycles in another order",
+			found: [][]string{{"c"}, {"a", "b"}},
+			lines: []string{"listed in another order"},
+			not:   []string{"new cycle:", "cycle now gone:"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			message := recursionChangeMessage(pinned, tt.found)
+			for _, line := range tt.lines {
+				assert.Contains(t, message, line)
+			}
+			for _, absent := range tt.not {
+				assert.NotContains(t, message, absent)
+			}
+			assert.Contains(t, message, "depth counter checked against a named cap")
+			assert.Contains(t, message, "loweringRecursions in internal/archtest/recursion_test.go")
+		})
+	}
 }
 
 // cyclesOf returns graph's recursions, each sorted: every strongly connected
