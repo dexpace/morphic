@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"slices"
 
@@ -85,19 +86,77 @@ func shapeBoundRoot(content *statement.Schema, st statement.JSONSchemaTypeName, 
 	}
 }
 
-// formBoundRoot returns the boundRoot of the string and number instances
-// schema holds to the format it writes, as its own Scalar of each listed type
-// would be built (shapeBoundRoot), with the format a type list's variant of
-// that type takes (variantFormat). A type no format pairs with is its value.
-func formBoundRoot(schema *statement.Schema) boundRoot {
-	format, types := writtenFormat(schema), effectiveTypes(schema)
-	var out boundRoot
-	for _, st := range []statement.JSONSchemaTypeName{statement.KindString, statement.KindInteger, statement.KindNumber} {
-		if slices.Contains(types, st) {
-			out |= shapeBoundRoot(schema, st, scalarShapeOf(schema, st, variantFormat(format, st, types)))
+// settledRoot returns the boundRoot of the node the reading a, of the
+// statement whose own schema is own, lowers to: a value set's or a union's
+// marks, and where no value set fixes it, those of the Scalar of each type its
+// conjunction writes (formRoot), over the format a Scalar takes of those its
+// conjuncts write (settledFormat) and the first contentEncoding written, own
+// where none is, whichever conjunct writes each, as the build reads them
+// (contentWriters). A conjunction writing no type names no Scalar.
+func (a admitted) settledRoot(own *statement.Schema) boundRoot {
+	if a.fixed || !a.typed {
+		return a.marks
+	}
+	return a.marks | formRoot(cmp.Or(a.content, own), a.settledFormat(), a.types)
+}
+
+// settledFormat returns the format the Scalar a's conjunction lowers to takes:
+// of those it writes, the first, but one narrower written after it, as
+// formatWriter elects one among conjuncts.
+func (a admitted) settledFormat() string {
+	var elected *statement.Schema
+	for _, form := range a.forms {
+		if elected == nil || narrowerFormat(form.writer, elected) {
+			elected = form.writer
 		}
 	}
+	if elected == nil {
+		return ""
+	}
+	return writtenFormat(elected)
+}
+
+// formRoot returns the boundRoot of the string and number instances of the
+// Scalars a schema of the types kinds names lowers to with format, content
+// writing the contentEncoding, each as its own Scalar would be built
+// (shapeBoundRoot), with the format a type list's variant of that type takes
+// (variantFormat). A type no format pairs with is its value.
+func formRoot(content *statement.Schema, format string, kinds kindSet) boundRoot {
+	types := scalarTypesOf(kinds)
+	var out boundRoot
+	for _, st := range types {
+		out |= shapeBoundRoot(content, st, scalarShapeOf(content, st, variantFormat(format, st, types)))
+	}
 	return out
+}
+
+// scalarTypesOf returns the types of the string and number instances kinds
+// names: a string, and a number, or an integer where no fraction is named.
+func scalarTypesOf(kinds kindSet) []statement.JSONSchemaTypeName {
+	var out []statement.JSONSchemaTypeName
+	if kinds&kindString != 0 {
+		out = append(out, statement.KindString)
+	}
+	switch {
+	case kinds&kindFraction != 0:
+		out = append(out, statement.KindNumber)
+	case kinds&kindInteger != 0:
+		out = append(out, statement.KindInteger)
+	}
+	return out
+}
+
+// writtenTypes reports whether schema writes a `type`, and the kinds it
+// names, null aside (effectiveTypes): a word no dialect defines names none.
+func writtenTypes(schema *statement.Schema) (bool, kindSet) {
+	if !writesType(schema) {
+		return false, 0
+	}
+	var out kindSet
+	for _, jsonSchemaTypeName := range effectiveTypes(schema) {
+		out |= kindOfType(jsonSchemaTypeName)
+	}
+	return true, out
 }
 
 // primitiveRoot returns the boundRoot of a value typed primitive, as an Enum's

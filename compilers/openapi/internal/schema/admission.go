@@ -161,7 +161,8 @@ func (w *admissionWalk) settleCycle(members []*statement.Statement) {
 	}
 	for _, member := range members {
 		settled := w.store.read[member]
-		settled.admitted = admitted{kinds: settled.admitted.kinds, items: settled.admitted.items, root: settled.admitted.root}
+		root := settled.admitted.root
+		settled.admitted = admitted{kinds: settled.admitted.kinds, items: settled.admitted.items, marks: root, root: root}
 		settled.reads, settled.members = 1, 0
 	}
 }
@@ -430,6 +431,7 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 		admissionValue.conjoin(w.store.read[edges[0]])
 	}
 	admissionValue.settleKinds()
+	admissionValue.admitted.root = admissionValue.admitted.settledRoot(st.Schema)
 	return admissionValue
 }
 
@@ -497,6 +499,7 @@ func readUnexpanded(loweringContext lowering.Ctx, entry *statement.Statement) *a
 	}
 	unexpanded.words = unexpanded.admits
 	unexpanded.settleKinds()
+	unexpanded.admitted.root = unexpanded.admitted.settledRoot(entry.Schema)
 	return unexpanded
 }
 
@@ -557,6 +560,7 @@ func (w *admissionWalk) join(branches []*statement.Statement, exclusive bool) *a
 	if exclusive {
 		out.partial |= shared
 	}
+	out.admitted = out.admitted.branchesRead()
 	return out
 }
 

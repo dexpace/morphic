@@ -252,3 +252,174 @@ func keptWithNoHome(unmodeled ir.Unmodeled) []string {
 	slices.Sort(out)
 	return out
 }
+
+// settledSpellings are groups of documents writing one bound beside one
+// format, each spelling P another way: the first flat, the rest with the
+// type, the format, the contentEncoding or the bound on another conjunct, a
+// $ref's target, a union's branch or the body a union's branches conjoin
+// with. at names the node holding the bounds.
+var settledSpellings = []struct {
+	name, at  string
+	spellings [][]string
+}{
+	{name: "seconds", at: "P", spellings: [][]string{
+		{"P: {type: integer, format: unixtime, minimum: 0}"},
+		{"P: {allOf: [{type: integer, minimum: 0}, {format: unixtime}]}"},
+		{"P: {allOf: [{type: integer}, {format: unixtime}], minimum: 0}"},
+		{"P: {type: integer, minimum: 0, allOf: [{format: unixtime}]}"},
+		{"U: {type: integer, format: unixtime}", "P: {$ref: '#/components/schemas/U', minimum: 0}"},
+		{"U: {type: integer, format: unixtime}", "P: {allOf: [{$ref: '#/components/schemas/U'}], minimum: 0}"},
+		{"U: {allOf: [{type: integer}, {format: unixtime}]}", "P: {$ref: '#/components/schemas/U', minimum: 0}"},
+		{"U: {allOf: [{type: integer}, {format: unixtime}]}", "P: {allOf: [{$ref: '#/components/schemas/U'}], minimum: 0}"},
+		{"P: {type: integer, oneOf: [{format: unixtime}], minimum: 0}"},
+	}},
+	{name: "instant", at: "P", spellings: [][]string{
+		{"P: {type: string, format: date-time, maxLength: 30}"},
+		{"P: {allOf: [{type: string, maxLength: 30}, {format: date-time}]}"},
+		{"P: {allOf: [{type: string}, {format: date-time}], maxLength: 30}"},
+		{"U: {type: string, format: date-time}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
+		{"U: {type: string, format: date-time}", "P: {allOf: [{$ref: '#/components/schemas/U'}], maxLength: 30}"},
+		{"U: {allOf: [{type: string}, {format: date-time}]}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
+	}},
+	{name: "number as text", at: "P", spellings: [][]string{
+		{"P: {type: string, format: int64, maxLength: 3, minimum: 0}"},
+		{"P: {allOf: [{type: string, maxLength: 3, minimum: 0}, {format: int64}]}"},
+		{"U: {allOf: [{type: string}, {format: int64}]}", "P: {$ref: '#/components/schemas/U', maxLength: 3, minimum: 0}"},
+	}},
+	{name: "encoded bytes", at: "P", spellings: [][]string{
+		{"P: {type: string, format: binary, contentEncoding: base64, maxLength: 3}"},
+		{"P: {allOf: [{type: string, format: binary, maxLength: 3}, {contentEncoding: base64}]}"},
+		{"U: {allOf: [{type: string, format: binary}, {contentEncoding: base64}]}", "P: {$ref: '#/components/schemas/U', maxLength: 3}"},
+	}},
+	{name: "encoded instant", at: "P", spellings: [][]string{
+		{"P: {type: string, format: date-time, contentEncoding: base64, maxLength: 3}"},
+		{"U: {type: string, format: date-time, contentEncoding: base64}", "P: {$ref: '#/components/schemas/U', maxLength: 3}"},
+		{"U: {allOf: [{type: string, format: date-time}, {contentEncoding: base64}]}", "P: {$ref: '#/components/schemas/U', maxLength: 3}"},
+	}},
+	{name: "union branch", at: "P", spellings: [][]string{
+		{"P: {oneOf: [{type: integer, format: unixtime}, {type: string}], minimum: 0}"},
+		{"P: {oneOf: [{allOf: [{type: integer}, {format: unixtime}]}, {type: string}], minimum: 0}"},
+	}},
+	{name: "type list variant", at: "P/type/0", spellings: [][]string{
+		{"P: {type: [integer, string], format: unixtime, minimum: 0}"},
+		{"P: {type: [integer, string], minimum: 0, allOf: [{format: unixtime}]}"},
+	}},
+	{name: "cyclic referent", at: "P", spellings: [][]string{
+		{"P: {type: integer, format: unixtime, minimum: 0}"},
+		{"U: {type: integer, format: unixtime, allOf: [{$ref: '#/components/schemas/U'}]}", "P: {$ref: '#/components/schemas/U', minimum: 0}"},
+	}},
+	{name: "format beside a union", at: "P", spellings: [][]string{
+		{"P: {oneOf: [{type: integer}], minimum: 0}"},
+		{"P: {format: unixtime, oneOf: [{type: integer}], minimum: 0}"},
+		{"U: {format: unixtime, oneOf: [{type: integer}]}", "P: {$ref: '#/components/schemas/U', minimum: 0}"},
+		{"U: {format: unixtime, oneOf: [{type: integer}, {type: string}]}", "P: {$ref: '#/components/schemas/U', minimum: 0}"},
+	}},
+	{name: "conjoined branch", at: "P/oneOf/0", spellings: [][]string{
+		{"P: {oneOf: [{type: integer, format: unixtime, minimum: 1}, {type: integer, format: int32}]}"},
+		{"P: {type: integer, oneOf: [{format: unixtime, minimum: 1}, {format: int32}]}"},
+	}},
+	{name: "conjoined text branch", at: "P/oneOf/0", spellings: [][]string{
+		{"P: {oneOf: [{type: string, format: date-time, maxLength: 9}, {type: string, format: uuid}]}"},
+		{"P: {type: string, oneOf: [{format: date-time, maxLength: 9}, {format: uuid}]}"},
+	}},
+	{name: "property", at: "P/properties/a", spellings: [][]string{
+		{"P: {type: object, properties: {a: {type: integer, format: unixtime, minimum: 0}}}"},
+		{"P: {type: object, properties: {a: {allOf: [{type: integer, minimum: 0}, {format: unixtime}]}}}"},
+	}},
+}
+
+// TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes pins that a bound
+// binds the settled node's root, whichever conjunct, $ref target or branch
+// writes the type, the format or the contentEncoding that root is read from:
+// each spelling of a group lowers to the node its flat one does, holds the
+// bounds it holds, and keeps the rest as it keeps them, each with one info, in
+// both declaration orders (docs/compilers/openapi.md#numeric-formats).
+func TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes(t *testing.T) {
+	t.Parallel()
+	for _, group := range settledSpellings {
+		t.Run(group.name, func(t *testing.T) {
+			t.Parallel()
+			want := placementOf(t, group.spellings[0], group.at)
+			for _, spelling := range group.spellings {
+				reversed := slices.Clone(spelling)
+				slices.Reverse(reversed)
+				for _, written := range [][]string{spelling, reversed} {
+					assert.Equal(t, want, placementOf(t, written, group.at), "%s", strings.Join(written, "; "))
+				}
+			}
+		})
+	}
+}
+
+// placement is where the bounds of one position land: what its chain ends on,
+// the bounds it holds, each value bound it keeps by keyword with its value and
+// reason, and the keyword of each unhomed-construct info.
+type placement struct {
+	node  string
+	held  []string
+	kept  map[string]string
+	infos []string
+}
+
+// placementOf compiles the components schemas write and returns the placement
+// of the node standing at at below them.
+func placementOf(t *testing.T, schemas []string, at string) placement {
+	t.Helper()
+	doc, diags := parseFull(t, openapitest.ComponentSpec("    "+strings.Join(schemas, "\n    ")+"\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	node := typeByName(doc, at)
+	for _, namespace := range []string{"anonymous", "composed"} {
+		if node == nil {
+			node = doc.Types[ir.TypeID("type/"+namespace+"/components/schemas/"+at)]
+		}
+	}
+	require.NotNil(t, node, at)
+	out := placement{node: chainEnd(doc, node), held: heldFields(boundsHeldBy(node)), kept: map[string]string{}}
+	for key, entry := range node.Common().Unmodeled {
+		if keyword := key[strings.LastIndexAny(key, ":/")+1:]; isValueBound(keyword) {
+			out.kept[keyword] = string(entry.Value) + " " + string(entry.Reason)
+		}
+	}
+	for _, d := range diags {
+		if keyword := d.Provenance.Pointer.LastToken(); d.Code == diag.UnhomedConstruct && isValueBound(keyword) {
+			out.infos = append(out.infos, keyword)
+		}
+	}
+	slices.Sort(out.infos)
+	return out
+}
+
+// isValueBound reports whether keyword is a bound of a string's or a number's
+// value.
+func isValueBound(keyword string) bool {
+	return slices.Contains([]string{"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "pattern"}, keyword)
+}
+
+// chainEnd describes what node's chain of Scalars ends on: the kind of a node
+// no Scalar is, else the primitive it is rooted at and the nearest Encoding's
+// name and WireType.
+func chainEnd(doc *ir.Document, node ir.TypeDef) string {
+	var encoding *ir.Encoding
+	for range 8 {
+		scalar, ok := node.(*ir.Scalar)
+		if !ok {
+			break
+		}
+		if encoding == nil {
+			encoding = scalar.Encoding
+		}
+		node = doc.Types[scalar.Base.Target]
+	}
+	primitive, ok := node.(*ir.Primitive)
+	if !ok {
+		return string(node.Kind())
+	}
+	if encoding == nil {
+		return string(primitive.PrimitiveKind)
+	}
+	wire := ir.TypeID("")
+	if encoding.WireType != nil {
+		wire = encoding.WireType.Target
+	}
+	return string(primitive.PrimitiveKind) + " as " + encoding.Name + " over " + string(wire)
+}

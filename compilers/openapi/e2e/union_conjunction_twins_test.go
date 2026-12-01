@@ -61,14 +61,14 @@ func stringOrNull(version string) string {
 // conjoined with the string, not a Union of one variant, in every spelling, at
 // 3.0 and 3.1, under either policy where the body admits null: a format is its
 // primitive, a branch writing a bound its own node beneath the body's bound,
-// and a $ref the node it names. The union is kept once, as degraded_lowering,
+// its format one whose value is the text, and a $ref the node it names. The union is kept once, as degraded_lowering,
 // with the one warning naming its dead branch.
 func TestUnionBesideBody_OneLiveBranchIsThePosition(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		rows := conjunctionRows(map[string][2]string{
 			"Format":  {"type: string", "oneOf: [{type: integer}, {format: uuid}]"},
-			"Bounded": {"type: string, maxLength: 9", "oneOf: [{type: integer}, {format: uuid, minLength: 2}]"},
+			"Bounded": {"type: string, maxLength: 9", "oneOf: [{type: integer}, {format: email, minLength: 2}]"},
 			"Ref":     {"type: string", "anyOf: [{type: boolean}, {$ref: '#/components/schemas/S'}]"},
 			"Null":    {stringOrNull(version), "oneOf: [{type: integer}, {format: uuid}]"},
 		})

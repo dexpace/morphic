@@ -188,10 +188,10 @@ func conjoinedKind(loweringContext lowering.Ctx, position, schema *statement.Sch
 // vptr, takes: beside a body that is one $ref, what an allOf of it and b
 // lowers to (refConjoinedVariant); else b's node, but where b admits more
 // than kind (lowersTo), b conjoined with kind: the primitive kind and b's
-// format select where b writes nothing else, or a Scalar minted in the
-// composed namespace at the branch's key (composedVariantKey), holding the
-// bounds b writes of kind and keeping verbatim what a scalar of kind does not
-// read.
+// format select where b writes nothing else, or a Scalar minted at the
+// branch's key (composedVariantKey) holding the bounds b writes of its value,
+// keeping as b written with kind would those of a value written as another
+// (boundRoot.ownKept) and what a scalar of kind does not read.
 func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, b *statement.Statement, vptr jsontext.Pointer,
 	kind statement.JSONSchemaTypeName, body composedBody,
 ) (ir.TypeRef, []ir.Diagnostic) {
@@ -208,7 +208,8 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		return Ref(loweringContext, ts, depth, b, vptr)
 	}
 	shape := scalarShapeOf(b.Schema, kind, writtenFormat(b.Schema))
-	takes := kindOfType(kind)
+	root := shapeBoundRoot(b.Schema, kind, shape)
+	takes := root.heldTakes(kindOfType(kind))
 	if shape.shared && len(unreadKeys(b.Schema, scalarTypeRead(b.Schema)|shape.read|readElsewhere(b.Schema))) == 0 &&
 		!declaresPositionScoped(loweringContext, b.Schema, vptr) {
 		return ts.PrimitiveRef(shape.base), nil
@@ -227,6 +228,7 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	}
 	baseRef := ts.PrimitiveRef(shape.base)
 	scalar := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: enc}
+	diags = append(diags, keepTextBounds(loweringContext, &scalar.Unmodeled, b.Schema, writtenKept(b.Schema, root.ownKept()), vptr, root)...)
 	cons, consDiags := ConstraintsOf(loweringContext, &scalar.Unmodeled, b.Schema, nil, vptr, takes)
 	scalar.Constraints = cons
 	diags = append(diags, consDiags...)
