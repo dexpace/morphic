@@ -222,8 +222,8 @@ func TestPrincipalKept_ADraftsDependenciesBesideAKeyNoDialectDefines(t *testing.
 // allOf stand, and the principal, disagreeing, is kept whole with its own,
 // whatever node it builds. A node holding no such bound keeps both verbatim,
 // and one whose value is text of another kind, bytes or an instant, keeps both
-// with no IR home, the position's under the plain key
-// (docs/ir/constraints.md#constraints).
+// with no IR home, the position's under the plain key and the principal's in
+// its entry (docs/ir/constraints.md#constraints).
 func TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -255,7 +255,7 @@ func TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth(t *testing.T) {
 		keptOn(t, doc, "List"))
 	for name, want := range map[string]map[string]string{
 		"Scalar":  {"openapi:allOf/0": `{"pattern":"^p$"} [no_ir_home]`, "openapi:pattern": `"^b$" [no_ir_home]`},
-		"Instant": {"openapi:allOf/0/pattern": `"^p$" [no_ir_home]`, "openapi:pattern": `"^b$" [no_ir_home]`},
+		"Instant": {"openapi:allOf/0": `{"format":"date-time","pattern":"^p$","type":"string"} [no_ir_home]`, "openapi:pattern": `"^b$" [no_ir_home]`},
 		// One writing, kept once.
 		"InstantAlike": {"openapi:pattern": `"^p$" [no_ir_home]`},
 	} {

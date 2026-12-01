@@ -189,14 +189,15 @@ func withValueSetBounds(loweringContext lowering.Ctx, site valueSetSite, unmodel
 
 // valueSetBoundsRead returns the value bounds set writes that td, the Enum or
 // the Union of literals its value set lowered to holding what homes says,
-// read (nodeBoundsRead), those it keeps verbatim among them, and none for any
-// other node.
+// read (nodeBoundsRead), those it keeps itself as text of another kind among
+// them (heldText), and none for any other node.
 func valueSetBoundsRead(set *statement.Schema, td ir.TypeDef, homes boundHomes) keySet {
+	held := keySetOf(writtenKept(set, homes.heldText)...)
 	switch n := td.(type) {
 	case *ir.Enum:
-		return nodeBoundsRead(set, homes.value, n.Constraints, n.Unmodeled)
+		return nodeBoundsRead(set, homes.value, n.Constraints, n.Unmodeled) | held
 	case *ir.Union:
-		return nodeBoundsRead(set, homes.value, n.Constraints, n.Unmodeled)
+		return nodeBoundsRead(set, homes.value, n.Constraints, n.Unmodeled) | held
 	default:
 		return 0
 	}

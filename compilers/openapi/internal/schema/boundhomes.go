@@ -111,7 +111,7 @@ func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.T
 		kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 		homes := boundHomes{value: takes, collection: refined && refinement.principal != nil && takes&kindArray != 0,
 			format: inline && scalarKindsOnly(kinds)}
-		return homes.heldOver(boundRootOf(loweringContext, schema), takes)
+		return homes.heldOver(targetRootOf(loweringContext, schema, target), takes)
 	}
 	return boundsHeldAt(loweringContext, schema, pointer)
 }

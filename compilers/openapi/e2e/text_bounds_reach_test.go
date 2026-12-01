@@ -15,7 +15,9 @@ import (
 
 // referenceTextSchemas write a length, a pattern or a numeric bound beside a
 // reference to a number carried as text and to an instant: beside the $ref,
-// beside an allOf over it, on an inline entry of one, and at a property.
+// beside an allOf over it, on an inline entry of one, and at a property, where
+// also beside an inline uuid on another entry, the type on one entry and the
+// format on another.
 var referenceTextSchemas = []string{
 	"N: {type: string, format: int64}",
 	"I: {type: string, format: date-time}",
@@ -25,13 +27,18 @@ var referenceTextSchemas = []string{
 	"EntryMin: {allOf: [{$ref: '#/components/schemas/N'}, {minimum: 5}]}",
 	"RefI: {$ref: '#/components/schemas/I', maxLength: 9, minimum: 1}",
 	"EntryI: {allOf: [{$ref: '#/components/schemas/I'}, {maxLength: 9}]}",
+	"Loose: {format: date-time}",
+	"ByLoose: {$ref: '#/components/schemas/Loose', maxLength: 9}",
 	"Holder: {type: object, properties: {viaEntry: {allOf: [{$ref: '#/components/schemas/N'}, {minLength: 2}]}, " +
-		"viaRef: {$ref: '#/components/schemas/I', maxLength: 9}}}",
+		"viaRef: {$ref: '#/components/schemas/I', maxLength: 9}, " +
+		"viaPrincipal: {allOf: [{type: string, format: uuid}, {maxLength: 9}]}, " +
+		"viaKind: {allOf: [{type: string}, {format: uuid, maxLength: 9}]}}}",
 }
 
 // TestTextBounds_AReferenceToTextOfAnotherKindKeepsItsBounds holds a bound
 // written beside a reference whose referent's value is text of another kind
-// to what the referent keeps flat: the alias or the carrier keeps a length,
+// to what the referent keeps flat, and one beside a format no type selects
+// to the top type's Constraints: the alias or the carrier keeps a length,
 // a pattern and, beside a number carried as text, a numeric bound verbatim
 // with no IR home and one info at it, holds none, and a numeric bound beside
 // an instant applies to none of its kinds, degraded as at the base. It holds
@@ -51,10 +58,16 @@ func TestTextBounds_AReferenceToTextOfAnotherKindKeepsItsBounds(t *testing.T) {
 			assert.Equal(t, kept, keptNoHome(node.Common().Unmodeled), "%s keeps", name)
 			assert.Equal(t, len(kept), infosAt(diags, diag.UnhomedConstruct, "/components/schemas/"+name, ""), "%s reports each once", name)
 		}
+		byLoose, ok := doc.Types["type/openapi/components/schemas/ByLoose"].(*ir.Scalar)
+		require.True(t, ok)
+		assert.Equal(t, []string{"maxLength"}, heldMembers(t, byLoose.Constraints), "a format beside no type selects nothing: the top type's text")
 		refI, ok := doc.Types["type/openapi/components/schemas/RefI"].(*ir.Scalar)
 		require.True(t, ok)
 		assert.Equal(t, ir.ReasonDegradedLowering, refI.Unmodeled["openapi:minimum"].Reason, "a bound of no kind an instant takes, as at the base")
-		for wire, keyword := range map[string]string{"viaEntry": "openapi:minLength", "viaRef": "openapi:maxLength"} {
+		for wire, keyword := range map[string]string{
+			"viaEntry": "openapi:minLength", "viaRef": "openapi:maxLength",
+			"viaPrincipal": "openapi:maxLength", "viaKind": "openapi:maxLength",
+		} {
 			property := componentMemberOf(t, doc, "Holder", wire)
 			assert.Nil(t, property.Constraints, wire)
 			assert.Equal(t, []string{keyword}, keptNoHome(property.Unmodeled), wire)
@@ -76,6 +89,7 @@ func TestTextBounds_AnEnumOrATypeListOfAnotherKindsTextKeepsIt(t *testing.T) {
 		"EV: {allOf: [{type: string, format: uuid, enum: ['123e4567-e89b-12d3-a456-426614174000']}, {maxLength: 36}]}",
 		"EC: {allOf: [{type: string, format: uuid}, {enum: ['123e4567-e89b-12d3-a456-426614174000']}, {maxLength: 36}]}",
 		"EB: {allOf: [{type: string, format: uuid, enum: ['123e4567-e89b-12d3-a456-426614174000']}], maxLength: 36}",
+		"EP: {allOf: [{type: string, format: uuid, enum: ['123e4567-e89b-12d3-a456-426614174000'], minLength: 1}], maxLength: 36}",
 		"ES: {type: string, enum: [a, b], maxLength: 3}",
 		"TL: {type: [string, integer], format: date, maxLength: 5}"))
 	for name, kept := range map[string]bool{"EU": true, "EV": true, "EC": true, "EB": true, "ES": false} {
@@ -91,6 +105,10 @@ func TestTextBounds_AnEnumOrATypeListOfAnotherKindsTextKeepsIt(t *testing.T) {
 		assert.Equal(t, []string{"openapi:maxLength"}, keptNoHome(enum.Unmodeled), name)
 		assert.Equal(t, 1, infosAt(diags, diag.UnhomedConstruct, "/components/schemas/"+name, ""), name)
 	}
+	both, ok := doc.Types["type/openapi/components/schemas/EP"].(*ir.Enum)
+	require.True(t, ok)
+	assert.Equal(t, []string{"openapi:maxLength", "openapi:minLength"}, keptNoHome(both.Unmodeled), "the position's and the principal's")
+	assert.Equal(t, 2, infosAt(diags, diag.UnhomedConstruct, "/components/schemas/EP", ""))
 	union, ok := doc.Types["type/openapi/components/schemas/TL"].(*ir.Union)
 	require.True(t, ok)
 	assert.Empty(t, union.Unmodeled)

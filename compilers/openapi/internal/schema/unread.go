@@ -140,15 +140,15 @@ func keepUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *stateme
 
 // besideBoundsUntaken reports whether the position principal stands for (st),
 // beside its allOf or on an entry of it other than principal, writes a bound
-// no kind of takes, those the node takes, holds: written flat, the bound is the
-// hoisted alias's, so the alias stands at the position to hold it there too
-// (#2116).
-func besideBoundsUntaken(loweringContext lowering.Ctx, st stand, principal *statement.Schema, takes kindSet) bool {
+// the node, holding homes, neither holds nor keeps itself as text of another
+// kind (valueReads): written flat, the bound is the hoisted alias's, so the
+// alias stands at the position to hold it there too (#2116).
+func besideBoundsUntaken(loweringContext lowering.Ctx, st stand, principal *statement.Schema, homes boundHomes) bool {
 	if st.of == nil {
 		return false
 	}
 	untaken := func(writer *statement.Schema) bool {
-		return declaresBound(writer) && boundsRead(writer, anyInstance, nil)&^boundsRead(writer, takes, nil) != 0
+		return declaresBound(writer) && boundsRead(writer, anyInstance, nil)&^homes.valueReads(writer) != 0
 	}
 	if untaken(st.of) {
 		return true
@@ -168,7 +168,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 ) (builtPosition, []ir.Diagnostic) {
 	homes := aliasHomes(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
 	unread := unreadKeys(schema, shared|homes.valueReads(schema)|readElsewhere(schema)|dispatchValue.handled())
-	untaken := besideBoundsUntaken(loweringContext, st, schema, homes.value)
+	untaken := besideBoundsUntaken(loweringContext, st, schema, homes)
 	if len(unread) == 0 && len(dispatchValue.skipped) == 0 && !untaken {
 		return builtPosition{id: id}, nil
 	}

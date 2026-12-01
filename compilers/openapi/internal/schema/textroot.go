@@ -125,6 +125,24 @@ func boundRootOf(loweringContext lowering.Ctx, schema *statement.Schema) textRoo
 	return admissionOf(loweringContext, loweringContext.Statements().Read(schema)).admitted.text
 }
 
+// valuePrimitives are the shared primitives whose value a string is the text
+// of: an instant, a date, a time, a duration, a url and a uuid.
+var valuePrimitives = []ir.PrimitiveKind{
+	ir.PrimitiveDate, ir.PrimitiveTime, ir.PrimitiveDatetime, ir.PrimitiveDatetimeOffset, ir.PrimitiveDuration,
+	ir.PrimitiveURL, ir.PrimitiveUUID,
+}
+
+// targetRootOf returns the textRoot of a position schema lowered to target, a
+// reference: that of the shared primitive it names, as the lowering selected
+// it whichever conjunct wrote the format, and for any other node what the
+// schemas read say (boundRootOf).
+func targetRootOf(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef) textRoot {
+	if slices.ContainsFunc(valuePrimitives, func(primitiveKind ir.PrimitiveKind) bool { return target.Target == ir.PrimitiveTypeID(primitiveKind) }) {
+		return rootValue
+	}
+	return boundRootOf(loweringContext, schema)
+}
+
 // writtenKept returns the value bounds of keys schema writes, in
 // valueConstraintKeywords order.
 func writtenKept(schema *statement.Schema, keys keySet) []string {
