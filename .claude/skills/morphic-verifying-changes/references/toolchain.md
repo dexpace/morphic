@@ -216,9 +216,8 @@
 
 - **Rule.** Before any kill, list a run's processes at every depth,
   `k() { for p in $(pgrep -P "$1"); do echo "$p"; k "$p"; done; }; k <the run's pid>`: `pgrep -P`
-  alone lists children, missing a `timeout` that `xargs` started, and a kill orphans what it misses
-  beyond the reach of any later walk. Stop each by its pid, then see
-  `ps -o pid=,comm= -p <them, comma-separated>` print nothing.
+  alone lists only children, and a kill orphans what it misses beyond the reach of any later walk.
+  Stop each by its pid, then see `ps -o pid=,comm= -p <them, comma-separated>` print nothing.
 - **Why.** For a run starting `gtimeout` through `xargs`, `pgrep -P <the run's pid>` listed no
   `gtimeout`, which outlived a kill of the run's group (#2379).
 - **Probe.** With `k` defined, `bash -c 'echo 1 | xargs -I{} timeout 30 sleep 29' & sleep 1; k $!`
