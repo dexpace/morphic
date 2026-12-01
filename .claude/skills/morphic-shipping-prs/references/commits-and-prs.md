@@ -287,9 +287,9 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   states rather than hunk subsets, check that the last tree equals the working tree, and run vet
   and the touched packages' tests in a detached worktree of each commit. An exported helper
   committed before its first caller needs an `apiRoots` entry in `internal/archtest`, which the
-  caller's commit removes. A test-first commit
-  (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#test-first-against-a-stand-in`)
-  builds and vets, and only its new tests fail.
+  caller's commit removes. A test-first commit fails only as
+  `.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#test-first-against-a-stand-in`
+  allows.
 - **Why.** Hunk subsets applied with `git apply --unidiff-zero` produced trees that did not parse
   (#948); a helper split from its caller failed the reachability test on two trees (#1141).
 - **Probe.** `git worktree add --detach <dir> <commit>` for each commit, then `go vet` and the
