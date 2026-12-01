@@ -95,8 +95,8 @@ func retiredCitations(root string) ([]string, error) {
 }
 
 // TestRetiredCitations_ReportsEachForm plants each spelling the page was cited
-// by, and its name alone, beside citations of the tree and a word that ends in
-// the name, in the root and in a skill.
+// by, and its name alone, beside citations of the tree in the root, and one
+// spelling beside a word that ends in the name in a skill.
 func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
