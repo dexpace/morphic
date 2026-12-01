@@ -118,10 +118,10 @@ design.
 - **Rule.** `Document.IDSpaces` declares what a compiler can mint, not what a document uses, and
   goldens store it, so a new entry in a compiler's `Namespaces` changes every golden, unlike a
   version bump: show no other line moved, land a spec minting it, and trial-merge the open PRs
-  (`.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-open-prs`). A
-  `composed` key `composedMember` mints below `<model>/allOf` names no source construct
+  (`.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-open-prs`).
+  `composedMember`'s `composed` keys below `<model>/allOf` name no source construct
   (`docs/compilers/openapi.md#allof-redeclared-property`), so a node minted at one needs no new
-  namespace, only a key `references/ir-lessons.md#minted-key-injective` holds.
+  namespace, only an injective key (`references/ir-lessons.md#minted-key-injective`).
 - **Why.** One entry in the `auth` list changed all 128 goldens by one hunk each, and
   `TestNamespaces_DeclaredAreExactlyWhatTheCorpusUses` refused it while no spec minted it (#1213).
   No rule named the `composed` key (#2347).
