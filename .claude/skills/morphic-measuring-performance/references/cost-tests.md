@@ -112,8 +112,7 @@ gives. A clock does none of that reliably; a counter does.
   `engine` cannot count through it, and `pass/validate_scaling_test.go` measures allocations,
   which a read-only walk does not move (#2359).
 - **Probe.** A file under `ir/` importing `compilers/openapi/internal/budget` fails `go build ./ir`
-  with `use of internal package ... not allowed`: Go admits importers below `compilers/openapi`
-  alone.
+  with `use of internal package ... not allowed`.
 
 ## Measure a render through a real walk, not a zero path
 `allocs-miss-a-free-render`
