@@ -325,9 +325,9 @@ design.
 - **Rule.** A premise about code that only `docs/` plans, such as what a configuration layer will
   hold, is measured by searching every Go block and table under `docs/` for the type, field or call
   it names, quoting each hit against the premise beside the golden-spec count.
-- **Why.** A decoder refusing every `null` was taken to disagree with no document on the premise
-  that no planned layer holds raw JSON, while `docs/emitters/contract/shaping-hints.md` gave a hint
-  an `ir.RawValue` map (#2310).
+- **Why.** A decoder keeping a `null` inside a raw JSON member was taken to disagree with no
+  document on the premise that no planned layer holds raw JSON, while
+  `docs/emitters/contract/shaping-hints.md` gave a hint an `ir.RawValue` map (#2310).
 - **Probe.** `git grep -nE 'jsontext\.Value|RawValue' -- docs/emitters` lists the hint among its
   hits.
 
