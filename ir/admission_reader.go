@@ -5,7 +5,8 @@ package ir
 
 // SourceFormatAdmissions answers what ir cannot read, in the terms of the
 // source format the IR was compiled from: an encoding names a format ir holds
-// no grammar of, and a kept no_ir_home entry a keyword ir has no field for.
+// no grammar of, and a kept no_ir_home entry a keyword ir has no field for
+// (docs/ir/values.md#admission-verdicts).
 type SourceFormatAdmissions interface {
 	// AdmitsUnderEncoding judges value against an encoding ir does not read.
 	AdmitsUnderEncoding(encoding *Encoding, value Value) Admission
@@ -19,13 +20,12 @@ type SourceFormatAdmissions interface {
 // unknown.
 const maxAdmitsDepth = 64
 
-// ValueAdmissionReader judges values against the types one lookup finds: yes
-// only where it has read every fact the IR holds about the type that bears on
-// the value, no where one of those facts refuses it, and unknown otherwise. It
-// reads each alias chain's facts once for the life of the reader, and each
-// node and model's composition once an Admits call, since what a model holds
-// may change between calls while a compiler settles its members. It is not
-// safe for concurrent use.
+// ValueAdmissionReader judges values against the types one lookup finds, each
+// answer an [Admission] (docs/ir/values.md#admission-verdicts). It reads each
+// alias chain's facts once for the life of the reader, and each node and
+// model's composition once an Admits call, since what a model holds may change
+// between calls while a compiler settles its members. It is not safe for
+// concurrent use.
 type ValueAdmissionReader struct {
 	node          func(TypeID) (TypeDef, bool)
 	aliasChains   *AliasChainIndex

@@ -50,6 +50,37 @@ payload bits, which no source format states. Keeping the decimal channel finite 
 `BigVal` stays a JSON number, and `ir.Decimal` never reads one of these. No JSON instance is
 non-finite, so no OpenAPI or AsyncAPI document lowers to them.
 
+## Admission verdicts
+
+Whether a type admits a value is answered by one value admission reader
+(`ir.ValueAdmissionReader`), in one of three verdicts (`ir.Admission`):
+
+- **yes** (`AdmitsYes`): the reader read every fact the IR holds about the type that bears on the
+  value, and each admits it. A consumer may act on a yes, as the OpenAPI fold adopts a default only
+  on one.
+- **no** (`AdmitsNo`): a fact the reader read refuses the value, whatever the facts it did not read
+  say. `pass.Validate` reports a value the reader judges only on a no.
+- **unknown** (`AdmitsUnknown`): no fact read refuses the value, and one the reader does not read
+  might, such as a `Pattern`, a `Precision` or a `Scale`, an entry `Unmodeled` keeps for validation
+  or from a degraded lowering, a type no lookup finds, a cycle, a value nested past the reader's
+  depth bound, or a fact the source format holds. Unknown is neither: a consumer acting on a yes or
+  on a no does nothing on an unknown.
+
+The same three verdicts say whether a primitive kind admits a value (`ir.PrimitiveAdmits`, the
+one judge of a kind's grammar) and whether a value is a multiple of a `MultipleOf`
+(`ir.MultipleOfAdmits`). A kind with no judge answers unknown: `bytes`, whose values an encoding
+writes, and a kind ir does not declare. The IEEE 754 kinds (`float32`, `float64`, `float` and
+`decimal128`) admit a value of kind `infinity`, `negative-infinity` or `nan`, which no other kind
+but `any` admits ([containment](./primitives.md#containment)).
+
+Two facts are in the terms of the source format the IR was compiled from, which ir holds no grammar
+of: an `Encoding` naming a format, and an `Unmodeled` entry kept under `no_ir_home`, a keyword with
+no field. The reader asks the source format's reading (`ir.SourceFormatAdmissions`), which the
+format's compiler supplies, to judge a value against each, and counts its yes and its no as facts
+read. A reader given none, as `pass` builds its own, answers unknown wherever it would have asked:
+such a fact is then unread, so it never makes a yes, and a value only it would refuse is not
+refused.
+
 ## Values held to their type
 
 `pass.Validate` reports a default a position's type does not admit, `pass/default-outside-type`, and

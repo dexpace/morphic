@@ -7,7 +7,7 @@ import "strconv"
 
 // Admission is a reader's answer to whether a type admits a value: yes or no
 // where the facts it read decide, and unknown where a fact it could not read
-// might.
+// might (docs/ir/values.md#admission-verdicts).
 type Admission uint8
 
 const (

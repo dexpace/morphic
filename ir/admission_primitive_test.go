@@ -233,8 +233,8 @@ func TestPrimitiveAdmits_ReadsAHugeExponentWithoutMaterializingIt(t *testing.T) 
 
 // TestPrimitiveAdmits_AnIEEEKindAdmitsTheInfinitiesAndNaN pins the values the
 // IEEE 754 kinds alone hold (docs/ir/primitives.md#containment): each binary
-// float and decimal128 admits both infinities and NaN, and every other kind
-// refuses them, as no decimal holds one.
+// float and decimal128 admits both infinities and NaN, and every other numeric
+// kind, and a string, refuses them, as no decimal holds one.
 func TestPrimitiveAdmits_AnIEEEKindAdmitsTheInfinitiesAndNaN(t *testing.T) {
 	t.Parallel()
 	ieee := []ir.PrimitiveKind{ir.PrimitiveFloat32, ir.PrimitiveFloat64, ir.PrimitiveFloat, ir.PrimitiveDecimal128}
