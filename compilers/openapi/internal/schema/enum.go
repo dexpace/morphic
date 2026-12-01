@@ -52,6 +52,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			// The value sets share no member: no value satisfies the position.
 			enum := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
 			diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
+			diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
 			return enum
 		}
 		if len(members) == 0 {
@@ -492,8 +493,10 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 		return emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
 	}
 	if shared, meets := site.meet(loweringContext); err == nil && meets && shared.size() == 0 {
-		// A union of value sets beside the const holds no member of it.
-		return emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
+		// A union beside the const holds no member of it: of value sets, or of
+		// typed branches refusing it.
+		built, diags := emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
+		return built, append(diags, refusedSetMemberReports(loweringContext, site)...)
 	}
 	if err == nil && ownSetsApart(loweringContext, site.set) == setsEnumEmpty {
 		// The empty enum is the one fact, its warning the one report, typed as
@@ -545,13 +548,19 @@ func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 }
 
 // keepElectedSet keeps verbatim on unmodeled the value set site lowers, which
-// its keyword writes, where the sets its position's conjuncts state share no
-// member: the closed empty Enum holds none of its members. It is kept under
-// its keyword's key, as written there; one an entry writes is the principal's
-// build's keep, which the node's settlement places as any writer's
-// (holdBuiltAround, docs/compilers/openapi.md#allof-refinement).
+// its keyword writes, where the node holds only some of its members, or none,
+// as degraded_lowering, but as validation_only where a union of typed branches
+// beside it refuses the rest (judgeSetMembers): the Enum then holds every value
+// an instance is. It is kept under its keyword's key, as written there; one an
+// entry writes is the principal's build's keep, which the node's settlement
+// places as any writer's (holdBuiltAround,
+// docs/compilers/openapi.md#allof-refinement).
 func keepElectedSet(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
-	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.set, keyword, ir.ReasonDegradedLowering, site.written)
+	reason := ir.ReasonDegradedLowering
+	if refused, _ := site.refusedByUnion(loweringContext); len(refused) > 0 {
+		reason = ir.ReasonValidationOnly
+	}
+	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.set, keyword, reason, site.written)
 	return diags
 }
 

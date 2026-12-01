@@ -180,8 +180,8 @@ func sharedConstructs() []construct {
 		{keyword: "allOf", targets: []string{objectTarget}, values: fixed("allOf",
 			`[{"type": "object", "properties": {"q": {"type": "integer"}}}]`,
 			`[{"type": "object", "properties": {"q": {"type": "boolean"}}}]`)},
-		{keyword: "oneOf", values: narrowing("oneOf")},
-		{keyword: "anyOf", values: narrowing("anyOf")},
+		{keyword: "oneOf", values: narrowing("oneOf"), inertIn: unionSaidBySet},
+		{keyword: "anyOf", values: narrowing("anyOf"), inertIn: unionSaidBySet},
 		{keyword: "not", values: fixed("not", `{"enum": ["n"]}`, `{"enum": ["z"]}`)},
 		{keyword: "items", targets: arrayTargets(), values: fixed("items", `{"type": "integer"}`, `{"type": "boolean"}`)},
 		{keyword: "properties", targets: objectTargets(), values: fixed("properties",
@@ -226,6 +226,44 @@ func nullableWidensNothing(targetValue target, unit written, spelling string) st
 func stopsWidening(memberValue member) bool {
 	switch memberValue.name {
 	case "oneOf", "anyOf", "enum", "const", "properties", "items", "prefixItems", "additionalProperties", "patternProperties":
+		return true
+	default:
+		return false
+	}
+}
+
+// unionSaidBySet says why a oneOf or an anyOf carries nothing in unit, written
+// on targetValue in spelling: beside a value set written at the use, and no
+// other union there, each member of which narrowing's union admits by exactly
+// one branch (narrowingAdmitsSetMembers), the union says nothing, and the
+// position is the value set (docs/compilers/openapi.md#union-beside-structure).
+// It is "" where the union carries something: no such value set is written at
+// the use, or a second union stands beside it, which leaves it as before.
+func unionSaidBySet(targetValue target, unit written, spelling string) string {
+	atUse := unit.members
+	if isBodySpelling(spelling) {
+		atUse = targetValue.body.with(unit.members)
+	}
+	unions := slices.DeleteFunc(slices.Clone(atUse), func(memberValue member) bool {
+		return memberValue.name != "oneOf" && memberValue.name != "anyOf"
+	})
+	if !narrowingAdmitsSetMembers(targetValue) || len(unions) > 1 ||
+		!slices.ContainsFunc(atUse, func(memberValue member) bool { return memberValue.name == "enum" || memberValue.name == "const" }) {
+		return ""
+	}
+	return "every member of the value set beside it satisfies it, so it says nothing: the position is the value set " +
+		"(docs/compilers/openapi.md#union-beside-structure)"
+}
+
+// narrowingAdmitsSetMembers reports whether each value narrowing writes on
+// targetValue admits, by exactly one branch, every member of a value set a case
+// writes beside it: the target's first instance, which the enum row's first
+// value writes, and the members of an enum its body writes. A formatted
+// string's instances are longer than the first branch's maxLength, and an
+// object's, an array's or a map's are no scalar, which no member is judged as.
+func narrowingAdmitsSetMembers(targetValue target) bool {
+	switch targetValue.name {
+	case stringTarget, enumTarget, integerTarget, unionTarget:
 		return true
 	default:
 		return false

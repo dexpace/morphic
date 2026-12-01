@@ -109,6 +109,10 @@ func TestPresent_JudgesAKeywordAgainstItsNeighbours(t *testing.T) {
 			map[string]string{"none": "b", "kw": "b", "kw~": "c"}, OutcomeOK, ""},
 		{"replacing and equal to its other value", replacingDocs,
 			map[string]string{"none": "a", "kw": "b", "kw~": "b"}, OutcomeNotCarried, "value discarded\nequal to kw~"},
+		{"replacing, nothing carrying it, and equal to its other value", replacingNotCarriedDocs,
+			map[string]string{"none": "a", "kw": "b", "kw~": "b"}, OutcomeOK, ""},
+		{"replacing, nothing carrying it, and differing from its other value", replacingNotCarriedDocs,
+			map[string]string{"none": "b", "kw": "b", "kw~": "c"}, OutcomeNotCarried, "carried\nwhy not\ndiffers from kw~"},
 		{"not carried and equal to absent", notCarriedDocs,
 			map[string]string{"none": "a", "kw": "a", "kw~": "c"}, OutcomeOK, ""},
 		{"not carried and differing from absent", notCarriedDocs,
@@ -136,6 +140,16 @@ func TestPresent_JudgesAKeywordAgainstItsNeighbours(t *testing.T) {
 func replacingDocs(i int) CaseDocument {
 	doc := carriedDocs(i)
 	doc.Replaces = true
+	return doc
+}
+
+// replacingNotCarriedDocs writes the keyword as one replacing a member its
+// target writes that nothing carries: it is held to its other value alone.
+func replacingNotCarriedDocs(i int) CaseDocument {
+	doc := notCarriedDocs(i)
+	if i == caseWrite {
+		doc.Replaces, doc.Other = true, []int{caseOther}
+	}
 	return doc
 }
 

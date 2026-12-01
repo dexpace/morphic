@@ -128,10 +128,10 @@ func TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing(t *testing.T) {
 // that a union of typed branches some members of the enum beside it satisfy
 // and others do not narrows the position to the Enum of those that do, in
 // every spelling, at 3.0 and 3.1, at a component and at a property: the enum
-// is kept, as degraded_lowering, and the union as the rule keeps one beside a
-// body that is no object, and each refused member draws one warning where it
-// is written. A oneOf refuses a member two of its branches admit, which its
-// anyOf twin admits.
+// is kept as validation_only, holding the members refused, and the union as
+// the rule keeps one beside a body that is no object, and each refused member
+// draws one warning where it is written. A oneOf refuses a member two of its
+// branches admit, which its anyOf twin admits.
 func TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
@@ -169,8 +169,8 @@ func TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum(t *te
 						require.Equal(t, ir.KindEnum, at.View.Kind, label)
 						assert.Equal(t, expected.members, at.View.Members, label)
 						assert.Equal(t, expected.kept, at.View.Kept["openapi:"+keyword], label)
-						assert.Equal(t, ir.ReasonDegradedLowering, at.View.Kept["openapi:enum"], label)
-						assert.Equal(t, 1, warningsAt(diags, diag.UnsatisfiableSchema, prefix+typedSetEntry(spelling)+expected.refused),
+						assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:enum"], label)
+						assert.Equal(t, 1, unsatisfiableAt(diags, prefix+typedSetEntry(spelling)+expected.refused),
 							"%s refuses %s", label, expected.refused)
 					}
 				}
@@ -185,8 +185,7 @@ func TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum(t *te
 // not read, a $ref beside a keyword, or one whose kinds the kind-inference
 // policy read, lowers as it does with no judgment, in every spelling: no
 // member is dropped or reported, and the node holds or keeps both the union
-// and the enum, an Enum holding every member. So does a union no member
-// satisfies.
+// and the enum, an Enum holding every member.
 func TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion(t *testing.T) {
 	t.Parallel()
 	rows := typedSetRows(map[string][2]string{
@@ -195,7 +194,6 @@ func TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion(t *testin
 		"Inferred": {"enum: [a, b]", "oneOf: [{properties: {p: {type: string}}}, {type: string}]"},
 		"Format":   {"enum: [a, b]", "anyOf: [{type: string, format: uuid}, {type: integer}]"},
 		"Sibling":  {"enum: [a, b]", "anyOf: [{$ref: '#/components/schemas/Int', maxLength: 1}, {type: string, maxLength: 0}]"},
-		"NoMember": {"enum: [a, b]", "oneOf: [{enum: [c]}, {type: integer}]"},
 	})
 	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", []string{"T: {type: string}", "Int: {type: integer}"}, rows)
 	requireOrderFree(t, readings, rows)
@@ -216,10 +214,113 @@ func TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion(t *testin
 				assert.Equal(t, stringMembers("a", "b"), at.View.Members, label)
 			}
 			for _, member := range []string{"/enum/0", "/enum/1"} {
-				assert.Zero(t, warningsAt(diags, diag.UnsatisfiableSchema,
+				assert.Zero(t, unsatisfiableAt(diags,
 					"/components/schemas/"+row.name+"_"+spelling+typedSetEntry(spelling)+member), "%s %s", label, member)
 			}
 		}
+	}
+}
+
+// TestUnionBesideValueSet_TypedBranchesRefusingEveryMemberLeaveNoValue holds
+// that a union of typed branches refusing every member of the enum beside it
+// narrows the position to the closed Enum with no member, in every spelling,
+// at 3.0 and 3.1, at a component and at a property: the enum is kept as
+// validation_only, holding every member, the union as the rule keeps one
+// beside a body that is no object, and each member draws one warning where it
+// is written. A oneOf refuses members two of its branches admit.
+func TestUnionBesideValueSet_TypedBranchesRefusingEveryMemberLeaveNoValue(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		set, union string
+		kept       ir.UnmodeledReason
+	}{
+		"NoBranch":    {"enum: [a, b]", "oneOf: [{enum: [c]}, {type: integer}]", ir.ReasonDegradedLowering},
+		"NoBranchAny": {"enum: [a, b]", "anyOf: [{enum: [c]}, {type: integer}]", ir.ReasonDegradedLowering},
+		"TwoBranches": {"enum: [a, b]", "oneOf: [{type: string}, {maxLength: 3}]", ir.ReasonValidationOnly},
+		"Bounds":      {"enum: [aaaa, bbbb]", "anyOf: [{type: string, maxLength: 3}, {type: integer}]", ir.ReasonDegradedLowering},
+	}
+	rows := make([]spellingRow, 0, len(cases))
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		rows = append(rows, spellingRow{name, typedSetSpellings(cases[name].set, cases[name].union)})
+	}
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			readings := compileSpellingRowsWith(t, openapi.Options{}, version, []string{"T: {type: string}"}, rows)
+			requireOrderFree(t, readings, rows)
+			diags := compileTypedSetRows(t, version, rows)
+			for _, row := range rows {
+				expected := cases[row.name]
+				keyword, _, _ := strings.Cut(expected.union, ":")
+				for spelling := range row.spellings {
+					for position, prefix := range map[string]string{
+						"component": "/components/schemas/" + row.name + "_" + spelling,
+						"property":  "/components/schemas/Props/properties/" + row.name + "_" + spelling,
+					} {
+						at := readings[false][row.name][spelling][position]
+						label := fmt.Sprintf("%s %s at the %s", row.name, spelling, position)
+						require.Equal(t, ir.KindEnum, at.View.Kind, label)
+						assert.Empty(t, at.View.Members, label)
+						assert.True(t, at.View.Closed, label)
+						assert.Equal(t, expected.kept, at.View.Kept["openapi:"+keyword], label)
+						assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:enum"], label)
+						for _, member := range []string{"/enum/0", "/enum/1"} {
+							assert.Equal(t, 1, unsatisfiableAt(diags, prefix+typedSetEntry(spelling)+member),
+								"%s refuses %s", label, member)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue holds the
+// same of a const, at 3.1, which defines it: the position is the closed Enum
+// with no member, keeping the const as validation_only, which draws one
+// warning.
+func TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue(t *testing.T) {
+	t.Parallel()
+	cases := map[string][2]string{
+		"OneOf": {"const: a", "oneOf: [{type: string, minLength: 2}, {type: integer}]"},
+		"AnyOf": {"const: a", "anyOf: [{type: string, minLength: 2}, {type: integer}]"},
+	}
+	rows := typedSetRows(cases)
+	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", []string{"T: {type: string}"}, rows)
+	requireOrderFree(t, readings, rows)
+	diags := compileTypedSetRows(t, "3.1.0", rows)
+	for _, row := range rows {
+		keyword, _, _ := strings.Cut(cases[row.name][1], ":")
+		for spelling := range row.spellings {
+			at := readings[false][row.name][spelling]["component"]
+			label := row.name + " " + spelling
+			require.Equal(t, ir.KindEnum, at.View.Kind, label)
+			assert.Empty(t, at.View.Members, label)
+			assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:const"], label)
+			assert.Equal(t, ir.ReasonDegradedLowering, at.View.Kept["openapi:"+keyword], label)
+			assert.Equal(t, 1, unsatisfiableAt(diags,
+				"/components/schemas/"+row.name+"_"+spelling+typedSetEntry(spelling)+"/const"), label)
+		}
+	}
+}
+
+// TestUnionBesideValueSet_AMixedSetNoMemberSatisfiesLeavesTheUnion holds that
+// a union refusing every member of an enum of several value types, which no
+// Enum types, lowers as it does with no judgment: the Union of the members'
+// literals, keeping the union, with no member reported.
+func TestUnionBesideValueSet_AMixedSetNoMemberSatisfiesLeavesTheUnion(t *testing.T) {
+	t.Parallel()
+	rows := []spellingRow{{"Mixed", map[string]string{
+		"Bare": "{enum: [a, 1], oneOf: [{type: string, minLength: 2}, {type: integer, minimum: 5}]}",
+	}}}
+	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", nil, rows)
+	requireOrderFree(t, readings, rows)
+	diags := compileTypedSetRows(t, "3.1.0", rows)
+	at := readings[false]["Mixed"]["Bare"]["component"]
+	require.Equal(t, ir.KindUnion, at.View.Kind)
+	assert.Equal(t, ir.ReasonDegradedLowering, at.View.Kept["openapi:oneOf"])
+	for _, member := range []string{"/enum/0", "/enum/1"} {
+		assert.Zero(t, unsatisfiableAt(diags, "/components/schemas/Mixed_Bare"+member), member)
 	}
 }
 
@@ -256,15 +357,4 @@ func compileTypedSetRows(t *testing.T, version string, rows []spellingRow) []ir.
 	require.NoError(t, err)
 	requireVerifies(t, doc, diags)
 	return diags
-}
-
-// warningsAt is how many warnings of code lie exactly at pointer.
-func warningsAt(diags []ir.Diagnostic, code, pointer string) int {
-	count := 0
-	for _, diagnostic := range diags {
-		if diagnostic.Code == code && diagnostic.Severity == ir.SeverityWarning && string(diagnostic.Provenance.Pointer) == pointer {
-			count++
-		}
-	}
-	return count
 }
