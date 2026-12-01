@@ -141,8 +141,8 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
 
 - **Rule.** Run each newly built or copied binary once on the command to be measured, without
   reading it, before its counted runs: on macOS that first run counts tens of millions more
-  instructions than the runs after it, which no difference between builds made, and a `--version`
-  run first takes away only part. It is unmeasured on Linux's `perf stat`, and costs one run there.
+  instructions than the same build's later runs, and a `--version` run first takes away only part.
+  It is unmeasured on Linux's `perf stat`, and costs one run there.
 - **Why.** On `testdata/golden/openapi/hint_positions.yaml`, each fresh binary's first count read
   37 to 39 M above its later runs, 12% of the reading (#2360).
 - **Probe.** Copy the binary with `cp`, then run the measuring command three times on the copy: the
