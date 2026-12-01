@@ -64,12 +64,11 @@ func TestDocuments_CiteNoRetiredPage(t *testing.T) {
 }
 
 // retiredCitations reports each use under root of a design tree's former name,
-// in a Go, Markdown or YAML file. The root's walk passes over every directory
-// whose name starts with a dot, so the skills are walked on their own. This
-// test's own file is left unread.
+// in a Go, Markdown or YAML file of the documentTrees. This test's own file is
+// left unread.
 func retiredCitations(root string) ([]string, error) {
 	var problems []string
-	for _, tree := range []string{".", skillsTree} {
+	for _, tree := range documentTrees() {
 		err := keydoc.Walk(root, tree, func(path string) error {
 			rel := keydoc.Rel(root, path)
 			if rel == retiredTest || !slices.Contains([]string{".go", ".md", ".yaml", ".yml"}, filepath.Ext(path)) {
