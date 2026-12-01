@@ -46,7 +46,7 @@ ones.
 - **Probe.** The design names its commit, and each finding resting on a file that
   `git diff --stat <recorded>..origin/main -- <the design's files>` lists was re-checked after it.
 
-## Search the tracker again before building a design reviewed over days
+## Search the tracker again right before a design's build
 `re-search-the-tracker-before-the-build`
 
 - **Rule.** Right before the build starts, rerun each tracker search the design made, for issues
