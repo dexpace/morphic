@@ -30,6 +30,48 @@ tests in `compilers/openapi/e2e` hold every field to the code and read it both w
 conformance case is named by a rule, and each code by a rule or by `codesOutsideTheRules`, which
 gives the reason a code has no rule. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) walks adding a rule.
 
+## Words the rules use
+
+The rules use each word below in this one sense. The IR's own words, node, admits, answer, alias
+chain, chain end, Unmodeled entry, holds and home, chosen and decided, and intersection, mean what
+[the IR design's words](../ir/README.md#words) say. A rule that needs a new term adds it here in the
+same change.
+
+| Word | Meaning |
+|---|---|
+| position | The place a schema is used: a component, a property, an array's items, a union branch, a parameter's or a body's schema. A `$ref`'s own place is its *reference site*. `ir.Position`, a line and column in a source, keeps its own sense. |
+| allOf entry | One element of an `allOf`. An *entry* alone is always one; the other sense is always an *Unmodeled entry*. |
+| conjunct | One part of what a position says at once: its own keywords, an inline `allOf` entry, a `$ref`, or a union beside them. |
+| conjunction | The conjuncts of one position, together. |
+| principal | The conjunct that decides a refinement, the others read as said of it ([`allof-refinement`](#allof-refinement)). |
+| rest | The conjunction outside the union a position lowers. A *body* is only an HTTP body. |
+| flattened entry | An inline `allOf` entry merged into the node its position lowers to. [`allof-inline-residue`](#allof-inline-residue) is the rule for flattened entries and what they keep. |
+| keep, kept | Write verbatim into an Unmodeled entry, and nothing else. [`verbatim-preservation`](#verbatim-preservation) is the rule for what is kept. |
+| pending keep | One conjunct's keep of one keyword, decided when its node settles. `annotation.KeptKeywordClaims` holds a node's pending keeps. |
+| chosen, passed over | What a rule takes over the others, and each it does not take. |
+| unread | Read by no lowering. |
+| unhomed | Without a field in the IR, and kept under `no_ir_home`. |
+| says nothing | Narrows nothing beyond what the rest of the conjunction already says. |
+| settle | Decide in a step run once the type registry is whole. |
+| reading | How a version or a policy reads a keyword, as the nullable-inference policy reads `nullable: true`. |
+| fold | Take one member's declarations into one ([`allof-redeclared-property`](#allof-redeclared-property)). |
+| alike | Admitting exactly the same values. |
+| reference chain, hop, end, reference cycle | The `$ref`s followed from a position, one hop each, to the schema they lead to, the chain's end. A chain that comes back to where it started is a reference cycle ([`reference-cycles`](#reference-cycles)). |
+| link | A hyperlink, or an OpenAPI Link Object ([`links`](#links)), and nothing else. |
+| reaches | Graph reachability: one node reaches another along the references between them. |
+| keyword scope | The conjuncts a keyword's meaning depends on, as `additionalProperties` depends on the `properties` beside it. |
+| branch, variant | A `oneOf` or `anyOf` element in the source, and the element of the `Union` it lowers to. |
+| carrier | A property, a parameter or a header: a place that holds a reference to a type and the facts of that use. |
+| declaration | One place a schema or a member is written. A member several `allOf` entries write has several declarations, which a fold takes into one. |
+| restates | Writes what another conjunct already says, as a `type` naming the kind its `$ref`'s target declares. |
+| writer | An overlay action that writes into the document ([`overlays`](#overlays)), and nothing else. |
+
+Retired from the rules, and renamed where met: *stand*, in every sense, for a literal word;
+*voice*; *claim* and *ledger*, for pending keep; *elect*, *beat*, *winner*, *loser* and *keeper*, for
+chosen and passed over; *meet* and *join*, for intersection; *silent* and *inert*, for says
+nothing; *verdict* outside the harness, for answer; and *reach* in the sense of scope, for keyword
+scope. Diagnostic codes, rule keys and code names keep the words they have.
+
 ## 1. Reading a document
 
 ### `openapi-versions`

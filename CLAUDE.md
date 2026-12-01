@@ -328,7 +328,8 @@ These all exist already — extend them rather than building a parallel mechanis
   another keyword written with the first), position and spelling, and the JSON Schema Test Suite's
   groups written as defaults. Most spellings write a use of the target `T` with the case's keywords
   moved as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The body-split spellings
-  write the target's own body split across `allOf` entries, and must lower as the flat body does.
+  write the target's own keywords split across `allOf` entries, and must lower as those keywords
+  written flat do.
   The apart spellings, outside the core, put the construct and the second construct apart, one
   beside the `allOf` and one on an entry, and must lower as the two written together do.
   Its `spellings.go` lists them all. Leaving the construct out can leave a case of another
@@ -492,7 +493,9 @@ departs from it, with what holds each difference.
   Names are long, literal and plain, in the specification's words: no figurative or abbreviated
   name, and one letter only for a loop counter, a receiver, a comparison pair or a standard-library
   convention such as `t *testing.T`
-  (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`).
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
+  defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
+  `docs/compilers/openapi.md`, keeps that one sense in code, comments and documents.
 - **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
   preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
   no unexported field or `Equal` method, never `reflect.DeepEqual`; golden files for complex
