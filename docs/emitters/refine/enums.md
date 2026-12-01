@@ -52,14 +52,13 @@ named. T-36 holds the rule.
 
 ## A member the enum's bounds refuse
 
-An enum's `Constraints` ([enums](../../ir/enums.md#bounds)) can refuse a member it lists:
-`{type: string, enum: [a, abcd], maxLength: 3}` compiles to a closed `Enum` of both members with
-`MaxLength` 3, `abcd` kept, and no finding. The member list says what the document names and the
-bounds what it admits, and neither edits the other, so a closed enum keeps a constant for each
-member, `abcd` included, which decodes as the member it names, and its `Validate()` refuses the
-value by the enum's bounds like any other value of a bounded type
-([constraints](constraints.md)). A refiner never drops a member the bounds refuse, nor narrows the
-bounds to the members, since either changes what the document says.
+An enum's `Constraints` ([enums](../../ir/enums.md#bounds)) can refuse a member it lists, as
+`maxLength: 3` refuses `abcd` of `{type: string, enum: [a, abcd], maxLength: 3}`. The IR keeps the
+member as written, since `Enum.Constraints` homes the bound, and `pass` reports each such member with
+a warning. A refiner drops it from the generated type: no valid instance equals it, so a generated
+SDK must not offer it. Where every member is refused, the compiler reports
+`openapi/unsatisfiable-schema` and the enum admits nothing, as an enum with no members does
+([an enum with no members](#an-enum-with-no-members)).
 
 ## A member on the wire
 
