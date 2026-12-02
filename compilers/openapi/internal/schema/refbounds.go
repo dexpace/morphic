@@ -128,11 +128,11 @@ func (r referred) soleWriter(keyword string) (*statement.Schema, bool) {
 	return sole, sole != nil
 }
 
-// cutReport is the info drawn at pointer, the position, where r's walk passed
-// maxAdmissionReads schemas, so the bounds of those past it do not reach the
-// node, worded as a refinement's reading cut there is (reportCut); nothing
-// where it did not.
-func (r referred) cutReport(loweringContext lowering.Ctx, pointer jsontext.Pointer) []ir.Diagnostic {
+// walkCutReport is the info drawn at pointer, the position, where r's walk
+// passed maxAdmissionReads schemas, so the bounds of those past it do not reach
+// the node, worded as a refinement's reading cut there is (reportCutRead);
+// nothing where it did not.
+func (r referred) walkCutReport(loweringContext lowering.Ctx, pointer jsontext.Pointer) []ir.Diagnostic {
 	if !r.cut {
 		return nil
 	}

@@ -68,7 +68,7 @@ func mostWithin(admissionReaderValue *admissionReader, conjuncts []conjunct) []*
 		if !conjunct.declaresKind {
 			continue
 		}
-		switch n := admissionReaderValue.conesOver(conjuncts, conjunct.read); {
+		switch n := admissionReaderValue.countConjunctsContaining(conjuncts, conjunct.read); {
 		case n > most:
 			tied, most = append(tied[:0], conjunct), n
 		case n == most:
@@ -168,9 +168,9 @@ func leastText(admissionReaderValue *admissionReader, tied []*conjunct) *conjunc
 // order written decides. Of a $ref written twice alike, the first copy stands
 // for both, and keepsAtOutcome keeps neither.
 func narrowestRef(admissionReaderValue *admissionReader, conjuncts []conjunct, refs []*conjunct) *conjunct {
-	best, most := refs[0], admissionReaderValue.conesOver(conjuncts, refs[0].read)
+	best, most := refs[0], admissionReaderValue.countConjunctsContaining(conjuncts, refs[0].read)
 	for _, ref := range refs[1:] {
-		n := admissionReaderValue.conesOver(conjuncts, ref.read)
+		n := admissionReaderValue.countConjunctsContaining(conjuncts, ref.read)
 		if n > most || n == most && refBefore(admissionReaderValue, ref, best) {
 			best, most = ref, n
 		}
@@ -236,8 +236,8 @@ func (w *admissionReader) setWithin(a, b admitted) bool {
 	return within
 }
 
-// conesOver counts the conjuncts what read admits lies within.
-func (w *admissionReader) conesOver(conjuncts []conjunct, read admitted) int {
+// countConjunctsContaining counts the conjuncts what read admits lies within.
+func (w *admissionReader) countConjunctsContaining(conjuncts []conjunct, read admitted) int {
 	n := 0
 	for j := range conjuncts {
 		if w.within(read, conjuncts[j].read) {

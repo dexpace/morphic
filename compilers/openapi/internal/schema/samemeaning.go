@@ -37,13 +37,14 @@ type sameMeaning struct {
 	// then reads two targets alike only where they are one.
 	nodes loweredNodes
 	// judged holds each pair of nodes compared, taken as alike while it is
-	// compared, so a cycle of references ends; left counts what may still be.
-	judged map[[2]ir.TypeID]bool
-	left   int
-	// annotated says the judgment also reads whether the first node of each
-	// pair carries every annotation the second gives (carries), and dropped
+	// compared, so a cycle of references ends; comparisonsLeft counts what may
+	// still be.
+	judged          map[[2]ir.TypeID]bool
+	comparisonsLeft int
+	// annotated says the judgment also reads whether the first node of each pair
+	// carries every annotation the second gives (carries), and firstDropsAnnotation
 	// that one pair's first does not.
-	annotated, dropped bool
+	annotated, firstDropsAnnotation bool
 }
 
 // loweredNodes finds the nodes a judgment of meaning reads (sameMeaning).
@@ -54,7 +55,7 @@ type loweredNodes struct {
 
 // newSameMeaning returns a judgment of meaning reading the nodes found.
 func newSameMeaning(loweringContext lowering.Ctx, found loweredNodes) *sameMeaning {
-	return &sameMeaning{loweringContext: loweringContext, nodes: found, judged: map[[2]ir.TypeID]bool{}, left: maxMeaningPairs}
+	return &sameMeaning{loweringContext: loweringContext, nodes: found, judged: map[[2]ir.TypeID]bool{}, comparisonsLeft: maxMeaningPairs}
 }
 
 // noneLowered finds no node: a judgment before the nodes are lowered.
@@ -164,10 +165,10 @@ func (m *sameMeaning) admitAlike(pairs [][2]ir.TypeID) bool {
 // alike (nodePairs), taking pair as alike from then on, and false past the
 // judgment's bound.
 func (m *sameMeaning) judgePair(pair [2]ir.TypeID) ([][2]ir.TypeID, bool) {
-	if m.left == 0 {
+	if m.comparisonsLeft == 0 {
 		return nil, false
 	}
-	m.left--
+	m.comparisonsLeft--
 	m.judged[pair] = true
 	return m.nodePairs(pair[0], pair[1])
 }
@@ -181,7 +182,7 @@ func (m *sameMeaning) annotationsCarried(kept, other ir.TypeID) merge.Annotation
 	switch {
 	case !m.admitAlike([][2]ir.TypeID{{kept, other}}):
 		return merge.TypesAdmitApart
-	case m.dropped:
+	case m.firstDropsAnnotation:
 		return merge.AlikeAnnotatedApart
 	default:
 		return merge.AlikeAnnotationsCarried
@@ -191,8 +192,8 @@ func (m *sameMeaning) annotationsCarried(kept, other ir.TypeID) merge.Annotation
 // readAnnotations notes, in an annotated judgment, a pair whose first node
 // does not carry every annotation its second gives (carries).
 func (m *sameMeaning) readAnnotations(pair [2]ir.TypeID) {
-	if m.annotated && !m.dropped && !m.carries(pair[0], pair[1]) {
-		m.dropped = true
+	if m.annotated && !m.firstDropsAnnotation && !m.carries(pair[0], pair[1]) {
+		m.firstDropsAnnotation = true
 	}
 }
 

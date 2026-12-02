@@ -268,7 +268,7 @@ func withValueSetBounds(loweringContext lowering.Ctx, site valueSetSite, unmodel
 		cons = merge.Constraints(bounds, reached.constraints(loweringContext, homes.value))
 		return slices.Concat(reports, textReports, referredReports)
 	})...)
-	return cons, append(diags, reached.cutReport(loweringContext, site.nodePointer())...)
+	return cons, append(diags, reached.walkCutReport(loweringContext, site.nodePointer())...)
 }
 
 // valueSetBoundsRead returns the value bounds set writes that td, the Enum or

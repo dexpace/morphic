@@ -501,9 +501,9 @@ func TestEnumAsUnion_UnconvertibleMemberBecomesAny(t *testing.T) {
 	require.True(t, ok, "the convertible member still hoists a Literal")
 	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "ok"}, member0.Value)
 
-	member1, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Any)
+	firstMember, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Any)
 	require.True(t, ok, "the unconvertible member hoists the schemaless top type, not a lying null Literal")
-	assert.Equal(t, ir.KindAny, member1.Kind())
+	assert.Equal(t, ir.KindAny, firstMember.Kind())
 
 	require.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning),
 		"exactly one warning for the unconvertible member, distinct from the heterogeneous-enum info diagnostic")

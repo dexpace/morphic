@@ -308,7 +308,7 @@ func isKind(td ir.TypeDef, typeKind ir.TypeKind) bool {
 // recordUnread keeps each unhomed keyword verbatim in p and reports them once
 // (keepUnreadKeys), saying what the position lowered to, its shape. Where a
 // bound cut the read of schema's allOf, the keywords beside it are a conjunct
-// the bound's one report names (outcomeKeeps.reportCut), and at the bottom
+// the bound's one report names (outcomeKeeps.reportCutRead), and at the bottom
 // (bottomAt, constEnumBottom), which reads none, its one warning reports them,
 // as the warning that no value satisfies schema reports a union it keeps
 // (unionsFolded).

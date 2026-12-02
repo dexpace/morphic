@@ -459,10 +459,10 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 func keepEntriesUnread(loweringContext lowering.Ctx, td ir.TypeDef, schema *statement.Schema, pointer jsontext.Pointer, read keySet,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	var refs []wholeRefEntry
+	var refs []keptRefEntry
 	for _, entry := range allOfEntries(loweringContext, schema, pointer).entries {
 		if entry.schema.Ref != nil {
-			refs = append(refs, wholeRefEntry{entry: entry})
+			refs = append(refs, keptRefEntry{entry: entry})
 			continue
 		}
 		if !stated(entry.schema.Schema) {

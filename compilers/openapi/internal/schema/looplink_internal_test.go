@@ -67,7 +67,7 @@ func TestLinkRefOf_ReadsALinkAsAPureLinkIs(t *testing.T) {
 // conjunct, what that conjunct says decides.
 func TestKeptWhy_ALoopAloneIsTheTopType(t *testing.T) {
 	t.Parallel()
-	b := wholeRefEntry{keptReason: refAround}
-	assert.Contains(t, keptWhy(lowering.Ctx{}, nil, allOfComposition{}, b, true), "nothing beside it says more, so the position is the top type")
-	assert.Contains(t, keptWhy(lowering.Ctx{}, nil, allOfComposition{}, b, false), "so what its other conjuncts say decides")
+	refEntry := keptRefEntry{keptReason: refAround}
+	assert.Contains(t, keptWhy(lowering.Ctx{}, nil, allOfComposition{}, refEntry, true), "nothing beside it says more, so the position is the top type")
+	assert.Contains(t, keptWhy(lowering.Ctx{}, nil, allOfComposition{}, refEntry, false), "so what its other conjuncts say decides")
 }

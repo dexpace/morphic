@@ -44,13 +44,13 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts []conjunct, entries int, bound string) refinementDecision {
 	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	whole := admitted{kinds: kinds}
-	left := declaringPastKinds(conjuncts)
+	remaining := declaringPastKinds(conjuncts)
 	if set := soleValueSet(loweringContext, conjuncts); set != nil {
-		left = []*conjunct{set}
+		remaining = []*conjunct{set}
 		admissionReader := newAdmissionReader(loweringContext)
 		whole = competingSet(&admissionReader, set.schema)
 	}
-	if len(left) != 1 && (kinds&^kindNull == 0 || kinds&^kindNull == kindObject) {
+	if len(remaining) != 1 && (kinds&^kindNull == 0 || kinds&^kindNull == kindObject) {
 		// The kinds are read whole whatever the bound cut: an object or a
 		// shared null composes, and kinds sharing none are the bottom, as
 		// within the bounds.
@@ -63,9 +63,9 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	refinementValue := refinement{refKeptReasons: make([]refKeptReason, entries), admittedTogether: whole, loweredAdmits: whole}
 	out := refinementDecision{outcome: decisionRefines}
 	switch {
-	case len(left) == 1:
-		out.principalAt, out.hasPrincipal = left[0].entryIndex, true
-	case len(left) > 1:
+	case len(remaining) == 1:
+		out.principalAt, out.hasPrincipal = remaining[0].entryIndex, true
+	case len(remaining) > 1:
 		refinementValue.cutBy, refinementValue.kindsNamed = bound, true
 	default:
 		refinementValue.kindsNamed = true

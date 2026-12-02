@@ -52,7 +52,7 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 	read := false
 	for _, key := range conjunct.Keys {
 		keyword := key.Name
-		entry, fold := foldEntry(a.loweringContext, conjunct, keyword)
+		entry, fold := foldKey(a.loweringContext, conjunct, keyword)
 		if !fold || annotation.WritesKeywordLeftOut(conjunct, keyword) {
 			continue
 		}

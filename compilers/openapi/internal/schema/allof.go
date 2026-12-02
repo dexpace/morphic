@@ -165,14 +165,14 @@ func composeBottom(loweringContext lowering.Ctx, schema *statement.Schema, commo
 			whole[entry.pointer] = true
 		}
 	}
-	var refs []wholeRefEntry
+	var refs []keptRefEntry
 	for _, entry := range comp.entries {
 		switch {
 		case entry.pointer != pointer && entry.pointer.Parent() != pointer+"/allOf":
 			// A flattened wrapper's entries are kept with it; a $ref beside the
 			// keywords is an entry at the position itself.
 		case entry.schema.Ref != nil && !whole[entry.pointer]:
-			refs = append(refs, wholeRefEntry{entry: entry})
+			refs = append(refs, keptRefEntry{entry: entry})
 		case entry.schema.Ref == nil && !dropsAllBeside(entry):
 			node := entry.schema.Node
 			if entry.schema.WrittenBeside != nil {
@@ -439,7 +439,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var failed []int
-	var uncomposed []wholeRefEntry
+	var uncomposed []keptRefEntry
 	restated := propertiesRestated(loweringContext, position, comp)
 	for i, entry := range comp.entries {
 		switch {
@@ -455,7 +455,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 				failed = append(failed, i)
 			}
 		default:
-			uncomposed = append(uncomposed, wholeRefEntry{entry: entry})
+			uncomposed = append(uncomposed, keptRefEntry{entry: entry})
 		}
 	}
 	apart, failedDiags := keepFailedRefs(loweringContext, pendingKeeps, comp, failed)
@@ -546,15 +546,15 @@ func objectVariant(loweringContext lowering.Ctx, ref *statement.Statement) (ir.T
 // kept, resolving its target so the document holds what it names; a failed
 // one is reported where it is written.
 func keepUncomposedRefs(loweringContext lowering.Ctx, ts *compile.Types, model *ir.Model, pointer jsontext.Pointer,
-	apart, uncomposed []wholeRefEntry,
+	apart, uncomposed []keptRefEntry,
 ) []ir.Diagnostic {
-	for _, b := range uncomposed {
-		resolveSchemaRef(loweringContext, ts, b.entry.schema)
+	for _, refEntry := range uncomposed {
+		resolveSchemaRef(loweringContext, ts, refEntry.entry.schema)
 	}
 	kept, diags := keepRefConjuncts(loweringContext, &model.Unmodeled, slices.Concat(apart, uncomposed), pointer)
-	for _, b := range uncomposed {
-		if kept[b.entry.pointer] {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s",
+	for _, refEntry := range uncomposed {
+		if kept[refEntry.entry.pointer] {
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, refEntry.entry.pointer, "%s",
 				"the schema this $ref names is not an object alone, and a model composes only models, so the $ref "+
 					"is kept verbatim under Unmodeled"))
 		}

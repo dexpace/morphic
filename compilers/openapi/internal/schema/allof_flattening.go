@@ -23,7 +23,7 @@ import (
 // no fold reads it.
 var flattenedEntryNodeKeywords = []string{"format", "items", "prefixItems", "additionalItems", "maxItems", "minItems", "uniqueItems"}
 
-// foldEntry returns the entry a position keeps keyword in once schema, an
+// foldKey returns the entry a position keeps keyword in once schema, an
 // inline allOf entry of it, folds, and whether a fold reads keyword: one
 // reaching any conjunct or moving with its group (specrules.KeywordReachOf),
 // read as written beside the allOf
@@ -33,7 +33,7 @@ var flattenedEntryNodeKeywords = []string{"format", "items", "prefixItems", "add
 // twin does (TwinKeyword). A keyword scoped to its own object folds nowhere,
 // and a `nullable` alone wherever the nullable-inference policy reads it
 // (folds).
-func foldEntry(loweringContext lowering.Ctx, schema *statement.Schema, keyword string) (string, bool) {
+func foldKey(loweringContext lowering.Ctx, schema *statement.Schema, keyword string) (string, bool) {
 	if keyword == "nullable" {
 		return keyword, true
 	}
@@ -125,7 +125,7 @@ func keyRendering(schema *statement.Schema, key string) foldRendering {
 func groupMembers(loweringContext lowering.Ctx, schema *statement.Schema, entry string) []string {
 	var out []string
 	for _, key := range schema.Keys {
-		if folded, folds := foldEntry(loweringContext, schema, key.Name); folds && folded == entry {
+		if folded, folds := foldKey(loweringContext, schema, key.Name); folds && folded == entry {
 			out = append(out, key.Name)
 		}
 	}
@@ -179,7 +179,7 @@ func foldingAllOfEntries(loweringContext lowering.Ctx, schema *statement.Schema)
 // use a keyword s and the folding entries before it do not write, and whether
 // what it folds writes a relative $ref read against another base than the
 // position's (readsAtPosition), so nothing it writes folds. apart holds, per
-// entry, the entries of foldEntry its conjuncts write otherwise, which do not
+// entry, the entries of foldKey its conjuncts write otherwise, which do not
 // fold, nil for none: the rest fold, keyword by keyword or group by group
 // (docs/compilers/openapi.md#allof-inline-residue).
 type allOfEntryFolding struct {
@@ -195,7 +195,7 @@ func (f allOfEntryFolding) apartAt(loweringContext lowering.Ctx, schema *stateme
 	if f.apart == nil || f.apart[i] == nil {
 		return false
 	}
-	entry, fold := foldEntry(loweringContext, schema, keyword)
+	entry, fold := foldKey(loweringContext, schema, keyword)
 	return fold && f.apart[i][entry]
 }
 
@@ -334,7 +334,7 @@ func writesIdentifier(schema *statement.Schema) bool {
 // text a base changes: an entry writing none in it says the same at any base.
 func foldsReference(loweringContext lowering.Ctx, bs *statement.Schema) bool {
 	return slices.ContainsFunc(bs.Keys, func(key statement.Key) bool {
-		entry, fold := foldEntry(loweringContext, bs, key.Name)
+		entry, fold := foldKey(loweringContext, bs, key.Name)
 		return fold && annotation.WritesReference(foldValue(loweringContext, bs, entry).raw)
 	})
 }
@@ -371,7 +371,7 @@ func disagreedWhy(residue []string, entryNamesValue entryNames, folded bool) str
 // for writing none or for a disagreement, and this tells them apart.
 func disagreed(loweringContext lowering.Ctx, bs *statement.Schema, residue []string) bool {
 	return slices.ContainsFunc(residue, func(keyword string) bool {
-		_, fold := foldEntry(loweringContext, bs, keyword)
+		_, fold := foldKey(loweringContext, bs, keyword)
 		return fold
 	})
 }
@@ -390,7 +390,7 @@ func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, h
 	if slices.Contains(valueConstraintKeywords, keyword) {
 		return (homes.textKeeps|homes.textIntersection.consumedFrom(bs))&keyBit(keyword) != 0 || taken(writerTakes(homes.value, bs), keyword)
 	}
-	_, fold := foldEntry(loweringContext, bs, keyword)
+	_, fold := foldKey(loweringContext, bs, keyword)
 	switch {
 	case slices.Contains(collectionBoundKeywords, keyword):
 		return fold && homes.collection

@@ -113,7 +113,7 @@ func TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode(t *testi
 	p3, q3 := ir.TypeID("type/openapi/components/schemas/P3"), ir.TypeID("type/openapi/components/schemas/Q3")
 
 	spent := newSameMeaning(fields.loweringContext, found)
-	spent.left = 0
+	spent.comparisonsLeft = 0
 	assert.False(t, spent.admitAlike([][2]ir.TypeID{{p3, q3}}), "past the bound")
 	assert.True(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{p3, q3}}), "within it")
 	assert.False(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{p3, "type/ghost"}}), "a node the registry lacks")

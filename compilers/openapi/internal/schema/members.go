@@ -210,12 +210,12 @@ func (rec *members) settleOrder(pending []ir.TypeID) []ir.TypeID {
 // ctx ended the round.
 func (rec *members) settleRound(ctx context.Context, reg ir.TypeRegistry, pending []ir.TypeID, sources []ir.SourceInfo) ([]ir.Diagnostic, bool) {
 	components := irfacts.CompositionStronglyConnectedComponents(reg, pending)
-	componentOf, left := make(map[ir.TypeID]int, len(pending)), make([]int, len(components))
+	componentOf, unsettled := make(map[ir.TypeID]int, len(pending)), make([]int, len(components))
 	for c, component := range components {
 		for _, id := range component {
 			componentOf[id] = c
 		}
-		left[c] = len(component)
+		unsettled[c] = len(component)
 	}
 	var diags []ir.Diagnostic
 	for _, id := range rec.settleOrder(pending) {
@@ -223,9 +223,9 @@ func (rec *members) settleRound(ctx context.Context, reg ir.TypeRegistry, pendin
 			return diags, false
 		}
 		c := componentOf[id]
-		if left[c]--; len(components[c]) < 2 {
+		if unsettled[c]--; len(components[c]) < 2 {
 			diags = append(diags, rec.settle(reg, id, sources)...)
-		} else if left[c] == 0 {
+		} else if unsettled[c] == 0 {
 			diags = append(diags, rec.settleCycle(reg, components[c], sources)...)
 		}
 	}
@@ -245,7 +245,7 @@ func (rec *members) settle(reg ir.TypeRegistry, id ir.TypeID, sources []ir.Sourc
 	return append(diags, rec.readBefore(modelFields)...)
 }
 
-// settleCycle settles the members of component, a cyclic component of the
+// narrowCycleKinds settles the members of component, a cyclic component of the
 // composition, as one unit (merge.SettleCompositionCycle), through a Merger
 // built for its member of least ID, reading the table of each model they
 // compose outside it.

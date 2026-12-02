@@ -390,7 +390,7 @@ func keyIndex(schema *statement.Schema, keyword string) int {
 // other entries.
 func otherwiseReport(loweringContext lowering.Ctx, comp allOfComposition, apart []string, pointer jsontext.Pointer) ir.Diagnostic {
 	position, entry := heldAt(loweringContext, comp.pointer).Schema, heldAt(loweringContext, pointer).Schema
-	written := func(key string) bool { return hasKey(position, boundUnitOf(entry, key)) }
+	written := func(key string) bool { return hasKey(position, boundFoldKey(entry, key)) }
 	beside := slices.ContainsFunc(apart, written)
 	elsewhere := slices.ContainsFunc(apart, func(key string) bool { return !written(key) })
 	writers, differ := "the keywords beside "+comp.subject(), "otherwise than"
@@ -406,10 +406,10 @@ func otherwiseReport(loweringContext lowering.Ctx, comp allOfComposition, apart 
 		writers, strings.Join(apart, ", "), differ, comp.entryPath(pointer))
 }
 
-// boundUnitOf returns the keyword key, written on schema, settles with: the
+// boundFoldKey returns the keyword key, written on schema, settles with: the
 // bound a boolean exclusive flag modifies (boundModifiedBy), which writes it
 // as one unit, and key itself for any other.
-func boundUnitOf(schema *statement.Schema, key string) string {
+func boundFoldKey(schema *statement.Schema, key string) string {
 	if node := keyNode(schema, key); node != nil {
 		if bound := boundModifiedBy(key, node); bound != "" {
 			keyword, _ := annotation.EntryKeyword(bound)
@@ -683,13 +683,13 @@ func wholeCode(keptEntryValue keptEntry) string {
 // reported where the reference is written (fillRefEntry), so nothing here
 // reports it again.
 func keepFailedRefs(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, comp allOfComposition, failed []int,
-) ([]wholeRefEntry, []ir.Diagnostic) {
+) ([]keptRefEntry, []ir.Diagnostic) {
 	diags := make([]ir.Diagnostic, 0, len(failed))
-	var apart []wholeRefEntry
+	var apart []keptRefEntry
 	for _, i := range failed {
 		keptEntryValue := comp.kept[i]
 		if !keptEntryValue.keptWhole() {
-			apart = append(apart, wholeRefEntry{entry: keptEntryValue.entry})
+			apart = append(apart, keptRefEntry{entry: keptEntryValue.entry})
 		}
 		diags = append(diags, addKeptEntryPendingKeeps(loweringContext, pendingKeeps, comp, keptEntryValue, annotation.WritesBeside, nodeShape(ir.KindModel), false,
 			func(otherKeptEntry keptEntry) ir.Diagnostic {

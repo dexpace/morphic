@@ -26,8 +26,8 @@ func (u conjunctionUnion) branches() []statement.Subschema {
 	return u.keyword.branchesOf(u.holder)
 }
 
-// conjunctionOf keys what readConjunction read of one schema.
-type conjunctionOf struct {
+// conjunctionKey keys what readConjunction read of one schema.
+type conjunctionKey struct {
 	schema *statement.Schema
 }
 
@@ -70,7 +70,7 @@ func (c conjunction) passed() []conjunctionUnion {
 // written twice (sameText). A $ref entry is a conjunct, and its target's
 // unions its own.
 func readConjunction(loweringContext lowering.Ctx, schema *statement.Schema) conjunction {
-	return lowering.ReadOncePerRun(loweringContext, conjunctionOf{schema}, func() conjunction {
+	return lowering.ReadOncePerRun(loweringContext, conjunctionKey{schema}, func() conjunction {
 		c := conjunction{unions: unionsOf(schema, ""), written: []*statement.Schema{schema}}
 		var holders []*statement.Statement
 		for _, entry := range loweringContext.Statements().Read(schema).Entries {
@@ -215,8 +215,8 @@ func loweredUnionAt(loweringContext lowering.Ctx, schema *statement.Schema, poin
 	return conjunctionUnionAt(loweringContext, schema, pointer, loweredUnion), true
 }
 
-// unionReadingOf keys what readLoweredUnion read of one schema.
-type unionReadingOf struct {
+// unionReadingKey keys what readLoweredUnion read of one schema.
+type unionReadingKey struct {
 	schema *statement.Schema
 }
 
@@ -297,7 +297,7 @@ func (r unionReading) membersPastBudget() int {
 // readLoweredUnion is schema's unionReading, read once a run: how the union
 // its conjunction elects stands, its shape judged last (judgeShape).
 func readLoweredUnion(loweringContext lowering.Ctx, schema *statement.Schema) unionReading {
-	return lowering.ReadOncePerRun(loweringContext, unionReadingOf{schema}, func() unionReading {
+	return lowering.ReadOncePerRun(loweringContext, unionReadingKey{schema}, func() unionReading {
 		return judgeShape(loweringContext, schema, readUnionBesideRest(loweringContext, schema))
 	})
 }

@@ -37,7 +37,7 @@ type outcomeKeeps struct {
 	text       []string
 	shape      string
 	comp       allOfComposition
-	refEntries []wholeRefEntry
+	refEntries []keptRefEntry
 	entries    []keptEntry
 	nulls      []keptNullBranch
 	validation []string
@@ -64,9 +64,9 @@ type outcomeKeeps struct {
 	setsApart, setsBesideEmpty bool
 }
 
-// wholeRefEntry is one $ref entry of an allOf a refinement keeps whole, the
+// keptRefEntry is one $ref entry of an allOf a refinement keeps whole, the
 // position having lost it, and how it stood in the election (refKeptReasonOf).
-type wholeRefEntry struct {
+type keptRefEntry struct {
 	entry      allOfEntry
 	keptReason refKeptReason
 }
@@ -141,7 +141,7 @@ func refinedKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refine
 // refinement writes that is read nowhere it lowered (residueRead), and the
 // $ref entries it keeps whole (keepsRef), each with how it was weighed as a
 // candidate for the principal (refKeptReason).
-func entryResidues(position refinedPosition) (residues [][]string, refEntries []wholeRefEntry) {
+func entryResidues(position refinedPosition) (residues [][]string, refEntries []keptRefEntry) {
 	loweringContext, schema, refinement := position.loweringContext, position.schema, position.refinement
 	loopLink := linksALoopAlone(loweringContext, schema, refinement.comp)
 	undecided := undecidedKinds(loweringContext, refinement, schema)
@@ -158,7 +158,7 @@ func entryResidues(position refinedPosition) (residues [][]string, refEntries []
 		case conjoinedEntry(loweringContext, schema, entry):
 			// Each variant of the union conjoins it, as an allOf of the two.
 		case keepsRef(refinement, entry, loopLink):
-			refEntries = append(refEntries, wholeRefEntry{entry: entry, keptReason: refinement.refKeptReasons[i]})
+			refEntries = append(refEntries, keptRefEntry{entry: entry, keptReason: refinement.refKeptReasons[i]})
 		case entry.schema.Ref != nil:
 			// The empty enum within its target is the one fact: the target says
 			// its own (emptyEnumBeside).
@@ -752,12 +752,12 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotat
 		diags = append(diags, addKeptEntryPendingKeeps(loweringContext, &entries, k.comp, keptEntryValue, role, shape, false, report)...)
 	}
 	if k.cutBy != "" {
-		entries.DropReports(k.cutReport(pointer))
+		entries.DropReports(k.isCutConjunctReport(pointer))
 	}
 	k.keepPastWholePrincipal(loweringContext, &entries, schema, pointer, report)
 	addWritingPendingKeeps(loweringContext, &entries, schema, k.comp, k.entries, k.principal, k.textIntersection, slices.Concat(pendingKeeps.Keywords(), entries.Keywords())...)
 	pendingKeeps.AddAll(entries)
-	return k.reportCut(loweringContext, diags, pointer, keptBeside(pendingKeeps, positionNode, pointer))
+	return k.reportCutRead(loweringContext, diags, pointer, keptBeside(pendingKeeps, positionNode, pointer))
 }
 
 // keepPastWholePrincipal claims, where the inline principal's entry is kept
@@ -854,27 +854,27 @@ func (k outcomeKeeps) addPositionPendingKeeps(loweringContext lowering.Ctx, pend
 	reports = append(reports, annotation.ReportsOf("", refDiags...)...)
 	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, position, kept, reports, annotation.KeptByReader{}, nil, false)
 	alone := usesOneRef(loweringContext, schema, k.comp)
-	for _, b := range k.refEntries {
+	for _, refEntry := range k.refEntries {
 		// A $ref naming nothing is reported where the reference is resolved,
-		// and one a cut read kept once at the position (reportCut).
-		if refKept[b.entry.pointer] && b.keptReason != refNamesNothing && b.keptReason != refCut && b.keptReason != refApart && !k.setsApart {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s",
-				keptWhy(loweringContext, schema, k.comp, b, alone)))
+		// and one a cut read kept once at the position (reportCutRead).
+		if refKept[refEntry.entry.pointer] && refEntry.keptReason != refNamesNothing && refEntry.keptReason != refCut && refEntry.keptReason != refApart && !k.setsApart {
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, refEntry.entry.pointer, "%s",
+				keptWhy(loweringContext, schema, k.comp, refEntry, alone)))
 		}
 	}
 	return diags
 }
 
-// reportCut reports the conjuncts a refinement whose read a bound cut keeps,
-// diags their reports where written, as one info at pointer naming the bound
-// and beside, the keywords kept beside the allOf: each is kept because the
-// bound stopped their comparison, which is one fact of the position
+// reportCutRead reports the conjuncts a refinement whose read a bound cut
+// keeps, diags their reports where written, as one info at pointer naming the
+// bound and beside, the keywords kept beside the allOf: each is kept because
+// the bound stopped their comparison, which is one fact of the position
 // (docs/compilers/openapi.md#allof-refinement).
-func (k outcomeKeeps) reportCut(loweringContext lowering.Ctx, diags []ir.Diagnostic, pointer jsontext.Pointer, beside []string) []ir.Diagnostic {
+func (k outcomeKeeps) reportCutRead(loweringContext lowering.Ctx, diags []ir.Diagnostic, pointer jsontext.Pointer, beside []string) []ir.Diagnostic {
 	if k.cutBy == "" {
 		return diags
 	}
-	diags = slices.DeleteFunc(diags, k.cutReport(pointer))
+	diags = slices.DeleteFunc(diags, k.isCutConjunctReport(pointer))
 	message := "the reading of this allOf's conjuncts passed " + k.cutBy + ", so none is the one it lowers from: it lowered to " +
 		"what their kinds name, and each conjunct saying more is kept verbatim under Unmodeled"
 	if len(beside) > 0 {
@@ -883,9 +883,10 @@ func (k outcomeKeeps) reportCut(loweringContext lowering.Ctx, diags []ir.Diagnos
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer, "%s", message))
 }
 
-// cutReport reports whether a report is one of what a conjunct of the
-// refinement written at pointer keeps, which reportCut's one report stands for.
-func (k outcomeKeeps) cutReport(pointer jsontext.Pointer) func(ir.Diagnostic) bool {
+// isCutConjunctReport reports whether a report is one of what a conjunct of the
+// refinement written at pointer keeps, which reportCutRead's one report stands
+// for.
+func (k outcomeKeeps) isCutConjunctReport(pointer jsontext.Pointer) func(ir.Diagnostic) bool {
 	entries := string(pointer) + "/allOf/"
 	return func(d ir.Diagnostic) bool {
 		return d.Severity == ir.SeverityInfo && d.Code == diag.DegradedConstruct && strings.HasPrefix(string(d.Provenance.Pointer), entries)
@@ -952,18 +953,18 @@ type keptRef struct {
 // each entry's text as written, the keywords beside its reference among them
 // (entryText), nil where it cannot render; entries written alike are one
 // entry, at pointer, the position writing them.
-func keptRefKeys(refEntries []wholeRefEntry, texts []ir.RawValue, pointer jsontext.Pointer) map[jsontext.Pointer]keptRef {
+func keptRefKeys(refEntries []keptRefEntry, texts []ir.RawValue, pointer jsontext.Pointer) map[jsontext.Pointer]keptRef {
 	alike := map[[3]string][]jsontext.Pointer{}
-	for i, b := range refEntries {
+	for i, refEntry := range refEntries {
 		raw := texts[i]
 		if raw == nil {
 			// An entry that cannot render is alike to no other: its pointer,
 			// which no JSON text spells, ranks it.
-			raw = ir.RawValue(b.entry.pointer)
+			raw = ir.RawValue(refEntry.entry.pointer)
 		}
-		keyword, text := refSpelling(b.entry.schema)
+		keyword, text := refSpelling(refEntry.entry.schema)
 		spelt := [3]string{keyword, text, string(raw)}
-		alike[spelt] = append(alike[spelt], b.entry.pointer)
+		alike[spelt] = append(alike[spelt], refEntry.entry.pointer)
 	}
 	written := slices.SortedFunc(maps.Keys(alike), func(a, b [3]string) int {
 		return cmp.Or(strings.Compare(a[0], b[0]), strings.Compare(a[1], b[1]), strings.Compare(a[2], b[2]))
@@ -1021,7 +1022,7 @@ func keptEntryWhy(comp allOfComposition, keptEntryValue keptEntry, undecided boo
 // as written, its text alone, under the key keptRefKeys ranks it by, at the
 // entry writing it. What an entry writes beside its $ref is kept apart, as an
 // inline entry's keywords are. It reports which it kept, by pointer.
-func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, refEntries []wholeRefEntry, pointer jsontext.Pointer,
+func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, refEntries []keptRefEntry, pointer jsontext.Pointer,
 ) (map[jsontext.Pointer]bool, []ir.Diagnostic) {
 	var keys map[jsontext.Pointer]keptRef
 	if len(refEntries) == 1 {
@@ -1031,20 +1032,20 @@ func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ref
 		keys = map[jsontext.Pointer]keptRef{refEntries[0].entry.pointer: {key: refKey(keyword), at: refEntries[0].entry.pointer}}
 	} else {
 		texts := make([]ir.RawValue, len(refEntries))
-		for i, b := range refEntries {
-			texts[i] = entryText(loweringContext, b.entry.schema)
+		for i, refEntry := range refEntries {
+			texts[i] = entryText(loweringContext, refEntry.entry.schema)
 		}
 		keys = keptRefKeys(refEntries, texts, pointer)
 	}
 	kept := make(map[jsontext.Pointer]bool, len(refEntries))
 	var diags []ir.Diagnostic
-	for _, b := range refEntries {
-		_, text := refSpelling(b.entry.schema)
-		ref := keys[b.entry.pointer]
+	for _, refEntry := range refEntries {
+		_, text := refSpelling(refEntry.entry.schema)
+		ref := keys[refEntry.entry.pointer]
 		ok, keptDiags := preserveNode(loweringContext, unmodeled, ref.key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text},
 			ir.ReasonDegradedLowering, ref.at)
 		diags = append(diags, keptDiags...)
-		kept[b.entry.pointer] = ok
+		kept[refEntry.entry.pointer] = ok
 	}
 	return kept, diags
 }
@@ -1052,13 +1053,13 @@ func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ref
 // keptWhy words why a refinement keeps a $ref entry, naming schema, which
 // writes its conjuncts, as comp's subject does; alone marks a use of that one
 // $ref saying nothing more (usesOneRef).
-func keptWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, b wholeRefEntry, alone bool) string {
+func keptWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, refEntry keptRefEntry, alone bool) string {
 	of := comp.subject()
-	if b.keptReason == refAround && alone {
+	if refEntry.keptReason == refAround && alone {
 		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, and " +
 			"nothing beside it says more, so the position is the top type; the $ref is kept verbatim under Unmodeled"
 	}
-	switch b.keptReason {
+	switch refEntry.keptReason {
 	case refInferredApart:
 		return "the kind-inference policy reads this $ref's target as kinds leaving out one the rest of " + of +
 			" admits, so the $ref is kept verbatim under Unmodeled"
@@ -1076,7 +1077,7 @@ func keptWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfC
 		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, so " +
 			"what its other conjuncts say decides; the $ref is kept verbatim under Unmodeled"
 	case refFormatNarrows:
-		return formatNarrowsWhy(loweringContext, schema, comp, b)
+		return formatNarrowsWhy(loweringContext, schema, comp, refEntry)
 	case refContentEncodesText:
 		return "the contentEncoding another conjunct of " + of + " writes makes the string this $ref's target " +
 			"reads a value from that encoding's text, its content once decoded binary data, so the position is the " +
@@ -1095,7 +1096,7 @@ func keptWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfC
 // type as its flat twin reads it (besideRefOf), narrows what the target is
 // rooted at (scalarChainOf): the format and where it is written, what it makes
 // the position, and what the target is.
-func formatNarrowsWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, refEntry wholeRefEntry) string {
+func formatNarrowsWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, refEntry keptRefEntry) string {
 	read := besideRefOf(loweringContext, schema)
 	target, _ := scalarChainOf(loweringContext, refEntry.entry.schema)
 	keyword, text := refSpelling(refEntry.entry.schema)
@@ -1161,8 +1162,8 @@ func keepConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 			written, named = append(written, "$ref"), append(named, "$ref")
 		}
 		entries := 0
-		for _, b := range refs {
-			if b.entry.pointer != pointer && kept[b.entry.pointer] {
+		for _, refEntry := range refs {
+			if refEntry.entry.pointer != pointer && kept[refEntry.entry.pointer] {
 				entries++
 			}
 		}
@@ -1177,7 +1178,7 @@ func keepConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 	}
 	if schema.BesideRef != nil {
 		allOfEntryValue := allOfEntry{schema: loweringContext.Statements().Read(schema.BesideRef), pointer: pointer}
-		kept, keptDiags := keepRefConjuncts(loweringContext, unmodeled, []wholeRefEntry{{entry: allOfEntryValue}}, pointer)
+		kept, keptDiags := keepRefConjuncts(loweringContext, unmodeled, []keptRefEntry{{entry: allOfEntryValue}}, pointer)
 		diags = append(diags, keptDiags...)
 		if kept[pointer] {
 			written, named = append(written, "$ref"), append(named, "$ref")
@@ -1193,14 +1194,14 @@ func keepConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 
 // refConjuncts returns the conjuncts schema, written at pointer, writes beside
 // its own keywords, each a $ref, and false where one is not.
-func refConjuncts(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) ([]wholeRefEntry, bool) {
+func refConjuncts(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) ([]keptRefEntry, bool) {
 	entries := allOfEntries(loweringContext, schema, pointer).entries
-	refs := make([]wholeRefEntry, 0, len(entries))
+	refs := make([]keptRefEntry, 0, len(entries))
 	for _, entry := range entries {
 		if entry.schema.Ref == nil {
 			return nil, false
 		}
-		refs = append(refs, wholeRefEntry{entry: entry})
+		refs = append(refs, keptRefEntry{entry: entry})
 	}
 	return refs, len(refs) > 0
 }

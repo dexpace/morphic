@@ -122,7 +122,7 @@ func (r *admission) past(child *admission) {
 
 // cycleSeed is where the reading of a statement on a cycle of conjunct edges
 // starts: every kind, which a loop admits there, so the reading is the
-// greatest fixpoint (settleCycle).
+// greatest fixpoint (narrowCycleKinds).
 func cycleSeed() *admission {
 	return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, besideRefKinds: everyKindButNull, kinds: everyKindButNull,
 		firm: everyKindButNull, reads: 1}
@@ -131,14 +131,14 @@ func cycleSeed() *admission {
 // kindBits is the number of JSON instance kinds a kindSet tells apart.
 const kindBits = 7
 
-// settleCycle reads members, a cycle of conjunct edges, to the greatest
+// narrowCycleKinds reads members, a cycle of conjunct edges, to the greatest
 // fixpoint: each starts at every kind (cycleSeed) and is read over its edges
 // (readOne) until no member's kinds narrow, a loop admitting every kind there
 // (docs/compilers/openapi.md#allof-refinement). Each pass but the last
 // narrows a member's declared or admitted kinds or widens its claims, so it
 // ends within the passes kindBits allows each. A member's values are not
 // compared: what it admits is its kinds alone.
-func (w *admissionWalk) settleCycle(members []*statement.Statement) {
+func (w *admissionWalk) narrowCycleKinds(members []*statement.Statement) {
 	edges := make([][]*statement.Statement, len(members))
 	conditions := make([]conditionKinds, len(members))
 	for i, member := range members {
@@ -314,7 +314,7 @@ func (w *admissionWalk) edgesOf(st *statement.Statement) []*statement.Statement 
 // over its edges, each settled.
 func (w *admissionWalk) settle(component closedComponent[*statement.Statement]) {
 	if component.cyclic {
-		w.settleCycle(component.members)
+		w.narrowCycleKinds(component.members)
 		return
 	}
 	root := component.members[0]
@@ -626,8 +626,8 @@ func unreadCondition() conditionKinds {
 // conditionRead returns what the walk's read of condition, the statement of an
 // `if`, tells of each kind: unread (unreadCondition) where it is not settled,
 // as none is and one on the cycle of the statement writing it is not
-// (settleCycle). A loose read admits no kind whole, as it may claim more than
-// the schema admits; a kind it leaves out it still admits none of.
+// (narrowCycleKinds). A loose read admits no kind whole, as it may claim more
+// than the schema admits; a kind it leaves out it still admits none of.
 func (w *admissionWalk) conditionRead(condition *statement.Statement) conditionKinds {
 	read, settled := w.store.read[condition]
 	if !settled {

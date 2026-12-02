@@ -553,8 +553,8 @@ func splitConjunctName(name string) (string, string) {
 	}
 }
 
-// pairApartOf keys what pairApart read of a position.
-type pairApartOf struct{ schema *statement.Schema }
+// pairApartKey keys what pairApart read of a position.
+type pairApartKey struct{ schema *statement.Schema }
 
 // pairApart names the oneOf and the anyOf written for the position schema,
 // beside its allOf or on its inline entries at any depth, where they share no
@@ -568,44 +568,44 @@ func pairApart(loweringContext lowering.Ctx, schema *statement.Schema) []string 
 	return pairReadingOf(loweringContext, schema).apart
 }
 
-// pairReading is what a position's oneOf and anyOf admit together: named
+// unionPairReading is what a position's oneOf and anyOf admit together: named
 // apart where nothing, and whether null alone.
-type pairReading struct {
+type unionPairReading struct {
 	apart     []string
 	nullAlone bool
 }
 
 // pairReadingOf reads the pair pairApart describes, once a run.
-func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) pairReading {
-	return lowering.ReadOncePerRun(loweringContext, pairApartOf{schema}, func() pairReading {
+func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) unionPairReading {
+	return lowering.ReadOncePerRun(loweringContext, pairApartKey{schema}, func() unionPairReading {
 		comp := allOfEntries(loweringContext, schema, "")
 		if !writesUnionPair(schema, comp) {
-			return pairReading{}
+			return unionPairReading{}
 		}
 		admissionReader := newAdmissionReader(loweringContext)
 		admissionReader.nullable = definesNullableFor(loweringContext, schema)
-		pairReadsValue := pairReads{admittedTogether: admitted{kinds: kindAny}}
-		pairReadsValue.read(&admissionReader, "", schema)
+		tally := unionPairTally{admittedTogether: admitted{kinds: kindAny}}
+		tally.read(&admissionReader, "", schema)
 		for _, entry := range comp.entries {
 			if entry.schema.Ref == nil && declaresUnion(entry.schema.Schema) {
-				pairReadsValue.read(&admissionReader, comp.entryPath(entry.pointer), entry.schema.Schema)
+				tally.read(&admissionReader, comp.entryPath(entry.pointer), entry.schema.Schema)
 			}
 		}
 		if admissionReader.incomplete() {
-			return pairReading{}
+			return unionPairReading{}
 		}
-		if pairReadsValue.admittedTogether.reachable() || len(pairReadsValue.names) < 2 {
-			return pairReading{nullAlone: pairReadsValue.admittedTogether.reachable() && pairReadsValue.admittedTogether.kinds == kindNull && !pairReadsValue.nullUnion}
+		if tally.admittedTogether.reachable() || len(tally.names) < 2 {
+			return unionPairReading{nullAlone: tally.admittedTogether.reachable() && tally.admittedTogether.kinds == kindNull && !tally.nullUnion}
 		}
-		slices.SortFunc(pairReadsValue.names, compareConjunctNames)
-		return pairReading{apart: pairReadsValue.names}
+		slices.SortFunc(tally.names, compareConjunctNames)
+		return unionPairReading{apart: tally.names}
 	})
 }
 
-// pairReads is what pairApart has read of a position's unions: what they
+// unionPairTally is what pairApart has read of a position's unions: what they
 // admit together, each named by what it admits, and whether one admits null
 // alone.
-type pairReads struct {
+type unionPairTally struct {
 	admittedTogether admitted
 	names            []string
 	nullUnion        bool
@@ -613,7 +613,7 @@ type pairReads struct {
 
 // read adds the oneOf and the anyOf schema writes, at the path at from the
 // position, as admissionReaderValue reads each.
-func (p *pairReads) read(admissionReaderValue *admissionReader, at string, schema *statement.Schema) {
+func (p *unionPairTally) read(admissionReaderValue *admissionReader, at string, schema *statement.Schema) {
 	for _, union := range unionKeywords {
 		branches := union.branchesOf(schema)
 		if len(branches) == 0 {
