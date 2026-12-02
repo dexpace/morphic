@@ -59,8 +59,8 @@ func Citations(root, doc, citedAs string) ([]Citation, error) {
 	return out, err
 }
 
-// SkillsTree is where the repository keeps its skills, beneath a directory
-// whose name starts with a dot.
+// SkillsTree is where the repository keeps its skills, one directory each,
+// beneath a directory whose name starts with a dot.
 const SkillsTree = ".claude/skills"
 
 // DocumentTrees returns the trees a reader of every document walks: the root,

@@ -412,7 +412,7 @@ func TestLinkProblems_ReportsALinkThatResolvesToNothing(t *testing.T) {
 	}, "\n"))
 	writeDocFile(t, filepath.Join(root, "x", "testdata", "fixture.md"), "[unread](absent.md)\n")
 	writeDocFile(t, filepath.Join(root, ".hidden", "h.md"), "[unread](absent.md)\n")
-	writeDocFile(t, filepath.Join(root, filepath.FromSlash(skillsTree), "s", "SKILL.md"),
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
 		"[gone](absent.md) [file](../../../docs/target.md#the-rule), `docs/target.md#absent`.\n")
 	writeDocFile(t, filepath.Join(root, "a", "a.go"), "// Package a follows docs/target.md and docs/gone.md.\n"+
 		"package a\n\n/* A block cites docs/also/gone.md. */\nconst s = \"docs/string.md\"\n\n"+
@@ -446,8 +446,8 @@ func TestLinkProblems_ReportsALinkThatResolvesToNothing(t *testing.T) {
 		`docs/sketch.md:2 cites docs/gone.md, which names no file`,
 		`x/testdata/spec.yaml:1 cites docs/target.md#absent, whose file has no such heading`,
 		`x/testdata/spec.yml:1 cites docs/target.md#absent, whose file has no such heading`,
-		skillsTree + `/s/SKILL.md:1 cites docs/target.md#absent, whose file has no such heading`,
-		skillsTree + `/s/SKILL.md:1 links "absent.md", which names no file`,
+		keydoc.SkillsTree + `/s/SKILL.md:1 cites docs/target.md#absent, whose file has no such heading`,
+		keydoc.SkillsTree + `/s/SKILL.md:1 links "absent.md", which names no file`,
 	}, problems)
 
 	_, _, err = linkProblems(filepath.Join(root, "absent"))

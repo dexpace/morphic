@@ -255,7 +255,7 @@ func TestImpostor(t *testing.T) {}
 		"`go test ./a -run 'TestReal|TestRea|Test.*Wide' -update`, `go test -run \"TestAliased|^TestGone$/^row$\"`,\n"+
 		"`go test ./x -run TestName`, `go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
 		"`go test ./a | grep -run TestGone`.\n")
-	writeDocFile(t, filepath.Join(root, filepath.FromSlash(skillsTree), "s", "SKILL.md"),
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
 		"`TestReal`, `TestGone` and `go test ./a -run 'TestOther|TestGone'`.\n")
 	writeDocFile(t, filepath.Join(root, "x", "testdata", "fixture.md"), "`TestUnread`\n")
 	writeDocFile(t, filepath.Join(root, ".hidden", "h.md"), "`TestUnreadHidden`\n")
@@ -284,8 +284,8 @@ func TestImpostor(t *testing.T) {}
 		`GUIDE.md:8 names "TestRea", which no test file declares`,
 		`GUIDE.md:8 names "TestGone", which no test file declares`,
 		`GUIDE.md:9 names "TestHelper", which no test file declares`,
-		skillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
-		skillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
+		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
+		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
 	}, problems)
 
 	_, _, err = testNameProblems(filepath.Join(root, "absent"), declared)

@@ -98,7 +98,7 @@ func retiredCitations(root string) ([]string, error) {
 func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	writeDocFile(t, filepath.Join(root, filepath.FromSlash(skillsTree), "s", "SKILL.md"),
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
 		"Their-design work cites no page.\nSee ir-design §4.3.\n")
 	writeDocFile(t, filepath.Join(root, "a", "a.go"), "package a\n\n"+
 		"// Cites ir-design §4.3, and ir-design\n// §4.4, and `ir-design.md` §5.\n"+
@@ -122,6 +122,6 @@ func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 		"doc.md:2 names a design tree as one page",
 		"spec.yaml:1 names a design tree as one page",
 		"spec.yml:1 names a design tree as one page",
-		skillsTree + "/s/SKILL.md:2 names a design tree as one page",
+		keydoc.SkillsTree + "/s/SKILL.md:2 names a design tree as one page",
 	}, problems)
 }
