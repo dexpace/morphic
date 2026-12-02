@@ -266,11 +266,20 @@ type unionSharedMembers struct {
 // intersects it in (readMembersFilteredByRest): members, those of its branches
 // the body admits, refused, those it refuses, and pastBudget, how many its
 // branches write where the enum budget admits fewer, none read, and zero
-// otherwise.
+// otherwise. unheld marks a branch saying of its members what none of them
+// holds (filteredMemberNotes).
 type unionAdmittedMembers struct {
 	members    []unionMember
 	refused    []unionMember
 	pastBudget int
+	unheld     bool
+}
+
+// heldWhole reports whether r is a union of value sets whose members the body
+// filters and the node holds whole: no branch dead, nor saying of its members
+// what none holds, so it is kept nowhere (keepFilteredUnion).
+func (r unionReading) heldWhole() bool {
+	return r.besideRest == unionMembersFilteredByRest && r.admittedMembers.pastBudget == 0 && !r.admittedMembers.unheld && !slices.Contains(r.dead, true)
 }
 
 // liftedBranch returns the index of the null branch whose null the

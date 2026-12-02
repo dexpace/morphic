@@ -312,9 +312,9 @@ func unreadKeywordRead(position refinedPosition, entry allOfEntry, at int) keywo
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, schema, entrySchema),
 			listComposesMembers(loweringContext, refinementValue, schema, key):
 			return true
-		case isUnionKeyword(key) && readLoweredUnion(loweringContext, schema).besideRest.addsNothing():
-			// A union the rest's members all satisfy says nothing, whichever
-			// conjunct writes it.
+		case isUnionKeyword(key) && (readLoweredUnion(loweringContext, schema).besideRest.addsNothing() || readLoweredUnion(loweringContext, schema).heldWhole()):
+			// A union the rest's members all satisfy says nothing, and one the
+			// node holds whole says nothing more, whichever conjunct writes it.
 			return true
 		case entryBuiltPositionNode && isUnionKeyword(key):
 			return !set

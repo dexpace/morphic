@@ -2751,9 +2751,14 @@ each of its conjuncts read as a branch beside a value set is
 ([`union-beside-structure`](#union-beside-structure)), a member one refuses dropped and reported, a
 pattern outside the subset the reader reads ([patterns](../ir/values.md#patterns)) leaving it in.
 The position is what a flat `enum` of the members left lowers to beside the rest
-([`enum-const`](#enum-const)), the union kept once, as `validation_only`, or `degraded_lowering`
-where a branch holds none of them:
-`{type: string, oneOf: [{enum: [a, b]}, {enum: [b]}]}` is the `Enum` of `a`, and
+([`enum-const`](#enum-const)), each member, or its `Literal`, holding what the branch writing it
+alone, by a `const` or an `enum` of one, says of it, its docs, deprecation, examples and extensions,
+as that branch written alone gives its `Literal`, but for a member another branch writes too, whose
+notes no order chooses. The union is kept nowhere where the node holds all it writes, else once, as
+`validation_only` where a branch says of its members what none holds, or `degraded_lowering` where
+a branch holds none of them: `{type: string, oneOf: [{const: a, description: d}, {const: b}]}` is
+the `Enum` of `a`, described, and `b`, keeping nothing,
+`{type: string, oneOf: [{enum: [a, b]}, {enum: [b]}]}` the `Enum` of `a`, and
 `{type: string, maxLength: 1, oneOf: [{enum: [a]}, {enum: [bb]}]}` that of `a`, `bb` reported.
 Members of two kinds are the `Union` of literals a mixed `enum` is, each `Literal` minted in the
 composed namespace where its member is written, which the branch writing it, lowered alone, types by
@@ -2961,6 +2966,8 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 - Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/budget-exceeded`,
   `openapi/unsatisfiable-schema`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `schema.TestValueSetUnion_AMemberHoldsWhatItsBranchSaysOfIt`,
+  `schema.TestValueSetUnion_ALiteralHoldsWhatItsBranchSaysOfIt`,
   `e2e.TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations`,
   `schema.TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike`,
   `schema.TestUnion_SeveralOneOfsReadEachAgainstTheRest`,

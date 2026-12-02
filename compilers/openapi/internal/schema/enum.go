@@ -277,6 +277,9 @@ type enumEntry struct {
 	val   ir.Value
 	at    jsontext.Pointer
 	index int
+	// notes is what the branch of a union of value sets writing the entry
+	// alone says of it (filteredMemberNotes), nothing for an enum's entry.
+	notes memberNotes
 }
 
 // readEnum converts each entry of the enum written at pointer once, for every
@@ -431,11 +434,11 @@ func enumMembers(entries []enumEntry, enum ir.TypeID) ([]ir.EnumMember, ir.Primi
 			return nil, "", false
 		}
 		primitive = memberPrimitive
-		members = append(members, ir.EnumMember{
+		members = append(members, enumEntry.notes.onMember(ir.EnumMember{
 			ID:    id,
 			Name:  ir.NamingFor(text),
 			Value: enumEntry.val,
-		})
+		}))
 	}
 	return members, primitive, true
 }
@@ -515,7 +518,8 @@ func memberLiteral(loweringContext lowering.Ctx, types *compile.Types, site valu
 		return hoistLiteral(loweringContext, types, site, entry.node)
 	}
 	id := loweringContext.IDs().ComposedType(site.pointer)
-	types.Register(id, &ir.Literal{TypeCommon: commonFor(loweringContext, id, site.pointer), Value: entry.val, ValueType: site.literalType(loweringContext, entry.val)})
+	common := entry.notes.onCommon(commonFor(loweringContext, id, site.pointer))
+	types.Register(id, &ir.Literal{TypeCommon: common, Value: entry.val, ValueType: site.literalType(loweringContext, entry.val)})
 	return builtPosition{id: id}, nil
 }
 

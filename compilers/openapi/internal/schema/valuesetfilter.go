@@ -5,12 +5,14 @@ package schema
 
 import (
 	"encoding/json/jsontext"
+	"maps"
 	"slices"
 	"strconv"
 
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
@@ -20,8 +22,9 @@ import (
 )
 
 // unionMember is one member of a union of value sets: its node, where it is
-// written below the position, its key (memberOf), its kind, its value, and the
-// index of the branch writing it.
+// written below the position, its key (memberOf), its kind, its value, the
+// index of the branch writing it first, and whether another branch writes it
+// too.
 type unionMember struct {
 	node   *yaml.Node
 	rel    jsontext.Pointer
@@ -29,6 +32,7 @@ type unionMember struct {
 	kind   kindSet
 	value  ir.Value
 	branch int
+	shared bool
 }
 
 // readMembersFilteredByRest is the reading of loweredUnion, a union of value
@@ -70,6 +74,7 @@ func readMembersFilteredByRest(loweringContext lowering.Ctx, schema *statement.S
 	if len(admittedMembers.members) > 0 && !slices.ContainsFunc(admittedMembers.members, notNull) {
 		return unionReading{}, false
 	}
+	_, admittedMembers.unheld = filteredMemberNotes(loweringContext, loweredUnion, admittedMembers.members, "")
 	return out, true
 }
 
@@ -129,8 +134,11 @@ func unionMembersOf(keyword unionKeyword, sets [][]valueSetSchema) ([]unionMembe
 			holders[member.key][i] = true
 		}
 	}
+	for i := range all {
+		all[i].shared = len(holders[all[i].key]) > 1
+	}
 	if keyword.Exclusive() {
-		all = slices.DeleteFunc(all, func(member unionMember) bool { return len(holders[member.key]) > 1 })
+		all = slices.DeleteFunc(all, func(member unionMember) bool { return member.shared })
 	}
 	return all, true
 }
@@ -235,8 +243,9 @@ func (filter restMemberFilter) rejects(member unionMember) bool {
 // lowerMembersFilteredByRest lowers schema, written at pointer, whose
 // conjunction's union of value sets is one value-set conjunct
 // (unionMembersFilteredByRest): what a flat enum of the members the body admits
-// lowers to (enumNode), with the union kept once, validation logic but where a
-// branch is dead, and each member the body refuses reported.
+// lowers to (enumNode), each holding what its branch says of it
+// (filteredMemberNotes), with the union kept once where it says more, and each
+// member the body refuses reported.
 func lowerMembersFilteredByRest(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	reading := readLoweredUnion(loweringContext, schema)
@@ -248,9 +257,10 @@ func lowerMembersFilteredByRest(loweringContext lowering.Ctx, types *compile.Typ
 	site := placedValueSet(schema, pointer, placement)
 	site.unionMembers = true
 	takes := filteredMembersBoundKinds(loweringContext, schema, admittedMembers.members)
+	notes, _ := filteredMemberNotes(loweringContext, loweredUnion, admittedMembers.members, pointer)
 	entries := make([]enumEntry, 0, len(admittedMembers.members))
 	for i, member := range admittedMembers.members {
-		entries = append(entries, enumEntry{node: member.node, val: member.value, at: pointer + member.rel, index: i})
+		entries = append(entries, enumEntry{node: member.node, val: member.value, at: pointer + member.rel, index: i, notes: notes[i]})
 	}
 	var diags []ir.Diagnostic
 	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
@@ -319,14 +329,19 @@ func filteredMembersRead(loweringContext lowering.Ctx, schema *statement.Schema,
 }
 
 // keepFilteredUnion keeps on unmodeled loweredUnion, the union of value sets
-// the node written at pointer holds the members of, verbatim once: as
-// validation logic, its members on the node, but where a branch of it is dead,
-// which the node holds nothing of.
+// the node written at pointer holds the members of, verbatim once where it says
+// what the node does not: as validation logic where a branch says of its
+// members what none holds, and degraded where a branch of it is dead, which the
+// node holds nothing of. A union the node holds whole is kept nowhere
+// (unionReading.heldWhole).
 func keepFilteredUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pointer jsontext.Pointer,
 	loweredUnion conjunctionUnion, reading unionReading,
 ) []ir.Diagnostic {
 	at := pointer + loweredUnion.rel
-	if !slices.Contains(reading.dead, true) {
+	switch {
+	case reading.heldWhole():
+		return nil
+	case !slices.Contains(reading.dead, true):
 		return keepValidationOnlyKeyword(loweringContext, unmodeled, loweredUnion.holder, string(loweredUnion.keyword), at)
 	}
 	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, loweredUnion.holder, string(loweredUnion.keyword), ir.ReasonDegradedLowering, at)
@@ -349,4 +364,78 @@ func refusedMembers(loweringContext lowering.Ctx, pointer jsontext.Pointer, refu
 				"so no instance matches it: it is no member of the enum this position lowers to", describeValue(member.value)))
 	}
 	return out
+}
+
+// memberNotes is what a branch of a union of value sets writing one member
+// alone says of it, which the member holds as that branch written alone holds
+// it on its Literal (annotation.Read): its docs, deprecation, examples and
+// extensions.
+type memberNotes struct {
+	docs       ir.Docs
+	examples   []ir.Example
+	extensions ir.Unmodeled
+	deprecated bool
+}
+
+// onMember returns member holding n.
+func (n memberNotes) onMember(member ir.EnumMember) ir.EnumMember {
+	member.Docs, member.Examples, member.Unmodeled = n.docs, n.examples, n.extensions
+	if n.deprecated {
+		member.Deprecation = &ir.Deprecation{}
+	}
+	return member
+}
+
+// onCommon returns common, a member's Literal's, holding n.
+func (n memberNotes) onCommon(common ir.TypeCommon) ir.TypeCommon {
+	common.Docs, common.Examples, common.Unmodeled = n.docs, n.examples, n.extensions
+	if n.deprecated {
+		common.Deprecation = &ir.Deprecation{}
+	}
+	return common
+}
+
+// filteredMemberNotes returns what each branch of loweredUnion writing one of
+// members, the members the body admits, alone says of it (soleMemberNotes), by
+// member, and whether a branch says of its members what none of them holds: a
+// note or an extension on a branch of several members, of none the body
+// admits, or of a member another branch writes, which the union kept holds
+// instead (docs/compilers/openapi.md#allof-refinement). What says nothing of a
+// value, an identifier or a comment, keeps no union (branchesSayNothingBeside).
+func filteredMemberNotes(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, members []unionMember, pointer jsontext.Pointer) ([]memberNotes, bool) {
+	branches := loweredUnion.branches()
+	notes, held := make([]memberNotes, len(members)), make([]bool, len(branches))
+	for i, member := range members {
+		notes[i], held[member.branch] = soleMemberNotes(loweringContext, loweredUnion, member, pointer)
+	}
+	for i := range branches {
+		if !held[i] && !branchesSayNothingBeside(loweringContext, branches[i:i+1]) {
+			return notes, true
+		}
+	}
+	return notes, false
+}
+
+// soleMemberNotes returns what member's branch of loweredUnion, written below
+// pointer, says of it, and true where the branch writes member alone, by its
+// own const or an enum of one, no other branch writes it, so no order of the
+// branches chooses whose notes it holds, and the branch says nothing of it a
+// member cannot hold: no redaction, XML hint or construct kept but an
+// extension.
+func soleMemberNotes(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, member unionMember, pointer jsontext.Pointer) (memberNotes, bool) {
+	branch := loweringContext.Statements().Subschema(loweredUnion.branches()[member.branch])
+	schema := branch.Schema
+	sole := schema.Const() != nil && !enumWritten(schema) || enumWritten(schema) && len(schema.Enum()) == 1 && schema.Const() == nil
+	if !sole || member.shared || declaresUnion(schema) || member.value.Kind == ir.ValueNull {
+		return memberNotes{}, false
+	}
+	site := annotation.At(branch)
+	site.Dialect = dialectIn(loweringContext.SchemaRules(), schema)
+	set, reports := annotation.Read(site, pointer+loweredUnion.keyword.branchAt(loweredUnion.rel, member.branch), loweringContext.Place())
+	if len(reports) > 0 || set.Sensitive || set.XML != nil || len(set.Unkept) > 0 || slices.ContainsFunc(slices.Collect(maps.Values(set.Unmodeled)), func(entry ir.UnmodeledEntry) bool {
+		return entry.Reason != ir.ReasonVendorExtension
+	}) {
+		return memberNotes{}, false
+	}
+	return memberNotes{docs: set.Docs, examples: set.Examples, extensions: set.Unmodeled, deprecated: set.Deprecated}, true
 }

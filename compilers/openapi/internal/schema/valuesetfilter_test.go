@@ -22,10 +22,9 @@ import (
 // an anyOf's every branch's, consts and nested unions among them, a oneOf's
 // those one branch alone holds, 2 and 2.0 one; a member a bound or a pattern
 // refuses left out and reported, one only an unread pattern bounds kept; an
-// entry's bounds held too. Two kinds make the Union of
-// literals, minted apart from their branches, and null is the reference's. A
-// member converting to no value leaves the union; a body refusing every member
-// leaves the empty Enum.
+// entry's bounds held too. Two kinds make the Union of literals, minted apart,
+// and null is the reference's. A member converting to no value leaves the
+// union; a body refusing all, the empty Enum. A dead branch keeps the union.
 func TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Any: {type: string, anyOf: [{enum: [a, b]}, {const: c}, {oneOf: [{const: d}], anyOf: [{const: e}]}]}
@@ -52,7 +51,9 @@ func TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits(t *testing.T) {
 			got = append(got, member.Value.String+string(member.Value.Number))
 		}
 		assert.Equal(t, want, got, name)
-		assert.Len(t, enum.Unmodeled, 1, "%s keeps the union once", name)
+		kept := map[string]bool{"Refused": true, "Pattern": true, "EntryBound": true, "None": true}[name]
+		assert.Equal(t, kept, len(enum.Unmodeled) == 1, "%s keeps the union once where a branch holds no member", name)
+		assert.LessOrEqual(t, len(enum.Unmodeled), 1, name)
 	}
 	entry := typeByName(doc, "Entry").(*ir.Enum)
 	require.NotNil(t, entry.Constraints)
@@ -67,7 +68,7 @@ func TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits(t *testing.T) {
 	for i, at := range []string{"/components/schemas/Mixed/anyOf/0/enum/0", "/components/schemas/Mixed/anyOf/1/enum/0"} {
 		assert.Equal(t, ir.TypeID("type/composed"+at), mixed.Variants[i].Type.Target, "the Literal is minted apart from its branch")
 	}
-	assert.Equal(t, ir.ReasonValidationOnly, mixed.Unmodeled["openapi:anyOf"].Reason)
+	assert.Empty(t, mixed.Unmodeled, "the node holds the union whole")
 	_, isEnum := typeByName(doc, "Tagged").(*ir.Enum)
 	assert.False(t, isEnum, "a member converting to no value leaves the union as it was")
 }
@@ -147,4 +148,88 @@ func findingsBeneath(diags []ir.Diagnostic, pointer string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// TestValueSetUnion_AMemberHoldsWhatItsBranchSaysOfIt holds a union of value
+// sets beside a body stating none, in every spelling and in either order, to
+// the Enum whose members hold what the branch writing each alone says of it,
+// its docs, deprecation, examples and extensions, as the union written alone
+// gives them: the union is kept nowhere where the node holds all it writes,
+// as validation logic where a branch of several members says something no
+// member holds, and degraded where a member two branches write takes the
+// notes of neither, so no order of them chooses.
+func TestValueSetUnion_AMemberHoldsWhatItsBranchSaysOfIt(t *testing.T) {
+	t.Parallel()
+	for name, row := range map[string]struct {
+		union string
+		docs  map[string]ir.Docs
+		kept  ir.UnmodeledReason
+	}{
+		"Consts": {"oneOf: [{const: a, title: A, description: dA, deprecated: true, examples: [a], x-k: 1}, {const: b, title: B, description: dB}]",
+			map[string]ir.Docs{"a": {Summary: "A", Description: "dA"}, "b": {Summary: "B", Description: "dB"}}, ""},
+		"EnumOfOne": {"anyOf: [{enum: [a], description: dA}, {const: b}]", map[string]ir.Docs{"a": {Description: "dA"}}, ""},
+		"SetNoted":  {"oneOf: [{enum: [a, b], description: set}, {const: c, description: dC}]", map[string]ir.Docs{"c": {Description: "dC"}}, ir.ReasonValidationOnly},
+		"Shared":    {"anyOf: [{const: a, description: one}, {const: a, description: two}]", nil, ir.ReasonDegradedLowering},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			spellings := openapitest.Spellings("type: string", row.union)
+			for spelling, text := range openapitest.Reversed("type: string", row.union) {
+				spellings[spelling+"Reversed"] = text
+			}
+			var written strings.Builder
+			for spelling, text := range spellings {
+				written.WriteString("    " + spelling + ": " + text + "\n")
+			}
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+			openapitest.RequireNoErrorDiags(t, diags)
+			keyword, _, _ := strings.Cut(row.union, ":")
+			for spelling := range spellings {
+				enum, ok := typeByName(doc, spelling).(*ir.Enum)
+				require.True(t, ok, "%s: got %T", spelling, typeByName(doc, spelling))
+				for _, member := range enum.Members {
+					assert.Equal(t, row.docs[member.Value.String], member.Docs, "%s: %s", spelling, member.Value.String)
+					assert.Equal(t, name == "Consts" && member.Value.String == "a", member.Deprecation != nil, "%s: %s", spelling, member.Value.String)
+					assert.Equal(t, name == "Consts" && member.Value.String == "a", len(member.Examples) == 1 && member.Unmodeled["openapi:x-k"].Reason == ir.ReasonVendorExtension,
+						"%s: %s", spelling, member.Value.String)
+				}
+				kept := keptUnder(enum.Unmodeled, keyword)
+				assert.Equal(t, row.kept != "", kept, "%s: the union is kept where it says more than the node", spelling)
+				if row.kept != "" {
+					assert.Equal(t, row.kept, enum.Unmodeled["openapi:"+keyword].Reason, spelling)
+				}
+				assert.Empty(t, warningsUnder(diags, spelling), spelling)
+			}
+		})
+	}
+}
+
+// TestValueSetUnion_ALiteralHoldsWhatItsBranchSaysOfIt holds a union of value
+// sets of two kinds beside a body stating none, in every spelling, to the
+// Union of literals each of which holds what the branch writing it alone says
+// of it, its docs and deprecation among it, as the union written alone gives
+// its literals, the union kept nowhere.
+func TestValueSetUnion_ALiteralHoldsWhatItsBranchSaysOfIt(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{const: a, description: dA, deprecated: true}, {const: 1, description: d1}]"
+	spellings := openapitest.Spellings("type: [string, integer]", union)
+	var written strings.Builder
+	for spelling, text := range spellings {
+		written.WriteString("    " + spelling + ": " + text + "\n")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for spelling := range spellings {
+		node, ok := typeByName(doc, spelling).(*ir.Union)
+		require.True(t, ok, "%s: got %T", spelling, typeByName(doc, spelling))
+		var described []string
+		var deprecated []bool
+		for _, variant := range node.Variants {
+			common := doc.Types[variant.Type.Target].Common()
+			described, deprecated = append(described, common.Docs.Description), append(deprecated, common.Deprecation != nil)
+		}
+		assert.Equal(t, []string{"dA", "d1"}, described, spelling)
+		assert.Equal(t, []bool{true, false}, deprecated, spelling)
+		assert.False(t, keptUnder(node.Unmodeled, "oneOf"), spelling)
+	}
 }
