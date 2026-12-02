@@ -53,8 +53,8 @@ The matrix is each claim class with the members checked, and each closed issue w
 
 - **Rule.** Before the first finding, list the change's claim classes and check every member: each
   name against the tree, citation against the item it cites
-  (`references/claims-and-process.md#citation-per-case`), no claim resting on an open PR's head
-  (`gh pr view <N> --json state,headRefOid`), statement about `main`'s code, library statement
+  (`references/claims-and-process.md#citation-per-case`), no claim resting on another open PR's
+  head (`gh pr view <N> --json state,headRefOid`), statement about `main`'s code, library statement
   against its `docs/parser-library.md` entry, quoted command run from the root, script run in each
   context (a subdirectory, each platform branch), body sentence on the final tree, normative
   sentence (`references/claims-and-process.md#normative-sentence-probed`), construct a rule settles
