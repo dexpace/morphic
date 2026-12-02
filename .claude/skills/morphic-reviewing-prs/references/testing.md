@@ -152,7 +152,7 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   #1140. A nil check before a nil-safe library getter had nothing to pin, while the same check
   beside it kept a test from panicking (#742, #1189).
 
-## Judge a guard's mutant by its whole suite, and keep one only cost tests notice
+## Judge a guard's mutant by its whole suite, and keep one that only cost tests notice
 `guard-only-a-cost-test-notices`
 
 - **Rule.** A revert or mutant survives only by passing the owning package's whole suite, cost tests
