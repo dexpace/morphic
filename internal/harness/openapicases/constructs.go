@@ -117,6 +117,15 @@ func exclusive(keyword, bound string) func(target, version) [2]object {
 	}
 }
 
+// formats is the values of a format: two the target's type gives meaning to,
+// the integer widths for an integer and a date and an instant for a string.
+func formats(targetValue target, _ version) [2]object {
+	if targetValue.name == integerTarget {
+		return [2]object{{{"format", raw(`"int32"`)}}, {{"format", raw(`"int64"`)}}}
+	}
+	return [2]object{{{"format", raw(`"date"`)}}, {{"format", raw(`"date-time"`)}}}
+}
+
 // narrowing is the values of a union keyword: two branches, one of which
 // says more than the target, or for an object two shapes, so writing the union
 // is observable. A union whose branches the target already says changes
@@ -191,7 +200,7 @@ func sharedConstructs() []construct {
 		{keyword: "description", values: fixed("description", `"D"`, `"Z"`)},
 		// Not of the formatted target: its body writes format already, so there
 		// the construct would write the string target's documents again.
-		{keyword: "format", targets: []string{stringTarget}, values: fixed("format", `"date"`, `"date-time"`)},
+		{keyword: "format", targets: []string{stringTarget, integerTarget}, values: formats},
 		{keyword: "default", values: instances("default", "%s")},
 		{keyword: "readOnly", values: fixed("readOnly", "true", "false")},
 		{keyword: "writeOnly", values: fixed("writeOnly", "true", "false")},
