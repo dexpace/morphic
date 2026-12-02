@@ -352,7 +352,7 @@ type candidate struct {
 // declaration two parts bring is read once, at the first, and one within
 // another's composition is left out: the model composing it narrows it there
 // already (candidatesNotReadElsewhere). A part on a cycle may hold the model's own declaration,
-// which the model reads as its own, not entryDeclarations.
+// which the model reads as its own, not taken from an entry.
 func (idx *ModelPropertyDeclarations) entryDeclarations(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable) (map[string][]declaration, RedeclaredWireNameTable) {
 	parts := idx.parts()
 	byWire := map[string][]candidate{}

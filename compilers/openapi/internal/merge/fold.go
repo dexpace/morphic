@@ -338,10 +338,10 @@ type fieldFold struct {
 	g     *Merger
 	decls []declaration
 	// fieldPointer is the pointer the nodes the fold mints are named for: the
-	// declaration naming the fieldPointer (fieldSpan), or the member a composing model
+	// declaration naming the field (fieldSpan), or the member a composing model
 	// declares, which no schema is written at, so assembled holds the positions
 	// it is assembled from, which place what it mints
-	// (FieldDeclarationContext.Mint); nil where a declaration names the fieldPointer.
+	// (FieldDeclarationContext.Mint); nil where a declaration names the field.
 	fieldPointer jsontext.Pointer
 	assembled    []jsontext.Pointer
 	// pos is the declarations' types judged against each other, and rel, chosen declaration
@@ -392,7 +392,7 @@ type note struct {
 	// (fieldPlace).
 	at ir.Provenance
 	// chosenAt is, for a note about a pair, where the declaration whose say the
-	// field chosenAt is written (ir.RelatedKept), and nil on one about a single
+	// field took is written (ir.RelatedKept), and nil on one about a single
 	// declaration.
 	chosenAt *ir.Provenance
 }

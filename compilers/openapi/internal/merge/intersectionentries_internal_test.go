@@ -18,9 +18,9 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// chosenFirst is an entry kept verbatim holding value under reason, written at the
+// entryKeptAt is an entry kept verbatim holding value under reason, written at the
 // keyword below the nth declaration declsOf gives.
-func chosenFirst(n int, keyword, value string, reason ir.UnmodeledReason) ir.UnmodeledEntry {
+func entryKeptAt(n int, keyword, value string, reason ir.UnmodeledReason) ir.UnmodeledEntry {
 	return ir.UnmodeledEntry{Reason: reason, Value: ir.RawValue(value), Provenance: ptrAt(declaredAt(n) + jsontext.Pointer("/"+keyword))}
 }
 
@@ -75,12 +75,12 @@ func TestFold_NodesKeepingAKeywordApartKeepItUnderEachDeclaration(t *testing.T) 
 		reg := narrowingRegistry()
 		targets := make([]ir.TypeID, 3)
 		for n, value := range values {
-			unmodeled := ir.Unmodeled{"openapi:minimum": chosenFirst(n, "minimum", value, ir.ReasonDegradedLowering)}
+			unmodeled := ir.Unmodeled{"openapi:minimum": entryKeptAt(n, "minimum", value, ir.ReasonDegradedLowering)}
 			if n < 2 {
-				unmodeled["openapi:maximum"] = chosenFirst(n, "maximum", "9", ir.ReasonDegradedLowering)
+				unmodeled["openapi:maximum"] = entryKeptAt(n, "maximum", "9", ir.ReasonDegradedLowering)
 			}
 			if n > 0 {
-				unmodeled["openapi:readOnly"] = chosenFirst(n, "readOnly", "true", ir.ReasonNoIRHome)
+				unmodeled["openapi:readOnly"] = entryKeptAt(n, "readOnly", "true", ir.ReasonNoIRHome)
 			}
 			targets[n] = ir.TypeID("type/s" + string(rune('0'+n)))
 			reg[targets[n]] = hoisted(n, &ir.Scalar{ID: targets[n], Base: &text, Unmodeled: unmodeled})
@@ -116,8 +116,8 @@ func TestMeetEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole(t *testin
 	text := primitiveRef(ir.PrimitiveString)
 	node := func(n int, minimum string) ir.TypeDef {
 		return &ir.Scalar{Base: &text, Unmodeled: ir.Unmodeled{
-			"openapi:minimum": chosenFirst(n, "minimum", minimum, ir.ReasonDegradedLowering),
-			"openapi:maximum": chosenFirst(n, "maximum", "9", ir.ReasonDegradedLowering),
+			"openapi:minimum": entryKeptAt(n, "minimum", minimum, ir.ReasonDegradedLowering),
+			"openapi:maximum": entryKeptAt(n, "maximum", "9", ir.ReasonDegradedLowering),
 		}}
 	}
 	stubbed, _ := stubMerger(narrowingRegistry())
@@ -165,7 +165,7 @@ func TestFold_KeptTextBoundsMeetByKeyword(t *testing.T) {
 			for n, value := range values {
 				targets[n] = ir.TypeID("type/s" + strconv.Itoa(n))
 				reg[targets[n]] = hoisted(n, &ir.Scalar{ID: targets[n], Base: &uuid,
-					Unmodeled: ir.Unmodeled{"openapi:" + tc.keyword: chosenFirst(n, tc.keyword, value, ir.ReasonNoIRHome)}})
+					Unmodeled: ir.Unmodeled{"openapi:" + tc.keyword: entryKeptAt(n, tc.keyword, value, ir.ReasonNoIRHome)}})
 			}
 			stubbed, recorded := stubMerger(reg)
 
@@ -223,7 +223,7 @@ func TestTypeJudge_KeptLengthsAreReadAsBounds(t *testing.T) {
 		return hoisted(n, &ir.Scalar{ID: id, Base: &base, Unmodeled: unmodeled})
 	}
 	length := func(n int, value string) ir.Unmodeled {
-		return ir.Unmodeled{"openapi:maxLength": chosenFirst(n, "maxLength", value, ir.ReasonNoIRHome)}
+		return ir.Unmodeled{"openapi:maxLength": entryKeptAt(n, "maxLength", value, ir.ReasonNoIRHome)}
 	}
 	reg := narrowingRegistry()
 	reg["type/u40"], reg["type/u36"] = scalar("type/u40", 0, uuid, length(0, "40")), scalar("type/u36", 1, uuid, length(1, "36"))
@@ -257,7 +257,7 @@ func TestMeetEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart(t *testing.T)
 	t.Parallel()
 	uuid := primitiveRef(ir.PrimitiveUUID)
 	node := func(n int, value string) ir.TypeDef {
-		return &ir.Scalar{Base: &uuid, Unmodeled: ir.Unmodeled{"openapi:maxLength": chosenFirst(n, "maxLength", value, ir.ReasonNoIRHome)}}
+		return &ir.Scalar{Base: &uuid, Unmodeled: ir.Unmodeled{"openapi:maxLength": entryKeptAt(n, "maxLength", value, ir.ReasonNoIRHome)}}
 	}
 	stubbed, _ := stubMerger(narrowingRegistry())
 	b := builder{f: &fieldFold{g: &stubbed.Merger, decls: declsOf("type/a", "type/b"), fieldPointer: foldKey, notes: make([][]note, 2)}}
@@ -278,7 +278,7 @@ func TestFold_InertLengthsAreKeptUnderEachDeclaration(t *testing.T) {
 	for n, value := range []string{"3", "4"} {
 		id := ir.TypeID("type/i" + strconv.Itoa(n))
 		reg[id] = hoisted(n, &ir.Scalar{ID: id, Base: &integer,
-			Unmodeled: ir.Unmodeled{"openapi:maxLength": chosenFirst(n, "maxLength", value, ir.ReasonDegradedLowering)}})
+			Unmodeled: ir.Unmodeled{"openapi:maxLength": entryKeptAt(n, "maxLength", value, ir.ReasonDegradedLowering)}})
 	}
 	stubbed, _ := stubMerger(reg)
 

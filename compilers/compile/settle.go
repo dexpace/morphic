@@ -57,7 +57,7 @@ func (t *Types) queue(settlements *[]Settlement, verb string, settlement Settlem
 // settle takes every Settlement once, those QueueSettlementBeforeDeferredOnes
 // queued first, each kind in the order queued, and returns their diagnostics,
 // then an AliasBaseRewritten error for each alias that, or whose node named,
-// differs from its copy (aliasCopies). As that check holds every settlement to
+// differs from its copy (aliasDigests). As that check holds every settlement to
 // leaving what a chain reading takes, one alias index serves them all. It
 // checks ctx before each settlement and stops once it is done (Finish). A
 // settlement changing the registry's size otherwise than Register and
@@ -68,8 +68,8 @@ func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	pending := slices.Concat(t.completing, t.pending)
 	t.completing, t.pending = nil, nil
 	diags := make([]ir.Diagnostic, 0, len(pending))
-	copies := aliasCopies{named: map[ir.TypeID]ir.TypeID{}, encoded: map[ir.TypeID][sha256.Size]byte{}}
-	copies.copyAliases(t.reg, slices.Collect(maps.Keys(t.reg)))
+	digests := aliasDigests{baseNamed: map[ir.TypeID]ir.TypeID{}, digestOf: map[ir.TypeID][sha256.Size]byte{}}
+	digests.digestAliases(t.reg, slices.Collect(maps.Keys(t.reg)))
 	aliases := ir.NewAliasChainIndex(t.reg.Lookup)
 	for _, settlement := range pending {
 		if ctx.Err() != nil {
@@ -82,10 +82,10 @@ func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 				"a settlement rewrites nodes the registry holds, and adds one only through Register or PrimitiveRef",
 				settlement, before, after, t.minted-minted)
 		}
-		copies.copyAliases(t.reg, t.registered)
+		digests.digestAliases(t.reg, t.registered)
 		t.registered = t.registered[:0]
 	}
-	for _, alias := range copies.rewritten(t.reg) {
+	for _, alias := range digests.rewrittenAliases(t.reg) {
 		diags = append(diags, ir.NewDiagnostic(ir.SeverityError, AliasBaseRewritten,
 			"internal: a settlement rewrote the alias "+string(alias)+", or what a reading of its chain takes from "+
 				"the node its Base names, which every reader of an alias chain reads once for the settlements",

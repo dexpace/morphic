@@ -93,7 +93,7 @@ func (search *admissionSearch) Edge(from TypeID, index int) (to TypeID, follow, 
 	return to, follow, true
 }
 
-// openFrame meets the type id: its own answer and its edges.
+// openFrame opens the type id: its own answer and its edges.
 func (search *admissionSearch) openFrame(id TypeID) *admissionFrame {
 	node := search.call.reader.nodeOf(id)
 	local, edges := search.call.localAnswer(id, node, search.value, search.depth)
