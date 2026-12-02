@@ -55,13 +55,11 @@ func flattenedEntryWritesContent(typeName statement.JSONSchemaTypeName, flattene
 	})
 }
 
-// formatConjunct returns the conjunct of the format the node of schema, written
-// at pointer, takes, a format reaching any conjunct: the narrowest of those
-// schema and flattenedEntries write (formatsNest), a redaction naming no shape,
-// and schema where none writes one
-// (docs/compilers/openapi.md#allof-refinement). A flattened entry whose format
-// nests with no other's writes none here: its conjuncts write it otherwise, so
-// it does not fold (foldingNode).
+// formatConjunct returns the conjunct whose format the node of schema, written
+// at pointer, takes, as a format reaches any conjunct: the narrowest written,
+// a redaction aside, else schema (docs/compilers/openapi.md#allof-refinement).
+// A flattened entry whose format nests with no other's arrives without it, as
+// one its conjuncts write otherwise (foldingNode).
 func formatConjunct(schema *statement.Schema, pointer jsontext.Pointer, flattenedEntries []annotation.FlattenedAllOfEntry) annotation.FlattenedAllOfEntry {
 	narrowest := annotation.FlattenedAllOfEntry{Node: schema, At: pointer}
 	for _, flattenedEntry := range flattenedEntries {
@@ -149,10 +147,8 @@ func encodedText(schema *statement.Schema, format string) bool {
 
 // formatReadsText returns the encoding name format, written on a string, gives
 // the value it reads from the text, the format itself where it gives none, and
-// whether it reads one: an instant, a date, a time, a duration, a uuid or a url
-// the table pairs with a string, http-date and a string unixtime, and a number
-// written as its text. A format whose base is bytes reads none, nor does one
-// the tables do not know.
+// whether it reads one: one the tables pair with a string, but over bytes, or
+// with a number, written as its text.
 func formatReadsText(format string) (string, bool) {
 	key := string(statement.KindString) + "/" + format
 	if row, encoded := typeformat.LookupEncoded(key); encoded {
@@ -478,7 +474,8 @@ func contentSchemaRef(loweringContext lowering.Ctx, types *compile.Types, depth 
 var contentKeywords = []string{"contentEncoding", "contentMediaType", "contentSchema"}
 
 // takesContent reports whether a reader of values of the kinds takes reads the
-// content vocabulary, which applies to a string alone (typeformat.InstanceKindsKeywordAppliesTo).
+// content vocabulary, which applies to a string alone
+// (typeformat.InstanceKindsKeywordAppliesTo).
 func takesContent(takes kindSet) bool {
 	return taken(takes, "contentEncoding")
 }
@@ -605,7 +602,7 @@ func holdsContent(loweringContext lowering.Ctx, schema *statement.Schema, typeDe
 	switch n := typeDef.(type) {
 	case *ir.Scalar:
 		// An inline principal's node reads the Encoding of its entry alone, so
-		// it holds none that s writes beside its allOf.
+		// it holds none that schema writes beside its allOf.
 		refinement, refined := refinementOf(loweringContext, schema, pointer)
 		return n.Encoding != nil && (!refined || refinement.principal == nil)
 	case *ir.Union:
