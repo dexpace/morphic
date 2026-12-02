@@ -419,10 +419,11 @@ func empty(loweringContext lowering.Ctx, a conjunctAtom) bool {
 }
 
 // diagDisjointConjuncts is the one report an allOf whose conjuncts share no
-// value draws, at the schema that writes them, which lowered as shape: what
-// it names the conjuncts of (disjointSubject), each with what it states, what
-// the schema lowered as, and that one of them is to be removed or corrected.
-func diagDisjointConjuncts(loweringContext lowering.Ctx, comp allOfComposition, shape string) []ir.Diagnostic {
+// value draws, at schema, which writes them and lowered as shape: what it
+// names the conjuncts of (disjointSubject), each with what it states, what
+// schema lowered as and the unions it keeps (keptDeadUnions), and that one of
+// them is to be removed or corrected.
+func diagDisjointConjuncts(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, shape string) []ir.Diagnostic {
 	if len(comp.disjoint) == 0 {
 		return nil
 	}
@@ -430,8 +431,8 @@ func diagDisjointConjuncts(loweringContext lowering.Ctx, comp allOfComposition, 
 	slices.SortStableFunc(names, compareConjunctNames)
 	subject, one := disjointSubject(names)
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, comp.pointer,
-		"no value satisfies %s (%s); lowered as %s — remove or correct %s",
-		subject, strings.Join(names, ", "), shape, one)}
+		"no value satisfies %s (%s); lowered as %s%s — remove or correct %s",
+		subject, strings.Join(names, ", "), shape, keptDeadUnions(loweringContext, schema), one)}
 }
 
 // disjointSubject is what a disjoint report naming names says no value
@@ -491,7 +492,7 @@ func unionShape(loweringContext lowering.Ctx, schema *statement.Schema) string {
 func diagUnionsShareNothing(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	comp := allOfComposition{pointer: pointer}
 	comp.disjoint = pairApart(loweringContext, schema)
-	return diagDisjointConjuncts(loweringContext, comp, shape)
+	return diagDisjointConjuncts(loweringContext, schema, comp, shape)
 }
 
 // keywordRank orders the keywords a disjoint report names a conjunct by: an

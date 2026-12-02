@@ -176,12 +176,12 @@ func (r deadReport) none(loweringContext lowering.Ctx, body *statement.Schema) s
 // rest of it (unionNoLiveBranch) and the report of conjuncts sharing no value
 // (docs/compilers/openapi.md#allof-disjoint-conjuncts) is silent, as where a
 // null branch of unionAtValue takes a null the rest admits, which the two then
-// share.
-func diagDeadEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, unionAtValue unionAt, pointer jsontext.Pointer) []ir.Diagnostic {
+// share; schema lowered as shape.
+func diagDeadEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, unionAtValue unionAt, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	if len(disjointNames(loweringContext, schema, allOfEntries(loweringContext, schema, pointer))) > 0 {
 		return nil
 	}
-	if refused := diagRefusedBranches(loweringContext, schema, pointer); len(refused) > 0 {
+	if refused := diagRefusedBranches(loweringContext, schema, pointer, shape); len(refused) > 0 {
 		return refused
 	}
 	return diagDeadBranches(loweringContext, schema, unionAtValue, deadBranches(loweringContext, schema, unionAtValue.holder), pointer, false)

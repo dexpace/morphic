@@ -458,18 +458,9 @@
       }
     },
     {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and none of its branches shares a kind with the rest of this schema, so no instance satisfies them together; union branches kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/NullableWithCombinators"
-      }
-    },
-    {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "no value satisfies both the oneOf and the anyOf (oneOf: string, anyOf: number or boolean); lowered as a node of kind \"scalar\" — remove or correct one of them",
+      "message": "no value satisfies both the oneOf and the anyOf (oneOf: string, anyOf: number or boolean); lowered as a node of kind \"scalar\", its oneOf and anyOf kept verbatim under Unmodeled — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NullableWithCombinators"

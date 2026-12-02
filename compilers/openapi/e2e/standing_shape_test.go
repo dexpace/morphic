@@ -114,8 +114,8 @@ func TestStandingShape_ConjunctsSharingNoValueNameWhatThePositionLoweredTo(t *te
 		"    L: {allOf: [{type: array, items: {type: string}}], "+union+"}\n"+
 		"    R: {allOf: [{$ref: '#/components/schemas/S'}], "+union+"}\n"))
 	want := map[string]string{
-		"/components/schemas/L": `a node of kind "list"`,
-		"/components/schemas/R": "a use of one of its allOf conjuncts",
+		"/components/schemas/L": `a node of kind "list", its oneOf kept verbatim under Unmodeled`,
+		"/components/schemas/R": "a use of one of its allOf conjuncts, its oneOf kept verbatim under Unmodeled",
 	}
 	got := map[string]string{}
 	for _, diagnostic := range diags {

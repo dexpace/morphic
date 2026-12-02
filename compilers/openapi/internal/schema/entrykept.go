@@ -125,7 +125,7 @@ func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		}
 		out[i].whole = wholeCauseOf(loweringContext, comp, i, out[i].residue, allOfEntryFoldingValue, closure, kept)
 		out[i].folded = allOfEntryFoldingValue.entryFoldsIntoPosition != nil && allOfEntryFoldingValue.entryFoldsIntoPosition[i]
-		out[i].own = kept
+		out[i].own, out[i].unionWhy = kept, foldedUnionWhy(loweringContext, schema, comp.entries[i].schema.Schema)
 		for _, key := range kept {
 			if (key == "oneOf" || key == "anyOf") && comp.entries[i].schema.Ref == nil &&
 				keptUnionReason(loweringContext, schema, conjunctionUnion{holder: comp.entries[i].schema.Schema, keyword: key}) == ir.ReasonValidationOnly {
@@ -598,7 +598,7 @@ func namesOf(allOfEntryValue allOfEntry) entryNames {
 // written beside the allOf is reported, why saying why it is no variant's.
 func keepEntryUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, bs *statement.Schema, keyword string, pointer jsontext.Pointer, why string) []ir.Diagnostic {
 	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, bs, keyword, ir.ReasonDegradedLowering, pointer)
-	if !kept {
+	if !kept || why == unionKeptInReport {
 		return diags
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,

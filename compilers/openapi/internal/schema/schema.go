@@ -467,7 +467,7 @@ func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, poin
 	case unionDeadBesideBody:
 		return diagDeadBesideBody(loweringContext, schema, pointer)
 	case unionNoLiveBranch:
-		return diagDeadEntryUnion(loweringContext, schema, unionAtValue, pointer)
+		return diagDeadEntryUnion(loweringContext, schema, unionAtValue, pointer, keptBodyShape(built))
 	default:
 		return nil
 	}
@@ -545,27 +545,40 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 // position owns, nil where it owns none, and held how its builder names it
 // (refinedShape).
 func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, standing ir.TypeDef, named string) []ir.Diagnostic {
+	comp := refinementValue.comp
+	comp.disjoint = refinedDisjointNames(loweringContext, schema, refinementValue)
 	shape := refinedShape(loweringContext, schema, refinementValue.comp, refinementValue.principal, standing, named)
 	switch {
 	case unionAside(loweringContext, schema):
 	case refinementValue.contradicts:
 		shape = contradictionShape(refinementValue, schema)
-	case unionPrincipal(loweringContext, schema) != nil && !slices.Contains(readElectedUnion(loweringContext, schema).dead, true):
-		// A pair the position lowers as its entry's union reads as one written
-		// beside the allOf reads (lowerOneOfAnyOf).
+	default:
 		shape = unionShape(loweringContext, schema)
+	}
+	return diagDisjointConjuncts(loweringContext, schema, comp, shape)
+}
+
+// refinedDisjointNames names the conjuncts the report of refinementValue,
+// schema's refinement, names (refinedDisjoint), and none where it draws no
+// report: where no union beside the allOf shares no kind with the rest, the
+// conjuncts do not contradict, and no union an entry writes is the position
+// with no branch dead, a pair the position lowers as its entry's union being
+// read as one beside the allOf (lowerOneOfAnyOf).
+func refinedDisjointNames(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement) []string {
+	switch {
+	case unionAside(loweringContext, schema), refinementValue.contradicts:
+	case unionPrincipal(loweringContext, schema) != nil && !slices.Contains(readElectedUnion(loweringContext, schema).dead, true):
 	default:
 		return nil
 	}
-	comp := refinementValue.comp
-	comp.disjoint = disjointAtoms(loweringContext, schema, refinedAtoms(loweringContext, schema, refinementValue))
-	if len(comp.disjoint) == 0 {
-		comp.disjoint = pairApart(loweringContext, schema)
+	names := disjointAtoms(loweringContext, schema, refinedAtoms(loweringContext, schema, refinementValue))
+	if len(names) == 0 {
+		names = pairApart(loweringContext, schema)
 	}
-	if len(comp.disjoint) == 0 && refinementValue.contradicts {
-		comp.disjoint = conjunctsApart(loweringContext, schema)
+	if len(names) == 0 && refinementValue.contradicts {
+		names = conjunctsApart(loweringContext, schema)
 	}
-	return diagDisjointConjuncts(loweringContext, comp, shape)
+	return names
 }
 
 // dispatchAt returns the dispatch lower lowers s by, written at pointer, and
@@ -931,7 +944,7 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodele
 	// An allOf that refines is no rival of the value set (lower), so one passed
 	// over composes, and its conjuncts may share no value, as they are read where
 	// it wins (lowerAllOf), whether or not the allOf could be kept.
-	return append(diags, diagDisjointConjuncts(loweringContext, readAllOf(loweringContext, schema, pointer), "its "+dispatchValue.won)...)
+	return append(diags, diagDisjointConjuncts(loweringContext, schema, readAllOf(loweringContext, schema, pointer), "its "+dispatchValue.won)...)
 }
 
 // setsApartAt reports whether the const and the enum schema writes share no

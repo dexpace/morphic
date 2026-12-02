@@ -75,7 +75,7 @@ func TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs(t *testing.T) {
 		assert.Contains(t, warned[0].Message, "1 of the 2 branches of this oneOf shares no value with the rest of the schema", name)
 	}
 	for name, want := range map[string]string{
-		"OneNulls": "null matches more than one of them, which a oneOf refuses, so no instance satisfies this schema",
+		"OneNulls": "null matches more than one of them, which a oneOf refuses; lowered as ",
 		"Entry": "1 of the 2 branches of the oneOf on allOf/1 admits no value the rest of the allOf admits " +
 			"(allOf/1/oneOf/1: boolean), so no instance satisfies it",
 		"EntryNull": "no value satisfies every allOf entry (allOf/0: object, allOf/1: string or boolean)",

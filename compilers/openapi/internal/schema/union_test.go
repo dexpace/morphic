@@ -644,8 +644,8 @@ func TestLower_BooleanUnionBranchDeclaresNoShape(t *testing.T) {
 // TestLower_AllOfWithOneOfKeepsBoth pins an allOf composing an object beside a
 // oneOf none of whose branches can be an object: no instance satisfies the two
 // together, so no union is distributed into models no value fills. The
-// composition stands, the oneOf is kept beside it with one info, and the
-// schema draws the warning of conjuncts sharing no value.
+// composition stands, the oneOf is kept beside it, and the schema draws the
+// one warning of conjuncts sharing no value, which says so, and no info.
 func TestLower_AllOfWithOneOfKeepsBoth(t *testing.T) {
 	t.Parallel()
 	for _, branches := range []string{"[{type: string}, {type: integer}]", "[{type: array, items: {type: string}}]"} {
@@ -666,9 +666,8 @@ func TestLower_AllOfWithOneOfKeepsBoth(t *testing.T) {
 		assert.Equal(t, []string{"openapi:oneOf"}, unmodeledKeys(model.Unmodeled), branches)
 		assert.Equal(t, ir.ReasonDegradedLowering, model.Unmodeled["openapi:oneOf"].Reason, branches)
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning,
-			"/components/schemas/Combo"), "no value satisfies", branches)
-		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
-			"/components/schemas/Combo"), "shares a kind", branches)
+			"/components/schemas/Combo"), `; lowered as a node of kind "model", its oneOf kept verbatim under Unmodeled — `, branches)
+		assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Combo"), branches)
 	}
 }
 

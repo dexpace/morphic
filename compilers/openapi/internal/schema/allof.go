@@ -106,7 +106,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	discriminated bool, common ir.TypeCommon, comp allOfComposition, claims *annotation.KeptKeywordClaims,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	if bottomAt(loweringContext, schema) {
-		return composeBottom(loweringContext, common, comp, pointer)
+		return composeBottom(loweringContext, schema, common, comp, pointer)
 	}
 	if _, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema)); inferred || decisionOf(loweringContext, schema).inferred {
 		// No conjunct declares the kind: the model is one by the
@@ -116,7 +116,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	}
 	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), pointer, comp.homes.value)
 	model := &ir.Model{TypeCommon: common, Constraints: cons}
-	diags = append(diags, diagDisjointConjuncts(loweringContext, comp, composedShape)...)
+	diags = append(diags, diagDisjointConjuncts(loweringContext, schema, comp, composedShape)...)
 	fields := newModelFields(loweringContext, ts, model)
 	base, hasBase := selectAllOfBase(loweringContext, comp.entries, schema, common.ID)
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, schema, base, hasBase, claims)...)
@@ -153,10 +153,11 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 // under its own key, and keeps each entry written there whole under its entry
 // key, a $ref written beside nothing else as a refinement keeps one it passes
 // over (docs/compilers/openapi.md#allof-refinement). The conjuncts sharing no
-// value are reported at pointer.
-func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allOfComposition, pointer jsontext.Pointer) (ir.TypeDef, keySet, []ir.Diagnostic) {
+// value, which schema writes, are reported at pointer.
+func composeBottom(loweringContext lowering.Ctx, schema *statement.Schema, common ir.TypeCommon, comp allOfComposition, pointer jsontext.Pointer,
+) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	model := &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}
-	diags := diagDisjointConjuncts(loweringContext, comp, bottomShape)
+	diags := diagDisjointConjuncts(loweringContext, schema, comp, bottomShape)
 	whole := map[jsontext.Pointer]bool{}
 	for _, entry := range comp.entries {
 		if entry.schema.Ref == nil && entry.pointer.Parent() == pointer+"/allOf" && !dropsAllBeside(entry) {

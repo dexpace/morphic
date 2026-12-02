@@ -341,16 +341,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "no value satisfies both the $ref and the oneOf ($ref: object, oneOf: string or integer); lowered as a node of kind \"model\" — remove or correct one of them",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/G"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and none of its branches shares a kind with the allOf beside it, so no instance satisfies them together; union branches kept verbatim under Unmodeled",
+      "message": "no value satisfies both the $ref and the oneOf ($ref: object, oneOf: string or integer); lowered as a node of kind \"model\", its oneOf kept verbatim under Unmodeled — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/G"
@@ -359,16 +350,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "no value satisfies both the $ref and the anyOf ($ref: object, anyOf: string or integer); lowered as a node of kind \"model\" — remove or correct one of them",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/H"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and none of its branches shares a kind with the allOf beside it, so no instance satisfies them together; union branches kept verbatim under Unmodeled",
+      "message": "no value satisfies both the $ref and the anyOf ($ref: object, anyOf: string or integer); lowered as a node of kind \"model\", its anyOf kept verbatim under Unmodeled — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/H"
@@ -386,16 +368,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "no value satisfies both the $ref and the oneOf ($ref: object, oneOf: string or integer); lowered as a node of kind \"model\" — remove or correct one of them",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Carrier/properties/p"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and none of its branches shares a kind with the allOf beside it, so no instance satisfies them together; union branches kept verbatim under Unmodeled",
+      "message": "no value satisfies both the $ref and the oneOf ($ref: object, oneOf: string or integer); lowered as a node of kind \"model\", its oneOf kept verbatim under Unmodeled — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Carrier/properties/p"

@@ -800,7 +800,8 @@ func assertAllOfRefBranchSiblings(t *testing.T, doc *ir.Document, diags []ir.Dia
 // are conjuncts of the composition, as an inline entry's are: here they share
 // no value with Base, so the composition warns that no instance satisfies it,
 // still composes Base, and keeps what Base cannot hold, once, under its own
-// key, as an inline entry's keyword is kept.
+// key, as an inline entry's keyword is kept, which the warning says, the
+// entry drawing no info of its own.
 func assertAllOfRefBranchUnion(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
 	for name, want := range map[string]struct{ key, raw, at string }{
@@ -816,9 +817,8 @@ func assertAllOfRefBranchUnion(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		assert.Len(t, model.Unmodeled, 1, name)
 		assert.Contains(t,
 			openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
-				"/components/schemas/"+name), "no value satisfies", name)
-		assert.Equal(t, []ir.Severity{ir.SeverityInfo},
-			diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+want.at), name)
+				"/components/schemas/"+name), "its allOf/0/oneOf kept verbatim under Unmodeled", name)
+		assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+want.at), name)
 	}
 	// A string nested beside the entry's $ref to an object shares no kind with
 	// it: the closed bottom keeps its own type and properties under their plain
@@ -1412,10 +1412,10 @@ func assertCoDeclaredKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 			"%s announces the keyword it passed over", at)
 	}
 	// No string or null is a number or a boolean, so no instance satisfies the
-	// two unions together, which the position warns of beside the announcement.
-	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
-		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/NullableWithCombinators"),
-		"NullableWithCombinators announces the keyword it passed over")
+	// two unions together, which the position's one warning says, with what it
+	// keeps of them, and no announcement beside it.
+	assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/NullableWithCombinators"),
+		"NullableWithCombinators's warning says what it keeps")
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
 		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/NullableWithCombinators"),
 		"NullableWithCombinators says its unions share no value")

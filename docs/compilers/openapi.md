@@ -4359,7 +4359,9 @@ over a string and an object. Such a schema lowers as any composition does
 ([`union-beside-structure`](#union-beside-structure)), and draws one `openapi/unsatisfiable-schema`
 warning at the composing schema, saying no value satisfies its conjuncts together, naming each one
 that narrows the instance types by its path from the schema, with what it states, saying what the
-schema lowered as, and asking for one of them to be removed or corrected. It lists the keywords
+schema lowered as, with the unions it keeps verbatim where no branch of the union its conjunction
+elects lives ([`union-beside-structure`](#union-beside-structure) shape 4), and asking for one of them to be
+removed or corrected. It lists the keywords
 beside the `allOf` first, the `type`, the value set, the `$ref`, the `oneOf` and the `anyOf`, then
 each entry in pointer order, an entry before its own keywords; a value set is named by its members,
 read through each `$ref` it is written behind, an `enum` by its first five and a count of the rest, a
@@ -4486,7 +4488,7 @@ as above.
   `e2e.TestCompile_AnEmptyConjunctIsReportedWhereNothingElseSaysSo`,
   `schema.TestToldWhereWritten_ReadsWhatSaysASchemaAdmitsNothing`,
   `e2e.TestCompile_ADisjointReportNamesAFraction`,
-  `schema.TestInstanceWords_NamesEverySetOfKinds`
+  `schema.TestInstanceWords_NamesEverySetOfKinds`, `schema.TestAllOf_AValueSetIsNamedByWhatWritesIt`
 
 ### `union`
 
@@ -5007,7 +5009,12 @@ Distribution cannot reach these shapes:
 In each, whatever structural body the schema declares is lowered — `properties` or a declared
 `type` yields a `Model` or typed node — and the union branches are kept verbatim in
 `Unmodeled["openapi:oneOf"]` / `["openapi:anyOf"]` (`degraded_lowering`), reported as an info
-`openapi/degraded-construct` at the schema naming which applied; in case 2 the broken
+`openapi/degraded-construct` at the schema naming which applied, the union said to intersect with the
+structural keywords beside it, or with the rest of the schema where it writes none. In case 4, where the
+schema draws the warning that no value satisfies it, that one warning says instead what it lowered as
+and each union of its conjunction it keeps verbatim, by its path from the schema, and no union draws
+an info of its own, beside the body or on an entry, so one defect draws one finding in every
+spelling. In case 2 the broken
 reference is reported as well, as an `openapi/unresolved-ref` error, or, on a loop the compiler
 reads, by the loop's one `openapi/cyclic-ref` ([`reference-cycles`](#reference-cycles)). Case 1's
 body-less sibling leaves nothing to build: it reduces to `any`, and the sibling itself is kept by
@@ -5190,7 +5197,8 @@ judged as one whose branches declare shape.
   `union-inline-branches`, `allof-union-branch`
 - Codes: `openapi/composition-lowering`, `openapi/degraded-construct`, `openapi/unsatisfiable-schema`,
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
-- Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
+- Tests: `schema.TestUnion_NoLiveBranchDrawsOneFindingSayingWhatItKeeps`, `schema.TestKeptUnionsInfo_SaysWhatTheUnionIntersectsWith`,
+  `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
   `e2e.TestUnionBesideValueSet_TypedBranchesEveryMemberSatisfiesSayNothing`,
   `e2e.TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing`,
   `e2e.TestUnionBesideValueSet_ABranchSayingMoreThanTheSetIsKept`,

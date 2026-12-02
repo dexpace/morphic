@@ -218,14 +218,14 @@ func passingOverEnum(read func(string) bool, passed bool) func(string) bool {
 // "" where the entry is no such set, its union kept as any keyword its node has
 // no home for, as written beside the allOf, or where a pair's election passes
 // it over (pair), which is reported as what the position lowered to
-// (refinedShape).
+// (refinedShape); where no branch of the elected union lives, foldedUnionWhy.
 func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, keptEntryValue keptEntry, pair bool) string {
 	set, isSet := valueSetPrincipal(refinementValue)
 	switch {
+	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
+		return foldedUnionWhy(loweringContext, schema, keptEntryValue.entry.schema.Schema)
 	case pair || !slices.ContainsFunc(keptEntryValue.own, unionKeyword), !isSet || set.pointer != keptEntryValue.entry.pointer:
 		return ""
-	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
-		return "none of its branches shares a kind with the allOf beside it, so no instance satisfies them together"
 	default:
 		return "the body is not a model, so it carries no composition to distribute into"
 	}
