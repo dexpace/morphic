@@ -39,7 +39,7 @@ func (j typeJudge) models(a ir.TypeRef, am *ir.Model, b ir.TypeRef, bm *ir.Model
 	if !aok || !bok || as.tag != bs.tag || len(as.refs) != len(bs.refs) || !reflect.DeepEqual(as.model, bs.model) {
 		return relUnrelated
 	}
-	if (membersKeepReference(am) || membersKeepReference(bm)) && !j.sites.walk.Alike(am.Provenance, bm.Provenance) {
+	if (membersKeepReference(am) || membersKeepReference(bm)) && !j.sites.walk.DeclarationsAdmitAlike(am.Provenance, bm.Provenance) {
 		return relUnrelated
 	}
 	outer := j.sites.copies(a, am, b, bm)
@@ -168,7 +168,7 @@ func sitelessUnmodeled(um ir.Unmodeled) ir.Unmodeled {
 
 // membersKeepReference reports whether a property of model keeps a reference
 // under Unmodeled (keepsReference), which says the same only where what it
-// lands on admits alike (FieldDeclarationContext.Alike).
+// lands on admits alike (FieldDeclarationContext.DeclarationsAdmitAlike).
 func membersKeepReference(model *ir.Model) bool {
 	return slices.ContainsFunc(model.Properties, func(property ir.Property) bool {
 		return keepsReference(&ir.Scalar{Unmodeled: property.Unmodeled})

@@ -81,8 +81,8 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
-		// merge.FieldDeclarationContext: IsComposedOf three times, Alike three
-		// times, and Mint, Admits, AdmitsAlike, AnnotationsCarried, Interned,
+		// merge.FieldDeclarationContext: IsComposedOf three times, DeclarationsAdmitAlike three
+		// times, and Mint, Admits, NodesAdmitAlike, AnnotationsCarried, Interned,
 		// InDiscriminatorHierarchy and Primitive, which interns the primitive a
 		// format meets a kind at, once each.
 		// merge.DeclarationConstructRenderer, a lazy render of a declaration

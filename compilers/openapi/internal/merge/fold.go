@@ -84,20 +84,21 @@ type FieldDeclarationContext interface {
 	// edge or more along ir.ComposedOf leads from one to the other, at any
 	// depth.
 	IsComposedOf(id, target ir.TypeID) bool
-	// Alike reports whether the declarations at a and at b admit exactly the
-	// same values, each read in its own document and dialect, judged on the
+	// DeclarationsAdmitAlike reports whether the declarations at a and at b
+	// admit exactly the same values, each read in its own document and
+	// dialect, judged on the
 	// nodes they lowered to, or on the text each writes and what each $ref in
 	// it lands on: under an $id naming another URI, or in another document, a
 	// $ref spelled alike may name another schema. Where that cannot be shown
 	// they are not alike. The fold asks it only of nodes or text keeping a
 	// reference (annotation.WritesReference).
-	Alike(a, b ir.Provenance) bool
-	// AdmitsAlike reports whether the nodes a and b admit exactly the same
+	DeclarationsAdmitAlike(a, b ir.Provenance) bool
+	// NodesAdmitAlike reports whether the nodes a and b admit exactly the same
 	// values, each read where it was written, an alias adding nothing read as
 	// the end of its chain; where that cannot be shown, they do not.
-	AdmitsAlike(a, b ir.TypeID) bool
+	NodesAdmitAlike(a, b ir.TypeID) bool
 	// AnnotationsCarried reports whether the nodes kept and other admit alike,
-	// as AdmitsAlike reads them, and, where they do, whether kept's nodes give
+	// as NodesAdmitAlike reads them, and, where they do, whether kept's nodes give
 	// every annotation other's give: each title, description, external link
 	// and deprecation, at the same place, or for one an alias says, anywhere
 	// on the chain. A field taking kept for other drops what it does not.
@@ -1126,10 +1127,10 @@ func keepsEntry(fieldFold *fieldFold, merged ir.Unmodeled, key string) func(decl
 
 // sameEntry reports whether a and b, the entry two declarations give one key,
 // are one: written alike, and, where they write a reference, admitting alike
-// where each is written (FieldDeclarationContext.Alike), as the same text may
+// where each is written (FieldDeclarationContext.DeclarationsAdmitAlike), as the same text may
 // name another schema under another base.
 func sameEntry(walk FieldDeclarationContext, a, b ir.UnmodeledEntry) bool {
-	return bytes.Equal(a.Value, b.Value) && (!annotation.WritesReference(a.Value) || walk.Alike(a.Provenance, b.Provenance))
+	return bytes.Equal(a.Value, b.Value) && (!annotation.WritesReference(a.Value) || walk.DeclarationsAdmitAlike(a.Provenance, b.Provenance))
 }
 
 // finish returns the field and, declaration by declaration, what the fold

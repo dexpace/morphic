@@ -16,7 +16,7 @@ import (
 )
 
 // meaningFixture lowers schemas, one document's components, settles them, and
-// returns the walk asking Alike of them, with its registry, and where each
+// returns the walk asking DeclarationsAdmitAlike of them, with its registry, and where each
 // named component is written.
 func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry, func(string) ir.Provenance) {
 	t.Helper()
@@ -30,7 +30,7 @@ func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry,
 	return modelFields{loweringContext: lowerer.Ctx, ts: lowerer.Types}, doc.Types, at
 }
 
-// TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike pins Alike read on what
+// TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike pins Alike read on what
 // each declaration admits, in one document, so against one base: two nodes
 // alike but for where they stand are alike, as are two texts written alike,
 // two models naming themselves alike, and a model, an alias of it adding
@@ -38,7 +38,7 @@ func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry,
 // or kinds, an alias adding a bound beside a copy or its base, two keeping
 // text apart under a member spelt id or docs, or one lowered beside one
 // not, are not, nor is a site no document places.
-func TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testing.T) {
+func TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testing.T) {
 	t.Parallel()
 	fields, _, at := meaningFixture(t, `    P3: {type: string, maxLength: 3}
     Q3: {type: string, maxLength: 3}
@@ -98,7 +98,7 @@ func TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testing.T) {
 		"kept text apart under a member id":    {at("I1"), at("I2"), false},
 		"kept text apart under a member docs":  {at("D1"), at("D2"), false},
 	} {
-		assert.Equal(t, tc.want, fields.Alike(tc.a, tc.b), name)
+		assert.Equal(t, tc.want, fields.DeclarationsAdmitAlike(tc.a, tc.b), name)
 	}
 }
 

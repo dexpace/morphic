@@ -208,8 +208,8 @@ func TestBases_AnUnknownBaseIsNoMatch(t *testing.T) {
 	assert.False(t, sameText(lowerer.Ctx, lowerer.Ctx.Statements().Of(at("Plain")), lowerer.Ctx.Statements().Of(at("Deep"))))
 	assert.True(t, readsAtPosition(lowerer.Ctx, entry("Plain")))
 	assert.False(t, readsAtPosition(lowerer.Ctx, entry("Deep")))
-	assert.True(t, fields.Alike(prov("Plain"), prov("Twin")))
-	assert.False(t, fields.Alike(prov("Plain"), prov("Deep")))
+	assert.True(t, fields.DeclarationsAdmitAlike(prov("Plain"), prov("Twin")))
+	assert.False(t, fields.DeclarationsAdmitAlike(prov("Plain"), prov("Deep")))
 }
 
 // TestUnresolvedRoot_SaysWhatHoldsNoSchema pins why a $recursiveRef whose

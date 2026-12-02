@@ -205,16 +205,17 @@ func (f modelFields) place(provenance ir.Provenance) (lowering.Ctx, reftable.Doc
 	return in, in.Position(provenance.Pointer), placed
 }
 
-// Alike is merge.FieldDeclarationContext.Alike: the declarations at a and at
-// b admit exactly the same values, each read in its own document and dialect
-// (sameMeaning), judged on the nodes the settlement's registry holds.
-func (f modelFields) Alike(a, b ir.Provenance) bool {
+// DeclarationsAdmitAlike is merge.FieldDeclarationContext's: the declarations
+// at a and at b admit exactly the same values, each read in its own document
+// and dialect (sameMeaning), judged on the nodes the settlement's registry
+// holds.
+func (f modelFields) DeclarationsAdmitAlike(a, b ir.Provenance) bool {
 	return newSameMeaning(f.loweringContext, f.lowered()).declarations(a, b)
 }
 
-// AdmitsAlike is merge.FieldDeclarationContext.AdmitsAlike, judged on the
-// nodes the settlement's registry holds (sameMeaning).
-func (f modelFields) AdmitsAlike(a, b ir.TypeID) bool {
+// NodesAdmitAlike is merge.FieldDeclarationContext.NodesAdmitAlike, judged on
+// the nodes the settlement's registry holds (sameMeaning).
+func (f modelFields) NodesAdmitAlike(a, b ir.TypeID) bool {
 	return newSameMeaning(f.loweringContext, f.lowered()).admitAlike([][2]ir.TypeID{{a, b}})
 }
 

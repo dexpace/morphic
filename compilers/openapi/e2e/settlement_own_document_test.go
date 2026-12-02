@@ -76,7 +76,7 @@ func TestOwnDocument_AMemberRedeclaredAcrossTwoDocumentsFoldsAsInOne(t *testing.
 	}
 }
 
-// TestOwnDocument_TwoReferencesInAnotherDocumentReadAlike pins Alike read in
+// TestOwnDocument_TwoReferencesInAnotherDocumentReadAlike pins DeclarationsAdmitAlike read in
 // the sites' own document: two declarations in another document whose not
 // writes one $ref read it against one base, so the member keeps one entry and
 // the fold reports nothing, as in one document, where the fold reported the

@@ -17,7 +17,7 @@ import (
 )
 
 // TestSameMeaning_ReferencesOfTwoDialectsReadAlikeWhereTheyMeanAlike pins
-// the fold's Alike read as what each declaration admits: two declarations of
+// the fold's DeclarationsAdmitAlike read as what each declaration admits: two declarations of
 // a member, one in a 3.0 document and one in a 3.1 document, whose not writes
 // one $ref to each document's own X, keep one entry with no fold report where
 // the two X admit exactly the same values, and report the entries given apart

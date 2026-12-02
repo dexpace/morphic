@@ -311,14 +311,14 @@ func (w *countingWalk) IsComposedOf(id, target ir.TypeID) bool {
 	return w.stubWalk.IsComposedOf(id, target)
 }
 
-func (w *countingWalk) Alike(a, b ir.Provenance) bool {
+func (w *countingWalk) DeclarationsAdmitAlike(a, b ir.Provenance) bool {
 	w.asked++
-	return w.stubWalk.Alike(a, b)
+	return w.stubWalk.DeclarationsAdmitAlike(a, b)
 }
 
-func (w *countingWalk) AdmitsAlike(a, b ir.TypeID) bool {
+func (w *countingWalk) NodesAdmitAlike(a, b ir.TypeID) bool {
 	w.asked++
-	return w.stubWalk.AdmitsAlike(a, b)
+	return w.stubWalk.NodesAdmitAlike(a, b)
 }
 
 func (w *countingWalk) AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage {

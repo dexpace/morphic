@@ -4111,7 +4111,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestMembers_ReadsAPartThroughItsAliasesAndNothingElse`,
   `schema.TestMembers_ReadingAModelNotSettledChargesItsComposition`,
   `schema.TestMembers_ACycleReadsNoMemberAsItStands`,
-  `schema.TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike`,
+  `schema.TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike`,
   `schema.TestSameMeaning_ReferencesOfTwoDialectsReadAlikeWhereTheyMeanAlike`,
   `schema.TestSameMeaning_AnAliasAndACopyOfItsModelFoldAlikeInEveryOrder`,
   `schema.TestSameMeaning_TextKeptVerbatimReadsAsWritten`,

@@ -105,8 +105,8 @@ func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup func(ir.TypeID) (ir.Typ
 
 // stubWalk is the walk a test folds under. Mint registers a node in reg under
 // composedAt's ID and counts it in minted, Interned answers for the schemas
-// interned lists, Alike reads every two sites against one base unless apart
-// says they are read apart, AdmitsAlike reads two nodes alike where they encode
+// interned lists, DeclarationsAdmitAlike reads every two sites against one base unless apart
+// says they are read apart, NodesAdmitAlike reads two nodes alike where they encode
 // alike but for their sites, Admits answers untypedAt, exactly, IsComposedOf
 // answers composedOf where set and reg's composition otherwise, and
 // InDiscriminatorHierarchy answers for the declarations hierarchy lists.
@@ -180,22 +180,22 @@ func (w *stubWalk) IsComposedOf(id, target ir.TypeID) bool {
 	return false
 }
 
-// Alike is FieldDeclarationContext.Alike: everywhere but where apart or apartAt
+// DeclarationsAdmitAlike is FieldDeclarationContext.DeclarationsAdmitAlike: everywhere but where apart or apartAt
 // says otherwise.
-func (w *stubWalk) Alike(a, b ir.Provenance) bool {
+func (w *stubWalk) DeclarationsAdmitAlike(a, b ir.Provenance) bool {
 	return !w.apart && !slices.Contains(w.apartAt, a.Pointer) && !slices.Contains(w.apartAt, b.Pointer)
 }
 
-// AdmitsAlike is FieldDeclarationContext.AdmitsAlike: two nodes reg holds
+// NodesAdmitAlike is FieldDeclarationContext.NodesAdmitAlike: two nodes reg holds
 // encoded alike but for their sites (siteless), or a pair alike lists.
-func (w *stubWalk) AdmitsAlike(a, b ir.TypeID) bool {
+func (w *stubWalk) NodesAdmitAlike(a, b ir.TypeID) bool {
 	nodeA, heldA := w.reg[a]
 	nodeB, heldB := w.reg[b]
 	return w.alike[[2]ir.TypeID{a, b}] || heldA && heldB && reflect.DeepEqual(sitelessNode(nodeA), sitelessNode(nodeB))
 }
 
 // AnnotationsCarried is FieldDeclarationContext.AnnotationsCarried: kept and
-// other admit alike (AdmitsAlike), and other's own docs and deprecation say
+// other admit alike (NodesAdmitAlike), and other's own docs and deprecation say
 // nothing or what kept's say.
 func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage {
 	type annotations struct {
@@ -211,7 +211,7 @@ func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage 
 	}
 	others := of(other)
 	switch {
-	case !w.AdmitsAlike(kept, other):
+	case !w.NodesAdmitAlike(kept, other):
 		return TypesAdmitApart
 	case reflect.DeepEqual(others, annotations{}) || reflect.DeepEqual(of(kept), others):
 		return AlikeAnnotationsCarried

@@ -1118,7 +1118,7 @@ func TestTypeJudge_ComparesReferentsNotReferences(t *testing.T) {
 
 // TestTypeJudge_CopiesUnderAnotherBaseOverlap pins that a hoisted copy keeping
 // a reference is one type with a node held alike only where the two read it
-// against one base (FieldDeclarationContext.Alike): elsewhere they are two
+// against one base (FieldDeclarationContext.DeclarationsAdmitAlike): elsewhere they are two
 // types declared apart, which nothing shows share a value or share none,
 // whether the other is a copy or a node declared elsewhere. Copies keeping
 // none say the same under any base.

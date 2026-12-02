@@ -115,7 +115,7 @@ type declarationSites struct {
 	// at or under one of them, in the same document; one a $ref reached
 	// elsewhere was declared apart.
 	written [2][]ir.Provenance
-	// walk is Merger.Walk, whose Alike says two nodes held alike keeping a
+	// walk is Merger.Walk, whose DeclarationsAdmitAlike says two nodes held alike keeping a
 	// reference are one type only where they admit alike, and whose Admits
 	// says whether a node's source admits a kind of instance.
 	walk FieldDeclarationContext
@@ -282,11 +282,11 @@ func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef
 // bounds: by what one says of the other (structures), and where that says
 // nothing either, as copies, by the rule sameNodes states, where the walk
 // shows the types a and b name admit exactly the same values, an alias adding
-// nothing read as its chain's end (FieldDeclarationContext.AdmitsAlike), as
+// nothing read as its chain's end (FieldDeclarationContext.NodesAdmitAlike), as
 // an alias of a model and an inline copy of that model do.
 func unrelatedNodes(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
 	rel := j.structures(a, at, b, bt)
-	if rel == relUnrelated && at.Kind() == bt.Kind() && j.sites.walk.AdmitsAlike(a.Target, b.Target) {
+	if rel == relUnrelated && at.Kind() == bt.Kind() && j.sites.walk.NodesAdmitAlike(a.Target, b.Target) {
 		return j.sites.copies(a, at, b, bt)
 	}
 	return rel
@@ -722,11 +722,11 @@ func hoistedUnder(typeCommon *ir.TypeCommon, at ir.Provenance) bool {
 // where it was hoisted at its own declaration. Two nodes keeping a reference,
 // a copy or two declared apart, are one type, or one gives way to the other,
 // only where the two admit alike, each read where it is written
-// (FieldDeclarationContext.Alike): elsewhere a $ref spelled alike may name
+// (FieldDeclarationContext.DeclarationsAdmitAlike): elsewhere a $ref spelled alike may name
 // another schema, so nothing shows whether they share a value.
 func (d declarationSites) copies(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
 	keeps := keepsReference(at) || keepsReference(bt)
-	if keeps && !d.walk.Alike(at.Common().Provenance, bt.Common().Provenance) {
+	if keeps && !d.walk.DeclarationsAdmitAlike(at.Common().Provenance, bt.Common().Provenance) {
 		return relUndecided
 	}
 	return sameNodes(a, b, hoistedAt(at, d.written[0]), hoistedAt(bt, d.written[1]))

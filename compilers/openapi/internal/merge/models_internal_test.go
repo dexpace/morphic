@@ -287,7 +287,7 @@ func TestTypeJudge_NestedModelsCostTheirBudgetNotTheirWidthToTheDepth(t *testing
 // TestTypeJudge_NodesTheWalkShowsAlikeAreCopies pins the judgment's last
 // resort: two nodes no rule relates, a copy and one with one more property,
 // are copies, by the rule sameNodes states, where the walk shows the two
-// admit alike (FieldDeclarationContext.AdmitsAlike), here two inline copies,
+// admit alike (FieldDeclarationContext.NodesAdmitAlike), here two inline copies,
 // one type; where it does not, they stay unrelated.
 func TestTypeJudge_NodesTheWalkShowsAlikeAreCopies(t *testing.T) {
 	t.Parallel()
