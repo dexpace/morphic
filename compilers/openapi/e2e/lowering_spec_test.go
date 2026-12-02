@@ -406,10 +406,8 @@ func TestLoweringSpec_CitationsNameARule(t *testing.T) {
 func TestLoweringSpec_CitationsAreReadInEveryForm(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	skill := filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md")
-	require.NoError(t, os.MkdirAll(filepath.Dir(skill), 0o755))
 	text := specDoc + "#from-the-root, compilers/openapi.md#from-the-parent and openapi.md#bare.\n"
-	require.NoError(t, os.WriteFile(skill, []byte(text), 0o600))
+	layout(t, root, map[string]string{keydoc.SkillsTree + "/s/SKILL.md": text})
 	cites, err := keydoc.Citations(root, specDoc, specCitedAs)
 	require.NoError(t, err)
 	keys := make([]string, 0, len(cites))
