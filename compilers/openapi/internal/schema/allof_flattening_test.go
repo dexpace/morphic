@@ -281,7 +281,7 @@ func TestFoldedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder(t *testin
 			openapitest.RequireNoErrorDiags(t, diags)
 			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok)
-			var kept []string
+			kept := make([]string, 0, len(model.Unmodeled))
 			for key := range model.Unmodeled {
 				kept = append(kept, key)
 			}
