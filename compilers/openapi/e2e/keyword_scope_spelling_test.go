@@ -182,10 +182,11 @@ func TestKeywordScope_ABoundBesideAPrimitivePrincipalReachesTheFlatNode(t *testi
 // TestKeywordScope_ABoundBesideANumberAsTextIsTheTextVariants holds GitHub
 // #2117's reproduction: a value bound beside an allOf whose inline principal is
 // a type list carrying a number as text, or on another entry, is kept on the
-// text variant as written flat, not on the union. Two writers of one bound,
-// the list among them, meet as the fold meets any bound's, and the variant
-// keeps the value they meet in, as written flat. A list written beside the
-// allOf keeps the bound once, on the variant, the union keeping none of it.
+// text variant as written flat, not on the union. Two conjuncts writing one
+// bound, the list among them, intersect as the fold intersects any bound's, and
+// the variant keeps the value they intersect in, as written flat. A list
+// written beside the allOf keeps the bound once, on the variant, the union
+// keeping none of it.
 func TestKeywordScope_ABoundBesideANumberAsTextIsTheTextVariants(t *testing.T) {
 	t.Parallel()
 	assertLowersAsFlat(t, []flatTwin{
@@ -208,11 +209,11 @@ func TestKeywordScope_ABoundBesideANumberAsTextIsTheTextVariants(t *testing.T) {
 }
 
 // TestKeywordScope_TwoBoundsBesideANumberAsTextNoValueHoldsPart holds two
-// writers of a bound on a type list's variant carrying a number as text that
-// meet in no one value, two patterns, as the fold holds writers that part: the
-// variant keeps neither, and each entry is kept whole where the position
-// keeps it, with the info that the conjuncts disagree, under no_ir_home, as a
-// node carrying a number as text holds none of its bounds.
+// conjuncts writing a bound on a type list's variant carrying a number as text
+// that intersect in no one value, two patterns, as the fold holds conjuncts
+// that part: the variant keeps neither, and each entry is kept whole where the
+// position keeps it, with the info that the conjuncts disagree, under
+// no_ir_home, as a node carrying a number as text holds none of its bounds.
 func TestKeywordScope_TwoBoundsBesideANumberAsTextNoValueHoldsPart(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "",

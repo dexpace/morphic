@@ -238,7 +238,7 @@ type FlattenedAllOfEntry struct {
 	// position's.
 	Dependencies bool
 	// Beside says Node is the position's own schema, read beside the inline
-	// allOf entry its node is built from: what it writes stands before that
+	// allOf entry its node is built from: what it writes comes before that
 	// entry's, as the keywords beside an allOf do before an entry's.
 	Beside bool
 }
@@ -381,9 +381,9 @@ type FlattenedEntryKept struct {
 
 // readLocal reads what schema, written at pointer, says of the position alone:
 // the annotations no use inherits. role says whether schema is the schema
-// written at the position or a folded allOf entry, whose dialect keywords,
-// discriminator and unevaluated keywords no fold reads and whose residue keeps
-// them, dialect is what its dialect spells otherwise
+// written at the position or a flattened allOf entry, whose dialect keywords,
+// discriminator and unevaluated keywords no fold reads and the entry keeps,
+// dialect is what its dialect spells otherwise
 // (SchemaPositionAnnotationSources.Dialect), and typed is
 // SchemaPositionAnnotationSources.Typed.
 func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, role SchemaRole, dialect Dialect, typed Typed) (Set, KeptReports) {
@@ -442,7 +442,7 @@ func subObjectKeys(schema *statement.Schema, hints *ir.XMLHints, pointer jsontex
 // declares that reaches no IR field, as Read keeps a site's own schema's: the
 // x-* it carries and the keys the specification does not define for it. A node
 // holding the discriminator of a schema written elsewhere, an allOf entry whose
-// union stands at the entry's position, keeps them so.
+// union sits at the entry's position, keeps them so.
 func DiscriminatorKeys(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc) (ir.Unmodeled, KeptReports) {
 	discriminator := schema.Discriminator()
 	if discriminator == nil {
@@ -617,7 +617,7 @@ func schemaExamplesAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 // AppendExample converts node into proto's value and appends the result to out.
 // An unconvertible node is skipped and yields a warning diagnostic for the
 // caller to record: an example is an annotation, not a structural hole, so
-// losing it is fine as long as it is not silent. proto carries the annotations
+// losing it is fine as long as a diagnostic reports it. proto carries the annotations
 // around the value (name, summary, description); base and seg locate the node,
 // joined into a pointer only on the failure path.
 func AppendExample(out []ir.Example, proto ir.Example, node *yaml.Node,

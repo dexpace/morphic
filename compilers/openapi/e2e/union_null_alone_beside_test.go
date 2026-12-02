@@ -46,15 +46,15 @@ var nullAlonePairs = []struct {
 	{"a union declaring no shape beside a named null", "[{required: [a]}]", "[" + nullRef + "]", false},
 }
 
-// TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning holds that a
-// oneOf and an anyOf over an object body sharing no value with it, null
-// being all either admits beside what the other or the body lacks, lower
-// alike in every spelling and order: the Model the body gives keeping both
-// unions, with one warning that no instance satisfies it (GitHub #2011).
-// Where the elected union writes an inline null branch, the
-// nullable-inference policy lifts its null, so the position is null alone,
-// warned of at that union and at the one passed over keeping null out.
-func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T) {
+// TestChoice_UnionsSharingNullAloneWithEachOtherDrawOneWarning holds that a
+// oneOf and an anyOf over an object body sharing no value with it, null being
+// all either admits beside what the other or the body lacks, lower alike in
+// every spelling and order: the Model the body gives keeping both unions, with
+// one warning that no instance satisfies it (GitHub #2011). Where the chosen
+// union writes an inline null branch, the nullable-inference policy lifts its
+// null, so the position is null alone, warned of at that union and at the one
+// passed over keeping null out.
+func TestChoice_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.1.0", "3.2.0"} {
 		for _, site := range nullAloneSites {
@@ -81,10 +81,10 @@ func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T
 }
 
 // checkLiftedPair compiles each spelling at site as checkUnsatisfiedPair does
-// and holds the one it compares to to null alone, the closed empty Enum
-// keeping both unions, with one warning at the oneOf it elects naming its
-// dead branches, and, where passedDead says the anyOf it passes over keeps
-// null out in a branch, one there naming that branch.
+// and holds the one it compares to to null alone, the closed empty Enum keeping
+// both unions, with one warning at the oneOf it chooses naming its dead
+// branches, and, where passedDead says the anyOf it passes over keeps null out
+// in a branch, one there naming that branch.
 func checkLiftedPair(t *testing.T, site bothKeywordsSite, version string, spellings map[string]string, passedDead bool) {
 	t.Helper()
 	doc, diags := compileSpellingsAlike(t, site, version, spellings)
@@ -106,7 +106,7 @@ func checkLiftedPair(t *testing.T, site bothKeywordsSite, version string, spelli
 	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:anyOf"])
 }
 
-// TestElection_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning holds that a
+// TestChoice_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning holds that a
 // union whose every branch admits null alone, one of them naming a schema of
 // null, lowers alike beside an allOf of an object body, on an entry of it,
 // before the body or after it, one allOf deeper and beside the body's own
@@ -114,7 +114,7 @@ func checkLiftedPair(t *testing.T, site bothKeywordsSite, version string, spelli
 // with one warning naming it. Where an inline branch is null, the
 // nullable-inference policy lifts its null, so the position is null alone, the
 // branch naming the schema of null warned of at the union.
-func TestElection_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning(t *testing.T) {
+func TestChoice_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.1.0", "3.2.0"} {
 		for _, site := range nullAloneSites {
@@ -163,14 +163,14 @@ func requireNullAloneUnion(t *testing.T, site bothKeywordsSite, version, keyword
 	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + keyword: ir.ReasonDegradedLowering}, keptOn(model))
 }
 
-// TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere
+// TestChoice_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere
 // holds that a oneOf of an object and null and an anyOf of null alone over a
 // $ref to an object or null, which admit null alone together, lower alike
 // beside the allOf, on one entry, on two in either order and one allOf deeper,
 // in either order of the branches and the components: the position admits
 // null alone, the closed empty Enum behind a nullable reference keeping both
 // unions as degraded_lowering, as beside the allOf (GitHub #2111, #2115).
-func TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere(t *testing.T) {
+func TestChoice_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere(t *testing.T) {
 	t.Parallel()
 	const body = "{$ref: '#/components/schemas/TN'}"
 	sites := []bothKeywordsSite{
@@ -221,7 +221,7 @@ func requireNullAloneKeepingBoth(t *testing.T, doc *ir.Document, site bothKeywor
 }
 
 // keptAtUse is what the use of the body at site keeps by reason: the node a
-// component stands at, or the property a model's carrier holds, a use of a
+// component sits at, or the property a model's carrier holds, a use of a
 // component keeping on its carrier what no node of its own holds.
 func keptAtUse(t *testing.T, doc *ir.Document, site bothKeywordsSite) map[string]ir.UnmodeledReason {
 	t.Helper()

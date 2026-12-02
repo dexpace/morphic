@@ -153,8 +153,8 @@ func spelledShapes(shape specrules.Shape, all bool) map[string]string {
 }
 
 // spelledLeaves lists values a raw value holds many of, by name: the first
-// three wherever one stands, the rest too where all is set. Each is one a
-// reader could place a finding at, or read otherwise than as written.
+// three wherever one is, the rest too where all is set. Each is one a reader
+// could place a finding at, or read otherwise than as written.
 func spelledLeaves(all bool) map[string]string {
 	leaves := map[string]string{"a key written twice": "{a: 1, a: 2}", "a merge": "{<<: {a: 1}, a: 2}", "a mapping": "{a: 1, b: 2}"}
 	if !all {

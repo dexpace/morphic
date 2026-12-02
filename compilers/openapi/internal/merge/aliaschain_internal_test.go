@@ -14,12 +14,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestView_ReadsEveryEndThroughOneJoin pins the view's three readings of a
-// chain whose links one join reads: a stop no link names reads as none, so the
-// chain is read to its end; two aliases whose patterns no one value states
-// leave the alias representing itself; and an alias over an opaque scalar,
-// which names no kind, reads as that scalar holding the bounds both say.
-func TestView_ReadsEveryEndThroughOneJoin(t *testing.T) {
+// TestView_ReadsEveryEndThroughOneCombination pins the view's three readings of
+// a chain whose aliases one combination reads: a stop no alias names reads as
+// none, so the chain is read to its end; two aliases whose patterns no one
+// value states leave the alias representing itself; and an alias over an opaque
+// scalar, which names no kind, reads as that scalar holding the bounds both
+// say.
+func TestView_ReadsEveryEndThroughOneCombination(t *testing.T) {
 	t.Parallel()
 	reg := viewRegistry()
 	reg["type/L-pattern-a"] = &ir.Scalar{ID: "type/L-pattern-a", Base: &ir.TypeRef{Target: "type/L"}, Constraints: &ir.Constraints{Pattern: "^a"}}
@@ -67,10 +68,9 @@ func TestBoundsBeside_ReadsEveryAliasOfTheChain(t *testing.T) {
 }
 
 // TestAgainstOtherInstance_ReadsAChainOnceAKind pins the structure judgment
-// through an alias: the run's memos and a judgment naming none answer
-// alike, a second judgment of one kind reads the chain's answers already
-// settled, and a link whose source admits no string leaves the structure
-// disjoint from one.
+// through an alias: the run's memos and a judgment naming none answer alike, a
+// second judgment of one kind reads the chain's answers already settled, and an
+// alias whose source admits no string leaves the structure disjoint from one.
 func TestAgainstOtherInstance_ReadsAChainOnceAKind(t *testing.T) {
 	t.Parallel()
 	reg := ir.TypeRegistry{
@@ -94,7 +94,7 @@ func TestAgainstOtherInstance_ReadsAChainOnceAKind(t *testing.T) {
 // member declaring it keeping its own identity and the other taking one in the
 // composed namespace, required where it requires the name; a name only parts
 // bring apart folds once, reported once; and a name one declaration gives,
-// carried or a member's own, stands in every member's table.
+// carried or a member's own, is in every member's table.
 func TestSettleCompositionCycle_ReadsWhatPartsOutsideItBring(t *testing.T) {
 	t.Parallel()
 	reg := cycleRegistry()
@@ -167,13 +167,13 @@ func TestSettleCompositionCycle_FoldsInTheOrderTheDeclarationsAreWritten(t *test
 	}
 }
 
-// TestAgainstOtherInstance_ReadsAModelEndAsItStandsWhenAsked pins what the
+// TestAgainstOtherInstance_ReadsAModelEndAsItIsWhenAsked pins what the
 // run's memos hold of a model a chain ends on: nothing a settlement may
 // rewrite. After a first judgment through the alias, a settlement keeping an
 // entry on the model leaves it saying more than a structure, and one moving
 // its provenance under a site admitting no string leaves it disjoint; each
 // later judgment sees it.
-func TestAgainstOtherInstance_ReadsAModelEndAsItStandsWhenAsked(t *testing.T) {
+func TestAgainstOtherInstance_ReadsAModelEndAsItIsWhenAsked(t *testing.T) {
 	t.Parallel()
 	model := &ir.Model{ID: "type/obj", Provenance: ptrAt("/untyped/obj")}
 	reg := ir.TypeRegistry{
@@ -228,10 +228,10 @@ func TestAgainstOtherInstance_ReadsWhatAChainShows(t *testing.T) {
 	assert.Equal(t, relOverlap, acrossInstances(relUndecided, secondTypeIsNarrower))
 }
 
-// TestKindOf_ReadsAnEnumEndAsItStandsWhenAsked pins the kind walk's memo: it
+// TestKindOf_ReadsAnEnumEndAsItIsWhenAsked pins the kind walk's memo: it
 // holds where a chain ends, and the enum it ends on is read when asked, so a
 // value type set after a first walk is the one a later walk reads.
-func TestKindOf_ReadsAnEnumEndAsItStandsWhenAsked(t *testing.T) {
+func TestKindOf_ReadsAnEnumEndAsItIsWhenAsked(t *testing.T) {
 	t.Parallel()
 	enum := &ir.Enum{ID: "type/E", ValueType: ir.PrimitiveString}
 	reg := ir.TypeRegistry{

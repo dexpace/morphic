@@ -43,13 +43,13 @@ var shapeCases = []shapeCase{
 	{"$ref on an entry", "{allOf: [{$ref: '#/components/schemas/L'}, {minLength: 1}]}", "/allOf/1", ""},
 }
 
-// TestStandingShape_AReportNamesWhatAnInlinePrincipalLoweredTo pins the report
+// TestPositionShape_AReportNamesWhatAnInlinePrincipalLoweredTo pins the report
 // of a keyword kept beside an inline allOf principal, at a component and a
 // property, in both declaration orders: it names what the position lowered
 // to as the same schema written flat does, and only a $ref principal's says
 // the position lowered to a use of one of its conjuncts
 // (docs/compilers/openapi.md#allof-refinement).
-func TestStandingShape_AReportNamesWhatAnInlinePrincipalLoweredTo(t *testing.T) {
+func TestPositionShape_AReportNamesWhatAnInlinePrincipalLoweredTo(t *testing.T) {
 	t.Parallel()
 	lines := []string{"    S: {type: string}", "    L: {type: array, items: {type: string}}"}
 	for i, tc := range shapeCases {
@@ -102,12 +102,12 @@ func shapesReported(t *testing.T, lines []string) map[string]string {
 	return out
 }
 
-// TestStandingShape_ConjunctsSharingNoValueNameWhatThePositionLoweredTo pins
-// the warning of a union beside an allOf sharing no kind with its principal:
-// it names the node an inline principal stands as at the position, and a
-// use of one of its conjuncts only for a $ref principal
+// TestPositionShape_ConjunctsSharingNoValueNameWhatThePositionLoweredTo pins
+// the warning of a union beside an allOf sharing no kind with its principal: it
+// names the node an inline principal lowers as at the position, and a use of
+// one of its conjuncts only for a $ref principal
 // (docs/compilers/openapi.md#allof-disjoint-conjuncts).
-func TestStandingShape_ConjunctsSharingNoValueNameWhatThePositionLoweredTo(t *testing.T) {
+func TestPositionShape_ConjunctsSharingNoValueNameWhatThePositionLoweredTo(t *testing.T) {
 	t.Parallel()
 	const union = "oneOf: [{type: integer}, {type: boolean}]"
 	_, diags := parseFull(t, openapitest.ComponentSpec("    S: {type: string}\n"+

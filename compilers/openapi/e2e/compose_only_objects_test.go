@@ -83,11 +83,11 @@ func TestAllOfCompose_ObjectsAloneStayAModel(t *testing.T) {
 }
 
 // TestAllOfCompose_ASelfReferenceIsAReferenceLoop holds that an allOf whose
-// only conjunct is a $ref to the schema itself, writing nothing else, is a
-// link of the reference chain, so the chain is the loop a bare $ref to itself
-// is: one cyclic-ref error, and the position the top type keeping what the
-// bare loop keeps (docs/compilers/openapi.md#reference-cycles). No Model
-// composes it, so no composition cycle is reported.
+// only conjunct is a $ref to the schema itself, writing nothing else, is a hop
+// of the reference chain, so the chain is the loop a bare $ref to itself is:
+// one cyclic-ref error, and the position the top type keeping what the bare
+// loop keeps (docs/compilers/openapi.md#reference-cycles). No Model composes
+// it, so no composition cycle is reported.
 func TestAllOfCompose_ASelfReferenceIsAReferenceLoop(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -107,9 +107,9 @@ func TestAllOfCompose_ASelfReferenceIsAReferenceLoop(t *testing.T) {
 // TestAllOfRefine_AKeywordOfAnotherKindIsKeptOnWhatTheTargetDeclares holds
 // three refinements that already say what the step asks of the others: a
 // model's keyword beside a $ref to a string is kept under its own key, one in
-// an entry beside a string $ref under the entry's index, and an inferred
-// object claim never beats a declared string. Each is a use of the string with
-// one info.
+// an entry beside a string $ref under the entry's index, and an inferred object
+// claim never outranks a declared string. Each is a use of the string with one
+// info.
 func TestAllOfRefine_AKeywordOfAnotherKindIsKeptOnWhatTheTargetDeclares(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {

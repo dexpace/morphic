@@ -114,11 +114,11 @@ func TestReportOnce_SaysEachFoldReportOnce(t *testing.T) {
 	}
 }
 
-// TestReportOnce_NamesEachModelOnceByItsPlace pins how a report said once
-// names the models holding its members: by their places, in the documents'
-// order and then the pointers', whatever order their IDs list them in, each
-// place once, though two models stand at it, and one in another document
-// than the report's with that document's name.
+// TestReportOnce_NamesEachModelOnceByItsPlace pins how a report said once names
+// the models holding its members: by their places, in the documents' order and
+// then the pointers', whatever order their IDs list them in, each place once,
+// though two models sit at it, and one in another document than the report's
+// with that document's name.
 func TestReportOnce_NamesEachModelOnceByItsPlace(t *testing.T) {
 	t.Parallel()
 	types := ir.TypeRegistry{"type/M": &ir.Model{ID: "type/M", Properties: []ir.Property{

@@ -143,7 +143,7 @@ func requireNothingHoisted(t *testing.T, version, target string, site conjSite, 
 		assert.Equal(t, id, scalar.Base.Target)
 		return
 	}
-	assert.Empty(t, anonymousNodesAt(doc, site.pointer), "no node stands at %s", site.pointer)
+	assert.Empty(t, anonymousNodesAt(doc, site.pointer), "no node sits at %s", site.pointer)
 	assert.Empty(t, anonymousOver(doc, id), "no node names %s as its base", target)
 }
 

@@ -259,7 +259,7 @@ func assertAliasHopDocs(t *testing.T, doc *ir.Document) {
 	require.Len(t, sprocket.Responses[0].Payload.Contents[0].Examples, 1)
 	example := sprocket.Responses[0].Payload.Contents[0].Examples[0]
 	assert.Equal(t, "The alias's own summary", example.Summary)
-	assert.Equal(t, "Declared description", example.Description, "the field the alias omits stands")
+	assert.Equal(t, "Declared description", example.Description, "the field the alias omits is kept")
 	require.Len(t, sprocket.Errors, 1)
 	assert.Equal(t, "The alias's own response description.", sprocket.Errors[0].Docs.Description)
 }

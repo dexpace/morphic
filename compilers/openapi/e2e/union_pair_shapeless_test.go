@@ -13,12 +13,12 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 )
 
-// TestElection_TwoShapelessUnionsSharingNoValueWarnBesideTheirBody holds that
+// TestChoice_TwoShapelessUnionsSharingNoValueWarnBesideTheirBody holds that
 // a oneOf and an anyOf sharing no value, neither declaring shape against the
 // body beside them, draw the one warning that the conjuncts share no value
 // where they are written beside the body's own keywords, as beside an allOf of
 // the body and on its entries (GitHub #2011).
-func TestElection_TwoShapelessUnionsSharingNoValueWarnBesideTheirBody(t *testing.T) {
+func TestChoice_TwoShapelessUnionsSharingNoValueWarnBesideTheirBody(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ body, oneOf, anyOf string }{
 		{"{type: string}", "[{type: 'null'}]", "[{type: string}]"},
@@ -40,11 +40,11 @@ func TestElection_TwoShapelessUnionsSharingNoValueWarnBesideTheirBody(t *testing
 	}
 }
 
-// TestElection_TwoShapelessUnionsSharingNullBesideABodyAreNotNamedApart holds
+// TestChoice_TwoShapelessUnionsSharingNullBesideABodyAreNotNamedApart holds
 // that a oneOf and an anyOf sharing null, written beside a body admitting no
 // null, are not reported as sharing no value with each other: they share the
 // null, which the body keeps out.
-func TestElection_TwoShapelessUnionsSharingNullBesideABodyAreNotNamedApart(t *testing.T) {
+func TestChoice_TwoShapelessUnionsSharingNullBesideABodyAreNotNamedApart(t *testing.T) {
 	t.Parallel()
 	_, diags := compileAnnotationSpec(t, "shared", bothKeywordsSites[0].doc("3.1.0",
 		"{type: string, oneOf: [{type: 'null'}], anyOf: [{type: 'null'}]}", false))

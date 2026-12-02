@@ -48,12 +48,12 @@ const (
 	jsonType    = "application/json"
 )
 
-// assertMultipartDefaults31 pins the content type a 3.1 part no Encoding
-// Object configures takes by the value it applies to: JSON for an object or a
-// map, text for a string, a number or a boolean, octet-stream for raw bytes, a
+// assertMultipartDefaults31 pins the content type a 3.1 part no Encoding Object
+// configures takes by the value it applies to: JSON for an object or a map,
+// text for a string, a number or a boolean, octet-stream for raw bytes, a
 // contentEncoding string and an untyped value, text for format byte, which 3.1
 // gives no effect, and each item's row for an array, none where two values'
-// rows differ. A declared content type stands, and a style replaces the
+// rows differ. A declared content type is kept, and a style replaces the
 // content type in a multipart/form-data part as in a form body. No part of a
 // form body is a file.
 func assertMultipartDefaults31(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {

@@ -32,9 +32,9 @@ func TestModelOnlyObject_TheBottomKeepsEachKeywordUnderItsOwnKey(t *testing.T) {
 }
 
 // TestModelOnlyObject_ACutReadOfAnArrayIsAList holds an allOf of more array
-// entries than the election compares, each saying more than its kind: the
-// kinds, read whole, are an array alone, so the position is a List keeping
-// each conjunct verbatim, with one report at the position.
+// entries than the choice compares, each saying more than its kind: the kinds,
+// read whole, are an array alone, so the position is a List keeping each
+// conjunct verbatim, with one report at the position.
 func TestModelOnlyObject_ACutReadOfAnArrayIsAList(t *testing.T) {
 	t.Parallel()
 	entries := strings.TrimSuffix(strings.Repeat("{type: array, minItems: 1}, ", 65), ", ")

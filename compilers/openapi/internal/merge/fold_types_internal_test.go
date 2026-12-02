@@ -14,14 +14,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestFold_AConflictingTypeTakesNothingWithIt pins that a
-// discarded declaration is discarded whole. The type conflict is diagnosed and
-// the loser's type kept under Unmodeled, but the fold below it used to run to
-// completion regardless, adopting the loser's default, constraints and examples
-// onto the winner. That leaves the document asserting two contradictory things
-// about one field — an integer carrying a string default — and nothing in
-// pass/validate or irverify compares a Value's kind to its property's type, so
-// an emitter renders it into non-compiling code.
+// TestFold_AConflictingTypeTakesNothingWithIt pins that a discarded declaration
+// is discarded whole. The type conflict is diagnosed and the passed-over
+// declaration's type kept under Unmodeled, but the fold below it used to run to
+// completion regardless, adopting the passed-over declaration's default,
+// constraints and examples onto the chosen declaration. That leaves the
+// document asserting two contradictory things about one field — an integer
+// carrying a string default — and nothing in pass/validate or irverify compares
+// a Value's kind to its property's type, so an emitter renders it into
+// non-compiling code.
 func TestFold_AConflictingTypeTakesNothingWithIt(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(map[ir.TypeID]ir.TypeDef{
@@ -82,15 +83,15 @@ func TestFold_NullabilityIntersectsWhenTargetsAgree(t *testing.T) {
 	}
 }
 
-// TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict pins the
-// gap between what the merge drops and what it calls a conflict. The judgment
-// does not guess about two composites of one kind or an opaque scalar, but the
-// fold keeps the winner's type regardless, so the losing declaration once
-// vanished with neither a diagnostic nor an entry: #424's own failure, a
-// consumer diffing two versions seeing no change. It is kept, and reported as a
-// pair the merge does not compare, an info rather than a conflict: the field
-// keeps the later declaration's type, which follows declaration order, and only
-// the report says so.
+// TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict pins the gap between
+// what the merge drops and what it calls a conflict. The judgment does not
+// guess about two composites of one kind or an opaque scalar, but the fold
+// keeps the chosen declaration's type regardless, so the passed-over
+// declaration once vanished with neither a diagnostic nor an entry: #424's own
+// failure, a consumer diffing two versions seeing no change. It is kept, and
+// reported as a pair the merge does not compare, an info rather than a
+// conflict: the field keeps the later declaration's type, which follows
+// declaration order, and only the report says so.
 func TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict(t *testing.T) {
 	t.Parallel()
 	reg := map[ir.TypeID]ir.TypeDef{
@@ -134,12 +135,13 @@ func TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict(t *testing.T) {
 }
 
 // TestFold_ADroppedTypeTakesNothingWithItEvenUnjudged is
-// TestFold_AConflictingTypeTakesNothingWithIt for the drops
-// the judgment declines to classify. The skip was keyed on the conflict
-// diagnostic rather than on the drop, so a pair never called a conflict still
-// folded the loser's default and constraints onto a winner whose type could
-// not hold them, beside an entry saying that type was dropped: the
-// contradiction the skip exists to prevent, on the one path it did not cover.
+// TestFold_AConflictingTypeTakesNothingWithIt for the drops the judgment
+// declines to classify. The skip was keyed on the conflict diagnostic rather
+// than on the drop, so a pair never called a conflict still folded the
+// passed-over declaration's default and constraints onto a chosen declaration
+// whose type could not hold them, beside an entry saying that type was dropped:
+// the contradiction the skip exists to prevent, on the one path it did not
+// cover.
 func TestFold_ADroppedTypeTakesNothingWithItEvenUnjudged(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(map[ir.TypeID]ir.TypeDef{
@@ -166,11 +168,11 @@ func TestFold_ADroppedTypeTakesNothingWithItEvenUnjudged(t *testing.T) {
 	assert.Contains(t, dst.Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x", "the whole declaration is kept instead")
 }
 
-// TestFold_TheJudgmentsVerdictIsWhatIsReported pins the three
+// TestFold_TheJudgmentsAnswerIsWhatIsReported pins the three
 // paths of the fold: a disjoint pair warns, an overlapping pair draws an info,
 // and one target declared twice judges null alone and adopts a default its type
 // admits.
-func TestFold_TheJudgmentsVerdictIsWhatIsReported(t *testing.T) {
+func TestFold_TheJudgmentsAnswerIsWhatIsReported(t *testing.T) {
 	t.Parallel()
 	value := number("1")
 	for _, tc := range []struct {
@@ -338,9 +340,9 @@ func TestFold_DisjointKindsStillWarn(t *testing.T) {
 	}
 }
 
-// enumRegistry adds two integer enums and two string enums to narrowingRegistry,
-// each with a member the pairs below judge, and the uuid and bytes Scalar nodes
-// that stand for a kind the same way a bare reference does.
+// enumRegistry adds two integer enums and two string enums to
+// narrowingRegistry, each with a member the pairs below judge, and the uuid and
+// bytes Scalar nodes that represent a kind the same way a bare reference does.
 func enumRegistry() map[ir.TypeID]ir.TypeDef {
 	reg := narrowingRegistry()
 	reg["type/enum/a"] = &ir.Enum{ID: "type/enum/a", ValueType: ir.PrimitiveString, Members: []ir.EnumMember{{Value: stringValue("a")}}}
@@ -366,7 +368,7 @@ func TestFold_EnumPairsAreJudgedByKind(t *testing.T) {
 		name   string
 		a, b   ir.TypeRef
 		want   ir.Severity // "" = none
-		winner ir.TypeID   // "" = the later declaration's
+		chosen ir.TypeID   // "" = the later declaration's
 	}{
 		{"enum of string and uuid", enum("type/enum/a"), primitiveRef(ir.PrimitiveUUID), ir.SeverityWarning, ""},
 		{"enum of integer and int32", enum("type/enum/big"), primitiveRef(ir.PrimitiveInt32), ir.SeverityWarning, ""},
@@ -390,8 +392,8 @@ func TestFold_EnumPairsAreJudgedByKind(t *testing.T) {
 				dst = foldTwo(stubbed, dst, src, written(`{"type":"x"}`))
 
 				wantTarget := order[1].Target
-				if tc.winner != "" {
-					wantTarget = tc.winner
+				if tc.chosen != "" {
+					wantTarget = tc.chosen
 				}
 				assert.Equal(t, wantTarget, dst.Type.Target, "the winning target (order %d)", i)
 				if tc.want == "" {
@@ -473,10 +475,10 @@ func twinRegistry() map[ir.TypeID]ir.TypeDef {
 func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		a, b ir.TypeID
-		same bool
-		win  ir.TypeID // the type that stands in both orders, or "" for the rule's
+		name       string
+		a, b       ir.TypeID
+		same       bool
+		chosenType ir.TypeID // the type chosen in both orders, or "" for the rule's
 	}{
 		{"two identical enums", "type/enum/x1", "type/enum/x2", true, ""},
 		{"two identical literals", "type/lit/1", "type/lit/2", true, ""},
@@ -504,7 +506,7 @@ func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 
 				dst = foldTwo(stubbed, dst, src, written(`{"type":"x"}`))
 
-				want := tc.win
+				want := tc.chosenType
 				switch {
 				case want != "":
 				case tc.same:
@@ -512,7 +514,7 @@ func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 				default:
 					want = order[1]
 				}
-				assert.Equal(t, want, dst.Type.Target, "the type that stands (order %d)", i)
+				assert.Equal(t, want, dst.Type.Target, "the type chosen (order %d)", i)
 				if tc.same {
 					assert.Empty(t, *recorded, "no diagnostic (order %d)", i)
 					assert.Empty(t, dst.Unmodeled, "nothing is kept (order %d)", i)

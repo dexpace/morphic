@@ -48,11 +48,11 @@ var useBoundSpellings = map[string]string{
 }
 
 // TestRefUseBound_ACarriedUseIsTheReference holds that a use whose keywords
-// beside its one $ref to an object only bind the use is that reference where
-// a property or a parameter carries it, in both spellings and at both
-// versions: the carrier names Obj and holds the keyword, and no node stands at
-// the position. A component and a list's element own their node, the Model
-// over Obj, as before.
+// beside its one $ref to an object only bind the use is that reference where a
+// property or a parameter carries it, in both spellings and at both versions:
+// the carrier names Obj and holds the keyword, and no node sits at the
+// position. A component and a list's element own their node, the Model over
+// Obj, as before.
 func TestRefUseBound_ACarriedUseIsTheReference(t *testing.T) {
 	t.Parallel()
 	for _, kw := range useBoundKeywords {
@@ -74,7 +74,7 @@ func TestRefUseBound_ACarriedUseIsTheReference(t *testing.T) {
 					require.Len(t, operation.Params, 1)
 					assert.Equal(t, componentID("Obj"), operation.Params[0].Type.Target, "the parameter names the reference")
 					for _, at := range []string{"/components/schemas/Holder/properties/p", "/paths/~1x/get/parameters/0/schema"} {
-						assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous"+at), "no node stands at %s", at)
+						assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous"+at), "no node sits at %s", at)
 					}
 					for _, id := range []ir.TypeID{componentID("Pos"), "type/anonymous/components/schemas/Els/items"} {
 						model, ok := kindNode(t, doc, id).(*ir.Model)
@@ -140,7 +140,7 @@ func TestRefUseBound_AReferenceToACarriedPositionReadsItInEitherOrder(t *testing
 		assert.Equal(t, ir.TypeID("type/anonymous"+at), property.Type.Target)
 		assert.NotEmpty(t, property.Visibility.Only, "the user reads the readOnly through its $ref")
 		node, ok := kindNode(t, doc, property.Type.Target).(*ir.Model)
-		require.True(t, ok, "no Scalar stands over a model")
+		require.True(t, ok, "no Scalar sits over a model")
 		assert.Contains(t, node.Unmodeled, "openapi:readOnly")
 		assert.Contains(t, degradedInfoPointers(diags), jsontext.Pointer(at+"/readOnly"))
 	})

@@ -25,7 +25,7 @@ import (
 // TestAnnotations_SiteOverridesReferent pins the precedence rule of
 // docs/compilers/openapi.md#ref-use-site at the one place it is now decided. An
 // annotation written beside a $ref describes the position; the target's is the
-// fallback, not the winner.
+// fallback, not the one chosen.
 func TestAnnotations_SiteOverridesReferent(t *testing.T) {
 	t.Parallel()
 	ref := &oas3.Schema{Description: new("SiteDesc")}
@@ -538,7 +538,7 @@ func TestFillTypeDocs_AssignsRatherThanAccumulates(t *testing.T) {
 }
 
 // TestFillTypeDocs_AnAbsentFieldOverwritesNothing pins the other half: a schema
-// that writes no title must leave one already read from a referent standing,
+// that writes no title must leave one already read from a referent in place,
 // which is what makes the field-by-field merge in FillCarrierDocs work.
 func TestFillTypeDocs_AnAbsentFieldOverwritesNothing(t *testing.T) {
 	t.Parallel()
@@ -643,7 +643,7 @@ func TestAppendExample_ConvertsAndAppends(t *testing.T) {
 // TestAppendExample_UnconvertibleValueIsReported pins the other half: a node
 // that cannot become a value adds nothing to the list, and the pointer it is
 // reported at is built from the base and the segments — which is the only path
-// that joins them, so a wrong join shows up nowhere else.
+// that combines them, so a wrong combination shows up nowhere else.
 func TestAppendExample_UnconvertibleValueIsReported(t *testing.T) {
 	t.Parallel()
 	nan := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: ".nan"}

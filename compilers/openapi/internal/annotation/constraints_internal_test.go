@@ -56,7 +56,7 @@ func TestCountIsExact(t *testing.T) {
 	}
 }
 
-// TestCountIsExact_NeedsBothReadings pins the two halves that each stand for a
+// TestCountIsExact_NeedsBothReadings pins the two halves that each hold for a
 // keyword not written: no count from the model, and no node to hold it to.
 func TestCountIsExact_NeedsBothReadings(t *testing.T) {
 	t.Parallel()
@@ -68,14 +68,14 @@ func TestApplyExclusive_NumericWithoutRootNode(t *testing.T) {
 	t.Parallel()
 	schema := &oas3.Schema{ExclusiveMinimum: &values.EitherValue[bool, bool, float64, float64]{Right: new(5.0)}}
 	constraints := &ir.Constraints{}
-	residue := boundResidue{pointer: "/p"}
-	diagsReports := applyExclusive(constraints, standaloneSchema(schema), minBound, &residue, false)
+	keeping := keptBounds{pointer: "/p"}
+	diagsReports := applyExclusive(constraints, standaloneSchema(schema), minBound, &keeping, false)
 	diags := diagsReports.Diagnostics()
 	// The numeric arm is taken (2020-12 dialect, numeric value) but there is no raw
 	// node to read the exact literal from, so nothing is set and no diagnostic.
 	assert.Nil(t, diags)
 	assert.Nil(t, constraints.ExclusiveMin)
-	assert.Empty(t, residue.kept)
+	assert.Empty(t, keeping.kept)
 }
 
 // schemaFromYAMLUnvalidated parses body like schemaFromYAML but keeps the
@@ -277,7 +277,7 @@ func TestApplyExclusive_AMalformedNumericBoundIsDropped(t *testing.T) {
 // change, and a revision moving only the looser keyword as none (GitHub #425).
 //
 // Nothing is kept verbatim or reported: with both keywords present there is no
-// residue and no degradation.
+// kept bound and no degradation.
 func TestConstraints_CoDeclaredBoundsBothReachAField(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -446,8 +446,8 @@ func TestApplyExclusiveFlag_ThreeZeroModifierMovesTheBound(t *testing.T) {
 // so dropping one would lose a declared keyword silently. It is kept verbatim
 // at its own pointer and reported instead.
 //
-// Both sides are declared because they share one boundResidue: a schema leaving
-// residue on each must keep both entries.
+// Both sides are declared because they share one keptBounds: a schema leaving a
+// kept bound on each must keep both entries.
 func TestApplyExclusiveFlag_AModifierWithNoBoundIsKeptAndReported(t *testing.T) {
 	t.Parallel()
 	got, kept, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t,
@@ -481,7 +481,7 @@ func TestApplyExclusiveFlag_AModifierWithNoBoundIsKeptAndReported(t *testing.T) 
 }
 
 // TestConstraints_AttributesAKeptModifierAtItsKeyword pins GitHub #522: a 3.0
-// exclusiveMinimum modifier kept as residue (because no minimum stands beside
+// exclusiveMinimum modifier kept (because no minimum sits beside
 // it to make exclusive) is located at its own keyword, so an overlay that
 // rewrote just that keyword is who the kept entry names.
 func TestConstraints_AttributesAKeptModifierAtItsKeyword(t *testing.T) {
@@ -514,9 +514,9 @@ func TestApplyExclusiveFlag_AnUnreadableBoundIsNotAMissingOne(t *testing.T) {
 	assert.Empty(t, diags, "the bad literal is the whole complaint, and it is load's")
 }
 
-// TestExactCount_StatesOnlyAnExactCount pins what a reader of a count takes from
-// the model: its reading where the literal states it, and none where it does
-// not, so no bound stands for a number the source does not write.
+// TestExactCount_StatesOnlyAnExactCount pins what a reader of a count takes
+// from the model: its reading where the literal states it, and none where it
+// does not, so no bound names a number the source does not write.
 func TestExactCount_StatesOnlyAnExactCount(t *testing.T) {
 	t.Parallel()
 	exact := new(int64(3))

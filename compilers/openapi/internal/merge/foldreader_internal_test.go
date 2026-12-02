@@ -56,7 +56,7 @@ func TestFold_AReadingDoesNotOutliveTheSettlementAfterIt(t *testing.T) {
 	members.Settle(stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{})
 	require.True(t, ir.FlattenedProperties(reg, settling.ID).Properties[1].Required, "the settlement requires b")
 	assert.Nil(t, settleDefaulted(t, stubbed.Merger, reg, "type/after", settling.ID, value),
-		"after it, the model is read as it stands")
+		"after it, the model is read as it is")
 }
 
 // TestMerger_WithFoldReaderLeavesTheRunsReader pins withFoldReader: a fold

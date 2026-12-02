@@ -35,9 +35,9 @@ func requireSequenceOrderPasses(t *testing.T, spec string) {
 
 // TestFoldIdentity_AMintedNodeIsKeyedOnTheSchemaHoldingItsDeclarations holds
 // GitHub #1992's reproduction: a node a fold of a model's own declarations
-// mints stands at the narrowest schema holding them, then allOf/properties and
-// the field's name, and what it settles and what it holds beneath it keep
-// their suffixes, so one ID names one node whichever order the entries take.
+// mints sits at the narrowest schema holding them, then allOf/properties and
+// the field's name, and what it settles and what it holds beneath it keep their
+// suffixes, so one ID names one node whichever order the entries take.
 func TestFoldIdentity_AMintedNodeIsKeyedOnTheSchemaHoldingItsDeclarations(t *testing.T) {
 	t.Parallel()
 	spec := admissionSpec("3.1.0", "",
@@ -71,10 +71,10 @@ func TestFoldIdentity_AMintedNodeIsKeyedOnTheSchemaHoldingItsDeclarations(t *tes
 }
 
 // TestFoldIdentity_AMintedNodeTakesTheFieldsHint holds GitHub #1921's
-// reproduction, the conformance case's TitledAndModel: a node standing for a
-// field's declarations takes the field's name as its hint, never a
-// declaration's title, and one minted beneath it the field's with its
-// position's suffix, in either order of the entries.
+// reproduction, the conformance case's TitledAndModel: a node for a field's
+// declarations takes the field's name as its hint, never a declaration's title,
+// and one minted beneath it the field's with its position's suffix, in either
+// order of the entries.
 func TestFoldIdentity_AMintedNodeTakesTheFieldsHint(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "conformance", "openapi", "allof-redeclared-models.yaml"))
@@ -149,7 +149,7 @@ func copiesSpec(declarations [4]string) string {
 // TestFoldSelection_AMemberNamesTheLeastOfItsCopies holds GitHub #2099's
 // reproduction and nine generated documents: where the declarations a fold
 // keeps are copies written alike, the member names the least target of them,
-// and where it meets them into a node, that node holds the least of the
+// and where it intersects them into a node, that node holds the least of the
 // copies beneath it, whichever order the entries take.
 func TestFoldSelection_AMemberNamesTheLeastOfItsCopies(t *testing.T) {
 	t.Parallel()
@@ -206,11 +206,11 @@ func TestFoldSelection_AMemberNamesTheLeastOfItsCopies(t *testing.T) {
 	}
 }
 
-// TestFoldSelection_AMeetReusesAnyMemberItEquals holds GitHub #1866's
-// reproduction: a list of the top type beside a list of a nullable alias meets
-// at the second, which holds everything the first says, so the field names
-// that declaration's own list and nothing is minted, in either order.
-func TestFoldSelection_AMeetReusesAnyMemberItEquals(t *testing.T) {
+// TestFoldSelection_AnIntersectionReusesAnyMemberItEquals holds GitHub #1866's
+// reproduction: a list of the top type beside a list of a nullable alias
+// intersects at the second, which holds everything the first says, so the field
+// names that declaration's own list and nothing is minted, in either order.
+func TestFoldSelection_AnIntersectionReusesAnyMemberItEquals(t *testing.T) {
 	t.Parallel()
 	for _, top := range []string{"{}", "{$ref: '#/components/schemas/Top'}"} {
 		spec := admissionSpec("3.1.0", "",
@@ -270,11 +270,10 @@ func TestFoldSelection_ComposedModelsCompareTheirPartsAsASet(t *testing.T) {
 }
 
 // TestSequenceOrder_ForgivesANodeAFoldMintsByItsKey holds GitHub #2124's two
-// shapes to the sequence-order oracle: a node a tied member's fold mints by
-// its composed key is forgiven wherever it stands relative to the member's
-// pointer, whether it exists in one order only or holds in each what a
-// reported tie decides, so a document whose differences all follow a
-// reported tie passes.
+// shapes to the sequence-order oracle: a node a tied member's fold mints by its
+// composed key is forgiven wherever it sits relative to the member's pointer,
+// whether it exists in one order only or holds in each what a reported tie
+// decides, so a document whose differences all follow a reported tie passes.
 func TestSequenceOrder_ForgivesANodeAFoldMintsByItsKey(t *testing.T) {
 	t.Parallel()
 	for name, spec := range map[string]string{

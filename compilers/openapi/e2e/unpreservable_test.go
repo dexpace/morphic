@@ -216,10 +216,11 @@ func TestUnpreservable_AnExtensionIsLeftOutWhereverItIsKept(t *testing.T) {
 	}
 }
 
-// TestUnpreservable_AbsentConstructIsSilent is the control for the two tests
-// above: the same code path must stay silent when there is simply nothing to
-// preserve, or the new error would fire on every well-formed document.
-func TestUnpreservable_AbsentConstructIsSilent(t *testing.T) {
+// TestUnpreservable_AbsentConstructReportsNothing is the control for the two
+// tests above: the same code path must report nothing when there is simply
+// nothing to preserve, or the new error would fire on every well-formed
+// document.
+func TestUnpreservable_AbsentConstructReportsNothing(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpec("    T:\n      type: array\n      items: {type: string}\n"))
 	_, ok := openapitest.FirstDiag(diags, diag.UnpreservableConstruct)
@@ -301,9 +302,9 @@ paths:
 	svc := doc.Services[0]
 
 	// S witnesses vendor_extension, validation_only (its constraint-only union
-	// joins `not` there) and out_of_scope (its $schema); T's items, which its
-	// Model has no home for, is the only degraded_lowering witness here, so it
-	// must not be folded into another case.
+	// combines `not` there) and out_of_scope (its $schema); T's items, which
+	// its Model has no home for, is the only degraded_lowering witness here, so
+	// it must not be folded into another case.
 	seen := map[ir.UnmodeledReason]bool{}
 	for _, name := range []string{"S", "T"} {
 		for _, entry := range doc.Types[componentID(name)].Common().Unmodeled {

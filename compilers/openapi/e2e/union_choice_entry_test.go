@@ -20,8 +20,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// bothKeywordsSite is a position a schema writing a oneOf and an anyOf stands
-// at: the pointer it is written at, and the document holding it beside the
+// bothKeywordsSite is a position a schema writing a oneOf and an anyOf sits at:
+// the pointer it is written at, and the document holding it beside the
 // component T, the components declared in the order given.
 type bothKeywordsSite struct {
 	name string
@@ -84,11 +84,11 @@ func pairPlacements(body string, parts ...string) map[string]string {
 	if !strings.Contains(body, "$ref") {
 		return spellings
 	}
-	return openapitest.Except(spellings, "a $ref beside keywords is the use of its target, not an entry the election reads",
+	return openapitest.Except(spellings, "a $ref beside keywords is the use of its target, not an entry the choice reads",
 		"Flat", "FlatPartsRev", "UnionEntry", "OneEntry", "OneEntryUnionEntry")
 }
 
-// TestElection_BothKeywordsOnOneEntryDistributeTheOneOf holds that a oneOf
+// TestChoice_BothKeywordsOnOneEntryDistributeTheOneOf holds that a oneOf
 // and an anyOf on one inline allOf entry lower as the same two do beside the
 // allOf, on two entries and beside the body's own keywords: at every version,
 // at a component, a property, items and a parameter, over an inline body and
@@ -96,7 +96,7 @@ func pairPlacements(body string, parts ...string) map[string]string {
 // position is a Union of the oneOf keeping the anyOf once, as validation logic
 // where its branches declare no shape, each variant composing the body and
 // its branch and keeping nothing.
-func TestElection_BothKeywordsOnOneEntryDistributeTheOneOf(t *testing.T) {
+func TestChoice_BothKeywordsOnOneEntryDistributeTheOneOf(t *testing.T) {
 	t.Parallel()
 	bodies := []struct{ name, schema string }{
 		{"inline", "{type: object, properties: {a: {type: string}}}"},
@@ -139,7 +139,7 @@ func compileSpellingsAlike(
 	t.Helper()
 	noEntry := func(text string) string { return entryNodes.ReplaceAllString(text, "") }
 	view := func(doc *ir.Document) any {
-		v, ok := electionView(t, doc, noEntry).(map[string]any)
+		v, ok := choiceView(t, doc, noEntry).(map[string]any)
 		require.True(t, ok)
 		v["findings"] = infosOnce(v["findings"])
 		return v
@@ -198,14 +198,14 @@ func requireDistributedOneOf(t *testing.T, doc *ir.Document, at jsontext.Pointer
 	}
 }
 
-// TestElection_BothKeywordsOnOneEntryKeepWhatTheyKeepBesideTheAllOf holds that
+// TestChoice_BothKeywordsOnOneEntryKeepWhatTheyKeepBesideTheAllOf holds that
 // an entry writing a oneOf and an anyOf over a $ref lowers as the same keywords
 // beside the allOf where the oneOf is not distributed or is routed: every
 // branch admitting no object keeps both unions on a model of the $ref, with a
 // warning; a $ref branch naming nothing keeps both, with its error; a
 // discriminator written with them routes the distributed variants. The
 // findings named are the one entry's.
-func TestElection_BothKeywordsOnOneEntryKeepWhatTheyKeepBesideTheAllOf(t *testing.T) {
+func TestChoice_BothKeywordsOnOneEntryKeepWhatTheyKeepBesideTheAllOf(t *testing.T) {
 	t.Parallel()
 	objects := "[{type: object, properties: {d: {type: string}}}, {type: object, properties: {e: {type: string}}}]"
 	cases := []struct {
@@ -245,16 +245,16 @@ func TestElection_BothKeywordsOnOneEntryKeepWhatTheyKeepBesideTheAllOf(t *testin
 	}
 }
 
-// TestElection_AnEntryWritingBothBesideAnotherOneOfDistributesNeither holds
-// that an entry writing a oneOf and an anyOf, beside another writing a oneOf
-// and a body, distributes neither oneOf, in both orders of the entries and of
-// the components: two unions of one keyword elect none, whatever else an entry
+// TestChoice_AnEntryWritingBothBesideAnotherOneOfDistributesNeither holds that
+// an entry writing a oneOf and an anyOf, beside another writing a oneOf and a
+// body, distributes neither oneOf, in both orders of the entries and of the
+// components: two unions of one keyword choose none, whatever else an entry
 // writes. Both entries are kept whole, each reported.
-func TestElection_AnEntryWritingBothBesideAnotherOneOfDistributesNeither(t *testing.T) {
+func TestChoice_AnEntryWritingBothBesideAnotherOneOfDistributesNeither(t *testing.T) {
 	t.Parallel()
 	both := "{" + oneObjBranches + ", " + anyObjBranches + "}"
 	other := "{oneOf: [{type: object, properties: {f: {type: string}}}, {type: object, properties: {g: {type: string}}}]}"
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -262,14 +262,14 @@ func TestElection_AnEntryWritingBothBesideAnotherOneOfDistributesNeither(t *test
 			})
 			requireErrorsAndWarnings(t, diags, nil)
 
-			assert.Empty(t, unionsUnder(doc, "BothOne"), "neither oneOf stands for the position")
+			assert.Empty(t, unionsUnder(doc, "BothOne"), "neither oneOf is the position's")
 			requireKeptEntries(t, kindNode(t, doc, componentID("BothOne")), "both entries", 0, 1)
 			requireOneInfoAtEach(t, diags, "BothOne", "both entries", 0, 1)
 		})
 	}
 }
 
-// TestElection_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside holds
+// TestChoice_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside holds
 // that a subtype a discriminator routes to, writing a oneOf and an anyOf on one
 // entry of its allOf, composes the oneOf as a mixin keeping the anyOf as the
 // same keywords beside the allOf do, and so does every spelling, the two on
@@ -277,7 +277,7 @@ func TestElection_AnEntryWritingBothBesideAnotherOneOfDistributesNeither(t *test
 // anyOf, as validation logic where its branches restate what the position
 // declares, though they say more than the entry, and degraded where they
 // declare shape, and the Model keeps nothing of either.
-func TestElection_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside(t *testing.T) {
+func TestChoice_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside(t *testing.T) {
 	t.Parallel()
 	base := "Base: {type: object, properties: {kind: {type: string}}, required: [kind], " +
 		"discriminator: {propertyName: kind, mapping: {p: '#/components/schemas/P'}}}"
@@ -312,15 +312,15 @@ func TestElection_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside(t *
 	}
 }
 
-// TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten holds that a oneOf
-// and an anyOf over a body lower alike beside the allOf, on one entry or on two,
-// at every version and position, where the anyOf alone declares shape, where
-// it admits objects alone beside a oneOf branch of another kind, and where it
-// shares no kind with the body: the union declaring shape is elected, and the
+// TestChoice_TwoUnionsOverABodyLowerAlikeWhereverWritten holds that a oneOf and
+// an anyOf over a body lower alike beside the allOf, on one entry or on two, at
+// every version and position, where the anyOf alone declares shape, where it
+// admits objects alone beside a oneOf branch of another kind, and where it
+// shares no kind with the body: the union declaring shape is chosen, and the
 // other is a conjunct of the rest wherever it is written, kept once on the
 // Union, which keeps both on the body's Model where it shares no kind with the
 // body.
-func TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten(t *testing.T) {
+func TestChoice_TwoUnionsOverABodyLowerAlikeWhereverWritten(t *testing.T) {
 	t.Parallel()
 	objects := "[{type: object, properties: {d: {type: string}}}, {type: object, properties: {e: {type: string}}}]"
 	shapes := []struct {
@@ -334,7 +334,7 @@ func TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten(t *testing.T) {
 				t.Helper()
 				requireErrorsAndWarnings(t, diags, nil)
 				union := requireUnionOf(t, doc, at, 2)
-				assert.False(t, union.Exclusive, "the anyOf is elected")
+				assert.False(t, union.Exclusive, "the anyOf is chosen")
 				assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, keptOn(union),
 					"the Union keeps the oneOf once")
 				for _, variant := range union.Variants {
@@ -387,14 +387,14 @@ func requireUnionOf(t *testing.T, doc *ir.Document, at jsontext.Pointer, n int) 
 	return union
 }
 
-// TestElection_AnEntryHoldingBothIsJudgedWithoutThemAtAnyDepth holds that an
+// TestChoice_AnEntryHoldingBothIsJudgedWithoutThemAtAnyDepth holds that an
 // entry writing a oneOf and an anyOf lowers as one directly on the allOf where
 // it is nested in an allOf entry, and from 3.1 where it writes them beside a
-// $ref to the body: each union is judged against the rest of the position
-// read without the entry's own two, wherever the entry is listed. Read with
-// them, the rest admits nothing, so a oneOf of strings and integers restated it
-// and the anyOf was elected, or an anyOf of them was kept as validation logic.
-func TestElection_AnEntryHoldingBothIsJudgedWithoutThemAtAnyDepth(t *testing.T) {
+// $ref to the body: each union is judged against the rest of the position read
+// without the entry's own two, wherever the entry is listed. Read with them,
+// the rest admits nothing, so a oneOf of strings and integers restated it and
+// the anyOf was chosen, or an anyOf of them was kept as validation logic.
+func TestChoice_AnEntryHoldingBothIsJudgedWithoutThemAtAnyDepth(t *testing.T) {
 	t.Parallel()
 	objects := "[{type: object, properties: {d: {type: string}}}, {type: object, properties: {e: {type: string}}}]"
 	apart := "[{type: string}, {type: integer}]"

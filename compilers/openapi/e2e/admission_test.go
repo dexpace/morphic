@@ -151,9 +151,9 @@ func TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport(t *testing.T) {
 
 // TestCompile_AnAllOfCycleBesideABoundIsReadAlikeFromEveryEntry holds that two
 // schemas each reaching the other through an allOf, one writing a bound, give
-// the same nodes for both whichever is declared first and whichever a
-// property enters the cycle through, and the same findings: a read met inside
-// an open cycle is no verdict to remember for the schema it started from.
+// the same nodes for both whichever is declared first and whichever a property
+// enters the cycle through, and the same findings: a read met inside an open
+// cycle is no answer to remember for the schema it started from.
 func TestCompile_AnAllOfCycleBesideABoundIsReadAlikeFromEveryEntry(t *testing.T) {
 	t.Parallel()
 	cycle := []string{
@@ -361,8 +361,8 @@ func TestCompile_ABoundBesideAWideAllOfOfStringsIsDecidedAtEverySize(t *testing.
 // TestCompile_AUnionConjunctSharingNoKindWithTheOtherIsReported holds that an
 // allOf of a union of a string and an array and of an object is reported once,
 // at the schema, naming what each conjunct admits, whichever order the
-// components and the conjuncts are written in: a union is read as the join of
-// its branches' kinds, not passed over.
+// components and the conjuncts are written in: a union is read as the
+// combination of its branches' kinds, not passed over.
 func TestCompile_AUnionConjunctSharingNoKindWithTheOtherIsReported(t *testing.T) {
 	t.Parallel()
 	for _, swapped := range []bool{false, true} {

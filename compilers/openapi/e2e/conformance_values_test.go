@@ -35,7 +35,7 @@ func assertDefaults(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	decl, ok := doc.Types[componentID("DeclaredDefault")].(*ir.Scalar)
 	require.True(t, ok)
 	entry, ok := decl.Unmodeled["openapi:default"]
-	require.True(t, ok, "the declaration's own default is kept as residue")
+	require.True(t, ok, "the declaration's own default is kept")
 	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
 	assert.JSONEq(t, `41`, string(entry.Value))
 
@@ -524,7 +524,7 @@ func assertReferenceBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	inline, found := propertyByWire(holder, "inline")
 	require.True(t, found)
 	assert.Nil(t, inline.Constraints)
-	assert.Empty(t, inline.Unmodeled, "the list the entry builds stands at the property and keeps the bound")
+	assert.Empty(t, inline.Unmodeled, "the list the entry builds sits at the property and keeps the bound")
 	list, ok := doc.Types[inline.Type.Target].(*ir.List)
 	require.True(t, ok, "%T", doc.Types[inline.Type.Target])
 	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Failure/properties/inline"), list.ID)
@@ -570,14 +570,14 @@ func assertReferenceBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	assert.Contains(t, header.Unmodeled, "openapi:schema/pattern")
 }
 
-// assertUnionJoinedValueSets holds union-joined-value-sets to
+// assertUnionCombinedValueSets holds union-joined-value-sets to
 // docs/compilers/openapi.md#allof-refinement: a union of value sets is one set
 // to the conjunct beside it, the members of its branches, whether they share
-// members, nest, or number more than a set joins beside its first. Where every
-// member of the set beside it lies within the union, the union says nothing,
-// neither kept nor reported; else the position is the Enum of what the two
-// share, the union kept once, and each branch sharing none named dead.
-func assertUnionJoinedValueSets(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+// members, nest, or number more than a set combines beside its first. Where
+// every member of the set beside it lies within the union, the union says
+// nothing, neither kept nor reported; else the position is the Enum of what the
+// two share, the union kept once, and each branch sharing none named dead.
+func assertUnionCombinedValueSets(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	memberStrings := func(enum *ir.Enum) []string {
 		out := make([]string, 0, len(enum.Members))
 		for _, enumMember := range enum.Members {

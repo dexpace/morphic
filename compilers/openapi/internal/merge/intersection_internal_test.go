@@ -175,7 +175,7 @@ func TestFold_ANarrowerListAdoptsTheBroadersEncoding(t *testing.T) {
 }
 
 // TestFold_ContainersOfModelsComposeTheirMembers pins GitHub #1180 in both
-// orders: two lists, maps or tuples of different models stand on one minted
+// orders: two lists, maps or tuples of different models sit on one minted
 // container whose member is a model composing both, minted at a position of its
 // own beneath the field's, with nothing kept or reported.
 func TestFold_ContainersOfModelsComposeTheirMembers(t *testing.T) {
@@ -203,10 +203,10 @@ func TestFold_ContainersOfModelsComposeTheirMembers(t *testing.T) {
 	}
 }
 
-// TestFold_AConstMeetsATimeScalarHoldingDetail pins the const a time scalar
+// TestFold_AConstIntersectsATimeScalarHoldingDetail pins the const a time scalar
 // admits beside one holding a description: the field is the const, minted
 // holding the description too, in either order.
-func TestFold_AConstMeetsATimeScalarHoldingDetail(t *testing.T) {
+func TestFold_AConstIntersectsATimeScalarHoldingDetail(t *testing.T) {
 	t.Parallel()
 	for _, order := range [][]ir.TypeID{{"type/time-described", "type/noon"}, {"type/noon", "type/time-described"}} {
 		got, reg, recorded := foldOf(order...)
@@ -218,12 +218,12 @@ func TestFold_AConstMeetsATimeScalarHoldingDetail(t *testing.T) {
 	}
 }
 
-// TestFold_AMeetingNoNodeHoldsKeepsTheWinner pins the fall back to the winner's
-// own node: three lists, each of the others intersecting the first, whose elements a
-// string and a bool share no value, stand on no list, so the field keeps the
-// first, and each declaration intersecting it is dropped, reported and kept, with
-// nothing minted.
-func TestFold_AMeetingNoNodeHoldsKeepsTheWinner(t *testing.T) {
+// TestFold_AnIntersectionNoNodeHoldsKeepsTheChosenDeclaration pins the fall back to the chosen
+// declaration's own node: three lists, each of the others intersecting the
+// first, whose elements a string and a bool share no value, sit on no list, so
+// the field keeps the first, and each declaration intersecting it is dropped,
+// reported and kept, with nothing minted.
+func TestFold_AnIntersectionNoNodeHoldsKeepsTheChosenDeclaration(t *testing.T) {
 	t.Parallel()
 	got, reg, recorded := foldOf("type/anys-described", "type/strs", "type/bools")
 	count := len(meetRegistry())
@@ -235,15 +235,15 @@ func TestFold_AMeetingNoNodeHoldsKeepsTheWinner(t *testing.T) {
 		slices.Collect(maps.Keys(got.Unmodeled)))
 }
 
-// TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept pins a detail two
-// declarations intersecting the winner each add, differently. The two are copies
-// differing in a note, so the minted node takes the note of the copy written
-// first, whichever declaration that is (GitHub #2099), and the other is
-// reported, naming the detail as a document spells it, and kept, its narrower
-// element still adopted. The report names as kept the first written of the
-// declarations giving the detail kept, so a fourth agreeing with the copy
+// TestFold_ADetailTwoIntersectingDeclarationsGiveDifferentlyIsKept pins a detail two
+// declarations intersecting the chosen declaration each add, differently. The
+// two are copies differing in a note, so the minted node takes the note of the
+// copy written first, whichever declaration that is (GitHub #2099), and the
+// other is reported, naming the detail as a document spells it, and kept, its
+// narrower element still adopted. The report names as kept the first written of
+// the declarations giving the detail kept, so a fourth agreeing with the copy
 // "one", written after both, changes nothing.
-func TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept(t *testing.T) {
+func TestFold_ADetailTwoIntersectingDeclarationsGiveDifferentlyIsKept(t *testing.T) {
 	t.Parallel()
 	for name, targets := range map[string][]ir.TypeID{
 		"three declarations": {"type/ints-min", "type/i32s-one", "type/i32s-other"},
@@ -291,13 +291,13 @@ func placeAtDeclarations(reg map[ir.TypeID]ir.TypeDef, targets []ir.TypeID) {
 	}
 }
 
-// TestFold_EnumsListingSharedValuesApartKeepTheWinner pins two enums listing
+// TestFold_EnumsListingSharedValuesApartKeepTheChosenDeclaration pins two enums listing
 // the values they share in different orders, in either entry order: an enum of
 // both would take one declaration's order, so the two overlap, and the field
 // keeps the later, reports the other and mints nothing, whether each holds a
 // value the other lacks or one holds only the other's values beside less
 // detail. Two listing them in one order intersect in an enum of those in that order.
-func TestFold_EnumsListingSharedValuesApartKeepTheWinner(t *testing.T) {
+func TestFold_EnumsListingSharedValuesApartKeepTheChosenDeclaration(t *testing.T) {
 	t.Parallel()
 	for _, pair := range [][2]ir.TypeID{{"type/abc", "type/cbd"}, {"type/abc-described", "type/ba"}} {
 		for _, order := range [][2]ir.TypeID{pair, {pair[1], pair[0]}} {
@@ -321,10 +321,10 @@ func TestFold_EnumsListingSharedValuesApartKeepTheWinner(t *testing.T) {
 	}
 }
 
-// TestFold_EnumsSharingNoValueTogetherKeepTheWinner pins three enums each
+// TestFold_EnumsSharingNoValueTogetherKeepTheChosenDeclaration pins three enums each
 // intersecting the others in a value no third holds: no value is in all three, so no
 // enum holds them, and the field keeps the last, each other reported and kept.
-func TestFold_EnumsSharingNoValueTogetherKeepTheWinner(t *testing.T) {
+func TestFold_EnumsSharingNoValueTogetherKeepTheChosenDeclaration(t *testing.T) {
 	t.Parallel()
 	got, reg, recorded := foldOf("type/ab", "type/ac", "type/bc2")
 
@@ -333,11 +333,12 @@ func TestFold_EnumsSharingNoValueTogetherKeepTheWinner(t *testing.T) {
 	assert.Len(t, recorded, 2)
 }
 
-// TestFold_AFailedMeetingReportsOnlyItsDrops pins the dry run's silence: two
-// tuples intersecting the first, whose first positions intersect in lists giving a pattern
-// differently and whose second hold a string and a bool, stand on no tuple. The
-// pattern no list was built with is not reported, only each dropped declaration.
-func TestFold_AFailedMeetingReportsOnlyItsDrops(t *testing.T) {
+// TestFold_AFailedIntersectionReportsOnlyItsDrops pins the dry run's silence: two
+// tuples intersecting the first, whose first positions intersect in lists
+// giving a pattern differently and whose second hold a string and a bool, sit
+// on no tuple. The pattern no list was built with is not reported, only each
+// dropped declaration.
+func TestFold_AFailedIntersectionReportsOnlyItsDrops(t *testing.T) {
 	t.Parallel()
 	reg := meetRegistry()
 	list := func(id ir.TypeID, count int, element ir.TypeRef, constraints *ir.Constraints) {
@@ -435,7 +436,7 @@ func TestFold_ANarrowerListAdoptsWhatTheBroaderKeeps(t *testing.T) {
 }
 
 // TestFold_TuplesBuildWhatFollowsTheirPositions pins a tuple's rest: two tuples
-// of different models with rests of different models stand on one tuple whose
+// of different models with rests of different models sit on one tuple whose
 // position and rest each compose both, the rest minted at its own position.
 func TestFold_TuplesBuildWhatFollowsTheirPositions(t *testing.T) {
 	t.Parallel()
@@ -529,12 +530,13 @@ func TestFold_AValueIsJudgedByTheNodeTheFieldHolds(t *testing.T) {
 	}
 }
 
-// TestFold_AnAliasMeetsAsTheNodeItStandsFor pins GitHub #1672 in both orders: a
-// field declared as an alias of an enum or a list and as a node it intersects stands
-// on the node they intersect in, built from the node the alias represents, holding
-// what the alias adds: its bounds and its docs. Two aliases of one node intersect in
-// an alias of it holding what each adds. Nothing is kept or reported.
-func TestFold_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
+// TestFold_AnAliasIntersectsAsTheNodeItRepresents pins GitHub #1672 in both orders: a
+// field declared as an alias of an enum or a list and as a node it intersects
+// sits on the node they intersect in, built from the node the alias represents,
+// holding what the alias adds: its bounds and its docs. Two aliases of one node
+// intersect in an alias of it holding what each adds. Nothing is kept or
+// reported.
+func TestFold_AnAliasIntersectsAsTheNodeItRepresents(t *testing.T) {
 	t.Parallel()
 	reg := meetRegistry()
 	alias := func(id, base ir.TypeID, docs string, constraints *ir.Constraints) {
@@ -584,10 +586,10 @@ func TestFold_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 	}
 }
 
-// TestFold_AnAliasIsWithinTheNodeItStandsFor pins an alias against the node it
+// TestFold_AnAliasIsWithinTheNodeItRepresents pins an alias against the node it
 // represents, in either order: the alias says all the node does and may say more,
 // so the field takes it, with nothing minted, kept or reported.
-func TestFold_AnAliasIsWithinTheNodeItStandsFor(t *testing.T) {
+func TestFold_AnAliasIsWithinTheNodeItRepresents(t *testing.T) {
 	t.Parallel()
 	reg := meetRegistry()
 	reg["type/ab-alias"] = &ir.Scalar{ID: "type/ab-alias", Base: &ir.TypeRef{Target: "type/ab"}}

@@ -32,13 +32,13 @@ var modelBoundsSchemas = []string{
 		"flat: {$ref: '#/components/schemas/Flat', default: {a: x}}}}",
 }
 
-// TestModelBounds_ValidateJoinsTheBoundsOfWhatAModelComposes holds
+// TestModelBounds_ValidateIntersectsTheBoundsOfWhatAModelComposes holds
 // pass.Validate to an instance meeting the bounds of every model it composes
 // along Base and Mixins: a composition whose joined bounds cross admits no
 // object, as a model writing them crossed does, and a default under the
 // composed minimum lies outside the bounds, as under its flat twin's, in either
 // order of the components.
-func TestModelBounds_ValidateJoinsTheBoundsOfWhatAModelComposes(t *testing.T) {
+func TestModelBounds_ValidateIntersectsTheBoundsOfWhatAModelComposes(t *testing.T) {
 	t.Parallel()
 	const at = "/components/schemas/"
 	inBothOrders(t, modelBoundsSchemas, func(t *testing.T, schemas []string) {
@@ -57,8 +57,9 @@ func TestModelBounds_ValidateJoinsTheBoundsOfWhatAModelComposes(t *testing.T) {
 }
 
 // TestModelBounds_EachModelStatesItsOwn holds the compiler to writing each
-// model's own bounds: a reader joins them, so a model composing another holds
-// only those its own schema writes, and the one it composes keeps its own.
+// model's own bounds: a reader intersects them, so a model composing another
+// holds only those its own schema writes, and the one it composes keeps its
+// own.
 func TestModelBounds_EachModelStatesItsOwn(t *testing.T) {
 	t.Parallel()
 	doc, _ := compileUnrefused(t, admissionSpec("3.1.0", "", modelBoundsSchemas...))

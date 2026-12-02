@@ -36,7 +36,7 @@ func TestFold_TwoEnumsCostTheirWidth(t *testing.T) {
 		got := stubbed.fold(decls)
 		irEnum, ok := reg[got.Type.Target].(*ir.Enum)
 		require.True(t, ok)
-		require.Len(t, irEnum.Members, count/2, "the two meet in the values they share")
+		require.Len(t, irEnum.Members, count/2, "the two intersect in the values they share")
 		require.Empty(t, *recorded)
 		least := testing.AllocsPerRun(1, func() { stubbed.fold(decls) })
 		for range 4 {
@@ -113,7 +113,7 @@ func TestFold_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		a, b   ir.TypeID
-		within ir.TypeID // the field's type, or "" where the two meet
+		within ir.TypeID // the field's type, or "" where the two intersect
 		values []ir.Value
 	}{
 		{a: "type/number-1,2", b: "type/integer-1", within: "type/integer-1"},
@@ -142,12 +142,12 @@ func TestFold_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 	}
 }
 
-// TestFold_ThreeEnumsMeetInTheNarrowestValueType pins three enums of value types
+// TestFold_ThreeEnumsIntersectInTheNarrowestValueType pins three enums of value types
 // one within the next, each pair sharing values, in every order: the field is an
 // enum of the value all three hold, of the narrowest value type. Where no value
 // type is within both others, no enum holds the three, so the field keeps the
 // one intersecting both, and each other is reported and kept, in every order.
-func TestFold_ThreeEnumsMeetInTheNarrowestValueType(t *testing.T) {
+func TestFold_ThreeEnumsIntersectInTheNarrowestValueType(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string

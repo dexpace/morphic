@@ -15,9 +15,9 @@ import (
 
 // RedeclaredWireNameTable is what a model's composition says of the wire names
 // more than one model declares: for each, the declaration its flattening takes
-// (ir.FlattenedProperties), which a model settled before holds folded from
-// every other its composition gives the name. A name one model alone declares
-// never decides a member twice, so a settlement reads none.
+// (ir.FlattenedProperties), which a model settled before holds taken into one
+// from every other its composition gives the name. A name one model alone
+// declares never decides a member twice, so a settlement reads none.
 type RedeclaredWireNameTable map[string]Declared
 
 // Declared is the declaration a flattening takes for one name, and where the
@@ -91,7 +91,7 @@ func (idx *ModelPropertyDeclarations) members(shared map[string]bool, inherited 
 // the model's property at pos, or appends one where pos is -1. A member only
 // the model declares keeps its identity (Merger.fold), and so does one it
 // declares beside an entry's where no other model holds the own declaration
-// identityDeclaration elects (heldAlone), so no order of them moves it (GitHub
+// identityDeclaration chooses (heldAlone), so no order of them moves it (GitHub
 // #1931). Any other takes an identity in the composed namespace
 // (composedMember), placed by where its declarations are written
 // (assembledFrom). Each report lists the member it decided (deciding).

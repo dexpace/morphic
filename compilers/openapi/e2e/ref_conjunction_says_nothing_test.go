@@ -12,11 +12,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestRefConjunction_SilentKeysBesideARefLeaveItTheReference holds that a key
+// TestRefConjunction_KeysSayingNothingBesideARefLeaveItTheReference holds that a key
 // saying nothing of the instance, a comment, an anchor or the schemas a
 // reference reaches, makes no conjunction beside a $ref: a property names the
 // target as a bare $ref does, and a component over a string is its alias.
-func TestRefConjunction_SilentKeysBesideARefLeaveItTheReference(t *testing.T) {
+func TestRefConjunction_KeysSayingNothingBesideARefLeaveItTheReference(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{"$comment: c", "$anchor: a", "$defs: {D: {type: string}}"} {
 		spec := admissionSpec("3.1.0", "", "Obj: {type: object, properties: {a: {type: string}}}",

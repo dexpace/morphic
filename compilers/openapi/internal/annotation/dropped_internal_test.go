@@ -100,12 +100,12 @@ func TestKeepSchemaKeyword_LeavesOutAnExtensionNoJSONHolds(t *testing.T) {
 	}
 }
 
-// TestValidationOnlyOf_KeepsWhatTheResidueNames holds what an entry's
-// validation-only keywords keep to those its residue names: an entry several
-// keywords combine into where it holds one of them, each with its report, and
-// none of another, whose report goes with it. An extension no JSON holds
-// inside a kept keyword is left out with its own warning.
-func TestValidationOnlyOf_KeepsWhatTheResidueNames(t *testing.T) {
+// TestValidationOnlyOf_KeepsOnlyTheKeywordsNamed holds what an entry's
+// validation-only keywords keep to those the kept keywords name: an entry
+// several keywords combine into where it holds one of them, each with its
+// report, and none of another, whose report goes with it. An extension no JSON
+// holds inside a kept keyword is left out with its own warning.
+func TestValidationOnlyOf_KeepsOnlyTheKeywordsNamed(t *testing.T) {
 	t.Parallel()
 	schema := standaloneSchema(schemaFromYAML(t, "type: array\nnot: {type: string}\nif: {minItems: 1}\nthen: {maxItems: 3}\n"+
 		"contains: {type: string, x-t: .nan}\nminContains: 1\nunevaluatedItems: false\n"))
@@ -182,8 +182,8 @@ func TestEntryKeyword_NamesTheKeywordAKeyIsKeptFor(t *testing.T) {
 }
 
 // TestRead_AFlattenedEntryReadsAsAConjunctOfItsOwn holds what Read takes of an
-// inline entry folded into the position: its validation-only keywords kept
-// apart as its own voice at its pointer, its xml and examples where the
+// inline entry flattened into the position: its validation-only keywords kept
+// apart as its own conjunct at its pointer, its xml and examples where the
 // position writes none, and what it could not keep among the position's.
 func TestRead_AFlattenedEntryReadsAsAConjunctOfItsOwn(t *testing.T) {
 	t.Parallel()
@@ -203,6 +203,6 @@ func TestRead_AFlattenedEntryReadsAsAConjunctOfItsOwn(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/0"), got.FlattenedEntries[0].At)
 	assert.Contains(t, got.FlattenedEntries[0].Unmodeled, "openapi:not", "the entry keeps its own")
 	assert.NotContains(t, got.Unmodeled, "openapi:not", "apart from what the position keeps")
-	assert.NotEmpty(t, got.Unkept, "what the entry could not keep stands with the position's")
+	assert.NotEmpty(t, got.Unkept, "what the entry could not keep is held with the position's")
 	assert.Empty(t, diags)
 }

@@ -213,10 +213,10 @@ func TestUnknownKeysIn_AttributesEachKeyAtItsOwnPointer(t *testing.T) {
 	assert.Empty(t, diags, "the rule table reports an unknown object key, so the census only keeps it")
 }
 
-// TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes exercises the bound. An
-// object writing more undeclared keys than MaxUnknownKeys keeps exactly that
+// TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes exercises the bound.
+// An object writing more undeclared keys than MaxUnknownKeys keeps exactly that
 // many and reports the remainder, which is what stops the discarded tail from
-// being the silent loss this census exists to end.
+// being the unreported loss this census exists to end.
 func TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes(t *testing.T) {
 	t.Parallel()
 	const over = MaxUnknownKeys + 3
@@ -246,11 +246,12 @@ func TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes(t *testing.T) {
 // KeepNodeInto's contract does not: a key whose value node is not in the
 // mapping.
 //
-// Everywhere else an absent node means the construct was never written, which is
-// why it records nothing and says nothing. Here the parser has already reported
-// the key as present, so an absent node means this reader could not reach one
-// the document does write — a merged-in key, in practice — and passing over it
-// would be the silent loss this census exists to end (GitHub #395).
+// Everywhere else an absent node means the construct was never written, which
+// is why it records nothing and says nothing. Here the parser has already
+// reported the key as present, so an absent node means this reader could not
+// reach one the document does write — a merged-in key, in practice — and
+// passing over it would be the unreported loss this census exists to end
+// (GitHub #395).
 func TestUnknownKeysIn_KeyWithNoSourceNodeIsReported(t *testing.T) {
 	t.Parallel()
 	obj := fakeObject{core: &fakeCore{keys: []string{"absent"}}, root: openapitest.YAMLDocument(t, "present: 1\n")}
@@ -369,9 +370,9 @@ func TestUnknownKeysNamed_DelegatesTheSameGrading(t *testing.T) {
 	assert.Empty(t, diags, "the rule table reports the key, so the census only keeps it")
 }
 
-// fakeObject is a parsed model standing in for the library's, so the census can
-// be driven at shapes no real document produces — an unsorted census, one past
-// the bound, and a core that keeps none.
+// fakeObject is a parsed model taking the place of the library's, so the census
+// can be driven at shapes no real document produces — an unsorted census, one
+// past the bound, and a core that keeps none.
 type fakeObject struct {
 	core any
 	root *yaml.Node
@@ -408,10 +409,10 @@ func TestTakeString_UnkeepableValueIsReportedAndRead(t *testing.T) {
 }
 
 // parserString returns what the parser makes of value written as the optional
-// string field info.summary, which the model names where TakeString reads one it
-// does not: the string it decodes, empty where the field is null or unset, and
-// whether it decodes the value as a string at all. The anchor x stands behind an
-// alias.
+// string field info.summary, which the model names where TakeString reads one
+// it does not: the string it decodes, empty where the field is null or unset,
+// and whether it decodes the value as a string at all. The anchor x sits behind
+// an alias.
 func parserString(t *testing.T, value string) (string, bool) {
 	t.Helper()
 	src := "openapi: 3.1.0\nx-a: &x hello\ninfo:\n  title: T\n  version: '1'\n  summary: " + value + "\npaths: {}\n"

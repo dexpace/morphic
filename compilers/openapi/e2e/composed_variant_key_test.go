@@ -111,16 +111,16 @@ func TestComposedVariantKey_TheVariantIsPlacedAtItsBranch(t *testing.T) {
 		atBranch := kindNode(t, doc, ir.TypeID(fmt.Sprintf("type/composed/components/schemas/X/allOf/1/oneOf/%d", i))).Common()
 		assert.Equal(t, jsontext.Pointer(fmt.Sprintf("/components/schemas/X/allOf/-/1/oneOf/%d", i)), minted.Provenance.Pointer,
 			"variant %d names its key's path", i)
-		assert.Equal(t, atBranch.Provenance.Position, minted.Provenance.Position, "variant %d stands where its branch is written", i)
+		assert.Equal(t, atBranch.Provenance.Position, minted.Provenance.Position, "variant %d sits where its branch is written", i)
 		assert.Equal(t, atBranch.Name, minted.Name, "variant %d is named by its branch", i)
 	}
 }
 
 // TestComposedVariantKey_EveryEntryAndPositionKeysApart holds the key to each
-// entry a union may stand on, first, middle and last, each beside a $ref to
-// it, to a union written at the position itself, whose key is the branch's,
-// and to a property's position, every key distinct and the document compiling
-// in either order (GitHub #2101).
+// entry a union may sit on, first, middle and last, each beside a $ref to it,
+// to a union written at the position itself, whose key is the branch's, and to
+// a property's position, every key distinct and the document compiling in
+// either order (GitHub #2101).
 func TestComposedVariantKey_EveryEntryAndPositionKeysApart(t *testing.T) {
 	t.Parallel()
 	union := "{properties: {p: {type: string}}, oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}"

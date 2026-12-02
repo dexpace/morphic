@@ -63,12 +63,12 @@ func composing(names ...string) string {
 
 // TestConflictOnce_IsReportedOncePerPairOfDeclarations pins how often a
 // conflict between two declarations is reported (GitHub #2059): once, however
-// many models compose both, where the declaration that lost is written,
-// naming each model composing them, and naming no node beside its place
-// however many do. Each distinct conflict stays: two pairs, one
-// pair over two members, one member between two pairs, and one pair two models
-// fold to opposite outcomes. Each report lists where the declaration it kept
-// is written and the member every model composing the pair decided, in order.
+// many models compose both, where the declaration passed over is written,
+// naming each model composing them, and naming no node beside its place however
+// many do. Each distinct conflict stays: two pairs, one pair over two members,
+// one member between two pairs, and one pair two models fold to opposite
+// outcomes. Each report lists where the declaration it kept is written and the
+// member every model composing the pair decided, in order.
 func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 	t.Parallel()
 	const (

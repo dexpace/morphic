@@ -54,9 +54,9 @@ func manyUsesOfOneChain(n int) string {
 }
 
 // TestAliasChains_ManyUsesOfOneChainFoldAlikePastSixtyFour pins a fold over an
-// alias chain of any length: each of 70 models keeps the alias its field
-// names over number, as those within 63 links do, where the 64th and later
-// kept number and reported types the merge does not compare.
+// alias chain of any length: each of 70 models keeps the alias its field names
+// over number, as those within 63 aliases do, where the 64th and later kept
+// number and reported types the merge does not compare.
 func TestAliasChains_ManyUsesOfOneChainFoldAlikePastSixtyFour(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, manyUsesOfOneChain(70))
@@ -163,22 +163,22 @@ func defaultOverAFarBound(n int) string {
 }
 
 // TestAliasChains_ADefaultOutsideAFarBoundIsFoundThroughAnyChain pins the
-// pass's chain: a default the far link's bound refuses draws
-// pass/default-outside-type over 70 and 200 links, as over 60, where the
+// pass's chain: a default the far alias's bound refuses draws
+// pass/default-outside-type over 70 and 200 aliases, as over 60, where the
 // pass's walk cut at 64 hops drew nothing.
 func TestAliasChains_ADefaultOutsideAFarBoundIsFoundThroughAnyChain(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{60, 70, 200} {
 		_, diags := parseVerified(t, defaultOverAFarBound(n))
 
-		assert.Equal(t, 1, countCode(diags, "pass/default-outside-type", "/components/schemas/M/properties/f"), "%d links", n)
+		assert.Equal(t, 1, countCode(diags, "pass/default-outside-type", "/components/schemas/M/properties/f"), "%d aliases", n)
 	}
 }
 
-// sharedLinkPastSixtyFour is a chain of n aliases of integer and, beside its
-// head, an alias K of its link I(far), each a field of W folded against the
+// sharedAliasPastSixtyFour is a chain of n aliases of integer and, beside its
+// head, an alias K of its alias I(far), each a field of W folded against the
 // other: the fold reads where the two chains meet and what each adds there.
-func sharedLinkPastSixtyFour(n, far int) string {
+func sharedAliasPastSixtyFour(n, far int) string {
 	var b strings.Builder
 	b.WriteString("    I0: {type: integer, description: alias 0}\n")
 	for i := 1; i < n; i++ {
@@ -203,24 +203,25 @@ func foldReports(diags []ir.Diagnostic, pointer string, head ir.TypeID) []string
 	return out
 }
 
-// TestAliasChains_ASharedLinkIsReadAtAnyDepth pins sharedAlias and
-// relateAliasChainTo on a long chain: the fold of a chain's head beside an alias of its far link
-// gives the same field, the head, alike to the alias and the least, and the
-// same reports at 70 and 200 links as at 60, where past 64 the cut chain read
-// as no alias of the link, so the fold reported types it does not compare.
-func TestAliasChains_ASharedLinkIsReadAtAnyDepth(t *testing.T) {
+// TestAliasChains_ASharedAliasIsReadAtAnyDepth pins sharedAlias and
+// relateAliasChainTo on a long chain: the fold of a chain's head beside an
+// alias of its far end gives the same field, the head, alike to the alias and
+// the least, and the same reports at 70 and 200 aliases as at 60, where past 64
+// the cut chain read as no alias of that node, so the fold reported types it
+// does not compare.
+func TestAliasChains_ASharedAliasIsReadAtAnyDepth(t *testing.T) {
 	t.Parallel()
 	const at = "/components/schemas/W/allOf/0/properties/f"
-	control, controlDiags := parseVerified(t, sharedLinkPastSixtyFour(60, 0))
+	control, controlDiags := parseVerified(t, sharedAliasPastSixtyFour(60, 0))
 	want := memberOf(t, modelNamed(t, control, "W"), "f")
-	require.Equal(t, componentID("I59"), want.Type.Target, "the head at 60 links")
+	require.Equal(t, componentID("I59"), want.Type.Target, "the head at 60 aliases")
 	wantReports := foldReports(controlDiags, at, componentID("I59"))
-	require.NotEmpty(t, wantReports, "the fold reports at 60 links")
+	require.NotEmpty(t, wantReports, "the fold reports at 60 aliases")
 	for _, n := range []int{70, 200} {
-		doc, diags := parseVerified(t, sharedLinkPastSixtyFour(n, 0))
+		doc, diags := parseVerified(t, sharedAliasPastSixtyFour(n, 0))
 
 		head := componentID(fmt.Sprintf("I%d", n-1))
-		assert.Equal(t, head, memberOf(t, modelNamed(t, doc, "W"), "f").Type.Target, "%d links take the head, as 60 do", n)
-		assert.Equal(t, wantReports, foldReports(diags, at, head), "%d links report what 60 do", n)
+		assert.Equal(t, head, memberOf(t, modelNamed(t, doc, "W"), "f").Type.Target, "%d aliases take the head, as 60 do", n)
+		assert.Equal(t, wantReports, foldReports(diags, at, head), "%d aliases report what 60 do", n)
 	}
 }

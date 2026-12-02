@@ -15,10 +15,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestFold_DifferingDescriptionsKeepTheLater pins a merge outcome
-// that is reported without being a conflict: two entries describing the same
-// field differently cannot both be kept, so the later wins, the loss is
-// announced rather than silent, and the losing declaration is kept whole.
+// TestFold_DifferingDescriptionsKeepTheLater pins a merge outcome that is
+// reported without being a conflict: two entries describing the same field
+// differently cannot both be kept, so the later is chosen, the loss is
+// announced rather than left unreported, and the passed-over declaration is
+// kept whole.
 func TestFold_DifferingDescriptionsKeepTheLater(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(nil)
@@ -31,7 +32,7 @@ func TestFold_DifferingDescriptionsKeepTheLater(t *testing.T) {
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, ir.SeverityInfo, (*recorded)[0].Severity)
 	assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
-	assert.Equal(t, jsontext.Pointer("/first"), (*recorded)[0].Provenance.Pointer, "at the declaration that lost")
+	assert.Equal(t, jsontext.Pointer("/first"), (*recorded)[0].Provenance.Pointer, "at the declaration passed over")
 	assert.Contains(t, (*recorded)[0].Message, `"id"`)
 	assert.Contains(t, (*recorded)[0].Message, "description")
 	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[passedOverDeclarationKey+"/first"].Value)
@@ -67,7 +68,7 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 		name     string
 		dst, src ir.Docs
 		want     ir.Docs
-		detail   string // empty when nothing is lost
+		detail   string // empty when nothing is passed over
 	}{
 		{"summary, dst empty", summary(""), summary("B"), summary("B"), ""},
 		{"summary, src empty", summary("A"), summary(""), summary("A"), ""},

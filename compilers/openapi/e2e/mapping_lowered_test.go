@@ -111,9 +111,9 @@ func schemaKeywordCases(t *testing.T) []readCase {
 	return cases
 }
 
-// structureCases are the places a discriminator stands that a keyword alone
-// does not decide: a component, a definition, what a $ref reaches or stands
-// beside, an election's loser, and what the operation walk lowers.
+// structureCases are the places a discriminator sits that a keyword alone does
+// not decide: a component, a definition, what a $ref reaches or sits beside, a
+// choice's passed-over declaration, and what the operation walk lowers.
 func structureCases() []readCase {
 	response := "{description: x, content: {application/json: {schema: " + namesT + "}}}"
 	return []readCase{
@@ -186,8 +186,8 @@ func structureCases() []readCase {
 
 // TestMappingTargets_TheLoadPhaseResolvesEveryEntryItReaches holds the load
 // phase's resolution of mapping targets to what the lowering reads: wherever a
-// discriminator stands that the model or a $ref's chain reaches, the finding in
-// a target is reported, as a $ref's is. The lowering reads some of those
+// discriminator sits that the model or a $ref's chain reaches, the finding in a
+// target is reported, as a $ref's is. The lowering reads some of those
 // positions and not others, as each row's answer shows, and what it reads is
 // never left to what it lowered first (GitHub #757). The keyword rows come from
 // the parser's model, so a keyword it comes to read reddens a row.

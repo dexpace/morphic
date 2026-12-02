@@ -103,10 +103,10 @@ func TestKeywordScope_EntriesAgreeingOnAKeywordFoldItApartFromAnother(t *testing
 	}
 }
 
-// silentNodeShape is what a test of a silent applicator compares of a node:
-// its kind and base, what it keeps, under which reason, and the heuristic
+// saysNothingNodeShape is what a test of an applicator saying nothing compares of a
+// node: its kind and base, what it keeps, under which reason, and the heuristic
 // that chose its kind, if any.
-type silentNodeShape struct {
+type saysNothingNodeShape struct {
 	Kind     ir.TypeKind
 	Base     ir.TypeID
 	Kept     map[string]ir.UnmodeledReason
@@ -114,12 +114,12 @@ type silentNodeShape struct {
 	Diags    []string
 }
 
-// silentShapeOf compiles schema as the component Use and reads its node.
-func silentShapeOf(t *testing.T, schema string) silentNodeShape {
+// saysNothingShapeOf compiles schema as the component Use and reads its node.
+func saysNothingShapeOf(t *testing.T, schema string) saysNothingNodeShape {
 	t.Helper()
 	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", "Use: "+schema))
 	td := kindNode(t, doc, componentID("Use"))
-	shape := silentNodeShape{Kind: td.Kind(), Kept: keptOn(td), Inferred: td.Common().Provenance.Inferred}
+	shape := saysNothingNodeShape{Kind: td.Kind(), Kept: keptOn(td), Inferred: td.Common().Provenance.Inferred}
 	if scalar, ok := td.(*ir.Scalar); ok && scalar.Base != nil {
 		shape.Base = scalar.Base.Target
 	}
@@ -138,7 +138,7 @@ func silentShapeOf(t *testing.T, schema string) silentNodeShape {
 // (docs/compilers/openapi.md#shape-applicator).
 func TestKeywordScope_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T) {
 	t.Parallel()
-	for silent, empty := range map[string]string{
+	for saysNothing, empty := range map[string]string{
 		"{items: {$comment: c}}":                          "{items: {}}",
 		"{items: {$anchor: a}}":                           "{items: {}}",
 		"{items: {$defs: {Z: {type: string}}}}":           "{items: {}}",
@@ -147,7 +147,7 @@ func TestKeywordScope_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T
 		"{allOf: [{items: {$comment: c}}]}":               "{allOf: [{items: {}}]}",
 		"{allOf: [{additionalProperties: {$anchor: a}}]}": "{allOf: [{additionalProperties: {}}]}",
 	} {
-		assert.Equal(t, silentShapeOf(t, empty), silentShapeOf(t, silent), "%s lowers as %s", silent, empty)
+		assert.Equal(t, saysNothingShapeOf(t, empty), saysNothingShapeOf(t, saysNothing), "%s lowers as %s", saysNothing, empty)
 	}
 	for _, typed := range []string{
 		"{items: {description: d}}",
@@ -156,7 +156,7 @@ func TestKeywordScope_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T
 		"{items: {unevaluatedProperties: false}}",
 		"{items: {$comment: c, description: d}}",
 	} {
-		assert.Equal(t, ir.KindList, silentShapeOf(t, typed).Kind, "%s stays a list", typed)
+		assert.Equal(t, ir.KindList, saysNothingShapeOf(t, typed).Kind, "%s stays a list", typed)
 	}
 }
 
@@ -226,7 +226,7 @@ func TestKeywordScope_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
 // a $ref and a oneOf it is kept and masks no kind, so the union's branches are
 // judged against the $ref's array as where the keyword is written beside the
 // allOf, and so where the union and the keyword are entries of an entry. On the
-// one entry of a lone entry it stands in place twice over and expands as on a
+// one entry of a lone entry it takes its place twice over and expands as on a
 // lone entry, and through such a wrapper beside a $ref it is kept as on an
 // entry there, the position composing the $ref.
 func TestKeywordScope_AnEntrysDynamicRefIsReadAsTheCompositionListsIt(t *testing.T) {
@@ -337,59 +337,59 @@ func loopWritten(t *testing.T, version string, schemas []string) entryWritten {
 	return got
 }
 
-// TestKeywordScope_AClosedChainOfPureLinksIsAReferenceLoop holds GitHub #2042's
-// reproduction: an allOf with one entry, a reference, writing nothing else
-// but what says nothing of the instance, notes, identifiers, meta keywords,
+// TestKeywordScope_AClosedChainOfPureHopsIsAReferenceLoop holds GitHub #2042's
+// reproduction: an allOf with one entry, a reference, writing nothing else but
+// what says nothing of the instance, notes, identifiers, meta keywords,
 // extensions and keywords at the value their dialect equates with their
-// absence, is a link of a $ref chain, so a closed chain of such links, bare
-// $refs among them, is the loop a bare $ref chain is, an openapi/cyclic-ref
-// error lowering to the top type, in either declaration order
+// absence, is a hop of a $ref chain, so a closed chain of such hops, bare $refs
+// among them, is the loop a bare $ref chain is, an openapi/cyclic-ref error
+// lowering to the top type, in either declaration order
 // (docs/compilers/openapi.md#reference-cycles).
-func TestKeywordScope_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
+func TestKeywordScope_AClosedChainOfPureHopsIsAReferenceLoop(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
-	link := func(name string) string { return "{allOf: [{" + ref(name) + "}]}" }
+	hop := func(name string) string { return "{allOf: [{" + ref(name) + "}]}" }
 	for _, tc := range []struct {
 		name     string
 		versions []string
 		links    []string
 		bare     []string
 	}{
-		{"a self-link", bothVersions, []string{"C: " + link("C")}, []string{"C: {" + ref("C") + "}"}},
-		{"a self-link beside a note", onlyDialect, []string{"C: {allOf: [{" + ref("C") + "}], description: d}"},
+		{"a self-hop", bothVersions, []string{"C: " + hop("C")}, []string{"C: {" + ref("C") + "}"}},
+		{"a self-hop beside a note", onlyDialect, []string{"C: {allOf: [{" + ref("C") + "}], description: d}"},
 			[]string{"C: {" + ref("C") + ", description: d}"}},
-		{"a self-link beside an anchor, a comment and an extension", onlyDialect,
+		{"a self-hop beside an anchor, a comment and an extension", onlyDialect,
 			[]string{"C: {allOf: [{" + ref("C") + "}], $anchor: c, $comment: k, x-a: 1}"},
 			[]string{"C: {" + ref("C") + ", $anchor: c, $comment: k, x-a: 1}"}},
-		{"two links", bothVersions, []string{"A: " + link("B"), "B: " + link("A")},
+		{"two hops", bothVersions, []string{"A: " + hop("B"), "B: " + hop("A")},
 			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
-		{"a link and a bare $ref", bothVersions, []string{"A: {" + ref("B") + "}", "B: " + link("A")},
+		{"a hop and a bare $ref", bothVersions, []string{"A: {" + ref("B") + "}", "B: " + hop("A")},
 			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
-		{"a reference into a self-link", bothVersions, []string{"R: {" + ref("C") + "}", "C: " + link("C")},
+		{"a reference into a self-hop", bothVersions, []string{"R: {" + ref("C") + "}", "C: " + hop("C")},
 			[]string{"R: {" + ref("C") + "}", "C: {" + ref("C") + "}"}},
-		{"two links beside keywords at their absent value", onlyDialect,
+		{"two hops beside keywords at their absent value", onlyDialect,
 			[]string{"A: {allOf: [{" + ref("B") + "}], uniqueItems: false}", "B: {allOf: [{" + ref("A") + "}], minLength: 0}"},
 			[]string{"A: {" + ref("B") + ", uniqueItems: false}", "B: {" + ref("A") + ", minLength: 0}"}},
-		{"a self-link beside a boolean bound at its absent value", []string{"3.0.3"},
+		{"a self-hop beside a boolean bound at its absent value", []string{"3.0.3"},
 			[]string{"C: {allOf: [{" + ref("C") + "}], exclusiveMinimum: false}"}, []string{"C: {" + ref("C") + "}"}},
-		{"a link nested in a single entry", bothVersions, []string{"A: {allOf: [{allOf: [{" + ref("B") + "}]}]}", "B: " + link("A")},
+		{"a hop nested in a single entry", bothVersions, []string{"A: {allOf: [{allOf: [{" + ref("B") + "}]}]}", "B: " + hop("A")},
 			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
-		{"a link beside a true entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, true]}", "B: " + link("A")},
+		{"a hop beside a true entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, true]}", "B: " + hop("A")},
 			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
-		{"a link beside a note entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, {description: d}]}", "B: " + link("A")},
+		{"a hop beside a note entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, {description: d}]}", "B: " + hop("A")},
 			[]string{"A: {" + ref("B") + ", description: d}", "B: {" + ref("A") + "}"}},
-		{"a link beside a comment entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, {$comment: c}]}", "B: " + link("A")},
+		{"a hop beside a comment entry", onlyDialect, []string{"A: {allOf: [{" + ref("B") + "}, {$comment: c}]}", "B: " + hop("A")},
 			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
-		{"a link beside a note entry, as beside the allOf", []string{"3.0.3"},
-			[]string{"A: {allOf: [{" + ref("B") + "}, {description: d}]}", "B: " + link("A")},
+		{"a hop beside a note entry, as beside the allOf", []string{"3.0.3"},
+			[]string{"A: {allOf: [{" + ref("B") + "}, {description: d}]}", "B: " + hop("A")},
 			[]string{"A: {allOf: [{" + ref("B") + "}], description: d}", "B: {" + ref("A") + "}"}},
-		{"a link of two entries alike", bothVersions, []string{"A: {allOf: [{" + ref("B") + "}, {" + ref("B") + "}]}", "B: " + link("A")},
+		{"a hop of two entries alike", bothVersions, []string{"A: {allOf: [{" + ref("B") + "}, {" + ref("B") + "}]}", "B: " + hop("A")},
 			[]string{"A: {" + ref("B") + "}", "B: {" + ref("A") + "}"}},
-		{"a link of two entries alike beside a note", onlyDialect,
-			[]string{"A: {allOf: [{" + ref("B") + "}, {" + ref("B") + "}], description: d}", "B: " + link("A")},
+		{"a hop of two entries alike beside a note", onlyDialect,
+			[]string{"A: {allOf: [{" + ref("B") + "}, {" + ref("B") + "}], description: d}", "B: " + hop("A")},
 			[]string{"A: {" + ref("B") + ", description: d}", "B: {" + ref("A") + "}"}},
-		{"a link whose entry writes a keyword at its absent value", onlyDialect,
-			[]string{"A: {allOf: [{" + ref("B") + ", minLength: 0}]}", "B: " + link("A")},
+		{"a hop whose entry writes a keyword at its absent value", onlyDialect,
+			[]string{"A: {allOf: [{" + ref("B") + ", minLength: 0}]}", "B: " + hop("A")},
 			[]string{"A: {" + ref("B") + ", minLength: 0}", "B: {" + ref("A") + "}"}},
 	} {
 		for _, version := range tc.versions {
@@ -409,13 +409,13 @@ func TestKeywordScope_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
 	}
 }
 
-// TestKeywordScope_AnEntryWritingBesideItsRefIsNoLink holds an allOf entry
+// TestKeywordScope_AnEntryWritingBesideItsRefIsNoHop holds an allOf entry
 // writing what says something beside its $ref, as 3.0 applies it too, to the
-// reading of the same keyword beside the allOf: no link of a reference chain,
-// so a loop through it is a composition read to its fixpoint, `KA` the
-// `string` keeping its $ref and `WA`, `WB` the composition cycle, in either
-// declaration order (docs/compilers/openapi.md#reference-cycles).
-func TestKeywordScope_AnEntryWritingBesideItsRefIsNoLink(t *testing.T) {
+// reading of the same keyword beside the allOf: no hop of a reference chain, so
+// a loop through it is a composition read to its fixpoint, `KA` the `string`
+// keeping its $ref and `WA`, `WB` the composition cycle, in either declaration
+// order (docs/compilers/openapi.md#reference-cycles).
+func TestKeywordScope_AnEntryWritingBesideItsRefIsNoHop(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	member := "properties: {p: {type: string}}"
@@ -454,13 +454,13 @@ func TestKeywordScope_AnEntryWritingBesideItsRefIsNoLink(t *testing.T) {
 	}
 }
 
-// TestKeywordScope_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites holds a
-// $ref writing a kind beside it on a loop a pure link closes, the link spelt
-// alone or beside a silent entry, to its bare twin: the loop is reported once,
-// and the member lowers from the keywords beside its $ref, keeping the $ref,
-// as the same member on a loop of bare $refs does
+// TestKeywordScope_ABareRefWritingBesideItOnAHopLoopKeepsWhatItWrites holds a
+// $ref writing a kind beside it on a loop a pure hop closes, the hop spelt
+// alone or beside an entry saying nothing, to its bare twin: the loop is
+// reported once, and the member lowers from the keywords beside its $ref,
+// keeping the $ref, as the same member on a loop of bare $refs does
 // (docs/compilers/openapi.md#reference-cycles).
-func TestKeywordScope_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites(t *testing.T) {
+func TestKeywordScope_ABareRefWritingBesideItOnAHopLoopKeepsWhatItWrites(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	for _, tc := range []struct {
@@ -486,13 +486,13 @@ func TestKeywordScope_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites(t *tes
 	}
 }
 
-// TestKeywordScope_ALoopThroughALinkIsReadByKind holds a loop closing through
-// a link, spelt alone, beside a silent entry or a note, or nested, while the
-// other member writes a kind beside the allOf or on an entry: no pure link
-// loop, so no openapi/cyclic-ref, and read to its greatest fixpoint by kind,
-// NA is the string keeping its $ref and NB stands over NA, no kind lost, in
-// either declaration order (docs/compilers/openapi.md#reference-cycles).
-func TestKeywordScope_ALoopThroughALinkIsReadByKind(t *testing.T) {
+// TestKeywordScope_ALoopThroughAHopIsReadByKind holds a loop closing through a
+// hop, spelt alone, beside an entry saying nothing or a note, or nested, while
+// the other member writes a kind beside the allOf or on an entry: no pure hop
+// loop, so no openapi/cyclic-ref, and read to its greatest fixpoint by kind, NA
+// is the string keeping its $ref and NB sits over NA, no kind lost, in either
+// declaration order (docs/compilers/openapi.md#reference-cycles).
+func TestKeywordScope_ALoopThroughAHopIsReadByKind(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	kinds := map[string]string{
@@ -523,7 +523,7 @@ func TestKeywordScope_ALoopThroughALinkIsReadByKind(t *testing.T) {
 							"/components/schemas/NA/allOf/0"), "which admits every kind there, so what its other conjuncts say decides")
 						na := requireComponentScalar(t, doc, "NA", ir.PrimitiveTypeID(ir.PrimitiveString))
 						assert.Equal(t, degradedKept("openapi:$ref"), keptOn(na), "NA keeps its $ref")
-						assert.Empty(t, keptOn(requireComponentScalar(t, doc, "NB", componentID("NA"))), "NB stands over NA")
+						assert.Empty(t, keptOn(requireComponentScalar(t, doc, "NB", componentID("NA"))), "NB sits over NA")
 					})
 				})
 			}
@@ -531,12 +531,12 @@ func TestKeywordScope_ALoopThroughALinkIsReadByKind(t *testing.T) {
 	}
 }
 
-// TestKeywordScope_ALinkEveryEntryOfWhichIsOnTheCycleIsALink holds the second
-// form of a pure link: an allOf every entry of which lies on the cycle closes
-// it as one, so the chain is a reference loop, each member the top type keeping
+// TestKeywordScope_AHopEveryEntryOfWhichIsOnTheCycleIsAHop holds the second
+// form of a pure hop: an allOf every entry of which lies on the cycle closes it
+// as one, so the chain is a reference loop, each member the top type keeping
 // none of its $refs and each finding the loop's error, the same in either
 // declaration order.
-func TestKeywordScope_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
+func TestKeywordScope_AHopEveryEntryOfWhichIsOnTheCycleIsAHop(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"A: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}",

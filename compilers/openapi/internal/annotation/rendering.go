@@ -15,11 +15,11 @@ import (
 // jsontext's own limit.
 const maxRenderingDepth = maxRawDepth
 
-// CanonicalRendering is value as two writings of one keyword are compared:
-// its JSON with each object's members in name order, every other token as
-// written, so `1` and `1.0` stay two values and an array keeps its order. A
-// value that is no JSON renders as itself, alike only to the same bytes. It
-// reads value once and writes each byte of it once.
+// CanonicalRendering is value as two written values of one keyword are
+// compared: its JSON with each object's members in name order, every other
+// token as written, so `1` and `1.0` stay two values and an array keeps its
+// order. A value that is no JSON renders as itself, alike only to the same
+// bytes. It reads value once and writes each byte of it once.
 func CanonicalRendering(value jsontext.Value) string {
 	nodes, err := readRendering(value)
 	if err != nil {
@@ -32,7 +32,7 @@ func CanonicalRendering(value jsontext.Value) string {
 }
 
 // RenderedAlike reports whether a and b render alike (CanonicalRendering), as
-// two writings of one keyword are compared.
+// two written values of one keyword are compared.
 func RenderedAlike(a, b jsontext.Value) bool {
 	return CanonicalRendering(a) == CanonicalRendering(b)
 }

@@ -194,15 +194,15 @@ func viewOfPair(doc *ir.Document, diags []ir.Diagnostic, name string) pairView {
 // isInfo reports whether finding, a severity and a code, is an info.
 func isInfo(finding string) bool { return strings.HasPrefix(finding, string(ir.SeverityInfo)+" ") }
 
-// TestElection_AUnionPairLowersAlikeInEverySpelling holds that a oneOf and an
-// anyOf, of each pair above, beside each body above or none, lower alike in
-// the flat spelling and the six allOf spellings, in either order of the
-// entries, the branches, the keywords and the components: the same kind of
-// node, the same variants, each as what it is, the same keys kept with the
-// same reasons and the same findings, wherever each stands (GitHub #2011,
-// #2108, #2109, #2111, #2112). A spelling writing one union flat and the other
-// on an entry is held in union_beside_body_test.go.
-func TestElection_AUnionPairLowersAlikeInEverySpelling(t *testing.T) {
+// TestChoice_AUnionPairLowersAlikeInEverySpelling holds that a oneOf and an
+// anyOf, of each pair above, beside each body above or none, lower alike in the
+// flat spelling and the six allOf spellings, in either order of the entries,
+// the branches, the keywords and the components: the same kind of node, the
+// same variants, each as what it is, the same keys kept with the same reasons
+// and the same findings, wherever each sits (GitHub #2011, #2108, #2109, #2111,
+// #2112). A spelling writing one union flat and the other on an entry is held
+// in union_beside_body_test.go.
+func TestChoice_AUnionPairLowersAlikeInEverySpelling(t *testing.T) {
 	t.Parallel()
 	for _, body := range pairBodies {
 		t.Run(body.name, func(t *testing.T) {

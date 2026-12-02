@@ -35,8 +35,8 @@ type apartCase struct {
 var apartCases = []apartCase{
 	{"one keyword", "X1: {allOf: [{type: string, minimum: 1}], minimum: 2}", componentID("X1"),
 		map[string]string{"minimum": "2"}, "openapi:allOf/0", map[string]any{"minimum": 1.0}, "/components/schemas/X1/allOf/0"},
-	// A number as text holds its bounds verbatim, and the two writers meet,
-	// so the node keeps the value they meet in alone.
+	// A number as text holds its bounds verbatim, and the two conjuncts
+	// intersect, so the node keeps the value they intersect in alone.
 	{"a number as text", "X2: {allOf: [{type: string, format: double, minimum: 1}], minimum: 2}", componentID("X2"),
 		map[string]string{"minimum": "2"}, "", nil, ""},
 	{"two keywords", "X3: {allOf: [{type: string, minimum: 1, maximum: 5}], minimum: 2, maximum: 6}", componentID("X3"),
@@ -180,7 +180,7 @@ func TestPrincipalApart_AnExclusiveFlagSettlesWithItsBound(t *testing.T) {
 }
 
 // TestPrincipalApart_AParameterSchemaHoldsBoth pins the rule at a parameter's
-// schema, whose node stands for the parameter.
+// schema, whose node represents the parameter.
 func TestPrincipalApart_AParameterSchemaHoldsBoth(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths:\n  /a:\n    get:\n"+
@@ -192,12 +192,13 @@ func TestPrincipalApart_AParameterSchemaHoldsBoth(t *testing.T) {
 	assert.JSONEq(t, `{"minimum":1}`, string(unmodeledEntry(t, held, "openapi:allOf/0").Value))
 }
 
-// TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt pins the report of
-// a principal's keyword kept under its entry's key where the position owns no
-// node: the parameter keeps it beneath its schema's scope, so the report names
-// the entry's path, which that key ends in, and no key the parameter lacks. The
-// keyword is one no dialect defines, which folds nowhere, so the node's ledger
-// settles the two writings; a keyword that folds is compared by its writers.
+// TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt pins the report
+// of a principal's keyword kept under its entry's key where the position owns
+// no node: the parameter keeps it beneath its schema's scope, so the report
+// names the entry's path, which that key ends in, and no key the parameter
+// lacks. The keyword is one no dialect defines, which folds nowhere, so the
+// node's pending keeps settle the two conjuncts' values; a keyword that folds
+// is compared by its conjuncts.
 func TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths:\n  /a:\n    get:\n"+

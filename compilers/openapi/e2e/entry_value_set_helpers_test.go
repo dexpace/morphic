@@ -23,12 +23,12 @@ import (
 var entryIndexed = regexp.MustCompile(`/allOf/[0-9]+$`)
 
 // requireNoEntryIndexedType holds that no type of doc has an ID or a source
-// pointer ending at an entry of an allOf, so none stands at an entry where it
-// is the position that owns the node.
+// pointer ending at an entry of an allOf, so none sits at an entry where it is
+// the position that owns the node.
 func requireNoEntryIndexedType(t *testing.T, doc *ir.Document) {
 	t.Helper()
 	for _, id := range slices.Sorted(maps.Keys(doc.Types)) {
-		assert.False(t, entryIndexed.MatchString(string(id)), "%s stands at an entry of an allOf", id)
+		assert.False(t, entryIndexed.MatchString(string(id)), "%s sits at an entry of an allOf", id)
 		at := string(doc.Types[id].Common().Provenance.Pointer)
 		assert.False(t, entryIndexed.MatchString(at), "%s is lowered from the entry at %s", id, at)
 	}
@@ -54,7 +54,7 @@ var entryKeyOnly = regexp.MustCompile(`^openapi:allOf/[0-9]+$`)
 // keptSetAsBeside rewrites, on every node of doc, an allOf entry kept whole
 // that writes keyword alone as the keyword kept where it is written beside the
 // allOf: under its own key, its value unwrapped, at its own pointer. A closed
-// empty Enum keeps the value set it elects under the key it is written at, so
+// empty Enum keeps the value set it chooses under the key it is written at, so
 // two spellings of one conjunction differ by that key alone.
 func keptSetAsBeside(t *testing.T, doc *ir.Document, keyword string) {
 	t.Helper()

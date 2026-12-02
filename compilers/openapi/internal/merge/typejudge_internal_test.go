@@ -204,7 +204,7 @@ func judgeRegistry() map[ir.TypeID]ir.TypeDef {
 }
 
 // valueTypedEnums adds enums whose value types differ: t/enum-<kind>-<values>,
-// their values joined.
+// their values combined.
 func valueTypedEnums(reg map[ir.TypeID]ir.TypeDef) {
 	for _, e := range []struct {
 		kind   ir.PrimitiveKind
@@ -287,7 +287,7 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"bare int32 against an enum none of whose members it admits", primitive(ir.PrimitiveInt32), "type/enum-big", relDisjoint},
 		{"an enum with no members against an overlapping kind", "type/enum-none", primitive(ir.PrimitiveInt32), relDisjoint},
 		{"an enum against a kind with no judge", "type/enum-str", primitive(ir.PrimitiveBytes), relOverlap},
-		{"an enum of bytes against a format no member meets", "type/enum-bytes", primitive(ir.PrimitiveUUID), relDisjoint},
+		{"an enum of bytes against a format no member intersects", "type/enum-bytes", primitive(ir.PrimitiveUUID), relDisjoint},
 		{"an enum of string over bare string", "type/enum-str", primitive(ir.PrimitiveString), firstTypeIsNarrower},
 		{"bare string under an enum of string", primitive(ir.PrimitiveString), "type/enum-str", secondTypeIsNarrower},
 		{"an enum against another family", "type/enum-str", primitive(ir.PrimitiveInteger), relDisjoint},
@@ -363,8 +363,8 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a narrower element, the other way", "type/list-i32", "type/list-int-null", firstTypeIsNarrower},
 		{"a narrower element that admits null the broader does not", "type/list-int", "type/list-i32-null", relIntersect},
 		{"one element admitting null and the other not", "type/list-i32-null", "type/list-i32", secondTypeIsNarrower},
-		{"a loser-only constraint", "type/list-int-min", "type/list-i32", relIntersect},
-		{"a winner-only constraint", "type/list-int", "type/list-i32-min", secondTypeIsNarrower},
+		{"a passed-over-only constraint", "type/list-int-min", "type/list-i32", relIntersect},
+		{"a chosen-only constraint", "type/list-int", "type/list-i32-min", secondTypeIsNarrower},
 		{"the same constraint on both", "type/list-int-min", "type/list-i32-min", secondTypeIsNarrower},
 		{"two lists alike, declared apart", "type/list-i32", "type/list-i32-twin", relSame},
 		{"two hoisted copies of one list", "type/list-i32-h1", "type/list-i32-h2", relSame},
@@ -390,7 +390,7 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"two opaque scalars, one described", "type/scalar-opaque", "type/scalar-opaque-doc", relSame},
 		{"an enum within another", "type/enum-str", "type/enum-ab", firstTypeIsNarrower},
 		{"an enum within another saying its shared member otherwise", "type/enum-str", "type/enum-ab-doc", relOverlap},
-		{"two lists of lists whose elements meet", "type/lists-min", "type/lists-max", relIntersect},
+		{"two lists of lists whose elements intersect", "type/lists-min", "type/lists-max", relIntersect},
 		{"two lists of lists, one element tighter", "type/lists-min2", "type/lists-min", firstTypeIsNarrower},
 		{"two maps of one value, each adding a bound", "type/map-min", "type/map-max", relIntersect},
 		{"two maps of one value, one constrained", "type/map-min", "type/map-bare", firstTypeIsNarrower},
@@ -433,16 +433,16 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"an alias of an enum no member of which a kind admits", "type/alias-enum-str-max", primitive(ir.PrimitiveUUID), relDisjoint},
 		{"an alias of a const a kind refuses", "type/alias-lit-a-max", primitive(ir.PrimitiveInteger), relDisjoint},
 		{"an alias of a const a kind admits", "type/alias-lit-a-max", primitive(ir.PrimitiveString), firstTypeIsNarrower},
-		{"an alias of an enum against a node of a kind no member meets", "type/alias-enum-big-max", "type/scalar-i32-doc", relDisjoint},
+		{"an alias of an enum against a node of a kind no member intersects", "type/alias-enum-big-max", "type/scalar-i32-doc", relDisjoint},
 		{"an alias of an enum against the enum", "type/alias-enum-ab", "type/enum-ab", firstTypeIsNarrower},
-		{"an alias of an enum against one it meets", "type/alias-enum-ab", "type/enum-bc", relIntersect},
-		{"an alias of a list against one it meets", "type/alias-list-i32-min", "type/list-i32-max", relIntersect},
-		{"an alias of a time scalar holding a bound a time meets", "type/lit-time", "type/alias-scalar-time", firstTypeIsNarrower},
+		{"an alias of an enum against one it intersects", "type/alias-enum-ab", "type/enum-bc", relIntersect},
+		{"an alias of a list against one it intersects", "type/alias-list-i32-min", "type/list-i32-max", relIntersect},
+		{"an alias of a time scalar holding a bound a time intersects", "type/lit-time", "type/alias-scalar-time", firstTypeIsNarrower},
 		{"an alias of a time holding docs a time scalar gives otherwise", "type/alias-lit-time-doc", "type/scalar-time-doc", relOverlap},
 		{"two aliases of one list saying it otherwise, judged as two scalars", "type/alias-list-i32-min", "type/alias-list-i32-min-doc", relSame},
 		{"a time against an alias of a time scalar the view cannot read", "type/lit-time", "type/alias-time-ref", relOverlap},
 		{"two enums differing in closedness", "type/enum-str", "type/enum-str-closed", relOverlap},
-		{"an alias of the top type against the top it stands for", "type/alias-doc-scalar-any", "type/scalar-any", firstTypeIsNarrower},
+		{"an alias of the top type against the top it represents", "type/alias-doc-scalar-any", "type/scalar-any", firstTypeIsNarrower},
 		// The alias's null is the use's to say, so it is the enum.
 		{"an alias adding null to an enum against the enum", "type/alias-enum-str-null", "type/enum-str", firstTypeIsNarrower},
 		{"an alias adding null to an enum against a kind holding it", "type/alias-enum-str-null", primitive(ir.PrimitiveString), firstTypeIsNarrower},
@@ -453,11 +453,11 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		assert.Equal(t, want.flipped(), typeJudge.relate(ref(tc.b), ref(tc.a)), "%s, swapped", tc.name)
 	}
 
-	// A use admitting null reads the null an alias's link adds, so the alias
-	// holds the enum it adds null alone to, whoever's use admits null. Against
-	// a kind holding the enum, whose use admits none, the alias is within it:
-	// the field admits null only where both uses do (intersectNull), so that
-	// null reaches no intersect.
+	// A use admitting null reads the null an alias on the chain adds, so the
+	// alias holds the enum it adds null alone to, whoever's use admits null.
+	// Against a kind holding the enum, whose use admits none, the alias is
+	// within it: the field admits null only where both uses do (intersectNull),
+	// so that null reaches no intersect.
 	nullableUse := ref("type/alias-enum-str-null")
 	nullableUse.Nullable = true
 	nullableEnum := ref("type/enum-str")
@@ -752,7 +752,7 @@ func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
 	assert.True(t, admits(ref("type/map-1"), obj(number("2"))))
 	assert.False(t, admits(ref("type/map-1"), obj(number("3"))))
 	assert.False(t, admits(ref("type/map-1"), list(number("1"))))
-	assert.True(t, admits(ref("type/scalar-short"), stringValue("abc")), "a scalar's constraints admit what meets them")
+	assert.True(t, admits(ref("type/scalar-short"), stringValue("abc")), "a scalar's constraints admit what intersects them")
 	assert.False(t, admits(ref("type/scalar-short"), stringValue("abcd")), "and refuse what does not")
 	assert.False(t, admits(ref("type/list-pair"), list(number("1"), number("2"), number("1"))), "a list's constraints are judged")
 	pairs := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: number("1")}, {Name: "b", Value: number("1")},
@@ -907,10 +907,10 @@ func TestClassify_ComparesResolvedKinds(t *testing.T) {
 		{"a model and its Base", "type/derived", "type/model", firstTypeIsNarrower},
 		{"a model and its Base's Base", "type/grandchild", "type/model", firstTypeIsNarrower},
 		{"a model and a mixin", "type/mixed", "type/model", firstTypeIsNarrower},
-		{"a model and the model an alias Base stands for", "type/via-alias", "type/model", firstTypeIsNarrower},
+		{"a model and the model an alias Base represents", "type/via-alias", "type/model", firstTypeIsNarrower},
 		{"a Base the registry does not hold", "type/dangling", "type/model", relUnrelated},
 		{"a part the registry does not hold beside one that leads there", "type/partly-gone", "type/model", firstTypeIsNarrower},
-		{"an alias of a scalar is within the scalar it stands for", "type/scalar-on", "type/scalar", firstTypeIsNarrower},
+		{"an alias of a scalar is within the scalar it represents", "type/scalar-on", "type/scalar", firstTypeIsNarrower},
 		{"models composing each other", "type/cycle-a", "type/cycle-b", relSame},
 		{"a model and a bare object", "type/model", "type/bare", firstTypeIsNarrower},
 		{"a map and a bare object", "type/map", "type/bare", firstTypeIsNarrower},
@@ -939,7 +939,7 @@ func TestClassify_ComparesResolvedKinds(t *testing.T) {
 
 	gone, ok := stubbed.resolve("type/alias-gone")
 	require.True(t, ok)
-	assert.Equal(t, gone, judge(stubbed).unaliased(gone), "an alias with nothing at its end stands for itself, never for no type")
+	assert.Equal(t, gone, judge(stubbed).unaliased(gone), "an alias with nothing at its end represents itself, never no type")
 }
 
 // TestUnaliased_ReadsAChainToItsEnd pins that an alias chain is read to the
@@ -969,17 +969,17 @@ func TestUnaliased_ReadsAChainToItsEnd(t *testing.T) {
 // and the judgment reads no composition of the registry's own.
 func TestComposes_AsksTheWalk(t *testing.T) {
 	t.Parallel()
-	for _, links := range []int{64, 65, 200} {
+	for _, aliasCount := range []int{64, 65, 200} {
 		reg := map[ir.TypeID]ir.TypeDef{"type/end": declaring("type/end")}
 		next := ir.TypeID("type/end")
-		for i := range links {
+		for i := range aliasCount {
 			id := ir.TypeID(fmt.Sprintf("type/link-%d", i))
 			reg[id] = &ir.Model{ID: id, Base: &ir.TypeRef{Target: next}}
 			next = id
 		}
 		stubbed, _ := stubMerger(reg)
 
-		assert.True(t, judge(stubbed).sites.walk.IsComposedOf(next, "type/end"), "%d links", links)
+		assert.True(t, judge(stubbed).sites.walk.IsComposedOf(next, "type/end"), "%d aliases", aliasCount)
 	}
 
 	reg := map[ir.TypeID]ir.TypeDef{
@@ -994,7 +994,7 @@ func TestComposes_AsksTheWalk(t *testing.T) {
 		return id == "type/unlinked"
 	}
 
-	assert.True(t, judge(stubbed).sites.walk.IsComposedOf("type/unlinked", "type/base"), "the walk's yes, which no link of the registry gives")
+	assert.True(t, judge(stubbed).sites.walk.IsComposedOf("type/unlinked", "type/base"), "the walk's yes, which no alias of the registry gives")
 	assert.False(t, judge(stubbed).sites.walk.IsComposedOf("type/linked", "type/base"), "the walk's no, though the registry links them")
 	assert.Equal(t, [][2]ir.TypeID{{"type/unlinked", "type/base"}, {"type/linked", "type/base"}}, asked)
 }
@@ -1111,7 +1111,7 @@ func TestTypeJudge_ComparesReferentsNotReferences(t *testing.T) {
 	assert.Equal(t, relDisjoint, judge(stubbed).relate(ref("type/a"), ref("type/i")),
 		"string and integer cannot both be satisfied")
 	assert.Equal(t, relUnrelated, judge(stubbed).relate(ref("type/any"), ref("type/i")),
-		"a degraded node stands for a declaration the judgment cannot see")
+		"a degraded node represents a declaration the judgment cannot see")
 	assert.Equal(t, relDisjoint, judge(stubbed).relate(ref("type/m"), ref("type/a")),
 		"a structural type and a primitive are different kinds")
 }

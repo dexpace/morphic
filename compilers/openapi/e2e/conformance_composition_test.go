@@ -289,13 +289,14 @@ func assertInlineBranchHint(t *testing.T, doc *ir.Document) {
 		"the outside reference resolves to that same node rather than hoisting a second")
 }
 
-// assertAllOfDisjointConjuncts pins docs/compilers/openapi.md#allof-disjoint-conjuncts:
-// an allOf whose conjuncts share no value draws one warning at the schema
-// however the contradiction is spelled, a `type` beside the allOf against a
-// $ref, two $refs, or an inline entry against a $ref. The inline entry keeps
-// its residue as an info, so one contradiction is one warning; a pair that
-// shares null alone is the null type, drawing no such warning; and no lowering
-// changes, since the report is all the case adds.
+// assertAllOfDisjointConjuncts pins
+// docs/compilers/openapi.md#allof-disjoint-conjuncts: an allOf whose conjuncts
+// share no value draws one warning at the schema however the contradiction is
+// spelled, a `type` beside the allOf against a $ref, two $refs, or an inline
+// entry against a $ref. The inline entry keeps its kept keywords as an info, so
+// one contradiction is one warning; a pair that shares null alone is the null
+// type, drawing no such warning; and no lowering changes, since the report is
+// all the case adds.
 func assertAllOfDisjointConjuncts(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	for _, name := range []string{"OwnType", "TwoRefs", "Inline"} {
 		assert.Equal(t, []ir.Severity{ir.SeverityWarning},
@@ -360,7 +361,7 @@ func assertAllOfPositionConstraints(t *testing.T, doc *ir.Document, diags []ir.D
 // every kind of position, and one that can stays a composition.
 func assertAllOfRefinement(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	needle, ok := doc.Types[componentID("Needle")].(*ir.Scalar)
-	require.True(t, ok, "a union conjunct leaves the meet, not a model")
+	require.True(t, ok, "a union conjunct leaves the intersection, not a model")
 	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/string"}, needle.Base)
 	require.NotNil(t, needle.Constraints)
 	assert.Equal(t, new(int64(1000)), needle.Constraints.MaxLength)
@@ -402,14 +403,14 @@ func assertAllOfRefinement(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	mode := properties["mode"]
 	narrowed, ok := doc.Types[mode.Type.Target].(*ir.Enum)
 	require.True(t, ok, "the enum is the value set")
-	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Zone/properties/mode"), narrowed.ID, "standing at the property")
+	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Zone/properties/mode"), narrowed.ID, "at the property")
 	assert.Len(t, narrowed.Members, 1)
 	assert.Equal(t, "What to do", narrowed.Docs.Description, "and the $ref it narrows still speaks")
 	assert.Empty(t, mode.Unmodeled, "the node the property owns keeps the $ref")
 	unmodeledEntry(t, narrowed.Unmodeled, "openapi:$ref")
 
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInt32), properties["width"].Type.Target,
-		"a format narrowing the primitive the $ref is rooted at elects its conjunct")
+		"a format narrowing the primitive the $ref is rooted at chooses its conjunct")
 	unmodeledEntry(t, properties["width"].Unmodeled, "openapi:$ref")
 
 	scan := properties["scan"]
@@ -664,11 +665,11 @@ func assertDiscriminatorTransitive(t *testing.T, doc *ir.Document, _ []ir.Diagno
 // assertDiscriminatorAliasMapping covers a mapping that spells two keys for one
 // subtype (GitHub #410). DiscriminatorValue holds one value and a mapping is
 // unordered, so the subtype takes the smallest key in byte order whichever was
-// written first, while the base's mapping keeps both, the election reported at
+// written first, while the base's mapping keeps both, the choice reported at
 // the subtype as information. A key naming a component that is only a $ref
-// routes to what it names, on the base and on a union, a value naming a
-// schema by its $id resolving too (docs/compilers/openapi.md#discriminator);
-// such a component composes what it names, so the base routes it by its name.
+// routes to what it names, on the base and on a union, a value naming a schema
+// by its $id resolving too (docs/compilers/openapi.md#discriminator); such a
+// component composes what it names, so the base routes it by its name.
 func assertDiscriminatorAliasMapping(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok, "the base is a Model")
@@ -686,7 +687,7 @@ func assertDiscriminatorAliasMapping(t *testing.T, doc *ir.Document, diags []ir.
 		require.True(t, ok, "%s composes as a Model", name)
 		assert.Equal(t, tag, sub.DiscriminatorValue, "%s: the smallest key in byte order, not the first written", name)
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/"+name),
-			"the election is reported at the subtype: %+v", diags)
+			"the choice is reported at the subtype: %+v", diags)
 	}
 
 	pets, ok := doc.Types[componentID("Pets")].(*ir.Union)
@@ -787,7 +788,7 @@ func assertDiscriminatedUnionBesideModel(t *testing.T, doc *ir.Document, diags [
 	require.Len(t, vehicle.Variants, 1, "no string is a Car, so the oneOf leaves only an object")
 	composedCar := ir.TypeID("type/composed/components/schemas/Vehicle/oneOf/0")
 	assert.Equal(t, composedCar, vehicle.Variants[0].Type.Target)
-	require.NotNil(t, vehicle.Discriminator, "the discriminator stands with the union it was written for")
+	require.NotNil(t, vehicle.Discriminator, "the discriminator stays with the union it was written for")
 	assert.Equal(t, composedCar, vehicle.Discriminator.Mapping["car"])
 	assert.Empty(t, vehicle.Unmodeled, "it keeps nothing verbatim")
 
@@ -1017,9 +1018,9 @@ func assertUnionRestatedBranches(t *testing.T, doc *ir.Document, diags []ir.Diag
 		assert.Len(t, model.Properties, 2, "%s", name)
 		assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, model.Unmodeled, keyword).Reason, "%s", name)
 	}
-	joint, ok := doc.Types[componentID("RenderJoint")].(*ir.Model)
+	renderJoint, ok := doc.Types[componentID("RenderJoint")].(*ir.Model)
 	require.True(t, ok, "RenderJoint lowers to its body")
-	assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, joint.Unmodeled, "openapi:oneOf").Reason)
+	assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, renderJoint.Unmodeled, "openapi:oneOf").Reason)
 	composed, ok := doc.Types[componentID("RenderComposed")].(*ir.Model)
 	require.True(t, ok, "RenderComposed lowers to its body")
 	require.NotNil(t, composed.Base)
@@ -1214,7 +1215,7 @@ func assertAllOfUnionBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 }
 
 // assertAllOfValueSetBesideEntry holds allof-value-set-beside-entry to
-// docs/compilers/openapi.md#competing-keywords: where no value set is elected
+// docs/compilers/openapi.md#competing-keywords: where no value set is chosen
 // before the composition, the allOf an inline entry is written on is passed
 // over and kept whole, each beside the value set the position lowers as, and a
 // $ref written beside them with it. A type every member of the set is a value

@@ -19,13 +19,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestCompile_AThreeModelCycleMeetsItsEnumsInEveryOrder holds a ring of three
-// models each redeclaring id as an enum, written in each of the six orders.
-// The cycle's fold mints at the least member's key, so each order compiles
-// with no error, every model takes the enum all three meet to, every harness
-// oracle passes, the order-invariance one asking, and the six documents are
-// one.
-func TestCompile_AThreeModelCycleMeetsItsEnumsInEveryOrder(t *testing.T) {
+// TestCompile_AThreeModelCycleIntersectsItsEnumsInEveryOrder holds a ring of
+// three models each redeclaring id as an enum, written in each of the six
+// orders. The cycle's fold mints at the least member's key, so each order
+// compiles with no error, every model takes the enum all three intersect to,
+// every harness oracle passes, the order-invariance one asking, and the six
+// documents are one.
+func TestCompile_AThreeModelCycleIntersectsItsEnumsInEveryOrder(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"    A: {allOf: [{$ref: '#/components/schemas/B'}], properties: {id: {type: string, enum: [a, b, c, d]}}}\n",
@@ -178,11 +178,11 @@ func compiledRing(t *testing.T, spec string, order []int, composes map[string][]
 
 // TestCompile_ARingKeepsEveryLosingDeclarationVerbatim holds rings whose
 // members redeclare id as types no one value holds, scalars and objects among
-// them, written in every order: each member's own declaration the fold does
-// not carry is kept verbatim on every member's id and reported once, as a flat
-// fold keeps and reports each it loses, and no report says a member's
-// declaration stays declared on its model. A declaration the field meets, as
-// the integer meets the number, is not lost.
+// them, written in every order: each member's own declaration the fold does not
+// carry is kept verbatim on every member's id and reported once, as a flat fold
+// keeps and reports each it loses, and no report says a member's declaration
+// stays declared on its model. A declaration the field intersects, as the
+// integer intersects the number, is not passed over.
 func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 	t.Parallel()
 	object := func(name string) string { return "{type: object, properties: {" + name + ": {type: string}}}" }
@@ -239,12 +239,12 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 }
 
 // TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps holds rings each of
-// whose later declarations beats an earlier one, written in every order. Each
-// losing declaration is reported once, where it is written, naming the
-// declaration whose say the field keeps and that say, as a flat fold of the
+// whose later declarations are chosen over an earlier one, written in every
+// order. Each losing declaration is reported once, where it is written, naming
+// the declaration whose say the field keeps and that say, as a flat fold of the
 // same declarations reports it: no report names a declaration a later one
-// beat. Where two enums meet in a node the fold mints, the report names the
-// last, whose type the field keeps.
+// passed over. Where two enums intersect in a node the fold mints, the report
+// names the last, whose type the field keeps.
 func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 	t.Parallel()
 	at := func(name string) string { return "/components/schemas/" + name + "/properties/id" }

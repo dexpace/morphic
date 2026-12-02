@@ -16,15 +16,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestElection_TwoAnyOfUnionsBesideABodyDistributeNeither holds that two anyOf
+// TestChoice_TwoAnyOfUnionsBesideABodyDistributeNeither holds that two anyOf
 // unions whose branches declare objects, beside a body, distribute neither:
 // the position is the model of the body keeping both entries whole under
 // their indices, each reported, in both orders.
-func TestElection_TwoAnyOfUnionsBesideABodyDistributeNeither(t *testing.T) {
+func TestChoice_TwoAnyOfUnionsBesideABodyDistributeNeither(t *testing.T) {
 	t.Parallel()
 	first := "{anyOf: [{type: object, properties: {a: {type: string}}}, {type: object, properties: {b: {type: string}}}]}"
 	second := "{anyOf: [{type: object, properties: {c: {type: string}}}, {type: object, properties: {d: {type: string}}}]}"
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -41,16 +41,16 @@ func TestElection_TwoAnyOfUnionsBesideABodyDistributeNeither(t *testing.T) {
 	}
 }
 
-// TestElection_TwoAnyOfEntriesThatDeclareNoShapeAreKeptWhole holds an allOf of
-// two anyOf entries and nothing else, each only naming required members, as
-// the golden spec writes beside an object it composes: written alone it
-// refines, two unions of one keyword elect neither, and one key cannot hold
-// both, so both are kept whole under their indices as the validation logic
-// each is, and reported as that, in both orders of the entries and of the
-// components, and no union stands for the position.
-func TestElection_TwoAnyOfEntriesThatDeclareNoShapeAreKeptWhole(t *testing.T) {
+// TestChoice_TwoAnyOfEntriesThatDeclareNoShapeAreKeptWhole holds an allOf of
+// two anyOf entries and nothing else, each only naming required members, as the
+// golden spec writes beside an object it composes: written alone it refines,
+// two unions of one keyword choose neither, and one key cannot hold both, so
+// both are kept whole under their indices as the validation logic each is, and
+// reported as that, in both orders of the entries and of the components, and no
+// union is the position's.
+func TestChoice_TwoAnyOfEntriesThatDeclareNoShapeAreKeptWhole(t *testing.T) {
 	t.Parallel()
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -73,14 +73,14 @@ func TestElection_TwoAnyOfEntriesThatDeclareNoShapeAreKeptWhole(t *testing.T) {
 	}
 }
 
-// TestElection_ARefIsThePrincipalOverAUnionWhichSaysNothingMoreOfIt holds that
+// TestChoice_ARefIsThePrincipalOverAUnionWhichSaysNothingMoreOfIt holds that
 // an allOf of a $ref to a string and a union of a string and an integer is a
 // use of the $ref, whichever is written first: the integer branch shares no
 // kind with the $ref and is dead, reported once at the union, and the union,
 // whose other branch restates the $ref, is kept whole (GitHub #2108).
-func TestElection_ARefIsThePrincipalOverAUnionWhichSaysNothingMoreOfIt(t *testing.T) {
+func TestChoice_ARefIsThePrincipalOverAUnionWhichSaysNothingMoreOfIt(t *testing.T) {
 	t.Parallel()
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -97,13 +97,13 @@ func TestElection_ARefIsThePrincipalOverAUnionWhichSaysNothingMoreOfIt(t *testin
 	}
 }
 
-// TestElection_TwoInlineEntriesTieOnTheOneWritingItems holds that of two array
+// TestChoice_TwoInlineEntriesTieOnTheOneWritingItems holds that of two array
 // entries the one writing `items` is the principal whichever is written first,
-// and that two writing the same items are one: the list stands at the position
+// and that two writing the same items are one: the list sits at the position
 // and holds the string, nothing is kept or reported, and the two orders differ
-// in no entry's index, the entry a child stands under being all a tie among
-// alike entries may move.
-func TestElection_TwoInlineEntriesTieOnTheOneWritingItems(t *testing.T) {
+// in no entry's index, the entry a child sits under being all a tie among alike
+// entries may move.
+func TestChoice_TwoInlineEntriesTieOnTheOneWritingItems(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name, a, b string
@@ -112,7 +112,7 @@ func TestElection_TwoInlineEntriesTieOnTheOneWritingItems(t *testing.T) {
 		{"OneWritesItems", "{type: array}", "{type: array, items: {type: string}}", compileInEveryOrder},
 		{"BothAgree", "{type: array, items: {type: string}}", "{type: array, items: {type: string}}", withoutEntryIndices},
 	}
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		for _, tc := range cases {
 			t.Run(fmt.Sprintf("%s/%s", version, tc.name), func(t *testing.T) {
 				t.Parallel()
@@ -132,16 +132,16 @@ func TestElection_TwoInlineEntriesTieOnTheOneWritingItems(t *testing.T) {
 	}
 }
 
-// TestElection_BothKeywordsElectTheOneOfWhicheverIsWrittenFirst holds that an
+// TestChoice_BothKeywordsChooseTheOneOfWhicheverIsWrittenFirst holds that an
 // allOf of a oneOf and an anyOf, each naming its kinds, lowers to the oneOf
 // whichever entry writes it, in both orders of the entries and of the
 // components: the position is a use of the exclusive union, its string branch
 // dead against the anyOf and reported at the union, which is kept whole, and
 // the anyOf is kept under its own entry's index with one info there (GitHub
 // #2115).
-func TestElection_BothKeywordsElectTheOneOfWhicheverIsWrittenFirst(t *testing.T) {
+func TestChoice_BothKeywordsChooseTheOneOfWhicheverIsWrittenFirst(t *testing.T) {
 	t.Parallel()
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -151,8 +151,8 @@ func TestElection_BothKeywordsElectTheOneOfWhicheverIsWrittenFirst(t *testing.T)
 			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 				pointer: "/components/schemas/OneAny/allOf/1/oneOf", contains: []string{"oneOf/0: string"}}})
 
-			union := electedUnion(doc, "OneAny")
-			require.NotNil(t, union, "the oneOf is elected, though the anyOf is written first")
+			union := chosenUnion(doc, "OneAny")
+			require.NotNil(t, union, "the oneOf is chosen, though the anyOf is written first")
 			assert.True(t, union.Exclusive)
 			assert.Equal(t, []ir.TypeID{primitive(ir.PrimitiveInteger)}, variantTargets(union))
 			requireKeptKeys(t, kindNode(t, doc, componentID("OneAny")), "the anyOf, written first, and the oneOf whole",
@@ -162,18 +162,18 @@ func TestElection_BothKeywordsElectTheOneOfWhicheverIsWrittenFirst(t *testing.T)
 	}
 }
 
-// TestElection_TwoUnionsOfOneKeywordElectNeither holds that an allOf of two
-// oneOf entries, or of two anyOf entries, none beside it, elects neither: no
-// union stands for the position, both entries are kept whole under their own
-// index and each is reported, each naming at its keyword the branch the other
-// leaves dead, and the two orders give one document.
-func TestElection_TwoUnionsOfOneKeywordElectNeither(t *testing.T) {
+// TestChoice_TwoUnionsOfOneKeywordChooseNeither holds that an allOf of two
+// oneOf entries, or of two anyOf entries, none beside it, chooses neither: no
+// union is the position's, both entries are kept whole under their own index
+// and each is reported, each naming at its keyword the branch the other leaves
+// dead, and the two orders give one document.
+func TestChoice_TwoUnionsOfOneKeywordChooseNeither(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, a, b string }{
 		{"OneOne", oneStringInt, oneIntBool},
 		{"AnyAny", anyNumberBool, anyStringInt},
 	}
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		for _, tc := range cases {
 			t.Run(fmt.Sprintf("%s/%s", version, tc.name), func(t *testing.T) {
 				t.Parallel()
@@ -187,8 +187,8 @@ func TestElection_TwoUnionsOfOneKeywordElectNeither(t *testing.T) {
 					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/" + tc.name + "/allOf/1/" + keyword},
 				})
 
-				assert.Empty(t, unionsUnder(doc, tc.name), "neither union stands for the position")
-				assert.Nil(t, electedUnion(doc, tc.name))
+				assert.Empty(t, unionsUnder(doc, tc.name), "neither union is the position's")
+				assert.Nil(t, chosenUnion(doc, tc.name))
 				requireKeptEntries(t, kindNode(t, doc, componentID(tc.name)), "both entries", 0, 1)
 				requireOneInfoAtEach(t, diags, tc.name, "both entries", 0, 1)
 			})
@@ -196,13 +196,13 @@ func TestElection_TwoUnionsOfOneKeywordElectNeither(t *testing.T) {
 	}
 }
 
-// TestElection_TwoUnionsBesideABodyDistributeTheOneOf holds that a oneOf and an
+// TestChoice_TwoUnionsBesideABodyDistributeTheOneOf holds that a oneOf and an
 // anyOf whose branches declare objects, each on an entry beside a body, lower
 // to the union of the oneOf whichever is written first, keeping the anyOf
 // once, no variant keeping it.
-func TestElection_TwoUnionsBesideABodyDistributeTheOneOf(t *testing.T) {
+func TestChoice_TwoUnionsBesideABodyDistributeTheOneOf(t *testing.T) {
 	t.Parallel()
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -225,33 +225,33 @@ func TestElection_TwoUnionsBesideABodyDistributeTheOneOf(t *testing.T) {
 	}
 }
 
-// TestElection_ARefTieGoesByReferenceText holds that of two $refs neither of
+// TestChoice_ARefTieGoesByReferenceText holds that of two $refs neither of
 // which lies within the other, or which are equal, the principal is the one
 // whose reference text is the least, whichever is written first: the
 // position is a use of it, and the other is kept under its entry's index with
 // one info.
-func TestElection_ARefTieGoesByReferenceText(t *testing.T) {
+func TestChoice_ARefTieGoesByReferenceText(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name, written, elected, kept string
-		schemas                      []string
+		name, written, chosen, kept string
+		schemas                     []string
 	}{
 		{"EqualStrings", "Zed", "Amy", "Zed", []string{"Amy: {type: string}", "Zed: {type: string}"}},
 		{"Neither", "Lo", "Hi", "Lo", []string{"Lo: {type: string, minLength: 1}", "Hi: {type: string, maxLength: 9}"}},
 	}
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		for _, tc := range cases {
 			t.Run(fmt.Sprintf("%s/%s", version, tc.name), func(t *testing.T) {
 				t.Parallel()
 				ref := func(n string) string { return "{$ref: '#/components/schemas/" + n + "'}" }
 				doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
-					schemas := pairSchemas(swapped, "Both", ref(tc.written), ref(tc.elected), "", tc.schemas...)
+					schemas := pairSchemas(swapped, "Both", ref(tc.written), ref(tc.chosen), "", tc.schemas...)
 					return schemas
 				})
 				requireErrorsAndWarnings(t, diags, nil)
 				requireModelsNameModels(t, doc)
 
-				use := requireScalarOver(t, doc, "Both", componentID(tc.elected))
+				use := requireScalarOver(t, doc, "Both", componentID(tc.chosen))
 				kept := keptOn(use)
 				require.Len(t, kept, 1, "the other $ref is kept")
 				for key, reason := range kept {
@@ -264,12 +264,12 @@ func TestElection_ARefTieGoesByReferenceText(t *testing.T) {
 	}
 }
 
-// TestElection_TwoInlineEntriesThatDisagreeOnItemsElectNeither holds that two
-// array entries writing different items elect neither, in both orders: both
+// TestChoice_TwoInlineEntriesThatDisagreeOnItemsChooseNeither holds that two
+// array entries writing different items choose neither, in both orders: both
 // are kept whole and reported, where the first written used to be the list.
-func TestElection_TwoInlineEntriesThatDisagreeOnItemsElectNeither(t *testing.T) {
+func TestChoice_TwoInlineEntriesThatDisagreeOnItemsChooseNeither(t *testing.T) {
 	t.Parallel()
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -284,10 +284,10 @@ func TestElection_TwoInlineEntriesThatDisagreeOnItemsElectNeither(t *testing.T) 
 	}
 }
 
-// electedUnion returns the union the component named is a use of, or is: the
+// chosenUnion returns the union the component named is a use of, or is: the
 // node itself where it is a union, the node it names as its Base where it is a
 // scalar over one, and nil for anything else.
-func electedUnion(doc *ir.Document, name string) *ir.Union {
+func chosenUnion(doc *ir.Document, name string) *ir.Union {
 	td := doc.Types[componentID(name)]
 	if union, ok := td.(*ir.Union); ok {
 		return union

@@ -23,7 +23,7 @@ var composedMembersShared = []string{
 }
 
 // composedClosure is a closure written over members its own object does not
-// declare, where the keyword stands, and what it does not read.
+// declare, where the keyword sits, and what it does not read.
 type composedClosure struct {
 	name, schema, keyword string
 	unread                []string
@@ -92,11 +92,11 @@ func TestAdditionalProperties_AClosureOverComposedMembersIsTypedKeptAndSaid(t *t
 	}
 }
 
-// TestAdditionalProperties_AClosureOverItsOwnMembersOrRefusingNothingIsSilent
+// TestAdditionalProperties_AClosureOverItsOwnMembersOrRefusingNothingSaysNothing
 // holds the controls: a closure over the members its own object declares,
 // and additionalProperties true or {} beside a $ref, which refuse nothing
 // another object declares, keep nothing and draw nothing (GitHub #2047).
-func TestAdditionalProperties_AClosureOverItsOwnMembersOrRefusingNothingIsSilent(t *testing.T) {
+func TestAdditionalProperties_AClosureOverItsOwnMembersOrRefusingNothingSaysNothing(t *testing.T) {
 	t.Parallel()
 	for name, schema := range map[string]string{
 		"its own members": "{type: object, properties: {usrMember: {type: string}}, additionalProperties: false}",
@@ -105,7 +105,7 @@ func TestAdditionalProperties_AClosureOverItsOwnMembersOrRefusingNothingIsSilent
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := compileAnnotationSpec(t, "silent", conjunctionSpec("3.1.0", schema, composedMembersShared...))
+			doc, diags := compileAnnotationSpec(t, "says-nothing", conjunctionSpec("3.1.0", schema, composedMembersShared...))
 			requireErrorsAndWarnings(t, diags, nil)
 			for _, at := range conjunctionPositions {
 				model := closureModelAt(t, doc, at)
@@ -173,7 +173,7 @@ func TestAdditionalProperties_AClosedModelComposedBesideARequiredMemberIsReporte
 		"Result": "{type: object, allOf: [{$ref: '#/components/schemas/Interrupt'}, " +
 			"{properties: {submitted_at: {type: string}}, required: [submitted_at], type: object}]}",
 	}
-	silent := map[string]string{"Optional": compose("Create", declaresID), "Declared": compose("Declares", requiresID)}
+	saysNothing := map[string]string{"Optional": compose("Create", declaresID), "Declared": compose("Declares", requiresID)}
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		for _, reversed := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%t", version, reversed), func(t *testing.T) {
@@ -182,7 +182,7 @@ func TestAdditionalProperties_AClosedModelComposedBesideARequiredMemberIsReporte
 				for name, schema := range reported {
 					schemas = append(schemas, name+": "+schema, "List"+name+": {type: array, items: "+schema+"}")
 				}
-				for name, schema := range silent {
+				for name, schema := range saysNothing {
 					schemas = append(schemas, name+": "+schema)
 				}
 				_, diags := compileAnnotationSpec(t, "golden", bothKeywordsDoc(version, "", reversed, schemas...))
@@ -192,7 +192,7 @@ func TestAdditionalProperties_AClosedModelComposedBesideARequiredMemberIsReporte
 						assert.Equal(t, 1, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, at), "and no other at %s", at)
 					}
 				}
-				for name := range silent {
+				for name := range saysNothing {
 					assert.Zero(t, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/"+name), name)
 				}
 			})

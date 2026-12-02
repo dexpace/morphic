@@ -62,8 +62,8 @@ func WritesReference(raw ir.RawValue) bool {
 // ReferenceSites returns where raw writes each member referenceKeywords lists
 // whose value is no absolute URI (WritesReference): the pointer, from raw's
 // root, of the object writing it, in the order written. It is false where raw
-// does not decode or such a value is no string, which no site stands for.
-// Every token read consumes input, so the walk is bounded by raw's length.
+// does not decode or such a value is no string, which no site names. Every
+// token read consumes input, so the walk is bounded by raw's length.
 func ReferenceSites(raw ir.RawValue) ([]jsontext.Pointer, bool) {
 	dec := jsontext.NewDecoder(bytes.NewReader(raw))
 	var sites []jsontext.Pointer

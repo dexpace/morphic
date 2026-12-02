@@ -51,7 +51,7 @@ func TestEntryClosure_APatternBesideTheAllOfIsTypedWhateverItsEntriesDeclare(t *
 // declares, its own object's or another conjunct's, matches a pattern, which
 // the pattern constrains too and the model's catch-all does not: there it is
 // typed, also kept verbatim as degraded_lowering, and one info at the keyword
-// names the member; where none matches it is typed and silent. The flat
+// names the member; where none matches it is typed and says nothing. The flat
 // spelling with its own member matching is kept and reported too, which the
 // compiler did not do before (GitHub #2047).
 func TestEntryClosure_APatternMatchingADeclaredMemberIsKeptAndSaid(t *testing.T) {
@@ -183,11 +183,11 @@ func TestEntryClosure_AFalseEntryKeepsTheCatchAllAnEntryTypes(t *testing.T) {
 
 // TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry holds what an
 // unevaluatedProperties: false beside the allOf does where an entry closes the
-// model. A catch-all the entry writes evaluates every member, so the keyword is
-// inert: the model takes the entry's openness and keeps the keyword as
+// model. A catch-all the entry writes evaluates every member, so the keyword
+// says nothing: the model takes the entry's openness and keeps the keyword as
 // validation logic. A pattern alone leaves other members to it, so it closes
 // the model after composition. Beside a closure over members its own object
-// does not declare, which types the model and is also kept, it is inert
+// does not declare, which types the model and is also kept, it says nothing
 // beside that closure, and both are kept (GitHub #2047).
 func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	t.Parallel()
@@ -237,7 +237,7 @@ func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 			"openapi:unevaluated":          ir.ReasonValidationOnly,
 		}, keptOn(model), at)
 		assert.JSONEq(t, `{"additionalProperties":{"type":"integer"},"unevaluatedProperties":false}`,
-			string(model.Unmodeled["openapi:unevaluated"].Value), "inert beside the closure at %s", at)
+			string(model.Unmodeled["openapi:unevaluated"].Value), "saying nothing beside the closure at %s", at)
 	}
 }
 
@@ -308,7 +308,7 @@ func TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike(t *testing.T) {
 // entries are written in, diagnostics included, but for the pointers of the
 // entries: whether an entry closes the model, is kept whole, or leaves the
 // closure beside the allOf kept is read from what the conjuncts declare, never
-// from where they stand.
+// from where they sit.
 func TestEntryClosure_TheEntryOrderLeavesTheDocumentAlone(t *testing.T) {
 	t.Parallel()
 	const union = ", oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]"

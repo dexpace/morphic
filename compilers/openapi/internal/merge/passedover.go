@@ -22,13 +22,13 @@ const passedOverDeclarationKey = "openapi:conflicting-redeclaration"
 // Source was recorded for it.
 var errNoSource = errors.New("no source was recorded for the declaration")
 
-// keepPassedOverDeclaration keeps the declaration at loser verbatim under
+// keepPassedOverDeclaration keeps the declaration at passedOver verbatim under
 // Unmodeled beside the merged property, so a document consumer sees what the
 // merge did not carry (GitHub #424).
 //
 // The value is the construct source renders, not the dropped IR values (GitHub
 // #445): Unmodeled holds what the document wrote (docs/ir/unmodeled.md), and a
-// TypeID in a byte slice is invisible to irverify. The key ends in loser's
+// TypeID in a byte slice is invisible to irverify. The key ends in passedOver's
 // pointer, so each declaration keeps its own entry.
 //
 // A declaration with no pointer is skipped, since KeepInto overwrites a
@@ -41,9 +41,9 @@ func (g *Merger) keepPassedOverDeclaration(dst *ir.Property, passedOver ir.Prove
 	return g.keepVerbatim(&dst.Unmodeled, passedOverDeclarationKey+string(passedOver.Pointer), passedOver, source)
 }
 
-// keepVerbatim keeps the declaration at loser, rendered by source, verbatim
-// under key in dst, and reports, as an error, a source that will not render
-// (keepLosingDeclaration).
+// keepVerbatim keeps the declaration at passedOver, rendered by source,
+// verbatim under key in dst, and reports, as an error, a source that will not
+// render (keepPassedOverDeclaration).
 func (g *Merger) keepVerbatim(dst *ir.Unmodeled, key string, passedOver ir.Provenance, source DeclarationConstructRenderer) []ir.Diagnostic {
 	pointer := passedOver.Pointer
 	raw, err := render(source)

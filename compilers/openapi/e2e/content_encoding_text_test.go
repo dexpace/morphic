@@ -95,7 +95,7 @@ func TestContentEncoding_ABytesFormatKeepsBytes(t *testing.T) {
 //
 // It turns on the reading of the content vocabulary beside a $ref (over a
 // string referent, a Scalar over the reference carrying the Encoding), which
-// lands with the keyword-reach decisions.
+// lands with the keyword-scope decisions.
 func TestContentEncoding_BesideAReferenceToATextReadScalarLowersAsItsFlatTwin(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -174,12 +174,12 @@ func TestContentEncoding_SplitAcrossConjunctsNamingOneTypeLowersAsFlat(t *testin
 
 // TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget
 // holds the content vocabulary beside a $ref to its flat twin wherever it is
-// written: split across conjuncts, or partly on the target or a link of its
+// written: split across conjuncts, or partly on the target or an alias on its
 // chain, or on the conjuncts of a target written as an allOf holding no $ref,
 // the Encoding names the contentEncoding with the media type and the content
-// schema written anywhere, over string where the target's value is
-// read from its text, the $ref kept, and as a restriction of a string, nothing
-// kept; no content keyword is reported as having no Encoding field.
+// schema written anywhere, over string where the target's value is read from
+// its text, the $ref kept, and as a restriction of a string, nothing kept; no
+// content keyword is reported as having no Encoding field.
 func TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget(t *testing.T) {
 	t.Parallel()
 	const ref = "$ref: '#/components/schemas/"
@@ -190,7 +190,7 @@ func TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget(t 
 		enc              *ir.Encoding
 	}{
 		{"the target's media type", "{" + ref + "DTM', contentEncoding: base64}", "/components/schemas/Use", primitive(ir.PrimitiveString), media},
-		{"a link's media type", "{" + ref + "X', contentEncoding: base64}", "/components/schemas/Use", primitive(ir.PrimitiveString), media},
+		{"a chain alias's media type", "{" + ref + "X', contentEncoding: base64}", "/components/schemas/Use", primitive(ir.PrimitiveString), media},
 		{"the target's content schema", "{" + ref + "DTS', contentEncoding: base64}", "/components/schemas/Use", primitive(ir.PrimitiveString),
 			&ir.Encoding{Name: "base64", MediaType: "application/json", Schema: &ir.TypeRef{Target: "type/anonymous/components/schemas/DTS/contentSchema"}}},
 		{"split across entries", "{allOf: [{" + ref + "DT'}, {contentMediaType: text/plain}, {contentEncoding: base64}]}",

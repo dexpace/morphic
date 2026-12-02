@@ -12,14 +12,14 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestElection_AUnionAndTheWordsItTiesWithAreTheUnionHoldingTheBound holds
-// that an allOf of a union and an entry refining it lowers to the union,
-// standing at the position whichever is written first: the branch's bound is
-// held once, in Union.Constraints, at a property and at a component, no entry
-// is kept and nothing is reported (docs/compilers/openapi.md#allof-refinement).
-func TestElection_AUnionAndTheWordsItTiesWithAreTheUnionHoldingTheBound(t *testing.T) {
+// TestChoice_AUnionAndTheWordsItTiesWithAreTheUnionHoldingTheBound holds that
+// an allOf of a union and an entry refining it lowers to the union, at the
+// position whichever is written first: the branch's bound is held once, in
+// Union.Constraints, at a property and at a component, no entry is kept and
+// nothing is reported (docs/compilers/openapi.md#allof-refinement).
+func TestChoice_AUnionAndTheWordsItTiesWithAreTheUnionHoldingTheBound(t *testing.T) {
 	t.Parallel()
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -36,7 +36,7 @@ func TestElection_AUnionAndTheWordsItTiesWithAreTheUnionHoldingTheBound(t *testi
 			assert.Zero(t, degradedInfosAt(diags, "C"))
 
 			property := requireModelOf(t, doc, "N").Properties[0]
-			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/N/properties/p"), property.Type.Target, "the union stands at the property")
+			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/N/properties/p"), property.Type.Target, "the union sits at the property")
 			for _, id := range []ir.TypeID{property.Type.Target, componentID("C")} {
 				union, ok := kindNode(t, doc, id).(*ir.Union)
 				require.True(t, ok, "%s is the union, not the string beside it", id)

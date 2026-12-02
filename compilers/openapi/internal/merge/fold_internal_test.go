@@ -71,7 +71,7 @@ func foldInEveryOrder(t *testing.T, decls ...declaration) []foldOutcome {
 // TestFold_TheSetDecidesWhateverTheOrder pins the fold over the whole set: a
 // type that holds every other declaration's is the field's in every order, and
 // where none does, the type that loses the fewest declarations is, each it
-// loses being reported. A chain folded pair by pair kept int32 over uint32,
+// loses being reported. A chain taken pair by pair kept int32 over uint32,
 // reporting the overlap and keeping uint32, then narrowed to uint16 anyway,
 // while the same declarations in another order drew nothing.
 func TestFold_TheSetDecidesWhateverTheOrder(t *testing.T) {
@@ -137,7 +137,7 @@ func TestFold_ADroppedFirstDeclarationIsKept(t *testing.T) {
 	got := stubbed.fold([]declaration{chosenIdentity, kindDecl(ir.PrimitiveInt32, nil), kindDecl(ir.PrimitiveNumber, nil)})
 
 	assert.Equal(t, primitiveRef(ir.PrimitiveInt32), got.Type)
-	assert.Equal(t, chosenIdentity.property.Provenance, got.Provenance, "the field keeps the elected declaration's identity")
+	assert.Equal(t, chosenIdentity.property.Provenance, got.Provenance, "the field keeps the chosen declaration's identity")
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
 	assert.Equal(t, jsontext.Pointer("/k/s"), (*recorded)[0].Provenance.Pointer)
@@ -145,10 +145,11 @@ func TestFold_ADroppedFirstDeclarationIsKept(t *testing.T) {
 }
 
 // TestFold_AConstraintConflictNamesTheDeclarationKeptFrom pins where a
-// constraint conflict points (docs/compilers/openapi.md#allof-redeclared-property):
-// at the declaration that lost, naming as kept the first written of the
-// declarations giving the value kept, never the last declaration where that
-// one sets none, and the same one in either order of those agreeing.
+// constraint conflict points
+// (docs/compilers/openapi.md#allof-redeclared-property): at the declaration
+// passed over, naming as chosen the first written of the declarations giving
+// the value kept, never the last declaration where that one sets none, and the
+// same one in either order of those agreeing.
 func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 	t.Parallel()
 	pattern := func(path string) *ir.Constraints { return &ir.Constraints{Pattern: path} }
@@ -178,8 +179,8 @@ func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 
 // TestFold_ADroppedDeclarationStillSaysWhatIsNotShape pins what a declaration
 // whose type the field drops still contributes: whether the field is required
-// or secret, and its docs where no declaration after it gives any. None of
-// them describes the shape that lost.
+// or secret, and its docs where no declaration after it gives any. None of them
+// describes the shape passed over.
 func TestFold_ADroppedDeclarationStillSaysWhatIsNotShape(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(narrowingRegistry())
@@ -231,7 +232,7 @@ func TestFold_UnmodeledKeepsTheLastOfAKeyAndReportsAnother(t *testing.T) {
 
 		got := stubbed.fold(order)
 
-		assert.Equal(t, kept.property.Unmodeled["x-shared"], got.Unmodeled["x-shared"], "the later declaration's value stands")
+		assert.Equal(t, kept.property.Unmodeled["x-shared"], got.Unmodeled["x-shared"], "the later declaration's value is kept")
 		for _, key := range []string{"x-a", "x-b", "x-alike"} {
 			assert.Contains(t, got.Unmodeled, key)
 		}
@@ -296,10 +297,10 @@ func TestFold_AValueSpelledTwoWaysIsOneValue(t *testing.T) {
 // TestFold_ThePromotionMarkerFollowsTheSecretTaken is the marker pin for the
 // other annotation a promotion writes on a declaration. Secret folds by OR, so
 // the field takes it from a later declaration as readily as from the first, and
-// the field keeps the first's provenance: without the join, a redaction a
-// heuristic read would carry no trace of it. A declaration lends no marker for a
-// redaction it declared or does not ask for, whatever else was inferred of it,
-// and the answer is the same in either order.
+// the field keeps the first's provenance: without the combination, a redaction
+// a heuristic read would carry no trace of it. A declaration lends no marker
+// for a redaction it declared or does not ask for, whatever else was inferred
+// of it, and the answer is the same in either order.
 func TestFold_ThePromotionMarkerFollowsTheSecretTaken(t *testing.T) {
 	t.Parallel()
 	const marker ir.Inferred = "extension-promotion"
@@ -403,9 +404,9 @@ func TestFold_DeclarationsPastTheBoundAreKeptUnjudged(t *testing.T) {
 }
 
 // TestFold_AnUnjudgedDeclarationThatWillNotRenderIsReported pins that a
-// declaration past the bound is kept as one the fold judged and lost is: one
-// with no source to render is reported unkeepable beside the budget error, not
-// dropped in silence.
+// declaration past the bound is kept as one the fold judged and passed over is:
+// one with no source to render is reported unkeepable beside the budget error,
+// not dropped in silence.
 func TestFold_AnUnjudgedDeclarationThatWillNotRenderIsReported(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(narrowingRegistry())
@@ -430,10 +431,11 @@ func TestFold_AnUnjudgedDeclarationThatWillNotRenderIsReported(t *testing.T) {
 }
 
 // TestFold_ANarrowerTypeThatLosesIsAnOverlap pins how the fold reports a type
-// narrower than the winner's that still lost. The judgment's narrowing is
-// transitive, so such a type holds every type the winner holds and wins; were
-// it ever to lose, it shares the winner's values, and is reported as an
-// overlap, never as a pair the merge does not compare.
+// narrower than the chosen declaration's that is still passed over. The
+// judgment's narrowing is transitive, so such a type holds every type the
+// chosen declaration holds and wins; were it ever to lose, it shares the chosen
+// declaration's values, and is reported as an overlap, never as a pair the
+// merge does not compare.
 func TestFold_ANarrowerTypeThatLosesIsAnOverlap(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(narrowingRegistry())
@@ -446,7 +448,7 @@ func TestFold_ANarrowerTypeThatLosesIsAnOverlap(t *testing.T) {
 
 	require.Len(t, folding.notes[1], 1)
 	assert.Contains(t, folding.notes[1][0].message, "whose values overlap")
-	assert.True(t, folding.lost[1])
+	assert.True(t, folding.passedOver[1])
 }
 
 // TestSameExamples_ComparesEachExampleWhole pins that two example lists agree
@@ -493,14 +495,14 @@ func TestFold_ExamplesAreJudgedAsOneKeyword(t *testing.T) {
 		assert.Nil(t, got.Examples, "%s: refused whole", tc.name)
 		require.Len(t, *recorded, 1, tc.name)
 		assert.Contains(t, (*recorded)[0].Message, "admits the examples /b gives", tc.name)
-		assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+"/b", "%s: the writer is kept", tc.name)
+		assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+"/b", "%s: the declaration is kept", tc.name)
 	}
 }
 
-// TestMerger_ReconcileReportsDisagreementAndKeepsAWinner pins the documented
+// TestMerger_ReconcileReportsDisagreementAndKeepsTheChosenDeclaration pins the documented
 // policy: an unsatisfiable redeclaration is surfaced rather than silently
 // resolved, and the merge still yields one property.
-func TestMerger_ReconcileReportsDisagreementAndKeepsAWinner(t *testing.T) {
+func TestMerger_ReconcileReportsDisagreementAndKeepsTheChosenDeclaration(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(map[ir.TypeID]ir.TypeDef{
 		"type/str": &ir.Primitive{ID: "type/str", PrimitiveKind: ir.PrimitiveString},

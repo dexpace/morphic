@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// TestRefConjunction_AUnionBesideARefToTheTopTypeStandsAtThePosition holds
+// TestRefConjunction_AUnionBesideARefToTheTopTypeSitsAtThePosition holds
 // the four spellings of a union beside a $ref to a schema admitting every
 // kind to one document, the union the node the position owns
 // (docs/compilers/openapi.md#allof-refinement).
-func TestRefConjunction_AUnionBesideARefToTheTopTypeStandsAtThePosition(t *testing.T) {
+func TestRefConjunction_AUnionBesideARefToTheTopTypeSitsAtThePosition(t *testing.T) {
 	t.Parallel()
 	for _, target := range []string{"T: {}", "T: true", "T: {properties: {a: {type: string}}}"} {
 		requireOneDocument(t, conjSites, target, "oneOf: [{type: string}, {type: integer}]", "")
@@ -24,7 +24,7 @@ func TestRefConjunction_AUnionBesideARefToTheTopTypeStandsAtThePosition(t *testi
 // TestRefConjunction_AValueSetBesideAFailedRefLowersAsBesideItsRef holds an
 // enum beside a $ref naming no schema to one document in each spelling but an
 // entry writing both, which is read whole: on an entry of its own next to the
-// $ref, beside the $ref or beside the allOf, the value set is elected by its
+// $ref, beside the $ref or beside the allOf, the value set is chosen by its
 // keyword before any read, so the position is the enum keeping the $ref
 // (docs/compilers/openapi.md#allof-refinement).
 func TestRefConjunction_AValueSetBesideAFailedRefLowersAsBesideItsRef(t *testing.T) {

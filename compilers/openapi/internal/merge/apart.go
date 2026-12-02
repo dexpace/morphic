@@ -66,14 +66,14 @@ func alikeApart(fieldFold *fieldFold, position position, named, k, depth int) bo
 }
 
 // keepApart keeps verbatim beside the field each declaration the model holds
-// alone that markApart marked and the fold lost nothing else of, as one
+// alone that markApart marked and the fold passed over nothing else of, as one
 // position keeps each $ref of its allOf it does not name: under the key its
 // pointer below the schema holding every declaration names
 // (chosenDeclarationKey), with an info. One another model's declaration brings
 // stays declared there, naming its node.
 func keepApart(fieldFold *fieldFold) {
 	for i, declaration := range fieldFold.decls {
-		if !fieldFold.apart[i] || fieldFold.lost[i] || declaration.via != nil {
+		if !fieldFold.apart[i] || fieldFold.passedOver[i] || declaration.via != nil {
 			continue
 		}
 		at := declaration.property.Provenance

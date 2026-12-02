@@ -175,7 +175,7 @@ func TestParameter_SchemaAndObjectSpellOneKeyEndToEnd(t *testing.T) {
 // parameter's schema keeps a declaration whole beside a key read from inside
 // it, and requires the declaration alone. The entry writing `format: uuid`
 // beside a $ref to a string is the uuid the parameter is, so what it keeps is
-// the $ref it beat and the readOnly no parameter holds.
+// the $ref it took over and the readOnly no parameter holds.
 func TestParameter_XMLAndBranchKeptOnceEndToEnd(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileNamedVerified(t, "x.yaml", testdataSpec(t, "param_xml_kept_once"))
@@ -197,7 +197,7 @@ func TestParameter_XMLAndBranchKeptOnceEndToEnd(t *testing.T) {
 
 // TestParameter_RedactionIsSingleSidedEndToEnd compiles the spec stating
 // redaction on a schema and withdrawing it on the parameter: the schema's
-// statement stands, as it does when it sits behind a $ref.
+// statement is kept, as it is when it sits behind a $ref.
 func TestParameter_RedactionIsSingleSidedEndToEnd(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileNamedVerified(t, "x.yaml", testdataSpec(t, "param_redaction_single_sided"))
@@ -227,7 +227,7 @@ func TestTags_KeysOnTheTagAndTierOnItsGroupEndToEnd(t *testing.T) {
 }
 
 // TestTags_ARepeatedNameKeepsEachDeclaration compiles two tags of one name: the
-// load's duplicate-key error stands and the document is still built, each tag
+// load's duplicate-key error is kept and the document is still built, each tag
 // keeping its own keys, and the group taking the first declaration's.
 func TestTags_ARepeatedNameKeepsEachDeclaration(t *testing.T) {
 	t.Parallel()

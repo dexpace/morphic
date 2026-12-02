@@ -101,7 +101,7 @@ func TestFold_ADroppedDeclarationsShapeGoesWithIt(t *testing.T) {
 		"openapi:conflicting-redeclaration/elsewhere", "graphql:shape"} {
 		assert.Contains(t, got.Unmodeled, key)
 	}
-	assert.NotContains(t, got.Unmodeled, "openapi:properties", "the shape that lost goes with it")
+	assert.NotContains(t, got.Unmodeled, "openapi:properties", "the shape passed over goes with it")
 	assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(0)), "the declaration is kept verbatim")
 }
 

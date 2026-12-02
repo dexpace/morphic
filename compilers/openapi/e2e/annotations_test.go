@@ -23,12 +23,11 @@ import (
 )
 
 // minGapReasonLen is the shortest a knownGap reason may be, and
-// minGapReasonWords the fewest space-separated words it must contain.
-// Neither check reads the reason for sense — that is left to review — but
-// together they are cheap insurance against a placeholder like "todo", or a
-// run of repeated characters long enough to clear minGapReasonLen alone,
-// standing in for the required explanation of why the compiler drops an
-// annotation.
+// minGapReasonWords the fewest space-separated words it must contain. Neither
+// check reads the reason for sense — that is left to review — but together they
+// are cheap insurance against a placeholder like "todo", or a run of repeated
+// characters long enough to clear minGapReasonLen alone, taking the place of
+// the required explanation of why the compiler drops an annotation.
 const (
 	minGapReasonLen   = 20
 	minGapReasonWords = 4
@@ -484,10 +483,10 @@ components:
 			require.True(t, ok, "S owns a Model node")
 			assert.NotContains(t, marshalToMap(t, model), "default",
 				"a default binds a use of the type, so it gets no field on the type node")
-			assertResidueKept(t, model.Unmodeled, "openapi:default", `{"f":"x"}`)
+			assertKeywordsKept(t, model.Unmodeled, "openapi:default", `{"f":"x"}`)
 		},
 		assertDiags: func(t *testing.T, diags []ir.Diagnostic) {
-			assertResidueDiag(t, diags, "/components/schemas/S/default")
+			assertKeptKeywordDiag(t, diags, "/components/schemas/S/default")
 		},
 	}
 }
@@ -507,13 +506,13 @@ components:
 			require.True(t, ok, "a bare scalar component owns a Scalar node")
 			assert.NotContains(t, marshalToMap(t, sc), "default",
 				"a default binds a use of the type, so it gets no field on the type node")
-			assertResidueKept(t, sc.Unmodeled, "openapi:default", `7`)
+			assertKeywordsKept(t, sc.Unmodeled, "openapi:default", `7`)
 
 			_, leaked := primitiveNode(t, doc, ir.TypeID("type/primitive/integer")).Common().Unmodeled["openapi:default"]
 			assert.False(t, leaked, "a default on the declaration must not leak onto the shared primitive")
 		},
 		assertDiags: func(t *testing.T, diags []ir.Diagnostic) {
-			assertResidueDiag(t, diags, "/components/schemas/S/default")
+			assertKeptKeywordDiag(t, diags, "/components/schemas/S/default")
 		},
 	}
 }
@@ -575,10 +574,10 @@ components:
 			require.True(t, ok, "S owns a Model node")
 			assert.NotContains(t, marshalToMap(t, model), "visibility",
 				"readOnly binds a use of the type, so it gets no field on the type node")
-			assertResidueKept(t, model.Unmodeled, "openapi:readOnly", `true`)
+			assertKeywordsKept(t, model.Unmodeled, "openapi:readOnly", `true`)
 		},
 		assertDiags: func(t *testing.T, diags []ir.Diagnostic) {
-			assertResidueDiag(t, diags, "/components/schemas/S/readOnly")
+			assertKeptKeywordDiag(t, diags, "/components/schemas/S/readOnly")
 		},
 	}
 }
@@ -598,13 +597,13 @@ components:
 			require.True(t, ok, "a bare scalar component owns a Scalar node")
 			assert.NotContains(t, marshalToMap(t, sc), "visibility",
 				"readOnly binds a use of the type, so it gets no field on the type node")
-			assertResidueKept(t, sc.Unmodeled, "openapi:readOnly", `true`)
+			assertKeywordsKept(t, sc.Unmodeled, "openapi:readOnly", `true`)
 
 			_, leaked := primitiveNode(t, doc, ir.TypeID("type/primitive/string")).Common().Unmodeled["openapi:readOnly"]
 			assert.False(t, leaked, "a readOnly on the declaration must not leak onto the shared primitive")
 		},
 		assertDiags: func(t *testing.T, diags []ir.Diagnostic) {
-			assertResidueDiag(t, diags, "/components/schemas/S/readOnly")
+			assertKeptKeywordDiag(t, diags, "/components/schemas/S/readOnly")
 		},
 	}
 }
@@ -1130,7 +1129,7 @@ func TestAnnotationRetention_OtherDeclarationShapes(t *testing.T) {
 			require.True(t, ok, "component S must own a node")
 			require.Equal(t, shape.kind, td.Kind(), "this shape must reach its own lower() destination")
 			assertDeclaredAnnotationsKept(t, td)
-			assertDeclarationResidueKept(t, td, shape)
+			assertDeclarationKeywordsKept(t, td, shape)
 		})
 	}
 }
@@ -1160,10 +1159,10 @@ func assertDeclaredAnnotationsKept(t *testing.T, td ir.TypeDef) {
 	assert.NotEqual(t, ir.Value{}, *typeCommon.Examples[0].Value, "the example converted to a typed value")
 }
 
-// assertResidueDiag requires one info diagnostic reported at the preserved
+// assertKeptKeywordDiag requires one info diagnostic reported at the preserved
 // keyword's own pointer. The code alone would not say which keyword it was
 // reported for, and openapi/degraded-construct is emitted for several things.
-func assertResidueDiag(t *testing.T, diags []ir.Diagnostic, pointerSuffix string) {
+func assertKeptKeywordDiag(t *testing.T, diags []ir.Diagnostic, pointerSuffix string) {
 	t.Helper()
 	for _, diagnostic := range diags {
 		if diagnostic.Code == "openapi/degraded-construct" && diagnostic.Severity == ir.SeverityInfo &&
@@ -1171,14 +1170,14 @@ func assertResidueDiag(t *testing.T, diags []ir.Diagnostic, pointerSuffix string
 			return
 		}
 	}
-	assert.Fail(t, "missing residue diagnostic",
+	assert.Fail(t, "missing kept keyword diagnostic",
 		"no info degraded-construct at a pointer ending %q; got %+v", pointerSuffix, diags)
 }
 
-// assertResidueKept checks that a keyword binding a use of the type — which
+// assertKeywordsKept checks that a keyword binding a use of the type — which
 // therefore gets no field on the type node — is still on the declaring node
 // verbatim, under the reason that says the IR models it nowhere else.
-func assertResidueKept(t *testing.T, unmodeled ir.Unmodeled, key, wantJSON string) {
+func assertKeywordsKept(t *testing.T, unmodeled ir.Unmodeled, key, wantJSON string) {
 	t.Helper()
 	entry, ok := unmodeled[key]
 	require.True(t, ok, "%s must be kept verbatim under Unmodeled", key)
@@ -1186,10 +1185,10 @@ func assertResidueKept(t *testing.T, unmodeled ir.Unmodeled, key, wantJSON strin
 	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
 }
 
-// assertDeclarationResidueKept checks the two annotations that bind a use of
+// assertDeclarationKeywordsKept checks the two annotations that bind a use of
 // the type rather than the type, for a declaration shape the SiteKind axis does
 // not name individually. Only constraints varies by shape.
-func assertDeclarationResidueKept(t *testing.T, td ir.TypeDef, shape declShape) {
+func assertDeclarationKeywordsKept(t *testing.T, td ir.TypeDef, shape declShape) {
 	t.Helper()
 	node := marshalToMap(t, td)
 	assert.NotContains(t, node, "default",
@@ -1197,8 +1196,8 @@ func assertDeclarationResidueKept(t *testing.T, td ir.TypeDef, shape declShape) 
 	assert.NotContains(t, node, "visibility",
 		"readOnly has no field on a type node regardless of declaration shape")
 	typeCommon := td.Common()
-	assertResidueKept(t, typeCommon.Unmodeled, "openapi:readOnly", `true`)
-	assertResidueKept(t, typeCommon.Unmodeled, "openapi:default", jsonLiteral(shape.value))
+	assertKeywordsKept(t, typeCommon.Unmodeled, "openapi:readOnly", `true`)
+	assertKeywordsKept(t, typeCommon.Unmodeled, "openapi:default", jsonLiteral(shape.value))
 
 	if shape.constraintKept {
 		assert.Contains(t, node, "constraints",
@@ -1218,13 +1217,13 @@ func jsonLiteral(value string) string {
 	return `"` + value + `"`
 }
 
-// TestAnnotationRetention_EveryCellCovered requires every cell in the
-// harness's annotation-by-site-kind grid to have a case here, gap or not. A
-// cell can also be excused instead of cased: an excuse is a claim about what
-// OpenAPI itself can express, not about what this compiler currently does
-// with it (retentionCase.knownGap is for the latter) — e.g. a SiteKind this
-// format has no syntax for at all. No cell currently needs one, so there is
-// no excusedCells list here; add one back if a future cell does.
+// TestAnnotationRetention_EveryCellCovered requires every cell in the harness's
+// annotation-by-site-kind grid to have a case here, gap or not. A cell can also
+// be excused instead of cased: an excuse is an assertion about what OpenAPI
+// itself can express, not about what this compiler currently does with it
+// (retentionCase.knownGap is for the latter) — e.g. a SiteKind this format has
+// no syntax for at all. No cell currently needs one, so there is no
+// excusedCells list here; add one back if a future cell does.
 func TestAnnotationRetention_EveryCellCovered(t *testing.T) {
 	t.Parallel()
 	cases := retentionCases()

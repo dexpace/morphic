@@ -15,13 +15,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestNullVerdict_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling pins that
+// TestNullAnswer_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling pins that
 // the Base of the Scalar a component builds admits null where the component's
 // schema does: an alias over the node its body lowered to, whatever it keeps
 // (a union beside a scalar body, flat or apart across allOf entries, a keyword
 // the body does not read), and a restriction its format names, each row's
 // spellings alike.
-func TestNullVerdict_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling(t *testing.T) {
+func TestNullAnswer_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling(t *testing.T) {
 	t.Parallel()
 	const branches = "[{type: string, maxLength: 5}, {type: boolean}]"
 	for _, tc := range []struct {
@@ -29,12 +29,12 @@ func TestNullVerdict_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling(t *testing
 		spellings     []string
 		want          refNull
 	}{
-		{"a oneOf a nullable stands beside", "3.0.3", []string{
+		{"a oneOf a nullable sits beside", "3.0.3", []string{
 			"{type: string, nullable: true, oneOf: " + branches + "}",
 			"{oneOf: " + branches + ", allOf: [{type: string, nullable: true}]}",
 			"{type: string, nullable: true, allOf: [{oneOf: " + branches + "}]}",
 		}, inferredNull},
-		{"an anyOf a nullable stands beside", "3.0.3", []string{
+		{"an anyOf a nullable sits beside", "3.0.3", []string{
 			"{type: string, nullable: true, anyOf: " + branches + "}",
 			"{anyOf: " + branches + ", allOf: [{type: string, nullable: true}]}",
 			"{type: string, nullable: true, allOf: [{anyOf: " + branches + "}]}",
@@ -49,7 +49,7 @@ func TestNullVerdict_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling(t *testing
 			"{type: string, nullable: true, items: {type: string}}",
 			"{allOf: [{type: string, nullable: true}], minItems: 1}",
 		}, refNull{Nullable: true}},
-		{"an entry standing for an allOf excluding null", "3.1.0", []string{
+		{"an entry taking the place of an allOf excluding null", "3.1.0", []string{
 			"{type: [string, 'null'], minItems: 1, allOf: [{type: string}]}",
 			"{allOf: [{type: [string, 'null'], minItems: 1}, {type: string}]}",
 			"{type: [string, 'null'], oneOf: [{maxLength: 3}, {type: boolean}], allOf: [{type: string}]}",
@@ -67,7 +67,7 @@ func TestNullVerdict_AScalarsBaseIsWhatItsSchemaAdmitsInEverySpelling(t *testing
 			"{type: [string, 'null'], format: byte}",
 			"{allOf: [{type: [string, 'null'], format: byte}], description: d}",
 		}, refNull{Nullable: true}},
-		{"a restriction a nullable stands beside a union with", "3.0.3", []string{
+		{"a restriction a nullable sits beside a union with", "3.0.3", []string{
 			"{type: string, format: byte, nullable: true, oneOf: " + branches + "}",
 			"{oneOf: " + branches + ", allOf: [{type: string, format: byte, nullable: true}]}",
 			"{type: string, format: byte, nullable: true, allOf: [{oneOf: " + branches + "}]}",

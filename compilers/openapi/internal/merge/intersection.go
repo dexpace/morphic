@@ -158,9 +158,9 @@ func sitelessCopy(a, b ir.TypeDef) bool {
 }
 
 // build returns nodes[0] holding what each of nodes[1:] adds: its members built
-// from all the nodes' (settle), its bounds met with theirs (intersectConstraints),
-// and what else they say adopted (adopt), or false where the nodes are of
-// kinds no node holds together.
+// from all the nodes' (settle), its bounds intersected with theirs
+// (intersectConstraints), and what else they say adopted (adopt), or false
+// where the nodes are of kinds no node holds together.
 func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Pointer, depth int) (ir.TypeDef, bool) {
 	switch node := nodes[0].(type) {
 	case *ir.Literal:
@@ -326,8 +326,8 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		sets[all[k].decl] = boundsOf(typeDef)
 	}
 	if !isLiteral(built) {
-		if met := intersectConstraints(sets, writtenFirst(b.f), b.disagree); !sameBounds(met, boundsOf(nodes[0])) {
-			built = withBounds(built, met)
+		if intersected := intersectConstraints(sets, writtenFirst(b.f), b.disagree); !sameBounds(intersected, boundsOf(nodes[0])) {
+			built = withBounds(built, intersected)
 		}
 	}
 	others := make([]ir.TypeCommon, len(nodes)-1)
@@ -335,9 +335,9 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		others[k] = *typeDef.Common()
 	}
 	typeCommon := built.Common()
-	*typeCommon = adopt(*typeCommon, others, func(lost, kept int, field string, agrees func(k int) bool) {
-		b.differ(all[lost+1].decl, all[kept+1].decl, field, agreeingDeclarations(all, func(k int) bool {
-			return k == kept+1 || k > 0 && agrees(k-1)
+	*typeCommon = adopt(*typeCommon, others, func(passedOver, chosen int, field string, agrees func(k int) bool) {
+		b.differ(all[passedOver+1].decl, all[chosen+1].decl, field, agreeingDeclarations(all, func(k int) bool {
+			return k == chosen+1 || k > 0 && agrees(k-1)
 		}))
 	})
 	enum, isEnum := built.(*ir.Enum)
@@ -393,17 +393,17 @@ func (b *builder) disagree(i, chosenIndex declarationIndex, reportedField, disag
 }
 
 // differ reports at declaration decl that it gives what field names of a type
-// the field holds otherwise than declaration kept, whose value the type keeps,
-// as do the declarations agrees names, and keeps decl verbatim.
+// the field holds otherwise than the chosen declaration, whose value the type
+// keeps, as do the declarations agrees names, and keeps decl verbatim.
 func (b *builder) differ(decl, chosenIndex declarationIndex, reportedField string, agrees func(declarationIndex) bool) {
 	if b.dry {
 		return
 	}
-	b.f.lost[decl] = true
+	b.f.passedOver[decl] = true
 	chosenFirst := chosenDeclaration(b.f, chosenIndex, agrees, fieldGivenTogether)
-	lostAt, chosenPlace := fieldPlace(b.f.g, b.f.decls[decl], fieldGivenTogether), fieldPlace(b.f.g, b.f.decls[chosenFirst], fieldGivenTogether)
-	b.f.notes[decl] = append(b.f.notes[decl], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, chosenAt: &chosenPlace,
-		heldField: reportedField, message: aboutPair(b.f, decl, lostAt, chosenPlace, "give the "+reportedField+" of a type it holds differently", "the one the first gives")})
+	passedOverAt, chosenPlace := fieldPlace(b.f.g, b.f.decls[decl], fieldGivenTogether), fieldPlace(b.f.g, b.f.decls[chosenFirst], fieldGivenTogether)
+	b.f.notes[decl] = append(b.f.notes[decl], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: passedOverAt, chosenAt: &chosenPlace,
+		heldField: reportedField, message: aboutPair(b.f, decl, passedOverAt, chosenPlace, "give the "+reportedField+" of a type it holds differently", "the one the first gives")})
 }
 
 // agreeingDeclarations is which declarations agrees, read over the members

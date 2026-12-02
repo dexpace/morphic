@@ -64,9 +64,9 @@ func TestCanonicalRendering_ANonJSONValueRendersAsItself(t *testing.T) {
 	assert.Equal(t, nested(maxRenderingDepth), CanonicalRendering(jsontext.Value(nested(maxRenderingDepth))), "the depth itself is read")
 }
 
-// TestRenderedAlike_ComparesValuesMemberOrderAside holds two writings alike
-// where they differ in member order and whitespace alone, and apart where a
-// number, an array's order or a name differs.
+// TestRenderedAlike_ComparesValuesMemberOrderAside holds two written values
+// alike where they differ in member order and whitespace alone, and apart where
+// a number, an array's order or a name differs.
 func TestRenderedAlike_ComparesValuesMemberOrderAside(t *testing.T) {
 	t.Parallel()
 	assert.True(t, RenderedAlike(jsontext.Value(`{"a":1,"b":[1,2]}`), jsontext.Value(`{"b": [1,2], "a": 1}`)))

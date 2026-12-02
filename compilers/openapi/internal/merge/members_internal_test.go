@@ -55,7 +55,7 @@ func settled(t *testing.T, reg ir.TypeRegistry, steps ...func(idx *ModelProperty
 }
 
 // settleFlat settles idx's model against reg, reading each part as its
-// flattening stands and every name as shared, as a run reads a part it has
+// flattening reads them and every name as shared, as a run reads a part it has
 // not settled.
 func settleFlat(stubbed *stubbed, idx *ModelPropertyDeclarations, reg ir.TypeRegistry) []ir.Diagnostic {
 	parts, shared := map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{}
@@ -96,16 +96,16 @@ func own(wire string, target ir.TypeID, n string) func(idx *ModelPropertyDeclara
 // TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart pins a member two
 // entries declare apart, in either entry order: the model declares the later's
 // at <model>/allOf/properties/<name> in the composed namespace, reports where
-// the one that lost is written, listing the property as what it decided and
-// naming no node beside its place, and keeps nothing, the loser staying
-// declared on its model.
+// the one passed over is written, listing the property as what it decided and
+// naming no node beside its place, and keeps nothing, the passed-over
+// declaration staying declared on its model.
 func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 	t.Parallel()
 	id := ids.DocumentIDNamespace{}.ComposedProperty("/M/allOf/properties/p")
 	for _, tc := range []struct {
 		first, second ir.TypeID
 		want          ir.TypeID
-		lost          jsontext.Pointer
+		passedOver    jsontext.Pointer
 	}{
 		{"type/A", "type/B", "type/primitive/integer", "/A/p"},
 		{"type/B", "type/A", "type/primitive/string", "/B/p"},
@@ -119,7 +119,7 @@ func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 		assert.Empty(t, property.Unmodeled)
 		require.Len(t, diags, 1, "%v", tc)
 		assert.Equal(t, diag.ConflictingRedecl, diags[0].Code)
-		assert.Equal(t, tc.lost, diags[0].Provenance.Pointer)
+		assert.Equal(t, tc.passedOver, diags[0].Provenance.Pointer)
 		assert.Empty(t, diags[0].Provenance.Node)
 		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Pointer: "/M", Node: string(id)}})
 	}
@@ -147,10 +147,10 @@ func TestPropertyIndex_AComposedModelDeclaresItsMemberAnAllOfDeeper(t *testing.T
 }
 
 // TestPropertyIndex_ReadsAnOwnDeclarationWhereTheWalkMetIt pins a model's own
-// declaration beside an entry's, read where the walk met each: the later wins
-// a tie, and the result replaces the own declaration at the composed identity,
-// which, losing, is kept verbatim; a name the model requires and declares only
-// through an entry is the member's, leaving Requires.
+// declaration beside an entry's, read where the walk met each: the later is
+// chosen a tie, and the result replaces the own declaration at the composed
+// identity, which, passed over, is kept verbatim; a name the model requires and
+// declares only through an entry is the member's, leaving Requires.
 func TestPropertyIndex_ReadsAnOwnDeclarationWhereTheWalkMetIt(t *testing.T) {
 	t.Parallel()
 	model, diags := settled(t, membersRegistry(), own("p", "type/primitive/string", "0"), composes("type/B", "1"))
@@ -172,10 +172,9 @@ func TestPropertyIndex_ReadsAnOwnDeclarationWhereTheWalkMetIt(t *testing.T) {
 // TestPropertyIndex_PlacesADeclarationAtTheEntryBringingIt pins where a carried
 // declaration is read: at the entry naming its owner or a type composing it,
 // and at the model, read first, where no entry does, a conflict over it sitting
-// where it is written either way; an owner
-// another entry's composes brings nothing, Sub's p standing within A's, but
-// one of two models composing each other does, and a declaration two entries
-// bring is read once.
+// where it is written either way; an owner another entry's composes brings
+// nothing, Sub's p lying within A's, but one of two models composing each other
+// does, and a declaration two entries bring is read once.
 func TestPropertyIndex_PlacesADeclarationAtTheEntryBringingIt(t *testing.T) {
 	t.Parallel()
 	reg := membersRegistry()
@@ -192,7 +191,7 @@ func TestPropertyIndex_PlacesADeclarationAtTheEntryBringingIt(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer("/B/p"), diags[0].Provenance.Pointer)
 
 	model, diags = settled(t, membersRegistry(), composes("type/Sub", "0"), composes("type/A", "1"))
-	assert.Empty(t, model.Properties, "Sub's p stands within A's, so one declaration decides")
+	assert.Empty(t, model.Properties, "Sub's p lies within A's, so one declaration decides")
 	assert.Empty(t, diags)
 
 	reg = membersRegistry()
@@ -391,10 +390,10 @@ func TestFold_NamesADeclarationAnotherDocumentHolds(t *testing.T) {
 }
 
 // TestFold_NamesEachPlaceAgainstTheDocumentTheReportIsIn pins how a conflict
-// names the two declarations: against the document it stands in, the losing
+// names the two declarations: against the document it is in, the passed-over
 // declaration's, so that one is named by its pointer alone and the one kept
 // carries its document's name where it is in another, wherever the composing
-// model is. The kept place the report lists is the one its message names.
+// model is. The chosen place the report lists is the one its message names.
 func TestFold_NamesEachPlaceAgainstTheDocumentTheReportIsIn(t *testing.T) {
 	t.Parallel()
 	at := func(target ir.TypeID, pointer string, source int) declaration {
@@ -403,63 +402,63 @@ func TestFold_NamesEachPlaceAgainstTheDocumentTheReportIsIn(t *testing.T) {
 		return declaration{property: property, via: &composedEntry{target: "type/E", at: "/M/allOf/0", order: 1}}
 	}
 	for name, tc := range map[string]struct {
-		sources     []string
-		lost, kept  declaration
-		message     string
-		lostIn      int
-		keptIn      int
-		keptNamesIn bool
+		sources            []string
+		passedOver, chosen declaration
+		message            string
+		passedOverIn       int
+		chosenIn           int
+		chosenNamesIn      bool
 	}{
-		"the loser in another document": {
-			sources: []string{"root.yaml", "other.yaml"},
-			lost:    at("type/primitive/integer", "/B/p", 1), kept: at("type/primitive/string", "/A/p", 0),
-			message: "/A/p in root.yaml and /B/p disagree:", lostIn: 1, keptIn: 0, keptNamesIn: true,
+		"the passed-over declaration in another document": {
+			sources:    []string{"root.yaml", "other.yaml"},
+			passedOver: at("type/primitive/integer", "/B/p", 1), chosen: at("type/primitive/string", "/A/p", 0),
+			message: "/A/p in root.yaml and /B/p disagree:", passedOverIn: 1, chosenIn: 0, chosenNamesIn: true,
 		},
-		"the winner in another document": {
-			sources: []string{"root.yaml", "other.yaml"},
-			lost:    at("type/primitive/integer", "/A/p", 0), kept: at("type/primitive/string", "/B/p", 1),
-			message: "/B/p in other.yaml and /A/p disagree:", lostIn: 0, keptIn: 1, keptNamesIn: true,
+		"the chosen declaration in another document": {
+			sources:    []string{"root.yaml", "other.yaml"},
+			passedOver: at("type/primitive/integer", "/A/p", 0), chosen: at("type/primitive/string", "/B/p", 1),
+			message: "/B/p in other.yaml and /A/p disagree:", passedOverIn: 0, chosenIn: 1, chosenNamesIn: true,
 		},
 		"both in the model's document": {
-			sources: []string{"root.yaml"},
-			lost:    at("type/primitive/integer", "/A/p", 0), kept: at("type/primitive/string", "/B/p", 0),
-			message: "/B/p and /A/p disagree:", lostIn: 0, keptIn: 0,
+			sources:    []string{"root.yaml"},
+			passedOver: at("type/primitive/integer", "/A/p", 0), chosen: at("type/primitive/string", "/B/p", 0),
+			message: "/B/p and /A/p disagree:", passedOverIn: 0, chosenIn: 0,
 		},
 		"each in a document of its own": {
-			sources: []string{"root.yaml", "a.yaml", "b.yaml"},
-			lost:    at("type/primitive/integer", "/A/p", 1), kept: at("type/primitive/string", "/B/p", 2),
-			message: "/B/p in b.yaml and /A/p disagree:", lostIn: 1, keptIn: 2, keptNamesIn: true,
+			sources:    []string{"root.yaml", "a.yaml", "b.yaml"},
+			passedOver: at("type/primitive/integer", "/A/p", 1), chosen: at("type/primitive/string", "/B/p", 2),
+			message: "/B/p in b.yaml and /A/p disagree:", passedOverIn: 1, chosenIn: 2, chosenNamesIn: true,
 		},
 	} {
 		stubbed, _ := stubMerger(membersRegistry())
 		for _, path := range tc.sources {
 			stubbed.Sources = append(stubbed.Sources, ir.SourceInfo{Path: path})
 		}
-		lost, kept := tc.lost, tc.kept
-		lost.order, kept.order = 1, 2
+		passedOver, chosen := tc.passedOver, tc.chosen
+		passedOver.order, chosen.order = 1, 2
 
-		_, _, diags := stubbed.foldAt([]declaration{lost, kept}, "/M/allOf/properties/p", nil)
+		_, _, diags := stubbed.foldAt([]declaration{passedOver, chosen}, "/M/allOf/properties/p", nil)
 
 		require.Len(t, diags, 1, name)
 		assert.Contains(t, diags[0].Message, tc.message, name)
-		assert.Equal(t, tc.lostIn, diags[0].Provenance.Source, "%s: the report stands in the losing declaration's document", name)
+		assert.Equal(t, tc.passedOverIn, diags[0].Provenance.Source, "%s: the report is in the passed-over declaration's document", name)
 		require.Len(t, diags[0].Related, 1, name)
 		listed := diags[0].Related[0].Provenance
-		assert.Equal(t, ir.Provenance{Source: tc.keptIn, Pointer: kept.property.Provenance.Pointer}, listed, name)
-		assert.Equal(t, tc.keptNamesIn, listed.Source != diags[0].Provenance.Source, "%s: the message names a document where the entry lists another", name)
-		assert.Equal(t, tc.keptNamesIn, strings.Contains(diags[0].Message, string(listed.Pointer)+" in "+tc.sources[listed.Source]), name)
+		assert.Equal(t, ir.Provenance{Source: tc.chosenIn, Pointer: chosen.property.Provenance.Pointer}, listed, name)
+		assert.Equal(t, tc.chosenNamesIn, listed.Source != diags[0].Provenance.Source, "%s: the message names a document where the entry lists another", name)
+		assert.Equal(t, tc.chosenNamesIn, strings.Contains(diags[0].Message, string(listed.Pointer)+" in "+tc.sources[listed.Source]), name)
 	}
 }
 
-// TestTypeSites_NamesWhereAFoldedTypesNodesAreWritten pins where a settled
+// TestTypeSites_NamesWhereAFieldTypesNodesAreWritten pins where a settled
 // member says the nodes of its type are written: where the one declaration
-// naming its node says, as that declaration's own list; nowhere for a
-// primitive several name, or a node the registry lacks; for a hoisted node
-// several name, where the first holding it says, else the first. For a node
-// the fold built: where it stands and where each node it holds is written,
-// through a node built beneath it or one holding itself, however many places
-// a declaration brings, but for a node a $ref reached and what that holds.
-func TestTypeSites_NamesWhereAFoldedTypesNodesAreWritten(t *testing.T) {
+// naming its node says, as that declaration's own list; nowhere for a primitive
+// several name, or a node the registry lacks; for a hoisted node several name,
+// where the first holding it says, else the first. For a node the fold built:
+// where it is and where each node it holds is written, through a node built
+// beneath it or one holding itself, however many places a declaration brings,
+// but for a node a $ref reached and what that holds.
+func TestTypeSites_NamesWhereAFieldTypesNodesAreWritten(t *testing.T) {
 	t.Parallel()
 	hoisted := func(id ir.TypeID, at jsontext.Pointer) ir.TypeCommon {
 		return ir.TypeCommon{ID: id, Anonymous: true, Provenance: ptrAt(at)}
@@ -503,7 +502,7 @@ func TestTypeSites_NamesWhereAFoldedTypesNodesAreWritten(t *testing.T) {
 	for _, built := range []ir.TypeID{"type/built", "type/built-list", "type/built-map", "type/built-rest", "type/built-model",
 		"type/built-nested", "type/built-cycle"} {
 		assert.Equal(t, []ir.Provenance{ptrAt("/M/p"), ptrAt("/part/allOf/1/p")},
-			stubbed.typeSites(field(built), []declaration{own, fromEntries}), "%s: where it stands, then where what it holds is written", built)
+			stubbed.typeSites(field(built), []declaration{own, fromEntries}), "%s: where it is, then where what it holds is written", built)
 	}
 }
 
@@ -632,10 +631,10 @@ func chainTo(reg map[ir.TypeID]ir.TypeDef, base ir.TypeID, depth int) ir.TypeID 
 }
 
 // TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth pins that a
-// declaration one part brings stands within another part's composition however
-// deep the hierarchy between them nests, past the 64 levels a walk once read:
-// a model composing a hierarchy and its base again folds nothing, the
-// hierarchy's own declaration narrowing the base's there already.
+// declaration one part brings lies within another part's composition however
+// deep the hierarchy between them nests, past the 64 levels a walk once read: a
+// model composing a hierarchy and its base again folds nothing, the hierarchy's
+// own declaration narrowing the base's there already.
 func TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth(t *testing.T) {
 	t.Parallel()
 	for _, depth := range []int{1, 64, 65, 256} {
@@ -647,10 +646,10 @@ func TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth(t *testing.T)
 
 		diags := settledModel(t, reg, "type/M", "/M", partAt(top, "0"), partAt("type/B", "1"))
 
-		assert.Empty(t, diags, "depth %d: the base's declaration stands within the hierarchy", depth)
+		assert.Empty(t, diags, "depth %d: the base's declaration lies within the hierarchy", depth)
 		model, ok := reg["type/M"].(*ir.Model)
 		require.True(t, ok)
-		assert.Empty(t, model.Properties, "depth %d: nothing folded", depth)
+		assert.Empty(t, model.Properties, "depth %d: nothing taken into one", depth)
 	}
 }
 

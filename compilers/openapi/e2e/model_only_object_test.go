@@ -45,9 +45,9 @@ func requireComponentScalar(t *testing.T, doc *ir.Document, name string, target 
 }
 
 // TestModelOnlyObject_PastTheConjunctBoundTheConjunctsDecide holds an allOf of
-// more string entries than the election compares: an entry writing nothing
-// past its kind says nothing, so 65 such entries are the string 64 are, with
-// no report, and one more bound among them is held by that string.
+// more string entries than the choice compares: an entry writing nothing past
+// its kind says nothing, so 65 such entries are the string 64 are, with no
+// report, and one more bound among them is held by that string.
 func TestModelOnlyObject_PastTheConjunctBoundTheConjunctsDecide(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
@@ -80,7 +80,7 @@ func TestModelOnlyObject_PastTheFlatteningDepthIsTheTopTypeKeepingTheAllOf(t *te
 	requireComponentScalar(t, doc, "Within", ir.PrimitiveTypeID(ir.PrimitiveString))
 	past := requireComponentScalar(t, doc, "Past", ir.PrimitiveTypeID(ir.PrimitiveAny))
 	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, past.Unmodeled, "openapi:allOf").Reason)
-	assert.NotEmpty(t, diagsUnder(diags, "/components/schemas/Past/allOf/0/"), "the bound's own report stands")
+	assert.NotEmpty(t, diagsUnder(diags, "/components/schemas/Past/allOf/0/"), "the bound's own report remains")
 }
 
 // TestModelOnlyObject_AnUnreadableConstIsNoConjunct holds a const no reading
@@ -168,11 +168,11 @@ var ghostTwins = []struct{ name, with, without string }{
 		"{type: object, properties: {p: {minLength: 2}}}"},
 }
 
-// TestModelOnlyObject_ARefNamingNothingLowersAsItsSchemaWithoutIt holds a
-// $ref landing on no schema, which admits every kind and cuts nothing: the
-// position lowers as the same schema without the $ref, which it keeps
-// verbatim beside the one unresolved-reference error, at 3.1 and at 3.0,
-// where the warning that 3.0 ignores the keywords beside a $ref also stands.
+// TestModelOnlyObject_ARefNamingNothingLowersAsItsSchemaWithoutIt holds a $ref
+// landing on no schema, which admits every kind and cuts nothing: the position
+// lowers as the same schema without the $ref, which it keeps verbatim beside
+// the one unresolved-reference error, at 3.1 and at 3.0, where the warning that
+// 3.0 ignores the keywords beside a $ref also applies.
 func TestModelOnlyObject_ARefNamingNothingLowersAsItsSchemaWithoutIt(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.1.0", "3.0.3"} {
@@ -223,13 +223,13 @@ func TestModelOnlyObject_ARefNamingNothingLowersAsItsSchemaWithoutIt(t *testing.
 	}
 }
 
-// TestModelOnlyObject_AValueSetIsElectedBeforeACutRead holds a value set
-// beside a $ref naming nothing, and an empty one beside a $ref naming a
-// schema: each is elected by its keyword before any read, in every spelling,
-// so the entry spelling lowers as the value set does beside the allOf, the
-// Enum keeping the $ref, and an empty one is the closed empty Enum with its
-// warning, drawn where the enum is written.
-func TestModelOnlyObject_AValueSetIsElectedBeforeACutRead(t *testing.T) {
+// TestModelOnlyObject_AValueSetIsChosenBeforeACutRead holds a value set beside
+// a $ref naming nothing, and an empty one beside a $ref naming a schema: each
+// is chosen by its keyword before any read, in every spelling, so the entry
+// spelling lowers as the value set does beside the allOf, the Enum keeping the
+// $ref, and an empty one is the closed empty Enum with its warning, drawn where
+// the enum is written.
+func TestModelOnlyObject_AValueSetIsChosenBeforeACutRead(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, admissionSpec("3.1.0", "",
 		"O: {type: object, properties: {a: {type: string}}}",

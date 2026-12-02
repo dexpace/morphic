@@ -90,11 +90,11 @@ func declsOf(targets ...ir.TypeID) []declaration {
 	return out
 }
 
-// TestFold_RedeclaredModelsCompose pins what a field declared as several models,
-// or as a model beside a map or a union, takes: a model the fold mints,
+// TestFold_RedeclaredModelsCompose pins what a field declared as several
+// models, or as a model beside a map or a union, takes: a model the fold mints,
 // composing each once as a written allOf of them does, its Base the first
 // declaration the walk places in a discriminator hierarchy, reading the source
-// as the written allOf's election does, whatever the registry holds. Nothing is
+// as the written allOf's choice does, whatever the registry holds. Nothing is
 // lost, so nothing is kept and nothing reported, and a bare `{}` beside the
 // models adds no conjunct.
 func TestFold_RedeclaredModelsCompose(t *testing.T) {
@@ -167,10 +167,10 @@ func targetsOf(refs []ir.TypeRef) []ir.TypeID {
 	return out
 }
 
-// TestFold_OnlyTwoOrMoreModelsCompose pins where the type stays the winner's:
-// one type holds every other, a declaration that remains is no model, map or
-// union, or none is a model, so the fold keeps the type it would keep without
-// composing, of a tie the later's, and mints nothing.
+// TestFold_OnlyTwoOrMoreModelsCompose pins where the type stays the chosen
+// declaration's: one type holds every other, a declaration that remains is no
+// model, map or union, or none is a model, so the fold keeps the type it would
+// keep without composing, of a tie the later's, and mints nothing.
 func TestFold_OnlyTwoOrMoreModelsCompose(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -268,10 +268,10 @@ func TestFold_AComposedFieldKeepsEveryDeclarationsDetail(t *testing.T) {
 
 // TestFold_AComposedFieldHoldsTheBoundsOfEachDeclarationsOwnNode pins the
 // bounds of a field the fold composes: a declaration owning its node leaves its
-// bounds there, its property holding none, so the field takes those of each node
-// hoisted at a declaration (ownBounds), met with those a property holds. A
-// component's bounds stay its own, which the composition reaches through its
-// reference, and the composed model holds none.
+// bounds there, its property holding none, so the field takes those of each
+// node hoisted at a declaration (ownBounds), intersected with those a property
+// holds. A component's bounds stay its own, which the composition reaches
+// through its reference, and the composed model holds none.
 func TestFold_AComposedFieldHoldsTheBoundsOfEachDeclarationsOwnNode(t *testing.T) {
 	t.Parallel()
 	reg := composeRegistry()
@@ -321,11 +321,12 @@ func TestOwnBounds_ReadsTheNodeADeclarationOwns(t *testing.T) {
 	}
 }
 
-// TestFold_AliasesOfOneModelComposeThoughTheirBoundsMeet pins which node a field
-// takes where both could stand. Two aliases of one model each say more than the
-// model, so they compose as any two aliases do, and the composition holds both
-// bounds on the aliases it names: no node is minted for the bounds beside it.
-func TestFold_AliasesOfOneModelComposeThoughTheirBoundsMeet(t *testing.T) {
+// TestFold_AliasesOfOneModelComposeThoughTheirBoundsIntersect pins which node a
+// field takes where both could be taken. Two aliases of one model each say more
+// than the model, so they compose as any two aliases do, and the composition
+// holds both bounds on the aliases it names: no node is minted for the bounds
+// beside it.
+func TestFold_AliasesOfOneModelComposeThoughTheirBoundsIntersect(t *testing.T) {
 	t.Parallel()
 	reg := composeRegistry()
 	reg["type/min"] = &ir.Scalar{ID: "type/min", Base: &ir.TypeRef{Target: "type/B"}, Constraints: &ir.Constraints{MinProperties: new(int64(1))}}
@@ -417,7 +418,7 @@ func TestFold_ComposesOnlyTheDeclarationsItJudges(t *testing.T) {
 	model, ok := reg[got.Type.Target].(*ir.Model)
 	require.True(t, ok)
 	assert.Empty(t, cmp.Diff([]ir.TypeID{"type/B", "type/A"}, targetsOf(model.Mixins)),
-		"the declaration past the bound composes nothing, and the last of one type stands for it")
+		"the declaration past the bound composes nothing, and the last of one type is the one it takes")
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, diag.BudgetExceeded, (*recorded)[0].Code)
 	assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(2)))

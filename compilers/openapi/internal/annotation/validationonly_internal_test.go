@@ -19,12 +19,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestCombinedRaw_JoinsOnlyWhatIsWritten pins the three combining readers. Each
-// keyword present goes into one object in the requested order, and a
+// TestCombinedRaw_CombinesOnlyWhatIsWritten pins the three combining readers.
+// Each keyword present goes into one object in the requested order, and a
 // combination with nothing written yields nothing rather than an empty object.
-// The keywords returned beside it are exactly the ones it holds, since those are
-// what the entry's provenance is asked about (GitHub #534).
-func TestCombinedRaw_JoinsOnlyWhatIsWritten(t *testing.T) {
+// The keywords returned beside it are exactly the ones it holds, since those
+// are what the entry's provenance is asked about (GitHub #534).
+func TestCombinedRaw_CombinesOnlyWhatIsWritten(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -80,12 +80,12 @@ func TestCombinedRaw_JoinsOnlyWhatIsWritten(t *testing.T) {
 	}
 }
 
-// TestCombinedRaw_AnUnconvertibleMemberFailsTheWhole pins the rule presentMembers
-// exists for: an object labelled verbatim that silently omits one of its
-// keywords would restate GitHub #144 in miniature, so the combination errors
-// instead. The error names the first member that failed, and every keyword
-// written is still returned beside it, since the report that stands in for the
-// entry is attributed by them (GitHub #534).
+// TestCombinedRaw_AnUnconvertibleMemberFailsTheWhole pins the rule
+// presentMembers exists for: an object labelled verbatim that silently omits
+// one of its keywords would restate GitHub #144 in miniature, so the
+// combination errors instead. The error names the first member that failed, and
+// every keyword written is still returned beside it, since the report that
+// takes the place of the entry is attributed by them (GitHub #534).
 func TestCombinedRaw_AnUnconvertibleMemberFailsTheWhole(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -111,7 +111,7 @@ func TestCombinedRaw_AnUnconvertibleMemberFailsTheWhole(t *testing.T) {
 			failed: "unevaluatedItems", keys: []string{"unevaluatedProperties", "unevaluatedItems"},
 		},
 		{
-			name:   "unevaluated, the keyword leaving it inert failing, which names only the unevaluated one",
+			name:   "unevaluated, the keyword leaving it saying nothing failing, which names only the unevaluated one",
 			read:   unevaluatedClosed,
 			body:   "additionalProperties: {const: .nan}\nunevaluatedProperties: {type: string}\n",
 			failed: "additionalProperties", keys: []string{"unevaluatedProperties"},
@@ -135,13 +135,13 @@ func TestCombinedRaw_AnUnconvertibleMemberFailsTheWhole(t *testing.T) {
 	}
 }
 
-// TestUnevaluatedRaw_KeepsAnInertKeywordBesideWhatLeavesItInert pins the
+// TestUnevaluatedRaw_KeepsAKeywordSayingNothingBesideWhatLeavesItSo pins the
 // unevaluated entry's members: a keyword the keyword written beside it leaves
 // nothing to apply to is kept with that keyword, just before it, so the entry
 // read at its position means what the source means, and a live keyword is kept
 // alone. Only the unevaluated keywords are named, since the entry's provenance
 // asks after them alone.
-func TestUnevaluatedRaw_KeepsAnInertKeywordBesideWhatLeavesItInert(t *testing.T) {
+func TestUnevaluatedRaw_KeepsAKeywordSayingNothingBesideWhatLeavesItSo(t *testing.T) {
 	t.Parallel()
 	const (
 		upFalse = "unevaluatedProperties: false\n"
@@ -186,7 +186,7 @@ func TestUnevaluatedRaw_KeepsAnInertKeywordBesideWhatLeavesItInert(t *testing.T)
 			`{"items":{"type":"string"},"unevaluatedItems":false}`, []string{"unevaluatedItems"}},
 		{"a list of items no tuple in this dialect", "items: [{}]\nadditionalItems: {type: string}\n" + uiFalse, false, false,
 			`{"unevaluatedItems":false}`, []string{"unevaluatedItems"}},
-		{"both, one inert", "additionalProperties: true\n" + upFalse + uiFalse, false, false,
+		{"both, one saying nothing", "additionalProperties: true\n" + upFalse + uiFalse, false, false,
 			`{"additionalProperties":true,"unevaluatedProperties":false,"unevaluatedItems":false}`,
 			[]string{"unevaluatedProperties", "unevaluatedItems"}},
 		{"a closure the node holds is left out", upFalse + uiFalse, true, false,
@@ -200,16 +200,16 @@ func TestUnevaluatedRaw_KeepsAnInertKeywordBesideWhatLeavesItInert(t *testing.T)
 			schema := schemaFromYAMLUnvalidated(t, tc.body)
 			got, keys, _, err := unevaluatedRaw(standaloneSchema(schema), unevaluatedKept(standaloneSchema(schema), Typed{Closure: tc.closure}, Dialect{ListedTuple: tc.listed}))
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, string(got), "each inert keyword just after what leaves it inert")
+			assert.Equal(t, tc.want, string(got), "each keyword saying nothing just after what leaves it so")
 			assert.Equal(t, tc.keys, keys)
 		})
 	}
 }
 
-// TestClosesAfterComposition_OnlyWhereNoAdditionalPropertiesStandsBeside pins
+// TestClosesAfterComposition_OnlyWhereNoAdditionalPropertiesSitsBeside pins
 // the one definition of a live closure: `unevaluatedProperties: false` with no
 // additionalProperties written beside it, a null one being none.
-func TestClosesAfterComposition_OnlyWhereNoAdditionalPropertiesStandsBeside(t *testing.T) {
+func TestClosesAfterComposition_OnlyWhereNoAdditionalPropertiesSitsBeside(t *testing.T) {
 	t.Parallel()
 	for body, want := range map[string]bool{
 		"unevaluatedProperties: false\n":                                  true,
@@ -228,11 +228,11 @@ func TestClosesAfterComposition_OnlyWhereNoAdditionalPropertiesStandsBeside(t *t
 	}
 }
 
-// TestValidationOnlyAt_AnInertUnevaluatedKeywordNamesWhatLeavesItInert pins the
-// entry's report: one per entry, its wording naming each inert keyword and its sibling,
-// and ending as every validation-only report does where the entry holds
-// anything else.
-func TestValidationOnlyAt_AnInertUnevaluatedKeywordNamesWhatLeavesItInert(t *testing.T) {
+// TestValidationOnlyAt_AnUnevaluatedKeywordSayingNothingNamesWhatLeavesItSo pins the
+// entry's report: one per entry, its wording naming each keyword saying nothing
+// and its sibling, and ending as every validation-only report does where the
+// entry holds anything else.
+func TestValidationOnlyAt_AnUnevaluatedKeywordSayingNothingNamesWhatLeavesItSo(t *testing.T) {
 	t.Parallel()
 	const (
 		properties = "unevaluatedProperties beside additionalProperties applies to no property, " +
@@ -257,16 +257,17 @@ func TestValidationOnlyAt_AnInertUnevaluatedKeywordNamesWhatLeavesItInert(t *tes
 		diags = slices.DeleteFunc(diags, func(diagnostic ir.Diagnostic) bool { return strings.Contains(diagnostic.Message, `"contains"`) })
 		require.Len(t, diags, 1, "one report for the one entry: %s", body)
 		assert.Equal(t, diag.ValidationOnlyKeyword, diags[0].Code)
-		assert.Equal(t, ir.SeverityInfo, diags[0].Severity, "an inert keyword is valid JSON Schema")
+		assert.Equal(t, ir.SeverityInfo, diags[0].Severity, "a keyword saying nothing is valid JSON Schema")
 		assert.Equal(t, want, diags[0].Message, "%s", body)
 	}
 }
 
-// TestValidationOnlyAt_AttributesAnInertEntryByItsUnevaluatedKeyword pins the
-// entry's provenance once it holds the keyword leaving one inert: that keyword
-// is context the entry holds whoever wrote it, so an overlay is the entry's
-// writer where it wrote the unevaluated keyword, whoever wrote the other.
-func TestValidationOnlyAt_AttributesAnInertEntryByItsUnevaluatedKeyword(t *testing.T) {
+// TestValidationOnlyAt_AttributesAnEntrySayingNothingByItsUnevaluatedKeyword pins the
+// entry's provenance once it holds the keyword leaving one saying nothing: that
+// keyword is context the entry holds whoever wrote it, so an overlay is the
+// entry's writer where it wrote the unevaluated keyword, whoever wrote the
+// other.
+func TestValidationOnlyAt_AttributesAnEntrySayingNothingByItsUnevaluatedKeyword(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "additionalProperties: true\nunevaluatedProperties: false\n")
 	for name, tc := range map[string]struct {
@@ -306,12 +307,12 @@ func TestJSONObject_PropagatesAQuoteFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "invalid UTF-8")
 }
 
-// TestValidationOnlyAt_KeepsEveryKeywordItClaims pins the validation-only
+// TestValidationOnlyAt_KeepsEveryKeywordOfTheFamily pins the validation-only
 // family as a set. A keyword missing from this list is one the IR neither
-// models nor keeps, which is the silent-drop class of defect the family exists
-// to prevent. Each entry is announced once, by the name it was kept under,
-// whichever chosen writing kept it.
-func TestValidationOnlyAt_KeepsEveryKeywordItClaims(t *testing.T) {
+// models nor keeps, which is the unreported-drop class of defect the family
+// exists to prevent. Each entry is announced once, by the name it was kept
+// under, whichever conjunct kept it.
+func TestValidationOnlyAt_KeepsEveryKeywordOfTheFamily(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "type: object\n"+
 		"not: {type: string}\n"+
@@ -527,11 +528,11 @@ func TestValidationOnlyAt_NeedsTheRawNode(t *testing.T) {
 	assert.Empty(t, diags, "and nothing is announced for a keyword that was not kept")
 }
 
-// TestValidationOnlyAt_DependentRequiredJoinsItsSiblings pins the keyword the
-// validation-only family was missing. dependentRequired is pure validation
+// TestValidationOnlyAt_DependentRequiredCombinesItsSiblings pins the keyword
+// the validation-only family was missing. dependentRequired is pure validation
 // logic exactly as dependentSchemas is, and oas3.Schema has no field for it,
 // which is the whole reason it was dropped where its sibling was kept.
-func TestValidationOnlyAt_DependentRequiredJoinsItsSiblings(t *testing.T) {
+func TestValidationOnlyAt_DependentRequiredCombinesItsSiblings(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "type: object\ndependentRequired:\n  a: [b]\n")
 

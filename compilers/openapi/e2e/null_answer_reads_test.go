@@ -40,11 +40,11 @@ components:
         viaRef: {$ref: '#nm'}
 `
 
-// TestNullVerdict_AnExpandedDynamicRefReadsItsTargetsNull pins GitHub #1967:
+// TestNullAnswer_AnExpandedDynamicRefReadsItsTargetsNull pins GitHub #1967:
 // a $dynamicRef expanding to the one anchor of its document reads the null
 // its target admits as a $ref to it does, at a property, a parameter and a
 // union member, and so does a $recursiveRef expanding to its resource's root.
-func TestNullVerdict_AnExpandedDynamicRefReadsItsTargetsNull(t *testing.T) {
+func TestNullAnswer_AnExpandedDynamicRefReadsItsTargetsNull(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, dynamicNullSpec)
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -114,13 +114,12 @@ func dialectUnionNulls(t *testing.T, root, ext string, off bool) [2]refNull {
 	return [2]refNull{nullOf(holderProperties(t, doc)["p"].Type), nullOf(openapitest.PropertiesByWire(model.Properties)["u"].Type)}
 }
 
-// TestNullVerdict_EachSchemasNullableIsReadInItsOwnDocumentsDialect pins that
-// a schema's verdict reads its `nullable` by the dialect of the document
-// holding it, never the asking one's, in either order of the sites naming it:
-// a 3.0 root naming a 3.1 union reads it as 3.1 does, its null resting on the
-// policy, and a 3.1 root naming a 3.0 union reads it as 3.0 does, its null
-// declared.
-func TestNullVerdict_EachSchemasNullableIsReadInItsOwnDocumentsDialect(t *testing.T) {
+// TestNullAnswer_EachSchemasNullableIsReadInItsOwnDocumentsDialect pins that a
+// schema's answer reads its `nullable` by the dialect of the document holding
+// it, never the asking one's, in either order of the sites naming it: a 3.0
+// root naming a 3.1 union reads it as 3.1 does, its null resting on the policy,
+// and a 3.1 root naming a 3.0 union reads it as 3.0 does, its null declared.
+func TestNullAnswer_EachSchemasNullableIsReadInItsOwnDocumentsDialect(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, root, ext string
@@ -142,11 +141,11 @@ func TestNullVerdict_EachSchemasNullableIsReadInItsOwnDocumentsDialect(t *testin
 	}
 }
 
-// TestNullVerdict_AUsesBitDecides pins GitHub #2090's decision, which changes
+// TestNullAnswer_AUsesBitDecides pins GitHub #2090's decision, which changes
 // no output: a use of an alias whose Base admits null states its position's
 // null alone, so a use excluding the null is the alias at false, in each
 // spelling, and the alias's Base keeps what its own schema admits.
-func TestNullVerdict_AUsesBitDecides(t *testing.T) {
+func TestNullAnswer_AUsesBitDecides(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.1.0", "3.0.3"} {
 		an := "{type: [string, 'null']}"

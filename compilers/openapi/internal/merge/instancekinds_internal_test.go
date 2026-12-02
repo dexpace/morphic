@@ -85,12 +85,12 @@ func TestTypeKinds_ReadsWhatAValueOfATypeIs(t *testing.T) {
 	}
 }
 
-// TestTypeJudge_AKeptKeywordOfAnotherKindIsInert pins the reading of what two
+// TestTypeJudge_AKeptKeywordOfAnotherKindSaysNothing pins the reading of what two
 // nodes keep: a keyword applying to none of the other's kinds, or a use-bound
 // one, decides nothing, so two strings keeping minimums apart, or two lists
 // keeping lengths apart, are one type, while two strings keeping patterns apart
 // are not, nor two opaque scalars, whose kinds nothing reads.
-func TestTypeJudge_AKeptKeywordOfAnotherKindIsInert(t *testing.T) {
+func TestTypeJudge_AKeptKeywordOfAnotherKindSaysNothing(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	scalar := func(id ir.TypeID, count int, key, value string) *ir.Scalar {
@@ -125,9 +125,9 @@ func TestTypeJudge_AKeptKeywordOfAnotherKindIsInert(t *testing.T) {
 	}
 }
 
-// TestTypeJudge_ACopyKeepingWhatAnotherDoesNotIsNoCopy pins two nodes alike
-// but for what they keep inert: one type, neither a copy giving way to the
-// other, so a node declared elsewhere does not win over one hoisted at its
+// TestTypeJudge_ACopyKeepingWhatAnotherDoesNotIsNoCopy pins two nodes alike but
+// for what they keep that says nothing: one type, neither a copy giving way to
+// the other, so a node declared elsewhere does not win over one hoisted at its
 // declaration; kept alike, the one declared elsewhere wins.
 func TestTypeJudge_ACopyKeepingWhatAnotherDoesNotIsNoCopy(t *testing.T) {
 	t.Parallel()
@@ -143,11 +143,11 @@ func TestTypeJudge_ACopyKeepingWhatAnotherDoesNotIsNoCopy(t *testing.T) {
 	assert.Equal(t, firstTypeIsNarrower, judgeAt.relate(ref("type/component"), ref("type/copy")))
 }
 
-// TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows pins where an alias
+// TestFormatIntersectionKind_IntersectsAKindAFormatApplyingToItNarrows pins where an alias
 // of the top type keeping a format intersects a bare kind: the format applies to the
 // kind and the format table pairs the two, and the alias keeps nothing else
 // that applies to it, no encoding and no bound, over the top type itself.
-func TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows(t *testing.T) {
+func TestFormatIntersectionKind_IntersectsAKindAFormatApplyingToItNarrows(t *testing.T) {
 	t.Parallel()
 	top, text := primitiveRef(ir.PrimitiveAny), primitiveRef(ir.PrimitiveString)
 	alias := func(base ir.TypeRef, format string, more ir.Unmodeled) *ir.Scalar {
@@ -180,18 +180,18 @@ func TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows(t *testing.T) {
 		{"no alias", &ir.Scalar{ID: "type/alias"}, ir.PrimitiveString, ""},
 		{"no scalar", &ir.Model{ID: "type/alias"}, ir.PrimitiveString, ""},
 	} {
-		met, ok := formatIntersectionKind(stubbed.registryReader(), tc.typeDef, tc.kind)
-		assert.Equal(t, tc.want, met, tc.name)
+		intersected, ok := formatIntersectionKind(stubbed.registryReader(), tc.typeDef, tc.kind)
+		assert.Equal(t, tc.want, intersected, tc.name)
 		assert.Equal(t, tc.want != "", ok, tc.name)
 	}
 }
 
-// TestFold_AFormatMeetsTheKindItNarrows pins a field declared as a string and
+// TestFold_AFormatIntersectsTheKindItNarrows pins a field declared as a string and
 // as a schema writing a format alone: the two intersect at the format's primitive in
 // either order, registered for the fold, with nothing reported; where the
 // format's schema says more, the field takes a node over that primitive holding
 // it.
-func TestFold_AFormatMeetsTheKindItNarrows(t *testing.T) {
+func TestFold_AFormatIntersectsTheKindItNarrows(t *testing.T) {
 	t.Parallel()
 	top := primitiveRef(ir.PrimitiveAny)
 	for _, docs := range []ir.Docs{{}, {Description: "an identifier"}} {
@@ -218,19 +218,19 @@ func TestFold_AFormatMeetsTheKindItNarrows(t *testing.T) {
 				assert.Equal(t, primitiveRef(ir.PrimitiveUUID).Target, got.Type.Target, "swapped %v", swapped)
 				continue
 			}
-			met, ok := reg[got.Type.Target].(*ir.Scalar)
+			intersected, ok := reg[got.Type.Target].(*ir.Scalar)
 			require.True(t, ok, "swapped %v", swapped)
-			assert.Equal(t, composedAt(foldKey), met.ID)
-			assert.Equal(t, &ir.TypeRef{Target: primitiveRef(ir.PrimitiveUUID).Target}, met.Base)
-			assert.Equal(t, docs, met.Docs)
-			assert.Empty(t, met.Unmodeled, "the format is held by the primitive")
+			assert.Equal(t, composedAt(foldKey), intersected.ID)
+			assert.Equal(t, &ir.TypeRef{Target: primitiveRef(ir.PrimitiveUUID).Target}, intersected.Base)
+			assert.Equal(t, docs, intersected.Docs)
+			assert.Empty(t, intersected.Unmodeled, "the format is held by the primitive")
 		}
 	}
 }
 
-// TestFormatMeet_BuildsNoNodeWhereNoFormatMeets pins the build's guard: an
+// TestFormatIntersection_BuildsNoNodeWhereNoFormatIntersects pins the build's guard: an
 // alias and a bare kind intersecting at no format's primitive build nothing.
-func TestFormatMeet_BuildsNoNodeWhereNoFormatMeets(t *testing.T) {
+func TestFormatIntersection_BuildsNoNodeWhereNoFormatIntersects(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	stubbed, _ := stubMerger(narrowingRegistry())

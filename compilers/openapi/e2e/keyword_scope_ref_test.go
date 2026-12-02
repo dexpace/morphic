@@ -40,7 +40,7 @@ type besideRefOutcome int
 
 const (
 	restrictsTheReference besideRefOutcome = iota
-	electsTheKeyword
+	choosesTheKeyword
 	saysNothing
 	keepsTheKeyword
 )
@@ -92,7 +92,7 @@ func assertBesideRefOutcome(t *testing.T, tc besideRefCase, use, twin *ir.Scalar
 		assert.Equal(t, twinEncodingAt(twin.Encoding, "Use"), use.Encoding, "%s: carrying the Encoding the keyword reads as flat", tc.name)
 		assert.Empty(t, keptOn(use), tc.name)
 		assert.Empty(t, under, tc.name)
-	case electsTheKeyword:
+	case choosesTheKeyword:
 		assert.Equal(t, twin.Base.Target, use.Base.Target, "%s: rooted at the primitive the keyword selects", tc.name)
 		assert.Equal(t, twin.Encoding, use.Encoding, tc.name)
 		assert.Equal(t, degradedKept("openapi:$ref"), keptOn(use), "%s: the reference kept as a beaten conjunct", tc.name)
@@ -110,8 +110,8 @@ func assertBesideRefOutcome(t *testing.T, tc besideRefCase, use, twin *ir.Scalar
 }
 
 // twinEncodingAt returns enc, the twin's Encoding, as written at the component
-// named: a content schema it holds is a node of the position writing it, so
-// the use's stands at its own pointer where the twin's stands at the twin's.
+// named: a content schema it holds is a node of the position writing it, so the
+// use's sits at its own pointer where the twin's sits at the twin's.
 func twinEncodingAt(enc *ir.Encoding, name string) *ir.Encoding {
 	if enc == nil || enc.Schema == nil {
 		return enc
@@ -146,8 +146,8 @@ func assertKeptBesideRef(t *testing.T, tc besideRefCase, use *ir.Scalar, diags [
 // over the target's JSON type, reads: a format selecting no primitive of its
 // own restricts the reference with its Encoding unless the target carries
 // another; one selecting another primitive over a plain one, or a narrower
-// format primitive, is elected and the reference kept as a beaten conjunct; one
-// the target's primitive already is, or a wider one, says nothing; and one
+// format primitive, is chosen and the reference kept as a passed-over conjunct;
+// one the target's primitive already is, or a wider one, says nothing; and one
 // neither within nor wider than the target's is kept as at the base
 // (docs/compilers/openapi.md#allof-refinement).
 func TestKeywordScope_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T) {
@@ -163,12 +163,12 @@ func TestKeywordScope_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T)
 		{"an encoding name over an integer", entry("I", "uuid"), "{type: integer, format: uuid}", "I", restrictsTheReference, ""},
 		{"an unknown format over a string", entry("S", "x-fmt"), "{type: string, format: x-fmt}", "S", restrictsTheReference, ""},
 		{"an encoding of another name", entry("SX", "x-fmt"), "{type: string, format: x-fmt}", "SX", keepsTheKeyword, at(1)},
-		{"uuid over a string", entry("S", "uuid"), "{type: string, format: uuid}", "S", electsTheKeyword, at(0)},
-		{"uuid over a string, the $ref last", first("S", "uuid"), "{type: string, format: uuid}", "S", electsTheKeyword, at(1)},
-		{"int32 over an integer", entry("I", "int32"), "{type: integer, format: int32}", "I", electsTheKeyword, at(0)},
-		{"an int64 as text over a string", entry("S", "int64"), "{type: string, format: int64}", "S", electsTheKeyword, at(0)},
+		{"uuid over a string", entry("S", "uuid"), "{type: string, format: uuid}", "S", choosesTheKeyword, at(0)},
+		{"uuid over a string, the $ref last", first("S", "uuid"), "{type: string, format: uuid}", "S", choosesTheKeyword, at(1)},
+		{"int32 over an integer", entry("I", "int32"), "{type: integer, format: int32}", "I", choosesTheKeyword, at(0)},
+		{"an int64 as text over a string", entry("S", "int64"), "{type: string, format: int64}", "S", choosesTheKeyword, at(0)},
 		{"a restated primitive", entry("SU", "uuid"), "{type: string, format: uuid}", "SU", saysNothing, ""},
-		{"a narrower format primitive", entry("I64", "int32"), "{type: integer, format: int32}", "I64", electsTheKeyword, at(0)},
+		{"a narrower format primitive", entry("I64", "int32"), "{type: integer, format: int32}", "I64", choosesTheKeyword, at(0)},
 		{"a wider format primitive", entry("I32", "int64"), "{type: integer, format: int64}", "I32", saysNothing, ""},
 		{"a format primitive neither within nor wider", entry("D", "date-time"), "{type: string, format: date-time}", "D",
 			keepsTheKeyword, at(1)},
@@ -186,7 +186,7 @@ func TestKeywordScope_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T)
 		}
 		assertBesideRef(t, "3.1.0", []besideRefCase{
 			{"an encoding name over an integer", beside("I", "uuid"), "{type: integer, format: uuid}", "I", restrictsTheReference, ""},
-			{"uuid over a string", beside("S", "uuid"), "{type: string, format: uuid}", "S", electsTheKeyword,
+			{"uuid over a string", beside("S", "uuid"), "{type: string, format: uuid}", "S", choosesTheKeyword,
 				"/components/schemas/Use"},
 		})
 	})
@@ -293,13 +293,13 @@ func pointerTexts[P ~string](pointers []P) []string {
 	return out
 }
 
-// TestKeywordScope_ARestrictionOfAReferenceStandsAtEveryPosition holds a
+// TestKeywordScope_ARestrictionOfAReferenceIsAtEveryPosition holds a
 // format selecting no primitive, and the content vocabulary, beside a $ref to
 // a scalar, in both spellings, to the node the flat spelling builds at every
 // place a use is written: a Scalar of the position's own over the reference,
 // carrying the Encoding, a carrier keeping nothing of it. A carrier holds what
 // else the position declares, so the node is hoisted for the Encoding alone.
-func TestKeywordScope_ARestrictionOfAReferenceStandsAtEveryPosition(t *testing.T) {
+func TestKeywordScope_ARestrictionOfAReferenceIsAtEveryPosition(t *testing.T) {
 	t.Parallel()
 	const target = "I: {type: integer}"
 	const text = "S: {type: string}"
@@ -467,9 +467,9 @@ func TestKeywordScope_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept(t *test
 // TestKeywordScope_AFormatBesideARefReadsKindsWithNullAside holds a format
 // beside a $ref whose target, conjunct or position writes a type list naming
 // null to the reading its 3.0 twin, `nullable: true`, gets, and one whose
-// target is spelt through an allOf holding no $ref to its flat twin's: a
-// format selecting no primitive restricts the reference, and uuid elects its
-// writer, keeping the $ref, flat, on an entry or beside the allOf
+// target is spelt through an allOf holding no $ref to its flat twin's: a format
+// selecting no primitive restricts the reference, and uuid chooses its
+// conjunct, keeping the $ref, flat, on an entry or beside the allOf
 // (docs/compilers/openapi.md#allof-refinement).
 func TestKeywordScope_AFormatBesideARefReadsKindsWithNullAside(t *testing.T) {
 	t.Parallel()
@@ -479,25 +479,25 @@ func TestKeywordScope_AFormatBesideARefReadsKindsWithNullAside(t *testing.T) {
 		targets := []string{"S: {type: string}", "SN: {" + nullable[version] + "}", "TA: {allOf: [{type: string}, {maxLength: 3}]}"}
 		for _, tc := range []struct {
 			name, use, target string
-			elected           bool
+			chosen            bool
 		}{
 			{"a nullable target, flat", "{" + ref("SN") + ", format: email}", "SN", false},
 			{"a nullable target, on an entry", "{allOf: [{" + ref("SN") + "}, {format: email}]}", "SN", false},
 			{"a nullable target, beside", "{allOf: [{" + ref("SN") + "}], format: email}", "SN", false},
-			{"a nullable target electing uuid", "{allOf: [{" + ref("SN") + "}, {format: uuid}]}", "SN", true},
+			{"a nullable target choosing uuid", "{allOf: [{" + ref("SN") + "}, {format: uuid}]}", "SN", true},
 			{"a nullable conjunct", "{allOf: [{" + ref("S") + "}, {" + nullable[version] + ", format: email}]}", "S", false},
-			{"a nullable conjunct electing uuid", "{allOf: [{" + ref("S") + "}, {" + nullable[version] + ", format: uuid}]}", "S", true},
+			{"a nullable conjunct choosing uuid", "{allOf: [{" + ref("S") + "}, {" + nullable[version] + ", format: uuid}]}", "S", true},
 			{"a nullable position", "{allOf: [{" + ref("S") + "}, {format: email}], " + nullable[version] + "}", "S", false},
 			{"a target spelt through allOf, flat", "{" + ref("TA") + ", format: email}", "TA", false},
 			{"a target spelt through allOf, on an entry", "{allOf: [{" + ref("TA") + "}, {format: email}]}", "TA", false},
 			{"a target spelt through allOf, beside", "{allOf: [{" + ref("TA") + "}], format: email}", "TA", false},
-			{"a target spelt through allOf electing uuid", "{allOf: [{" + ref("TA") + "}, {format: uuid}]}", "TA", true},
+			{"a target spelt through allOf choosing uuid", "{allOf: [{" + ref("TA") + "}, {format: uuid}]}", "TA", true},
 		} {
 			t.Run(version+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				doc, diags := parseVerified(t, admissionSpec(version, "", append(slices.Clone(targets), "Use: "+tc.use)...))
 				openapitest.RequireNoErrorDiags(t, diags)
-				if tc.elected {
+				if tc.chosen {
 					scalar := requireComponentScalar(t, doc, "Use", ir.PrimitiveTypeID(ir.PrimitiveUUID))
 					assert.Equal(t, degradedKept("openapi:$ref"), keptOn(scalar), "the $ref is kept")
 					return

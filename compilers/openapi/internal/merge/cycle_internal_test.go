@@ -417,10 +417,10 @@ func TestSettleCompositionCycle_APartBringingAMembersDeclarationIsAnError(t *tes
 	assert.Contains(t, diags[0].Message, `brings "id" as type/B declares it`)
 }
 
-// TestSettleCompositionCycle_ATableNamesOnlySharedNames pins the tables a
-// cycle settles: a name one member alone declares stands in every member's
-// table only where another model declares it too, as a member's own names
-// stand only where shared.
+// TestSettleCompositionCycle_ATableNamesOnlySharedNames pins the tables a cycle
+// settles: a name one member alone declares is in every member's table only
+// where another model declares it too, as a member's own names are only where
+// shared.
 func TestSettleCompositionCycle_ATableNamesOnlySharedNames(t *testing.T) {
 	t.Parallel()
 	for _, shared := range []bool{true, false} {

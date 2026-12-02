@@ -158,8 +158,8 @@ func TestOlderDrafts_ATypeListsArrayVariantIsTheTupleWritten(t *testing.T) {
 // written in: the variant's items, a draft 7 resource of its own, is the Tuple
 // it is under a type array, at the pointer where it is written rather than
 // beneath the variant's (GitHub #1888), and so is the variant of a type list a
-// draft 7 allOf entry writes, which stands under the position's pointer,
-// though the document reads 2020-12.
+// draft 7 allOf entry writes, which sits under the position's pointer, though
+// the document reads 2020-12.
 func TestOlderDrafts_ATupleIsReadInTheDialectWhereItIsWritten(t *testing.T) {
 	t.Parallel()
 	const items = "items: {$id: 'https://example.com/%s', $schema: " + draft07 + ", type: array, items: [{type: string}]}"

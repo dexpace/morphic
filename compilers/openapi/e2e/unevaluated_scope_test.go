@@ -142,7 +142,7 @@ func TestUnevaluated_AnUntypedEvaluatorKeepsTheKeyword(t *testing.T) {
 	})
 }
 
-// TestUnevaluated_AnInertOrComposedReachIsKeptAsAtTheBase holds what the rule
+// TestUnevaluated_AKeywordSayingNothingOrComposedScopeIsKeptAsAtTheBase holds what the rule
 // leaves as the base lowers it: a keyword reaching an items or a catch-all
 // beside it or through an inline entry evaluates nothing and is kept, the
 // entry's spelling alone; one reaching a catch-all through a $ref is
@@ -151,7 +151,7 @@ func TestUnevaluated_AnUntypedEvaluatorKeepsTheKeyword(t *testing.T) {
 // a composed catch-all, a composed model closed after composition or a
 // composed union is kept, not typed. #1904's inline catch-all and pattern rows
 // stay as they are.
-func TestUnevaluated_AnInertOrComposedReachIsKeptAsAtTheBase(t *testing.T) {
+func TestUnevaluated_AKeywordSayingNothingOrComposedScopeIsKeptAsAtTheBase(t *testing.T) {
 	t.Parallel()
 	schemas := append(slices.Clone(unevaluatedTargets),
 		"ItemsBeside: {type: array, items: {type: string}, unevaluatedItems: false}",

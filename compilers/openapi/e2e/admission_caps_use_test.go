@@ -20,7 +20,7 @@ import (
 )
 
 // capUseKeywords are what a use of one target writes beside its $ref and the
-// election weighs nothing of: a note, what binds a use, a bound, a structural
+// choice weighs nothing of: a note, what binds a use, a bound, a structural
 // keyword and, where the dialect reads it so, the null the nullable-inference
 // policy reads as widening the reference.
 func capUseKeywords(version string) map[string]string {
@@ -119,12 +119,12 @@ func useLoweringOf(doc *ir.Document, diags []ir.Diagnostic) useLowering {
 }
 
 // TestCompile_AUseOfOneRefLowersAlikeWhateverItsTargetsSize holds a use of one
-// target the election weighs alone, `{$ref: T, K}`, `{allOf: [{$ref: T}], K}`
-// and `{allOf: [{$ref: T}, K]}` for K a note, a use's binding, a bound or a
+// target the choice weighs alone, `{$ref: T, K}`, `{allOf: [{$ref: T}], K}` and
+// `{allOf: [{$ref: T}, K]}` for K a note, a use's binding, a bound or a
 // structural keyword, at a component, a property, a parameter and a response,
 // over T and over a $ref to it, to what it lowers to within the caps of
 // docs/compilers/openapi.md#allof-refinement, past them and in either order:
-// the caps stop only what an election compares, and it compares nothing here.
+// the caps stop only what a choice compares, and it compares nothing here.
 func TestCompile_AUseOfOneRefLowersAlikeWhateverItsTargetsSize(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {

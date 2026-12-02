@@ -20,7 +20,7 @@ var stepOrders = [][3]string{{"4", "6", "10"}, {"4", "10", "6"}, {"6", "4", "10"
 
 // threeStepsEachWay writes steps three ways: in one schema, beside its allOf
 // entries; as three declarations of one field; and as two alias chains of one
-// integer, I2 over I1 and J1, whose views the fold meets.
+// integer, I2 over I1 and J1, whose views the fold intersects.
 func threeStepsEachWay(steps [3]string) string {
 	a, b, c := steps[0], steps[1], steps[2]
 	return componentsSpec(fmt.Sprintf(`    Flat: {type: integer, multipleOf: %[1]s, allOf: [{multipleOf: %[2]s}, {multipleOf: %[3]s}]}
@@ -48,11 +48,12 @@ func stepOf(constraints *ir.Constraints) string {
 	return string(*constraints.MultipleOf)
 }
 
-// TestSteps_ThreeStepsMeetAlikeInEveryOrder pins the one meet the schema, the
-// fold and the view intersect through: three distinct steps meet to 60 in
-// each of their six orders, written in one schema, as three declarations of
-// a field, or along two alias chains the fold reads the views of.
-func TestSteps_ThreeStepsMeetAlikeInEveryOrder(t *testing.T) {
+// TestSteps_ThreeStepsIntersectAlikeInEveryOrder pins the one intersection the
+// schema, the fold and the view intersect through: three distinct steps
+// intersect to 60 in each of their six orders, written in one schema, as three
+// declarations of a field, or along two alias chains the fold reads the views
+// of.
+func TestSteps_ThreeStepsIntersectAlikeInEveryOrder(t *testing.T) {
 	t.Parallel()
 	for _, steps := range stepOrders {
 		doc, diags := parseVerified(t, threeStepsEachWay(steps))
@@ -79,11 +80,11 @@ func stepPair(x, y string) string {
 `, x, y))
 }
 
-// TestSteps_TwoLongStepsOneTwiceTheOtherMeetToTheLarger pins the meet's bound
-// at each step's numerator: two 600-digit steps, one twice the other, meet to
-// the larger in one schema and in a fold, with nothing reported or kept,
-// where a bound on the digits between them refused the pair.
-func TestSteps_TwoLongStepsOneTwiceTheOtherMeetToTheLarger(t *testing.T) {
+// TestSteps_TwoLongStepsOneTwiceTheOtherIntersectToTheLarger pins the
+// intersection's bound at each step's numerator: two 600-digit steps, one twice
+// the other, intersect to the larger in one schema and in a fold, with nothing
+// reported or kept, where a bound on the digits between them refused the pair.
+func TestSteps_TwoLongStepsOneTwiceTheOtherIntersectToTheLarger(t *testing.T) {
 	t.Parallel()
 	ones, twos := strings.Repeat("1", 600), strings.Repeat("2", 600)
 	doc, diags := parseVerified(t, stepPair(ones, twos))
@@ -99,9 +100,9 @@ func TestSteps_TwoLongStepsOneTwiceTheOtherMeetToTheLarger(t *testing.T) {
 
 // TestSteps_AStepWhoseNumeratorPassesTheBoundIsRefused pins the refusal the
 // numerator bound adds: 1e2000 beside 3e2000, whose numerators pass 1,024
-// digits, is refused in one schema, the entry kept and reported, and in a
-// fold, which reports the conflict and keeps the last declaration's step,
-// where a bound on the digits written met them to 3e2000.
+// digits, is refused in one schema, the entry kept and reported, and in a fold,
+// which reports the conflict and keeps the last declaration's step, where a
+// bound on the digits written intersected them to 3e2000.
 func TestSteps_AStepWhoseNumeratorPassesTheBoundIsRefused(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, stepPair("1e2000", "3e2000"))
@@ -111,7 +112,7 @@ func TestSteps_AStepWhoseNumeratorPassesTheBoundIsRefused(t *testing.T) {
 	flat, ok := typeByName(doc, "Flat").(*ir.Scalar)
 	require.True(t, ok)
 	assert.Equal(t, "1e2000", stepOf(flat.Constraints), "the schema's own step")
-	assert.Contains(t, flat.Unmodeled, "openapi:allOf/0", "the entry it cannot meet, kept")
+	assert.Contains(t, flat.Unmodeled, "openapi:allOf/0", "the entry it cannot intersect, kept")
 	assert.Equal(t, "3e2000", stepOf(memberOf(t, modelNamed(t, doc, "AB"), "n").Constraints), "the last declaration's step")
 }
 

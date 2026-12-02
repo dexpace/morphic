@@ -95,14 +95,14 @@ func fieldNoteKeyword(keyword string) bool {
 	}
 }
 
-// withoutShapeEntries returns given, what the declaration written at
-// declared, one the field drops, keeps on its property, less each entry
-// describing the type that lost, which goes with it as its default,
-// constraints and examples do (docs/compilers/openapi.md#allof-redeclared-property):
-// a keyword the declaration writes itself, kept under its own key for want of
-// a home on its type, but one saying something of the field
-// (fieldNoteKeyword), which folds as its docs do. What a fold kept of other
-// declarations stays. It writes to no map it was given.
+// withoutShapeEntries returns given, what the declaration written at declared,
+// one the field drops, keeps on its property, less each entry describing the
+// type passed over, which goes with it as its default, constraints and examples
+// do (docs/compilers/openapi.md#allof-redeclared-property): a keyword the
+// declaration writes itself, kept under its own key for want of a home on its
+// type, but one saying something of the field (fieldNoteKeyword), which folds
+// as its docs do. What a fold kept of other declarations stays. It writes to no
+// map it was given.
 func withoutShapeEntries(declared ir.Provenance, given ir.Unmodeled) ir.Unmodeled {
 	var out ir.Unmodeled
 	for key, entry := range given {

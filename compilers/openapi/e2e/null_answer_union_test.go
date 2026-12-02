@@ -78,12 +78,12 @@ components:
         ctrl: {$ref: '#/components/schemas/Control'}
 `
 
-// TestNullVerdict_OneUnionAdmittingNoNullTakesItAway pins GitHub #2120: a
+// TestNullAnswer_OneUnionAdmittingNoNullTakesItAway pins GitHub #2120: a
 // union none of whose branches admits null is a conjunct forbidding it, as an
 // allOf entry and a pair of unions are, so a type list's null beside it is
 // taken away in every spelling, under either policy, with nothing read in;
 // a union one of whose branches admits null keeps it.
-func TestNullVerdict_OneUnionAdmittingNoNullTakesItAway(t *testing.T) {
+func TestNullAnswer_OneUnionAdmittingNoNullTakesItAway(t *testing.T) {
 	t.Parallel()
 	for _, off := range []bool{false, true} {
 		doc, diags := compileNullableVerified(t, oneUnionSpec, off)
@@ -151,13 +151,13 @@ func besideUnion30Nulls(t *testing.T, doc *ir.Document) map[string]refNull {
 	return out
 }
 
-// TestNullVerdict_ANullableBesideAUnionAdmittingNoNullIsInferred pins the 3.0
+// TestNullAnswer_ANullableBesideAUnionAdmittingNoNullIsInferred pins the 3.0
 // idiom GitHub #2120 keeps: the union takes the declared null away, and the
 // nullable-inference policy keeps the bit, marked inferred, with one info at
 // each `nullable` naming the union the schema writes and no allOf, which it
 // does not write. The golden spec's eight such sites take the same shapes.
 // Policy off, no reference admits null and nothing is reported.
-func TestNullVerdict_ANullableBesideAUnionAdmittingNoNullIsInferred(t *testing.T) {
+func TestNullAnswer_ANullableBesideAUnionAdmittingNoNullIsInferred(t *testing.T) {
 	t.Parallel()
 	sites := map[jsontext.Pointer]string{
 		"/components/schemas/Idiom/nullable":                          "oneOf",
@@ -215,12 +215,12 @@ components:
     Holder: {type: object, properties: {p1: {$ref: '#/components/schemas/P1'}}}
 `
 
-// TestNullVerdict_AUnionPairCarriesBothHalves pins that a pair of unions
+// TestNullAnswer_AUnionPairCarriesBothHalves pins that a pair of unions
 // keeps the declared half of null apart from the lenient one: policy on, the
 // reference admits the null the two share only by the policy's reading,
 // marked inferred, and the pair is not reported as sharing no value; policy
 // off, it admits none, and the pair shares no value.
-func TestNullVerdict_AUnionPairCarriesBothHalves(t *testing.T) {
+func TestNullAnswer_AUnionPairCarriesBothHalves(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileNullableVerified(t, unionPairNullSpec, false)
 	assert.Equal(t, inferredNull, nullOf(holderProperties(t, doc)["p1"].Type))

@@ -17,7 +17,7 @@ import (
 const recDialect = "      $schema: 'https://json-schema.org/draft/2019-09/schema'\n"
 
 // recTree and recChain are the two anchored resources of a document no
-// reference joins: each $recursiveRef can only come back to its own.
+// reference connects: each $recursiveRef can only come back to its own.
 const (
 	recTree = "    Tree:\n" + recDialect +
 		"      $id: 'https://example.com/tree'\n      $recursiveAnchor: true\n      type: object\n" +
@@ -29,7 +29,7 @@ const (
 	recTreePointer  = "/components/schemas/Tree/properties/children/items/$recursiveRef"
 	recChainPointer = "/components/schemas/Chain/items/$recursiveRef"
 
-	// recReaches is the verdict for a reference another anchored resource
+	// recReaches is the answer for a reference another anchored resource
 	// reaches the target of.
 	recReaches = "is also declared in a schema resource that reaches this one, so the target depends on the evaluation path"
 )
@@ -102,8 +102,8 @@ func TestCompile_ARecursiveRefAnotherAnchoredResourceReachesIsKept(t *testing.T)
 }
 
 // TestCompile_ARecursiveRefAnotherDocumentsAnchoredResourceReachesIsKept pins
-// the same verdict where the reaching resource is in another document, which
-// is read only because the source names it: with that reference removed the
+// the same answer where the reaching resource is in another document, which is
+// read only because the source names it: with that reference removed the
 // document is not read and the reference expands.
 func TestCompile_ARecursiveRefAnotherDocumentsAnchoredResourceReachesIsKept(t *testing.T) {
 	t.Parallel()

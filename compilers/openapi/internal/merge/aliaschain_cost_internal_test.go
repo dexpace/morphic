@@ -20,8 +20,8 @@ import (
 // quadratic term apart from what every size spends alike.
 var chainSizes = [3]int{100, 200, 400}
 
-// chainLink is the ID of the alias i links above integer.
-func chainLink(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/I%d", i)) }
+// chainAlias is the ID of the alias i steps above integer.
+func chainAlias(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/I%d", i)) }
 
 // usesOfOneChain is a registry holding a chain of n aliases of integer, I0 over
 // integer and each I(i) over I(i-1), each with a description of its own, and
@@ -30,12 +30,12 @@ func usesOfOneChain(count int) ir.TypeRegistry {
 	reg := ir.TypeRegistry{
 		"type/primitive/integer": &ir.Primitive{ID: "type/primitive/integer", PrimitiveKind: ir.PrimitiveInteger},
 		"type/primitive/number":  &ir.Primitive{ID: "type/primitive/number", PrimitiveKind: ir.PrimitiveNumber},
-		"type/K":                 &ir.Scalar{ID: "type/K", Docs: ir.Docs{Description: "k"}, Base: &ir.TypeRef{Target: chainLink(0)}},
+		"type/K":                 &ir.Scalar{ID: "type/K", Docs: ir.Docs{Description: "k"}, Base: &ir.TypeRef{Target: chainAlias(0)}},
 	}
 	below := ir.TypeID("type/primitive/integer")
 	for i := range count {
-		reg[chainLink(i)] = &ir.Scalar{ID: chainLink(i), Docs: ir.Docs{Description: fmt.Sprintf("alias %d", i)}, Base: &ir.TypeRef{Target: below}}
-		below = chainLink(i)
+		reg[chainAlias(i)] = &ir.Scalar{ID: chainAlias(i), Docs: ir.Docs{Description: fmt.Sprintf("alias %d", i)}, Base: &ir.TypeRef{Target: below}}
+		below = chainAlias(i)
 	}
 	return reg
 }
@@ -60,7 +60,7 @@ func foldPerUse(t *testing.T, reg ir.TypeRegistry, count int, other ir.TypeID, d
 		model := &ir.Model{ID: ir.TypeID("type" + at), Provenance: ptrAt(jsontext.Pointer(at))}
 		reg[model.ID] = model
 		idx := NewModelPropertyDeclarations(model)
-		for entry, target := range []ir.TypeID{chainLink(i), other} {
+		for entry, target := range []ir.TypeID{chainAlias(i), other} {
 			property := declared("f", target, fmt.Sprintf("%s/allOf/%d/properties/f", at, entry))
 			if entry == defaulted {
 				property.Default = &ir.Value{Kind: ir.ValueNumber, Number: "1"}
@@ -86,10 +86,10 @@ func assertMarginalGrowth(t *testing.T, counts [3]int, what string) {
 }
 
 // TestAliasChainAnswerMemos_ManyUsesOfOneChainReadItLinearly pins the per-run
-// memos over many uses of one chain: a model per alias folding a field
-// typed by it beside one typed number keeps the alias at every length, past
-// the 64 links a walk once read, with nothing reported, and the chain's
-// links are read a bounded number of times however many fields read them.
+// memos over many uses of one chain: a model per alias folding a field typed by
+// it beside one typed number keeps the alias at every length, past the 64
+// aliases a walk once read, with nothing reported, and the chain's aliases are
+// read a bounded number of times however many fields read them.
 func TestAliasChainAnswerMemos_ManyUsesOfOneChainReadItLinearly(t *testing.T) {
 	t.Parallel()
 	var reads [3]int
@@ -99,19 +99,19 @@ func TestAliasChainAnswerMemos_ManyUsesOfOneChainReadItLinearly(t *testing.T) {
 		reads[k], fields, codes = foldPerUse(t, usesOfOneChain(n), n, "type/primitive/number", -1)
 
 		for i, field := range fields {
-			assert.Equal(t, chainLink(i), field.Type.Target, "at %d links: W%d keeps its alias", n, i)
-			assert.Empty(t, codes[i], "at %d links: W%d reports nothing", n, i)
+			assert.Equal(t, chainAlias(i), field.Type.Target, "at %d aliases: W%d keeps its alias", n, i)
+			assert.Empty(t, codes[i], "at %d aliases: W%d reports nothing", n, i)
 		}
 	}
 	assertMarginalGrowth(t, reads, "the reads")
 }
 
 // TestAliasChainAnswerMemos_AViewUpToASharedAliasReadsLinearly pins the range a
-// view reads: a model per alias folding a field typed by it beside one typed
-// K, an alias of the chain's far end alike to it, reads the aliases between
+// view reads: a model per alias folding a field typed by it beside one typed K,
+// an alias of the chain's far end alike to it, reads the aliases between
 // linearly in all, with or without a default on each use, where a view reading
-// link by link reads the square, and every model folds alike, taking its alias,
-// the least of the two.
+// alias by alias reads the square, and every model folds alike, taking its
+// alias, the least of the two.
 func TestAliasChainAnswerMemos_AViewUpToASharedAliasReadsLinearly(t *testing.T) {
 	t.Parallel()
 	for name, defaulted := range map[string]int{"no default": -1, "a default on K": 1, "a default on the chain": 0} {
@@ -122,9 +122,9 @@ func TestAliasChainAnswerMemos_AViewUpToASharedAliasReadsLinearly(t *testing.T) 
 			reads[k], fields, codes = foldPerUse(t, usesOfOneChain(n), n, "type/K", defaulted)
 
 			for i := 1; i < n; i++ {
-				assert.Equal(t, chainLink(i), fields[i].Type.Target, "%s at %d links: W%d takes its alias", name, n, i)
-				assert.Equal(t, codes[1], codes[i], "%s at %d links: W%d reports as W1 does", name, n, i)
-				assert.Equal(t, fields[1].Default, fields[i].Default, "%s at %d links: W%d's default", name, n, i)
+				assert.Equal(t, chainAlias(i), fields[i].Type.Target, "%s at %d aliases: W%d takes its alias", name, n, i)
+				assert.Equal(t, codes[1], codes[i], "%s at %d aliases: W%d reports as W1 does", name, n, i)
+				assert.Equal(t, fields[1].Default, fields[i].Default, "%s at %d aliases: W%d's default", name, n, i)
 			}
 		}
 		assertMarginalGrowth(t, reads, name+": the reads")
@@ -132,9 +132,9 @@ func TestAliasChainAnswerMemos_AViewUpToASharedAliasReadsLinearly(t *testing.T) 
 }
 
 // TestAliasChainAnswerMemos_AreBuiltOncePerRun pins that the memos a run's
-// Mergers share are the run's: a second Merger over the same memos reads
-// no link the first read, only a few nodes, the ends of chains among them,
-// which a reading reads as it is asked.
+// Mergers share are the run's: a second Merger over the same memos reads no
+// alias the first read, only a few nodes, the ends of chains among them, which
+// a reading reads as it is asked.
 func TestAliasChainAnswerMemos_AreBuiltOncePerRun(t *testing.T) {
 	t.Parallel()
 	reg := usesOfOneChain(100)
@@ -148,7 +148,7 @@ func TestAliasChainAnswerMemos_AreBuiltOncePerRun(t *testing.T) {
 		model := &ir.Model{ID: ir.TypeID("type/" + name), Provenance: ptrAt(jsontext.Pointer("/" + name))}
 		reg[model.ID] = model
 		idx := NewModelPropertyDeclarations(model)
-		for entry, target := range []ir.TypeID{chainLink(99), "type/K"} {
+		for entry, target := range []ir.TypeID{chainAlias(99), "type/K"} {
 			idx.MergeProperty(declared("f", target, fmt.Sprintf("/%s/allOf/%d/properties/f", name, entry)), written(`{"$ref":"x"}`), "")
 		}
 		idx.Settle(merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"f": true})

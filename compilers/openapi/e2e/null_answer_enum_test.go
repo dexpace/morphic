@@ -16,8 +16,8 @@ import (
 
 // nullTypedEnumSpec writes a `type` of null alone beside an enum listing other
 // values: as a oneOf branch beside a $ref, with its twin writing the type
-// alone, as an anyOf branch with the type as a list, and standing alone,
-// listing null and not; and #619's reading of every other type as a control.
+// alone, as an anyOf branch with the type as a list, and alone, listing null
+// and not; and #619's reading of every other type as a control.
 const nullTypedEnumSpec = `openapi: 3.1.0
 info: {title: t, version: "1"}
 paths: {}
@@ -42,16 +42,16 @@ components:
         no: {$ref: '#/components/schemas/Nothing'}
 `
 
-// TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum pins GitHub #1906's
+// TestNullAnswer_ATypeOfNullAloneDecidesOverItsEnum pins GitHub #1906's
 // decision: a `type` of null alone decides over the enum beside it. Listing
 // null, the schema admits null alone, so a union branch written so is the
-// union's null, as its twin writing the type alone is, and a schema standing
-// alone is the closed Enum with no member behind a nullable reference; not
-// listing it, the schema admits nothing. The members the type excludes are
-// kept and reported: a lifted branch's under its entry key, a schema's under
+// union's null, as its twin writing the type alone is, and a schema alone is
+// the closed Enum with no member behind a nullable reference; not listing it,
+// the schema admits nothing. The members the type excludes are kept and
+// reported: a lifted branch's under its entry key, a schema's under
 // openapi:enum, its info saying the type decides. Every other type keeps its
 // members as written.
-func TestNullVerdict_ATypeOfNullAloneDecidesOverItsEnum(t *testing.T) {
+func TestNullAnswer_ATypeOfNullAloneDecidesOverItsEnum(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, nullTypedEnumSpec)
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -118,11 +118,11 @@ const repeatedNullSpec = `    E: {enum: [null, null]}
     Holder: {type: object, properties: {r: {enum: [null, null]}}}
 `
 
-// TestNullVerdict_ARepeatedNullIsReportedAsWhatHoldsIt pins GitHub #1903: a
+// TestNullAnswer_ARepeatedNullIsReportedAsWhatHoldsIt pins GitHub #1903: a
 // null repeated in an enum is reported as the reference admitting null once,
 // not as an occurrence kept, at every position and at 3.0; where a keyword
 // excludes null only the drop is reported; a repeated member is still kept.
-func TestNullVerdict_ARepeatedNullIsReportedAsWhatHoldsIt(t *testing.T) {
+func TestNullAnswer_ARepeatedNullIsReportedAsWhatHoldsIt(t *testing.T) {
 	t.Parallel()
 	_, diags := parseVerified(t, openapitest.ComponentSpec(repeatedNullSpec))
 	_, diags30 := parseVerified(t, openapitest.ComponentSpecVer("3.0.3",

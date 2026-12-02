@@ -16,11 +16,10 @@ import (
 
 // TestEntryValueSet_AKeywordBesideTheAllOfLandsAsTheWrapLandsIt holds that a
 // keyword a position writes beside an allOf whose entry's value set the
-// position lowers to lands as it does where the value set is written beside
-// the allOf: a bound of the kind the enum lists in the Enum's Constraints
-// (GitHub #2004), and any other keyword kept on the node standing at the
-// position, with the info naming that node's kind. No carrier holds a bound of
-// a use owning its node.
+// position lowers to lands as it does where the value set is written beside the
+// allOf: a bound of the kind the enum lists in the Enum's Constraints (GitHub
+// #2004), and any other keyword kept on the node at the position, with the info
+// naming that node's kind. No carrier holds a bound of a use owning its node.
 func TestEntryValueSet_AKeywordBesideTheAllOfLandsAsTheWrapLandsIt(t *testing.T) {
 	t.Parallel()
 	held := map[string]*ir.Constraints{"pattern": {Pattern: "^a"}, "maxLength": {MaxLength: new(int64(0))}}

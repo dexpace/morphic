@@ -12,12 +12,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestElection_TwoShapelessUnionsBesideAScalarKeepBesidesReasonOnEntries holds
+// TestChoice_TwoShapelessUnionsBesideAScalarKeepBesidesReasonOnEntries holds
 // that a oneOf of null alone and an anyOf restating a scalar body, neither
 // declaring shape against it and sharing no value, leave no branch of the oneOf
 // live, so both are kept as degraded_lowering on the allOf's entries, as beside
 // the allOf, in either order (GitHub #2011, #2115).
-func TestElection_TwoShapelessUnionsBesideAScalarKeepBesidesReasonOnEntries(t *testing.T) {
+func TestChoice_TwoShapelessUnionsBesideAScalarKeepBesidesReasonOnEntries(t *testing.T) {
 	t.Parallel()
 	for _, body := range []string{"{type: string}", "{type: integer}"} {
 		for _, reversed := range []bool{false, true} {

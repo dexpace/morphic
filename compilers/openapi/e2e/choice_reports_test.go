@@ -39,7 +39,7 @@ func TestAllOfRefine_ARefBesideANullOnlyTypeIsKeptAsTheInlineSpellingIs(t *testi
 }
 
 // TestAllOfRefine_ASetAsideRefIsReportedTrulyWhereNoKindIsDeclared holds that
-// the info a $ref set aside draws claims no declared kind where none is: two
+// the info a $ref set aside draws names no declared kind where none is: two
 // $refs the policy reads as an array and an object, and a $ref admitting every
 // kind beside a union whose branches name none.
 func TestAllOfRefine_ASetAsideRefIsReportedTrulyWhereNoKindIsDeclared(t *testing.T) {
@@ -61,12 +61,12 @@ func TestAllOfRefine_ASetAsideRefIsReportedTrulyWhereNoKindIsDeclared(t *testing
 	})
 }
 
-// TestElection_AnAllOfElectingNoEntryIsReportedAsElectingNone holds that the
-// info an entry draws where no entry is elected says so, rather than that the
-// allOf lowered to a use of one of its conjuncts: two unions of one keyword,
-// each naming at its keyword the branch the other leaves dead, and two
-// formats neither of which narrows the other, with nothing beside.
-func TestElection_AnAllOfElectingNoEntryIsReportedAsElectingNone(t *testing.T) {
+// TestChoice_AnAllOfChoosingNoEntryIsReportedAsChoosingNone holds that the info
+// an entry draws where no entry is chosen says so, rather than that the allOf
+// lowered to a use of one of its conjuncts: two unions of one keyword, each
+// naming at its keyword the branch the other leaves dead, and two formats
+// neither of which narrows the other, with nothing beside.
+func TestChoice_AnAllOfChoosingNoEntryIsReportedAsChoosingNone(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"Unions: {allOf: [{oneOf: [{type: string}, {type: integer}]}, {oneOf: [{type: string}, {type: boolean}]}]}",

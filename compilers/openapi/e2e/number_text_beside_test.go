@@ -49,12 +49,12 @@ type textCell struct {
 }
 
 // TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat pins each value bound
-// written beside an allOf principal carrying a number as text, on another
-// entry in either order or on the principal's own entry, at a component and a
+// written beside an allOf principal carrying a number as text, on another entry
+// in either order or on the principal's own entry, at a component and a
 // property, in both declaration orders: kept once, under no_ir_home with the
-// number-as-text info, on the node the flat spelling keeps it on, a type
-// list's text variant wherever one conjunct alone writes it, as its node reads
-// the list's voices (docs/compilers/openapi.md#string-formats).
+// number-as-text info, on the node the flat spelling keeps it on, a type list's
+// text variant wherever one conjunct alone writes it, as its node reads the
+// list's conjuncts (docs/compilers/openapi.md#string-formats).
 func TestNumberText_ABoundBesideAPrincipalIsKeptAsFlat(t *testing.T) {
 	t.Parallel()
 	n := len(numberTextPrincipals) * len(textBounds) * len(textSpellings) * 2
@@ -134,13 +134,13 @@ func textBoundsKept(t *testing.T, lines []string, cells []textCell) map[string]k
 	return out
 }
 
-// TestNumberText_TwoWritersOfABoundMeet pins a bound two conjuncts write apart
-// from the principal carrying a number as text, beside the allOf and on an
-// entry, on two entries, on the principal and an entry, on a type list's own
+// TestNumberText_TwoConjunctsOfABoundIntersect pins a bound two conjuncts write
+// apart from the principal carrying a number as text, beside the allOf and on
+// an entry, on two entries, on the principal and an entry, on a type list's own
 // entry and the position, and on a position's own string and its entry: the
-// writers meet as any bound's do, and the node keeps the value they meet in
-// once, the writing it replaces nowhere.
-func TestNumberText_TwoWritersOfABoundMeet(t *testing.T) {
+// conjuncts intersect as any bound's do, and the node keeps the value they
+// intersect in once, the writing it replaces nowhere.
+func TestNumberText_TwoConjunctsOfABoundIntersect(t *testing.T) {
 	t.Parallel()
 	const text = "type: string, format: double"
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -172,12 +172,13 @@ func TestNumberText_TwoWritersOfABoundMeet(t *testing.T) {
 	}
 }
 
-// TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt pins two steps on
-// a number as text, whose common multiple neither writes: the node keeps that
-// multiple, its report naming it, on a string principal, a position's own
-// string and a type list's variant; and two patterns, which meet in no value,
-// kept on their entries with the report that the conjuncts disagree.
-func TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt(t *testing.T) {
+// TestNumberText_TwoConjunctsIntersectingInAValueNoneWritesKeepIt pins two
+// steps on a number as text, whose common multiple neither writes: the node
+// keeps that multiple, its report naming it, on a string principal, a
+// position's own string and a type list's variant; and two patterns, which
+// intersect in no value, kept on their entries with the report that the
+// conjuncts disagree.
+func TestNumberText_TwoConjunctsIntersectingInAValueNoneWritesKeepIt(t *testing.T) {
 	t.Parallel()
 	const text = "type: string, format: double"
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -194,7 +195,7 @@ func TestNumberText_TwoWritersMeetingInAValueNoneWritesKeepIt(t *testing.T) {
 		kept := td.Common().Unmodeled
 		assert.Equal(t, "6", string(unmodeledEntry(t, kept, "openapi:multipleOf").Value), "%s keeps the multiple", name)
 		assert.Equal(t, ir.ReasonNoIRHome, kept["openapi:multipleOf"].Reason, name)
-		assert.Len(t, kept, 1, "%s keeps no writer apart", name)
+		assert.Len(t, kept, 1, "%s keeps no conjunct apart", name)
 		message := openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo, string(kept["openapi:multipleOf"].Provenance.Pointer))
 		assert.Contains(t, message, "meet in 6", name)
 	}

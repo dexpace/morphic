@@ -113,7 +113,7 @@ func TestUnionNullVariant_AUnionAloneOnAnEntryIsTheReferenceItsBareSpellingIs(t 
 		assert.Equal(t, ir.TypeRef{Target: componentID("X"), Nullable: true}, irProperty.Type, "the bare union is X, nullable")
 		assert.Equal(t, irProperty.Type, property.Type, "the union on an entry is what the bare union is")
 		for id := range doc.Types {
-			assert.NotContains(t, string(id), "/properties/p", "no node stands for p or beneath it")
+			assert.NotContains(t, string(id), "/properties/p", "no node exists for p or beneath it")
 		}
 		assert.Empty(t, keptUnder(doc, "/components/schemas/H/properties/p"), "nothing is kept")
 		assert.Empty(t, property.Unmodeled, "the property keeps nothing")

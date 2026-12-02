@@ -20,11 +20,11 @@ func boundsRelation(a, b *ir.Constraints) relation {
 	if reflect.DeepEqual(a, b) {
 		return relSame
 	}
-	met := ir.ConstraintIntersectionOf(a).Intersect(ir.ConstraintIntersectionOf(b))
-	if len(met.DisagreeingKeywords()) > 0 {
+	intersected := ir.ConstraintIntersectionOf(a).Intersect(ir.ConstraintIntersectionOf(b))
+	if len(intersected.DisagreeingKeywords()) > 0 {
 		return relIntersect
 	}
-	aHolds, bHolds := sameBounds(met.AgreedConstraints(), a), sameBounds(met.AgreedConstraints(), b)
+	aHolds, bHolds := sameBounds(intersected.AgreedConstraints(), a), sameBounds(intersected.AgreedConstraints(), b)
 	switch {
 	case aHolds && bHolds:
 		return relSame
@@ -122,58 +122,59 @@ func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 	}
 }
 
-// intersectConstraints returns what sets say together, each keyword taking the value
-// saying what they all do (Constraints), whatever their order; a nil set says
-// nothing. A value two sets spell differently takes the spelling of the first
-// written (before) of those giving it. A keyword no one value states keeps the
-// last set's value, and disagree hears, once the sets are intersected, of each earlier
-// set pinning it otherwise: its index, a set the value was kept from, the
-// keyword's name, how it differs from that value (keptDifference), and which
-// sets give it (keptValueGivers). None is written.
+// intersectConstraints returns what sets say together, each keyword taking the
+// value saying what they all do (Constraints), whatever their order; a nil set
+// says nothing. A value two sets spell differently takes the spelling of the
+// first written (before) of those giving it. A keyword no one value states
+// keeps the last set's value, and disagree hears, once the sets are
+// intersected, of each earlier set pinning it otherwise: its index, a set the
+// value was taken from, the keyword's name, how it differs from that value
+// (differenceFromIntersection), and which sets give it
+// (intersectionValueGivers). None is written.
 func intersectConstraints(sets []*ir.Constraints, before func(i, j declarationIndex) bool,
 	disagree func(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees func(declarationIndex) bool),
 ) *ir.Constraints {
 	var setBy [ir.ConstraintKeywordPatternMessage + 1]declarationIndex
-	var kept *ir.Constraints
+	var intersected *ir.Constraints
 	var conflicts []constraintConflict
 	for i, constraints := range slices.Backward(sets) {
 		if constraints == nil {
 			continue
 		}
-		if keyword, detail, conflict := constraintsConflict(kept, constraints); conflict {
-			conflicts = append(conflicts, constraintConflict{lost: declarationIndex(i), keyword: keyword, detail: detail})
+		if keyword, detail, conflict := constraintsConflict(intersected, constraints); conflict {
+			conflicts = append(conflicts, constraintConflict{passedOver: declarationIndex(i), keyword: keyword, detail: detail})
 		}
 		for keyword := range ir.ConstraintKeywords() {
-			if constraints.SetsKeyword(keyword) && !kept.SetsKeyword(keyword) {
+			if constraints.SetsKeyword(keyword) && !intersected.SetsKeyword(keyword) {
 				setBy[keyword] = declarationIndex(i)
 			}
 		}
-		if kept == nil {
+		if intersected == nil {
 			own := *constraints
-			kept = &own
+			intersected = &own
 			continue
 		}
-		kept = Constraints(kept, constraints)
+		intersected = Constraints(intersected, constraints)
 	}
-	kept = spellAsWrittenFirst(kept, sets, before)
+	intersected = spellAsWrittenFirst(intersected, sets, before)
 	for _, conflict := range conflicts {
-		by, agrees := keptValueGivers(sets, conflict.keyword, kept, conflict.lost, setBy[conflict.keyword])
+		by, agrees := intersectionValueGivers(sets, conflict.keyword, intersected, conflict.passedOver, setBy[conflict.keyword])
 		name := keywordName(conflict.keyword)
-		disagree(conflict.lost, by, name, keptDifference(conflict.keyword, kept, sets[conflict.lost], conflict.detail), agrees)
+		disagree(conflict.passedOver, by, name, differenceFromIntersection(conflict.keyword, intersected, sets[conflict.passedOver], conflict.detail), agrees)
 	}
-	return kept
+	return intersected
 }
 
-// keptDifference is how lost differs from intersected, what every set says together,
+// differenceFromIntersection is how lost differs from intersected, what every set says together,
 // over keyword, so no order of the sets changes it, or else earlier, how it
 // differs from what the sets intersected before it said, should intersected hold lost's value
 // though those did not. The intersection is associative, so a value a set conflicts
 // with stays one it conflicts with whatever is intersected after, and intersected holds it
 // for no keyword the intersection folds.
-func keptDifference(keyword ir.ConstraintKeyword, met, lost *ir.Constraints, earlier string) string {
+func differenceFromIntersection(keyword ir.ConstraintKeyword, intersected, passedOver *ir.Constraints, earlier string) string {
 	detail := ""
-	if slices.Contains(disagreeingKeywords(met, lost), keyword) {
-		detail = keywordDifference(keyword, met, lost)
+	if slices.Contains(disagreeingKeywords(intersected, passedOver), keyword) {
+		detail = keywordDifference(keyword, intersected, passedOver)
 	}
 	return cmp.Or(detail, earlier)
 }
@@ -182,9 +183,9 @@ func keptDifference(keyword ir.ConstraintKeyword, met, lost *ir.Constraints, ear
 // than the sets intersected before it: the set's index, the keyword, and the
 // difference.
 type constraintConflict struct {
-	detail  string
-	lost    declarationIndex
-	keyword ir.ConstraintKeyword
+	detail     string
+	passedOver declarationIndex
+	keyword    ir.ConstraintKeyword
 }
 
 // spellAsWrittenFirst returns intersected with each keyword it states spelled as the
@@ -192,22 +193,22 @@ type constraintConflict struct {
 // picks among spellings of one number. A value no set gives, as a common step,
 // keeps the spelling the intersection wrote. A nil intersected states nothing. Neither intersected nor
 // a set is written.
-func spellAsWrittenFirst(met *ir.Constraints, sets []*ir.Constraints, before func(i, j declarationIndex) bool) *ir.Constraints {
-	if met == nil {
+func spellAsWrittenFirst(intersected *ir.Constraints, sets []*ir.Constraints, before func(i, j declarationIndex) bool) *ir.Constraints {
+	if intersected == nil {
 		return nil
 	}
 	for keyword := range ir.ConstraintKeywords() {
 		first, found := declarationIndex(0), false
 		for j, constraints := range sets {
-			if constraints.SetsKeyword(keyword) && ir.SameKeywordValue(constraints, met, keyword) && (!found || before(declarationIndex(j), first)) {
+			if constraints.SetsKeyword(keyword) && ir.SameKeywordValue(constraints, intersected, keyword) && (!found || before(declarationIndex(j), first)) {
 				first, found = declarationIndex(j), true
 			}
 		}
 		if found {
-			met = Constraints(met.WithoutKeywords(keyword), onlyKeyword(sets[first], keyword))
+			intersected = Constraints(intersected.WithoutKeywords(keyword), onlyKeyword(sets[first], keyword))
 		}
 	}
-	return met
+	return intersected
 }
 
 // onlyKeyword is constraints less every keyword but keyword, and less
@@ -226,15 +227,15 @@ func onlyKeyword(constraints *ir.Constraints, keyword ir.ConstraintKeyword) *ir.
 	return only
 }
 
-// keptValueGivers is which of sets a conflict of sets[lost] names as giving
+// intersectionValueGivers is which of sets a conflict of sets[lost] names as giving
 // keyword the value intersected, what every set says together, holds: those but
 // sets[lost] giving that value, a step it is a multiple of giving another, or,
 // where none gives it alone, every set but sets[lost] stating keyword, as
 // sets[setter] does. Each is read over every set against what all say, so no
 // order of the sets changes which it holds. It returns one of them too.
-func keptValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, met *ir.Constraints, lost, setter declarationIndex) (declarationIndex, func(declarationIndex) bool) {
-	states := func(j declarationIndex) bool { return j != lost && sets[j].SetsKeyword(keyword) }
-	gives := func(j declarationIndex) bool { return states(j) && ir.SameKeywordValue(sets[j], met, keyword) }
+func intersectionValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, intersected *ir.Constraints, passedOver, setter declarationIndex) (declarationIndex, func(declarationIndex) bool) {
+	states := func(j declarationIndex) bool { return j != passedOver && sets[j].SetsKeyword(keyword) }
+	gives := func(j declarationIndex) bool { return states(j) && ir.SameKeywordValue(sets[j], intersected, keyword) }
 	for j := range declarationIndex(len(sets)) {
 		if gives(j) {
 			return j, gives

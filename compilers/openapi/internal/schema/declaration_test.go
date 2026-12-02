@@ -681,8 +681,8 @@ func stolenPositions() []stolenPosition {
 }
 
 // assertUseBoundKeywordKeptAndAnnounced checks one use-bound keyword's entry
-// and its diagnostic together. The end-to-end tests' assertResidueKept and
-// assertResidueDiag (compilers/openapi/e2e) do the same job in two calls; this
+// and its diagnostic together. The end-to-end tests' assertKeywordsKept and
+// assertKeptKeywordDiag (compilers/openapi/e2e) do the same job in two calls; this
 // package cannot import them, so the pairing lives here under a name that is
 // not a transposition of either.
 func assertUseBoundKeywordKeptAndAnnounced(t *testing.T, unmodeled ir.Unmodeled, diags []ir.Diagnostic, keyword, wantJSON string) {

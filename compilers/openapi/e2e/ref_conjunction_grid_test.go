@@ -249,12 +249,11 @@ func TestRefConjunction_APromotedFactAndItsMarkSitOnOneNodeInEverySpelling(t *te
 	}
 }
 
-// TestRefConjunction_AnAllOfOfOneRefHoistsNoNode holds that an allOf whose
-// only entry is a $ref to a string or an object, writing nothing beside it,
-// is a use of the target: no anonymous node stands at its position or names
-// the target as its base, and the position names the target, but at a
-// component, which owns a node: a model over an object, a scalar over any
-// other target.
+// TestRefConjunction_AnAllOfOfOneRefHoistsNoNode holds that an allOf whose only
+// entry is a $ref to a string or an object, writing nothing beside it, is a use
+// of the target: no anonymous node sits at its position or names the target as
+// its base, and the position names the target, but at a component, which owns a
+// node: a model over an object, a scalar over any other target.
 func TestRefConjunction_AnAllOfOfOneRefHoistsNoNode(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -431,8 +430,8 @@ func TestRefConjunction_AStructuralKeywordBesideARefIsComposedOverItsTarget(t *t
 
 // TestRefConjunction_AValueSetBesideARefNarrowsItsTargetInEverySpelling holds
 // that an enum or a const written beside a $ref and beside an allOf of it
-// lowers alike (a value set on an entry of that allOf is a case of the node
-// standing at the position, which these do not hold): the property names the enum or the
+// lowers alike (a value set on an entry of that allOf is a case of the node at
+// the position, which these do not hold): the property names the enum or the
 // literal, which keeps the $ref, with one report, and an enum or type the
 // target already says is a use of the target keeping nothing. An enum sharing
 // no member with the target's is the closed empty Enum keeping it, the one
@@ -706,11 +705,11 @@ func TestRefConjunction_ADynamicRefBesideARefIsKeptOnTheUseInEverySpelling(t *te
 	}
 }
 
-// TestRefConjunction_TwoBasesInADiscriminatorHierarchyElectTheLeastReference
+// TestRefConjunction_TwoBasesInADiscriminatorHierarchyChooseTheLeastReference
 // holds that of two $refs to schemas each declaring a discriminator, neither
 // of which routes to the composing schema, the base is the one whose reference
 // text is the least, whichever is written first, and the other is a mixin.
-func TestRefConjunction_TwoBasesInADiscriminatorHierarchyElectTheLeastReference(t *testing.T) {
+func TestRefConjunction_TwoBasesInADiscriminatorHierarchyChooseTheLeastReference(t *testing.T) {
 	t.Parallel()
 	base := "{type: object, required: [kind], properties: {kind: {type: string}}, discriminator: {propertyName: kind}}"
 	body := "{type: object, properties: {c: {type: string}}}"
@@ -771,10 +770,11 @@ var entryNumbers = regexp.MustCompile(`openapi:allOf/\d+|/allOf/\d+`)
 // table, no position, no provenance pointer, the findings as a multiset of
 // severity and code, and no entry of an allOf numbered, in an ID, a pointer or
 // an Unmodeled key, since a spelling that writes a $ref as an entry and one
-// that writes it beside has no other name for the entry. later-version-construct,
-// the warning a 3.0 document draws for a keyword beside a $ref, is left out of
-// the findings, and so is the validation-no-effect it stands in for at a
-// `nullable` (docs/compilers/openapi.md#nullable).
+// that writes it beside has no other name for the entry.
+// later-version-construct, the warning a 3.0 document draws for a keyword
+// beside a $ref, is left out of the findings, and so is the
+// validation-no-effect it takes the place of at a `nullable`
+// (docs/compilers/openapi.md#nullable).
 func spellingView(t *testing.T, doc *ir.Document) map[string]any {
 	t.Helper()
 	raw, err := json.Marshal(doc)
@@ -802,8 +802,8 @@ func spellingView(t *testing.T, doc *ir.Document) map[string]any {
 }
 
 // statedBesideARef reports whether the diagnostic d is one a spelling states
-// for a keyword beside a $ref at 3.0: the later-version warning, or the
-// warning that a `nullable` has no effect, which it stands in for.
+// for a keyword beside a $ref at 3.0: the later-version warning, or the warning
+// that a `nullable` has no effect, which it takes the place of.
 func statedBesideARef(d any) bool {
 	code := valueAtPath(d, "code")
 	pointer := fmt.Sprint(valueAtPath(d, "provenance", "pointer"))

@@ -144,7 +144,8 @@ func longCycle(n int, prefix, first string) (string, []string) {
 // cycle under two namings, the second sorting its first model last: the cycle
 // folds as a model's fold does, judging the 64 declarations written first and
 // reporting once that the rest are unjudged, so every model holds the bounds
-// those 64 meet to, the largest minimum and the smallest maximum among them.
+// those 64 intersect to, the largest minimum and the smallest maximum among
+// them.
 func TestComposition_ALongCycleFoldsAsAModelsFoldPastTheBound(t *testing.T) {
 	t.Parallel()
 	const judged = 64
