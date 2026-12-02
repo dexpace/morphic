@@ -845,7 +845,7 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 		diags = append(diags, claimKeeping(loweringContext, claims, position, schema, keepingValue)...)
 	}
 	var kept ir.Unmodeled
-	var reports annotation.KeptReports
+	reports := make(annotation.KeptReports, 0, len(k.nulls))
 	for _, b := range k.nulls {
 		reports = append(reports, annotation.ReportsOf(b.key, recordNullBranches(loweringContext, &kept, []keptNullBranch{b})...)...)
 	}

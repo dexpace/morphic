@@ -493,7 +493,7 @@ func recordUnplacedContent(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 	// on most calls, which a call through a function value would move to the
 	// heap.
 	keys, why := unplacedContentKeys(loweringContext, schema, td, pointer)
-	var reports annotation.KeptReports
+	reports := make(annotation.KeptReports, 0, len(keys))
 	for _, keyword := range keys {
 		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), keepContentKeyword(loweringContext, unmodeled, schema, keyword, pointer, why)...)...)
 	}

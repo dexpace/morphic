@@ -412,7 +412,7 @@ func claimResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 // declaration's own node. A default no ir.Value holds reaches no carrier
 // (residueReach).
 func recordResidue(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
-	var reports annotation.KeptReports
+	reports := make(annotation.KeptReports, 0, len(residueKeywords))
 	for _, keyword := range residueKeywords {
 		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), recordResidueKeyword(loweringContext, unmodeled, schema, keyword, pointer)...)...)
 	}

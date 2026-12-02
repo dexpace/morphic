@@ -51,9 +51,8 @@ const (
 // BigVal holds, an exclusive bound in the other form than exclusiveBoolean
 // selects, or a count the model misreads (ExactCount) is skipped, for the rule
 // table's check to report (docs/compilers/openapi.md#constraints) or the caller
-// to keep. The second return holds a 3.0 exclusive modifier with no bound
-// beside it (applyExclusiveFlag), placed by pointer and doc, and the third its
-// reports, each paired with its key.
+// to keep. It keeps, placed by pointer and doc and reported under its key, a
+// 3.0 exclusive modifier with no bound beside it (applyExclusiveFlag).
 func Constraints(schema *statement.Schema, take Bounds, exclusiveBoolean bool, pointer jsontext.Pointer, doc provenance.Doc) (*ir.Constraints, ir.Unmodeled, KeptReports) {
 	if schema == nil || schema.Truth != statement.Stated {
 		return nil, nil, nil

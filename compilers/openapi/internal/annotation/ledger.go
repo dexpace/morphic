@@ -938,8 +938,9 @@ func (ledger *settlement) writeEntry(out *ir.Unmodeled, site WritingSite) []ir.D
 // at the keyword its writer writes, credited as the entry kept at held, the
 // entry it settled under, is.
 func droppedApart(ledger *settlement, site WritingSite, held ir.Provenance) []ir.Diagnostic {
-	var diags []ir.Diagnostic
-	for _, i := range ledger.claimsAt(site, placedApart) {
+	apart := ledger.claimsAt(site, placedApart)
+	diags := make([]ir.Diagnostic, 0, len(apart))
+	for _, i := range apart {
 		claim := ledger.claims[i]
 		at := held
 		at.Pointer = claim.WrittenBy.Pointer + ids.Ptr(claim.Keyword)
