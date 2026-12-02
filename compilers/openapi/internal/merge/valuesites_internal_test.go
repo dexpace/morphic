@@ -13,10 +13,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestFold_RecordsWhereAFieldsOneSourceWritesIt pins what a fold records of a
-// member written nowhere: for each field it takes from one declaration, the
-// place of the first written of those giving the value kept, and nothing for
-// a field none gives. A fold recording no sites records none.
+// TestFold_RecordsWhereAFieldsOneSourceWritesIt pins the value sites a fold
+// returns for a member written nowhere: for each field it takes from one
+// declaration, the place of the first written of those giving the value kept,
+// and nothing for a field none gives. A fold taking no field from one
+// declaration returns none.
 func TestFold_RecordsWhereAFieldsOneSourceWritesIt(t *testing.T) {
 	t.Parallel()
 	described := func(pointer, description string) declaration {
@@ -27,16 +28,15 @@ func TestFold_RecordsWhereAFieldsOneSourceWritesIt(t *testing.T) {
 	decls := []declaration{described("/D/p", "other"), described("/A/p", "kept"), described("/B/p", "kept")}
 
 	stubbed, _ := stubMerger(membersRegistry())
-	stubbed.valueSites = map[string]ir.Provenance{}
-	_, _ = stubbed.foldAt(decls, "/M/allOf/properties/p", nil)
+	_, valueSites, _ := stubbed.foldAt(decls, "/M/allOf/properties/p", nil)
 
-	require.Contains(t, stubbed.valueSites, "description")
-	assert.Equal(t, "/A/p", string(stubbed.valueSites["description"].Pointer), "the first written of the two giving it, not the last, which the field keeps")
-	assert.NotContains(t, stubbed.valueSites, "title", "a field no declaration gives")
+	require.Contains(t, valueSites, "description")
+	assert.Equal(t, "/A/p", string(valueSites["description"].Pointer), "the first written of the two giving it, not the last, which the field keeps")
+	assert.NotContains(t, valueSites, "title", "a field no declaration gives")
 
-	quiet, _ := stubMerger(membersRegistry())
-	_, _ = quiet.foldAt(decls, "/M/allOf/properties/p", nil)
-	assert.Nil(t, quiet.valueSites, "a fold recording no sites")
+	plain := []declaration{described("/A/p", ""), described("/B/p", "")}
+	_, none, _ := stubbed.foldAt(plain, "/M/allOf/properties/p", nil)
+	assert.Nil(t, none, "a fold taking no field from one declaration")
 }
 
 // TestFold_PlacesAFieldWhereItsOneSourceWritesIt pins where a report about a
@@ -49,11 +49,11 @@ func TestFold_PlacesAFieldWhereItsOneSourceWritesIt(t *testing.T) {
 	member := declared("p", "type/primitive/string", "/M/p")
 	brought := declaration{property: member, typeAt: sitesAt("/T/p"), valueAt: map[string]ir.Provenance{"description": ptrAt("/A/p")},
 		via: &composedEntry{target: "type/A", at: "/N/allOf/0"}}
-	foldingValue := &folding{g: &stubbed.Merger, decls: []declaration{brought}}
+	description := fieldPlace(&stubbed.Merger, brought, "description")
 
-	assert.Equal(t, "/A/p", string(placeOf(foldingValue, 0, "description").Pointer))
-	assert.Equal(t, string(foldingValue.place(0).Pointer), string(placeOf(foldingValue, 0, jointField).Pointer))
-	assert.Equal(t, "/A/p", atOf(foldingValue, 0, 0, "description"))
+	assert.Equal(t, "/A/p", string(description.Pointer))
+	assert.Equal(t, "/T/p", string(fieldPlace(&stubbed.Merger, brought, jointField).Pointer))
+	assert.Equal(t, "/A/p", placeName(stubbed.Sources, description, description.Source))
 }
 
 // TestFold_RefusesEachValueWhereItIsWritten pins where a refusal of a member
@@ -67,9 +67,9 @@ func TestFold_RefusesEachValueWhereItIsWritten(t *testing.T) {
 		examplesAt jsontext.Pointer
 		want       map[string]string
 	}{
-		"one place writing both": {examplesAt: "/A/p", want: map[string]string{"/A/p": "default and examples the declaration at /A/p gives"}},
-		"two places": {examplesAt: "/B/p", want: map[string]string{"/A/p": "default the declaration at /A/p gives",
-			"/B/p": "examples the declaration at /B/p gives"}},
+		"one place writing both": {examplesAt: "/A/p", want: map[string]string{"/A/p": "default and examples /A/p gives"}},
+		"two places": {examplesAt: "/B/p", want: map[string]string{"/A/p": "default /A/p gives",
+			"/B/p": "examples /B/p gives"}},
 	} {
 		brought := declaration{property: declared("p", "type/primitive/string", "/M/p"), typeAt: sitesAt("/T/p"),
 			valueAt: map[string]ir.Provenance{"default": ptrAt("/A/p"), "examples": ptrAt(tc.examplesAt)},

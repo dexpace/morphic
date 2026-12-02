@@ -435,35 +435,3 @@ func siteDropped(site schema.LandingSite, dropped []ir.Provenance) bool {
 	}
 	return false
 }
-
-// rewritePrunedFoldDiagnostics substitutes the alternate location-based wording
-// on any fold drop diagnostic whose losing anonymous TypeID was actually
-// removed from types by post-settlement pruning, leaving every diagnostic whose
-// losing type survived untouched. A diagnostic matches a candidate by code,
-// place and message, as the fold records each where it reports it.
-func rewritePrunedFoldDiagnostics(diags []ir.Diagnostic, types ir.TypeRegistry, candidates []schema.PrunedDiagnostic) {
-	if len(candidates) == 0 {
-		return
-	}
-	type diagKey struct {
-		code    string
-		source  int
-		pointer jsontext.Pointer
-		message string
-	}
-	rewrites := map[diagKey]string{}
-	for _, candidate := range candidates {
-		if _, live := types[candidate.Loser]; !live {
-			rewrites[diagKey{candidate.Code, candidate.Provenance.Source, candidate.Provenance.Pointer, candidate.Full}] = candidate.Pruned
-		}
-	}
-	if len(rewrites) == 0 {
-		return
-	}
-	for i := range diags {
-		key := diagKey{diags[i].Code, diags[i].Provenance.Source, diags[i].Provenance.Pointer, diags[i].Message}
-		if replacement, ok := rewrites[key]; ok {
-			diags[i].Message = replacement
-		}
-	}
-}

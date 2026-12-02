@@ -45,7 +45,8 @@ func exampled(vs ...*ir.Value) func(*ir.Property) {
 // and the bounds declared at the position. Each row is followed by the
 // nearest default that is admitted, and so are a union one of whose variants
 // admits it and the positions the check leaves alone: one encoded by its type
-// or by the property, and a reference to a constant.
+// or by the property, and a reference to a constant. A type whose encoding
+// names no scheme encodes nothing, so a default of it is judged.
 func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 	t.Parallel()
 	enum := &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{
@@ -54,10 +55,12 @@ func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 	literal := &ir.Literal{ID: "type/four", Value: *number("4")}
 	list := &ir.List{ID: "type/l", ElementType: stringT}
 	decimal := &ir.Scalar{ID: "type/dec", Base: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveDecimal)}, Encoding: &ir.Encoding{Name: "string"}}
+	described := &ir.Scalar{ID: "type/described", Base: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveDecimal)},
+		Encoding: &ir.Encoding{MediaType: "text/plain"}}
 	union := &ir.Union{ID: "type/u", Variants: []ir.Variant{{Type: intT}, {Type: stringT}}}
 	at := func(set func(*ir.Property), typ ir.TypeRef) *ir.Document {
 		doc := modelOf(property("property/a/c", typ, set))
-		for _, td := range []ir.TypeDef{enum, literal, list, decimal, union} {
+		for _, td := range []ir.TypeDef{enum, literal, list, decimal, described, union} {
 			doc.Types[td.Common().ID] = td
 		}
 		return doc
@@ -111,6 +114,8 @@ func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 		},
 			ir.TypeRef{Target: "type/l"}), nil},
 		{"a string for an encoded decimal", at(defaulted(text("1.5")), ir.TypeRef{Target: "type/dec"}), nil},
+		{"a string for a decimal whose encoding names no scheme", at(defaulted(text("1.5")), ir.TypeRef{Target: "type/described"}),
+			want("is a string, and type/described holds a number")},
 		{"a string for an integer the property encodes", at(func(property *ir.Property) {
 			property.Default = text("5")
 			property.Encoding = &ir.Encoding{Name: "string"}

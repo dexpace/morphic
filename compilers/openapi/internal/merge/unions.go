@@ -85,7 +85,7 @@ func boundsBeside(registryValue registry, td ir.TypeDef, kinds typeformat.JSONIn
 	if !alias || scalar.Base == nil {
 		return false
 	}
-	bounded, _ := registryValue.chainsFrom(scalar.Base.Target).bounded.AnswerFor(scalar.Base.Target)
+	bounded, _ := registryValue.chainReadings(nil).bounded.AnswerFor(scalar.Base.Target)
 	return (boundKinds(scalar.Constraints)|bounded)&kinds != 0
 }
 

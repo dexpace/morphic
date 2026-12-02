@@ -14,6 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/ir"
 )
@@ -175,10 +176,16 @@ func (m *sameMeaning) judgePair(pair [2]ir.TypeID) ([][2]ir.TypeID, bool) {
 // and, where they do, whether kept's nodes carry every annotation other's
 // give, each pair of nodes compared read along its chains of bare aliases
 // (carries).
-func (m *sameMeaning) annotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+func (m *sameMeaning) annotationsCarried(kept, other ir.TypeID) merge.AnnotationCarriage {
 	m.annotated = true
-	alike = m.admitAlike([][2]ir.TypeID{{kept, other}})
-	return alike, alike && !m.dropped
+	switch {
+	case !m.admitAlike([][2]ir.TypeID{{kept, other}}):
+		return merge.TypesAdmitApart
+	case m.dropped:
+		return merge.AlikeAnnotatedApart
+	default:
+		return merge.AlikeAnnotationsCarried
+	}
 }
 
 // readAnnotations notes, in an annotated judgment, a pair whose first node

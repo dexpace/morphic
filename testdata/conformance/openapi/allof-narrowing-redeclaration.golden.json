@@ -3351,7 +3351,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/InadmissibleDefaultBroadFirst/allOf/0/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/InadmissibleDefaultBroadFirst: the merge cannot show that the type its declarations merge to admits the default /components/schemas/InadmissibleDefaultBroadFirst/allOf/0/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/InadmissibleDefaultBroadFirst/allOf/0/properties/p"
@@ -3360,7 +3360,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/InadmissibleDefaultBroadFirst",
             "node": "property/openapi/components/schemas/InadmissibleDefaultBroadFirst/allOf/0/properties/p"
           }
         }
@@ -3369,7 +3370,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/InadmissibleDefaultNarrowFirst/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/InadmissibleDefaultNarrowFirst: the merge cannot show that the type its declarations merge to admits the default /components/schemas/InadmissibleDefaultNarrowFirst/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/InadmissibleDefaultNarrowFirst/allOf/1/properties/p"
@@ -3378,7 +3379,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/InadmissibleDefaultNarrowFirst",
             "node": "property/openapi/components/schemas/InadmissibleDefaultNarrowFirst/allOf/0/properties/p"
           }
         }
@@ -3387,7 +3389,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/RefusedLateDefaultFirst/allOf/2/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/RefusedLateDefaultFirst: the merge cannot show that the type its declarations merge to admits the default /components/schemas/RefusedLateDefaultFirst/allOf/2/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefusedLateDefaultFirst/allOf/2/properties/p"
@@ -3396,7 +3398,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/RefusedLateDefaultFirst",
             "node": "property/openapi/components/schemas/RefusedLateDefaultFirst/allOf/0/properties/p"
           }
         }
@@ -3405,7 +3408,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/RefusedLateDefaultLast/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/RefusedLateDefaultLast: the merge cannot show that the type its declarations merge to admits the default /components/schemas/RefusedLateDefaultLast/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefusedLateDefaultLast/allOf/1/properties/p"
@@ -3414,7 +3417,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/RefusedLateDefaultLast",
             "node": "property/openapi/components/schemas/RefusedLateDefaultLast/allOf/0/properties/p"
           }
         }
@@ -3423,7 +3427,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/RefusedLateDefaultMiddle/allOf/2/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/RefusedLateDefaultMiddle: the merge cannot show that the type its declarations merge to admits the default /components/schemas/RefusedLateDefaultMiddle/allOf/2/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefusedLateDefaultMiddle/allOf/2/properties/p"
@@ -3432,7 +3436,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/RefusedLateDefaultMiddle",
             "node": "property/openapi/components/schemas/RefusedLateDefaultMiddle/allOf/0/properties/p"
           }
         }

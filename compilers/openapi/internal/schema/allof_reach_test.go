@@ -412,9 +412,8 @@ components:
 	require.NotNil(t, typeByName(doc, "Leaf"))
 	redeclared := withCode(diags, diag.DegradedConstruct)
 	require.Len(t, redeclared, 1, "the redeclared member is read through the alias: %+v", diags)
-	assert.Contains(t, redeclared[0].Message,
-		"give types type/primitive/string and type/composed@other.yaml/components/schemas/Tree/allOf/1/allOf/properties/children "+
-			"that the merge cannot show to share a value or to share none")
+	assert.Contains(t, redeclared[0].Message, "/components/schemas/Tree/allOf/1/allOf/properties/children give types string and a list "+
+		"that the merge cannot show to share a value or to share none")
 }
 
 // TestMembers_AModelOverAnAliasSettlesAfterTheModelItNames holds a model
@@ -446,9 +445,8 @@ func TestMembers_AModelOverAnAliasSettlesAfterTheModelItNames(t *testing.T) {
 		assert.Equal(t, typeByName(doc, "Zed").Common().ID, alias.Base.Target, composer)
 		redeclared := withCode(diags, diag.DegradedConstruct)
 		require.Len(t, redeclared, 1, "%s: %+v", composer, diags)
-		assert.Contains(t, redeclared[0].Message,
-			"give types type/primitive/string and type/composed/components/schemas/Zed/allOf/properties/children "+
-				"that the merge cannot show to share a value or to share none", composer)
+		assert.Contains(t, redeclared[0].Message, "/components/schemas/Zed/allOf/properties/children give types string and a list "+
+			"that the merge cannot show to share a value or to share none", composer)
 	}
 }
 

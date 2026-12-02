@@ -514,7 +514,7 @@ func (w *admissionWalk) join(branches []*statement.Statement, exclusive bool) *a
 func narrowedWithin(memoizingSchemaReader *statement.MemoizingSchemaReader, schema *statement.Schema) kindSet {
 	var out kindSet
 	for _, key := range schema.Keys {
-		if key.Null {
+		if key.WritesNull() {
 			continue
 		}
 		switch key.Slot {

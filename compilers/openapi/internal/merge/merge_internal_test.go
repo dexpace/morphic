@@ -80,7 +80,7 @@ type stubbed struct {
 
 // fold is Merger.fold, recording what it reports.
 func (s *stubbed) fold(decls []declaration) ir.Property {
-	merged, diags := s.Merger.fold(decls)
+	merged, _, diags := s.Merger.fold(decls)
 	*s.recorded = append(*s.recorded, diags...)
 	return merged
 }
@@ -98,7 +98,7 @@ func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup func(ir.TypeID) (ir.Typ
 	walk := &stubWalk{reg: reg}
 	recorded := &[]ir.Diagnostic{}
 	index := ir.NewAliasChainIndex(lookup)
-	merger := Merger{Reg: reg, Walk: walk, AliasChainIndex: index, AliasChainReadings: NewAliasChainReadings(lookup, index, walk),
+	merger := Merger{Reg: reg, Walk: walk, AliasChainReadings: NewAliasChainReadings(lookup, index, walk),
 		ValueAdmissionReader: NewFoldValueAdmissionReader(lookup, index)}
 	return &stubbed{Merger: merger, walk: walk, recorded: recorded}, recorded
 }
@@ -125,9 +125,9 @@ type stubWalk struct {
 }
 
 // Mint is FieldDeclarationContext.Mint.
-func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
+func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, _ []jsontext.Pointer) ir.TypeID {
 	common := node.Common()
-	common.ID = w.Stage(pointer, node, assembled)
+	common.ID = composedAt(pointer)
 	w.reg[common.ID] = node
 	w.minted++
 	if w.brought == nil {
@@ -145,12 +145,6 @@ func (w *stubWalk) Primitive(kind ir.PrimitiveKind) ir.TypeID {
 		w.reg[id] = &ir.Primitive{ID: id, PrimitiveKind: kind}
 	}
 	return id
-}
-
-// Stage is FieldDeclarationContext.Stage: the node takes composedAt's ID.
-func (w *stubWalk) Stage(pointer jsontext.Pointer, node ir.TypeDef, _ []jsontext.Pointer) ir.TypeID {
-	node.Common().ID = composedAt(pointer)
-	return node.Common().ID
 }
 
 // Interned is FieldDeclarationContext.Interned.
@@ -203,7 +197,7 @@ func (w *stubWalk) AdmitsAlike(a, b ir.TypeID) bool {
 // AnnotationsCarried is FieldDeclarationContext.AnnotationsCarried: kept and
 // other admit alike (AdmitsAlike), and other's own docs and deprecation say
 // nothing or what kept's say.
-func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage {
 	type annotations struct {
 		docs        ir.Docs
 		deprecation *ir.Deprecation
@@ -215,8 +209,15 @@ func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) (alike, carried boo
 		}
 		return annotations{node.Common().Docs, node.Common().Deprecation}
 	}
-	alike, others := w.AdmitsAlike(kept, other), of(other)
-	return alike, alike && (reflect.DeepEqual(others, annotations{}) || reflect.DeepEqual(of(kept), others))
+	others := of(other)
+	switch {
+	case !w.AdmitsAlike(kept, other):
+		return TypesAdmitApart
+	case reflect.DeepEqual(others, annotations{}) || reflect.DeepEqual(of(kept), others):
+		return AlikeAnnotationsCarried
+	default:
+		return AlikeAnnotatedApart
+	}
 }
 
 // sitelessNode is a copy of node with its TypeCommon siteless.

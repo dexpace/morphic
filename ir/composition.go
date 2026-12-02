@@ -96,16 +96,31 @@ func ComposedOf(typeDef TypeDef) []TypeID {
 		if node == nil {
 			return nil
 		}
-		if node.Base != nil {
-			parts = append(parts, node.Base.Target)
-		}
-		for _, mixin := range node.Mixins {
-			parts = append(parts, mixin.Target)
+		for index := range len(node.Mixins) + 1 {
+			if part, more := composedPart(node, index); more {
+				parts = append(parts, part)
+			}
 		}
 	default:
 		// No other kind composes another.
 	}
 	return parts
+}
+
+// composedPart returns the target of model's part at index, in the order
+// [ComposedOf] lists them: its Base where it has one, then its Mixins. It
+// returns false past the last.
+func composedPart(model *Model, index int) (TypeID, bool) {
+	if model.Base != nil {
+		if index == 0 {
+			return model.Base.Target, true
+		}
+		index--
+	}
+	if index < len(model.Mixins) {
+		return model.Mixins[index].Target, true
+	}
+	return "", false
 }
 
 // aliasTarget follows a chain of alias scalars to the type it stands for

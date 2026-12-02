@@ -249,8 +249,8 @@ const unkeyedPartEntry = "names a part the form body's schema declares, but the 
 // Settle keys each part's encoding, writing no node of reg. It reads each
 // property a part names as the merge settled it, which Finish has done by then:
 // a fold is a completion (compile.Types.QueueSettlementBeforeDeferredOnes).
-func (k partKeys) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	chains := runChainsOf(k.c, reg)
+func (k partKeys) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	chains := runChainsOf(k.c, reg, aliases)
 	members, complete, unread := partMembers(chains, k.body)
 	var diags []ir.Diagnostic
 	if !complete {
@@ -813,7 +813,7 @@ func declarationFlags(unions *partUnions, chains *runChains, decls []*ir.Propert
 // decided is false where memberFlags cannot answer, or the union's members are
 // not read. A union's flags are read once a run (partUnions.flagsOf).
 func partTypeFlags(unions *partUnions, chains *runChains, ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
-	td, found := chains.node(ref.Target)
+	td, found := chains.lookup(ref.Target)
 	union, isUnion := td.(*ir.Union)
 	if !found || !isUnion {
 		return memberFlags(chains, ref, multipart)
@@ -840,7 +840,7 @@ func unionMembers(chains *runChains, union *ir.Union) (members []ir.TypeRef, ok 
 		next := pending[0]
 		pending = pending[1:]
 		for _, variant := range next.Variants {
-			td, found := chains.node(variant.Type.Target)
+			td, found := chains.lookup(variant.Type.Target)
 			if !found {
 				return nil, false
 			}

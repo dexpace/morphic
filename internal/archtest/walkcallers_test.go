@@ -99,17 +99,11 @@ var walkCallers = map[string]walkCaller{
 	"compilers/openapi.pruneUnreferencedTypes": {
 		answer: "a stopped walk removes no type, so no live anonymous type is dropped",
 	},
-	"compilers/openapi/internal/merge.Mint": {
-		answer: "a staged node is one position's meet, read far inside the walk's bound; a stopped walk misses only a part commit's walk misses too",
-	},
 	"compilers/openapi/internal/schema.nodePairs": {
 		answer: "a stopped walk leaves the IDs past it in the encodings compared, so two nodes naming others there read apart and none shows alike falsely",
 	},
 	"compilers/openapi/internal/schema.annotationsOf": {
 		answer: "one node lies far within the walk's bounds, its values nesting no deeper than the compiler's own limit, so no walk of one stops",
-	},
-	"compilers/openapi/internal/merge.commit": {
-		answer: "a stopped walk leaves a staged node the member names unregistered, a dangling reference pass.Validate reports",
 	},
 }
 

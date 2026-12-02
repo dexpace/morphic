@@ -855,7 +855,7 @@ gives it no effect is [`allow-reserved-locations`](#allow-reserved-locations)' a
   `e2e.TestCompile_ATypeMismatchOnASharedMountIsPlacedAtTheLeastMount`,
   `e2e.TestCompile_ANodeInsideTwoMountsIsPlacedByTheirTokens`,
   `specrules.TestCheck_AFindingNamesTheLeastPositionThatReadIt`,
-  `specrules.TestLessPointer_OrdersTokenByToken`,
+  `specrules.TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber`,
   `specrules.TestCheck_ARepeatedEntryNamesItsFirstCopyWhereItIsPlaced`,
   `e2e.TestCompile_ARepeatedEntryNamesItsFirstCopyWhereItsDocumentHoldsIt`,
   `scan.TestLeast_OrdersByThePointersTokens`, `scan.TestLeast_AgreesWithSortingEveryPointer`,
@@ -2877,8 +2877,9 @@ too: beside the one `$ref` of `{allOf: [{$ref: Obj}, {type: object, properties: 
 `Obj`'s, the entry says nothing, and the position lowers as `{allOf: [{$ref: Obj}, {type:
 object}]}` does, the reference where a dry run finds its Model holding nothing beside its Base
 ([`ref-use-site`](#ref-use-site)), and so do the same `properties` beside the `allOf`, wherever
-every writer of them restates the referent's, the referent is no schema naming itself, and no
-union beside it is distributed; one property
+every writer of them restates the referent's, the referent is no schema naming itself nor one
+composing the position in turn, on one cycle of compositions with it, whose models fold every
+declaration of a name as one unit, and no union beside it is distributed; one property
 written otherwise, by a note too, composes. Two schemas written alike say the same where each,
 read in its own document, reads alike: both documents read schemas by one minor and one dialect, and
 every relative `$ref` in them lands on one target from both, as it does wherever the two read it
@@ -2949,6 +2950,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 - Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/budget-exceeded`,
   `openapi/unsatisfiable-schema`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `e2e.TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations`,
   `schema.TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike`,
   `schema.TestUnion_SeveralOneOfsReadEachAgainstTheRest`,
   `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,
@@ -3946,23 +3948,22 @@ are declared in decides nothing, nor their names. The models of a cycle of compo
 unit: each name's declarations, every model's own and those parts outside the cycle bring, fold
 together, every model taking the result at an identity of its own, and each report is said once,
 deciding every model's member; a node the fold mints stands at `<model>/allOf/properties/<name>`
-for the model of least ID. Declarations that fit one fold's bound of 64 fold in one fold, as a model's
-own do, so the cycle keeps and reports what that fold keeps and reports: a declaration the field
-meets, as a number meets an integer, is met, whichever declarations are written between them. More
-fold as a chain of pairwise folds in the order they are written, every model taking the last. What
-each pairwise fold mints is a working value the next reads, so every fold mints at those keys and the
-registry holds only the last fold's nodes. A fold composing a model an earlier fold composed takes
-that model's parts in its place, at any depth, in the order their declarations are written and each
-once, so a ring of models redeclaring a member as objects gives every model one model composing each
-declaration. A later fold of the chain can overrule what an earlier one kept, so each declaration the
-chain loses something of is reported as a fold of it and the last fold reports it, where it is
-written, naming the declaration whose say the field keeps and that say. Where that fold reports
-nothing of it, the field's say meeting its own, the report its own fold made stands.
+for the model of least ID. The declarations fold in one fold, as a model's own do, in the order they
+are written, so the cycle keeps and reports what that fold keeps and reports: a declaration the field
+meets, as a number meets an integer, is met, whichever declarations are written between them, and a
+ring of models redeclaring a member as objects gives every model one model composing each
+declaration. Past the fold's bound of 64 the cycle is cut as a model's fold is: the 64 written first
+are judged, the rest kept unjudged with the one `openapi/budget-exceeded` error at the first of them.
 The declarations are read in the order the source writes them, a `$ref` entry's where the entry is
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
 is not kept verbatim. A report names a declaration in a document other than the one it stands in
-with that document's name, and one in its own by its pointer alone. A report about a field sits at,
+with that document's name, and one in its own by its pointer alone. It opens with the field, then
+names the declarations, the one whose say the field kept first, and what becomes of the other, and
+a type as an author wrote it: by the name its source gives it, a primitive by its kind, and any
+other by its kind in words, `an object` or `a list`, never by an ID. The fold names no model in it,
+so every model composing the declarations draws it alike, and the run names them as it says it
+once. A report about a field sits at,
 and names, the place that writes the value it speaks of: where a declaration is written, a `$ref`
 property at the property whatever its value comes through, and, for a member a part settled, where
 the declaration it took that field from writes it, for a field it took from one declaration, its
@@ -3983,13 +3984,15 @@ met into a value none of them gives alone, as a common step of 6 met from 2 and 
 first written of those stating the keyword. No report names as kept the declaration it parts from.
 A refusal, about one
 declaration, lists none. Each then lists every member it decided, one model's or each of several, in
-ascending order of their IDs. Every model composing the declarations draws a report alike, so the
-run says it once, after pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)): a
-member pruning removed leaves the list, a report left deciding none goes, since the document no
+ascending order of their IDs, each at the source and pointer of the model declaring it. Every model
+composing the declarations draws a report alike, so the run says it once, after pruning
+([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)): a member pruning removed leaves
+the list, a report left deciding none goes, since the document no
 longer holds what it decided, but for an error, which stays, so pruning changes no compile's
-verdict, and reports alike but for the members they decided are one, saying how many models it holds
-at and naming the field they compose. A consumer counting the warnings counts one per pair of declarations, member and outcome, two
-models keeping opposite declarations of one pair reporting one each. A member the model declares
+verdict, and reports alike but for the members they decided are one, naming after the field each
+model holding it by its pointer, in the order they are written, `field "x" of M1 and M2`. A
+consumer counting the warnings counts one per pair of declarations, member and outcome, two models
+keeping opposite declarations of one pair reporting one each. A member the model declares
 itself keeps the identity of the first of its own declarations, unless another model holds that
 declaration too, as a node interned at the `allOf` entry writing it does, or as the variants of a
 distributed union share their body's; that one, and one only entries declare, the model declares in
@@ -4021,7 +4024,10 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
 - Tests: `merge.TestFold_NullabilityIntersectsWhenTargetsAgree`,
   `schema.TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration`,
   `merge.TestReportOnce_SaysEachFoldReportOnce`,
+  `merge.TestReportOnce_NamesEachModelOnceByItsPlace`,
+  `merge.TestTypeNamed_NamesATypeAsItsAuthorWroteIt`,
   `openapi.TestFoldReports_SitAtTheDeclarationAndAreSaidOnce`,
+  `openapi.TestFoldReports_NameWhatTheAuthorWrote`,
   `e2e.TestConflictOnce_IsReportedOncePerPairOfDeclarations`,
   `e2e.TestConflictOnce_AModelsOwnDeclarationsListTheMember`,
   `e2e.TestConflictOnce_InlineCompositionsAtOperationsAreOneReport`,
@@ -4122,9 +4128,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestAnnotationsOf_ReadsEachDocsMemberAndDeprecation`,
   `merge.TestFold_ACopyAnnotatedApartIsKeptVerbatim`,
   `e2e.TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps`,
-  `merge.TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps`,
-  `merge.TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost`,
-  `merge.TestSettleCompositionCycle_PastTheBoundAMetLossIsSaidAsItsStepSaidIt`,
+  `merge.TestSettleCompositionCycle_ALongCycleFoldsAsAModelsFoldPastTheBound`,
+  `e2e.TestComposition_ALongCycleFoldsAsAModelsFoldPastTheBound`,
   `e2e.TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations`,
   `merge.TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth`,
   `schema.TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart`,
@@ -6052,11 +6057,10 @@ leaves the position no instance, which one warning at the position says.
 set's cardinality as against `Additional`'s openness, or to a `MapT`'s, which bound its entry count,
 and to the node alone: a property, a parameter or a header naming the node holds neither
 ([`constraints`](#constraints)). Each model states its own, and an instance meets the counts of every
-model it composes, which a reader joins ([the flattening](../ir/models.md#the-flattening)); a cycle
-of models composing one another whose joined counts admit no object is reported once, as an
-`openapi/unsatisfiable-schema` warning at the member written first, since no member of it tells it
-as a model composing a crossed one does. Written with no `type` beside a union whose branches each declare
-an object, either is a body the union distributes into
+model it composes, which a reader intersects ([the flattening](../ir/models.md#the-flattening)); a
+cycle of models composing one another whose intersected counts admit no object is `pass.Validate`'s
+to report, once ([constraints](../ir/constraints.md#constraints)). Written with no `type` beside a
+union whose branches each declare an object, either is a body the union distributes into
 ([`union-beside-structure`](#union-beside-structure)): each variant is a model over its branch
 holding the closure or the catch-all, as beside `type: object`.
 
@@ -6108,7 +6112,6 @@ logic; beside one writing patterns alone it closes the model after composition.
 - Cases: `maps`, `constraints`, `allof-position-constraints`, `allof-nested-inline`
 - Codes: `openapi/unsatisfiable-schema`
 - Tests: `schema.TestObject_CatchAllBesideAnotherFactStaysModel`,
-  `openapi.TestCrossedCompositionCycles_ReportsEachCycleOnceAtItsFirstMember`,
   `schema.TestObject_MapAndNothingElseLowersToMapT`,
   `schema.TestObject_AnInertClosureLeavesAMap`,
   `schema.TestModel_UnevaluatedPropertiesClosedAfterComposition`,

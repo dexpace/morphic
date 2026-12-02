@@ -6,11 +6,12 @@ package ir
 import "slices"
 
 // AliasChainIndex answers, for every alias a run reads, what its chain gives:
-// the type it stands for and the links it shares with another chain. A link is a Base target on the chain, so an
-// alias is no link of its own. It reads each type once, through its lookup,
-// and settles each alias once, by path settling, keeping jump links to its
-// ancestors at powers of two: a chain end costs O(1), and a question between
-// two links O(log n). It is not safe for concurrent use.
+// the type it stands for, how deep the alias sits above it, and each link
+// above it at a distance. A link is a Base target on the chain, so an alias
+// is no link of its own. It reads each type once, through its lookup, and
+// settles each alias once, by path settling, keeping jump links to its
+// ancestors at powers of two: a chain end costs O(1), and a link at a
+// distance O(log n). It is not safe for concurrent use.
 type AliasChainIndex struct {
 	node func(TypeID) (TypeDef, bool)
 	// at places each type read in entries.
@@ -72,49 +73,28 @@ func (index *AliasChainIndex) End(id TypeID) (end TypeID, cyclic bool) {
 	return index.entries[entry.end].id, entry.cyclic
 }
 
-// ChainReaches reports whether to is a link of from's chain: a Base target on
-// it, the type it ends on among them. A cyclic chain reaches none.
-func (index *AliasChainIndex) ChainReaches(from, to TypeID) bool {
-	_, reaches := index.linkDistance(from, to)
-	return reaches
+// Depth returns how many aliases lie from id to its chain's end, 1 for an
+// alias whose Base names the end and 0 for a type that is no alias, and false
+// for an alias whose chain is cyclic, which has no end to count to.
+func (index *AliasChainIndex) Depth(id TypeID) (int, bool) {
+	entry := &index.entries[index.settled(id)]
+	return entry.depth, !entry.cyclic
 }
 
-// NearestSharedLink returns the first link both chains name, nearest the
-// first, no primitive end counted, and false where they share none, a type
-// that is no alias or a cyclic chain among them.
-func (index *AliasChainIndex) NearestSharedLink(a, b TypeID) (TypeID, bool) {
-	x, y := index.settled(a), index.settled(b)
-	if !index.acyclicAlias(x) || !index.acyclicAlias(y) || index.entries[x].end != index.entries[y].end {
-		return "", false
-	}
-	shared := index.lowestCommonLink(index.entries[x].jumps[0], index.entries[y].jumps[0])
-	if _, primitive := index.entries[shared].typeDef.(*Primitive); primitive {
-		return "", false
-	}
-	return index.entries[shared].id, true
-}
-
-// linkDistance returns how many aliases lie from from itself through the one
-// whose Base names to, and false where to is no link of from's chain.
-func (index *AliasChainIndex) linkDistance(from, to TypeID) (int, bool) {
-	x, y := index.settled(from), index.settled(to)
-	if !index.acyclicAlias(x) || index.entries[y].cyclic {
-		return 0, false
-	}
-	distance := index.entries[x].depth - index.entries[y].depth
-	if distance <= 0 || index.ancestor(x, distance) != y {
-		return 0, false
-	}
-	return distance, true
-}
-
-// acyclicAlias reports whether entry at is an alias whose chain repeats no ID.
-func (index *AliasChainIndex) acyclicAlias(at int) bool {
+// Ancestor returns the link distance Bases up id's chain: id itself at 0, its
+// Base target at 1, its chain's end at its depth (Depth). It is false where
+// distance is negative or past the depth, or the chain is cyclic. It follows
+// one jump link per bit of distance, so a power of two costs one step.
+func (index *AliasChainIndex) Ancestor(id TypeID, distance int) (TypeID, bool) {
+	at := index.settled(id)
 	entry := &index.entries[at]
-	return entry.scalar != nil && !entry.cyclic
+	if entry.cyclic || distance < 0 || distance > entry.depth {
+		return "", false
+	}
+	return index.entries[index.ancestor(at, distance)].id, true
 }
 
-// ancestor returns the entry distance links up the chain of the acyclic alias
+// ancestor returns the entry distance links up the chain of the acyclic entry
 // at, distance at most its depth.
 func (index *AliasChainIndex) ancestor(at, distance int) int {
 	for k := 0; distance > 0; k++ {
@@ -124,24 +104,6 @@ func (index *AliasChainIndex) ancestor(at, distance int) int {
 		distance >>= 1
 	}
 	return at
-}
-
-// lowestCommonLink returns the nearest type both x and y are, or lie below on
-// their chains, two entries of one chain end.
-func (index *AliasChainIndex) lowestCommonLink(x, y int) int {
-	if index.entries[x].depth < index.entries[y].depth {
-		x, y = y, x
-	}
-	x = index.ancestor(x, index.entries[x].depth-index.entries[y].depth)
-	if x == y {
-		return x
-	}
-	for k := range slices.Backward(index.entries[x].jumps) {
-		if k < len(index.entries[x].jumps) && index.entries[x].jumps[k] != index.entries[y].jumps[k] {
-			x, y = index.entries[x].jumps[k], index.entries[y].jumps[k]
-		}
-	}
-	return index.entries[x].jumps[0]
 }
 
 // entryOf returns the entry of id, reading id's node the first time it is

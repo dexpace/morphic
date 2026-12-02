@@ -172,10 +172,12 @@ var integerFields = map[string]string{
 	"MemberReader.own": "where each declaration of a wire name sits in a model's own Properties, read off " +
 		"that slice by the reader, not IR data",
 	"MemberReader.steps": "how much a member reader's walks have read, not a position",
-	"narrowState.at":     "where a union sits in a narrowing walk's own list of variants to read, not a position in any IR slice",
-	"walked.steps":       "how much a narrowing walk has read, not a position",
-	"loggedPath.shared":  "how many steps a kept path shares with the one kept before it, not a position in any IR slice",
-	"loggedPath.end":     "where a kept path's own steps end in its log's storage, not a position in any IR slice",
+	"countedComponents.of": "where a model's composition component sits in a property-count reader's own lists, " +
+		"not a position in any IR slice",
+	"narrowState.at":    "where a union sits in a narrowing walk's own list of variants to read, not a position in any IR slice",
+	"walked.steps":      "how much a narrowing walk has read, not a position",
+	"loggedPath.shared": "how many steps a kept path shares with the one kept before it, not a position in any IR slice",
+	"loggedPath.end":    "where a kept path's own steps end in its log's storage, not a position in any IR slice",
 
 	// An alias chain index's own state, and what its readers keep beside it:
 	// places in the index's own list of the types it has read, never IR data.
@@ -184,7 +186,6 @@ var integerFields = map[string]string{
 	"aliasChainEntry.jumps":              "where an alias's ancestors sit in its index's own entries, not a position in any IR slice",
 	"aliasChainEntry.depth":              "how many aliases lie above a chain's end, a count",
 	"aliasChainEntry.state":              "how far an index has read a type, not a position",
-	"AliasChainSegmentJoins.segments":    "keyed by where an alias sits in its index's own entries, not a position in any IR slice",
 	"ConstraintIntersection.conflicting": "the keywords no one value holds, one bit each, not a position",
 	"keywordSlot.count":                  "where a Constraints holds a count keyword, the keyword's own value, not a position",
 	"AliasChainAnswers.answers":          "keyed by where a type sits in its index's own entries, not a position in any IR slice",

@@ -164,17 +164,18 @@ func (s *valueSite) fits(value *ir.Value) string {
 	if value == nil || value.Kind == ir.ValueRefKind || value.Kind == ir.ValueConstructor {
 		return ""
 	}
-	sh, td, enc, chain := s.chains.settle(s.ref.Target)
+	reading := s.chains.settle(s.ref.Target)
+	sh, td := reading.shape, reading.end
 	if td == nil || sh == shapeAnything {
 		return ""
 	}
 	nullOK := s.ref.Nullable || s.typeLevel
-	bounds := boundSetsOf(s.own).then(chain)
+	bounds := boundSetsOf(s.own).then(reading.bounds)
 	switch t := td.(type) {
 	case *ir.External:
 		return ""
 	case *ir.Enum:
-		return s.enumFits(t, value, enc, bounds)
+		return s.enumFits(t, value, reading.encoded, bounds)
 	case *ir.Literal:
 		if same(&t.Value, value) || (value.Kind == ir.ValueNull && nullOK) {
 			return ""
@@ -189,7 +190,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	if value.Kind == ir.ValueNull {
 		return s.fitsNull(value, sh, nullOK)
 	}
-	if s.encoded || enc {
+	if s.encoded || reading.encoded {
 		return ""
 	}
 	return s.admitted(value, sh, bounds)

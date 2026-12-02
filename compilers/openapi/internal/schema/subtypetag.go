@@ -46,7 +46,7 @@ type subtypeTagReading struct {
 // its name out, tags it by the one it admits, or by none where it admits
 // several or none, as no one tag then routes to it. Either is marked and
 // reported.
-func (t subtypeTagReading) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
+func (t subtypeTagReading) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	model, ok := reg[t.id].(*ir.Model)
 	if !ok || model == nil || model.DiscriminatorValue != t.name {
 		return []ir.Diagnostic{t.c.DiagAt(ir.SeverityError, diag.InternalInvariant, t.pointer,
@@ -55,7 +55,7 @@ func (t subtypeTagReading) Settle(_ context.Context, reg ir.TypeRegistry) []ir.D
 	}
 	flat := ir.FlattenedProperties(reg, t.id)
 	flatProperty, declared := flatMember(flat, t.property)
-	got := readingsOf(t.c).object(reg, flat, flatProperty, declared, t.property)
+	got := readingsOf(t.c).object(tagRegistry{types: reg, aliases: aliases}, flat, flatProperty, declared, t.property)
 	if got.admits(t.name) {
 		return nil
 	}

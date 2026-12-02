@@ -194,8 +194,8 @@ func readKeys(schema *Schema, rules specrules.SchemaRules) {
 	schema.Keys = make([]Key, len(pairs))
 	for i, pair := range pairs {
 		slot, later := rules.Slot(pair.Key)
-		schema.Keys[i] = Key{Name: pair.Key, Node: pair.Val, Slot: slot, DefinedOnlyInLaterMinor: later, Null: specrules.WritesNull(pair.Val),
-			EquatesToAbsence: rules.EquatesToAbsence(pair.Key, pair.Val), Modeled: true}
+		schema.Keys[i] = Key{Name: pair.Key, Node: pair.Val, Slot: slot, DefinedOnlyInLaterMinor: later,
+			Form: rules.FormOf(pair.Key, pair.Val), Modeled: true}
 	}
 	index(schema)
 	for _, name := range schema.Unknown {

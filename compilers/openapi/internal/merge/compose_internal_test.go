@@ -393,7 +393,7 @@ func TestFold_AComposedFieldAdoptsWhatItsCompositionAdmits(t *testing.T) {
 			assert.Nil(t, got.Default)
 			require.Len(t, *recorded, 1)
 			assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
-			assert.Contains(t, (*recorded)[0].Message, "admits the default the declaration at "+string(declaredAt(tc.at))+" gives")
+			assert.Contains(t, (*recorded)[0].Message, "admits the default "+string(declaredAt(tc.at))+" gives")
 			assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(tc.at)))
 		})
 	}
@@ -446,5 +446,39 @@ func TestSelectBase_ChoosesAsTheRuleSays(t *testing.T) {
 		got, ok := SelectBase(tc.refs, tc.discriminated)
 		assert.Equal(t, tc.ok, ok, tc.name)
 		assert.Equal(t, tc.want, got, tc.name)
+	}
+}
+
+// TestComposedParts_AConjunctOutOfDeclarationOrderIsAnError pins the
+// assertion on the order composition hands its conjuncts in: one handed
+// before a declaration it follows is an internal error noted at its own
+// declaration, outside a dry run alone, and every conjunct is still a part, in
+// the order handed.
+func TestComposedParts_AConjunctOutOfDeclarationOrderIsAnError(t *testing.T) {
+	t.Parallel()
+	for _, dry := range []bool{false, true} {
+		stubbed, _ := stubMerger(narrowingRegistry())
+		f := &folding{g: &stubbed.Merger, decls: declsOf("type/a", "type/b"), field: foldKey, notes: make([][]note, 2)}
+		b := builder{f: f, dry: dry}
+		conjuncts := []conjunct{
+			{member{ref: ir.TypeRef{Target: "type/b"}, decl: 1}, &ir.Model{ID: "type/b"}},
+			{member{ref: ir.TypeRef{Target: "type/a"}, decl: 0}, &ir.Model{ID: "type/a"}},
+		}
+
+		parts := b.composedParts(conjuncts)
+
+		targets := make([]ir.TypeID, len(parts))
+		for i, part := range parts {
+			targets[i] = part.target
+		}
+		assert.Equal(t, []ir.TypeID{"type/b", "type/a"}, targets, "dry %t", dry)
+		assert.Empty(t, f.notes[1], "dry %t", dry)
+		if dry {
+			assert.Empty(t, f.notes[0], "a dry run notes nothing")
+			continue
+		}
+		require.Len(t, f.notes[0], 1)
+		assert.Equal(t, diag.InternalInvariant, f.notes[0][0].code)
+		assert.Contains(t, f.notes[0][0].message, "after a later one")
 	}
 }

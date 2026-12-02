@@ -62,7 +62,7 @@ func (sourceFormatAdmissions) AdmitsUnderEncoding(encoding *ir.Encoding, value i
 // of a value; any other answers unknown, as does a value of no JSON kind.
 func (sourceFormatAdmissions) AdmitsUnderUnmodeledEntry(key string, entry ir.UnmodeledEntry, value ir.Value) ir.Admission {
 	keyword := keptEntryKeyword(key)
-	kinds, isInstance := valueInstanceKinds(value)
+	kinds, isInstance := typeformat.KindsOfValue(value)
 	switch {
 	case !isInstance:
 		return ir.AdmitsUnknown
@@ -123,35 +123,6 @@ func withoutShapeEntries(declared ir.Provenance, given ir.Unmodeled) ir.Unmodele
 // document.
 func writtenAtOrUnder(at, declared ir.Provenance) bool {
 	return at.Source == declared.Source && declared.Pointer.Contains(at.Pointer)
-}
-
-// valueInstanceKinds returns the JSON instance kind value is, a number with
-// no fraction an integer, and false for a value no JSON instance spells, a
-// symbol, bytes, a reference or a constructor.
-func valueInstanceKinds(value ir.Value) (typeformat.JSONInstanceKinds, bool) {
-	switch value.Kind {
-	case ir.ValueNull:
-		return typeformat.InstanceNull, true
-	case ir.ValueBool:
-		return typeformat.InstanceBool, true
-	case ir.ValueString:
-		return typeformat.InstanceText, true
-	case ir.ValueNumber:
-		if number, err := value.Number.Decimal(); err == nil && number.IsInt() {
-			return typeformat.InstanceInteger, true
-		}
-		return typeformat.InstanceNumber, true
-	case ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
-		return typeformat.InstanceNumber, true
-	case ir.ValueList:
-		return typeformat.InstanceArray, true
-	case ir.ValueObject:
-		return typeformat.InstanceObject, true
-	case ir.ValueBytes, ir.ValueSymbol, ir.ValueRefKind, ir.ValueConstructor:
-		return 0, false
-	default:
-		return 0, false
-	}
 }
 
 // keptEntryKeyword is the keyword an Unmodeled key of the OpenAPI compiler

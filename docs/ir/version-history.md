@@ -1302,8 +1302,8 @@ it sees. Changes made together in one bump are listed together under it.
       ([models](./models.md#discriminator),
       [`discriminator`](../compilers/openapi.md#discriminator)). Golden spec: 245 decode-only routes
       under 45 unions. Corpus: 35 under 22 discriminators.
-    - `Model.Constraints` holds the member counts the model's own schema writes. A reader joins them
-      across `Base` and `Mixins` with `Flattening.MemberCountBounds`
+    - `Model.Constraints` holds the member counts the model's own schema writes. A reader
+      intersects them across `Base` and `Mixins` with `ir.PropertyCountBounds`
       ([models](./models.md#the-flattening)); no document differs.
     - A bound binds only the kind its node's value is. A length or `pattern` beside a value written
       as text (an instant, a `uuid`, bytes as base64, a number as its text), or a numeric bound
@@ -1367,6 +1367,9 @@ it sees. Changes made together in one bump are listed together under it.
       13 to 12, `openapi:nullable` 2 to 0, `openapi:allOf` 2 to 0, `openapi:schema` `no_ir_home` 20
       to 26. Corpus: `openapi:discriminator` `degraded_lowering` 10 to 7, `openapi:uniqueItems` 2 to
       0, `openapi:anyOf` `validation_only` 5 to 3.
+    - A `decided` entry the OpenAPI member fold lists in a report's `Related` carries, beside the
+      member's ID in `Node`, the source and pointer of the model declaring it, which the report's
+      message names, where it stood on `NoSource` ([provenance](./provenance.md#related-places)).
   - **ID paths**, to rekey what is keyed by an ID or `Provenance.Pointer`
     ([identity](./identity.md#the-id-grammar), [provenance](./provenance.md)); each type's
     properties and enum members follow it:

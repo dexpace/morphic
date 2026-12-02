@@ -856,14 +856,17 @@ func TestAllOf_EnumVersusIncompatibleTypeStillConflicts(t *testing.T) {
 func TestAllOf_TypeConflictMessageNamesBothTypes(t *testing.T) {
 	t.Parallel()
 	// The type-conflict diagnostic must say what actually differs, not just
-	// that something did: the two conflicting type identities, so the author
-	// can see at a glance what disagreed without cross-referencing the spec.
+	// that something did: the two conflicting types as the author wrote them,
+	// each beside the place writing it, so the author can see at a glance what
+	// disagreed without cross-referencing the spec, and no type ID, which the
+	// author never wrote.
 	_, diags := schema.LowerSpec(t, allOfConflictSpec("{type: string}", "{type: integer}"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	conflicts := conflictDiags(diags)
 	require.Len(t, conflicts, 1)
-	assert.Contains(t, conflicts[0].Message, "type/primitive/string", "names the first entry's type")
-	assert.Contains(t, conflicts[0].Message, "type/primitive/integer", "names the second entry's type")
+	assert.Contains(t, conflicts[0].Message, "/components/schemas/T/allOf/1/properties/v and /components/schemas/T/allOf/0/properties/v "+
+		"disagree: incompatible types integer and string; kept what the first says", "names each entry's type, the kept one's first")
+	assert.NotContains(t, conflicts[0].Message, "type/", "names no type ID")
 }
 
 func TestAllOf_PropertyAlongsideAllOfConflictMessageIsAccurate(t *testing.T) {
@@ -1565,7 +1568,7 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 			code = diag.DegradedConstruct
 		}
 		reported := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
-			return !strings.Contains(diagnostic.Message, "declarations of field")
+			return !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedKept })
 		})
 		require.Len(t, reported, 1, entry)
 		assert.Equal(t, code, reported[0].Code, entry)

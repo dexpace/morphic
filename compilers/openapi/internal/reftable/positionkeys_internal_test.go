@@ -23,7 +23,7 @@ func TestSortByKeys_SortsReferenceObjectsByPositionAndThenKind(t *testing.T) {
 		"an object before one beneath its position": {at("/P", RefResponse), at("/P/0", RefPathItem), at("/P/x", RefPathItem)},
 		"of one position, by kind":                  {at("/P", RefParameter), at("/P", RefResponse)},
 	} {
-		keys := newPositionKeys(1, func(DocID) string { return "" }, newPointerKeys())
+		keys := newPositionKeys(1, func(DocID) string { return "" })
 		got := make([]Reference, len(want))
 		for i := range want {
 			got[i] = want[len(want)-1-i]

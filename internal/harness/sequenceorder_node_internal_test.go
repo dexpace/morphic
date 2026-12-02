@@ -341,7 +341,8 @@ func TestSequenceOrderInvariant_AReportOnANodeAReversalMovesPairsByWhatItHolds(t
 // TestNodeKey_PairsOnlyANodeItsFormTellsByWhatItHolds pins what a report's
 // node key is: none for a report naming no node, none where the form cannot
 // tell the node by what it holds, so the report pairs with nothing and stays
-// a difference, and otherwise the node as the form writes it, with no pointer.
+// a difference, and otherwise the node as the form writes it, with no pointer,
+// the report's own or that of the model declaring a member it decided.
 func TestNodeKey_PairsOnlyANodeItsFormTellsByWhatItHolds(t *testing.T) {
 	t.Parallel()
 	named := report{raw: diagnostic(ir.SeverityWarning, "x/node", "/a/allOf/0", "type/anonymous/a/allOf/0")}
@@ -355,10 +356,10 @@ func TestNodeKey_PairsOnlyANodeItsFormTellsByWhatItHolds(t *testing.T) {
 	assert.Equal(t, diagnosticKey(want), nodeKey(named, tells))
 
 	decided := diagnostic(ir.SeverityInfo, "x/refused", "/a/allOf/0/properties/p", "")
-	decided.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/a/allOf/0/properties/p"}}}
+	decided.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Pointer: "/a/allOf/0", Node: "property/a/allOf/0/properties/p"}}}
 	want = decided
 	want.Provenance = ir.Provenance{}
-	want.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/a/allOf/0/properties/p#held"}}}
+	want.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Node: "property/a/allOf/0/properties/p#held"}}}
 	assert.Equal(t, diagnosticKey(want), nodeKey(report{raw: decided}, tells), "a member a report lists as decided")
 }
 

@@ -68,7 +68,7 @@ var rules = map[string][]string{
 	// What every compiler shares: the type registry, diagnostics and the naming
 	// and ID grammars. It reaches ir alone, so no compiler's vocabulary rides in.
 	"compilers/compile": {module + "/ir"},
-	"compilers/openapi": {module + "/ir", module + "/ir/irfacts", module + "/compilers", module + "/compilers/compile",
+	"compilers/openapi": {module + "/ir", module + "/compilers", module + "/compilers/compile",
 		module + "/compilers/openapi/internal" + subtreeSuffix},
 	// The diagnostic vocabulary sits at the bottom of the compiler's own import
 	// graph: every package that reports anything reaches it, so it must reach
@@ -121,12 +121,14 @@ var rules = map[string][]string{
 	// The OpenAPI Specification's rules as data, and the engine that checks a
 	// source tree against them at the minor it declares. It reads the tree
 	// through nodeview, reports through diag, counts its work through budget,
-	// judges a bound's decimal as the lowering reads it through value, and
-	// reaches nothing that loads or lowers: the table is the compiler's own
+	// judges a bound's decimal as the lowering reads it through value, orders
+	// pointers as a document writes them through provenance, and reaches
+	// nothing that loads or lowers: the table is the compiler's own
 	// authority on the specification, so it depends on no parser library.
 	"compilers/openapi/internal/specrules": {module + "/ir", module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/nodeview",
+		module + "/compilers/openapi/internal/provenance",
 		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3"},
 	// The one reading of a $ref fragment, and the spelling the resolver is handed
 	// for it (GitHub #911). It reaches the library's reference type for the

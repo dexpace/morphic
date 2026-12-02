@@ -1522,7 +1522,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/DefaultPastAnotherBoundBoundFirst/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/DefaultPastAnotherBoundBoundFirst: the merge cannot show that the type its declarations merge to admits the default /components/schemas/DefaultPastAnotherBoundBoundFirst/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/DefaultPastAnotherBoundBoundFirst/allOf/1/properties/p"
@@ -1531,7 +1531,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/DefaultPastAnotherBoundBoundFirst",
             "node": "property/openapi/components/schemas/DefaultPastAnotherBoundBoundFirst/allOf/0/properties/p"
           }
         }
@@ -1540,7 +1541,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/DefaultPastAnotherBoundDefaultFirst/allOf/0/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/DefaultPastAnotherBoundDefaultFirst: the merge cannot show that the type its declarations merge to admits the default /components/schemas/DefaultPastAnotherBoundDefaultFirst/allOf/0/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/DefaultPastAnotherBoundDefaultFirst/allOf/0/properties/p"
@@ -1549,7 +1550,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/DefaultPastAnotherBoundDefaultFirst",
             "node": "property/openapi/components/schemas/DefaultPastAnotherBoundDefaultFirst/allOf/0/properties/p"
           }
         }
@@ -1558,7 +1560,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/DefaultPastItsOwnBoundFirst: the merge cannot show that the type its declarations merge to admits the default /components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p"
@@ -1567,7 +1569,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/DefaultPastItsOwnBoundFirst",
             "node": "property/openapi/components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p"
           }
         }
@@ -1576,7 +1579,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/DefaultPastItsOwnBoundLast/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/DefaultPastItsOwnBoundLast: the merge cannot show that the type its declarations merge to admits the default /components/schemas/DefaultPastItsOwnBoundLast/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/DefaultPastItsOwnBoundLast/allOf/1/properties/p"
@@ -1585,7 +1588,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/DefaultPastItsOwnBoundLast",
             "node": "property/openapi/components/schemas/DefaultPastItsOwnBoundLast/allOf/0/properties/p"
           }
         }
@@ -1594,7 +1598,7 @@
     {
       "severity": "warning",
       "code": "openapi/conflicting-redeclaration",
-      "message": "declarations of field \"p\" disagree: conflicting pattern (\"^b\" and \"^a\"); kept what the declaration at /components/schemas/PatternsAThenB/allOf/1/properties/p says over the one at /components/schemas/PatternsAThenB/allOf/0/properties/p, which is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/PatternsAThenB: /components/schemas/PatternsAThenB/allOf/1/properties/p and /components/schemas/PatternsAThenB/allOf/0/properties/p disagree: conflicting pattern (\"^b\" and \"^a\"); kept what the first says, and the second is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/PatternsAThenB/allOf/0/properties/p"
@@ -1610,7 +1614,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/PatternsAThenB",
             "node": "property/openapi/components/schemas/PatternsAThenB/allOf/0/properties/p"
           }
         }
@@ -1619,7 +1624,7 @@
     {
       "severity": "warning",
       "code": "openapi/conflicting-redeclaration",
-      "message": "declarations of field \"p\" disagree: conflicting pattern (\"^a\" and \"^b\"); kept what the declaration at /components/schemas/PatternsBThenA/allOf/1/properties/p says over the one at /components/schemas/PatternsBThenA/allOf/0/properties/p, which is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/PatternsBThenA: /components/schemas/PatternsBThenA/allOf/1/properties/p and /components/schemas/PatternsBThenA/allOf/0/properties/p disagree: conflicting pattern (\"^a\" and \"^b\"); kept what the first says, and the second is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/PatternsBThenA/allOf/0/properties/p"
@@ -1635,7 +1640,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/PatternsBThenA",
             "node": "property/openapi/components/schemas/PatternsBThenA/allOf/0/properties/p"
           }
         }

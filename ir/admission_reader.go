@@ -35,6 +35,9 @@ type ValueAdmissionReader struct {
 	sourceFormats SourceFormatAdmissions
 	// chains holds what each alias chain adds to the type it ends on.
 	chains *AliasChainAnswers[*aliasChainFacts]
+	// propertyCounts reads the property counts of each model's composition
+	// through the lookup, so it lives as long as the models it reads.
+	propertyCounts *PropertyCountBounds
 	// nodes holds each node the reader has read, nil where the lookup found
 	// none, models what each model judged reads of its composition, and
 	// unions the edges to each union's variants (unionEdges).
@@ -59,6 +62,7 @@ func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *Ali
 		enums: map[*Enum]*enumMembers{}, patterns: patternMatchers{}}
 	reader.chains = NewAliasChainAnswers(aliasChains,
 		func(TypeID, TypeDef) *aliasChainFacts { return &aliasChainFacts{} }, addAliasFacts)
+	reader.propertyCounts = NewPropertyCountBounds(reader.lookup, aliasChains)
 	return reader
 }
 
@@ -68,9 +72,11 @@ func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *Ali
 // reader holds of alias chains, enums' members and patterns, which settling no
 // model changes.
 func (reader *ValueAdmissionReader) Fresh() *ValueAdmissionReader {
-	return &ValueAdmissionReader{node: reader.node, aliasChains: reader.aliasChains, sourceFormats: reader.sourceFormats,
+	fresh := &ValueAdmissionReader{node: reader.node, aliasChains: reader.aliasChains, sourceFormats: reader.sourceFormats,
 		chains: reader.chains, nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{},
 		unions: map[TypeID][]admissionEdge{}, enums: reader.enums, patterns: reader.patterns}
+	fresh.propertyCounts = NewPropertyCountBounds(fresh.lookup, fresh.aliasChains)
+	return fresh
 }
 
 // Admits judges value against the type ref names. Null is read from ref and

@@ -5,8 +5,8 @@ package merge
 
 import (
 	"encoding/json/jsontext"
-	"slices"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -86,9 +86,7 @@ func (b *builder) compose(cs []conjunct, pointer jsontext.Pointer) ir.TypeID {
 		composed.Mixins = append(composed.Mixins, ref)
 		brought = append(brought, part.brought)
 	}
-	id := b.mint(pointer, composed, brought)
-	b.f.g.staged.holdParts(id, parts)
-	return id
+	return b.mint(pointer, composed, brought)
 }
 
 // composedPart is one part of a model a fold composes: its type, the node the
@@ -103,43 +101,27 @@ type composedPart struct {
 	ref     bool
 }
 
-// composedParts returns the parts the model composing cs composes: each
-// conjunct, but for a model a step of a cycle's fold staged, whose parts it
-// takes in its place. Where it takes any, the parts are ordered as their
-// declarations are written (compareSourceOrder), whichever step met them,
-// and a part reached twice is taken once, where first written.
+// composedParts returns the parts the model composing cs composes, one for
+// each conjunct, in the declaration order composition hands them in, which
+// keeps a composed model's parts as they are written. A conjunct handed in
+// before one it follows is an internal error, noted at its declaration
+// outside a dry run, and composed where it stands.
 func (b *builder) composedParts(cs []conjunct) []composedPart {
 	parts := make([]composedPart, 0, len(cs))
-	took := false
-	for _, conjunct := range cs {
-		if held, staged := b.f.g.staged.partsOf(conjunct.ref.Target); staged {
-			parts, took = append(parts, held...), true
-			continue
-		}
+	for k, conjunct := range cs {
 		declarationValue := b.f.decls[conjunct.decl]
+		if k > 0 && conjunct.decl < cs[k-1].decl && !b.dry {
+			at := fieldPlace(b.f.g, declarationValue, jointField)
+			b.f.note(conjunct.decl, ir.SeverityError, diag.InternalInvariant,
+				"internal: field %q composes the declaration at %s after a later one", b.f.merged.WireName,
+				placeName(b.f.g.Sources, at, at.Source))
+		}
 		parts = append(parts, composedPart{
 			node: conjunct.node, target: conjunct.ref.Target, brought: declarationValue.assemblyPointer(),
-			place: declarationPlace(b.f.g, declarationValue), ref: !hoistedAt(conjunct.node, declarationValue.sites()),
+			place: fieldPlace(b.f.g, declarationValue, jointField), ref: !hoistedAt(conjunct.node, declarationValue.sites()),
 		})
 	}
-	if !took {
-		return parts
-	}
-	return writtenParts(parts)
-}
-
-// writtenParts returns parts ordered as their declarations are written
-// (compareSourceOrder), whichever step of a cycle's fold met them, and each
-// part reached twice once, where first written. A chain folds its
-// declarations in that order, so parts a step takes arrive in it already.
-func writtenParts(parts []composedPart) []composedPart {
-	slices.SortStableFunc(parts, func(x, y composedPart) int { return compareSourceOrder(x.place, y.place) })
-	seen := make(map[ir.TypeID]bool, len(parts))
-	return slices.DeleteFunc(parts, func(part composedPart) bool {
-		reached := seen[part.target]
-		seen[part.target] = true
-		return reached
-	})
+	return parts
 }
 
 // SelectBase returns which entry of a composition becomes Model.Base, given

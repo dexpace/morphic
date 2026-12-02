@@ -170,7 +170,7 @@ func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 		assert.Equal(t, "^x$", got.Constraints.Pattern, name)
 		require.Len(t, *recorded, 1, "%s: an agreeing declaration is no conflict", name)
 		assert.Equal(t, jsontext.Pointer("/a"), (*recorded)[0].Provenance.Pointer, name)
-		assert.Contains(t, (*recorded)[0].Message, "kept what the declaration at /b says over the one at /a", name)
+		assert.Contains(t, (*recorded)[0].Message, `field "p": /b and /a disagree: conflicting pattern ("^x$" and "^y$"); kept what the first says`, name)
 		require.Len(t, (*recorded)[0].Related, 1, name)
 		assert.Equal(t, ir.Related{Role: ir.RelatedKept, Provenance: ptrAt("/b")}, (*recorded)[0].Related[0], name)
 	}
@@ -449,72 +449,6 @@ func TestFold_ANarrowerTypeThatLosesIsAnOverlap(t *testing.T) {
 	assert.True(t, folding.lost[1])
 }
 
-// TestFold_DropRecordsAlternateMessageForAnonymousLoser pins that
-// (*folding).drop always emits the full message naming both type IDs and
-// records an alternate location-based message in Merger.PrunedDiagnostics if
-// and only if the losing type is anonymous (with a nil slice safely ignored).
-func TestFold_DropRecordsAlternateMessageForAnonymousLoser(t *testing.T) {
-	t.Parallel()
-	const (
-		inlineAnon ir.TypeID = "type/anonymous/allOf/1/properties/p"
-		primLoser  ir.TypeID = "type/primitive/integer"
-	)
-	reg := narrowingRegistry()
-	reg[inlineAnon] = &ir.Model{ID: inlineAnon, Anonymous: true, Provenance: ptrAt("/allOf/1/properties/p")}
-
-	for _, tc := range []struct {
-		name           string
-		rel            relation
-		loser          ir.TypeID
-		collect        bool
-		wantFullSub    string
-		wantPrunedSub  string
-		wantPrunedGone string
-	}{
-		{"disjoint anonymous records alternate", relDisjoint, inlineAnon, true, string(inlineAnon), "/allOf/1/properties/p", string(inlineAnon)},
-		{"disjoint anonymous nil sink", relDisjoint, inlineAnon, false, string(inlineAnon), "", ""},
-		{"disjoint primitive records nothing", relDisjoint, primLoser, true, string(primLoser), "", ""},
-		{"overlap anonymous records alternate", relOverlap, inlineAnon, true, "give types type/primitive/string and " + string(inlineAnon), "whose values overlap", string(inlineAnon)},
-		{"overlap primitive records nothing", relOverlap, primLoser, true, "give types type/primitive/string and " + string(primLoser), "", ""},
-		{"undecided anonymous records alternate", relUndecided, inlineAnon, true, "give types type/primitive/string and " + string(inlineAnon), "cannot show to share a value or to share none", string(inlineAnon)},
-		{"undecided primitive records nothing", relUndecided, primLoser, true, "give types type/primitive/string and " + string(primLoser), "", ""},
-		{"uncompared anonymous records alternate", relUnrelated, inlineAnon, true, "give types type/primitive/string and " + string(inlineAnon), "that the merge does not compare", string(inlineAnon)},
-		{"uncompared primitive records nothing", relUnrelated, primLoser, true, "give types type/primitive/string and " + string(primLoser), "", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			stubbed, _ := stubMerger(reg)
-			var recorded []PrunedDiagnostic
-			if tc.collect {
-				stubbed.PrunedDiagnostics = &recorded
-			}
-			d0 := stringAt("/allOf/0/properties/p", `{}`)
-			d1 := declaration{
-				property: ir.Property{WireName: "p", Type: ir.TypeRef{Target: tc.loser}, Provenance: ptrAt("/allOf/1/properties/p")},
-				source:   written(`{}`),
-			}
-			decls := []declaration{d0, d1}
-			_, field := fieldSpan(decls)
-			folding := newFolding(&stubbed.Merger, decls, field)
-			folding.rel[folding.winner][1] = tc.rel
-
-			folding.drop(1)
-
-			require.Len(t, folding.notes[1], 1)
-			assert.Contains(t, folding.notes[1][0].message, tc.wantFullSub)
-			if tc.wantPrunedSub == "" {
-				assert.Empty(t, recorded)
-				return
-			}
-			require.Len(t, recorded, 1)
-			assert.Equal(t, tc.loser, recorded[0].Loser)
-			assert.Equal(t, folding.notes[1][0].message, recorded[0].Full)
-			assert.Contains(t, recorded[0].Pruned, tc.wantPrunedSub)
-			assert.NotContains(t, recorded[0].Pruned, tc.wantPrunedGone)
-		})
-	}
-}
-
 // TestSameExamples_ComparesEachExampleWhole pins that two example lists agree
 // only where each example agrees whole: its value as one JSON value, and its
 // name, summary and description as written, a missing value included.
@@ -558,7 +492,7 @@ func TestFold_ExamplesAreJudgedAsOneKeyword(t *testing.T) {
 		}
 		assert.Nil(t, got.Examples, "%s: refused whole", tc.name)
 		require.Len(t, *recorded, 1, tc.name)
-		assert.Contains(t, (*recorded)[0].Message, "admits the examples the declaration at /b gives", tc.name)
+		assert.Contains(t, (*recorded)[0].Message, "admits the examples /b gives", tc.name)
 		assert.Contains(t, got.Unmodeled, losingDeclarationKey+"/b", "%s: the writer is kept", tc.name)
 	}
 }

@@ -186,7 +186,7 @@ func (j typeJudge) typeKinds(ref ir.TypeRef, td ir.TypeDef) typeformat.JSONInsta
 	}
 	end := j.unaliased(td)
 	if lit, ok := end.(*ir.Literal); ok {
-		if kinds, isInstance := valueInstanceKinds(lit.Value); isInstance {
+		if kinds, isInstance := typeformat.KindsOfValue(lit.Value); isInstance {
 			return kinds
 		}
 		return typeformat.EveryInstanceKind

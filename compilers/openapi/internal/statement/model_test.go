@@ -274,7 +274,7 @@ func TestRead_ANullKeywordIsWrittenAndLeftOut(t *testing.T) {
 		t.Helper()
 		keyValue, read := st.Key(key)
 		assert.False(t, read, key)
-		assert.True(t, keyValue.Null, key)
+		assert.True(t, keyValue.WritesNull(), key)
 	}
 
 	described := at("/components/schemas/Described")
@@ -305,7 +305,7 @@ func TestRead_ANullKeywordIsWrittenAndLeftOut(t *testing.T) {
 	constant := at("/components/schemas/Values/properties/c")
 	otherKey, read := constant.Key("const")
 	assert.True(t, read, "a null const is the instance it holds")
-	assert.True(t, otherKey.Null)
+	assert.True(t, otherKey.WritesNull())
 	require.NotNil(t, constant.Values)
 }
 

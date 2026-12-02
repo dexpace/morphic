@@ -7,9 +7,9 @@ A value is held to the bounds of its carrier and of every node along the referen
 names, each written once: a carrier holds a bound only where its use owns no node, so a field over a
 model or a map finds its counts on that node
 ([annotations](../../ir/annotations.md#one-structural-home-per-declaration)). A model's counts are
-the join of every model its composition brings, `Flattening.MemberCountBounds`, which `TypePlan`
-reads ([the flattening](../../ir/models.md#the-flattening)): a model's own `Constraints` hold only
-what its schema writes, so a check reading them alone misses a mixin's bound. An enum's bounds are
+the intersection of those of every model its composition brings, `ir.PropertyCountBounds`, which
+`TypePlan` reads ([the flattening](../../ir/models.md#the-flattening)): a model's own `Constraints`
+hold only what its schema writes, so a check reading them alone misses a mixin's bound. An enum's bounds are
 its `Constraints` ([enums](../../ir/enums.md#bounds)). It *builds the
 structure* of a per-type `Validate()` method — which checks apply to which fields — as typed AST.
 That method is the one validator: no field carries validation metadata, a `validate:"…"` struct tag

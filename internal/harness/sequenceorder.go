@@ -166,8 +166,9 @@ func sameNodes(left, right []report, first, second func(string) (string, bool)) 
 
 // nodeKey is reportValue's key with the node it is about (memberOf) as
 // identify writes it, where it names it or lists it as decided, and no
-// pointer, or empty, pairing with nothing, where reportValue is about no node
-// or identify cannot tell the node by what it holds.
+// pointer, its own or that of the model declaring a member it decided, or
+// empty, pairing with nothing, where reportValue is about no node or identify
+// cannot tell the node by what it holds.
 func nodeKey(reportValue report, identify func(string) (string, bool)) string {
 	member := memberOf(reportValue.raw)
 	if member == "" {
@@ -186,7 +187,7 @@ func nodeKey(reportValue report, identify func(string) (string, bool)) string {
 	diagnostic.Related = slices.Clone(diagnostic.Related)
 	for i, related := range diagnostic.Related {
 		if isDecided(related) {
-			diagnostic.Related[i].Provenance.Node = node
+			diagnostic.Related[i].Provenance.Node, diagnostic.Related[i].Provenance.Pointer = node, ""
 		}
 	}
 	return diagnosticKey(diagnostic)

@@ -77,19 +77,18 @@ var callShapeBaseline = map[string]map[string]int{
 		// reading, the store of what parts read of unions, and the store of the
 		// run's readings of its alias chains.
 		"compilers/openapi/internal/operation": 3,
-		"compilers/openapi/internal/schema":    35,
+		"compilers/openapi/internal/schema":    34,
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
-		// merge.FieldDeclarationContext: IsComposedOf five times, Alike three
-		// times, Mint twice, and Stage, Admits, AdmitsAlike, AnnotationsCarried,
-		// Interned, InDiscriminatorHierarchy and Primitive, which interns the
-		// primitive a format meets a kind at, once each, a cycle's staged walk
-		// forwarding three of them.
+		// merge.FieldDeclarationContext: IsComposedOf three times, Alike three
+		// times, and Mint, Admits, AdmitsAlike, AnnotationsCarried, Interned,
+		// InDiscriminatorHierarchy and Primitive, which interns the primitive a
+		// format meets a kind at, once each.
 		// merge.DeclarationConstructRenderer, a lazy render of a declaration
 		// nobody may keep. The predicate SelectBase calls before it returns, an
 		// immediate callback. Each is a designed seam (GitHub #1478).
-		"compilers/openapi/internal/schema": 19,
+		"compilers/openapi/internal/schema": 15,
 	},
 	"compilers/openapi/internal/nodeview": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal
@@ -137,11 +136,11 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 	"stronglyconnected": {
 		// What a Search asks of the graph its Visitor reads and tells of each
-		// vertex it leaves and each component it closes, ir's composition walk
-		// and value admission walk, and the schema package's one component
-		// walk, the visitors: traversal callbacks.
+		// vertex it leaves and each component it closes, ir's composition walk,
+		// value admission walk and property-count search, and the schema
+		// package's one component walk, the visitors: traversal callbacks.
 		"compilers/openapi/internal/schema": 3,
-		"ir":                                6,
+		"ir":                                9,
 	},
 	"engine/internal/atomicfile": {
 		// Replace calls the fill it is handed before it returns: an immediate
@@ -163,14 +162,14 @@ var callShapeBaseline = map[string]map[string]int{
 	"ir": {
 		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
 		// ir.AliasChainIndex and an ir.ValueAdmissionReader read their types
-		// through, and the steps and joins an ir.AliasChainAnswers and an
-		// ir.AliasChainSegmentJoins are built of, operation's and pass's run
-		// readings among them: designed seams (GitHub #1478). And the fold's
+		// through, and the steps an ir.AliasChainAnswers is built of,
+		// operation's and pass's run readings among them: designed seams
+		// (GitHub #1478). And the fold's
 		// ir.SourceFormatAdmissions, which the reader asks what ir
 		// cannot read: an immediate callback (GitHub #2208).
 		"compilers/openapi":                     2,
 		"compilers/openapi/internal/convention": 2,
-		"compilers/openapi/internal/merge":      16,
+		"compilers/openapi/internal/merge":      12,
 		"compilers/openapi/internal/operation":  2,
 		"compilers/openapi/internal/promotion":  1,
 		"compilers/openapi/internal/schema":     3,
@@ -179,7 +178,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"internal/harness":                      1,
 		"ir/irfacts":                            4,
 		"ir/irverify":                           2,
-		"pass":                                  22,
+		"pass":                                  20,
 	},
 }
 

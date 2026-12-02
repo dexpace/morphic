@@ -5,6 +5,7 @@ package merge
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
@@ -14,6 +15,19 @@ import (
 // writtenBefore reports whether a is written before b (compareSourceOrder).
 func writtenBefore(a, b ir.Provenance) bool {
 	return compareSourceOrder(a, b) < 0
+}
+
+// writtenOrder returns the indices of decls in the order their places are
+// written (fieldPlace, compareSourceOrder), one written before another
+// first and two written at one place as decls holds them: the one order a
+// fold's cut and a cycle's fold read declarations in.
+func writtenOrder(g *Merger, decls []declaration) []int {
+	places, order := make([]ir.Provenance, len(decls)), make([]int, len(decls))
+	for i, declarationValue := range decls {
+		places[i], order[i] = fieldPlace(g, declarationValue, jointField), i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return compareSourceOrder(places[a], places[b]) })
+	return order
 }
 
 // compareSourceOrder orders two places as a document set is written: by the

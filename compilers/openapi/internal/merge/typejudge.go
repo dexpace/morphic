@@ -91,41 +91,18 @@ type registry struct {
 	// readings are the run's readings of its alias chains, which every alias
 	// walk reads through (Merger.AliasChainReadings).
 	readings *AliasChainReadings
-	// staged holds what the steps of a cycle's fold have staged, which no
-	// reading of the run holds (stagedMints), nil for any other fold.
-	staged *stagedMints
 	// admission is the fold's value admission reader
-	// (Merger.ValueAdmissionReader), nil where a cycle's fold staged nodes.
+	// (Merger.ValueAdmissionReader).
 	admission *ir.ValueAdmissionReader
 }
 
 // valueAdmission returns the value admission reader r judges values through:
-// the fold's, or, for a registry naming none, one of its own over resolve, as
-// a step of a cycle's fold reads the nodes it staged, which no reader held for
-// the run reads.
+// the fold's, or, for a registry naming none, one of its own over resolve.
 func valueAdmission(r registry) *ir.ValueAdmissionReader {
 	if r.admission != nil {
 		return r.admission
 	}
 	return NewFoldValueAdmissionReader(r.resolve, ir.NewAliasChainIndex(r.resolve))
-}
-
-// chains returns the readings r reads alias chains through: the run's, or,
-// for a registry naming none, readings of its own over resolve, which read
-// each chain afresh.
-func (r registry) chains() *AliasChainReadings {
-	return r.chainsFrom()
-}
-
-// chainsFrom returns the readings r reads the chains from starts through: the
-// run's for registered starts, whose chains pass through no staged type
-// (stagedMints.Mint), and readings of their own over resolve, which reads a
-// staged type, where a start is one a step staged, or a registry names none.
-func (r registry) chainsFrom(starts ...ir.TypeID) *AliasChainReadings {
-	if r.readings != nil && !slices.ContainsFunc(starts, r.staged.holds) {
-		return r.readings
-	}
-	return NewAliasChainReadings(r.resolve, ir.NewAliasChainIndex(r.resolve), nil)
 }
 
 // declarationSites is where the two declarations a judgment compares were
@@ -435,12 +412,13 @@ func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, de
 		own, exact := sourceAdmission(j.sites.walk, td.Common().Provenance, other)
 		return instanceRelation(own, exact, instanceAdmission{admits: true}, structureAddsNothingBeyondBase(td, carried), otherWhole)
 	}
-	below, read := chainsAsking(j.registry, j.sites.walk, scalar.Base.Target).admissionThrough(scalar.Base.Target, other)
+	below, read := j.registry.chainReadings(j.sites.walk).admissionThrough(scalar.Base.Target, other)
 	if !read {
 		return relUndecided
 	}
 	own, exact := sourceAdmission(j.sites.walk, scalar.Provenance, other)
-	return instanceRelation(own, exact, below, below.saysNothing && aliasAddsNothingBeyondBase(scalar, carried), otherWhole)
+	addsNothing := aliasAddsNothingBeyondBase(scalar) || carried && aliasAddsNothingBeyondItsUse(scalar)
+	return instanceRelation(own, exact, below, below.saysNothing && addsNothing, otherWhole)
 }
 
 // instanceRelation is the other type's verdict against a source admitting own
@@ -489,13 +467,15 @@ func narrowerUnlessSaid(saysNothing bool) relation {
 	return secondTypeIsNarrower
 }
 
-// chainsAsking returns the readings registryValue reads the chain from start
-// through (registry.chainsFrom), readings of its own asking walk.
-func chainsAsking(registryValue registry, walk FieldDeclarationContext, start ir.TypeID) *AliasChainReadings {
-	if registryValue.readings != nil && !registryValue.staged.holds(start) {
-		return registryValue.readings
+// chainReadings returns the readings r reads alias chains through: the
+// run's, or, for a registry naming none, readings of its own over resolve,
+// which read each chain afresh, asking walk whether a site admits an instance
+// of a kind, nil where no question asks it.
+func (r registry) chainReadings(walk FieldDeclarationContext) *AliasChainReadings {
+	if r.readings != nil {
+		return r.readings
 	}
-	return NewAliasChainReadings(registryValue.resolve, ir.NewAliasChainIndex(registryValue.resolve), walk)
+	return NewAliasChainReadings(r.resolve, ir.NewAliasChainIndex(r.resolve), walk)
 }
 
 // sourceAdmission is what the source written at at admits of the instances of
@@ -638,7 +618,7 @@ func (r registry) unaliased(td ir.TypeDef) ir.TypeDef {
 	if !alias || scalar.Base == nil {
 		return td
 	}
-	return r.chainsFrom(scalar.Base.Target).endOf(scalar)
+	return r.chainReadings(nil).endOf(scalar)
 }
 
 // againstKind judges td, which ends in no primitive kind and is no structure
@@ -926,23 +906,35 @@ func (r registry) topAt(td ir.TypeDef, depth int) bool {
 	if !alias {
 		return isTop(td)
 	}
-	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar, depth == 0) {
+	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar) && (depth != 0 || !aliasAddsNothingBeyondItsUse(scalar)) {
 		return false
 	}
-	top, read := r.chainsFrom(scalar.Base.Target).top.AnswerFor(scalar.Base.Target)
+	top, read := r.chainReadings(nil).top.AnswerFor(scalar.Base.Target)
 	return read && top
 }
 
 // aliasAddsNothingBeyondBase reports whether the alias scalar holds nothing but
-// its base and where it was declared, and, where carried, what a reference
-// carries down to its use.
-func aliasAddsNothingBeyondBase(scalar *ir.Scalar, carried bool) bool {
+// its base and where it was declared.
+func aliasAddsNothingBeyondBase(scalar *ir.Scalar) bool {
+	return reflect.DeepEqual(bareAlias(scalar), ir.Scalar{})
+}
+
+// aliasAddsNothingBeyondItsUse reports whether the alias scalar holds nothing
+// but its base, where it was declared, and what a reference carries down to
+// the use naming it, its docs, deprecation and redaction
+// (docs/ir/annotations.md#what-a-reference-carries-down): an alias that is a
+// field's own type adds nothing a type replacing it there loses.
+func aliasAddsNothingBeyondItsUse(scalar *ir.Scalar) bool {
+	bare := bareAlias(scalar)
+	bare.Docs, bare.Deprecation, bare.Sensitive = ir.Docs{}, nil, false
+	return reflect.DeepEqual(bare, ir.Scalar{})
+}
+
+// bareAlias is a copy of scalar with no Base, and siteless.
+func bareAlias(scalar *ir.Scalar) ir.Scalar {
 	bare := *scalar
 	bare.TypeCommon, bare.Base = siteless(scalar.TypeCommon), nil
-	if carried {
-		bare.Docs, bare.Deprecation, bare.Sensitive = ir.Docs{}, nil, false
-	}
-	return reflect.DeepEqual(bare, ir.Scalar{})
+	return bare
 }
 
 // isDegraded reports whether td is an Any node. This compiler mints one only
@@ -1304,7 +1296,7 @@ func formatAgainst(f string, valueKindValue valueKind) relation {
 // (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber literal
 // spans integer, number, float and decimal.
 func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
-	link := r.kindLinkFrom(ref.Target)
+	link := r.chainReadings(nil).kindAt(ref.Target)
 	primitive, enum, ok := kindLinkAtEnd(r.resolve, link.end)
 	switch {
 	case !ok:
@@ -1314,33 +1306,6 @@ func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
 	default:
 		return kindUnder(link.encoding, primitive), true
 	}
-}
-
-// kindLinkFrom is where the kind walk from id ends (AliasChainReadings.kindAt):
-// the run's readings answer a registered start, and a type a step of a cycle's
-// fold staged is walked one link at a time to the first registered type, whose
-// walk they answer, each staged scalar's Encoding read as kindAt reads it. A
-// walk meeting no registered type ends in no kind.
-func (r registry) kindLinkFrom(id ir.TypeID) kindLink {
-	var path []*ir.Scalar
-	for r.staged.holds(id) {
-		td, _ := r.resolve(id)
-		scalar, isScalar := td.(*ir.Scalar)
-		switch {
-		case !isScalar:
-			return kindLink{end: id}
-		case scalar.Base == nil || len(path) == len(r.staged.nodes):
-			return kindLink{}
-		}
-		path, id = append(path, scalar), travelsAs(r.resolve, scalar)
-	}
-	link := r.chains().kindAt(id)
-	for _, scalar := range slices.Backward(path) {
-		if link.end != "" && scalar.Encoding != nil {
-			link.encoding = scalar.Encoding
-		}
-	}
-	return link
 }
 
 // spelledIn reports whether JSON writes a value of primitiveKind as an instance
