@@ -141,7 +141,8 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 
 - **Rule.** When a PR adds one predicate at many sites, revert each site to `main`'s spelling alone.
   For any guard whose revert or mutant survives
-  (`references/testing.md#guard-only-a-cost-test-notices`), ask whether removing it changes an
+  (`references/testing.md#guard-only-a-cost-test-notices`), or that
+  `references/testing.md#guard-only-unit-tests-reach` finds, ask whether removing it changes an
   outcome, the reader it falls through to included. Where one changes, even if only in the
   function's result before a later stage masks it, keep the guard and pin it directly. Where none
   can, a second reader already makes the check: delete the guard, bar one
@@ -169,6 +170,22 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   `pass/validate_bounds.go:238` through an overlay: `go test -count=1 -timeout=30m ./pass` names
   only `TestValidate_DiscriminatorRoutesCostLinearWork` and
   `TestValidate_ExposedPropertiesCostLinearBytes` failing.
+
+## Find the guards only unit tests reach from the end-to-end suite's profile
+`guard-only-unit-tests-reach`
+
+- **Rule.** Each package's own coverage hides code only unit tests reach. Profile the end-to-end
+  suite alone over the packages it drives,
+  `go test -count=1 -timeout=30m -coverpkg=<those> -coverprofile=<f> <end-to-end package>`, as
+  without `-coverpkg` the profile holds only the suite's own package, and list the changed files'
+  zero-count blocks with `awk 'NR>1 && $3==0' <f>`, since `morphic-covergate` truncates its list.
+  Plant each that is a guard or branch: one whose plant leaves that suite green is reached by unit
+  tests alone, so ask of it what `references/testing.md#redundant-guard` asks, cost tests included.
+- **Why.** At 4a7a384c9 the OpenAPI end-to-end suite passed a `panic` planted in `allOfIn`'s nil
+  guard, which only a unit test calling `allOfIn(nil)` failed on (#2385).
+- **Probe.** At 4a7a384c9, that run over `./compilers/openapi/...` lists `branch.go:132.3,133.1`,
+  whose `panic` plant leaves `./compilers/openapi/e2e` green and fails
+  `TestConjunctsIn_ANilSchemaWritesNone`.
 
 ## A guard no input observes stands where it keeps a reading whole
 `guard-no-input-observes`
