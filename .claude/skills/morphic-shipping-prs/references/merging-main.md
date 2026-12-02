@@ -296,15 +296,15 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 ## Run the skills lint and archtest's skill checks on each trial merge of a skill edit
 `trial-merge-lints-the-skills`
 
-- **Rule.** A change editing a skill runs `skills_lint.py` on each trial merge, as a word cap is
-  shared across open PRs and neither a conflict check nor a test reads it, and the archtest run
-  `morphic-curating-skills`' Upkeep names, as a skill can name a test or heading another open PR
-  renames.
+- **Rule.** A change editing a skill runs two checks on each trial merge: `skills_lint.py`, as a
+  word cap is shared across open PRs and neither a conflict check nor a test reads it, and the
+  archtest run `morphic-curating-skills`' Upkeep names, as a skill can name a test or heading
+  another open PR renames.
 - **Why.** Two PRs each under a skill's body cap merged with no conflict at 512 words against 500,
   which would have failed the second to land on nothing in its own change (#1219). The skills'
   links and test names moved from the lint to archtest (#2381).
-- **Probe.** The lint and that run on each tree `references/merging-main.md#trial-merge-happened`
-  builds and confirms.
+- **Probe.** Both checks on each tree `references/merging-main.md#trial-merge-happened` builds and
+  confirms.
 
 ## Count a cap two open PRs share at each one's head
 `cap-two-prs-share`
