@@ -105,7 +105,9 @@ much of the same grammar alike and some of it otherwise. So the reader answers y
 pattern in the subset both read alike, which it checks on the pattern's text before Go's regexp
 compiles it, and only for a text of characters in the Basic Multilingual Plane, since ECMA-262 reads
 a character past it as two code units where Go reads one. Every other pattern, and a text holding
-such a character or no UTF-8, is unknown.
+such a character or no UTF-8, is unknown, as is bytes beside any pattern, which bounds them as it
+does text ([constraints](./constraints.md#constraints)) but which the reader does not read against
+octets.
 
 The subset is characters, `\` before ASCII punctuation, `\t`, `\n`, `\v`, `\f`, `\r` and `\x` before
 two hex digits of either case; classes and ranges; `\d`, `\D`, `\w`, `\W`, `\b` and `\B`; `^` and `$`;

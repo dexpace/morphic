@@ -145,19 +145,19 @@ func keywordBinds(keyword ConstraintKeyword, kind ValueKind) bool {
 // ConstraintsAdmit judges value against the keywords of constraints alone, as
 // a [ValueAdmissionReader] judges the bounds beside a type: no where a bound,
 // a count or a pattern binding a value of its kind excludes it, unknown where
-// a pattern outside the subset ir reads, a precision or a scale would
-// otherwise admit it, and yes otherwise, a keyword of another kind saying
-// nothing. Nil constraints admit every value. It compiles a pattern for each
-// call.
+// a pattern outside the subset ir reads or beside bytes, a precision or a
+// scale would otherwise admit it, and yes otherwise, a keyword of another
+// kind saying nothing. Nil constraints admit every value. It compiles a
+// pattern for each call.
 func ConstraintsAdmit(constraints *Constraints, value Value) Admission {
 	return constraintsVerdict(constraints, &value, 0, nil).admission
 }
 
 // constraintsVerdict judges value against every keyword of constraints that
 // bounds a value of its kind: a bound, a count or a pattern (patternVerdict)
-// excluding it refuses it, a precision or a scale, which ir does not read,
-// answers unknown, and a keyword of another kind says nothing. patterns holds
-// the patterns read before, nil where none are held.
+// excluding it refuses it, a pattern beside bytes, a precision or a scale,
+// which ir does not read, answers unknown, and a keyword of another kind says
+// nothing. patterns holds the patterns read before, nil where none are held.
 func constraintsVerdict(constraints *Constraints, value *Value, depth int, patterns patternMatchers) verdict {
 	if constraints == nil {
 		return admitted()
@@ -172,7 +172,11 @@ func constraintsVerdict(constraints *Constraints, value *Value, depth int, patte
 		}
 		return judged
 	case ValueBytes:
-		return verdictOf(within(int64(len(value.Bytes)), constraints.MinLength, constraints.MaxLength))
+		judged := verdictOf(within(int64(len(value.Bytes)), constraints.MinLength, constraints.MaxLength))
+		if constraints.Pattern != "" {
+			judged = judged.and(undecided())
+		}
+		return judged
 	case ValueList:
 		judged := verdictOf(within(int64(len(value.List)), constraints.MinItems, constraints.MaxItems))
 		if constraints.UniqueItems {

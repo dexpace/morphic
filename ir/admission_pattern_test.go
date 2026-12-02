@@ -529,6 +529,17 @@ func TestConstraintsAdmit_AnswersUnknownForTextOrAPatternNotUTF8(t *testing.T) {
 	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(&ir.Constraints{Pattern: "^a\xff"}, textValue("a")), "a pattern")
 }
 
+// TestConstraintsAdmit_AnswersUnknownForBytesBesideAPattern pins bytes beside
+// a pattern, which bounds bytes as it does text but which ir does not read
+// against octets, as unknown, and as no where a length refuses them anyway.
+func TestConstraintsAdmit_AnswersUnknownForBytesBesideAPattern(t *testing.T) {
+	t.Parallel()
+	octets := ir.Value{Kind: ir.ValueBytes, Bytes: []byte("b")}
+	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(&ir.Constraints{Pattern: "^a"}, octets), "a pattern alone")
+	assert.Equal(t, ir.AdmitsNo, ir.ConstraintsAdmit(&ir.Constraints{Pattern: "^a", MaxLength: new(int64(0))}, octets),
+		"a length refusing them")
+}
+
 // patternedTypes holds a pattern ^a at each place a value admission reader
 // reads one: an alias's bounds, an enum's, a union's and a property's.
 func patternedTypes() ir.TypeRegistry {
