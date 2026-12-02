@@ -786,7 +786,7 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, claim
 				continue
 			}
 			at := slices.IndexFunc(k.comp.entries, func(allOfEntryValue allOfEntry) bool {
-				return allOfEntryValue.schema.Schema == writer && !(inline && lowersFrom(principal, allOfEntryValue))
+				return allOfEntryValue.schema.Schema == writer && (!inline || !lowersFrom(principal, allOfEntryValue))
 			})
 			if at < 0 {
 				continue
