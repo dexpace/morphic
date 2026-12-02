@@ -304,9 +304,9 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   report the tree as that PR's head, not `main`. Unmerged paths take
   `references/merging-main.md#resolve-a-claims-apply-conflict`; where nothing applied
   (`references/merging-main.md#failed-apply-without-markers`), report that no test ran.
-- **Why.** A PR's body stated a count with another PR merged in, which conflicted with `main` in six
-  files the first does not touch, while the first's files applied cleanly to its head (#2366).
-- **Probe.** At the other head, `12624a768`,
+- **Why.** #2171's body stated a count with #2187 merged in, whose own conflicts with `main` left no
+  tree, while #2171's files applied cleanly to #2187's head (#2366).
+- **Probe.** At #2187's head `12624a768`, with #2171's head `5ef173cc6`,
   `git diff --binary 4a7a384c9...5ef173cc6 -- pass/ ':!pass/*_test.go' | git apply --3way` exits
   0, staging only `pass/`.
 
@@ -333,8 +333,8 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   (`error: <file>: does not exist in index`) and applies nothing, so a check reads the other head
   alone. Where it exits nonzero and `git diff --name-only --diff-filter=U` prints nothing, nothing
   applied: `git reset -q --hard`, and report that no test ran.
-- **Why.** At 12624a768, lacking `rule-format.md` and two more files a skills diff edited, the apply
-  exited 1 with an empty `git status`, and the skills lint passed (#2379).
+- **Why.** At #2187's head `12624a768`, lacking three of a skills diff's files, the apply exited 1
+  with an empty `git status`, and the skills lint passed (#2379).
 - **Probe.** In a scratch repository, a two-file diff applied onto a commit deleting one exits 1,
   and `git status --porcelain` and `git diff --name-only --diff-filter=U` print nothing; onto a
   conflicting one, both list the conflict.
