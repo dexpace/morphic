@@ -41,10 +41,9 @@ Word caps, evidence pinning and citation form live in `references/rule-format.md
 
 ## Limits
 
-- A `SKILL.md` body stays within 500 words. Its description stays within 500 characters, as every
-  session loads it, and starts "Use when": it says when to load the skill, never what it does,
-  as an agent follows a summary, not the body. Other frontmatter follows
-  `https://agentskills.io/specification`.
+- A `SKILL.md` body stays within 500 words. Its description stays within 500 characters and
+  starts "Use when": it says when to load the skill, never what it does, as an agent follows a
+  summary, not the body. Other frontmatter follows `https://agentskills.io/specification`.
 - A reference file stays within 4,000 words. A full file takes a rule only by merging or removing
   one.
 - Everything works from a fresh clone's root, where paths start, bar those inside the skill's
@@ -54,8 +53,10 @@ Word caps, evidence pinning and citation form live in `references/rule-format.md
 
 ## Upkeep
 
-- Run `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py` after every edit:
-  no gate runs it.
+- Run `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py`, which no gate
+  runs, and
+  `go test ./internal/archtest -run '^TestDocuments_LinksResolve$|^TestDocuments_NameOnlyTestsThatExist$'`
+  after every edit.
 - After changing a Why, confirm each item it cites is the work its clause describes.
 - A lesson failing again means its skill failed: sharpen the wording or trigger, not add a copy.
 - An edit to `CLAUDE.md`, `AGENTS.md` or a skill needs the maintainer's own message, or an open
