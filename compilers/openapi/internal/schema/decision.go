@@ -662,11 +662,9 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 // null alone, the first of them whose own read admits null alone, and false
 // where none does.
 func nullAloneConjunct(conjuncts []conjunct, joint admitted) (*conjunct, bool) {
-	if !joint.reachable() || joint.kinds != kindNull {
-		return nil, false
-	}
+	nullAlone := func(read admitted) bool { return read.reachable() && read.kinds == kindNull }
 	for i := range conjuncts {
-		if cj := &conjuncts[i]; cj.read.reachable() && cj.read.kinds == kindNull {
+		if cj := &conjuncts[i]; nullAlone(joint) && nullAlone(cj.read) {
 			return cj, true
 		}
 	}

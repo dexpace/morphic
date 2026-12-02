@@ -366,7 +366,7 @@ func enumSetType(loweringContext lowering.Ctx, site valueSetSite) setType {
 	kept := slices.DeleteFunc(readEnum(written, site.written), enumEntry.isNull)
 	primitive, ok := enumMemberPrimitive(kept)
 	if !ok {
-		return setType{}
+		return setType{primitive: site.enumType(loweringContext, admitsEvery, primitive)}
 	}
 	return typedSet(site.enumType(loweringContext, func(primitiveKind ir.PrimitiveKind) bool { return entriesAre(kept, primitiveKind) }, primitive))
 }
@@ -376,14 +376,10 @@ func enumSetType(loweringContext lowering.Ctx, site valueSetSite) setType {
 // the value converts to none.
 func constSetType(loweringContext lowering.Ctx, site valueSetSite) setType {
 	val, err := value.FromNode(site.set.Const())
-	switch {
-	case err != nil:
-		return setType{}
-	case val.Kind == ir.ValueNull:
+	if err == nil && val.Kind == ir.ValueNull {
 		return typedSet(site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny))
-	default:
-		return typedSet(site.literalType(loweringContext, val))
 	}
+	return setType{primitive: site.literalType(loweringContext, val), lowers: err == nil}
 }
 
 // enumType is the ValueType an Enum of members classified as memberPrimitive
