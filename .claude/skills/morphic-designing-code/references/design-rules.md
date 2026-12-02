@@ -82,7 +82,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   once per run, adding a visitor to `ir.WalkValues`
   (`references/design-rules.md#prune-a-visitor-to-its-carriers`) or a field to the run's index,
   never its own scan per query; a remembered reading takes
-  `references/design-rules.md#remembered-reading-keys-what-it-reads`. Compute a fact once, at its
+  `references/deciding-once.md#remembered-reading-keys-what-it-reads`. Compute a fact once, at its
   owning level: a path item's, not per operation it mounts.
 - **Why.** Each repeat was removed later: two parses and four walks per compile (#340), seventeen
   walks per `irverify.Verify` (#1125), two walks building one list (#290), a scan per pointer hop
@@ -91,22 +91,6 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (`.claude/skills/morphic-measuring-performance/references/cost-tests.md#counting-seam-for-optimizations`)
   and work at n, 2n and 4n
   (`.claude/skills/morphic-measuring-performance/references/cost-tests.md#count-work-not-wall-clock`).
-
-## Key a remembered reading on everything it reads that can vary
-`remembered-reading-keys-what-it-reads`
-
-- **Rule.** A remembered reading's key (`ReadOncePerRun` in
-  `compilers/openapi/internal/lowering/lowering.go`) holds everything the reading reads that can
-  differ between callers: the context's document, through it its dialect, and what a function or
-  interface it is handed answers by (`references/deciding-once.md#handed-in-answers-join-the-key`).
-  `admissionsIn` in `compilers/openapi/internal/schema/admission.go` keys admissions by the asking
-  dialect.
-- **Why.** #1996 keyed an `allOf` decision by schema alone while reading `c.SchemaRules()`, leaking
-  the first caller's dialect across documents (#2093).
-- **Probe.** List what the reading and its callees read off the context
-  (`git grep -nE '(loweringContext|serviceContext|[^[:alnum:]_]c)\.'`, the names most
-  lowerings give a `lowering.Ctx` or `service.Ctx`); each that can differ between callers sits in
-  the key.
 
 ## Read another node's source schema through bindings, not the registry
 `read-the-source-not-the-registry`
@@ -226,15 +210,31 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** Add no wrapper, re-export or helper that only forwards a call or supplies one argument:
   call the function. Add an interface only for a second implementation or a seam a test uses, and
-  an option or parameter only where production sets it. The second user decides where code goes,
-  not what is built beforehand.
+  an option or parameter only where production sets it
+  (`references/design-rules.md#production-sets-each-parameter`). The second user decides where
+  code goes, not what is built beforehand.
 - **Why.** Three of the hoisting helpers' six methods were one-line delegations (#195), four
   wrappers only supplied the source index and swallowed diagnostics (#199), and a re-export gave one
   call two spellings and a false dependency (#1100). Members only tests reached were removed, and
   are now refused (#1122).
 - **Probe.** Each new function does more than call another, each new interface has two
-  implementations or a test seam, each new option or parameter a production caller;
-  `go test ./internal/archtest` passes.
+  implementations or a test seam, each new option or parameter passes
+  `references/design-rules.md#production-sets-each-parameter`; `go test ./internal/archtest`
+  passes.
+
+## Add an option or parameter only where production sets it to a value it uses
+`production-sets-each-parameter`
+
+- **Rule.** An option or parameter production passes only as nil, a zero or a no-op, for tests
+  alone to fill, is refused as a function only tests call is. A test may replace or wrap what
+  production sets, as `OnVerify` in `engine/export_test.go` wraps the engine's verifier.
+- **Why.** `internal/archtest` counts a function's callers, not what they pass, so a parameter
+  production hands nil passes it (#2359).
+- **Probe.** `git grep -nE '(^|[^[:alnum:]_])<function>(\[[^]]*\])?\(([^()]*[ ,])?(nil|func\(\) *\{ *\})[,)]' -- '*.go' ':!*_test.go'`
+  lists each production call passing nil or a no-op, the parameter refused where it lists them all,
+  and `git grep -nE '(^|[^[:alnum:]_])<Option> *(:|=[^=])' -- '*.go' ':!*_test.go'` each
+  production setting of an option, nothing where tests alone set it. The first misses a wrapped
+  call or one nesting a call before the argument.
 
 ## Weigh a maintained tool's feature before a hand-rolled mechanism
 `maintained-mechanism-first`

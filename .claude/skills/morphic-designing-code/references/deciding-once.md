@@ -1,7 +1,7 @@
 # Deciding once
 
-Where a fact is decided, once and by one implementation, what a remembered reading's key holds of
-what it is handed, and how several declarations of one thing fold into it.
+Where a fact is decided, once and by one implementation, what a remembered reading's key holds,
+and how several declarations of one thing fold into it.
 `references/design-rules.md` holds the other design rules.
 
 ## Decide a fact once, or ask the code that decides
@@ -62,6 +62,22 @@ what it is handed, and how several declarations of one thing fold into it.
 - **Probe.** `references/deciding-once.md#fold-the-whole-set`'s triple sweep compiles with no
   `compile/registry-refused` and to one registry; with a plant registering each step's node, it
   reports that code.
+
+## Key a remembered reading on everything it reads that can vary
+`remembered-reading-keys-what-it-reads`
+
+- **Rule.** A remembered reading's key (`ReadOncePerRun` in
+  `compilers/openapi/internal/lowering/lowering.go`) holds everything the reading reads that can
+  differ between callers: the context's document, through it its dialect, and what a function or
+  interface it is handed answers by (`references/deciding-once.md#handed-in-answers-join-the-key`).
+  `admissionsIn` in `compilers/openapi/internal/schema/admission.go` keys admissions by the asking
+  dialect.
+- **Why.** #1996 keyed an `allOf` decision by schema alone while reading `c.SchemaRules()`, leaking
+  the first caller's dialect across documents (#2093).
+- **Probe.** List what the reading and its callees read off the context
+  (`git grep -nE '(loweringContext|serviceContext|[^[:alnum:]_]c)\.'`, the names most
+  lowerings give a `lowering.Ctx` or `service.Ctx`); each that can differ between callers sits in
+  the key.
 
 ## Key a remembered reading on what a function or interface it is handed answers by
 `handed-in-answers-join-the-key`
