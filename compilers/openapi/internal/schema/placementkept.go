@@ -100,7 +100,7 @@ func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement,
 			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
 		}
 		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
-		pendingKeep.Provenance, pendingKeep.Source = entry.Provenance, annotation.KeptByBuild{}
+		pendingKeep.Provenance, pendingKeep.Source = entry.Provenance, annotation.KeptByBuild
 		for _, i := range reports[key] {
 			pendingKeep.Report = append(pendingKeep.Report, diags[i])
 		}

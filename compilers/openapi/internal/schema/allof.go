@@ -609,7 +609,7 @@ func addFalseEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 		}
 		site := entrySiteAt(comp, entry.pointer, annotation.WritesBeside)
 		pendingKeep := pendingKeepOf(loweringContext, site, site.EntryKey, writtenKeyword(site.EntryKey), ir.RawValue("false"), ir.ReasonDegradedLowering, nil)
-		pendingKeep.Provenance, pendingKeep.Source = loweringContext.Place().At(entry.pointer), annotation.KeptByBuild{}
+		pendingKeep.Provenance, pendingKeep.Source = loweringContext.Place().At(entry.pointer), annotation.KeptByBuild
 		pendingKeep.Report = []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.FalseSchema, entry.pointer,
 			"boolean false allOf entry matches nothing, so the composition matches nothing; "+
 				"composed model closed and the entry kept verbatim under Unmodeled")}

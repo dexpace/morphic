@@ -70,7 +70,7 @@ func fixturePendingKeep(site ConjunctSite, keyword, value string) PendingKeep {
 // fixtureRead is fixturePendingKeep read into the node rather than kept.
 func fixtureRead(site ConjunctSite, keyword, value string) PendingKeep {
 	pendingKeep := fixturePendingKeep(site, keyword, value)
-	pendingKeep.Source = ConsumedIntoNode{}
+	pendingKeep.Source = ConsumedIntoNode
 	return pendingKeep
 }
 
@@ -255,24 +255,6 @@ func TestAdd_APendingKeepThatKeepsNothingIsRefused(t *testing.T) {
 	}
 }
 
-// TestAdd_APendingKeepNamingNoSourceIsAReadersKeep pins Add's reading of a pending keep
-// naming no Source: the node settles it as it settles the same pending keep naming
-// KeptByReader, beside an entry writing the keyword otherwise.
-func TestAdd_APendingKeepNamingNoSourceIsAReadersKeep(t *testing.T) {
-	t.Parallel()
-	position, beside := fixturePositionSite(), fixtureEntrySite("allOf/1", WritesBeside, 1)
-	settled := func(source KeptKeywordSource) (ir.Unmodeled, []ir.Diagnostic) {
-		own, besides := fixturePendingKeep(position, "minimum", "1"), fixturePendingKeep(beside, "minimum", "2")
-		own.Source, besides.Source = source, source
-		return fixturePendingKeeps([]KeptAllOfEntry{fixtureEntry(beside, `{"minimum":2}`)}, own, besides).Settle(fixturePlace(fixturePositionPointer))
-	}
-	wantUnmodeled, wantReports := settled(KeptByReader{})
-	require.NotEmpty(t, wantUnmodeled, "the readers' keeps keep something")
-	gotUnmodeled, gotReports := settled(nil)
-	assert.Empty(t, cmp.Diff(wantUnmodeled, gotUnmodeled), "the Unmodeled settled (-KeptByReader +none)")
-	assert.Empty(t, cmp.Diff(wantReports, gotReports), "the reports drawn (-KeptByReader +none)")
-}
-
 // TestAddEntry_SettledPendingKeepsRecordNoEntry pins AddEntry's refusal: a
 // pending keeps settles once, so an entry recorded after it settled, alone or
 // through AddAll, leaves it empty.
@@ -395,7 +377,7 @@ func TestSettle_ReportsAddedPendingKeepsDropAreDrawnNowhere(t *testing.T) {
 	whole.KeptWhole = true
 	apart := fixtureEntry(principal, `{"minimum":3,"type":"string"}`)
 	besideTitle := fixturePendingKeep(beside, "title", `"B"`)
-	besideTitle.Source = KeptByBuild{}
+	besideTitle.Source = KeptByBuild
 	joined := fixturePendingKeeps([]KeptAllOfEntry{apart, whole}, fixturePendingKeep(principal, "minimum", "3"), besideTitle)
 	joined.DropReports(func(ir.Diagnostic) bool { return true })
 	ownTitle, ownMinimum := fixturePendingKeep(position, "title", `"A"`), fixturePendingKeep(position, "minimum", "1")
@@ -761,7 +743,7 @@ func TestSettle_AnEntryBesideNotKeptWholeHoldsWhatItKeepsApart(t *testing.T) {
 	againstKept.AgainstKept, causeUnheld.KeptWhole = true, true
 	kept, besides := fixturePendingKeep(position, "minimum", "1"), fixturePendingKeep(beside, "minimum", "2")
 	folded := besides
-	folded.Source = KeptByFold{}
+	folded.Source = KeptByFold
 	apart := []ir.Diagnostic{kept.Report[0], fixtureApartReport(beside, []string{"minimum"})}
 	keptAndApart := func(entry KeptAllOfEntry) ir.Unmodeled {
 		return ir.Unmodeled{
@@ -927,7 +909,7 @@ func TestSettle_AConjunctInsideAnEntryKeptWholeWritesNothingOfItsOwn(t *testing.
 	extension := fixturePendingKeep(wrapper, "x-w", "1")
 	extension.Reason = ir.ReasonVendorExtension
 	content := fixturePendingKeep(nested, "contentMediaType", `"text/plain"`)
-	content.Source = KeptByBuild{}
+	content.Source = KeptByBuild
 	keepSettlement := fixturePendingKeeps([]KeptAllOfEntry{wrapperEntry, fixtureEntry(nested, principal)},
 		extension, fixturePendingKeep(nested, "minimum", "3"), content)
 	assertPendingKeepsSettle(t, keepSettlement, ir.Unmodeled{
@@ -951,7 +933,7 @@ func TestSettle_AnEntryKeptWholeTakesTheReasonItsKeywordsShare(t *testing.T) {
 	}
 	unevaluated, conditional := withReason("unevaluatedProperties", "false", ir.ReasonValidationOnly), withReason("if", "{}", ir.ReasonValidationOnly)
 	content, folded := withReason("contentMediaType", `"text/plain"`, ir.ReasonNoIRHome), withReason("x-a", "1", ir.ReasonVendorExtension)
-	folded.Source = KeptByFold{}
+	folded.Source = KeptByFold
 	row := func(reason ir.UnmodeledReason, held []string, pendingKeeps ...PendingKeep) fixtureSettleRow {
 		return fixtureSettleRow{
 			entries: []KeptAllOfEntry{entry}, pendingKeeps: pendingKeeps, want: ir.Unmodeled{"openapi:allOf/1": fixtureKeptWhole(entry, reason)},
@@ -986,7 +968,7 @@ func TestSettle_AKeywordReportedWhereKeptIsNamedByItsOwnReport(t *testing.T) {
 	unevaluated := fixturePendingKeep(beside, "unevaluatedProperties", "false")
 	unevaluated.Reason = ir.ReasonValidationOnly
 	wholeContent, apartContent := fixturePendingKeep(beside, "contentMediaType", `"text/plain"`), fixturePendingKeep(principal, "contentMediaType", `"text/plain"`)
-	wholeContent.Source, apartContent.Source = KeptByBuild{}, KeptByBuild{}
+	wholeContent.Source, apartContent.Source = KeptByBuild, KeptByBuild
 	ownContent, ownExtension := fixturePendingKeep(position, "contentMediaType", `"text/html"`), fixturePendingKeep(position, "x-a", "2")
 	runPendingKeepSettleRows(t, map[string]fixtureSettleRow{
 		// Kept inside an entry kept whole.
@@ -1062,7 +1044,7 @@ func TestSettle_EachReadingOfAnEntryNamesWhatItKeepsApartInOneReport(t *testing.
 	kept, keptToo := fixturePendingKeep(principal, "x-b", "1"), fixturePendingKeep(principal, "x-c", "1")
 	kept.KeptBy, keptToo.KeptBy = keeping, keeping
 	reportedWhereKept := fixturePendingKeep(principal, "x-f", "1")
-	reportedWhereKept.Source = KeptByBuild{}
+	reportedWhereKept.Source = KeptByBuild
 	for _, pendingKeep := range []PendingKeep{fixturePendingKeep(principal, "x-a", "1"), kept, keptToo, fixturePendingKeep(principal, "x-e", "1"), reportedWhereKept} {
 		keepSettlement.Add(pendingKeep)
 	}

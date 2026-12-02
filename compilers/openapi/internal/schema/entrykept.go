@@ -464,7 +464,7 @@ func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 	}
 	reports = append(reports, keepUnknownOf(loweringContext, &kept, entrySchema, unknown, at)...)
 	reports = append(reports, keepValidationOnly(loweringContext, &kept, entrySchema, logic, at, dialect)...)
-	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, reports, annotation.KeptByReader{}, entrySchema, true)
+	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, reports, annotation.KeptByReader, entrySchema, true)
 	addPendingKeeping(loweringContext, pendingKeeps, site, entrySchema, keeping{keys: text, reason: ir.ReasonNoIRHome,
 		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			return keepTextBounds(loweringContext, unmodeled, entrySchema, keys, at, keptEntryValue.root)

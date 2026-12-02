@@ -119,7 +119,7 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 func AddCarrierPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
 	kept ir.Unmodeled, flattenedEntries []annotation.FlattenedEntryKept, reports annotation.KeptReports,
 ) []ir.Diagnostic {
-	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
+	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader, nil, false)
 	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, pendingKeeps, schema, pointer, flattenedEntries)...)
 }
 

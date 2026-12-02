@@ -80,7 +80,7 @@ func pendingKeepOf(loweringContext lowering.Ctx, site annotation.ConjunctSite, k
 		Value:                   value,
 		Reason:                  reason,
 		WrittenBy:               site,
-		Source:                  annotation.KeptByReader{},
+		Source:                  annotation.KeptByReader,
 		KeptBy:                  chosenKeeping,
 		KeptAtEveryConjunctSite: loweringContext.Promoter().Reads(key),
 	}
@@ -204,7 +204,7 @@ func addWrittenPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 			continue
 		}
 		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", key.Name), key.Name, raw, ir.ReasonDegradedLowering, nil)
-		pendingKeep.Source = annotation.ConsumedIntoNode{}
+		pendingKeep.Source = annotation.ConsumedIntoNode
 		pendingKeeps.Add(pendingKeep)
 		pending = true
 	}

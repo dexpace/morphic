@@ -300,7 +300,7 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	reports = append(reports, recordUnplacedContent(loweringContext, &kept, schema, typeDef, pointer)...)
 	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
 	reports = append(reports, KeepUnknownKeywords(loweringContext, &kept, schema, pointer, typeDef)...)
-	diags := addPendingKeepsKeptAs(loweringContext, &built.pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
+	diags := addPendingKeepsKeptAs(loweringContext, &built.pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader, nil, false)
 	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, &built.pendingKeeps, schema, pointer, annotations.FlattenedEntries)...)
 }
 
@@ -359,7 +359,7 @@ func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *a
 		if i, listed := site.Order.Entry(); listed {
 			written = comp.entries[i].schema.Schema
 		}
-		diags = append(diags, addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, flattenedEntry.Unmodeled, flattenedEntry.Reports, annotation.KeptByFold{}, written, false)...)
+		diags = append(diags, addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, flattenedEntry.Unmodeled, flattenedEntry.Reports, annotation.KeptByFold, written, false)...)
 	}
 	return diags
 }
@@ -405,7 +405,7 @@ func addUseBoundPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotat
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var kept ir.Unmodeled
-	return addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, recordUseBound(loweringContext, &kept, schema, pointer), annotation.KeptByReader{}, nil, false)
+	return addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, recordUseBound(loweringContext, &kept, schema, pointer), annotation.KeptByReader, nil, false)
 }
 
 // recordUseBound keeps each declared use-bound keyword verbatim in unmodeled and

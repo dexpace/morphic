@@ -853,7 +853,7 @@ func (k outcomeKeeps) addPositionPendingKeeps(loweringContext lowering.Ctx, pend
 	// reports is of no entry it keeps.
 	refKept, refDiags := keepRefConjuncts(loweringContext, &kept, k.refEntries, pointer)
 	reports = append(reports, annotation.ReportsOf("", refDiags...)...)
-	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, position, kept, reports, annotation.KeptByReader{}, nil, false)
+	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, position, kept, reports, annotation.KeptByReader, nil, false)
 	alone := usesOneRef(loweringContext, schema, k.comp)
 	for _, refEntry := range k.refEntries {
 		// A $ref naming nothing is reported where the reference is resolved,
