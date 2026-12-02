@@ -310,7 +310,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `TestDocuments_LinksResolve` holds a document's links, a path from the root on any of its lines,
   the citations in a Go or YAML comment, and a Go string naming a design document or a compiler's
   specification to a file and a heading, so a section moved or renamed fails until what cites it
-  follows, a skill's citation among them.
+  follows, a skill included.
 - **Oracles**: `internal/harness` runs a spec through the engine as `morphic compile --verify` does,
   its passes included and every stage's document verified, and drives it through no-panic →
   `irverify` invariants → no error diagnostic → JSON round-trip → determinism → pass idempotence →
