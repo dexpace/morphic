@@ -7,8 +7,9 @@ gives. A clock does none of that reliably; a counter does.
 `count-work-not-wall-clock`
 
 - **Rule.** Pin a cost by counting the steps a walk takes through an explicit budget
-  (`compilers/openapi/internal/budget`, passed as a parameter, never package state), over shapes
-  that vary the spelling as well as the size, and assert their growth as
+  (`compilers/openapi/internal/budget`, passed as a parameter, never package state; without one,
+  `references/cost-tests.md#cost-without-a-budget-or-seam`), over shapes that vary the spelling as
+  well as the size, and assert their growth as
   `references/cost-tests.md#marginal-growth-on-one-path` gives it. Charge every loop, and test that
   an exactly spent budget takes no step, since other phases' charges mask a loop that charges
   nothing. Count steps, not allocations, where each step is a map insert.
@@ -90,7 +91,8 @@ gives. A clock does none of that reliably; a counter does.
   "equivalent". Count through the seam the code already has: a function parameter a pure function
   takes, passed a counting closure from a `_internal_test.go` file, or, where a type does the work,
   a function field set at construction and counted through an `export_test.go` helper, as
-  `OnVerify` in `engine/export_test.go` counts verifications. Assert the count per scenario.
+  `OnVerify` in `engine/export_test.go` counts verifications. Assert the count per scenario. Code
+  with neither a seam nor a budget takes `references/cost-tests.md#cost-without-a-budget-or-seam`.
 - **Why.** Removing a "do not verify again" shortcut changed no result and would have doubled
   `--verify`'s cost (#1119); `leastOf`'s early stop is held through the reader it takes as a
   parameter, by `TestLeastOf_StopsAtOther` (#1435).
