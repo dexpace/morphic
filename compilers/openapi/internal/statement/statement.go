@@ -182,9 +182,9 @@ func (k Key) read() bool {
 // ReadBeside reports whether key, written beside a reference under keyword,
 // says something of the instance the schema applies to, which makes the object
 // the conjunction of the two (MemoizingSchemaReader.Of): any key but keyword's
-// own whose value is read (docs/compilers/openapi.md#null-keywords), and none that only names
-// the schema, holds schemas a reference reaches or comments, which the
-// lowering drops (docs/compilers/openapi.md#dialect-keywords).
+// own whose value is read (docs/compilers/openapi.md#null-keywords), and none
+// that only names the schema, holds schemas a reference reaches or comments,
+// which the lowering drops (docs/compilers/openapi.md#dialect-keywords).
 func ReadBeside(key Key, keyword string) bool {
 	return key.Name != keyword && !slices.Contains(keysThatConstrainNoInstance, key.Name) && key.read()
 }
@@ -198,9 +198,8 @@ var keysThatConstrainNoInstance = []string{"$comment", "$anchor", "$dynamicAncho
 // writes no key but identifier and meta keywords its rows define (`$id`, `id`,
 // `$schema`, the anchors, `$vocabulary`, `$comment`, `$defs`, `definitions`),
 // a key read as left out aside: it admits every instance and states nothing a
-// kind is inferred from. A note, an extension, an unevaluated keyword and a
-// key the rows do not define state something, and a schema whose merges run
-// past their limit may write what its keys lack.
+// kind is inferred from. A schema whose merges run past their limit may write
+// what its keys lack.
 func (s *Schema) WritesOnlyIdentifierAndMetaKeywords() bool {
 	if s == nil || s.Truth != Stated || s.Truncated || len(s.Extensions) > 0 {
 		return false
