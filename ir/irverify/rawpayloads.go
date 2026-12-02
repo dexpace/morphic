@@ -54,7 +54,7 @@ func checkRawPayloads(*ir.Document) walkCheck {
 	}
 }
 
-// appendEntries appends check's verdict on every entry of the payload map m, at
+// appendEntries appends check's answer on every entry of the payload map m, at
 // at, to vs, reading the entries through entryReaderValue and their payloads
 // through payloadReaderValue. Both callers key on a plain string, so the key
 // spells the entry's path.

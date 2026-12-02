@@ -191,16 +191,16 @@ var integerFields = map[string]string{
 	"AliasChainAnswers.answers":          "keyed by where a type sits in its index's own entries, not a position in any IR slice",
 
 	// A value admission reader's walks, which no document holds either.
-	"admissionSearch.depth":  "how deep into the value its node lies, a count",
-	"verdict.admission":      "a reader's answer, an enumeration, not a position",
-	"admissionCall.left":     "how many judgments an Admits call may still take, a count",
-	"patternMatcher.size":    "the work a compiled pattern weighs, counts written out, not a position",
-	"patternScan.sizes":      "the work each open group of a scanned pattern weighs, not a position",
-	"patternScan.lastSize":   "the work the item a quantifier would repeat weighs, not a position",
-	"patternScan.total":      "the work a scanned pattern weighs so far, not a position",
-	"patternScan.last":       "what a scan read last, an enumeration rather than a position",
-	"enumMembers.shallowest": "the least depth a list or object member is spelled at, a count of levels",
-	"enumMembers.count":      "how many members an enum lists, a count",
+	"admissionSearch.depth":     "how deep into the value its node lies, a count",
+	"admissionAnswer.admission": "a reader's answer, an enumeration, not a position",
+	"admissionCall.left":        "how many judgments an Admits call may still take, a count",
+	"patternMatcher.size":       "the work a compiled pattern weighs, counts written out, not a position",
+	"patternScan.sizes":         "the work each open group of a scanned pattern weighs, not a position",
+	"patternScan.lastSize":      "the work the item a quantifier would repeat weighs, not a position",
+	"patternScan.total":         "the work a scanned pattern weighs so far, not a position",
+	"patternScan.last":          "what a scan read last, an enumeration rather than a position",
+	"enumMembers.shallowest":    "the least depth a list or object member is spelled at, a count of levels",
+	"enumMembers.count":         "how many members an enum lists, a count",
 
 	// An ir.Editor's own state, which is no part of a document either.
 	"serviceTree.work": "how many nodes an edit has stepped through, and elements it has built, in the service tree, a count",

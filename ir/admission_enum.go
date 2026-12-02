@@ -9,7 +9,7 @@ import (
 )
 
 // enumMembers is an enum's members read once, so a value is looked up among
-// them rather than compared with each as sameValueVerdict compares two: a
+// them rather than compared with each as sameValueAnswer compares two: a
 // scalar by its value, a number by its Decimal, and a list or an object by
 // its canonical spelling, beside what makes a comparison unknown.
 type enumMembers struct {
@@ -86,10 +86,10 @@ func spelledTo(value *Value) int {
 }
 
 // judge is whether value, depth levels into the value judged, is a member,
-// as sameValueVerdict compares it with each: yes where one is the same value,
+// as sameValueAnswer compares it with each: yes where one is the same value,
 // and otherwise unknown where a comparison cannot tell, and no where every
 // one says no.
-func (read *enumMembers) judge(value *Value, depth int) verdict {
+func (read *enumMembers) judge(value *Value, depth int) admissionAnswer {
 	if read.count == 0 {
 		return refused()
 	}
@@ -116,7 +116,7 @@ func (read *enumMembers) judge(value *Value, depth int) verdict {
 
 // foundSpelled is judge for a value no scalar comparison reads, which only its
 // canonical spelling compares: unknown where it has none.
-func (read *enumMembers) foundSpelled(value *Value, depth int) verdict {
+func (read *enumMembers) foundSpelled(value *Value, depth int) admissionAnswer {
 	spelled, ok := canonicalValue(value, depth)
 	if !ok {
 		return undecided()
@@ -128,7 +128,7 @@ func (read *enumMembers) foundSpelled(value *Value, depth int) verdict {
 // is listed, else unknown where a member cannot be compared with it, one
 // spelled at no depth, one spelled short of depth, or, as unknownBesides
 // says, another, and else no.
-func (read *enumMembers) found(listed, unknownBesides bool, depth int) verdict {
+func (read *enumMembers) found(listed, unknownBesides bool, depth int) admissionAnswer {
 	switch {
 	case listed:
 		return admitted()

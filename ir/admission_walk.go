@@ -11,14 +11,14 @@ import "github.com/dexpace/morphic/stronglyconnected"
 type admissionFrame struct {
 	node  TypeDef
 	edges []admissionEdge
-	// outcomes holds each edge's verdict as it was judged before the type it
+	// outcomes holds each edge's answer as it was judged before the type it
 	// ends on, one for each edge followed.
 	outcomes []edgeOutcome
 	// opened lists, in order, the types the edges that open one end on, whose
-	// verdicts the type reads once each is judged.
+	// answers the type reads once each is judged.
 	opened []TypeID
 	// local is what the type itself decides, beside its edges.
-	local verdict
+	local admissionAnswer
 	// selfEdge reports that an edge ends on the type itself.
 	selfEdge bool
 }
@@ -26,8 +26,8 @@ type admissionFrame struct {
 // edgeOutcome is what one edge of a frame decided before the type it ends on
 // was judged, and whether that type is judged through it.
 type edgeOutcome struct {
-	judged verdict
-	// opens reports that the edge's end is judged beside it, whose verdict
+	judged admissionAnswer
+	// opens reports that the edge's end is judged beside it, whose answer
 	// joins judged once it is.
 	opens bool
 }
@@ -65,7 +65,7 @@ type admissionSearch struct {
 // closes, every member of a component holding a cycle answers unknown, and
 // each closed one is kept for the call. Each type it opens takes a judgment,
 // and one it has none left for answers unknown.
-func (call *admissionCall) judgeNode(id TypeID, value *Value, depth int) verdict {
+func (call *admissionCall) judgeNode(id TypeID, value *Value, depth int) admissionAnswer {
 	if judged, settled := call.memo[admissionKey{id, value}]; settled {
 		return judged
 	}
@@ -80,11 +80,11 @@ func (call *admissionCall) judgeNode(id TypeID, value *Value, depth int) verdict
 
 // Edge returns the type from's edge at index ends on, which the search follows
 // where it is judged beside the edge, and false past from's last edge. The
-// first ask of a type opens it: its own verdict and its edges.
+// first ask of a type opens it: its own answer and its edges.
 func (search *admissionSearch) Edge(from TypeID, index int) (to TypeID, follow, more bool) {
 	frame := search.frames[from]
 	if index == 0 {
-		frame = search.open(from)
+		frame = search.openFrame(from)
 	}
 	if index == len(frame.edges) {
 		return "", false, false
@@ -93,10 +93,10 @@ func (search *admissionSearch) Edge(from TypeID, index int) (to TypeID, follow, 
 	return to, follow, true
 }
 
-// open meets the type id: its own verdict and its edges.
-func (search *admissionSearch) open(id TypeID) *admissionFrame {
+// openFrame meets the type id: its own answer and its edges.
+func (search *admissionSearch) openFrame(id TypeID) *admissionFrame {
 	node := search.call.reader.nodeOf(id)
-	local, edges := search.call.localVerdict(id, node, search.value, search.depth)
+	local, edges := search.call.localAnswer(id, node, search.value, search.depth)
 	frame := &admissionFrame{node: node, edges: edges, outcomes: make([]edgeOutcome, 0, len(edges)), local: local}
 	search.frames[id] = frame
 	return frame
@@ -112,11 +112,11 @@ func (search *admissionSearch) followEdge(from TypeID, frame *admissionFrame, ed
 		frame.record(refused(), false)
 		return "", false
 	}
-	judged, end, open := search.call.throughChain(edge.ref, search.value, search.depth)
+	judged, end, endLeftToJudge := search.call.throughChain(edge.ref, search.value, search.depth)
 	if edge.unmodeled != nil {
-		judged = judged.and(keptEntryVerdict(edge.unmodeled, search.call.reader.sourceFormats, search.value))
+		judged = judged.and(keptEntryAnswer(edge.unmodeled, search.call.reader.sourceFormats, search.value))
 	}
-	if !open {
+	if !endLeftToJudge {
 		frame.record(judged, false)
 		return "", false
 	}
@@ -139,14 +139,14 @@ func (search *admissionSearch) followEdge(from TypeID, frame *admissionFrame, ed
 }
 
 // record keeps what an edge decided, and whether its end is judged beside it.
-func (frame *admissionFrame) record(judged verdict, opens bool) {
+func (frame *admissionFrame) record(judged admissionAnswer, opens bool) {
 	frame.outcomes = append(frame.outcomes, edgeOutcome{judged: judged, opens: opens})
 }
 
 // lacksRequired reports whether the value, an object, lacks a member edge
 // requires: opening the model the edge ends on would judge it no whatever else
 // holds, its required members unmet and no edge of its own able to place it
-// in a cycle, so the edge's verdict is a plain no. A frame is open only within
+// in a cycle, so the edge's answer is a plain no. A frame is open only within
 // the depth a walk judges at (throughChain).
 func (search *admissionSearch) lacksRequired(edge *admissionEdge) bool {
 	switch {
@@ -155,7 +155,7 @@ func (search *admissionSearch) lacksRequired(edge *admissionEdge) bool {
 	case edge.alone != nil:
 		return lacksOwnRequired(edge.alone, &search.members)
 	default:
-		return edge.requires != nil && requiredVerdict(edge.requires, &search.members).admission == AdmitsNo
+		return edge.requires != nil && requiredAnswer(edge.requires, &search.members).admission == AdmitsNo
 	}
 }
 
@@ -180,47 +180,47 @@ func (search *admissionSearch) CloseComponent(members []TypeID) {
 	}
 }
 
-// edgeVerdicts returns the verdict of each edge of frame, a type its edge
+// edgeAnswers returns the answer of each edge of frame, a type its edge
 // opened joined by what that type was judged. A component alone has judged
-// each type its edges opened before it closes; a verdict not held is the zero
+// each type its edges opened before it closes; an answer not held is the zero
 // one, which is unknown.
-func (search *admissionSearch) edgeVerdicts(frame *admissionFrame) []verdict {
-	verdicts := make([]verdict, len(frame.outcomes))
+func (search *admissionSearch) edgeAnswers(frame *admissionFrame) []admissionAnswer {
+	answers := make([]admissionAnswer, len(frame.outcomes))
 	opened := frame.opened
 	for i, outcome := range frame.outcomes {
-		verdicts[i] = outcome.judged
+		answers[i] = outcome.judged
 		if !outcome.opens {
 			continue
 		}
-		verdicts[i] = outcome.judged.and(search.call.memo[admissionKey{opened[0], search.value}])
+		answers[i] = outcome.judged.and(search.call.memo[admissionKey{opened[0], search.value}])
 		opened = opened[1:]
 	}
-	return verdicts
+	return answers
 }
 
-// combineEdges is a closed frame's verdict from its own and its edges': a
-// union counts its variants (unionVerdict), and any other node holds each edge
+// combineEdges is a closed frame's answer from its own and its edges': a
+// union counts its variants (unionAnswer), and any other node holds each edge
 // beside its own.
-func (search *admissionSearch) combineEdges(done *admissionFrame) verdict {
-	edgeVerdicts := search.edgeVerdicts(done)
+func (search *admissionSearch) combineEdges(done *admissionFrame) admissionAnswer {
+	edgeAnswers := search.edgeAnswers(done)
 	if union, isUnion := done.node.(*Union); isUnion {
-		return done.local.and(unionVerdict(union, edgeVerdicts))
+		return done.local.and(unionAnswer(union, edgeAnswers))
 	}
 	judged := done.local
-	for _, edge := range edgeVerdicts {
+	for _, edge := range edgeAnswers {
 		judged = judged.and(edge)
 	}
 	return judged
 }
 
-// unionVerdict counts a union's variants: an anyOf admits on any yes and
+// unionAnswer counts a union's variants: an anyOf admits on any yes and
 // refuses where every variant refuses, but where one refuses only members it
 // leaves unevaluated, which another matching variant may evaluate; a oneOf
 // admits where exactly one says yes and every other no, and refuses where two
 // say yes or none does.
 // An open union may hold a variant it does not list, so refusing everywhere it
 // lists is unknown.
-func unionVerdict(union *Union, variants []verdict) verdict {
+func unionAnswer(union *Union, variants []admissionAnswer) admissionAnswer {
 	var yes, no int
 	unevaluated := false
 	for _, judged := range variants {

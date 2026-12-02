@@ -42,7 +42,7 @@ type valuePart struct {
 // instance matches one variant at most, so union's Exclusive says nothing lost.
 func (r *unionReading) valuesOf(union *ir.Union) (*unionValues, bool) {
 	space, spaced := ir.IDSpace(ir.IDKindType, string(union.ID))
-	if len(union.Variants) == 0 || !union.Closed || !plainUnion(*union) || !textBounds(union.Constraints) || !spaced || !slices.Contains(r.spaces, space) {
+	if len(union.Variants) == 0 || !union.Closed || !plainUnion(*union) || !boundsAreTextAlone(union.Constraints) || !spaced || !slices.Contains(r.spaces, space) {
 		return nil, false
 	}
 	vs := &unionValues{union: union, parts: make([]valuePart, 0, len(union.Variants))}
@@ -65,11 +65,11 @@ func plainUnion(union ir.Union) bool {
 	return reflect.ValueOf(union).IsZero()
 }
 
-// textBounds reports whether constraints, a union's bounds, are none or bound
+// boundsAreTextAlone reports whether constraints, a union's bounds, are none or bound
 // text alone, a length or a pattern, which an Enum of strings holds in its own
 // Constraints (docs/ir/enums.md#bounds); any other bounds no string, so the
 // union keeps it.
-func textBounds(constraints *ir.Constraints) bool {
+func boundsAreTextAlone(constraints *ir.Constraints) bool {
 	if constraints == nil {
 		return true
 	}

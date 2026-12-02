@@ -202,7 +202,7 @@ func exponentValue(exponent string) int64 {
 //
 // The sum below stays inside int64: exponentValue is at most 4·10¹⁸ in
 // magnitude and the digit term at most len(s), which is below Go's largest
-// allocation. Saturating an exponent never changes a verdict, since a saturated
+// allocation. Saturating an exponent never changes an answer, since a saturated
 // exponent plus any string's digit count is still past the bound.
 func (l decimalLiteral) leadExponent() (int64, error) {
 	zeros := l.leadingZeros()

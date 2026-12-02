@@ -151,8 +151,8 @@ func (constraints *Constraints) slotOf(keyword ConstraintKeyword) keywordSlot {
 	}
 }
 
-// set reports whether the slot holds a value.
-func (slot keywordSlot) set() bool {
+// holdsValue reports whether the slot holds a value.
+func (slot keywordSlot) holdsValue() bool {
 	switch {
 	case slot.number != nil:
 		return *slot.number != nil
@@ -179,7 +179,7 @@ func (slot keywordSlot) clear() {
 
 // SetsKeyword reports whether constraints sets keyword. A nil set sets none.
 func (constraints *Constraints) SetsKeyword(keyword ConstraintKeyword) bool {
-	return constraints != nil && constraints.slotOf(keyword).set()
+	return constraints != nil && constraints.slotOf(keyword).holdsValue()
 }
 
 // SameKeywordValue reports whether a and b say one thing of keyword: neither

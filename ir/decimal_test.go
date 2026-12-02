@@ -100,7 +100,7 @@ func TestParseDecimal_RefusesWhatIsNotADecimalLiteral(t *testing.T) {
 // power of ten the leading significant digit carries, not on the exponent as
 // written. 0.01e1000000000000000000 is in range and 10e999999999999999999 is
 // not, though their written exponents say the opposite, and zero is held at any
-// exponent. A saturated exponent never changes a verdict.
+// exponent. A saturated exponent never changes an answer.
 func TestParseDecimal_HoldsTheExponentRange(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

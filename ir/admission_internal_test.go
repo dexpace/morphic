@@ -48,11 +48,11 @@ func TestConstraintKeyword_BindsTheKindsOfItsTable(t *testing.T) {
 	}
 }
 
-// TestIntersectionVerdict_CapsAValueEachConflictingKeywordBinds pins that a
+// TestIntersectionAnswer_CapsAValueEachConflictingKeywordBinds pins that a
 // conflicting pattern or scale, which no one value holds, leaves unknown a yes
 // for every kind of value it bounds, a symbol and bytes beside a string, and
 // leaves a value of another kind admitted.
-func TestIntersectionVerdict_CapsAValueEachConflictingKeywordBinds(t *testing.T) {
+func TestIntersectionAnswer_CapsAValueEachConflictingKeywordBinds(t *testing.T) {
 	t.Parallel()
 	patterns := ConstraintIntersectionOf(&Constraints{Pattern: "^a"}).Intersect(ConstraintIntersectionOf(&Constraints{Pattern: "^b"}))
 	scales := ConstraintIntersectionOf(&Constraints{Scale: new(int64(2))}).Intersect(ConstraintIntersectionOf(&Constraints{Scale: new(int64(3))}))
@@ -71,7 +71,7 @@ func TestIntersectionVerdict_CapsAValueEachConflictingKeywordBinds(t *testing.T)
 		{"a scale, a number", scales, Value{Kind: ValueNumber, Number: "1"}, AdmitsUnknown},
 		{"a scale, a symbol", scales, Value{Kind: ValueSymbol}, AdmitsYes},
 	} {
-		assert.Equal(t, tc.want, intersectionVerdict(tc.bounds, &tc.value, 0, nil).admission, tc.name)
+		assert.Equal(t, tc.want, intersectionAnswer(tc.bounds, &tc.value, 0, nil).admission, tc.name)
 	}
 }
 
@@ -100,10 +100,10 @@ func TestNumericOrder_OrdersNoValueBesideANumberAnInfinityOrNaN(t *testing.T) {
 
 // membersByScan is the comparison of value with each member in turn that
 // enumMembers replaces, kept as the oracle it is held to.
-func membersByScan(members []EnumMember, value *Value, depth int) verdict {
+func membersByScan(members []EnumMember, value *Value, depth int) admissionAnswer {
 	member := refused()
 	for i := range members {
-		switch sameValueVerdict(&members[i].Value, value, depth).admission {
+		switch sameValueAnswer(&members[i].Value, value, depth).admission {
 		case AdmitsYes:
 			return admitted()
 		case AdmitsUnknown:
@@ -200,7 +200,7 @@ func TestLacksOwnRequired_AnswersAsTheFlatteningRequires(t *testing.T) {
 		reader := NewValueAdmissionReader(types.Lookup, NewAliasChainIndex(types.Lookup), nil)
 		required := reader.modelFactsOf(model.ID).required
 		for i := range objects {
-			want := requiredVerdict(required, &objectMembers{value: &objects[i]}).admission == AdmitsNo
+			want := requiredAnswer(required, &objectMembers{value: &objects[i]}).admission == AdmitsNo
 			assert.Equal(t, want, lacksOwnRequired(model, &objectMembers{value: &objects[i]}), "%+v over %+v", model, objects[i])
 		}
 	}

@@ -46,7 +46,7 @@ func foreignBounds(td ir.TypeDef) (string, bool) {
 	case *ir.Tuple:
 		return "tuple", n != nil && beyondItems(n.Constraints)
 	case *ir.Enum:
-		return "enum", n != nil && beyondMemberValues(n.ValueType, n.Constraints)
+		return "enum", n != nil && hasBoundBeyondMemberValues(n.ValueType, n.Constraints)
 	default:
 		return "", false
 	}
@@ -75,13 +75,13 @@ func beyondItems(constraints *ir.Constraints) bool {
 	return rest != ir.Constraints{}
 }
 
-// beyondMemberValues reports whether constraints holds a bound that applies to
+// hasBoundBeyondMemberValues reports whether constraints holds a bound that applies to
 // no kind of value memberKinds lets an enum of valueType hold
 // (ir.ConstraintKeyword.Binds): the length and pattern bounds apply to text and
 // bytes, the numeric ones to numbers, and none to a bool or a null, and an
 // enum holds no list or object. An undeclared valueType is not asked, as
 // checkPrimitiveKinds reports it.
-func beyondMemberValues(valueType ir.PrimitiveKind, constraints *ir.Constraints) bool {
+func hasBoundBeyondMemberValues(valueType ir.PrimitiveKind, constraints *ir.Constraints) bool {
 	if constraints == nil || !valueType.Valid() {
 		return false
 	}

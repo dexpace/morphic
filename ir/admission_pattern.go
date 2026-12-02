@@ -28,14 +28,14 @@ type patternMatcher struct {
 // patternMatchers holds each pattern a reader has read, for its life.
 type patternMatchers map[string]patternMatcher
 
-// patternVerdict judges text against an ECMA-262 pattern as a RegExp
+// patternAnswer judges text against an ECMA-262 pattern as a RegExp
 // written without flags tests it, a search for a match anywhere in it: yes or
 // no where the pattern lies in the subset Go's regexp reads alike, text holds
 // no character past the Basic Multilingual Plane, which ECMA-262 reads as two
 // code units, and the judgment's work is within maxPatternWork, and unknown
 // otherwise. matchers holds what earlier judgments read, and nil compiles the
 // pattern afresh.
-func patternVerdict(pattern, text string, matchers patternMatchers) verdict {
+func patternAnswer(pattern, text string, matchers patternMatchers) admissionAnswer {
 	if !basicMultilingual(text) {
 		return undecided()
 	}
@@ -43,7 +43,7 @@ func patternVerdict(pattern, text string, matchers patternMatchers) verdict {
 	if read.matcher == nil || read.size > maxPatternWork/(len(text)+1) {
 		return undecided()
 	}
-	return verdictOf(read.matcher.MatchString(text))
+	return answerOf(read.matcher.MatchString(text))
 }
 
 // matcher returns what is held of pattern, reading each pattern once for the

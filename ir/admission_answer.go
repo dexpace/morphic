@@ -11,21 +11,21 @@ import (
 	"unicode/utf8"
 )
 
-// verdict is one judgment a [ValueAdmissionReader] makes: its answer, and for
+// admissionAnswer is one judgment a [ValueAdmissionReader] makes: its answer, and for
 // a no whether it rests only on members a model closed after composition does
 // not evaluate, which an anyOf's other variants may (unevaluatedOnly).
-type verdict struct {
+type admissionAnswer struct {
 	admission       Admission
 	unevaluatedOnly bool
 }
 
 // admitted, refused and undecided are the three answers.
-func admitted() verdict  { return verdict{admission: AdmitsYes} }
-func refused() verdict   { return verdict{admission: AdmitsNo} }
-func undecided() verdict { return verdict{admission: AdmitsUnknown} }
+func admitted() admissionAnswer  { return admissionAnswer{admission: AdmitsYes} }
+func refused() admissionAnswer   { return admissionAnswer{admission: AdmitsNo} }
+func undecided() admissionAnswer { return admissionAnswer{admission: AdmitsUnknown} }
 
-// verdictOf is a yes or a no as ok says.
-func verdictOf(ok bool) verdict {
+// answerOf is a yes or a no as ok says.
+func answerOf(ok bool) admissionAnswer {
 	if ok {
 		return admitted()
 	}
@@ -35,10 +35,10 @@ func verdictOf(ok bool) verdict {
 // and is both judgments at once: no where either refuses, resting only on
 // members left unevaluated where every no does, unknown where either cannot
 // say, and otherwise yes.
-func (judged verdict) and(other verdict) verdict {
+func (judged admissionAnswer) and(other admissionAnswer) admissionAnswer {
 	switch {
 	case judged.admission == AdmitsNo || other.admission == AdmitsNo:
-		return verdict{admission: AdmitsNo,
+		return admissionAnswer{admission: AdmitsNo,
 			unevaluatedOnly: judged.leftUnevaluatedOrNotNo() && other.leftUnevaluatedOrNotNo()}
 	case judged.admission == AdmitsUnknown || other.admission == AdmitsUnknown:
 		return undecided()
@@ -49,25 +49,25 @@ func (judged verdict) and(other verdict) verdict {
 
 // leftUnevaluatedOrNotNo reports whether judged is no refusal, or one resting
 // only on members left unevaluated.
-func (judged verdict) leftUnevaluatedOrNotNo() bool {
+func (judged admissionAnswer) leftUnevaluatedOrNotNo() bool {
 	return judged.admission != AdmitsNo || judged.unevaluatedOnly
 }
 
-// capped is the judgment where a fact the reader cannot read bears on it: a
+// yesToUnknown is the judgment where a fact the reader cannot read bears on it: a
 // yes is unknown, and a no stays a no.
-func (judged verdict) capped() verdict {
+func (judged admissionAnswer) yesToUnknown() admissionAnswer {
 	if judged.admission == AdmitsYes {
 		return undecided()
 	}
 	return judged
 }
 
-// keptEntryVerdict judges value against the entries unmodeled keeps, in key
+// keptEntryAnswer judges value against the entries unmodeled keeps, in key
 // order: an entry validating what the IR does not model, or a degraded one,
 // makes a yes unknown; a no_ir_home entry is sourceFormats' to judge; any other
 // asserts nothing of a value. A node keeping none, as most do, costs no
 // allocation.
-func keptEntryVerdict(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions, value *Value) verdict {
+func keptEntryAnswer(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions, value *Value) admissionAnswer {
 	judged := admitted()
 	if len(unmodeled) == 0 {
 		return judged
@@ -76,7 +76,7 @@ func keptEntryVerdict(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions,
 		entry := unmodeled[key]
 		switch entry.Reason {
 		case ReasonValidationOnly, ReasonDegradedLowering:
-			judged = judged.capped()
+			judged = judged.yesToUnknown()
 		case ReasonNoIRHome:
 			judged = judged.and(askKeptEntry(sourceFormats, key, entry, value))
 		case ReasonVendorExtension, ReasonOutOfScope:
@@ -87,34 +87,34 @@ func keptEntryVerdict(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions,
 
 // askKeptEntry is sourceFormats' judgment of value against a kept no_ir_home
 // entry, unknown where there is no source format to ask.
-func askKeptEntry(sourceFormats SourceFormatAdmissions, key string, entry UnmodeledEntry, value *Value) verdict {
+func askKeptEntry(sourceFormats SourceFormatAdmissions, key string, entry UnmodeledEntry, value *Value) admissionAnswer {
 	if sourceFormats == nil {
 		return undecided()
 	}
-	return verdict{admission: sourceFormats.AdmitsUnderUnmodeledEntry(key, entry, *value)}
+	return admissionAnswer{admission: sourceFormats.AdmitsUnderUnmodeledEntry(key, entry, *value)}
 }
 
 // askEncoding is sourceFormats' judgment of value against an encoding, unknown
 // where there is no source format to ask.
-func askEncoding(sourceFormats SourceFormatAdmissions, encoding *Encoding, value *Value) verdict {
+func askEncoding(sourceFormats SourceFormatAdmissions, encoding *Encoding, value *Value) admissionAnswer {
 	if sourceFormats == nil {
 		return undecided()
 	}
-	return verdict{admission: sourceFormats.AdmitsUnderEncoding(encoding, *value)}
+	return admissionAnswer{admission: sourceFormats.AdmitsUnderEncoding(encoding, *value)}
 }
 
-// intersectionVerdict judges value against an intersection of bounds: no where
+// intersectionAnswer judges value against an intersection of bounds: no where
 // an agreeing keyword refuses it, unknown where a conflicting keyword applies
 // to a value of its kind and it would otherwise say yes. patterns holds the
 // patterns read before.
-func intersectionVerdict(bounds ConstraintIntersection, value *Value, depth int, patterns patternMatchers) verdict {
+func intersectionAnswer(bounds ConstraintIntersection, value *Value, depth int, patterns patternMatchers) admissionAnswer {
 	if bounds.conflicting == 0 {
-		return constraintsVerdict(bounds.constraints, value, depth, patterns)
+		return constraintsAnswer(bounds.constraints, value, depth, patterns)
 	}
-	judged := constraintsVerdict(bounds.AgreedConstraints(), value, depth, patterns)
+	judged := constraintsAnswer(bounds.AgreedConstraints(), value, depth, patterns)
 	for _, keyword := range bounds.ConflictingKeywords() {
 		if keyword.Binds(value.Kind) {
-			judged = judged.capped()
+			judged = judged.yesToUnknown()
 		}
 	}
 	return judged
@@ -128,41 +128,41 @@ func intersectionVerdict(bounds ConstraintIntersection, value *Value, depth int,
 // kind saying nothing. Nil constraints admit every value. It compiles a
 // pattern for each call.
 func ConstraintsAdmit(constraints *Constraints, value Value) Admission {
-	return constraintsVerdict(constraints, &value, 0, nil).admission
+	return constraintsAnswer(constraints, &value, 0, nil).admission
 }
 
-// constraintsVerdict judges value against every keyword of constraints that
-// bounds a value of its kind: a bound, a count or a pattern (patternVerdict)
+// constraintsAnswer judges value against every keyword of constraints that
+// bounds a value of its kind: a bound, a count or a pattern (patternAnswer)
 // excluding it refuses it, a pattern beside bytes, a precision or a scale,
 // which ir does not read, answers unknown, and a keyword of another kind says
 // nothing. patterns holds the patterns read before, nil where none are held.
-func constraintsVerdict(constraints *Constraints, value *Value, depth int, patterns patternMatchers) verdict {
+func constraintsAnswer(constraints *Constraints, value *Value, depth int, patterns patternMatchers) admissionAnswer {
 	if constraints == nil {
 		return admitted()
 	}
 	switch value.Kind {
 	case ValueNumber, ValueInfinity, ValueNegativeInfinity, ValueNaN:
-		return numberVerdict(constraints, value)
+		return numberAnswer(constraints, value)
 	case ValueString, ValueSymbol:
-		judged := verdictOf(within(int64(utf8.RuneCountInString(value.String)), constraints.MinLength, constraints.MaxLength))
+		judged := answerOf(within(int64(utf8.RuneCountInString(value.String)), constraints.MinLength, constraints.MaxLength))
 		if constraints.Pattern != "" {
-			judged = judged.and(patternVerdict(constraints.Pattern, value.String, patterns))
+			judged = judged.and(patternAnswer(constraints.Pattern, value.String, patterns))
 		}
 		return judged
 	case ValueBytes:
-		judged := verdictOf(within(int64(len(value.Bytes)), constraints.MinLength, constraints.MaxLength))
+		judged := answerOf(within(int64(len(value.Bytes)), constraints.MinLength, constraints.MaxLength))
 		if constraints.Pattern != "" {
 			judged = judged.and(undecided())
 		}
 		return judged
 	case ValueList:
-		judged := verdictOf(within(int64(len(value.List)), constraints.MinItems, constraints.MaxItems))
+		judged := answerOf(within(int64(len(value.List)), constraints.MinItems, constraints.MaxItems))
 		if constraints.UniqueItems {
-			judged = judged.and(distinctVerdict(value.List, depth))
+			judged = judged.and(distinctAnswer(value.List, depth))
 		}
 		return judged
 	case ValueObject:
-		return verdictOf(within(int64(len(value.Object)), constraints.MinProperties, constraints.MaxProperties))
+		return answerOf(within(int64(len(value.Object)), constraints.MinProperties, constraints.MaxProperties))
 	case ValueNull, ValueBool, ValueRefKind, ValueConstructor:
 		return admitted()
 	default:
@@ -170,11 +170,11 @@ func constraintsVerdict(constraints *Constraints, value *Value, depth int, patte
 	}
 }
 
-// numberVerdict judges a number, an infinity or NaN against the numeric
+// numberAnswer judges a number, an infinity or NaN against the numeric
 // keywords of constraints: each bound (numericOrder), then multipleOf
-// (multipleOfVerdict), and a precision or a scale, which ir does not read, as
+// (multipleOfAnswer), and a precision or a scale, which ir does not read, as
 // unknown. A bound or a number no Decimal holds is unknown too.
-func numberVerdict(constraints *Constraints, value *Value) verdict {
+func numberAnswer(constraints *Constraints, value *Value) admissionAnswer {
 	var decimal Decimal
 	if value.Kind == ValueNumber {
 		read, err := value.Number.Decimal()
@@ -202,13 +202,13 @@ func numberVerdict(constraints *Constraints, value *Value) verdict {
 			continue
 		}
 		order, ordered := numericOrder(value.Kind, decimal, limit)
-		judged = judged.and(verdictOf(ordered && bound.holds(order)))
+		judged = judged.and(answerOf(ordered && bound.holds(order)))
 	}
 	if constraints.MultipleOf != nil {
-		judged = judged.and(multipleOfVerdict(*constraints.MultipleOf, value.Kind, decimal))
+		judged = judged.and(multipleOfAnswer(*constraints.MultipleOf, value.Kind, decimal))
 	}
 	if constraints.Precision != nil || constraints.Scale != nil {
-		judged = judged.capped()
+		judged = judged.yesToUnknown()
 	}
 	return judged
 }
@@ -226,18 +226,18 @@ func numericOrder(kind ValueKind, decimal, limit Decimal) (order int, ordered bo
 	case ValueNegativeInfinity:
 		return -1, true
 	case ValueNaN, ValueNull, ValueBool, ValueString, ValueBytes, ValueSymbol, ValueList, ValueObject, ValueRefKind, ValueConstructor:
-		// numberVerdict asks of a number, an infinity or NaN alone.
+		// numberAnswer asks of a number, an infinity or NaN alone.
 		return 0, false
 	default:
 		return 0, false
 	}
 }
 
-// multipleOfVerdict judges a value of kind, decimal where it is a number,
+// multipleOfAnswer judges a value of kind, decimal where it is a number,
 // against the step multipleOf: a number as MultipleOfAdmits says, and an
 // infinity or NaN, which no division by a step makes an integer, refused. A
 // step no Decimal holds is unknown.
-func multipleOfVerdict(multipleOf BigVal, kind ValueKind, decimal Decimal) verdict {
+func multipleOfAnswer(multipleOf BigVal, kind ValueKind, decimal Decimal) admissionAnswer {
 	step, err := multipleOf.Decimal()
 	switch {
 	case err != nil:
@@ -245,7 +245,7 @@ func multipleOfVerdict(multipleOf BigVal, kind ValueKind, decimal Decimal) verdi
 	case kind != ValueNumber:
 		return refused()
 	default:
-		return verdict{admission: MultipleOfAdmits(step, decimal)}
+		return admissionAnswer{admission: MultipleOfAdmits(step, decimal)}
 	}
 }
 
@@ -255,9 +255,9 @@ func within(n int64, low, high *int64) bool {
 	return (low == nil || n >= *low) && (high == nil || n <= *high)
 }
 
-// distinctVerdict judges whether no two of values are one JSON value: unknown
+// distinctAnswer judges whether no two of values are one JSON value: unknown
 // where one cannot be spelled canonically (canonicalValue).
-func distinctVerdict(values []Value, depth int) verdict {
+func distinctAnswer(values []Value, depth int) admissionAnswer {
 	seen := make(map[string]bool, len(values))
 	for i := range values {
 		spelled, ok := canonicalValue(&values[i], depth+1)
@@ -272,20 +272,20 @@ func distinctVerdict(values []Value, depth int) verdict {
 	return admitted()
 }
 
-// sameValueVerdict judges whether a and b are one JSON value, a number by its
+// sameValueAnswer judges whether a and b are one JSON value, a number by its
 // magnitude and an object whatever its members' order: unknown where either
 // cannot be spelled canonically. Two scalars compare as their spellings would,
 // without spelling them (sameScalar).
-func sameValueVerdict(a, b *Value, depth int) verdict {
+func sameValueAnswer(a, b *Value, depth int) admissionAnswer {
 	if same, compared := sameScalar(a, b); compared {
-		return verdictOf(same)
+		return answerOf(same)
 	}
 	x, okX := canonicalValue(a, depth)
 	y, okY := canonicalValue(b, depth)
 	if !okX || !okY {
 		return undecided()
 	}
-	return verdictOf(x == y)
+	return answerOf(x == y)
 }
 
 // CanonicalValueSpelling spells value as one JSON text whatever its spelling,
