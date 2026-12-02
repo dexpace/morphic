@@ -221,8 +221,8 @@
 - **Why.** `pgrep -P` missed a `gtimeout` that `xargs` started, and a loop whose listed `gtimeout`
   was killed started another (#2379).
 - **Probe.** With `k` defined, `bash -c 'echo 1 | xargs -I{} timeout 30 sleep 29' & sleep 1; kill -STOP $!; k $!`
-  (on macOS, `gtimeout`) prints three pids where `pgrep -P $!` prints one, `xargs`'s; end them by
-  the Rule's `kill -KILL`, as they stay stopped.
+  (on macOS, `gtimeout` from `coreutils`) prints three pids where `pgrep -P $!` prints one,
+  `xargs`'s; end them by the Rule's `kill -KILL`, as they stay stopped.
 
 ## Spell a class in `git grep -E` the POSIX way, and control every zero
 `git-grep-posix-classes`
