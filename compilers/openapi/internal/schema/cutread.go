@@ -24,7 +24,7 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		return refinementDecision{}
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.capped }):
 		return refinementDecision{outcome: decisionRefinesKeepingAllOfWhole,
-			refinement: refinement{refKeptReasons: make([]refKeptReason, len(comp.entries)), admittedTogether: admitted{kinds: kindAny}, held: admitted{kinds: kindAny}}}
+			refinement: refinement{refKeptReasons: make([]refKeptReason, len(comp.entries)), admittedTogether: admitted{kinds: kindAny}, loweredAdmits: admitted{kinds: kindAny}}}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
 	admissionReader.nullable = definesNullableFor(loweringContext, schema)
@@ -60,7 +60,7 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		}
 		return composed
 	}
-	refinementValue := refinement{refKeptReasons: make([]refKeptReason, entries), admittedTogether: whole, held: whole}
+	refinementValue := refinement{refKeptReasons: make([]refKeptReason, entries), admittedTogether: whole, loweredAdmits: whole}
 	out := refinementDecision{outcome: decisionRefines}
 	switch {
 	case len(left) == 1:

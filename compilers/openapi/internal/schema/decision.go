@@ -36,9 +36,9 @@ type refinement struct {
 	refKeptReasons []refKeptReason
 	// admittedTogether is what the conjuncts admit together.
 	admittedTogether admitted
-	// held is what the position lowers to admits, which decides what a keyword
-	// left unread loses.
-	held admitted
+	// loweredAdmits is what the position lowers to admits, which decides what a
+	// keyword left unread loses.
+	loweredAdmits admitted
 	// contradicts marks conjuncts sharing no value: a value set was elected
 	// before the composition they would otherwise lower to, or, for value sets
 	// sharing no member, no conjunct was (decideRefinement).
@@ -573,7 +573,7 @@ func nullIntersectionDecision(loweringContext lowering.Ctx, conjuncts []conjunct
 	for _, conjunct := range possiblePrincipals {
 		refKeptReasons[conjunct.entryIndex] = refNullIntersection
 	}
-	return refinementDecision{refinement: refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, held: admittedTogether}, outcome: decisionRefinesNullIntersection}
+	return refinementDecision{refinement: refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, loweredAdmits: admittedTogether}, outcome: decisionRefinesNullIntersection}
 }
 
 // composing returns the conjunct read elects where its conjuncts would
@@ -640,7 +640,7 @@ func (read refinementInputs) choosePrincipal(loweringContext lowering.Ctx, admis
 		// writes, so no order of the conjuncts decides it.
 		principal = leastSet(conjuncts)
 	}
-	refinementValue := refinement{refKeptReasons: refKeptReasons, admittedTogether: read.admittedTogether, held: heldBy(loweringContext, read.schema, principal),
+	refinementValue := refinement{refKeptReasons: refKeptReasons, admittedTogether: read.admittedTogether, loweredAdmits: loweredAdmitsOf(loweringContext, read.schema, principal),
 		contradicts: read.contradicts, sharesNoMember: empty, emptyEnumType: read.emptyEnumType, setsIntersect: setsIntersect}
 	refAt, readsThrough := readThrough(conjuncts, principal)
 	agreement := conjunctsAgree
@@ -1130,11 +1130,11 @@ func readThrough(conjuncts []conjunct, principal *conjunct) (annotation.Conjunct
 	return ref, found
 }
 
-// heldBy returns what the position schema, lowering to the conjunct
+// loweredAdmitsOf returns what the position schema, lowering to the conjunct
 // principal, admits: what the node an entry lowers to admits as schema's allOf
 // reads it (asLowered, composedEntryAdmission), and what the keywords beside
 // the allOf admit where none is the principal.
-func heldBy(loweringContext lowering.Ctx, schema *statement.Schema, principal *conjunct) admitted {
+func loweredAdmitsOf(loweringContext lowering.Ctx, schema *statement.Schema, principal *conjunct) admitted {
 	if principal.entry == nil {
 		return principal.read
 	}

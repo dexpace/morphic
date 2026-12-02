@@ -34,15 +34,15 @@ const KeptMappingKey = "openapi:discriminator/mapping"
 // supertype edge; the settlement itself only takes discriminators off models
 // and swaps a model left a map for its MapT.
 type modelDiscriminators struct {
-	held     map[ir.TypeID]*heldDiscriminator
+	stored   map[ir.TypeID]*storedDiscriminator
 	deferred bool
 	// admission is the settlement's value admission reader, built at its
 	// first question, which each route table's is Fresh of (valueAdmission).
 	admission *ir.ValueAdmissionReader
 }
 
-// heldDiscriminator is one model's discriminator as the store holds it.
-type heldDiscriminator struct {
+// storedDiscriminator is one model's discriminator as the store holds it.
+type storedDiscriminator struct {
 	c             lowering.Ctx
 	model         *ir.Model
 	schema        *statement.Schema // writes discriminator: the model's schema or an inline entry of its allOf
@@ -64,7 +64,7 @@ type namedBranch struct {
 // loweringContext shares.
 func modelDiscriminatorsOf(loweringContext lowering.Ctx) *modelDiscriminators {
 	return lowering.Settled(loweringContext, func() *modelDiscriminators {
-		return &modelDiscriminators{held: map[ir.TypeID]*heldDiscriminator{}}
+		return &modelDiscriminators{stored: map[ir.TypeID]*storedDiscriminator{}}
 	})
 }
 
@@ -76,7 +76,7 @@ func holdModelDiscriminator(loweringContext lowering.Ctx, ts *compile.Types, wri
 		return
 	}
 	store := modelDiscriminatorsOf(loweringContext)
-	store.held[model.ID] = &heldDiscriminator{c: loweringContext, model: model, schema: written.writer,
+	store.stored[model.ID] = &storedDiscriminator{c: loweringContext, model: model, schema: written.writer,
 		discriminator: written.discriminator, pointer: pointer + written.rel}
 	if !store.deferred {
 		store.deferred = true
@@ -87,8 +87,8 @@ func holdModelDiscriminator(loweringContext lowering.Ctx, ts *compile.Types, wri
 // forget drops what the store holds of model, a node a dry run built and
 // registered nowhere.
 func (s *modelDiscriminators) forget(model *ir.Model) {
-	if held, ok := s.held[model.ID]; ok && held.model == model {
-		delete(s.held, model.ID)
+	if stored, ok := s.stored[model.ID]; ok && stored.model == model {
+		delete(s.stored, model.ID)
 	}
 }
 
@@ -96,12 +96,12 @@ func (s *modelDiscriminators) forget(model *ir.Model) {
 // beside the union holder writes, kept verbatim, whose $ref branches it routes
 // by name (routesByName).
 func (s *modelDiscriminators) besideKeptUnion(loweringContext lowering.Ctx, id ir.TypeID, schema, holder *statement.Schema) {
-	held, ok := s.held[id]
+	stored, ok := s.stored[id]
 	if !ok {
 		return
 	}
-	held.besideUnion = true
-	held.branches = namedBranches(loweringContext, schema, holder)
+	stored.besideUnion = true
+	stored.branches = namedBranches(loweringContext, schema, holder)
 }
 
 // modelRouteSettlement judges every model discriminator of the run.
@@ -118,11 +118,11 @@ func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry, a
 	*discriminatorFactsCount(s.c)++
 	facts := irfacts.New(&ir.Document{Types: reg})
 	var diags []ir.Diagnostic
-	for _, id := range slices.Sorted(maps.Keys(s.store.held)) {
+	for _, id := range slices.Sorted(maps.Keys(s.store.stored)) {
 		if ctx.Err() != nil {
 			return diags
 		}
-		settled, asMap := s.store.held[id].settle(facts, reg, aliases)
+		settled, asMap := s.store.stored[id].settle(facts, reg, aliases)
 		diags = append(diags, settled...)
 		if asMap != nil {
 			reg[id] = asMap
@@ -136,7 +136,7 @@ func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry, a
 // discriminator whole where no route stays typed. It returns the MapT the
 // model's node is to become where that leaves it a map, nil otherwise. It
 // reads reg's alias chains through aliases.
-func (h *heldDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) ([]ir.Diagnostic, *ir.MapT) {
+func (h *storedDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) ([]ir.Diagnostic, *ir.MapT) {
 	if mt, isMap := reg[h.model.ID].(*ir.MapT); isMap && mt != nil {
 		return nil, nil
 	}
@@ -157,7 +157,7 @@ func (h *heldDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegi
 // typed, whole to its Unmodeled, which keeps it as every keeper of one does
 // (preserveSchemaKeyword), and returns the model's MapT where that leaves it a
 // map (ir.AsMap), which homes all the model did, nil otherwise.
-func (h *heldDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
+func (h *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
 	model := h.model
 	kept, diags := preserveSchemaKeyword(h.c, &model.Unmodeled, h.schema, "discriminator", ir.ReasonDegradedLowering, h.pointer)
 	if !kept {
@@ -176,7 +176,7 @@ func (h *heldDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
 // routeTable is one model discriminator's routes as its settlement builds
 // them.
 type routeTable struct {
-	held      *heldDiscriminator
+	stored    *storedDiscriminator
 	facts     *irfacts.DocumentFacts
 	reg       ir.TypeRegistry
 	aliases   *ir.AliasChainIndex // the index of reg's alias chains
@@ -196,12 +196,12 @@ type routeTable struct {
 	admission *ir.ValueAdmissionReader
 }
 
-// newRouteTable starts the table of h's discriminator, reading reg's alias
+// newRouteTable starts the table of stored's discriminator, reading reg's alias
 // chains through aliases.
-func newRouteTable(h *heldDiscriminator, facts *irfacts.DocumentFacts, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) *routeTable {
-	table := &routeTable{held: h, facts: facts, reg: reg, aliases: aliases, disc: h.model.Discriminator, property: h.discriminator.PropertyName,
+func newRouteTable(stored *storedDiscriminator, facts *irfacts.DocumentFacts, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) *routeTable {
+	table := &routeTable{stored: stored, facts: facts, reg: reg, aliases: aliases, disc: stored.model.Discriminator, property: stored.discriminator.PropertyName,
 		spelled: map[string]bool{}, kept: map[string]string{}, keptIDs: map[string]ir.TypeID{}, byEntry: map[ir.TypeID]bool{}, byName: map[ir.TypeID]string{}}
-	for _, entry := range h.discriminator.Mapping {
+	for _, entry := range stored.discriminator.Mapping {
 		table.spelled[entry.Value] = true
 	}
 	return table
@@ -211,7 +211,7 @@ func newRouteTable(h *heldDiscriminator, facts *irfacts.DocumentFacts, reg ir.Ty
 // never Abstract here, or a subtype of it (ir.Supertypes, which counts no
 // mixin).
 func (t *routeTable) routes(target ir.TypeID) bool {
-	model := t.held.model
+	model := t.stored.model
 	return (target == model.ID && !model.Abstract) || t.facts.IsSubtype(target, model.ID)
 }
 
@@ -225,7 +225,7 @@ func (t *routeTable) empty() bool {
 // collects the types the rest route to.
 func (t *routeTable) judge() {
 	written := map[string]string{}
-	for _, entry := range t.held.discriminator.Mapping {
+	for _, entry := range t.stored.discriminator.Mapping {
 		written[entry.Value] = entry.Target
 	}
 	for _, key := range slices.Sorted(maps.Keys(t.disc.Mapping)) {
@@ -239,7 +239,7 @@ func (t *routeTable) judge() {
 		t.lost++
 	}
 	if t.disc.Default != "" && !t.routes(t.disc.Default) {
-		t.keptDef, t.keptDefID = t.held.discriminator.DefaultMapping, t.disc.Default
+		t.keptDef, t.keptDefID = t.stored.discriminator.DefaultMapping, t.disc.Default
 		t.disc.Default = ""
 		t.lost++
 	}
@@ -252,12 +252,12 @@ func (t *routeTable) judge() {
 // subtype the entry document declares as a component. A branch naming any
 // other type is set aside, its route lost.
 func (t *routeTable) nameRoutes() {
-	model := t.held.model
-	if name, ok := entryComponentName(t.held.c, t.reg, model.ID); ok && !model.Abstract {
+	model := t.stored.model
+	if name, ok := entryComponentName(t.stored.c, t.reg, model.ID); ok && !model.Abstract {
 		t.byName[model.ID] = name
 	}
-	if t.held.besideUnion {
-		for _, branch := range t.held.branches {
+	if t.stored.besideUnion {
+		for _, branch := range t.stored.branches {
 			if !t.routes(branch.id) {
 				t.branchOut = append(t.branchOut, branch)
 				t.lost++
@@ -268,7 +268,7 @@ func (t *routeTable) nameRoutes() {
 		return
 	}
 	for _, sub := range t.facts.Subtypes(model.ID) {
-		if name, ok := entryComponentName(t.held.c, t.reg, sub); ok && sub != model.ID {
+		if name, ok := entryComponentName(t.stored.c, t.reg, sub); ok && sub != model.ID {
 			t.byName[sub] = name
 		}
 	}
@@ -305,7 +305,7 @@ func (t *routeTable) route() {
 		t.routeName(id, fixedTags[id])
 	}
 	if t.inferred {
-		model := t.held.model
+		model := t.stored.model
 		model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
 	}
 }
@@ -362,7 +362,7 @@ func (t *routeTable) decodeOnly(tag string, id ir.TypeID) {
 // none or where the policy is off.
 func (t *routeTable) fixedTagsOfRouted() map[ir.TypeID][]string {
 	fixedTags := map[ir.TypeID][]string{}
-	if !t.held.c.DiscriminatorInference.Honours() {
+	if !t.stored.c.DiscriminatorInference.Honours() {
 		return fixedTags
 	}
 	for id := range t.byEntry {
@@ -389,7 +389,7 @@ func (t *routeTable) fixedTagsOf(id ir.TypeID) []string {
 // it out, or a declaration of the member refuses it as a value
 // (declarationRefuses).
 func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
-	if !t.held.c.DiscriminatorInference.Honours() {
+	if !t.stored.c.DiscriminatorInference.Honours() {
 		return false
 	}
 	return !t.tagOf(id).admits(name) || t.declarationRefuses(id, name)
@@ -421,7 +421,7 @@ func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
 	if t.admission != nil {
 		return t.admission
 	}
-	store := modelDiscriminatorsOf(t.held.c)
+	store := modelDiscriminatorsOf(t.stored.c)
 	if store.admission == nil {
 		store.admission = merge.NewFoldValueAdmissionReader(t.reg.Lookup, t.aliases)
 	}
@@ -433,22 +433,22 @@ func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
 func (t *routeTable) tagOf(id ir.TypeID) tagSet {
 	flat := ir.FlattenedProperties(t.reg, id)
 	member, declared := flatMember(flat, t.property)
-	return readingsOf(t.held.c).object(tagRegistry{types: t.reg, aliases: t.aliases}, flat, member, declared, t.property)
+	return readingsOf(t.stored.c).object(tagRegistry{types: t.reg, aliases: t.aliases}, flat, member, declared, t.property)
 }
 
 // keep keeps what judge set aside verbatim on the model, the entries under
 // one object as the source's mapping writes them, and reports each.
 func (t *routeTable) keep() []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	at := t.held.pointer + ids.Ptr("discriminator")
-	model := t.held.model
+	at := t.stored.pointer + ids.Ptr("discriminator")
+	model := t.stored.model
 	if len(t.kept) > 0 {
 		raw, err := json.Marshal(t.kept, json.Deterministic(true))
 		if err == nil {
-			preserveRoute(&model.Unmodeled, KeptMappingKey, raw, t.held.c.Place().At(at+ids.Ptr("mapping")))
+			preserveRoute(&model.Unmodeled, KeptMappingKey, raw, t.stored.c.Place().At(at+ids.Ptr("mapping")))
 		}
 		for _, key := range slices.Sorted(maps.Keys(t.kept)) {
-			diags = append(diags, t.held.c.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at+ids.Ptr("mapping", key),
+			diags = append(diags, t.stored.c.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at+ids.Ptr("mapping", key),
 				"the mapping routes %q to %s, which is neither the model holding the discriminator nor a subtype of it; "+
 					"the entry is kept verbatim under Unmodeled, the other routes typed", key, strconv.Quote(t.kept[key])))
 		}
@@ -456,15 +456,15 @@ func (t *routeTable) keep() []ir.Diagnostic {
 	if t.keptDef != "" {
 		raw, err := json.Marshal(t.keptDef)
 		if err == nil {
-			preserveRoute(&model.Unmodeled, "openapi:discriminator/defaultMapping", raw, t.held.c.Place().At(at+ids.Ptr("defaultMapping")))
+			preserveRoute(&model.Unmodeled, "openapi:discriminator/defaultMapping", raw, t.stored.c.Place().At(at+ids.Ptr("defaultMapping")))
 		}
-		diags = append(diags, t.held.c.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at+ids.Ptr("defaultMapping"),
+		diags = append(diags, t.stored.c.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at+ids.Ptr("defaultMapping"),
 			"the defaultMapping names %s, which is neither the model holding the discriminator nor a subtype of it; "+
 				"it is kept verbatim under Unmodeled, the other routes typed", strconv.Quote(t.keptDef)))
 	}
 	t.recordKeptRoutes(at)
 	for _, branch := range t.branchOut {
-		diags = append(diags, t.held.c.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, branch.at,
+		diags = append(diags, t.stored.c.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, branch.at,
 			"the discriminator beside this union routes this branch by its component name, %q, which names a type "+
 				"that is neither the model holding the discriminator nor a subtype of it; no route is written for it",
 			branch.name))
@@ -476,8 +476,8 @@ func (t *routeTable) keep() []ir.Diagnostic {
 // entries keep kept them under below at, the discriminator's pointer, so each
 // kept entry's Targets name them (ReferenceLandings).
 func (t *routeTable) recordKeptRoutes(at jsontext.Pointer) {
-	trackers := runTrackersOf(t.held.c)
-	source := t.held.c.Place().Source
+	trackers := runTrackersOf(t.stored.c)
+	source := t.stored.c.Place().Source
 	if len(t.kept) > 0 {
 		landings := make([]Landing, 0, len(t.kept))
 		for _, key := range slices.Sorted(maps.Keys(t.kept)) {

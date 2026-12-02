@@ -632,7 +632,7 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 		admittedTogether = admittedTogether.and(conjunct.read)
 	}
 	principal := &conjuncts[at]
-	refinementValue := refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, held: heldBy(loweringContext, schema, principal), besideRef: read}
+	refinementValue := refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, loweredAdmits: loweredAdmitsOf(loweringContext, schema, principal), besideRef: read}
 	refAt, readsThrough := readThrough(conjuncts, principal)
 	return refinementDecision{refinement: refinementValue, principalAt: principal.entryIndex, refAt: refAt, outcome: decisionRefines, hasPrincipal: true, readsThrough: readsThrough}, true
 }

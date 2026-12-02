@@ -153,9 +153,9 @@ type declarationSet struct {
 // the first time it is asked for and kept, so every claim restating the place
 // shares one reading.
 type place struct {
-	decls []*statement.Statement
-	held  *admitted
-	inner *declarationSet
+	decls          []*statement.Statement
+	admitsTogether *admitted
+	inner          *declarationSet
 }
 
 // newDeclarationSet returns an empty set, the one form property can be asked
@@ -209,14 +209,14 @@ func declarationsOf(admissionReaderValue *admissionReader, schema *statement.Sch
 // admits returns what p's declarations admit together, as admissionReaderValue
 // reads them, read once.
 func (p *place) admits(admissionReaderValue *admissionReader) admitted {
-	if p.held == nil {
-		held := lowered(admissionReaderValue, p.decls[0])
+	if p.admitsTogether == nil {
+		admitsTogether := lowered(admissionReaderValue, p.decls[0])
 		for _, schemaStatement := range p.decls[1:] {
-			held = held.and(lowered(admissionReaderValue, schemaStatement))
+			admitsTogether = admitsTogether.and(lowered(admissionReaderValue, schemaStatement))
 		}
-		p.held = &held
+		p.admitsTogether = &admitsTogether
 	}
-	return *p.held
+	return *p.admitsTogether
 }
 
 // declares returns what p's declarations declare together, as declarationsOf

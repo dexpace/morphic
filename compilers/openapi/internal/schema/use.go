@@ -202,7 +202,7 @@ func readThroughAllOfReferenceOf(loweringContext lowering.Ctx, schema *statement
 		readThroughAllOfReferenceValue := readThroughAllOfReference{admits: refinement.admittedTogether}
 		if refinement.ref != nil {
 			readThroughAllOfReferenceValue.ref, readThroughAllOfReferenceValue.lost = refinement.ref.schema, !refinement.principalIs(*refinement.ref)
-			readThroughAllOfReferenceValue.narrows = readThroughAllOfReferenceValue.lost || refinement.held.narrowedTo(refinement.admittedTogether)
+			readThroughAllOfReferenceValue.narrows = readThroughAllOfReferenceValue.lost || refinement.loweredAdmits.narrowedTo(refinement.admittedTogether)
 		}
 		return readThroughAllOfReferenceValue, true
 	}

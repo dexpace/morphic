@@ -104,27 +104,27 @@ func TestDiscriminatorMapping_DefsValueNothingInternedIsHoistedAtItsOwnPosition(
 	}
 }
 
-// TestModelRouteSettlement_ReportsWhatItCannotSettle pins that a held
-// discriminator whose model the registry does not hold as stored, or which
-// lost its discriminator, is announced rather than skipped: its routes would
-// otherwise be settled nowhere, unremarked. A nil map is no settled one.
+// TestModelRouteSettlement_ReportsWhatItCannotSettle pins that a stored
+// discriminator whose model the registry does not hold as the store does, or
+// which lost its discriminator, is announced rather than skipped: its routes
+// would otherwise be settled nowhere, unremarked. A nil map is no settled one.
 func TestModelRouteSettlement_ReportsWhatItCannotSettle(t *testing.T) {
 	t.Parallel()
-	stored := &ir.Model{ID: "type/ghost"}
+	ghostModel := &ir.Model{ID: "type/ghost"}
 	for name, reg := range map[string]ir.TypeRegistry{
 		"model missing":          {"type/other": &ir.Model{ID: "type/other"}},
 		"another model":          {"type/ghost": &ir.Model{ID: "type/ghost", Discriminator: &ir.Discriminator{PropertyName: "k"}}},
 		"no model":               {"type/ghost": &ir.Scalar{ID: "type/ghost"}},
 		"nil map":                {"type/ghost": (*ir.MapT)(nil)},
-		"the discriminator gone": {"type/ghost": stored},
+		"the discriminator gone": {"type/ghost": ghostModel},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-			held := &heldDiscriminator{c: serviceContext.Ctx, model: stored, pointer: "/components/schemas/Ghost",
+			stored := &storedDiscriminator{c: serviceContext.Ctx, model: ghostModel, pointer: "/components/schemas/Ghost",
 				discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-			diags, asMap := held.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
+			diags, asMap := stored.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 
 			assert.Nil(t, asMap)
 			require.Len(t, diags, 1)
@@ -142,11 +142,11 @@ func TestModelRouteSettlement_AsksTheContextBetweenModels(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
 	reg := ir.TypeRegistry{"type/other": &ir.Model{ID: "type/other"}}
-	store := &modelDiscriminators{held: map[ir.TypeID]*heldDiscriminator{}}
+	store := &modelDiscriminators{stored: map[ir.TypeID]*storedDiscriminator{}}
 	for _, id := range []ir.TypeID{"type/a", "type/b"} {
 		model := &ir.Model{ID: id, Discriminator: &ir.Discriminator{PropertyName: "k", Mapping: map[string]ir.TypeID{"o": "type/other"}}}
 		reg[id] = model
-		store.held[id] = &heldDiscriminator{c: serviceContext.Ctx, model: model, pointer: "/components/schemas/" + jsontext.Pointer(id),
+		store.stored[id] = &storedDiscriminator{c: serviceContext.Ctx, model: model, pointer: "/components/schemas/" + jsontext.Pointer(id),
 			discriminator: &statement.Discriminator{PropertyName: "k", Mapping: []statement.MappingEntry{{Value: "o", Target: "Other"}}}}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -164,11 +164,11 @@ func TestModelRouteSettlement_AsksTheContextBetweenModels(t *testing.T) {
 func TestModelDiscriminators_ForgetsOnlyTheNodeItWasHanded(t *testing.T) {
 	t.Parallel()
 	held := &ir.Model{ID: "type/pet"}
-	store := &modelDiscriminators{held: map[ir.TypeID]*heldDiscriminator{"type/pet": {model: held}}}
+	store := &modelDiscriminators{stored: map[ir.TypeID]*storedDiscriminator{"type/pet": {model: held}}}
 	store.forget(&ir.Model{ID: "type/pet"})
-	assert.Contains(t, store.held, ir.TypeID("type/pet"), "another node of the ID leaves it held")
+	assert.Contains(t, store.stored, ir.TypeID("type/pet"), "another node of the ID leaves it held")
 	store.forget(held)
-	assert.NotContains(t, store.held, ir.TypeID("type/pet"), "the node it was handed is forgotten")
+	assert.NotContains(t, store.stored, ir.TypeID("type/pet"), "the node it was handed is forgotten")
 }
 
 // TestModelRouteSettlement_LeavesASettledMapAlone pins a model a settlement
@@ -179,10 +179,10 @@ func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 	mt := &ir.MapT{ID: "type/pet", Value: ir.TypeRef{Target: "type/primitive/string"}}
 	reg := ir.TypeRegistry{"type/pet": mt}
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	held := &heldDiscriminator{c: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
+	stored := &storedDiscriminator{c: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
 		discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-	diags, asMap := held.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
+	diags, asMap := stored.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 	assert.Empty(t, diags)
 	assert.Nil(t, asMap, "nothing is swapped again")
 	assert.Same(t, mt, reg["type/pet"], "the map is left in place")

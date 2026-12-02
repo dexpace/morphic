@@ -584,16 +584,16 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 	if refinementValue.besideRef.consumes(schema, key) {
 		return true
 	}
-	if (refinementValue.sharesNoMember || refinementValue.setsIntersect || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
+	if (refinementValue.sharesNoMember || refinementValue.setsIntersect || !refinementValue.loweredAdmits.reachable()) && (key == "enum" || key == "const") {
 		// Sets sharing no member are each kept, though an empty one, within
 		// every set, says them all.
 		return false
 	}
 	if key == "nullable" {
-		held := refinementValue.held
-		return !held.fixed && held.kinds == kindNull && nullableRead(admissionReaderValue.c, schema)
+		loweredAdmits := refinementValue.loweredAdmits
+		return !loweredAdmits.fixed && loweredAdmits.kinds == kindNull && nullableRead(admissionReaderValue.c, schema)
 	}
-	if admissionReaderValue.holds(refinementValue.held, schema, key) || saysTheIdiomsNull(admissionReaderValue.c, position, schema, key) {
+	if admissionReaderValue.holds(refinementValue.loweredAdmits, schema, key) || saysTheIdiomsNull(admissionReaderValue.c, position, schema, key) {
 		return true
 	}
 	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {

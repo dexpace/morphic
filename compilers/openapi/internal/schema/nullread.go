@@ -173,9 +173,9 @@ var structureKeywords = []string{"properties", "items", "prefixItems", "addition
 // (nullBranch); admitted and held by the variants where another branch admits
 // it; and silent otherwise. Where the union lifts a branch beside one other,
 // it collapses to the reference to that one, which holds the null it admits
-// (docs/compilers/openapi.md#union-null-variant), so held counts it there.
+// (docs/compilers/openapi.md#union-null-variant), so asLowered counts it there.
 func branchesNull(loweringContext lowering.Ctx, branches []statement.Subschema, verdictOf func(*statement.Statement) nullVerdictReadings) nullVerdictReadings {
-	declared, lenient, held := branchesRead{forbid: true}, branchesRead{forbid: true}, branchesRead{forbid: true}
+	declared, lenient, asLowered := branchesRead{forbid: true}, branchesRead{forbid: true}, branchesRead{forbid: true}
 	liftedCount := 0
 	for _, branch := range branches {
 		branchStatement := loweringContext.Statements().Subschema(branch)
@@ -183,12 +183,12 @@ func branchesNull(loweringContext lowering.Ctx, branches []statement.Subschema, 
 		lifted := inlineBranch(branchStatement) && leavesOnlyNull(loweringContext, branchStatement.Schema) && verdict.admits(loweringContext)
 		declared.add(verdict.asDeclared, lifted)
 		lenient.add(verdict.underInference, lifted)
-		held.add(verdict.asLowered, lifted)
+		asLowered.add(verdict.asLowered, lifted)
 		if lifted {
 			liftedCount++
 		}
 	}
-	out := nullVerdictReadings{asDeclared: declared.verdict(), underInference: lenient.verdict(), asLowered: held.verdict()}
+	out := nullVerdictReadings{asDeclared: declared.verdict(), underInference: lenient.verdict(), asLowered: asLowered.verdict()}
 	if liftedCount > 0 && len(branches)-liftedCount == 1 && out.asLowered == nullAdmittedByVariants {
 		out.asLowered = nullAdmittedByReference
 	}
