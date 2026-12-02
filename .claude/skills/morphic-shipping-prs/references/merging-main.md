@@ -329,18 +329,16 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 `apply-the-other-diff-onto-the-head`
 
 - **Rule.** Where the head's diff applies nothing onto another PR's head
-  (`references/merging-main.md#failed-apply-without-markers`), apply the other PR's diff onto the
-  head, limited to the files the claim reads, bar those the other PR's own conflicts with `main`
-  touch:
-  `git diff --binary "origin/main...<other head>" -- <files> | git apply --3way`. Run the claim
-  there and report the tree as the head holding those files of the other PR; where this applies
-  nothing too, report that no test ran.
-- **Why.** On #2187's head `12624a768`, lacking three skills files, #2379's diff applied nothing,
-  while #2187's end-to-end tests applied onto #2379's head, where the skills' test-name check ran
-  (#2379).
-- **Probe.** At #2379's `45b722950`,
-  `git diff --binary 4a7a384c9...12624a768 -- compilers/openapi/e2e | git apply --3way` exits 0,
-  staging seven files.
+  (`references/merging-main.md#failed-apply-without-markers`), apply onto the head the other PR's
+  files the claim reads, test files included where it reads test names, bar those its own
+  conflicts with `main` touch, and run the claim, reporting the tree as the head holding them,
+  or, where nothing applies, that no test ran.
+- **Why.** #2379's diff applied nothing onto #2187's `12624a768`, which lacked three of its files;
+  without #2194's test files, its documents named missing tests (#2379).
+- **Probe.** At #2379's `963b839e4` on `main`'s `4a7a384c9`,
+  `git diff --binary "origin/main...<other head>" -- .claude CLAUDE.md docs compilers/openapi/e2e internal/archtest '*_test.go' $(git merge-tree --write-tree --name-only origin/main <other head> | sed '1d;/^$/,$d;s/^/:!/') | git apply --3way`
+  exits 0 for #2194's `b309c9c06` and #2187's `12624a768`, Upkeep's checks passing, and
+  failing without `'*_test.go'`.
 
 ## Run the skills' Upkeep checks on each trial merge of a skill edit
 `trial-merge-lints-the-skills`
