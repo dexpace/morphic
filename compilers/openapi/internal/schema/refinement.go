@@ -65,7 +65,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	named string,
 ) string {
 	switch {
-	case principal == nil && decisionOf(loweringContext, schema).nullJoint:
+	case principal == nil && decisionOf(loweringContext, schema).outcome == decisionRefinesNullJoint:
 		return nodeShape(ir.KindEnum)
 	case principal == nil:
 		return undecidedShape
@@ -110,7 +110,7 @@ func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []st
 	decision := decisionOf(loweringContext, schema)
 	// A principal the keywords beside the allOf are elects no entry, so the
 	// types are read here as where none is elected.
-	if _, electsEntry := namedEntry(decision.principal()); !decision.refines || electsEntry || decision.keepsAllOfWhole {
+	if _, electsEntry := namedEntry(decision.principal()); !decision.refines() || electsEntry || decision.outcome == decisionRefinesKeepingAllOfWhole {
 		return nil
 	}
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))

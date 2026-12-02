@@ -232,7 +232,7 @@ func throughRef(loweringContext lowering.Ctx, schema *statement.Schema) *stateme
 		}
 		return refs[0]
 	}
-	if decision := decisionOf(loweringContext, schema); decision.refines {
+	if decision := decisionOf(loweringContext, schema); decision.refines() {
 		i, readsThrough := namedEntry(decision.ref())
 		if !readsThrough {
 			return nil
@@ -457,7 +457,7 @@ func DecidingSchema(loweringContext lowering.Ctx, schema *statement.Schema) *sta
 	for range maxFallbackReferenceHops {
 		decision := decisionOf(loweringContext, schema)
 		i, electsEntry := namedEntry(decision.principal())
-		if !decision.refines || !electsEntry {
+		if !decision.refines() || !electsEntry {
 			// A principal the keywords beside the allOf are is schema's own.
 			break
 		}

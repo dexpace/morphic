@@ -365,7 +365,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	if st.of == nil {
 		bodyDiags = append(bodyDiags, keepLiftedNulls(loweringContext, schema, pointer, st, &built)...)
 	}
-	if st.of == nil && built.node != nil && !decisionOf(loweringContext, schema).refines {
+	if st.of == nil && built.node != nil && !decisionOf(loweringContext, schema).refines() {
 		// A refinement keeps them as it keeps what its conjuncts leave (keptUnion).
 		bodyDiags = append(bodyDiags, keepOwnUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 	}
@@ -482,7 +482,7 @@ func allOfComposes(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 	if !writesConjuncts(schema) {
 		return false
 	}
-	return !decisionOf(loweringContext, schema).refines
+	return !decisionOf(loweringContext, schema).refines()
 }
 
 // lower interns the inline schema at pointer and returns its builtPosition. An
@@ -612,7 +612,7 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
 	dispatchValue := dispatchOf(schema)
 	switch {
-	case decisionOf(loweringContext, schema).refines:
+	case decisionOf(loweringContext, schema).refines():
 		return dispatchValue.besideAllOf()
 	case bottom:
 		return dispatchValue.composing()
@@ -722,7 +722,7 @@ func (t typing) object() bool { return len(t.types) == 1 && t.types[0] == statem
 // the one reading of that: lowerTyping builds by it, and a reader asking ahead
 // of the build what will stand there reads it too (nodeHomes).
 func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
-	if decisionOf(loweringContext, schema).nullJoint {
+	if decisionOf(loweringContext, schema).outcome == decisionRefinesNullJoint {
 		return typing{by: byNullJoint}
 	}
 	if types := effectiveTypes(schema); len(types) > 0 {

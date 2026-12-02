@@ -157,23 +157,46 @@ type decision struct {
 	apart       []string
 	principalAt annotation.ConjunctIndex
 	refAt       annotation.ConjunctIndex
-	refines     bool
+	outcome     decisionOutcome
 	// elects marks a decision electing a principal, at principalAt, and
 	// readsThrough one naming the $ref entry a use reads on through, at refAt.
 	elects, readsThrough bool
-	// keepsAllOfWhole marks an allOf nesting past the flattening depth: the
-	// position is the top type keeping the allOf whole (entriesCut).
-	keepsAllOfWhole bool
-	// bottom marks conjuncts whose kinds share none as the election reads
-	// them, which bottomAt reads with the null the policy adds: the closed
-	// Model with no member keeping each (composeBottom).
-	bottom bool
 	// inferred marks a composition whose kinds the kind-inference policy read
 	// off its conjuncts (conjunctionKinds), as the Model they compose names.
 	inferred bool
-	// nullJoint marks conjuncts admitting null alone together: the position
-	// is the node `{type: 'null'}` lowers to (nullJointDecision).
-	nullJoint bool
+}
+
+// decisionOutcome is what a decision makes of a position's allOf.
+type decisionOutcome uint8
+
+const (
+	// decisionComposes composes the conjuncts.
+	decisionComposes decisionOutcome = iota
+	// decisionComposesBottom composes conjuncts whose kinds share none as the
+	// election reads them, which bottomAt reads with the null the policy
+	// adds: the closed Model with no member keeping each (composeBottom).
+	decisionComposesBottom
+	// decisionRefines refines: the position is a use of one conjunct, or of
+	// what the keywords beside the allOf say.
+	decisionRefines
+	// decisionRefinesKeepingAllOfWhole refines an allOf nesting past the
+	// flattening depth: the position is the top type keeping the allOf whole
+	// (entriesCut).
+	decisionRefinesKeepingAllOfWhole
+	// decisionRefinesNullJoint refines conjuncts admitting null alone
+	// together: the position is the node `{type: 'null'}` lowers to
+	// (nullJointDecision).
+	decisionRefinesNullJoint
+)
+
+// refines reports whether d refines rather than composes.
+func (d decision) refines() bool {
+	switch d.outcome {
+	case decisionRefines, decisionRefinesKeepingAllOfWhole, decisionRefinesNullJoint:
+		return true
+	default:
+		return false
+	}
 }
 
 // principal returns where the principal is among the conjuncts, and false
@@ -206,7 +229,7 @@ func namedEntry(at annotation.ConjunctIndex, named bool) (int, bool) {
 // the many readers of a schema share one reading wherever it is written.
 func refinementOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (refinement, bool) {
 	decision := decisionOf(loweringContext, schema)
-	if !decision.refines {
+	if !decision.refines() {
 		return refinement{}, false
 	}
 	refinementValue := decision.r
@@ -440,7 +463,7 @@ func decideBeforeTheJoint(loweringContext lowering.Ctx, schema *statement.Schema
 	if besideRefValue, ok := besideRefDecision(loweringContext, schema, comp, conjuncts); ok {
 		return besideRefValue, true
 	}
-	if !one && admissionReaderValue.incomplete() && !pastAlone(loweringContext, conjuncts, one) {
+	if !one && admissionReaderValue.incomplete() && !pastAlone(loweringContext, conjuncts) {
 		return cutRead(loweringContext, schema, conjuncts, len(comp.entries), budgetCut(admissionReaderValue)), true
 	}
 	return decision{}, false
@@ -489,7 +512,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	}
 	emptyEnumType := emptyEnumBeside(conjuncts)
 	contradicts := !one && principal == nil && emptyEnumType == "" && disjoint(joint, conjuncts)
-	if ref := notedRef(conjuncts); contradicts && principal == nil && ref != nil {
+	if ref := notedRef(conjuncts); contradicts && ref != nil {
 		// One reference with notes beside it is the reference, whatever its
 		// target admits, which the target reports.
 		principal, contradicts = ref, false
@@ -550,7 +573,7 @@ func nullJointDecision(loweringContext lowering.Ctx, conjuncts []conjunct, joint
 	for _, cj := range electable {
 		votes[cj.at] = refNullJoint
 	}
-	return decision{r: refinement{votes: votes, joint: joint, held: joint}, refines: true, nullJoint: true}
+	return decision{r: refinement{votes: votes, joint: joint, held: joint}, outcome: decisionRefinesNullJoint}
 }
 
 // composing returns the conjunct read elects where its conjuncts would
@@ -562,14 +585,17 @@ func nullJointDecision(loweringContext lowering.Ctx, conjuncts []conjunct, joint
 func (read electionRead) composing(loweringContext lowering.Ctx, admissionReaderValue *admissionReader) (*conjunct, decision, bool) {
 	emptySet := statesEmptySet(read.conjuncts)
 	if read.contradicts && !emptySet && (setsTypeNoEnum(read.joint) || pairsBottom(loweringContext, read.conjuncts)) {
-		return nil, decision{apart: apartNames(loweringContext, read.schema, read.comp, read.conjuncts, read.joint, true), bottom: true}, true
+		return nil, decision{apart: apartNames(loweringContext, read.schema, read.comp, read.conjuncts, read.joint, true), outcome: decisionComposesBottom}, true
 	}
 	principal := setElected(admissionReaderValue, read.schema, read.conjuncts)
 	if principal != nil || read.apart {
 		return principal, decision{}, false
 	}
-	bottom := read.contradicts && bodyKinds(admissionReaderValue, read.conjuncts) == 0 && !emptySet
-	return nil, decision{apart: read.names, bottom: bottom, inferred: read.inferred}, true
+	out := decision{apart: read.names, inferred: read.inferred}
+	if read.contradicts && bodyKinds(admissionReaderValue, read.conjuncts) == 0 && !emptySet {
+		out.outcome = decisionComposesBottom
+	}
+	return nil, out, true
 }
 
 // electionRead is what decide read of a position before it elects the
@@ -626,11 +652,10 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 	}
 	markBeaten(admissionReader, refinementValue.votes, electable, principal, agreement)
 	markNullAlone(admissionReader.c, read.schema, refinementValue.votes, electable, principal)
-	refines := !admissionReader.incomplete() || read.one || pastAlone(loweringContext, conjuncts, read.one)
-	if !refines {
+	if admissionReader.incomplete() && !read.one && !pastAlone(loweringContext, conjuncts) {
 		return cutRead(loweringContext, read.schema, conjuncts, len(read.comp.entries), budgetCut(admissionReader))
 	}
-	return decision{r: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, refines: refines, elects: true,
+	return decision{r: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, elects: true,
 		readsThrough: readsThrough}
 }
 
@@ -696,7 +721,7 @@ func bodyKinds(admissionReaderValue *admissionReader, conjuncts []conjunct) kind
 // policy reads (nullShared), which composes as the null a dialect's nullable
 // adds does. nullShared reads the decision, so it is asked here, after it.
 func bottomAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return decisionOf(loweringContext, schema).bottom && !nullShared(loweringContext, schema)
+	return decisionOf(loweringContext, schema).outcome == decisionComposesBottom && !nullShared(loweringContext, schema)
 }
 
 // statesEmptySet reports whether an inline conjunct states a value set with
@@ -851,15 +876,16 @@ func leastSet(conjuncts []conjunct) *conjunct {
 // election weighs one $ref and nothing else (soleRef), so it compares no two
 // readings, which is all a cap stops. What it leaves open is whether the
 // conjunction admits a value, read through the target's kinds, whole past a
-// cap, null aside, and not asked of a use saying nothing more (one), as within
-// the caps (docs/compilers/openapi.md#allof-refinement).
-func pastAlone(loweringContext lowering.Ctx, conjuncts []conjunct, one bool) bool {
+// cap, null aside, as within the caps
+// (docs/compilers/openapi.md#allof-refinement). A use saying nothing more
+// (usesOneRef) refines before it is asked.
+func pastAlone(loweringContext lowering.Ctx, conjuncts []conjunct) bool {
 	ref := soleRef(conjuncts)
 	if ref == nil {
 		return false
 	}
 	kinds, _ := lowersTo(loweringContext, ref.entry.schema)
-	return one || kinds != 0
+	return kinds != 0
 }
 
 // notedRef returns soleRef's $ref where every other conjunct writes nothing

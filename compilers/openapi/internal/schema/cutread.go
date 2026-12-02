@@ -23,7 +23,7 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):
 		return decision{}
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.capped }):
-		return decision{refines: true, keepsAllOfWhole: true,
+		return decision{outcome: decisionRefinesKeepingAllOfWhole,
 			r: refinement{votes: make([]refCandidacy, len(comp.entries)), joint: admitted{kinds: kindAny}, held: admitted{kinds: kindAny}}}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
@@ -54,10 +54,14 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		// The kinds are read whole whatever the bound cut: an object or a
 		// shared null composes, and kinds sharing none are the bottom, as
 		// within the bounds.
-		return decision{bottom: kinds == 0}
+		composed := decision{}
+		if kinds == 0 {
+			composed.outcome = decisionComposesBottom
+		}
+		return composed
 	}
 	refinementValue := refinement{votes: make([]refCandidacy, entries), joint: whole, held: whole}
-	out := decision{refines: true}
+	out := decision{outcome: decisionRefines}
 	switch {
 	case len(left) == 1:
 		out.principalAt, out.elects = left[0].at, true

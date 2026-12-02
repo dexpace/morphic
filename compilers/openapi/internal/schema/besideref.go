@@ -634,7 +634,7 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 	principal := &conjuncts[at]
 	refinementValue := refinement{votes: votes, joint: joint, held: heldBy(loweringContext, schema, principal), besideRef: read}
 	refAt, readsThrough := readThrough(conjuncts, principal)
-	return decision{r: refinementValue, principalAt: principal.at, refAt: refAt, refines: true, elects: true, readsThrough: readsThrough}, true
+	return decision{r: refinementValue, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, elects: true, readsThrough: readsThrough}, true
 }
 
 // electedOver returns how the $ref an elected writer beat stood: beside a

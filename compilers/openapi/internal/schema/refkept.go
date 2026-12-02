@@ -97,7 +97,7 @@ func refinedKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refine
 ) outcomeKeeps {
 	keeps := outcomeKeeps{comp: refinement.comp, refined: true, principal: refinement.principal, cutBy: refinement.cutBy,
 		setsApart: refinement.sharesNoMember, setsBesideEmpty: refinement.emptyEnumType != ""}
-	if decisionOf(loweringContext, schema).keepsAllOfWhole {
+	if decisionOf(loweringContext, schema).outcome == decisionRefinesKeepingAllOfWhole {
 		keeps.keywords, keeps.allOfWhole = []string{"allOf"}, true
 		return keeps
 	}
