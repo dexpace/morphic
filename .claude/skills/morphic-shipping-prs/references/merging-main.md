@@ -272,13 +272,29 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   needs one, apply the head's diff to the files the claim reads onto that PR's head, as
   `references/merging-main.md#replay-own-diff-onto-main` replays one:
   `git diff --binary "origin/main...<head>" -- <files> | git apply --3way`. Run the claim there and
-  report the tree as that PR's head, not `main`. Where the diff does not apply
+  report the tree as that PR's head, not `main`. Unmerged paths take
+  `references/merging-main.md#resolve-a-claims-apply-conflict`; where nothing applied
   (`references/merging-main.md#failed-apply-without-markers`), report that no test ran.
 - **Why.** A PR's body stated a count with another PR merged in, which conflicted with `main` in six
   files the first does not touch, while the first's files applied cleanly to its head (#2366).
 - **Probe.** At the other head, `12624a768`,
   `git diff --binary 4a7a384c9...5ef173cc6 -- pass/ ':!pass/*_test.go' | git apply --3way` exits
   0, staging only `pass/`.
+
+## Resolve a joint claim's conflicted apply by hand only where it is mechanical
+`resolve-a-claims-apply-conflict`
+
+- **Rule.** Where the apply `references/merging-main.md#claim-on-the-other-heads-tree` runs exits 1
+  leaving unmerged paths, which `git diff --name-only --diff-filter=U` lists, resolve each by hand
+  where the resolution is mechanical, as the review's setup resolves a merge's
+  (`.claude/skills/morphic-reviewing-prs/references/rounds.md`), `git add` it, then run the claim
+  there and report the resolution as the review's own. Where one is a design choice,
+  `git reset -q --hard` and report that no test ran.
+- **Why.** The joint-claim rule gave a step for a diff that applies and one that applies nothing,
+  none for one stopping on a conflict, whose file then holds both sides between markers (#2379).
+- **Probe.** In a scratch repository, a two-file diff conflicting with the other head in one file
+  exits 1; `git diff --name-only --diff-filter=U` lists that file, holding `<<<<<<<`, and,
+  resolved and added, nothing.
 
 ## Read a failed `git apply --3way` with nothing unmerged as nothing applied
 `failed-apply-without-markers`
