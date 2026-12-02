@@ -359,7 +359,7 @@ func metWriter(loweringContext lowering.Ctx, keyword string, list *statement.Sch
 		return metWriting{}, false
 	case len(writers) == 1:
 		return metWriting{writer: writers[0]}, true // one voice alone, kept as written
-	case !reading.meets() || reading.met == nil:
+	case !reading.valuesIntersect() || reading.intersection == nil:
 		return metWriting{}, false
 	}
 	for _, writer := range stating {
@@ -367,12 +367,12 @@ func metWriter(loweringContext lowering.Ctx, keyword string, list *statement.Sch
 		if voice, isVoice := writer.voice(); isVoice {
 			schema, bounds = voices[voice].Node, voiceBounds[voice]
 		}
-		if own := ownBound(loweringContext, schema, keyword, bounds); merge.Same(&own, reading.met) {
+		if own := ownBound(loweringContext, schema, keyword, bounds); merge.Same(&own, reading.intersection) {
 			others := slices.DeleteFunc(slices.Clone(stating), func(other boundWriter) bool { return other == writer })
 			return metWriting{writer: writer, consumed: others}, true
 		}
 	}
-	value, ok := boundValue(keyword, *reading.met)
+	value, ok := boundValue(keyword, *reading.intersection)
 	return metWriting{value: value, writer: noWriter, consumed: stating}, ok
 }
 

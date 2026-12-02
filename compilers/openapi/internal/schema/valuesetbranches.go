@@ -72,7 +72,7 @@ func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c c
 		return unionReading{dead: make([]bool, len(out.dead)), besideRest: unionSaysNothing}
 	}
 	out.besideRest, out.kind = unionKeptByRest, ""
-	out.setMeet = &unionSetMeet{members: setOfMembers(judgments.kept), refused: judgments.refused}
+	out.sharedMembers = &unionSharedMembers{members: setOfMembers(judgments.kept), refused: judgments.refused}
 	return out
 }
 
@@ -481,11 +481,11 @@ func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMe
 	if vs.placement.position != nil {
 		position = vs.placement.position
 	}
-	meet := readLoweredUnion(loweringContext, position).setMeet
-	if meet == nil {
+	shared := readLoweredUnion(loweringContext, position).sharedMembers
+	if shared == nil {
 		return nil, true
 	}
-	return meet.refused, meet.members.size() == 0
+	return shared.refused, shared.members.size() == 0
 }
 
 // refusedSetMemberReports reports, once at the position site's value set
@@ -586,8 +586,8 @@ func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schem
 		// Conjuncts sharing no kind are reported as such, once.
 		return out
 	}
-	if out.setMeet != nil {
-		members = slices.DeleteFunc(members, func(member setMember) bool { return !out.setMeet.members.hasMember(member.key) })
+	if out.sharedMembers != nil {
+		members = slices.DeleteFunc(members, func(member setMember) bool { return !out.sharedMembers.members.hasMember(member.key) })
 	}
 	var refused []refusedMember
 	for _, landed := range unions {
@@ -600,10 +600,10 @@ func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schem
 		return out
 	}
 	var refusedBefore []refusedMember
-	if out.setMeet != nil {
-		refusedBefore = out.setMeet.refused
+	if out.sharedMembers != nil {
+		refusedBefore = out.sharedMembers.refused
 	}
-	out.setMeet = &unionSetMeet{members: setOfMembers(members), refused: append(slices.Clone(refusedBefore), refused...)}
+	out.sharedMembers = &unionSharedMembers{members: setOfMembers(members), refused: append(slices.Clone(refusedBefore), refused...)}
 	return out
 }
 

@@ -71,15 +71,15 @@ func conjunctsApart(loweringContext lowering.Ctx, schema *statement.Schema) []st
 }
 
 // apartNames names what each conjunct of schema, as the election reads it,
-// states where their reads share no value, the null included, joint being what
-// they admit together: a value set by its members, any other by the kinds and
-// formats it admits (conjunctWords), one admitting every kind left out, in the
-// order of conjuncts. It names none where a
-// conjunct admits no value by itself, which its own schema reports, or fewer
-// than two are named; at the bottom, which reports itself, one is enough, such
-// a conjunct named as admitting none.
-func apartNames(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct, joint admitted, bottom bool) []string {
-	if joint.reachable() {
+// states where their reads share no value, the null included, admittedTogether
+// being what they admit together: a value set by its members, any other by the
+// kinds and formats it admits (conjunctWords), one admitting every kind left
+// out, in the order of conjuncts. It names none where a conjunct admits no
+// value by itself, which its own schema reports, or fewer than two are named;
+// at the bottom, which reports itself, one is enough, such a conjunct named as
+// admitting none.
+func apartNames(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct, admittedTogether admitted, bottom bool) []string {
+	if admittedTogether.reachable() {
 		return nil
 	}
 	names := make([]string, 0, len(conjuncts))
@@ -206,14 +206,14 @@ func builtShape(positionNode ir.TypeDef, target ir.TypeID) string {
 // conjunct contradicts nothing, so a lone `type: "null"` beside what takes its
 // null away draws nil too, but one admitting nothing by itself is named.
 func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms []conjunctAtom) []string {
-	joint := anyInstance
+	kindsTogether := anyInstance
 	for _, a := range atoms {
 		if a.cut {
 			return nil
 		}
-		joint &= a.admits
+		kindsTogether &= a.admits
 	}
-	if joint != 0 {
+	if kindsTogether != 0 {
 		return nil
 	}
 	if nullShared(loweringContext, schema) {
@@ -369,11 +369,11 @@ func toldWhereWritten(loweringContext lowering.Ctx, st *statement.Statement) boo
 // nothing.
 func conjunctsShareNothing(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, _ := siteOf(schema)
-	joint := anyInstance
+	kindsTogether := anyInstance
 	for _, a := range conjunctAtoms(loweringContext, schema, allOfEntries(loweringContext, schema, at.Pointer)) {
-		joint &= a.admits
+		kindsTogether &= a.admits
 	}
-	return joint == 0
+	return kindsTogether == 0
 }
 
 // entryAtomWithChosenUnion is the inline entry allOfEntryValue of schema's
@@ -582,7 +582,7 @@ func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) pairR
 		}
 		admissionReader := newAdmissionReader(loweringContext)
 		admissionReader.nullable = definesNullableFor(loweringContext, schema)
-		pairReadsValue := pairReads{joint: admitted{kinds: kindAny}}
+		pairReadsValue := pairReads{admittedTogether: admitted{kinds: kindAny}}
 		pairReadsValue.read(&admissionReader, "", schema)
 		for _, entry := range comp.entries {
 			if entry.schema.Ref == nil && declaresUnion(entry.schema.Schema) {
@@ -592,8 +592,8 @@ func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) pairR
 		if admissionReader.incomplete() {
 			return pairReading{}
 		}
-		if pairReadsValue.joint.reachable() || len(pairReadsValue.names) < 2 {
-			return pairReading{nullAlone: pairReadsValue.joint.reachable() && pairReadsValue.joint.kinds == kindNull && !pairReadsValue.nullUnion}
+		if pairReadsValue.admittedTogether.reachable() || len(pairReadsValue.names) < 2 {
+			return pairReading{nullAlone: pairReadsValue.admittedTogether.reachable() && pairReadsValue.admittedTogether.kinds == kindNull && !pairReadsValue.nullUnion}
 		}
 		slices.SortFunc(pairReadsValue.names, compareConjunctNames)
 		return pairReading{apart: pairReadsValue.names}
@@ -604,9 +604,9 @@ func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) pairR
 // admit together, each named by what it admits, and whether one admits null
 // alone.
 type pairReads struct {
-	joint     admitted
-	names     []string
-	nullUnion bool
+	admittedTogether admitted
+	names            []string
+	nullUnion        bool
 }
 
 // read adds the oneOf and the anyOf schema writes, at the path at from the
@@ -618,7 +618,7 @@ func (p *pairReads) read(admissionReaderValue *admissionReader, at string, schem
 			continue
 		}
 		read := admissionReaderValue.union(branches)
-		p.joint = p.joint.and(read)
+		p.admittedTogether = p.admittedTogether.and(read)
 		p.nullUnion = p.nullUnion || read.reachable() && read.kinds == kindNull
 		// A union admitting no value leaves every branch of the other dead,
 		// so no union read here is one (readLoweredUnion).

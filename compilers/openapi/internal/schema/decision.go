@@ -34,8 +34,8 @@ type refinement struct {
 	// refKeptReasons is how each entry of comp stood in the election, by index: a
 	// $ref the position's kinds outvoted, or one another conjunct beat.
 	refKeptReasons []refKeptReason
-	// joint is what the conjuncts admit together.
-	joint admitted
+	// admittedTogether is what the conjuncts admit together.
+	admittedTogether admitted
 	// held is what the position lowers to admits, which decides what a keyword
 	// left unread loses.
 	held admitted
@@ -58,10 +58,10 @@ type refinement struct {
 	// emptyEnumType types the `enum: []` elected beside consts sharing a
 	// value, by what they share (emptyEnumBeside), "" for no such election.
 	emptyEnumType ir.PrimitiveKind
-	// meet marks value sets that share members, none lying within every
+	// setsIntersect marks value sets that share members, none lying within every
 	// other: the node is the Enum of what they share, as a flat enum of
-	// those members lowers, every set kept (setsMeet).
-	meet bool
+	// those members lowers, every set kept (valueSetsIntersect).
+	setsIntersect bool
 	// unionPrincipal marks a principal writing the union the position is
 	// (unionPrincipal), which no value set it writes beside it decides.
 	unionPrincipal bool
@@ -112,9 +112,9 @@ const (
 	// the string its target's root is read from that encoding's text
 	// (besideRefWriterIsPrincipal).
 	refContentEncodesText
-	// refNullJoint marks one of conjuncts admitting null alone together: the
-	// position is the null type, a use of no target (nullJointDecision).
-	refNullJoint
+	// refNullIntersection marks one of conjuncts admitting null alone together: the
+	// position is the null type, a use of no target (nullIntersectionDecision).
+	refNullIntersection
 )
 
 // conjunct is one conjunct's reading, for the election.
@@ -182,16 +182,16 @@ const (
 	// flattening depth: the position is the top type keeping the allOf whole
 	// (entriesCut).
 	decisionRefinesKeepingAllOfWhole
-	// decisionRefinesNullJoint refines conjuncts admitting null alone
+	// decisionRefinesNullIntersection refines conjuncts admitting null alone
 	// together: the position is the node `{type: 'null'}` lowers to
-	// (nullJointDecision).
-	decisionRefinesNullJoint
+	// (nullIntersectionDecision).
+	decisionRefinesNullIntersection
 )
 
 // refines reports whether d refines rather than composes.
 func (d decision) refines() bool {
 	switch d.outcome {
-	case decisionRefines, decisionRefinesKeepingAllOfWhole, decisionRefinesNullJoint:
+	case decisionRefines, decisionRefinesKeepingAllOfWhole, decisionRefinesNullIntersection:
 		return true
 	default:
 		return false
@@ -451,12 +451,12 @@ func nullableSays(loweringContext lowering.Ctx, schema *statement.Schema, widene
 	}
 }
 
-// decideBeforeTheJoint returns the decision on schema that its conjuncts, comp's
-// as admissionReaderValue read them, take before what they admit together is
-// read: a format or content keyword beside one $ref to a scalar
+// decideBeforeIntersecting returns the decision on schema that its conjuncts,
+// comp's as admissionReaderValue read them, take before what they admit
+// together is read: a format or content keyword beside one $ref to a scalar
 // (besideRefDecision), and a read a bound cut (cutRead), unless it weighs one
 // $ref alone (pastAlone); and false where neither decides.
-func decideBeforeTheJoint(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct,
+func decideBeforeIntersecting(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct,
 	admissionReaderValue *admissionReader, one bool,
 ) (decision, bool) {
 	if besideRefValue, ok := besideRefDecision(loweringContext, schema, comp, conjuncts); ok {
@@ -469,13 +469,13 @@ func decideBeforeTheJoint(loweringContext lowering.Ctx, schema *statement.Schema
 }
 
 // decide reads what refinementOf remembers. The union a conjunction elects
-// standing alone on an inline entry is the principal (unionPrincipal); one
-// $ref with notes beside it is the reference (notedRef). Else conjuncts
-// sharing no value, or admitting an object alone, null aside, compose, unless
-// it first elects a value set (docs/compilers/openapi.md#competing-keywords),
-// as does a read past a cap weighing one $ref (pastAlone); another read a
-// bound cuts decides by what its conjuncts say (cutRead), and conjuncts
-// admitting null alone together are the null type (nullJoint). Anything else
+// standing alone on an inline entry is the principal (unionPrincipal); one $ref
+// with notes beside it is the reference (notedRef). Else conjuncts sharing no
+// value, or admitting an object alone, null aside, compose, unless it first
+// elects a value set (docs/compilers/openapi.md#competing-keywords), as does a
+// read past a cap weighing one $ref (pastAlone); another read a bound cuts
+// decides by what its conjuncts say (cutRead), and conjuncts admitting null
+// alone together are the null type (intersectionIsNullAlone). Anything else
 // uses its principal. Every other union is read apart (readLoweredUnion).
 func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	comp := allOfEntries(loweringContext, schema, "")
@@ -496,32 +496,32 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	// shares it as one whose dialect defines nullable does.
 	admissionReader.nullable = definesNullableFor(loweringContext, schema) || loweringContext.NullableInference.Honours()
 	conjuncts, principal := admissionReader.conjuncts(schema, comp, one)
-	if early, decided := decideBeforeTheJoint(loweringContext, schema, comp, conjuncts, &admissionReader, one); decided {
+	if early, decided := decideBeforeIntersecting(loweringContext, schema, comp, conjuncts, &admissionReader, one); decided {
 		return early
 	}
-	joint := conjuncts[0].read
+	admittedTogether := conjuncts[0].read
 	for _, cj := range conjuncts[1:] {
-		joint = joint.and(cj.read)
+		admittedTogether = admittedTogether.and(cj.read)
 	}
-	kinds, inferred := positionKinds(loweringContext, schema, joint, conjuncts)
+	kinds, inferred := positionKinds(loweringContext, schema, admittedTogether, conjuncts)
 	// A use of one target (usesOneRef), or a union no branch of which lives,
 	// which the reading puts aside, decides otherwise.
-	if !one && readLoweredUnion(loweringContext, schema).besideRest != unionLeavesNoBranch && nullJoint(schema, joint, conjuncts) {
-		return nullJointDecision(loweringContext, conjuncts, joint, kinds, inferred, len(comp.entries))
+	if !one && readLoweredUnion(loweringContext, schema).besideRest != unionLeavesNoBranch && intersectionIsNullAlone(schema, admittedTogether, conjuncts) {
+		return nullIntersectionDecision(loweringContext, conjuncts, admittedTogether, kinds, inferred, len(comp.entries))
 	}
 	emptyEnumType := emptyEnumBeside(conjuncts)
-	contradicts := !one && principal == nil && emptyEnumType == "" && disjoint(joint, conjuncts)
+	contradicts := !one && principal == nil && emptyEnumType == "" && disjoint(admittedTogether, conjuncts)
 	if ref := notedRef(conjuncts); contradicts && ref != nil {
 		// One reference with notes beside it is the reference, whatever its
 		// target admits, which the target reports.
 		principal, contradicts = ref, false
 	}
-	apart := contradicts && joint.fixed && joint.kinds&^kindNull != 0 && kinds != kindObject
+	apart := contradicts && admittedTogether.fixed && admittedTogether.kinds&^kindNull != 0 && kinds != kindObject
 	var names []string
 	if contradicts {
-		names = apartNames(loweringContext, schema, comp, conjuncts, joint, emptySetApart(joint, conjuncts))
+		names = apartNames(loweringContext, schema, comp, conjuncts, admittedTogether, emptySetApart(admittedTogether, conjuncts))
 	}
-	read := electionRead{schema: schema, comp: comp, conjuncts: conjuncts, joint: joint, kinds: kinds, inferred: inferred,
+	read := electionRead{schema: schema, comp: comp, conjuncts: conjuncts, admittedTogether: admittedTogether, kinds: kinds, inferred: inferred,
 		one: one, contradicts: contradicts, apart: apart, names: names, emptyEnumType: emptyEnumType}
 	if principal == nil && (contradicts || kinds == kindObject && !one) {
 		chosen, settled, done := read.composing(loweringContext, &admissionReader)
@@ -533,12 +533,12 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	return read.choosePrincipal(loweringContext, &admissionReader, principal)
 }
 
-// positionKinds is the kinds the position of schema lowers to, as its
-// conjuncts admit them together (joint): beside a union its conjunction
+// positionKinds is the kinds the position of schema lowers to, as its conjuncts
+// admit them together (admittedTogether): beside a union its conjunction
 // elects, the body's, outside the unions, as written beside the union
 // (conjunctionRest.ownKinds), and the union's where the body names none.
-func positionKinds(loweringContext lowering.Ctx, schema *statement.Schema, joint admitted, conjuncts []conjunct) (kindSet, bool) {
-	kinds, inferred := conjunctionKinds(loweringContext, schema, joint, conjuncts)
+func positionKinds(loweringContext lowering.Ctx, schema *statement.Schema, admittedTogether admitted, conjuncts []conjunct) (kindSet, bool) {
+	kinds, inferred := conjunctionKinds(loweringContext, schema, admittedTogether, conjuncts)
 	if _, lowersUnion := readConjunction(loweringContext, schema).loweredUnion(); !lowersUnion {
 		return kinds, inferred
 	}
@@ -548,14 +548,14 @@ func positionKinds(loweringContext lowering.Ctx, schema *statement.Schema, joint
 	return kinds, inferred
 }
 
-// nullJoint reports whether joint, what the conjuncts of schema admit
-// together, is null alone and no value set, where no conjunct admits null
-// alone, which the election makes the position, and none writes a union,
-// whose branches the union's own rules weigh: the null type, as
-// `{type: 'null'}` is, which no conjunct contradicts and no Model composes
+// intersectionIsNullAlone reports whether admittedTogether, what the conjuncts
+// of schema admit together, is null alone and no value set, where no conjunct
+// admits null alone, which the election makes the position, and none writes a
+// union, whose branches the union's own rules weigh: the null type, as `{type:
+// 'null'}` is, which no conjunct contradicts and no Model composes
 // (docs/compilers/openapi.md#allof-refinement).
-func nullJoint(schema *statement.Schema, joint admitted, conjuncts []conjunct) bool {
-	if joint.fixed || joint.kinds != kindNull || declaresUnion(schema) {
+func intersectionIsNullAlone(schema *statement.Schema, admittedTogether admitted, conjuncts []conjunct) bool {
+	if admittedTogether.fixed || admittedTogether.kinds != kindNull || declaresUnion(schema) {
 		return false
 	}
 	return !slices.ContainsFunc(conjuncts, func(cj conjunct) bool {
@@ -563,16 +563,16 @@ func nullJoint(schema *statement.Schema, joint admitted, conjuncts []conjunct) b
 	})
 }
 
-// nullJointDecision is the decision on conjuncts whose joint is null alone
-// (nullJoint): a refinement electing no entry, holding what they admit
-// together, so each conjunct's type says nothing the position does not, which
-// lowers to the node of null alone (lowerNullJoint).
-func nullJointDecision(loweringContext lowering.Ctx, conjuncts []conjunct, joint admitted, kinds kindSet, inferred bool, entries int) decision {
+// nullIntersectionDecision is the decision on conjuncts whose intersection is
+// null alone (intersectionIsNullAlone): a refinement electing no entry, holding
+// what they admit together, so each conjunct's type says nothing the position
+// does not, which lowers to the node of null alone (lowerNullIntersection).
+func nullIntersectionDecision(loweringContext lowering.Ctx, conjuncts []conjunct, admittedTogether admitted, kinds kindSet, inferred bool, entries int) decision {
 	refKeptReasons, possiblePrincipals := refKeptReasonsOf(loweringContext, conjuncts, kinds, inferred, entries)
 	for _, cj := range possiblePrincipals {
-		refKeptReasons[cj.at] = refNullJoint
+		refKeptReasons[cj.at] = refNullIntersection
 	}
-	return decision{r: refinement{refKeptReasons: refKeptReasons, joint: joint, held: joint}, outcome: decisionRefinesNullJoint}
+	return decision{r: refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, held: admittedTogether}, outcome: decisionRefinesNullIntersection}
 }
 
 // composing returns the conjunct read elects where its conjuncts would
@@ -583,8 +583,8 @@ func nullJointDecision(loweringContext lowering.Ctx, conjuncts []conjunct, joint
 // bottom of kinds sharing none or the composition.
 func (read electionRead) composing(loweringContext lowering.Ctx, admissionReaderValue *admissionReader) (*conjunct, decision, bool) {
 	emptySet := statesEmptySet(read.conjuncts)
-	if read.contradicts && !emptySet && (setsTypeNoEnum(read.joint) || pairsBottom(loweringContext, read.conjuncts)) {
-		return nil, decision{apart: apartNames(loweringContext, read.schema, read.comp, read.conjuncts, read.joint, true), outcome: decisionComposesBottom}, true
+	if read.contradicts && !emptySet && (setsTypeNoEnum(read.admittedTogether) || pairsBottom(loweringContext, read.conjuncts)) {
+		return nil, decision{apart: apartNames(loweringContext, read.schema, read.comp, read.conjuncts, read.admittedTogether, true), outcome: decisionComposesBottom}, true
 	}
 	principal := chosenSetConjunct(admissionReaderValue, read.schema, read.conjuncts)
 	if principal != nil || read.apart {
@@ -604,7 +604,7 @@ type electionRead struct {
 	schema                            *statement.Schema
 	comp                              allOfComposition
 	conjuncts                         []conjunct
-	joint                             admitted
+	admittedTogether                  admitted
 	names                             []string
 	emptyEnumType                     ir.PrimitiveKind
 	kinds                             kindSet
@@ -619,7 +619,7 @@ type electionRead struct {
 func (read electionRead) choosePrincipal(loweringContext lowering.Ctx, admissionReader *admissionReader, principal *conjunct) decision {
 	conjuncts := read.conjuncts
 	refKeptReasons, possiblePrincipals := refKeptReasonsOf(loweringContext, conjuncts, read.kinds, read.inferred, len(read.comp.entries))
-	undecided, empty := principal == nil && read.apart, read.contradicts && (sharesNoMember(read.joint) || emptySetApart(read.joint, conjuncts))
+	undecided, empty := principal == nil && read.apart, read.contradicts && (sharesNoMember(read.admittedTogether) || emptySetApart(read.admittedTogether, conjuncts))
 	switch {
 	case undecided && empty && leastSet(conjuncts) != nil:
 		principal, undecided = leastSet(conjuncts), false
@@ -629,18 +629,18 @@ func (read electionRead) choosePrincipal(loweringContext lowering.Ctx, admission
 		// Conjuncts meeting in null alone are the null type the one saying so
 		// is, whatever a $ref beside it admits besides.
 		var nullAlone bool
-		if principal, nullAlone = nullAloneConjunct(conjuncts, read.joint); !nullAlone {
+		if principal, nullAlone = nullAloneConjunct(conjuncts, read.admittedTogether); !nullAlone {
 			principal = admissionReader.chooseConjunctToLowerFrom(conjuncts, possiblePrincipals)
 		}
 	}
-	meet := !read.contradicts && setsMeet(admissionReader, conjuncts, read.joint, principal)
-	if meet {
+	setsIntersect := !read.contradicts && valueSetsIntersect(admissionReader, conjuncts, read.admittedTogether, principal)
+	if setsIntersect {
 		// The members the sets share stand in the order the least of them
 		// writes, so no order of the conjuncts decides it.
 		principal = leastSet(conjuncts)
 	}
-	refinementValue := refinement{refKeptReasons: refKeptReasons, joint: read.joint, held: heldBy(loweringContext, read.schema, principal),
-		contradicts: read.contradicts, sharesNoMember: empty, emptyEnumType: read.emptyEnumType, meet: meet}
+	refinementValue := refinement{refKeptReasons: refKeptReasons, admittedTogether: read.admittedTogether, held: heldBy(loweringContext, read.schema, principal),
+		contradicts: read.contradicts, sharesNoMember: empty, emptyEnumType: read.emptyEnumType, setsIntersect: setsIntersect}
 	refAt, readsThrough := readThrough(conjuncts, principal)
 	agreement := conjunctsAgree
 	switch {
@@ -658,33 +658,33 @@ func (read electionRead) choosePrincipal(loweringContext lowering.Ctx, admission
 		readsThrough: readsThrough}
 }
 
-// nullAloneConjunct returns, where joint, what conjuncts admit together, is
-// null alone, the first of them whose own read admits null alone, and false
-// where none does.
-func nullAloneConjunct(conjuncts []conjunct, joint admitted) (*conjunct, bool) {
+// nullAloneConjunct returns, where admittedTogether, what conjuncts admit
+// together, is null alone, the first of them whose own read admits null alone,
+// and false where none does.
+func nullAloneConjunct(conjuncts []conjunct, admittedTogether admitted) (*conjunct, bool) {
 	nullAlone := func(read admitted) bool { return read.reachable() && read.kinds == kindNull }
 	for i := range conjuncts {
-		if cj := &conjuncts[i]; nullAlone(joint) && nullAlone(cj.read) {
+		if cj := &conjuncts[i]; nullAlone(admittedTogether) && nullAlone(cj.read) {
 			return cj, true
 		}
 	}
 	return nil, false
 }
 
-// conjunctionKinds returns the kinds schema lowers to, null aside, and
-// whether the kind-inference policy read them (lowersTo). A conjunct leading
-// round a loop of references or naming nothing admits every kind
-// (refConjunct), so beside one the kinds are those joint, what the other
-// conjuncts admit together, declares, else what the policy reads off them
+// conjunctionKinds returns the kinds schema lowers to, null aside, and whether
+// the kind-inference policy read them (lowersTo). A conjunct leading round a
+// loop of references or naming nothing admits every kind (refConjunct), so
+// beside one the kinds are those admittedTogether, what the other conjuncts
+// admit together, declares, else what the policy reads off them
 // (conjunctionRest.ownKinds), as for the same schema without it. What the
 // policy reads off schema's own keywords lowersTo already gives.
-func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, joint admitted, conjuncts []conjunct) (kindSet, bool) {
+func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, admittedTogether admitted, conjuncts []conjunct) (kindSet, bool) {
 	st := loweringContext.Statements().Read(schema)
 	kinds, inferred := lowersTo(loweringContext, st)
 	if !slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.neutral != 0 }) {
 		return kinds, inferred
 	}
-	if declared := joint.kinds &^ kindNull; declared != anyInstance {
+	if declared := admittedTogether.kinds &^ kindNull; declared != anyInstance {
 		return declared, false
 	}
 	if kinds != anyInstance {
@@ -730,13 +730,13 @@ func statesEmptySet(conjuncts []conjunct) bool {
 	})
 }
 
-// emptySetApart reports whether joint, what conjuncts admit together, is value
-// sets sharing no member where one is `enum: []`, which shares none with any
-// set (statesEmptySet): the closed empty Enum keeping every set, as sets of
-// one value type sharing none lower (sharesNoMember), whatever the others
-// hold. One set alone shares no member with nothing.
-func emptySetApart(joint admitted, conjuncts []conjunct) bool {
-	return setsStated(conjuncts) > 1 && joint.fixed && joint.size() == 0 && statesEmptySet(conjuncts)
+// emptySetApart reports whether admittedTogether, what conjuncts admit
+// together, is value sets sharing no member where one is `enum: []`, which
+// shares none with any set (statesEmptySet): the closed empty Enum keeping
+// every set, as sets of one value type sharing none lower (sharesNoMember),
+// whatever the others hold. One set alone shares no member with nothing.
+func emptySetApart(admittedTogether admitted, conjuncts []conjunct) bool {
+	return setsStated(conjuncts) > 1 && admittedTogether.fixed && admittedTogether.size() == 0 && statesEmptySet(conjuncts)
 }
 
 // setsStated counts the conjuncts stating a value set, a $ref's target's
@@ -827,22 +827,22 @@ func pairsBottom(loweringContext lowering.Ctx, conjuncts []conjunct) bool {
 	})
 }
 
-// sharesNoMember reports whether joint, what the conjuncts admit together, is
-// value sets sharing no member, whose members are of one value type a
-// primitive names: a list or an object types no Enum.
-func sharesNoMember(joint admitted) bool {
-	kinds := joint.kinds &^ kindNull
-	return joint.fixed && len(joint.values) == 0 && len(joint.joined) == 0 && kinds&(kindArray|kindObject) == 0 &&
+// sharesNoMember reports whether admittedTogether, what the conjuncts admit
+// together, is value sets sharing no member, whose members are of one value
+// type a primitive names: a list or an object types no Enum.
+func sharesNoMember(admittedTogether admitted) bool {
+	kinds := admittedTogether.kinds &^ kindNull
+	return admittedTogether.fixed && len(admittedTogether.values) == 0 && len(admittedTogether.unionedSets) == 0 && kinds&(kindArray|kindObject) == 0 &&
 		kindCount(kinds) == 1
 }
 
-// setsTypeNoEnum reports whether joint, what the conjuncts admit together, is
-// value sets sharing no member that type no Enum: of lists, of objects or of
-// more than one value type, where those of one a primitive names are the
-// closed empty Enum of it (sharesNoMember). The position is the bottom
+// setsTypeNoEnum reports whether admittedTogether, what the conjuncts admit
+// together, is value sets sharing no member that type no Enum: of lists, of
+// objects or of more than one value type, where those of one a primitive names
+// are the closed empty Enum of it (sharesNoMember). The position is the bottom
 // (composeBottom).
-func setsTypeNoEnum(joint admitted) bool {
-	return joint.fixed && joint.size() == 0 && joint.kinds&^kindNull != 0 && !sharesNoMember(joint)
+func setsTypeNoEnum(admittedTogether admitted) bool {
+	return admittedTogether.fixed && admittedTogether.size() == 0 && admittedTogether.kinds&^kindNull != 0 && !sharesNoMember(admittedTogether)
 }
 
 // leastSet returns the conjunct whose value set the position lowers to where
@@ -947,13 +947,13 @@ func markOutranked(admissionReaderValue *admissionReader, refKeptReasons []refKe
 	}
 }
 
-// setsMeet reports whether conjuncts, admitting joint together, state value
-// sets inline that share members, none lying within every other, and no $ref
-// target states one or is principal: the position is then the Enum of the
-// members they share, as a flat enum of them lowers
+// valueSetsIntersect reports whether conjuncts, admitting admittedTogether,
+// state value sets inline that share members, none lying within every other,
+// and no $ref target states one or is principal: the position is then the Enum
+// of the members they share, as a flat enum of them lowers
 // (docs/compilers/openapi.md#allof-refinement).
-func setsMeet(admissionReaderValue *admissionReader, conjuncts []conjunct, joint admitted, principal *conjunct) bool {
-	if !joint.fixed || joint.size() == 0 || principal.writesRef() {
+func valueSetsIntersect(admissionReaderValue *admissionReader, conjuncts []conjunct, admittedTogether admitted, principal *conjunct) bool {
+	if !admittedTogether.fixed || admittedTogether.size() == 0 || principal.writesRef() {
 		return false
 	}
 	var sets []admitted
@@ -981,7 +981,7 @@ func markNullAlone(loweringContext lowering.Ctx, schema *statement.Schema, refKe
 		return
 	}
 	for _, cj := range possiblePrincipals {
-		refKeptReasons[cj.at] = refNullJoint
+		refKeptReasons[cj.at] = refNullIntersection
 	}
 }
 
@@ -1465,14 +1465,14 @@ func saysKind(schema *statement.Schema) bool {
 // union or states a value set, a null they all admit is no value a type is
 // left to describe, unless a conjunct admits nothing else; any other
 // conjuncts admitting null alone together are the null type, decided before
-// (nullJoint). Such an allOf stays a composition, and
+// (intersectionIsNullAlone). Such an allOf stays a composition, and
 // docs/compilers/openapi.md#allof-refinement says which report each
 // contradiction gets.
-func disjoint(joint admitted, conjuncts []conjunct) bool {
-	if !joint.reachable() {
+func disjoint(admittedTogether admitted, conjuncts []conjunct) bool {
+	if !admittedTogether.reachable() {
 		return true
 	}
-	if joint.kinds != kindNull {
+	if admittedTogether.kinds != kindNull {
 		return false
 	}
 	return !slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.read.kinds == kindNull })

@@ -43,7 +43,7 @@ func TestThroughAliases_ReadsAChainToItsEnd(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.bound, valueOf(newReadings(t), readingRegistry(tc.reg), to("type/x")).pins())
+			assert.Equal(t, tc.bound, valueOf(newReadings(t), readingRegistry(tc.reg), to("type/x")).fixesTags())
 		})
 	}
 }

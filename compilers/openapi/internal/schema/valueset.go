@@ -25,7 +25,7 @@ import (
 // (docs/compilers/openapi.md#allof-refinement). member marks a member of an
 // enum lowered as a union of literals, which no conjunct types. unionMembers
 // marks the members of a union of value sets beside a body
-// (lowerValueSetMeet), written in its branches (memberLiteral).
+// (lowerMembersFilteredByRest), written in its branches (memberLiteral).
 type valueSetSite struct {
 	schema       *statement.Schema
 	placement    nodePlacement
@@ -72,7 +72,7 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 		return ir.PrimitiveAny
 	}
 	refinement, refines := refinementOf(loweringContext, position, vs.nodePointer())
-	if !refines || refinement.joint.reachable() && sharedKinds(refinement.joint)&refinement.joint.kinds == kindNull {
+	if !refines || refinement.admittedTogether.reachable() && sharedKinds(refinement.admittedTogether)&refinement.admittedTogether.kinds == kindNull {
 		return own
 	}
 	if own == ir.PrimitiveAny && refinement.emptyEnumType != "" {
@@ -98,30 +98,30 @@ func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 	return ownSetsApart(loweringContext, vs.schema) == setsEmpty
 }
 
-// meet returns what the value sets vs's position states share where none
-// lies within every other: its conjuncts' (refinement.meet), or its rest's
-// and a union of value sets beside it (readValueSetUnion), that first; and
-// false where they do not. Only an enum's or a const's own lowering asks, so
-// vs is no member's site (memberSite).
-func (vs valueSetSite) meet(loweringContext lowering.Ctx) (admitted, bool) {
+// sharedMembers returns what the value sets vs's position states share where
+// none lies within every other: its conjuncts' (refinement.sharedMembers), or
+// its rest's and a union of value sets beside it (readValueSetUnion), that
+// first; and false where they do not. Only an enum's or a const's own lowering
+// asks, so vs is no member's site (memberSite).
+func (vs valueSetSite) sharedMembers(loweringContext lowering.Ctx) (admitted, bool) {
 	position := vs.schema
 	if vs.placement.position != nil {
 		position = vs.placement.position
 	}
-	if meet := readLoweredUnion(loweringContext, position).setMeet; meet != nil {
-		return meet.members, true
+	if shared := readLoweredUnion(loweringContext, position).sharedMembers; shared != nil {
+		return shared.members, true
 	}
 	refinement, refines := refinementOf(loweringContext, position, vs.nodePointer())
-	return refinement.joint, refines && refinement.meet
+	return refinement.admittedTogether, refines && refinement.setsIntersect
 }
 
 // enumMembers returns the members of the enum vs's set writes the node holds:
-// each, but where the position's value sets meet (meet), those they share of
-// the kinds every conjunct leaves.
+// each, but where the position's value sets intersect (sharedMembers), those
+// they share of the kinds every conjunct leaves.
 func (vs valueSetSite) enumMembers(loweringContext lowering.Ctx) []*yaml.Node {
 	members := vs.schema.Enum()
-	shared, meets := vs.meet(loweringContext)
-	if !meets {
+	shared, setsIntersect := vs.sharedMembers(loweringContext)
+	if !setsIntersect {
 		return members
 	}
 	return slices.DeleteFunc(slices.Clone(members), func(member *yaml.Node) bool {
@@ -318,7 +318,7 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 		return constSetType(loweringContext, site)
 	case "":
 		if refinementValue.sharesNoMember {
-			return typedSet(refSetsType(loweringContext, site, refinementValue.joint))
+			return typedSet(refSetsType(loweringContext, site, refinementValue.admittedTogether))
 		}
 	}
 	if !typeOfNullAlone(site.schema) {
@@ -330,23 +330,23 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 // lowerRefSets lowers schema, written at pointer, whose conjuncts' value sets
 // share no member where none of them is inline, a $ref's target stating each
 // (leastSet): the closed Enum with no member of their one value type, typed as
-// an inline set sharing none is (emptyConstSet), joint being what they admit
-// together. The refinement keeps each $ref (keepRefConjuncts).
-func lowerRefSets(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, joint admitted) builtPosition {
+// an inline set sharing none is (emptyConstSet), admittedTogether being what
+// they admit together. The refinement keeps each $ref (keepRefConjuncts).
+func lowerRefSets(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, admittedTogether admitted) builtPosition {
 	site := placedValueSet(schema, pointer, nodePlacement{})
 	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td := &ir.Enum{TypeCommon: common, ValueType: refSetsType(loweringContext, site, joint), Closed: true}
+		td := &ir.Enum{TypeCommon: common, ValueType: refSetsType(loweringContext, site, admittedTogether), Closed: true}
 		return td, valueSetReads(loweringContext, schema, td)
 	})
 }
 
 // refSetsType is the ValueType of the closed empty Enum value sets sharing no
-// member lower to at site, joint being what they admit together: the
+// member lower to at site, admittedTogether being what they admit together: the
 // primitive an Enum of their members takes (enumMemberForm), a number being a
 // number whatever its kind, narrowed as the site types it.
-func refSetsType(loweringContext lowering.Ctx, site valueSetSite, joint admitted) ir.PrimitiveKind {
+func refSetsType(loweringContext lowering.Ctx, site valueSetSite, admittedTogether admitted) ir.PrimitiveKind {
 	primitive := ir.PrimitiveNumber
-	switch joint.kinds &^ kindNull {
+	switch admittedTogether.kinds &^ kindNull {
 	case kindString:
 		primitive = ir.PrimitiveString
 	case kindBoolean:

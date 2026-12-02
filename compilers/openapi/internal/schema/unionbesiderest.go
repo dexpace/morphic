@@ -37,7 +37,7 @@ const (
 	unionSaysNothing
 	// unionMembersFilteredByRest marks a union of value sets beside a body stating
 	// no value set: the position is the Enum of its members the body admits
-	// (readValueSetMeet).
+	// (readMembersFilteredByRest).
 	unionMembersFilteredByRest
 	// unionLiftsNull marks a union of null branches alone beside an object
 	// body keeping null out, which the nullable-inference policy lifts: the

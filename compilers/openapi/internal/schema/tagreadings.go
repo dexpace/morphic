@@ -61,7 +61,7 @@ func (r *tagReadings) object(reg tagRegistry, flat ir.Flattening, member ir.Flat
 		got = r.member(reg, member)
 	}
 	for _, readKey := range conjunctKeys(reg, flat, name) {
-		got = meet(got, r.fold(reg, readKey))
+		got = intersectTagSets(got, r.fold(reg, readKey))
 	}
 	return got
 }
@@ -106,9 +106,9 @@ const maxComponentSweeps = 64
 // member, flats holding each member's flattening. Value readings name only
 // value readings, so a component holds one kind. A union on a cycle of unions
 // bounds nothing, as a value another member admits is taken as any. Object
-// readings meet and join, which keep their order, so each sweep reads every
-// member off the sweep before, from any value down: each is sound, the last is
-// the answer, and none turns on the order of the members.
+// readings intersect and union, which keep their order, so each sweep reads
+// every member off the sweep before, from any value down: each is sound, the
+// last is the answer, and none turns on the order of the members.
 func (r *tagReadings) readComponent(reg tagRegistry, flats map[readKey]ir.Flattening, component []readKey) {
 	if component[0].object {
 		r.sweep(reg, flats, component)
@@ -169,7 +169,7 @@ func (r *tagReadings) combine(reg tagRegistry, key readKey, flat ir.Flattening, 
 			}
 			sets[i] = r.refOf(reg, variant.Type)
 		}
-		return closedJoin(union, sets)
+		return closedUnionTagSets(union, sets)
 	}
 	if union := unionNode(reg.types, key.id); union != nil {
 		sets := make([]tagSet, len(union.Variants))
@@ -179,25 +179,25 @@ func (r *tagReadings) combine(reg tagRegistry, key readKey, flat ir.Flattening, 
 				sets[i] = r.read[readKey]
 			}
 		}
-		return closedJoin(union, sets)
+		return closedUnionTagSets(union, sets)
 	}
 	got := anything() // a model's, as no object reading keys another node
 	if flatProperty, ok := flatMember(flat, key.name); ok {
 		got = r.memberOf(reg, flatProperty)
 	}
 	for _, readKey := range conjunctKeys(reg, flat, key.name) {
-		got = meet(got, r.read[readKey])
+		got = intersectTagSets(got, r.read[readKey])
 	}
 	return got
 }
 
-// closedJoin is join over the variants of union, or any value for a union not
-// closed.
-func closedJoin(union *ir.Union, sets []tagSet) tagSet {
+// closedUnionTagSets is unionTagSets over the variants of union, or any value
+// for a union not closed.
+func closedUnionTagSets(union *ir.Union, sets []tagSet) tagSet {
 	if !union.Closed {
 		return anything()
 	}
-	return join(sets)
+	return unionTagSets(sets)
 }
 
 // refOf returns what a value typeRef names admits, read through alias scalars,
@@ -221,7 +221,7 @@ func (r *tagReadings) refOf(reg tagRegistry, typeRef ir.TypeRef) tagSet {
 func (r *tagReadings) memberOf(reg tagRegistry, flatProperty ir.FlatProperty) tagSet {
 	got := r.refOf(reg, flatProperty.Property.Type)
 	for _, propertyDecl := range flatProperty.Overridden {
-		got = meet(got, r.refOf(reg, propertyDecl.Property.Type))
+		got = intersectTagSets(got, r.refOf(reg, propertyDecl.Property.Type))
 	}
 	return got
 }
@@ -275,7 +275,7 @@ func declTypes(decls []ir.PropertyDecl) []ir.TypeRef {
 
 // conjunctKeys returns the object readings at the property name of the unions
 // flat's composition names, read through alias scalars. One not closed admits
-// any value (closedJoin), which bounds nothing it is met with.
+// any value (closedUnionTagSets), which bounds nothing it is met with.
 func conjunctKeys(reg tagRegistry, flat ir.Flattening, name string) []readKey {
 	var keys []readKey
 	for _, id := range flat.Unflattened {

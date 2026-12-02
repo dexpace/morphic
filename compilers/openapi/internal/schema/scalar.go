@@ -293,7 +293,7 @@ func keepOwnText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *
 	own := slices.DeleteFunc(writtenKept(schema, homes.otherText), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
 	diags := keepTextBounds(loweringContext, unmodeled, schema, own, pointer, homes.root)
 	for _, keyword := range valueConstraintKeywords {
-		if value, met := homes.textMet.values[keyword]; met {
+		if value, intersected := homes.textMet.values[keyword]; intersected {
 			diags = append(diags, keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer, homes.root)...)
 		}
 	}

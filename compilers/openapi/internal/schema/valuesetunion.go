@@ -29,7 +29,7 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 		return unionReading{}, false
 	}
 	if !rest.set.fixed {
-		return readValueSetMeet(loweringContext, schema, loweredUnion, rest)
+		return readMembersFilteredByRest(loweringContext, schema, loweredUnion, rest)
 	}
 	admissionReaderValue := newAdmissionReader(loweringContext)
 	union := admissionReaderValue.union(loweredUnion.branches())
@@ -55,7 +55,7 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 		// the set stands whole.
 		return out, true
 	}
-	out.setMeet = &unionSetMeet{members: rest.set.and(union)}
+	out.sharedMembers = &unionSharedMembers{members: rest.set.and(union)}
 	return out, true
 }
 

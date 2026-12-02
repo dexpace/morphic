@@ -48,11 +48,11 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, pointer
 	return append(out, liftedFinding(loweringContext, st, read, pointer)...)
 }
 
-// liftedFinding is the info at the branch, written below pointer, whose null the
-// nullable-inference policy lifts for the whole of st (settleUnionNull), where st's
-// verdict admits null that read, what its conjuncts conjoin to, does not; none
-// where it lifts none, as a union of value sets the body meets lifts none
-// (meetNull).
+// liftedFinding is the info at the branch, written below pointer, whose null
+// the nullable-inference policy lifts for the whole of st (settleUnionNull),
+// where st's verdict admits null that read, what its conjuncts conjoin to, does
+// not; none where it lifts none, as a union of value sets the body meets lifts
+// none (filteredMembersNull).
 func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read nullConjunctionRead, pointer jsontext.Pointer) []ir.Diagnostic {
 	if nullVerdictStore(loweringContext).of[st].lenient != nullAdmittedByReference || read.verdict().lenient == nullAdmittedByReference {
 		return nil

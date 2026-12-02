@@ -199,10 +199,10 @@ type readThroughAllOfReference struct {
 // pointer, and false for a schema a use does not read past.
 func readThroughAllOfReferenceOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (readThroughAllOfReference, bool) {
 	if refinement, refined := refinementOf(loweringContext, schema, pointer); refined {
-		readThroughAllOfReferenceValue := readThroughAllOfReference{admits: refinement.joint}
+		readThroughAllOfReferenceValue := readThroughAllOfReference{admits: refinement.admittedTogether}
 		if refinement.ref != nil {
 			readThroughAllOfReferenceValue.ref, readThroughAllOfReferenceValue.lost = refinement.ref.schema, !refinement.principalIs(*refinement.ref)
-			readThroughAllOfReferenceValue.narrows = readThroughAllOfReferenceValue.lost || refinement.held.narrowedTo(refinement.joint)
+			readThroughAllOfReferenceValue.narrows = readThroughAllOfReferenceValue.lost || refinement.held.narrowedTo(refinement.admittedTogether)
 		}
 		return readThroughAllOfReferenceValue, true
 	}

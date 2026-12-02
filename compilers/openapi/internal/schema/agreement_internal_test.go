@@ -48,12 +48,12 @@ func TestAgreement_ReadsABoundInTheDialectOfItsSchemas(t *testing.T) {
 		require.Empty(t, valErrs, "the fixture parses cleanly")
 		return js.GetSchema()
 	}
-	for version, met := range map[string]*ir.Constraints{"3.0.3": nil, "3.1.0": {ExclusiveMin: new(ir.BigVal("6"))}} {
+	for version, intersection := range map[string]*ir.Constraints{"3.0.3": nil, "3.1.0": {ExclusiveMin: new(ir.BigVal("6"))}} {
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer(version, "    A: {type: string}\n"))
 		a := newAgreement(lowerer.Ctx)
 		a.write(StandaloneSchema(conjunct("{exclusiveMinimum: 5}")))
 		a.write(StandaloneSchema(conjunct("{exclusiveMinimum: 6}")))
-		assert.Equal(t, met, a.bounds["exclusiveMinimum"].met, version)
+		assert.Equal(t, intersection, a.bounds["exclusiveMinimum"].intersection, version)
 		assert.False(t, a.apart("exclusiveMinimum"), version)
 	}
 }

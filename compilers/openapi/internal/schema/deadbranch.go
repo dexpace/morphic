@@ -241,22 +241,22 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionAtValue unionAt) []deadRout
 			named[name] = append(named[name], n)
 		}
 	}
-	meets := func(value string) bool {
+	routesToDeadBranch := func(value string) bool {
 		chain, ok := chainOf(loweringContext, unionAtValue.disc, value)
 		if !ok {
 			return false
 		}
-		n, _, met := branchIndex.route(chain)
-		return met && unionAtValue.dead[n]
+		n, _, routed := branchIndex.route(chain)
+		return routed && unionAtValue.dead[n]
 	}
 	var out []deadRoute
 	for _, mappingEntry := range unionAtValue.disc.Mapping {
-		if meets(mappingEntry.Target) {
+		if routesToDeadBranch(mappingEntry.Target) {
 			out = append(out, deadRoute{kind: routeByMapping, tag: mappingEntry.Value, target: mappingEntry.Target})
 		}
 		delete(named, mappingEntry.Value) // an entry keying the name overrides its route
 	}
-	if dm := unionAtValue.disc.DefaultMapping; dm != "" && meets(dm) {
+	if dm := unionAtValue.disc.DefaultMapping; dm != "" && routesToDeadBranch(dm) {
 		out = append(out, deadRoute{kind: routeByDefaultMapping, target: dm})
 	}
 	for _, name := range slices.Sorted(maps.Keys(named)) {

@@ -339,7 +339,7 @@ func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead
 			return !set
 		case isUnionKeyword(key) && readLoweredUnion(loweringContext, schema).membersPastBudget() > 0:
 			// One listing more members than the enum budget admits is refused
-			// whole, as an enum past it is (lowerMeetPastBudget).
+			// whole, as an enum past it is (lowerFilteredMembersPastBudget).
 			return true
 		case isUnionKeyword(key):
 			// A union the position does not lower from is kept, as the
@@ -584,7 +584,7 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 	if refinementValue.besideRef.consumes(schema, key) {
 		return true
 	}
-	if (refinementValue.sharesNoMember || refinementValue.meet || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
+	if (refinementValue.sharesNoMember || refinementValue.setsIntersect || !refinementValue.held.reachable()) && (key == "enum" || key == "const") {
 		// Sets sharing no member are each kept, though an empty one, within
 		// every set, says them all.
 		return false
@@ -1078,7 +1078,7 @@ func keptWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfC
 		return "the contentEncoding another conjunct of " + of + " writes makes the string this $ref's target " +
 			"reads a value from that encoding's text, its content once decoded binary data, so the position is the " +
 			"string under the encoding, and the $ref is kept verbatim under Unmodeled"
-	case refNullJoint:
+	case refNullIntersection:
 		return "the conjuncts of " + of + " admit null alone together, so the position is the enum with no member " +
 			"a schema of null alone lowers to, a use of no target; the $ref is kept verbatim under Unmodeled"
 	default:

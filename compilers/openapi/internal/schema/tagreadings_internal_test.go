@@ -115,7 +115,7 @@ func TestTagReadings_ValueReadsAClosedSetOfStrings(t *testing.T) {
 				assert.Equal(t, tc.want, got.strings)
 			}
 			assert.Equal(t, tc.null, got.null)
-			assert.Equal(t, len(tc.want) > 0 && !tc.null, got.pins())
+			assert.Equal(t, len(tc.want) > 0 && !tc.null, got.fixesTags())
 		})
 	}
 }
@@ -294,7 +294,7 @@ func TestTagReadings_MemberMeetsEveryDeclaration(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			got := newReadings(t).member(readingRegistry(reg), tc.p)
-			assert.Equal(t, tc.want != nil, got.pins())
+			assert.Equal(t, tc.want != nil, got.fixesTags())
 			if tc.want != nil {
 				assert.Equal(t, tc.want, got.strings)
 			}

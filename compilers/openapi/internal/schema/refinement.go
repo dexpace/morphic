@@ -66,7 +66,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	named string,
 ) string {
 	switch {
-	case principal == nil && decisionOf(loweringContext, schema).outcome == decisionRefinesNullJoint:
+	case principal == nil && decisionOf(loweringContext, schema).outcome == decisionRefinesNullIntersection:
 		return nodeShape(ir.KindEnum)
 	case principal == nil:
 		return undecidedShape
@@ -115,7 +115,7 @@ func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []st
 		return nil
 	}
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
-	kinds &= sharedKinds(decision.r.joint) &^ kindNull
+	kinds &= sharedKinds(decision.r.admittedTogether) &^ kindNull
 	named := decision.r.kindsNamed && kinds != anyInstance
 	if kinds == 0 || !named && (kinds&^primitiveKinds != 0 || inferred) {
 		return nil
@@ -143,16 +143,16 @@ func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []st
 	return out
 }
 
-// sharedKinds returns the kinds of what joint, what the conjuncts of a
-// refinement admit together as its election reads them, holds: where they
+// sharedKinds returns the kinds of what admittedTogether, what the conjuncts of
+// a refinement admit together as its election reads them, holds: where they
 // state value sets, the kinds of the members every set shares, as an instance
 // meets each set only as a member of it; else its kinds.
-func sharedKinds(joint admitted) kindSet {
-	if !joint.fixed {
-		return joint.kinds
+func sharedKinds(admittedTogether admitted) kindSet {
+	if !admittedTogether.fixed {
+		return admittedTogether.kinds
 	}
 	var out kindSet
-	for _, kind := range joint.members {
+	for _, kind := range admittedTogether.members {
 		out |= kind
 	}
 	return out

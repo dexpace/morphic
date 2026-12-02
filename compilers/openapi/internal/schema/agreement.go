@@ -133,7 +133,7 @@ func (a *agreement) bound(entry string) *boundReading {
 // bounds do (merge.Constraints), and any entry agrees where every writer renders
 // it alike.
 func (a *agreement) apart(entry string) bool {
-	if b, ok := a.bounds[entry]; ok && b.meets() {
+	if b, ok := a.bounds[entry]; ok && b.valuesIntersect() {
 		return false
 	}
 	if entry == "format" && formatsNest(a.formats) {
@@ -180,8 +180,8 @@ func writtenFormatPrimitive(schema *statement.Schema) (ir.PrimitiveKind, bool) {
 
 // boundReading is what the writers of one bound say of it together.
 type boundReading struct {
-	// met is what they say together, nil before one states a value.
-	met *ir.Constraints
+	// intersection is what they say together, nil before one states a value.
+	intersection *ir.Constraints
 	// disjoint marks two values no one value holds (merge.Meets).
 	disjoint bool
 }
@@ -193,19 +193,20 @@ type boundReading struct {
 func (b *boundReading) add(bound ir.Constraints) {
 	switch {
 	case bound == ir.Constraints{}:
-	case b.met == nil:
-		b.met = &bound
-	case !merge.Meets(b.met, &bound):
+	case b.intersection == nil:
+		b.intersection = &bound
+	case !merge.Meets(b.intersection, &bound):
 		b.disjoint = true
 	default:
-		b.met = merge.Constraints(b.met, &bound)
+		b.intersection = merge.Constraints(b.intersection, &bound)
 	}
 }
 
-// meets reports whether the values the writers state meet. Whether two meet is a
-// set's answer: an ordered bound always meets another, and one with no order, or
-// a literal no decimal holds, meets only one written alike.
-func (b *boundReading) meets() bool { return !b.disjoint }
+// valuesIntersect reports whether the values the writers state meet. Whether
+// two meet is a set's answer: an ordered bound always valuesIntersect another,
+// and one with no order, or a literal no decimal holds, valuesIntersect only
+// one written alike.
+func (b *boundReading) valuesIntersect() bool { return !b.disjoint }
 
 // boundOf returns the fields of cons the bound keyword entry fills. A 3.0
 // exclusive modifier moves the bound beside it, so a minimum and its exclusive

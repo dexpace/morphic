@@ -250,28 +250,28 @@ type unionReading struct {
 	widened bool
 	lifts   bool
 	lifted  int
-	// setMeet is what the rest's value set and the union share, the members
+	// sharedMembers is what the rest's value set and the union share, the members
 	// the body's node holds, and nil where the node holds the set whole.
-	setMeet *unionSetMeet
-	// memberMeet is what a union of value sets meets a body stating none in,
+	sharedMembers *unionSharedMembers
+	// admittedMembers is what a union of value sets meets a body stating none in,
 	// for unionMembersFilteredByRest alone, and nil for every other value.
-	memberMeet *unionMemberMeet
+	admittedMembers *unionAdmittedMembers
 }
 
-// unionSetMeet is what a union beside a rest stating a value set shares with
-// it (readValueSetUnion, judgeSetMembers, judgeReferencedUnions): members,
+// unionSharedMembers is what a union beside a rest stating a value set shares
+// with it (readValueSetUnion, judgeSetMembers, judgeReferencedUnions): members,
 // those of the set the body's node holds, and refused, those a union of typed
 // branches beside it or a $ref names refuses.
-type unionSetMeet struct {
+type unionSharedMembers struct {
 	members admitted
 	refused []refusedMember
 }
 
-// unionMemberMeet is what a union of value sets beside a body stating none
-// meets it in (readValueSetMeet): members, those of its branches the body
-// admits, refused, those it refuses, and pastBudget, how many its branches
+// unionAdmittedMembers is what a union of value sets beside a body stating none
+// meets it in (readMembersFilteredByRest): members, those of its branches the
+// body admits, refused, those it refuses, and pastBudget, how many its branches
 // write where the enum budget admits fewer, none read, and zero otherwise.
-type unionMemberMeet struct {
+type unionAdmittedMembers struct {
 	members    []unionMember
 	refused    []unionMember
 	pastBudget int
@@ -285,13 +285,13 @@ func (r unionReading) liftedBranch() (int, bool) {
 }
 
 // membersPastBudget is how many members a union of value sets beside a body
-// stating none writes where the enum budget admits fewer (unionMemberMeet),
-// and zero for any other union.
+// stating none writes where the enum budget admits fewer
+// (unionAdmittedMembers), and zero for any other union.
 func (r unionReading) membersPastBudget() int {
-	if r.memberMeet == nil {
+	if r.admittedMembers == nil {
 		return 0
 	}
-	return r.memberMeet.pastBudget
+	return r.admittedMembers.pastBudget
 }
 
 // readLoweredUnion is schema's unionReading, read once a run: how the union

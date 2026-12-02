@@ -29,9 +29,9 @@ func anyString() tagSet { return tagSet{} }
 // anything admits any value, null among them.
 func anything() tagSet { return tagSet{null: true} }
 
-// pins reports whether a admits strings, every one a tag, and nothing else: a
-// closed set of one or more, without null.
-func (a tagSet) pins() bool { return a.closed && len(a.strings) > 0 && !a.null }
+// fixesTags reports whether a admits strings, every one a tag, and nothing
+// else: a closed set of one or more, without null.
+func (a tagSet) fixesTags() bool { return a.closed && len(a.strings) > 0 && !a.null }
 
 // admits reports whether a admits the string tag.
 func (a tagSet) admits(tag string) bool {
@@ -42,9 +42,9 @@ func (a tagSet) admits(tag string) bool {
 	return found
 }
 
-// meet returns what both a and b admit, as an instance meeting two
-// declarations holds: the strings both bound, and null where both admit it.
-func meet(a, b tagSet) tagSet {
+// intersectTagSets returns what both a and b admit, as an instance satisfying
+// two declarations holds: the strings both bound, and null where both admit it.
+func intersectTagSets(a, b tagSet) tagSet {
 	switch {
 	case !b.closed:
 		return tagSet{strings: a.strings, closed: a.closed, null: a.null && b.null}
@@ -60,12 +60,12 @@ func meet(a, b tagSet) tagSet {
 	return tagSet{strings: both, closed: true, null: a.null && b.null}
 }
 
-// join returns what a value of one of sets admits: the strings any admits, and
-// null where any does. One not closed bounds no string. A oneOf joins so too,
-// though a value two of its variants admit matches neither, as a set may admit
-// more than its variant holds: what else an object holds tells its variants
-// apart, and a constraint kept beside an Enum narrows its members.
-func join(sets []tagSet) tagSet {
+// unionTagSets returns what a value of one of sets admits: the strings any
+// admits, and null where any does. One not closed bounds no string. A oneOf is
+// so too, though a value two of its variants admit matches neither, as a set
+// may admit more than its variant holds: what else an object holds tells its
+// variants apart, and a constraint kept beside an Enum narrows its members.
+func unionTagSets(sets []tagSet) tagSet {
 	got := tagSet{closed: true}
 	for _, set := range sets {
 		got.closed = got.closed && set.closed

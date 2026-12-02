@@ -532,7 +532,7 @@ func heldMembers(store *admissions) int {
 	}
 	for _, admission := range store.read {
 		count(admission.admitted.values)
-		for _, set := range admission.admitted.joined {
+		for _, set := range admission.admitted.unionedSets {
 			count(set)
 		}
 	}
@@ -592,7 +592,7 @@ func TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItJoins(t *testing.T) {
 }
 
 // TestAdmissionOf_AUnionHoldsFewSetsApart holds the sets a union of k
-// branches, each naming a set of its own, holds apart to maxJoinedSets beside
+// branches, each naming a set of its own, holds apart to maxUnionedSets beside
 // its first at k, 4k and 16k, so asking whether it holds a member reads a
 // bounded number of maps whatever its width, and its members to every
 // branch's.
@@ -611,10 +611,10 @@ func TestAdmissionOf_AUnionHoldsFewSetsApart(t *testing.T) {
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", b.String()))
 		at := reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/U"}
 		union := admissionOf(lowerer.Ctx, lowerer.Ctx.Statements().At(at)).admitted
-		assert.LessOrEqual(t, len(union.joined), maxJoinedSets, "a union of %d", k)
+		assert.LessOrEqual(t, len(union.unionedSets), maxUnionedSets, "a union of %d", k)
 		assert.Equal(t, 2*k+1, union.size(), "a union of %d holds each member once", k)
 		for _, admission := range admissionStore(lowerer.Ctx).read {
-			assert.LessOrEqual(t, len(admission.admitted.joined), maxJoinedSets, "a union of %d", k)
+			assert.LessOrEqual(t, len(admission.admitted.unionedSets), maxUnionedSets, "a union of %d", k)
 		}
 	}
 }

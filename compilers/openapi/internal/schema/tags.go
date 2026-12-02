@@ -194,7 +194,7 @@ func (t unionTags) leftOutTags(reg tagRegistry, union *ir.Union, leftOut []int) 
 	tags := make([][]string, 0, len(leftOut))
 	byName := true
 	for _, variant := range leftOut {
-		if !read[variant].pins() || !t.pinnedAlone(read, variant) {
+		if !read[variant].fixesTags() || !t.pinnedAlone(read, variant) {
 			return nil, false
 		}
 		tags = append(tags, read[variant].strings)
@@ -282,7 +282,7 @@ func (t unionTags) inferUndeclared(reg tagRegistry, union *ir.Union) []ir.Diagno
 	var flats []variantFlat
 	for _, flatProperty := range first.Properties {
 		const declared = true // the flattening lists it
-		if !flatProperty.Required || !tagReadings.object(reg, first, flatProperty, declared, flatProperty.Property.EffectiveWireName()).pins() {
+		if !flatProperty.Required || !tagReadings.object(reg, first, flatProperty, declared, flatProperty.Property.EffectiveWireName()).fixesTags() {
 			continue
 		}
 		if flats == nil {
@@ -325,9 +325,9 @@ func flattenVariants(reg ir.TypeRegistry, variants []ir.Variant) []variantFlat {
 
 // pinnedTags returns the strings each variant admits for the property name, in
 // variant order, read as tagReadings.object reads them, and false unless every
-// one pins a set (tagSet.pins) and no two share a string: a mapping routes a
-// tag to one variant. Where required is set, each variant must require the
-// property too, as a tag no payload need carry names no variant.
+// one fixes the tags of a set (tagSet.fixesTags) and no two share a string: a
+// mapping routes a tag to one variant. Where required is set, each variant must
+// require the property too, as a tag no payload need carry names no variant.
 func pinnedTags(reg tagRegistry, tagReadingsValue *tagReadings, flats []variantFlat, name string, required bool) ([][]string, bool) {
 	tags := make([][]string, 0, len(flats))
 	seen := map[string]bool{}
@@ -337,7 +337,7 @@ func pinnedTags(reg tagRegistry, tagReadingsValue *tagReadings, flats []variantF
 			return nil, false
 		}
 		got := tagReadingsValue.object(reg, variantFlat.flat, flatProperty, declared, name)
-		if !got.pins() {
+		if !got.fixesTags() {
 			return nil, false
 		}
 		for _, tag := range got.strings {

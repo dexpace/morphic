@@ -20,12 +20,12 @@ const nullTwin = `    S: {type: 'null'}
     H: {type: object, properties: {p: {type: 'null'}}}
 `
 
-// TestNullJoint_ConjunctsSharingOnlyNullLowerAsTheirTwin holds conjuncts whose
-// types share null alone, each spelling in every order, at a component and at
-// a property: no Model composes and no report says they share no value, the
-// IR is the one `{type: 'null'}` lowers to, and nothing is reported, as for
+// TestNullIntersection_ConjunctsSharingOnlyNullLowerAsTheirTwin holds conjuncts
+// whose types share null alone, each spelling in every order, at a component
+// and at a property: no Model composes and no report says they share no value,
+// the IR is the one `{type: 'null'}` lowers to, and nothing is reported, as for
 // the twin (docs/compilers/openapi.md#allof-refinement).
-func TestNullJoint_ConjunctsSharingOnlyNullLowerAsTheirTwin(t *testing.T) {
+func TestNullIntersection_ConjunctsSharingOnlyNullLowerAsTheirTwin(t *testing.T) {
 	t.Parallel()
 	twin, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", nullTwin))
 	for name, tc := range map[string]struct{ version, schema string }{
@@ -51,10 +51,11 @@ func TestNullJoint_ConjunctsSharingOnlyNullLowerAsTheirTwin(t *testing.T) {
 	}
 }
 
-// TestNullJoint_ARefSharingOnlyNullIsKept holds a $ref beside an entry, the two
-// sharing null alone: the position is the null type, and the $ref, a use of no
-// target there, is kept with the one info saying why, in either order.
-func TestNullJoint_ARefSharingOnlyNullIsKept(t *testing.T) {
+// TestNullIntersection_ARefSharingOnlyNullIsKept holds a $ref beside an entry,
+// the two sharing null alone: the position is the null type, and the $ref, a
+// use of no target there, is kept with the one info saying why, in either
+// order.
+func TestNullIntersection_ARefSharingOnlyNullIsKept(t *testing.T) {
 	t.Parallel()
 	for _, schema := range []string{
 		"{allOf: [{$ref: '#/components/schemas/NS'}, {type: [integer, 'null']}]}",
@@ -79,11 +80,11 @@ func TestNullJoint_ARefSharingOnlyNullIsKept(t *testing.T) {
 	}
 }
 
-// TestNullJoint_A30NullEntryLowersAsItsTwin holds the 3.0 spelling of a
+// TestNullIntersection_A30NullEntryLowersAsItsTwin holds the 3.0 spelling of a
 // conjunct admitting null alone, `enum: [null]` with `nullable: true`, beside
 // a nullable string, in either order: the position is the Enum its twin is,
 // typed by no conjunct (docs/compilers/openapi.md#null-alone).
-func TestNullJoint_A30NullEntryLowersAsItsTwin(t *testing.T) {
+func TestNullIntersection_A30NullEntryLowersAsItsTwin(t *testing.T) {
 	t.Parallel()
 	const null = "{enum: [null], nullable: true}"
 	twin, _ := parseFull(t, openapitest.ComponentSpecVer("3.0.3", "    S: "+null+"\n"))

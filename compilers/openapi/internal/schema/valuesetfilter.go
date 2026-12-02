@@ -31,44 +31,44 @@ type unionMember struct {
 	branch int
 }
 
-// readValueSetMeet is the reading of loweredUnion, a union of value sets c
-// elects beside a body stating no value set, rest (readValueSetUnion): one
-// value-set conjunct, its members an anyOf's every branch's, a oneOf's those
-// one branch alone holds, which the body judges (bodyJudge). The position is
-// what a flat enum of the members admitted lowers to, a branch holding none
+// readMembersFilteredByRest is the reading of loweredUnion, a union of value
+// sets c elects beside a body stating no value set, rest (readValueSetUnion):
+// one value-set conjunct, its members an anyOf's every branch's, a oneOf's
+// those one branch alone holds, which the body judges (bodyJudge). The position
+// is what a flat enum of the members admitted lowers to, a branch holding none
 // dead, a refused member dropped and reported; members past the enum budget
-// none read (lowerMeetPastBudget). It returns false where nothing but notes
-// stands beside the union, a member converts to no value, or the members
-// admitted are null alone (docs/compilers/openapi.md#union-null-only).
-func readValueSetMeet(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest) (unionReading, bool) {
+// none read (lowerFilteredMembersPastBudget). It returns false where nothing
+// but notes stands beside the union, a member converts to no value, or the
+// members admitted are null alone (docs/compilers/openapi.md#union-null-only).
+func readMembersFilteredByRest(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest) (unionReading, bool) {
 	if !writesBody(loweringContext, schema, rest) {
 		return unionReading{}, false
 	}
 	sets, written := unionValueSets(loweringContext, loweredUnion)
 	if !loweringContext.Limits.MaxEnumMembers.Admits(written) {
 		// No member is converted or judged: the budget bounds that cost.
-		return unionReading{dead: make([]bool, len(loweredUnion.branches())), besideRest: unionMembersFilteredByRest, memberMeet: &unionMemberMeet{pastBudget: written}}, true
+		return unionReading{dead: make([]bool, len(loweredUnion.branches())), besideRest: unionMembersFilteredByRest, admittedMembers: &unionAdmittedMembers{pastBudget: written}}, true
 	}
 	members, read := unionMembersOf(loweredUnion.keyword, sets)
 	if !read {
 		return unionReading{}, false
 	}
 	judge := bodyJudgeOf(loweringContext, schema, rest)
-	meet := &unionMemberMeet{}
-	out := unionReading{dead: make([]bool, len(loweredUnion.branches())), besideRest: unionMembersFilteredByRest, memberMeet: meet}
+	admittedMembers := &unionAdmittedMembers{}
+	out := unionReading{dead: make([]bool, len(loweredUnion.branches())), besideRest: unionMembersFilteredByRest, admittedMembers: admittedMembers}
 	live := make([]bool, len(out.dead))
 	for _, member := range members {
 		if judge.refuses(member) {
-			meet.refused = append(meet.refused, member)
+			admittedMembers.refused = append(admittedMembers.refused, member)
 			continue
 		}
-		meet.members = append(meet.members, member)
+		admittedMembers.members = append(admittedMembers.members, member)
 		live[member.branch] = true
 	}
 	for i := range out.dead {
 		out.dead[i] = !live[i]
 	}
-	if len(meet.members) > 0 && !slices.ContainsFunc(meet.members, notNull) {
+	if len(admittedMembers.members) > 0 && !slices.ContainsFunc(admittedMembers.members, notNull) {
 		return unionReading{}, false
 	}
 	return out, true
@@ -238,24 +238,24 @@ func (j bodyJudge) refuses(member unionMember) bool {
 	})
 }
 
-// lowerValueSetMeet lowers schema, written at pointer, whose conjunction's
-// union of value sets is one value-set conjunct (unionMembersFilteredByRest):
-// what a flat enum of the members the body admits lowers to (enumNode), with
-// the union kept once, validation logic but where a branch is dead, and each
-// member the body refuses reported.
-func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
+// lowerMembersFilteredByRest lowers schema, written at pointer, whose
+// conjunction's union of value sets is one value-set conjunct
+// (unionMembersFilteredByRest): what a flat enum of the members the body admits
+// lowers to (enumNode), with the union kept once, validation logic but where a
+// branch is dead, and each member the body refuses reported.
+func lowerMembersFilteredByRest(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	reading := readLoweredUnion(loweringContext, schema)
 	loweredUnion, _ := readConjunction(loweringContext, schema).loweredUnion()
-	meet := reading.memberMeet
-	if meet.pastBudget > 0 {
-		return lowerMeetPastBudget(loweringContext, ts, schema, pointer, placement, loweredUnion.keyword, meet.pastBudget)
+	admittedMembers := reading.admittedMembers
+	if admittedMembers.pastBudget > 0 {
+		return lowerFilteredMembersPastBudget(loweringContext, ts, schema, pointer, placement, loweredUnion.keyword, admittedMembers.pastBudget)
 	}
 	site := placedValueSet(schema, pointer, placement)
 	site.unionMembers = true
-	takes := meetBoundKinds(loweringContext, schema, meet.members)
-	entries := make([]enumEntry, 0, len(meet.members))
-	for i, member := range meet.members {
+	takes := filteredMembersBoundKinds(loweringContext, schema, admittedMembers.members)
+	entries := make([]enumEntry, 0, len(admittedMembers.members))
+	for i, member := range admittedMembers.members {
 		entries = append(entries, enumEntry{node: member.node, val: member.value, at: pointer + member.rel, index: i})
 	}
 	var diags []ir.Diagnostic
@@ -266,23 +266,23 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 		if enum, isEnum := td.(*ir.Enum); isEnum {
 			enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, homes, diags, builtKeeps{})
 		}
-		diags = append(diags, keepMeetUnion(loweringContext, &td.Common().Unmodeled, pointer, loweredUnion, reading)...)
-		return td, meetRead(loweringContext, schema, td, homes, keyBit("type")|keyBit(string(loweredUnion.keyword)))
+		diags = append(diags, keepFilteredUnion(loweringContext, &td.Common().Unmodeled, pointer, loweredUnion, reading)...)
+		return td, filteredMembersRead(loweringContext, schema, td, homes, keyBit("type")|keyBit(string(loweredUnion.keyword)))
 	})
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, placement, built, 0)
 	diags = append(diags, unreadDiags...)
 	if built.node != nil {
 		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
 	}
-	return built, append(diags, refusedMembers(loweringContext, pointer, meet.refused)...)
+	return built, append(diags, refusedMembers(loweringContext, pointer, admittedMembers.refused)...)
 }
 
-// lowerMeetPastBudget lowers schema, written at pointer, whose conjunction's
-// union of value sets, written under keyword, lists written members, more
-// than the enum budget admits, as an enum past it lowers (lowerEnum): to the
-// top type, reported, the union read and kept nowhere, since keeping it
-// verbatim costs what the budget refuses.
-func lowerMeetPastBudget(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
+// lowerFilteredMembersPastBudget lowers schema, written at pointer, whose
+// conjunction's union of value sets, written under keyword, lists written
+// members, more than the enum budget admits, as an enum past it lowers
+// (lowerEnum): to the top type, reported, the union read and kept nowhere,
+// since keeping it verbatim costs what the budget refuses.
+func lowerFilteredMembersPastBudget(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 	keyword unionKeyword, written int,
 ) (builtPosition, []ir.Diagnostic) {
 	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
@@ -296,12 +296,12 @@ func lowerMeetPastBudget(loweringContext lowering.Ctx, ts *compile.Types, schema
 	return built, append([]ir.Diagnostic{enumPastBudget(loweringContext, pointer, written)}, diags...)
 }
 
-// meetBoundKinds is the kinds whose value bounds the node a union of value
-// sets beside schema lowers to holds, members being those the body admits: as
-// a flat enum of them takes them (valueSetSite.boundTakes), those of the
-// members, null aside, that schema's position admits, or every scalar kind
+// filteredMembersBoundKinds is the kinds whose value bounds the node a union of
+// value sets beside schema lowers to holds, members being those the body
+// admits: as a flat enum of them takes them (valueSetSite.boundTakes), those of
+// the members, null aside, that schema's position admits, or every scalar kind
 // where there is no member.
-func meetBoundKinds(loweringContext lowering.Ctx, schema *statement.Schema, members []unionMember) kindSet {
+func filteredMembersBoundKinds(loweringContext lowering.Ctx, schema *statement.Schema, members []unionMember) kindSet {
 	if len(members) == 0 {
 		return kindString | kindNumber
 	}
@@ -312,11 +312,12 @@ func meetBoundKinds(loweringContext lowering.Ctx, schema *statement.Schema, memb
 	return boundKinds(loweringContext, schema) & listed &^ kindNull
 }
 
-// meetRead is what the build of td, the node schema's union of value sets
-// lowered to holding the bounds homes places, read of schema and of its inline
-// entries, beside read: what a value set's node reads of the schema writing it
-// (valueSetReads), and the bounds it holds, the entries' folded into its own.
-func meetRead(loweringContext lowering.Ctx, schema *statement.Schema, td ir.TypeDef, homes boundHomes, read keySet) keySet {
+// filteredMembersRead is what the build of td, the node schema's union of value
+// sets lowered to holding the bounds homes places, read of schema and of its
+// inline entries, beside read: what a value set's node reads of the schema
+// writing it (valueSetReads), and the bounds it holds, the entries' folded into
+// its own.
+func filteredMembersRead(loweringContext lowering.Ctx, schema *statement.Schema, td ir.TypeDef, homes boundHomes, read keySet) keySet {
 	read |= valueSetReads(loweringContext, schema, td) | valueSetBoundsRead(schema, td, homes)
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		if entry.Ref == nil && stated(entry.Schema) {
@@ -326,11 +327,11 @@ func meetRead(loweringContext lowering.Ctx, schema *statement.Schema, td ir.Type
 	return read
 }
 
-// keepMeetUnion keeps on unmodeled loweredUnion, the union of value sets the
-// node written at pointer holds the members of, verbatim once: as validation
-// logic, its members on the node, but where a branch of it is dead, which the
-// node holds nothing of.
-func keepMeetUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pointer jsontext.Pointer,
+// keepFilteredUnion keeps on unmodeled loweredUnion, the union of value sets
+// the node written at pointer holds the members of, verbatim once: as
+// validation logic, its members on the node, but where a branch of it is dead,
+// which the node holds nothing of.
+func keepFilteredUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pointer jsontext.Pointer,
 	loweredUnion conjunctionUnion, reading unionReading,
 ) []ir.Diagnostic {
 	at := pointer + loweredUnion.rel

@@ -354,7 +354,7 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 	edges = edges[conjuncts:]
 	for i, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
 		if len(branches) > 0 {
-			admissionValue.conjoin(w.join(edges[:len(branches)], i == 0))
+			admissionValue.conjoin(w.unionOfBranches(edges[:len(branches)], i == 0))
 			edges = edges[len(branches):]
 		}
 	}
@@ -471,13 +471,14 @@ func ownKinds(loweringContext lowering.Ctx, schema *statement.Schema) (firm, cla
 	return declaredInstanceTypes(schema) & valueKinds(loweringContext, schema), claimedKinds(loweringContext, schema)
 }
 
-// join is what any of a union's settled branches admits, declares and lowers
-// to, with what their reads took in: a branch reading as every kind leaves
-// what the join declares open, so the kinds the branches lower to reach the
-// position as a claim where any branch's is one. A kind is admitted whole
-// where some branch admits it whole and, for an exclusive union, which refuses
-// an instance two branches admit, no other branch admits it at all.
-func (w *admissionWalk) join(branches []*statement.Statement, exclusive bool) *admission {
+// unionOfBranches is what any of a union's settled branches admits, declares
+// and lowers to, with what their reads took in: a branch reading as every kind
+// leaves what the unionOfBranches declares open, so the kinds the branches
+// lower to reach the position as a claim where any branch's is one. A kind is
+// admitted whole where some branch admits it whole and, for an exclusive union,
+// which refuses an instance two branches admit, no other branch admits it at
+// all.
+func (w *admissionWalk) unionOfBranches(branches []*statement.Statement, exclusive bool) *admission {
 	first := w.store.read[branches[0]]
 	out := &admission{admitted: first.admitted, admits: first.admits, kinds: first.kinds, firm: first.firm,
 		inferred: first.inferred}

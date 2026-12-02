@@ -351,7 +351,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		return builtPosition{}, ref, []ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags
 	}
 	if placement.position == nil && readLoweredUnion(loweringContext, schema).besideRest == unionMembersFilteredByRest {
-		built, diags := lowerValueSetMeet(loweringContext, ts, schema, pointer, placement)
+		built, diags := lowerMembersFilteredByRest(loweringContext, ts, schema, pointer, placement)
 		ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
 		return built, ref, diags, nullDiags
 	}
@@ -516,7 +516,7 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 	case picked && refinement.sharesNoMember && dispatch.lowered == "":
 		// Only $ref targets state the sets, which share no member.
 		resolvePassedOverRefs(loweringContext, ts, refinement)
-		built, diags = finishUnread(loweringContext, ts, schema, pointer, dispatch, placement, lowerRefSets(loweringContext, ts, schema, pointer, refinement.joint), 0)
+		built, diags = finishUnread(loweringContext, ts, schema, pointer, dispatch, placement, lowerRefSets(loweringContext, ts, schema, pointer, refinement.admittedTogether), 0)
 	case picked:
 		resolvePassedOverRefs(loweringContext, ts, refinement)
 		built, diags = lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, placement, registeredAtBuild)
@@ -681,9 +681,10 @@ const (
 	byType typedBy = iota
 	// byNull marks a type naming null alone, which leaves no type to build.
 	byNull
-	// byNullJoint marks the conjuncts of an allOf admitting null alone
-	// together (decision.nullJoint), lowering as `{type: 'null'}` does.
-	byNullJoint
+	// byNullIntersection marks the conjuncts of an allOf admitting null alone
+	// together (decision.intersectionIsNullAlone), lowering as `{type: 'null'}`
+	// does.
+	byNullIntersection
 	// byShape marks an object, an array or both, as the schema's shape keywords
 	// speak of them (untypedKinds).
 	byShape
@@ -715,8 +716,8 @@ func (t typing) object() bool { return len(t.types) == 1 && t.types[0] == statem
 // the one reading of that: lowerTyping builds by it, and a reader asking ahead
 // of the build what will stand there reads it too (nodeHomes).
 func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
-	if decisionOf(loweringContext, schema).outcome == decisionRefinesNullJoint {
-		return typing{by: byNullJoint}
+	if decisionOf(loweringContext, schema).outcome == decisionRefinesNullIntersection {
+		return typing{by: byNullIntersection}
 	}
 	if types := effectiveTypes(schema); len(types) > 0 {
 		return typing{types: types}
@@ -753,8 +754,8 @@ func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 		// Every type schema names is null, so its value space is null and nothing
 		// else, which is no schemaless position's (docs/compilers/openapi.md#null-alone).
 		built = lowerNullAlone(loweringContext, ts, placedValueSet(schema, pointer, placement))
-	case typingValue.by == byNullJoint:
-		built = lowerNullJoint(loweringContext, ts, placedValueSet(schema, pointer, placement))
+	case typingValue.by == byNullIntersection:
+		built = lowerNullIntersection(loweringContext, ts, placedValueSet(schema, pointer, placement))
 	case typingValue.top():
 		built = builtPosition{id: ts.PrimitiveID(ir.PrimitiveAny)}
 	case typingValue.by == byShape && typingValue.object():

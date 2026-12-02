@@ -274,16 +274,17 @@ func (t *routeTable) nameRoutes() {
 	}
 }
 
-// route writes each route the names and pins give (docs/compilers/openapi.md#discriminator):
-// a type an entry routes has its name decode-only unless an entry keys the
-// name; any other routed by its name maps each string it pins that no other
-// routed type pins and no entry spells, its name then decode-only, or, pinning
-// none, its name, decode-only where its tag refuses it. A name an entry keys
-// is never a route of another type, and no tag has two routes.
+// route writes each route the names and fixedTags give
+// (docs/compilers/openapi.md#discriminator): a type an entry routes has its
+// name decode-only unless an entry keys the name; any other routed by its name
+// maps each string it fixedTags that no other routed type fixedTags and no
+// entry spells, its name then decode-only, or, pinning none, its name,
+// decode-only where its tag refuses it. A name an entry keys is never a route
+// of another type, and no tag has two routes.
 func (t *routeTable) route() {
-	pins := t.pinsOfRouted()
+	fixedTags := t.fixedTagsOfRouted()
 	pinners := map[string]int{}
-	for _, set := range pins {
+	for _, set := range fixedTags {
 		for _, tag := range set {
 			pinners[tag]++
 		}
@@ -293,7 +294,7 @@ func (t *routeTable) route() {
 		if t.byEntry[id] {
 			continue
 		}
-		for _, tag := range pins[id] {
+		for _, tag := range fixedTags[id] {
 			if pinners[tag] == 1 && !t.spelled[tag] && !t.namesAnother(tag, id) {
 				t.mapRoute(tag, id)
 				t.inferred = true
@@ -301,7 +302,7 @@ func (t *routeTable) route() {
 		}
 	}
 	for _, id := range named {
-		t.routeName(id, pins[id])
+		t.routeName(id, fixedTags[id])
 	}
 	if t.inferred {
 		model := t.held.model
@@ -322,9 +323,9 @@ func (t *routeTable) namesAnother(tag string, id ir.TypeID) bool {
 }
 
 // routeName writes the route the name of id, a type routed by its name, gives
-// once its pins are mapped: decode-only for one an entry routes, one pinning
-// strings and one whose tag refuses the name, else a Mapping key.
-func (t *routeTable) routeName(id ir.TypeID, pins []string) {
+// once its fixedTags are mapped: decode-only for one an entry routes, one
+// pinning strings and one whose tag refuses the name, else a Mapping key.
+func (t *routeTable) routeName(id ir.TypeID, fixedTags []string) {
 	name := t.byName[id]
 	if t.spelled[name] {
 		return
@@ -332,7 +333,7 @@ func (t *routeTable) routeName(id ir.TypeID, pins []string) {
 	switch {
 	case t.byEntry[id]:
 		t.decodeOnly(name, id)
-	case len(pins) > 0:
+	case len(fixedTags) > 0:
 		if t.disc.Mapping[name] != id {
 			t.decodeOnly(name, id)
 		}
@@ -355,28 +356,29 @@ func (t *routeTable) decodeOnly(tag string, id ir.TypeID) {
 	addRoute(&t.disc.DecodeOnlyRoutes, tag, id)
 }
 
-// pinsOfRouted returns the strings each routed type pins for the tag, an
-// entry's included, as discriminator-inference reads a subtype's
-// (docs/compilers/openapi.md#discriminator-inference), and none for one
-// pinning none or where the policy is off.
-func (t *routeTable) pinsOfRouted() map[ir.TypeID][]string {
-	pins := map[ir.TypeID][]string{}
+// fixedTagsOfRouted returns the strings each routed type fixedTags for the tag,
+// an entry's included, as discriminator-inference reads a subtype's
+// (docs/compilers/openapi.md#discriminator-inference), and none for one pinning
+// none or where the policy is off.
+func (t *routeTable) fixedTagsOfRouted() map[ir.TypeID][]string {
+	fixedTags := map[ir.TypeID][]string{}
 	if !t.held.c.DiscriminatorInference.Honours() {
-		return pins
+		return fixedTags
 	}
 	for id := range t.byEntry {
-		pins[id] = t.pins(id)
+		fixedTags[id] = t.fixedTagsOf(id)
 	}
 	for id := range t.byName {
-		pins[id] = t.pins(id)
+		fixedTags[id] = t.fixedTagsOf(id)
 	}
-	return pins
+	return fixedTags
 }
 
-// pins returns the strings the type id pins for the tag, sorted, nil for none.
-func (t *routeTable) pins(id ir.TypeID) []string {
+// fixedTagsOf returns the strings the type id fixedTagsOf for the tag, sorted,
+// nil for none.
+func (t *routeTable) fixedTagsOf(id ir.TypeID) []string {
 	got := t.tagOf(id)
-	if !got.pins() {
+	if !got.fixesTags() {
 		return nil
 	}
 	return slices.Sorted(slices.Values(got.strings))

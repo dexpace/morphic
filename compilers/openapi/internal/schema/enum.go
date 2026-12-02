@@ -52,7 +52,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		// member count of zero exceeds no positive budget — so the order decides
 		// nothing, but reading the empty case beside the members it lacks is
 		// clearer than reading it after a bound on how many there may be.
-		if _, meets := site.meet(loweringContext); meets && len(members) == 0 {
+		if _, setsIntersect := site.sharedMembers(loweringContext); setsIntersect && len(members) == 0 {
 			// The value sets share no member: no value satisfies the position.
 			enum := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
 			diags = append(diags, keepChosenSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
@@ -74,7 +74,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		diags = append(diags, nodeDiags...)
 		enum, isEnum := node.(*ir.Enum)
 		if union, isUnion := node.(*ir.Union); isUnion {
-			if _, meets := site.meet(loweringContext); meets {
+			if _, setsIntersect := site.sharedMembers(loweringContext); setsIntersect {
 				// The Union of literals holds what the sets share, as an Enum
 				// would below, so the set is kept.
 				diags = append(diags, keepChosenSet(loweringContext, keeps, &union.Unmodeled, site, "enum")...)
@@ -90,7 +90,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			enum.Members = nil
 			diags = append(diags, keepChosenSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 		}
-		if _, meets := site.meet(loweringContext); meets {
+		if _, setsIntersect := site.sharedMembers(loweringContext); setsIntersect {
 			// The node holds what the sets share, so each set is kept.
 			diags = append(diags, keepChosenSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 			diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
@@ -143,7 +143,7 @@ func enumPastBudget(loweringContext lowering.Ctx, pointer jsontext.Pointer, n in
 // Union of literals over them (enumAsUnion) holding the bounds of takes its
 // Literals' values take (valueSetHomes), what no field holds of them kept where
 // keeps says. An enum and a union of value sets beside a body
-// (lowerValueSetMeet) both lower through it.
+// (lowerMembersFilteredByRest) both lower through it.
 func enumNode(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, common ir.TypeCommon, entries []enumEntry, takes kindSet,
 	keeps builtKeeps,
 ) (ir.TypeDef, []ir.Diagnostic) {
@@ -555,7 +555,7 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 	if err == nil && site.sharesNoMember(loweringContext) {
 		return emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
 	}
-	if shared, meets := site.meet(loweringContext); err == nil && meets && shared.size() == 0 {
+	if shared, setsIntersect := site.sharedMembers(loweringContext); err == nil && setsIntersect && shared.size() == 0 {
 		// A union beside the const holds no member of it: of value sets, or of
 		// typed branches refusing it.
 		built, diags := emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
@@ -671,12 +671,12 @@ func lowerNullAlone(loweringContext lowering.Ctx, ts *compile.Types, site valueS
 	})
 }
 
-// lowerNullJoint hoists at the site's position the node an allOf whose
-// conjuncts admit null alone together lowers to (decision.nullJoint): the
-// closed Enum with no member `{type: 'null'}` lowers to, typed by no conjunct,
-// as no value of a type any of them names is left
-// (docs/compilers/openapi.md#allof-refinement).
-func lowerNullJoint(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
+// lowerNullIntersection hoists at the site's position the node an allOf whose
+// conjuncts admit null alone together lowers to
+// (decision.intersectionIsNullAlone): the closed Enum with no member `{type:
+// 'null'}` lowers to, typed by no conjunct, as no value of a type any of them
+// names is left (docs/compilers/openapi.md#allof-refinement).
+func lowerNullIntersection(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
 	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: ir.PrimitiveAny, Closed: true}
 		return td, valueSetReads(loweringContext, site.schema, td)
