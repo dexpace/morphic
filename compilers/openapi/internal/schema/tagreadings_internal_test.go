@@ -45,16 +45,16 @@ func unionOf(id ir.TypeID, exclusive bool, targets ...ir.TypeRef) *ir.Union {
 // to is a non-nullable reference to id.
 func to(id ir.TypeID) ir.TypeRef { return ir.TypeRef{Target: id} }
 
-// readingRegistry is reg as a reading reads it, through an alias index of its
+// aliasedTypesOf is reg as a reading reads it, through an alias index of its
 // own.
-func readingRegistry(reg ir.TypeRegistry) tagRegistry {
-	return tagRegistry{types: reg, aliases: ir.NewAliasChainIndex(reg.Lookup)}
+func aliasedTypesOf(reg ir.TypeRegistry) aliasedTypes {
+	return aliasedTypes{registry: reg, aliases: ir.NewAliasChainIndex(reg.Lookup)}
 }
 
 // valueOf returns what a value typeRef names admits, as tagReadingsValue reads
 // a member declared by typeRef alone.
-func valueOf(tagReadingsValue *tagReadings, reg tagRegistry, typeRef ir.TypeRef) tagSet {
-	return tagReadingsValue.member(reg, ir.FlatProperty{Property: &ir.Property{Type: typeRef}})
+func valueOf(tagReadingsValue *tagReadings, types aliasedTypes, typeRef ir.TypeRef) tagSet {
+	return tagReadingsValue.member(types, ir.FlatProperty{Property: &ir.Property{Type: typeRef}})
 }
 
 // TestTagReadings_ValueReadsAClosedSetOfStrings pins what a type must be to
@@ -109,7 +109,7 @@ func TestTagReadings_ValueReadsAClosedSetOfStrings(t *testing.T) {
 				"type/inner":   unionOf("type/inner", true, to("type/b"), to("type/c")),
 				"type/aliased": &ir.Scalar{ID: "type/aliased", Base: &ir.TypeRef{Target: "type/inner"}}}
 			maps.Copy(reg, base)
-			got := valueOf(newReadings(t), readingRegistry(reg), to("type/x"))
+			got := valueOf(newReadings(t), aliasedTypesOf(reg), to("type/x"))
 			assert.Equal(t, tc.want != nil, got.closed)
 			if tc.want != nil {
 				assert.Equal(t, tc.want, got.strings)
@@ -141,7 +141,7 @@ func TestTagReadings_AUnionOnACycleAdmitsAnything(t *testing.T) {
 		tagReadings := newReadings(t)
 		out := map[ir.TypeID]tagSet{}
 		for _, id := range order {
-			out[id] = valueOf(tagReadings, readingRegistry(reg), to(id))
+			out[id] = valueOf(tagReadings, aliasedTypesOf(reg), to(id))
 		}
 		return out
 	}
@@ -175,13 +175,13 @@ func TestTagReadings_ACycleOfCompositionReadsAlikeFromAnyEntry(t *testing.T) {
 		"type/holder": &ir.Model{ID: "type/holder", Mixins: []ir.TypeRef{to("type/shape")}},
 	}
 	read := func(order []ir.TypeID) map[string]tagSet {
-		tagReadings, over := newReadings(t), readingRegistry(reg)
+		tagReadings, withAliasIndex := newReadings(t), aliasedTypesOf(reg)
 		out := map[string]tagSet{}
 		for _, id := range order {
 			flat := ir.FlattenedProperties(reg, id)
 			flatProperty, declared := flatMember(flat, "kind")
-			out[string(id)] = tagReadings.object(over, flat, flatProperty, declared, "kind")
-			out["fold "+string(id)] = tagReadings.fold(over, readKey{id: id, name: "kind", object: true})
+			out[string(id)] = tagReadings.object(withAliasIndex, flat, flatProperty, declared, "kind")
+			out["fold "+string(id)] = tagReadings.fold(withAliasIndex, readKey{id: id, name: "kind", object: true})
 		}
 		return out
 	}
@@ -227,7 +227,7 @@ func TestTagReadings_SweepsACycleAtMostTheBound(t *testing.T) {
 		{maxComponentSweeps / 2, "type/u0", true},
 		{maxComponentSweeps/2 + 1, "type/m0", false},
 	} {
-		got := newReadings(t).fold(readingRegistry(chain(c.n)), readKey{id: c.root, name: "kind", object: true})
+		got := newReadings(t).fold(aliasedTypesOf(chain(c.n)), readKey{id: c.root, name: "kind", object: true})
 		assert.Equal(t, c.closed, got.closed, "%s on a cycle of %d unions", c.root, c.n)
 	}
 }
@@ -248,7 +248,7 @@ func TestTagReadings_SweepsACycleUntilItsNullsSettle(t *testing.T) {
 				Properties: []ir.Property{{ID: ir.PropertyID("property/" + m), Name: ir.Naming{Source: "kind"},
 					Type: ir.TypeRef{Target: "type/a", Nullable: i < n-1 || lastNullable}}}}
 		}
-		got := newReadings(t).fold(readingRegistry(reg), readKey{id: "type/m0", name: "kind", object: true})
+		got := newReadings(t).fold(aliasedTypesOf(reg), readKey{id: "type/m0", name: "kind", object: true})
 		assert.Equal(t, tagSet{strings: []string{"a"}, closed: true, null: lastNullable}, got,
 			"the last model's tag nullable: %t", lastNullable)
 	}
@@ -293,7 +293,7 @@ func TestTagReadings_MemberMeetsEveryDeclaration(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := newReadings(t).member(readingRegistry(reg), tc.p)
+			got := newReadings(t).member(aliasedTypesOf(reg), tc.p)
 			assert.Equal(t, tc.want != nil, got.fixesTags())
 			if tc.want != nil {
 				assert.Equal(t, tc.want, got.strings)
@@ -357,7 +357,7 @@ func TestTagReadings_ObjectMeetsWhatAComposedUnionAdmits(t *testing.T) {
 			typeRegistry["type/m"] = model
 			flat := ir.FlattenedProperties(typeRegistry, "type/m")
 			flatProperty, declared := flatMember(flat, "kind")
-			got := newReadings(t).object(readingRegistry(typeRegistry), flat, flatProperty, declared, "kind")
+			got := newReadings(t).object(aliasedTypesOf(typeRegistry), flat, flatProperty, declared, "kind")
 			assert.Equal(t, tc.want != nil, got.closed)
 			if tc.want != nil {
 				assert.Equal(t, tc.want, got.strings)
@@ -411,12 +411,12 @@ func conjunctAllocs(t *testing.T, width int) float64 {
 	}
 	reg["type/u"] = unionOf("type/u", true, variants...)
 	reg["type/m"] = &ir.Model{ID: "type/m", Mixins: []ir.TypeRef{to("type/u")}}
-	tagReadings, over := newReadings(t), readingRegistry(reg)
+	tagReadings, withAliasIndex := newReadings(t), aliasedTypesOf(reg)
 	flat := ir.FlattenedProperties(reg, "type/m")
-	tagReadings.object(over, flat, ir.FlatProperty{}, false, "kind")
+	tagReadings.object(withAliasIndex, flat, ir.FlatProperty{}, false, "kind")
 	fewest := math.Inf(1)
 	for range 20 {
-		fewest = min(fewest, testing.AllocsPerRun(1, func() { tagReadings.object(over, flat, ir.FlatProperty{}, false, "kind") }))
+		fewest = min(fewest, testing.AllocsPerRun(1, func() { tagReadings.object(withAliasIndex, flat, ir.FlatProperty{}, false, "kind") }))
 	}
 	return fewest
 }
@@ -434,13 +434,13 @@ func valueAllocs(t *testing.T, width int, set func(ir.TypeID, []ir.EnumMember) i
 		members[i] = ir.EnumMember{Value: ir.Value{Kind: ir.ValueString, String: fmt.Sprintf("v%d", i)}}
 	}
 	reg["type/u"] = set("type/u", members)
-	tagReadings, over := newReadings(t), readingRegistry(reg)
-	valueOf(tagReadings, over, to("type/u"))
+	tagReadings, withAliasIndex := newReadings(t), aliasedTypesOf(reg)
+	valueOf(tagReadings, withAliasIndex, to("type/u"))
 	_, kept := tagReadings.read[readKey{id: "type/u"}]
 	assert.True(t, kept, "the reading is kept for the next to ask")
 	fewest := math.Inf(1)
 	for range 20 {
-		fewest = min(fewest, testing.AllocsPerRun(1, func() { valueOf(tagReadings, over, to("type/u")) }))
+		fewest = min(fewest, testing.AllocsPerRun(1, func() { valueOf(tagReadings, withAliasIndex, to("type/u")) }))
 	}
 	return fewest
 }
@@ -473,7 +473,7 @@ func TestModelFields_ReportsAFoldFollowingAStoredReading(t *testing.T) {
 		require.Empty(t, loaded)
 		lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 		if early {
-			readingsOf(lowerer.Ctx).refOf(readingRegistry(ir.TypeRegistry{}), to("type/elsewhere"))
+			readingsOf(lowerer.Ctx).refOf(aliasedTypesOf(ir.TypeRegistry{}), to("type/elsewhere"))
 		}
 		doc := lowerer.Document(t)
 		diags := lowerer.Diags.List()
@@ -500,10 +500,10 @@ func TestTagReadings_ReadAModelAsTheMapItSwapsFor(t *testing.T) {
 		"type/s":   &ir.Model{ID: "type/s", Mixins: []ir.TypeRef{to("type/u"), to("type/m")}},
 	}
 	read := func() []tagSet {
-		tagReadings, over := newReadings(t), readingRegistry(reg)
+		tagReadings, withAliasIndex := newReadings(t), aliasedTypesOf(reg)
 		flat := ir.FlattenedProperties(reg, "type/s")
 		flatProperty, declared := flatMember(flat, "kind")
-		return []tagSet{tagReadings.object(over, flat, flatProperty, declared, "kind"), valueOf(tagReadings, over, to("type/m"))}
+		return []tagSet{tagReadings.object(withAliasIndex, flat, flatProperty, declared, "kind"), valueOf(tagReadings, withAliasIndex, to("type/m"))}
 	}
 	before := read()
 	model, ok := reg["type/m"].(*ir.Model)

@@ -55,7 +55,7 @@ func (t subtypeTagReading) Settle(_ context.Context, reg ir.TypeRegistry, aliase
 	}
 	flat := ir.FlattenedProperties(reg, t.id)
 	flatProperty, declared := flatMember(flat, t.property)
-	got := readingsOf(t.c).object(tagRegistry{types: reg, aliases: aliases}, flat, flatProperty, declared, t.property)
+	got := readingsOf(t.c).object(aliasedTypes{registry: reg, aliases: aliases}, flat, flatProperty, declared, t.property)
 	if got.admits(t.name) {
 		return nil
 	}

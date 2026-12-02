@@ -68,14 +68,14 @@ func (t unionTags) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.Al
 	if !ok || union == nil {
 		return t.invariant("is not registered as one")
 	}
-	read := tagRegistry{types: reg, aliases: aliases}
+	types := aliasedTypes{registry: reg, aliases: aliases}
 	switch {
 	case t.at != "" && len(t.entries) > 0:
-		return t.mapLeftOut(read, union)
+		return t.mapLeftOut(types, union)
 	case t.at != "":
-		return t.mapDeclared(read, union)
+		return t.mapDeclared(types, union)
 	default:
-		return t.inferUndeclared(read, union)
+		return t.inferUndeclared(types, union)
 	}
 }
 
@@ -93,7 +93,7 @@ func (t unionTags) invariant(why string) []ir.Diagnostic {
 // string, or one naming no component. Where each admits that name alone, the
 // implicit mapping already says it. Each name the reading replaces stays a
 // route, decode-only, unless it is one of the strings mapped to its variant.
-func (t unionTags) mapDeclared(reg tagRegistry, union *ir.Union) []ir.Diagnostic {
+func (t unionTags) mapDeclared(types aliasedTypes, union *ir.Union) []ir.Diagnostic {
 	discriminator := union.Discriminator
 	if discriminator == nil {
 		return t.invariant("holds no discriminator, though its source declares one")
@@ -102,7 +102,7 @@ func (t unionTags) mapDeclared(reg tagRegistry, union *ir.Union) []ir.Diagnostic
 		return t.invariant("has a variant no branch stands for")
 	}
 	tagReadings := readingsOf(t.c)
-	tags, ok := pinnedTags(reg, tagReadings, flattenVariants(reg.types, union.Variants), discriminator.PropertyName, false /* required */)
+	tags, ok := pinnedTags(types, tagReadings, flattenVariants(types.registry, union.Variants), discriminator.PropertyName, false /* required */)
 	if !ok || routedByName(tags, t.implicit) {
 		return nil
 	}
@@ -123,7 +123,7 @@ func (t unionTags) mapDeclared(reg tagRegistry, union *ir.Union) []ir.Diagnostic
 // implicit mapping does not route each by all it admits. Their implied routes
 // are replaced; each name replaced stays a route, decode-only, unless it is
 // one of the strings mapped to its variant or an entry keys it.
-func (t unionTags) mapLeftOut(reg tagRegistry, union *ir.Union) []ir.Diagnostic {
+func (t unionTags) mapLeftOut(types aliasedTypes, union *ir.Union) []ir.Diagnostic {
 	discriminator := union.Discriminator
 	if discriminator == nil {
 		return t.invariant("holds no discriminator, though its source declares one")
@@ -135,7 +135,7 @@ func (t unionTags) mapLeftOut(reg tagRegistry, union *ir.Union) []ir.Diagnostic 
 	if len(leftOut) == 0 {
 		return nil
 	}
-	tags, ok := t.leftOutTags(reg, union, leftOut)
+	tags, ok := t.leftOutTags(types, union, leftOut)
 	if !ok {
 		return nil
 	}
@@ -182,14 +182,14 @@ func (t unionTags) leftOut(discriminator *ir.Discriminator, variants []ir.Varian
 // the order of leftOut, and false unless each pins a set no other variant
 // admits and no entry spells, and the implicit mapping routes some left-out
 // variant by other than all it admits.
-func (t unionTags) leftOutTags(reg tagRegistry, union *ir.Union, leftOut []int) ([][]string, bool) {
+func (t unionTags) leftOutTags(types aliasedTypes, union *ir.Union, leftOut []int) ([][]string, bool) {
 	tagReadings := readingsOf(t.c)
-	flats := flattenVariants(reg.types, union.Variants)
+	flats := flattenVariants(types.registry, union.Variants)
 	property := union.Discriminator.PropertyName
 	read := make([]tagSet, len(flats))
 	for i, flat := range flats {
 		member, declared := flat.byName[property]
-		read[i] = tagReadings.object(reg, flat.flat, member, declared, property)
+		read[i] = tagReadings.object(types, flat.flat, member, declared, property)
 	}
 	tags := make([][]string, 0, len(leftOut))
 	byName := true
@@ -269,7 +269,7 @@ func routedByName(tags [][]string, implicit []implicitRoute) bool {
 // any tag. The other variants are flattened once, and only where the first pins
 // one, each keyed by wire name, so a candidate costs the same however many
 // members a variant has.
-func (t unionTags) inferUndeclared(reg tagRegistry, union *ir.Union) []ir.Diagnostic {
+func (t unionTags) inferUndeclared(types aliasedTypes, union *ir.Union) []ir.Diagnostic {
 	if union.Discriminator != nil {
 		return t.invariant("holds a discriminator, though its source declares none")
 	}
@@ -278,18 +278,18 @@ func (t unionTags) inferUndeclared(reg tagRegistry, union *ir.Union) []ir.Diagno
 		return nil
 	}
 	tagReadings := readingsOf(t.c)
-	first := ir.FlattenedProperties(reg.types, union.Variants[0].Type.Target)
+	first := ir.FlattenedProperties(types.registry, union.Variants[0].Type.Target)
 	var flats []variantFlat
 	for _, flatProperty := range first.Properties {
 		const declared = true // the flattening lists it
-		if !flatProperty.Required || !tagReadings.object(reg, first, flatProperty, declared, flatProperty.Property.EffectiveWireName()).fixesTags() {
+		if !flatProperty.Required || !tagReadings.object(types, first, flatProperty, declared, flatProperty.Property.EffectiveWireName()).fixesTags() {
 			continue
 		}
 		if flats == nil {
-			flats = flattenVariants(reg.types, union.Variants)
+			flats = flattenVariants(types.registry, union.Variants)
 		}
 		name := flatProperty.Property.EffectiveWireName()
-		tags, ok := pinnedTags(reg, tagReadings, flats, name, true /* required */)
+		tags, ok := pinnedTags(types, tagReadings, flats, name, true /* required */)
 		if !ok {
 			continue
 		}
@@ -328,7 +328,7 @@ func flattenVariants(reg ir.TypeRegistry, variants []ir.Variant) []variantFlat {
 // one fixes the tags of a set (tagSet.fixesTags) and no two share a string: a
 // mapping routes a tag to one variant. Where required is set, each variant must
 // require the property too, as a tag no payload need carry names no variant.
-func pinnedTags(reg tagRegistry, tagReadingsValue *tagReadings, flats []variantFlat, name string, required bool) ([][]string, bool) {
+func pinnedTags(types aliasedTypes, tagReadingsValue *tagReadings, flats []variantFlat, name string, required bool) ([][]string, bool) {
 	tags := make([][]string, 0, len(flats))
 	seen := map[string]bool{}
 	for _, variantFlat := range flats {
@@ -336,7 +336,7 @@ func pinnedTags(reg tagRegistry, tagReadingsValue *tagReadings, flats []variantF
 		if required && !flatProperty.Required {
 			return nil, false
 		}
-		got := tagReadingsValue.object(reg, variantFlat.flat, flatProperty, declared, name)
+		got := tagReadingsValue.object(types, variantFlat.flat, flatProperty, declared, name)
 		if !got.fixesTags() {
 			return nil, false
 		}

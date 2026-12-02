@@ -433,7 +433,7 @@ func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
 func (t *routeTable) tagOf(id ir.TypeID) tagSet {
 	flat := ir.FlattenedProperties(t.reg, id)
 	member, declared := flatMember(flat, t.property)
-	return readingsOf(t.stored.c).object(tagRegistry{types: t.reg, aliases: t.aliases}, flat, member, declared, t.property)
+	return readingsOf(t.stored.c).object(aliasedTypes{registry: t.reg, aliases: t.aliases}, flat, member, declared, t.property)
 }
 
 // keep keeps what judge set aside verbatim on the model, the entries under
