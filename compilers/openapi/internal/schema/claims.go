@@ -66,7 +66,8 @@ func claimKeeping(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 	return nil
 }
 
-// claimOf is the claim of what site keeps of keyword under key, kept by keeper.
+// claimOf is the claim of what site keeps of keyword under key, kept by keeper,
+// a reader's keep (annotation.KeptByReader).
 func claimOf(loweringContext lowering.Ctx, site annotation.WritingSite, key, keyword string, value ir.RawValue, reason ir.UnmodeledReason,
 	keeper *annotation.KeptKeywordKeeping,
 ) annotation.KeptKeywordClaim {
@@ -77,6 +78,7 @@ func claimOf(loweringContext lowering.Ctx, site annotation.WritingSite, key, key
 		Value:                  value,
 		Reason:                 reason,
 		WrittenBy:              site,
+		Source:                 annotation.KeptByReader{},
 		KeptBy:                 keeper,
 		KeptAtEveryWritingSite: loweringContext.Promoter().Reads(key),
 	}
@@ -102,7 +104,7 @@ func claimBuilt(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClai
 	claim := claimOf(loweringContext, site, key, keyword, entry.Value, entry.Reason, nil)
 	claim.Provenance = entry.Provenance
 	claim.Report = reports
-	claim.ReportedWhereKept = true
+	claim.Source = annotation.KeptByBuild{}
 	claims.Add(claim)
 }
 
@@ -111,30 +113,17 @@ func claimBuilt(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClai
 func claimKept(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, kept ir.Unmodeled,
 	reports annotation.KeptReports,
 ) []ir.Diagnostic {
-	return claimKeptAs(loweringContext, claims, site, kept, reports, keptByWriter, nil)
+	return claimKeptAs(loweringContext, claims, site, kept, reports, annotation.KeptByReader{}, nil, false)
 }
 
-// keptAs is how a writer keeps what it claims: as the position's own, as what
-// an entry leaves unread, or by the fold of an entry, which reads it as
-// written beside the allOf.
-type keptAs uint8
-
-const (
-	// keptByWriter is a position's or a carrier's own keeping.
-	keptByWriter keptAs = iota
-	// keptAsResidue is an entry's keeping of what nothing read: an entry kept
-	// whole holds an extension the promotion policy reads alone.
-	keptAsResidue
-	// keptByFold is an entry's fold's keeping, which an entry kept whole
-	// holds and reads no reason from.
-	keptByFold
-)
-
-// claimKeptAs is claimKept, as saying how site keeps kept, written, where it
-// is not nil, the schema site writes, whose keyword an entry kept at that
-// keyword's node renders from (annotation.KeptKeywordClaim.Written).
+// claimKeptAs is claimKept, as saying where kept comes from, source, and
+// written, where it is not nil, the schema site writes, whose keyword an entry
+// kept at that keyword's node renders from (annotation.KeptKeywordClaim.Written).
+// entryUnread says kept is what an allOf entry leaves unread, which that entry
+// kept whole holds, so no key of it is kept at every writing site, not even
+// an extension the promotion policy reads.
 func claimKeptAs(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, kept ir.Unmodeled,
-	keptReports annotation.KeptReports, as keptAs, written *statement.Schema,
+	keptReports annotation.KeptReports, source annotation.KeptKeywordSource, written *statement.Schema, entryUnread bool,
 ) []ir.Diagnostic {
 	reports, rest := keyedReports(kept, keptReports)
 	diags := keptReports.Diagnostics()
@@ -148,8 +137,8 @@ func claimKeptAs(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 			claim.Report = append(claim.Report, diags[i])
 		}
 		claim.Provenance = entry.Provenance
-		claim.KeptAtEveryWritingSite = claim.KeptAtEveryWritingSite && as != keptAsResidue
-		claim.Folded = as == keptByFold
+		claim.KeptAtEveryWritingSite = claim.KeptAtEveryWritingSite && !entryUnread
+		claim.Source = source
 		claims.Add(claim)
 	}
 	return rest
@@ -206,7 +195,7 @@ func reportsByKey(kept ir.Unmodeled, diags []ir.Diagnostic) (map[string][]int, [
 // claimWritings claims what each writer of the node of comp, the allOf schema
 // writes, writes of a keyword an entry of kept or another writer keeps
 // (claimed) and reads into the node,
-// as the one value its key holds (annotation.KeptKeywordClaim.Read): the
+// as the one value its key holds (annotation.ConsumedIntoNode): the
 // position and each inline entry, as principal, the inline principal or nil,
 // says it stands. Each writer is read once, but for a writing of a bound the
 // value its writers meet in replaces (textVoices.consumedFrom), which the node
@@ -274,7 +263,7 @@ func claimWritten(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 			continue
 		}
 		claim := claimOf(loweringContext, site, annotation.EntryKey("", key.Name), key.Name, raw, ir.ReasonDegradedLowering, nil)
-		claim.Read = true
+		claim.Source = annotation.ConsumedIntoNode{}
 		claims.Add(claim)
 		claimed = true
 	}

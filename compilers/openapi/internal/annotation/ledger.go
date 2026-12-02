@@ -78,6 +78,72 @@ type pendingKeeping struct {
 	atPosition bool
 }
 
+// KeptKeywordSource is where a pending keep comes from, which says how the
+// node settling it places and reports its value: a reader's keep
+// (KeptByReader), what the build of the node kept on it (KeptByBuild), what a
+// folded allOf entry keeps (KeptByFold), or a value the node holds in a field
+// (ConsumedIntoNode). Its members are the types declaring its marker method,
+// each named by its Kind.
+type KeptKeywordSource interface {
+	// Kind names the member, for a switch over them.
+	Kind() KeptKeywordSourceKind
+	keptKeywordSource()
+}
+
+// KeptKeywordSourceKind names a member of KeptKeywordSource.
+type KeptKeywordSourceKind string
+
+const (
+	// KindKeptByReader names KeptByReader.
+	KindKeptByReader KeptKeywordSourceKind = "kept_by_reader"
+	// KindKeptByBuild names KeptByBuild.
+	KindKeptByBuild KeptKeywordSourceKind = "kept_by_build"
+	// KindKeptByFold names KeptByFold.
+	KindKeptByFold KeptKeywordSourceKind = "kept_by_fold"
+	// KindConsumedIntoNode names ConsumedIntoNode.
+	KindConsumedIntoNode KeptKeywordSourceKind = "consumed_into_node"
+)
+
+// KeptByReader is a reader's keep of a keyword: its own report draws it where
+// the value is kept under its own key, and the report of the allOf entry
+// writing it names it where that entry holds it apart or whole.
+type KeptByReader struct{}
+
+// KeptByBuild is what the build of the node kept on it: the report the build
+// drew stands wherever the value is kept, apart or whole too, so no report of
+// the allOf entry writing it names it again.
+type KeptByBuild struct{}
+
+// KeptByFold is a folded allOf entry's keep, of a value read as written beside
+// the allOf: the entry kept whole holds it and names it, and reads no reason
+// from it, since what the entry folds is typed as any entry's is.
+type KeptByFold struct{}
+
+// ConsumedIntoNode is no keep but a value read into the node, which holds its
+// key's one value: a value written otherwise is kept apart, and this one is
+// written nowhere.
+type ConsumedIntoNode struct{}
+
+func (KeptByReader) keptKeywordSource() {}
+
+// Kind reports the KeptKeywordSourceKind of a KeptByReader.
+func (KeptByReader) Kind() KeptKeywordSourceKind { return KindKeptByReader }
+
+func (KeptByBuild) keptKeywordSource() {}
+
+// Kind reports the KeptKeywordSourceKind of a KeptByBuild.
+func (KeptByBuild) Kind() KeptKeywordSourceKind { return KindKeptByBuild }
+
+func (KeptByFold) keptKeywordSource() {}
+
+// Kind reports the KeptKeywordSourceKind of a KeptByFold.
+func (KeptByFold) Kind() KeptKeywordSourceKind { return KindKeptByFold }
+
+func (ConsumedIntoNode) keptKeywordSource() {}
+
+// Kind reports the KeptKeywordSourceKind of a ConsumedIntoNode.
+func (ConsumedIntoNode) Kind() KeptKeywordSourceKind { return KindConsumedIntoNode }
+
 // KeptKeywordClaim is what one writer of a node keeps of one key, until the
 // node settles (KeptKeywordClaims): kept as claimed where the writer is the
 // node's only one, and otherwise as the settlement places it, under its own
@@ -104,9 +170,9 @@ type KeptKeywordClaim struct {
 	// Report is what the writer reports of the value kept as claimed, unless
 	// KeptBy reports it.
 	Report []ir.Diagnostic
-	// ReportedWhereKept says Report stands wherever the value is kept, apart or
-	// whole too, so no report of its writer's entry names it.
-	ReportedWhereKept bool
+	// Source is where the value comes from, which says how the settlement
+	// places and reports it. Add records a claim naming none as KeptByReader.
+	Source KeptKeywordSource
 	// KeptBy is the keeping that writes the value and reports it with the
 	// others it keeps, nil where the value is kept under Key as written.
 	KeptBy *KeptKeywordKeeping
@@ -119,14 +185,6 @@ type KeptKeywordClaim struct {
 	// it, never dropped because another writer's entry, kept whole or standing
 	// around it, holds the same value: a promotion reads its key at each.
 	KeptAtEveryWritingSite bool
-	// Read says the writer's value is no keep but read into the node: it holds
-	// its key's one value, so another writer's otherwise is kept apart, and is
-	// written nowhere.
-	Read bool
-	// Folded says the writer's fold keeps the value, as written beside the
-	// allOf: an entry kept whole holds it, names it and reads no reason from
-	// it, as what it folds is typed as any entry's is.
-	Folded bool
 	// reading names the one reading the claim is reported with where kept
 	// apart (AsOneReading), nil for its keeping's own.
 	reading *reading
@@ -175,10 +233,14 @@ type KeptKeywordClaims struct {
 	entries []KeptEntry
 }
 
-// Add records claim. A claim with no value keeps nothing and is refused.
+// Add records claim, one naming no Source as KeptByReader. A claim with no
+// value keeps nothing and is refused.
 func (claims *KeptKeywordClaims) Add(claim KeptKeywordClaim) {
 	if len(claim.Value) == 0 && claim.Written == nil || claim.Key == "" {
 		return
+	}
+	if claim.Source == nil {
+		claim.Source = KeptByReader{}
 	}
 	claims.claims = append(claims.claims, claim)
 }
@@ -249,7 +311,7 @@ func (claims *KeptKeywordClaims) Keywords() []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, claim := range claims.claims {
-		if !claim.Read && !seen[claim.Keyword] {
+		if claim.Source.Kind() != KindConsumedIntoNode && !seen[claim.Keyword] {
 			seen[claim.Keyword] = true
 			out = append(out, claim.Keyword)
 		}
@@ -263,7 +325,7 @@ func (claims *KeptKeywordClaims) Keywords() []string {
 func (claims *KeptKeywordClaims) KeptUnderOwnKeyAt(pointer jsontext.Pointer) []string {
 	var out []string
 	for _, claim := range claims.claims {
-		if !claim.Read && claim.Key == EntryKey("", claim.Keyword) && claim.Provenance.Pointer == pointer+ids.Ptr(claim.Keyword) &&
+		if claim.Source.Kind() != KindConsumedIntoNode && claim.Key == EntryKey("", claim.Keyword) && claim.Provenance.Pointer == pointer+ids.Ptr(claim.Keyword) &&
 			!slices.Contains(out, claim.Keyword) {
 			out = append(out, claim.Keyword)
 		}
@@ -276,7 +338,7 @@ func (claims *KeptKeywordClaims) KeptUnderOwnKeyAt(pointer jsontext.Pointer) []s
 // so each claim is kept as claimed.
 func (claims *KeptKeywordClaims) OnlyAt(pointer jsontext.Pointer) bool {
 	return len(claims.entries) == 0 && !slices.ContainsFunc(claims.claims, func(claim KeptKeywordClaim) bool {
-		return claim.WrittenBy.Pointer != pointer || claim.Read
+		return claim.WrittenBy.Pointer != pointer || claim.Source.Kind() == KindConsumedIntoNode
 	})
 }
 
@@ -397,11 +459,11 @@ type claimSettlement struct {
 // writing is what one writer writes of one unit: the claims, by index, and
 // their rendering, member order aside.
 type writing struct {
-	site    WritingSite
-	members []int
-	render  string
-	every   bool
-	read    bool
+	site     WritingSite
+	members  []int
+	render   string
+	every    bool
+	consumed bool
 }
 
 // placement is what a claim settled as.
@@ -461,7 +523,7 @@ func newSettlement(claims *KeptKeywordClaims, position ir.Provenance) *settlemen
 			ledger.join(w, i)
 			continue
 		}
-		w := &writing{site: claim.WrittenBy, members: []int{i}, every: claim.KeptAtEveryWritingSite, read: claim.Read}
+		w := &writing{site: claim.WrittenBy, members: []int{i}, every: claim.KeptAtEveryWritingSite, consumed: claim.Source.Kind() == KindConsumedIntoNode}
 		writings[key] = w
 		ledger.units[at] = append(ledger.units[at], w)
 	}
@@ -493,10 +555,10 @@ func (ledger *settlement) join(w *writing, i int) {
 	case at < 0:
 		w.members = append(w.members, i)
 		w.every = w.every && claim.KeptAtEveryWritingSite
-		w.read = w.read && claim.Read
-	case ledger.claims[w.members[at]].Read && !claim.Read:
+		w.consumed = w.consumed && claim.Source.Kind() == KindConsumedIntoNode
+	case ledger.claims[w.members[at]].Source.Kind() == KindConsumedIntoNode && claim.Source.Kind() != KindConsumedIntoNode:
 		w.members[at] = i
-		w.read = !slices.ContainsFunc(w.members, func(j int) bool { return !ledger.claims[j].Read })
+		w.consumed = !slices.ContainsFunc(w.members, func(j int) bool { return ledger.claims[j].Source.Kind() != KindConsumedIntoNode })
 	default:
 	}
 }
@@ -533,7 +595,7 @@ func (ledger *settlement) markWhole() {
 		if distinctRenders(live) < 2 {
 			continue
 		}
-		kept := slices.DeleteFunc(slices.Clone(live), func(w *writing) bool { return w.read })
+		kept := slices.DeleteFunc(slices.Clone(live), func(w *writing) bool { return w.consumed })
 		for _, w := range kept {
 			entry, ok := ledger.entries[w.site.Pointer]
 			if !ok || w.site.Role != WritesBeside || len(entry.Whole) == 0 || foldedOnly(ledger.claims, w) || entry.AgainstKept && distinctRenders(kept) < 2 {
@@ -563,7 +625,7 @@ func (ledger *settlement) noteWholeLowered() {
 // foldedOnly reports whether every claim of w, indices into claims, is its
 // writer's fold's.
 func foldedOnly(claims []KeptKeywordClaim, w *writing) bool {
-	return !slices.ContainsFunc(w.members, func(i int) bool { return !claims[i].Folded })
+	return !slices.ContainsFunc(w.members, func(i int) bool { return claims[i].Source.Kind() != KindKeptByFold })
 }
 
 // distinctRenders counts the values the writings of unit write.
@@ -639,11 +701,11 @@ func (ledger *settlement) settleUnit(unit []*writing) {
 // and one written alike by a writer that reads it is kept where that writer
 // stands.
 func (ledger *settlement) placeFor(keeper *writing, group []*writing, p placement) {
-	if !keeper.read {
+	if !keeper.consumed {
 		ledger.place(keeper, p)
 		return
 	}
-	at := slices.IndexFunc(group, func(w *writing) bool { return !w.read })
+	at := slices.IndexFunc(group, func(w *writing) bool { return !w.consumed })
 	if at < 0 {
 		return
 	}
@@ -682,7 +744,7 @@ func (ledger *settlement) leftAround(live, held []*writing) []*writing {
 		return live
 	}
 	return slices.DeleteFunc(live, func(w *writing) bool {
-		return !w.every && !w.read && slices.ContainsFunc(inside[w.render], func(h WritingSite) bool { return w.site.contains(h) })
+		return !w.every && !w.consumed && slices.ContainsFunc(inside[w.render], func(h WritingSite) bool { return w.site.contains(h) })
 	})
 }
 
@@ -697,7 +759,7 @@ func (ledger *settlement) settleAlike(live []*writing) {
 		ledger.placeFor(keeper, live, placedPlain)
 		return
 	}
-	live = slices.DeleteFunc(slices.Clone(live), func(w *writing) bool { return w.read })
+	live = slices.DeleteFunc(slices.Clone(live), func(w *writing) bool { return w.consumed })
 	if len(live) == 0 {
 		return
 	}
@@ -828,7 +890,7 @@ func (ledger *settlement) index() map[pendingKeeping][]string {
 	pending := map[pendingKeeping][]string{}
 	ledger.apartBy = map[jsontext.Pointer][]int{}
 	for i, claim := range ledger.claims {
-		if claim.Read {
+		if claim.Source.Kind() == KindConsumedIntoNode {
 			ledger.settled[i].placed = placedNowhere
 		}
 		switch {
@@ -868,7 +930,7 @@ func (ledger *settlement) writeClaim(out *ir.Unmodeled, i int, pending map[pendi
 			written[site.Pointer] = true
 			diags = ledger.writeEntry(out, site)
 		}
-		if claim.ReportedWhereKept {
+		if claim.Source.Kind() == KindKeptByBuild {
 			diags = append(diags, unmuted(claim.Report, claim.muted)...)
 		}
 		return diags
@@ -956,7 +1018,7 @@ func (ledger *settlement) apartReadings(site WritingSite) [][]string {
 	at := map[any]int{}
 	for _, i := range ledger.claimsAt(site, placedApart) {
 		claim := ledger.claims[i]
-		if ledger.settled[i].placed != placedApart || claim.ReportedWhereKept {
+		if ledger.settled[i].placed != placedApart || claim.Source.Kind() == KindKeptByBuild {
 			continue
 		}
 		var group any = claim.KeptBy
@@ -987,10 +1049,10 @@ func (ledger *settlement) keywordsOf(site WritingSite, p placement) (all, unrepo
 			continue
 		}
 		all = appendNew(all, claim.Keyword)
-		if !claim.ReportedWhereKept {
+		if claim.Source.Kind() != KindKeptByBuild {
 			unreported = appendNew(unreported, claim.Keyword)
 		}
-		if p == placedWhole && claim.Folded {
+		if p == placedWhole && claim.Source.Kind() == KindKeptByFold {
 			continue
 		}
 		switch {
@@ -1013,7 +1075,7 @@ func (ledger *settlement) keywordsOf(site WritingSite, p placement) (all, unrepo
 func readAt(claims []KeptKeywordClaim, at []int, named []string) []string {
 	var out []string
 	for _, i := range at {
-		if keyword := claims[i].Keyword; claims[i].Read && !slices.Contains(named, keyword) {
+		if keyword := claims[i].Keyword; claims[i].Source.Kind() == KindConsumedIntoNode && !slices.Contains(named, keyword) {
 			out = appendNew(out, keyword)
 		}
 	}

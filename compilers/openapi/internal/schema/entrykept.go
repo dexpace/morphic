@@ -479,7 +479,7 @@ func claimOwnKeywords(loweringContext lowering.Ctx, claims *annotation.KeptKeywo
 	}
 	reports = append(reports, keepUnknownOf(loweringContext, &kept, bs, unknown, at)...)
 	reports = append(reports, keepValidationOnly(loweringContext, &kept, bs, logic, at, dialect)...)
-	diags := claimKeptAs(loweringContext, claims, site, kept, reports, keptAsResidue, bs)
+	diags := claimKeptAs(loweringContext, claims, site, kept, reports, annotation.KeptByReader{}, bs, true)
 	diags = append(diags, claimKeeping(loweringContext, claims, site, bs, keeping{keys: text, reason: ir.ReasonNoIRHome,
 		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			return keepTextBounds(loweringContext, unmodeled, bs, keys, at, keptEntryValue.root)
