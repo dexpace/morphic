@@ -42,10 +42,10 @@ func linkChain(count int) ir.TypeRegistry {
 	return types
 }
 
-// TestChainReaches_ReachesItsLinksAlone pins chainReaches: a link is a Base
-// target on the chain, the primitive end among them, the alias asked no link
-// of its own chain, and a cyclic chain reaches nothing.
-func TestChainReaches_ReachesItsLinksAlone(t *testing.T) {
+// TestChainContains_ContainsItsAliasesAlone pins chainContains: what a chain
+// contains is a Base target on it, the primitive end among them, the alias
+// asked not on its own chain, and a cyclic chain contains nothing.
+func TestChainContains_ContainsItsAliasesAlone(t *testing.T) {
 	t.Parallel()
 	index := ir.NewAliasChainIndex(linkChain(200).Lookup)
 	for _, tc := range []struct {
@@ -70,15 +70,15 @@ func TestChainReaches_ReachesItsLinksAlone(t *testing.T) {
 		{"type/self", "type/self", false},
 		{"type/never", chainLink(0), false},
 	} {
-		assert.Equal(t, tc.want, chainReaches(index, tc.from, tc.to), "%s to %s", tc.from, tc.to)
+		assert.Equal(t, tc.want, chainContains(index, tc.from, tc.to), "%s to %s", tc.from, tc.to)
 	}
 }
 
-// TestSharedLinkBelow_CountsNoPrimitiveEnd pins the link two chains share
+// TestSharedAliasBelow_CountsNoPrimitiveEnd pins the node two chains share
 // first below their aliases: I2 for I5 and I3 over I0 and integer, a branch's
-// own head where it joins, a model two scalars name, and none for two scalars
+// own head where it branches off, a model two scalars name, and none for two scalars
 // directly over integer, a type that is no alias, or a cyclic chain.
-func TestSharedLinkBelow_CountsNoPrimitiveEnd(t *testing.T) {
+func TestSharedAliasBelow_CountsNoPrimitiveEnd(t *testing.T) {
 	t.Parallel()
 	types := linkChain(200)
 	types["type/branch"] = irtest.ScalarOf("type/branch", chainLink(3))
@@ -117,11 +117,11 @@ func listedJoins(index *ir.AliasChainIndex, types ir.TypeRegistry) *aliasRunSumm
 		func(near, far []ir.TypeID) []ir.TypeID { return slices.Concat(near, far) })
 }
 
-// TestSegmentJoins_JoinsTheAliasesBetweenTwo pins summaryBetween: the aliases
-// from the first itself through the one whose Base names the second, nearest
-// first, past 64 links; none where the second is no link of the first's
+// TestSummaryBetween_CombinesTheAliasesBetweenTwo pins summaryBetween: the
+// aliases from the first itself through the one whose Base names the second,
+// nearest first, past 64 aliases; none where the second is not on the first's
 // chain, the alias itself among them, or the chain is cyclic.
-func TestSegmentJoins_JoinsTheAliasesBetweenTwo(t *testing.T) {
+func TestSummaryBetween_CombinesTheAliasesBetweenTwo(t *testing.T) {
 	t.Parallel()
 	types := linkChain(200)
 	joins := listedJoins(ir.NewAliasChainIndex(types.Lookup), types)
@@ -173,11 +173,11 @@ func patternChain(t *testing.T, count int) ir.TypeRegistry {
 	return types
 }
 
-// TestSegmentJoins_IntersectsAChainOfDistinctPatternsToOneConflict pins the
-// bounds join view reads over ConstraintIntersection: a chain each alias of
-// which writes its own pattern joins to one conflicting keyword holding the
-// nearest's pattern, beside the bound its far alias writes.
-func TestSegmentJoins_IntersectsAChainOfDistinctPatternsToOneConflict(t *testing.T) {
+// TestSummaryBetween_IntersectsAChainOfDistinctPatternsToOneDisagreement pins
+// the bounds intersection view reads over ConstraintIntersection: a chain each
+// alias of which writes its own pattern intersects to one disagreeing keyword
+// holding the nearest's pattern, beside the bound its far alias writes.
+func TestSummaryBetween_IntersectsAChainOfDistinctPatternsToOneDisagreement(t *testing.T) {
 	t.Parallel()
 	types := patternChain(t, 120)
 	joins := newAliasRunSummaries(ir.NewAliasChainIndex(types.Lookup), types.Lookup,
@@ -216,12 +216,13 @@ func countedLookup(types ir.TypeRegistry, reads *int) func(ir.TypeID) (ir.TypeDe
 	}
 }
 
-// TestSegmentJoins_JoinsGrowAsTheLogarithmPerQuestion pins the joins' cost:
-// the join between every use of one chain and the chain's far alias, as view
-// reads one per field, and the link each shares with the head, summarize each
-// alias once and join O(log n) summaries per question, where joining link by
-// link is quadratic, and read the registry linearly.
-func TestSegmentJoins_JoinsGrowAsTheLogarithmPerQuestion(t *testing.T) {
+// TestSummaryBetween_CombinationsGrowAsTheLogarithmPerQuestion pins the
+// combinations' cost: the combination between every use of one chain and the
+// chain's far alias, as view reads one per field, and the node each shares
+// with the head, summarize each alias once and combine O(log n) summaries per
+// question, where combining alias by alias is quadratic, and read the
+// registry linearly.
+func TestSummaryBetween_CombinationsGrowAsTheLogarithmPerQuestion(t *testing.T) {
 	t.Parallel()
 	var reads, summaries, joined [3]int
 	for k, n := range chainSizes {
@@ -312,12 +313,12 @@ func aliasForest(rng *rand.Rand) (ir.TypeRegistry, []ir.TypeID) {
 	return types, append(ids, ends...)
 }
 
-// TestChainLinks_AnswerAsTheReferenceWalkDoes holds chainReaches,
-// sharedAliasBelow and the joins to a walk of each chain on random forests of
+// TestChainAliases_AnswerAsTheReferenceWalkDoes holds chainContains,
+// sharedAliasBelow and the combinations to a walk of each chain on random forests of
 // aliases, branching at every depth, with cycles, dangling Bases and every
 // kind of end, each question asked over a fresh index and over one asked
 // everything before.
-func TestChainLinks_AnswerAsTheReferenceWalkDoes(t *testing.T) {
+func TestChainAliases_AnswerAsTheReferenceWalkDoes(t *testing.T) {
 	t.Parallel()
 	var shared, branched int
 	for seed := range uint64(200) {
@@ -334,7 +335,7 @@ func TestChainLinks_AnswerAsTheReferenceWalkDoes(t *testing.T) {
 					require.Equal(t, wantShared, gotShared, at)
 					require.Equal(t, want, got, at)
 					reaches := !cyclic && slices.Contains(links, b)
-					require.Equal(t, reaches, chainReaches(index, a, b), at)
+					require.Equal(t, reaches, chainContains(index, a, b), at)
 					if gotShared && len(links) > 1 && !slices.Contains(links, b) && got != links[0] {
 						branched++
 					}

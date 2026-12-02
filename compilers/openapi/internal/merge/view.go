@@ -189,7 +189,7 @@ func (r registryReader) sharedAlias(tds ...ir.TypeDef) ir.TypeID {
 		switch {
 		case !ok:
 			return ""
-		case k == 0 || chainReaches(memos.index, shared, link):
+		case k == 0 || chainContains(memos.index, shared, link):
 			shared = link
 		}
 	}
@@ -203,9 +203,9 @@ func (r registryReader) sharedAlias(tds ...ir.TypeDef) ir.TypeID {
 func (memos *AliasChainAnswerMemos) nearestSharedAlias(a, b *ir.Scalar) (ir.TypeID, bool) {
 	x, y := a.Base.Target, b.Base.Target
 	switch {
-	case x == y || chainReaches(memos.index, y, x):
+	case x == y || chainContains(memos.index, y, x):
 		return memos.noPrimitive(x)
-	case chainReaches(memos.index, x, y):
+	case chainContains(memos.index, x, y):
 		return memos.noPrimitive(y)
 	default:
 		return sharedAliasBelow(memos.index, memos.node, x, y)
