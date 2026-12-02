@@ -36,7 +36,7 @@ func TestClaimKeeping_ClaimsOnlyAKeyTheSchemaWrites(t *testing.T) {
 	var claims annotation.KeptKeywordClaims
 	keepingValue := keeping{keys: []string{"exclusiveMinimum", "maxLength", "readOnly"}, reason: ir.ReasonDegradedLowering,
 		keep: func(*ir.Unmodeled, []string) []ir.Diagnostic { return nil }}
-	assert.Empty(t, claimKeeping(lowerer.Ctx, &claims, positionSite(at), schema, keepingValue))
+	claimKeeping(lowerer.Ctx, &claims, positionSite(at), schema, keepingValue)
 	assert.Equal(t, []string{"readOnly"}, claims.Keywords(), "what S does not write is no claim")
 }
 

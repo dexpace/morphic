@@ -49,7 +49,7 @@ func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		diags = append(diags, composeMixin(loweringContext, ts, depth, td, mixin, pointer)...)
 		return td, read
 	})
-	built.claims.Join(claims)
+	built.claims.AddAll(claims)
 	return built, diags
 }
 

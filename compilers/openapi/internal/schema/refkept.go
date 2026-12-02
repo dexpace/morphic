@@ -754,7 +754,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, claims *annotation.Ke
 	}
 	k.keepPastWholePrincipal(loweringContext, &entries, schema, pointer, report)
 	claimWritings(loweringContext, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(claims.Keywords(), entries.Keywords())...)
-	claims.Join(entries)
+	claims.AddAll(entries)
 	return k.reportCut(loweringContext, diags, pointer, keptBeside(claims, standing, pointer))
 }
 
@@ -840,9 +840,8 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 			return diags
 		}},
 	}
-	var diags []ir.Diagnostic
 	for _, keepingValue := range keepings {
-		diags = append(diags, claimKeeping(loweringContext, claims, position, schema, keepingValue)...)
+		claimKeeping(loweringContext, claims, position, schema, keepingValue)
 	}
 	var kept ir.Unmodeled
 	reports := make(annotation.KeptReports, 0, len(k.nulls))
@@ -853,7 +852,7 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 	// reports is of no entry it keeps.
 	refKept, refDiags := keepRefConjuncts(loweringContext, &kept, k.refEntries, pointer)
 	reports = append(reports, annotation.ReportsOf("", refDiags...)...)
-	diags = append(diags, claimKept(loweringContext, claims, position, kept, reports)...)
+	diags := claimKeptAs(loweringContext, claims, position, kept, reports, annotation.KeptByReader{}, nil, false)
 	alone := usesOneRef(loweringContext, schema, k.comp)
 	for _, b := range k.refEntries {
 		// A $ref naming nothing is reported where the reference is resolved,
