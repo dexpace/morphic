@@ -730,7 +730,7 @@ var noteKeywords = []string{"title", "description", "example", "examples", "depr
 // branch the IR cannot hold is reported by the keeper, and nothing here claims
 // it was kept.
 func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
-	positionNode ir.TypeDef, named string, carried CarrierKeepers,
+	positionNode ir.TypeDef, named string, carried CarrierKeywordKeeps,
 ) []ir.Diagnostic {
 	shape := k.shape
 	if k.refined {

@@ -164,7 +164,7 @@ func fillParamSchema(serviceContext service.Ctx, ts *compile.Types, param *ir.Pa
 	// $ref that the alias it resolves to cannot hold are kept here, exactly as a
 	// property and a header keep them (schema.FillPropertyDetail).
 	diags = append(diags, schema.KeepRefSiteKeywords(serviceContext.Ctx, ts, &pendingKeeps, serviceContext.Statements().Of(js), param.Type, pointer,
-		schema.CarrierKeepers{"xml": func(unmodeled *ir.Unmodeled, statementSchema *statement.Schema, at jsontext.Pointer) []ir.Diagnostic {
+		schema.CarrierKeywordKeeps{"xml": func(unmodeled *ir.Unmodeled, statementSchema *statement.Schema, at jsontext.Pointer) []ir.Diagnostic {
 			return keepParamXML(serviceContext, unmodeled, statementSchema, at)
 		}})...)
 	return append(diags, schema.SettleCarrier(serviceContext.Ctx, written, &pendingKeeps, pointer)...)

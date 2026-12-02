@@ -85,12 +85,12 @@ func TestKeepRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 		"    P: {allOf: [{$ref: '#/components/schemas/Str'}, {xml: {name: a}}], xml: {name: b}}\n", "P")
 	target := ir.TypeRef{Target: lowerer.Ctx.IDs().ForPointer("/components/schemas/Str")}
 	var keptAt []jsontext.Pointer
-	keepers := CarrierKeepers{"xml": func(_ *ir.Unmodeled, _ *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	keeps := CarrierKeywordKeeps{"xml": func(_ *ir.Unmodeled, _ *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 		keptAt = append(keptAt, pointer)
 		return nil
 	}}
 	var pendingKeeps annotation.PendingKeeps
-	KeepRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, schemaStatement, target, at, keepers)
+	KeepRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, schemaStatement, target, at, keeps)
 	assert.Equal(t, []jsontext.Pointer{at + "/allOf/1"}, keptAt, "the entry's xml is the carrier's to keep")
 }
 

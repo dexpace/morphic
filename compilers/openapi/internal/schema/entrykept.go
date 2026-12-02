@@ -52,7 +52,7 @@ type keptEntry struct {
 	root boundRoot
 	// carried keeps each keyword the carrier holding the position has no field
 	// for, as it keeps its own, nil at a node.
-	carried CarrierKeepers
+	carried CarrierKeywordKeeps
 	// unionWhy says why a union the entry keeps is no variant's, as the same
 	// union written beside the allOf says it (lowerCoDeclaredUnion), "" where
 	// the entry's position composes.
@@ -70,9 +70,10 @@ type keptEntry struct {
 	passedOverAt jsontext.Pointer
 }
 
-// CarrierKeepers keep, by keyword, what a carrier has no field for, written by
-// schema at pointer, on unmodeled, as the carrier keeps its schema's own.
-type CarrierKeepers map[string]func(unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic
+// CarrierKeywordKeeps holds, by keyword, the function keeping what a carrier
+// has no field for, written by schema at pointer, on unmodeled, as the carrier
+// keeps its schema's own.
+type CarrierKeywordKeeps map[string]func(unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic
 
 // keeps reports whether k keeps anything.
 func (k keptEntry) keeps() bool { return k.keptWhole() || len(k.own) > 0 }
