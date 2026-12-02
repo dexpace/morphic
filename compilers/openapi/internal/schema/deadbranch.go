@@ -328,7 +328,7 @@ func pathFrom(pointer, at jsontext.Pointer) string {
 }
 
 // keepsDeadUnion reports whether schema, read at the position its bindings
-// place it at, writes a union beside its object body none of whose branches an
+// place it at, writes a union beside its body none of whose branches an
 // instance of the body satisfies, which schema reports where it is written
 // (diagDeadBranches), as the lowering reads a distribution there.
 func keepsDeadUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {

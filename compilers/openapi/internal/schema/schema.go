@@ -585,8 +585,8 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 // allOf is the bottom, the allOf (composing). It is what lower lowers schema
 // by where no entry of the allOf decides the position (dispatchAt), so a
 // reader asking ahead of the build what those keywords build asks it too
-// (buildsModel). The caller reads bottom once, before it (bottomAt), and hands
-// it to every reader of the dispatch.
+// (boundsHeldAt, lowersTypeArray). The caller reads bottom once, before it
+// (bottomAt), and hands it to every reader of the dispatch.
 func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
 	dispatchValue := dispatchOf(schema)
 	switch {

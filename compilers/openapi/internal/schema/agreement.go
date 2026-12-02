@@ -145,7 +145,7 @@ func (a *agreement) apart(entry string) bool {
 // formatsNest reports whether the formats writers write nest: of each two, the
 // primitive one selects lies within the other's (typeformat.Relate), or, where
 // either selects none, they are one format. The narrowest then stands for them
-// all (narrowestFormat), as a narrower bound does for a wider one.
+// all (formatWriter), as a narrower bound does for a wider one.
 func formatsNest(writers []*statement.Schema) bool {
 	for i, a := range writers {
 		for _, b := range writers[i+1:] {

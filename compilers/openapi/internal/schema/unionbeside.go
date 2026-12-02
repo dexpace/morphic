@@ -668,8 +668,8 @@ func diagUnresolvedBranches(loweringContext lowering.Ctx, schema *statement.Sche
 // structural shape nor the union is dropped. reason says which kind of union it
 // is and why says what stopped a classified lowering; lowerCoDeclaredUnion picks
 // both from classifyUnionSiblings' verdict. A discriminator the body's model
-// holds is settled once every node is interned (discriminatorBesideUnion). The
-// node stands where st says.
+// holds is settled once every node is interned
+// (deferDiscriminatorBesideUnion). The node stands where st says.
 func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	reason ir.UnmodeledReason, why string, st stand,
 ) (builtPosition, []ir.Diagnostic) {
