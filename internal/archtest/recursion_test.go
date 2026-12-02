@@ -701,7 +701,7 @@ func TestLoweringCallGraph_RecordsAMethodEdge(t *testing.T) {
 		{"admissionWalk.settle", "admissionWalk.readOne"},
 		{"admissionWalk.settle", "admissionWalk.narrowCycleKinds"},
 		{"admissionWalk.narrowCycleKinds", "admissionWalk.readOne"},
-		{"admissionWalk.settle", "admissionWalk.conditionRead"},
+		{"admissionWalk.settle", "admissionWalk.conditionalRead"},
 	}
 	for _, e := range edges {
 		// Membership is read with a comma-ok rather than require.Contains, which
