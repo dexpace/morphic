@@ -132,31 +132,36 @@ func TestSteps_AConflictingPatternLeavesTheLengthsJudged(t *testing.T) {
 }
 
 // defaultUnderAStep is a field declared a multiple of 7 in one entry and given
-// a default of digits sevens in another.
-func defaultUnderAStep(digits int) string {
+// value as its default in another.
+func defaultUnderAStep(value string) string {
 	return componentsSpec(fmt.Sprintf(`    M:
       allOf:
         - {type: object, properties: {n: {type: integer, multipleOf: 7}}}
         - {type: object, properties: {n: {type: integer, default: %s}}}
-`, strings.Repeat("7", digits)))
+`, value))
 }
 
-// TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted pins the multiple-of
-// judgment's bound in the fold: a default of 1,023 sevens under a step of 7,
-// 1,024 digits between them, is judged a multiple and adopted, and one of
-// 1,024 sevens, which the judgment reads no further, is not.
-func TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted(t *testing.T) {
+// TestSteps_ADefaultPastTheJudgmentsBoundIsAdoptedUnjudged pins the
+// multiple-of judgment's bound in the fold: under a step of 7, a default of
+// 1,023 digits, 1,024 between them, is judged, a multiple adopted and one off
+// the step refused, while one of 1,024 digits, which the judgment reads no
+// further, is adopted unjudged, since what it cannot read refuses nothing.
+func TestSteps_ADefaultPastTheJudgmentsBoundIsAdoptedUnjudged(t *testing.T) {
 	t.Parallel()
-	for digits, adopted := range map[int]bool{1023: true, 1024: false} {
-		doc, diags := parseVerified(t, defaultUnderAStep(digits))
+	for value, adopted := range map[string]bool{
+		strings.Repeat("7", 1023):       true,
+		strings.Repeat("7", 1022) + "8": false,
+		strings.Repeat("7", 1023) + "8": true,
+	} {
+		doc, diags := parseVerified(t, defaultUnderAStep(value))
 
 		assertNoErrorDiags(t, diags)
 		field := memberOf(t, modelNamed(t, doc, "M"), "n")
 		if !adopted {
-			assert.Nil(t, field.Default, "%d sevens: not adopted", digits)
+			assert.Nil(t, field.Default, "%d digits: not adopted", len(value))
 			continue
 		}
-		require.NotNil(t, field.Default, "%d sevens: adopted", digits)
-		assert.Equal(t, ir.BigVal(strings.Repeat("7", digits)), field.Default.Number)
+		require.NotNil(t, field.Default, "%d digits: adopted", len(value))
+		assert.Equal(t, ir.BigVal(value), field.Default.Number)
 	}
 }

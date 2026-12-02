@@ -923,29 +923,18 @@ func sameExamples(a, b []ir.Example) bool {
 	})
 }
 
-// adopts reports whether the field adopts value, which decls[i] wrote. A null,
-// which no bound binds, needs the run's value admission reader to say the
-// field's type admits it. Any other value needs every bound another declaration
-// brought and every entry another kept verbatim to admit it, no bound decls[i]'s
-// property states to refuse it, and the reader to say the field's type admits
-// it, or, where that is decls[i]'s own type but for bounds (ownType), judging it
-// at decls[i]'s position, not to say no. A composed field is no declaration's
-// own type.
+// adopts reports whether the field adopts value, which decls[i] wrote: unless
+// something shows the value outside what the field admits. It is refused only
+// where a bound another declaration brought, an entry another kept verbatim,
+// or the run's value admission reader, judging it against the field's type
+// and the bounds decls[i]'s property states, says no; a fact none of them can
+// read, as a pattern it cannot evaluate, refuses nothing.
 func (f *folding) adopts(i int, value ir.Value) bool {
-	reader := valueAdmission(f.g.registry())
-	if value.Kind == ir.ValueNull {
-		return reader.Admits(f.merged.Type, value) == ir.AdmitsYes
-	}
 	own := &f.decls[i].property
 	judge := f.g.judgeAt(f.typeAt, f.decls[i].sites())
 	beyond := boundsBeyond(allBounds(judge, &f.merged), allBounds(judge, own))
-	if ir.ConstraintsAdmit(beyond, value) != ir.AdmitsYes || !othersEntriesAdmit(f, i, value) {
-		return false
-	}
-	if len(f.conjuncts) == 0 && f.ownType(judge, i) {
-		return reader.AdmitsAtPosition(f.merged.Type, own.Constraints, value) != ir.AdmitsNo
-	}
-	return reader.Admits(f.merged.Type, value) == ir.AdmitsYes && ir.ConstraintsAdmit(own.Constraints, value) != ir.AdmitsNo
+	return ir.ConstraintsAdmit(beyond, value) != ir.AdmitsNo && othersEntriesAdmit(f, i, value) &&
+		valueAdmission(f.g.registry()).AdmitsAtPosition(f.merged.Type, own.Constraints, value) != ir.AdmitsNo
 }
 
 // othersEntriesAdmit reports whether each keyword a declaration of the cone
@@ -971,28 +960,16 @@ func othersEntriesAdmit(f *folding, i int, value ir.Value) bool {
 	return true
 }
 
-// carriedEntriesAdmit reports whether each keyword a field keeps verbatim with
-// no IR home, a text bound its type does not take among them, admits value as
+// carriedEntriesAdmit reports whether no keyword a field keeps verbatim with no
+// IR home, a text bound its type does not take among them, refuses value as
 // OpenAPI, the source format, reads it (sourceFormatAdmissions).
 func carriedEntriesAdmit(unmodeled ir.Unmodeled, value ir.Value) bool {
 	for key, entry := range unmodeled {
-		if entry.Reason == ir.ReasonNoIRHome && (sourceFormatAdmissions{}).AdmitsUnderUnmodeledEntry(key, entry, value) != ir.AdmitsYes {
+		if entry.Reason == ir.ReasonNoIRHome && (sourceFormatAdmissions{}).AdmitsUnderUnmodeledEntry(key, entry, value) == ir.AdmitsNo {
 			return false
 		}
 	}
 	return true
-}
-
-// ownType reports whether decls[i]'s type is the field's but for bounds: the
-// same as the winner's or alike it, where the field keeps the winner's node,
-// and alike the node the merge built for the field otherwise, which can hold
-// members or values the winner's does not (builder).
-func (f *folding) ownType(judge typeJudge, i int) bool {
-	winner, own := f.decls[f.winner].property.Type, f.decls[i].property.Type
-	if f.merged.Type.Target == winner.Target {
-		return f.rel[f.winner][i] == relSame || sameTypeIgnoringBounds(judge, winner, own)
-	}
-	return sameTypeIgnoringBounds(judge, f.merged.Type, own)
 }
 
 // foldUse settles who sends the field and sees it: required and secret where

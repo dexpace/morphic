@@ -256,11 +256,3 @@ func allBounds(typeJudgeValue typeJudge, property *ir.Property) *ir.Constraints 
 	var all ir.Constraints
 	return Constraints(Constraints(&all, property.Constraints), nodeBounds(typeJudgeValue, property.Type))
 }
-
-// sameTypeIgnoringBounds reports whether a and b are one type but for the
-// bounds their nodes hold: the judgment on the two with those bounds set aside.
-func sameTypeIgnoringBounds(typeJudgeValue typeJudge, a, b ir.TypeRef) bool {
-	at, aok := typeJudgeValue.resolve(a.Target)
-	bt, bok := typeJudgeValue.resolve(b.Target)
-	return aok && bok && typeJudgeValue.boundedNodes(withBounds(at, nil), withBounds(bt, nil), 0) == relSame
-}

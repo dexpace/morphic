@@ -707,8 +707,8 @@ components:
 // TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat holds the fold's
 // source format over what the base judged typed: a length kept beside a
 // uuid is read by its keyword, a default it admits adopted and one it refuses
-// reported and kept, and a kept pattern, which it cannot read, leaves the
-// default unadopted, in either order of the entries.
+// reported and kept, and a kept pattern, which it cannot read, refuses
+// nothing, in either order of the entries.
 func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat(t *testing.T) {
 	t.Parallel()
 	const id = "'00000000-0000-0000-0000-000000000000'"
@@ -722,7 +722,7 @@ func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat(t *testing.T) {
 		field("Pattern", "pattern: '^0'"))
 	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
 		doc, diags := compiledAndValidated(t, spec)
-		for name, adopted := range map[string]bool{"LengthMet": true, "LengthBroken": false, "Pattern": false} {
+		for name, adopted := range map[string]bool{"LengthMet": true, "LengthBroken": false, "Pattern": true} {
 			member := componentMemberOf(t, doc, name, "p")
 			assert.Equal(t, adopted, member.Default != nil, "%s: the default is adopted", name)
 			assert.Equal(t, map[bool]int{true: 0, false: 1}[adopted],
@@ -970,6 +970,35 @@ func componentFindings(diags []ir.Diagnostic, name string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted holds a value a
+// declaration broader than the field's type writes to a refusal only where the
+// value admission reader says no, in either order of the entries: a default a
+// lookahead pattern on the narrower node leaves unjudged is adopted, and one
+// the node's length refuses is reported and kept.
+func TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted(t *testing.T) {
+	t.Parallel()
+	field := func(name, narrower string) string {
+		return name + ": {allOf: [{properties: {p: {type: string, default: abc}}}, " +
+			"{properties: {p: {$ref: '#/components/schemas/" + narrower + "'}}}]}"
+	}
+	spec := admissionSpec("3.1.0", "",
+		"Lookahead: {type: string, pattern: '^(?=a)', description: starts with a}",
+		"Short: {type: string, maxLength: 2, description: two at most}",
+		field("Unjudged", "Lookahead"),
+		field("Refused", "Short"))
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		unjudged := componentMemberOf(t, doc, "Unjudged", "p")
+		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Lookahead"), unjudged.Type.Target, "the narrower type")
+		assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "abc"}, unjudged.Default)
+		assert.Zero(t, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Unjudged", "admits the default"))
+		refused := componentMemberOf(t, doc, "Refused", "p")
+		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Short"), refused.Type.Target, "the narrower type")
+		assert.Nil(t, refused.Default)
+		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Refused", "admits the default"))
+	})
 }
 
 // foldKeepsMessage is how the fold's info at a declaration it keeps keywords
