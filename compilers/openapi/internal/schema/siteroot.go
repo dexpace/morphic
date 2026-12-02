@@ -6,6 +6,7 @@ package schema
 import (
 	"slices"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -13,15 +14,64 @@ import (
 
 // referentRoot returns the boundRoot of what the nodes over starts reference
 // that a reading of the schemas alone (boundRootOf) leaves out: of each schema
-// a $ref lands on, from starts and down their union branches, its node read
-// where it is written (siteRoot), so a bound beside a reference or a union
-// binds a kind only where each referent's value is of it. The walk reads at
-// most maxAdmissionReads schemas, each once.
+// a $ref from starts, or from their union branches, lands on, what it and all
+// it reaches read (reachedRoot), so a bound beside a reference or a union
+// binds a kind only where each referent's value is of it.
 func referentRoot(loweringContext lowering.Ctx, starts ...*statement.Statement) boundRoot {
 	var out boundRoot
+	reads := budget.New(budget.AtMost(maxAdmissionReads))
+	for _, target := range referencedFrom(loweringContext, starts, &reads) {
+		out |= reachedRoot(loweringContext, target.st, target.at)
+	}
+	return out
+}
+
+// reachedKey keys reachedRoot's reading of the schema a $ref lands on.
+type reachedKey struct {
+	target *statement.Statement
+}
+
+// reachedRoot returns the boundRoot of target, a schema a $ref lands on at
+// at, and of each schema the $refs from it and its union branches reach, every
+// one read where it is written (siteRoot): read once a run, so each reference
+// to a target shares one reading of what it reaches. It reads at most
+// maxAdmissionReads schemas, each once.
+func reachedRoot(loweringContext lowering.Ctx, target *statement.Statement, at reftable.DocumentPointer) boundRoot {
+	return lowering.ReadOncePerRun(loweringContext, reachedKey{target}, func() boundRoot {
+		referentReadCount(loweringContext).reached++
+		var out boundRoot
+		reads := budget.New(budget.AtMost(maxAdmissionReads))
+		seen := map[*statement.Statement]bool{target: true}
+		work := []referenced{{st: target, at: at}}
+		for len(work) > 0 {
+			next := work[len(work)-1]
+			work = work[:len(work)-1]
+			out |= siteRoot(loweringContext, next.st.Schema, next.at)
+			for _, onward := range referencedFrom(loweringContext, []*statement.Statement{next.st}, &reads) {
+				if !seen[onward.st] {
+					seen[onward.st] = true
+					work = append(work, onward)
+				}
+			}
+		}
+		return out
+	})
+}
+
+// referenced is a schema a $ref lands on, and where.
+type referenced struct {
+	st *statement.Statement
+	at reftable.DocumentPointer
+}
+
+// referencedFrom returns the schemas the $refs of starts and of their union
+// branches land on, walking no $ref, each schema it reads charged to reads,
+// past which it reads none.
+func referencedFrom(loweringContext lowering.Ctx, starts []*statement.Statement, reads *budget.Budget) []referenced {
+	var out []referenced
 	seen := map[*statement.Statement]bool{}
 	work := slices.Clone(starts)
-	for reads := 0; len(work) > 0 && reads < maxAdmissionReads; reads++ {
+	for len(work) > 0 && reads.Spend(1) {
 		st := work[len(work)-1]
 		work = work[:len(work)-1]
 		if seen[st] || st.Truth != statement.Stated {
@@ -29,8 +79,7 @@ func referentRoot(loweringContext lowering.Ctx, starts ...*statement.Statement) 
 		}
 		seen[st] = true
 		if next, at := declaredOf(loweringContext, st); next != nil && next.Truth == statement.Stated {
-			out |= siteRoot(loweringContext, next.Schema, at)
-			work = append(work, next)
+			out = append(out, referenced{st: next, at: at})
 		}
 		choice := st.ChoiceKeywords()
 		for _, b := range slices.Concat(choice.OneOf, choice.AnyOf) {
@@ -40,19 +89,42 @@ func referentRoot(loweringContext lowering.Ctx, starts ...*statement.Statement) 
 	return out
 }
 
+// siteKey keys siteRoot's reading of the schema written at at.
+type siteKey struct {
+	schema *statement.Schema
+	at     reftable.DocumentPointer
+}
+
+// referentReads is how many schemas siteRoot and reachedRoot each read in a
+// run, which only the tests read.
+type referentReads struct {
+	sites, reached int
+}
+
+// referentReadsKey keys the run's referentReads.
+type referentReadsKey struct{}
+
+// referentReadCount returns the run's referentReads.
+func referentReadCount(loweringContext lowering.Ctx) *referentReads {
+	return lowering.ReadOncePerRun(loweringContext, referentReadsKey{}, func() *referentReads { return &referentReads{} })
+}
+
 // siteRoot returns the boundRoot of the node schema, written at at, lowers to
-// that a reading of its schemas alone leaves out: an Enum's or a Literal's
-// ValueType as every conjunct narrows it (valueSetRootAt), and the variants of
-// a union conjoined with its body's kind, the referents of whose $refs the walk
-// reading it follows itself (conjoinedVariantsRoot).
+// that a reading of its schemas alone leaves out, read once a run: an Enum's
+// or a Literal's ValueType as every conjunct narrows it (valueSetRootAt), and
+// the variants of a union conjoined with its body's kind, the referents of
+// whose $refs the walk reading it follows itself (conjoinedVariantsRoot).
 func siteRoot(loweringContext lowering.Ctx, schema *statement.Schema, at reftable.DocumentPointer) boundRoot {
-	inDocument, ok := lowering.InDocument(loweringContext, at.Doc)
-	if !ok {
-		return rootIsValue
-	}
-	refinementValue, _ := refinementOf(inDocument, schema, at.Pointer)
-	variants, _, _ := conjoinedVariantsRoot(inDocument, schema)
-	return valueSetRootAt(inDocument, refinementValue, schema, at.Pointer) | variants
+	return lowering.ReadOncePerRun(loweringContext, siteKey{schema, at}, func() boundRoot {
+		referentReadCount(loweringContext).sites++
+		inDocument, ok := lowering.InDocument(loweringContext, at.Doc)
+		if !ok {
+			return rootIsValue
+		}
+		refinementValue, _ := refinementOf(inDocument, schema, at.Pointer)
+		variants, _, _ := conjoinedVariantsRoot(inDocument, schema)
+		return valueSetRootAt(inDocument, refinementValue, schema, at.Pointer) | variants
+	})
 }
 
 // unionNodeRoot returns the boundRoot of the Union the position lowers to
