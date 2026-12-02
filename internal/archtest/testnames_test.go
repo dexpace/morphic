@@ -109,7 +109,9 @@ func TestDocuments_NameOnlyTestsThatExist(t *testing.T) {
 // keydoc.DocumentTrees under root names that declared lacks, and counts the
 // names it read. A span naming a family by its prefix, `TestLoweringSpec` for
 // the TestLoweringSpec_ tests, names a test when declaredIn finds one in that
-// family.
+// family. It reads a name only in one line's span, as the span whole or in a go
+// test command's -run pattern, so it holds no -skip pattern, no other command's
+// pattern, no span wrapped across lines and no name in prose.
 func testNameProblems(root string, declared map[string]map[string]bool) ([]string, int, error) {
 	var problems []string
 	named := 0
