@@ -68,12 +68,17 @@ type entryWritten struct {
 	diags []string
 }
 
+// maxRelocatedAllOfDepth is how many allOfs one inside another relocater reads.
+const maxRelocatedAllOfDepth = 8
+
 // relocater reads an entry's pointer under the use at pointer as the use's,
-// and a whole entry's key without its index: one conjunct is written at
-// /allOf/0 or /allOf/1 by the spelling alone.
+// at any depth of allOf up to maxRelocatedAllOfDepth, and a whole entry's key
+// without its index: one conjunct is written at /allOf/0 or /allOf/1 by the
+// spelling alone.
 func relocater(pointer string) func(string) string {
-	entry := regexp.MustCompile(regexp.QuoteMeta(pointer+"/allOf/") + `[01]\b`)
-	key := regexp.MustCompile(`openapi:allOf/[01]\b`)
+	nested := fmt.Sprintf(`(?:/allOf/[01]){1,%d}\b`, maxRelocatedAllOfDepth)
+	entry := regexp.MustCompile(regexp.QuoteMeta(pointer) + nested)
+	key := regexp.MustCompile(fmt.Sprintf(`openapi:allOf/[01](?:/allOf/[01]){0,%d}\b`, maxRelocatedAllOfDepth-1))
 	return func(s string) string {
 		return key.ReplaceAllString(entry.ReplaceAllString(s, pointer), "openapi:allOf")
 	}

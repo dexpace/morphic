@@ -36,11 +36,13 @@ func TestSpellings_WriteEveryPlacementOnce(t *testing.T) {
 			"EntryRev":           "{allOf: [{oneOf: [a]}, {type: object}]}",
 			"OneEntryUnionEntry": "{allOf: [{type: object, allOf: [{oneOf: [a]}]}]}",
 			"Deep":               "{allOf: [{type: object}, {allOf: [{oneOf: [a]}]}]}",
+			"DeepTwice":          "{allOf: [{type: object}, {allOf: [{allOf: [{oneOf: [a]}]}]}]}",
 		}},
 		{"no body", "", []string{"oneOf: [a]"}, map[string]string{
-			"Flat":  "{oneOf: [a]}",
-			"Entry": "{allOf: [{oneOf: [a]}]}",
-			"Deep":  "{allOf: [{allOf: [{oneOf: [a]}]}]}",
+			"Flat":      "{oneOf: [a]}",
+			"Entry":     "{allOf: [{oneOf: [a]}]}",
+			"Deep":      "{allOf: [{allOf: [{oneOf: [a]}]}]}",
+			"DeepTwice": "{allOf: [{allOf: [{allOf: [{oneOf: [a]}]}]}]}",
 		}},
 		{"a body that says nothing", "{}", []string{"x: 1"}, map[string]string{
 			"Flat":               "{x: 1}",
@@ -50,6 +52,7 @@ func TestSpellings_WriteEveryPlacementOnce(t *testing.T) {
 			"EntryRev":           "{allOf: [{x: 1}, {}]}",
 			"OneEntryUnionEntry": "{allOf: [{allOf: [{x: 1}]}]}",
 			"Deep":               "{allOf: [{}, {allOf: [{x: 1}]}]}",
+			"DeepTwice":          "{allOf: [{}, {allOf: [{allOf: [{x: 1}]}]}]}",
 		}},
 		{"a body and two parts", "type: object", []string{"a: 1", "b: 2"}, map[string]string{
 			"Flat":               "{type: object, a: 1, b: 2}",
@@ -60,6 +63,7 @@ func TestSpellings_WriteEveryPlacementOnce(t *testing.T) {
 			"EntryRev":           "{allOf: [{a: 1, b: 2}, {type: object}]}",
 			"OneEntryUnionEntry": "{allOf: [{type: object, allOf: [{a: 1, b: 2}]}]}",
 			"Deep":               "{allOf: [{type: object}, {allOf: [{a: 1, b: 2}]}]}",
+			"DeepTwice":          "{allOf: [{type: object}, {allOf: [{allOf: [{a: 1, b: 2}]}]}]}",
 			"Split":              "{allOf: [{type: object}, {a: 1}, {b: 2}]}",
 			"SplitRev":           "{allOf: [{type: object}, {b: 2}, {a: 1}]}",
 			"SplitRevBefore":     "{allOf: [{b: 2}, {a: 1}, {type: object}]}",
@@ -75,6 +79,7 @@ func TestSpellings_WriteEveryPlacementOnce(t *testing.T) {
 			"Entry":         "{allOf: [{a: 1, b: 2}]}",
 			"EntryPartsRev": "{allOf: [{b: 2, a: 1}]}",
 			"Deep":          "{allOf: [{allOf: [{a: 1, b: 2}]}]}",
+			"DeepTwice":     "{allOf: [{allOf: [{allOf: [{a: 1, b: 2}]}]}]}",
 			"Split":         "{allOf: [{a: 1}, {b: 2}]}",
 			"SplitRev":      "{allOf: [{b: 2}, {a: 1}]}",
 			"SplitDeep":     "{allOf: [{allOf: [{a: 1}, {b: 2}]}]}",
@@ -189,7 +194,7 @@ func TestPartsOnEntry_NamesWhereAPlacementWritesTheParts(t *testing.T) {
 	for name, want := range map[string]bool{
 		"Flat": false, "Beside": false, "Mixed": false, "MixedRev": false, "NoSuchPlacement": false,
 		"Entry": true, "UnionEntry": true, "OneEntry": true, "EntryRev": true, "Deep": true,
-		"OneEntryUnionEntry": true, "Split": true, "SplitRev": true, "SplitRevBefore": true, "SplitDeep": true,
+		"OneEntryUnionEntry": true, "DeepTwice": true, "Split": true, "SplitRev": true, "SplitRevBefore": true, "SplitDeep": true,
 		"EntryPartsRev": true, "FlatPartsRev": false,
 	} {
 		assert.Equal(t, want, openapitest.PartsOnEntry(name), name)
@@ -212,6 +217,7 @@ func TestPartsAt_PointsAtWhereAPlacementWritesTheParts(t *testing.T) {
 		{"OneEntry", "/allOf/0", "/allOf/0"},
 		{"EntryRev", "/allOf/0", "/allOf/0"},
 		{"Deep", "/allOf/1/allOf/0", "/allOf/0/allOf/0"},
+		{"DeepTwice", "/allOf/1/allOf/0/allOf/0", "/allOf/0/allOf/0/allOf/0"},
 		{"OneEntryUnionEntry", "/allOf/0/allOf/0", "/allOf/0/allOf/0"},
 		{"Split", "", ""},
 		{"NoSuchPlacement", "", ""},
