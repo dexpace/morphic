@@ -56,10 +56,10 @@ Whether a type admits a value is answered by one value admission reader
 (`ir.ValueAdmissionReader`), in one of three answers (`ir.Admission`):
 
 - **yes** (`AdmitsYes`): the reader read every fact the IR holds about the type that bears on the
-  value, and each admits it. A consumer may act on a yes, as the OpenAPI fold adopts a default only
-  on one.
+  value, and each admits it. A consumer may act on a yes.
 - **no** (`AdmitsNo`): a fact the reader read refuses the value, whatever the facts it did not read
-  say. `pass.Validate` reports a value the reader judges only on a no.
+  say. `pass.Validate` reports a value the reader judges only on a no, and the OpenAPI fold refuses
+  a default only on one, adopting it on a yes or an unknown.
 - **unknown** (`AdmitsUnknown`): no fact read refuses the value, and one the reader does not read
   might, such as a `Pattern` outside the subset it reads ([patterns](#patterns)), a `Precision` or a
   `Scale`, an entry `Unmodeled` keeps for validation or from a degraded lowering, a type no lookup

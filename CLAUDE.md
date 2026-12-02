@@ -416,8 +416,8 @@ assertion shapes:
   places the other way round and the two reports alike but for them (`tiedBy` in `ties.go`), each
   member settled from one, a model's own member overriding a tied declaration among them, as one
   composing a tied member's model does (the tie's cascade through composition, `settledFrom` in
-  `sequenceorder.go`), each node a tied member's fold mints by its composed key, where the
-  member stands or at the fold's key, or at a position beneath either the fold builds a member at
+  `sequenceorder.go`), each node a tied member's fold mints by its composed key, at the
+  member's pointer or at the fold's key, or at a position beneath either the fold builds a member at
   (`minted` in `canon.go`), each anonymous node present in
   only one order that is reachable through anonymous types from a tied member (`prunedByTie` in
   `sequenceorder.go`), and a report carrying no pair, the reversal moving it or not, only where

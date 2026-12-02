@@ -1421,6 +1421,17 @@ it sees. Changes made together in one bump are listed together under it.
       an `errors` example 14 response types now carry.
     - `openapi/degraded-construct` is an info where it was a warning, at 3 corpus pointers
       (`allof-inline-residue`, `codeclared-keywords`, `merge-depth-bound`).
+    - `openapi/unpreservable-construct`, an error, becomes `openapi/degraded-construct`, a warning,
+      where a construct kept whole holds a vendor extension whose value converts to no JSON: the
+      construct is kept without the extension, which the warning names at the object holding it,
+      where 4a7a384c9 kept nothing of the construct, so the compile exits 0 where it exited 1
+      ([`vendor-extensions`](../compilers/openapi.md#vendor-extensions)). Probe: `not: {type:
+      string, x-bad: .nan}` keeps `openapi:not` `{"type":"string"}` at cf8eb74e0 and nothing at
+      4a7a384c9.
+    - `pass/composition-cycle`, a warning, becomes `openapi/cyclic-ref`, an error, at a schema whose
+      `allOf` names only itself, `A: {allOf: [{$ref: A}]}`: it is a reference cycle, lowered to the
+      top type, a `Scalar` over `any` where it was a `Model`, so the compile exits 1 where it exited
+      0 ([`reference-cycles`](../compilers/openapi.md#reference-cycles)).
   - **Codes**, by count, base to head:
     - Golden spec: `openapi/conflicting-redeclaration` 20 to 202, `openapi/unsatisfiable-schema` 0
       to 28, `openapi/unhomed-construct` 0 to 51, `openapi/unwidened-nullable` 0 to 2,
@@ -1430,17 +1441,24 @@ it sees. Changes made together in one bump are listed together under it.
     - Corpus: `openapi/unsatisfiable-schema` 0 to 31, `openapi/unhomed-construct` 4 to 17,
       `pass/discriminator-unrouted-variant` 0 to 14, `pass/enum-member-outside-bounds` 0 to 1,
       `pass/default-outside-type` 3 to 1, `openapi/degraded-construct` 327 to 297.
-    - `openapi/unsatisfiable-schema`, `openapi/unwidened-nullable`,
+    - `openapi/unsatisfiable-schema`, `openapi/unwidened-nullable` (a warning),
       `pass/enum-member-outside-bounds`, `pass/discriminator-unrouted-variant`,
       `pass/discriminator-variant-refuses-tag`, `ir/discriminator-route-duplicate` and
       `ir/dangling-decided-node` are new codes. The last three draw nowhere in the corpus or the
       golden spec, and each is held by its own test; the last two are `irverify` violations, not
       findings of a compile. A fold's reports sit at, and name, a place writing what they speak of
       and carry the places they decided in `Related` ([provenance](./provenance.md#related-places)).
+    - `pass/budget-exceeded`, an error, is new too: where a run's defaults and examples take more
+      than `maxValueJudgments` judgments, the value they run out at draws it, and it and every value
+      after it go unjudged ([values](./values.md#values-held-to-their-type)).
     - `pass/default-outside-type` and `pass/example-outside-type` draw where a `pattern` refuses
       the value, `openapi/unsatisfiable-schema` where it refuses every member an `Enum` lists, and
       `pass/enum-member-outside-bounds` where it refuses some. Golden spec: 2 examples, the ones
       above.
+    - `pass/bounds-admit-no-value` draws where a model's member counts admit no object across its
+      composition, as `Many: {allOf: [{$ref: Few}], minProperties: 3}` beside `Few: {type: object,
+      maxProperties: 1}`, and once, at its least model, where a cycle of models composing one
+      another does ([constraints](./constraints.md#constraints)). 4a7a384c9 draws neither.
   - **Codes**, disappearing:
     - `pass/discriminator-missing-variant` for a route to a type that is no variant: corpus 3 to 0,
       the route kept verbatim as above.
@@ -1448,3 +1466,14 @@ it sees. Changes made together in one bump are listed together under it.
       repeated-variant finding reports the pair ([unions](./unions.md#a-type-listed-twice),
       [naming](./naming.md#names-one-scope-shares)). Probe: `oneOf: [{$ref: A}, {$ref: A}, {type:
       string}]` draws it at 4a7a384c9 and not at 97b71d9c1.
+  - **Messages**, to rematch what reads a finding's text:
+    - A report of the member fold opens with the field and the models holding it, names the two
+      declarations by place, the chosen one first, and each type as its source writes it, never by
+      its ID: `field "id" of /components/schemas/Identified: .../allOf/1/properties/id and
+      .../allOf/0/properties/id disagree: incompatible types string and integer; chose what the
+      first says; the second is kept verbatim under Unmodeled`, where 4a7a384c9 wrote `declarations
+      of field "id" disagree: incompatible types type/primitive/string and type/primitive/integer;
+      kept what the declaration at .../allOf/1/properties/id says over the one at
+      .../allOf/0/properties/id, which is kept verbatim under Unmodeled`. A report several models
+      draw is said once, naming them, where it ended `; the same holds at each of N models
+      composing both` (conformance `allof-conflicting-type`).
