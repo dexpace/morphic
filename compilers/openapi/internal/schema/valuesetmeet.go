@@ -189,10 +189,10 @@ func branchMembers(sets []valueSetSchema, branch int) ([]unionMember, bool) {
 }
 
 // bodyJudge judges a member of a union of value sets by the body beside it:
-// by the kinds the rest of its conjunction admits, and by the bounds schema
-// and its inline entries write (ir.ConstraintsAdmit), which refuse only what a
-// bound ir reads refuses, a pattern outside the subset it reads leaving the
-// member in.
+// by the kinds the rest of its conjunction admits, and by the bounds schema,
+// its inline entries and what its $refs reach (referredOf) write
+// (ir.ConstraintsAdmit), which refuse only what a bound ir reads refuses, a
+// pattern outside the subset it reads leaving the member in.
 type bodyJudge struct {
 	kinds  kindSet
 	bounds []*ir.Constraints
@@ -209,7 +209,7 @@ func bodyJudgeOf(loweringContext lowering.Ctx, schema *statement.Schema, rest co
 			writers = append(writers, entry.Schema)
 		}
 	}
-	for _, writer := range writers {
+	for _, writer := range slices.Concat(writers, referredOf(loweringContext, schema).writers) {
 		var scratch ir.Unmodeled
 		cons, _ := ConstraintsOf(loweringContext, &scratch, writer, nil, at.Pointer, kindString|kindNumber)
 		if cons != nil {

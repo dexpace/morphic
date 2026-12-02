@@ -75,8 +75,9 @@ alone.
 
 ## Bounds
 
-`Constraints` holds the bounds the enum's schema writes of the kinds of value its `ValueType` holds,
-by the row above, its `ValueType` being its root ([constraints](./constraints.md#constraints)):
+`Constraints` holds the bounds the enum's schema writes, and those a schema it names by a `$ref`
+writes, of the kinds of value its `ValueType` holds, by the row above, its `ValueType` being its root
+([constraints](./constraints.md#constraints)):
 `MinLength`, `MaxLength`, `Pattern` and `PatternMessage` where it is `string` or `bytes`, `Min`,
 `Max`, `ExclusiveMin`, `ExclusiveMax`, `MultipleOf`, `Precision` and `Scale` where it is a number,
 both where it is `any`, and none where it holds booleans. An enum of a value written as text, an
