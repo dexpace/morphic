@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// lowerUnion hoists a multi-typed schema (e.g. type: [string, integer]) as an
+// lowerTypeArrayUnion hoists a multi-typed schema (e.g. type: [string, integer]) as an
 // untagged union with one variant per declared type, exclusive unless two of
 // them overlap (typesDisjoint). A type array asks for one of its types, not for
 // exactly one, so overlapping variants must not exclude each other; with an
@@ -25,7 +25,7 @@ import (
 // variants stay, for an emitter to keep apart (docs/emitters/targets/go/unions.md).
 // The Union stands where st says, each variant under it (typeVariantAt),
 // reading schema where it is written, at pointer.
-func lowerUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, list typeArray,
+func lowerTypeArrayUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, list typeArray,
 	st stand,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic

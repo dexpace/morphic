@@ -38,7 +38,7 @@ func untypedKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindS
 var inferredKinds = []statement.JSONSchemaTypeName{statement.KindObject, statement.KindArray}
 
 // lowerTypeList lowers schema, at pointer, by the several types typingValue
-// names, one variant per type, each from this same schema (lowerUnion): the
+// names, one variant per type, each from this same schema (lowerTypeArrayUnion): the
 // types it lists, an object and an array its shape keywords speak of, or the
 // kinds an allOf electing no entry admits (typingOf). The homes are the
 // variants', not the Union's, and a type list is what built them, so its `type`
@@ -52,7 +52,7 @@ func lowerTypeList(loweringContext lowering.Ctx, ts *compile.Types, depth int, s
 	if typingValue.by == byType {
 		read = keyBit("type")
 	}
-	built, diags := lowerUnion(loweringContext, ts, depth, schema, pointer, typeArray{types: typingValue.types, inferred: typingValue.inferred}, st)
+	built, diags := lowerTypeArrayUnion(loweringContext, ts, depth, schema, pointer, typeArray{types: typingValue.types, inferred: typingValue.inferred}, st)
 	if built.node != nil {
 		if typingValue.inferred {
 			markKindInferred(built.node)

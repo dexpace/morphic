@@ -519,7 +519,7 @@ func composesRef(loweringContext lowering.Ctx, allOfEntryValue allOfEntry, posit
 
 // objectVariant returns the ID of the object variant of the union the $ref
 // conjunct ref lands on, an allOf entry or a distributed union's branch, where
-// that schema lowers by a type list holding an object (lowerUnion), and false
+// that schema lowers by a type list holding an object (lowerTypeArrayUnion), and false
 // for any other: the variant stands at the list's position, one per type, so
 // it is named before the union is built. A union a oneOf or anyOf writes may
 // hold several objects, or none a model is, and is not unpacked.
