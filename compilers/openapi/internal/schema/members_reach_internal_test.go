@@ -165,14 +165,12 @@ func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
 }
 
 // TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind pins what the fold reads
-// of a source against the instances of a kind: every one, none, or some, the
-// null among them, exactly, a note beside a `not`'s type saying nothing; a
-// `not` of a schema saying more than a type, or of a $ref, is read inexactly,
-// deciding nothing. An `if` sends a kind its condition admits whole to its
-// `then`, one it admits none of to its `else`, and any other to either, as
-// each kind a condition read loosely admits, a branch written `false` admitting
-// none and one written `true` every one. No row contradicts a validator:
-// IfLoose, read as admitting some integers, admits every one.
+// of a source against a kind's instances: every one, none, or some, null among
+// them, exactly, a note beside a `not`'s type saying nothing; a `not` of more
+// than a type, or of a $ref, is read inexactly. An `if` sends a kind its
+// condition admits whole to `then`, one it admits none of to `else`, and any
+// other to either; a `false` branch admits none, a `true` one every one. No row
+// contradicts a validator.
 func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    NotStr: {not: {type: string}}\n"+

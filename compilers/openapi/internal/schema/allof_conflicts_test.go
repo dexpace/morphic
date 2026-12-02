@@ -1523,15 +1523,13 @@ func TestAllOf_AStructureStatingNoTypeAdmitsEveryOtherKind(t *testing.T) {
 
 // TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict pins a structure
 // writing no `type` beside a string, where a schema its allOf reaches writes
-// what the read of instance types does not follow but which can refuse a
-// string: a union, a `not`, a condition, an `enum` or `const`, a dynamic
-// reference, a keyword beside an entry's or an alias's $ref, a $ref landing on
-// `false`, or a `false` entry: the conflict stays where the read still shows
-// the structure admits no string, and where it cannot, as through a dynamic
-// reference, the two are reported as not shown to share a value or none. A
-// `true` entry, an alias of docs alone and a $ref naming nothing refuse
-// nothing, so the string narrows them, the last keeping its $ref, reported
-// only as unresolved.
+// what can refuse a string: a union, a `not`, a condition, an `enum` or
+// `const`, a keyword beside an entry's or an alias's $ref, a $ref landing on
+// `false`, or a `false` entry, each read as admitting no string, keeps the
+// conflict; a dynamic reference, which the read does not follow, leaves the two
+// undecided. A `true` entry, an alias of docs alone and a $ref naming nothing
+// refuse nothing, so the string narrows them, the last reported only as
+// unresolved.
 func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 	t.Parallel()
 	const spec = `    Empty: {}

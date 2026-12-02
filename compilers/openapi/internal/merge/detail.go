@@ -50,14 +50,12 @@ func nullHolding(a, b ir.TypeRef) holding {
 }
 
 // verdict judges two nodes of one kind by what they say of their values and
-// what else they say (nodeDetail). Two saying one set of values are the same
-// type where they say the rest alike but for their notes, which say nothing of
-// a value, and otherwise two types the source declared apart, which overlap.
-// Otherwise the one saying all the other does, in both, is narrower, and two
-// each saying what the other lacks meet in a node the fold builds, where one can
-// hold all they say (adoptable). Where none can, one whose values the other
-// holds shares them, an overlap, and two saying what the other lacks of their
-// values, as two patterns, are not shown to share a value or to share none.
+// else (nodeDetail). Two saying one set of values are one type where they say
+// the rest alike but for notes, and otherwise overlap. Otherwise the one saying
+// all the other does is narrower, and two each saying what the other lacks meet
+// in a node the fold builds where one can hold both (adoptable). Where none
+// can, one whose values the other holds overlaps it, and two neither holding
+// the other's values, as two patterns, are undecided.
 func verdict(values holding, detail nodeDetail) relation {
 	if values.a && values.b {
 		if detail.besideNotes == bothNodesHoldPart {

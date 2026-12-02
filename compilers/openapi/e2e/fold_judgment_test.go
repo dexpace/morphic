@@ -877,14 +877,12 @@ func TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue(t *testing.T) {
 
 // TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished holds the
 // report on two declarations' types to what the judgment showed, in either
-// order of the entries. int32 and uint32 share values, as do an if whose `then`
-// is `true` and the integers it sends there, and a source admitting some
-// integers or some strings and `integer` or `string`. A const the value
-// admission reader says a kind node refuses shares none, a conflict, as does an
-// if whose branches, `false` among them, admit no integer and no string. An
-// alias of the top type whose if the read does not follow, a const beside
-// bytes, which the reader cannot judge, such a source beside a narrower int32
-// or email, and two patterns no node holds together are reported as neither.
+// order of the entries: a shared value (int32 and uint32, the integers a `true`
+// branch admits, some integers or strings beside `integer` or `string`); none,
+// a conflict (a const the reader refuses, an if whose `false` branch leaves no
+// integer or string); or neither (an if the read does not follow, a const
+// beside bytes, a partial source beside int32 or email, two patterns no node
+// holds together).
 func TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished(t *testing.T) {
 	t.Parallel()
 	field := func(name, first, second string) string {
