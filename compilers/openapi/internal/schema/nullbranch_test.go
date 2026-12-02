@@ -205,7 +205,7 @@ func TestNullBranch_KeepsWhatTheBranchWrites(t *testing.T) {
 	list, ok := doc.Types[propertyOf(t, doc, "Holder", "list").Type.Target].(*ir.List)
 	require.True(t, ok)
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name    string
 		p       ir.Unmodeled
 		key, at string // the entry's key, and the branch's pointer
@@ -222,13 +222,13 @@ func TestNullBranch_KeepsWhatTheBranchWrites(t *testing.T) {
 		{"the second of two", holder("twice"), "openapi:anyOf/2", at + "twice/anyOf/2", `{"const":null,"description":"b"}`},
 		{"a merge", holder("merged"), "openapi:oneOf/1", at + "merged/oneOf/1", `{"description":"merged","type":"null"}`},
 	} {
-		entry, ok := tc.p[tc.key]
-		require.True(t, ok, "%s keeps %s, got %v", tc.name, tc.key, tc.p)
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, tc.name)
-		assert.JSONEq(t, tc.raw, string(entry.Value), tc.name)
-		assert.Equal(t, jsontext.Pointer(tc.at), entry.Provenance.Pointer, tc.name)
+		entry, ok := testCase.p[testCase.key]
+		require.True(t, ok, "%s keeps %s, got %v", testCase.name, testCase.key, testCase.p)
+		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, testCase.name)
+		assert.JSONEq(t, testCase.raw, string(entry.Value), testCase.name)
+		assert.Equal(t, jsontext.Pointer(testCase.at), entry.Provenance.Pointer, testCase.name)
 		assert.Equal(t, []ir.Diagnostic{{Severity: ir.SeverityInfo, Code: diag.DegradedConstruct}},
-			codesAt(diags, tc.at), "%s is reported once, at the branch", tc.name)
+			codesAt(diags, testCase.at), "%s is reported once, at the branch", testCase.name)
 	}
 	for _, wire := range []string{"said", "leftOut"} {
 		assert.Empty(t, holder(wire), "%s writes nothing beside its null", wire)
@@ -299,7 +299,7 @@ func TestNullBranch_BesideABodyIsLiftedPastTheDistribution(t *testing.T) {
 // as a schema writing it alone keeps it (docs/compilers/openapi.md#nullable).
 func TestNullBranch_KeepsANullableNothingReads(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		version, branch string
 		off, kept       bool
 	}{
@@ -308,14 +308,14 @@ func TestNullBranch_KeepsANullableNothingReads(t *testing.T) {
 		{version: "3.0.3", branch: `{enum: [null], nullable: true}`},
 		{version: "3.0.3", branch: `{enum: [null], nullable: true}`, off: true},
 	} {
-		doc, diags := compileNullable(t, openapitest.HolderSpec(tc.version,
-			"{oneOf: [{$ref: '#/components/schemas/Pet'}, "+tc.branch+"]}", ""), tc.off)
+		doc, diags := compileNullable(t, openapitest.HolderSpec(testCase.version,
+			"{oneOf: [{$ref: '#/components/schemas/Pet'}, "+testCase.branch+"]}", ""), testCase.off)
 		openapitest.RequireNoErrorDiags(t, diags)
-		name := tc.version + " " + tc.branch
+		name := testCase.version + " " + testCase.branch
 		assert.Equal(t, ir.TypeRef{Target: componentID("Pet"), Nullable: true}, holderP(t, doc), name)
 		property := propertyOf(t, doc, "Holder", "p")
 		_, kept := property.Unmodeled["openapi:oneOf/1"]
-		assert.Equal(t, tc.kept, kept, "%s, policy off: %v", name, tc.off)
+		assert.Equal(t, testCase.kept, kept, "%s, policy off: %v", name, testCase.off)
 	}
 }
 
@@ -333,19 +333,19 @@ components:
     X: {type: object, properties: {id: {type: string}}}
     H: {oneOf: [{$ref: '#/components/schemas/X'}, {enum: [null, null, null]}]}
 `
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		limit   int
 		refused bool
 	}{{limit: 3}, {limit: 2, refused: true}} {
 		lowerer, _ := schema.LoweredFor(t, spec)
-		lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(tc.limit)}
+		lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(testCase.limit)}
 		diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 		doc := lowerer.Document(t)
 		union, isUnion := typeByName(doc, "H").(*ir.Union)
-		assert.Equal(t, tc.refused, isUnion, "limit %d: a union only where the branch is past the budget", tc.limit)
+		assert.Equal(t, testCase.refused, isUnion, "limit %d: a union only where the branch is past the budget", testCase.limit)
 		refusals := openapitest.PointersOf(diags, diag.BudgetExceeded)
-		if !tc.refused {
-			assert.Empty(t, refusals, "limit %d", tc.limit)
+		if !testCase.refused {
+			assert.Empty(t, refusals, "limit %d", testCase.limit)
 			continue
 		}
 		require.Len(t, union.Variants, 2, "the branch is a variant")

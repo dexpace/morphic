@@ -56,13 +56,13 @@ func keptHolding(kept ir.Unmodeled, keyword, value string) []string {
 // both entry orders.
 func TestAllOf_AnEmptyPrincipalSaysNoValueSetOrUnionBesideIt(t *testing.T) {
 	t.Parallel()
-	for name, tc := range emptyPrincipalCases {
+	for name, testCase := range emptyPrincipalCases {
 		for _, empty := range []int{0, 1} {
 			t.Run(fmt.Sprintf("%s/empty-at-%d", name, empty), func(t *testing.T) {
 				t.Parallel()
-				entries := "{enum: []}, " + tc.other
+				entries := "{enum: []}, " + testCase.other
 				if empty == 1 {
-					entries = tc.other + ", {enum: []}"
+					entries = testCase.other + ", {enum: []}"
 				}
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+entries+"]}\n"))
 				openapitest.RequireNoErrorDiags(t, diags)
@@ -70,12 +70,12 @@ func TestAllOf_AnEmptyPrincipalSaysNoValueSetOrUnionBesideIt(t *testing.T) {
 				require.True(t, ok, "the empty principal: got %T", typeByName(doc, "S"))
 				assert.Empty(t, enum.Members)
 				assert.True(t, enum.Closed)
-				assert.Len(t, keptHolding(enum.Unmodeled, tc.keyword, tc.value), 1, "kept once, as written: %v", enum.Unmodeled)
+				assert.Len(t, keptHolding(enum.Unmodeled, testCase.keyword, testCase.value), 1, "kept once, as written: %v", enum.Unmodeled)
 				other := fmt.Sprintf("/components/schemas/S/allOf/%d", 1-empty)
-				if tc.keyword == "enum" || tc.keyword == "const" {
-					assert.Empty(t, diagsAtPointer(diags, tc.code, other), "a value set sharing no member is reported by no entry")
+				if testCase.keyword == "enum" || testCase.keyword == "const" {
+					assert.Empty(t, diagsAtPointer(diags, testCase.code, other), "a value set sharing no member is reported by no entry")
 				} else {
-					assert.Contains(t, openapitest.DiagMessageAt(t, diags, tc.code, ir.SeverityInfo, other), "kept verbatim under Unmodeled")
+					assert.Contains(t, openapitest.DiagMessageAt(t, diags, testCase.code, ir.SeverityInfo, other), "kept verbatim under Unmodeled")
 				}
 				assert.Equal(t, []ir.Severity{ir.SeverityWarning},
 					severitiesAt(diags, diag.EmptyEnum, fmt.Sprintf("/components/schemas/S/allOf/%d", empty)), "the empty enum's own warning")

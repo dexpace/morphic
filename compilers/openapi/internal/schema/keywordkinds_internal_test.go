@@ -101,7 +101,7 @@ func TestWritesBound_FindsABoundOnTheSchemaOrAnInlineEntry(t *testing.T) {
 	t.Parallel()
 	const obj = "{$ref: '#/components/schemas/Obj'}"
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    Obj: {type: object}\n"))
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, body string
 		want       bool
 	}{
@@ -114,10 +114,10 @@ func TestWritesBound_FindsABoundOnTheSchemaOrAnInlineEntry(t *testing.T) {
 		{"a collection bound on a later entry", "allOf: [" + obj + ", {properties: {a: {}}}, {uniqueItems: true}]\n", true},
 		{"a bound on an entry of a nested allOf", "allOf: [" + obj + ", {allOf: [{pattern: '^a'}]}]\n", true},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			schemaObject := openapitest.SchemaFromYAML(t.Context(), t, tc.body).GetSchema()
-			assert.Equal(t, tc.want, writesBound(lowerer.Ctx, StandaloneSchema(schemaObject)))
+			schemaObject := openapitest.SchemaFromYAML(t.Context(), t, testCase.body).GetSchema()
+			assert.Equal(t, testCase.want, writesBound(lowerer.Ctx, StandaloneSchema(schemaObject)))
 		})
 	}
 }

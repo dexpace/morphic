@@ -47,7 +47,7 @@ func TestSameResource_SaysWhyTwoPositionsMayLieInTwo(t *testing.T) {
 	t.Parallel()
 	lowerer, diags := LoweredFor(t, deepMergeSpec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		from, at jsontext.Pointer
 		want     string
 	}{
@@ -58,9 +58,9 @@ func TestSameResource_SaysWhyTwoPositionsMayLieInTwo(t *testing.T) {
 		{"/components/schemas/Deep", "/components/schemas/Plain", "may hide an identifier"},
 		{"/components/schemas/Plain", "/components/schemas/Deep", "may hide an identifier"},
 	} {
-		why, ok := sameResource(lowerer.Ctx, reftable.DocumentPointer{Pointer: tc.from}, reftable.DocumentPointer{Pointer: tc.at})
-		assert.Equal(t, tc.want == "", ok, "%s %s", tc.from, tc.at)
-		assert.Contains(t, why, tc.want, "%s %s", tc.from, tc.at)
+		why, ok := sameResource(lowerer.Ctx, reftable.DocumentPointer{Pointer: testCase.from}, reftable.DocumentPointer{Pointer: testCase.at})
+		assert.Equal(t, testCase.want == "", ok, "%s %s", testCase.from, testCase.at)
+		assert.Contains(t, why, testCase.want, "%s %s", testCase.from, testCase.at)
 	}
 	two, diags := LoweredFor(t, openapitest.ComponentSpec("    A: {$id: 'https://x.test/a', $defs: {d: {}}}\n"+
 		"    B: {$id: 'https://x.test/b', $defs: {d: {}}}\n"))
@@ -119,20 +119,20 @@ func TestDynamicHop_HopsOnlyWhenExactlyOneAnchorSiteIsNamed(t *testing.T) {
 			wantNext: "/components/schemas/A",
 		},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			lowerer, diags := LoweredFor(t, openapitest.ComponentSpec(tc.schemas))
+			lowerer, diags := LoweredFor(t, openapitest.ComponentSpec(testCase.schemas))
 			openapitest.RequireNoErrorDiags(t, diags)
-			if tc.anchor != "" {
-				require.Equal(t, tc.wantSites, lowerer.Ctx.DynamicAnchor(tc.anchor).Count,
+			if testCase.anchor != "" {
+				require.Equal(t, testCase.wantSites, lowerer.Ctx.DynamicAnchor(testCase.anchor).Count,
 					"the fixture must set up the case it is named for")
 			}
 
-			next, hops := dynamicHop(lowerer.Ctx, reftable.DocumentPointer{Pointer: tc.at})
+			next, hops := dynamicHop(lowerer.Ctx, reftable.DocumentPointer{Pointer: testCase.at})
 
-			assert.Equal(t, tc.wantNext != "", hops)
-			assert.Equal(t, tc.wantNext, next.Pointer)
+			assert.Equal(t, testCase.wantNext != "", hops)
+			assert.Equal(t, testCase.wantNext, next.Pointer)
 		})
 	}
 }

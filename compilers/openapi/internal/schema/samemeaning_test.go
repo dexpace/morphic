@@ -31,7 +31,7 @@ func TestSameMeaning_ReferencesOfTwoDialectsReadAlikeWhereTheyMeanAlike(t *testi
 	}
 	root := "openapi: 3.1.0\ninfo: {title: m, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    M:\n      allOf:\n" +
 		"        - $ref: 'old.yaml#/components/schemas/S'\n        - $ref: 'new.yaml#/components/schemas/S'\n"
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		oldX, newX string
 		alike      bool
 	}{
@@ -40,7 +40,7 @@ func TestSameMeaning_ReferencesOfTwoDialectsReadAlikeWhereTheyMeanAlike(t *testi
 		"value sets alike": {"{type: string, enum: [bad]}", "{type: string, enum: [bad]}", true},
 		"value sets apart": {"{type: string, enum: [bad]}", "{type: string, enum: [worse]}", false},
 	} {
-		doc, diags, _ := compileFiles(t, map[string]string{"old.yaml": document("3.0.3", tc.oldX), "new.yaml": document("3.1.0", tc.newX)},
+		doc, diags, _ := compileFiles(t, map[string]string{"old.yaml": document("3.0.3", testCase.oldX), "new.yaml": document("3.1.0", testCase.newX)},
 			root, openapi.Options{AllowExternalRefs: true})
 
 		model, isModel := typeByName(doc, "M").(*ir.Model)
@@ -58,7 +58,7 @@ func TestSameMeaning_ReferencesOfTwoDialectsReadAlikeWhereTheyMeanAlike(t *testi
 				reported++
 			}
 		}
-		assert.Equal(t, !tc.alike, reported == 1, "%s: the entries reported as given apart: %d", name, reported)
+		assert.Equal(t, !testCase.alike, reported == 1, "%s: the entries reported as given apart: %d", name, reported)
 	}
 }
 

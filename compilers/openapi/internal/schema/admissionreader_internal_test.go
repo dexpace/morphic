@@ -25,15 +25,15 @@ func TestAdmissionReader_ASchemaNoBindingPlacesIsReadInTheContextsDialect(t *tes
 	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{type: string, nullable: true}"), jsonSchema)
 	require.NoError(t, err)
 	require.Empty(t, valErrs, "the fixture parses cleanly")
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		version string
 		kinds   kindSet
 	}{
 		{"3.0.3", kindString | kindNull},
 		{"3.1.0", kindString},
 	} {
-		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer(tc.version, "    A: {type: string}\n"))
+		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer(testCase.version, "    A: {type: string}\n"))
 		admissionReader := newAdmissionReader(lowerer.Ctx)
-		assert.Equal(t, tc.kinds, admissionReader.of(Standalone(jsonSchema)).kinds, tc.version)
+		assert.Equal(t, testCase.kinds, admissionReader.of(Standalone(jsonSchema)).kinds, testCase.version)
 	}
 }

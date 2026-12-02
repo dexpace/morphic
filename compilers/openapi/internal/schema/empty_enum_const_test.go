@@ -33,7 +33,7 @@ func TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues(t *testing.T) {
 	equivalent, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string, enum: []}\n"))
 	want, ok := typeByName(equivalent, "S").(*ir.Enum)
 	require.True(t, ok)
-	for schema, tc := range map[string]emptyBeside{
+	for schema, testCase := range map[string]emptyBeside{
 		"{enum: [], const: a}":                              {"", "openapi:const", `"a"`},
 		"{const: a, enum: []}":                              {"", "openapi:const", `"a"`},
 		"{allOf: [{enum: []}, {const: a}]}":                 {"/allOf/0", "openapi:const", `"a"`},
@@ -56,11 +56,11 @@ func TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues(t *testing.T) {
 		enum, ok := typeByName(doc, "S").(*ir.Enum)
 		require.True(t, ok, "%s: got %T", schema, typeByName(doc, "S"))
 		assert.Empty(t, cmp.Diff(want, enum, cmpopts.IgnoreFields(ir.TypeCommon{}, "Docs", "Unmodeled")), schema)
-		require.Equal(t, []string{tc.key}, unmodeledKeys(enum.Unmodeled), schema)
-		assert.JSONEq(t, tc.kept, string(enum.Unmodeled[tc.key].Value), schema)
+		require.Equal(t, []string{testCase.key}, unmodeledKeys(enum.Unmodeled), schema)
+		assert.JSONEq(t, testCase.kept, string(enum.Unmodeled[testCase.key].Value), schema)
 		require.Len(t, diags, 1, "%s: %+v", schema, diags)
 		assert.Equal(t, diag.EmptyEnum, diags[0].Code, schema)
-		assert.Equal(t, "/components/schemas/S"+tc.at, string(diags[0].Provenance.Pointer), schema)
+		assert.Equal(t, "/components/schemas/S"+testCase.at, string(diags[0].Provenance.Pointer), schema)
 	}
 }
 

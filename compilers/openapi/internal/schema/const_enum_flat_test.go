@@ -23,7 +23,7 @@ import (
 // warning at the position naming that shape, and no degraded-construct report.
 func TestConstEnum_AFlatPairSharingNoMemberOfNoEnumTypeIsTheBottom(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		schema string
 		kept   []string
 	}{
@@ -33,13 +33,13 @@ func TestConstEnum_AFlatPairSharingNoMemberOfNoEnumTypeIsTheBottom(t *testing.T)
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+tc.schema+"\n"))
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok, "the bottom: got %T", typeByName(doc, "S"))
 			assert.Empty(t, model.Properties)
 			assert.Equal(t, ir.AdditionalClosed, model.Additional)
-			assert.Equal(t, tc.kept, unmodeledKeys(model.Unmodeled))
+			assert.Equal(t, testCase.kept, unmodeledKeys(model.Unmodeled))
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/S"),
 				"it lowered as the closed model with no member a false schema lowers to")
 			assert.False(t, openapitest.HasDiag(diags, diag.DegradedConstruct), "%+v", diags)

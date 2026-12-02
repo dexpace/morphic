@@ -64,13 +64,13 @@ func TestNamedEntry_NamesNoEntryForNoneOrTheKeywordsBesideTheAllOf(t *testing.T)
 		{name: "the keywords beside the allOf", at: annotation.BesideAllOf, named: true},
 		{name: "an entry", at: 2, named: true, wantIndex: 2, wantEntry: true},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			index, isEntry := namedEntry(tc.at, tc.named)
-			require.Equal(t, tc.wantEntry, isEntry)
+			index, isEntry := namedEntry(testCase.at, testCase.named)
+			require.Equal(t, testCase.wantEntry, isEntry)
 			if isEntry {
-				assert.Equal(t, tc.wantIndex, index)
+				assert.Equal(t, testCase.wantIndex, index)
 			}
 		})
 	}

@@ -74,7 +74,7 @@ func TestUnion_ABottomKeepingAUnionDrawsOneFindingSayingSo(t *testing.T) {
     Formats: {type: string, allOf: [{type: integer}], oneOf: [{format: uuid}, {format: date}]}
     Holder: {type: object, properties: {p: {$ref: '#/components/schemas/Bad', anyOf: [{type: boolean}]}}}
 `))
-	for at, tc := range map[string]struct {
+	for at, testCase := range map[string]struct {
 		keyword string
 		reason  ir.UnmodeledReason
 	}{
@@ -84,16 +84,16 @@ func TestUnion_ABottomKeepingAUnionDrawsOneFindingSayingSo(t *testing.T) {
 		"/components/schemas/Formats":             {"oneOf", ir.ReasonDegradedLowering},
 		"/components/schemas/Holder/properties/p": {"anyOf", ir.ReasonValidationOnly},
 	} {
-		want := "; lowered as the closed model with no member a false schema lowers to, its " + tc.keyword + " kept verbatim under Unmodeled — "
+		want := "; lowered as the closed model with no member a false schema lowers to, its " + testCase.keyword + " kept verbatim under Unmodeled — "
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, at), want, at)
 		for _, diagnostic := range diags {
 			if diagnostic.Severity == ir.SeverityInfo {
 				assert.NotEqual(t, at, string(diagnostic.Provenance.Pointer), "%s: no info beside the warning: %s", at, diagnostic.Message)
 			}
 		}
-		kept, ok := unmodeledAt(doc, at)["openapi:"+tc.keyword]
-		if assert.True(t, ok, "%s keeps its %s", at, tc.keyword) {
-			assert.Equal(t, tc.reason, kept.Reason, at)
+		kept, ok := unmodeledAt(doc, at)["openapi:"+testCase.keyword]
+		if assert.True(t, ok, "%s keeps its %s", at, testCase.keyword) {
+			assert.Equal(t, testCase.reason, kept.Reason, at)
 		}
 	}
 }

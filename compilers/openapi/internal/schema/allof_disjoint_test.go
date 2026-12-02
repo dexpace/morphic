@@ -72,7 +72,7 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 		"an entry the enum beats that cannot be kept":   1,
 		"an entry the const beats beside a family kept": 1,
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, s, want string
 	}{
 		{"a type beside the allOf against a $ref",
@@ -155,17 +155,17 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 			`{const: a, enum: [a], allOf: [{type: string}, {type: integer, x-v: ` + unpreservableValue + `}]}`,
 			`enum: ["a"], allOf/0: string, allOf/1: integer`},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, _ := parseFull(t, disjointSpec(tc.s, ""))
+			doc, _ := parseFull(t, disjointSpec(testCase.s, ""))
 
 			reports := disjointReports(doc.Diagnostics)
 			require.Len(t, reports, 1, "one report, wherever the conjuncts are written: %+v", doc.Diagnostics)
 			assert.Equal(t, "/components/schemas/S", string(reports[0].Provenance.Pointer))
-			assert.Contains(t, reports[0].Message, "("+tc.want+")")
+			assert.Contains(t, reports[0].Message, "("+testCase.want+")")
 			assert.Equal(t, 1, openapitest.CountDiagsAt(doc.Diagnostics, diag.UnsatisfiableSchema, ir.SeverityWarning),
 				"no other unsatisfiable-schema warning in the document: %+v", doc.Diagnostics)
-			assert.Equal(t, own[tc.name], openapitest.CountDiagsAt(doc.Diagnostics, diag.DegradedConstruct, ir.SeverityWarning),
+			assert.Equal(t, own[testCase.name], openapitest.CountDiagsAt(doc.Diagnostics, diag.DegradedConstruct, ir.SeverityWarning),
 				"no other degraded-construct warning in the document: %+v", doc.Diagnostics)
 		})
 	}
@@ -197,7 +197,7 @@ func TestAllOf_DisjointReportNamesWhatThePositionLoweredAs(t *testing.T) {
 // (TestAllOf_AFalseEntryMakesTheSchemaABottomOfItsOwn).
 func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, s, extra string
 		// also is a code the case must still draw, which is what a case that
 		// stays silent about the conjuncts says about something else.
@@ -224,14 +224,14 @@ func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
 		{"a distributed union composing nothing",
 			`{properties: {a: {type: string}}, oneOf: [` + refObj + `, ` + refList + `]}`, "", ""},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, _ := parseFull(t, disjointSpec(tc.s, tc.extra))
+			doc, _ := parseFull(t, disjointSpec(testCase.s, testCase.extra))
 
 			assert.Empty(t, disjointReports(doc.Diagnostics))
-			if tc.also != "" {
-				assert.True(t, openapitest.HasDiag(doc.Diagnostics, tc.also),
-					"the case still draws %s: %+v", tc.also, doc.Diagnostics)
+			if testCase.also != "" {
+				assert.True(t, openapitest.HasDiag(doc.Diagnostics, testCase.also),
+					"the case still draws %s: %+v", testCase.also, doc.Diagnostics)
 			}
 		})
 	}
@@ -307,23 +307,23 @@ func TestAllOf_ComposingADisjointSchemaDrawsNoSecondReport(t *testing.T) {
 // a `false` target as admitting no value, whatever the target reports.
 func TestAllOf_ANullBesideARefIsTheIdiomOrItsOwnBottom(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ target, extra, want string }{
+	for _, testCase := range []struct{ target, extra, want string }{
 		{"Obj", "", "(allOf/0: null, allOf/1: object)"},
 		{"No", "    No: false\n", "(allOf/0: null, allOf/1: no value)"},
 	} {
-		spec := disjointSpec(`{allOf: [{type: "null"}, {$ref: '#/components/schemas/`+tc.target+`'}]}`, tc.extra)
+		spec := disjointSpec(`{allOf: [{type: "null"}, {$ref: '#/components/schemas/`+testCase.target+`'}]}`, testCase.extra)
 		on, onDiags := compileNullable(t, spec, false)
-		assert.Empty(t, disjointReports(onDiags), "%s: the null widens the reference", tc.target)
+		assert.Empty(t, disjointReports(onDiags), "%s: the null widens the reference", testCase.target)
 		alias, ok := typeByName(on, "S").(*ir.Scalar)
-		require.True(t, ok, "%s: the position is the reference", tc.target)
-		require.NotNil(t, alias.Base, tc.target)
-		assert.Equal(t, inferred(componentID(tc.target)), *alias.Base, tc.target)
+		require.True(t, ok, "%s: the position is the reference", testCase.target)
+		require.NotNil(t, alias.Base, testCase.target)
+		assert.Equal(t, inferred(componentID(testCase.target)), *alias.Base, testCase.target)
 		off, offDiags := compileNullable(t, spec, true)
 		require.NotNil(t, off)
 		reports := disjointReports(offDiags)
 		require.Len(t, reports, 1, "%+v", offDiags)
 		assert.Equal(t, "/components/schemas/S", string(reports[0].Provenance.Pointer))
-		assert.Contains(t, reports[0].Message, tc.want)
+		assert.Contains(t, reports[0].Message, testCase.want)
 	}
 	_, diags := compileNullable(t, disjointSpec(`{allOf: [{type: "null"}, {$ref: '#/components/schemas/No'}]}`, "    No: false\n"), true)
 	assert.True(t, openapitest.HasDiag(diags, diag.FalseSchema), "the target reports itself: %+v", diags)

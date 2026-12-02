@@ -139,7 +139,7 @@ func TestRestatedProperties_AnEntrySayingMoreComposes(t *testing.T) {
 func TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike(t *testing.T) {
 	t.Parallel()
 	common := "openapi: 3.1.0\ninfo: {title: c, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    X: {type: string, maxLength: 3}\n"
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		version, declaration string
 		restates             bool
 	}{
@@ -149,10 +149,10 @@ func TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike(t *t
 		"another dialect":                    {"3.0.3", "{type: string}", false},
 		"a reference alone, another dialect": {"3.0.3", "{$ref: 'common.yaml#/components/schemas/X'}", true},
 	} {
-		other := "openapi: " + tc.version + "\ninfo: {title: o, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
-			"    X: {type: integer}\n    S: {type: object, properties: {a: " + tc.declaration + "}}\n"
+		other := "openapi: " + testCase.version + "\ninfo: {title: o, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
+			"    X: {type: integer}\n    S: {type: object, properties: {a: " + testCase.declaration + "}}\n"
 		for _, refFirst := range []bool{true, false} {
-			entries := []string{"{$ref: 'other.yaml#/components/schemas/S'}", "{type: object, properties: {a: " + tc.declaration + "}}"}
+			entries := []string{"{$ref: 'other.yaml#/components/schemas/S'}", "{type: object, properties: {a: " + testCase.declaration + "}}"}
 			if !refFirst {
 				entries[0], entries[1] = entries[1], entries[0]
 			}
@@ -164,7 +164,7 @@ func TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike(t *t
 			model, isModel := typeByName(doc, "M").(*ir.Model)
 			require.True(t, isModel, "%s, $ref first %t", name, refFirst)
 			declares := slices.ContainsFunc(model.Properties, func(property ir.Property) bool { return property.WireName == "a" })
-			assert.Equal(t, !tc.restates, declares, "%s, $ref first %t: M declares a member of its own", name, refFirst)
+			assert.Equal(t, !testCase.restates, declares, "%s, $ref first %t: M declares a member of its own", name, refFirst)
 		}
 	}
 }

@@ -120,7 +120,7 @@ func TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt(t *testing.T) {
 // two are named apart, as the cap's doc says.
 func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name     string
 		branches int
 		variant  string
@@ -128,13 +128,13 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 		{"T within reach", naming.MaxHops - 1, "t"},
 		{"T one hop past the cap", naming.MaxHops, "variant_0"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			var spec strings.Builder
 			spec.WriteString("    Choice: {oneOf: [{$ref: '#/components/schemas/S0/oneOf/0'}, {type: integer}]}\n")
-			for i := range tc.branches {
+			for i := range testCase.branches {
 				next := "#/components/schemas/T"
-				if i+1 < tc.branches {
+				if i+1 < testCase.branches {
 					next = "#/components/schemas/S" + strconv.Itoa(i+1) + "/oneOf/0"
 				}
 				spec.WriteString("    S" + strconv.Itoa(i) + ": {oneOf: [{$ref: '" + next + "'}, {type: integer}]}\n")
@@ -146,7 +146,7 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 			choice, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer(ids.Ptr("components", "schemas", "Choice"))].(*ir.Union)
 			require.True(t, ok, "Choice should be a union")
 			variant := choice.Variants[0]
-			assert.Equal(t, tc.variant, variant.Name.Hint)
+			assert.Equal(t, testCase.variant, variant.Name.Hint)
 			node, ok := doc.Types[variant.Type.Target]
 			require.True(t, ok, "the variant's target %s is interned", variant.Type.Target)
 			assert.Equal(t, "t", node.Common().Name.Hint, "the node the variant holds reaches T either way")

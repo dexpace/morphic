@@ -105,7 +105,7 @@ func TestStampConstraintDiags_RelocatesEveryDiagnosticToTheReadingPointer(t *tes
 // read as 0.
 func TestCompareCounts_OrdersLiteralsExactly(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		a, b string
 		want int
 	}{
@@ -127,8 +127,8 @@ func TestCompareCounts_OrdersLiteralsExactly(t *testing.T) {
 		{"1e-10000000000000000000", "1", 0},
 		{"1e-1000000000000000000", "1", 0},
 	} {
-		assert.Equal(t, tc.want, compareCounts(tc.a, tc.b), "%s against %s", tc.a, tc.b)
-		assert.Equal(t, -tc.want, compareCounts(tc.b, tc.a), "%s against %s", tc.b, tc.a)
+		assert.Equal(t, testCase.want, compareCounts(testCase.a, testCase.b), "%s against %s", testCase.a, testCase.b)
+		assert.Equal(t, -testCase.want, compareCounts(testCase.b, testCase.a), "%s against %s", testCase.b, testCase.a)
 	}
 }
 
@@ -201,7 +201,7 @@ func TestBoundValue_SpellsTheValueABoundStatesInItsOneField(t *testing.T) {
 	t.Parallel()
 	six, four := ir.BigVal("6"), ir.BigVal("4")
 	three := int64(3)
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		keyword string
 		cons    ir.Constraints
 		want    string
@@ -220,8 +220,8 @@ func TestBoundValue_SpellsTheValueABoundStatesInItsOneField(t *testing.T) {
 		{"maxProperties", ir.Constraints{}, ""},
 		{"pattern", ir.Constraints{Pattern: "a"}, ""},
 	} {
-		got, ok := boundValue(tc.keyword, tc.cons)
-		assert.Equal(t, tc.want != "", ok, "%s %+v", tc.keyword, tc.cons)
-		assert.Equal(t, tc.want, string(got), "%s %+v", tc.keyword, tc.cons)
+		got, ok := boundValue(testCase.keyword, testCase.cons)
+		assert.Equal(t, testCase.want != "", ok, "%s %+v", testCase.keyword, testCase.cons)
+		assert.Equal(t, testCase.want, string(got), "%s %+v", testCase.keyword, testCase.cons)
 	}
 }

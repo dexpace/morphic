@@ -55,7 +55,7 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 		}}}
 	}
 	variants := []ir.Variant{{Type: ir.TypeRef{Target: "type/a"}}, {Type: ir.TypeRef{Target: "type/b"}}}
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		union    *ir.Union
 		at       jsontext.Pointer
 		implicit []implicitRoute
@@ -74,28 +74,28 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			before := *tc.union
+			before := *testCase.union
 			reg := ir.TypeRegistry{
-				"type/u": tc.union, "type/a": pinned("type/a", "a"), "type/b": pinned("type/b", "b"),
+				"type/u": testCase.union, "type/a": pinned("type/a", "a"), "type/b": pinned("type/b", "b"),
 				"type/lit/a": &ir.Literal{ID: "type/lit/a", Value: ir.Value{Kind: ir.ValueString, String: "a"}},
 				"type/lit/b": &ir.Literal{ID: "type/lit/b", Value: ir.Value{Kind: ir.ValueString, String: "b"}},
 			}
 			tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
-				pointer: "/components/schemas/U", at: tc.at, implicit: tc.implicit}
+				pointer: "/components/schemas/U", at: testCase.at, implicit: testCase.implicit}
 			if strings.HasPrefix(name, "a declared mapping") {
 				tags.entries = []string{"a"}
 			}
 			diags := tags.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
-			if tc.bug {
+			if testCase.bug {
 				require.Len(t, diags, 1)
 				assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 				assert.Equal(t, ir.SeverityError, diags[0].Severity)
 			} else {
 				assert.Empty(t, diags)
 			}
-			assert.Equal(t, before.Discriminator, tc.union.Discriminator)
-			assert.Equal(t, before.WireTagged, tc.union.WireTagged)
-			assert.Empty(t, tc.union.Provenance.Inferred)
+			assert.Equal(t, before.Discriminator, testCase.union.Discriminator)
+			assert.Equal(t, before.WireTagged, testCase.union.WireTagged)
+			assert.Empty(t, testCase.union.Provenance.Inferred)
 		})
 	}
 }

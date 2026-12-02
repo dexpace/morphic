@@ -25,7 +25,7 @@ import (
 func TestAllOf_ANullableSayingNothingLeavesTheUseOfOneRef(t *testing.T) {
 	t.Parallel()
 	const obj = "{$ref: '#/components/schemas/Obj'}"
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		schema          string
 		itemsAlone, nul bool
 	}{
@@ -34,8 +34,8 @@ func TestAllOf_ANullableSayingNothingLeavesTheUseOfOneRef(t *testing.T) {
 		"widened": {"{allOf: [" + obj + "], nullable: true}", false, true},
 	} {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.0.3", `    Obj: {type: object, properties: {a: {type: string}}}
-    H: {type: object, properties: {p: `+tc.schema+`}}
-    L: {type: array, items: `+tc.schema+`}
+    H: {type: object, properties: {p: `+testCase.schema+`}}
+    L: {type: array, items: `+testCase.schema+`}
 `))
 		openapitest.RequireNoErrorDiags(t, diags)
 		holder, ok := typeByName(doc, "H").(*ir.Model)
@@ -44,8 +44,8 @@ func TestAllOf_ANullableSayingNothingLeavesTheUseOfOneRef(t *testing.T) {
 		require.True(t, ok, name)
 		property := openapitest.PropertiesByWire(holder.Properties)["p"].Type
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Obj"), property.Target, "%s at the property", name)
-		assert.Equal(t, tc.itemsAlone, list.ElementType.Target == "type/openapi/components/schemas/Obj", "%s at items: %v", name, list.ElementType.Target)
-		assert.Equal(t, tc.nul, property.Nullable, "%s at the property", name)
-		assert.Equal(t, tc.nul, list.ElementType.Nullable, "%s at items", name)
+		assert.Equal(t, testCase.itemsAlone, list.ElementType.Target == "type/openapi/components/schemas/Obj", "%s at items: %v", name, list.ElementType.Target)
+		assert.Equal(t, testCase.nul, property.Nullable, "%s at the property", name)
+		assert.Equal(t, testCase.nul, list.ElementType.Nullable, "%s at items", name)
 	}
 }

@@ -81,7 +81,7 @@ func TestUnresolvedRef_InAnotherDocumentsContentIsReportedOnceWhereItIsWritten(t
 	oneOfOf := func(ref string) string {
 		return "{type: object, properties: {x: {type: string}}, oneOf: [{$ref: '" + ref + "'}]}"
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema, at, ref string
 		why                   func(dir string) string // nil when the $ref resolves
 	}{
@@ -94,7 +94,7 @@ func TestUnresolvedRef_InAnotherDocumentsContentIsReportedOnceWhereItIsWritten(t
 		{"an allOf entry naming a third document", allOfOf("./third.yaml#/Thing"), allOf, "./third.yaml#/Thing", unread},
 		{"a union branch naming a third document", oneOfOf("./third.yaml#/Thing"), oneOf, "./third.yaml#/Thing", unread},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags, dir := compileBeside(t, map[string]string{"ext.yaml": `paths:
   /x:
@@ -102,7 +102,7 @@ func TestUnresolvedRef_InAnotherDocumentsContentIsReportedOnceWhereItIsWritten(t
       responses:
         "200":
           description: ok
-          content: {application/json: {schema: ` + tc.schema + `}}
+          content: {application/json: {schema: ` + testCase.schema + `}}
 components:
   schemas:
     Thing: {type: object}
@@ -116,13 +116,13 @@ components:
 `)
 
 			var want []ir.Diagnostic
-			if tc.why != nil {
+			if testCase.why != nil {
 				want = []ir.Diagnostic{{Severity: ir.SeverityError, Code: "openapi/unresolved-ref",
-					Message:    `unresolved $ref "` + tc.ref + `": ` + tc.why(dir),
-					Provenance: ir.Provenance{Source: 1, Pointer: jsontext.Pointer(tc.at)}}}
+					Message:    `unresolved $ref "` + testCase.ref + `": ` + testCase.why(dir),
+					Provenance: ir.Provenance{Source: 1, Pointer: jsontext.Pointer(testCase.at)}}}
 			}
 			assert.Empty(t, cmp.Diff(want, withCode(diags, "openapi/unresolved-ref")))
-			if tc.why == nil {
+			if testCase.why == nil {
 				thing, ok := doc.Types[ids.In("ext.yaml").NamedType("/components/schemas/Thing")]
 				require.True(t, ok, "ext.yaml's Thing is lowered")
 				assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/components/schemas/Thing"},
@@ -548,7 +548,7 @@ func TestUndeclaredRegion_TwoReferencesAgreeInBothOrders(t *testing.T) {
 	const preamble = "openapi: 3.1.0\ninfo: {title: O, version: \"1.0.0\"}\npaths:\n"
 	const innerSchema = "{type: array, items: {type: array, items: {type: object, properties: {v: {type: string}}}}}"
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name string
 		wrap func(inner string) string
 		// suffix is the RFC 6901 pointer from the schema root to the outer,
@@ -564,12 +564,12 @@ func TestUndeclaredRegion_TwoReferencesAgreeInBothOrders(t *testing.T) {
 			return "{type: object, dependentSchemas: {k: " + inner + "}}"
 		}, "dependentSchemas/k"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			bBlock := "  /b:\n    get:\n      operationId: getB\n      responses:\n" +
 				"        \"200\":\n          description: ok\n          content:\n" +
-				"            application/json: {schema: " + tc.wrap(innerSchema) + "}\n"
-			outer := "/paths/~1b/get/responses/200/content/application~1json/schema/" + tc.suffix
+				"            application/json: {schema: " + testCase.wrap(innerSchema) + "}\n"
+			outer := "/paths/~1b/get/responses/200/content/application~1json/schema/" + testCase.suffix
 
 			aBlock := "  /a:\n    get:\n      operationId: getA\n      responses:\n" +
 				"        \"200\":\n          description: ok\n          content:\n" +
@@ -635,13 +635,13 @@ func TestCrossPathReference_ComposedMultipartKeepsItsEncodingKeys(t *testing.T) 
 	const components = "components:\n  schemas:\n    Base:\n      type: object\n      properties:\n" +
 		"        file: {type: string, format: binary}\n"
 
-	for _, tc := range []struct{ name, spec string }{
+	for _, testCase := range []struct{ name, spec string }{
 		{"reference declared first", preamble + aBlock + bBlock + components},
 		{"owner declared first", preamble + bBlock + aBlock + components},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, tc.spec)
+			doc, diags := parseFull(t, testCase.spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			base, ok := typeByName(doc, "Base").(*ir.Model)
@@ -704,7 +704,7 @@ func TestComponentBody_SubtreeIsNamedByItsDeclaration(t *testing.T) {
 	t.Parallel()
 	const preamble = "openapi: 3.1.0\ninfo: {title: O, version: \"1.0.0\"}\n"
 	const ownerSchema = "{type: array, items: {type: array, items: {type: object, properties: {v: {type: string}}}}}"
-	for _, tc := range []struct{ name, pointer, paths, owner string }{
+	for _, testCase := range []struct{ name, pointer, paths, owner string }{
 		{"response", "/components/responses/R/content/application~1json/schema",
 			"paths:\n  /u:\n    get:\n      operationId: useR\n      responses:\n        \"200\": {$ref: '#/components/responses/R'}\n",
 			"  responses:\n    R: {description: ok, content: {application/json: {schema: " + ownerSchema + "}}}\n"},
@@ -720,21 +720,21 @@ func TestComponentBody_SubtreeIsNamedByItsDeclaration(t *testing.T) {
 				"          description: ok\n          headers: {X-H: {$ref: '#/components/headers/H'}}\n",
 			"  headers:\n    H: {schema: " + ownerSchema + "}\n"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			refs := "  schemas:\n    Out: {$ref: '#" + tc.pointer + "/items'}\n"
-			alone, diags := parseFull(t, preamble+tc.paths+"components:\n"+tc.owner)
+			refs := "  schemas:\n    Out: {$ref: '#" + testCase.pointer + "/items'}\n"
+			alone, diags := parseFull(t, preamble+testCase.paths+"components:\n"+testCase.owner)
 			openapitest.RequireNoErrorDiags(t, diags)
-			aloneSub := subtreeAt(alone, tc.pointer)
+			aloneSub := subtreeAt(alone, testCase.pointer)
 			require.NotEmpty(t, aloneSub, "the owner's declaration hoists a subtree")
 
 			for _, order := range []struct{ name, comps string }{
-				{"owner declared first", tc.owner + refs},
-				{"reference declared first", refs + tc.owner},
+				{"owner declared first", testCase.owner + refs},
+				{"reference declared first", refs + testCase.owner},
 			} {
-				doc, diags := parseFull(t, preamble+tc.paths+"components:\n"+order.comps)
+				doc, diags := parseFull(t, preamble+testCase.paths+"components:\n"+order.comps)
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Empty(t, cmp.Diff(aloneSub, subtreeAt(doc, tc.pointer)), order.name)
+				assert.Empty(t, cmp.Diff(aloneSub, subtreeAt(doc, testCase.pointer)), order.name)
 			}
 		})
 	}
@@ -782,7 +782,7 @@ func TestRefSiteKeywords_SiblingsWithATypedHomeAreUntouched(t *testing.T) {
 // the entry whole, $ref inside, under its entry key.
 func TestRefSiteKeywords_AnEntrysKeywordsBesideItsRefAreConjuncts(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, sibling, kept, at string
 		requires                []string
 		disjoint                bool
@@ -791,23 +791,23 @@ func TestRefSiteKeywords_AnEntrysKeywordsBesideItsRefAreConjuncts(t *testing.T) 
 		{"oneOf", "oneOf: [{type: string}, {type: integer}]", "openapi:oneOf", "allOf/0/oneOf", nil, true},
 		{"anyOf", "anyOf: [{type: string}, {type: integer}]", "openapi:anyOf", "allOf/0/anyOf", nil, true},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := schema.LowerSpec(t, unreadKeywordSpec(
-				"    S: {allOf: [{$ref: '#/components/schemas/BaseObj', "+tc.sibling+"}]}\n"))
+				"    S: {allOf: [{$ref: '#/components/schemas/BaseObj', "+testCase.sibling+"}]}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok)
 			require.NotNil(t, model.Base, "the entry still composes")
 			assert.Equal(t, componentID("BaseObj"), model.Base.Target, "its $ref is the Base itself")
-			assert.Equal(t, tc.requires, model.Requires)
+			assert.Equal(t, testCase.requires, model.Requires)
 			// Each keyword the entry writes beside its $ref is kept on its own,
 			// as an inline entry's is, at the keyword.
-			assert.Equal(t, []string{tc.kept}, unmodeledKeys(model.Unmodeled))
-			assert.Equal(t, ir.ReasonDegradedLowering, model.Unmodeled[tc.kept].Reason)
-			assert.Equal(t, jsontext.Pointer("/components/schemas/S/"+tc.at), model.Unmodeled[tc.kept].Provenance.Pointer)
+			assert.Equal(t, []string{testCase.kept}, unmodeledKeys(model.Unmodeled))
+			assert.Equal(t, ir.ReasonDegradedLowering, model.Unmodeled[testCase.kept].Reason)
+			assert.Equal(t, jsontext.Pointer("/components/schemas/S/"+testCase.at), model.Unmodeled[testCase.kept].Provenance.Pointer)
 			assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/S/allOf/0"), "no node at the entry")
-			assert.Equal(t, tc.disjoint, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/S") &&
+			assert.Equal(t, testCase.disjoint, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/S") &&
 				openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning) == 1)
 		})
 	}

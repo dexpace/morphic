@@ -26,7 +26,7 @@ func TestLower_TupleRest(t *testing.T) {
 	t.Parallel()
 	const head = "      type: array\n      prefixItems: [{type: string}, {type: integer}]\n"
 	i64 := func(v int64) *int64 { return &v }
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name   string
 		body   string
 		rest   ir.TypeID // "" = no rest
@@ -76,22 +76,22 @@ func TestLower_TupleRest(t *testing.T) {
 			body: head + "      unevaluatedItems: false\n",
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Tup:\n"+tc.body))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Tup:\n"+testCase.body))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			tup, ok := typeByName(doc, "Tup").(*ir.Tuple)
 			require.True(t, ok, "prefixItems hoists a Tuple")
 			assert.Equal(t, []ir.TypeRef{{Target: "type/primitive/string"}, {Target: "type/primitive/integer"}}, tup.ElementTypes)
-			if tc.rest == "" {
+			if testCase.rest == "" {
 				assert.Nil(t, tup.Rest, "no element may follow the head")
 			} else if assert.NotNil(t, tup.Rest) {
-				assert.Equal(t, tc.rest, tup.Rest.Target)
+				assert.Equal(t, testCase.rest, tup.Rest.Target)
 				assert.Contains(t, doc.Types, tup.Rest.Target, "the rest is lowered into the registry")
 			}
-			assert.Equal(t, tc.consts, tup.Constraints, "the instance's bounds reach Tuple.Constraints")
-			assert.Equal(t, tc.kept, unmodeledKeys(tup.Unmodeled))
+			assert.Equal(t, testCase.consts, tup.Constraints, "the instance's bounds reach Tuple.Constraints")
+			assert.Equal(t, testCase.kept, unmodeledKeys(tup.Unmodeled))
 			assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Tup"),
 				"a modeled rest is no degradation")
 		})
@@ -216,10 +216,10 @@ func TestLower_MissingArrayItems(t *testing.T) {
 		{name: "3.1 is silent", version: "3.1.0", schemas: "    L: {type: array}\n"},
 		{name: "3.2 is silent", version: "3.2.0", schemas: "    L: {type: array}\n"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			lowerer, loadDiags := schema.LoweredFor(t, openapitest.ComponentSpecVer(tc.version, tc.schemas))
+			lowerer, loadDiags := schema.LoweredFor(t, openapitest.ComponentSpecVer(testCase.version, testCase.schemas))
 			raw := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 			openapitest.RequireNoErrorDiags(t, raw)
 			var invalid []string
@@ -228,8 +228,8 @@ func TestLower_MissingArrayItems(t *testing.T) {
 					invalid = append(invalid, diagnostic.Code)
 				}
 			}
-			assert.Equal(t, tc.invalid, strings.Join(invalid, ", "), "the load phase's errors: %+v", loadDiags)
-			assert.Equal(t, tc.want, missingItemsAt(t, raw))
+			assert.Equal(t, testCase.invalid, strings.Join(invalid, ", "), "the load phase's errors: %+v", loadDiags)
+			assert.Equal(t, testCase.want, missingItemsAt(t, raw))
 		})
 	}
 }

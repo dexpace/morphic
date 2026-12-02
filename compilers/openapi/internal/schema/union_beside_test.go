@@ -657,7 +657,7 @@ func TestUnion_ARoutedSubtypeKeepsAUnionItPassesOverOnItsMixin(t *testing.T) {
       properties: {kind: {type: string}}
       discriminator: {propertyName: kind}
 `) {
-		for name, tc := range map[string]struct {
+		for name, testCase := range map[string]struct {
 			union, kept string
 			reason      ir.UnmodeledReason
 		}{
@@ -672,16 +672,16 @@ func TestUnion_ARoutedSubtypeKeepsAUnionItPassesOverOnItsMixin(t *testing.T) {
 			require.NotEmpty(t, model.Mixins, name)
 			union, ok := doc.Types[model.Mixins[len(model.Mixins)-1].Target].(*ir.Union)
 			require.True(t, ok, "%s composes its oneOf", name)
-			assert.Equal(t, jsontext.Pointer(tc.union), union.Provenance.Pointer, name)
+			assert.Equal(t, jsontext.Pointer(testCase.union), union.Provenance.Pointer, name)
 			require.Contains(t, union.Unmodeled, "openapi:anyOf", "%s's Union keeps the anyOf", name)
 			kept := union.Unmodeled["openapi:anyOf"]
-			assert.Equal(t, tc.reason, kept.Reason, name)
-			assert.Equal(t, jsontext.Pointer(tc.kept+"/anyOf"), kept.Provenance.Pointer, "%s keeps it where it is written", name)
+			assert.Equal(t, testCase.reason, kept.Reason, name)
+			assert.Equal(t, jsontext.Pointer(testCase.kept+"/anyOf"), kept.Provenance.Pointer, "%s keeps it where it is written", name)
 			code := diag.DegradedConstruct
-			if tc.reason == ir.ReasonValidationOnly {
+			if testCase.reason == ir.ReasonValidationOnly {
 				code = diag.ValidationOnlyKeyword
 			}
-			assert.Contains(t, reportedAt(doc.Diagnostics), "info "+code+" "+tc.kept, "%s reports it where it is written", name)
+			assert.Contains(t, reportedAt(doc.Diagnostics), "info "+code+" "+testCase.kept, "%s reports it where it is written", name)
 		}
 	}
 }
@@ -736,7 +736,7 @@ func TestUnion_ARoutedSubtypeComposesItsUnionAsAMixin(t *testing.T) {
     Collar: {type: object, properties: {tag: {type: string}}}
 `) {
 		sizes := typeByName(doc, "Sizes").(*ir.Union)
-		for name, tc := range map[ir.TypeID]struct {
+		for name, testCase := range map[ir.TypeID]struct {
 			tag, at string
 			own     []string
 		}{
@@ -751,17 +751,17 @@ func TestUnion_ARoutedSubtypeComposesItsUnionAsAMixin(t *testing.T) {
 			require.True(t, ok, "%s stays a model; got %T", name, doc.Types[name])
 			require.NotNil(t, model.Base, name)
 			assert.Equal(t, componentID("Pet"), model.Base.Target, "%s is a subtype of Pet", name)
-			assert.Equal(t, tc.tag, model.DiscriminatorValue, name)
+			assert.Equal(t, testCase.tag, model.DiscriminatorValue, name)
 			assert.Empty(t, model.Unmodeled, "%s keeps nothing of its union", name)
 			assert.Nil(t, model.Discriminator, name)
-			assert.Equal(t, tc.own, wireNames(model.Properties), "%s merges what the branch writes beside its union", name)
+			assert.Equal(t, testCase.own, wireNames(model.Properties), "%s merges what the branch writes beside its union", name)
 			require.NotEmpty(t, model.Mixins, name)
 			mixin := model.Mixins[len(model.Mixins)-1].Target
-			assert.Equal(t, ir.TypeID("type/composed"+tc.at), mixin, "%s names its union, minted where the keyword is", name)
+			assert.Equal(t, ir.TypeID("type/composed"+testCase.at), mixin, "%s names its union, minted where the keyword is", name)
 			union, ok := doc.Types[mixin].(*ir.Union)
 			require.True(t, ok, "%s's mixin is a union; got %T", name, doc.Types[mixin])
-			assert.Equal(t, jsontext.Pointer(tc.at), union.Provenance.Pointer, name)
-			if tc.at != "/components/schemas/Cat/oneOf" && tc.at != "/components/schemas/Fish/allOf/1/anyOf" {
+			assert.Equal(t, jsontext.Pointer(testCase.at), union.Provenance.Pointer, name)
+			if testCase.at != "/components/schemas/Cat/oneOf" && testCase.at != "/components/schemas/Fish/allOf/1/anyOf" {
 				assert.Equal(t, sizes.Variants, union.Variants, "%s's union is what a component holding it is", name)
 			}
 		}
@@ -905,7 +905,7 @@ func TestUnion_ASchemaNoRouteNamesDistributesBesideItsAllOf(t *testing.T) {
 	const rest = "    Small: {type: object, properties: {size: {type: integer}}}\n" +
 		"    Big: {type: object, properties: {weight: {type: integer}}}\n" +
 		"    Stored:\n      allOf: [{$ref: '#/components/schemas/Rule'}, {properties: {id: {type: string}}}]\n" + sizes
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		base   string
 		listed bool // whether the union Rule's discriminator is written beside lists Listed
 	}{
@@ -917,7 +917,7 @@ func TestUnion_ASchemaNoRouteNamesDistributesBesideItsAllOf(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			for _, doc := range taggedOrders(t, tc.base, rest) {
+			for _, doc := range taggedOrders(t, testCase.base, rest) {
 				union, ok := typeByName(doc, "Stored").(*ir.Union)
 				require.True(t, ok, "Stored distributes; got %T", typeByName(doc, "Stored"))
 				for _, model := range variantModels(t, doc, "Stored") {
@@ -925,7 +925,7 @@ func TestUnion_ASchemaNoRouteNamesDistributesBesideItsAllOf(t *testing.T) {
 					assert.Empty(t, model.DiscriminatorValue, "and no variant is tagged")
 				}
 				assert.Len(t, union.Variants, 2)
-				if !tc.listed {
+				if !testCase.listed {
 					continue
 				}
 				listed, ok := typeByName(doc, "Listed").(*ir.Model)
@@ -947,7 +947,7 @@ func TestUnion_ASchemaNoRouteNamesDistributesBesideItsAllOf(t *testing.T) {
 // against the string, so the union is the Union of the two references.
 func TestOneOf_CoDeclaredTypeReadsNullableByItsDialect(t *testing.T) {
 	t.Parallel()
-	for version, tc := range map[string]struct {
+	for version, testCase := range map[string]struct {
 		nullString string
 		inferred   bool
 	}{
@@ -955,14 +955,14 @@ func TestOneOf_CoDeclaredTypeReadsNullableByItsDialect(t *testing.T) {
 		"3.1.0": {"{type: [string, 'null']}", true},
 	} {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer(version, `    V4: {type: string, format: ipv4}
-    N: `+tc.nullString+`
+    N: `+testCase.nullString+`
     S: {type: string, nullable: true, oneOf: [{$ref: '#/components/schemas/V4'}, {$ref: '#/components/schemas/N'}]}
 `))
 		openapitest.RequireNoErrorDiags(t, diags)
 		union, ok := typeByName(doc, "S").(*ir.Union)
 		require.True(t, ok, "%s: S is the Union of its branches", version)
 		assert.Len(t, union.Variants, 2, version)
-		assert.Equal(t, tc.inferred, openapitest.HasDiagCodeAt(diags, diag.InferredNullable, "/components/schemas/S/nullable"),
+		assert.Equal(t, testCase.inferred, openapitest.HasDiagCodeAt(diags, diag.InferredNullable, "/components/schemas/S/nullable"),
 			"%s: the null is read in by the policy alone", version)
 	}
 }

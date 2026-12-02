@@ -35,7 +35,7 @@ func TestFold_ACopyAnnotatedApartLosesNothing(t *testing.T) {
 		"    Obj: {type: object, properties: {x: {type: string, description: one}}}\n" +
 		"    Side: {type: object, properties: {y: {type: string}}}\n" +
 		"    Alias: {$ref: '#/components/schemas/Host', description: aliased}\n"
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		declarations []string
 		said         []string
 		reports      int
@@ -77,10 +77,10 @@ func TestFold_ACopyAnnotatedApartLosesNothing(t *testing.T) {
 			"{allOf: [{$ref: '#/components/schemas/Host'}], description: three}"}, []string{"one", "two", "three"}, 0, true},
 	} {
 		var targets []ir.TypeID
-		for _, order := range permutations(len(tc.declarations)) {
+		for _, order := range permutations(len(testCase.declarations)) {
 			var entries strings.Builder
 			for _, at := range order {
-				entries.WriteString("        - {type: object, properties: {p: " + tc.declarations[at] + "}}\n")
+				entries.WriteString("        - {type: object, properties: {p: " + testCase.declarations[at] + "}}\n")
 			}
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", components+"    M:\n      allOf:\n"+entries.String()))
 
@@ -89,7 +89,7 @@ func TestFold_ACopyAnnotatedApartLosesNothing(t *testing.T) {
 			at := slices.IndexFunc(model.Properties, func(property ir.Property) bool { return property.WireName == "p" })
 			require.GreaterOrEqual(t, at, 0, "%s %v: M declares p", name, order)
 			said := fieldText(t, doc, model.Properties[at])
-			for _, text := range tc.said {
+			for _, text := range testCase.said {
 				assert.Contains(t, said, text, "%s %v", name, order)
 			}
 			reported := 0
@@ -98,10 +98,10 @@ func TestFold_ACopyAnnotatedApartLosesNothing(t *testing.T) {
 					reported++
 				}
 			}
-			assert.Equal(t, tc.reports, reported, "%s %v", name, order)
+			assert.Equal(t, testCase.reports, reported, "%s %v", name, order)
 			targets = append(targets, model.Properties[at].Type.Target)
 		}
-		if tc.oneType {
+		if testCase.oneType {
 			assert.Len(t, slices.Compact(targets), 1, "%s: one type in every order: %v", name, targets)
 		}
 	}
@@ -115,7 +115,7 @@ func TestFold_ACopyAnnotatedApartLosesNothing(t *testing.T) {
 // meet and its keeping of the copy each reported it.
 func TestFold_ACopyAnnotatedApartInAHeldTypeIsReportedOnce(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		declarations []string
 		held         string
 	}{
@@ -129,10 +129,10 @@ func TestFold_ACopyAnnotatedApartInAHeldTypeIsReportedOnce(t *testing.T) {
 		"items titled apart": {[]string{"{type: array, items: {type: string, title: a}}",
 			"{type: array, items: {type: string, title: b}}"}, "in the docs of a type it holds"},
 	} {
-		for _, order := range permutations(len(tc.declarations)) {
+		for _, order := range permutations(len(testCase.declarations)) {
 			var entries strings.Builder
 			for _, at := range order {
-				entries.WriteString("        - {properties: {x: " + tc.declarations[at] + "}}\n")
+				entries.WriteString("        - {properties: {x: " + testCase.declarations[at] + "}}\n")
 			}
 			_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    M:\n      allOf:\n"+entries.String()))
 
@@ -140,9 +140,9 @@ func TestFold_ACopyAnnotatedApartInAHeldTypeIsReportedOnce(t *testing.T) {
 			for _, diagnostic := range diags {
 				reported[string(diagnostic.Provenance.Pointer)]++
 				assert.Contains(t, diagnostic.Message, annotatedApart, "%s %v", name, order)
-				assert.Contains(t, diagnostic.Message, tc.held, "%s %v", name, order)
+				assert.Contains(t, diagnostic.Message, testCase.held, "%s %v", name, order)
 			}
-			assert.Len(t, reported, len(tc.declarations)-1, "%s %v: each copy not taken: %v", name, order, reported)
+			assert.Len(t, reported, len(testCase.declarations)-1, "%s %v: each copy not taken: %v", name, order, reported)
 			for at, count := range reported {
 				assert.Equal(t, 1, count, "%s %v: one report at %s", name, order, at)
 			}

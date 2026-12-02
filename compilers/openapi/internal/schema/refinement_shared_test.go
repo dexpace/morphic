@@ -24,7 +24,7 @@ import (
 // are the closed empty Enum of their value type, each set kept.
 func TestRefinementUndecided_ValueSetsMeetAsAFlatEnumOfWhatTheyShare(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		entries []string
 		want    []ir.Value
 		top     bool
@@ -38,7 +38,7 @@ func TestRefinementUndecided_ValueSetsMeetAsAFlatEnumOfWhatTheyShare(t *testing.
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			for _, entries := range [][]string{tc.entries, reversedEntries(tc.entries)} {
+			for _, entries := range [][]string{testCase.entries, reversedEntries(testCase.entries)} {
 				schema := "{allOf: ["
 				for i, e := range entries {
 					if i > 0 {
@@ -48,7 +48,7 @@ func TestRefinementUndecided_ValueSetsMeetAsAFlatEnumOfWhatTheyShare(t *testing.
 				}
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+schema+"]}\n"))
 				openapitest.RequireNoErrorDiags(t, diags)
-				if tc.top {
+				if testCase.top {
 					scalar, ok := typeByName(doc, "S").(*ir.Scalar)
 					require.True(t, ok, "%s: got %T", schema, typeByName(doc, "S"))
 					require.NotNil(t, scalar.Base, schema)
@@ -62,7 +62,7 @@ func TestRefinementUndecided_ValueSetsMeetAsAFlatEnumOfWhatTheyShare(t *testing.
 				for _, member := range enum.Members {
 					got = append(got, member.Value)
 				}
-				assert.Equal(t, tc.want, got, schema)
+				assert.Equal(t, testCase.want, got, schema)
 				assert.Empty(t, disjointReports(diags), schema)
 				for i, e := range entries {
 					if strings.Contains(e, "enum") {

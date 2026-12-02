@@ -74,19 +74,19 @@ func typeArrayCases() []typeArrayCase {
 // (docs/compilers/openapi.md#type-arrays).
 func TestLower_ATypeArraysBoundLandsOnTheVariantItConstrains(t *testing.T) {
 	t.Parallel()
-	for _, tc := range typeArrayCases() {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range typeArrayCases() {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, atEverySite("3.1.0", tc.schema))
+			doc, diags := parseFull(t, atEverySite("3.1.0", testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 			for _, site := range sitesOf(t, doc) {
 				assert.Nil(t, site.held, "%s: a carrier holds no bound of a type array", site.pointer)
 				assert.Empty(t, site.kept, site.pointer)
 				union, ok := site.node.(*ir.Union)
 				require.True(t, ok, "%s: got %T", site.pointer, site.node)
-				assert.Equal(t, tc.kept, unmodeledKeys(union.Unmodeled), site.pointer)
-				require.Len(t, union.Variants, len(tc.variants), site.pointer)
-				for i, want := range tc.variants {
+				assert.Equal(t, testCase.kept, unmodeledKeys(union.Unmodeled), site.pointer)
+				require.Len(t, union.Variants, len(testCase.variants), site.pointer)
+				for i, want := range testCase.variants {
 					got := union.Variants[i].Type.Target
 					if want.primitive != "" {
 						assert.Equal(t, want.primitive, got, "%s variant %d", site.pointer, i)
@@ -109,15 +109,15 @@ func TestLower_ATypeArraysBoundLandsOnTheVariantItConstrains(t *testing.T) {
 // and to nothing else that differs.
 func TestLower_ATypeArraysVariantsSwapWithItsTypes(t *testing.T) {
 	t.Parallel()
-	for _, tc := range typeArrayCases() {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range typeArrayCases() {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			start := strings.Index(tc.schema, "[") + 1
-			end := strings.Index(tc.schema, "]")
-			types := strings.Split(tc.schema[start:end], ", ")
+			start := strings.Index(testCase.schema, "[") + 1
+			end := strings.Index(testCase.schema, "]")
+			types := strings.Split(testCase.schema[start:end], ", ")
 			require.Len(t, types, 2)
-			reversed := tc.schema[:start] + types[1] + ", " + types[0] + tc.schema[end:]
-			want, wantDiags := parseFull(t, atEverySite("3.1.0", tc.schema))
+			reversed := testCase.schema[:start] + types[1] + ", " + types[0] + testCase.schema[end:]
+			want, wantDiags := parseFull(t, atEverySite("3.1.0", testCase.schema))
 			got, gotDiags := parseFull(t, atEverySite("3.1.0", reversed))
 			got, gotDiags = swappedTypeIndices(t, got, gotDiags)
 			opts := []cmp.Option{cmpopts.IgnoreFields(ir.Document{}, "Sources"), cmpopts.EquateEmpty()}
@@ -169,7 +169,7 @@ func TestLower_ATypeArraysFormatIsTheVariantsItPairsWith(t *testing.T) {
 		return &ir.Scalar{Base: new(instant),
 			Encoding: &ir.Encoding{Name: "unixTimestamp", WireType: new(ir.TypeRef{Target: ir.PrimitiveTypeID(primitiveKind)})}}
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		variants     []any // an ir.PrimitiveKind for a shared primitive, an *ir.Scalar for a node
 	}{
@@ -184,16 +184,16 @@ func TestLower_ATypeArraysFormatIsTheVariantsItPairsWith(t *testing.T) {
 			[]any{unix(ir.PrimitiveString), unix(ir.PrimitiveInteger)}},
 		{"a redaction names no shape", "{type: [string, integer], format: password}", []any{ir.PrimitiveString, ir.PrimitiveInteger}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, atEverySite("3.1.0", tc.schema))
+			doc, diags := parseFull(t, atEverySite("3.1.0", testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.Empty(t, diags)
 			for _, site := range sitesOf(t, doc) {
 				union, ok := site.node.(*ir.Union)
 				require.True(t, ok, "%s: got %T", site.pointer, site.node)
 				assert.Empty(t, union.Unmodeled, site.pointer)
-				for i, want := range tc.variants {
+				for i, want := range testCase.variants {
 					got := union.Variants[i].Type.Target
 					if primitive, shared := want.(ir.PrimitiveKind); shared {
 						assert.Equal(t, ir.PrimitiveTypeID(primitive), got, "%s variant %d", site.pointer, i)

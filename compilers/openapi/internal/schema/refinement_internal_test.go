@@ -249,7 +249,7 @@ func TestRead_AFlattenedEntryCostsItsOwnEntries(t *testing.T) {
 // instance of it is, and what is no instance to none.
 func TestKindOfValue_NamesEachValuesKind(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		v    ir.Value
 		want kindSet
 	}{
@@ -273,7 +273,7 @@ func TestKindOfValue_NamesEachValuesKind(t *testing.T) {
 		{ir.Value{Kind: ir.ValueNaN}, 0},
 		{ir.Value{Kind: "no kind"}, 0},
 	} {
-		assert.Equal(t, tc.want, kindOfValue(tc.v), tc.v.Kind)
+		assert.Equal(t, testCase.want, kindOfValue(testCase.v), testCase.v.Kind)
 	}
 }
 

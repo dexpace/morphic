@@ -55,7 +55,7 @@ func undecidedTargets(t *testing.T, doc *ir.Document) []ir.TypeRef {
 // kept with one report at it, as before.
 func TestRefinementUndecided_ThePositionIsTheKindsItsEntriesAdmit(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		a, b      string
 		primitive ir.PrimitiveKind
 	}{
@@ -69,11 +69,11 @@ func TestRefinementUndecided_ThePositionIsTheKindsItsEntriesAdmit(t *testing.T) 
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			for _, order := range [][2]string{{tc.a, tc.b}, {tc.b, tc.a}} {
+			for _, order := range [][2]string{{testCase.a, testCase.b}, {testCase.b, testCase.a}} {
 				doc, diags := parseFull(t, undecidedSpec(order[0], order[1]))
 				openapitest.RequireNoErrorDiags(t, diags)
 				for _, ref := range undecidedTargets(t, doc) {
-					assert.Equal(t, ir.PrimitiveTypeID(tc.primitive), ref.Target, "%v", order)
+					assert.Equal(t, ir.PrimitiveTypeID(testCase.primitive), ref.Target, "%v", order)
 				}
 				kept := typeByName(doc, "C").Common().Unmodeled
 				assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1"}, unmodeledKeys(kept), "%v", order)
@@ -90,12 +90,12 @@ func TestRefinementUndecided_ThePositionIsTheKindsItsEntriesAdmit(t *testing.T) 
 // order whichever order the entries are written in, holding both entries.
 func TestRefinementUndecided_SeveralSharedKindsAreTheirUnion(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string][2]string{
+	for name, testCase := range map[string][2]string{
 		"type lists": {"{type: [string, integer, boolean], format: a}", "{type: [string, integer, 'null'], format: b}"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			for _, order := range [][2]string{tc, {tc[1], tc[0]}} {
+			for _, order := range [][2]string{testCase, {testCase[1], testCase[0]}} {
 				doc, diags := parseFull(t, undecidedSpec(order[0], order[1]))
 				openapitest.RequireNoErrorDiags(t, diags)
 				union, ok := typeByName(doc, "C").(*ir.Union)

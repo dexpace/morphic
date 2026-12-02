@@ -28,7 +28,7 @@ const nullTypeEquivalent = `    S: {type: 'null'}
 func TestNullIntersection_ConjunctsSharingOnlyNullLowerAsTheirTwin(t *testing.T) {
 	t.Parallel()
 	equivalent, equivalentDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", nullTypeEquivalent))
-	for name, tc := range map[string]struct{ version, schema string }{
+	for name, testCase := range map[string]struct{ version, schema string }{
 		"3.1 entries":          {"3.1.0", "{allOf: [{type: [string, 'null']}, {type: [integer, 'null']}]}"},
 		"3.1 entries reversed": {"3.1.0", "{allOf: [{type: [integer, 'null']}, {type: [string, 'null']}]}"},
 		"3.0 entries":          {"3.0.3", "{allOf: [{type: string, nullable: true}, {type: integer, nullable: true}]}"},
@@ -43,8 +43,8 @@ func TestNullIntersection_ConjunctsSharingOnlyNullLowerAsTheirTwin(t *testing.T)
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer(tc.version,
-				"    S: "+tc.schema+"\n    H: {type: object, properties: {p: "+tc.schema+"}}\n"))
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer(testCase.version,
+				"    S: "+testCase.schema+"\n    H: {type: object, properties: {p: "+testCase.schema+"}}\n"))
 			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "the IR of the twin")
 			assert.Equal(t, equivalentDiags, diags, "the twin's reports, which are none")
 		})

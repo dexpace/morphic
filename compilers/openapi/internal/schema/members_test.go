@@ -52,7 +52,7 @@ func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *tes
 	const parts = "    A: {type: object, properties: {p: {type: string}}}\n" +
 		"    B: {type: object, properties: {p: {type: integer}}}\n"
 	const id = "property/composed/components/schemas/AB/allOf/properties/p"
-	for entries, tc := range map[string]struct {
+	for entries, testCase := range map[string]struct {
 		later ir.TypeID
 		lost  string
 	}{
@@ -63,13 +63,13 @@ func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *tes
 
 		property := propertyOf(t, doc, "AB", "p")
 		assert.Equal(t, ir.PropertyID(id), property.ID, entries)
-		assert.Equal(t, tc.later, property.Type.Target, "the entry written later: %s", entries)
+		assert.Equal(t, testCase.later, property.Type.Target, "the entry written later: %s", entries)
 		assert.Empty(t, property.Unmodeled, "the declaration that lost stays on its model: %s", entries)
 		flat := ir.FlattenedProperties(doc.Types, componentID("AB"))
 		require.Len(t, flat.Properties, 1)
 		assert.Equal(t, property.ID, flat.Properties[0].Property.ID, "the flattening takes the composition's own")
 		require.Len(t, diags, 1, "%+v", diags)
-		found := diagsAtPointer(diags, diag.ConflictingRedecl, tc.lost)
+		found := diagsAtPointer(diags, diag.ConflictingRedecl, testCase.lost)
 		require.Len(t, found, 1, entries)
 		assert.True(t, decides(found[0], id), entries)
 	}
@@ -249,7 +249,7 @@ func TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten(t *testi
 		return "{allOf: [{$ref: '#/components/schemas/" + a + "'}, {$ref: '#/components/schemas/" + b + "'}]}"
 	}
 	one, nine := int64(1), int64(9)
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		first, second [2]string
 		members       int
 		want          *ir.Constraints
@@ -266,8 +266,8 @@ func TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten(t *testi
 		},
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
-			"    A1: "+holding(tc.first[0])+"\n    B1: "+holding(tc.first[1])+"\n    One: "+composing("A1", "B1")+"\n"+
-				"    A2: "+holding(tc.second[0])+"\n    B2: "+holding(tc.second[1])+"\n    Two: "+composing("A2", "B2")+"\n"+
+			"    A1: "+holding(testCase.first[0])+"\n    B1: "+holding(testCase.first[1])+"\n    One: "+composing("A1", "B1")+"\n"+
+				"    A2: "+holding(testCase.second[0])+"\n    B2: "+holding(testCase.second[1])+"\n    Two: "+composing("A2", "B2")+"\n"+
 				"    Ref: "+composing("One", "Two")+"\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
 		require.Empty(t, irverify.Verify(doc), name)
@@ -275,8 +275,8 @@ func TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten(t *testi
 		b := propertyOf(t, doc, "Ref", "b")
 		enum, isEnum := doc.Types[b.Type.Target].(*ir.Enum)
 		require.True(t, isEnum, name)
-		assert.Len(t, enum.Members, tc.members, name)
-		assert.Equal(t, tc.want, b.Constraints, name)
+		assert.Len(t, enum.Members, testCase.members, name)
+		assert.Equal(t, testCase.want, b.Constraints, name)
 		assert.Empty(t, diagsUnder(diags, "/components/schemas/Ref/"), name)
 	}
 }
@@ -323,7 +323,7 @@ func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 	t.Parallel()
 	holding := func(schema string) string { return "{type: object, properties: {p: " + schema + "}}" }
 	const composing = "{allOf: [{$ref: '#/components/schemas/M'}, {$ref: '#/components/schemas/C'}]}"
-	for name, tc := range map[string]struct{ part, over string }{
+	for name, testCase := range map[string]struct{ part, over string }{
 		"the declaration giving its type": {
 			part: "{allOf: [" + holding("{type: string}") + ", " + holding("{type: integer}") + "]}",
 			over: "/components/schemas/M/allOf/1/properties/p",
@@ -335,13 +335,13 @@ func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 	} {
 		_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 			"    A: "+holding("{type: string, enum: [x, y]}")+"\n    B: "+holding("{type: string, enum: [y, z]}")+"\n"+
-				"    M: "+tc.part+"\n    C: "+holding("{type: boolean}")+"\n    N: "+composing+"\n"))
+				"    M: "+testCase.part+"\n    C: "+holding("{type: boolean}")+"\n    N: "+composing+"\n"))
 
-		at := slices.DeleteFunc(diagsAtPointer(diags, diag.ConflictingRedecl, tc.over), func(diagnostic ir.Diagnostic) bool {
+		at := slices.DeleteFunc(diagsAtPointer(diags, diag.ConflictingRedecl, testCase.over), func(diagnostic ir.Diagnostic) bool {
 			return !strings.Contains(diagnostic.Message, "/components/schemas/C/properties/p")
 		})
 		require.Len(t, at, 1, name)
-		assert.Contains(t, at[0].Message, ": /components/schemas/C/properties/p and "+tc.over+" disagree:", name)
+		assert.Contains(t, at[0].Message, ": /components/schemas/C/properties/p and "+testCase.over+" disagree:", name)
 		assert.Contains(t, at[0].Message, "; kept what the first says, and the second stays declared on its model", name)
 	}
 }
@@ -489,7 +489,7 @@ func TestMembers_AModelAFoldComposesIsSettledInTheNextRound(t *testing.T) {
     A: {type: object, properties: {q: {$ref: '#/components/schemas/A1'}}}
     B: {type: object, properties: {q: {$ref: '#/components/schemas/B1'}}}
 `
-	for entries, tc := range map[string]struct {
+	for entries, testCase := range map[string]struct {
 		later ir.TypeID
 		lost  string
 	}{
@@ -502,8 +502,8 @@ func TestMembers_AModelAFoldComposesIsSettledInTheNextRound(t *testing.T) {
 		composed, ok := doc.Types[property.Type.Target].(*ir.Model)
 		require.True(t, ok, "got %T", doc.Types[property.Type.Target])
 		require.Len(t, composed.Properties, 1, "its own r")
-		assert.Equal(t, tc.later, composed.Properties[0].Type.Target, entries)
-		assert.Len(t, diagsAtPointer(diags, diag.ConflictingRedecl, tc.lost), 1, "%s: %+v", entries, diags)
+		assert.Equal(t, testCase.later, composed.Properties[0].Type.Target, entries)
+		assert.Len(t, diagsAtPointer(diags, diag.ConflictingRedecl, testCase.lost), 1, "%s: %+v", entries, diags)
 	}
 }
 
@@ -621,7 +621,7 @@ func TestMembers_AModelTheMergeComposesNamesItsMembersApart(t *testing.T) {
     X2: {type: object, properties: {y: {type: number}}}
     X3: {type: object, properties: {y: {type: integer}}}
 `
-	for name, tc := range map[string]struct{ schemas, at, composedAt string }{
+	for name, testCase := range map[string]struct{ schemas, at, composedAt string }{
 		"a field's composition": {schemas: parts + `    A: {type: object, properties: {x: {$ref: '#/components/schemas/X1'}}}
     M:
       allOf: [{$ref: '#/components/schemas/A'}]
@@ -636,9 +636,9 @@ func TestMembers_AModelTheMergeComposesNamesItsMembersApart(t *testing.T) {
         - $ref: '#/components/schemas/C'
 `, at: "components/schemas/U/oneOf/0", composedAt: "components/schemas/U/oneOf/0"},
 	} {
-		doc, _ := composedDoc(t, tc.schemas)
+		doc, _ := composedDoc(t, testCase.schemas)
 
-		for space, at := range map[string]string{"anonymous": tc.at, "composed": tc.composedAt} {
+		for space, at := range map[string]string{"anonymous": testCase.at, "composed": testCase.composedAt} {
 			id := ir.PropertyID("property/composed/" + at + "/allOf/properties/y")
 			if space == "composed" {
 				id = ir.PropertyID("property/composed/" + at + "/allOf/allOf/properties/y")

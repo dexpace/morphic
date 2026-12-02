@@ -70,7 +70,7 @@ func TestToldWhereWritten_ReadsWhatSaysASchemaAdmitsNothing(t *testing.T) {
 // number with a fraction apart from an integer, with no empty word.
 func TestInstanceWords_NamesEverySetOfKinds(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		kinds kindSet
 		words string
 	}{
@@ -82,7 +82,7 @@ func TestInstanceWords_NamesEverySetOfKinds(t *testing.T) {
 		{kindInteger | kindBoolean, "integer or boolean"},
 		{everyKindButNull, "object or array or string or number or boolean"},
 	} {
-		assert.Equal(t, tc.words, instanceWords(tc.kinds), "%07b", tc.kinds)
+		assert.Equal(t, testCase.words, instanceWords(testCase.kinds), "%07b", testCase.kinds)
 	}
 	for kinds := kindSet(1); kinds <= everyKindButNull; kinds++ {
 		if kinds&^everyKindButNull != 0 {

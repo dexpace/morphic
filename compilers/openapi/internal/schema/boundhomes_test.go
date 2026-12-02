@@ -25,7 +25,7 @@ import (
 // written flat.
 func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		schema string
 		kept   []string // the keywords kept verbatim on the position's own node
 		holder string   // the node its folded bounds land on, if not the position's
@@ -49,26 +49,26 @@ func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 			min:    "minLength",
 		},
 	} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    X: "+tc.schema+"\n"))
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    X: "+testCase.schema+"\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
 		assert.Empty(t, validated(t, doc), name)
 
-		kept := make([]string, 0, len(tc.kept))
+		kept := make([]string, 0, len(testCase.kept))
 		for key := range typeByName(doc, "X").Common().Unmodeled {
 			kept = append(kept, key)
 		}
-		assert.ElementsMatch(t, tc.kept, kept, "%s: what the position keeps", name)
+		assert.ElementsMatch(t, testCase.kept, kept, "%s: what the position keeps", name)
 
-		if tc.min == "" {
+		if testCase.min == "" {
 			continue
 		}
 		holder := componentID("X")
-		if tc.holder != "" {
-			holder = ir.TypeID("type/anonymous/components/schemas/X" + tc.holder)
+		if testCase.holder != "" {
+			holder = ir.TypeID("type/anonymous/components/schemas/X" + testCase.holder)
 		}
 		cons := constraintsOf(t, doc.Types[holder])
 		require.NotNil(t, cons, name)
-		switch tc.min {
+		switch testCase.min {
 		case "minLength":
 			require.NotNil(t, cons.MinLength, name)
 			assert.EqualValues(t, 2, *cons.MinLength, name)
@@ -107,16 +107,16 @@ func constraintsOf(t *testing.T, typeDef ir.TypeDef) *ir.Constraints {
 // list for an array's keywords, and a union of an object's and an array's.
 func TestRefinement_AnOwnedNodeOfAnUntypedShapeKeepsNothingItHolds(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		schema string
 		kind   ir.TypeKind
 	}{
 		"array":         {"{items: {type: string}, allOf: [{description: d}]}", ir.KindList},
 		"object, array": {"{properties: {a: {type: string}}, items: {type: string}, allOf: [{description: d}]}", ir.KindUnion},
 	} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    X: "+tc.schema+"\n"))
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    X: "+testCase.schema+"\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
-		assert.Equal(t, tc.kind, typeByName(doc, "X").Kind(), name)
+		assert.Equal(t, testCase.kind, typeByName(doc, "X").Kind(), name)
 		assert.Empty(t, typeByName(doc, "X").Common().Unmodeled, name)
 	}
 }

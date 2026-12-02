@@ -98,7 +98,7 @@ func TestAllOf_MixedValueSetsSharingNoMemberAreTheBottom(t *testing.T) {
 		refF = "{$ref: '#/components/schemas/F'}"
 	)
 	refSets := []string{`"#/components/schemas/E"`, `"#/components/schemas/F"`}
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		schema string
 		sets   []string // what each set is kept as, inside the JSON of the entry keeping it
 	}{
@@ -110,13 +110,13 @@ func TestAllOf_MixedValueSetsSharingNoMemberAreTheBottom(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
-				"    E: {enum: [a, 1]}\n    F: {enum: [b, 2]}\n    S: "+tc.schema+"\n"))
+				"    E: {enum: [a, 1]}\n    F: {enum: [b, 2]}\n    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok, "the bottom: got %T", typeByName(doc, "S"))
 			assert.Empty(t, model.Properties)
 			assert.Equal(t, ir.AdditionalClosed, model.Additional)
-			for _, set := range tc.sets {
+			for _, set := range testCase.sets {
 				n := 0
 				for _, entry := range model.Unmodeled {
 					if strings.Contains(string(entry.Value), set) {
@@ -139,7 +139,7 @@ func TestAllOf_MixedValueSetsSharingNoMemberAreTheBottom(t *testing.T) {
 func TestDynamicRef_OneNamingNothingIsKeptUnderItsOwnKeyword(t *testing.T) {
 	t.Parallel()
 	const draft201909 = "$schema: 'https://json-schema.org/draft/2019-09/schema', "
-	for name, tc := range map[string]struct{ schema, keyword, value string }{
+	for name, testCase := range map[string]struct{ schema, keyword, value string }{
 		"a pointer beside a bound":     {"{$dynamicRef: '#/components/schemas/Ghost', minLength: 2}", "$dynamicRef", "#/components/schemas/Ghost"},
 		"a pointer on an entry":        {"{allOf: [{$dynamicRef: '#/components/schemas/Ghost'}], minLength: 2}", "$dynamicRef", "#/components/schemas/Ghost"},
 		"a pointer beside an object":   {"{allOf: [{$dynamicRef: '#/components/schemas/Ghost'}, {type: object, properties: {b: {type: string}}}]}", "$dynamicRef", "#/components/schemas/Ghost"},
@@ -149,13 +149,13 @@ func TestDynamicRef_OneNamingNothingIsKeptUnderItsOwnKeyword(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+tc.schema+"\n"))
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+testCase.schema+"\n"))
 			kept := typeByName(doc, "S").Common().Unmodeled
-			require.Contains(t, kept, "openapi:"+tc.keyword, "%v", kept)
-			assert.Equal(t, ir.ReasonDegradedLowering, kept["openapi:"+tc.keyword].Reason)
-			assert.JSONEq(t, `"`+tc.value+`"`, string(kept["openapi:"+tc.keyword].Value))
+			require.Contains(t, kept, "openapi:"+testCase.keyword, "%v", kept)
+			assert.Equal(t, ir.ReasonDegradedLowering, kept["openapi:"+testCase.keyword].Reason)
+			assert.JSONEq(t, `"`+testCase.value+`"`, string(kept["openapi:"+testCase.keyword].Value))
 			assert.NotContains(t, kept, "openapi:$ref", "the keyword written is kept, not another")
-			if tc.keyword == "$dynamicRef" {
+			if testCase.keyword == "$dynamicRef" {
 				assert.Len(t, withCode(diags, diag.UnresolvedRef), 1, "%+v", diags)
 			}
 		})

@@ -216,7 +216,7 @@ func TestAnyOf_CoDeclaredPropertiesDistributeAsBase(t *testing.T) {
 // declaration order.
 func TestOneOf_CoDeclaredVariantNotStolenByRefToBranch(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name          string
 		branch        int
 		outsiderFirst bool
@@ -225,9 +225,9 @@ func TestOneOf_CoDeclaredVariantNotStolenByRefToBranch(t *testing.T) {
 		{"outsider declared last", 0, false},
 		{"ref to the second branch", 1, true},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, comboRefStealSpec(tc.branch, tc.outsiderFirst))
+			doc, diags := schema.LowerSpec(t, comboRefStealSpec(testCase.branch, testCase.outsiderFirst))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			union, ok := typeByName(doc, "Combo").(*ir.Union)
@@ -247,7 +247,7 @@ func TestOneOf_CoDeclaredVariantNotStolenByRefToBranch(t *testing.T) {
 			outsider, ok := typeByName(doc, "Outsider").(*ir.Model)
 			require.True(t, ok)
 			require.Len(t, outsider.Properties, 1)
-			assert.Equal(t, componentID([]string{"A", "B"}[tc.branch]), useTargetOf(t, doc.Types[outsider.Properties[0].Type.Target]),
+			assert.Equal(t, componentID([]string{"A", "B"}[testCase.branch]), useTargetOf(t, doc.Types[outsider.Properties[0].Type.Target]),
 				"the branch pointer hoists the node a use of the branch's target owns")
 		})
 	}
@@ -264,7 +264,7 @@ func TestOneOf_CoDeclaredVariantNotStolenByRefToBranch(t *testing.T) {
 // they match. The registry is also compared on its own, with nothing excluded.
 func TestOneOf_CoDeclaredDistributionIsOrderIndependent(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name string
 		// spec writes the document with the permuted component declared first.
 		spec func(first bool) string
@@ -273,11 +273,11 @@ func TestOneOf_CoDeclaredDistributionIsOrderIndependent(t *testing.T) {
 		{"outside ref at the second branch", func(f bool) string { return comboRefStealSpec(1, f) }},
 		{"discriminated base", comboDiscriminatedSpec},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			first, diags := parseFull(t, tc.spec(true))
+			first, diags := parseFull(t, testCase.spec(true))
 			openapitest.RequireNoErrorDiags(t, diags)
-			last, diags := parseFull(t, tc.spec(false))
+			last, diags := parseFull(t, testCase.spec(false))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			assert.Empty(t, cmp.Diff(first, last, orderInvariantIR()...),
@@ -590,14 +590,14 @@ func TestOneOf_CoDeclaredBranchAfterASkippedOneIsReported(t *testing.T) {
 		{"after one naming a referent", "{$ref: '#/components/schemas/A'}"},
 		{"after one on a loop", "{$ref: '#/components/schemas/Z/oneOf/0'}"},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			_, diags := lowerSpecOnly(t, openapitest.ComponentSpec(`    A: {type: object, properties: {a: {type: string}}}
     Z:
       type: object
       properties: {kind: {type: string}}
-      oneOf: [`+tc.skipped+`, {$ref: '#/components/schemas/Ghost'}]
+      oneOf: [`+testCase.skipped+`, {$ref: '#/components/schemas/Ghost'}]
 `))
 			got := make([]report, 0, len(diags))
 			for _, diagnostic := range diags {
@@ -699,7 +699,7 @@ const restatingTargets = `    Target: {type: object, properties: {t: {type: stri
 // an `allOf` or a `$ref` the declarations compose.
 func TestOneOf_CoDeclaredRestatingBranchDeclaresNoShape(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct{ version, schema, keyword string }{
+	for name, testCase := range map[string]struct{ version, schema, keyword string }{
 		"SameType": {"3.1.0", `      type: object
       properties: {a: {type: string}, b: {type: string}}
       oneOf:
@@ -1113,11 +1113,11 @@ func TestOneOf_CoDeclaredRestatingBranchDeclaresNoShape(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			spec := openapitest.ComponentSpecVer(tc.version, restatingTargets+"    S:\n"+tc.schema)
+			spec := openapitest.ComponentSpecVer(testCase.version, restatingTargets+"    S:\n"+testCase.schema)
 			doc, diags := schema.LowerSpec(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			entry, ok := typeByName(doc, "S").Common().Unmodeled[tc.keyword]
+			entry, ok := typeByName(doc, "S").Common().Unmodeled[testCase.keyword]
 			require.True(t, ok, "the union is kept verbatim")
 			assert.Equal(t, ir.ReasonValidationOnly, entry.Reason)
 			// The body's own declarations may draw reports of their own, at their
@@ -1147,7 +1147,7 @@ const nodeTwice = "    N1: {$dynamicAnchor: node}\n    N2: {$dynamicAnchor: node
 // branch no instance of the body satisfies keeps its union whole.
 func TestOneOf_CoDeclaredBranchSayingMoreDeclaresShape(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct{ version, schema, reading string }{
+	for name, testCase := range map[string]struct{ version, schema, reading string }{
 		"OtherType": {"3.1.0", `      type: object
       properties: {a: {type: string}}
       oneOf: [{required: [a], properties: {a: {type: integer}}}]
@@ -1332,11 +1332,11 @@ func TestOneOf_CoDeclaredBranchSayingMoreDeclaresShape(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			spec := openapitest.ComponentSpecVer(tc.version, restatingTargets+"    S:\n"+tc.schema)
+			spec := openapitest.ComponentSpecVer(testCase.version, restatingTargets+"    S:\n"+testCase.schema)
 			doc, diags := schema.LowerSpec(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			assert.Equal(t, tc.reading, unionReading(doc, "S"))
+			assert.Equal(t, testCase.reading, unionReading(doc, "S"))
 			assert.False(t, openapitest.HasDiagCodeAt(diags, diag.ValidationOnlyKeyword, "/components/schemas/S"),
 				"%+v", diags)
 		})
@@ -1446,15 +1446,15 @@ func TestOneOf_CoDeclaredBranchKeywordIsJudgedAloneAsBesideTheType(t *testing.T)
 		{keyword: "unknownKeyword", write: "unknownKeyword: 1", schemas: objectSchema},
 	}
 	readings := map[bool]string{false: string(ir.ReasonValidationOnly), true: readDistributed}
-	keywords := slices.DeleteFunc(append(vocabularyCases(), cases...), func(tc vocabCase) bool {
-		return tc.keyword == "type" // what a branch repeats the body with
+	keywords := slices.DeleteFunc(append(vocabularyCases(), cases...), func(testCase vocabCase) bool {
+		return testCase.keyword == "type" // what a branch repeats the body with
 	})
-	for _, tc := range keywords {
-		t.Run(tc.keyword, func(t *testing.T) {
+	for _, testCase := range keywords {
+		t.Run(testCase.keyword, func(t *testing.T) {
 			t.Parallel()
-			_, others, _ := strings.Cut(tc.schemas, "\n")
-			want := readings[slices.Contains(declaresShape, tc.keyword)]
-			for _, branch := range []string{"{" + tc.write + "}", "{type: object, " + tc.write + "}"} {
+			_, others, _ := strings.Cut(testCase.schemas, "\n")
+			want := readings[slices.Contains(declaresShape, testCase.keyword)]
+			for _, branch := range []string{"{" + testCase.write + "}", "{type: object, " + testCase.write + "}"} {
 				spec := openapitest.ComponentSpecVer("3.1.0", others+"    S:\n"+
 					"      type: object\n      properties: {p: {type: string}}\n"+
 					"      oneOf: ["+branch+", {required: [p]}]\n")
@@ -1496,7 +1496,7 @@ func TestOneOf_CoDeclaredUnionReadPastItsBudgetDeclaresShape(t *testing.T) {
 		elsewhere += fmt.Sprintf("{properties: {z%d: {type: string}}}, ", i)
 	}
 	validation := string(ir.ReasonValidationOnly)
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		schema string
 		want   string
 		why    string
@@ -1563,18 +1563,18 @@ func TestOneOf_CoDeclaredUnionReadPastItsBudgetDeclaresShape(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", "    S:\n"+tc.schema))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", "    S:\n"+testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			assert.Equal(t, tc.want, unionReading(doc, "S"))
+			assert.Equal(t, testCase.want, unionReading(doc, "S"))
 			if name == "TypeAgainstAValueSetPastTheMemberBudget" {
 				assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/S"), 1,
 					"the integer branch shares no kind with the string, so every branch is dead")
 			}
-			if tc.why != "" {
+			if testCase.why != "" {
 				assert.Contains(t,
 					openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S"),
-					tc.why)
+					testCase.why)
 			}
 		})
 	}
@@ -1631,7 +1631,7 @@ func TestOneOf_CoDeclaredOwnReadingSettlesInAnyBranchOrder(t *testing.T) {
 	}
 	body := "    S:\n      type: object\n      properties: {b: {type: string}, " + strings.Join(own, ", ") + "}\n" +
 		"      allOf: [{$ref: '#/components/schemas/C1'}]\n"
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		branches [2]string
 		want     string
 	}{
@@ -1642,10 +1642,10 @@ func TestOneOf_CoDeclaredOwnReadingSettlesInAnyBranchOrder(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, branch %d first", name, order[0]), func(t *testing.T) {
 				t.Parallel()
 				doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", body+
-					"      oneOf: ["+tc.branches[order[0]]+", "+tc.branches[order[1]]+"]\n"+
+					"      oneOf: ["+testCase.branches[order[0]]+", "+testCase.branches[order[1]]+"]\n"+
 					strings.Replace(chainOf(30, "C"), "properties: {b: {type: integer}}", "properties: {c: {type: integer}}", 1)))
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Equal(t, tc.want, unionReading(doc, "S"))
+				assert.Equal(t, testCase.want, unionReading(doc, "S"))
 			})
 		}
 	}

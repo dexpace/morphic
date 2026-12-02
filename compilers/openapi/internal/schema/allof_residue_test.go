@@ -136,21 +136,21 @@ func TestAllOf_EntryWrittenByReferenceStillDerivesResidue(t *testing.T) {
 	}{
 		{"Overridden", "unevaluatedProperties, maxLength", ir.SeverityInfo},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			model, ok := typeByName(doc, tc.name).(*ir.Model)
-			require.True(t, ok, "%s should be a model", tc.name)
+			model, ok := typeByName(doc, testCase.name).(*ir.Model)
+			require.True(t, ok, "%s should be a model", testCase.name)
 
 			entry, ok := model.Unmodeled["openapi:allOf/1"]
-			require.True(t, ok, "%s keeps the entry verbatim; got %+v", tc.name, model.Unmodeled)
+			require.True(t, ok, "%s keeps the entry verbatim; got %+v", testCase.name, model.Unmodeled)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Contains(t, string(entry.Value), `"maxLength":3`,
 				"the payload resolves the reference too, so the entry is recoverable")
 			assert.Contains(t,
-				openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, tc.sev,
-					"/components/schemas/"+tc.name+"/allOf/1"),
-				"the entry ("+tc.wantKeys+")",
+				openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, testCase.sev,
+					"/components/schemas/"+testCase.name+"/allOf/1"),
+				"the entry ("+testCase.wantKeys+")",
 				"the keywords the entry effectively declares are named, not `<<`")
 		})
 	}
@@ -229,17 +229,17 @@ func TestAllOf_EntryResidueDerivedFromDeclaredKeys(t *testing.T) {
 	require.True(t, ok, "Holder should be a model")
 	require.Len(t, holder.Properties, 1)
 	assert.True(t, holder.Properties[0].Type.Nullable, "a use of NullableBranch admits its null")
-	for name, tc := range map[string]struct{ key, value, code, at string }{
+	for name, testCase := range map[string]struct{ key, value, code, at string }{
 		"Unknown": {"openapi:futureKeyword", `{"some":"thing"}`, diag.UnknownSchemaKeyword, "/allOf/0/futureKeyword"},
 	} {
 		model, ok := typeByName(doc, name).(*ir.Model)
 		require.True(t, ok, "%s should be a model", name)
 		require.Len(t, model.Properties, 1, "%s still merges the entry's properties", name)
-		entry, ok := model.Unmodeled[tc.key]
+		entry, ok := model.Unmodeled[testCase.key]
 		require.True(t, ok, "%s keeps the keyword under its own key; got %+v", name, model.Unmodeled)
-		assert.JSONEq(t, tc.value, string(entry.Value), "%s", name)
+		assert.JSONEq(t, testCase.value, string(entry.Value), "%s", name)
 		assert.Contains(t,
-			openapitest.DiagMessageAt(t, diags, tc.code, ir.SeverityInfo, "/components/schemas/"+name+tc.at),
+			openapitest.DiagMessageAt(t, diags, testCase.code, ir.SeverityInfo, "/components/schemas/"+name+testCase.at),
 			"kept verbatim under Unmodeled", name)
 	}
 }
@@ -465,7 +465,7 @@ func TestAllOf_AnEntryReadAgainstAnotherBaseFoldsNothing(t *testing.T) {
 	t.Parallel()
 	// code is the report's: an entry holding validation logic alone is kept as
 	// that, and reported so.
-	for name, tc := range map[string]struct{ schema, kept, folded, code string }{
+	for name, testCase := range map[string]struct{ schema, kept, folded, code string }{
 		"Wrapped": {`      $id: 'https://ex.test/b/s.json'
       allOf:
         - $id: 'https://ex.test/a/w.json'
@@ -485,17 +485,17 @@ func TestAllOf_AnEntryReadAgainstAnotherBaseFoldsNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", rebasedEntryTargets+"    S:\n"+tc.schema))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", rebasedEntryTargets+"    S:\n"+testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 			um := typeByName(doc, "S").Common().Unmodeled
 
-			kept, ok := um[tc.kept]
+			kept, ok := um[testCase.kept]
 			require.True(t, ok, "the entry is kept whole; got %+v", um)
 			assert.Contains(t, string(kept.Value), `"not":{"$ref":"n.json"}`)
 			assert.Contains(t,
-				openapitest.DiagMessageAt(t, diags, tc.code, ir.SeverityInfo, "/components/schemas/S/"+tc.kept[len("openapi:"):]),
+				openapitest.DiagMessageAt(t, diags, testCase.code, ir.SeverityInfo, "/components/schemas/S/"+testCase.kept[len("openapi:"):]),
 				"reads its $refs against another base")
-			assert.Equal(t, tc.folded, string(um["openapi:not"].Value), "the outer entry folds its not, if it writes one")
+			assert.Equal(t, testCase.folded, string(um["openapi:not"].Value), "the outer entry folds its not, if it writes one")
 			assert.Empty(t, typeByName(doc, "S").Common().Docs.Description, "nothing the kept entry writes folds")
 		})
 	}

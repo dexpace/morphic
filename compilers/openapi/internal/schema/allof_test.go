@@ -99,7 +99,7 @@ func TestAllOf_ARefToAHierarchyMemberIsTheBase(t *testing.T) {
     Other: {type: object, properties: {x: {type: string}}}
     Extra: {type: object, properties: {y: {type: string}}}
 `) {
-		for name, tc := range map[string]struct {
+		for name, testCase := range map[string]struct {
 			base   string
 			mixins []string
 		}{
@@ -112,14 +112,14 @@ func TestAllOf_ARefToAHierarchyMemberIsTheBase(t *testing.T) {
 			for _, typeRef := range model.Mixins {
 				mixins = append(mixins, strings.TrimPrefix(string(typeRef.Target), string(componentID(""))))
 			}
-			assert.Equal(t, tc.mixins, mixins, name)
-			if tc.base == "" {
+			assert.Equal(t, testCase.mixins, mixins, name)
+			if testCase.base == "" {
 				assert.Nil(t, model.Base, name)
 				assert.False(t, ir.IsSubtype(doc, componentID(name), componentID("Root")), name)
 				continue
 			}
 			require.NotNil(t, model.Base, name)
-			assert.Equal(t, componentID(tc.base), model.Base.Target, name)
+			assert.Equal(t, componentID(testCase.base), model.Base.Target, name)
 			assert.True(t, ir.IsSubtype(doc, componentID(name), componentID("Root")), "%s is a subtype of Root", name)
 		}
 	}
@@ -251,16 +251,16 @@ func TestAllOf_ARefEntryNamingNothingIsReportedByTheLowering(t *testing.T) {
         - $ref: '#/components/schemas/A'
 `, []ir.TypeRef{{Target: componentID("A")}}, false},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := lowerSpecOnly(t, openapitest.ComponentSpec("    A: {type: object, properties: {a: {type: string}}}\n    Y:\n      allOf:\n"+tc.entries))
+			doc, diags := lowerSpecOnly(t, openapitest.ComponentSpec("    A: {type: object, properties: {a: {type: string}}}\n    Y:\n      allOf:\n"+testCase.entries))
 			require.Len(t, diags, 1, "got %+v", diags)
 			assert.Equal(t, diag.UnresolvedRef, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/Y/allOf/0"), diags[0].Provenance.Pointer)
 
-			if tc.reference {
+			if testCase.reference {
 				scalar, ok := typeByName(doc, "Y").(*ir.Scalar)
 				require.True(t, ok, "Y is the reference, got %T", typeByName(doc, "Y"))
 				assert.Equal(t, ir.TypeID("type/primitive/any"), scalar.Base.Target)
@@ -269,7 +269,7 @@ func TestAllOf_ARefEntryNamingNothingIsReportedByTheLowering(t *testing.T) {
 			model, ok := typeByName(doc, "Y").(*ir.Model)
 			require.True(t, ok, "Y is a Model, got %T", typeByName(doc, "Y"))
 			assert.Nil(t, model.Base, "the entry naming nothing is not the base")
-			assert.Equal(t, tc.mixins, model.Mixins, "the entry naming nothing is not a mixin")
+			assert.Equal(t, testCase.mixins, model.Mixins, "the entry naming nothing is not a mixin")
 		})
 	}
 }
@@ -335,12 +335,12 @@ func TestAllOf_FalseEntryClosesTheCatchAllItForbids(t *testing.T) {
 		{"patterns alone", patterns, true, false},
 		{"patterns beside a written catch-all", written + patterns, true, true},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			const entries = "      allOf: [false, {type: object, required: [a]}]\n"
-			spec := openapitest.ComponentSpec(pq + "    M:\n" + entries + tc.beside +
-				"    U:\n      oneOf: [{$ref: '#/components/schemas/P'}, {$ref: '#/components/schemas/Q'}]\n" + entries + tc.beside)
+			spec := openapitest.ComponentSpec(pq + "    M:\n" + entries + testCase.beside +
+				"    U:\n      oneOf: [{$ref: '#/components/schemas/P'}, {$ref: '#/components/schemas/Q'}]\n" + entries + testCase.beside)
 			doc, diags := schema.LowerSpec(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 
@@ -351,12 +351,12 @@ func TestAllOf_FalseEntryClosesTheCatchAllItForbids(t *testing.T) {
 				require.True(t, ok, "%s is a model, not %T", id, doc.Types[id])
 				assert.Equal(t, ir.AdditionalClosed, model.Additional, id)
 				entry, raw := model.Unmodeled["openapi:additionalProperties"]
-				require.Equal(t, tc.raw, raw, "%s: what the source writes is kept, and only that: %+v", id, model.Unmodeled)
+				require.Equal(t, testCase.raw, raw, "%s: what the source writes is kept, and only that: %+v", id, model.Unmodeled)
 				if raw {
 					assert.JSONEq(t, `{"type": "string"}`, string(entry.Value), id)
 					assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, id)
 				}
-				if !tc.kept {
+				if !testCase.kept {
 					assert.Nil(t, model.AdditionalProperties, "%s: a catch-all left no pattern is none", id)
 					continue
 				}
@@ -412,10 +412,10 @@ func TestAllOf_FalseEntryBesideUnionClosesEveryVariant(t *testing.T) {
 	const pq = `    P: {type: object, properties: {p: {type: string}}}
     Q: {type: object, properties: {q: {type: string}}}
 `
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			u := "    U:\n      oneOf: [{$ref: '#/components/schemas/P'}, {$ref: '#/components/schemas/Q'}]\n      allOf:\n" + tc.allOf
+			u := "    U:\n      oneOf: [{$ref: '#/components/schemas/P'}, {$ref: '#/components/schemas/Q'}]\n      allOf:\n" + testCase.allOf
 			for _, doc := range nestedOrders(t, u, nestedAB+pq) {
 				for _, id := range []ir.TypeID{
 					"type/composed/components/schemas/U/oneOf/0",
@@ -424,15 +424,15 @@ func TestAllOf_FalseEntryBesideUnionClosesEveryVariant(t *testing.T) {
 					model, ok := doc.Types[id].(*ir.Model)
 					require.True(t, ok, "%s should be a model", id)
 					assert.Equal(t, ir.AdditionalClosed, model.Additional, id)
-					entry, ok := model.Unmodeled[tc.key]
-					require.True(t, ok, "%s: the false is kept under %s; got %+v", id, tc.key, model.Unmodeled)
+					entry, ok := model.Unmodeled[testCase.key]
+					require.True(t, ok, "%s: the false is kept under %s; got %+v", id, testCase.key, model.Unmodeled)
 					assert.Equal(t, "false", string(entry.Value))
-					assert.Equal(t, jsontext.Pointer(tc.pointer), entry.Provenance.Pointer)
+					assert.Equal(t, jsontext.Pointer(testCase.pointer), entry.Provenance.Pointer)
 				}
 				n := 0
 				for _, diagnostic := range doc.Diagnostics {
 					if diagnostic.Code == diag.FalseSchema && diagnostic.Severity == ir.SeverityInfo &&
-						diagnostic.Provenance.Pointer == jsontext.Pointer(tc.pointer) {
+						diagnostic.Provenance.Pointer == jsontext.Pointer(testCase.pointer) {
 						n++
 					}
 				}

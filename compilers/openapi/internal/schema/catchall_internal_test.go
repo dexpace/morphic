@@ -25,7 +25,7 @@ import (
 func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/U'}"
-	for _, tc := range []struct{ name, m, want string }{
+	for _, testCase := range []struct{ name, m, want string }{
 		{"the position, no member declared", "{allOf: [" + ref + "], additionalProperties: false}", "own"},
 		{"the position, declaring its own", "{properties: {a: {}}, additionalProperties: false, allOf: [" + ref + "]}", "own"},
 		{"the position, patterns alone", "{allOf: [" + ref + "], patternProperties: {'^x': {}}}", "own"},
@@ -48,15 +48,15 @@ func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 		{"two entries", "{allOf: [{additionalProperties: true}, {additionalProperties: false}]}", ""},
 		{"none written", "{allOf: [" + ref + ", {properties: {b: {}}}]}", ""},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    U: {type: object}\n    M: "+tc.m+"\n"))
+			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    U: {type: object}\n    M: "+testCase.m+"\n"))
 			decl, ok := lowerer.Doc.Components.Schemas.Get("M")
 			require.True(t, ok)
 			schema := lowerer.Ctx.Statements().Of(decl).Schema
 			const at = jsontext.Pointer("/components/schemas/M")
 			got := catchAllSourceOf(schema, allOfEntries(lowerer.Ctx, schema, at))
-			switch tc.want {
+			switch testCase.want {
 			case "own":
 				assert.True(t, got.own)
 				assert.Same(t, schema, got.schema)
@@ -69,8 +69,8 @@ func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 			default:
 				assert.False(t, got.own)
 				assert.NotNil(t, got.schema)
-				assert.Equal(t, at+"/"+jsontext.Pointer(tc.want), got.at)
-				assert.True(t, got.entryAt(at+"/"+jsontext.Pointer(tc.want)))
+				assert.Equal(t, at+"/"+jsontext.Pointer(testCase.want), got.at)
+				assert.True(t, got.entryAt(at+"/"+jsontext.Pointer(testCase.want)))
 				assert.False(t, got.entryAt(at), "the position is no entry")
 			}
 		})
@@ -161,7 +161,7 @@ func TestCatchAllRejects_APatternCatchAllRejectsNoBranchsMember(t *testing.T) {
 // and never of none, nor of one admitting every member (GitHub #1993).
 func TestDiagClosureReach_AsksForTheMembersOnlyWhereTheClosureReadsThem(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, m string
 		asks    int
 	}{
@@ -172,11 +172,11 @@ func TestDiagClosureReach_AsksForTheMembersOnlyWhereTheClosureReadsThem(t *testi
 		{"a closure typing its members", "{type: object, additionalProperties: {type: string}}", 1},
 		{"patterns", "{type: object, patternProperties: {'^x': {}}}", 1},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    M: {type: object}\n    C: "+cmp.Or(tc.m, "{}")+"\n"))
+			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    M: {type: object}\n    C: "+cmp.Or(testCase.m, "{}")+"\n"))
 			var reached catchAllSource
-			if tc.m != "" {
+			if testCase.m != "" {
 				decl, ok := lowerer.Doc.Components.Schemas.Get("C")
 				require.True(t, ok)
 				reached = catchAllSource{schema: lowerer.Ctx.Statements().Of(decl).Schema, at: "/components/schemas/C", own: true}
@@ -186,7 +186,7 @@ func TestDiagClosureReach_AsksForTheMembersOnlyWhereTheClosureReadsThem(t *testi
 				asks++
 				return newComposedMembers()
 			})
-			assert.Equal(t, tc.asks, asks)
+			assert.Equal(t, testCase.asks, asks)
 		})
 	}
 }

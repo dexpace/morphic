@@ -383,16 +383,16 @@ components:
         k: {$ref: '#/components/schemas/K'}
         g: {$ref: '#/components/schemas/G'}
 `)
-	for _, tc := range []struct{ name, reach string }{
+	for _, testCase := range []struct{ name, reach string }{
 		{"K", "applied to no carrier, as no IR value holds it"},
 		{"G", "applied to a referencing property, header or parameter wherever that carrier has a field for it"},
 	} {
-		at := jsontext.Pointer("/components/schemas/" + tc.name + "/default")
+		at := jsontext.Pointer("/components/schemas/" + testCase.name + "/default")
 		i := slices.IndexFunc(diags, func(diagnostic ir.Diagnostic) bool {
 			return diagnostic.Code == diag.DegradedConstruct && diagnostic.Provenance.Pointer == at
 		})
-		require.GreaterOrEqual(t, i, 0, "%s keeps its default with an info", tc.name)
-		assert.True(t, strings.HasSuffix(diags[i].Message, tc.reach), "%s: %s", tc.name, diags[i].Message)
+		require.GreaterOrEqual(t, i, 0, "%s keeps its default with an info", testCase.name)
+		assert.True(t, strings.HasSuffix(diags[i].Message, testCase.reach), "%s: %s", testCase.name, diags[i].Message)
 	}
 	assert.Nil(t, propertyOf(t, doc, "H", "k").Default)
 	assert.NotNil(t, propertyOf(t, doc, "H", "g").Default)

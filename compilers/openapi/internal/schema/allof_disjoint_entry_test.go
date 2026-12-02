@@ -22,7 +22,7 @@ import (
 // only its own warning.
 func TestAllOf_AnEntryLoweringAsItsValueSetIsReadAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, s, want string
 	}{
 		{"a const outside its type", `{allOf: [` + refString + `, {type: integer, const: z}]}`,
@@ -34,15 +34,15 @@ func TestAllOf_AnEntryLoweringAsItsValueSetIsReadAsBesideTheAllOf(t *testing.T) 
 			"allOf/1: no value)"},
 		{"an empty enum, elected as beside the allOf", `{allOf: [` + refString + `, {enum: []}]}`, ""},
 	} {
-		doc, diags := parseFull(t, disjointSpec(tc.s, ""))
-		require.NotNil(t, doc, tc.name)
+		doc, diags := parseFull(t, disjointSpec(testCase.s, ""))
+		require.NotNil(t, doc, testCase.name)
 		reports := disjointReports(diags)
-		if tc.want == "" {
-			assert.Empty(t, reports, tc.name)
+		if testCase.want == "" {
+			assert.Empty(t, reports, testCase.name)
 			continue
 		}
-		require.Len(t, reports, 1, "%s: %+v", tc.name, diags)
-		assert.Contains(t, reports[0].Message, tc.want, tc.name)
-		assert.Equal(t, ir.SeverityWarning, reports[0].Severity, tc.name)
+		require.Len(t, reports, 1, "%s: %+v", testCase.name, diags)
+		assert.Contains(t, reports[0].Message, testCase.want, testCase.name)
+		assert.Equal(t, ir.SeverityWarning, reports[0].Severity, testCase.name)
 	}
 }

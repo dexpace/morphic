@@ -30,11 +30,11 @@ import (
 // property for every reader of the list.
 func TestAllOf_NestedLowersAsFlat(t *testing.T) {
 	t.Parallel()
-	for _, tc := range equivalencePairs {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range equivalencePairs {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			nested, nestedCodes := compileView(t, tc.nested)
-			flat, flatCodes := compileView(t, tc.flat)
+			nested, nestedCodes := compileView(t, testCase.nested)
+			flat, flatCodes := compileView(t, testCase.flat)
 			assert.NotEqual(t, composedView{}, flat, "the flat spelling lowers to something to compare")
 			assert.Empty(t, cmp.Diff(flat, nested), "the nested spelling composes as the flat one does")
 			assert.Equal(t, flatCodes, nestedCodes, "and reports the same codes")
@@ -51,8 +51,8 @@ func TestAllOf_NestedLowersAsFlat(t *testing.T) {
 func TestAllOf_NestedLowersAsFlat_ReachesWhatItCompares(t *testing.T) {
 	t.Parallel()
 	byName := map[string]string{}
-	for _, tc := range equivalencePairs {
-		byName[tc.name] = tc.flat
+	for _, testCase := range equivalencePairs {
+		byName[testCase.name] = testCase.flat
 	}
 	distributed, _ := compileView(t, byName["a distributed oneOf beside the wrappers"])
 	require.Len(t, distributed.Variants, 2, "the oneOf distributes")
@@ -137,18 +137,18 @@ func TestAllOf_NestedInlineWrapperFlattens(t *testing.T) {
 			properties: map[string]string{"w": "/components/schemas/M/allOf/0/properties/w"},
 		},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			for _, doc := range nestedOrders(t, tc.m, nestedAB) {
+			for _, doc := range nestedOrders(t, testCase.m, nestedAB) {
 				model, ok := typeByName(doc, "M").(*ir.Model)
 				require.True(t, ok, "M should be a model")
-				if tc.base == "" {
+				if testCase.base == "" {
 					assert.Nil(t, model.Base)
 				} else if assert.NotNil(t, model.Base) {
-					assert.Equal(t, tc.base, model.Base.Target)
+					assert.Equal(t, testCase.base, model.Base.Target)
 				}
-				assert.Equal(t, append([]ir.TypeID{}, tc.mixins...), refTargets(model.Mixins))
+				assert.Equal(t, append([]ir.TypeID{}, testCase.mixins...), refTargets(model.Mixins))
 				assert.Empty(t, model.Unmodeled, "a flattened wrapper is not kept verbatim")
 				assert.False(t, slices.ContainsFunc(doc.Diagnostics, func(diagnostic ir.Diagnostic) bool {
 					return strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/M")
@@ -157,7 +157,7 @@ func TestAllOf_NestedInlineWrapperFlattens(t *testing.T) {
 				for _, property := range model.Properties {
 					got[property.WireName] = string(property.Provenance.Pointer)
 				}
-				want := tc.properties
+				want := testCase.properties
 				if want == nil {
 					want = map[string]string{}
 				}
@@ -271,10 +271,10 @@ func TestAllOf_NestedWrapperBaseSelection(t *testing.T) {
             - {$ref: '#/components/schemas/Pet'}
 `},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			for _, doc := range nestedOrders(t, tc.dog, pet) {
+			for _, doc := range nestedOrders(t, testCase.dog, pet) {
 				dog, ok := typeByName(doc, "Dog").(*ir.Model)
 				require.True(t, ok, "Dog should be a model")
 				require.NotNil(t, dog.Base)
@@ -327,14 +327,14 @@ func TestAllOf_NestedWrapperWithResidueKeptVerbatim(t *testing.T) {
 		{"unevaluatedProperties false", "unevaluatedProperties: false", "unevaluatedProperties", true},
 		{"type set with an array", `type: [object, array]`, "type", false},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			m := `    M:
       allOf:
         - allOf:
             - {$ref: '#/components/schemas/A'}
-          ` + tc.sibling + `
+          ` + testCase.sibling + `
           properties: {w: {type: string}}
 `
 			for _, doc := range nestedOrders(t, m, nestedAB) {
@@ -346,7 +346,7 @@ func TestAllOf_NestedWrapperWithResidueKeptVerbatim(t *testing.T) {
 				_, hasW := openapitest.PropertiesByWire(model.Properties)["w"]
 				assert.True(t, hasW, "the wrapper's properties still merge")
 				code := diag.DegradedConstruct
-				if tc.whole {
+				if testCase.whole {
 					code = diag.ValidationOnlyKeyword
 				}
 				var infos []ir.Diagnostic
@@ -357,19 +357,19 @@ func TestAllOf_NestedWrapperWithResidueKeptVerbatim(t *testing.T) {
 				}
 				require.Len(t, infos, 1, "exactly one %s at the wrapper", code)
 				assert.NotContains(t, infos[0].Message, "(allOf")
-				if !tc.whole {
-					entry, ok := model.Unmodeled["openapi:"+tc.residue]
+				if !testCase.whole {
+					entry, ok := model.Unmodeled["openapi:"+testCase.residue]
 					require.True(t, ok, "the keyword is kept under its own key; got %+v", model.Unmodeled)
-					assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf/0/"+tc.residue), entry.Provenance.Pointer)
+					assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf/0/"+testCase.residue), entry.Provenance.Pointer)
 					assert.NotContains(t, model.Unmodeled, "openapi:allOf/0")
-					assert.Contains(t, infos[0].Message, "no home for "+tc.residue+" written on this inline entry")
+					assert.Contains(t, infos[0].Message, "no home for "+testCase.residue+" written on this inline entry")
 					continue
 				}
 				entry, ok := model.Unmodeled["openapi:allOf/0"]
 				require.True(t, ok, "the wrapper is kept verbatim; got %+v", model.Unmodeled)
 				assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf/0"), entry.Provenance.Pointer)
 				assert.Contains(t, string(entry.Value), `"allOf"`, "the whole wrapper is kept")
-				assert.Contains(t, infos[0].Message, "("+tc.residue+")")
+				assert.Contains(t, infos[0].Message, "("+testCase.residue+")")
 				assert.Contains(t, infos[0].Message, "nested allOf compose")
 			}
 		})

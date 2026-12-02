@@ -282,25 +282,25 @@ func TestOneOfAnyOf_NullOnlyLowersAsNullAlone(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	for _, tc := range []struct{ name, key string }{
+	for _, testCase := range []struct{ name, key string }{
 		{"AnyOfNull", "openapi:anyOf"},
 		{"OneOfNull", "openapi:oneOf"},
 		{"AnyOfTwoNull", "openapi:anyOf"},
 		{"OtherSpellings", "openapi:oneOf"},
 		{"Nil", ""},
 	} {
-		enum, ok := doc.Types[componentID(tc.name)].(*ir.Enum)
+		enum, ok := doc.Types[componentID(testCase.name)].(*ir.Enum)
 		require.True(t, ok, "%s lowers to an Enum, the node a schema of null alone lowers to, got %T",
-			tc.name, doc.Types[componentID(tc.name)])
-		assert.Empty(t, enum.Members, "%s holds no value but the null its references admit", tc.name)
+			testCase.name, doc.Types[componentID(testCase.name)])
+		assert.Empty(t, enum.Members, "%s holds no value but the null its references admit", testCase.name)
 		assert.True(t, enum.Closed)
 		assert.Equal(t, ir.PrimitiveAny, enum.ValueType)
-		if tc.key == "" {
-			assert.Empty(t, enum.Unmodeled, "%s keeps nothing", tc.name)
+		if testCase.key == "" {
+			assert.Empty(t, enum.Unmodeled, "%s keeps nothing", testCase.name)
 			continue
 		}
-		entry, ok := enum.Unmodeled[tc.key]
-		require.True(t, ok, "%s: the union is kept verbatim on the node", tc.name)
+		entry, ok := enum.Unmodeled[testCase.key]
+		require.True(t, ok, "%s: the union is kept verbatim on the node", testCase.name)
 		assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	}
 	for _, wire := range []string{"anyOfNull", "nil"} {
@@ -340,7 +340,7 @@ func TestUnion_VariantHints(t *testing.T) {
 func TestUnion_ADecoratedBranchIsHintedAsItsRef(t *testing.T) {
 	t.Parallel()
 	const pet = "'#/components/schemas/Pet'"
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name         string
 		version      string // 3.0.3 unless the row is a 3.1 spelling
 		keyword      string // oneOf unless the row is an anyOf
@@ -453,25 +453,25 @@ func TestUnion_ADecoratedBranchIsHintedAsItsRef(t *testing.T) {
 			wantDangling: true,
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			version, keyword := "3.0.3", "oneOf"
-			if tc.version != "" {
-				version = tc.version
+			if testCase.version != "" {
+				version = testCase.version
 			}
-			if tc.keyword != "" {
-				keyword = tc.keyword
+			if testCase.keyword != "" {
+				keyword = testCase.keyword
 			}
 			spec := `    User: {type: object, properties: {id: {type: string}}}
     Pet: {type: object, properties: {name: {type: string}}}
-` + tc.extra + "    U:\n      " + keyword + ":\n        - {$ref: '#/components/schemas/User'}\n        - " + tc.branch + "\n"
+` + testCase.extra + "    U:\n      " + keyword + ":\n        - {$ref: '#/components/schemas/User'}\n        - " + testCase.branch + "\n"
 			wantVariants := 2
-			if tc.bare != "" {
-				spec += "        - " + tc.bare + "\n"
+			if testCase.bare != "" {
+				spec += "        - " + testCase.bare + "\n"
 				wantVariants = 3
 			}
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer(version, spec))
-			if tc.wantDangling {
+			if testCase.wantDangling {
 				assert.True(t, openapitest.HasDiagAt(diags, diag.UnresolvedRef, ir.SeverityError),
 					"the dangling ref is reported: %+v", diags)
 			} else {
@@ -482,20 +482,20 @@ func TestUnion_ADecoratedBranchIsHintedAsItsRef(t *testing.T) {
 			require.True(t, ok, "U should be a union")
 			require.Len(t, union.Variants, wantVariants)
 			assert.Equal(t, "user", union.Variants[0].Name.Hint, "a bare $ref names its variant for its target")
-			if tc.bare != "" {
+			if testCase.bare != "" {
 				assert.Equal(t, union.Variants[2].Name.Hint, union.Variants[1].Name.Hint,
 					"the wrapped ref is named as the same ref written bare")
 				assert.NotEqual(t, "variant_1", union.Variants[1].Name.Hint, "and as what it names, not where it sits")
 			} else {
-				assert.Equal(t, tc.want, union.Variants[1].Name.Hint)
+				assert.Equal(t, testCase.want, union.Variants[1].Name.Hint)
 			}
-			assert.Equal(t, tc.wantNullable, union.Variants[1].Type.Nullable)
+			assert.Equal(t, testCase.wantNullable, union.Variants[1].Type.Nullable)
 
 			nodeID := ir.TypeID("type/anonymous/components/schemas/U/" + keyword + "/1")
 			assert.Equal(t, nodeID, union.Variants[1].Type.Target, "the variant holds the branch's own node")
 			node, ok := doc.Types[nodeID]
 			require.True(t, ok, "the branch lowers to a node of its own")
-			wantNode := tc.wantNode
+			wantNode := testCase.wantNode
 			if wantNode == "" {
 				wantNode = "variant_1"
 			}
@@ -707,14 +707,14 @@ func TestLower_ATypeArrayIsExclusiveOnlyOverDisjointTypes(t *testing.T) {
 		{"number alone among the numbers", `{type: [number, string]}`, true},
 		{"no number at all", `{type: [object, array, string, boolean]}`, true},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    U: "+tc.schema+"\n"))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    U: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			union, ok := typeByName(doc, "U").(*ir.Union)
 			require.True(t, ok)
-			assert.Equal(t, tc.want, union.Exclusive)
+			assert.Equal(t, testCase.want, union.Exclusive)
 		})
 	}
 }

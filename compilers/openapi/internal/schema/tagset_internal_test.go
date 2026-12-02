@@ -29,7 +29,7 @@ func TestThroughAliases_ReadsAChainToItsEnd(t *testing.T) {
 		reg["type/x"] = reg[next]
 		return reg
 	}
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		reg   ir.TypeRegistry
 		bound bool
 	}{
@@ -43,7 +43,7 @@ func TestThroughAliases_ReadsAChainToItsEnd(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.bound, valueOf(newReadings(t), aliasedTypesOf(tc.reg), to("type/x")).fixesTags())
+			assert.Equal(t, testCase.bound, valueOf(newReadings(t), aliasedTypesOf(testCase.reg), to("type/x")).fixesTags())
 		})
 	}
 }

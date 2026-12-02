@@ -73,7 +73,7 @@ func TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testi
 	copied.Pointer += "/properties/copy"
 	nowhere := at("P3")
 	nowhere.Source = 99
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		a, b ir.Provenance
 		want bool
 	}{
@@ -98,7 +98,7 @@ func TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testi
 		"kept text apart under a member id":    {at("I1"), at("I2"), false},
 		"kept text apart under a member docs":  {at("D1"), at("D2"), false},
 	} {
-		assert.Equal(t, tc.want, fields.DeclarationsAdmitAlike(tc.a, tc.b), name)
+		assert.Equal(t, testCase.want, fields.DeclarationsAdmitAlike(testCase.a, testCase.b), name)
 	}
 }
 

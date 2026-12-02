@@ -93,7 +93,7 @@ func TestModel_AdditionalPropertiesFalseClosed(t *testing.T) {
 func TestObject_MapAndNothingElseLowersToMapT(t *testing.T) {
 	t.Parallel()
 	i64 := func(v int64) *int64 { return &v }
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		value        ir.TypeID
 		bounds       *ir.Constraints
@@ -108,15 +108,15 @@ func TestObject_MapAndNothingElseLowersToMapT(t *testing.T) {
 			"type/primitive/string", &ir.Constraints{MinProperties: i64(1), MaxProperties: i64(5)}},
 		{"composed", `{allOf: [{type: object}], additionalProperties: {type: string}}`, "type/primitive/string", nil},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    S: "+tc.schema+"\n"))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    S: "+testCase.schema+"\n"))
 			assert.Empty(t, diags, "a map holds everything the position declared")
 			mt, ok := doc.Types[componentID("S")].(*ir.MapT)
 			require.True(t, ok, "a map and nothing else is a MapT; got %T", doc.Types[componentID("S")])
 			assert.Nil(t, mt.Key, "JSON object keys are strings, which a nil Key states")
-			assert.Equal(t, ir.TypeRef{Target: tc.value}, mt.Value)
-			assert.Empty(t, cmp.Diff(tc.bounds, mt.Constraints))
+			assert.Equal(t, ir.TypeRef{Target: testCase.value}, mt.Value)
+			assert.Empty(t, cmp.Diff(testCase.bounds, mt.Constraints))
 		})
 	}
 }
@@ -175,7 +175,7 @@ func TestObject_CatchAllBesideAnotherFactStaysModel(t *testing.T) {
 	const base = "    B: {type: object, properties: {b: {type: string}}}\n"
 	anyRef := &ir.AdditionalProperties{Value: &ir.TypeRef{Target: "type/primitive/any"}}
 	stringRef := ir.TypeRef{Target: "type/primitive/string"}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		catchAll     *ir.AdditionalProperties
 	}{
@@ -194,13 +194,13 @@ func TestObject_CatchAllBesideAnotherFactStaysModel(t *testing.T) {
 		{"unwritten", `{type: object}`, nil},
 		{"closed", `{type: object, additionalProperties: false}`, nil},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(base+"    S: "+tc.schema+"\n"))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(base+"    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			model, ok := doc.Types[componentID("S")].(*ir.Model)
 			require.True(t, ok, "got %T", doc.Types[componentID("S")])
-			assert.Empty(t, cmp.Diff(tc.catchAll, model.AdditionalProperties))
+			assert.Empty(t, cmp.Diff(testCase.catchAll, model.AdditionalProperties))
 		})
 	}
 }
@@ -217,15 +217,15 @@ func TestModel_PatternPropertiesOrder(t *testing.T) {
 		{name: "written in sorted order", patterns: []string{"^x-", "^y-"}},
 		{name: "written against it", patterns: []string{"^y-", "^x-"}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			spec := openapitest.ComponentSpec(fmt.Sprintf(`    S:
       type: object
       patternProperties:
         %q: {type: string}
         %q: {type: integer}
-`, tc.patterns[0], tc.patterns[1]))
+`, testCase.patterns[0], testCase.patterns[1]))
 			doc, diags := schema.LowerSpec(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 			model, ok := doc.Types[componentID("S")].(*ir.Model)
@@ -235,7 +235,7 @@ func TestModel_PatternPropertiesOrder(t *testing.T) {
 			for _, patternProperties := range model.AdditionalProperties.Patterns {
 				got = append(got, patternProperties.Pattern)
 			}
-			assert.Equal(t, tc.patterns, got)
+			assert.Equal(t, testCase.patterns, got)
 		})
 	}
 }
@@ -251,7 +251,7 @@ func TestModel_UnevaluatedPropertiesClosedAfterComposition(t *testing.T) {
 	stringType, top := ir.TypeRef{Target: "type/primitive/string"}, ir.TypeRef{Target: "type/primitive/any"}
 	patterns := []ir.PatternProperties{{Pattern: "^x-", Value: stringType}}
 	const properties, pattern = "properties: {a: {type: string}}", `patternProperties: {"^x-": {type: string}}`
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		mode         ir.AdditionalMode
 		catchAll     *ir.AdditionalProperties
@@ -278,21 +278,21 @@ func TestModel_UnevaluatedPropertiesClosedAfterComposition(t *testing.T) {
 			"", &ir.AdditionalProperties{Value: &stringType, Patterns: patterns},
 			`{"additionalProperties":{"type":"string"},"unevaluatedProperties":false}`},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec("    S: "+tc.schema+"\n"))
+			doc, diags := parseFull(t, openapitest.ComponentSpec("    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.Empty(t, irverify.Verify(doc), "the IR holds its invariants")
 			model, ok := doc.Types[componentID("S")].(*ir.Model)
 			require.True(t, ok, "got %T", doc.Types[componentID("S")])
-			assert.Equal(t, tc.mode, model.Additional)
-			assert.Empty(t, cmp.Diff(tc.catchAll, model.AdditionalProperties))
-			if tc.kept == "" {
+			assert.Equal(t, testCase.mode, model.Additional)
+			assert.Empty(t, cmp.Diff(testCase.catchAll, model.AdditionalProperties))
+			if testCase.kept == "" {
 				assert.NotContains(t, model.Unmodeled, "openapi:unevaluated", "a closure the model holds is kept nowhere else")
 				return
 			}
 			require.Contains(t, model.Unmodeled, "openapi:unevaluated")
-			assert.Equal(t, tc.kept, string(model.Unmodeled["openapi:unevaluated"].Value))
+			assert.Equal(t, testCase.kept, string(model.Unmodeled["openapi:unevaluated"].Value))
 		})
 	}
 }

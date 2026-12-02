@@ -166,21 +166,21 @@ func TestAllOf_TwoDiscriminatedBasesElectAndTagAlikeInEitherOrder(t *testing.T) 
 	quietA := "    A: {type: object, properties: {k: {type: string}}, discriminator: {propertyName: k}}\n"
 	ab := "    S: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}\n"
 	ba := "    S: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/A'}]}\n"
-	for name, tc := range map[string]struct{ src, base, mixin, tag string }{
+	for name, testCase := range map[string]struct{ src, base, mixin, tag string }{
 		"both route, A first":          {a + b + ab, "A", "B", "sa"},
 		"both route, B first":          {a + b + ba, "A", "B", "sa"},
 		"both route, S declared first": {ab + b + a, "A", "B", "sa"},
 		"only B routes, A first":       {quietA + b + ab, "B", "A", "sb"},
 	} {
-		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", tc.src))
+		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", testCase.src))
 		openapitest.RequireNoErrorDiags(t, diags)
 		model, ok := typeByName(doc, "S").(*ir.Model)
 		require.True(t, ok, name)
 		require.NotNil(t, model.Base, name)
-		assert.Equal(t, componentID(tc.base), model.Base.Target, name)
+		assert.Equal(t, componentID(testCase.base), model.Base.Target, name)
 		require.Len(t, model.Mixins, 1, name)
-		assert.Equal(t, componentID(tc.mixin), model.Mixins[0].Target, name)
-		assert.Equal(t, tc.tag, model.DiscriminatorValue, name)
+		assert.Equal(t, componentID(testCase.mixin), model.Mixins[0].Target, name)
+		assert.Equal(t, testCase.tag, model.DiscriminatorValue, name)
 	}
 }
 

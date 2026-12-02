@@ -57,15 +57,15 @@ func reportsAt(diags []ir.Diagnostic, pointer string) []string {
 func assertKept(t *testing.T, cases []keptCase) []ir.Diagnostic {
 	t.Helper()
 	var lines strings.Builder
-	for _, tc := range cases {
-		lines.WriteString("    " + tc.name + ": " + tc.schema + "\n")
+	for _, testCase := range cases {
+		lines.WriteString("    " + testCase.name + ": " + testCase.schema + "\n")
 	}
 	doc, diags := parseFull(t, openapitest.ComponentSpec(lines.String()))
-	for _, tc := range cases {
-		at := "/components/schemas/" + tc.name
-		assert.Equal(t, tc.kept, keptOn(t, doc, tc.name), tc.name)
-		assert.Len(t, reportsAt(diags, at+"/allOf/0"), tc.atEntry, "%s: reports at its entry: %v", tc.name, reportsAt(diags, at+"/allOf/0"))
-		assert.Len(t, reportsAt(diags, at), tc.atSelf, "%s: reports at the schema: %v", tc.name, reportsAt(diags, at))
+	for _, testCase := range cases {
+		at := "/components/schemas/" + testCase.name
+		assert.Equal(t, testCase.kept, keptOn(t, doc, testCase.name), testCase.name)
+		assert.Len(t, reportsAt(diags, at+"/allOf/0"), testCase.atEntry, "%s: reports at its entry: %v", testCase.name, reportsAt(diags, at+"/allOf/0"))
+		assert.Len(t, reportsAt(diags, at), testCase.atSelf, "%s: reports at the schema: %v", testCase.name, reportsAt(diags, at))
 	}
 	return diags
 }
@@ -453,21 +453,21 @@ func TestPrincipalKept_AFailedKeepingLeavesWhatItsReportsName(t *testing.T) {
 			"minimum: 2, properties: {b: {type: string}}}", "", []string{"allOf:minimum", "allOf:properties", "minimum", "properties"}},
 	}
 	var lines strings.Builder
-	for _, tc := range cases {
-		lines.WriteString("    " + tc.name + ": " + tc.schema + "\n")
+	for _, testCase := range cases {
+		lines.WriteString("    " + testCase.name + ": " + testCase.schema + "\n")
 	}
 	doc, diags := parseFull(t, openapitest.ComponentSpec(lines.String()))
-	for _, tc := range cases {
-		kept, said := keptAndSaid(t, doc, diags, tc.name)
-		assert.Equal(t, tc.kept, kept, "%s: what the node holds", tc.name)
-		assert.Equal(t, kept, said, "%s: what its reports name", tc.name)
-		if tc.failure == "" {
+	for _, testCase := range cases {
+		kept, said := keptAndSaid(t, doc, diags, testCase.name)
+		assert.Equal(t, testCase.kept, kept, "%s: what the node holds", testCase.name)
+		assert.Equal(t, kept, said, "%s: what its reports name", testCase.name)
+		if testCase.failure == "" {
 			continue
 		}
 		failed := slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
-			return diagnostic.Code == tc.failure && strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+tc.name+"/allOf/0")
+			return diagnostic.Code == testCase.failure && strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+testCase.name+"/allOf/0")
 		})
-		assert.True(t, failed, "%s: the failure is reported at the entry", tc.name)
+		assert.True(t, failed, "%s: the failure is reported at the entry", testCase.name)
 	}
 }
 
@@ -527,21 +527,21 @@ func TestPrincipalKept_WhatABuildKeepsIsHeldAgainstThePositions(t *testing.T) {
 			"    Whole: {allOf: [{"+union+", x-k: 1}], anyOf: [{type: number}, {type: string}], x-k: 2}\n"+
 			"    Free: {allOf: [{type: string, format: byte, contentEncoding: base64url}]}\n"+
 			"    WholeFree: {allOf: [{type: string, format: byte, contentEncoding: base64url, x-k: 1}], x-k: 2}\n"))
-	for _, tc := range []struct{ name, keyword, entry, plain, flat string }{
+	for _, testCase := range []struct{ name, keyword, entry, plain, flat string }{
 		{"Format", "format", `{"format":"byte"} [no_ir_home]`, `"uuid" [degraded_lowering]`, "format is kept verbatim under Unmodeled"},
 		{"Union", "anyOf", `{"anyOf":[{"type":"string"},{"type":"boolean"}]} [degraded_lowering]`,
 			`[{"type":"number"},{"type":"string"}] [degraded_lowering]`, "with anyOf kept verbatim under Unmodeled"},
 		{"Prefix", "prefixItems", `{"prefixItems":[{"type":"integer"}]} [degraded_lowering]`, `[{"type":"boolean"}] [degraded_lowering]`,
 			"prefixItems is kept verbatim: this schema's dialect"},
 	} {
-		kept := keptOn(t, doc, tc.name)
-		assert.Equal(t, tc.entry, kept["openapi:allOf/0"], "%s: the principal's under its entry's key", tc.name)
-		assert.Equal(t, tc.plain, kept["openapi:"+tc.keyword], "%s: the position's under the keyword", tc.name)
-		at := "/components/schemas/" + tc.name
-		said := strings.Join(slices.Concat(reportsAt(diags, at+"/allOf/0"), reportsAt(diags, at+"/allOf/0/"+tc.keyword)), "\n")
-		assert.Equal(t, 1, strings.Count(said, tc.flat), "%s: the build's report, as written flat, once: %s", tc.name, said)
-		assert.NotContains(t, said, "otherwise than this inline entry", "%s: and no second report of it", tc.name)
-		assert.Len(t, reportsAt(diags, at), 1, "%s: the position's once", tc.name)
+		kept := keptOn(t, doc, testCase.name)
+		assert.Equal(t, testCase.entry, kept["openapi:allOf/0"], "%s: the principal's under its entry's key", testCase.name)
+		assert.Equal(t, testCase.plain, kept["openapi:"+testCase.keyword], "%s: the position's under the keyword", testCase.name)
+		at := "/components/schemas/" + testCase.name
+		said := strings.Join(slices.Concat(reportsAt(diags, at+"/allOf/0"), reportsAt(diags, at+"/allOf/0/"+testCase.keyword)), "\n")
+		assert.Equal(t, 1, strings.Count(said, testCase.flat), "%s: the build's report, as written flat, once: %s", testCase.name, said)
+		assert.NotContains(t, said, "otherwise than this inline entry", "%s: and no second report of it", testCase.name)
+		assert.Len(t, reportsAt(diags, at), 1, "%s: the position's once", testCase.name)
 	}
 	assert.Equal(t, map[string]string{"openapi:format": `"byte" [no_ir_home]`}, keptOn(t, doc, "Alike"))
 	assert.Empty(t, reportsAt(diags, "/components/schemas/Alike"), "one writing, reported at the entry alone")
@@ -650,13 +650,13 @@ func TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 		}, atEntry: 1},
 	}
 	diags := assertKept(t, cases)
-	for _, tc := range cases {
-		at := "/components/schemas/" + tc.name
+	for _, testCase := range cases {
+		at := "/components/schemas/" + testCase.name
 		for _, message := range slices.Concat(reportsAt(diags, at+"/allOf/0"), reportsAt(diags, at+"/allOf/0/allOf/0")) {
-			assert.NotContains(t, message, "another conjunct", "%s: no entry is kept whole for a keyword the position lowers from", tc.name)
+			assert.NotContains(t, message, "another conjunct", "%s: no entry is kept whole for a keyword the position lowers from", testCase.name)
 		}
-		if tc.name != "Alike" && tc.name != "Whole" && tc.name != "WholeAround" && tc.name != "Text" && tc.name != "TextBound" {
-			assert.Len(t, reportsAt(diags, at+"/allOf/0/allOf/0"), 1, "%s: the principal's keyword is named once, at its entry", tc.name)
+		if testCase.name != "Alike" && testCase.name != "Whole" && testCase.name != "WholeAround" && testCase.name != "Text" && testCase.name != "TextBound" {
+			assert.Len(t, reportsAt(diags, at+"/allOf/0/allOf/0"), 1, "%s: the principal's keyword is named once, at its entry", testCase.name)
 		}
 	}
 	whole := reportsAt(diags, "/components/schemas/Whole/allOf/0")
@@ -715,14 +715,14 @@ func TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce(t *testing.T) {
 			kept: map[string]string{"openapi:foo": "3 [out_of_scope]", "openapi:allOf/0/allOf/0": `{"foo":2} [out_of_scope]`}}, nil},
 	}
 	keptCases := make([]keptCase, 0, len(cases))
-	for _, tc := range cases {
-		keptCases = append(keptCases, tc.keptCase)
+	for _, testCase := range cases {
+		keptCases = append(keptCases, testCase.keptCase)
 	}
 	diags := assertKept(t, keptCases)
-	for _, tc := range cases {
-		for _, level := range tc.sayingNothing {
-			where := "/components/schemas/" + tc.name + at(level)
-			assert.Empty(t, reportsAt(diags, where), "%s: level %d keeps nothing of its own", tc.name, level)
+	for _, testCase := range cases {
+		for _, level := range testCase.sayingNothing {
+			where := "/components/schemas/" + testCase.name + at(level)
+			assert.Empty(t, reportsAt(diags, where), "%s: level %d keeps nothing of its own", testCase.name, level)
 		}
 	}
 }
@@ -803,21 +803,21 @@ func TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper(t *testing.T) {
 			"anyOf: [{maxLength: 3}]}\n"+
 			"    NullOnly: {allOf: [{oneOf: [{type: 'null'}], anyOf: [{type: 'null', description: q}]}], "+
 			"anyOf: [{type: 'null', description: q}]}\n"))
-	for _, tc := range []struct{ name, key, kept, at string }{
+	for _, testCase := range []struct{ name, key, kept, at string }{
 		{"Content", "openapi:contentMediaType", `"text/x" [no_ir_home]`, "/contentMediaType"},
 		{"Shapeless", "openapi:anyOf", `[{"maxLength":3}] [validation_only]`, "/allOf/0/anyOf"},
 		{"NullOnly", "openapi:anyOf", `[{"description":"q","type":"null"}] [degraded_lowering]`, "/allOf/0/anyOf"},
 	} {
-		at := "/components/schemas/" + tc.name
-		assert.Equal(t, tc.kept, keptOn(t, doc, tc.name)[tc.key], tc.name)
-		assert.Equal(t, jsontext.Pointer(at+tc.at), typeByName(doc, tc.name).Common().Unmodeled[tc.key].Provenance.Pointer, tc.name)
+		at := "/components/schemas/" + testCase.name
+		assert.Equal(t, testCase.kept, keptOn(t, doc, testCase.name)[testCase.key], testCase.name)
+		assert.Equal(t, jsontext.Pointer(at+testCase.at), typeByName(doc, testCase.name).Common().Unmodeled[testCase.key].Provenance.Pointer, testCase.name)
 		var said []string
 		for _, diagnostic := range diags {
-			if strings.HasPrefix(string(diagnostic.Provenance.Pointer), at) && strings.Contains(diagnostic.Message, strings.TrimPrefix(tc.key, "openapi:")) {
+			if strings.HasPrefix(string(diagnostic.Provenance.Pointer), at) && strings.Contains(diagnostic.Message, strings.TrimPrefix(testCase.key, "openapi:")) {
 				said = append(said, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
 			}
 		}
-		assert.Len(t, said, 1, "%s: reported once: %v", tc.name, said)
+		assert.Len(t, said, 1, "%s: reported once: %v", testCase.name, said)
 	}
 }
 

@@ -152,13 +152,13 @@ func TestDiscriminatorBesideUnion_ARequiredNameKeepsTheBodyAModel(t *testing.T) 
 		pointer = "/components/schemas/Holder/properties/pet"
 	)
 	outside := "    Outside: {$ref: '#/components/schemas/Holder/properties/pet'}\n"
-	for _, tc := range []struct{ name, pet string }{
+	for _, testCase := range []struct{ name, pet string }{
 		{"plain", "    Holder:\n      type: object\n      properties:\n        pet:\n          type: object\n" + body},
 		{"composed", "    Holder:\n      type: object\n      properties:\n        pet:\n          allOf: [{type: object}]\n" + body},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			for _, doc := range discriminatedOrders(t, "3.1.0", outside, tc.pet+cat+dog) {
+			for _, doc := range discriminatedOrders(t, "3.1.0", outside, testCase.pet+cat+dog) {
 				node := doc.Types["type/anonymous"+pointer]
 				model, ok := node.(*ir.Model)
 				require.True(t, ok, "a required name keeps the body a Model; got %T", node)

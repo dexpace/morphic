@@ -238,12 +238,12 @@ func TestAdmissionOf_VisitsEachStatementAndEdgeOnce(t *testing.T) {
 		}
 		return builder.String()
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name  string
 		shape func(int) string
 	}{{"clique", clique}, {"chain", chain}} {
 		for _, n := range []int{16, 32, 64} {
-			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", tc.shape(n)))
+			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", testCase.shape(n)))
 			for _, jsonSchema := range lowerer.Doc.Components.Schemas.All() {
 				admissionOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema))
 			}
@@ -252,8 +252,8 @@ func TestAdmissionOf_VisitsEachStatementAndEdgeOnce(t *testing.T) {
 			for schemaStatement := range store.read {
 				edges += len(readEdgesOf(lowerer.Ctx, schemaStatement))
 			}
-			assert.Equal(t, len(store.read), store.visits, "%s of %d: each statement once", tc.name, n)
-			assert.Equal(t, edges, store.edges, "%s of %d: each edge once", tc.name, n)
+			assert.Equal(t, len(store.read), store.visits, "%s of %d: each statement once", testCase.name, n)
+			assert.Equal(t, edges, store.edges, "%s of %d: each edge once", testCase.name, n)
 		}
 	}
 }
@@ -354,7 +354,7 @@ func TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch(t *testing.T) {
 	at := func(p string) reftable.DocumentPointer {
 		return reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer(p)}
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		from    string
 		holders []string
 	}{
@@ -370,14 +370,14 @@ func TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch(t *testing.T) {
 		{"/components/schemas/U/oneOf/0", nil},
 		{"/components/schemas/U", nil},
 	} {
-		want := []*statement.Statement{lowerer.Ctx.Statements().At(at(tc.from))}
-		for _, h := range tc.holders {
+		want := []*statement.Statement{lowerer.Ctx.Statements().At(at(testCase.from))}
+		for _, h := range testCase.holders {
 			want = append(want, lowerer.Ctx.Statements().At(at(h)))
 		}
-		got := variantHolders(lowerer.Ctx, at(tc.from), want[0])
-		require.Len(t, got, len(want), tc.from)
+		got := variantHolders(lowerer.Ctx, at(testCase.from), want[0])
+		require.Len(t, got, len(want), testCase.from)
 		for i := range want {
-			assert.Same(t, want[i], got[i], "%s: holder %d", tc.from, i)
+			assert.Same(t, want[i], got[i], "%s: holder %d", testCase.from, i)
 		}
 	}
 	other := lowerer.Ctx.Statements().At(at("/components/schemas/O/oneOf/0"))

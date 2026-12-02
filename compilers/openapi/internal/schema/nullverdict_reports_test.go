@@ -23,18 +23,18 @@ import (
 // whose own keywords admit null, the conjunct beside it that excludes null.
 func TestNullableInference_WhyNamesTheUnionOrEntryTheNullIsBeside(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ p, at, why string }{
+	for _, testCase := range []struct{ p, at, why string }{
 		{"{type: string, nullable: true, anyOf: [{type: string, minLength: 1}]}", "/nullable", "anyOf admits null in none"},
 		{"{type: string, nullable: true, oneOf: [{type: string, minLength: 1}]}", "/nullable", "oneOf admits null in none"},
 		{"{type: string, allOf: [{nullable: true, enum: [a, null]}]}", "/allOf/0/nullable", "another conjunct of this allOf excludes null"},
 	} {
-		doc, diags := compileNullable(t, openapitest.HolderSpec("3.0.3", tc.p, ""), false)
-		assert.True(t, holderP(t, doc).Nullable, tc.p)
-		assert.NotEmpty(t, holderP(t, doc).Inferred, tc.p)
-		message := openapitest.DiagMessageAt(t, diags, diag.InferredNullable, ir.SeverityInfo, "/components/schemas/Holder/properties/p"+tc.at)
-		assert.Contains(t, message, tc.why, tc.p)
-		if tc.at == "/nullable" {
-			assert.NotContains(t, message, "allOf", tc.p)
+		doc, diags := compileNullable(t, openapitest.HolderSpec("3.0.3", testCase.p, ""), false)
+		assert.True(t, holderP(t, doc).Nullable, testCase.p)
+		assert.NotEmpty(t, holderP(t, doc).Inferred, testCase.p)
+		message := openapitest.DiagMessageAt(t, diags, diag.InferredNullable, ir.SeverityInfo, "/components/schemas/Holder/properties/p"+testCase.at)
+		assert.Contains(t, message, testCase.why, testCase.p)
+		if testCase.at == "/nullable" {
+			assert.NotContains(t, message, "allOf", testCase.p)
 		}
 	}
 }
@@ -80,18 +80,18 @@ func TestNullAlone_AMemberNoValueHoldsIsNamedByItsText(t *testing.T) {
 // reference, which the policy reports.
 func TestNullIdiom_AnEmptyEnumBesideAReferenceSaysNoNullAlone(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		beside   string
 		nullable bool
 	}{{"enum: []", false}, {"nullable: true, enum: []", true}} {
-		doc, diags := compileNullable(t, openapitest.HolderSpec("3.1.0", "{$ref: '#/components/schemas/X', "+tc.beside+"}",
+		doc, diags := compileNullable(t, openapitest.HolderSpec("3.1.0", "{$ref: '#/components/schemas/X', "+testCase.beside+"}",
 			"    X: {type: object, properties: {a: {type: string}}}\n"), false)
 		ref := holderP(t, doc)
-		assert.Equal(t, tc.nullable, ref.Nullable, tc.beside)
+		assert.Equal(t, testCase.nullable, ref.Nullable, testCase.beside)
 		enum, ok := doc.Types[ref.Target].(*ir.Enum)
-		require.True(t, ok, "%s: %T", tc.beside, doc.Types[ref.Target])
-		assert.Empty(t, enum.Members, tc.beside)
-		assert.Equal(t, tc.nullable, len(withCode(diags, diag.InferredNullable)) == 1, tc.beside)
+		require.True(t, ok, "%s: %T", testCase.beside, doc.Types[ref.Target])
+		assert.Empty(t, enum.Members, testCase.beside)
+		assert.Equal(t, testCase.nullable, len(withCode(diags, diag.InferredNullable)) == 1, testCase.beside)
 	}
 }
 
@@ -135,7 +135,7 @@ func TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported(t 
 	}
 	capped := "allOf/1" + strings.Repeat("/allOf/0", statement.MaxFlattenDepth) + "/allOf"
 	const own, entry = "a reference to this schema", "a reference to the schema writing this allOf"
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		p, at, excluded, holder string
 	}{
 		{"{$ref: '#/components/schemas/X', nullable: true, oneOf: [{required: [a]}, {required: [b]}]}", "/nullable",
@@ -163,17 +163,17 @@ func TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported(t 
 		{"{$ref: '#/components/schemas/X', nullable: true}", "/nullable", "", ""},
 		{"{$ref: '#/components/schemas/N', nullable: true, properties: {b: {type: string}}}", "/nullable", "", ""},
 	} {
-		doc, diags := compileNullable(t, openapitest.HolderSpec("3.1.0", tc.p, rest), false)
-		at := "/components/schemas/Holder/properties/p" + tc.at
-		assert.Equal(t, tc.excluded != "", openapitest.HasDiagCodeAt(diags, diag.UnwidenedNullable, at), tc.p)
-		if tc.excluded != "" {
-			assert.False(t, holderP(t, doc).Nullable, tc.p)
-			assert.Equal(t, "nullable: true makes nothing nullable here: "+tc.excluded+" null, so "+tc.holder+
+		doc, diags := compileNullable(t, openapitest.HolderSpec("3.1.0", testCase.p, rest), false)
+		at := "/components/schemas/Holder/properties/p" + testCase.at
+		assert.Equal(t, testCase.excluded != "", openapitest.HasDiagCodeAt(diags, diag.UnwidenedNullable, at), testCase.p)
+		if testCase.excluded != "" {
+			assert.False(t, holderP(t, doc).Nullable, testCase.p)
+			assert.Equal(t, "nullable: true makes nothing nullable here: "+testCase.excluded+" null, so "+testCase.holder+
 				" is not nullable; the nullable-inference policy widens only a $ref standing alone",
-				openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityWarning, at), tc.p)
+				openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityWarning, at), testCase.p)
 		}
-		_, offDiags := compileNullable(t, openapitest.HolderSpec("3.1.0", tc.p, rest), true)
-		assert.Empty(t, withCode(offDiags, diag.UnwidenedNullable), "policy off: %s", tc.p)
+		_, offDiags := compileNullable(t, openapitest.HolderSpec("3.1.0", testCase.p, rest), true)
+		assert.Empty(t, withCode(offDiags, diag.UnwidenedNullable), "policy off: %s", testCase.p)
 	}
 }
 
@@ -185,17 +185,17 @@ func TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported(t 
 // excluding null draws its finding at the const.
 func TestNullIdiom_WithThePolicyOffAValueSetOfNullBesideAReferenceDrawsOneReport(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ p, at string }{
+	for _, testCase := range []struct{ p, at string }{
 		{"{$ref: '#/components/schemas/X', const: null}", ""},
 		{"{$ref: '#/components/schemas/X', enum: [null]}", ""},
 		{"{$ref: '#/components/schemas/S', enum: [a, null]}", "/enum/1"},
 		{"{type: string, const: null}", "/const"},
 	} {
-		_, diags := compileNullable(t, openapitest.HolderSpec("3.1.0", tc.p,
+		_, diags := compileNullable(t, openapitest.HolderSpec("3.1.0", testCase.p,
 			"    X: {type: object, properties: {a: {type: string}}}\n    S: {type: string}\n"), true)
 		warnings := withCode(diags, diag.UnsatisfiableSchema)
-		require.Len(t, warnings, 1, "%s: %+v", tc.p, warnings)
-		assert.Equal(t, "/components/schemas/Holder/properties/p"+tc.at, string(warnings[0].Provenance.Pointer), tc.p)
+		require.Len(t, warnings, 1, "%s: %+v", testCase.p, warnings)
+		assert.Equal(t, "/components/schemas/Holder/properties/p"+testCase.at, string(warnings[0].Provenance.Pointer), testCase.p)
 	}
 }
 

@@ -127,7 +127,7 @@ func TestUnhomedApplicator_FormatWithNoTypeIsKept(t *testing.T) {
 // Model restates it and nothing may be recorded.
 func TestUnhomedKeywords_PickedLoweringKeepsWhatItCannotRead(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, body string
 		kind       ir.TypeKind
 		kept       []string
@@ -163,18 +163,18 @@ func TestUnhomedKeywords_PickedLoweringKeepsWhatItCannotRead(t *testing.T) {
 		{"collection bounds on an array", "{type: array, items: {type: string}, minItems: 3, maxItems: 9, uniqueItems: true}",
 			ir.KindList, nil},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+tc.body+"\n"))
+			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+testCase.body+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			typeDef := typeByName(doc, "S")
 			require.NotNil(t, typeDef, "the position still lowers")
-			assert.Equal(t, tc.kind, typeDef.Kind(), "and lowers to the form the election picked")
-			assert.Equal(t, tc.kept, unmodeledKeys(typeDef.Common().Unmodeled))
+			assert.Equal(t, testCase.kind, typeDef.Kind(), "and lowers to the form the election picked")
+			assert.Equal(t, testCase.kept, unmodeledKeys(typeDef.Common().Unmodeled))
 
 			want := 1
-			if len(tc.kept) == 0 {
+			if len(testCase.kept) == 0 {
 				want = 0
 			}
 			assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S"), want,
@@ -190,18 +190,18 @@ func TestUnhomedKeywords_PickedLoweringKeepsWhatItCannotRead(t *testing.T) {
 // the field would double-record both.
 func TestUnhomedKeywords_BoundsThatLandedAreNotAlsoKept(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, body, unhomed string }{
+	for _, testCase := range []struct{ name, body, unhomed string }{
 		{"scalar", "{type: string, format: email, minLength: 3, required: [a]}", "openapi:required"},
 		{"model", "{type: object, properties: {a: {type: string}}, minProperties: 1, items: {type: string}}", "openapi:items"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+tc.body+"\n"))
+			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+testCase.body+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			typeDef := typeByName(doc, "S")
 			require.NotNil(t, typeDef)
-			assert.Equal(t, []string{tc.unhomed}, unmodeledKeys(typeDef.Common().Unmodeled),
+			assert.Equal(t, []string{testCase.unhomed}, unmodeledKeys(typeDef.Common().Unmodeled),
 				"the bound reached the node's Constraints, so only the homeless keyword is kept")
 		})
 	}

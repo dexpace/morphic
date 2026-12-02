@@ -32,13 +32,13 @@ func TestEnumMemberForm_ClassifiesEveryValueKind(t *testing.T) {
 		{"bool", ir.Value{Kind: ir.ValueBool, Bool: true}, ir.PrimitiveBool, "true"},
 		{"bytes", ir.Value{Kind: ir.ValueBytes, Bytes: []byte("hi")}, ir.PrimitiveBytes, "aGk="},
 	}
-	for _, tc := range admissible {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range admissible {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			primitive, text, ok := enumMemberForm(tc.val)
-			require.True(t, ok, "%s is admissible as an enum member", tc.name)
-			assert.Equal(t, tc.primitive, primitive)
-			assert.Equal(t, tc.text, text)
+			primitive, text, ok := enumMemberForm(testCase.val)
+			require.True(t, ok, "%s is admissible as an enum member", testCase.name)
+			assert.Equal(t, testCase.primitive, primitive)
+			assert.Equal(t, testCase.text, text)
 		})
 	}
 
@@ -163,7 +163,7 @@ func TestTypesAdmit_ReadsEachTypesKinds(t *testing.T) {
 	null, yes := ir.Value{Kind: ir.ValueNull}, ir.Value{Kind: ir.ValueBool, Bool: true}
 	obj, list := ir.Value{Kind: ir.ValueObject}, ir.Value{Kind: ir.ValueList}
 	bin := ir.Value{Kind: ir.ValueBytes, Bytes: []byte("hi")}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		types  []statement.JSONSchemaTypeName
 		admits []ir.Value
 		not    []ir.Value
@@ -181,11 +181,11 @@ func TestTypesAdmit_ReadsEachTypesKinds(t *testing.T) {
 		{[]statement.JSONSchemaTypeName{statement.KindInteger, "file"}, []ir.Value{stringValue, one}, []ir.Value{null, yes}},
 		{[]statement.JSONSchemaTypeName{"file"}, []ir.Value{stringValue, bin}, []ir.Value{one, obj}},
 	} {
-		for _, value := range tc.admits {
-			assert.True(t, typesAdmit(tc.types, value), "%v admits %+v", tc.types, value)
+		for _, value := range testCase.admits {
+			assert.True(t, typesAdmit(testCase.types, value), "%v admits %+v", testCase.types, value)
 		}
-		for _, value := range tc.not {
-			assert.False(t, typesAdmit(tc.types, value), "%v admits no %+v", tc.types, value)
+		for _, value := range testCase.not {
+			assert.False(t, typesAdmit(testCase.types, value), "%v admits no %+v", testCase.types, value)
 		}
 	}
 }

@@ -160,7 +160,7 @@ func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 		"    IfFalse: {if: {minimum: 0}, then: false, else: {type: string}}\n"+
 		"    IfTrue: {if: {minimum: 0}, then: true, else: {type: string}}\n"))
 	fields := modelFields{loweringContext: lowerer.Ctx, types: lowerer.Types}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name  string
 		kind  merge.JSONInstanceKind
 		want  merge.KindAdmission
@@ -192,8 +192,8 @@ func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 		{"IfTrue", merge.InstanceInteger, merge.AdmitsSomeOfKind, true},
 		{"IfTrue", merge.InstanceString, merge.AdmitsEveryOfKind, true},
 	} {
-		admits, exact := fields.Admits(ir.Provenance{Pointer: jsontext.Pointer("/components/schemas/" + tc.name)}, tc.kind)
-		assert.Equal(t, tc.want, admits, "%s, kind %d", tc.name, tc.kind)
-		assert.Equal(t, tc.exact, exact, "%s, kind %d", tc.name, tc.kind)
+		admits, exact := fields.Admits(ir.Provenance{Pointer: jsontext.Pointer("/components/schemas/" + testCase.name)}, testCase.kind)
+		assert.Equal(t, testCase.want, admits, "%s, kind %d", testCase.name, testCase.kind)
+		assert.Equal(t, testCase.exact, exact, "%s, kind %d", testCase.name, testCase.kind)
 	}
 }

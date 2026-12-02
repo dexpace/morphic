@@ -89,7 +89,7 @@ func TestDynamicRefEntry_EachReportNamesTheReadingThatDrewIt(t *testing.T) {
 	t.Parallel()
 	const anchored = "    M: {$dynamicAnchor: m, type: object, properties: {k: {type: string}}}\n" +
 		"    Q: {allOf: [{type: object, properties: {a: {type: string}}}, {$dynamicRef: '#m'}]}\n"
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, reader, reading string
 	}{
 		{"by two $refs", "    Z: {$ref: '#/components/schemas/Q/allOf/1'}\n    Y: {$ref: '#/components/schemas/Q/allOf/1'}\n",
@@ -97,11 +97,11 @@ func TestDynamicRefEntry_EachReportNamesTheReadingThatDrewIt(t *testing.T) {
 		{"by a mapping", "    U: {type: object, properties: {k: {type: string}}, discriminator: {propertyName: k, " +
 			"mapping: {x: '#/components/schemas/Q/allOf/1'}}}\n", "read alone as the target of a reference, expanded to"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", anchored+tc.reader))
+			_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", anchored+testCase.reader))
 			at := "/components/schemas/Q/allOf/1/$dynamicRef"
-			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DynamicRefExpanded, ir.SeverityInfo, at), tc.reading)
+			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DynamicRefExpanded, ir.SeverityInfo, at), testCase.reading)
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
 				"read as an entry of this allOf, was not expanded")
 		})

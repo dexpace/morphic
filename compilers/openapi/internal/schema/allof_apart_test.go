@@ -24,7 +24,7 @@ import (
 // none (docs/compilers/openapi.md#allof-disjoint-conjuncts).
 func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct{ entries, names string }{
+	for name, testCase := range map[string]struct{ entries, names string }{
 		"the keywords beside it follow": {"{$ref: '#/components/schemas/A', enum: [b]}, {enum: [c]}",
 			`allOf/0: enum ["b"], allOf/0/$ref: enum ["a"], allOf/1: enum ["c"]`},
 		"an allOf beside it lies between": {"{$ref: '#/components/schemas/A', enum: [b], allOf: [{enum: [c]}]}",
@@ -32,12 +32,12 @@ func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    A: {enum: [a]}\n    S: {allOf: ["+tc.entries+"]}\n"))
+			_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    A: {enum: [a]}\n    S: {allOf: ["+testCase.entries+"]}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			warnings := disjointReports(diags)
 			require.Len(t, warnings, 1, "%+v", diags)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/S"), warnings[0].Provenance.Pointer)
-			assert.Contains(t, warnings[0].Message, "("+tc.names+")")
+			assert.Contains(t, warnings[0].Message, "("+testCase.names+")")
 		})
 	}
 }
@@ -52,7 +52,7 @@ func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 // set's type whichever keyword writes it.
 func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		schema, names string
 		valueType     ir.PrimitiveKind
 		kept          []string
@@ -77,12 +77,12 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+tc.schema+"\n"))
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			warnings := disjointReports(diags)
 			require.Len(t, warnings, 1, "%+v", diags)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/S"), warnings[0].Provenance.Pointer)
-			assert.Contains(t, warnings[0].Message, "("+tc.names+")")
+			assert.Contains(t, warnings[0].Message, "("+testCase.names+")")
 			assert.Len(t, warningsAt(diags), 1, "no other warning: %+v", diags)
 			infos := 0
 			if name == "a format beside" {
@@ -94,26 +94,26 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 			require.True(t, ok, "the closed empty enum: got %T", typeByName(doc, "S"))
 			assert.Empty(t, enum.Members)
 			assert.True(t, enum.Closed)
-			assert.Equal(t, tc.valueType, enum.ValueType)
-			for _, key := range tc.kept {
+			assert.Equal(t, testCase.valueType, enum.ValueType)
+			for _, key := range testCase.kept {
 				assert.Contains(t, enum.Unmodeled, key, "every value set is kept under its own key")
 			}
 		})
 	}
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		schema, names, shape string
 		kind                 ir.TypeKind
 	}{
 		"a format excluding the member": {"{allOf: [{type: number, format: int32}, {type: number, enum: [1.5]}]}",
 			"allOf/0: integer of format int32, allOf/1: enum [1.5]", "its enum", ir.KindEnum},
 	} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+tc.schema+"\n"))
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+testCase.schema+"\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
 		warnings := disjointReports(diags)
 		require.Len(t, warnings, 1, "%s: %+v", name, diags)
-		assert.Contains(t, warnings[0].Message, "("+tc.names+")", name)
-		assert.Contains(t, warnings[0].Message, "; lowered as "+tc.shape+" — ", name)
-		assert.Equal(t, tc.kind, typeByName(doc, "S").Kind(), name)
+		assert.Contains(t, warnings[0].Message, "("+testCase.names+")", name)
+		assert.Contains(t, warnings[0].Message, "; lowered as "+testCase.shape+" — ", name)
+		assert.Equal(t, testCase.kind, typeByName(doc, "S").Kind(), name)
 	}
 }
 
@@ -158,7 +158,7 @@ func TestAllOf_ValueSetsSharingNoMemberReportAlikeInEitherOrder(t *testing.T) {
 func TestAllOf_AValueSetIsNamedByWhatWritesIt(t *testing.T) {
 	t.Parallel()
 	const held = "    E: {allOf: [{enum: [a, b]}, {type: string}]}\n"
-	for name, tc := range map[string]struct{ schema, at, names string }{
+	for name, testCase := range map[string]struct{ schema, at, names string }{
 		"a long enum": {"{allOf: [{enum: [a, b, c, d, e, f, g]}, {enum: [z]}]}", "",
 			`allOf/0: enum ["a", "b", "c", "d", "e", … 2 more], allOf/1: enum ["z"]`},
 		"lists and objects":    {"{allOf: [{enum: [[1], {a: 1}]}, {enum: [z]}]}", "", `allOf/0: enum [[…], {…}], allOf/1: enum ["z"]`},
@@ -167,9 +167,9 @@ func TestAllOf_AValueSetIsNamedByWhatWritesIt(t *testing.T) {
 			`oneOf: a value set of size 3, anyOf: one of ["c"]`},
 		"a dead branch": {"{type: string, oneOf: [{enum: [1, 2]}, {format: uuid}, {format: date}]}", "/oneOf", "oneOf/0: enum [1, 2]"},
 	} {
-		_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", held+"    S: "+tc.schema+"\n"))
-		got := openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/S"+tc.at)
-		assert.Contains(t, got, "("+tc.names+")", name)
+		_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", held+"    S: "+testCase.schema+"\n"))
+		got := openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/S"+testCase.at)
+		assert.Contains(t, got, "("+testCase.names+")", name)
 	}
 }
 

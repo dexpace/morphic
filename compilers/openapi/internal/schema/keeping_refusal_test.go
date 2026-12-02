@@ -25,7 +25,7 @@ import (
 func TestKeeping_AValueNoJSONHoldsIsRefusedWhereItIsWritten(t *testing.T) {
 	t.Parallel()
 	const bad = ", foo: " + unpreservableValue
-	for name, tc := range map[string]struct{ spec, bad, at string }{
+	for name, testCase := range map[string]struct{ spec, bad, at string }{
 		"a union kept beside the one lowered": {openapitest.ComponentSpec(
 			"    S: {oneOf: [{type: string}, {type: integer}], anyOf: [{type: number" + bad + "}]}\n"), bad, "/components/schemas/S/anyOf"},
 		"a branch the variant model does not compose": {openapitest.ComponentSpec(
@@ -48,11 +48,11 @@ func TestKeeping_AValueNoJSONHoldsIsRefusedWhereItIsWritten(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			require.Equal(t, 1, strings.Count(tc.spec, tc.bad), "the value is written once")
-			_, diags := parseFull(t, tc.spec)
-			_, equivalentDiags := parseFull(t, strings.ReplaceAll(tc.spec, tc.bad, ""))
+			require.Equal(t, 1, strings.Count(testCase.spec, testCase.bad), "the value is written once")
+			_, diags := parseFull(t, testCase.spec)
+			_, equivalentDiags := parseFull(t, strings.ReplaceAll(testCase.spec, testCase.bad, ""))
 
-			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, tc.at), "refused where written: %+v", diags)
+			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, testCase.at), "refused where written: %+v", diags)
 			claims, twinClaims := openapitest.MessagesSayingKept(diags), openapitest.MessagesSayingKept(equivalentDiags)
 			for _, claim := range claims {
 				assert.Contains(t, twinClaims, claim, "what is claimed is claimed of the twin too")

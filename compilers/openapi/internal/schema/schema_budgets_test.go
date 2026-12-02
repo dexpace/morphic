@@ -41,17 +41,17 @@ components:
 		{"at the budget", 3, false},
 		{"one member past the budget", 2, true},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			lowerer, _ := schema.LoweredFor(t, spec)
-			lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(tc.limit)}
+			lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(testCase.limit)}
 
 			diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 
 			node := typeByName(lowerer.Document(t), "E")
 			require.NotNil(t, node)
-			if !tc.refused {
+			if !testCase.refused {
 				openapitest.RequireNoErrorDiags(t, diags)
 				enum, ok := node.(*ir.Enum)
 				require.True(t, ok)

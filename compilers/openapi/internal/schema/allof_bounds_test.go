@@ -39,7 +39,7 @@ func redeclared(t *testing.T, a, b string) (ir.Property, *ir.Document, []ir.Diag
 // to be kept: a fixture declaring only the tighter first passes on that code.
 func TestAllOf_ABoundTakesItsTightestValueInEitherOrder(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name            string
 		looser, tighter string
 		want            *ir.Constraints
@@ -85,12 +85,12 @@ func TestAllOf_ABoundTakesItsTightestValueInEitherOrder(t *testing.T) {
 			&ir.Constraints{MultipleOf: new(ir.BigVal("12"))},
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			for _, order := range [][2]string{{tc.looser, tc.tighter}, {tc.tighter, tc.looser}} {
+			for _, order := range [][2]string{{testCase.looser, testCase.tighter}, {testCase.tighter, testCase.looser}} {
 				property, _, diags := redeclared(t, order[0], order[1])
 
-				assert.Equal(t, tc.want, property.Constraints)
+				assert.Equal(t, testCase.want, property.Constraints)
 				assert.Empty(t, diags, "a bound the field implies is no disagreement")
 				assert.Empty(t, property.Unmodeled, "and nothing of it is lost")
 			}
@@ -109,7 +109,7 @@ func TestAllOf_ANodesBoundsReachTheFieldInEitherOrder(t *testing.T) {
 	tuple := func(extra string) string { return "{type: array, prefixItems: [{type: string}]" + extra + "}" }
 	custom := func(extra string) string { return "{type: string, format: x-custom" + extra + "}" }
 	lo, hi := new(int64(1)), new(int64(5))
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name   string
 		a, b   string
 		want   *ir.Constraints
@@ -123,15 +123,15 @@ func TestAllOf_ANodesBoundsReachTheFieldInEitherOrder(t *testing.T) {
 		{name: "a scalar adding a bound", a: custom(""), b: custom(", maxLength: 5"), want: &ir.Constraints{MaxLength: hi}},
 		{name: "two scalars each adding a bound", a: custom(", minLength: 1"), b: custom(", maxLength: 5"), want: &ir.Constraints{MinLength: lo, MaxLength: hi}, minted: true},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			for _, order := range [][2]string{{tc.a, tc.b}, {tc.b, tc.a}} {
+			for _, order := range [][2]string{{testCase.a, testCase.b}, {testCase.b, testCase.a}} {
 				property, doc, diags := redeclared(t, order[0], order[1])
 
 				typeDef, ok := doc.Types[property.Type.Target]
 				require.True(t, ok, "the field's type is in the document")
-				assert.Equal(t, tc.want, openapitest.NodeConstraints(t, typeDef))
-				assert.Contains(t, string(property.Type.Target), map[bool]string{true: "type/composed/", false: "type/anonymous/"}[tc.minted])
+				assert.Equal(t, testCase.want, openapitest.NodeConstraints(t, typeDef))
+				assert.Contains(t, string(property.Type.Target), map[bool]string{true: "type/composed/", false: "type/anonymous/"}[testCase.minted])
 				assert.Empty(t, diags)
 				assert.Empty(t, property.Unmodeled)
 			}
@@ -152,7 +152,7 @@ func TestAllOf_ANodeHoldingMoreThanBoundsIsAdoptedInEitherOrder(t *testing.T) {
 	mapOf := func(extra string) string { return "{type: object, additionalProperties: {type: string}" + extra + "}" }
 	tuple := func(extra string) string { return "{type: array, prefixItems: [{type: string}]" + extra + "}" }
 	custom := func(extra string) string { return "{type: string, format: x-custom" + extra + "}" }
-	for _, tc := range []struct{ name, a, b string }{
+	for _, testCase := range []struct{ name, a, b string }{
 		{"two lists meeting, one deprecated", list(", minItems: 1, deprecated: true"), list(", maxItems: 5")},
 		{"two lists meeting, one with XML hints", list(", minItems: 1, xml: {wrapped: true}"), list(", maxItems: 5")},
 		{"a narrower list and a broader one deprecated", list(", minItems: 1, maxItems: 5"), list(", minItems: 1, deprecated: true")},
@@ -160,10 +160,10 @@ func TestAllOf_ANodeHoldingMoreThanBoundsIsAdoptedInEitherOrder(t *testing.T) {
 		{"two tuples meeting, one deprecated", tuple(", minItems: 1, deprecated: true"), tuple(", maxItems: 5")},
 		{"two scalars meeting, one deprecated", custom(", minLength: 1, deprecated: true"), custom(", maxLength: 5")},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			built := make([]ir.TypeDef, 0, 2)
-			for _, order := range [][2]string{{tc.a, tc.b}, {tc.b, tc.a}} {
+			for _, order := range [][2]string{{testCase.a, testCase.b}, {testCase.b, testCase.a}} {
 				property, doc, diags := redeclared(t, order[0], order[1])
 
 				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/v"), property.Type.Target)
@@ -191,15 +191,15 @@ func TestAllOf_ANodeHoldingMoreThanBoundsIsAdoptedInEitherOrder(t *testing.T) {
 // wrote the bound or the one giving the default did.
 func TestAllOf_ADefaultABoundOnThePropertyRefusesIsKeptInEitherOrder(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct{ valued, other string }{
+	for name, testCase := range map[string]struct{ valued, other string }{
 		"another's bound": {"{type: string, default: hello}", "{type: string, maxLength: 3}"},
 		"its own bound":   {"{type: string, maxLength: 3, default: hello}", "{type: string}"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			for _, order := range []struct{ a, b, kept string }{
-				{tc.valued, tc.other, "/components/schemas/T/allOf/0/properties/v"},
-				{tc.other, tc.valued, "/components/schemas/T/allOf/1/properties/v"},
+				{testCase.valued, testCase.other, "/components/schemas/T/allOf/0/properties/v"},
+				{testCase.other, testCase.valued, "/components/schemas/T/allOf/1/properties/v"},
 			} {
 				property, _, diags := redeclared(t, order.a, order.b)
 
@@ -269,7 +269,7 @@ func TestAllOf_ACountNoFieldStatesIsKeptInEitherOrder(t *testing.T) {
 // want is the kept entry's JSON.
 func TestAllOf_TheBindingCountIsKeptInEveryOrder(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, typ, keyword string
 		counts             []string
 		want               string
@@ -279,23 +279,23 @@ func TestAllOf_TheBindingCountIsKeptInEveryOrder(t *testing.T) {
 		{"three minima", "string", "minLength", []string{"99999999999999999999", "88888888888888888888", "77777777777777777777"},
 			"99999999999999999999"},
 	} {
-		for _, order := range permutations(len(tc.counts)) {
+		for _, order := range permutations(len(testCase.counts)) {
 			entries := make([]string, len(order))
 			for k, i := range order {
-				entries[k] = "{" + tc.keyword + ": " + tc.counts[i] + "}"
+				entries[k] = "{" + testCase.keyword + ": " + testCase.counts[i] + "}"
 			}
 			for _, beside := range []bool{false, true} {
-				spec := "    T: {type: " + tc.typ + ", allOf: [" + strings.Join(entries, ", ") + "]}\n"
+				spec := "    T: {type: " + testCase.typ + ", allOf: [" + strings.Join(entries, ", ") + "]}\n"
 				if beside {
-					spec = "    T: {type: " + tc.typ + ", " + entries[0][1:len(entries[0])-1] + ", allOf: [" +
+					spec = "    T: {type: " + testCase.typ + ", " + entries[0][1:len(entries[0])-1] + ", allOf: [" +
 						strings.Join(entries[1:], ", ") + "]}\n"
 				}
 				doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(spec))
 				openapitest.RequireNoErrorDiags(t, diags)
 				um := typeByName(doc, "T").Common().Unmodeled
-				require.Equal(t, []string{"openapi:" + tc.keyword}, unmodeledKeys(um), "%s %v %v", tc.name, order, beside)
-				assert.Equal(t, tc.want, string(um["openapi:"+tc.keyword].Value), "%s %v %v", tc.name, order, beside)
-				assert.Len(t, diags, 1, "%s %v %v: one report", tc.name, order, beside)
+				require.Equal(t, []string{"openapi:" + testCase.keyword}, unmodeledKeys(um), "%s %v %v", testCase.name, order, beside)
+				assert.Equal(t, testCase.want, string(um["openapi:"+testCase.keyword].Value), "%s %v %v", testCase.name, order, beside)
+				assert.Len(t, diags, 1, "%s %v %v: one report", testCase.name, order, beside)
 			}
 		}
 	}

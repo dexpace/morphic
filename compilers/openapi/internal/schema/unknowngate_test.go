@@ -213,7 +213,7 @@ func TestAliasGate_ATakenKeyLowersToTheTarget(t *testing.T) {
 	draft04 := gateDialect{"3.1.0", "http://json-schema.org/draft-04/schema#"}
 	draft07 := gateDialect{"3.1.0", "http://json-schema.org/draft-07/schema#"}
 	draft2019 := gateDialect{"3.1.0", "https://json-schema.org/draft/2019-09/schema"}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name     string
 		dialect  gateDialect
 		key      string
@@ -226,11 +226,11 @@ func TestAliasGate_ATakenKeyLowersToTheTarget(t *testing.T) {
 	} {
 		for _, position := range []gatePosition{gatePositions[0], gatePositions[2], gatePositions[3], gatePositions[6]} {
 			for _, target := range []string{stringTarget, objectTarget} {
-				t.Run(tc.name+" at "+position.name+" over "+target, func(t *testing.T) {
+				t.Run(testCase.name+" at "+position.name+" over "+target, func(t *testing.T) {
 					t.Parallel()
-					holdGateToKeeper(t, target, tc.dialect, position, tc.key, tc.spelling)
-					doc, _ := parseFull(t, gateDocument(target, tc.dialect, position, "{$ref: '#/components/schemas/T', "+tc.spelling+"}"))
-					assert.False(t, keptFrom(doc, position.at.AppendToken(tc.key)), "nothing keeps %s", tc.key)
+					holdGateToKeeper(t, target, testCase.dialect, position, testCase.key, testCase.spelling)
+					doc, _ := parseFull(t, gateDocument(target, testCase.dialect, position, "{$ref: '#/components/schemas/T', "+testCase.spelling+"}"))
+					assert.False(t, keptFrom(doc, position.at.AppendToken(testCase.key)), "nothing keeps %s", testCase.key)
 				})
 			}
 		}
@@ -273,17 +273,17 @@ func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position
 func TestAliasGate_AFindingAloneHoistsNoAlias(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/T'"
-	for _, tc := range []struct{ spelling, kept string }{
+	for _, testCase := range []struct{ spelling, kept string }{
 		{"example: .nan", ""}, {"unknownWord: .nan", ""}, {"dependentRequired: {a: [.nan]}", ""},
 		{"xml: {x-k: .nan}", ", xml: {}"}, {"discriminator: {propertyName: k, x-k: .nan}", ", discriminator: {propertyName: k}"},
 	} {
 		for _, position := range gatePositions {
-			t.Run(tc.spelling+" at "+position.name, func(t *testing.T) {
+			t.Run(testCase.spelling+" at "+position.name, func(t *testing.T) {
 				t.Parallel()
 				document := func(written string) string {
 					return gateDocument(stringTarget, gateDialect{"3.1.0", ""}, position, written)
 				}
-				holdFindingAlone(t, document(ref+", "+tc.spelling+"}"), document(ref+tc.kept+"}"), position.at, true)
+				holdFindingAlone(t, document(ref+", "+testCase.spelling+"}"), document(ref+testCase.kept+"}"), position.at, true)
 			})
 		}
 	}
@@ -329,7 +329,7 @@ func TestAliasGate_AnObjectTargetHoldsWhatIsKeptAlone(t *testing.T) {
 	const ref = "{$ref: '#/components/schemas/T'"
 	own := gateDialect{"3.1.0", ""}
 	positions := []gatePosition{gatePositions[0], gatePositions[1], gatePositions[3], gatePositions[4], gatePositions[5]}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		spelling string
 		reported bool
 	}{
@@ -337,10 +337,10 @@ func TestAliasGate_AnObjectTargetHoldsWhatIsKeptAlone(t *testing.T) {
 		{"description: ''", false}, {"deprecated: false", false},
 	} {
 		for _, position := range positions {
-			t.Run(tc.spelling+" at "+position.name, func(t *testing.T) {
+			t.Run(testCase.spelling+" at "+position.name, func(t *testing.T) {
 				t.Parallel()
 				document := func(written string) string { return gateDocument(objectTarget, own, position, written) }
-				holdFindingAlone(t, document(ref+", "+tc.spelling+"}"), document(ref+"}"), position.at, tc.reported)
+				holdFindingAlone(t, document(ref+", "+testCase.spelling+"}"), document(ref+"}"), position.at, testCase.reported)
 			})
 		}
 	}

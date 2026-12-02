@@ -248,13 +248,13 @@ func TestPropertyAnnotations_KeptWhenAnOutsideRefNamesTheProperty(t *testing.T) 
 	t.Parallel()
 	owner := "    A: {type: object, properties: {p: " + openapitest.InlineProbeBody + "}}\n"
 	outsider := "    Outsider: {$ref: '#/components/schemas/A/properties/p'}\n"
-	for _, tc := range []struct{ name, spec string }{
+	for _, testCase := range []struct{ name, spec string }{
 		{"reference declared first", openapitest.ComponentSpec(outsider + owner)},
 		{"reference declared last", openapitest.ComponentSpec(owner + outsider)},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, tc.spec)
+			doc, diags := parseFull(t, testCase.spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			model, ok := doc.Types[componentID("A")].(*ir.Model)

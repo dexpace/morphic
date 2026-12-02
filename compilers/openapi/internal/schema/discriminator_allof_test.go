@@ -126,11 +126,11 @@ func TestAllOf_ExtensionSubtypeIsTaggedOnlyByAMapping(t *testing.T) {
 	const subtypes = `%[1]sCat: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object, properties: {purr: {type: string}}}
 %[1]sDog: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object, properties: {bark: {type: string}}}
 `
-	for _, tc := range []struct{ name, host, section string }{
+	for _, testCase := range []struct{ name, host, section string }{
 		{"a root extension", "x-lib", "x-lib:\n" + fmt.Sprintf(subtypes, "  ")},
 		{"another component kind", "components/x-shared", "  x-shared:\n" + fmt.Sprintf(subtypes, "    ")},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(fmt.Sprintf(`    Holder:
       type: object
@@ -146,11 +146,11 @@ func TestAllOf_ExtensionSubtypeIsTaggedOnlyByAMapping(t *testing.T) {
         propertyName: kind
         mapping:
           cat: '#/%[1]s/Cat'
-`, tc.host))+tc.section)
+`, testCase.host))+testCase.section)
 			assert.Empty(t, diags)
 
-			cat := ir.TypeID("type/anonymous/" + tc.host + "/Cat")
-			dog := ir.TypeID("type/anonymous/" + tc.host + "/Dog")
+			cat := ir.TypeID("type/anonymous/" + testCase.host + "/Cat")
+			dog := ir.TypeID("type/anonymous/" + testCase.host + "/Dog")
 			assert.Empty(t, cmp.Diff(map[ir.TypeID]string{cat: "cat", dog: ""}, discriminatorValues(t, doc, cat, dog)),
 				"the mapping tags Cat, and no name is implicit for Dog (-want +got)")
 			pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
@@ -474,13 +474,13 @@ func TestAllOf_DiscriminatorAliasTagIsOrderInvariant(t *testing.T) {
 	const alpha = "          alpha: '#/components/schemas/Dog'\n"
 	const zulu = "          zulu: '#/components/schemas/Dog'\n"
 
-	for _, tc := range []struct{ name, mapping string }{
+	for _, testCase := range []struct{ name, mapping string }{
 		{"zulu first", zulu + alpha},
 		{"alpha first", alpha + zulu},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(base+tc.mapping+sub))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(base+testCase.mapping+sub))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			dog, ok := doc.Types[componentID("Dog")].(*ir.Model)

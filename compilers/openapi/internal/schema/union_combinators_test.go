@@ -72,20 +72,20 @@ func TestUnionCombinators_CoDeclaredKeepsTheBoundsWrittenBesideIt(t *testing.T) 
 			wantKept: []string{"openapi:oneOf"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(tc.schemas))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(testCase.schemas))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			sc, ok := typeByName(doc, "A").(*ir.Scalar)
 			require.True(t, ok, "the preserved union hoists an alias over the shared primitive")
-			entry, ok := sc.Unmodeled[tc.unionKey]
+			entry, ok := sc.Unmodeled[testCase.unionKey]
 			require.True(t, ok, "and keeps the union on it")
-			assert.Equal(t, tc.reason, entry.Reason)
+			assert.Equal(t, testCase.reason, entry.Reason)
 			require.NotNil(t, sc.Constraints, "while keeping the bounds written beside it")
-			assert.Empty(t, cmp.Diff(tc.want, *sc.Constraints))
-			assert.Equal(t, tc.wantKept, unmodeledKeys(sc.Unmodeled),
+			assert.Empty(t, cmp.Diff(testCase.want, *sc.Constraints))
+			assert.Equal(t, testCase.wantKept, unmodeledKeys(sc.Unmodeled),
 				"the union is the only entry kept on the node")
 		})
 	}

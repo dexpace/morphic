@@ -180,7 +180,7 @@ func loweringWithoutRefs(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, 
 func TestEntryKept_AFailedRefLowersAsItsEntryWithoutIt(t *testing.T) {
 	t.Parallel()
 	const ghost = "$ref: '#/components/schemas/Ghost', "
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		schema string
 		refs   int
 	}{
@@ -195,8 +195,8 @@ func TestEntryKept_AFailedRefLowersAsItsEntryWithoutIt(t *testing.T) {
 			"{$ref: '#/components/schemas/A', minLength: 2}]}", 2},
 	} {
 		const obj = "    Obj: {type: object, properties: {b: {type: string}}}\n"
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", obj+"    S: "+tc.schema+"\n"))
-		twinSchema := tc.schema
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", obj+"    S: "+testCase.schema+"\n"))
+		twinSchema := testCase.schema
 		for _, ref := range []string{ghost, "$ref: '#/components/schemas/A', ", "$ref: '#/components/schemas/A'", "$ref: '#/components/schemas/B'"} {
 			twinSchema = strings.ReplaceAll(twinSchema, ref, "")
 		}
@@ -204,7 +204,7 @@ func TestEntryKept_AFailedRefLowersAsItsEntryWithoutIt(t *testing.T) {
 		got, refs := loweringWithoutRefs(t, doc, diags, "S")
 		want, _ := loweringWithoutRefs(t, equivalent, equivalentDiags, "S")
 		assert.Equal(t, want, got, "%s lowers as %s", name, twinSchema)
-		assert.Equal(t, tc.refs, refs, "%s keeps each reference once", name)
+		assert.Equal(t, testCase.refs, refs, "%s keeps each reference once", name)
 		if model, isModel := typeByName(doc, "S").(*ir.Model); isModel && name == "each keyword beside it" {
 			assert.Equal(t, []string{"b"}, model.Requires, "its required list reads on the model")
 		}

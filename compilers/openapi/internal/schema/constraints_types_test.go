@@ -162,15 +162,15 @@ func TestConstraints_ABoundIsReadWhereItsTypeTakesIt(t *testing.T) {
 		"integer as an instant": {"integer", "type: integer, format: unixtime", true},
 	}
 	for keyword, takers := range boundTypes {
-		for name, tc := range shapes {
+		for name, testCase := range shapes {
 			t.Run(keyword+"/"+name, func(t *testing.T) {
 				t.Parallel()
-				doc, diags := parseFull(t, atEverySite("3.1.0", "{"+tc.shape+", "+keyword+": "+boundLiteral(keyword)+"}"))
+				doc, diags := parseFull(t, atEverySite("3.1.0", "{"+testCase.shape+", "+keyword+": "+boundLiteral(keyword)+"}"))
 				openapitest.RequireNoErrorDiags(t, diags)
-				taken := slices.Contains(takers, tc.typ)
+				taken := slices.Contains(takers, testCase.typ)
 				for _, site := range sitesOf(t, doc) {
 					infos := diagsAtPointer(diags, diag.DegradedConstruct, site.pointer)
-					if taken && tc.otherKind {
+					if taken && testCase.otherKind {
 						assert.False(t, site.holds(keyword), site.pointer)
 						assert.Equal(t, 1, site.keeps(keyword), site.pointer)
 						assert.Empty(t, infos, site.pointer)
@@ -262,7 +262,7 @@ func TestConstraints_AReferenceOutcomeReadsByTheTypesItNames(t *testing.T) {
 		"    Node: {$dynamicAnchor: node, type: string}\n"
 	stringReference := "'#/components/schemas/Str'"
 	arr := "'#/components/schemas/Arr'"
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		held, kept   []string
 	}{
@@ -277,16 +277,16 @@ func TestConstraints_AReferenceOutcomeReadsByTheTypesItNames(t *testing.T) {
 		{"a refinement with a type", "{type: array, allOf: [{$ref: " + arr + "}], minLength: 1, maxItems: 2}",
 			[]string{"maxItems"}, []string{"minLength"}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, atEverySite("3.1.0", tc.schema)+targets)
+			doc, diags := parseFull(t, atEverySite("3.1.0", testCase.schema)+targets)
 			openapitest.RequireNoErrorDiags(t, diags)
 			for _, site := range sitesOf(t, doc) {
-				for _, keyword := range tc.held {
+				for _, keyword := range testCase.held {
 					assert.True(t, site.holds(keyword) || heldCount(site, keyword), "%s %s", site.pointer, keyword)
 					assert.Zero(t, site.keeps(keyword), "%s %s", site.pointer, keyword)
 				}
-				for _, keyword := range tc.kept {
+				for _, keyword := range testCase.kept {
 					assert.False(t, site.holds(keyword), "%s %s", site.pointer, keyword)
 					assert.Equal(t, 1, site.keeps(keyword), "%s %s", site.pointer, keyword)
 					message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, site.pointer)
@@ -399,7 +399,7 @@ func TestConstraints_ACarrierOwningItsNodeHoldsNoBound(t *testing.T) {
 // either way (GitHub #1924, #1988).
 func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		schema string
 		held   *ir.Constraints
 		// kept is the key the node keeps the bound under where it holds none,
@@ -428,39 +428,39 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 		{schema: "{enum: [a, 1], minLength: 1}", held: &ir.Constraints{MinLength: new(int64(1))}, besides: "union of literals"},
 		{schema: "{type: string, enum: [a, bb], allOf: [{maxLength: 9}]}", held: &ir.Constraints{MaxLength: new(int64(9))}, under: "/allOf/0"},
 	} {
-		doc, diags := parseFull(t, atEverySite("3.1.0", tc.schema))
+		doc, diags := parseFull(t, atEverySite("3.1.0", testCase.schema))
 		openapitest.RequireNoErrorDiags(t, diags)
 		for _, site := range sitesOf(t, doc) {
-			require.NotNil(t, site.node, "%s: %s owns its node", tc.schema, site.pointer)
-			if tc.held != nil {
-				assert.Equal(t, tc.held, heldBounds(site.node), "%s: %s", tc.schema, site.pointer)
+			require.NotNil(t, site.node, "%s: %s owns its node", testCase.schema, site.pointer)
+			if testCase.held != nil {
+				assert.Equal(t, testCase.held, heldBounds(site.node), "%s: %s", testCase.schema, site.pointer)
 				keys := slices.Collect(maps.Keys(site.node.Common().Unmodeled))
-				if tc.union != "" {
-					assert.Equal(t, []string{tc.union}, keys, "%s: %s keeps the union once", tc.schema, site.pointer)
+				if testCase.union != "" {
+					assert.Equal(t, []string{testCase.union}, keys, "%s: %s keeps the union once", testCase.schema, site.pointer)
 				} else {
-					assert.Empty(t, keys, "%s: %s", tc.schema, site.pointer)
+					assert.Empty(t, keys, "%s: %s", testCase.schema, site.pointer)
 				}
-				assert.Nil(t, site.held, "%s: the carrier at %s", tc.schema, site.pointer)
+				assert.Nil(t, site.held, "%s: the carrier at %s", testCase.schema, site.pointer)
 				reported := diagsAtPointer(diags, diag.DegradedConstruct, site.pointer)
-				if tc.besides != "" && len(reported) == 1 && strings.Contains(reported[0].Message, tc.besides) {
+				if testCase.besides != "" && len(reported) == 1 && strings.Contains(reported[0].Message, testCase.besides) {
 					reported = nil
 				}
-				assert.Empty(t, reported, "%s: %s", tc.schema, site.pointer)
-				if tc.under != "" {
-					assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, site.pointer+tc.under), "%s: %s%s", tc.schema, site.pointer, tc.under)
+				assert.Empty(t, reported, "%s: %s", testCase.schema, site.pointer)
+				if testCase.under != "" {
+					assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, site.pointer+testCase.under), "%s: %s%s", testCase.schema, site.pointer, testCase.under)
 				}
 				continue
 			}
-			assert.Nil(t, site.held, "%s: the carrier at %s", tc.schema, site.pointer)
-			assert.Nil(t, heldBounds(site.node), "%s: %s", tc.schema, site.pointer)
-			assert.Equal(t, 1, site.keeps(tc.kept), "%s: %s", tc.schema, site.pointer)
+			assert.Nil(t, site.held, "%s: the carrier at %s", testCase.schema, site.pointer)
+			assert.Nil(t, heldBounds(site.node), "%s: %s", testCase.schema, site.pointer)
+			assert.Equal(t, 1, site.keeps(testCase.kept), "%s: %s", testCase.schema, site.pointer)
 			var reports int
-			for _, diagnostic := range diagsAtPointer(diags, diag.DegradedConstruct, site.pointer+tc.under) {
-				if strings.Contains(diagnostic.Message, tc.bound) {
+			for _, diagnostic := range diagsAtPointer(diags, diag.DegradedConstruct, site.pointer+testCase.under) {
+				if strings.Contains(diagnostic.Message, testCase.bound) {
 					reports++
 				}
 			}
-			assert.Equal(t, 1, reports, "%s: %s", tc.schema, site.pointer)
+			assert.Equal(t, 1, reports, "%s: %s", testCase.schema, site.pointer)
 		}
 	}
 }
@@ -473,22 +473,22 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 // nor a composed Model reads it.
 func TestConstraints_AnEntryReadsTheBoundsItsOwnTypeTakes(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ schema, keyword, entry string }{
+	for _, testCase := range []struct{ schema, keyword, entry string }{
 		{"{allOf: [{type: string, minimum: 1}, {type: string, minimum: 2}]}", "minimum", "openapi:allOf/1"},
 		{"{allOf: [{type: string, minimum: 2}, {type: string, minimum: 1}]}", "minimum", "openapi:allOf/0"},
 		{"{type: [string, integer], format: x-mine, allOf: [{type: string, minimum: 1}]}", "minimum", "openapi:allOf/0"},
 		{"{allOf: [{$ref: '#/components/schemas/O'}, {type: object, properties: {a: {type: string}}, maxLength: 3}]}",
 			"maxLength", "openapi:maxLength"},
 	} {
-		doc, diags := parseFull(t, atEverySite("3.1.0", tc.schema)+"    O: {properties: {o: {type: string}}}\n")
+		doc, diags := parseFull(t, atEverySite("3.1.0", testCase.schema)+"    O: {properties: {o: {type: string}}}\n")
 		openapitest.RequireNoErrorDiags(t, diags)
 		for id, typeDef := range doc.Types {
-			assert.False(t, boundField(heldBounds(typeDef), tc.keyword), "%s: %s", tc.schema, id)
+			assert.False(t, boundField(heldBounds(typeDef), testCase.keyword), "%s: %s", testCase.schema, id)
 		}
 		for _, site := range sitesOf(t, doc) {
-			assert.False(t, site.holds(tc.keyword), "%s: %s", tc.schema, site.pointer)
+			assert.False(t, site.holds(testCase.keyword), "%s: %s", testCase.schema, site.pointer)
 		}
-		assert.Contains(t, marshalForTest(t, doc), `"`+tc.entry+`"`, tc.schema)
+		assert.Contains(t, marshalForTest(t, doc), `"`+testCase.entry+`"`, testCase.schema)
 	}
 }
 

@@ -71,7 +71,7 @@ func TestTagReadings_ValueReadsAClosedSetOfStrings(t *testing.T) {
 	nullable := func(id ir.TypeID) ir.TypeRef { return ir.TypeRef{Target: id, Nullable: true} }
 	base := ir.TypeRegistry{"type/a": lit("type/a", "a"), "type/b": lit("type/b", "b"), "type/c": lit("type/c", "c"),
 		"type/str": &ir.Primitive{ID: "type/str", PrimitiveKind: ir.PrimitiveString}}
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		node ir.TypeDef
 		want []string // nil where none is bounded
 		null bool
@@ -105,17 +105,17 @@ func TestTagReadings_ValueReadsAClosedSetOfStrings(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			reg := ir.TypeRegistry{"type/x": tc.node,
+			reg := ir.TypeRegistry{"type/x": testCase.node,
 				"type/inner":   unionOf("type/inner", true, to("type/b"), to("type/c")),
 				"type/aliased": &ir.Scalar{ID: "type/aliased", Base: &ir.TypeRef{Target: "type/inner"}}}
 			maps.Copy(reg, base)
 			got := valueOf(newReadings(t), aliasedTypesOf(reg), to("type/x"))
-			assert.Equal(t, tc.want != nil, got.closed)
-			if tc.want != nil {
-				assert.Equal(t, tc.want, got.strings)
+			assert.Equal(t, testCase.want != nil, got.closed)
+			if testCase.want != nil {
+				assert.Equal(t, testCase.want, got.strings)
 			}
-			assert.Equal(t, tc.null, got.null)
-			assert.Equal(t, len(tc.want) > 0 && !tc.null, got.fixesTags())
+			assert.Equal(t, testCase.null, got.null)
+			assert.Equal(t, len(testCase.want) > 0 && !testCase.null, got.fixesTags())
 		})
 	}
 }
@@ -277,7 +277,7 @@ func TestTagReadings_MemberMeetsEveryDeclaration(t *testing.T) {
 		return ir.FlatProperty{PropertyDecl: taken, Overridden: overridden}
 	}
 	const stringTypeID = "type/primitive/string"
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		p    ir.FlatProperty
 		want []string // nil for no pin
 	}{
@@ -293,10 +293,10 @@ func TestTagReadings_MemberMeetsEveryDeclaration(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := newReadings(t).member(aliasedTypesOf(reg), tc.p)
-			assert.Equal(t, tc.want != nil, got.fixesTags())
-			if tc.want != nil {
-				assert.Equal(t, tc.want, got.strings)
+			got := newReadings(t).member(aliasedTypesOf(reg), testCase.p)
+			assert.Equal(t, testCase.want != nil, got.fixesTags())
+			if testCase.want != nil {
+				assert.Equal(t, testCase.want, got.strings)
 			}
 		})
 	}
@@ -318,7 +318,7 @@ func TestTagReadings_ObjectMeetsWhatAComposedUnionAdmits(t *testing.T) {
 		"type/va": pinned("type/va", "type/a"), "type/vb": pinned("type/vb", "type/b"), "type/vc": pinned("type/vc", "type/c"), "type/vs": pinned("type/vs", "type/str"),
 		"type/none": &ir.Model{ID: "type/none"},
 	}
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		own     ir.TypeID // the object's own declaration's type, "" for none
 		union   *ir.Union
 		want    []string // nil for any
@@ -339,7 +339,7 @@ func TestTagReadings_ObjectMeetsWhatAComposedUnionAdmits(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			typeRegistry := ir.TypeRegistry{"type/u": tc.union, "type/au": &ir.Scalar{ID: "type/au", Base: &ir.TypeRef{Target: "type/u"}},
+			typeRegistry := ir.TypeRegistry{"type/u": testCase.union, "type/au": &ir.Scalar{ID: "type/au", Base: &ir.TypeRef{Target: "type/u"}},
 				"type/inner":     unionOf("type/inner", false, to("type/vb"), to("type/vc")),
 				"type/innerac":   unionOf("type/innerac", true, to("type/va"), to("type/vc")),
 				"type/composing": &ir.Model{ID: "type/composing", Mixins: []ir.TypeRef{to("type/innerac")}},
@@ -347,20 +347,20 @@ func TestTagReadings_ObjectMeetsWhatAComposedUnionAdmits(t *testing.T) {
 				"type/avc":       &ir.Scalar{ID: "type/avc", Base: &ir.TypeRef{Target: "type/vc"}}}
 			maps.Copy(typeRegistry, reg)
 			composed := ir.TypeID("type/u")
-			if tc.through {
+			if testCase.through {
 				composed = "type/au"
 			}
 			model := &ir.Model{ID: "type/m", Mixins: []ir.TypeRef{to(composed)}}
-			if tc.own != "" {
-				model.Properties = []ir.Property{{ID: "property/m", Name: ir.Naming{Source: "kind"}, Type: to(tc.own)}}
+			if testCase.own != "" {
+				model.Properties = []ir.Property{{ID: "property/m", Name: ir.Naming{Source: "kind"}, Type: to(testCase.own)}}
 			}
 			typeRegistry["type/m"] = model
 			flat := ir.FlattenedProperties(typeRegistry, "type/m")
 			flatProperty, declared := flatMember(flat, "kind")
 			got := newReadings(t).object(aliasedTypesOf(typeRegistry), flat, flatProperty, declared, "kind")
-			assert.Equal(t, tc.want != nil, got.closed)
-			if tc.want != nil {
-				assert.Equal(t, tc.want, got.strings)
+			assert.Equal(t, testCase.want != nil, got.closed)
+			if testCase.want != nil {
+				assert.Equal(t, testCase.want, got.strings)
 			}
 		})
 	}

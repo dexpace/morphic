@@ -129,30 +129,30 @@ func TestDiscriminatorMapping_InlineTargetResolvesInEitherOrder(t *testing.T) {
 			"type/anonymous" + pathsBase, "type/anonymous" + pathsTarget, false},
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			first, diags := parseFull(t, tc.spec(tc.base+tc.owner))
+			first, diags := parseFull(t, testCase.spec(testCase.base+testCase.owner))
 			openapitest.RequireNoErrorDiags(t, diags)
-			last, diags := parseFull(t, tc.spec(tc.owner+tc.base))
+			last, diags := parseFull(t, testCase.spec(testCase.owner+testCase.base))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			for _, doc := range []*ir.Document{first, last} {
-				base, ok := doc.Types[tc.baseID].(*ir.Model)
+				base, ok := doc.Types[testCase.baseID].(*ir.Model)
 				require.True(t, ok, "the discriminator base is a model")
 				require.NotNil(t, base.Discriminator)
 
-				subtype, ok := doc.Types[tc.targetID].(*ir.Model)
+				subtype, ok := doc.Types[testCase.targetID].(*ir.Model)
 				require.True(t, ok, "the mapping target is a model")
 
-				if tc.wantDefault {
-					assert.Equal(t, tc.targetID, base.Discriminator.Default)
+				if testCase.wantDefault {
+					assert.Equal(t, testCase.targetID, base.Discriminator.Default)
 					// defaultMapping is the fallback for a tag the mapping does not
 					// recognize, so it names no tag for its target, and an inline
 					// subtype has no name to imply one (GitHub #517).
 					assert.Empty(t, subtype.DiscriminatorValue)
 				} else {
-					assert.Equal(t, tc.targetID, base.Discriminator.Mapping["woofer"])
+					assert.Equal(t, testCase.targetID, base.Discriminator.Mapping["woofer"])
 					assert.Equal(t, "woofer", subtype.DiscriminatorValue)
 				}
 			}
@@ -279,7 +279,7 @@ func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 		}, func(i int) ir.TypeID { return componentID(fmt.Sprintf("C%d", i)) }},
 	}
 	for _, kind := range kinds {
-		for _, tc := range []struct {
+		for _, testCase := range []struct {
 			name  string
 			links int
 			want  ir.TypeID
@@ -288,22 +288,22 @@ func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 			{"as long as the cap", hopCap, componentID("Dog"), "woofer"},
 			{"beyond the cap", hopCap + 1, kind.at(hopCap), "Dog"},
 		} {
-			t.Run(kind.name+"/"+tc.name, func(t *testing.T) {
+			t.Run(kind.name+"/"+testCase.name, func(t *testing.T) {
 				t.Parallel()
 				spec := "    Pet:\n      type: object\n      required: [kind]\n      properties: {kind: {type: string}}\n" +
 					"      discriminator: {propertyName: kind, mapping: {woofer: " + kind.first + "}}\n" +
 					"    Dog: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object, properties: {woof: {type: string}}}\n" +
-					kind.chain(tc.links)
+					kind.chain(testCase.links)
 
 				doc, diags := parseFull(t, openapitest.ComponentSpec(spec))
 
 				openapitest.RequireNoErrorDiags(t, diags)
 				mapping := discriminatorOf(t, doc, componentID("Pet")).Mapping
-				assert.Equal(t, tc.want, mapping["woofer"], "the first is %d $refs above Dog", tc.links)
+				assert.Equal(t, testCase.want, mapping["woofer"], "the first is %d $refs above Dog", testCase.links)
 				assert.Equal(t, componentID("Pet"), mapping["Pet"], "the base routes itself by its name")
 				dog, ok := doc.Types[componentID("Dog")].(*ir.Model)
 				require.True(t, ok)
-				assert.Equal(t, tc.tag, dog.DiscriminatorValue, "a key, or Dog's name where none reaches it")
+				assert.Equal(t, testCase.tag, dog.DiscriminatorValue, "a key, or Dog's name where none reaches it")
 			})
 		}
 	}
@@ -362,11 +362,11 @@ func TestDiscriminatorMapping_ABrokenChainDrawsOnlyItsRefsError(t *testing.T) {
 		}, []string{"error openapi/unresolved-ref /components/schemas/B/$defs/Broken",
 			"error openapi/unresolved-ref /components/schemas/C/allOf/0"}, ownAndC},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			for _, reversed := range []bool{false, true} {
-				doc, diags := parseFull(t, rawSpec(tc.version, tc.blocks, "", reversed))
+				doc, diags := parseFull(t, rawSpec(testCase.version, testCase.blocks, "", reversed))
 				var got []string
 				for _, diagnostic := range append(diags, validated(t, doc)...) {
 					if diagnostic.Severity == ir.SeverityError {
@@ -374,8 +374,8 @@ func TestDiscriminatorMapping_ABrokenChainDrawsOnlyItsRefsError(t *testing.T) {
 					}
 				}
 				slices.Sort(got)
-				assert.Equal(t, tc.want, got, "reversed %t", reversed)
-				discriminator := discriminatorOf(t, doc, componentID(tc.owner))
+				assert.Equal(t, testCase.want, got, "reversed %t", reversed)
+				discriminator := discriminatorOf(t, doc, componentID(testCase.owner))
 				routes := maps.Clone(discriminator.Mapping)
 				if routes == nil {
 					routes = map[string]ir.TypeID{}
@@ -383,7 +383,7 @@ func TestDiscriminatorMapping_ABrokenChainDrawsOnlyItsRefsError(t *testing.T) {
 				if discriminator.Default != "" {
 					routes["default"] = discriminator.Default
 				}
-				assert.Equal(t, tc.routes, routes, "reversed %t", reversed)
+				assert.Equal(t, testCase.routes, routes, "reversed %t", reversed)
 			}
 		})
 	}
@@ -553,16 +553,16 @@ func TestDiscriminatorMapping_NamesTheVariantNamingThePosition(t *testing.T) {
 			variant: componentID("Cat"),
 		},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			version := tc.version
+			version := testCase.version
 			if version == "" {
 				version = "3.1.0"
 			}
-			first, diags := parseFull(t, rawSpec(version, tc.components, tc.tail, false))
+			first, diags := parseFull(t, rawSpec(version, testCase.components, testCase.tail, false))
 			openapitest.RequireNoErrorDiags(t, diags)
-			last, diags := parseFull(t, rawSpec(version, tc.components, tc.tail, true))
+			last, diags := parseFull(t, rawSpec(version, testCase.components, testCase.tail, true))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			for _, doc := range []*ir.Document{first, last} {
@@ -570,9 +570,9 @@ func TestDiscriminatorMapping_NamesTheVariantNamingThePosition(t *testing.T) {
 				require.True(t, ok, "Pet is a union")
 				require.Len(t, pet.Variants, 1)
 				require.NotNil(t, pet.Discriminator)
-				assert.Equal(t, tc.variant, pet.Variants[0].Type.Target)
+				assert.Equal(t, testCase.variant, pet.Variants[0].Type.Target)
 				got := pet.Discriminator.Mapping["c"]
-				if tc.isDefault {
+				if testCase.isDefault {
 					got = pet.Discriminator.Default
 				}
 				assert.Equal(t, pet.Variants[0].Type.Target, got, "the mapping names what the variant names")
@@ -730,20 +730,20 @@ func TestDiscriminatorMapping_ToRawTargetsIsOrderInvariant(t *testing.T) {
 			},
 		},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			version := tc.version
+			version := testCase.version
 			if version == "" {
 				version = "3.1.0"
 			}
-			first, diags := parseFull(t, rawSpec(version, tc.components, tc.tail, false))
+			first, diags := parseFull(t, rawSpec(version, testCase.components, testCase.tail, false))
 			openapitest.RequireNoErrorDiags(t, diags)
-			last, diags := parseFull(t, rawSpec(version, tc.components, tc.tail, true))
+			last, diags := parseFull(t, rawSpec(version, testCase.components, testCase.tail, true))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			for _, doc := range []*ir.Document{first, last} {
-				for _, want := range tc.wants {
+				for _, want := range testCase.wants {
 					base, ok := doc.Types[want.base].(*ir.Model)
 					require.True(t, ok, "%s is a model", want.base)
 					require.NotNil(t, base.Discriminator, "%s is discriminated", want.base)

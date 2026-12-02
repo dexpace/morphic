@@ -37,7 +37,7 @@ func keptNullBranchSpec(branch string) string {
 // error, and nothing claims the extension was kept.
 func TestNullBranch_AKeptBranchDropsOnlyAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		branch, warnedAt, kept string
 	}{
 		"beside a note": {`{type: "null", description: d, x-t: .nan}`, keptNullBranchAt, `{"description":"d","type":"null"}`},
@@ -47,9 +47,9 @@ func TestNullBranch_AKeptBranchDropsOnlyAnExtensionNoJSONHolds(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, keptNullBranchSpec(tc.branch))
+			doc, diags := parseFull(t, keptNullBranchSpec(testCase.branch))
 			openapitest.RequireNoErrorDiags(t, diags)
-			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, tc.warnedAt),
+			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, testCase.warnedAt),
 				`extension "x-t" could not be serialized`)
 			var dropped int
 			for _, diagnostic := range diags {
@@ -60,11 +60,11 @@ func TestNullBranch_AKeptBranchDropsOnlyAnExtensionNoJSONHolds(t *testing.T) {
 			assert.Equal(t, 1, dropped, "one warning: %+v", diags)
 			property := propertyOf(t, doc, "Holder", "p")
 			kept, held := property.Unmodeled["openapi:oneOf/1"]
-			if tc.kept == "" {
+			if testCase.kept == "" {
 				assert.False(t, held, "nothing of the branch is kept: %v", property.Unmodeled)
 			} else {
 				require.True(t, held, "the branch is kept: %v", property.Unmodeled)
-				assert.JSONEq(t, tc.kept, string(kept.Value))
+				assert.JSONEq(t, testCase.kept, string(kept.Value))
 			}
 			for _, claim := range openapitest.MessagesSayingKept(diags) {
 				assert.NotContains(t, claim, "x-t", "nothing claims the extension was kept")

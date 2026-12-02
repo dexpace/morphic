@@ -25,7 +25,7 @@ import (
 // depth, not allOf.
 func TestAllOfEntries_DepthCapKeepsWrapperVerbatim(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name     string
 		wrappers int
 		flat     bool
@@ -33,19 +33,19 @@ func TestAllOfEntries_DepthCapKeepsWrapperVerbatim(t *testing.T) {
 		{"at the cap", statement.MaxFlattenDepth, true},
 		{"one past the cap", statement.MaxFlattenDepth + 1, false},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			var builder strings.Builder
 			builder.WriteString("    A: {type: object, properties: {a: {type: string}}}\n    M:\n      allOf:\n")
-			for i := range tc.wrappers {
+			for i := range testCase.wrappers {
 				builder.WriteString(strings.Repeat("  ", i) + "        - allOf:\n")
 			}
-			builder.WriteString(strings.Repeat("  ", tc.wrappers) + "        - {$ref: '#/components/schemas/A'}\n")
+			builder.WriteString(strings.Repeat("  ", testCase.wrappers) + "        - {$ref: '#/components/schemas/A'}\n")
 
 			doc, diags := LowerSpec(t, openapitest.ComponentSpec(builder.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 			node := doc.Types[ir.TypeID("type/openapi/components/schemas/M")]
-			if tc.flat {
+			if testCase.flat {
 				model, ok := node.(*ir.Model)
 				require.True(t, ok, "M should be a model")
 				require.NotNil(t, model.Base, "the ref at the bottom is classified")
@@ -147,7 +147,7 @@ func TestAllOfRefEntries_StopsWhenTheConsumerDoes(t *testing.T) {
 // draws the same info.
 func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name     string
 		sibling  string
 		code     string
@@ -157,7 +157,7 @@ func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 		{"a keyword nothing reads", "minItems: 1", diag.DegradedConstruct, ir.SeverityInfo, "the entry (minItems) is kept verbatim"},
 		{"non-object type", "type: string", diag.DegradedConstruct, ir.SeverityInfo, "the entry (type) is kept verbatim"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			var builder strings.Builder
 			builder.WriteString("    A: {type: object, properties: {a: {type: string}}}\n    M:\n      allOf:\n")
@@ -165,17 +165,17 @@ func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 				builder.WriteString(strings.Repeat("  ", i) + "        - allOf:\n")
 			}
 			pad := strings.Repeat("  ", statement.MaxFlattenDepth)
-			builder.WriteString(pad + "        - " + tc.sibling + "\n" + pad + "          allOf:\n" +
+			builder.WriteString(pad + "        - " + testCase.sibling + "\n" + pad + "          allOf:\n" +
 				pad + "            - {$ref: '#/components/schemas/A'}\n")
 
 			_, diags := LowerSpec(t, openapitest.ComponentSpec(builder.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 			path := strings.TrimSuffix(strings.Repeat("allOf/0/", statement.MaxFlattenDepth+1), "/")
-			message := openapitest.DiagMessageAt(t, diags, tc.code,
-				tc.severity, "/components/schemas/M/"+path)
+			message := openapitest.DiagMessageAt(t, diags, testCase.code,
+				testCase.severity, "/components/schemas/M/"+path)
 			assert.Contains(t, message, "nested past the flattening depth of "+strconv.Itoa(statement.MaxFlattenDepth))
 			assert.Contains(t, message, "was not flattened")
-			assert.Contains(t, message, tc.want)
+			assert.Contains(t, message, testCase.want)
 			assert.NotContains(t, message, "allOf)", "allOf is not listed as a kept keyword")
 			assert.NotContains(t, message, ", allOf")
 		})

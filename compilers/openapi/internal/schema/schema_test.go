@@ -305,7 +305,7 @@ const unpreservableValue = ".nan"
 // schema the IR describes.
 func TestCoDeclaredFamily_PassedOverKeywordIsKept(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, body, raw           string
 		key, at, reportAt, report string
 		lowered                   ir.TypeKind
@@ -327,22 +327,22 @@ func TestCoDeclaredFamily_PassedOverKeywordIsKept(t *testing.T) {
 			raw:    `["a","b"]`, lowered: ir.KindLiteral,
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(
-				"    Base: {type: object, properties: {id: {type: string}}}\n    S:\n"+tc.body))
+				"    Base: {type: object, properties: {id: {type: string}}}\n    S:\n"+testCase.body))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			typeDef := typeByName(doc, "S")
 			require.NotNil(t, typeDef)
-			assert.Equal(t, tc.lowered, typeDef.Kind(), "the picked family still lowers")
-			entry, ok := typeDef.Common().Unmodeled[tc.key]
-			require.True(t, ok, "%s is kept verbatim; got %v", tc.key, typeDef.Common().Unmodeled)
+			assert.Equal(t, testCase.lowered, typeDef.Kind(), "the picked family still lowers")
+			entry, ok := typeDef.Common().Unmodeled[testCase.key]
+			require.True(t, ok, "%s is kept verbatim; got %v", testCase.key, typeDef.Common().Unmodeled)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-			assert.JSONEq(t, tc.raw, string(entry.Value))
-			assert.Equal(t, jsontext.Pointer(tc.at), entry.Provenance.Pointer, "routable to where it was written")
+			assert.JSONEq(t, testCase.raw, string(entry.Value))
+			assert.Equal(t, jsontext.Pointer(testCase.at), entry.Provenance.Pointer, "routable to where it was written")
 			assert.Contains(t,
-				openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, tc.reportAt), tc.report)
+				openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, testCase.reportAt), testCase.report)
 		})
 	}
 }
@@ -380,7 +380,7 @@ func TestCoDeclaredFamily_EveryPassedOverKeywordIsKept(t *testing.T) {
 func TestCoDeclaredFamily_TheReportNamesWhatTheNodeKeeps(t *testing.T) {
 	t.Parallel()
 	const obj, obj2 = "{$ref: '#/components/schemas/Obj'}", "{$ref: '#/components/schemas/Obj2'}"
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, body, named string
 		keys              []string
 		unresolved        bool
@@ -396,18 +396,18 @@ func TestCoDeclaredFamily_TheReportNamesWhatTheNodeKeeps(t *testing.T) {
 		{name: "a $ref stating no kind beside an allOf of one", body: "{enum: [], $ref: '#/components/schemas/Any', allOf: [{$ref: '#/components/schemas/Any2'}]}",
 			keys: []string{"openapi:$ref/0", "openapi:$ref/1"}, named: "$ref and the $ref of its allOf"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Obj: {type: object, properties: {a: {type: string}}}\n"+
 				"    Obj2: {type: object, properties: {c: {type: string}}}\n    Str: {type: string}\n"+
-				"    Any: {}\n    Any2: {description: d}\n    S: "+tc.body+"\n"))
-			if !tc.unresolved {
+				"    Any: {}\n    Any2: {description: d}\n    S: "+testCase.body+"\n"))
+			if !testCase.unresolved {
 				openapitest.RequireNoErrorDiags(t, diags)
 			}
 
 			typeDef := typeByName(doc, "S")
 			require.NotNil(t, typeDef)
-			assert.Equal(t, tc.keys, unmodeledKeys(typeDef.Common().Unmodeled))
+			assert.Equal(t, testCase.keys, unmodeledKeys(typeDef.Common().Unmodeled))
 			var said []string
 			for _, diagnostic := range diags {
 				if diagnostic.Code == diag.DegradedConstruct && diagnostic.Provenance.Pointer == "/components/schemas/S" &&
@@ -416,7 +416,7 @@ func TestCoDeclaredFamily_TheReportNamesWhatTheNodeKeeps(t *testing.T) {
 				}
 			}
 			require.Len(t, said, 1, "one report says what the dispatch passed over: %+v", diags)
-			assert.Contains(t, said[0], "it lowered as the enum, with "+tc.named+" kept verbatim under Unmodeled")
+			assert.Contains(t, said[0], "it lowered as the enum, with "+testCase.named+" kept verbatim under Unmodeled")
 		})
 	}
 }
@@ -694,22 +694,22 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 		})
 	}
 	tests = slices.Concat(tests, besideRef)
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			version := tc.version
+			version := testCase.version
 			if version == "" {
 				version = "3.1.0"
 			}
-			doc, diags := lowerSpecOnly(t, openapitest.ComponentSpecVer(version, tc.null))
-			equivalent, equivalentDiags := lowerSpecOnly(t, openapitest.ComponentSpecVer(version, tc.equivalent))
+			doc, diags := lowerSpecOnly(t, openapitest.ComponentSpecVer(version, testCase.null))
+			equivalent, equivalentDiags := lowerSpecOnly(t, openapitest.ComponentSpecVer(version, testCase.equivalent))
 			assert.False(t, openapitest.HasDiag(diags, diag.FalseSchema), "a null is no false schema: %+v", diags)
 
 			a := typeByName(doc, "A")
-			tc.shape(t, a)
+			testCase.shape(t, a)
 			kept := a.Common().Unmodeled
-			assert.Equal(t, slices.Sorted(maps.Keys(tc.kept)), unmodeledKeys(kept), "nothing else is kept")
-			for key, raw := range tc.kept {
+			assert.Equal(t, slices.Sorted(maps.Keys(testCase.kept)), unmodeledKeys(kept), "nothing else is kept")
+			for key, raw := range testCase.kept {
 				assert.JSONEq(t, raw, string(kept[key].Value), key)
 			}
 
@@ -741,11 +741,11 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			list + "{$ref: '#/components/schemas/B', " + keyword + ": null}\n", list + "{$ref: '#/components/schemas/B'}\n"})
 	}
 	alone = slices.Concat(alone, inItems)
-	for _, tc := range alone {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range alone {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := lowerSpecOnly(t, openapitest.ComponentSpec(tc.null))
-			equivalent, equivalentDiags := lowerSpecOnly(t, openapitest.ComponentSpec(tc.equivalent))
+			doc, diags := lowerSpecOnly(t, openapitest.ComponentSpec(testCase.null))
+			equivalent, equivalentDiags := lowerSpecOnly(t, openapitest.ComponentSpec(testCase.equivalent))
 
 			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "lowers as it does with the keyword left out")
 			assert.Empty(t, cmp.Diff(equivalentDiags, diags, cmpopts.EquateEmpty()), "and reports what that does")
@@ -850,18 +850,18 @@ func TestLowerComponentSchemas_PercentEncodedRefResolves(t *testing.T) {
 		{"underscore", "Foo_Bar", "Foo%5FBar"},
 		{"dot", "Foo.Bar", "Foo%2EBar"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(
-				"    "+tc.decl+": {type: string}\n"+
-					"    User: {type: object, properties: {x: {$ref: '#/components/schemas/"+tc.encoded+"'}}}\n"))
+				"    "+testCase.decl+": {type: string}\n"+
+					"    User: {type: object, properties: {x: {$ref: '#/components/schemas/"+testCase.encoded+"'}}}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			user, ok := typeByName(doc, "User").(*ir.Model)
 			require.True(t, ok, "User must own a Model node")
 			require.Len(t, user.Properties, 1)
-			assert.Equal(t, componentID(tc.decl), user.Properties[0].Type.Target,
+			assert.Equal(t, componentID(testCase.decl), user.Properties[0].Type.Target,
 				"the encoded fragment names the declared component")
 		})
 	}

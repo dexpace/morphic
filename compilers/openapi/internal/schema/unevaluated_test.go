@@ -43,7 +43,7 @@ func manyBranches(n int) string {
 func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 	t.Parallel()
 	const body = "type: object, properties: {k: {type: string}}, "
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		kept         bool
 	}{
@@ -66,17 +66,17 @@ func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 		{"a branch whose references loop", "{" + body + "oneOf: [{$ref: '#/components/schemas/Loop'}, " +
 			"{type: object, properties: {t: {const: b}}, required: [t]}], unevaluatedProperties: false}", true},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    O: {type: object, properties: {o: {type: string}}}\n"+
 				"    Loop: {$ref: '#/components/schemas/Pool'}\n    Pool: {$ref: '#/components/schemas/Loop'}\n"+
 				"    N: {$dynamicAnchor: node, type: object, properties: {n: {type: string}}}\n"+
 				"    Dyn: {$dynamicRef: '#node'}\n    InPlace: {allOf: [{$dynamicRef: '#node'}]}\n"+
-				"    Deep: "+strings.Repeat("{allOf: [", 40)+"{type: object}"+strings.Repeat("]}", 40)+"\n    S: "+tc.schema+"\n"))
+				"    Deep: "+strings.Repeat("{allOf: [", 40)+"{type: object}"+strings.Repeat("]}", 40)+"\n    S: "+testCase.schema+"\n"))
 			node := typeByName(doc, "S")
 			require.NotNil(t, node)
 			_, kept := node.Common().Unmodeled["openapi:unevaluated"]
-			assert.Equal(t, tc.kept, kept, "%s keeps the keyword", tc.name)
+			assert.Equal(t, testCase.kept, kept, "%s keeps the keyword", testCase.name)
 		})
 	}
 }
@@ -123,7 +123,7 @@ func TestUnevaluated_TheReachReadsThroughEachReferenceAndBranch(t *testing.T) {
 	const ref = "$ref: '#/components/schemas/"
 	conditional := "{type: object, required: [k], properties: {k: {const: a}, x: {type: string}}, if: {required: [x]}, then: {properties: {w: {type: integer}}}}"
 	plain := "{type: object, required: [k], properties: {k: {const: a}, x: {type: string}}}"
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		branch string
 		kept   map[string]bool
 	}{
@@ -135,7 +135,7 @@ func TestUnevaluated_TheReachReadsThroughEachReferenceAndBranch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
-				"    T: "+tc.branch+"\n"+
+				"    T: "+testCase.branch+"\n"+
 				"    TB: {type: object, required: [k], properties: {k: {const: b}, y: {type: string}}}\n"+
 				"    R: {"+ref+"T'}\n    RB: {"+ref+"TB'}\n    DR: {$dynamicRef: '#/components/schemas/T'}\n"+
 				"    Base: {type: object, properties: {z: {type: string}}, oneOf: [{"+ref+"T'}, {"+ref+"TB'}]}\n"+
@@ -147,7 +147,7 @@ func TestUnevaluated_TheReachReadsThroughEachReferenceAndBranch(t *testing.T) {
 				"    Direct: {allOf: [{"+ref+"T'}], unevaluatedProperties: false}\n"+
 				"    Branches: {allOf: [{"+ref+"Base'}], unevaluatedProperties: false}\n"+
 				"    BranchChain: {allOf: [{"+ref+"BaseChain'}], unevaluatedProperties: false}\n"))
-			for schema, kept := range tc.kept {
+			for schema, kept := range testCase.kept {
 				model, ok := typeByName(doc, schema).(*ir.Model)
 				require.True(t, ok, schema)
 				_, keeps := model.Unmodeled["openapi:unevaluated"]
