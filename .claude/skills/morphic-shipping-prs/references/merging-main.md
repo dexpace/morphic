@@ -102,7 +102,7 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   excludes the former base (`references/commits-and-prs.md#own-commits-against-the-base`).
 - **Why.** #1351 left the emitter stack it needed nothing from, and stopped closing #678,
   whose second ask only #1336 met (#1351).
-- **Probe.** `git diff --stat origin/main HEAD` then lists only the PR's own files.
+- **Probe.** `git diff --stat origin/main HEAD` then lists every file the PR changes, no other.
 
 ## Find out what a grown parameter carries before filling it in
 `grown-parameter-carries-something`
