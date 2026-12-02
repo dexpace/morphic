@@ -276,8 +276,9 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   (`references/merging-main.md#failed-apply-without-markers`), report that no test ran.
 - **Why.** A PR's body stated a count with another PR merged in, which conflicted with `main` in six
   files the first does not touch, while the first's files applied cleanly to its head (#2366).
-- **Probe.** In a detached worktree of the other PR's head, the command exits 0, or 1 with or
-  without unmerged paths.
+- **Probe.** At the other head, `12624a768`,
+  `git diff --binary 4a7a384c9...5ef173cc6 -- pass/ ':!pass/*_test.go' | git apply --3way` exits
+  0, staging only `pass/`.
 
 ## Read a failed `git apply --3way` with nothing unmerged as nothing applied
 `failed-apply-without-markers`
