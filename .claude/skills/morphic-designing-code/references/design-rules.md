@@ -229,12 +229,11 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   alone to fill, is refused as a function only tests call is. A test may replace or wrap what
   production sets, as `OnVerify` in `engine/export_test.go` wraps the engine's verifier.
 - **Why.** `internal/archtest` counts a function's callers, not what they pass, so a parameter
-  production hands nil passes it (#2359).
-- **Probe.** `git grep -nE '(^|[^[:alnum:]_])<function>(\[[^]]*\])?\(([^()]*[ ,])?(nil|func\(\) *\{ *\})[,)]' -- '*.go' ':!*_test.go'`
-  lists each production call passing nil or a no-op, the parameter refused where it lists every
-  production call, and `git grep -nE '(^|[^[:alnum:]_])<Option> *(:|=[^=])' -- '*.go' ':!*_test.go'`
-  each production setting of an option, nothing where tests alone set it. The first misses a
-  wrapped call or one nesting a call before the argument.
+  production hands nil passes it (#2359); a line grep missed split and value calls (#2379).
+- **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{.Filename}}:{{.Line}} {{.Callee}}' ./... | grep -E '\.<function>(\[.*\])?$'`
+  lists each production call, a value call under each function of its signature: refused where
+  each passes nil, zero or a no-op. `git grep -nE '(^|[^[:alnum:]_])<Option> *(:|=[^=])' -- '*.go' ':!*_test.go'`
+  lists production settings of an option, empty where tests alone set it.
 
 ## Weigh a maintained tool's feature before a hand-rolled mechanism
 `maintained-mechanism-first`
