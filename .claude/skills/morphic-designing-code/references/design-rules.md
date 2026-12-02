@@ -58,7 +58,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** `schema` reached 755 free functions, 21 of its 55 files mixing phases, under the method
   cap, growing #2083's copied build decisions and #2077's disagreeing phases (#2398).
 - **Probe.** This counts free functions and lists mixed files:
-  `awk '/^func [A-Za-z]/{free++} /^func .*<build>/{build[FILENAME]} /^func .*<read>/ && !/<build>/{read[FILENAME]} END{print free; for (file in build) if (file in read) print file}' $(git ls-files ':(glob)<dir>/*.go' ':!*_test.go') </dev/null`.
+  `awk '/^func [A-Za-z]/{free++} /^func /&&index($0,"<build>"){build[FILENAME]} /^func /&&index($0,"<read>")&&!index($0,"<build>"){read[FILENAME]} END{print free; for (file in build) if (file in read) print file}' $(git ls-files ':(glob)<dir>/*.go' ':!*_test.go') </dev/null`.
 
 ## Share a run-wide holder through one pointer, and say what it changes
 `shared-run-state`
