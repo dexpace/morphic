@@ -187,6 +187,22 @@ the rule here rather than reading it across.
   satisfying one of `optionalInterfaces` in `internal/archtest/assertion_test.go` without its
   assertion.
 
+## Keep a name long and literal at any scope
+`names-long-at-any-scope`
+
+- **Rule.** Rules 2.1 and 2.18 size a name to its scope, allowing one letter or `cfg` in a few
+  lines. Here a name is long, literal and unabbreviated at any scope
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`), bar what
+  `CLAUDE.md` writes: a loop counter, a receiver, a comparison pair, a standard-library convention
+  such as `t *testing.T` or `r io.Reader`, and `ctx` and `err`. Rule 2.18's point 5, no type
+  information in a name, still holds. `.golangci.yml` leaves off `varnamelen`, which both rules
+  name, as it measures how far a name is used from where it is declared.
+- **Why.** Names that needed their comments left the code unreadable to its owner (#2130); a
+  reviewer reading chapter 02 could accept `ts *compile.Types` in a short function (#2394).
+- **Probe.** `grep -c varnamelen .golangci.yml` prints 0, and
+  `.claude/skills/morphic-designing-code/references/design-rules.md#one-letter-names-by-kind`
+  lists a change's one-letter names.
+
 ## Hold the shadowing rule's package-level half in review
 `shadowing-package-half-unheld`
 
