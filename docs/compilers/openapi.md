@@ -5128,7 +5128,9 @@ a conjunct of the rest (above), the members judged are those of the set that uni
 its every branch states values, and a union refusing none is kept as the one passed over is, the
 position the value set as written: `{const: b, type: string, anyOf: [{enum: [b]}, {enum: [c, a]}],
 oneOf: [{const: a, minLength: 1}, {const: c}]}` is the closed `Enum` with no member, as it is
-written without its `anyOf`.
+written without its `anyOf`. Where the union passed over leaves the set no member, no branch of the
+union chosen shares a value with the rest: each is named dead, and the position is the closed
+`Enum` with no member keeping both, as beside a union of value sets.
 
 A schema a `discriminator` on an `allOf` ancestor routes to, by a `mapping` key or by its name as a
 component ([`discriminator-value`](#discriminator-value)), is not distributed either: the route names

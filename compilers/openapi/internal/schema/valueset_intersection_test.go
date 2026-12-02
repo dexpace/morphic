@@ -161,8 +161,8 @@ func TestValueSetUnion_PastItsBoundsIsWeighedByKind(t *testing.T) {
 // states, which that second union narrows: in every spelling and in either
 // order, the Enum of the members they share, none where no instance satisfies
 // them, warned once, as its twin written without the union passed over
-// lowers. A union every member satisfies is kept, as the one passed over is
-// beside it (docs/compilers/openapi.md#union-beside-structure).
+// lowers, a typed union too where that one leaves the set no member. A union
+// every member satisfies is kept, as the one passed over is beside it.
 func TestValueSetUnion_BesideAUnionPassedOverIsReadAgainstTheSet(t *testing.T) {
 	t.Parallel()
 	const anyOfB, oneOfAC = "anyOf: [{enum: [b]}, {enum: [c, a]}]", "oneOf: [{const: a}, {const: c}]"
@@ -179,6 +179,7 @@ func TestValueSetUnion_BesideAUnionPassedOverIsReadAgainstTheSet(t *testing.T) {
 		"NarrowedToOne":     {[]string{"enum: [a, b, c]", "anyOf: [{enum: [a]}, {enum: [c]}]", "oneOf: [{const: a}, {const: b}]"}, []string{"a"}, 1},
 		"PassedOverApart":   {[]string{"const: b", "anyOf: [{enum: [c]}, {enum: [d]}]", "oneOf: [{const: c}, {const: d}]"}, []string{}, 1},
 		"PassedOverEmpties": {[]string{"const: b", "anyOf: [{enum: [c]}, {enum: [d]}]", "oneOf: [{const: c}, {const: b}]"}, []string{}, 1},
+		"TypedEmptied":      {[]string{"const: b", "type: string", "anyOf: [{enum: [c]}, {enum: [d]}]", "oneOf: [{const: c, minLength: 1}, {const: b}]"}, []string{}, 1},
 		"EveryMember":       {[]string{"enum: [a, b]", "anyOf: [{enum: [a]}, {enum: [b, c]}]", "oneOf: [{const: a}, {const: b}]"}, []string{"a", "b"}, 0},
 		"EveryMemberTyped":  {[]string{"enum: [a, b]", "anyOf: [{minLength: 1}, {maxLength: 3}]", "oneOf: [{type: string}, {maxLength: 0}]"}, []string{"a", "b"}, 0},
 	} {

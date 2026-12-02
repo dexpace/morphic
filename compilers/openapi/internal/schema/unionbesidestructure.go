@@ -324,6 +324,16 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	if reading, ok := readValueSetUnion(loweringContext, schema, conjunctionRead, loweredUnion, rest); ok {
 		return judgeReferencedUnions(loweringContext, schema, reading)
 	}
+	if len(conjunctionRead.passed()) > 0 && rest.set.fixed && rest.set.size() == 0 {
+		// A union passed over leaves the rest's value set no member, so no
+		// branch shares a value with the rest, as of a union of value sets
+		// (readValueSetUnion): the node holds none, every branch dead.
+		dead := make([]bool, len(loweredUnion.branches()))
+		for i := range dead {
+			dead[i] = true
+		}
+		return unionReading{dead: dead, besideRest: unionKeptByRest, sharedMembers: &unionSharedMembers{members: rest.set}}
+	}
 	restAddsToBranches := restAddsToBranches(loweringContext, schema, conjunctionRead, loweredUnion)
 	// A union nothing conjoins with is read against no rest: each branch is a
 	// variant, a null one its null.
