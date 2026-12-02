@@ -18,6 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -244,27 +245,30 @@ func listedKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet
 	return set.kinds &^ kindNull
 }
 
-// withValueSetBounds returns the value bounds site's set, and the voices its
-// node reads beside it, write of the kinds homes.value names, the kinds of the
-// values the set lists, which the Enum or the Union of literals it lowers to
-// holds in its own Constraints, kept on unmodeled where no field states one or
-// homes.heldText says its members are text of another kind (heldTextKept), and
-// diags with the reports of that reading after them, kept where keeps says
-// (docs/compilers/openapi.md#constraints). A bound of another kind applies to
-// no listed value and stays unread, kept as on any node (keepUnread).
+// withValueSetBounds returns the value bounds of the kinds homes.value names,
+// those of the values site's set lists, that the set, the voices its node
+// reads beside it and what its position's $refs reach (referredOf) write,
+// which the Enum or the Union of literals it lowers to holds in its
+// Constraints, kept on unmodeled where no field states one or homes.heldText
+// says its members are text of another kind (heldTextKept), and diags with
+// the reports after them, kept where keeps says
+// (docs/compilers/openapi.md#constraints). A bound of another kind stays
+// unread, kept as on any node (keepUnread).
 func withValueSetBounds(loweringContext lowering.Ctx, site valueSetSite, unmodeled *ir.Unmodeled, homes boundHomes, diags []ir.Diagnostic,
 	keeps builtKeeps,
 ) (*ir.Constraints, []ir.Diagnostic) {
 	foldedEntries := site.at.foldedEntries(loweringContext, site.set, site.written)
+	reached := referredOf(loweringContext, site.at.position(site.set))
 	var cons *ir.Constraints
 	diags = append(diags, keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
 		bounds, kept, reports := boundsKept(loweringContext, *unmodeled, site.set, foldedEntries, site.written, homes.value)
 		text, textReports := heldTextKept(loweringContext, site.set, foldedEntries, site.written, homes)
-		*unmodeled = annotation.MergeUnmodeled(annotation.MergeUnmodeled(*unmodeled, kept), text)
-		cons = bounds
-		return append(reports, textReports...)
+		referredText, referredReports := reached.textKept(loweringContext, homes, site.pointer())
+		*unmodeled = annotation.MergeUnmodeled(annotation.MergeUnmodeled(annotation.MergeUnmodeled(*unmodeled, kept), text), referredText)
+		cons = merge.Constraints(bounds, reached.constraints(loweringContext, homes.value))
+		return slices.Concat(reports, textReports, referredReports)
 	})...)
-	return cons, diags
+	return cons, append(diags, reached.cutReport(loweringContext, site.pointer())...)
 }
 
 // valueSetBoundsRead returns the value bounds set writes that td, the Enum or

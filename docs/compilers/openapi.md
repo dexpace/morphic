@@ -5860,9 +5860,12 @@ contradicts itself, as unquoted numbers under `type: string` do, and keeping eit
 guess which statement it means, where keeping both loses nothing. A `type` of `null` alone decides
 over its `enum` instead ([`null-alone`](#null-alone)). A `type` beside an `Enum` with no member types
 no value, and draws nothing. A bound of the members' kind beside the `enum`, written flat, on an
-`allOf` entry or beside the `allOf`, is held in the `Enum`'s `Constraints`
-([`constraints`](#constraints)), which keep every member as written, one the bound refuses among
-them: `pass` names such a member ([enums](../ir/enums.md#bounds)). Where the bounds refuse every
+`allOf` entry or beside the `allOf`, or by a schema a `$ref` beside it reaches, the `$ref` kept
+verbatim, is held in the `Enum`'s `Constraints` ([`constraints`](#constraints)), which keep every
+member as written, one the bound refuses among them: `pass` names such a member
+([enums](../ir/enums.md#bounds)), so `{$ref: T, enum: [a, abcd]}`, where `T` writes
+`{type: string, maxLength: 3}`, holds and draws what `{type: string, maxLength: 3, enum: [a, abcd]}`
+does. Where the bounds refuse every
 member the `Enum` lists, as `ir.ConstraintsAdmit` reads them, no instance satisfies the schema, which
 is reported once, as for value sets sharing no member, by an `openapi/unsatisfiable-schema` warning
 at the position, and `pass` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
@@ -5939,6 +5942,7 @@ lowered first.
   `schema.TestEnum_AMemberNoTypeAdmitsIsReportedAndKept`,
   `schema.TestEnum_BoundsRefusingEveryMemberDrawOneReport`,
   `e2e.TestEnumMemberBounds_OneDefectDrawsOneFinding`,
+  `e2e.TestEnumMemberBounds_ATargetsBoundsReachTheEnum`,
   `schema.TestLiteral_ValueTypeReadsTheTypeAndFormatItsValueFits`,
   `schema.TestConst_NullLowersAsAnEnumOfNullAlone`,
   `schema.TestEnum_ReportsWhyAFormatStayedVerbatim`,
@@ -6777,7 +6781,19 @@ literals' each `Literal`'s, so what its members are, not the `format` beside the
 `{type: string, format: date-time, enum: [abc], maxLength: 3}`, whose member is no instant, is an
 `Enum` of `string` holding the length, a reference to it holds one beside it, and an enum an `allOf`
 entry's `format` alone types as instants keeps one, as does a reference to it or a union branch
-naming it, each read as the set's own node is. The types a position admits are those its node lowers from: the kinds its own
+naming it, each read as the set's own node is. A value set beside a `$ref`, which keeps the `$ref`
+verbatim, is bounded by what the `$ref` reaches too: its node, the `Enum` or the `Union` of literals,
+and the members a union of value sets beside a body admits, read the bounds of each schema a `$ref`
+among the position's conjuncts lands on, and on along its chain of `$ref`s and the inline entries of
+its `allOf`, as an inline entry's are read, so they meet as the same bounds written flat across
+`allOf` entries do. Of a kind the root holds, they reach its `Constraints`; one of text of another
+kind is kept verbatim on it under `openapi:<keyword>` (`no_ir_home`), with one info
+`openapi/unhomed-construct` at the position, where one schema alone writes it and the position's own
+schema and inline entries do not, and otherwise stays with the `$ref`, as one two entries write keeps
+each entry whole. What the reading of such a schema reports is its own node's. The walk reads at
+most 256 schemas; one past that stops it, with an info `openapi/degraded-construct` at the position,
+as the reading of a refinement's conjuncts cut there is reported.
+The types a position admits are those its node lowers from: the kinds its own
 `type` declares and the members of its `enum` or `const` have, that every schema it names admits
 too: what its `$ref` lands on, the keywords beside each `$ref` of the chain read with it, each
 `allOf` entry, a `oneOf` or `anyOf`, which admits what any of its branches does, a branch of null
@@ -6872,6 +6888,10 @@ bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
   `schema.TestBoundRoot_AnEnumsRootIsItsValueType`,
   `schema.TestBoundRoot_AReferencedValueSetIsReadByItsNodesType`,
   `e2e.TestValueAdmission_AValueSetsTextBoundJudgesItsTextMembers`,
+  `e2e.TestEnumMemberBounds_ATargetsBoundsReachTheEnum`,
+  `schema.TestRefBounds_AValueSetHoldsTheBoundsItsRefsReach`,
+  `schema.TestRefBounds_ATextBoundReachesTheEnumWhereOneWriterWritesIt`,
+  `schema.TestRefBounds_AWalkPastItsBoundIsReported`,
   `schema.TestConstraints_SeveralBoundsATypeCannotTakeDrawOneReport`,
   `schema.TestConstraints_APositionDeclaringNoTypeReadsEveryBound`,
   `schema.TestConstraints_APositionOfNullAloneReadsNoBound`,
