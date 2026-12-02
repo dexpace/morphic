@@ -29,11 +29,11 @@ type heldEntry struct {
 
 // heldFor returns where r copies the entries of map m, making the key and value
 // it keeps for m's type the first time that type is met.
-func (r *entryReader) heldFor(m reflect.Value) heldEntry {
-	if !m.CanInterface() {
+func (r *entryReader) heldFor(value reflect.Value) heldEntry {
+	if !value.CanInterface() {
 		return heldEntry{apart: true}
 	}
-	t := m.Type()
+	t := value.Type()
 	if heldEntry, kept := r.held[t]; kept {
 		return heldEntry
 	}

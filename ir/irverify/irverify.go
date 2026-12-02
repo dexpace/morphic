@@ -148,8 +148,8 @@ type walkCheck struct {
 }
 
 // Visit calls c.visit, so a walkCheck is an ir.Visitor.
-func (c walkCheck) Visit(v reflect.Value, at ir.WalkPath) bool {
-	return c.visit != nil && c.visit(v, at)
+func (c walkCheck) Visit(value reflect.Value, at ir.WalkPath) bool {
+	return c.visit != nil && c.visit(value, at)
 }
 
 // Cycle calls c.cycle, so a walkCheck is an ir.CycleVisitor.

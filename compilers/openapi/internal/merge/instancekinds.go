@@ -92,13 +92,13 @@ func judgedAgainst(unmodeled ir.Unmodeled, kinds typeformat.JSONInstanceKinds) i
 // bareKind's JSON type pairs with in the format table, and keeping nothing
 // else that applies to it, no encoding and no bound, so `{format: uuid}`
 // beside `string` intersects at `uuid`.
-func formatIntersectionKind(r registry, typeDef ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
+func formatIntersectionKind(registry registry, typeDef ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
 	scalar, ok := typeDef.(*ir.Scalar)
 	if !ok || scalar.Base == nil || scalar.Encoding != nil || scalar.Constraints != nil {
 		return "", false
 	}
 	formatKey := annotation.EntryKey("", "format")
-	base, held := r.resolve(scalar.Base.Target)
+	base, held := registry.resolve(scalar.Base.Target)
 	entry, kept := scalar.Unmodeled[formatKey]
 	jsonType, typed := bareJSONType(bareKind)
 	if !held || !isTop(base) || !kept || !typed {

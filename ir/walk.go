@@ -60,8 +60,8 @@ type Visitor interface {
 type VisitFunc func(v reflect.Value, at WalkPath) bool
 
 // Visit calls f.
-func (f VisitFunc) Visit(v reflect.Value, at WalkPath) bool {
-	return f != nil && f(v, at)
+func (f VisitFunc) Visit(value reflect.Value, at WalkPath) bool {
+	return f != nil && f(value, at)
 }
 
 // CycleVisitor is a [Visitor] that is also told where its walk meets a pointer,
@@ -337,8 +337,8 @@ func (w *valueWalk) here() WalkPath {
 // the walk short. The invalid zero Value — a nil root, a nil interface's
 // dynamic value — is not shown, so no visitor has to guard against calling
 // Type() on one.
-func (w *valueWalk) walk(v reflect.Value, depth int, active visitorSet) {
-	if !v.IsValid() || w.refused() {
+func (w *valueWalk) walk(value reflect.Value, depth int, active visitorSet) {
+	if !value.IsValid() || w.refused() {
 		return
 	}
 	if active &^= w.cut; active != 0 && w.count >= w.limit {
@@ -352,7 +352,7 @@ func (w *valueWalk) walk(v reflect.Value, depth int, active visitorSet) {
 	var asking visitorSet
 	for set := active; set != 0; set &= set - 1 {
 		i := bits.TrailingZeros64(uint64(set))
-		if w.visitors[i].Visit(v, at) {
+		if w.visitors[i].Visit(value, at) {
 			asking |= 1 << i
 		}
 	}
@@ -360,7 +360,7 @@ func (w *valueWalk) walk(v reflect.Value, depth int, active visitorSet) {
 		return
 	}
 	before := w.count
-	w.children(v, depth, asking)
+	w.children(value, depth, asking)
 	if pruning := active &^ asking; pruning != 0 && w.count > before {
 		w.prune(pruning, w.count-before)
 	}
@@ -426,25 +426,25 @@ func (w *valueWalk) descend(child reflect.Value, depth int, active visitorSet) {
 // what counts as a child of a pointer, an interface, a struct, a sequence and a
 // map, and which step reaches each child. Numbers, bools, strings, funcs and
 // channels have none.
-func (w *valueWalk) children(v reflect.Value, depth int, active visitorSet) {
-	switch v.Kind() {
+func (w *valueWalk) children(value reflect.Value, depth int, active visitorSet) {
+	switch value.Kind() {
 	case reflect.Pointer:
-		w.pointer(v, depth, active)
+		w.pointer(value, depth, active)
 	case reflect.Interface:
-		if !v.IsNil() {
-			w.descend(v.Elem(), depth+1, active)
+		if !value.IsNil() {
+			w.descend(value.Elem(), depth+1, active)
 		}
 	case reflect.Struct:
 		// Indexed: ranging over v.Fields() puts the loop body on the heap for
 		// every struct the walk enters.
-		t := v.Type()
-		for i := range v.NumField() {
-			w.step(pathStep{kind: stepField, owner: t, n: uint64(i)}, v.Field(i), depth+1, active)
+		t := value.Type()
+		for i := range value.NumField() {
+			w.step(pathStep{kind: stepField, owner: t, n: uint64(i)}, value.Field(i), depth+1, active)
 		}
 	case reflect.Slice, reflect.Array:
-		w.sequence(v, depth, active)
+		w.sequence(value, depth, active)
 	case reflect.Map:
-		w.mapping(v, depth, active)
+		w.mapping(value, depth, active)
 	}
 }
 
@@ -452,16 +452,16 @@ func (w *valueWalk) children(v reflect.Value, depth int, active visitorSet) {
 // into a slice and a map: a value two holders share is read from each, as
 // root's encoding writes it at each. One met again while the walk is still
 // inside it closes a cycle, which closesCycle reports.
-func (w *valueWalk) pointer(v reflect.Value, depth int, active visitorSet) {
-	if v.IsNil() {
+func (w *valueWalk) pointer(value reflect.Value, depth int, active visitorSet) {
+	if value.IsNil() {
 		return
 	}
-	key := refKey{typ: v.Type(), ptr: v.Pointer()}
+	key := refKey{typ: value.Type(), ptr: value.Pointer()}
 	if w.closesCycle(key, active) {
 		return
 	}
 	w.enter(key)
-	w.descend(v.Elem(), depth+1, active)
+	w.descend(value.Elem(), depth+1, active)
 	w.leave()
 }
 
@@ -507,49 +507,49 @@ func (w *valueWalk) closesCycle(key refKey, active visitorSet) bool {
 // counting what the walk reaches can notice the skip going missing.
 //
 // A slice is a reference; an array is a value, with no address of its own.
-func (w *valueWalk) sequence(v reflect.Value, depth int, active visitorSet) {
-	if v.Type().Elem().Kind() == reflect.Uint8 || v.Len() == 0 {
+func (w *valueWalk) sequence(value reflect.Value, depth int, active visitorSet) {
+	if value.Type().Elem().Kind() == reflect.Uint8 || value.Len() == 0 {
 		return
 	}
-	if v.Kind() != reflect.Slice {
-		w.elements(v, depth, active)
+	if value.Kind() != reflect.Slice {
+		w.elements(value, depth, active)
 		return
 	}
-	key := refKey{typ: v.Type(), ptr: v.Pointer(), n: v.Len()}
+	key := refKey{typ: value.Type(), ptr: value.Pointer(), n: value.Len()}
 	if w.closesCycle(key, active) {
 		return
 	}
 	w.enter(key)
-	w.elements(v, depth, active)
+	w.elements(value, depth, active)
 	w.leave()
 }
 
 // elements descends into each element of a slice or array.
-func (w *valueWalk) elements(v reflect.Value, depth int, active visitorSet) {
-	for i := range v.Len() {
-		w.step(pathStep{kind: stepElement, n: uint64(i)}, v.Index(i), depth+1, active)
+func (w *valueWalk) elements(value reflect.Value, depth int, active visitorSet) {
+	for i := range value.Len() {
+		w.step(pathStep{kind: stepElement, n: uint64(i)}, value.Index(i), depth+1, active)
 	}
 }
 
 // mapping descends into a map's keys and values. A map is a reference.
-func (w *valueWalk) mapping(v reflect.Value, depth int, active visitorSet) {
-	if v.Len() == 0 {
+func (w *valueWalk) mapping(value reflect.Value, depth int, active visitorSet) {
+	if value.Len() == 0 {
 		return
 	}
-	key := refKey{typ: v.Type(), ptr: v.Pointer()}
+	key := refKey{typ: value.Type(), ptr: value.Pointer()}
 	if w.closesCycle(key, active) {
 		return
 	}
 	w.enter(key)
-	w.entries(v, depth, active)
+	w.entries(value, depth, active)
 	w.leave()
 }
 
 // entries descends into each key and value of a map, in rendered-key order.
 // The entries sit on one stack the walk reuses: a map nested inside an entry
 // stacks its own above them and takes them off again.
-func (w *valueWalk) entries(v reflect.Value, depth int, active visitorSet) {
-	entryFrame := w.ranging.push(v)
+func (w *valueWalk) entries(value reflect.Value, depth int, active visitorSet) {
+	entryFrame := w.ranging.push(value)
 	for i := entryFrame.base; i < entryFrame.end; i++ {
 		// Indexed afresh: a nested map can move the stack while stacking its own.
 		mapEntry := w.ranging.entries[i]

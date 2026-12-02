@@ -41,13 +41,13 @@ type cutVisitor struct {
 }
 
 // Visit shows v to the inner visitor while the limit lasts.
-func (c *cutVisitor) Visit(v reflect.Value, at ir.WalkPath) bool {
+func (c *cutVisitor) Visit(value reflect.Value, at ir.WalkPath) bool {
 	if c.valuesLeft == 0 {
 		*c.cut = true
 		return false
 	}
 	c.valuesLeft--
-	return c.inner.Visit(v, at)
+	return c.inner.Visit(value, at)
 }
 
 // shownWhole returns how many values a walk of root shows a visitor that prunes

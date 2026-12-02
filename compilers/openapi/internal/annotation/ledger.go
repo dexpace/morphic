@@ -752,7 +752,7 @@ func (keepSettlement *settlement) leftAround(live, held []*writing) []*writing {
 		return live
 	}
 	return slices.DeleteFunc(live, func(written *writing) bool {
-		return !written.every && !written.consumed && slices.ContainsFunc(inside[written.render], func(h WritingSite) bool { return written.site.contains(h) })
+		return !written.every && !written.consumed && slices.ContainsFunc(inside[written.render], func(writingSite WritingSite) bool { return written.site.contains(writingSite) })
 	})
 }
 

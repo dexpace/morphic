@@ -98,12 +98,12 @@ var enumPath = func() map[reflect.Type]bool {
 func checkEnums(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			rule, held := walkEnums[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			rule, held := walkEnums[value.Type()]
 			if !held {
-				return enumPath[v.Type()]
+				return enumPath[value.Type()]
 			}
-			if value := v.String(); !rule.valid(value) {
+			if value := value.String(); !rule.valid(value) {
 				vs = append(vs, Violation{
 					Code:    rule.code,
 					Message: rule.what + " " + strconv.Quote(value),

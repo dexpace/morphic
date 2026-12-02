@@ -157,11 +157,11 @@ func TestRuneScan_WitnessesEveryClass(t *testing.T) {
 // beside the hint, so a line names the position it pins.
 func hintsOf(doc *ir.Document) []string {
 	var hints []string
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Type() != namingType {
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Type() != namingType {
 			return true
 		}
-		if hint := v.FieldByName("Hint").String(); hint != "" {
+		if hint := value.FieldByName("Hint").String(); hint != "" {
 			hints = append(hints, at.String()+" "+hint)
 		}
 		return false

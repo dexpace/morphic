@@ -114,23 +114,23 @@ func checkStringLists(doc *ir.Document) walkCheck {
 	// own however long it is.
 	var entries scratchstate.Map[string, int]
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct {
 				return true
 			}
-			if v.Type() == availabilityType {
-				if a, ok := reflect.TypeAssert[ir.Availability](v); ok {
+			if value.Type() == availabilityType {
+				if a, ok := reflect.TypeAssert[ir.Availability](value); ok {
 					vs = appendAvailabilityViolations(vs, a, at, positions)
 				}
 				return true
 			}
-			byType, seen := fields[v.Type()]
+			byType, seen := fields[value.Type()]
 			if !seen {
-				byType = heldListsOf(v.Type())
-				fields[v.Type()] = byType
+				byType = heldListsOf(value.Type())
+				fields[value.Type()] = byType
 			}
 			for _, heldList := range byType {
-				vs = appendListViolations(vs, v.Field(heldList.index), at, heldList, &entries)
+				vs = appendListViolations(vs, value.Field(heldList.index), at, heldList, &entries)
 			}
 			return true
 		},

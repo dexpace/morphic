@@ -131,16 +131,16 @@ func (r *typeRefs) onlyVariants(id ir.TypeID, variants int) bool {
 
 // Visit records a reference v makes to a watched type, and asks for what v
 // holds where it can hold one.
-func (r *typeRefs) Visit(v reflect.Value, at ir.WalkPath) bool {
-	switch v.Type() {
+func (r *typeRefs) Visit(value reflect.Value, at ir.WalkPath) bool {
+	switch value.Type() {
 	case typeIDType:
-		r.typeID(ir.TypeID(v.String()), at)
+		r.typeID(ir.TypeID(value.String()), at)
 	case memberIDType:
-		if owner, watched := r.members[ir.EnumMemberID(v.String())]; watched && !ownMemberID(at) {
+		if owner, watched := r.members[ir.EnumMemberID(value.String())]; watched && !ownMemberID(at) {
 			r.sites[owner]++
 		}
 	default:
-		return r.canCarry(v.Type())
+		return r.canCarry(value.Type())
 	}
 	return false
 }

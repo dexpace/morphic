@@ -25,11 +25,11 @@ var docsType = reflect.TypeFor[ir.Docs]()
 func checkDocRefs(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct || v.Type() != docsType {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct || value.Type() != docsType {
 				return true
 			}
-			docs, ok := reflect.TypeAssert[ir.Docs](v)
+			docs, ok := reflect.TypeAssert[ir.Docs](value)
 			if !ok || len(docs.Refs) == 0 {
 				return false // a Docs holds nothing else this check looks for
 			}

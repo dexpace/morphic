@@ -176,11 +176,11 @@ func refEnd(refs *typed.Bindings, js *oas3.JSONSchema[oas3.Referenceable]) *oas3
 // declaresBinary reports whether s declares raw bytes: format binary on a
 // schema whose type includes string or is unwritten, and that names no
 // contentEncoding, which makes the bytes text as the type lowering reads it.
-func declaresBinary(s *oas3.Schema) bool {
-	if s == nil || s.GetFormat() != "binary" || s.GetContentEncoding() != "" {
+func declaresBinary(schema *oas3.Schema) bool {
+	if schema == nil || schema.GetFormat() != "binary" || schema.GetContentEncoding() != "" {
 		return false
 	}
-	types := s.GetType()
+	types := schema.GetType()
 	return len(types) == 0 || slices.Contains(types, oas3.SchemaTypeString)
 }
 

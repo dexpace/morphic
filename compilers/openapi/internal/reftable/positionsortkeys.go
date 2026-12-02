@@ -24,8 +24,8 @@ type positionSortKeyWriter struct {
 }
 
 // positionSortKeyWriterOf returns the keys of positions in the documents d holds now.
-func positionSortKeyWriterOf(d *docs) positionSortKeyWriter {
-	return newPositionSortKeyWriter(len(d.list), d.name)
+func positionSortKeyWriterOf(docs *docs) positionSortKeyWriter {
+	return newPositionSortKeyWriter(len(docs.list), docs.name)
 }
 
 // SortPositions sorts positions as referenceTargetTable reads them

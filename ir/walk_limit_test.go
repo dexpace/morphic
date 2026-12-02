@@ -62,8 +62,8 @@ func skipsHeaders(_ reflect.Value, at ir.WalkPath) bool {
 
 // valueOrHeaders returns false for every ir.Value and for a path ending
 // ".Headers", true elsewhere.
-func valueOrHeaders(v reflect.Value, at ir.WalkPath) bool {
-	return v.Type() != reflect.TypeFor[ir.Value]() && skipsHeaders(v, at)
+func valueOrHeaders(value reflect.Value, at ir.WalkPath) bool {
+	return value.Type() != reflect.TypeFor[ir.Value]() && skipsHeaders(value, at)
 }
 
 // shownBy returns how many values a walk of root shows a counting visitor with

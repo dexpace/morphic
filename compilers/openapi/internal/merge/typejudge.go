@@ -98,11 +98,11 @@ type registry struct {
 
 // valueAdmission returns the value admission reader r judges values through:
 // the fold's, or, for a registry naming none, one of its own over resolve.
-func valueAdmission(r registry) *ir.ValueAdmissionReader {
-	if r.admission != nil {
-		return r.admission
+func valueAdmission(registry registry) *ir.ValueAdmissionReader {
+	if registry.admission != nil {
+		return registry.admission
 	}
-	return NewFoldValueAdmissionReader(r.resolve, ir.NewAliasChainIndex(r.resolve))
+	return NewFoldValueAdmissionReader(registry.resolve, ir.NewAliasChainIndex(registry.resolve))
 }
 
 // declarationSites is where the two declarations a judgment compares were

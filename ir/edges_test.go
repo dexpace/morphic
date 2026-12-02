@@ -37,13 +37,13 @@ func newFilled(t *testing.T, kind ir.TypeKind) ir.TypeDef {
 // reaches from td except td's own ID and a DocRef's or an EntityRef's, in the
 // order it reaches them, with the path of each.
 func reflectedEdges(typeDef ir.TypeDef) (ids []ir.TypeID, paths []string) {
-	ir.WalkValues(typeDef, "<root>", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if nameReflects[v.Type()] {
+	ir.WalkValues(typeDef, "<root>", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if nameReflects[value.Type()] {
 			return false
 		}
 		path := at.String()
-		if v.Kind() == reflect.String && v.Type() == typeIDReflect && v.String() != "" && path != "<root>.ID" {
-			ids = append(ids, ir.TypeID(v.String()))
+		if value.Kind() == reflect.String && value.Type() == typeIDReflect && value.String() != "" && path != "<root>.ID" {
+			ids = append(ids, ir.TypeID(value.String()))
 			paths = append(paths, path)
 		}
 		return true

@@ -68,33 +68,33 @@ func lowerParameters(serviceContext service.Ctx, loweringState operationLowering
 // lowerParameter lowers one resolved parameter into its logical Parameter and
 // HTTP binding, both naming the parameter by id. Path parameters are always
 // required regardless of the declared flag (OpenAPI requires it).
-func lowerParameter(serviceContext service.Ctx, loweringState operationLoweringState, id ir.ParameterID, p *soa.Parameter, pptr jsontext.Pointer) (ir.Parameter, ir.HTTPParamBinding, []ir.Diagnostic) {
-	name, in := p.GetName(), p.GetIn()
+func lowerParameter(serviceContext service.Ctx, loweringState operationLoweringState, id ir.ParameterID, parameter *soa.Parameter, pptr jsontext.Pointer) (ir.Parameter, ir.HTTPParamBinding, []ir.Diagnostic) {
+	name, in := parameter.GetName(), parameter.GetIn()
 	param := ir.Parameter{
 		ID:         id,
 		Name:       ir.NamingFor(name),
-		Required:   p.GetRequired() || in == soa.ParameterInPath,
+		Required:   parameter.GetRequired() || in == soa.ParameterInPath,
 		Provenance: serviceContext.Place().At(pptr),
 	}
-	style, explode := styleAndExplode(p, in)
+	style, explode := styleAndExplode(parameter, in)
 	binding := ir.HTTPParamBinding{
 		Param:         id,
 		Location:      httpLocation(in),
 		WireName:      name,
 		Style:         style,
 		Explode:       explode,
-		AllowReserved: p.GetAllowReserved(),
+		AllowReserved: parameter.GetAllowReserved(),
 		// Read whatever the location, as allowReserved is: the validator refuses
 		// it outside in: query, and warns where the style gives it no effect.
-		AllowEmptyValue: p.GetAllowEmptyValue(),
+		AllowEmptyValue: parameter.GetAllowEmptyValue(),
 	}
-	chosen, diags := fillParamType(serviceContext, loweringState, &param, &binding, p, pptr)
-	if chosen.mediaType != "" && p.Style == nil {
+	chosen, diags := fillParamType(serviceContext, loweringState, &param, &binding, parameter, pptr)
+	if chosen.mediaType != "" && parameter.Style == nil {
 		// The media type serializes the value, so no style is stated for it.
 		binding.Style = ""
 	}
-	diags = append(diags, fillParamDetail(serviceContext, &param, p, pptr, chosen)...)
-	if p.AllowReserved != nil {
+	diags = append(diags, fillParamDetail(serviceContext, &param, parameter, pptr, chosen)...)
+	if parameter.AllowReserved != nil {
 		return param, binding, diags
 	}
 	// Read once the keys are kept, and only where the parameter decides nothing:
@@ -110,8 +110,8 @@ func lowerParameter(serviceContext service.Ctx, loweringState operationLoweringS
 // parameter, whose media type goes on the binding. Constraints come from that
 // same schema position; the default comes from it too, falling back to its $ref
 // target (docs/compilers/openapi.md#ref-use-site).
-func fillParamType(serviceContext service.Ctx, loweringState operationLoweringState, param *ir.Parameter, binding *ir.HTTPParamBinding, p *soa.Parameter, pptr jsontext.Pointer) (typeSpelling, []ir.Diagnostic) {
-	chosen, diags := chooseTypeSpelling(serviceContext, loweringState, p.GetSchema(), p.GetContent(), p.GetRootNode(), pptr,
+func fillParamType(serviceContext service.Ctx, loweringState operationLoweringState, param *ir.Parameter, binding *ir.HTTPParamBinding, parameter *soa.Parameter, pptr jsontext.Pointer) (typeSpelling, []ir.Diagnostic) {
+	chosen, diags := chooseTypeSpelling(serviceContext, loweringState, parameter.GetSchema(), parameter.GetContent(), parameter.GetRootNode(), pptr,
 		"parameter", "ir.Parameter")
 	paramType, typeDiags := schema.CarriedRef(chosen.ctx.Ctx, loweringState.types, schema.TopLevelDepth, serviceContext.Statements().Of(chosen.js), chosen.pointer)
 	diags = append(diags, typeDiags...)
@@ -290,21 +290,21 @@ func paramHoldsResidue(keyword string) bool {
 // been preserved: a promotion reads the kept Unmodeled entries rather
 // than the source node, so a parameter whose x-* keys are not in the map yet
 // has nothing to promote from (GitHub #423).
-func fillParamDetail(serviceContext service.Ctx, param *ir.Parameter, p *soa.Parameter, pptr jsontext.Pointer, chosen typeSpelling) []ir.Diagnostic {
-	if d := p.GetDescription(); d != "" {
+func fillParamDetail(serviceContext service.Ctx, param *ir.Parameter, parameter *soa.Parameter, pptr jsontext.Pointer, chosen typeSpelling) []ir.Diagnostic {
+	if d := parameter.GetDescription(); d != "" {
 		param.Docs.Description = d
 	}
-	if p.GetDeprecated() {
+	if parameter.GetDeprecated() {
 		param.Deprecation = &ir.Deprecation{}
 	}
-	own, diags := exampleList(serviceContext, p.GetExample(), p.GetExamples(), pptr)
+	own, diags := exampleList(serviceContext, parameter.GetExample(), parameter.GetExamples(), pptr)
 	if ex := positionExamples(own, chosen.examples); len(ex) > 0 {
 		param.Examples = ex
 	}
-	pExt, extDiags := annotation.ExtensionsFrom(p.GetExtensions(), serviceContext.Place(), pptr)
+	pExt, extDiags := annotation.ExtensionsFrom(parameter.GetExtensions(), serviceContext.Place(), pptr)
 	diags = append(diags, extDiags...)
 	param.Unmodeled = annotation.MergeUnmodeled(param.Unmodeled, pExt)
-	diags = append(diags, annotation.UnknownKeysIn(&param.Unmodeled, p, serviceContext.Place(), pptr)...)
+	diags = append(diags, annotation.UnknownKeysIn(&param.Unmodeled, parameter, serviceContext.Place(), pptr)...)
 	// Redaction and deprecation hold where the parameter or an object it carries
 	// states them, as they hold where its schema's $ref target does; a value is
 	// read at the nearest key writing one, and a misfit reported at each.
@@ -338,19 +338,19 @@ func promoteShadowed(serviceContext service.Ctx, own ir.Unmodeled, scopes ...str
 // parameter writes and nil otherwise: its default depends on the style, so filling
 // it in would present the default as a declaration, and a deepObject that writes
 // none would read as one that wrote false (GitHub #627).
-func styleAndExplode(p *soa.Parameter, in soa.ParameterIn) (string, *bool) {
+func styleAndExplode(parameter *soa.Parameter, in soa.ParameterIn) (string, *bool) {
 	style := defaultParamStyle(in)
-	if p.Style != nil {
-		style = string(*p.Style)
+	if parameter.Style != nil {
+		style = string(*parameter.Style)
 	}
 	// A declared explode lowers as declared wherever it is written, for the same
 	// reason a declared style does: 3.2 forbids both at in: querystring, but
 	// dropping content the document states is an emitter's call, not a
 	// compiler's, and this position has an IR field to hold it.
-	if p.Explode == nil {
+	if parameter.Explode == nil {
 		return style, nil
 	}
-	return style, new(*p.Explode)
+	return style, new(*parameter.Explode)
 }
 
 // defaultParamStyle returns the OpenAPI default serialization style for a

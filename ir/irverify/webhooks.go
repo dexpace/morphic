@@ -40,11 +40,11 @@ var webhookPath = func() map[reflect.Type]bool {
 func checkWebhookRoutes(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != httpBindingType {
-				return webhookPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != httpBindingType {
+				return webhookPath[value.Type()]
 			}
-			if b, ok := reflect.TypeAssert[ir.HTTPBinding](v); ok {
+			if b, ok := reflect.TypeAssert[ir.HTTPBinding](value); ok {
 				vs = appendStrayRoute(vs, b, at)
 			}
 			return false
@@ -96,8 +96,8 @@ func checkCallbacks(*ir.Document) walkCheck {
 	marked := map[ir.OperationID]string{}
 	listed := map[ir.OperationID]string{}
 	return walkCheck{
-		visit: func(v reflect.Value, path ir.WalkPath) bool {
-			if operation, ok := reflect.TypeAssert[ir.Operation](v); ok {
+		visit: func(value reflect.Value, path ir.WalkPath) bool {
+			if operation, ok := reflect.TypeAssert[ir.Operation](value); ok {
 				noteCallbacks(&operation, path, marked, listed)
 			}
 			return true

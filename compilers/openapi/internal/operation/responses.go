@@ -145,8 +145,8 @@ func duplicateStatusKeyDiags(serviceContext service.Ctx, byRange map[ir.StatusRa
 // status (see statusConditions). ref is the entry the document wrote there,
 // which carries the summary and description a Reference Object may put beside
 // its $ref.
-func lowerResponse(serviceContext service.Ctx, loweringState operationLoweringState, r *soa.Response, code string, conds ir.ResponseConditions, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.Response, []linkDraft, []ir.Diagnostic) {
-	parts, diags := lowerResponseParts(serviceContext, loweringState, r, code, rptr, ref)
+func lowerResponse(serviceContext service.Ctx, loweringState operationLoweringState, response *soa.Response, code string, conds ir.ResponseConditions, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.Response, []linkDraft, []ir.Diagnostic) {
+	parts, diags := lowerResponseParts(serviceContext, loweringState, response, code, rptr, ref)
 	resp := ir.Response{
 		Name:       parts.name,
 		Conditions: conds,
@@ -179,26 +179,26 @@ type responseParts struct {
 // error interns its body once, so two naming fallbacks would rename it when
 // paths are reordered. The use-site docs fold over ref, the entry written here,
 // must agree across classes for the same reason (GitHub #610).
-func lowerResponseParts(serviceContext service.Ctx, loweringState operationLoweringState, r *soa.Response, code string, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (responseParts, []ir.Diagnostic) {
-	headers, diags := lowerHeaders(serviceContext, loweringState, r.GetHeaders(), rptr)
-	payload, payloadDiags := lowerPayload(serviceContext, loweringState, r.GetContent(), rptr)
+func lowerResponseParts(serviceContext service.Ctx, loweringState operationLoweringState, response *soa.Response, code string, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (responseParts, []ir.Diagnostic) {
+	headers, diags := lowerHeaders(serviceContext, loweringState, response.GetHeaders(), rptr)
+	payload, payloadDiags := lowerPayload(serviceContext, loweringState, response.GetContent(), rptr)
 	diags = append(diags, payloadDiags...)
 	parts := responseParts{name: responseName(code), payload: payload, headers: headers}
-	summary, taken, summaryDiags := responseSummary(serviceContext, &parts.unmodeled, r, rptr)
+	summary, taken, summaryDiags := responseSummary(serviceContext, &parts.unmodeled, response, rptr)
 	diags = append(diags, summaryDiags...)
-	parts.docs = componentlookup.UseDocs[soa.Response](serviceContext.Bindings(), ref, ir.Docs{Summary: summary, Description: r.GetDescription()})
-	links, linkDiags := draftLinks(serviceContext, r, rptr)
+	parts.docs = componentlookup.UseDocs[soa.Response](serviceContext.Bindings(), ref, ir.Docs{Summary: summary, Description: response.GetDescription()})
+	links, linkDiags := draftLinks(serviceContext, response, rptr)
 	parts.links = links
 	diags = append(diags, linkDiags...)
-	return parts, append(diags, preserveResponseExtras(serviceContext, &parts.unmodeled, r, rptr, taken...)...)
+	return parts, append(diags, preserveResponseExtras(serviceContext, &parts.unmodeled, response, rptr, taken...)...)
 }
 
 // responseSummary reads the summary OpenAPI 3.2 gives a Response Object, which
 // the parser's model names no member for (GitHub #615), and returns the keys it
 // read for the census to leave alone. It reads at every version, as load
 // reports the key below 3.2 (diag.LaterVersionConstruct).
-func responseSummary(serviceContext service.Ctx, unmodeled *ir.Unmodeled, r *soa.Response, rptr jsontext.Pointer) (string, []string, []ir.Diagnostic) {
-	summary, read, diags := annotation.TakeString(unmodeled, r.GetRootNode(), "summary", nil, serviceContext.Place(), rptr, "")
+func responseSummary(serviceContext service.Ctx, unmodeled *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer) (string, []string, []ir.Diagnostic) {
+	summary, read, diags := annotation.TakeString(unmodeled, response.GetRootNode(), "summary", nil, serviceContext.Place(), rptr, "")
 	if !read {
 		return "", nil, diags
 	}
@@ -209,10 +209,10 @@ func responseSummary(serviceContext service.Ctx, unmodeled *ir.Unmodeled, r *soa
 // on its node: its x-* extensions, and the undefined keys other than taken
 // (responseSummary's). One helper serves ir.Response and ir.ErrorCase, so
 // neither keeps a construct the other drops (GitHub #275).
-func preserveResponseExtras(serviceContext service.Ctx, unmodeled *ir.Unmodeled, r *soa.Response, rptr jsontext.Pointer, taken ...string) []ir.Diagnostic {
-	ext, diags := annotation.ExtensionsFrom(r.GetExtensions(), serviceContext.Place(), rptr)
+func preserveResponseExtras(serviceContext service.Ctx, unmodeled *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer, taken ...string) []ir.Diagnostic {
+	ext, diags := annotation.ExtensionsFrom(response.GetExtensions(), serviceContext.Place(), rptr)
 	*unmodeled = annotation.MergeUnmodeled(*unmodeled, ext)
-	return append(diags, annotation.UnknownKeysIn(unmodeled, r, serviceContext.Place(), rptr, taken...)...)
+	return append(diags, annotation.UnknownKeysIn(unmodeled, response, serviceContext.Place(), rptr, taken...)...)
 }
 
 // responseName builds a success response's neutral naming. OpenAPI names no
@@ -239,8 +239,8 @@ func responseName(code string) ir.Naming {
 // #422). code is the responses-map key, the only record of how the source
 // spelled a status its range cannot state ("4XX"); ref is the entry written
 // here.
-func lowerErrorCase(serviceContext service.Ctx, loweringState operationLoweringState, r *soa.Response, code string, rng ir.StatusRange, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.ErrorCase, []linkDraft, []ir.Diagnostic) {
-	parts, diags := lowerResponseParts(serviceContext, loweringState, r, code, rptr, ref)
+func lowerErrorCase(serviceContext service.Ctx, loweringState operationLoweringState, response *soa.Response, code string, rng ir.StatusRange, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.ErrorCase, []linkDraft, []ir.Diagnostic) {
+	parts, diags := lowerResponseParts(serviceContext, loweringState, response, code, rptr, ref)
 	ec := ir.ErrorCase{
 		Name:       parts.name,
 		Conditions: ir.ResponseConditions{StatusCodes: []ir.StatusRange{rng}},

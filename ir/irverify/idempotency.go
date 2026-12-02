@@ -21,11 +21,11 @@ var idempotencyType = reflect.TypeFor[ir.Idempotency]()
 func checkIdempotency(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != idempotencyType {
-				return operationPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != idempotencyType {
+				return operationPath[value.Type()]
 			}
-			idem, ok := reflect.TypeAssert[ir.Idempotency](v)
+			idem, ok := reflect.TypeAssert[ir.Idempotency](value)
 			if !ok || (idem.TokenParam != "") == (idem.Kind == ir.IdempotencyToken) {
 				return false
 			}

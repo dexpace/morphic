@@ -92,16 +92,16 @@ type entryFrame struct {
 // distinct keys of every type the IR declares render distinctly. A map behind
 // an unexported field is copied entry by entry, as SetIterKey refuses to read
 // one.
-func (s *entryStack) push(v reflect.Value) entryFrame {
+func (s *entryStack) push(value reflect.Value) entryFrame {
 	entryFrameValue := entryFrame{base: len(s.entries)}
-	n := v.Len()
-	if n > 0 && v.CanInterface() {
-		entryFrameValue.store = s.storeFor(v.Type())
+	n := value.Len()
+	if n > 0 && value.CanInterface() {
+		entryFrameValue.store = s.storeFor(value.Type())
 		entryFrameValue.slot = entryFrameValue.store.reserve(n)
 	}
-	form := formOf(v.Type().Key())
+	form := formOf(value.Type().Key())
 	// MapRange rather than v.Seq2(), which puts the loop body on the heap.
-	for iter := v.MapRange(); iter.Next(); {
+	for iter := value.MapRange(); iter.Next(); {
 		k, val := entryFrameValue.copyEntry(iter, len(s.entries)-entryFrameValue.base)
 		s.entries = append(s.entries, entryOf(k, val, form))
 	}

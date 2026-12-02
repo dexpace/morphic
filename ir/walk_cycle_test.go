@@ -381,12 +381,12 @@ func unfoldedConstructors(nodes []graphNode) int {
 // randomGraph draws up to five nodes, each a constructor, a list or an object
 // pointing at up to two nodes. It is small so that a graph without a cycle
 // unfolds into few enough values for the encoder to write it out.
-func randomGraph(r *rand.Rand) []graphNode {
-	nodes := make([]graphNode, 1+r.IntN(5))
+func randomGraph(rand *rand.Rand) []graphNode {
+	nodes := make([]graphNode, 1+rand.IntN(5))
 	for i := range nodes {
-		nodes[i].kind = nodeKind(r.IntN(3))
-		for range r.IntN(3) {
-			nodes[i].out = append(nodes[i].out, r.IntN(len(nodes)))
+		nodes[i].kind = nodeKind(rand.IntN(3))
+		for range rand.IntN(3) {
+			nodes[i].out = append(nodes[i].out, rand.IntN(len(nodes)))
 		}
 	}
 	return nodes

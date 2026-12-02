@@ -55,8 +55,8 @@ func lowerHeaders(serviceContext service.Ctx, loweringState operationLoweringSta
 // hold, as declared: undeclared, each stays unset rather than being written as
 // the default. Written beside content, where they have no effect, they lower
 // as declared, and load's rule table reports them, as a parameter's.
-func lowerHeader(serviceContext, dc service.Ctx, loweringState operationLoweringState, h *soa.Header, name string, hptr, hdecl jsontext.Pointer) (ir.Header, []ir.Diagnostic) {
-	chosen, diags := chooseTypeSpelling(dc, loweringState, h.GetSchema(), h.GetContent(), h.GetRootNode(), hdecl,
+func lowerHeader(serviceContext, dc service.Ctx, loweringState operationLoweringState, header *soa.Header, name string, hptr, hdecl jsontext.Pointer) (ir.Header, []ir.Diagnostic) {
+	chosen, diags := chooseTypeSpelling(dc, loweringState, header.GetSchema(), header.GetContent(), header.GetRootNode(), hdecl,
 		"header", "ir.Property")
 	// The schema is named after the key the header is declared under, never
 	// this mount's, and lowered in its declaration's document (dc), so every
@@ -69,7 +69,7 @@ func lowerHeader(serviceContext, dc service.Ctx, loweringState operationLowering
 		Name:       ir.NamingFor(name),
 		WireName:   name,
 		Type:       headerType,
-		Required:   h.GetRequired(),
+		Required:   header.GetRequired(),
 		Provenance: serviceContext.Place().At(hptr),
 	}
 	if chosen.mediaType != "" {
@@ -85,15 +85,15 @@ func lowerHeader(serviceContext, dc service.Ctx, loweringState operationLowering
 	diags = append(diags, schema.FillPropertyDetail(chosen.ctx.Ctx, loweringState.types, &property, serviceContext.Statements().Of(chosen.js), chosen.pointer)...)
 	promotion.DropContained(dc.Promoter(), &property.Unmodeled)
 	property.Unmodeled = annotation.MergeUnmodeled(annotation.Under(chosen.schemaScope(), property.Unmodeled), chosen.unmodeled)
-	diags = append(diags, applyHeaderAnnotations(dc, &property, h, hdecl, chosen.examples)...)
+	diags = append(diags, applyHeaderAnnotations(dc, &property, header, hdecl, chosen.examples)...)
 	fallbackReferent := dc.Promoter().WithOwnCarriedState(schema.FallbackKeysForCarrier(dc.Ctx, serviceContext.Statements().Of(chosen.js), property.Type, chosen.pointer), property.Unmodeled,
 		chosen.carries...)
 	own := promotion.Carried(dc.Promoter(), property.Unmodeled, chosen.carries...)
 	diags = append(diags, schema.PromoteUse(dc.Ctx, fallbackReferent, own, &property.Deprecation, &property.Secret, &property.Provenance)...)
 	diags = append(diags, promoteShadowed(dc, property.Unmodeled, chosen.carries...)...)
-	lowered := ir.Header{Property: property, Explode: h.Explode}
-	if h.Style != nil {
-		lowered.Style = string(*h.Style)
+	lowered := ir.Header{Property: property, Explode: header.Explode}
+	if header.Style != nil {
+		lowered.Style = string(*header.Style)
 	}
 	return lowered, diags
 }
@@ -103,19 +103,19 @@ func lowerHeader(serviceContext, dc service.Ctx, loweringState operationLowering
 // header's own are the more specific of the two — they describe this header
 // rather than the type it happens to be. media is what its chosen content
 // entry wrote.
-func applyHeaderAnnotations(serviceContext service.Ctx, property *ir.Property, h *soa.Header, hdecl jsontext.Pointer, media []ir.Example) []ir.Diagnostic {
-	if d := h.GetDescription(); d != "" {
+func applyHeaderAnnotations(serviceContext service.Ctx, property *ir.Property, header *soa.Header, hdecl jsontext.Pointer, media []ir.Example) []ir.Diagnostic {
+	if d := header.GetDescription(); d != "" {
 		property.Docs.Description = d
 	}
-	if h.GetDeprecated() {
+	if header.GetDeprecated() {
 		property.Deprecation = &ir.Deprecation{}
 	}
-	own, diags := exampleList(serviceContext, h.GetExample(), h.GetExamples(), hdecl)
+	own, diags := exampleList(serviceContext, header.GetExample(), header.GetExamples(), hdecl)
 	if ex := positionExamples(own, media); len(ex) > 0 {
 		property.Examples = ex
 	}
-	hExt, extDiags := annotation.ExtensionsFrom(h.GetExtensions(), serviceContext.Place(), hdecl)
+	hExt, extDiags := annotation.ExtensionsFrom(header.GetExtensions(), serviceContext.Place(), hdecl)
 	diags = append(diags, extDiags...)
 	property.Unmodeled = annotation.MergeUnmodeled(property.Unmodeled, hExt)
-	return append(diags, annotation.UnknownKeysIn(&property.Unmodeled, h, serviceContext.Place(), hdecl)...)
+	return append(diags, annotation.UnknownKeysIn(&property.Unmodeled, header, serviceContext.Place(), hdecl)...)
 }

@@ -36,15 +36,15 @@ func checkRawPayloads(*ir.Document) walkCheck {
 	var reader entryReader
 	var payloads payloadReader
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Map {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Map {
 				return true
 			}
-			switch v.Type() {
+			switch value.Type() {
 			case unmodeledType:
-				vs = appendEntries(vs, &reader, &payloads, v, at, unmodeledEntry)
+				vs = appendEntries(vs, &reader, &payloads, value, at, unmodeledEntry)
 			case rawConfigType:
-				vs = appendEntries(vs, &reader, &payloads, v, at, rawConfigEntry)
+				vs = appendEntries(vs, &reader, &payloads, value, at, rawConfigEntry)
 			default:
 				return true // any other map may still hold one of these below it
 			}
@@ -58,11 +58,11 @@ func checkRawPayloads(*ir.Document) walkCheck {
 // at, to vs, reading the entries through entryReaderValue and their payloads
 // through payloadReaderValue. Both callers key on a plain string, so the key
 // spells the entry's path.
-func appendEntries(vs []Violation, entryReaderValue *entryReader, payloadReaderValue *payloadReader, m reflect.Value, at ir.WalkPath,
+func appendEntries(vs []Violation, entryReaderValue *entryReader, payloadReaderValue *payloadReader, value reflect.Value, at ir.WalkPath,
 	check func(reader *entryReader, otherPayloadReader *payloadReader, key string, entry reflect.Value, at ir.WalkPath) []Violation,
 ) []Violation {
-	held := entryReaderValue.heldFor(m)
-	for iter := m.MapRange(); iter.Next(); {
+	held := entryReaderValue.heldFor(value)
+	for iter := value.MapRange(); iter.Next(); {
 		key, entry := held.read(iter)
 		vs = append(vs, check(entryReaderValue, payloadReaderValue, key.String(), entry, at)...)
 	}

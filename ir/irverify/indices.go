@@ -28,9 +28,9 @@ func checkIndices(*ir.Document) walkCheck {
 	var vs []Violation
 	var reader entryReader
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() == reflect.Struct && v.Type() == operationType {
-				vs = appendResponseIndexViolations(vs, &reader, v, at)
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() == reflect.Struct && value.Type() == operationType {
+				vs = appendResponseIndexViolations(vs, &reader, value, at)
 			}
 			return true
 		},

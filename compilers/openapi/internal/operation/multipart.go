@@ -549,9 +549,9 @@ func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisitsValu
 // undecided: it admits members it names no property for (admitsMembers), or js
 // or s declares properties where the walk reads none (declaresUnread). It
 // collects the value schemas of the catch-alls s holds in v.catchAllValues.
-func (v partVisits) note(js *oas3.JSONSchema[oas3.Referenceable], s *oas3.Schema) {
-	*v.catchAllValues = append(*v.catchAllValues, catchAllValues(v.c.Statements(), s)...)
-	if s != nil && (admitsMembers(v.c.Statements(), s) || declaresUnread(v.c, js, s)) {
+func (v partVisits) note(js *oas3.JSONSchema[oas3.Referenceable], schema *oas3.Schema) {
+	*v.catchAllValues = append(*v.catchAllValues, catchAllValues(v.c.Statements(), schema)...)
+	if schema != nil && (admitsMembers(v.c.Statements(), schema) || declaresUnread(v.c, js, schema)) {
 		*v.open = true
 	}
 }
@@ -560,9 +560,9 @@ func (v partVisits) note(js *oas3.JSONSchema[oas3.Referenceable], s *oas3.Schema
 // property for: an additionalProperties or unevaluatedProperties other than
 // false, or a patternProperties. A key such a member could have is not shown
 // to name nothing, though OpenAPI asks a key to name a declared property.
-func admitsMembers(memoizingSchemaReader *statement.MemoizingSchemaReader, s *oas3.Schema) bool {
-	return admitting(memoizingSchemaReader, s.GetAdditionalProperties()) || admitting(memoizingSchemaReader, s.GetUnevaluatedProperties()) ||
-		s.GetPatternProperties().Len() > 0
+func admitsMembers(memoizingSchemaReader *statement.MemoizingSchemaReader, schema *oas3.Schema) bool {
+	return admitting(memoizingSchemaReader, schema.GetAdditionalProperties()) || admitting(memoizingSchemaReader, schema.GetUnevaluatedProperties()) ||
+		schema.GetPatternProperties().Len() > 0
 }
 
 // admitting reports whether js, a catch-all's schema as memoizingSchemaReader
@@ -575,14 +575,14 @@ func admitting(memoizingSchemaReader *statement.MemoizingSchemaReader, js *oas3.
 // catchAllValues returns the value schemas of the catch-alls s, which may be
 // nil, holds that admit a member (admitting), additionalProperties,
 // unevaluatedProperties and each patternProperties entry, in that order.
-func catchAllValues(memoizingSchemaReader *statement.MemoizingSchemaReader, s *oas3.Schema) []*oas3.JSONSchema[oas3.Referenceable] {
+func catchAllValues(memoizingSchemaReader *statement.MemoizingSchemaReader, schema *oas3.Schema) []*oas3.JSONSchema[oas3.Referenceable] {
 	var out []*oas3.JSONSchema[oas3.Referenceable]
-	for _, js := range []*oas3.JSONSchema[oas3.Referenceable]{s.GetAdditionalProperties(), s.GetUnevaluatedProperties()} {
+	for _, js := range []*oas3.JSONSchema[oas3.Referenceable]{schema.GetAdditionalProperties(), schema.GetUnevaluatedProperties()} {
 		if admitting(memoizingSchemaReader, js) {
 			out = append(out, js)
 		}
 	}
-	for _, js := range s.GetPatternProperties().All() {
+	for _, js := range schema.GetPatternProperties().All() {
 		out = append(out, js)
 	}
 	return out
@@ -595,8 +595,8 @@ func catchAllValues(memoizingSchemaReader *statement.MemoizingSchemaReader, s *o
 // to its end (schemaOf). A chain returning to a site it read declares what
 // none of its sites shows, so it reads as declaring one; the set of sites read
 // bounds the walk.
-func declaresUnread(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable], s *oas3.Schema) bool {
-	if writesUnread(s, "") {
+func declaresUnread(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable], schema *oas3.Schema) bool {
+	if writesUnread(schema, "") {
 		return true
 	}
 	refs := loweringContext.Bindings()
@@ -620,18 +620,18 @@ func declaresUnread(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Refer
 // the part walk does not read: if, then, else, dependentSchemas or a
 // $dynamicRef, unless that is the reference keyword s is a reference site under
 // (typed.Bindings.RefKeyword), which the walk follows.
-func writesUnread(s *oas3.Schema, reference string) bool {
-	return s.GetIf() != nil || s.GetThen() != nil || s.GetElse() != nil || s.GetDependentSchemas().Len() > 0 ||
-		reference != "$dynamicRef" && nodeview.Child(s.GetRootNode(), "$dynamicRef") != nil
+func writesUnread(schema *oas3.Schema, reference string) bool {
+	return schema.GetIf() != nil || schema.GetThen() != nil || schema.GetElse() != nil || schema.GetDependentSchemas().Len() > 0 ||
+		reference != "$dynamicRef" && nodeview.Child(schema.GetRootNode(), "$dynamicRef") != nil
 }
 
 // propertyParts returns the properties s declares itself, in source order.
-func propertyParts(s *oas3.Schema) []bodyPart {
-	if s == nil || s.GetProperties() == nil {
+func propertyParts(schema *oas3.Schema) []bodyPart {
+	if schema == nil || schema.GetProperties() == nil {
 		return nil
 	}
 	var out []bodyPart
-	for name, pjs := range s.GetProperties().All() {
+	for name, pjs := range schema.GetProperties().All() {
 		out = append(out, bodyPart{name: name, schemas: []*oas3.JSONSchema[oas3.Referenceable]{pjs}})
 	}
 	return out
@@ -910,19 +910,19 @@ func declaredMulti(refs *typed.Bindings, schemas []*oas3.JSONSchema[oas3.Referen
 // s, or, where s writes no type of its own, which would hold beside every
 // branch, on a branch of a union it writes, a part that may repeat traveling as
 // repeated parts.
-func declaresArray(refs *typed.Bindings, s *oas3.Schema) bool {
-	if len(withoutNull(s.GetType())) > 0 {
-		return schemaIsArray(s)
+func declaresArray(refs *typed.Bindings, schema *oas3.Schema) bool {
+	if len(withoutNull(schema.GetType())) > 0 {
+		return schemaIsArray(schema)
 	}
-	return slices.ContainsFunc(slices.Concat(s.GetAnyOf(), s.GetOneOf()), func(branch *oas3.JSONSchema[oas3.Referenceable]) bool {
+	return slices.ContainsFunc(slices.Concat(schema.GetAnyOf(), schema.GetOneOf()), func(branch *oas3.JSONSchema[oas3.Referenceable]) bool {
 		return schemaIsArray(schemaOf(refs, branch))
 	})
 }
 
 // schemaIsArray reports whether a schema declares the array type (a repeated
 // multipart part).
-func schemaIsArray(s *oas3.Schema) bool {
-	return slices.Contains(s.GetType(), oas3.SchemaTypeArray)
+func schemaIsArray(schema *oas3.Schema) bool {
+	return slices.Contains(schema.GetType(), oas3.SchemaTypeArray)
 }
 
 // bodyNode returns the node body stands for past the alias scalars a

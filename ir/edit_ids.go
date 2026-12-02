@@ -70,29 +70,29 @@ func (c *idCounts) scan(list []declaredID, root any) []declaredID {
 // enter appends to list the ID v declares, if any, and queues what v holds that
 // can declare one. No IR type holds an array, or an interface below a node an
 // edit copies, which TestEditor_CopiesEveryIRTypeWhole holds the IR to.
-func (c *idCounts) enter(list []declaredID, v reflect.Value) []declaredID {
+func (c *idCounts) enter(list []declaredID, value reflect.Value) []declaredID {
 	c.entered++
-	switch v.Kind() {
+	switch value.Kind() {
 	case reflect.Pointer:
-		if !v.IsNil() {
-			c.pending = append(c.pending, v.Elem())
+		if !value.IsNil() {
+			c.pending = append(c.pending, value.Elem())
 		}
 	case reflect.Struct:
-		if class, id, declares := c.ids.DeclaredIDOf(v); declares && id != "" {
+		if class, id, declares := c.ids.DeclaredIDOf(value); declares && id != "" {
 			list = append(list, declaredID{class: class, id: id})
 		}
-		for _, i := range c.fieldsOf(v.Type()) {
-			c.pending = append(c.pending, v.Field(i))
+		for _, i := range c.fieldsOf(value.Type()) {
+			c.pending = append(c.pending, value.Field(i))
 		}
 	case reflect.Slice:
-		if c.canDeclare(v.Type().Elem()) {
-			for i := range v.Len() {
-				c.pending = append(c.pending, v.Index(i))
+		if c.canDeclare(value.Type().Elem()) {
+			for i := range value.Len() {
+				c.pending = append(c.pending, value.Index(i))
 			}
 		}
 	case reflect.Map:
-		if c.canDeclare(v.Type().Elem()) {
-			for entry := v.MapRange(); entry.Next(); {
+		if c.canDeclare(value.Type().Elem()) {
+			for entry := value.MapRange(); entry.Next(); {
 				c.pending = append(c.pending, entry.Value())
 			}
 		}

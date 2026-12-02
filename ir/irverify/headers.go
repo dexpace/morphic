@@ -51,11 +51,11 @@ var headerPath = map[reflect.Type]bool{
 func checkPrefixHeaders(doc *ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != headerType {
-				return operationPath[v.Type()] || headerPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != headerType {
+				return operationPath[value.Type()] || headerPath[value.Type()]
 			}
-			if header, ok := reflect.TypeAssert[ir.Header](v); ok && header.Prefix != nil {
+			if header, ok := reflect.TypeAssert[ir.Header](value); ok && header.Prefix != nil {
 				vs = appendPrefixHeaderViolations(vs, doc, &header, at)
 			}
 			return false
