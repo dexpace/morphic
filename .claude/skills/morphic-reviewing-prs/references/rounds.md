@@ -32,11 +32,11 @@ Each round reviews the tree as it will land, in a throwaway worktree
 base=$(gh pr view <N> --json baseRefName --jq .baseRefName)
 h=$(gh pr view <N> --json headRefName --jq .headRefName)
 git fetch origin main "$base" "+pull/<N>/head:refs/rv<session>/<N>" &&
-  main=$(git rev-parse origin/main) && b=$(git rev-parse "origin/$base")
-git worktree add --detach <dir> refs/rv<session>/<N> && cd <dir>
-git merge --no-edit -m "Merge branch '$base' into $h" "$b" &&
-  git merge --no-edit -m "Merge branch 'main' into $h" "$main"
-git merge-base --is-ancestor refs/rv<session>/<N> HEAD && git merge-base --is-ancestor "$main" HEAD
+  main=$(git rev-parse origin/main) && b=$(git rev-parse "origin/$base") &&
+  git worktree add --detach <dir> refs/rv<session>/<N> && cd <dir> &&
+  git merge --no-edit -m "Merge branch '$base' into $h" "$b" &&
+  git merge --no-edit -m "Merge branch 'main' into $h" "$main" &&
+  git merge-base --is-ancestor refs/rv<session>/<N> HEAD && git merge-base --is-ancestor "$main" HEAD
 ```
 
 Each merge is titled for the PR's branch, as the round's fixes push it there: untitled, a detached
