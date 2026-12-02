@@ -384,6 +384,10 @@ type note struct {
 	message string
 	// detail is what a disagreement is over, and empty on any other note.
 	detail string
+	// heldField is, for a note that a declaration gives a field of a type the
+	// field holds otherwise (builder.differ), the name a document spells that
+	// field with, and empty on any other note.
+	heldField string
 	// at is where the note sits: where the declaration it is about is written
 	// (fieldPlace).
 	at ir.Provenance
@@ -520,8 +524,34 @@ func keepAnnotatedCopies(f *folding) {
 		if len(f.conjuncts) > 0 {
 			kept = f.decls[keeper].property.Type.Target
 		}
-		reportLoss(f, i, keeper, kept, f.decls[i].property.Type.Target, "that admit the same values but are annotated apart")
+		relation := "that admit the same values but are annotated apart"
+		if held := annotationsHeldApart(f, i); len(held) > 0 {
+			relation += " in the " + strings.Join(held, " and ") + " of a type it holds"
+		}
+		reportLoss(f, i, keeper, kept, f.decls[i].property.Type.Target, relation)
 	}
+}
+
+// annotationFields are the names a document spells the fields of a type's
+// TypeCommon with that give its annotations, as AnnotationsCarried reads them:
+// its docs and its deprecation.
+var annotationFields = []string{"deprecation", "docs"}
+
+// annotationsHeldApart takes from decls[i]'s notes each saying it gives an
+// annotation of a type the field holds otherwise (builder.differ), which
+// states the loss the report of a copy annotated apart states, and returns
+// the annotations they name, sorted, each once, for that one report to name.
+func annotationsHeldApart(f *folding, i int) []string {
+	var held []string
+	f.notes[i] = slices.DeleteFunc(f.notes[i], func(noteValue note) bool {
+		if !slices.Contains(annotationFields, noteValue.heldField) {
+			return false
+		}
+		held = append(held, noteValue.heldField)
+		return true
+	})
+	slices.Sort(held)
+	return slices.Compact(held)
 }
 
 // annotatedApart returns the declaration whose type, one the field takes,

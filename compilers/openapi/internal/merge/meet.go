@@ -403,7 +403,7 @@ func (b *builder) differ(decl, kept int, field string, agrees func(j int) bool) 
 	keptBy := keptDeclaration(b.f, kept, agrees, jointField)
 	lostAt, keptAt := fieldPlace(b.f.g, b.f.decls[decl], jointField), fieldPlace(b.f.g, b.f.decls[keptBy], jointField)
 	b.f.notes[decl] = append(b.f.notes[decl], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
-		message: aboutPair(b.f, decl, lostAt, keptAt, "give the "+field+" of a type it holds differently", "the one the first gives")})
+		heldField: field, message: aboutPair(b.f, decl, lostAt, keptAt, "give the "+field+" of a type it holds differently", "the one the first gives")})
 }
 
 // agreeingDeclarations is which declarations agrees, read over the members

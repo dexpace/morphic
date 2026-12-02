@@ -107,6 +107,49 @@ func TestFold_ACopyAnnotatedApartLosesNothing(t *testing.T) {
 	}
 }
 
+// TestFold_ACopyAnnotatedApartInAHeldTypeIsReportedOnce pins the one report of
+// a copy whose type admits what the field's does but is annotated apart in a
+// type it holds, an item or the list itself, or a member, in every order of the
+// entries: each copy the field does not take is reported once, where it is
+// written, the report naming the annotations held apart, where the fold's
+// meet and its keeping of the copy each reported it.
+func TestFold_ACopyAnnotatedApartInAHeldTypeIsReportedOnce(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		declarations []string
+		held         string
+	}{
+		"items described apart": {[]string{"{type: array, items: {type: string, description: a}}",
+			"{type: array, items: {type: string, description: b}}", "{type: array, items: {type: string, description: c}}"},
+			"in the docs of a type it holds"},
+		"lists described apart": {[]string{"{type: array, items: {type: string}, description: a}",
+			"{type: array, items: {type: string}, description: b}"}, "in the docs of a type it holds"},
+		"members described apart": {[]string{"{type: object, properties: {m: {type: string, description: a}}}",
+			"{type: object, properties: {m: {type: string, description: b}}}"}, "annotated apart"},
+		"items titled apart": {[]string{"{type: array, items: {type: string, title: a}}",
+			"{type: array, items: {type: string, title: b}}"}, "in the docs of a type it holds"},
+	} {
+		for _, order := range permutations(len(tc.declarations)) {
+			var entries strings.Builder
+			for _, at := range order {
+				entries.WriteString("        - {properties: {x: " + tc.declarations[at] + "}}\n")
+			}
+			_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    M:\n      allOf:\n"+entries.String()))
+
+			reported := map[string]int{}
+			for _, diagnostic := range diags {
+				reported[string(diagnostic.Provenance.Pointer)]++
+				assert.Contains(t, diagnostic.Message, annotatedApart, "%s %v", name, order)
+				assert.Contains(t, diagnostic.Message, tc.held, "%s %v", name, order)
+			}
+			assert.Len(t, reported, len(tc.declarations)-1, "%s %v: each copy not taken: %v", name, order, reported)
+			for at, count := range reported {
+				assert.Equal(t, 1, count, "%s %v: one report at %s", name, order, at)
+			}
+		}
+	}
+}
+
 // fieldText is what property says, its type and the nodes that type names at
 // any depth, and the nodes what it keeps verbatim names, encoded and joined,
 // so a test reads whether a text the source wrote reached the field.

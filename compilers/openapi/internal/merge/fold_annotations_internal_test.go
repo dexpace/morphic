@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -82,4 +83,37 @@ func permutationsOf(n int) [][]int {
 		}
 	}
 	return out
+}
+
+// TestAnnotationsHeldApart_TakesTheNotesOnAHeldTypesAnnotations pins what a
+// copy annotated apart folds into its one report: each note that it gives the
+// docs or the deprecation of a type the field holds otherwise, named once and
+// sorted, while a note on any other field of a held type, and any other note,
+// stays its own.
+func TestAnnotationsHeldApart_TakesTheNotesOnAHeldTypesAnnotations(t *testing.T) {
+	t.Parallel()
+	f := &folding{notes: [][]note{{
+		{message: "docs", heldField: "docs"}, {message: "examples", heldField: "examples"},
+		{message: "deprecation", heldField: "deprecation"}, {message: "docs again", heldField: "docs"}, {message: "plain"},
+	}}}
+
+	held := annotationsHeldApart(f, 0)
+
+	assert.Equal(t, []string{"deprecation", "docs"}, held)
+	left := make([]string, 0, len(f.notes[0]))
+	for _, noteValue := range f.notes[0] {
+		left = append(left, noteValue.message)
+	}
+	assert.Equal(t, []string{"examples", "plain"}, left)
+}
+
+// TestAnnotationFields_NameTheAnnotationsOfATypeCommon holds annotationFields
+// to the names a document spells the TypeCommon fields giving a type's
+// annotations with, its Docs and its Deprecation (jsonName).
+func TestAnnotationFields_NameTheAnnotationsOfATypeCommon(t *testing.T) {
+	t.Parallel()
+	common := reflect.TypeFor[ir.TypeCommon]()
+	docs, _ := common.FieldByName("Docs")
+	deprecation, _ := common.FieldByName("Deprecation")
+	assert.ElementsMatch(t, []string{jsonName(docs), jsonName(deprecation)}, annotationFields)
 }
