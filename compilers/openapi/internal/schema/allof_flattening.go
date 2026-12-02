@@ -16,12 +16,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// voicedNodeKeywords are the node keywords (nodeKeywords) a builder reads off
-// whichever conjunct writes them, as it reads a bound: the format, the `items`
-// group and the collection bounds. Every other node keyword has a reader of its
-// own, the election's, the in-place merge's or the union's, and no fold reads
-// it.
-var voicedNodeKeywords = []string{"format", "items", "prefixItems", "additionalItems", "maxItems", "minItems", "uniqueItems"}
+// flattenedEntryNodeKeywords are the node keywords (nodeKeywords) a builder
+// reads off whichever conjunct writes them, as it reads a bound: the format,
+// the `items` group and the collection bounds. Every other node keyword has a
+// reader of its own, the election's, the in-place merge's or the union's, and
+// no fold reads it.
+var flattenedEntryNodeKeywords = []string{"format", "items", "prefixItems", "additionalItems", "maxItems", "minItems", "uniqueItems"}
 
 // foldEntry returns the entry a position keeps keyword in once schema, an
 // inline allOf entry of it, folds, and whether a fold reads keyword: one
@@ -54,10 +54,10 @@ func foldEntry(loweringContext lowering.Ctx, schema *statement.Schema, keyword s
 	return foldGroup(rules, keyword), true
 }
 
-// readApart reports whether keyword is a node keyword with a reader of its
-// own, no voice of which a builder reads (voicedNodeKeywords).
+// readApart reports whether keyword is a node keyword with a reader of its own,
+// no flattened entry of which a builder reads (flattenedEntryNodeKeywords).
 func readApart(keyword string) bool {
-	return slices.Contains(nodeKeywords, keyword) && !slices.Contains(voicedNodeKeywords, keyword)
+	return slices.Contains(nodeKeywords, keyword) && !slices.Contains(flattenedEntryNodeKeywords, keyword)
 }
 
 // foldGroup returns the entry keyword folds as: the first anchor of the group
@@ -388,7 +388,7 @@ func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, h
 		return declaresNullable(loweringContext, bs) || loweringContext.NullableInference.Honours() && nullableRead(loweringContext, bs)
 	}
 	if slices.Contains(valueConstraintKeywords, keyword) {
-		return (homes.textKeeps|homes.textMet.consumedFrom(bs))&keyBit(keyword) != 0 || taken(writerTakes(homes.value, bs), keyword)
+		return (homes.textKeeps|homes.textIntersection.consumedFrom(bs))&keyBit(keyword) != 0 || taken(writerTakes(homes.value, bs), keyword)
 	}
 	_, fold := foldEntry(loweringContext, bs, keyword)
 	switch {
@@ -416,10 +416,11 @@ func declaresNullable(loweringContext lowering.Ctx, bs *statement.Schema) bool {
 	return definesNullableFor(loweringContext, bs) && writesType(bs) && nullableTrue(bs)
 }
 
-// positionFoldedEntries returns the voices of s, written at pointer, as a
-// reader of what the position holds takes them, target being what the position
-// lowered to. An entry whose own node that is, the alias a $ref principal
-// writing keywords beside it stands at its entry, keeps what it writes there.
+// positionFoldedEntries returns the flattened entries of s, written at pointer,
+// as a reader of what the position holds takes them, target being what the
+// position lowered to. An entry whose own node that is, the alias a $ref
+// principal writing keywords beside it stands at its entry, keeps what it
+// writes there.
 func positionFoldedEntries(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef) []annotation.FoldedAllOfEntry {
 	if !allOfDecides(loweringContext, schema) {
 		return nil
@@ -493,7 +494,7 @@ func recordFoldedEntryResidue(loweringContext lowering.Ctx, pendingKeeps *annota
 	comp := allOfEntries(loweringContext, schema, pointer)
 	diags := make([]ir.Diagnostic, 0, len(foldedEntries))
 	for _, foldedAllOfEntry := range foldedEntries {
-		site := voiceSite(loweringContext, schema, comp, foldedAllOfEntry.At)
+		site := flattenedEntrySite(loweringContext, schema, comp, foldedAllOfEntry.At)
 		diags = append(diags, addResiduePendingKeeps(loweringContext, pendingKeeps, site, foldedAllOfEntry.Node, foldedAllOfEntry.At)...)
 	}
 	return diags

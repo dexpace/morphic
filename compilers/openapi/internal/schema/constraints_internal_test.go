@@ -134,9 +134,9 @@ func TestCompareCounts_OrdersLiteralsExactly(t *testing.T) {
 
 // TestBoundsHeldAt_DecidesValueCollectionAndNumberText pins that boundsHeldAt
 // decides once which value, collection, and number-as-text bounds a position's
-// own node holds, and which node keywords its builder reads off a voice: a
-// string's format and content vocabulary, a number as text's format, an
-// array's `items` group. collectionBoundsMetWithFoldedEntries honors
+// own node holds, and which node keywords its builder reads off a flattened
+// entry: a string's format and content vocabulary, a number as text's format,
+// an array's `items` group. collectionBoundsIntersectedWithFoldedEntries honors
 // homes.collection directly.
 func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	t.Parallel()
@@ -167,28 +167,28 @@ func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, valErrs)
 	entry := []annotation.FoldedAllOfEntry{{Node: StandaloneSchema(js.GetSchema()), At: "/components/schemas/Arr/allOf/0"}}
-	assert.Nil(t, collectionBoundsMetWithFoldedEntries(nil, entry, boundHomes{}))
-	got := collectionBoundsMetWithFoldedEntries(nil, entry, boundHomes{collection: true})
+	assert.Nil(t, collectionBoundsIntersectedWithFoldedEntries(nil, entry, boundHomes{}))
+	got := collectionBoundsIntersectedWithFoldedEntries(nil, entry, boundHomes{collection: true})
 	require.NotNil(t, got)
 	assert.Equal(t, new(int64(2)), got.MinItems)
 }
 
-// TestTextVoiceBounds_WritersMeetingInNoValueGiveNone holds the reading of a
-// text variant's bounds to the fold's: two voices writing patterns no one
-// value holds meet in none, so the variant takes neither, and a bound one
-// voice writes alone it takes from that voice.
-func TestTextVoiceBounds_WritersMeetingInNoValueGiveNone(t *testing.T) {
+// TestIntersectTextBounds_WritersMeetingInNoValueGiveNone holds the reading of
+// a text variant's bounds to the fold's: two flattened entries writing patterns
+// no one value holds meet in none, so the variant takes neither, and a bound
+// one flattened entry writes alone it takes from that flattened entry.
+func TestIntersectTextBounds_WritersMeetingInNoValueGiveNone(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", ""+
 		"    L: {type: [string, boolean], format: int64}\n"+
 		"    A: {pattern: a, minLength: 2}\n"+
 		"    B: {pattern: b}\n"))
-	voices := []annotation.FoldedAllOfEntry{
+	flattenedEntries := []annotation.FoldedAllOfEntry{
 		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "A"))},
 		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "B"))},
 	}
-	got := textVoiceBounds(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "L")), voices, rootTextOfNumber.ownKept())
-	assert.Equal(t, keyBit("minLength"), got.met)
+	got := intersectTextBounds(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "L")), flattenedEntries, rootTextOfNumber.ownKept())
+	assert.Equal(t, keyBit("minLength"), got.intersected)
 	assert.Equal(t, map[string]int{"minLength": 0}, got.kept)
 }
 

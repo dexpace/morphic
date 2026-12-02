@@ -35,7 +35,7 @@ func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
 	writer, written := elementWriter(schema, pointer, foldedEntries)
 	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		cons := collectionBoundsMetWithFoldedEntries(ownCollectionConstraints(schema), foldedEntries, homes)
+		cons := collectionBoundsIntersectedWithFoldedEntries(ownCollectionConstraints(schema), foldedEntries, homes)
 		if n, tuple := listedTuple(loweringContext, writer); tuple {
 			typeDef, tupleDiags := buildListedTuple(loweringContext, ts, depth, writer, common, written, n, cons, keeps)
 			diags = append(diags, tupleDiags...)
@@ -57,10 +57,10 @@ func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 
 // elementWriter returns the schema the node of schema, written at pointer,
 // reads its elements off, and where it is written: schema where it writes a
-// keyword of the `items` group, else the first of foldedEntries, its voices,
-// writing one, as the group reaches any conjunct whole
-// (docs/compilers/openapi.md#allof-refinement). A voice writing the group
-// otherwise than another conjunct does not fold it (foldingNode).
+// keyword of the `items` group, else the first of foldedEntries, its flattened
+// entries, writing one, as the group reaches any conjunct whole
+// (docs/compilers/openapi.md#allof-refinement). A flattened entry writing the
+// group otherwise than another conjunct does not fold it (foldingNode).
 func elementWriter(schema *statement.Schema, pointer jsontext.Pointer, foldedEntries []annotation.FoldedAllOfEntry) (*statement.Schema, jsontext.Pointer) {
 	writes := func(writer *statement.Schema) bool {
 		return slices.ContainsFunc(itemsGroup, func(keyword string) bool { return hasKey(writer, keyword) })

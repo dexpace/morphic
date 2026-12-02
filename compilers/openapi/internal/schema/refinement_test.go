@@ -1860,8 +1860,8 @@ func TestRefinement_StructuralKeywordsBesideARefAreConsumedAsBesideTheAllOf(t *t
 
 // TestRefinement_AnEntryHoldsWhatItsNodeDoes pins an inline principal: a value
 // set's node stands at the position, holding what the entry writes as any
-// conjunct's voice, a keyword nothing reads kept with the entry whole, and one
-// that reduces to a shared primitive speaks at the position.
+// conjunct's flattened entry, a keyword nothing reads kept with the entry
+// whole, and one that reduces to a shared primitive speaks at the position.
 func TestRefinement_AnEntryHoldsWhatItsNodeDoes(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:

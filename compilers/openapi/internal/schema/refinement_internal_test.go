@@ -213,23 +213,23 @@ func TestReadAllOfEntryFolding_RendersEachValueOnce(t *testing.T) {
 	assert.Less(t, cost(256), 2*cost(64), "four times the entries, not four times the value")
 }
 
-// TestRead_AFoldedEntryCostsItsOwnEntries pins what a site's voices cost: each
-// adds its own entries, where overlaying what came before on each made the cost
-// of a composition its entries squared. It is not parallel, as the count is the
-// process's, and takes the least of three counts for the same reason as
-// TestReadAllOfEntryFolding_RendersEachValueOnce.
+// TestRead_AFoldedEntryCostsItsOwnEntries pins what a site's
+// flattenedEntryCount cost: each adds its own entries, where overlaying what
+// came before on each made the cost of a composition its entries squared. It is
+// not parallel, as the count is the process's, and takes the least of three
+// counts for the same reason as TestReadAllOfEntryFolding_RendersEachValueOnce.
 func TestRead_AFoldedEntryCostsItsOwnEntries(t *testing.T) {
 	const at = "/components/schemas/T"
-	cost := func(voices int) uint64 {
+	cost := func(flattenedEntryCount int) uint64 {
 		var src strings.Builder
 		src.WriteString("    O: {type: object}\n    T:\n      allOf:\n        - {$ref: '#/components/schemas/O'}\n")
-		for i := range voices {
+		for i := range flattenedEntryCount {
 			fmt.Fprintf(&src, "        - {x-k%d: 1}\n", i)
 		}
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(src.String()))
 		s := componentSchema(t, lowerer, "T")
 		site := Use{FoldedAllOfEntries: positionFoldedEntries(lowerer.Ctx, StatedIn(lowerer, s), at, ir.TypeRef{})}.Site(StatedIn(lowerer, s))
-		require.Len(t, site.FoldedAllOfEntries, voices)
+		require.Len(t, site.FoldedAllOfEntries, flattenedEntryCount)
 		var stats runtime.MemStats
 		least := uint64(math.MaxUint64)
 		for range 3 {

@@ -28,7 +28,7 @@ import (
 // are written, at pointer (docs/compilers/openapi.md#constraints), and keeps
 // on unmodeled what no field holds (boundsKept), for a node whose builder keeps
 // it itself. takes is the value of the homes the node's frame decided, carried
-// down, or the kinds of its own bounds where it reads no voice.
+// down, or the kinds of its own bounds where it reads no flattened entry.
 func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, takes kindSet) (*ir.Constraints, []ir.Diagnostic) {
 	cons, kept, reports := boundsKept(loweringContext, *unmodeled, schema, foldedEntries, pointer, takes)
 	*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
@@ -155,18 +155,18 @@ func textBoundKept(loweringContext lowering.Ctx, keyword string, pointer jsontex
 	return loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, pointer+ids.Ptr(keyword), "%s%s; kept verbatim under Unmodeled", keyword, root.boundsNone(keyword))
 }
 
-// keepMetTextBound keeps met, the value the writers of the bound keyword meet
-// in that none of them writes, on unmodeled under openapi:<keyword> with
-// no_ir_home, for a node whose value is text of another kind, root says which,
-// written at pointer, whose Constraints hold none (keepTextBounds), with an
-// info naming the value.
-func keepMetTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keyword string, met ir.RawValue, pointer jsontext.Pointer,
+// keepIntersectedTextBound keeps intersectionValue, the value the writers of
+// the bound keyword meet in that none of them writes, on unmodeled under
+// openapi:<keyword> with no_ir_home, for a node whose value is text of another
+// kind, root says which, written at pointer, whose Constraints hold none
+// (keepTextBounds), with an info naming the value.
+func keepIntersectedTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keyword string, intersectionValue ir.RawValue, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
 	at := pointer + ids.Ptr(keyword)
-	annotation.PreserveInto(unmodeled, annotation.EntryKey("", keyword), met, ir.ReasonNoIRHome, loweringContext.Place().At(at))
+	annotation.PreserveInto(unmodeled, annotation.EntryKey("", keyword), intersectionValue, ir.ReasonNoIRHome, loweringContext.Place().At(at))
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
-		"%s%s; its writers meet in %s, kept under Unmodeled", keyword, root.boundsNone(keyword), met)}
+		"%s%s; its writers meet in %s, kept under Unmodeled", keyword, root.boundsNone(keyword), intersectionValue)}
 }
 
 // exclusiveIsBoolean reports whether schema spells an exclusive bound as a
@@ -406,15 +406,15 @@ func CarrierConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled,
 	return nil, nil
 }
 
-// referenceConstraintsOf is ConstraintsOf for a position that lowered to target,
-// a reference, a $ref site, a collapsed union, an expanded $dynamicRef or a
-// refinement: no node of its own holds the collection bounds it wrote, so they
-// join its value bounds on the alias or carrier it owns
-// (docs/compilers/openapi.md#constraints), with those its voices write where
-// the position holds them (homesAt). Every bound is read by the types the
-// position admits, those of the schemas it names among them (boundKinds),
-// so a collection bound is held only where they admit an array, and one they
-// do not is kept unread (unreadByReference).
+// referenceConstraintsOf is ConstraintsOf for a position that lowered to
+// target, a reference, a $ref site, a collapsed union, an expanded $dynamicRef
+// or a refinement: no node of its own holds the collection bounds it wrote, so
+// they join its value bounds on the alias or carrier it owns
+// (docs/compilers/openapi.md#constraints), with those its flattened entries
+// write where the position holds them (homesAt). Every bound is read by the
+// types the position admits, those of the schemas it names among them
+// (boundKinds), so a collection bound is held only where they admit an array,
+// and one they do not is kept unread (unreadByReference).
 func referenceConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, target ir.TypeRef, pointer jsontext.Pointer) (*ir.Constraints, []ir.Diagnostic) {
 	cons, kept, reports := referenceBoundsKept(loweringContext, *unmodeled, schema, foldedEntries, target, pointer)
 	*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
@@ -438,7 +438,7 @@ func referenceBoundsKept(loweringContext lowering.Ctx, held ir.Unmodeled, schema
 		return cons, kept, reports
 	}
 	cons = merge.Constraints(cons, heldCollectionBounds(schema))
-	return collectionBoundsMetWithFoldedEntries(cons, foldedEntries, homes), kept, reports
+	return collectionBoundsIntersectedWithFoldedEntries(cons, foldedEntries, homes), kept, reports
 }
 
 // heldTextKept returns, each report paired with its key, the bounds of
@@ -489,10 +489,10 @@ func textBoundsKept(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 	return reports
 }
 
-// collectionBoundsMetWithFoldedEntries is cons met with the collection bounds
-// foldedEntries write where homes.collection holds, which agree where they
-// speak (foldingAllOfEntries).
-func collectionBoundsMetWithFoldedEntries(cons *ir.Constraints, foldedEntries []annotation.FoldedAllOfEntry, homes boundHomes) *ir.Constraints {
+// collectionBoundsIntersectedWithFoldedEntries is cons met with the collection
+// bounds foldedEntries write where homes.collection holds, which agree where
+// they speak (foldingAllOfEntries).
+func collectionBoundsIntersectedWithFoldedEntries(cons *ir.Constraints, foldedEntries []annotation.FoldedAllOfEntry, homes boundHomes) *ir.Constraints {
 	if !homes.collection {
 		return cons
 	}

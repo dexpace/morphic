@@ -120,7 +120,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	fields := newModelFields(loweringContext, ts, model)
 	base, hasBase := selectAllOfBase(loweringContext, comp.entries, schema, common.ID)
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, schema, base, hasBase, pendingKeeps)...)
-	addWritingPendingKeeps(loweringContext, pendingKeeps, schema, comp, comp.kept, nil, textVoices{})
+	addWritingPendingKeeps(loweringContext, pendingKeeps, schema, comp, comp.kept, nil, textBoundIntersection{})
 	if !propertiesRestated(loweringContext, schema, comp) {
 		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
 	}
@@ -257,11 +257,11 @@ type allOfComposition struct {
 	// it composes as a mixin keeps, so no entry writing one keeps it as
 	// residue (mixinPassedUnions).
 	mixinKeeps []conjunctionUnion
-	// homes are the bounds the Model composing the entries holds of its
-	// voices, decided here once: the value bounds of the types the position
-	// admits (boundKinds) that it takes (modelTakes), read alike by the Model,
-	// the keeping of its entries' residue (folds) and the variants it composes
-	// (composedBody), so an entry's bound folds where they take it.
+	// homes are the bounds the Model composing the entries holds of its flattened
+	// entries, decided here once: the value bounds of the types the position admits
+	// (boundKinds) that it takes (modelTakes), read alike by the Model, the keeping
+	// of its entries' residue (folds) and the variants it composes (composedBody),
+	// so an entry's bound folds where they take it.
 	homes boundHomes
 	// catchAll names the schema object whose additionalProperties and
 	// patternProperties the Model composing the entries types (catchAllSourceOf).

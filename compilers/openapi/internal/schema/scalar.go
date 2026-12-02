@@ -30,14 +30,14 @@ import (
 func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, kind statement.JSONSchemaTypeName, pointer jsontext.Pointer,
 	homes boundHomes, placement nodePlacement,
 ) (builtPosition, keySet, []ir.Diagnostic) {
-	voices := placement.foldedEntries(loweringContext, schema, pointer)
-	shape := scalarShapeOf(contentWriters(schema, pointer, voices).encoding.Node, kind, voicedFormat(schema, voices))
-	shape.shared = shape.shared && !voicesContent(kind, voices)
+	flattenedEntries := placement.foldedEntries(loweringContext, schema, pointer)
+	shape := scalarShapeOf(contentWriters(schema, pointer, flattenedEntries).encoding.Node, kind, formatBesideFlattenedEntries(schema, flattenedEntries))
+	shape.shared = shape.shared && !flattenedEntryWritesContent(kind, flattenedEntries)
 	if shape.shared {
 		// The type and the format beside it selected the shared primitive.
 		return builtPosition{id: ts.PrimitiveID(shape.base)}, scalarTypeRead(schema) | shape.read, nil
 	}
-	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(kind)), homes, voices, pointer, placement)
+	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(kind)), homes, flattenedEntries, pointer, placement)
 	if scalar, ok := built.node.(*ir.Scalar); ok {
 		// The restriction stands for the position's schema, where a type list's
 		// variant stands for one kind of it, which admits no null of its own.
@@ -46,34 +46,35 @@ func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	return built, 0, diags
 }
 
-// voicesContent reports whether a voice writes the content vocabulary a
-// Scalar of type typeName takes, so the Scalar is hoisted to hold its Encoding.
-func voicesContent(typeName statement.JSONSchemaTypeName, voices []annotation.FoldedAllOfEntry) bool {
-	return takesContent(kindsOfTypeNameOrAny(typeName)) && slices.ContainsFunc(voices, func(voice annotation.FoldedAllOfEntry) bool {
-		return declaresContentVocabulary(voice.Node)
+// flattenedEntryWritesContent reports whether a flattened entry writes the
+// content vocabulary a Scalar of type typeName takes, so the Scalar is hoisted
+// to hold its Encoding.
+func flattenedEntryWritesContent(typeName statement.JSONSchemaTypeName, flattenedEntries []annotation.FoldedAllOfEntry) bool {
+	return takesContent(kindsOfTypeNameOrAny(typeName)) && slices.ContainsFunc(flattenedEntries, func(flattenedEntry annotation.FoldedAllOfEntry) bool {
+		return declaresContentVocabulary(flattenedEntry.Node)
 	})
 }
 
-// voicedFormat returns the format the node of schema takes beside voices, the
-// conjuncts it is read beside (formatWriter).
-func voicedFormat(schema *statement.Schema, voices []annotation.FoldedAllOfEntry) string {
-	return writtenFormat(formatWriter(schema, "", voices).Node)
+// formatBesideFlattenedEntries returns the format the node of schema takes
+// beside flattenedEntries, the conjuncts it is read beside (formatWriter).
+func formatBesideFlattenedEntries(schema *statement.Schema, flattenedEntries []annotation.FoldedAllOfEntry) string {
+	return writtenFormat(formatWriter(schema, "", flattenedEntries).Node)
 }
 
-// formatWriter returns the writer of the format the node of schema, written
-// at pointer, takes, a format reaching any conjunct: the narrowest of those
-// schema and voices write (formatsNest), a redaction naming no shape, and
+// formatWriter returns the writer of the format the node of schema, written at
+// pointer, takes, a format reaching any conjunct: the narrowest of those schema
+// and flattenedEntries write (formatsNest), a redaction naming no shape, and
 // schema where none writes one (docs/compilers/openapi.md#allof-refinement). A
-// voice whose format nests with no other's writes none here: its conjuncts
-// write it otherwise, so it does not fold (foldingNode).
-func formatWriter(schema *statement.Schema, pointer jsontext.Pointer, voices []annotation.FoldedAllOfEntry) annotation.FoldedAllOfEntry {
+// flattened entry whose format nests with no other's writes none here: its
+// conjuncts write it otherwise, so it does not fold (foldingNode).
+func formatWriter(schema *statement.Schema, pointer jsontext.Pointer, flattenedEntries []annotation.FoldedAllOfEntry) annotation.FoldedAllOfEntry {
 	narrowest := annotation.FoldedAllOfEntry{Node: schema, At: pointer}
-	for _, voice := range voices {
-		if writtenFormat(voice.Node) == "" {
+	for _, flattenedEntry := range flattenedEntries {
+		if writtenFormat(flattenedEntry.Node) == "" {
 			continue
 		}
-		if writtenFormat(narrowest.Node) == "" || narrowerFormat(voice.Node, narrowest.Node) {
-			narrowest = voice
+		if writtenFormat(narrowest.Node) == "" || narrowerFormat(flattenedEntry.Node, narrowest.Node) {
+			narrowest = flattenedEntry
 		}
 	}
 	return narrowest
@@ -273,7 +274,7 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 			return reports
 		})
 		diags = append(append(diags, textDiags...), consDiags...)
-		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, homes.value, sc.Constraints, sc.Unmodeled) | keySetOf(text...) | homes.textYields | homes.textMet.consumedFrom(schema)
+		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, homes.value, sc.Constraints, sc.Unmodeled) | keySetOf(text...) | homes.textYields | homes.textIntersection.consumedFrom(schema)
 	})
 	if placement.position != nil && built.node != nil {
 		// The text bounds of a principal are kept once its position has written.
@@ -286,16 +287,16 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 
 // keepOwnText keeps on unmodeled the value bounds of homes.otherText schema,
 // written at pointer, writes on its own Scalar carrying text of another kind,
-// but those homes says a voice's value, or the value its writers meet in,
-// replaces, and that value where no writer writes it (textVoiceBounds).
+// but those homes says a flattened entry's value, or the value its writers meet
+// in, replaces, and that value where no writer writes it (intersectTextBounds).
 func keepOwnText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, homes boundHomes, pointer jsontext.Pointer,
 ) []ir.Diagnostic {
-	replaced := homes.textYields | homes.textMet.consumedFrom(schema)
+	replaced := homes.textYields | homes.textIntersection.consumedFrom(schema)
 	own := slices.DeleteFunc(writtenKept(schema, homes.otherText), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
 	diags := keepTextBounds(loweringContext, unmodeled, schema, own, pointer, homes.root)
 	for _, keyword := range valueConstraintKeywords {
-		if value, intersected := homes.textMet.values[keyword]; intersected {
-			diags = append(diags, keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer, homes.root)...)
+		if value, intersected := homes.textIntersection.values[keyword]; intersected {
+			diags = append(diags, keepIntersectedTextBound(loweringContext, unmodeled, keyword, value, pointer, homes.root)...)
 		}
 	}
 	return diags
@@ -303,24 +304,25 @@ func keepOwnText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *
 
 // keepTextAround claims on built, the node an inline principal schema written
 // at pointer builds for placement's position, text, the value bounds of
-// homes.otherText schema writes, but those the value its voices and it meet in
-// replaces, and that value where none of them writes it (textVoiceBounds). A
-// voice writing the met value keeps it where it is read.
+// homes.otherText schema writes, but those the value its flattenedEntries and
+// it meet in replaces, and that value where none of them writes it
+// (intersectTextBounds). A flattened entry writing the textIntersection value
+// keeps it where it is read.
 func keepTextAround(loweringContext lowering.Ctx, placement nodePlacement, built *builtPosition, schema *statement.Schema, text []string,
-	voices []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes,
+	flattenedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes,
 ) []ir.Diagnostic {
-	met := textVoiceBounds(loweringContext, schema, voices, homes.otherText)
-	replaced := met.consumedFrom(schema)
+	textIntersection := intersectTextBounds(loweringContext, schema, flattenedEntries, homes.otherText)
+	replaced := textIntersection.consumedFrom(schema)
 	own := slices.DeleteFunc(slices.Clone(text), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
 	diags := keepAround(loweringContext, placement, built, schema, pointer, textBounds(loweringContext, schema, own, pointer, homes.root))
 	for _, keyword := range valueConstraintKeywords {
-		value, computed := met.values[keyword]
+		value, computed := textIntersection.values[keyword]
 		if !computed {
 			continue
 		}
-		diags = append(diags, keepAround(loweringContext, placement, built, met.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonNoIRHome,
+		diags = append(diags, keepAround(loweringContext, placement, built, textIntersection.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonNoIRHome,
 			keep: func(unmodeled *ir.Unmodeled, _ []string) []ir.Diagnostic {
-				return keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer, homes.root)
+				return keepIntersectedTextBound(loweringContext, unmodeled, keyword, value, pointer, homes.root)
 			}})...)
 	}
 	return diags
@@ -385,12 +387,12 @@ func (w contentWriting) contentSchema(loweringContext lowering.Ctx, ts *compile.
 	return &ref, diags
 }
 
-// contentWriters returns the writers of schema's content vocabulary, written
-// at pointer: schema where it writes a keyword, else the first of voices, the
-// conjuncts it is read beside, writing it, as the content vocabulary reaches
-// any conjunct (docs/compilers/openapi.md#allof-refinement); and of the format
-// (formatWriter).
-func contentWriters(schema *statement.Schema, pointer jsontext.Pointer, voices []annotation.FoldedAllOfEntry) contentWriting {
+// contentWriters returns the writers of schema's content vocabulary, written at
+// pointer: schema where it writes a keyword, else the first of
+// flattenedEntries, the conjuncts it is read beside, writing it, as the content
+// vocabulary reaches any conjunct (docs/compilers/openapi.md#allof-refinement);
+// and of the format (formatWriter).
+func contentWriters(schema *statement.Schema, pointer jsontext.Pointer, flattenedEntries []annotation.FoldedAllOfEntry) contentWriting {
 	own := annotation.FoldedAllOfEntry{Node: schema, At: pointer}
 	writer := func(keywords ...string) annotation.FoldedAllOfEntry {
 		writes := func(candidate *statement.Schema) bool {
@@ -399,14 +401,14 @@ func contentWriters(schema *statement.Schema, pointer jsontext.Pointer, voices [
 		if writes(schema) {
 			return own
 		}
-		for _, voice := range voices {
-			if writes(voice.Node) {
-				return voice
+		for _, flattenedEntry := range flattenedEntries {
+			if writes(flattenedEntry.Node) {
+				return flattenedEntry
 			}
 		}
 		return own
 	}
-	return contentWriting{encoding: writer("contentEncoding"), media: writer("contentMediaType", "contentSchema"), format: formatWriter(schema, pointer, voices)}
+	return contentWriting{encoding: writer("contentEncoding"), media: writer("contentMediaType", "contentSchema"), format: formatWriter(schema, pointer, flattenedEntries)}
 }
 
 // encodingName elects the one name ir.Encoding holds from the two keywords that

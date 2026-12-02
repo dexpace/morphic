@@ -62,9 +62,10 @@ func lowerTypeArrayUnion(loweringContext lowering.Ctx, ts *compile.Types, depth 
 	return built, diags
 }
 
-// typeArray is what every variant of one type array reads beside its schema: the
-// types it lists, the voices of the position it is written at, and whether an
-// object or array variant's build marks kind-inference (lowerTypeList).
+// typeArray is what every variant of one type array reads beside its schema:
+// the types it lists, the flattened entries of the position it is written at,
+// and whether an object or array variant's build marks kind-inference
+// (lowerTypeList).
 type typeArray struct {
 	types         []statement.JSONSchemaTypeName
 	foldedEntries []annotation.FoldedAllOfEntry
@@ -162,20 +163,20 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		}
 		return built, 0, diags
 	default:
-		shape := scalarShapeOf(content, typeName, variantFormat(voicedFormat(schema, list.foldedEntries), typeName, list.types))
-		shape.shared = shape.shared && !voicesContent(typeName, list.foldedEntries)
+		shape := scalarShapeOf(content, typeName, variantFormat(formatBesideFlattenedEntries(schema, list.foldedEntries), typeName, list.types))
+		shape.shared = shape.shared && !flattenedEntryWritesContent(typeName, list.foldedEntries)
 		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, variantHomes) {
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
-		var text textVoices
+		var text textBoundIntersection
 		if variantHomes.otherText != 0 && !list.keptWholeByPosition {
-			text = textVoiceBounds(loweringContext, schema, list.foldedEntries, variantHomes.otherText)
+			text = intersectTextBounds(loweringContext, schema, list.foldedEntries, variantHomes.otherText)
 			variantHomes.textYields = text.yields
 		}
 		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(typeName)), variantHomes, list.foldedEntries, pointer, nodePlacement{positionPointer: at, keptWholeByPosition: list.keptWholeByPosition})
 		if built.node != nil {
 			// A variant carrying text of another kind keeps the value its list and
-			// voices meet in, as one written flat keeps the list's own.
+			// flattened entries meet in, as one written flat keeps the list's own.
 			diags = append(diags, text.keep(loweringContext, &built.node.Common().Unmodeled, list.foldedEntries, pointer, variantHomes.root)...)
 		}
 		return built, 0, diags
@@ -215,7 +216,7 @@ func pairs(typeName statement.JSONSchemaTypeName, format string) bool {
 // what it reads is reported where hoistScalar reads it.
 func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) bool {
 	keepsText := func(writer *statement.Schema) bool { return len(writtenKept(writer, homes.otherText)) > 0 }
-	if keepsText(schema) || slices.ContainsFunc(foldedEntries, func(voice annotation.FoldedAllOfEntry) bool { return keepsText(voice.Node) }) {
+	if keepsText(schema) || slices.ContainsFunc(foldedEntries, func(flattenedEntry annotation.FoldedAllOfEntry) bool { return keepsText(flattenedEntry.Node) }) {
 		return true
 	}
 	var kept ir.Unmodeled

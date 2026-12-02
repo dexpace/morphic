@@ -20,31 +20,33 @@ import (
 // a value of the kinds value (keywordAppliesTo), and the collection bounds;
 // those a value of text of another kind keeps verbatim (boundRoot); and what
 // its builder reads off whichever conjunct writes it: the `items` group a List
-// or a Tuple reads (elementWriter), the format a Scalar takes (voicedFormat),
-// and the content vocabulary one over a string takes.
+// or a Tuple reads (elementWriter), the format a Scalar takes
+// (formatBesideFlattenedEntries), and the content vocabulary one over a string
+// takes.
 type boundHomes struct {
 	value      kindSet
 	collection bool
 	// otherText is the value bounds the Scalar built for the position keeps
-	// verbatim, its value text of another kind (boundRoot.ownKept), as its
-	// build and the keepers of its voices keep them; heldText those the node
+	// verbatim, its value text of another kind (boundRoot.ownKept), as its build
+	// and the keepers of its flattened entries keep them; heldText those the node
 	// or carrier holding the position's bounds over such a value keeps itself
 	// (heldTextKept), which it reads; root what that text is of.
 	otherText, heldText keySet
 	root                boundRoot
-	// textKeeps is the value bounds a type list's variant carrying text of
-	// another kind takes of its voices, the met value kept (textVoiceBounds).
+	// textKeeps is the value bounds a type list's variant carrying text of another
+	// kind takes of its flattened entries, the met value kept
+	// (intersectTextBounds).
 	textKeeps keySet
-	// textYields is the list's own value bounds such a variant keeps a voice's
-	// value of, or the value they meet in, instead.
+	// textYields is the list's own value bounds such a variant keeps a flattened
+	// entry's value of, or the value they meet in, instead.
 	textYields keySet
-	// textMet is, of a Scalar carrying text of another kind, what its writers of
-	// each value bound meet in (textVoiceBounds): which writings the met value
-	// replaces, and the value no writer writes.
-	textMet  textVoices
-	elements bool
-	format   bool
-	content  bool
+	// textIntersection is, of a Scalar carrying text of another kind, what its
+	// writers of each value bound meet in (intersectTextBounds): which writings the
+	// met value replaces, and the value no writer writes.
+	textIntersection textBoundIntersection
+	elements         bool
+	format           bool
+	content          bool
 }
 
 // reads returns the bounds schema writes that a node holding what h says reads,
@@ -85,8 +87,8 @@ func heldCollectionReads(schema *statement.Schema) keySet {
 	return out
 }
 
-// homesAt returns which bounds the position s, lowered to target, holds for
-// its voices, as the keeping of unread keywords beside its allOf asks. A
+// homesAt returns which bounds the position s, lowered to target, holds for its
+// flattened entries, as the keeping of unread keywords beside its allOf asks. A
 // carrier or an alias holds the value bounds the types it admits take
 // (boundKinds), and collection bounds where it uses a $ref principal
 // (referenceReads) and they admit an array; a shared primitive no $ref
@@ -128,9 +130,9 @@ func scalarKindsOnly(kinds kindSet) bool {
 }
 
 // boundsHeldAt returns which bounds the node the position schema, written at
-// pointer, owns holds for the voices of its allOf: where an inline principal
-// built it, that principal's (nodeHomes), none for a $ref's or a value set's
-// but an enum's, and otherwise what schema's own dispatch builds.
+// pointer, owns holds for the flattenedEntries of its allOf: where an inline
+// principal built it, that principal's (nodeHomes), none for a $ref's or a
+// value set's but an enum's, and otherwise what schema's own dispatch builds.
 func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) boundHomes {
 	takes, root := boundKinds(loweringContext, schema), boundRootOf(loweringContext, schema)|referentRoot(loweringContext, loweringContext.Statements().Read(schema))
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
@@ -140,23 +142,23 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 			return boundHomes{}
 		}
 		root |= referentRoot(loweringContext, entry.schema)
-		voices := nodePlacement{position: schema, positionPointer: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
-		writers := contentWriters(entry.schema.Schema, entry.pointer, voices)
+		flattenedEntries := nodePlacement{position: schema, positionPointer: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
+		writers := contentWriters(entry.schema.Schema, entry.pointer, flattenedEntries)
 		if twin := refinement.besideRef.twinOf(entry.schema.Schema); twin != "" {
 			return typingHomes(writers, twinTyping(typingOf(loweringContext, entry.schema.Schema), twin), takes)
 		}
 		principal := principalDispatch(*entry)
 		homes := nodeHomes(loweringContext, entry.schema.Schema, writers, principal, takes, heldRoot(loweringContext, refinement, schema, pointer, principal, root))
-		return unionHomes(loweringContext, schema, withTextMet(loweringContext, homes, entry.schema.Schema, voices), takes)
+		return unionHomes(loweringContext, schema, withTextIntersection(loweringContext, homes, entry.schema.Schema, flattenedEntries), takes)
 	}
 	dispatch, _ := dispatchAt(loweringContext, schema, pointer)
 	if refined && refinement.sharesNoMember && dispatch.lowered == "" {
 		return boundHomes{} // the closed empty Enum of $ref sets (lowerRefSets)
 	}
-	voices := positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{})
-	homes := nodeHomes(loweringContext, schema, contentWriters(schema, pointer, voices), dispatch, takes,
+	flattenedEntries := positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{})
+	homes := nodeHomes(loweringContext, schema, contentWriters(schema, pointer, flattenedEntries), dispatch, takes,
 		heldRoot(loweringContext, refinement, schema, pointer, dispatch, root))
-	return unionHomes(loweringContext, schema, withTextMet(loweringContext, homes, schema, voices), takes)
+	return unionHomes(loweringContext, schema, withTextIntersection(loweringContext, homes, schema, flattenedEntries), takes)
 }
 
 // unionHomes returns homes, those of the node the position schema lowers to,
@@ -186,30 +188,31 @@ func heldRoot(loweringContext lowering.Ctx, refinementValue refinement, schema *
 	return root
 }
 
-// withTextMet returns homes, those of the node principal builds, holding what
-// it takes of voices, the conjuncts it is read beside, where it carries text
-// of another kind (textVoiceBounds): a type list's variant every bound they
-// meet in, which it keeps itself, and a Scalar the meeting of each bound, each
-// writer the met value says more than consumed, the one writing it kept where
-// it is read. A node carrying none takes nothing here.
-func withTextMet(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, voices []annotation.FoldedAllOfEntry) boundHomes {
+// withTextIntersection returns homes, those of the node principal builds,
+// holding what it takes of flattenedEntries, the conjuncts it is read beside,
+// where it carries text of another kind (intersectTextBounds): a type list's
+// variant every bound they meet in, which it keeps itself, and a Scalar the
+// meeting of each bound, each writer the met value says more than consumed, the
+// one writing it kept where it is read. A node carrying none takes nothing
+// here.
+func withTextIntersection(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, flattenedEntries []annotation.FoldedAllOfEntry) boundHomes {
 	if homes.otherText == 0 {
 		return homes
 	}
-	text := textVoiceBounds(loweringContext, principal, voices, homes.otherText)
+	text := intersectTextBounds(loweringContext, principal, flattenedEntries, homes.otherText)
 	if len(effectiveTypes(principal)) > 1 {
-		homes.textKeeps = text.met
+		homes.textKeeps = text.intersected
 		return homes
 	}
-	if text.met != 0 {
-		homes.textMet = text
+	if text.intersected != 0 {
+		homes.textIntersection = text
 	}
 	return homes
 }
 
 // consumedFrom returns the value bounds schema writes whose writing the value
 // t's writers meet in replaces.
-func (t textVoices) consumedFrom(schema *statement.Schema) keySet {
+func (t textBoundIntersection) consumedFrom(schema *statement.Schema) keySet {
 	var out keySet
 	for keyword, writers := range t.consumed {
 		if slices.Contains(writers, schema) {
@@ -219,44 +222,46 @@ func (t textVoices) consumedFrom(schema *statement.Schema) keySet {
 	return out
 }
 
-// textVoices is what a node carrying text of another kind takes of the value
-// bounds its own schema, the list, and its voices write (textVoiceBounds):
-// those whose writers meet, the list's a value it does not write replaces,
-// the voice each is kept from where one writes the value, the value they meet
-// in where none does, and each writer stating a value the met one replaces.
-type textVoices struct {
-	met      keySet
-	yields   keySet
-	kept     map[string]int
-	values   map[string]ir.RawValue
-	consumed map[string][]*statement.Schema
+// textBoundIntersection is what a node carrying text of another kind takes of
+// the value bounds its own schema, the list, and its flattened entries write
+// (intersectTextBounds): those whose writers meet, the list's a value it does
+// not write replaces, the flattened entry each is kept from where one writes
+// the value, the value they meet in where none does, and each writer stating a
+// value the met one replaces.
+type textBoundIntersection struct {
+	intersected keySet
+	yields      keySet
+	kept        map[string]int
+	values      map[string]ir.RawValue
+	consumed    map[string][]*statement.Schema
 }
 
 // keep keeps on unmodeled, of a type list's variant written at pointer over
-// root, each bound whose met value t keeps from one of voices or keeps itself,
-// and returns the reports (keepTextBounds, keepMetTextBound).
-func (t textVoices) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, voices []annotation.FoldedAllOfEntry, pointer jsontext.Pointer,
+// root, each bound whose intersected value t keeps from one of flattenedEntries
+// or keeps itself, and returns the reports (keepTextBounds,
+// keepIntersectedTextBound).
+func (t textBoundIntersection) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, flattenedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	for i, voice := range voices {
-		bounds := slices.DeleteFunc(declaredConstraints(voice.Node), func(keyword string) bool {
+	for i, flattenedEntry := range flattenedEntries {
+		bounds := slices.DeleteFunc(declaredConstraints(flattenedEntry.Node), func(keyword string) bool {
 			writer, kept := t.kept[keyword]
 			return !kept || writer != i
 		})
-		diags = append(diags, keepTextBounds(loweringContext, unmodeled, voice.Node, bounds, pointer, root)...)
+		diags = append(diags, keepTextBounds(loweringContext, unmodeled, flattenedEntry.Node, bounds, pointer, root)...)
 	}
 	for _, keyword := range valueConstraintKeywords {
-		if value, met := t.values[keyword]; met {
-			diags = append(diags, keepMetTextBound(loweringContext, unmodeled, keyword, value, pointer, root)...)
+		if value, intersected := t.values[keyword]; intersected {
+			diags = append(diags, keepIntersectedTextBound(loweringContext, unmodeled, keyword, value, pointer, root)...)
 		}
 	}
 	return diags
 }
 
 // boundWriter is where a writer of a bound a node carrying text of another
-// kind meets is (textVoiceBounds): listWriter, noWriter, or the index of a
-// voice among the voices the node is read beside.
+// kind meets is (intersectTextBounds): listWriter, noWriter, or the index of a
+// flattened entry among the flattened entries the node is read beside.
 type boundWriter int
 
 const (
@@ -266,77 +271,78 @@ const (
 	noWriter boundWriter = -2
 )
 
-// voice returns the index among the voices of the voice w is, and false
+// flattenedEntryIndex returns the index among the flattened entries of the
+// flattened entry w is, and false
 // where w is listWriter or noWriter.
-func (w boundWriter) voice() (int, bool) {
+func (w boundWriter) flattenedEntryIndex() (int, bool) {
 	return int(w), w >= 0
 }
 
-// metWriting is the writing of a bound its writers meet in: the writer, or
-// noWriter and the value, and each other writer stating a value, which the met
-// one replaces.
-type metWriting struct {
+// intersectionWriting is the writing of a bound its writers meet in: the
+// writer, or noWriter and the value, and each other writer stating a value,
+// which the met one replaces.
+type intersectionWriting struct {
 	value    ir.RawValue
 	consumed []boundWriter
 	writer   boundWriter
 }
 
-// textVoiceBounds returns what a node carrying text of another kind takes of
-// the value bounds of keys, those it keeps (boundRoot.ownKept), list and voices,
-// the conjuncts list is read beside, write (#2117). The writers of each bound
-// meet as any bound's do (boundReading),
-// and the node keeps the writing of the value they meet in, the list's before
-// a voice's and of voices the first, or that value where none writes it, as two
-// steps meet in their common multiple. Writers meeting in none, two patterns,
-// give none, and the position keeps them.
-func textVoiceBounds(loweringContext lowering.Ctx, list *statement.Schema, voices []annotation.FoldedAllOfEntry, keys keySet) textVoices {
-	out := textVoices{kept: map[string]int{}, values: map[string]ir.RawValue{}, consumed: map[string][]*statement.Schema{}}
+// intersectTextBounds returns what a node carrying text of another kind takes
+// of the value bounds of keys, those it keeps (boundRoot.ownKept), list and
+// flattenedEntries, the conjuncts list is read beside, write (#2117). The
+// writers of each bound meet as any bound's do (boundReading), and the node
+// keeps the writing of the value they meet in, the list's before a flattened
+// entry's and of flattenedEntries the first, or that value where none writes
+// it, as two steps meet in their common multiple. Writers meeting in none, two
+// patterns, give none, and the position keeps them.
+func intersectTextBounds(loweringContext lowering.Ctx, list *statement.Schema, flattenedEntries []annotation.FoldedAllOfEntry, keys keySet) textBoundIntersection {
+	out := textBoundIntersection{kept: map[string]int{}, values: map[string]ir.RawValue{}, consumed: map[string][]*statement.Schema{}}
 	listBounds := writtenBounds(loweringContext, list)
-	voiceBounds := make([]*ir.Constraints, len(voices))
-	for i, voice := range voices {
-		voiceBounds[i] = writtenBounds(loweringContext, voice.Node)
+	flattenedEntryBounds := make([]*ir.Constraints, len(flattenedEntries))
+	for i, flattenedEntry := range flattenedEntries {
+		flattenedEntryBounds[i] = writtenBounds(loweringContext, flattenedEntry.Node)
 	}
 	for _, keyword := range valueConstraintKeywords {
 		if !keys.has(keyword) {
 			continue
 		}
-		met, ok := metWriter(loweringContext, keyword, list, listBounds, voices, voiceBounds)
+		intersection, ok := intersectionWriter(loweringContext, keyword, list, listBounds, flattenedEntries, flattenedEntryBounds)
 		if !ok {
 			continue
 		}
-		out.met |= keyBit(keyword)
-		for _, writer := range met.consumed {
-			voice, isVoice := writer.voice()
-			if !isVoice {
+		out.intersected |= keyBit(keyword)
+		for _, writer := range intersection.consumed {
+			flattenedEntryIndex, isFlattenedEntry := writer.flattenedEntryIndex()
+			if !isFlattenedEntry {
 				// A consumed writer states a value: the list, never noWriter.
 				out.yields |= keyBit(keyword)
 				out.consumed[keyword] = append(out.consumed[keyword], list)
 				continue
 			}
-			out.consumed[keyword] = append(out.consumed[keyword], voices[voice].Node)
+			out.consumed[keyword] = append(out.consumed[keyword], flattenedEntries[flattenedEntryIndex].Node)
 		}
-		voice, isVoice := met.writer.voice()
+		flattenedEntryIndex, isFlattenedEntry := intersection.writer.flattenedEntryIndex()
 		switch {
-		case isVoice:
-			out.kept[keyword] = voice
-		case met.writer == noWriter:
-			out.values[keyword] = met.value
+		case isFlattenedEntry:
+			out.kept[keyword] = flattenedEntryIndex
+		case intersection.writer == noWriter:
+			out.values[keyword] = intersection.value
 		default: // the list's own writing, which the node keeps itself
 		}
 	}
 	return out
 }
 
-// metWriter returns the writing of keyword that list, whose bounds are
-// listBounds, and voices, whose bounds are voiceBounds, meet in: the list's,
-// the first voice's writing the value they meet in, one voice writing it alone
-// being kept as it writes it, or that value where none writes it; and false
-// where no voice writes it or no one value holds what they write. A writer
-// stating no value, one the reading refused, meets none and is consumed by
-// none.
-func metWriter(loweringContext lowering.Ctx, keyword string, list *statement.Schema, listBounds *ir.Constraints,
-	voices []annotation.FoldedAllOfEntry, voiceBounds []*ir.Constraints,
-) (metWriting, bool) {
+// intersectionWriter returns the writing of keyword that list, whose bounds are
+// listBounds, and flattenedEntries, whose bounds are flattenedEntryBounds, meet
+// in: the list's, the first flattened entry's writing the value they meet in,
+// one flattened entry writing it alone being kept as it writes it, or that
+// value where none writes it; and false where no flattened entry writes it or
+// no one value holds what they write. A writer stating no value, one the
+// reading refused, meets none and is consumed by none.
+func intersectionWriter(loweringContext lowering.Ctx, keyword string, list *statement.Schema, listBounds *ir.Constraints,
+	flattenedEntries []annotation.FoldedAllOfEntry, flattenedEntryBounds []*ir.Constraints,
+) (intersectionWriting, bool) {
 	var reading boundReading
 	var writers, stating []boundWriter
 	read := func(writer boundWriter, schema *statement.Schema, bounds *ir.Constraints) {
@@ -349,31 +355,34 @@ func metWriter(loweringContext lowering.Ctx, keyword string, list *statement.Sch
 	if hasKey(list, keyword) {
 		read(listWriter, list, listBounds)
 	}
-	for i, voice := range voices {
-		if slices.Contains(declaredConstraints(voice.Node), keyword) {
-			read(boundWriter(i), voice.Node, voiceBounds[i])
+	for i, flattenedEntry := range flattenedEntries {
+		if slices.Contains(declaredConstraints(flattenedEntry.Node), keyword) {
+			read(boundWriter(i), flattenedEntry.Node, flattenedEntryBounds[i])
 		}
 	}
 	switch {
-	case !slices.ContainsFunc(writers, func(writer boundWriter) bool { _, isVoice := writer.voice(); return isVoice }):
-		return metWriting{}, false
+	case !slices.ContainsFunc(writers, func(writer boundWriter) bool {
+		_, isFlattenedEntry := writer.flattenedEntryIndex()
+		return isFlattenedEntry
+	}):
+		return intersectionWriting{}, false
 	case len(writers) == 1:
-		return metWriting{writer: writers[0]}, true // one voice alone, kept as written
+		return intersectionWriting{writer: writers[0]}, true // one flattened entry alone, kept as written
 	case !reading.valuesIntersect() || reading.intersection == nil:
-		return metWriting{}, false
+		return intersectionWriting{}, false
 	}
 	for _, writer := range stating {
 		schema, bounds := list, listBounds
-		if voice, isVoice := writer.voice(); isVoice {
-			schema, bounds = voices[voice].Node, voiceBounds[voice]
+		if flattenedEntryIndex, isFlattenedEntry := writer.flattenedEntryIndex(); isFlattenedEntry {
+			schema, bounds = flattenedEntries[flattenedEntryIndex].Node, flattenedEntryBounds[flattenedEntryIndex]
 		}
 		if own := ownBound(loweringContext, schema, keyword, bounds); merge.Same(&own, reading.intersection) {
 			others := slices.DeleteFunc(slices.Clone(stating), func(other boundWriter) bool { return other == writer })
-			return metWriting{writer: writer, consumed: others}, true
+			return intersectionWriting{writer: writer, consumed: others}, true
 		}
 	}
 	value, ok := boundValue(keyword, *reading.intersection)
-	return metWriting{value: value, writer: noWriter, consumed: stating}, ok
+	return intersectionWriting{value: value, writer: noWriter, consumed: stating}, ok
 }
 
 // boundValue returns the value keyword states where cons, a bound's writers

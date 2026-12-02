@@ -149,7 +149,7 @@ func TestFoldedAllOfEntries_KeptAndMetEntriesHoldAtEveryOutcome(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Base'}"
 	const n = "\n    N: {$id: 'https://ex.test/a/n.json', type: string}" // what `n.json` names under https://ex.test/a/
-	met := &ir.Constraints{MaxProperties: new(int64(3))}
+	intersection := &ir.Constraints{MaxProperties: new(int64(3))}
 	for name, tc := range map[string]struct {
 		entries string
 		kept    []string
@@ -162,8 +162,8 @@ func TestFoldedAllOfEntries_KeptAndMetEntriesHoldAtEveryOutcome(t *testing.T) {
 			"the conjuncts of this allOf disagree", nil},
 		"another base": {ref + ", {$id: 'https://ex.test/a/x.json', not: {$ref: 'n.json'}, description: d}",
 			[]string{"allOf/1"}, "reads its $refs against another base", nil},
-		"bounds meeting":         {ref + ", {maxProperties: 3}, {maxProperties: 5}", nil, "", met},
-		"bounds meeting swapped": {ref + ", {maxProperties: 5}, {maxProperties: 3}", nil, "", met},
+		"bounds meeting":         {ref + ", {maxProperties: 3}, {maxProperties: 5}", nil, "", intersection},
+		"bounds meeting swapped": {ref + ", {maxProperties: 5}, {maxProperties: 3}", nil, "", intersection},
 	} {
 		for shape, outcome := range besideTheAllOf {
 			t.Run(shape+"/"+name, func(t *testing.T) {

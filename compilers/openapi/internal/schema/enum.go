@@ -219,10 +219,10 @@ func (vs valueSetSite) boundTakes(loweringContext lowering.Ctx) kindSet {
 
 // valueSetHomes returns the bounds the Enum or the Union of literals a value
 // set lowered to holds of takes, root being what its values are
-// (valueSetNodeRoot): none of a kind root marks, which it keeps (heldOver),
-// as the frame dispatching to it reads its root (boundsHeldAt), so no voice's
-// bound folds into a node keeping it, nor is held there and kept on the voice
-// too.
+// (valueSetNodeRoot): none of a kind root marks, which it keeps (heldOver), as
+// the frame dispatching to it reads its root (boundsHeldAt), so no flattened
+// entry's bound folds into a node keeping it, nor is held there and kept on the
+// flattened entry too.
 func valueSetHomes(takes kindSet, root boundRoot) boundHomes {
 	return boundHomes{value: takes}.heldOver(root, takes)
 }
@@ -246,12 +246,12 @@ func listedKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet
 }
 
 // withValueSetBounds returns the value bounds of the kinds homes.value names,
-// those of the values site's set lists, that the set, the voices its node
-// reads beside it and what its position's $refs reach (referredOf) write,
+// those of the values site's set lists, that the set, the flattened entries its
+// node reads beside it and what its position's $refs reach (referredOf) write,
 // which the Enum or the Union of literals it lowers to holds in its
 // Constraints, kept on unmodeled where no field states one or homes.heldText
-// says its members are text of another kind (heldTextKept), and diags with
-// the reports after them, kept where keeps says
+// says its members are text of another kind (heldTextKept), and diags with the
+// reports after them, kept where keeps says
 // (docs/compilers/openapi.md#constraints). A bound of another kind stays
 // unread, kept as on any node (keepUnread).
 func withValueSetBounds(loweringContext lowering.Ctx, site valueSetSite, unmodeled *ir.Unmodeled, homes boundHomes, diags []ir.Diagnostic,

@@ -114,7 +114,7 @@ func keepEntryResidue(loweringContext lowering.Ctx, pendingKeeps *annotation.Kep
 			diags = append(diags, preserveUnmergedEntry(loweringContext, pendingKeeps, comp, i, nodeShape(ir.KindUnion))...)
 		}
 	}
-	addWritingPendingKeeps(loweringContext, pendingKeeps, schema, comp, comp.kept, nil, textVoices{})
+	addWritingPendingKeeps(loweringContext, pendingKeeps, schema, comp, comp.kept, nil, textBoundIntersection{})
 	return diags
 }
 

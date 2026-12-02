@@ -263,7 +263,7 @@ func closedAfterComposition(td ir.TypeDef) bool {
 
 // attachDeclaredAnnotations records every annotation schema declares on
 // built.node, in hand, the type node pointer owns (ir.TypeCommon), and claims
-// on built what it keeps verbatim there, each voice's apart from the
+// on built what it keeps verbatim there, each flattened entry's apart from the
 // position's (annotation.Read).
 //
 // It reads every declaration's annotations, above lower()'s dispatch, through
@@ -338,35 +338,35 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 	return diags
 }
 
-// addFlattenedEntryPendingKeeps adds as pending keeps what each of voices, the
-// folded entries of schema written at pointer, keeps, each as the entry it is:
-// one the position lowers from, or one beside it.
+// addFlattenedEntryPendingKeeps adds as pending keeps what each of
+// flattenedEntries, the folded entries of schema written at pointer, keeps,
+// each as the entry it is: one the position lowers from, or one beside it.
 func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
-	voices []annotation.VoiceKept,
+	flattenedEntries []annotation.VoiceKept,
 ) []ir.Diagnostic {
-	if len(voices) == 0 {
+	if len(flattenedEntries) == 0 {
 		return nil
 	}
 	comp := allOfEntries(loweringContext, schema, pointer)
 	var diags []ir.Diagnostic
-	for _, voice := range voices {
-		site := voiceSite(loweringContext, schema, comp, voice.At)
-		if len(voice.Unmodeled) > 0 {
+	for _, flattenedEntry := range flattenedEntries {
+		site := flattenedEntrySite(loweringContext, schema, comp, flattenedEntry.At)
+		if len(flattenedEntry.Unmodeled) > 0 {
 			recordFoldedEntry(loweringContext, pendingKeeps, comp, site)
 		}
 		var written *statement.Schema
 		if i, listed := site.Order.Entry(); listed {
 			written = comp.entries[i].schema.Schema
 		}
-		diags = append(diags, addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, voice.Unmodeled, voice.Reports, annotation.KeptByFold{}, written, false)...)
+		diags = append(diags, addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, flattenedEntry.Unmodeled, flattenedEntry.Reports, annotation.KeptByFold{}, written, false)...)
 	}
 	return diags
 }
 
-// voiceSite is the writing site of the folded entry of comp, the allOf schema
-// writes, written at at: an entry the position lowers from where its
+// flattenedEntrySite is the writing site of the folded entry of comp, the allOf
+// schema writes, written at at: an entry the position lowers from where its
 // refinement's inline principal is it or lies inside it.
-func voiceSite(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, at jsontext.Pointer) annotation.WritingSite {
+func flattenedEntrySite(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, at jsontext.Pointer) annotation.WritingSite {
 	role := annotation.WritesBeside
 	if refinement, refined := refinementOf(loweringContext, schema, comp.pointer); refined {
 		principal, inline := inlinePrincipal(refinement.principal)

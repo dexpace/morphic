@@ -21,7 +21,8 @@ import (
 // what it lowers to, and which are kept verbatim: each is read off what builds
 // the node, the position's types, and never off the node it built. A union of
 // types holds a value bound in the node built for the type that takes it, an
-// object's in the model, which reads the type list's voices, as written flat.
+// object's in the model, which reads the type list's flattened entries, as
+// written flat.
 func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

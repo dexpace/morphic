@@ -22,7 +22,7 @@ import (
 type nodePlacement struct {
 	position        *statement.Schema
 	positionPointer jsontext.Pointer
-	// homes are the bounds the node holds of its position's voices, as
+	// homes are the bounds the node holds of its position's flattened entries, as
 	// boundsHeldAt decides them in the frame dispatching to the build.
 	homes boundHomes
 	// keptWholeByPosition says the node is a type list's variant whose

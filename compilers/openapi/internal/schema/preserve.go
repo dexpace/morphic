@@ -36,14 +36,14 @@ import (
 
 // ReadAnnotations reads site's annotations at pointer, records any
 // unpreservable construct provenances as discarded sites for pruning, and keeps
-// whole each discriminator a validation-only entry of the site or a voice
-// holds.
+// whole each discriminator a validation-only entry of the site or a flattened
+// entry holds.
 func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositionAnnotationSources, pointer jsontext.Pointer) (annotation.Set, annotation.KeptReports) {
 	set, reports := annotation.Read(site, pointer, loweringContext.Place())
 	recordDiscardedSites(loweringContext, set.Unpreserved)
 	reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, set.Unmodeled)...)
-	for _, voice := range set.Voices {
-		reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, voice.Unmodeled)...)
+	for _, flattenedEntry := range set.Voices {
+		reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, flattenedEntry.Unmodeled)...)
 	}
 	return set, reports
 }

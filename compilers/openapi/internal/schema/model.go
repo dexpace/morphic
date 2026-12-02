@@ -46,18 +46,19 @@ const (
 )
 
 // lowerModelAt is lowerModel for a Model standing at at, a type list's object
-// variant's, while what it reads of schema it reads where schema is written,
-// at pointer, as its properties, kept entries and reports name
+// variant's, while what it reads of schema it reads where schema is written, at
+// pointer, as its properties, kept entries and reports name
 // (docs/compilers/openapi.md#type-arrays), its bounds read of foldedEntries
-// too, the list's voices, and the members of writers, the conjuncts beside
-// the list, lowering the discriminator schema writes as discriminator says.
+// too, the list's flattened entries, and the members of writers, the conjuncts
+// beside the list, lowering the discriminator schema writes as discriminator
+// says.
 func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
 	discriminator discriminatorLowering, takes kindSet, foldedEntries []annotation.FoldedAllOfEntry, writers []objectWriter,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	// takes names the kinds of the bounds schema and foldedEntries, the voices
-	// a type list's object variant reads, write, of which the Model holds an
-	// object's (modelTakes).
+	// takes names the kinds of the bounds schema and foldedEntries, the flattened
+	// entries a type list's object variant reads, write, of which the Model holds
+	// an object's (modelTakes).
 	held := modelTakes(takes)
 	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, foldedEntries, pointer, held)

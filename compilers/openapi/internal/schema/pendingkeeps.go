@@ -137,10 +137,10 @@ func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string
 // its key holds (annotation.ConsumedIntoNode): the position and each inline
 // entry, as principal, the inline principal or nil, says it stands. Each writer
 // is read once, but for a writing of a bound the value its writers meet in
-// replaces (textVoices.consumedFrom), which the node holds as no value of its
-// own.
+// replaces (textBoundIntersection.consumedFrom), which the node holds as no
+// value of its own.
 func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition, kept []keptEntry,
-	principal *allOfEntry, met textVoices, pendingKept ...string,
+	principal *allOfEntry, textIntersection textBoundIntersection, pendingKept ...string,
 ) {
 	keywords := map[string]bool{}
 	for _, keyword := range pendingKept {
@@ -154,7 +154,7 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 	if len(keywords) == 0 {
 		return
 	}
-	addWrittenPendingKeeps(loweringContext, pendingKeeps, positionSite(comp.pointer), schema, keywords, met.consumedFrom(schema))
+	addWrittenPendingKeeps(loweringContext, pendingKeeps, positionSite(comp.pointer), schema, keywords, textIntersection.consumedFrom(schema))
 	principalAt, inline := inlinePrincipal(principal)
 	for _, entry := range comp.entries {
 		if !stated(entry.schema.Schema) || entry.schema.Ref != nil && !failedRef(loweringContext, entry) {
@@ -165,7 +165,7 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 			role = annotation.WritesLoweredFrom
 		}
 		site := entrySiteAt(comp, entry.pointer, role)
-		if addWrittenPendingKeeps(loweringContext, pendingKeeps, site, entry.schema.Schema, keywords, met.consumedFrom(entry.schema.Schema)) {
+		if addWrittenPendingKeeps(loweringContext, pendingKeeps, site, entry.schema.Schema, keywords, textIntersection.consumedFrom(entry.schema.Schema)) {
 			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, entry, site))
 		}
 	}

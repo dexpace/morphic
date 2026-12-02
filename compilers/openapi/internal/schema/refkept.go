@@ -51,11 +51,11 @@ type outcomeKeeps struct {
 	// cutBy names the bound that cut the reading of a refinement electing no
 	// entry, reported once at the position for every conjunct kept (cutRead).
 	cutBy string
-	// textMet is what the writers of the bounds of the node carrying text of
-	// another kind the position lowers to meet in (boundHomes.textMet), and
-	// root what that text is of.
-	textMet textVoices
-	root    boundRoot
+	// textIntersection is what the writers of the bounds of the node carrying text
+	// of another kind the position lowers to meet in (boundHomes.textIntersection),
+	// and root what that text is of.
+	textIntersection textBoundIntersection
+	root             boundRoot
 	// setsApart marks a refinement whose value sets share no member, which its
 	// one warning reports, so no conjunct keeping one reports it apart, and
 	// setsBesideEmpty one whose `enum: []` is the one fact beside sets sharing
@@ -103,7 +103,7 @@ func refinedKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refine
 	}
 	typed := refinedValueType(loweringContext, refinement, schema, pointer)
 	homes := homesAt(loweringContext, schema, target, pointer)
-	keeps.textMet, keeps.root = homes.textMet, homes.root
+	keeps.textIntersection, keeps.root = homes.textIntersection, homes.root
 	principalBuiltPositionNode := inlinePrincipalBuiltPositionNode(loweringContext, refinement, target, pointer)
 	admissionReader := newAdmissionReader(loweringContext)
 	position := refinedPosition{loweringContext: loweringContext, admissionReader: &admissionReader, schema: schema, pointer: pointer,
@@ -528,7 +528,7 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 			held |= keySetOf(itemsGroup...)
 		}
 	}
-	held |= homes.textKeeps | homes.textMet.consumedFrom(schema)
+	held |= homes.textKeeps | homes.textIntersection.consumedFrom(schema)
 	unread := unreadKeys(schema, homes.reads(schema)|readElsewhere(schema)|held)
 	if !principalBuiltPositionNode {
 		return unread
@@ -537,10 +537,10 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	return slices.DeleteFunc(unread, func(key string) bool { return keyWrittenAlike(schema, bs, key) })
 }
 
-// writesNone reports whether schema writes none of keywords, one keyword or
-// one group: an inline principal writing none of them builds a node taking
-// them off the conjuncts it is read beside (voicedFormat, elementWriter), the
-// keywords beside the allOf among them.
+// writesNone reports whether schema writes none of keywords, one keyword or one
+// group: an inline principal writing none of them builds a node taking them off
+// the conjuncts it is read beside (formatBesideFlattenedEntries,
+// elementWriter), the keywords beside the allOf among them.
 func writesNone(schema *statement.Schema, keywords ...string) bool {
 	return !slices.ContainsFunc(keywords, func(keyword string) bool { return hasKey(schema, keyword) })
 }
@@ -755,17 +755,18 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotat
 		entries.DropReports(k.cutReport(pointer))
 	}
 	k.keepPastWholePrincipal(loweringContext, &entries, schema, pointer, report)
-	addWritingPendingKeeps(loweringContext, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(pendingKeeps.Keywords(), entries.Keywords())...)
+	addWritingPendingKeeps(loweringContext, &entries, schema, k.comp, k.entries, k.principal, k.textIntersection, slices.Concat(pendingKeeps.Keywords(), entries.Keywords())...)
 	pendingKeeps.AddAll(entries)
 	return k.reportCut(loweringContext, diags, pointer, keptBeside(pendingKeeps, positionNode, pointer))
 }
 
 // keepPastWholePrincipal claims, where the inline principal's entry is kept
 // whole, each other writing of a bound whose writers meet in a value none of
-// them writes (textVoices.values): that value, claimed on the principal, is
-// held whole with it, so each writing it replaced is kept as written, the
-// position's at the position and an entry's under that entry, as the pending
-// keeps keeps writers that part, report wording an entry's as it does.
+// them writes (textBoundIntersection.values): that value, claimed on the
+// principal, is held whole with it, so each writing it replaced is kept as
+// written, the position's at the position and an entry's under that entry, as
+// the pending keeps keeps writers that part, report wording an entry's as it
+// does.
 func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema,
 	pointer jsontext.Pointer, report func(keptEntry) ir.Diagnostic,
 ) {
@@ -776,8 +777,8 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, pendi
 		return
 	}
 	principal, inline := inlinePrincipal(k.principal)
-	for _, keyword := range slices.Sorted(maps.Keys(k.textMet.values)) {
-		for _, writer := range k.textMet.consumed[keyword] {
+	for _, keyword := range slices.Sorted(maps.Keys(k.textIntersection.values)) {
+		for _, writer := range k.textIntersection.consumed[keyword] {
 			if writer == schema {
 				addPendingKeeping(loweringContext, pendingKeeps, positionSite(k.comp.pointer), schema, textBounds(loweringContext, schema, []string{keyword}, pointer, k.root))
 				continue

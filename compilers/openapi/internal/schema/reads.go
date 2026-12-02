@@ -167,7 +167,7 @@ func readBeside(schema *statement.Schema, td ir.TypeDef) keySet {
 // homes, homesAt's for that position: the value bounds of homes.value, and the
 // collection bounds schema writes itself where a reference holds them
 // (referenceHoldsCollection). That asks of the position's own bounds what
-// homes.collection asks of its voices', so it reads homes.value, not
+// homes.collection asks of its flattened entries', so it reads homes.value, not
 // homes.collection.
 func referenceReads(schema *statement.Schema, homes boundHomes) keySet {
 	out := homes.valueReads(schema)

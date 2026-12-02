@@ -113,13 +113,14 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 }
 
 // ClaimCarried adds to pendingKeeps, a carrier's pending keeps, what the schema
-// written at pointer keeps there, kept, each folded entry's apart (voices),
-// with the reports of diags each is kept with, and returns the reports of none.
+// written at pointer keeps there, kept, each folded entry's apart
+// (flattenedEntries), with the reports of diags each is kept with, and returns
+// the reports of none.
 func ClaimCarried(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
-	kept ir.Unmodeled, voices []annotation.VoiceKept, reports annotation.KeptReports,
+	kept ir.Unmodeled, flattenedEntries []annotation.VoiceKept, reports annotation.KeptReports,
 ) []ir.Diagnostic {
 	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
-	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, pendingKeeps, schema, pointer, voices)...)
+	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, pendingKeeps, schema, pointer, flattenedEntries)...)
 }
 
 // SettleCarrier settles what the writers of a carrier, the schema written at
