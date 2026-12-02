@@ -19,13 +19,10 @@ import (
 )
 
 // valueSetSite is where a value set lowers: schema, the schema writing it at
-// pointer, and the node it lowers to, placed where placement says: at the
-// position for a refinement's inline principal, whose node is the position's
-// while its members and reports stay where they are written
+// pointer, and the node it lowers to, placed where placement says
 // (docs/compilers/openapi.md#allof-refinement). member marks a member of an
-// enum lowered as a union of literals, which no conjunct types. unionMembers
-// marks the members of a union of value sets beside a body
-// (lowerMembersFilteredByRest), written in its branches (memberLiteral).
+// enum lowered as a union of literals, which no conjunct types, and
+// unionMembers the members of a union of value sets beside a body.
 type valueSetSite struct {
 	schema       *statement.Schema
 	placement    nodePlacement
@@ -52,12 +49,10 @@ func (vs valueSetSite) nodePointer() jsontext.Pointer {
 }
 
 // valueType types the node vs lowers to: own, what its set's schema selects,
-// narrowed by every conjunct where its position refines (conjunctPrimitive),
-// fits saying which primitives the values are of, but where the conjuncts
-// admit null alone together, and where a union they choose leaves null alone
-// (unionLeavesNullAlone), whose node is typed as `{type: 'null'}` types it,
-// by no kind (docs/compilers/openapi.md#null-alone). The position is the
-// placement's, else the set's own; a member has none.
+// narrowed by every conjunct where its position refines, fits saying which
+// primitives the values are of. Conjuncts admitting null alone leave own, and
+// a union they choose leaving null alone types it by no kind, as
+// `{type: 'null'}` is (docs/compilers/openapi.md#null-alone).
 func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
 	if vs.member {
 		return own
@@ -81,11 +76,9 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 	return conjunctPrimitive(loweringContext, refinement, position, own, fits)
 }
 
-// sharesNoMember reports whether vs, a position's or its principal's value set
-// and no member's (memberSite), lowers the value set of a position whose
-// conjuncts state sets sharing no member (refinement.sharesNoMember), or, at a
-// position that does not refine, whose own const and enum do, of one value
-// type (constEnumEmpty).
+// sharesNoMember reports whether vs, no member's site, lowers the value set of
+// a position whose conjuncts, or whose own const and enum where it does not
+// refine, state sets of one value type sharing no member.
 func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 	position := vs.schema
 	if vs.placement.position != nil {
@@ -99,10 +92,8 @@ func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 }
 
 // sharedMembers returns what the value sets vs's position states share where
-// none lies within every other: its conjuncts' (refinement.sharedMembers), or
-// its rest's and a union of value sets beside it (readValueSetUnion), that
-// first; and false where they do not. Only an enum's or a const's own lowering
-// asks, so vs is no member's site (memberSite).
+// none lies within every other, a union of value sets beside its rest first,
+// and false where they do not. vs is no member's site.
 func (vs valueSetSite) sharedMembers(loweringContext lowering.Ctx) (admitted, bool) {
 	position := vs.schema
 	if vs.placement.position != nil {
@@ -155,10 +146,9 @@ const (
 )
 
 // constEnumOverlapOf returns how the const and the enum schema writes itself
-// overlap, their members read as a refinement reads them (memberSetOf), once a
-// run, so the two written flat lower as the same sets on two allOf entries do
-// (docs/compilers/openapi.md#enum-const). A set past the members one read takes
-// is no pair, as the read is cut there.
+// overlap, read as a refinement reads them, so the two written flat lower as
+// on two allOf entries (docs/compilers/openapi.md#enum-const). A set past what
+// one read takes is no pair.
 func constEnumOverlapOf(loweringContext lowering.Ctx, schema *statement.Schema) constEnumOverlap {
 	constant := schema.Const()
 	if constant == nil || !enumWritten(schema) || len(schema.Enum()) >= maxAdmissionMembers {
@@ -188,11 +178,9 @@ func constEnumOverlapOf(loweringContext lowering.Ctx, schema *statement.Schema) 
 	}
 }
 
-// valueSetPrincipal returns the inline principal of refinementValue that lowers
-// to a value set, an enum, a const or a type of null alone, whose node sits
-// at the position, and false where refinementValue's principal is none, a $ref,
-// one writing the union the position is, as the same keywords written flat
-// lower it (lowerConjunctionUnion), or another schema.
+// valueSetPrincipal returns the inline principal of refinementValue that
+// lowers to a value set, an enum, a const or a type of null alone, whose node
+// sits at the position, and false for any other principal or none.
 func valueSetPrincipal(refinementValue refinement) (allOfEntry, bool) {
 	allOfEntryValue := refinementValue.principal
 	if allOfEntryValue == nil || allOfEntryValue.schema.Ref != nil || refinementValue.unionPrincipal {
@@ -215,9 +203,9 @@ func chosenSetKeyword(refinementValue refinement, schema *statement.Schema) stri
 	return dispatchOf(schema).besideAllOf().lowered
 }
 
-// principalDispatch is the dispatch of the inline principal e's own keywords:
-// a flattened wrapper's allOf is no rival of its value set, its entries being
-// conjuncts of the position (allOfEntries).
+// principalDispatch is the dispatch of the inline principal allOfEntryValue's
+// own keywords: a flattened wrapper's allOf is no rival of its value set, its
+// entries being conjuncts of the position (allOfEntries).
 func principalDispatch(allOfEntryValue allOfEntry) dispatch {
 	dispatchValue := dispatchOf(allOfEntryValue.schema.Schema)
 	if allOfEntryValue.wrapper {
@@ -226,14 +214,11 @@ func principalDispatch(allOfEntryValue allOfEntry) dispatch {
 	return dispatchValue
 }
 
-// lowerPrincipalValueSet lowers the value set allOfEntryValue, r's inline
-// principal, writes at pointer, the position schema is written at, so one node
-// names the position whichever conjunct decides it
-// (docs/compilers/openapi.md#allof-refinement). What allOfEntryValue writes
-// beside its set that the node has no field for is kept on it, each keyword at
-// its own pointer, as on any node a schema lowers to. What the position keeps
-// unread of its own keywords is returned apart, ownDiags, reported after what
-// the principal keeps (settleNode).
+// lowerPrincipalValueSet lowers the value set allOfEntryValue, the inline
+// principal of schema's refinement, writes, its node at pointer, where schema
+// is written, so one node names the position whichever conjunct decides it
+// (docs/compilers/openapi.md#allof-refinement). ownDiags reports what the
+// position keeps unread of its own keywords, after what the principal keeps.
 func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, allOfEntryValue allOfEntry, pointer jsontext.Pointer,
 ) (built builtPosition, diags, ownDiags []ir.Diagnostic) {
 	entrySchema := allOfEntryValue.schema.Schema
@@ -251,8 +236,8 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, 
 	}
 	var keptDiags []ir.Diagnostic
 	if built.node != nil {
-		// What the build added as pending keeps for the node follows what its readers
-		// add, as the settlement orders them.
+		// What the build added as pending keeps for the node follows what its
+		// readers add, as the settlement orders them.
 		buildPendingKeeps := built.pendingKeeps
 		built.pendingKeeps = annotation.PendingKeeps{}
 		keptDiags = keepUnread(loweringContext, entrySchema, allOfEntryValue.pointer, &built, dispatch, placement)
@@ -284,8 +269,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, 
 }
 
 // setType is the ValueType of the Enum or Literal a refinement's value set
-// lowers to, the zero setType where it lowers to no such node
-// (refinedValueType), read through valueType.
+// lowers to, the zero setType where it lowers to no such node.
 type setType struct {
 	primitive ir.PrimitiveKind
 	lowers    bool
@@ -328,11 +312,9 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 	return typedSet(site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny))
 }
 
-// lowerRefSets lowers schema, written at pointer, whose conjuncts' value sets
-// share no member where none of them is inline, a $ref's target stating each
-// (leastSet): the closed Enum with no member of their one value type, typed as
-// an inline set sharing none is (emptyConstSet), admittedTogether being what
-// they admit together. The refinement keeps each $ref (keepRefConjuncts).
+// lowerRefSets lowers schema, written at pointer, whose conjuncts' value sets,
+// each a $ref target's, share no member: the closed Enum with no member of
+// their one value type, typed as an inline set sharing none is.
 func lowerRefSets(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, admittedTogether admitted) builtPosition {
 	site := placedValueSet(schema, pointer, nodePlacement{})
 	return internNode(loweringContext, types, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
@@ -342,9 +324,8 @@ func lowerRefSets(loweringContext lowering.Ctx, types *compile.Types, schema *st
 }
 
 // refSetsType is the ValueType of the closed empty Enum value sets sharing no
-// member lower to at site, admittedTogether being what they admit together: the
-// primitive an Enum of their members takes (enumMemberForm), a number being a
-// number whatever its kind, narrowed as the site types it.
+// member lower to at site: the primitive an Enum of their members takes, any
+// number a number, narrowed as the site types it.
 func refSetsType(loweringContext lowering.Ctx, site valueSetSite, admittedTogether admitted) ir.PrimitiveKind {
 	primitive := ir.PrimitiveNumber
 	switch admittedTogether.kinds &^ kindNull {
@@ -410,12 +391,10 @@ func valueTypeHoldsFormat(primitive ir.PrimitiveKind, schema *statement.Schema) 
 	return ok && narrowsOrIs(primitive, paired)
 }
 
-// conjunctPrimitive returns, of own and the primitive each conjunct of r
-// selects (declaredPrimitive), the one narrowing every other, and own where
-// none does: two formats neither of which narrows the other say no one
-// primitive. The conjuncts are s, each inline entry, and what decides what a
-// $ref entry lands on (conjunctSchemas). own is "" for a value no primitive
-// types, which none fits, so it remains.
+// conjunctPrimitive returns, of own and the primitive each conjunct of
+// refinementValue selects, the one narrowing every other, and own where none
+// does: two formats neither of which narrows the other say no one primitive.
+// own is "" for a value no primitive types, which none fits, so it remains.
 func conjunctPrimitive(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
 	primitives := []ir.PrimitiveKind{own}
 	for _, cs := range conjunctSchemas(loweringContext, refinementValue, schema) {
@@ -433,11 +412,10 @@ func conjunctPrimitive(loweringContext lowering.Ctx, refinementValue refinement,
 	return own
 }
 
-// conjunctSchemas returns the schemas whose keywords r's conjuncts write: s, the
-// keywords beside the allOf, then each entry, a $ref's being what decides what
-// it lands on, read past a chain of $refs and refinements (DecidingSchema), and
-// an inline one's less what its conjuncts write otherwise (foldingNode), so a
-// type two entries state alike types the set where their formats disagree.
+// conjunctSchemas returns the schemas whose keywords refinementValue's
+// conjuncts write: schema, then each entry, a $ref's being what decides what
+// it lands on, and an inline one's less what its conjuncts write otherwise, so
+// a type two entries state alike types the set where their formats disagree.
 func conjunctSchemas(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) []*statement.Schema {
 	out := []*statement.Schema{schema}
 	for i, entry := range refinementValue.comp.entries {
@@ -456,9 +434,8 @@ func conjunctSchemas(loweringContext lowering.Ctx, refinementValue refinement, s
 
 // typelessFormatPrimitive returns the primitive the format schema writes with
 // no type selects beside the type it is defined for, where fits says the
-// values are of it: a format applies to the instances of its type wherever it
-// is written, so on a conjunct it types the set as beside the conjunction's
-// type (docs/compilers/openapi.md#allof-refinement).
+// values are of it: a format applies to its type's instances wherever it is
+// written (docs/compilers/openapi.md#allof-refinement).
 func typelessFormatPrimitive(schema *statement.Schema, fits func(ir.PrimitiveKind) bool) (ir.PrimitiveKind, bool) {
 	format := writtenFormat(schema)
 	if format == "" || writesType(schema) {

@@ -33,13 +33,9 @@ func refSiteRef(loweringContext lowering.Ctx, types *compile.Types, schemaStatem
 }
 
 // KeepRefSiteKeywords adds, to a carrier's pending keeps, the keywords a
-// position lowered to a reference as a $ref site is declared that the reference
-// cannot hold (referenceOutcome): a collapsed union, an expanded
-// $dynamicRef and a refinement, schemaBody's other half where an
-// annotation.HomeCarrier position keeps everything else its schema declared
-// (GitHub #406). A $ref site, or a schema owning a node, writes nothing for the
-// carrier to keep. carried keeps what an entry writes that the carrier has no
-// field for, as the carrier keeps its own.
+// position lowered to a reference declares that the reference cannot hold: a
+// collapsed union, an expanded $dynamicRef and a refinement. carried keeps
+// what an entry writes that the carrier has no field for.
 func KeepRefSiteKeywords(loweringContext lowering.Ctx, types *compile.Types, pendingKeeps *annotation.PendingKeeps,
 	schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer, carried CarrierKeywordKeeps,
 ) []ir.Diagnostic {
@@ -79,10 +75,7 @@ type unresolvedRefKey struct {
 
 // unresolvedRefReport returns the report of the $ref schemaStatement writes at
 // pointer, which resolves to nothing: the one its first reader drew, worded by
-// format from the $ref's keyword, its value and why it names nothing, so each
-// reader asking after it returns the same report, which the run's diagnostics
-// hold once (GitHub #1570). The $ref's own report, a union branch's and an
-// allOf entry's are one fact, kept by whichever reader meets it first.
+// format, so every reader returns one report the run holds once (GitHub #1570).
 func unresolvedRefReport(loweringContext lowering.Ctx, pointer jsontext.Pointer, schemaStatement *statement.Statement, format string) ir.Diagnostic {
 	at := loweringContext.Place().At(pointer)
 	return lowering.ReadOncePerRun(loweringContext, unresolvedRefKey{pointer: at.Pointer, source: at.Source}, func() ir.Diagnostic {
@@ -197,11 +190,9 @@ func recordReachedSchema(loweringContext lowering.Ctx, pos reftable.DocumentPoin
 }
 
 // KeptVerbatimAt marks pointer in loweringContext's document as a position
-// preserved verbatim by lowering (such as a kept encoding, callback, parameter,
-// or content entry), so ReserveNodesAtReferenceTargets reserves schema $ref
-// targets reachable beneath it without consulting unvisited components, and
-// keeps whole each discriminator written within it (KeepDiscriminatorsWithin),
-// returning what that reports.
+// lowering kept verbatim, so ReserveNodesAtReferenceTargets reserves the $ref
+// targets reachable beneath it, and keeps whole each discriminator written
+// within it, returning what that reports.
 func KeptVerbatimAt(loweringContext lowering.Ctx, pointer jsontext.Pointer) []ir.Diagnostic {
 	recordReachedSchema(loweringContext, loweringContext.Position(pointer))
 	return KeepDiscriminatorsWithin(loweringContext, nil, pointer)

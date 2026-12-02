@@ -46,11 +46,10 @@ type bodyReading struct {
 	own bool
 }
 
-// readBody reads schema, the schema at the position of a union, for the
-// union's branches to be judged against: what its conjunction admits outside
-// every union it writes, wherever written (bodyWithoutUnions), so a union is
-// judged by the rest whichever conjunct writes it, and two unions judge each
-// other by neither.
+// readBody reads schema, the schema at a union's position, for the branches
+// to be judged against: what its conjunction admits outside every union, so a
+// union is judged by the rest whichever conjunct writes it, and by no other
+// union.
 func readBody(loweringContext lowering.Ctx, schema *statement.Schema) *bodyReading {
 	bodyReadingValue := &bodyReading{reader: newAdmissionReader(loweringContext), body: schema}
 	bodyReadingValue.bodyAdmits = bodyWithoutUnions(&bodyReadingValue.reader, schema)
@@ -58,10 +57,8 @@ func readBody(loweringContext lowering.Ctx, schema *statement.Schema) *bodyReadi
 }
 
 // bodyWithoutUnions is what schema's conjunction admits outside every union
-// it writes, as admissionReaderValue reads it: schema's own keywords, each
-// inline entry of its flattened allOf by its own, and each $ref entry as what
-// it lowers to as schema's allOf lists it (composedEntryAdmission), whose
-// target's unions are its own.
+// it writes: each inline conjunct by its own keywords, and each $ref entry as
+// what it lowers to, its target's unions its own.
 func bodyWithoutUnions(admissionReaderValue *admissionReader, schema *statement.Schema) admitted {
 	read := writtenLowered(admissionReaderValue, schema, admissionReaderValue.nullable)
 	for _, entry := range admissionReaderValue.loweringContext.Statements().Read(schema).Entries {
@@ -116,11 +113,9 @@ func unionBranchesDeclareShape(loweringContext lowering.Ctx, schema *statement.S
 }
 
 // setsDeclareShape is unionBranchesDeclareShape for the branches of sets,
-// written by schema or an allOf entry of it, judged against schema's body,
-// read without any union (readBody). The body's own reading settles first
-// each branch restating what schema itself writes (ownRestatements), and only
-// the rest are judged against the whole reading, which they would restate
-// under too, as more declarations admit less.
+// written by schema or an allOf entry of it. A branch restating schema's own
+// keywords is settled before the whole body is read: it would restate that
+// too, as more declarations admit less.
 func setsDeclareShape(loweringContext lowering.Ctx, schema *statement.Schema, sets ...[]statement.Subschema) bool {
 	branches := statementsOf(loweringContext, slices.Concat(sets...))
 	if slices.ContainsFunc(branches, func(branch *statement.Statement) bool { return referenceOf(loweringContext, branch) != nil }) {
@@ -169,8 +164,8 @@ func ownRestatements(loweringContext lowering.Ctx, schema *statement.Schema, bra
 }
 
 // branchDeclaresShape reports whether the inline union branch declares data
-// shape beside the body body reads, its schemas read from
-// memoizingSchemaReader. A boolean never does, and any other does where one
+// shape beside the body body reads, its schemas read through
+// loweringContext. A boolean never does, and any other does where one
 // keyword it writes does: bare or beside a repeated `type`, a keyword is judged
 // alike, so restating the body changes no answer. A branch writing no key
 // judged against the body, `required` alone the commonest, leaves it unread.
@@ -250,9 +245,9 @@ func (r *bodyReading) restates(top restatedSchema) bool {
 // restated does, and the properties and element it writes, for restates to
 // judge. A key declares none where it is not judged, a `$ref` landing where
 // restated's declarations compose, or a `type`, `format`, `enum` or `const`
-// every value c.bodyAdmits admits holds to. A boolean conjunct says nothing or
-// only forbids. Keys are the statement's, which hold the keywords the model has
-// no field for (docs/parser-library.md#unmodeled-keywords).
+// every value restated.bodyAdmits admits holds to. A boolean conjunct says
+// nothing or only forbids. Keys are the statement's, which hold the keywords
+// the model has no field for (docs/parser-library.md#unmodeled-keywords).
 func (r *bodyReading) keysRestate(restated restatedSchema) ([]statement.Subschema, []nestedSchema, bool) {
 	if !stated(restated.written.Schema) {
 		return nil, nil, true
@@ -310,15 +305,10 @@ const (
 	nestedOpen
 )
 
-// checkNested returns the restated schema nested makes and what it says
-// (nestedRestatement): new shape where the body declares nothing there; nothing
-// whatever its keys where a boolean says nothing or only forbids what it is
-// written for, a declaration written alike against one base says the same, or
-// declarations admitting nothing together leave nothing to say; else its
-// restated schema, open. What nested restates is what its declarations say
-// together, each read as an admissionReader reads it, the keywords beside a
-// $ref conjoining with it at every version
-// (docs/compilers/openapi.md#ref-use-site).
+// checkNested returns the restated schema nested makes and what it says: a
+// boolean, a declaration written alike against one base, or declarations
+// admitting nothing together say nothing. What it restates is what its
+// declarations say together (docs/compilers/openapi.md#ref-use-site).
 func (r *bodyReading) checkNested(nested nestedSchema) (restatedSchema, nestedRestatement) {
 	if nested.bodyPlace == nil {
 		return restatedSchema{}, nestedNewShape
@@ -350,11 +340,8 @@ func (r *bodyReading) lands(restated restatedSchema) bool {
 }
 
 // shapeless reports whether schema's keyword key declares no shape whatever it
-// holds: a null that reads as the keyword left out, an extension, a keyword
-// shapelessKeywords names, an identifier where nothing beneath it is read
-// against it (namesNoBase), or an unevaluatedProperties other than false,
-// which is validation logic where false closes the object
-// (docs/ir/boundaries.md#validation-only-constructs).
+// holds. An unevaluatedProperties other than false is validation logic, where
+// false closes the object (docs/ir/boundaries.md#validation-only-constructs).
 func shapeless(loweringContext lowering.Ctx, schema *statement.Schema, key string) bool {
 	if annotation.WritesKeywordLeftOut(schema, key) || strings.HasPrefix(key, "x-") || slices.Contains(shapelessKeywords, key) {
 		return true
@@ -367,8 +354,7 @@ func shapeless(loweringContext lowering.Ctx, schema *statement.Schema, key strin
 
 // namesNoBase reports whether schema, which writes an identifier, writes no
 // relative reference at any depth: then the base the identifier names is read
-// by nothing, and it declares no shape. One that does names what that
-// reference reaches.
+// by nothing, and it declares no shape.
 func namesNoBase(schema *statement.Schema) bool {
 	raw, err := annotation.RawFromNode(schema.Node)
 	return err == nil && !annotation.WritesReference(raw)
