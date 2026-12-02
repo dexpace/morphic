@@ -50,6 +50,16 @@ anonymous enums of `null` alone, each reached only through nullable references, 
 `result` among them ([enum-const](../../compilers/openapi.md#enum-const); spec @86556f6f), and none
 named. T-36 holds the rule.
 
+## A member the enum's bounds refuse
+
+An enum's `Constraints` ([enums](../../ir/enums.md#bounds)) can refuse a member it lists, as
+`maxLength: 3` refuses `abcd` of `{type: string, enum: [a, abcd], maxLength: 3}`. The IR keeps the
+member as written, since `Enum.Constraints` homes the bound, and `pass` reports each such member with
+a warning, `pass/enum-member-outside-bounds`. A refiner drops it from the generated type: no valid
+instance equals it, so a generated SDK must not offer it. Where every member is refused, the
+compiler reports `openapi/unsatisfiable-schema` instead and keeps the members, and the refiner drops
+them all: the enum admits nothing, as an [enum with no members](#an-enum-with-no-members) does.
+
 ## A member on the wire
 
 A member's wire form is its `WireName` where it has one, else its `Value` as the JSON kind its

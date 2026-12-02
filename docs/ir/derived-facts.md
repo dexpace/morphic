@@ -7,7 +7,8 @@ What a document implies and does not state is derived by one per-document index,
 none goes stale after a transform. Each of its indexes is built whole the first time one of its
 facts needs it and never written again, so a `DocumentFacts` is safe for concurrent use; a caller
 that changes the document builds a new one. The package imports only `ir`, which keeps the
-definitions it indexes: `Supertypes`, `IsSubtype`, `ExposedProperties` and `AliasBase`.
+definitions it indexes: `Supertypes`, `IsSubtype`, `ExposedProperties`, `ComposedOf` and
+`AliasBase`.
 
 The two relations `ir` walks, subtypes and exposed properties, are walked rather than indexed while
 that is cheaper. A `DocumentFacts` answers a relation's first questions by `ir`'s own walk, limited
@@ -37,6 +38,18 @@ relation is, and a property declared by one model is exposed by that model and e
 reaches it. A pair the numbering leaves open, and a property several models declare, are confirmed
 by the walk. A mixin is a second parent, so this relation leaves pairs open more often than the
 subtype relation does.
+
+## Composition reach
+
+`CompositionReaches(from, to)` reports whether a path of one edge or more along the edges
+`ir.ComposedOf` names leads from `from` to `to`: a model's `Base` and `Mixins` and an alias scalar's
+`Base`, no `Implements`, so a type reaches itself only along a cycle and an ID the document does not
+hold reaches nothing. The relation is numbered the way the subtype relation is, a pair its
+intervals leave open being searched from both ends. `CompositionStronglyConnectedComponents(types,
+ids)` is the one derivation here that takes a registry rather than a `DocumentFacts`: it returns the
+components of the composition among `ids`, each after every one its edges reach, reading an alias
+scalar `ids` leaves out through to the first type `ids` holds. The OpenAPI compiler reads both while
+it lowers a composition ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
 
 ## The type graph
 

@@ -38,7 +38,7 @@ spec — field names and shapes in them are normative, receiver methods and help
 | [properties](./properties.md) | `Property` and `Visibility` |
 | [constraints](./constraints.md) | `Constraints`, `Encoding`, `XMLHints` |
 | [values](./values.md) | `Value`, `BigVal`, the typed-data channel and the verdicts a value is admitted by |
-| [derived-facts](./derived-facts.md) | What `ir/irfacts` derives: subtypes, exposed properties, usage, recursion, correlation keys |
+| [derived-facts](./derived-facts.md) | What `ir/irfacts` derives: subtypes, exposed properties, composition reach, usage, recursion, correlation keys |
 
 **The service layer**
 
