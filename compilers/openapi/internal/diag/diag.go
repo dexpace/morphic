@@ -26,8 +26,7 @@ const (
 	// nothing of its own (docs/compilers/openapi.md#references). The lowering
 	// reports a $ref it cannot follow at its position too, kept only where the
 	// load phase reported none there (openapi.withoutRereported), once however
-	// many of its readers meet it, as the first words it (schema's
-	// unresolvedRefReport).
+	// many of its readers meet it.
 	UnresolvedRef = "openapi/unresolved-ref"
 	// UnresolvedSecurityScheme reports a security requirement naming a scheme
 	// the compiler resolved no mechanism for, at the requirement, from
@@ -253,14 +252,11 @@ const (
 	DegradedConstruct = "openapi/degraded-construct"
 	// UnsatisfiableSchema reports a schema, a branch or a member of it no
 	// instance satisfies, at the construct saying so: conjuncts sharing no
-	// value (schema.diagDisjointConjuncts), a union branch the rest beside it
-	// leaves no value (schema.diagDeadBranches), an enum member or a const its
-	// declared type excludes (schema.enumEntries, schema.lowerConst,
-	// schema.nullConst), an enum whose bounds refuse every member
-	// (schema.boundsRefuseEveryMember), an allOf entry declaring a type no
-	// object is beside the model it composes (schema.diagUnmergedEntry,
-	// schema.recordEntryUnhomed). A composition cycle whose intersected member
-	// counts admit no object is pass.Validate's pass/bounds-admit-no-value.
+	// value, a union branch the rest beside it leaves no value, an enum member
+	// or a const its declared type excludes, an enum whose bounds refuse every
+	// member, or an allOf entry declaring a type no object is beside the model
+	// it composes. A composition cycle whose member counts admit no object is
+	// pass.Validate's pass/bounds-admit-no-value.
 	//
 	// Warning: the document is valid, and what it describes holds no value.
 	UnsatisfiableSchema = "openapi/unsatisfiable-schema"
@@ -592,12 +588,11 @@ const (
 	// (docs/compilers/openapi.md#nullable). Info: the reading is the document's
 	// evident intent, and the mark keeps the declared one.
 	InferredNullable = "openapi/inferred-nullable"
-	// UnwidenedNullable reports a `nullable: true` beside a $ref that the
-	// nullable-inference policy widens nothing by, a conjunct beside it
-	// excluding null and the policy widening only a lone reference, so it
-	// admits no null there, at the keyword, naming each conjunct keeping null
-	// out (docs/compilers/openapi.md#nullable). Warning: the null its author
-	// wrote is on no reference, which changes what the wire admits.
+	// UnwidenedNullable reports, at the keyword, a `nullable: true` beside a
+	// $ref that the nullable-inference policy leaves unwidened, as a conjunct
+	// beside it excludes null, naming each such conjunct
+	// (docs/compilers/openapi.md#nullable). Warning: the null its author wrote
+	// is on no reference, which changes what the wire admits.
 	UnwidenedNullable = "openapi/unwidened-nullable"
 	// UnreadDialect reports a `$schema` on a schema resource root, or a
 	// jsonSchemaDialect, naming a JSON Schema dialect the rule table has no
