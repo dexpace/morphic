@@ -97,10 +97,11 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 `review-without-origin`
 
 - **Rule.** With no `origin`, fetch `main` by URL as the remote-tracking branch `origin/main`, the
-  name the setup, checklist and scripts read, and `pull/<N>/head` into a ref of your own, and
-  set `GH_REPO=<owner>/<repo>`, which `gh` and its placeholders read without a remote. Where the
-  repository must stay unwritten, review in a local clone, which holds the history and writes only
-  its directory: `git clone -n <repo> <dir>`,
+  name the setup, checklist and scripts read, and `pull/<N>/head` into your own ref, and set
+  `GH_REPO=<owner>/<repo>`, which `gh` and its placeholders read without a remote. Where the
+  repository must stay unwritten, probe through
+  `.claude/skills/morphic-verifying-changes/references/mutation.md#overlay-before-a-copy`; review
+  in a local clone holding the history and writing only its directory: `git clone -n <repo> <dir>`,
   `git -C <dir> update-ref refs/remotes/origin/main <base>`, then
   `git -C <dir> switch --detach <head>`.
 - **Why.** #1233's, #1235's and #1238's reviews improvised these, one writing metadata its round

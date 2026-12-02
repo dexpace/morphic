@@ -2,8 +2,10 @@
 
 The angle that attacks each function the change adds or alters with inputs meant to break it, and
 each test with defects it should catch. It loads `morphic-verifying-changes`. A scratch test or a
-compiled spec in the worktree is a probe; a package's suite is CI's
-(`references/rounds.md#ci-is-the-gate`).
+compiled spec in the worktree is a probe, as is a scratch test an overlay adds where the tree must
+stay unwritten
+(`.claude/skills/morphic-verifying-changes/references/mutation.md#overlay-before-a-copy`); a
+package's suite is CI's (`references/rounds.md#ci-is-the-gate`).
 
 1. Cross each changed function with the input classes it can meet
    (`references/testing.md#function-by-input-class`), a path with each spelling of the working

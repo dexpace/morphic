@@ -20,7 +20,7 @@ goes to the type owning the broken state
 
 | Claim | Probe |
 |---|---|
-| test T catches defect D | plant D in a throwaway worktree (`references/mutation.md#plant-in-a-throwaway-worktree`); the output names T failing, the mutant compiled, and the clean tree passes |
+| test T catches defect D | plant D by `references/mutation.md#plant-in-a-throwaway-worktree` or `references/mutation.md#overlay-before-a-copy`; the output names T failing, the mutant compiled, and the clean tree passes |
 | this guard or branch matters | force each side (`cond \|\| true`, `cond && false`); a test reddens for each. Coverage cannot see a side holding no statement |
 | order-independent | swap the declaration order; diff the documents, and the diagnostics as a sorted multiset |
 | no regression against main | `scripts/sweep.py`, against an unmerged base's head too (`references/differentials.md#sweep-against-the-unmerged-base`), or `references/differentials.md#argv-differential` for a change under `cmd/`; each new probe fails on `main`, and a build with the fix broken differs |

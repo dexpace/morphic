@@ -21,8 +21,9 @@ yourself. These rules are the ways that reading still lies.
 ## Plant in an unpacked copy where the repository must stay unwritten
 `plant-in-an-unpacked-copy`
 
-- **Rule.** `git worktree add` writes metadata into the repository. Where that is ruled out, unpack
-  a copy with `git archive <head> | tar -x -C <dir>`, then `git init`, `git add -A` and a commit
+- **Rule.** `git worktree add` writes metadata into the repository. Where that is ruled out and
+  `references/mutation.md#overlay-before-a-copy` cannot reach, unpack a copy with
+  `git archive <head> | tar -x -C <dir>`, then `git init`, `git add -A` and a commit
   there, since `git init` alone leaves `status` and `diff HEAD` nothing to compare. The copy holds
   no history, so it serves a plant alone; a review reading the branch's commits takes the clone,
   made with `git clone -n`, that
@@ -240,6 +241,23 @@ yourself. These rules are the ways that reading still lies.
   and a new `TypeKind` each passed through an overlay and failed on disk (#1216).
 - **Probe.** Plant `//nolint:errcheck` above `package pass` in `pass/doc.go` through an overlay:
   `TestSuppressions_NoDirectiveStandsInTheSource` passes, and fails with the same line on disk.
+
+## Plant, swap or add through an overlay before a copy
+`overlay-before-a-copy`
+
+- **Rule.** Where the tree must stay unwritten, plant a defect, swap in an alternative or add a
+  scratch test through `go test -overlay` before unpacking a copy, within
+  `references/mutation.md#overlay-reaches-the-compiler-alone`'s reach: a `Replace` key naming a
+  path absent on disk adds the file. Compare two packages' unexported readers, neither copied, by a
+  non-test shim exporting the imported package's (an `export_test.go` builds into its own
+  package's tests alone) and a scratch internal test in the importer, either way round with no
+  import between them.
+- **Why.** Every route for an unwritten tree took a copy, so comparing `compilers/compile`'s
+  `neutralHint` with `ir`'s `canonicalWordsExactly` meant pasting one into the other's test
+  (#2382).
+- **Probe.** Overlay an absent `ir` shim and `compilers/compile` internal test:
+  `go test -count=1 -overlay=<file> -run '^TestProbe' -v ./compilers/compile` prints `--- PASS`,
+  and `git status --porcelain --untracked-files=all` prints nothing.
 
 ## Require a clean baseline and a control that must survive
 `mutation-controls`
