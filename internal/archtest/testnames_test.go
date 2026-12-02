@@ -263,8 +263,7 @@ func TestImpostor(t *testing.T) {}
 		"`go test ./a -run TestReal`, `go test -run=TestFamily/Sub ./a`, `go test -v --run '^TestOther$'`,\n"+
 		"`go test ./a -run '^TestFamily$'`, `go test ./a -run '^TestFamily_One$|^TestFamily'` and `go test ./a -run 'TestFamily$'`.\n"+
 		"`go test ./a -run 'TestReal|TestRea|Test.*Wide' -update`, `go test -run \"TestAliased|^TestGone$/^row$\"`,\n"+
-		"`go test ./x -run TestName`, `go test ./x -run '^TestName$'`, "+
-		"`go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
+		"`go test ./x -run '^TestName$'`, `go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
 		"`go test ./a | grep -run TestGone`.\n")
 	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
 		"`TestReal`, `TestGone` and `go test ./a -run 'TestOther|TestGone'`.\n")
