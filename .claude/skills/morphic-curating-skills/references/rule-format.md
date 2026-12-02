@@ -7,11 +7,26 @@ a closing issue asked for, such as a platform's spelling, a step or an option.
 checks a cut for what `main`'s words held, and
 `.claude/skills/morphic-shipping-prs/references/closing-issues.md#closing-issue-met-at-its-site`
 for each step a closing issue's Direction asks. No narrative, dates or first person, and no count a
-command beside it does not derive, bar a Why's evidence, measured as the Probe asks and pinned by an
-issue, a merged PR or a revision, never an open PR. A Why may cite the PR that adds the citation,
-when that PR's own work showed the failure: the citation lands only if that PR merges, so by then
-it cites a merged PR. `gh pr view <N> --json state --jq .state` prints `OPEN` or `CLOSED` for an
-unmerged PR. Cite a rule as `references/<file>.md#<key>`, from another skill by its full path.
+command beside it does not derive, bar a Why's evidence, measured as the Probe asks. That evidence
+is pinned by an issue, a merged PR or a revision
+(`references/rule-format.md#pin-a-revision-where-it-stays`), never by a claim resting on an open
+PR's moving head. A Why may name an open PR as its evidence's source when the pin is durable; the
+PR adding the citation is one, merged by the time the citation lands.
+`gh pr view <N> --json state --jq .state` prints a cited PR's `OPEN`, `CLOSED` or `MERGED`. Cite a
+rule as `references/<file>.md#<key>`, from another skill by its full path.
+
+## Pin a revision to `main` or to the PR whose head holds it
+`pin-a-revision-where-it-stays`
+
+- **Rule.** A revision a Why or Probe cites is on `main`, or is named with the PR whose head holds
+  it (#N's `<sha>`): after a squash merge only `pull/<N>/head` reaches a branch's commits, and an
+  open PR's head is fetched there too.
+- **Why.** Skills cited revisions of open and squashed PRs, such as #1340's `4cb221a80`, naming no
+  PR holding them (#2379).
+- **Probe.** `git merge-base --is-ancestor <sha> origin/main; echo $?` prints 0 for a revision on
+  `main`; for one #N holds,
+  `git fetch -q origin pull/<N>/head && git merge-base --is-ancestor <sha> FETCH_HEAD; echo $?`
+  does. Either prints 1 for a revision outside it, and 128 for a hash the clone lacks.
 
 ## Hold a rule's heading and key to its Rule's scope after every edit to either
 `heading-matches-the-rule`
@@ -19,12 +34,12 @@ unmerged PR. Cite a rule as `references/<file>.md#<key>`, from another skill by 
 - **Rule.** After every edit to a rule's heading or key, or to its Rule, read the heading and key
   against the Rule's scope: who acts, when, and which cases. Neither may be narrower, sending a
   reader past the rule, or wider, sending one to it for a case it does not cover. No lint judges
-  scope: the author reads it, and the reviewer.
+  scope: author and reviewer read it.
 - **Why.** Headings disagreed with their Rule in #1338, #1510 and #2379, which headed
   `.claude/skills/morphic-planning-work/references/large-changes.md#re-search-the-tracker-before-the-build`
   for a design reviewed over days while its Rule asked before every build (#2402).
 - **Probe.** `git diff -U20 origin/main...HEAD -- .claude/skills | grep -E -A1 '^[-+ ](## |- \*\*Rule\.)'`
-  prints each heading and key near a change beside its Rule's opening; with
+  prints each heading and key near a change beside its Rule's opening; with #2379's
   `67bbcf87a` for `HEAD`, that heading beside "Right before the build starts".
 
 ## Route each rule a change adds, moves or rewords, and keep each topic line it shortens whole
