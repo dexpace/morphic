@@ -87,8 +87,10 @@ gives. A clock does none of that reliably; a counter does.
 ## Give an optimization a counting seam
 `counting-seam-for-optimizations`
 
-- **Rule.** An optimization changes no output, so a mutant that removes it survives as
-  "equivalent". Count through the seam the code already has: a function parameter a pure function
+- **Rule.** An optimization changes no output, so a mutant removing it passes every test reading
+  outputs alone. A counting seam is what lets a test observe that mutant, so it is never equivalent
+  (`.claude/skills/morphic-verifying-changes/references/mutation.md#equivalent-means-every-input`).
+  Count through the seam the code already has: a function parameter a pure function
   takes, passed a counting closure from a `_internal_test.go` file, or, where a type does the work,
   a function field set at construction and counted through an `export_test.go` helper, as
   `OnVerify` in `engine/export_test.go` counts verifications. Assert the count per scenario. Code
