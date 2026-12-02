@@ -30,19 +30,10 @@ type aliasChains struct {
 // no index answers for a registry it does not read.
 func RunAliasChainIndex(loweringContext lowering.Ctx, reg ir.TypeRegistry) *ir.AliasChainIndex {
 	chains := lowering.Settled(loweringContext, func() *aliasChains {
-		return &aliasChains{over: reg, index: ir.NewAliasChainIndex(registryLookup(reg))}
+		return &aliasChains{over: reg, index: ir.NewAliasChainIndex(reg.Lookup)}
 	})
 	if reflect.ValueOf(chains.over).UnsafePointer() != reflect.ValueOf(reg).UnsafePointer() {
-		return ir.NewAliasChainIndex(registryLookup(reg))
+		return ir.NewAliasChainIndex(reg.Lookup)
 	}
 	return chains.index
-}
-
-// registryLookup is the lookup of reg an alias index and its readings read
-// types through.
-func registryLookup(reg ir.TypeRegistry) func(ir.TypeID) (ir.TypeDef, bool) {
-	return func(id ir.TypeID) (ir.TypeDef, bool) {
-		typeDef, held := reg[id]
-		return typeDef, held
-	}
 }

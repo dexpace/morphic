@@ -195,8 +195,9 @@ func admissionOf(loweringContext lowering.Ctx, st *statement.Statement) *admissi
 	if admission, ok := store.read[st]; ok {
 		return admission
 	}
-	admissionWalkValue := admissionWalk{c: loweringContext, store: store, index: map[*statement.Statement]int{}}
-	admissionWalkValue.run(st)
+	walk := admissionWalk{c: loweringContext, store: store}
+	walkComponents(st, walk.edgesOf,
+		func(next *statement.Statement) bool { _, settled := store.read[next]; return settled }, walk.settle)
 	return store.read[st]
 }
 
@@ -288,100 +289,38 @@ func entryInPlace(schema *statement.Schema) bool {
 		slices.Equal(siblingKeywords(schema), []string{"allOf"})
 }
 
-// admissionWalk is one walk settling the admissions a first ask needs, by
-// Tarjan's strongly connected components over the conjunct edges, on stacks
-// of its own: it recurses nowhere, and visits each statement it has not
-// settled and each of that statement's edges once. A component is settled
-// when its root returns, every component it reaches settled before it.
+// admissionWalk is what one walk settling the admissions a first ask needs
+// reads and keeps (walkComponents), by Tarjan's strongly connected components
+// over the conjunct edges: it recurses nowhere, and visits each statement it
+// has not settled and each of that statement's edges once. A component is
+// settled when its root returns, every component it reaches settled before it.
 type admissionWalk struct {
-	c      lowering.Ctx
-	store  *admissions
-	index  map[*statement.Statement]int
-	low    []int
-	open   []*statement.Statement
-	frames []admissionFrame
+	c     lowering.Ctx
+	store *admissions
 }
 
-// admissionFrame is one statement the walk is inside: its place in the order
-// visited, its conjunct edges, and the next one to follow.
-type admissionFrame struct {
-	st    *statement.Statement
-	at    int
-	edges []*statement.Statement
-	next  int
-}
-
-// run walks from root. Each pass of the loop follows one edge or leaves one
-// statement, so it ends after the statements and edges reached, twice over.
-func (w *admissionWalk) run(root *statement.Statement) {
-	w.enter(root)
-	for len(w.frames) > 0 {
-		top := len(w.frames) - 1
-		if admissionFrame := &w.frames[top]; admissionFrame.next < len(admissionFrame.edges) {
-			next := admissionFrame.edges[admissionFrame.next]
-			admissionFrame.next++
-			w.follow(admissionFrame.at, next)
-			continue
-		}
-		admissionFrameValue := w.frames[top]
-		w.frames = w.frames[:top]
-		if top > 0 {
-			parent := w.frames[top-1].at
-			w.low[parent] = min(w.low[parent], w.low[admissionFrameValue.at])
-		}
-		if w.low[admissionFrameValue.at] == admissionFrameValue.at {
-			w.settle(&admissionFrameValue)
-		}
-	}
-}
-
-// enter visits st: it is given the next place in the order, pushed open, and
-// its edges read (readEdgesOf).
-func (w *admissionWalk) enter(st *statement.Statement) {
-	at := len(w.low)
-	w.index[st] = at
-	w.low = append(w.low, at)
-	w.open = append(w.open, st)
+// edgesOf returns the conjunct edges of st (readEdgesOf), and counts the visit
+// and the edges.
+func (w *admissionWalk) edgesOf(st *statement.Statement) []*statement.Statement {
 	edges := readEdgesOf(w.c, st)
-	w.frames = append(w.frames, admissionFrame{st: st, at: at, edges: edges})
 	w.store.visits++
 	w.store.edges += len(edges)
+	return edges
 }
 
-// follow takes the edge from the statement at place from to next: settled
-// already, there is nothing to walk; unvisited, it is entered; still open, it
-// is on from's component.
-func (w *admissionWalk) follow(from int, next *statement.Statement) {
-	if _, settled := w.store.read[next]; settled {
+// settle records what each statement of component admits: a component holding
+// more than one statement, or one naming itself, is a cycle; any other reads
+// over its edges, each settled.
+func (w *admissionWalk) settle(component closedComponent[*statement.Statement]) {
+	if component.cyclic {
+		w.settleCycle(component.members)
 		return
 	}
-	at, seen := w.index[next]
-	if !seen {
-		w.enter(next)
-		return
-	}
-	w.low[from] = min(w.low[from], at)
-}
-
-// settle pops the component whose root is admissionFrameValue's statement and
-// records what each of its statements admits: one holding more than one
-// statement, or one naming itself, is a cycle; any other reads over its edges,
-// each settled.
-func (w *admissionWalk) settle(admissionFrameValue *admissionFrame) {
-	from := len(w.open) - 1
-	for w.open[from] != admissionFrameValue.st {
-		from--
-	}
-	members := w.open[from:]
-	if len(members) > 1 || slices.Contains(admissionFrameValue.edges, admissionFrameValue.st) {
-		w.settleCycle(members)
-	} else {
-		conjuncts, condition := splitCondition(admissionFrameValue.st, admissionFrameValue.edges)
-		admission := w.readOne(admissionFrameValue.st, conjuncts, w.conditionRead(condition))
-		w.store.read[admissionFrameValue.st] = admission
-		w.store.merged += len(admission.admitted.forms) + admission.admitted.size()
-	}
-	w.open = w.open[:from]
+	root := component.members[0]
+	conjuncts, condition := splitCondition(root, component.rootEdges)
+	admission := w.readOne(root, conjuncts, w.conditionRead(condition))
+	w.store.read[root] = admission
+	w.store.merged += len(admission.admitted.forms) + admission.admitted.size()
 }
 
 // readOne reads st, whose conjunct edges each lead to a settled statement:
