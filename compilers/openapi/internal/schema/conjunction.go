@@ -222,8 +222,8 @@ type unionReadingOf struct {
 
 // unionReading is what a conjunction decides of the union it elects, read once
 // a run: how it is beside the rest (besideRest), by branch which are dead,
-// sharing no value with the rest of the conjunction (branchFate), whether the
-// rest holds an object, which keeps each dead branch apart rather than the
+// sharing no value with the rest of the conjunction (branchOverlapOf), whether
+// the rest holds an object, which keeps each dead branch apart rather than the
 // whole union, whether a closure refused every dead branch, and the one kind a
 // conjoined branch is read as. What a value-set unionBesideRest holds is apart,
 // held by pointer, nil for any other.
@@ -322,14 +322,14 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 		(rest.kinds&kindNull != 0 || !slices.ContainsFunc(loweredUnion.branches(), func(b statement.Subschema) bool {
 			return nullBranch(loweringContext, loweringContext.Statements().Subschema(b))
 		}))
-	out, fates := readFates(loweringContext, schema, loweredUnion, rest, alone)
-	out.besideRest, out.nullTwice = noLiveBranchBesideRest(fates, out, loweredUnion.keyword, alone, rest)
+	out, overlaps := readBranchOverlaps(loweringContext, schema, loweredUnion, rest, alone)
+	out.besideRest, out.nullTwice = noLiveBranchBesideRest(overlaps, out, loweredUnion.keyword, alone, rest)
 	switch {
 	case out.besideRest != unionNoneLowered:
 	case alone || !saysMore:
 		out.besideRest = unionAlone
 	default:
-		out.besideRest, out.kind = besideRestAddingToBranches(loweringContext, schema, loweredUnion, rest, fates, out.dead)
+		out.besideRest, out.kind = besideRestAddingToBranches(loweringContext, schema, loweredUnion, rest, overlaps, out.dead)
 	}
 	out.widened = out.widened && out.besideRest.takesWidenedNull()
 	// A union distributed over a body holds null on its variants, each as its
@@ -339,28 +339,28 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	return judgeReferencedUnions(loweringContext, schema, c, judgeSetMembers(loweringContext, schema, c, loweredUnion, rest, out))
 }
 
-// readFates reads the fate of each branch of loweredUnion, the union schema's
-// conjunction elects, against rest, alone marking a union nothing conjoins
-// with (electedBranchFate): the reading of which are dead, which null branch
-// the policy lifts and whether the policy widens the conjunction, and the
-// fates together.
-func readFates(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest, alone bool,
-) (unionReading, branchFates) {
+// readBranchOverlaps reads the overlap of each branch of loweredUnion, the
+// union schema's conjunction elects, against rest, alone marking a union
+// nothing conjoins with (loweredUnionBranchOverlap): the reading of which are
+// dead, which null branch the policy lifts and whether the policy widens the
+// conjunction, and the overlaps together.
+func readBranchOverlaps(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest, alone bool,
+) (unionReading, branchOverlapTally) {
 	out := unionReading{dead: make([]bool, len(loweredUnion.branches())), restKinds: rest.kinds}
 	closer := closerOf(schema, allOfEntries(loweringContext, schema, ""))
-	var fates branchFates
+	var overlaps branchOverlapTally
 	for i, b := range loweredUnion.branches() {
 		st := loweringContext.Statements().Subschema(b)
-		fate, refused := electedBranchFate(loweringContext, schema, st, rest, alone, closer)
+		overlap, refused := loweredUnionBranchOverlap(loweringContext, schema, st, rest, alone, closer)
 		out.refused = out.refused || refused
-		fates.note(loweringContext, st, fate, rest)
-		out.dead[i] = fate == branchIsDead
-		if fate == branchLifted && !out.lifts {
+		overlaps.note(loweringContext, st, overlap, rest)
+		out.dead[i] = overlap == branchDisjoint
+		if overlap == branchNullForPolicy && !out.lifts {
 			out.lifted, out.lifts = i, true
 		}
 	}
-	out.widened = !fates.live && !alone && (rest.widened || fates.lifted)
-	return out, fates
+	out.widened = !overlaps.sharesKind && !alone && (rest.widened || overlaps.nullForPolicy)
+	return out, overlaps
 }
 
 // judgeShape judges the shape of the union schema's conjunction elects where
@@ -419,18 +419,19 @@ func oneOfLeavesNullTwice(loweringContext lowering.Ctx, branches []statement.Sub
 	return out
 }
 
-// noLiveBranchBesideRest returns how a union of keyword whose branches are
-// fates stands where no branch of it lives, out holding its dead branches and
-// whether the policy widens the conjunction, alone whether nothing conjoins
-// with it and rest what does, and unionNoneLowered where a branch lives. A
-// union the policy widens to admit null, and one leaving null alone, is the
-// null type, but for one of null branches alone, which lifts onto the body; a
-// null two branches of a oneOf admit matches both, so the oneOf refuses it.
-func noLiveBranchBesideRest(fates branchFates, out unionReading, keyword unionKeyword, alone bool, rest conjunctionRest) (unionBesideRest, bool) {
+// noLiveBranchBesideRest returns how a union of keyword whose branches overlap
+// the rest as overlaps say stands where no branch of it lives, out holding its
+// dead branches and whether the policy widens the conjunction, alone whether
+// nothing conjoins with it and rest what does, and unionNoneLowered where a
+// branch lives. A union the policy widens to admit null, and one leaving null
+// alone, is the null type, but for one of null branches alone, which lifts onto
+// the body; a null two branches of a oneOf admit matches both, so the oneOf
+// refuses it.
+func noLiveBranchBesideRest(overlaps branchOverlapTally, out unionReading, keyword unionKeyword, alone bool, rest conjunctionRest) (unionBesideRest, bool) {
 	switch {
-	case fates.live:
+	case overlaps.sharesKind:
 		return unionNoneLowered, false
-	case out.widened && fates.lifted && !slices.Contains(out.dead, true):
+	case out.widened && overlaps.nullForPolicy && !slices.Contains(out.dead, true):
 		// Every branch is a null the policy lifts, so none narrows the body:
 		// the position is the body, its null the reference's.
 		return unionLiftsNull, false
@@ -438,9 +439,9 @@ func noLiveBranchBesideRest(fates branchFates, out unionReading, keyword unionKe
 		// The policy reads the whole conjunction or null, so no live branch
 		// leaves that null alone, a oneOf's too.
 		return unionLeavesNullAlone, false
-	case fates.nullOnly && (fates.nulls == 1 || !keyword.Exclusive() || alone):
+	case overlaps.sharesOnlyNull && (overlaps.sharingOnlyNull == 1 || !keyword.Exclusive() || alone):
 		return unionLeavesNullAlone, false
-	case fates.nullOnly:
+	case overlaps.sharesOnlyNull:
 		return unionLeavesNoBranch, true
 	case rest.bodyKinds == kindNull:
 		// A body admitting null alone is no object, so the body keeps the
@@ -452,53 +453,53 @@ func noLiveBranchBesideRest(fates branchFates, out unionReading, keyword unionKe
 	}
 }
 
-// electedBranchFate is the fate of st, a branch of the union schema's
-// conjunction elects, read against rest, and whether the closure closer
-// refuses it. Of a union lowered alone, a null branch shares its null, as does
-// one admitting null alone beside a type naming null; another such branch, a
-// union or a $ref of it the reference does not lift, stays a variant. A rest
-// admitting no value is reported as its conjuncts sharing none, and kills no
-// branch for its own sake.
-func electedBranchFate(loweringContext lowering.Ctx, schema *statement.Schema, st *statement.Statement, rest conjunctionRest, alone bool,
+// loweredUnionBranchOverlap is the overlap of st, a branch of the union
+// schema's conjunction elects, read against rest, and whether the closure
+// closer refuses it. Of a union lowered alone, a null branch shares its null,
+// as does one admitting null alone beside a type naming null; another such
+// branch, a union or a $ref of it the reference does not lift, stays a variant.
+// A rest admitting no value is reported as its conjuncts sharing none, and
+// kills no branch for its own sake.
+func loweredUnionBranchOverlap(loweringContext lowering.Ctx, schema *statement.Schema, st *statement.Statement, rest conjunctionRest, alone bool,
 	closer closure,
-) (branchFateKind, bool) {
-	fate := branchFate(loweringContext, st, rest)
+) (branchOverlap, bool) {
+	overlap := branchOverlapOf(loweringContext, st, rest)
 	switch {
-	case alone && (nullBranch(loweringContext, st) || fate == branchSharesNull && typesNull(loweringContext, schema)):
-		return branchSharesNull, false
+	case alone && (nullBranch(loweringContext, st) || overlap == branchSharesOnlyNull && typesNull(loweringContext, schema)):
+		return branchSharesOnlyNull, false
 	case alone || rest.bodyKinds == 0:
-		return branchLives, false
-	case fate != branchIsDead && closureRefuses(loweringContext, closer, st):
-		return branchIsDead, true
-	case fate == branchLifted && !loweringContext.NullableInference.Honours():
+		return branchSharesKind, false
+	case overlap != branchDisjoint && closureRefuses(loweringContext, closer, st):
+		return branchDisjoint, true
+	case overlap == branchNullForPolicy && !loweringContext.NullableInference.Honours():
 		// Only the policy lifts a null the body keeps out; read as written,
 		// the branch shares no value with it.
-		return branchIsDead, false
+		return branchDisjoint, false
 	default:
-		return fate, false
+		return overlap, false
 	}
 }
 
-// branchFates is what the branches of an elected union are, together: whether
-// one lives, one shares only null with the rest, one is a null the policy
-// lifts beside a body keeping it out, and among the live, whether
+// branchOverlapTally is what the branches of an elected union are, together:
+// whether one shares a kind, one shares only null with the rest, one is a null
+// the policy lifts beside a body keeping it out, and among the live, whether
 // one shares an object with the rest and not every kind, one every kind, and
 // one another kind than an object.
-type branchFates struct {
-	live, nullOnly, lifted, object, every, other bool
-	// nulls counts the branches sharing only null with the rest.
-	nulls int
+type branchOverlapTally struct {
+	sharesKind, sharesOnlyNull, nullForPolicy, object, every, other bool
+	// sharingOnlyNull counts the branches sharing only null with the rest.
+	sharingOnlyNull int
 }
 
-// note adds b, a branch of fate, to f, rest being what the conjunction admits
-// outside the union.
-func (f *branchFates) note(loweringContext lowering.Ctx, b *statement.Statement, fate branchFateKind, rest conjunctionRest) {
-	switch fate {
-	case branchSharesNull:
-		f.nullOnly = true
-		f.nulls++
-	case branchLives:
-		f.live = true
+// note adds b, a branch of overlap, to f, rest being what the conjunction
+// admits outside the union.
+func (f *branchOverlapTally) note(loweringContext lowering.Ctx, b *statement.Statement, overlap branchOverlap, rest conjunctionRest) {
+	switch overlap {
+	case branchSharesOnlyNull:
+		f.sharesOnlyNull = true
+		f.sharingOnlyNull++
+	case branchSharesKind:
+		f.sharesKind = true
 		kinds, inferred := lowersTo(loweringContext, b)
 		if kinds&^kindNull == anyInstance || inferred && kinds&rest.kinds&^kindNull == 0 {
 			// A branch admitting every kind declares none, nor does one the
@@ -510,21 +511,22 @@ func (f *branchFates) note(loweringContext lowering.Ctx, b *statement.Statement,
 		shared := kinds & rest.kinds &^ kindNull
 		f.object = f.object || shared&kindObject != 0
 		f.other = f.other || shared&^kindObject != 0
-	case branchLifted:
-		f.lifted = true
-	case branchIsDead:
+	case branchNullForPolicy:
+		f.nullForPolicy = true
+	case branchDisjoint:
 	}
 }
 
 // besideRestAddingToBranches returns how the elected union of schema's
-// conjunction stands beside a body saying more, its branches being fates: by
+// conjunction stands beside a body saying more, its branches overlapping as
+// overlaps say: by
 // kind where a live branch admits an object and another another kind, or the
 // body is no Model; beside a Model where the body, or the live branches where
 // it names no kind, admit objects alone, null aside, and no value set, and a
 // live branch admits objects or every kind; conjoined with the body's one kind
 // where it declares one, no object, and a live branch declares shape; else kept
 // by the body.
-func besideRestAddingToBranches(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest, fates branchFates,
+func besideRestAddingToBranches(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest, overlaps branchOverlapTally,
 	dead []bool,
 ) (unionBesideRest, statement.JSONSchemaTypeName) {
 	var live []statement.Subschema
@@ -547,15 +549,15 @@ func besideRestAddingToBranches(loweringContext lowering.Ctx, schema *statement.
 	}
 	model := kinds&^kindNull == kindObject && !bodyWritesValueSet(loweringContext, schema)
 	switch {
-	case fates.object && (fates.other || !model):
+	case overlaps.object && (overlaps.other || !model):
 		return unionSplitByKind, ""
-	case namesNone && !fates.object && !fates.every && liveKinds&kindObject == 0 && kindCount(liveKinds) > 1 &&
+	case namesNone && !overlaps.object && !overlaps.every && liveKinds&kindObject == 0 && kindCount(liveKinds) > 1 &&
 		bodyKeywordsApplyTo(loweringContext, schema, liveKinds&primitiveKinds):
 		// Beside branches of several kinds and no object, a body naming none
 		// and writing a bound a scalar one of them takes goes to each by the
 		// kinds its keywords apply to.
 		return unionSplitByKind, ""
-	case (fates.object || fates.every) && model:
+	case (overlaps.object || overlaps.every) && model:
 		// A branch of another kind beside one admitting every kind lives
 		// only where the policy made the body an object; its variant keeps it.
 		return unionDistributed, ""
@@ -751,55 +753,56 @@ func cutRest(loweringContext lowering.Ctx, schema *statement.Schema, bodyAdmitsN
 		widened: policyWidens(loweringContext, schema), inferred: inferred}
 }
 
-// branchFateKind is how one branch of an elected union stands with the rest of
-// its conjunction.
-type branchFateKind uint8
+// branchOverlap is how one branch of a lowered union overlaps the rest of its
+// conjunction.
+type branchOverlap uint8
 
 const (
-	// branchLives marks a branch sharing a kind but null with the rest.
-	branchLives branchFateKind = iota
-	// branchSharesNull marks one sharing only null with the rest, a null
+	// branchSharesKind marks a branch sharing a kind but null with the rest.
+	branchSharesKind branchOverlap = iota
+	// branchSharesOnlyNull marks one sharing only null with the rest, a null
 	// branch among them, where the rest admits null.
-	branchSharesNull
-	// branchIsDead marks one sharing no value with the rest, which no
+	branchSharesOnlyNull
+	// branchDisjoint marks one sharing no value with the rest, which no
 	// instance satisfies together with it.
-	branchIsDead
-	// branchLifted marks a null branch beside a body keeping null out, which
-	// is no variant and lifts nothing (docs/compilers/openapi.md#union-null-variant).
-	branchLifted
+	branchDisjoint
+	// branchNullForPolicy marks a null branch beside a body keeping null out, which
+	// is no variant and lifts nothing
+	// (docs/compilers/openapi.md#union-null-variant).
+	branchNullForPolicy
 )
 
-// branchFate returns how b, a branch of a conjunction's elected union, stands
-// with rest, what the conjunction admits outside it: by the kinds b lowers to
-// (lowersTo), null among them. Kinds the kind-inference policy read, on either
-// side, decide nothing, so such a branch lives; so does one whose read is
-// past the admission's caps where the rest admits null, its own null unread.
+// branchOverlapOf returns how b, a branch of a conjunction's lowered union,
+// overlaps rest, what the conjunction admits outside it: by the kinds b lowers
+// to (lowersTo), null among them. Kinds the kind-inference policy read, on
+// either side, decide nothing, so such a branch lives; so does one whose read
+// is past the admission's caps where the rest admits null, its own null unread.
 // A null branch shares the rest's null, is dead where a passed union or a body
 // that is no object keeps it out, and is lifted where an object body does.
-func branchFate(loweringContext lowering.Ctx, b *statement.Statement, rest conjunctionRest) branchFateKind {
+func branchOverlapOf(loweringContext lowering.Ctx, b *statement.Statement, rest conjunctionRest) branchOverlap {
 	if nullBranch(loweringContext, b) {
 		switch {
 		case rest.kinds&kindNull != 0:
-			return branchSharesNull
+			return branchSharesOnlyNull
 		case rest.bodyNull || !rest.passedNull || rest.kinds&kindObject == 0:
 			// A union passed over keeps the null out, or a body that is no
 			// object shares no kind with it.
-			return branchIsDead
+			return branchDisjoint
 		default:
-			return branchLifted
+			return branchNullForPolicy
 		}
 	}
 	kinds, inferred := lowersTo(loweringContext, b)
 	if inferred || rest.inferred || kinds&rest.kinds&^kindNull != 0 {
-		return branchLives
+		return branchSharesKind
 	}
 	if rest.kinds&kindNull == 0 {
-		return branchIsDead
+		return branchDisjoint
 	}
 	if !admissionOf(loweringContext, b).within() || nullVerdictReadingsOf(loweringContext, b).mayAdmit(loweringContext) {
-		return branchSharesNull
+		return branchSharesOnlyNull
 	}
-	return branchIsDead
+	return branchDisjoint
 }
 
 // unionReadsType reports whether the union schema's conjunction elects is

@@ -51,11 +51,11 @@ var loweringRecursions = [][]string{
 	// under way is not read and is reported (nullVerdictCache.readingUnionNull), so
 	// the walk nests once.
 	{
-		"NullAlone", "admitsBodyNull", "bodyNull", "branchFate", "cutRest", "electedBranchFate",
-		"judgeReferencedUnions", "nullBranch", "nullVerdictReadingsOf", "oneOfLeavesNullTwice",
-		"policyWidens", "readConjunctionRest", "readFates", "readLoweredUnion", "readUnionBesideRest",
-		"restOfConjunction", "schemaAdmitsNull", "settleNullComponent", "settleUnionNull",
-		"settledNullRead",
+		"NullAlone", "admitsBodyNull", "bodyNull", "branchOverlapOf", "cutRest", "judgeReferencedUnions",
+		"loweredUnionBranchOverlap", "nullBranch", "nullVerdictReadingsOf", "oneOfLeavesNullTwice",
+		"policyWidens", "readBranchOverlaps", "readConjunctionRest", "readLoweredUnion",
+		"readUnionBesideRest", "restOfConjunction", "schemaAdmitsNull", "settleNullComponent",
+		"settleUnionNull", "settledNullRead",
 	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item
 	// holding operations of its own (docs/ir/http-binding.md), so the operation
