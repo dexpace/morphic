@@ -2221,7 +2221,8 @@ lands on both do, read one hop at a time so that an alias's own keywords count, 
 `$dynamicRef` or `$recursiveRef` the position expands, by its target; a union admits it where a
 branch does and takes it away where none does, its null on the reference where a branch written in
 place admits null alone ([`union-null-variant`](#union-null-variant)), and on a variant's reference
-where another branch admits it. Each schema has one such verdict, read once a run from its own
+where another branch admits it, which a union collapsing to that one variant holds on the reference
+(declared where the variant declares it). Each schema has one such verdict, read once a run from its own
 keywords, in the dialect of the document holding it, and the verdicts of the schemas it reads, in
 dependency order, a cycle settled whole as the null it admits, and no depth cuts it, so a chain of
 `allOf`s to null admits null at every link. Whether a property must be present
@@ -4632,8 +4633,13 @@ reads as the union's `null` ([unions](../emitters/refine/unions.md#a-null-a-vari
 names a node the source declares, which lifting it would drop, and reading it would take a distant
 declaration. A branch whose `null` only the nullable-inference policy admits is a null branch while
 the policy is on, and the reference's `null` then names it in `Inferred`, with its
-`openapi/inferred-nullable` info at the branch ([`nullable`](#nullable)); with the policy off, the
-branch admits nothing and is a variant.
+`openapi/inferred-nullable` info at the branch ([`nullable`](#nullable)), unless the one other branch
+the union collapses to declares `null` itself, which the reference then holds as declared, at the
+position and at every `$ref` to it:
+`{anyOf: [{type: object, enum: [null], nullable: true}, {type: [string, 'null']}]}` at 3.1 is a
+declared nullable string. With the policy off, the branch admits
+nothing and is a variant, so the reference to that union of two variants holds no `null`, its
+string variant holding its own.
 A variant's own `null`, as `{type: [string, 'null']}` admits, is shared only where every conjunct
 may admit it: where what the position writes beside the union keeps null out, the union passed over
 among it, the variant's reference is not nullable, and nothing is reported, the branch's other
@@ -4681,7 +4687,9 @@ carrier of a property, parameter or header, and on an alias hoisted at any other
   `schema.TestNullBranch_KeepsANullableNothingReads`,
   `schema.TestNullBranch_ARepeatedNullIsReportedAtTheBranch`,
   `schema.TestNullableInference_EachShapeReadsByItsVersion`,
-  `e2e.TestUnionNullVariant_AUnionAloneOnAnEntryIsTheReferenceItsBareSpellingIs`
+  `e2e.TestUnionNullVariant_AUnionAloneOnAnEntryIsTheReferenceItsBareSpellingIs`,
+  `e2e.TestNullVerdict_ACollapsedUnionsNullIsInferredWhereThePolicyAloneReadsIt`,
+  `e2e.TestNullVerdict_AUnionOfSeveralVariantsKeepsAVariantsNullOffItsReference`
 
 ### `union-null-only`
 

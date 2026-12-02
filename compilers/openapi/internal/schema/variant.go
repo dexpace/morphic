@@ -287,7 +287,7 @@ func composedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		def, diags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, "", false, common)
 		ts.Register(id, def)
 		verdict := nullVerdictOf(loweringContext, b)
-		ref := composedVariantRef(loweringContext, id, body.schema, verdict.declared == nullAdmittedByReference, verdict.lenient == nullAdmittedByReference)
+		ref := composedVariantRef(loweringContext, id, body.schema, verdict.declaredOnReference(loweringContext), verdict.lenient == nullAdmittedByReference)
 		return ref, closedAfterComposition(def), append(diags, nullFindings(loweringContext, b, siteAt(vptr))...)
 	}
 	// The branch lowers through the ordinary schema path, at its own pointer, so
@@ -447,7 +447,7 @@ func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, &built)...)
 	ts.Register(common.ID, built.node)
 	verdict := nullVerdictOf(loweringContext, b)
-	ref := composedVariantRef(loweringContext, common.ID, body.schema, verdict.declared == nullAdmittedByReference, verdict.lenient == nullAdmittedByReference)
+	ref := composedVariantRef(loweringContext, common.ID, body.schema, verdict.declaredOnReference(loweringContext), verdict.lenient == nullAdmittedByReference)
 	return ref, closes, append(diags, nullFindings(loweringContext, b, siteAt(vptr))...)
 }
 
