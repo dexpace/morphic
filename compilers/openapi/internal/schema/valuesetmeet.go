@@ -243,15 +243,15 @@ func (j bodyJudge) refuses(member unionMember) bool {
 // enum of the members the body admits lowers to (enumNode), with the union
 // kept once, validation logic but where a branch is dead, and each member the
 // body refuses reported.
-func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, st stand,
+func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	reading := readElectedUnion(loweringContext, schema)
 	elected, _ := readConjunction(loweringContext, schema).electedUnion()
 	meet := reading.memberMeet
 	if meet.pastBudget > 0 {
-		return lowerMeetPastBudget(loweringContext, ts, schema, pointer, st, elected.keyword, meet.pastBudget)
+		return lowerMeetPastBudget(loweringContext, ts, schema, pointer, placement, elected.keyword, meet.pastBudget)
 	}
-	site := standingValueSet(schema, pointer, st)
+	site := placedValueSet(schema, pointer, placement)
 	site.unionMembers = true
 	takes := meetBoundKinds(loweringContext, schema, meet.members)
 	entries := make([]enumEntry, 0, len(meet.members))
@@ -259,7 +259,7 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 		entries = append(entries, enumEntry{node: member.node, val: member.value, at: pointer + member.rel, index: i})
 	}
 	var diags []ir.Diagnostic
-	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes, builtKeeps{})
 		diags = append(diags, nodeDiags...)
 		homes := valueSetHomes(takes, valueSetNodeRoot(loweringContext, site, td, entries))
@@ -269,7 +269,7 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 		diags = append(diags, keepMeetUnion(loweringContext, &td.Common().Unmodeled, pointer, elected, reading)...)
 		return td, meetRead(loweringContext, schema, td, homes, keyBit("type")|keyBit(string(elected.keyword)))
 	})
-	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, st, built, 0)
+	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, placement, built, 0)
 	diags = append(diags, unreadDiags...)
 	if built.node != nil {
 		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
@@ -282,14 +282,14 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 // than the enum budget admits, as an enum past it lowers (lowerEnum): to the
 // top type, reported, the union read and kept nowhere, since keeping it
 // verbatim costs what the budget refuses.
-func lowerMeetPastBudget(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, st stand,
+func lowerMeetPastBudget(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 	keyword unionKeyword, written int,
 ) (builtPosition, []ir.Diagnostic) {
-	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		top := &ir.Any{TypeCommon: common}
 		return top, valueSetReads(loweringContext, schema, top) | keyBit(string(keyword))
 	})
-	built, diags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, st, built, 0)
+	built, diags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, placement, built, 0)
 	if built.node != nil {
 		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
 	}

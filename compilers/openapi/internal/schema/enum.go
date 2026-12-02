@@ -38,14 +38,14 @@ import (
 // bit, which schemaAdmitsNull decides at every site (enumEntries), so a list
 // of null alone is an Enum with no member.
 func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
-	schema, written := site.set, site.written
+	schema, written := site.schema, site.pointer
 	if typeExcludesEnumMember(schema) {
 		return lowerNullTypedEnum(loweringContext, ts, site)
 	}
 	members := site.enumMembers(loweringContext)
 	var diags []ir.Diagnostic
 	var claims annotation.KeptKeywordClaims
-	keeps := builtKeeps{claims: &claims, pointer: written, st: site.at}
+	keeps := builtKeeps{claims: &claims, pointer: written, placement: site.placement}
 	takes := site.boundTakes(loweringContext)
 	build := func(common ir.TypeCommon) ir.TypeDef {
 		// The degenerate list first, then the budget. They cannot both hold — a
@@ -99,9 +99,9 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		diags = append(diags, boundsRefuseEveryMember(loweringContext, site, enum)...)
 		return enum
 	}
-	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := build(common)
-		return td, valueSetReads(loweringContext, site.set, td) | valueSetBoundsRead(site.set, td, site.homesOf(loweringContext, td))
+		return td, valueSetReads(loweringContext, site.schema, td) | valueSetBoundsRead(site.schema, td, site.homesOf(loweringContext, td))
 	})
 	built.claims.AddAll(claims)
 	return built, diags
@@ -125,7 +125,7 @@ func boundsRefuseEveryMember(loweringContext lowering.Ctx, site valueSetSite, en
 	if len(enum.Members) == 0 || slices.ContainsFunc(enum.Members, admitted) || slices.ContainsFunc(enum.Members, boundsAdmitNone) {
 		return nil
 	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.nodePointer(),
 		"the enum and the bounds this schema writes share no value, each member lying outside the bounds, so no "+
 			"instance satisfies it; it lowered as the enum as written, holding the bounds in its constraints")}
 }
@@ -147,7 +147,7 @@ func enumPastBudget(loweringContext lowering.Ctx, pointer jsontext.Pointer, n in
 func enumNode(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, common ir.TypeCommon, entries []enumEntry, takes kindSet,
 	keeps builtKeeps,
 ) (ir.TypeDef, []ir.Diagnostic) {
-	kept, diags := enumEntries(loweringContext, site.set, entries)
+	kept, diags := enumEntries(loweringContext, site.schema, entries)
 	members, memberPrimitive, ok := enumMembers(kept, common.ID)
 	if !ok {
 		union, unionDiags := enumAsUnion(loweringContext, ts, site, common, kept)
@@ -176,12 +176,12 @@ func typeExcludesEnumMember(schema *statement.Schema) bool {
 // left unread, which keepUnread keeps verbatim, each member it excludes
 // reported where it is written (excludedEnumMembers).
 func lowerNullTypedEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
-	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
-		return td, valueSetReads(loweringContext, site.set, td)&^keyBit("enum") | keyBit("type")
+		return td, valueSetReads(loweringContext, site.schema, td)&^keyBit("enum") | keyBit("type")
 	})
-	entries := readEnum(site.set.Enum(), site.written)
-	return built, slices.Concat(enumRepeats(loweringContext, site.set, entries), excludedEnumMembers(loweringContext, entries))
+	entries := readEnum(site.schema.Enum(), site.pointer)
+	return built, slices.Concat(enumRepeats(loweringContext, site.schema, entries), excludedEnumMembers(loweringContext, entries))
 }
 
 // excludedEnumMembers reports each of entries, an enum written beside a type
@@ -214,7 +214,7 @@ func describeEntry(enumEntry enumEntry) string {
 // (valueSetHomes): the kinds of the values it lists (listedKinds) that its
 // position admits (boundKinds).
 func (vs valueSetSite) boundTakes(loweringContext lowering.Ctx) kindSet {
-	return boundKinds(loweringContext, vs.at.position(vs.set)) & listedKinds(loweringContext, vs.set)
+	return boundKinds(loweringContext, vs.placement.positionOrSchema(vs.schema)) & listedKinds(loweringContext, vs.schema)
 }
 
 // valueSetHomes returns the bounds the Enum or the Union of literals a value
@@ -230,7 +230,7 @@ func valueSetHomes(takes kindSet, root boundRoot) boundHomes {
 // homesOf returns the bounds td, the node vs's enum lowered to, holds
 // (valueSetHomes), read off the members vs lists.
 func (vs valueSetSite) homesOf(loweringContext lowering.Ctx, td ir.TypeDef) boundHomes {
-	entries := readEnum(vs.enumMembers(loweringContext), vs.written)
+	entries := readEnum(vs.enumMembers(loweringContext), vs.pointer)
 	return valueSetHomes(vs.boundTakes(loweringContext), valueSetNodeRoot(loweringContext, vs, td, entries))
 }
 
@@ -257,18 +257,18 @@ func listedKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet
 func withValueSetBounds(loweringContext lowering.Ctx, site valueSetSite, unmodeled *ir.Unmodeled, homes boundHomes, diags []ir.Diagnostic,
 	keeps builtKeeps,
 ) (*ir.Constraints, []ir.Diagnostic) {
-	foldedEntries := site.at.foldedEntries(loweringContext, site.set, site.written)
-	reached := referredOf(loweringContext, site.at.position(site.set))
+	foldedEntries := site.placement.foldedEntries(loweringContext, site.schema, site.pointer)
+	reached := referredOf(loweringContext, site.placement.positionOrSchema(site.schema))
 	var cons *ir.Constraints
 	diags = append(diags, keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-		bounds, kept, reports := boundsKept(loweringContext, *unmodeled, site.set, foldedEntries, site.written, homes.value)
-		text, textReports := heldTextKept(loweringContext, site.set, foldedEntries, site.written, homes)
-		referredText, referredReports := reached.textKept(loweringContext, homes, site.pointer())
+		bounds, kept, reports := boundsKept(loweringContext, *unmodeled, site.schema, foldedEntries, site.pointer, homes.value)
+		text, textReports := heldTextKept(loweringContext, site.schema, foldedEntries, site.pointer, homes)
+		referredText, referredReports := reached.textKept(loweringContext, homes, site.nodePointer())
 		*unmodeled = annotation.MergeUnmodeled(annotation.MergeUnmodeled(annotation.MergeUnmodeled(*unmodeled, kept), text), referredText)
 		cons = merge.Constraints(bounds, reached.constraints(loweringContext, homes.value))
 		return slices.Concat(reports, textReports, referredReports)
 	})...)
-	return cons, append(diags, reached.cutReport(loweringContext, site.pointer())...)
+	return cons, append(diags, reached.cutReport(loweringContext, site.nodePointer())...)
 }
 
 // valueSetBoundsRead returns the value bounds set writes that td, the Enum or
@@ -405,7 +405,7 @@ func describeValue(irValue ir.Value) string {
 // reference admits null is not settled here: schemaAdmitsNull reads the type
 // keyword at each use site (GitHub #288).
 func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCommon, keeps builtKeeps) (ir.TypeDef, []ir.Diagnostic) {
-	diags := []ir.Diagnostic{emptyEnumFinding(loweringContext, site.written)}
+	diags := []ir.Diagnostic{emptyEnumFinding(loweringContext, site.pointer)}
 	enum := &ir.Enum{
 		TypeCommon: common,
 		ValueType:  site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny),
@@ -508,7 +508,7 @@ func enumAsUnion(loweringContext lowering.Ctx, ts *compile.Types, site valueSetS
 		why = "the values the branches of this schema's union of value sets list are heterogeneous or non-scalar, " +
 			"so they are lowered as a union of literals"
 	}
-	diags := []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, site.written, "%s", why)}
+	diags := []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, site.pointer, "%s", why)}
 	variants := make([]ir.Variant, 0, len(entries))
 	for _, enumEntry := range entries {
 		litBuilt, litDiags := memberLiteral(loweringContext, ts, site.memberSite(enumEntry.at), enumEntry)
@@ -536,8 +536,8 @@ func memberLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 	if !site.unionMembers {
 		return hoistLiteral(loweringContext, ts, site, entry.node)
 	}
-	id := loweringContext.IDs().ComposedType(site.written)
-	ts.Register(id, &ir.Literal{TypeCommon: commonFor(loweringContext, id, site.written), Value: entry.val, ValueType: site.literalType(loweringContext, entry.val)})
+	id := loweringContext.IDs().ComposedType(site.pointer)
+	ts.Register(id, &ir.Literal{TypeCommon: commonFor(loweringContext, id, site.pointer), Value: entry.val, ValueType: site.literalType(loweringContext, entry.val)})
 	return builtPosition{id: id}, nil
 }
 
@@ -547,7 +547,7 @@ func memberLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 // holds the value as written, and a type it does not fit is kept
 // verbatim as unread.
 func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
-	constant := site.set.Const()
+	constant := site.schema.Const()
 	val, err := value.FromNode(constant)
 	if err == nil && val.Kind == ir.ValueNull {
 		return nullConst(loweringContext, ts, site)
@@ -561,22 +561,22 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 		built, diags := emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
 		return built, append(diags, refusedSetMemberReports(loweringContext, site)...)
 	}
-	if err == nil && ownSetsApart(loweringContext, site.set) == setsEnumEmpty {
+	if err == nil && ownSetsApart(loweringContext, site.schema) == setsEnumEmpty {
 		// The empty enum is the one fact, its warning the one report, typed as
 		// a Literal of the const is, the top type where no primitive types it
 		// (docs/compilers/openapi.md#enum-const).
 		built, diags := emptyConstSet(loweringContext, ts, site, cmp.Or(site.literalType(loweringContext, val), ir.PrimitiveAny))
-		return built, append(diags, emptyEnumFinding(loweringContext, site.written))
+		return built, append(diags, emptyEnumFinding(loweringContext, site.pointer))
 	}
-	if err == nil && ownSetsApart(loweringContext, site.set) == setsBottom {
+	if err == nil && ownSetsApart(loweringContext, site.schema) == setsBottom {
 		return ownSetsBottom(loweringContext, ts, site), nil
 	}
 	built, diags := hoistLiteral(loweringContext, ts, site, constant)
 	if err != nil {
 		return built, diags // hoistLiteral reported it
 	}
-	if types := site.set.Types(); !typesAdmit(types, val) {
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.written+ids.Ptr("const"),
+	if types := site.schema.Types(); !typesAdmit(types, val) {
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer+ids.Ptr("const"),
 			"const %s is no value of the declared type %s, which JSON Schema conjoins with const, so no instance "+
 				"matches it; the literal holds the value as written", describeValue(val), typeList(types)))
 	}
@@ -590,7 +590,7 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 // among them (recordSkippedFamilies), as the bottom of an allOf keeps the
 // keywords beside it (composeBottom).
 func ownSetsBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
-	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}, 0
 	})
 }
@@ -603,11 +603,11 @@ func ownSetsBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, valueType ir.PrimitiveKind) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var claims annotation.KeptKeywordClaims
-	keeps := builtKeeps{claims: &claims, pointer: site.written, st: site.at}
-	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	keeps := builtKeeps{claims: &claims, pointer: site.pointer, placement: site.placement}
+	built := internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
 		diags = keepElectedSet(loweringContext, keeps, &td.Unmodeled, site, "const")
-		return td, valueSetReads(loweringContext, site.set, td)
+		return td, valueSetReads(loweringContext, site.schema, td)
 	})
 	built.claims.AddAll(claims)
 	return built, diags
@@ -627,7 +627,7 @@ func keepElectedSet(loweringContext lowering.Ctx, keeps builtKeeps, unmodeled *i
 		reason = ir.ReasonValidationOnly
 	}
 	return keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-		_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.set, keyword, reason, site.written)
+		_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.schema, keyword, reason, site.pointer)
 		return annotation.ReportsOf(annotation.EntryKey("", keyword), diags...)
 	})
 }
@@ -640,10 +640,10 @@ func keepElectedSet(loweringContext lowering.Ctx, keeps builtKeeps, unmodeled *i
 // by the report of conjuncts sharing no value (nullExcludedOnlyBeside).
 func nullConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
 	built := lowerNullAlone(loweringContext, ts, site)
-	if schemaAdmitsNull(loweringContext, site.set) || nullExcludedOnlyBeside(loweringContext, site.set) {
+	if schemaAdmitsNull(loweringContext, site.schema) || nullExcludedOnlyBeside(loweringContext, site.schema) {
 		return built, nil
 	}
-	return built, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.written+ids.Ptr("const"),
+	return built, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer+ids.Ptr("const"),
 		"const null admits no instance: a keyword beside the const excludes null, and JSON Schema "+
 			"conjoins the two; lowered as an enum with no member, and the reference admits no null")}
 }
@@ -665,9 +665,9 @@ func nullExcludedOnlyBeside(loweringContext lowering.Ctx, schema *statement.Sche
 // that schema's type and format select, as an enum's is (enumValueType), the
 // top type where they select none, narrowed as the site types it.
 func lowerNullAlone(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
-	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
-		return td, valueSetReads(loweringContext, site.set, td)
+		return td, valueSetReads(loweringContext, site.schema, td)
 	})
 }
 
@@ -677,9 +677,9 @@ func lowerNullAlone(loweringContext lowering.Ctx, ts *compile.Types, site valueS
 // as no value of a type any of them names is left
 // (docs/compilers/openapi.md#allof-refinement).
 func lowerNullJoint(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
-	return internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: ir.PrimitiveAny, Closed: true}
-		return td, valueSetReads(loweringContext, site.set, td)
+		return td, valueSetReads(loweringContext, site.schema, td)
 	})
 }
 
@@ -700,16 +700,16 @@ func hoistLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSet
 	// diagnostic, which Diags.Append drops — so nothing observable rests on this;
 	// it is the honest place for it, not a load-bearing one.
 	var diags []ir.Diagnostic
-	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		val, err := value.FromNode(node)
 		if err != nil {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, site.written,
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, site.pointer,
 				"unconvertible value lowered as the top type: %s", err.Error()))
 			top := &ir.Any{TypeCommon: common}
-			return top, valueSetReads(loweringContext, site.set, top)
+			return top, valueSetReads(loweringContext, site.schema, top)
 		}
 		td := &ir.Literal{TypeCommon: common, Value: val, ValueType: site.literalType(loweringContext, val)}
-		return td, valueSetReads(loweringContext, site.set, td)
+		return td, valueSetReads(loweringContext, site.schema, td)
 	})
 	return built, diags
 }

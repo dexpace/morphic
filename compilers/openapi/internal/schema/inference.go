@@ -38,26 +38,26 @@ func untypedKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindS
 var inferredKinds = []statement.JSONSchemaTypeName{statement.KindObject, statement.KindArray}
 
 // lowerTypeList lowers schema, at pointer, by the several types typingValue
-// names, one variant per type, each from this same schema (lowerTypeArrayUnion): the
-// types it lists, an object and an array its shape keywords speak of, or the
-// kinds an allOf electing no entry admits (typingOf). The homes are the
-// variants', not the Union's, and a type list is what built them, so its `type`
-// is read. Where the policy read the kinds, the union and each variant are
-// marked, as each variant's kind was read off the keywords too. The union
-// stands where st says.
+// names, one variant per type, each from this same schema
+// (lowerTypeArrayUnion): the types it lists, an object and an array its shape
+// keywords speak of, or the kinds an allOf electing no entry admits (typingOf).
+// The homes are the variants', not the Union's, and a type list is what built
+// them, so its `type` is read. Where the policy read the kinds, the union and
+// each variant are marked, as each variant's kind was read off the keywords
+// too. The union is placed where placement says.
 func lowerTypeList(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, typingValue typing,
-	st stand,
+	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	var read keySet
 	if typingValue.by == byType {
 		read = keyBit("type")
 	}
-	built, diags := lowerTypeArrayUnion(loweringContext, ts, depth, schema, pointer, typeArray{types: typingValue.types, inferred: typingValue.inferred}, st)
+	built, diags := lowerTypeArrayUnion(loweringContext, ts, depth, schema, pointer, typeArray{types: typingValue.types, inferred: typingValue.inferred}, placement)
 	if built.node != nil {
 		if typingValue.inferred {
 			markKindInferred(built.node)
 		}
-		diags = append(diags, keepUnreadAcross(loweringContext, schema, nodeShape(ir.KindUnion), read, pointer, st, &built)...)
+		diags = append(diags, keepUnreadAcross(loweringContext, schema, nodeShape(ir.KindUnion), read, pointer, placement, &built)...)
 	}
 	return built, diags
 }

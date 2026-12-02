@@ -13,12 +13,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestStand_AUnionKeptBesideAPrincipalsBodyStandsAtThePosition pins an inline
-// principal writing a union whose branches declare no shape beside a body that
-// lowers to a shared primitive: the alias keeping the union stands at the
-// position, as it does where the same keywords are written beside each other,
-// the union kept where it is written (docs/compilers/openapi.md#allof-refinement).
-func TestStand_AUnionKeptBesideAPrincipalsBodyStandsAtThePosition(t *testing.T) {
+// TestPlacement_AUnionKeptBesideAPrincipalsBodyStandsAtThePosition pins an
+// inline principal writing a union whose branches declare no shape beside a
+// body that lowers to a shared primitive: the alias keeping the union stands at
+// the position, as it does where the same keywords are written beside each
+// other, the union kept where it is written
+// (docs/compilers/openapi.md#allof-refinement).
+func TestPlacement_AUnionKeptBesideAPrincipalsBodyStandsAtThePosition(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Beside: {description: d, type: string, oneOf: [{minLength: 1}, {maxLength: 3}]}\n"+
@@ -39,12 +40,12 @@ func TestStand_AUnionKeptBesideAPrincipalsBodyStandsAtThePosition(t *testing.T) 
 	assert.False(t, atEntry, "nothing stands at the entry")
 }
 
-// TestStand_ContentVocabularyIsReadWhereThePrincipalsNodeHoldsIt pins the
+// TestPlacement_ContentVocabularyIsReadWhereThePrincipalsNodeHoldsIt pins the
 // content vocabulary an inline principal writes beside its type: the Scalar a
 // string builds holds it in its Encoding, keeping nothing, and the Enum a value
 // set builds, which has no Encoding, keeps it, each as the same keywords beside
 // each other do.
-func TestStand_ContentVocabularyIsReadWhereThePrincipalsNodeHoldsIt(t *testing.T) {
+func TestPlacement_ContentVocabularyIsReadWhereThePrincipalsNodeHoldsIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    ScalarBeside: {description: d, type: string, contentEncoding: base64}\n"+
@@ -68,12 +69,12 @@ func TestStand_ContentVocabularyIsReadWhereThePrincipalsNodeHoldsIt(t *testing.T
 	}
 }
 
-// TestStand_ContentVocabularyItsNodeCannotHoldIsKept pins the content
+// TestPlacement_ContentVocabularyItsNodeCannotHoldIsKept pins the content
 // vocabulary an inline principal writes beside a union, a null alone or an
 // inferred list, whose node has no Encoding: it is kept on that node where it
 // is written, as the same keywords beside each other keep it
 // (docs/compilers/openapi.md#content-vocabulary).
-func TestStand_ContentVocabularyItsNodeCannotHoldIsKept(t *testing.T) {
+func TestPlacement_ContentVocabularyItsNodeCannotHoldIsKept(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    UnionBeside: {description: d, oneOf: [{type: string}, {type: integer}], contentMediaType: text/plain}\n"+
@@ -96,14 +97,14 @@ func TestStand_ContentVocabularyItsNodeCannotHoldIsKept(t *testing.T) {
 	}
 }
 
-// TestStand_ContentBesideTheAllOfReachesThePrincipalsEncoding pins a content
-// keyword the position writes beside an allOf whose inline principal builds a
-// Scalar holding an Encoding of its own: the vocabulary reaches any conjunct,
-// so the Encoding holds what the entry writes and what the position does, as
-// written flat, and nothing is kept, as where the keywords beside an allOf
-// electing no entry build the Encoding
+// TestPlacement_ContentBesideTheAllOfReachesThePrincipalsEncoding pins a
+// content keyword the position writes beside an allOf whose inline principal
+// builds a Scalar holding an Encoding of its own: the vocabulary reaches any
+// conjunct, so the Encoding holds what the entry writes and what the position
+// does, as written flat, and nothing is kept, as where the keywords beside an
+// allOf electing no entry build the Encoding
 // (docs/compilers/openapi.md#content-vocabulary).
-func TestStand_ContentBesideTheAllOfReachesThePrincipalsEncoding(t *testing.T) {
+func TestPlacement_ContentBesideTheAllOfReachesThePrincipalsEncoding(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Beside: {allOf: [{type: string, contentEncoding: base64}], contentMediaType: text/plain}\n"+

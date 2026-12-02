@@ -183,13 +183,13 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 
 // builtShape names what a position electing no allOf entry lowered as, for
 // diagDisjointConjuncts: target, the reference it lowered to, where that is a
-// primitive, the top type for any, and else standing, the node it built and
+// primitive, the top type for any, and else positionNode, the node it built and
 // target names, by its kind (nodeShape).
-func builtShape(standing ir.TypeDef, target ir.TypeID) string {
+func builtShape(positionNode ir.TypeDef, target ir.TypeID) string {
 	primitive, isPrimitive := strings.CutPrefix(string(target), string(ir.PrimitiveTypeID("")))
 	switch {
 	case !isPrimitive:
-		return nodeShape(standing.Kind())
+		return nodeShape(positionNode.Kind())
 	case ir.PrimitiveKind(primitive) == ir.PrimitiveAny:
 		return "the top type"
 	default:

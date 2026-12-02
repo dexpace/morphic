@@ -99,16 +99,16 @@ func idiomsNullKeys(loweringContext lowering.Ctx, schema *statement.Schema) keyS
 // covers a contradictory schema's dropped half and an untyped applicator such
 // as `items`.
 func finishUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
-	dispatchValue dispatch, st stand, built builtPosition, shared keySet,
+	dispatchValue dispatch, placement nodePlacement, built builtPosition, shared keySet,
 ) (builtPosition, []ir.Diagnostic) {
 	if built.node != nil {
-		diags := keepUnread(loweringContext, schema, pointer, &built, dispatchValue, st)
+		diags := keepUnread(loweringContext, schema, pointer, &built, dispatchValue, placement)
 		return built, diags
 	}
-	if LoweredToOwnNode(loweringContext, st.pointer(pointer), ir.TypeRef{Target: built.id}) {
+	if LoweredToOwnNode(loweringContext, placement.pointer(pointer), ir.TypeRef{Target: built.id}) {
 		return built, nil
 	}
-	return keepUnreadShared(loweringContext, ts, schema, pointer, built.id, dispatchValue, shared, st)
+	return keepUnreadShared(loweringContext, ts, schema, pointer, built.id, dispatchValue, shared, placement)
 }
 
 // keepUnread keeps verbatim on built.node, the node the position owns, in hand,
@@ -119,11 +119,11 @@ func finishUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 // A multipart body keys no part for `properties` the node lacks
 // (docs/compilers/openapi.md#multipart-encoding).
 func keepUnread(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer,
-	built *builtPosition, dispatchValue dispatch, st stand,
+	built *builtPosition, dispatchValue dispatch, placement nodePlacement,
 ) []ir.Diagnostic {
 	td := built.node
 	unread := unreadKeys(schema, built.read|readBeside(schema, td)|dispatchValue.handled())
-	if st.of == nil {
+	if placement.position == nil {
 		var diags []ir.Diagnostic
 		if len(unread) > 0 {
 			diags = recordUnread(loweringContext, &td.Common().Unmodeled, schema, unread, positionShape(td, schema), pointer)
@@ -134,8 +134,8 @@ func keepUnread(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
-	diags := keepAround(loweringContext, st, built, schema, pointer, keepingValue)
-	keeps := builtKeeps{claims: &built.claims, pointer: pointer, st: st}
+	diags := keepAround(loweringContext, placement, built, schema, pointer, keepingValue)
+	keeps := builtKeeps{claims: &built.claims, pointer: pointer, placement: placement}
 	return append(diags, keeps.keep(loweringContext, &td.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
 		// What the principal's own election passed over is reported where
 		// drawn, whatever the position keeps of it, as written alone.
@@ -143,37 +143,38 @@ func keepUnread(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 	})...)
 }
 
-// besideBoundsUntaken reports whether the position principal stands for (st),
-// beside its allOf or on an entry of it other than principal, writes a bound
-// the node, holding homes, neither holds nor keeps itself as text of another
-// kind (valueReads): written flat, the bound is the hoisted alias's, so the
-// alias stands at the position to hold it there too (#2116).
-func besideBoundsUntaken(loweringContext lowering.Ctx, st stand, principal *statement.Schema, homes boundHomes) bool {
-	if st.of == nil {
+// besideBoundsUntaken reports whether the position principal stands for
+// (placement), beside its allOf or on an entry of it other than principal,
+// writes a bound the node, holding homes, neither holds nor keeps itself as
+// text of another kind (valueReads): written flat, the bound is the hoisted
+// alias's, so the alias stands at the position to hold it there too (#2116).
+func besideBoundsUntaken(loweringContext lowering.Ctx, placement nodePlacement, principal *statement.Schema, homes boundHomes) bool {
+	if placement.position == nil {
 		return false
 	}
 	untaken := func(writer *statement.Schema) bool {
 		return declaresBound(writer) && boundsRead(writer, anyInstance, nil)&^homes.valueReads(writer) != 0
 	}
-	if untaken(st.of) {
+	if untaken(placement.position) {
 		return true
 	}
-	return slices.ContainsFunc(allOfEntries(loweringContext, st.of, st.at).entries, func(entry allOfEntry) bool {
+	return slices.ContainsFunc(allOfEntries(loweringContext, placement.position, placement.positionPointer).entries, func(entry allOfEntry) bool {
 		bs := entry.schema.Schema
 		return entry.schema.Ref == nil && bs != principal && stated(bs) && untaken(bs)
 	})
 }
 
 // keepUnreadShared is keepUnread for a position that lowered to id, a shared
-// primitive, which read shared of schema: the alias hoisted over it where st
-// says holds what neither read, the alias reading the bounds the types the
-// position admits take. It returns builtPosition{id: id} where nothing is kept.
+// primitive, which read shared of schema: the alias hoisted over it where
+// placement says holds what neither read, the alias reading the bounds the
+// types the position admits take. It returns builtPosition{id: id} where
+// nothing is kept.
 func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, id ir.TypeID,
-	dispatchValue dispatch, shared keySet, st stand,
+	dispatchValue dispatch, shared keySet, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
-	homes := aliasHomes(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
+	homes := aliasHomes(loweringContext, schema, pointer, ir.TypeRef{Target: id}, placement)
 	unread := unreadKeys(schema, shared|homes.valueReads(schema)|readElsewhere(schema)|dispatchValue.handled())
-	untaken := besideBoundsUntaken(loweringContext, st, schema, homes)
+	untaken := besideBoundsUntaken(loweringContext, placement, schema, homes)
 	if len(unread) == 0 && len(dispatchValue.skipped) == 0 && !untaken {
 		return builtPosition{id: id}, nil
 	}
@@ -183,18 +184,18 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	// Whether the alias is hoisted turns on what it would keep, its keeping
 	// run on a scratch alias: a finding needs no node, and stands at the
 	// position. An inline principal's reader keeps what it keeps alike.
-	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
-	at, base := st.pointer(pointer), scalarBase(loweringContext, schema, st, id)
+	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, placement)
+	at, base := placement.pointer(pointer), scalarBase(loweringContext, schema, placement, id)
 	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, base)
 	// The scratch is judged settled, as a declaration's home is
 	// (homeDeclaration): what no field holds of its bounds settles on it
 	// first, reported where it was read.
 	var scratchClaims annotation.KeptKeywordClaims
-	boundsDiags := claimBuilt(loweringContext, st, &scratchClaims, pointer, kept, reports)
+	boundsDiags := claimBuilt(loweringContext, placement, &scratchClaims, pointer, kept, reports)
 	boundsDiags = append(boundsDiags, settleOn(loweringContext, &scratch.Unmodeled, &scratchClaims, at)...)
 	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, &scratch.Unmodeled, schema, unread, shape, pointer),
 		recordSkippedFamilies(loweringContext, scratch, &scratch.Unmodeled, schema, dispatchValue, pointer).Diagnostics())
-	if st.of == nil {
+	if placement.position == nil {
 		built, _, diags := hoistHolding(loweringContext, ts, at, ir.TypeRef{Target: id}, scratch, findings)
 		return built, diags
 	}
@@ -217,9 +218,9 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
-	keptDiags := keepAround(loweringContext, st, &built, schema, pointer, keepingValue)
-	boundsDiags = claimBuilt(loweringContext, st, &built.claims, pointer, kept, reports)
-	keeps := builtKeeps{claims: &built.claims, pointer: pointer, st: st}
+	keptDiags := keepAround(loweringContext, placement, &built, schema, pointer, keepingValue)
+	boundsDiags = claimBuilt(loweringContext, placement, &built.claims, pointer, kept, reports)
+	keeps := builtKeeps{claims: &built.claims, pointer: pointer, placement: placement}
 	skippedDiags := keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
 		return recordSkippedFamilies(loweringContext, built.node, unmodeled, schema, dispatchValue, pointer)
 	})
@@ -282,7 +283,7 @@ const distributedShape = "a union of models conjoining its body with each branch
 // (handled). A discriminator the Union holds is homed there, routing its
 // variants. shape describes the Union.
 func keepUnreadAcross(loweringContext lowering.Ctx, schema *statement.Schema, shape string, handled keySet, pointer jsontext.Pointer,
-	st stand, built *builtPosition,
+	placement nodePlacement, built *builtPosition,
 ) []ir.Diagnostic {
 	union, isUnion := built.node.(*ir.Union)
 	if !isUnion {
@@ -296,7 +297,7 @@ func keepUnreadAcross(loweringContext lowering.Ctx, schema *statement.Schema, sh
 	keepingValue := keeping{keys: unreadKeys(schema, read), reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
-	return keepAround(loweringContext, st, built, schema, pointer, keepingValue)
+	return keepAround(loweringContext, placement, built, schema, pointer, keepingValue)
 }
 
 // isKind reports whether td is a live node of kind typeKind.

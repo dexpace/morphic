@@ -477,9 +477,9 @@ var scalarPrimitives = map[statement.JSONSchemaTypeName]ir.PrimitiveKind{
 // it is conjoined with refuses (judgeSetMembers, judgeReferencedUnions), and
 // whether the unions admit none of them.
 func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMember, bool) {
-	position := vs.set
-	if vs.at.of != nil {
-		position = vs.at.of
+	position := vs.schema
+	if vs.placement.position != nil {
+		position = vs.placement.position
 	}
 	meet := readElectedUnion(loweringContext, position).setMeet
 	if meet == nil {
@@ -524,11 +524,11 @@ func refusedSetMemberReports(loweringContext lowering.Ctx, site valueSetSite) []
 		kept = ", and " + by.keptAs()
 	}
 	if none {
-		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.nodePointer(),
 			"no member of this value set satisfies %s (%s), so no instance satisfies this schema: it lowers to the enum "+
 				"with no member%s", refusing, strings.Join(judged, ", "), kept)}
 	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.nodePointer(),
 		"this value set lists values that do not satisfy %s (%s), so no instance is one of them: what this position "+
 			"lowers to leaves them out%s", refusing, strings.Join(judged, ", "), kept)}
 }

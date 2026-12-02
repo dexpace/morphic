@@ -167,8 +167,8 @@ func composeExpansion(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 func ownAlias(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, ref ir.TypeRef, common ir.TypeCommon,
 	claims *annotation.KeptKeywordClaims,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
-	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, ref, stand{})
-	return aliasHolding(common, cons, ref), 0, claimBuilt(loweringContext, stand{}, claims, pointer, kept, reports)
+	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, ref, nodePlacement{})
+	return aliasHolding(common, cons, ref), 0, claimBuilt(loweringContext, nodePlacement{}, claims, pointer, kept, reports)
 }
 
 // nodeHolds reports whether td, a node a dry run built to stand at a position
@@ -256,45 +256,45 @@ func forgetDiscarded(loweringContext lowering.Ctx, td ir.TypeDef) {
 // builds no node, so no frame settles what it claims: its first visit kept
 // and reported it.
 func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
-	st stand,
+	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
-	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, target, st)
-	built := internAliasHolding(loweringContext, ts, cons, st.pointer(pointer), target)
-	diags := claimBuilt(loweringContext, st, &built.claims, pointer, kept, reports)
+	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, target, placement)
+	built := internAliasHolding(loweringContext, ts, cons, placement.pointer(pointer), target)
+	diags := claimBuilt(loweringContext, placement, &built.claims, pointer, kept, reports)
 	return built, diags
 }
 
 // aliasBounds returns what the alias internAlias hoists holds of the bounds
-// schema, written at pointer and standing where st says, writes, and what no
-// field holds of them, each report paired with its key.
-func aliasBounds(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, st stand,
+// schema, written at pointer and placed where placement says, writes, and
+// what no field holds of them, each report paired with its key.
+func aliasBounds(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, placement nodePlacement,
 ) (*ir.Constraints, ir.Unmodeled, annotation.KeptReports) {
 	foldedEntries := positionFoldedEntries(loweringContext, schema, pointer, target)
-	if st.of != nil {
-		foldedEntries = st.foldedEntries(loweringContext, schema, pointer)
+	if placement.position != nil {
+		foldedEntries = placement.foldedEntries(loweringContext, schema, pointer)
 	}
-	homes := aliasHomes(loweringContext, schema, pointer, target, st)
+	homes := aliasHomes(loweringContext, schema, pointer, target, placement)
 	cons, kept, reports := boundsKept(loweringContext, nil, schema, foldedEntries, pointer, homes.value)
 	text, textReports := heldTextKept(loweringContext, schema, foldedEntries, pointer, homes)
 	return cons, annotation.MergeUnmodeled(kept, text), append(reports, textReports...)
 }
 
 // scalarBase is the Base of the Scalar a schema's position builds over target,
-// that position standing where st says: target admitting null where the
+// that position placed where placement says: target admitting null where the
 // position's own schema does, as every Scalar's Base says
 // (docs/ir/scalars.md#aliases), so an alias keeping a keyword beside its body,
 // or a restriction its format names, says of null what an alias keeping
 // nothing does.
-func scalarBase(loweringContext lowering.Ctx, schema *statement.Schema, st stand, target ir.TypeID) ir.TypeRef {
-	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(st.position(schema))).ref(loweringContext, target)
+func scalarBase(loweringContext lowering.Ctx, schema *statement.Schema, placement nodePlacement, target ir.TypeID) ir.TypeRef {
+	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(placement.positionOrSchema(schema))).ref(loweringContext, target)
 }
 
 // aliasHomes returns the homes of the alias over target hoisted for schema,
-// written at pointer and standing where st says: those homesAt gives the
+// written at pointer and placed where placement says: those homesAt gives the
 // position, whose visit built no node.
-func aliasHomes(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, st stand) boundHomes {
-	if st.of != nil {
-		return homesAt(loweringContext, st.of, target, st.at)
+func aliasHomes(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, placement nodePlacement) boundHomes {
+	if placement.position != nil {
+		return homesAt(loweringContext, placement.position, target, placement.positionPointer)
 	}
 	return homesAt(loweringContext, schema, target, pointer)
 }

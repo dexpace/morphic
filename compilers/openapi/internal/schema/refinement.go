@@ -29,14 +29,14 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		ref, diags := schemaRefHomed(loweringContext, ts, depth, entry.schema, entry.pointer, annotation.HomeOwnNode)
 		return builtPosition{id: ref.Target}, diags
 	}
-	st := stand{of: schema, at: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), twin: refinementValue.besideRef.twinOf(entry.schema.Schema)}
-	built, ref, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, st)
+	placement := nodePlacement{position: schema, positionPointer: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), twin: refinementValue.besideRef.twinOf(entry.schema.Schema)}
+	built, ref, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, placement)
 	diags := slices.Concat(bodyDiags, afterDiags)
 	if built.node != nil {
 		// The node keeps the content vocabulary the entry writes where it holds
 		// none, as the entry's own node would (recordUnplacedContent).
 		keeping := unplacedContent(loweringContext, entry.schema.Schema, built.node, entry.pointer)
-		diags = append(diags, keepAround(loweringContext, st, &built, entry.schema.Schema, entry.pointer, keeping)...)
+		diags = append(diags, keepAround(loweringContext, placement, &built, entry.schema.Schema, entry.pointer, keeping)...)
 	} else {
 		built.id = ref.Target
 	}
@@ -55,13 +55,14 @@ func resolveBeaten(loweringContext lowering.Ctx, ts *compile.Types, refinementVa
 
 // refinedShape describes what the position the refinement of comp decides
 // lowered to, for the reports of what it keeps and of conjuncts sharing no
-// value, principal being the entry elected and standing the node the position
-// owns, nil for none. Only a $ref principal makes it a use of a conjunct, named
-// as comp's subject names them; electing none lowers by the keywords beside
-// them (undecidedShape); an inline principal is named as written alone: the
-// reference it collapses or expands to (referenceOutcome), its node as its
-// builder names it (named), else the node standing or the Scalar keeping.
-func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, principal *allOfEntry, standing ir.TypeDef,
+// value, principal being the entry elected and positionNode the node the
+// position owns, nil for none. Only a $ref principal makes it a use of a
+// conjunct, named as comp's subject names them; electing none lowers by the
+// keywords beside them (undecidedShape); an inline principal is named as
+// written alone: the reference it collapses or expands to (referenceOutcome),
+// its node as its builder names it (named), else the node at the position or
+// the Scalar keeping.
+func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, principal *allOfEntry, positionNode ir.TypeDef,
 	named string,
 ) string {
 	switch {
@@ -77,7 +78,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	if electsOneOfPair(loweringContext, schema) {
 		// The union passed over conjoins, so the elected one collapses no more
 		// than one schema writing both does (passesOverAnother).
-		if _, ok := standing.(*ir.Union); ok {
+		if _, ok := positionNode.(*ir.Union); ok {
 			key := loweredKeyword(loweringContext, schema, principal.schema.Schema)
 			return "the Union of its " + string(key)
 		}
@@ -90,8 +91,8 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	if named != "" {
 		return named
 	}
-	if standing != nil {
-		return nodeShape(standing.Kind())
+	if positionNode != nil {
+		return nodeShape(positionNode.Kind())
 	}
 	return nodeShape(ir.KindScalar)
 }

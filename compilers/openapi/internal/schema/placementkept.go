@@ -30,26 +30,26 @@ type keeping struct {
 
 // keepAround records keepingValue for one reader of schema, written at pointer,
 // on built. On the schema's own node it keeps immediately. On the node standing
-// for st's position the reader claims what it keeps, which the frame owning
-// that node settles with what every other writer of it claims
+// for placement's position the reader claims what it keeps, which the frame
+// owning that node settles with what every other writer of it claims
 // (docs/compilers/openapi.md#allof-inline-residue).
-func keepAround(loweringContext lowering.Ctx, st stand, built *builtPosition, schema *statement.Schema, pointer jsontext.Pointer, keepingValue keeping) []ir.Diagnostic {
-	if st.of == nil {
+func keepAround(loweringContext lowering.Ctx, placement nodePlacement, built *builtPosition, schema *statement.Schema, pointer jsontext.Pointer, keepingValue keeping) []ir.Diagnostic {
+	if placement.position == nil {
 		return keepingValue.keep(&built.node.Common().Unmodeled, keepingValue.keys)
 	}
 	built.shape = cmp.Or(keepingValue.shape, built.shape)
 	if len(keepingValue.keys) == 0 {
 		return nil
 	}
-	claimKeeping(loweringContext, &built.claims, principalSite(loweringContext, st, &built.claims, pointer), schema, keepingValue)
+	claimKeeping(loweringContext, &built.claims, principalSite(loweringContext, placement, &built.claims, pointer), schema, keepingValue)
 	return nil
 }
 
-// principalSite is the writing site of the inline principal written at
-// pointer of the allOf st's position writes, an entry the position lowers
-// from, recorded on claims with the report of what it keeps apart.
-func principalSite(loweringContext lowering.Ctx, st stand, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.WritingSite {
-	comp := allOfEntries(loweringContext, st.of, st.at)
+// principalSite is the writing site of the inline principal written at pointer
+// of the allOf placement's position writes, an entry the position lowers from,
+// recorded on claims with the report of what it keeps apart.
+func principalSite(loweringContext lowering.Ctx, placement nodePlacement, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.WritingSite {
+	comp := allOfEntries(loweringContext, placement.position, placement.positionPointer)
 	site := entrySiteAt(comp, pointer, annotation.WritesLoweredFrom)
 	if i, listed := site.Order.Entry(); listed {
 		claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
@@ -72,27 +72,27 @@ func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOf
 	}
 }
 
-// claimBuilt claims on claims, the ledger of the node standing where st says,
-// each entry of kept, what the build of the schema written at pointer keeps on
-// that node, with the reports its keeping paired with its key, and returns the
-// reports of none. Each entry's writer claims it: on an inline principal's
-// node, the allOf entry written at or above it, else the position (writerOf);
-// on the schema's own node, the position. The build reports what it kept
-// wherever it is kept, so the report of an entry kept whole names it not again
-// (docs/compilers/openapi.md#allof-inline-residue).
-func claimBuilt(loweringContext lowering.Ctx, st stand, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer, kept ir.Unmodeled,
+// claimBuilt claims on claims, the ledger of the node placed where placement
+// says, each entry of kept, what the build of the schema written at pointer
+// keeps on that node, with the reports its keeping paired with its key, and
+// returns the reports of none. Each entry's writer claims it: on an inline
+// principal's node, the allOf entry written at or above it, else the position
+// (writerOf); on the schema's own node, the position. The build reports what it
+// kept wherever it is kept, so the report of an entry kept whole names it not
+// again (docs/compilers/openapi.md#allof-inline-residue).
+func claimBuilt(loweringContext lowering.Ctx, placement nodePlacement, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer, kept ir.Unmodeled,
 	keptReports annotation.KeptReports,
 ) []ir.Diagnostic {
 	reports, rest := keyedReports(kept, keptReports)
 	diags := keptReports.Diagnostics()
 	var comp allOfComposition
-	if st.of != nil {
-		comp = allOfEntries(loweringContext, st.of, st.at)
+	if placement.position != nil {
+		comp = allOfEntries(loweringContext, placement.position, placement.positionPointer)
 	}
 	for _, key := range reportOrder(kept, reports, len(diags)) {
 		entry := kept[key]
-		site := positionSite(st.pointer(pointer))
-		if st.of != nil {
+		site := positionSite(placement.pointer(pointer))
+		if placement.position != nil {
 			site = writerOf(comp, entry.Provenance.Pointer, pointer)
 		}
 		if i, listed := site.Order.Entry(); listed {
@@ -108,26 +108,26 @@ func claimBuilt(loweringContext lowering.Ctx, st stand, claims *annotation.KeptK
 	return rest
 }
 
-// builtKeeps is where the build of the schema written at pointer keeps what
-// no field of the node standing where st says holds: on the node itself where
-// it stands for its own schema, which keeps immediately as keepAround does,
-// else claimed on claims, the ledger the frame owning the node settles.
+// builtKeeps is where the build of the schema written at pointer keeps what no
+// field of the node placed where placement says holds: on the node itself
+// where it stands for its own schema, which keeps immediately as keepAround
+// does, else claimed on claims, the ledger the frame owning the node settles.
 type builtKeeps struct {
-	claims  *annotation.KeptKeywordClaims
-	pointer jsontext.Pointer
-	st      stand
+	claims    *annotation.KeptKeywordClaims
+	pointer   jsontext.Pointer
+	placement nodePlacement
 }
 
 // keep runs write, one keeping of the build, on unmodeled, the node's own
 // Unmodeled, or on a scratch it claims (claimBuilt), and returns the reports
 // it claimed with no entry.
 func (k builtKeeps) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, write func(*ir.Unmodeled) annotation.KeptReports) []ir.Diagnostic {
-	if k.st.of == nil {
+	if k.placement.position == nil {
 		return write(unmodeled).Diagnostics()
 	}
 	var kept ir.Unmodeled
 	reports := write(&kept)
-	return claimBuilt(loweringContext, k.st, k.claims, k.pointer, kept, reports)
+	return claimBuilt(loweringContext, k.placement, k.claims, k.pointer, kept, reports)
 }
 
 // writerOf returns the writing site of what is written at at, among the
@@ -173,16 +173,18 @@ func discriminatorsKept(loweringContext lowering.Ctx, kept []string, pointer jso
 	return diags
 }
 
-// outcome returns what st's position keeps, having lowered to the node it owns.
-func (st stand) outcome(loweringContext lowering.Ctx) outcomeKeeps {
-	return keepsAtOutcome(loweringContext, st.of, ir.TypeRef{Target: loweringContext.IDs().ForPointer(st.at)}, st.at)
+// outcome returns what placement's position keeps, having lowered to the node
+// it owns.
+func (placement nodePlacement) outcome(loweringContext lowering.Ctx) outcomeKeeps {
+	return keepsAtOutcome(loweringContext, placement.position, ir.TypeRef{Target: loweringContext.IDs().ForPointer(placement.positionPointer)}, placement.positionPointer)
 }
 
-// heldWhole reports whether st's position keeps the inline principal written at
-// pointer whole, under its entry's key, for a cause read before lowering. A
-// type list asks before it builds its variants, before the union node exists.
-func (st stand) heldWhole(loweringContext lowering.Ctx, pointer jsontext.Pointer) bool {
-	return st.of != nil && st.outcome(loweringContext).holdsWhole(pointer)
+// keptWhole reports whether placement's position keeps the inline principal
+// written at pointer whole, under its entry's key, for a cause read before
+// lowering. A type list asks before it builds its variants, before the union
+// node exists.
+func (placement nodePlacement) keptWhole(loweringContext lowering.Ctx, pointer jsontext.Pointer) bool {
+	return placement.position != nil && placement.outcome(loweringContext).holdsWhole(pointer)
 }
 
 // holdsWhole reports whether k keeps the entry written at pointer whole.

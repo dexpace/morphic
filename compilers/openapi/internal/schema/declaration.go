@@ -57,7 +57,7 @@ func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target
 	cons, kept, reports := referenceBoundsKept(loweringContext, nil, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
 	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, target)
 	alias.Encoding = enc
-	return alias, claimBuilt(loweringContext, stand{}, claims, pointer, kept, reports)
+	return alias, claimBuilt(loweringContext, nodePlacement{}, claims, pointer, kept, reports)
 }
 
 // declarationOn claims, on built, the node standing at pointer, what the
@@ -241,13 +241,14 @@ func closureTyped(loweringContext lowering.Ctx, schema *statement.Schema, built 
 // principalDiscriminatorKeys returns what the discriminator the inline
 // principal of schema's allOf writes declares that reaches no IR field, where
 // the principal's node stands at schema's position, written at pointer and
-// lowered to target (standsAtPosition): that node holds the discriminator as
-// one written at the position, so it keeps the object's keys as the position's
-// own (annotation.DiscriminatorKeys), which no folded entry's read keeps.
+// lowered to target (inlinePrincipalBuiltPositionNode): that node holds the
+// discriminator as one written at the position, so it keeps the object's keys
+// as the position's own (annotation.DiscriminatorKeys), which no folded entry's
+// read keeps.
 func principalDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
 ) (ir.Unmodeled, annotation.KeptReports) {
 	refinement, refines := refinementOf(loweringContext, schema, pointer)
-	if !refines || !standsAtPosition(loweringContext, refinement, target, pointer) {
+	if !refines || !inlinePrincipalBuiltPositionNode(loweringContext, refinement, target, pointer) {
 		return nil, nil
 	}
 	return annotation.DiscriminatorKeys(refinement.principal.schema.Schema, refinement.principal.pointer, loweringContext.Place())

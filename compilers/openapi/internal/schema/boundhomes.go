@@ -140,7 +140,7 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 			return boundHomes{}
 		}
 		root |= referentRoot(loweringContext, entry.schema)
-		voices := stand{of: schema, at: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
+		voices := nodePlacement{position: schema, positionPointer: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
 		writers := contentWriters(entry.schema.Schema, entry.pointer, voices)
 		if twin := refinement.besideRef.twinOf(entry.schema.Schema); twin != "" {
 			return typingHomes(writers, twinTyping(typingOf(loweringContext, entry.schema.Schema), twin), takes)

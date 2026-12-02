@@ -672,7 +672,7 @@ func (r keywordBesideRef) twinOf(schema *statement.Schema) statement.JSONSchemaT
 }
 
 // twinTyping returns typingValue, a schema's own typing, or, where it names no
-// type and twin does, the twin's (stand.twin).
+// type and twin does, the twin's (nodePlacement.twin).
 func twinTyping(typingValue typing, twin statement.JSONSchemaTypeName) typing {
 	if twin == "" || !typingValue.top() {
 		return typingValue

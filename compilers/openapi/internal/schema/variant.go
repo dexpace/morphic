@@ -78,7 +78,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		built.closesAfterComposition = variantCloses
 		diags = append(diags, keepPassedTag(loweringContext, schema, unionAtValue, pointer, built)...)
 		// The union read schema's discriminator, so one it cannot hold says why.
-		diags = append(diags, keepUnreadAcross(loweringContext, schema, taglessShape(nil, schema, distributedShape), 0, pointer, stand{}, &built)...)
+		diags = append(diags, keepUnreadAcross(loweringContext, schema, taglessShape(nil, schema, distributedShape), 0, pointer, nodePlacement{}, &built)...)
 	}
 	where := "co-declared with structural keywords"
 	if unionAtValue.holder != schema {
@@ -163,7 +163,7 @@ func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth in
 	if unionAtValue.disc != nil && unionAtValue.discAt == pointer && tagLocated(unionAtValue.disc, nil) {
 		dispatch.said = append(dispatch.said, "discriminator")
 	}
-	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, stand{}, registeredAtBuild)
+	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, nodePlacement{}, registeredAtBuild)
 	if dispatch.won != "allOf" {
 		// A discriminator routes to schema through the allOf naming its
 		// ancestor (subtypeDiscriminatorValue), so no other election composes
@@ -487,7 +487,7 @@ func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		variants = append(variants, ir.Variant{Name: compile.NamingHint(string(kind)), Type: ref})
 	}
 	built := builtPosition{node: &ir.Union{TypeCommon: common, Variants: variants, Exclusive: typesDisjoint(types), Closed: true}, id: common.ID, read: read}
-	diags = append(diags, keepUnreadAcross(loweringContext, b.Schema, nodeShape(ir.KindUnion), keyBit("type"), vptr, stand{}, &built)...)
+	diags = append(diags, keepUnreadAcross(loweringContext, b.Schema, nodeShape(ir.KindUnion), keyBit("type"), vptr, nodePlacement{}, &built)...)
 	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, annotation.HomeOwnNode, &built)...)
 	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, &built)...)
 	ts.Register(common.ID, built.node)

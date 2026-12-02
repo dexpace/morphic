@@ -17,25 +17,26 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// lowerTypeArrayUnion hoists a multi-typed schema (e.g. type: [string, integer]) as an
-// untagged union with one variant per declared type, exclusive unless two of
-// them overlap (typesDisjoint). A type array asks for one of its types, not for
-// exactly one, so overlapping variants must not exclude each other; with an
-// integer width, integer and number name the same primitive, and the two
-// variants stay, for an emitter to keep apart (docs/emitters/targets/go/unions.md).
-// The Union stands where st says, each variant under it (typeVariantAt),
-// reading schema where it is written, at pointer.
+// lowerTypeArrayUnion hoists a multi-typed schema (e.g. type: [string,
+// integer]) as an untagged union with one variant per declared type, exclusive
+// unless two of them overlap (typesDisjoint). A type array asks for one of its
+// types, not for exactly one, so overlapping variants must not exclude each
+// other; with an integer width, integer and number name the same primitive, and
+// the two variants stay, for an emitter to keep apart
+// (docs/emitters/targets/go/unions.md). The Union is placed where placement
+// says, each variant under it (typeVariantAt), reading schema where it is
+// written, at pointer.
 func lowerTypeArrayUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, list typeArray,
-	st stand,
+	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var variantCloses bool
 	types := list.types
-	at := st.pointer(pointer)
+	at := placement.pointer(pointer)
 	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		list.foldedEntries = st.foldedEntries(loweringContext, schema, pointer)
-		list.held = st.heldWhole(loweringContext, pointer)
-		list.writers = objectWritersBeside(loweringContext, schema, pointer, st)
+		list.foldedEntries = placement.foldedEntries(loweringContext, schema, pointer)
+		list.keptWholeByPosition = placement.keptWhole(loweringContext, pointer)
+		list.writers = objectWritersBeside(loweringContext, schema, pointer, placement)
 		var read keySet
 		variants := make([]ir.Variant, 0, len(types))
 		for i, variantKind := range types {
@@ -69,9 +70,10 @@ type typeArray struct {
 	foldedEntries []annotation.FoldedAllOfEntry
 	// inferred marks object and array variants with the kind-inference policy.
 	inferred bool
-	// held says the position keeps the principal writing the list whole, so a
-	// variant keeps none of its bounds verbatim (stand.held).
-	held bool
+	// keptWholeByPosition says the position keeps the principal writing the list
+	// whole, so a variant keeps none of its bounds verbatim
+	// (nodePlacement.keptWholeByPosition).
+	keptWholeByPosition bool
 	// writers are the conjuncts beside the list whose members its object
 	// variant composes (objectWritersBeside).
 	writers []objectWriter
@@ -101,16 +103,16 @@ type objectWriter struct {
 }
 
 // objectWritersBeside returns the conjuncts of the type list schema writes at
-// pointer that write object members: the position holding it as an entry,
-// where st names one, and the inline entries of the position's allOf but the
+// pointer that write object members: the position holding it as an entry, where
+// placement names one, and the inline entries of the position's allOf but the
 // list's own, each as its flat twin would merge them, by kind
 // (docs/compilers/openapi.md#type-arrays).
-func objectWritersBeside(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, st stand) []objectWriter {
+func objectWritersBeside(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement) []objectWriter {
 	position, at := schema, pointer
 	var out []objectWriter
-	if st.of != nil {
-		position, at = st.of, st.at
-		out = append(out, objectWriter{schema: st.of, at: st.at})
+	if placement.position != nil {
+		position, at = placement.position, placement.positionPointer
+		out = append(out, objectWriter{schema: placement.position, at: placement.positionPointer})
 	}
 	for _, entry := range allOfEntries(loweringContext, position, at).entries {
 		if entry.schema.Ref == nil && entry.schema.Schema != schema {
@@ -154,7 +156,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		}
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, stand{at: at}, list.foldedEntries, variantHomes)
+		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, nodePlacement{positionPointer: at}, list.foldedEntries, variantHomes)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
@@ -166,11 +168,11 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
 		var text textVoices
-		if variantHomes.otherText != 0 && !list.held {
+		if variantHomes.otherText != 0 && !list.keptWholeByPosition {
 			text = textVoiceBounds(loweringContext, schema, list.foldedEntries, variantHomes.otherText)
 			variantHomes.textYields = text.yields
 		}
-		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), variantHomes, list.foldedEntries, pointer, stand{at: at, held: list.held})
+		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), variantHomes, list.foldedEntries, pointer, nodePlacement{positionPointer: at, keptWholeByPosition: list.keptWholeByPosition})
 		if built.node != nil {
 			// A variant carrying text of another kind keeps the value its list and
 			// voices meet in, as one written flat keeps the list's own.

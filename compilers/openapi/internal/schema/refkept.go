@@ -104,21 +104,21 @@ func refinedKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refine
 	typed := refinedValueType(loweringContext, refinement, schema, pointer)
 	homes := homesAt(loweringContext, schema, target, pointer)
 	keeps.textMet, keeps.root = homes.textMet, homes.root
-	standing := standsAtPosition(loweringContext, refinement, target, pointer)
+	principalBuiltPositionNode := inlinePrincipalBuiltPositionNode(loweringContext, refinement, target, pointer)
 	admissionReader := newAdmissionReader(loweringContext)
 	position := refinedPosition{loweringContext: loweringContext, admissionReader: &admissionReader, schema: schema, pointer: pointer,
-		refinement: refinement, homes: homes, typed: typed, foldedEntries: allOfEntryFoldingOf(loweringContext, schema), standing: standing,
+		refinement: refinement, homes: homes, typed: typed, foldedEntries: allOfEntryFoldingOf(loweringContext, schema), principalBuiltPositionNode: principalBuiltPositionNode,
 		collapsed: collapsedPrincipal(loweringContext, refinement, schema), constElected: electedSet(refinement, schema) == "const"}
 	if refinement.principal != nil {
 		degraded, validation := keptUnion(loweringContext, schema)
-		if standing {
-			// A union the position writes as its standing principal does is
-			// one writing, the principal's (refinedUnread).
+		if principalBuiltPositionNode {
+			// A union the position writes as the principal building its node
+			// does is one writing, the principal's (refinedUnread).
 			bs := refinement.principal.schema.Schema
 			alike := func(key string) bool { return keyWrittenAlike(schema, bs, key) }
 			degraded, validation = slices.DeleteFunc(degraded, alike), slices.DeleteFunc(validation, alike)
 		}
-		keeps.text, keeps.keywords = textBoundsOf(refinedUnread(loweringContext, refinement, schema, typed, homes, standing), homes.otherText)
+		keeps.text, keeps.keywords = textBoundsOf(refinedUnread(loweringContext, refinement, schema, typed, homes, principalBuiltPositionNode), homes.otherText)
 		keeps.keywords = append(keeps.keywords, refinement.besideRef.keptContent(schema)...)
 		keeps.keywords, keeps.validation = append(keeps.keywords, degraded...), validation
 	} else {
@@ -175,9 +175,9 @@ func entryResidues(position refinedPosition) (residues [][]string, refEntries []
 // (undecidedKinds).
 func inlineEntryResidue(position refinedPosition, entry allOfEntry, at int, undecided kindSet) []string {
 	bs := entry.schema.Schema
-	standsHere := position.standing && position.refinement.principalIs(entry)
+	entryBuiltPositionNode := position.principalBuiltPositionNode && position.refinement.principalIs(entry)
 	read := residueRead(position, entry, at)
-	if !standsHere && (passesOverEnum(bs) || position.constElected && !position.refinement.principalIs(entry)) {
+	if !entryBuiltPositionNode && (passesOverEnum(bs) || position.constElected && !position.refinement.principalIs(entry)) {
 		// The principal's node keeps what it passes over (preserveUnusedCombinator).
 		// An enum a const passes over, the conjunct's own or one chosen
 		// elsewhere, is kept as the same schema written alone keeps it,
@@ -190,7 +190,7 @@ func inlineEntryResidue(position refinedPosition, entry allOfEntry, at int, unde
 		// naming more is kept.
 		read = read.also("type")
 	}
-	if standsHere && patternBeside(position.schema, bs, position.homes) {
+	if entryBuiltPositionNode && patternBeside(position.schema, bs, position.homes) {
 		// One field holds one pattern, the position's, so the principal's is
 		// residue where the two disagree (ConstraintsOf).
 		read = read.without("pattern")
@@ -202,18 +202,19 @@ func inlineEntryResidue(position refinedPosition, entry allOfEntry, at int, unde
 // decides, as what it keeps is read: the type of the value set its principal
 // lowered to (refinedValueType), the homes its node holds (homesAt), what its
 // entries fold, whether an inline principal built the node the position owns
-// (standsAtPosition) or collapsed to a reference (collapsedPrincipal), whether
-// a const chosen passes an enum over, and the reader of what conjuncts admit.
+// (inlinePrincipalBuiltPositionNode) or collapsed to a reference
+// (collapsedPrincipal), whether a const chosen passes an enum over, and the
+// reader of what conjuncts admit.
 type refinedPosition struct {
-	loweringContext                   lowering.Ctx
-	admissionReader                   *admissionReader
-	schema                            *statement.Schema
-	pointer                           jsontext.Pointer
-	refinement                        refinement
-	homes                             boundHomes
-	typed                             setType
-	foldedEntries                     allOfEntryFolding
-	standing, collapsed, constElected bool
+	loweringContext                                     lowering.Ctx
+	admissionReader                                     *admissionReader
+	schema                                              *statement.Schema
+	pointer                                             jsontext.Pointer
+	refinement                                          refinement
+	homes                                               boundHomes
+	typed                                               setType
+	foldedEntries                                       allOfEntryFolding
+	principalBuiltPositionNode, collapsed, constElected bool
 }
 
 // keepsRef reports whether the refinement refinementValue keeps the $ref
@@ -308,16 +309,16 @@ func (r keywordRead) also(keyword string) keywordRead {
 // entry folds (allOfEntryFolding.folds), what the principal says (said) but a
 // union it does not lower, the type and the discriminator the position's union
 // reads (unionReadsType, routesUnion), and a key of readDomain an inline
-// principal building the node the position owns (standsAtPosition) reads or
-// keeps (keepUnread), where entry is that principal. A value set's union and
-// content vocabulary are kept; another principal's union is its node's, or
-// the collapsed reference's (collapsedPrincipal), its content its own
-// (unplacedContent).
+// principal building the node the position owns
+// (inlinePrincipalBuiltPositionNode) reads or keeps (keepUnread), where entry
+// is that principal. A value set's union and content vocabulary are kept;
+// another principal's union is its node's, or the collapsed reference's
+// (collapsedPrincipal), its content its own (unplacedContent).
 func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead {
 	loweringContext, refinementValue, schema := position.loweringContext, position.refinement, position.schema
 	bs := entry.schema.Schema
 	speaks := position.foldedEntries.folds(loweringContext, bs, at)
-	standsHere := position.standing && refinementValue.principalIs(entry)
+	entryBuiltPositionNode := position.principalBuiltPositionNode && refinementValue.principalIs(entry)
 	collapsed := position.collapsed && refinementValue.principalIs(entry)
 	typeRead := unionReadsType(loweringContext, schema)
 	_, set := valueSetPrincipal(refinementValue)
@@ -334,7 +335,7 @@ func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead
 			// A union the rest's members all satisfy says nothing, whichever
 			// conjunct writes it.
 			return true
-		case standsHere && isUnionKeyword(key):
+		case entryBuiltPositionNode && isUnionKeyword(key):
 			return !set
 		case isUnionKeyword(key) && readElectedUnion(loweringContext, schema).membersPastBudget() > 0:
 			// One listing more members than the enum budget admits is refused
@@ -345,11 +346,11 @@ func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead
 			// union reading decides it (keptUnionReason), whatever the
 			// principal says.
 			return false
-		case standsHere && slices.Contains(contentKeywords, key):
+		case entryBuiltPositionNode && slices.Contains(contentKeywords, key):
 			// The principal's own reading keeps what its node holds no
 			// Encoding for (lowerPrincipal), so the entry keeps none again.
 			return !set
-		case standsHere:
+		case entryBuiltPositionNode:
 			return keyBit(key) != 0 || said(position.admissionReader, refinementValue, position.typed, schema, bs, key)
 		default:
 			return said(position.admissionReader, refinementValue, position.typed, schema, bs, key)
@@ -491,10 +492,10 @@ func textBoundsOf(unhomed []string, keys keySet) (text, rest []string) {
 // (boundHomes.reads), where a $ref site reads no target and keeps them all
 // (GitHub #1067). typed is the type of the value set the principal lowered to,
 // if any (refinedValueType): a value set keeps them in its build
-// (lowerPrincipalValueSet). Where standing says an inline principal's node
-// stands at the position, a keyword s writes as it does is the principal's
-// writing, which its node read or keeps.
-func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, typed setType, homes boundHomes, standing bool) []string {
+// (lowerPrincipalValueSet). Where principalBuiltPositionNode says an inline
+// principal's node is the position's, a keyword s writes as it does is the
+// principal's writing, which its node read or keeps.
+func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, typed setType, homes boundHomes, principalBuiltPositionNode bool) []string {
 	if _, atPosition := valueSetPrincipal(refinementValue); atPosition {
 		return nil
 	}
@@ -529,7 +530,7 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	}
 	held |= homes.textKeeps | homes.textMet.consumedFrom(schema)
 	unread := unreadKeys(schema, homes.reads(schema)|readElsewhere(schema)|held)
-	if !standing {
+	if !principalBuiltPositionNode {
 		return unread
 	}
 	bs := refinementValue.principal.schema.Schema
@@ -719,20 +720,20 @@ func restates(pairs []nodeview.Pair, written, target *statement.Schema) bool {
 // which no validation reads.
 var noteKeywords = []string{"title", "description", "example", "examples", "deprecated", "externalDocs", "$comment"}
 
-// record claims on claims what k keeps, standing being the node the position
-// owns, nil where it owns none (refinedShape), named how the builder of an
-// inline principal standing there names it, and carried how the carrier
-// holding the position keeps what it has no field for, nil at a node. A branch
-// the IR cannot hold is reported by the keeper, and nothing here claims it was
-// kept.
+// record claims on claims what k keeps, positionNode being the node the
+// position owns, nil where it owns none (refinedShape), named how the builder
+// of an inline principal building positionNode names it, and carried how the
+// carrier holding the position keeps what it has no field for, nil at a node. A
+// branch the IR cannot hold is reported by the keeper, and nothing here claims
+// it was kept.
 func (k outcomeKeeps) record(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
-	standing ir.TypeDef, named string, carried CarrierKeepers,
+	positionNode ir.TypeDef, named string, carried CarrierKeepers,
 ) []ir.Diagnostic {
 	shape := k.shape
 	if k.refined {
-		shape = refinedShape(loweringContext, schema, k.comp, k.principal, standing, named)
+		shape = refinedShape(loweringContext, schema, k.comp, k.principal, positionNode, named)
 	}
-	diags := k.claimPositionKeeps(loweringContext, claims, schema, pointer, standing, shape)
+	diags := k.claimPositionKeeps(loweringContext, claims, schema, pointer, positionNode, shape)
 	diags = append(diags, k.reportCapped(loweringContext)...)
 	report := func(keptEntryValue keptEntry) ir.Diagnostic {
 		return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(keptEntryValue), keptEntryValue.entry.pointer, "%s",
@@ -754,7 +755,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, claims *annotation.Ke
 	k.keepPastWholePrincipal(loweringContext, &entries, schema, pointer, report)
 	claimWritings(loweringContext, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(claims.Keywords(), entries.Keywords())...)
 	claims.AddAll(entries)
-	return k.reportCut(loweringContext, diags, pointer, keptBeside(claims, standing, pointer))
+	return k.reportCut(loweringContext, diags, pointer, keptBeside(claims, positionNode, pointer))
 }
 
 // keepPastWholePrincipal claims, where the inline principal's entry is kept
@@ -796,12 +797,12 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, claim
 
 // keptBeside returns the keywords written beside the allOf at pointer that
 // the position keeps, each under its own key, sorted: those claims holds of
-// its writing and those standing, the node it owns, nil where it owns none,
+// its writing and those positionNode, the node it owns, nil where it owns none,
 // holds already.
-func keptBeside(claims *annotation.KeptKeywordClaims, standing ir.TypeDef, pointer jsontext.Pointer) []string {
+func keptBeside(claims *annotation.KeptKeywordClaims, positionNode ir.TypeDef, pointer jsontext.Pointer) []string {
 	out := claims.KeptUnderOwnKeyAt(pointer)
-	if standing != nil {
-		for key, entry := range standing.Common().Unmodeled {
+	if positionNode != nil {
+		for key, entry := range positionNode.Common().Unmodeled {
 			if keyword, kept := annotation.EntryKeyword(key); kept && entry.Provenance.Pointer == pointer+ids.Ptr(keyword) && !slices.Contains(out, keyword) {
 				out = append(out, keyword)
 			}
@@ -813,15 +814,15 @@ func keptBeside(claims *annotation.KeptKeywordClaims, standing ir.TypeDef, point
 
 // claimPositionKeeps claims what the position schema, written at pointer,
 // keeps of its own beside what it lowered to, shape: its unread keywords, a
-// discriminator beside one the node standing holds, the bounds text of
+// discriminator beside one the node positionNode holds, the bounds text of
 // another kind holds none of, the unions it keeps as validation logic, the
 // null branches a collapsed union lifts and the $ref conjuncts it leaves
 // unlowered, the last reported where written.
 func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
-	pointer jsontext.Pointer, standing ir.TypeDef, shape string,
+	pointer jsontext.Pointer, positionNode ir.TypeDef, shape string,
 ) []ir.Diagnostic {
 	position := positionSite(pointer)
-	keywords, tagged := k.besideTag(standing)
+	keywords, tagged := k.besideTag(positionNode)
 	keepings := []keeping{
 		{keys: keywords, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
@@ -905,12 +906,13 @@ func (k outcomeKeeps) reportCapped(loweringContext lowering.Ctx) []ir.Diagnostic
 	return diags
 }
 
-// besideTag splits k's unread keywords where standing, the node the position
-// owns, is the Union its inline principal built holding that principal's
-// discriminator: the position's own discriminator is kept beside one the node
-// holds, never for want of a home, so it is reported apart (keepTagBeside).
-func (k outcomeKeeps) besideTag(standing ir.TypeDef) (keywords, tagged []string) {
-	union, ok := standing.(*ir.Union)
+// besideTag splits k's unread keywords where positionNode, the node the
+// position owns, is the Union its inline principal built holding that
+// principal's discriminator: the position's own discriminator is kept beside
+// one the node holds, never for want of a home, so it is reported apart
+// (keepTagBeside).
+func (k outcomeKeeps) besideTag(positionNode ir.TypeDef) (keywords, tagged []string) {
+	union, ok := positionNode.(*ir.Union)
 	if !ok || union.Discriminator == nil || !slices.Contains(k.keywords, "discriminator") {
 		return k.keywords, nil
 	}
