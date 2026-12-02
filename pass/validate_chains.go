@@ -30,7 +30,8 @@ type aliasChains struct {
 }
 
 // aliasesSay is what the aliases of a chain from one of them to its end say:
-// their bound sets, nearest first, and whether one holds an encoding.
+// their bound sets, nearest first, and whether one holds an encoding that
+// names a scheme (ir.Encoding.Encodes).
 type aliasesSay struct {
 	bounds  boundSets
 	encoded bool
@@ -47,7 +48,7 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 	index := ir.NewAliasChainIndex(lookup)
 	aliases := ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) aliasesSay { return aliasesSay{} },
 		func(scalar *ir.Scalar, next aliasesSay) aliasesSay {
-			return aliasesSay{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding != nil}
+			return aliasesSay{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding.Encodes()}
 		})
 	counted := false
 	for _, td := range types {
@@ -64,8 +65,9 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 // chainReading is what the chain of alias scalars from one type to its end
 // says of a value of it: the node the chain ends at, nil where it meets nothing
 // declared or repeats a scalar; the bound sets of every alias from the type
-// and of the end; the shape a value of it is; and whether a scalar or list on
-// the way holds an encoding.
+// and of the end; the shape a value of it is; and whether a value of it is
+// encoded: an alias on the way names a scheme, or the list it ends at holds an
+// encoding.
 type chainReading struct {
 	end     ir.TypeDef
 	bounds  boundSets
