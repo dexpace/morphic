@@ -49,11 +49,11 @@ func TestFold_PlacesAFieldWhereItsOneSourceWritesIt(t *testing.T) {
 	member := declared("p", "type/primitive/string", "/M/p")
 	brought := declaration{property: member, typeAt: sitesAt("/T/p"), valueAt: map[string]ir.Provenance{"description": ptrAt("/A/p")},
 		via: &composedEntry{target: "type/A", at: "/N/allOf/0"}}
-	foldingValue := &folding{g: &stubbed.Merger, decls: []declaration{brought}}
+	description := fieldPlace(&stubbed.Merger, brought, "description")
 
-	assert.Equal(t, "/A/p", string(placeOf(foldingValue, 0, "description").Pointer))
-	assert.Equal(t, string(foldingValue.place(0).Pointer), string(placeOf(foldingValue, 0, jointField).Pointer))
-	assert.Equal(t, "/A/p", atOf(foldingValue, 0, 0, "description"))
+	assert.Equal(t, "/A/p", string(description.Pointer))
+	assert.Equal(t, "/T/p", string(fieldPlace(&stubbed.Merger, brought, jointField).Pointer))
+	assert.Equal(t, "/A/p", placeName(&stubbed.Merger, description, description.Source))
 }
 
 // TestFold_RefusesEachValueWhereItIsWritten pins where a refusal of a member

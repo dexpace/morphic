@@ -114,14 +114,14 @@ func reportedAgainst(step Merger, declarationValue, final declaration, field jso
 // places it (keptDeclaration): its type where the first declaration written
 // naming the type written[winner], the declaration whose type the chain kept,
 // names writes it, and each bound where the first written giving its value
-// writes that. A report against it then names those (placeOf). Where it is
+// writes that. A report against it then names those (fieldPlace). Where it is
 // written stays as it was, so a judgment of its type reads it alike.
 func finalAsKept(step Merger, final declaration, written []declaration, winner int) declaration {
 	final.valueAt = maps.Clone(final.valueAt)
 	typed := slices.IndexFunc(written, func(declarationValue declaration) bool {
 		return declarationValue.property.Type.Target == written[winner].property.Type.Target
 	})
-	final.valueAt[jointField] = valuePlace(&step, written[typed], jointField)
+	final.valueAt[jointField] = fieldPlace(&step, written[typed], jointField)
 	judge := typeJudge{registry: step.registry()}
 	kept := allBounds(judge, &final.property)
 	bounds := make([]*ir.Constraints, len(written))
@@ -136,7 +136,7 @@ func finalAsKept(step Merger, final declaration, written []declaration, winner i
 			continue
 		}
 		name, _, _ := keywordValue(kept, keyword)
-		final.valueAt[name] = valuePlace(&step, written[giving], name)
+		final.valueAt[name] = fieldPlace(&step, written[giving], name)
 	}
 	return final
 }

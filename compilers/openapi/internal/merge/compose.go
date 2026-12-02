@@ -119,7 +119,7 @@ func (b *builder) composedParts(cs []conjunct) []composedPart {
 		declarationValue := b.f.decls[conjunct.decl]
 		parts = append(parts, composedPart{
 			node: conjunct.node, target: conjunct.ref.Target, brought: declarationValue.assemblyPointer(),
-			place: declarationPlace(b.f.g, declarationValue), ref: !hoistedAt(conjunct.node, declarationValue.sites()),
+			place: fieldPlace(b.f.g, declarationValue, jointField), ref: !hoistedAt(conjunct.node, declarationValue.sites()),
 		})
 	}
 	if !took {

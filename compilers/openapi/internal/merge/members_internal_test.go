@@ -571,7 +571,8 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 
 	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
 		"/part", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
-		assert.Equal(t, want, foldingValue.at(i, i), "declaration %d", i)
+		place := fieldPlace(foldingValue.g, foldingValue.decls[i], jointField)
+		assert.Equal(t, want, placeName(foldingValue.g, place, place.Source), "declaration %d", i)
 	}
 }
 

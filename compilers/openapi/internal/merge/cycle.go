@@ -240,7 +240,7 @@ func carriedAfter(pair []declaration, lost []bool, lostOwn []declaration) (carri
 func inWrittenOrder(merger *Merger, decls []declaration) []declaration {
 	places, order := make([]ir.Provenance, len(decls)), make([]int, len(decls))
 	for i := range decls {
-		places[i], order[i] = declarationPlace(merger, decls[i]), i
+		places[i], order[i] = fieldPlace(merger, decls[i], jointField), i
 	}
 	slices.SortStableFunc(order, func(a, b int) int { return compareSourceOrder(places[a], places[b]) })
 	out := make([]declaration, len(decls))
