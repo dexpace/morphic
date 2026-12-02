@@ -136,11 +136,11 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 	"stronglyconnected": {
 		// What a Search asks of the graph its Visitor reads and tells of each
-		// vertex it leaves and each component it closes, ir's composition walk
-		// and value admission walk, and the schema package's one component
-		// walk, the visitors: traversal callbacks.
+		// vertex it leaves and each component it closes, ir's composition walk,
+		// value admission walk and property-count search, and the schema
+		// package's one component walk, the visitors: traversal callbacks.
 		"compilers/openapi/internal/schema": 3,
-		"ir":                                6,
+		"ir":                                9,
 	},
 	"engine/internal/atomicfile": {
 		// Replace calls the fill it is handed before it returns: an immediate
@@ -178,7 +178,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"internal/harness":                      1,
 		"ir/irfacts":                            4,
 		"ir/irverify":                           2,
-		"pass":                                  22,
+		"pass":                                  20,
 	},
 }
 

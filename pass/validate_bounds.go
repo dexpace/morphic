@@ -181,7 +181,8 @@ func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, 
 	var chain boundSets
 	shapeValue := self
 	if shapeValue == shapeNotChecked {
-		shapeValue, _, _, chain = chains.settle(target)
+		reading := chains.settle(target)
+		shapeValue, chain = reading.shape, reading.bounds
 	}
 	if alone := chain.bounds(); alone.empty(shapeValue) {
 		return ""
@@ -195,9 +196,10 @@ func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, 
 
 // checkBounds reports each position and type whose bounds, together with those
 // of the alias scalars its reference reaches, admit no value of the kind they
-// apply to (pass/bounds-admit-no-value, docs/ir/constraints.md). It does not
-// judge an exclusive pair with no integer between, nor a multiple none of the
-// range holds: ir.Decimal compares and does no arithmetic.
+// apply to, and each cycle of models composing one another whose member
+// counts admit no object (pass/bounds-admit-no-value, docs/ir/constraints.md).
+// It does not judge an exclusive pair with no integer between, nor a multiple
+// none of the range holds: ir.Decimal compares and does no arithmetic.
 func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
@@ -207,6 +209,7 @@ func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 				string(id), td.Common().Provenance))
 		}
 	}
+	diags = append(diags, chains.crossedCompositionCycles(live)...)
 	var keys []ir.PropertyID
 	eachPosition(doc, live, &keys, func(positionValue *position) {
 		if why := chains.unsatisfiable(positionValue.own, positionValue.typ.Target, shapeNotChecked); why != "" {
@@ -233,20 +236,15 @@ func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, td ir.TypeDef) string
 }
 
 // memberCounts returns the member counts an instance of model, the type id
-// names, meets: those of every model its composition joins along Base and
-// Mixins, read through alias scalars (ir.Flattening.MemberCountBounds), and
-// the model's own where it composes none or no model writes one, as that join
-// then is its own.
+// names, is held to: the intersection of those of every model its composition
+// brings along Base and Mixins, read through alias scalars
+// (ir.PropertyCountBounds), and the model's own where it composes none or no
+// model writes one, as that intersection then is its own.
 func (chains *aliasChains) memberCounts(id ir.TypeID, model *ir.Model) *ir.Constraints {
 	if !chains.counted || model.Base == nil && len(model.Mixins) == 0 {
 		return model.Constraints
 	}
-	if joined, read := chains.joined[id]; read {
-		return joined
-	}
-	joined := ir.FlattenedProperties(chains.types, id).MemberCountBounds
-	chains.joined[id] = joined
-	return joined
+	return chains.propertyCounts.Of(id)
 }
 
 // modelUnsatisfiable returns what the member counts an instance of model, the
@@ -271,12 +269,12 @@ func (chains *aliasChains) modelUnsatisfiable(id ir.TypeID, model *ir.Model) str
 // partCounts returns the member counts an instance of the model part names,
 // through alias scalars, meets, nil where it names none.
 func (chains *aliasChains) partCounts(part ir.TypeID) *ir.Constraints {
-	_, td, _, sets := chains.settle(part)
-	model, isModel := td.(*ir.Model)
+	reading := chains.settle(part)
+	model, isModel := reading.end.(*ir.Model)
 	if !isModel || model == nil {
 		return nil
 	}
-	b := sets.bounds()
+	b := reading.bounds.bounds()
 	return &ir.Constraints{MinProperties: b.minProperties, MaxProperties: b.maxProperties}
 }
 

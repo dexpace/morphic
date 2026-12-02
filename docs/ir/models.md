@@ -20,8 +20,8 @@ type Model struct {
     Constraints    *Constraints    // cardinality of the property set (minProperties/maxProperties)
                                    // this model's own schema writes; Additional says whether
                                    // undeclared properties are allowed at all, this how many an
-                                   // instance may carry, joined across Base and Mixins by a reader
-                                   // (Flattening.MemberCountBounds)
+                                   // instance may carry, intersected across Base and Mixins by a
+                                   // reader (ir.PropertyCountBounds)
     Abstract       bool            // cannot be instantiated directly; fields may be typed by it and
                                    // resolve to a conforming concrete model (GraphQL interface types)
     Positional     bool            // properties serialize positionally as a tuple ordered by WireID
@@ -302,15 +302,21 @@ lists that no member declares and the composition entries that name no model. It
   union there is one the model narrows, `ir.NarrowedShapes` flattens each shape an instance takes
   by this walk too, with a variant read in the union's place
   ([below](#the-shapes-of-a-model-narrowing-a-union)).
-- *Member counts.* `Flattening.MemberCountBounds` is the join of the `MinProperties` and
-  `MaxProperties` of the model and of every model it composes along `Base` and `Mixins`, read
-  through alias scalars: the largest minimum and the smallest maximum, as an instance meets the
-  bounds of each, and nil where none of them writes one. `Implements` is no part, and a union the
-  composition names joins none. Each model's `Constraints` keep what its own schema writes, so a
-  mixin's bound is stated once and a model's own stays recoverable, and a reader joins: `TypePlan`
-  and `pass.Validate`'s model check read the join, never the model's own alone. Writing the join
-  into each model was weighed and rejected: it restates a mixin's bound on every model composing
-  it and loses each model's own.
+- *Member counts.* `ir.PropertyCountBounds` reads, beside the flattening, the intersection of the
+  `MinProperties` and `MaxProperties` of the model and of every model it composes along `Base` and
+  `Mixins`, read through alias scalars: the largest minimum and the smallest maximum, as an
+  instance is held to the bounds of each, and nil where none of them writes one. `Implements` is no
+  part, and a union the composition names intersects none; for a shape `ir.NarrowedShapes` lists,
+  the counts intersect too those of each variant its `Over` reads in a union's place and of every
+  model that one composes ([below](#the-shapes-of-a-model-narrowing-a-union)). One reader reads
+  each strongly connected component of the composition once, every model of a cycle sharing one
+  intersection, so it answers every model of a document in time linear in its models and entries,
+  where a walk per model grows with the square of a deep hierarchy. Each model's `Constraints` keep
+  what its own schema writes, so a mixin's bound is stated once and a model's own stays
+  recoverable, and a reader intersects: `TypePlan` and `pass.Validate`'s model check read the
+  intersection, never the model's own alone. Writing the intersection into each model was weighed
+  and rejected: it restates a mixin's bound on every model composing it and loses each model's
+  own.
 - *What it leaves.* A catch-all, `AdditionalProperties` and `Additional`, is not flattened: a
   consumer reads the model's own ([TypePlan](../emitters/plan/types.md)), so a conjunct closing its
   property set is the consumer's to weigh. A property marked `Flatten` is one member like any other,

@@ -122,6 +122,11 @@ var idPositions = map[string]idRule{
 	"MemberReader.types": idElsewhere,
 	"MemberReader.own":   idRequired,
 
+	// A PropertyCountBounds' own state, which no Document holds: each model
+	// whose component has closed, by the ID an entry or a question read through
+	// alias scalars to it, never an empty one.
+	"countedComponents.of": idRequired,
+
 	// NarrowedShapes' result and its walks' own state, which no Document holds
 	// either. Narrowing.Union is "" where the composition narrows no one union,
 	// as its comment says, narrowState.root before the walk meets its root

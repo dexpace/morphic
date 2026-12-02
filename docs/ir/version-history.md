@@ -1302,8 +1302,8 @@ it sees. Changes made together in one bump are listed together under it.
       ([models](./models.md#discriminator),
       [`discriminator`](../compilers/openapi.md#discriminator)). Golden spec: 245 decode-only routes
       under 45 unions. Corpus: 35 under 22 discriminators.
-    - `Model.Constraints` holds the member counts the model's own schema writes. A reader joins them
-      across `Base` and `Mixins` with `Flattening.MemberCountBounds`
+    - `Model.Constraints` holds the member counts the model's own schema writes. A reader
+      intersects them across `Base` and `Mixins` with `ir.PropertyCountBounds`
       ([models](./models.md#the-flattening)); no document differs.
     - A bound binds only the kind its node's value is. A length or `pattern` beside a value written
       as text (an instant, a `uuid`, bytes as base64, a number as its text), or a numeric bound
