@@ -63,15 +63,26 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 `reword-an-unpushed-commit`
 
 - **Rule.** Note the head, write the message to a file and, with a clean tree, run
-  `T=$(git rev-parse <commit>) M=<its absolute path> FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --msg-filter 'if [ "$GIT_COMMIT" = "$T" ]; then cat "$M"; else cat; fi' -- <its parent>..HEAD --not origin/main`
-  then `git for-each-ref --format='delete %(refname)' refs/original | git update-ref --stdin`, and
-  rerun `subjects.py`.
-- **Why.** `--amend` reaches only the tip and `rebase -i` needs an editor (#2357). `git rebase -r`,
+  `T=$(git rev-parse <commit>) M=<its absolute path> FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --original refs/worktree/reword --msg-filter 'if [ "$GIT_COMMIT" = "$T" ]; then cat "$M"; else cat; fi' -- <its parent>..HEAD --not origin/main && git for-each-ref --format='delete %(refname)' refs/worktree/reword | git update-ref --stdin`
+  (`references/merging-main.md#filter-branch-backup-per-worktree`), and rerun `subjects.py`.
+- **Why.** `--amend` reaches only the tip; `rebase -i` needs an editor (#2357). `git rebase -r`,
   `--autosquash` or not, drops a fix inside a clean merge, exiting 0; without `--not origin/main`,
   `main`'s signed commits become the branch's own (#2379).
 - **Probe.** With `t() { git log --topo-order --format=%T "<parent>..$1"; }`,
   `diff <(t <noted head>) <(t HEAD)` prints nothing and `git rev-list --count HEAD --not origin/main`
-  holds; that rebase makes the diff print, and dropping `--not origin/main` raises the count.
+  holds; that rebase makes the diff print; dropping `--not origin/main` raises the count.
+
+## Keep a `filter-branch` backup in the worktree's own refs until the rewrite succeeds
+`filter-branch-backup-per-worktree`
+
+- **Rule.** Give `git filter-branch` `--original refs/worktree/<name>`, which no other worktree
+  sees, and delete only that namespace, after `&&`, so a failed rewrite keeps its backup.
+- **Why.** Worktrees share `refs/original`: another's backup there made a reword refuse, and a
+  cleanup run after it with `;` deleted that backup (#2379).
+- **Probe.** In a scratch repository with two worktrees,
+  `git for-each-ref refs/original refs/worktree` in the second lists the same refs before and after
+  a reword in the first; in the first, a run refused for an earlier backup exits 1 and keeps it,
+  and a successful one leaves `refs/worktree/<name>` empty.
 
 ## When a stacked base has landed, merge its final head first
 `merge-a-landed-bases-final-head`
