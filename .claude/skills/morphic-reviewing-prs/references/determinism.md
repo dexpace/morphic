@@ -17,9 +17,9 @@ and machine, with IDs from source pointers and never from names or order (`CLAUD
    name (`CLAUDE.md`, invariant 3).
 4. Search the change for package-level state, map order reaching output, a lowering reading
    another node's registry node rather than its source
-   (`.claude/skills/morphic-designing-code/references/design-rules.md#read-the-source-not-the-registry`),
-   which `TestRegistryReads_HeldToTheBaseline` catches unless a swap leaves the package's count
-   unchanged, and time, randomness or the environment reaching a result.
+   (`.claude/skills/morphic-designing-code/references/design-rules.md#read-the-source-not-the-registry`,
+   which names the check and the read it misses), and time, randomness or the environment reaching a
+   result.
 5. Run `go run ./cmd/morphic-harness <spec>` over each spec the review writes: its oracles compare
    reruns, the JSON round trip, pass idempotence and both orders, and its summary names each oracle
    that declined the spec, which asked it nothing
