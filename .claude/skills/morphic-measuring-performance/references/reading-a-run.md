@@ -45,7 +45,7 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
   each side's range under 1% (#1205, #1210).
 - **Probe.** `GOMAXPROCS=1 GOGC=off /usr/bin/time -l <bin> compile -- <spec>`, three alternating
   runs a side after each binary's first
-  (`references/reading-a-run.md#fresh-binary-first-run-unread`): a gap narrower than the range is
+  (`references/reading-a-run.md#first-run-of-a-batch-unread`): a gap narrower than the range is
   noise. Its resident set is total allocation
   (`references/reading-a-run.md#resident-set-without-collector`).
 
@@ -96,7 +96,7 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
   7.7 differed by 10% in wall time (6.22 to 6.88 s) while instructions agreed to 0.05%, and
   `go test` spanned 10.7 to 16.1 s (#2078).
 - **Probe.** Build with `go test -c ./<pkg>` and, from `<pkg>`'s directory, run it once unread
-  (`references/reading-a-run.md#fresh-binary-first-run-unread`), then three times under
+  (`references/reading-a-run.md#first-run-of-a-batch-unread`), then three times under
   `/usr/bin/time -l` with `uptime` at both ends, reporting instructions, quiet rate and load.
 
 ## Project a CI time from instruction counts, never a local share
@@ -134,17 +134,19 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
   union spec that a profile of the fresh tree lacked, and a rebuild matched `main` (#1700, #1701).
 - **Probe.** `go build -o <bin> ./cmd/morphic && { <bin> compile -- <spec> >/dev/null 2>&1; GOMAXPROCS=1 GOGC=off /usr/bin/time -l <bin> compile -- <spec>; }`,
   the first run unread whatever it exits
-  (`references/reading-a-run.md#fresh-binary-first-run-unread`).
+  (`references/reading-a-run.md#first-run-of-a-batch-unread`).
 
-## Run a freshly built or copied binary once, unread, before counting its runs
-`fresh-binary-first-run-unread`
+## Run each binary once, unread, before each batch of its counted runs
+`first-run-of-a-batch-unread`
 
-- **Rule.** Run each newly built or copied binary once on the command to be measured, without
-  reading it, before its counted runs: on macOS that first run counts tens of millions more
-  instructions than the same build's later runs, and a `--version` run first takes away only part.
-  It is unmeasured on Linux's `perf stat`, and costs one run there.
-- **Why.** On `testdata/golden/openapi/hint_positions.yaml`, each fresh binary's first count read
-  37 to 39 M above its later runs, 12% of the reading (#2360).
+- **Rule.** Run each binary once on the command to be measured, without reading it, before each
+  batch of its counted runs: on macOS a newly built or copied binary's first run counts tens of
+  millions more instructions than its later runs, as does one's first after minutes unused on a
+  machine short of memory, and a `--version` run first takes away only part. It is unmeasured on
+  Linux's `perf stat`, and costs one run there.
+- **Why.** On `testdata/golden/openapi/hint_positions.yaml`, fresh binaries' first counts read 37
+  to 39 M above their later runs (#2360), and binaries unused twelve minutes at load 85, under
+  100 MB free, 69 to 70 M (#2379).
 - **Probe.** Copy the binary with `cp`, then run the measuring command three times on the copy: the
   first count stands out.
 
