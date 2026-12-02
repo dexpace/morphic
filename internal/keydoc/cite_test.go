@@ -79,9 +79,9 @@ func TestCitations_FailsOnAFileItCannotRead(t *testing.T) {
 	_, err := keydoc.Citations(filepath.Join(t.TempDir(), "absent"), "d.md", "d.md")
 	require.Error(t, err)
 
-	unskilled := t.TempDir()
-	writeTree(t, unskilled, map[string]string{"a.md": "d.md#one\n"})
-	_, err = keydoc.Citations(unskilled, "d.md", "d.md")
+	rootWithoutSkills := t.TempDir()
+	writeTree(t, rootWithoutSkills, map[string]string{"a.md": "d.md#one\n"})
+	_, err = keydoc.Citations(rootWithoutSkills, "d.md", "d.md")
 	require.ErrorIs(t, err, fs.ErrNotExist)
 
 	broken := t.TempDir()
