@@ -229,11 +229,11 @@ func TestValidate_BoundsAreJudgedOnlyForTheValueTheyApply(t *testing.T) {
 	assert.Empty(t, found(t, doc, boundsCode))
 }
 
-// TestValidate_BoundsAreJoinedWithThoseOfTheAliasesAPositionReaches holds a
-// contradiction to be told once, where it completes: at the property whose own
-// bounds meet the alias's, and at the alias alone when it contradicts itself,
-// whatever a property of it adds.
-func TestValidate_BoundsAreJoinedWithThoseOfTheAliasesAPositionReaches(t *testing.T) {
+// TestValidate_BoundsAreIntersectedWithThoseOfTheAliasesAPositionReaches holds
+// a contradiction to be told once, where it completes: at the property whose
+// own bounds intersect the alias's, and at the alias alone when it contradicts
+// itself, whatever a property of it adds.
+func TestValidate_BoundsAreIntersectedWithThoseOfTheAliasesAPositionReaches(t *testing.T) {
 	t.Parallel()
 	alias := func(constraints *ir.Constraints) *ir.Scalar {
 		return &ir.Scalar{ID: "type/s", Base: &stringT, Constraints: constraints, Provenance: provAt("type/s")}

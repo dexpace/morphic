@@ -264,12 +264,12 @@ func appendUnknownPartDiags(dst []ir.Diagnostic, chains *aliasChains, facts *irf
 	return dst
 }
 
-// partNamed reports whether key names a part of a body typed target: a
-// property the type exposes, or one a variant of the union it stands for
-// exposes, through the unions nested in its variants, as a composition
-// distributed across a union puts the body's properties on every variant;
-// else one a shape of such a type that is a model narrowing a union holds
-// (narrowedHolds), which is read only then (docs/ir/payloads.md).
+// partNamed reports whether key names a part of a body typed target: a property
+// the type exposes, or one a variant of the union it names exposes, through the
+// unions nested in its variants, as a composition distributed across a union
+// puts the body's properties on every variant; else one a shape of such a type
+// that is a model narrowing a union holds (narrowedHolds), which is read only
+// then (docs/ir/payloads.md).
 func (chains *aliasChains) partNamed(facts *irfacts.DocumentFacts, target ir.TypeID, key ir.PropertyID) bool {
 	return chains.anyHolder(target, func(typeID ir.TypeID) bool { return facts.Exposes(typeID, key) }) ||
 		chains.anyHolder(target, func(typeID ir.TypeID) bool {
@@ -277,10 +277,10 @@ func (chains *aliasChains) partNamed(facts *irfacts.DocumentFacts, target ir.Typ
 		})
 }
 
-// anyHolder reports whether holds answers true of target or, where it stands
-// for a union (unionAt), of a variant of that union, through the unions nested
-// in them, depth first, stopping at the first. Each union is read once, so a
-// union nesting itself ends.
+// anyHolder reports whether holds answers true of target or, where it sits for
+// a union (unionAt), of a variant of that union, through the unions nested in
+// them, depth first, stopping at the first. Each union is read once, so a union
+// nesting itself ends.
 func (chains *aliasChains) anyHolder(target ir.TypeID, holds func(ir.TypeID) bool) bool {
 	if holds(target) {
 		return true

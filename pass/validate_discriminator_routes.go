@@ -296,8 +296,8 @@ func newSubtypeIndex(chains *aliasChains, live []ir.TypeID) *subtypeIndex {
 	return index
 }
 
-// appendSupertypeEdge appends the edge from the type target stands for, its
-// alias chain's end, to child, where that type is live.
+// appendSupertypeEdge appends the edge from the type target names, its alias
+// chain's end, to child, where that type is live.
 func appendSupertypeEdge(edges []supertypeEdge, chains *aliasChains, live []ir.TypeID, target ir.TypeID, child int32) []supertypeEdge {
 	parent, held := slices.BinarySearch(live, chains.end(target))
 	if !held {

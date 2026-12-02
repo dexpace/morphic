@@ -32,7 +32,7 @@ func TestValidate_DiscriminatorMissingVariant(t *testing.T) {
 }
 
 // TestValidate_ModelDiscriminator drives checkModelDiscriminator over the ways
-// a mapping target can stand to the base: a subtype through Base and one
+// a mapping target can relate to the base: a subtype through Base and one
 // through Implements, which are legal, and a non-model target and a model that
 // is neither, which are not. TestValidate_SubtypeThroughAliasChain covers a
 // base reached through an alias.
@@ -288,8 +288,8 @@ func discriminatorArms() []struct {
 // so a Default outside the discriminated set has an emitter deserializing into a
 // type the discriminator does not admit.
 //
-// The target here resolves, which is the whole point: the reference walk stays
-// silent on it, so nothing but the membership claim can catch it.
+// The target here resolves, which is the whole point: the reference walk
+// reports nothing on it, so nothing but the membership claim can catch it.
 func TestValidate_DiscriminatorDefaultIsHeldToVariantMembership(t *testing.T) {
 	t.Parallel()
 	for _, tc := range discriminatorArms() {
@@ -306,10 +306,10 @@ func TestValidate_DiscriminatorDefaultIsHeldToVariantMembership(t *testing.T) {
 	}
 }
 
-// TestValidate_LegalDiscriminatorDefaultIsClean is the silent half: a Default
-// naming a legal member reports nothing, and neither does the zero value, which
-// is how every discriminator without a declared fallback arrives. A check that
-// cannot stay silent is no better than one that cannot fire.
+// TestValidate_LegalDiscriminatorDefaultIsClean is the report-nothing half: a
+// Default naming a legal member reports nothing, and neither does the zero
+// value, which is how every discriminator without a declared fallback arrives.
+// A check that cannot report nothing is no better than one that cannot fire.
 func TestValidate_LegalDiscriminatorDefaultIsClean(t *testing.T) {
 	t.Parallel()
 	for _, tc := range discriminatorArms() {

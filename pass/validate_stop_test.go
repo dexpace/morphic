@@ -61,8 +61,8 @@ func shownWhole(root any) int {
 // TestValidate_AStoppedWalkIsReportedOnce holds Validate to saying that part of
 // the document went unchecked once, however many of its checks read operations
 // through a walk that stopped: the document walk's stop is reported, and the
-// check of nested groups, whose own walk is cut at the same document, is silent
-// where that has been said.
+// check of nested groups, whose own walk is cut at the same document, reports
+// nothing where that has been said.
 func TestValidate_AStoppedWalkIsReportedOnce(t *testing.T) {
 	t.Parallel()
 	oneway := ir.Operation{ID: "deep", OneWay: true, Responses: []ir.Response{{}}}

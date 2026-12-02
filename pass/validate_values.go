@@ -25,8 +25,8 @@ type valueSite struct {
 	// encoded says the value is written in an encoding, so its kind says
 	// nothing of what the type holds.
 	encoded bool
-	// typeLevel says the value is an example of the type itself, for which
-	// null stands for an example that is absent and is never judged.
+	// typeLevel says the value is an example of the type itself, for which null
+	// names an example that is absent and is never judged.
 	typeLevel bool
 }
 
@@ -95,9 +95,9 @@ func exampleLabel(ex *ir.Example, i int) string {
 }
 
 // appendScenarioValues reports the values of operation's scenarios the type of
-// what they stand for does not admit: each input parameter, against the
-// parameter of its ID, and the content of the error a scenario ends in, against
-// the error's type. params holds the sorted IDs of one input.
+// what they name does not admit: each input parameter, against the parameter of
+// its ID, and the content of the error a scenario ends in, against the error's
+// type. params holds the sorted IDs of one input.
 func appendScenarioValues(diags []ir.Diagnostic, chains *aliasChains, operation *ir.Operation, params *[]ir.ParameterID) []ir.Diagnostic {
 	for i := range operation.Examples {
 		ex := &operation.Examples[i]
@@ -258,12 +258,12 @@ func (s *valueSite) unjudgedFinding() ir.Diagnostic {
 			"a value; this value and every one after it go unjudged", maxValueJudgments), from)
 }
 
-// readApart returns pass's own answer for value at a position of shape sh
-// typed target, where pass and the value admission reader read the value
-// apart and which reading stands is not settled, and false for any other
-// value, which the reader judges: at bytes, a value of another kind than
-// bytes or a string is refused and a string, which an encoding writes, is not
-// measured; a number no Decimal holds, which irverify reports, is not judged.
+// readApart returns pass's own answer for value at a position of shape sh typed
+// target, where pass and the value admission reader read the value apart and
+// which reading holds is not settled, and false for any other value, which the
+// reader judges: at bytes, a value of another kind than bytes or a string is
+// refused and a string, which an encoding writes, is not measured; a number no
+// Decimal holds, which irverify reports, is not judged.
 func readApart(value *ir.Value, sh shape, target ir.TypeID) (string, bool) {
 	switch {
 	case sh == shapeBytes && value.Kind != ir.ValueBytes:
@@ -367,7 +367,7 @@ func shapeWords(sh shape) string {
 }
 
 // kindWords says what a value of kind valueKind is. Null and the two kinds that
-// stand for another value are judged before it is asked, and are named by their
+// name another value are judged before it is asked, and are named by their
 // kind.
 func kindWords(valueKind ir.ValueKind) string {
 	switch valueKind {

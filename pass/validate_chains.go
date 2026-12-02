@@ -37,13 +37,13 @@ type aliasChainBounds struct {
 	encoded bool
 }
 
-// newAliasChains returns the run's readings of doc's alias chains.
+// newAliasChains returns the run's memo of doc's alias chains.
 func newAliasChains(doc *ir.Document) *aliasChains {
 	return newAliasChainsOver(doc.Types, doc.Types.Lookup)
 }
 
-// newAliasChainsOver returns the readings of the alias chains of types, which
-// the index reads through lookup, a lookup of types.
+// newAliasChainsOver returns the memo of the alias chains of types, which the
+// index reads through lookup, a lookup of types.
 func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDef, bool)) *aliasChains {
 	index := ir.NewAliasChainIndex(lookup)
 	aliasBounds := ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) aliasChainBounds { return aliasChainBounds{} },
@@ -62,12 +62,12 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 		judgments: maxValueJudgments, propertyCounts: ir.NewPropertyCountBounds(lookup, index), writesMemberCount: writesMemberCount}
 }
 
-// chainReading is what the chain of alias scalars from one type to its end says
+// chainAnswer is what the chain of alias scalars from one type to its end says
 // of a value of it: the node the chain ends at, nil where it reaches nothing
 // declared or repeats a scalar; the bound sets of every alias from the type and
 // of the end; the shape a value of it is; and whether a value of it is encoded:
 // an alias on the way names a scheme, or the list it ends at holds an encoding.
-type chainReading struct {
+type chainAnswer struct {
 	end     ir.TypeDef
 	bounds  boundSets
 	shape   shape
@@ -77,14 +77,14 @@ type chainReading struct {
 // settle reads the chain of alias scalars from target to its end, however long.
 // The shape is shapeNotChecked where the chain reaches nothing declared or
 // repeats a scalar.
-func (chains *aliasChains) settle(target ir.TypeID) chainReading {
+func (chains *aliasChains) settle(target ir.TypeID) chainAnswer {
 	said, held := chains.aliasBounds.AnswerFor(target)
 	if !held {
-		return chainReading{}
+		return chainAnswer{}
 	}
 	endID := chains.end(target)
 	end := chains.types[endID]
-	reading := chainReading{end: end, bounds: said.bounds, encoded: said.encoded}
+	reading := chainAnswer{end: end, bounds: said.bounds, encoded: said.encoded}
 	switch t := end.(type) {
 	case *ir.Scalar:
 		reading.bounds = said.bounds.then(boundSetsOf(t.Constraints))
@@ -110,8 +110,8 @@ func (chains *aliasChains) settle(target ir.TypeID) chainReading {
 	return reading
 }
 
-// end returns the type id's chain of alias scalars stands for, id where it
-// names no alias (ir.AliasChainIndex.End).
+// end returns the type id's chain of alias scalars names, id where it names no
+// alias (ir.AliasChainIndex.End).
 func (chains *aliasChains) end(id ir.TypeID) ir.TypeID {
 	end, _ := chains.index.End(id)
 	return end
@@ -131,14 +131,14 @@ func (chains *aliasChains) leadsToUnion(id ir.TypeID) bool {
 	return chains.unionAt(id) != nil
 }
 
-// boundSets is the sets of bounds a value is held to, met as
-// ir.ConstraintIntersection meets them: one set as it stands, or the
-// intersection of two or more, of which a value is judged by the keywords
-// they agree on. Holding one set allocates nothing.
+// boundSets is the sets of bounds a value is held to, intersected as
+// ir.ConstraintIntersection intersects them: one set as it is, or the
+// intersection of two or more, of which a value is judged by the keywords they
+// agree on. Holding one set allocates nothing.
 type boundSets struct {
-	met   ir.ConstraintIntersection
-	one   *ir.Constraints
-	count int
+	intersected ir.ConstraintIntersection
+	one         *ir.Constraints
+	count       int
 }
 
 // boundSetsOf is constraints alone, or no set where it is nil.
@@ -149,8 +149,8 @@ func boundSetsOf(constraints *ir.Constraints) boundSets {
 	return boundSets{one: constraints, count: 1}
 }
 
-// then is sets and later together, sets met first: a value one of them spells
-// two ways keeps sets' spelling.
+// then is sets and later together, sets first: a value one of them spells two
+// ways keeps sets' spelling.
 func (sets boundSets) then(later boundSets) boundSets {
 	switch {
 	case later.count == 0:
@@ -158,7 +158,7 @@ func (sets boundSets) then(later boundSets) boundSets {
 	case sets.count == 0:
 		return later
 	default:
-		return boundSets{met: sets.intersection().Intersect(later.intersection()), count: sets.count + later.count}
+		return boundSets{intersected: sets.intersection().Intersect(later.intersection()), count: sets.count + later.count}
 	}
 }
 
@@ -167,7 +167,7 @@ func (sets boundSets) intersection() ir.ConstraintIntersection {
 	if sets.count == 1 {
 		return ir.ConstraintIntersectionOf(sets.one)
 	}
-	return sets.met
+	return sets.intersected
 }
 
 // refuse reports whether ir refuses value by the keywords the sets agree on
@@ -186,5 +186,5 @@ func (sets boundSets) bounds() bounds {
 	if sets.count == 1 {
 		return boundsOf(sets.one)
 	}
-	return boundsOf(sets.met.AgreedConstraints())
+	return boundsOf(sets.intersected.AgreedConstraints())
 }

@@ -11,17 +11,17 @@ import (
 	"github.com/dexpace/morphic/scratchstate"
 )
 
-// variantTagReads is what checkVariantTags reads every union through, kept
-// for the run: the variants of the union read so far, the walks over a
-// composition and their marks, each variant's reading for each tag, made
-// once, and the member reader made at the first variant needing one.
+// variantTagReads is what checkVariantTags reads every union through, kept for
+// the run: the variants of the union read so far, the walks over a composition
+// and their marks, each variant's answer for each tag, made once, and the
+// member reader made at the first variant needing one.
 type variantTagReads struct {
 	listed     scratchstate.Map[ir.TypeID, bool]
 	reached    visits
 	evaluating visits
 	parts      []ir.TypeID
 	evaluators []ir.TypeID
-	readings   map[taggedVariant]*tagReading
+	memo       map[taggedVariant]*tagReading
 	members    *ir.MemberReader
 }
 
@@ -92,11 +92,11 @@ func checkVariantTags(chains *aliasChains, live []ir.TypeID, union *ir.Union, re
 // flattening holds one named tag. The composition is screened first, so a
 // variant composing no closure is never flattened.
 func (read *variantTagReads) readingOf(chains *aliasChains, live []ir.TypeID, variant ir.TypeID, tag string) *tagReading {
-	if read.readings == nil {
-		read.readings, read.members = map[taggedVariant]*tagReading{}, ir.NewMemberReader(chains.types)
+	if read.memo == nil {
+		read.memo, read.members = map[taggedVariant]*tagReading{}, ir.NewMemberReader(chains.types)
 	}
 	key := taggedVariant{variant: variant, tag: tag}
-	if reading, readBefore := read.readings[key]; readBefore {
+	if reading, readBefore := read.memo[key]; readBefore {
 		return reading
 	}
 	var reading *tagReading
@@ -106,7 +106,7 @@ func (read *variantTagReads) readingOf(chains *aliasChains, live []ir.TypeID, va
 			reading = read.readParts(chains, live, tag)
 		}
 	}
-	read.readings[key] = reading
+	read.memo[key] = reading
 	return reading
 }
 
@@ -212,8 +212,8 @@ func composition(chains *aliasChains, live []ir.TypeID, root ir.TypeID, marks *v
 	return parts
 }
 
-// appendPart appends the type target stands for, its alias chain's end, to parts unless
-// it is a live type marks holds.
+// appendPart appends the type target names, its alias chain's end, to parts
+// unless it is a live type marks holds.
 func appendPart(chains *aliasChains, live []ir.TypeID, marks *visits, parts []ir.TypeID, target ir.TypeID) []ir.TypeID {
 	target = chains.end(target)
 	if vertex, isLive := slices.BinarySearch(live, target); isLive && !marks.first(vertex) {
