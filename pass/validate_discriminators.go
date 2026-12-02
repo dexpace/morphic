@@ -34,7 +34,7 @@ func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.Docu
 			// kind must add a case above rather than fall through here.
 		}
 	}
-	return append(diags, checkUnroutedSubtypes(chains, live, &read.routes)...)
+	return append(diags, checkUnroutedSubtypes(chains, live, facts, &read.routes)...)
 }
 
 // discriminatorReads is what checkDiscriminators reads each discriminator
