@@ -277,30 +277,30 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	typeDef := built.node
 	site := nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer)
 	site.Typed = unevaluatedTyped(loweringContext, schema, *built)
-	a, reports := ReadAnnotations(loweringContext, site, pointer)
+	annotations, reports := ReadAnnotations(loweringContext, site, pointer)
 	held, heldReports := principalDiscriminatorKeys(loweringContext, schema, pointer, target)
-	kept := annotation.MergeUnmodeled(a.Unmodeled, held)
+	kept := annotation.MergeUnmodeled(annotations.Unmodeled, held)
 	reports = append(reports, heldReports...)
 
 	common := typeDef.Common()
-	common.Docs = a.Docs
-	if a.Deprecated {
+	common.Docs = annotations.Docs
+	if annotations.Deprecated {
 		common.Deprecation = &ir.Deprecation{}
 	}
-	if a.Sensitive {
+	if annotations.Sensitive {
 		common.Sensitive = true
 	}
-	if a.XML != nil {
-		common.XML = a.XML
+	if annotations.XML != nil {
+		common.XML = annotations.XML
 	}
-	if len(a.Examples) > 0 {
-		common.Examples = a.Examples
+	if len(annotations.Examples) > 0 {
+		common.Examples = annotations.Examples
 	}
 	reports = append(reports, recordUnplacedContent(loweringContext, &kept, schema, typeDef, pointer)...)
 	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
 	reports = append(reports, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, typeDef)...)
 	diags := addPendingKeepsKeptAs(loweringContext, &built.pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
-	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, &built.pendingKeeps, schema, pointer, a.Voices)...)
+	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, &built.pendingKeeps, schema, pointer, annotations.Voices)...)
 }
 
 // promoteNode reads the promotions off what typeDef, the node schema written at

@@ -250,11 +250,11 @@ func reportsNoValue(loweringContext lowering.Ctx, schema *statement.Schema) bool
 // the bottom, which keeps each entry whole (composeBottom), each schema
 // writes itself; and nothing otherwise.
 func keptDeadUnions(loweringContext lowering.Ctx, schema *statement.Schema) string {
-	c := readConjunction(loweringContext, schema)
+	conjunctionRead := readConjunction(loweringContext, schema)
 	var paths []string
 	switch {
-	case c.lowersUnion && readLoweredUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
-		for _, union := range c.unions {
+	case conjunctionRead.lowersUnion && readLoweredUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
+		for _, union := range conjunctionRead.unions {
 			paths = append(paths, strings.TrimPrefix(string(union.rel)+"/"+string(union.keyword), "/"))
 		}
 	case bottomAt(loweringContext, schema):
@@ -474,31 +474,31 @@ func diagDeadBranchesAt(loweringContext lowering.Ctx, branches []statement.Subsc
 // (docs/compilers/openapi.md#union-beside-structure). Where the conjunction
 // admits no value the report of conjuncts sharing none says so instead.
 func diagDeadWhereNoUnionChosen(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	c := readConjunction(loweringContext, schema)
-	if c.lowersUnion || len(c.unions) < 2 {
+	conjunctionRead := readConjunction(loweringContext, schema)
+	if conjunctionRead.lowersUnion || len(conjunctionRead.unions) < 2 {
 		return nil
 	}
 	admissionReaderValue := newAdmissionReader(loweringContext)
 	body := bodyWithoutUnions(&admissionReaderValue, schema)
-	unions := make([]admitted, len(c.unions))
+	unions := make([]admitted, len(conjunctionRead.unions))
 	whole := body
-	for i, u := range c.unions {
-		unions[i] = admissionReaderValue.union(u.branches())
+	for i, union := range conjunctionRead.unions {
+		unions[i] = admissionReaderValue.union(union.branches())
 		whole = whole.and(unions[i])
 	}
 	if admissionReaderValue.incomplete() || !whole.reachable() {
 		return nil
 	}
 	var diags []ir.Diagnostic
-	for i, u := range c.unions {
+	for i, union := range conjunctionRead.unions {
 		rest := body
-		for j := range c.unions {
+		for j := range conjunctionRead.unions {
 			if j != i {
 				rest = rest.and(unions[j])
 			}
 		}
-		dead := deadAgainst(loweringContext, u.branches(), rest)
-		diags = append(diags, diagDeadBranchesAt(loweringContext, u.branches(), dead, u.keyword, u.keyword.keywordAt(pointer+u.rel))...)
+		dead := deadAgainst(loweringContext, union.branches(), rest)
+		diags = append(diags, diagDeadBranchesAt(loweringContext, union.branches(), dead, union.keyword, union.keyword.keywordAt(pointer+union.rel))...)
 	}
 	return diags
 }

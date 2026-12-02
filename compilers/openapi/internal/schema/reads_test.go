@@ -69,14 +69,14 @@ func assertNoKeyIsBothReadAndKept(t *testing.T, doc *ir.Document) {
 		}
 	}
 	for id, typeDef := range doc.Types {
-		for _, k := range applicators {
-			entry, kept := typeDef.Common().Unmodeled["openapi:"+k]
-			if _, model := typeDef.(*ir.Model); !kept || model && (k == "additionalProperties" || k == "patternProperties") {
+		for _, key := range applicators {
+			entry, kept := typeDef.Common().Unmodeled["openapi:"+key]
+			if _, model := typeDef.(*ir.Model); !kept || model && (key == "additionalProperties" || key == "patternProperties") {
 				continue
 			}
 			prefix := string(entry.Provenance.Pointer) + "/"
 			for at := range built {
-				assert.False(t, strings.HasPrefix(at, prefix), "%s keeps %s and %s was built from it", id, k, at)
+				assert.False(t, strings.HasPrefix(at, prefix), "%s keeps %s and %s was built from it", id, key, at)
 			}
 		}
 	}
@@ -88,20 +88,20 @@ func assertNoKeyIsBothReadAndKept(t *testing.T, doc *ir.Document) {
 func assertEveryKeyIsReadOrKept(t *testing.T, statementSchema *statement.Schema, domain []string) {
 	t.Helper()
 	var written []string
-	for _, k := range domain {
-		if _, read := statementSchema.Key(k); read {
-			written = append(written, k)
+	for _, key := range domain {
+		if _, read := statementSchema.Key(key); read {
+			written = append(written, key)
 		}
 	}
 	assert.Equal(t, written, nilIfEmpty(schema.UnreadKeys(statementSchema, nil)), "%s: nothing read keeps every key", statementSchema.At.Pointer)
 	assert.Empty(t, schema.UnreadKeys(statementSchema, domain), "%s: everything read keeps nothing", statementSchema.At.Pointer)
 	even := make([]string, 0, len(written))
 	var odd []string
-	for i, k := range written {
+	for i, key := range written {
 		if i%2 == 0 {
-			even = append(even, k)
+			even = append(even, key)
 		} else {
-			odd = append(odd, k)
+			odd = append(odd, key)
 		}
 	}
 	assert.Equal(t, odd, nilIfEmpty(schema.UnreadKeys(statementSchema, even)), "%s: a key read is the one not kept", statementSchema.At.Pointer)
@@ -141,11 +141,11 @@ func TestUnread_EveryKeyShapesOrIsKept(t *testing.T) {
 	}
 	for _, target := range keyTargets {
 		alone := types(target, "")
-		for _, k := range schema.ReadDomain() {
-			if k == "type" || strings.Contains(target, k+":") {
+		for _, key := range schema.ReadDomain() {
+			if key == "type" || strings.Contains(target, key+":") {
 				continue
 			}
-			assert.NotEqual(t, alone, types(target, ", "+k+": "+keyValues[k]), "%s beside %s changes nothing", k, target)
+			assert.NotEqual(t, alone, types(target, ", "+key+": "+keyValues[key]), "%s beside %s changes nothing", key, target)
 		}
 	}
 }

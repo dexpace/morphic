@@ -31,9 +31,9 @@ type oneRefRest struct {
 // allOf, the $ref's own among them. Each live branch of that union is the allOf
 // of the body and itself (refConjoinedVariant), wherever each is written.
 func oneRefRestOf(loweringContext lowering.Ctx, schema *statement.Schema) (oneRefRest, bool) {
-	c := readConjunction(loweringContext, schema)
-	loweredUnion, ok := c.loweredUnion()
-	if !ok || len(c.passed()) > 0 {
+	conjunctionRead := readConjunction(loweringContext, schema)
+	loweredUnion, ok := conjunctionRead.loweredUnion()
+	if !ok || len(conjunctionRead.passed()) > 0 {
 		return oneRefRest{}, false
 	}
 	holder := loweredUnion.rel

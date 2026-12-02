@@ -18,8 +18,8 @@ func TestKeySet_HoldsTheReadDomainAlone(t *testing.T) {
 	t.Parallel()
 	all := keySetOf(readDomain...)
 	assert.Equal(t, len(readDomain), bits.OnesCount32(uint32(all)), "each key has a bit of its own")
-	for _, k := range readDomain {
-		assert.True(t, keySetOf(k).has(k), "%s has a bit", k)
+	for _, key := range readDomain {
+		assert.True(t, keySetOf(key).has(key), "%s has a bit", key)
 	}
 	assert.Zero(t, keyBit("description"), "a key outside the domain has no bit")
 	assert.False(t, all.has("description"))

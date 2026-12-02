@@ -322,7 +322,7 @@ func (e enumEntry) isNull() bool { return e.err == nil && e.val.Kind == ir.Value
 // (nullExcludedOnlyBeside).
 func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries []enumEntry) ([]enumEntry, []ir.Diagnostic) {
 	admitsNull := slices.ContainsFunc(entries, enumEntry.isNull) && schemaAdmitsNull(loweringContext, schema)
-	reported := !admitsNull && (slices.ContainsFunc(entries, func(e enumEntry) bool { return !e.isNull() }) ||
+	reported := !admitsNull && (slices.ContainsFunc(entries, func(member enumEntry) bool { return !member.isNull() }) ||
 		!nullExcludedOnlyBeside(loweringContext, schema))
 	types := schema.Types()
 	kept := make([]enumEntry, 0, len(entries))
@@ -997,11 +997,11 @@ func listKey(elements []ir.Value, depth int) (string, bool) {
 	var builder strings.Builder
 	builder.WriteString("l")
 	for _, irValue := range elements {
-		k, ok := valueKey(irValue, depth+1)
+		key, ok := valueKey(irValue, depth+1)
 		if !ok {
 			return "", false
 		}
-		builder.WriteString(lengthPrefixed(k))
+		builder.WriteString(lengthPrefixed(key))
 	}
 	return builder.String(), true
 }
@@ -1011,11 +1011,11 @@ func listKey(elements []ir.Value, depth int) (string, bool) {
 func objectKey(fields []ir.Field, depth int) (string, bool) {
 	members := make([]string, 0, len(fields))
 	for _, field := range fields {
-		k, ok := valueKey(field.Value, depth+1)
+		key, ok := valueKey(field.Value, depth+1)
 		if !ok {
 			return "", false
 		}
-		members = append(members, lengthPrefixed(field.Name)+lengthPrefixed(k))
+		members = append(members, lengthPrefixed(field.Name)+lengthPrefixed(key))
 	}
 	slices.Sort(members)
 	return "o" + strings.Join(members, ""), true

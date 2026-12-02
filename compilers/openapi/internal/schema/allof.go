@@ -697,7 +697,7 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 // keyword is one the Union a routed subtype composes as a mixin keeps
 // (allOfComposition.mixinKeeps).
 func (a allOfComposition) keptOnMixin(holder *statement.Schema, keyword string) bool {
-	return slices.ContainsFunc(a.mixinKeeps, func(u conjunctionUnion) bool { return u.holder == holder && string(u.keyword) == keyword })
+	return slices.ContainsFunc(a.mixinKeeps, func(union conjunctionUnion) bool { return union.holder == holder && string(union.keyword) == keyword })
 }
 
 // liftedEntryUnion returns where the union position's conjunction elects is

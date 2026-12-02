@@ -40,18 +40,18 @@ type setMember struct {
 }
 
 // judgeSetMembers is out, the reading of loweredUnion, a union of typed
-// branches the conjunction c of schema elects, decided by the members of the
-// value set rest states, each judged against it (judgeMembers): where every
-// member satisfies it, it says nothing, unless a branch says what the set does
-// not (branchesSayNothingBeside); where it refuses some, or all, the position's
-// node holds the others, the union kept and each refusal reported
-// (docs/compilers/openapi.md#union-beside-structure). An unknown member is no
-// refusal: where none is refused, or the judgments pass their bound, out stands
-// as the branches' kinds read it.
-func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, loweredUnion conjunctionUnion,
+// branches the conjunction conjunctionRead of schema elects, decided by the
+// members of the value set rest states, each judged against it (judgeMembers):
+// where every member satisfies it, it says nothing, unless a branch says what
+// the set does not (branchesSayNothingBeside); where it refuses some, or all,
+// the position's node holds the others, the union kept and each refusal
+// reported (docs/compilers/openapi.md#union-beside-structure). An unknown
+// member is no refusal: where none is refused, or the judgments pass their
+// bound, out stands as the branches' kinds read it.
+func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
-	if !rest.set.fixed || len(c.passed()) > 0 || (out.besideRest != unionKeptByRest && out.besideRest != unionConjoined) ||
+	if !rest.set.fixed || len(conjunctionRead.passed()) > 0 || (out.besideRest != unionKeptByRest && out.besideRest != unionConjoined) ||
 		!writesTypedBranch(loweringContext, loweredUnion.branches()) {
 		return out
 	}
@@ -566,14 +566,14 @@ func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []
 	return out
 }
 
-// judgeReferencedUnions is out, the reading of the union the conjunction c of
-// schema elects, with the members of the value set its rest states judged
-// against each union a $ref it conjoins lands on (referencedUnions), as
-// judgeSetMembers judges them against one written beside it: a member one
-// refuses is left out of the node and reported. It judges only where the
-// node is the value set's, and the members out already keeps.
-func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, out unionReading) unionReading {
-	if !positionIsTheSet(out.besideRest) || len(c.passed()) > 0 || len(valueSetWriters(loweringContext, schema)) == 0 {
+// judgeReferencedUnions is out, the reading of the union the conjunction
+// conjunctionRead of schema elects, with the members of the value set its rest
+// states judged against each union a $ref it conjoins lands on
+// (referencedUnions), as judgeSetMembers judges them against one written beside
+// it: a member one refuses is left out of the node and reported. It judges only
+// where the node is the value set's, and the members out already keeps.
+func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, out unionReading) unionReading {
+	if !positionIsTheSet(out.besideRest) || len(conjunctionRead.passed()) > 0 || len(valueSetWriters(loweringContext, schema)) == 0 {
 		return out
 	}
 	unions := referencedUnions(loweringContext, schema)

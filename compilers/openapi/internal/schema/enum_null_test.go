@@ -213,8 +213,8 @@ func TestLowerNullAlone_KeepsWhatTheEnumCannotHold(t *testing.T) {
 				assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, key)
 			}
 			want := make([]string, 0, len(tc.kept))
-			for _, k := range tc.kept {
-				want = append(want, "openapi:"+k)
+			for _, key := range tc.kept {
+				want = append(want, "openapi:"+key)
 			}
 			assert.ElementsMatch(t, want, keys, "only what the Enum cannot hold is kept, never the type")
 			got := codesAt(diags, "/components/schemas/S")

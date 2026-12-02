@@ -384,8 +384,8 @@ func nullUnionCollapse(loweringContext lowering.Ctx, schema *statement.Schema, p
 // co-declared anyOf does, so it collapses no more than one schema writing both
 // does (docs/compilers/openapi.md#union-beside-structure).
 func passesOverAnother(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
-	return slices.ContainsFunc(readConjunction(loweringContext, position).passed(), func(u conjunctionUnion) bool {
-		return u.holder != holder
+	return slices.ContainsFunc(readConjunction(loweringContext, position).passed(), func(union conjunctionUnion) bool {
+		return union.holder != holder
 	})
 }
 
@@ -394,8 +394,8 @@ func passesOverAnother(loweringContext lowering.Ctx, position, holder *statement
 // another that schema or another entry writes.
 func entryUnionPassesOverAnother(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	holder := unionPrincipal(loweringContext, schema)
-	return holder != nil && slices.ContainsFunc(readConjunction(loweringContext, schema).passed(), func(u conjunctionUnion) bool {
-		return u.holder != holder
+	return holder != nil && slices.ContainsFunc(readConjunction(loweringContext, schema).passed(), func(union conjunctionUnion) bool {
+		return union.holder != holder
 	})
 }
 

@@ -220,9 +220,9 @@ func allOfEntryFoldingOf(loweringContext lowering.Ctx, schema *statement.Schema)
 
 // readAllOfEntryFolding reads what allOfEntryFoldingOf remembers.
 func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schema) allOfEntryFolding {
-	a := newAgreement(loweringContext)
+	entryAgreement := newAgreement(loweringContext)
 	addsKeywordNoEarlierEntryWrites := map[string]bool{}
-	for _, entry := range a.write(schema) {
+	for _, entry := range entryAgreement.write(schema) {
 		addsKeywordNoEarlierEntryWrites[entry] = true
 	}
 	comp := allOfEntries(loweringContext, schema, "")
@@ -239,13 +239,13 @@ func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schem
 	for i, entry := range comp.entries {
 		if stated(entry.schema.Schema) && entry.schema.Ref == nil {
 			if out.rebased[i] = underID(entry, entry.schema.Schema, ids) && foldsReference(loweringContext, entry.schema.Schema) && !readsAtPosition(loweringContext, entry); !out.rebased[i] {
-				writes[i] = a.write(entry.schema.Schema)
+				writes[i] = entryAgreement.write(entry.schema.Schema)
 			}
 		}
 	}
 	for i, entries := range writes {
-		out.apart[i] = apartEntries(a, entries)
-		unrendered := a.unrendered[comp.entries[i].schema.Schema]
+		out.apart[i] = apartEntries(entryAgreement, entries)
+		unrendered := entryAgreement.unrendered[comp.entries[i].schema.Schema]
 		for _, entry := range entries {
 			// Beside what disagrees, a value rendering to none, which reports
 			// itself, folds nothing either.
@@ -262,10 +262,10 @@ func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schem
 
 // apartEntries returns the entries of entries, what one conjunct writes, its
 // conjuncts write otherwise (agreement.apart), nil for none.
-func apartEntries(a *agreement, entries []string) map[string]bool {
+func apartEntries(entryAgreement *agreement, entries []string) map[string]bool {
 	var out map[string]bool
 	for _, entry := range entries {
-		if a.apart(entry) {
+		if entryAgreement.apart(entry) {
 			if out == nil {
 				out = map[string]bool{}
 			}

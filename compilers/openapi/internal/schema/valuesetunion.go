@@ -14,18 +14,18 @@ import (
 // branches and the unions they nest.
 const maxValueSetSchemas = 256
 
-// readValueSetUnion is the reading of loweredUnion, the union the conjunction c
-// elects, where every branch is a value set (pureValueSets) and rest, the rest
-// of c, states one: the union is one value-set conjunct, its branches' members,
-// a oneOf's those one branch alone holds. Where the rest's members all satisfy
-// it, it says nothing, unless a branch says what the set does not
-// (branchesSayNothingBeside); else the body's node holds what the two share,
-// each branch sharing no member dead
+// readValueSetUnion is the reading of loweredUnion, the union the conjunction
+// conjunctionRead elects, where every branch is a value set (pureValueSets) and
+// rest, the rest of conjunctionRead, states one: the union is one value-set
+// conjunct, its branches' members, a oneOf's those one branch alone holds.
+// Where the rest's members all satisfy it, it says nothing, unless a branch
+// says what the set does not (branchesSayNothingBeside); else the body's node
+// holds what the two share, each branch sharing no member dead
 // (docs/compilers/openapi.md#allof-refinement). It returns false for any other
 // union, which the branches' kinds decide.
-func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, loweredUnion conjunctionUnion, rest conjunctionRest,
+func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion, rest conjunctionRest,
 ) (unionReading, bool) {
-	if len(c.passed()) > 0 || !pureValueSets(loweringContext, loweredUnion.branches()) {
+	if len(conjunctionRead.passed()) > 0 || !pureValueSets(loweringContext, loweredUnion.branches()) {
 		return unionReading{}, false
 	}
 	if !rest.set.fixed {

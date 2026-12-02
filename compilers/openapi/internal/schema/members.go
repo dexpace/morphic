@@ -211,22 +211,22 @@ func (rec *members) settleOrder(pending []ir.TypeID) []ir.TypeID {
 func (rec *members) settleRound(ctx context.Context, reg ir.TypeRegistry, pending []ir.TypeID, sources []ir.SourceInfo) ([]ir.Diagnostic, bool) {
 	components := irfacts.CompositionStronglyConnectedComponents(reg, pending)
 	componentOf, unsettled := make(map[ir.TypeID]int, len(pending)), make([]int, len(components))
-	for c, component := range components {
+	for componentIndex, component := range components {
 		for _, id := range component {
-			componentOf[id] = c
+			componentOf[id] = componentIndex
 		}
-		unsettled[c] = len(component)
+		unsettled[componentIndex] = len(component)
 	}
 	var diags []ir.Diagnostic
 	for _, id := range rec.settleOrder(pending) {
 		if ctx.Err() != nil {
 			return diags, false
 		}
-		c := componentOf[id]
-		if unsettled[c]--; len(components[c]) < 2 {
+		componentIndex := componentOf[id]
+		if unsettled[componentIndex]--; len(components[componentIndex]) < 2 {
 			diags = append(diags, rec.settle(reg, id, sources)...)
-		} else if unsettled[c] == 0 {
-			diags = append(diags, rec.settleCycle(reg, components[c], sources)...)
+		} else if unsettled[componentIndex] == 0 {
+			diags = append(diags, rec.settleCycle(reg, components[componentIndex], sources)...)
 		}
 	}
 	return diags, true

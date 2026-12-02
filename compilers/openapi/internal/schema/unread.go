@@ -24,9 +24,9 @@ import (
 // (annotation.WritesKeywordLeftOut).
 func unreadKeys(schema *statement.Schema, read keySet) []string {
 	var out []string
-	for _, k := range readDomain {
-		if hasKey(schema, k) && !read.has(k) && !annotation.WritesKeywordLeftOut(schema, k) {
-			out = append(out, k)
+	for _, key := range readDomain {
+		if hasKey(schema, key) && !read.has(key) && !annotation.WritesKeywordLeftOut(schema, key) {
+			out = append(out, key)
 		}
 	}
 	return out

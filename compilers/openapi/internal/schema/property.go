@@ -92,24 +92,24 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 	if LoweredToOwnNode(loweringContext, pointer, property.Type) {
 		return nil
 	}
-	a, reports := ReadAnnotations(loweringContext, use.SiteAt(loweringContext, ref, pointer), pointer)
+	annotations, reports := ReadAnnotations(loweringContext, use.SiteAt(loweringContext, ref, pointer), pointer)
 
-	property.Docs = a.Docs
-	if a.Deprecated {
+	property.Docs = annotations.Docs
+	if annotations.Deprecated {
 		property.Deprecation = &ir.Deprecation{}
 	}
-	if a.Sensitive {
+	if annotations.Sensitive {
 		property.Secret = true
 	}
-	if a.XML != nil {
-		property.XML = a.XML
+	if annotations.XML != nil {
+		property.XML = annotations.XML
 	}
-	if len(a.Examples) > 0 {
-		property.Examples = a.Examples
+	if len(annotations.Examples) > 0 {
+		property.Examples = annotations.Examples
 	}
-	kept := a.Unmodeled
+	kept := annotations.Unmodeled
 	reports = append(reports, PreserveCarriedKeywords(loweringContext, &kept, ref, pointer)...)
-	return ClaimCarried(loweringContext, pendingKeeps, ref, pointer, kept, a.Voices, reports)
+	return ClaimCarried(loweringContext, pendingKeeps, ref, pointer, kept, annotations.Voices, reports)
 }
 
 // ClaimCarried adds to pendingKeeps, a carrier's pending keeps, what the schema

@@ -64,7 +64,7 @@ func findingSites(diags []ir.Diagnostic) []string {
 
 // withoutCode is diags but those carrying code.
 func withoutCode(diags []ir.Diagnostic, code string) []ir.Diagnostic {
-	return slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool { return d.Code == code })
+	return slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool { return diagnostic.Code == code })
 }
 
 // TestAllOf_ARefToATypeListHoldingNoObjectSharingNullIsTheNull holds a $ref

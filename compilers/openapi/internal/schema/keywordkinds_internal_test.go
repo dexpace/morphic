@@ -45,11 +45,11 @@ func TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo(t *testing.T) {
 		if keyword == "pattern" {
 			literal = "'^a'"
 		}
-		s := openapitest.SchemaFromYAML(t.Context(), t, keyword+": "+literal+"\n").GetSchema()
+		schemaObject := openapitest.SchemaFromYAML(t.Context(), t, keyword+": "+literal+"\n").GetSchema()
 		kinds := keywordAppliesTo(keyword, nil)
-		read, _, _ := annotation.Constraints(StandaloneSchema(s), boundsFor(kinds), false, "/p", provenance.Doc{})
+		read, _, _ := annotation.Constraints(StandaloneSchema(schemaObject), boundsFor(kinds), false, "/p", provenance.Doc{})
 		assert.NotNil(t, read, keyword)
-		unread, _, _ := annotation.Constraints(StandaloneSchema(s), boundsFor(everyKindButNull&^kinds), false, "/p", provenance.Doc{})
+		unread, _, _ := annotation.Constraints(StandaloneSchema(schemaObject), boundsFor(everyKindButNull&^kinds), false, "/p", provenance.Doc{})
 		assert.Nil(t, unread, keyword)
 	}
 }
@@ -69,8 +69,8 @@ func TestDeclaredInstanceTypes_ReadsTheTypesASchemaDeclares(t *testing.T) {
 		"type: [integer, object]\n":        kindInteger | kindObject,
 		"type: [number, array, boolean]\n": kindNumber | kindArray | kindBoolean,
 	} {
-		s := openapitest.SchemaFromYAML(t.Context(), t, body).GetSchema()
-		assert.Equal(t, want, declaredInstanceTypes(StandaloneSchema(s)), body)
+		schemaObject := openapitest.SchemaFromYAML(t.Context(), t, body).GetSchema()
+		assert.Equal(t, want, declaredInstanceTypes(StandaloneSchema(schemaObject)), body)
 	}
 }
 
@@ -116,8 +116,8 @@ func TestWritesBound_FindsABoundOnTheSchemaOrAnInlineEntry(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := openapitest.SchemaFromYAML(t.Context(), t, tc.body).GetSchema()
-			assert.Equal(t, tc.want, writesBound(lowerer.Ctx, StandaloneSchema(s)))
+			schemaObject := openapitest.SchemaFromYAML(t.Context(), t, tc.body).GetSchema()
+			assert.Equal(t, tc.want, writesBound(lowerer.Ctx, StandaloneSchema(schemaObject)))
 		})
 	}
 }

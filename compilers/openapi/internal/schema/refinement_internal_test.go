@@ -62,22 +62,22 @@ func TestRefinementOf_ReadsASchemaOnce(t *testing.T) {
     T: {allOf: [{$ref: '#/components/schemas/Port'}], description: d}
 `))
 	const at = "/components/schemas/T"
-	s := componentSchema(t, lowerer, "T")
-	refinement, refined := refinementOf(lowerer.Ctx, StatedIn(lowerer, s), at)
+	schemaObject := componentSchema(t, lowerer, "T")
+	refinement, refined := refinementOf(lowerer.Ctx, StatedIn(lowerer, schemaObject), at)
 	require.True(t, refined)
 	require.NotNil(t, refinement.principal)
 	require.Equal(t, jsontext.Pointer(at+"/allOf/0"), refinement.principal.pointer)
 
-	StatedIn(lowerer, s).Kinds = &statement.Kinds{Types: []statement.JSONSchemaTypeName{statement.KindObject}}
-	_, refined = refinementOf(lowerer.Ctx, StatedIn(lowerer, s), at)
+	StatedIn(lowerer, schemaObject).Kinds = &statement.Kinds{Types: []statement.JSONSchemaTypeName{statement.KindObject}}
+	_, refined = refinementOf(lowerer.Ctx, StatedIn(lowerer, schemaObject), at)
 	assert.True(t, refined, "the second ask reads what the first read")
 
-	refinement, refined = refinementOf(lowerer.Ctx, StatedIn(lowerer, s), "/elsewhere")
+	refinement, refined = refinementOf(lowerer.Ctx, StatedIn(lowerer, schemaObject), "/elsewhere")
 	require.True(t, refined, "another pointer reads the same answer")
 	require.NotNil(t, refinement.principal)
 	assert.Equal(t, jsontext.Pointer("/elsewhere/allOf/0"), refinement.principal.pointer, "its entries stand at the pointer asked")
 	assert.Same(t, refinement.principal, refinement.ref, "the principal is the $ref read through")
-	assert.True(t, decisionOf(lowerer.Ctx, StatedIn(lowerer, s)).refines(), "a reader with no pointer reads it too")
+	assert.True(t, decisionOf(lowerer.Ctx, StatedIn(lowerer, schemaObject)).refines(), "a reader with no pointer reads it too")
 }
 
 // TestAdmissionReader_ReadsAValueSetOnce pins that an enum is read once a run however
@@ -87,13 +87,13 @@ func TestRefinementOf_ReadsASchemaOnce(t *testing.T) {
 func TestAdmissionReader_ReadsAValueSetOnce(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    E: {type: string, enum: [a, b]}\n"))
-	s := componentSchema(t, lowerer, "E")
+	schemaObject := componentSchema(t, lowerer, "E")
 	first := newAdmissionReader(lowerer.Ctx)
-	require.Contains(t, first.written(StatedIn(lowerer, s), first.nullable).values, "string:a")
+	require.Contains(t, first.written(StatedIn(lowerer, schemaObject), first.nullable).values, "string:a")
 
-	s.GetEnum()[0].Value = "z"
+	schemaObject.GetEnum()[0].Value = "z"
 	second := newAdmissionReader(lowerer.Ctx)
-	read := second.written(StatedIn(lowerer, s), second.nullable)
+	read := second.written(StatedIn(lowerer, schemaObject), second.nullable)
 	assert.Contains(t, read.values, "string:a", "the second read takes what the first remembered")
 	assert.NotContains(t, read.values, "string:z")
 }
@@ -107,12 +107,12 @@ func TestFoldingAllOfEntries_ReadsASchemaOnce(t *testing.T) {
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(`    Str: {type: string}
     T: {allOf: [{$ref: '#/components/schemas/Str'}, {description: d}]}
 `))
-	s := componentSchema(t, lowerer, "T")
-	require.Equal(t, []bool{false, true}, foldingAllOfEntries(lowerer.Ctx, StatedIn(lowerer, s)))
+	schemaObject := componentSchema(t, lowerer, "T")
+	require.Equal(t, []bool{false, true}, foldingAllOfEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject)))
 
-	schemaStatement := lowerer.Ctx.Statements().Read(StatedIn(lowerer, s))
+	schemaStatement := lowerer.Ctx.Statements().Read(StatedIn(lowerer, schemaObject))
 	schemaStatement.AllOf, schemaStatement.Entries = nil, nil
-	assert.Equal(t, []bool{false, true}, foldingAllOfEntries(lowerer.Ctx, StatedIn(lowerer, s)), "the second ask reads what the first read")
+	assert.Equal(t, []bool{false, true}, foldingAllOfEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject)), "the second ask reads what the first read")
 }
 
 // TestLendingEntries_LendsEachEntryOnce pins what a use of a wide composition
@@ -197,13 +197,13 @@ func TestReadAllOfEntryFolding_RendersEachValueOnce(t *testing.T) {
 			fmt.Fprintf(&src, "        - {description: d%d}\n", i)
 		}
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(src.String()))
-		s := componentSchema(t, lowerer, "T")
+		schemaObject := componentSchema(t, lowerer, "T")
 		var stats runtime.MemStats
 		least := uint64(math.MaxUint64)
 		for range 3 {
 			runtime.ReadMemStats(&stats)
 			before := stats.TotalAlloc
-			read := readAllOfEntryFolding(lowerer.Ctx, StatedIn(lowerer, s))
+			read := readAllOfEntryFolding(lowerer.Ctx, StatedIn(lowerer, schemaObject))
 			runtime.ReadMemStats(&stats)
 			least = min(least, stats.TotalAlloc-before)
 			require.Len(t, read.entryFoldsIntoPosition, later+1)
@@ -227,8 +227,8 @@ func TestRead_AFoldedEntryCostsItsOwnEntries(t *testing.T) {
 			fmt.Fprintf(&src, "        - {x-k%d: 1}\n", i)
 		}
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(src.String()))
-		s := componentSchema(t, lowerer, "T")
-		site := Use{FoldedAllOfEntries: positionFoldedEntries(lowerer.Ctx, StatedIn(lowerer, s), at, ir.TypeRef{})}.Site(StatedIn(lowerer, s))
+		schemaObject := componentSchema(t, lowerer, "T")
+		site := Use{FoldedAllOfEntries: positionFoldedEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), at, ir.TypeRef{})}.Site(StatedIn(lowerer, schemaObject))
 		require.Len(t, site.FoldedAllOfEntries, flattenedEntryCount)
 		var stats runtime.MemStats
 		least := uint64(math.MaxUint64)
@@ -319,14 +319,14 @@ func TestAdmissionReader_ASchemaIsWithinItself(t *testing.T) {
 func TestAdmissionReader_ARememberedSetStillSpends(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    E: {type: string, enum: [a, b]}\n"))
-	s := componentSchema(t, lowerer, "E")
+	schemaObject := componentSchema(t, lowerer, "E")
 	first := newAdmissionReader(lowerer.Ctx)
-	first.written(StatedIn(lowerer, s), first.nullable)
+	first.written(StatedIn(lowerer, schemaObject), first.nullable)
 	require.False(t, first.incomplete())
 
 	short := newAdmissionReader(lowerer.Ctx)
 	short.members = budget.New(budget.AtMost(1))
-	assert.Empty(t, short.written(StatedIn(lowerer, s), short.nullable).values, "a set past the budget is not read at all")
+	assert.Empty(t, short.written(StatedIn(lowerer, schemaObject), short.nullable).values, "a set past the budget is not read at all")
 	assert.True(t, short.incomplete())
 }
 
@@ -336,11 +336,11 @@ func TestAdmissionReader_ARememberedSetStillSpends(t *testing.T) {
 func TestAdmissionReader_AnUnreadableSetIsRememberedAsUnread(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    E: {type: string, enum: [a, b]}\n"))
-	s := componentSchema(t, lowerer, "E")
-	s.GetEnum()[0].Kind = 0
+	schemaObject := componentSchema(t, lowerer, "E")
+	schemaObject.GetEnum()[0].Kind = 0
 	for range 2 {
 		admissionReader := newAdmissionReader(lowerer.Ctx)
-		admissionReader.written(StatedIn(lowerer, s), admissionReader.nullable)
+		admissionReader.written(StatedIn(lowerer, schemaObject), admissionReader.nullable)
 		assert.False(t, admissionReader.incomplete(), "the unreadable set cuts nothing")
 	}
 }
@@ -362,11 +362,11 @@ func TestChooseConjunctToLowerFrom_WalksOnlyTheSetItNarrows(t *testing.T) {
 		}
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    En: {type: string, enum: ["+target.String()+"]}\n"+
 			"    T: {allOf: [{$ref: '#/components/schemas/En'}, {enum: ["+narrowed.String()+"]}]}\n"))
-		s := componentSchema(t, lowerer, "T")
+		schemaObject := componentSchema(t, lowerer, "T")
 		admissionReader := newAdmissionReader(lowerer.Ctx)
 		total := 0
 		admissionReader.walked = func(n int) { total += n }
-		conjuncts, _ := admissionReader.conjuncts(StatedIn(lowerer, s), allOfEntries(lowerer.Ctx, StatedIn(lowerer, s), ""), false)
+		conjuncts, _ := admissionReader.conjuncts(StatedIn(lowerer, schemaObject), allOfEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), ""), false)
 		principal := admissionReader.chooseConjunctToLowerFrom(conjuncts, []*conjunct{&conjuncts[1]})
 		require.NotNil(t, principal.entry)
 		require.Nil(t, statement.ParsedAt(principal.entry.schema).GetSchema().Ref, "the narrowing is elected")

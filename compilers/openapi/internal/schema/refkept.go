@@ -889,8 +889,8 @@ func (k outcomeKeeps) reportCutRead(loweringContext lowering.Ctx, diags []ir.Dia
 // for.
 func (k outcomeKeeps) isCutConjunctReport(pointer jsontext.Pointer) func(ir.Diagnostic) bool {
 	entries := string(pointer) + "/allOf/"
-	return func(d ir.Diagnostic) bool {
-		return d.Severity == ir.SeverityInfo && d.Code == diag.DegradedConstruct && strings.HasPrefix(string(d.Provenance.Pointer), entries)
+	return func(diagnostic ir.Diagnostic) bool {
+		return diagnostic.Severity == ir.SeverityInfo && diagnostic.Code == diag.DegradedConstruct && strings.HasPrefix(string(diagnostic.Provenance.Pointer), entries)
 	}
 }
 

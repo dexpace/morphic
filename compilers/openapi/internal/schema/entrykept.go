@@ -259,7 +259,7 @@ func readsElsewhere(loweringContext lowering.Ctx, comp allOfComposition, allOfEn
 	}) && !readsAtPosition(loweringContext, allOfEntryValue)
 }
 
-// keptUnionReason is the reason u, a union the conjunction of schema writes
+// keptUnionReason is the reason union, a union the conjunction of schema writes
 // that a node keeps verbatim, is kept under, as one written beside the allOf
 // would be (docs/compilers/openapi.md#union-beside-structure): where the union
 // the conjunction elects is kept beside its body, every union is kept as that
@@ -267,11 +267,11 @@ func readsElsewhere(loweringContext lowering.Ctx, comp allOfComposition, allOfEn
 // conjunction electing none, is validation logic where its branches declare no
 // shape against the body, and degraded where they do
 // (docs/compilers/openapi.md#competing-keywords).
-func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, u conjunctionUnion) ir.UnmodeledReason {
+func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, union conjunctionUnion) ir.UnmodeledReason {
 	if reason, kept := loweredUnionKeptReason(loweringContext, schema); kept {
 		return reason
 	}
-	if setsDeclareShape(loweringContext, schema, u.branches()) {
+	if setsDeclareShape(loweringContext, schema, union.branches()) {
 		return ir.ReasonDegradedLowering
 	}
 	return ir.ReasonValidationOnly

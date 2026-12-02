@@ -567,8 +567,8 @@ func TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItJoins(t *testing.T) {
 	t.Parallel()
 	set := func(keys ...string) admitted {
 		values := map[string]kindSet{}
-		for _, k := range keys {
-			values[k] = kindString
+		for _, key := range keys {
+			values[key] = kindString
 		}
 		return admitted{kinds: kindString, fixed: true, values: values}
 	}

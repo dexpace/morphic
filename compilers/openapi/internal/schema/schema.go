@@ -623,7 +623,7 @@ func (d dispatch) composing() dispatch {
 	if d.lowered == "allOf" {
 		return d
 	}
-	return dispatch{lowered: "allOf", skipped: slices.DeleteFunc(append([]string{d.lowered}, d.skipped...), func(f string) bool { return f == "allOf" })}
+	return dispatch{lowered: "allOf", skipped: slices.DeleteFunc(append([]string{d.lowered}, d.skipped...), func(family string) bool { return family == "allOf" })}
 }
 
 // lowersTypeArray reports whether s, written at pointer, lowers by its type list
@@ -860,7 +860,7 @@ func (d dispatch) handled() keySet {
 // whose principal is no entry lowers. allOf is the last of familyOrder, so it
 // wins only where no other family is written.
 func (d dispatch) besideAllOf() dispatch {
-	out := dispatch{skipped: slices.DeleteFunc(slices.Clone(d.skipped), func(f string) bool { return f == "allOf" })}
+	out := dispatch{skipped: slices.DeleteFunc(slices.Clone(d.skipped), func(family string) bool { return family == "allOf" })}
 	if d.lowered != "allOf" {
 		out.lowered = d.lowered
 	}

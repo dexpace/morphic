@@ -312,14 +312,14 @@ func magnitude(lit string) (power, digits string) {
 func shifted(exponent string, offset int64) string {
 	exponent = strings.TrimPrefix(exponent, "+")
 	long := strings.TrimLeft(strings.TrimPrefix(exponent, "-"), "0")
-	e, err := strconv.ParseInt(cmp.Or(exponent, "0"), 10, 64)
+	exponentValue, err := strconv.ParseInt(cmp.Or(exponent, "0"), 10, 64)
 	switch {
 	case len(long) >= 19 && exponent[0] != '-':
 		return plus(long, offset)
 	case len(long) >= 19, err != nil:
-		e = 0
+		exponentValue = 0
 	}
-	return strconv.FormatInt(e+offset, 10)
+	return strconv.FormatInt(exponentValue+offset, 10)
 }
 
 // plus returns n, the digits of a number past |offset|, plus offset, carrying
@@ -329,12 +329,12 @@ func plus(n string, offset int64) string {
 	out := []byte(n)
 	carry := offset
 	for i := len(out) - 1; i >= 0 && carry != 0; i-- {
-		d := int64(out[i]-'0') + carry
-		carry = d / 10
-		if d%10 < 0 {
+		digit := int64(out[i]-'0') + carry
+		carry = digit / 10
+		if digit%10 < 0 {
 			carry--
 		}
-		out[i] = byte('0' + d - carry*10)
+		out[i] = byte('0' + digit - carry*10)
 	}
 	return strings.TrimLeft(string(out), "0")
 }

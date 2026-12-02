@@ -349,8 +349,8 @@ func requireKeptWithoutExtension(
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, pointer),
 			`extension "`+name+`" could not be serialized`, "the extension reports itself at %s", pointer)
 	}
-	others := slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool {
-		return d.Severity == ir.SeverityWarning && strings.Contains(d.Message, "could not be serialized")
+	others := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+		return diagnostic.Severity == ir.SeverityWarning && strings.Contains(diagnostic.Message, "could not be serialized")
 	})
 	assert.Empty(t, cmp.Diff(withoutExtensionDiags, others, cmpopts.EquateEmpty()), "what holds it is reported as without the extension")
 	assert.Empty(t, cmp.Diff(withoutExtension.Types, doc.Types, cmpopts.EquateEmpty()), "what holds it is kept as without the extension")

@@ -276,8 +276,8 @@ func TestDiscriminatorSettlement_LeavesEverySupertypeEdge(t *testing.T) {
 	before := map[ir.TypeID]edges{}
 	for _, name := range []string{"Pet", "Cat", "Dog", "Animal", "Mix", "Holder"} {
 		if model, ok := lowerer.Types.Node(componentID(name)); ok {
-			if m, isModel := model.(*ir.Model); isModel {
-				before[m.ID] = edges{base: m.Base, mixins: slices.Clone(m.Mixins), implement: slices.Clone(m.Implements)}
+			if model, isModel := model.(*ir.Model); isModel {
+				before[model.ID] = edges{base: model.Base, mixins: slices.Clone(model.Mixins), implement: slices.Clone(model.Implements)}
 			}
 		}
 	}

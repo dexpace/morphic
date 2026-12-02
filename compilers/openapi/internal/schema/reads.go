@@ -83,10 +83,10 @@ func scalarTypeRead(schema *statement.Schema) keySet {
 // keepTextBounds).
 func boundsRead(schema *statement.Schema, held kindSet, unmodeled ir.Unmodeled) keySet {
 	var out keySet
-	for _, k := range declaredConstraints(schema) {
-		_, kept := unmodeled[annotation.EntryKey("", k)]
-		if taken(held, k) || refusedCount(schema, k) || kept {
-			out |= keyBit(k)
+	for _, key := range declaredConstraints(schema) {
+		_, kept := unmodeled[annotation.EntryKey("", key)]
+		if taken(held, key) || refusedCount(schema, key) || kept {
+			out |= keyBit(key)
 		}
 	}
 	return out
@@ -123,9 +123,9 @@ func countsAttempted(schema *statement.Schema, held kindSet) keySet {
 // count a field states (keptCount).
 func collectionReads(schema *statement.Schema) keySet {
 	out := keyBit("uniqueItems")
-	for _, k := range []string{"minItems", "maxItems"} {
-		if !keptCount(schema, k, countOf(schema, k)) {
-			out |= keyBit(k)
+	for _, key := range []string{"minItems", "maxItems"} {
+		if !keptCount(schema, key, countOf(schema, key)) {
+			out |= keyBit(key)
 		}
 	}
 	return out

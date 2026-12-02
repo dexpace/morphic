@@ -88,7 +88,7 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 			if name == "a format beside" {
 				infos = 1 // the format, which no set is
 			}
-			assert.Len(t, slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool { return d.Severity != ir.SeverityInfo }), infos,
+			assert.Len(t, slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool { return diagnostic.Severity != ir.SeverityInfo }), infos,
 				"no entry reports a set: %+v", diags)
 			enum, ok := typeByName(doc, "S").(*ir.Enum)
 			require.True(t, ok, "the closed empty enum: got %T", typeByName(doc, "S"))
