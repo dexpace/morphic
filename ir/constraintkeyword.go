@@ -49,7 +49,7 @@ const (
 )
 
 // ConstraintKeywords yields every [ConstraintKeyword] once, in their fixed
-// order: ConstraintKeywordMin first, ConstraintKeywordPatternMessage last.
+// order.
 func ConstraintKeywords() iter.Seq[ConstraintKeyword] {
 	return func(yield func(ConstraintKeyword) bool) {
 		for keyword := ConstraintKeywordMin; keyword <= ConstraintKeywordPatternMessage; keyword++ {
@@ -102,8 +102,8 @@ func (keyword ConstraintKeyword) String() string {
 
 // keywordSlot is where a [Constraints] stores one keyword, exactly one of a
 // number's, a count's or a text's, and how two values of it intersect: a
-// number or a count by its function, which returns the value saying what both
-// say and false where no one value does, and a text only where both are one.
+// number or a count by its function, false where no one value says what both
+// do, and a text only where both are one.
 type keywordSlot struct {
 	number             **BigVal
 	count              **int64

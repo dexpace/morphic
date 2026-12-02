@@ -68,9 +68,8 @@ func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *Ali
 
 // Fresh returns a reader over the same types that has read no node and no
 // model, for the next span of calls of a caller whose models change between
-// spans, as a compiler's do while it settles their members. It shares what
-// reader holds of alias chains, enums' members and patterns, which settling no
-// model changes.
+// spans. It shares what reader holds of alias chains, enums' members and
+// patterns, which settling no model changes.
 func (reader *ValueAdmissionReader) Fresh() *ValueAdmissionReader {
 	fresh := &ValueAdmissionReader{node: reader.node, aliasChains: reader.aliasChains, sourceFormats: reader.sourceFormats,
 		chains: reader.chains, nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{},
@@ -205,8 +204,7 @@ func (call *admissionCall) take() bool {
 }
 
 // judgeRef judges the value node value, depth levels into the value, against
-// the type ref names: null against ref and the top type, what an alias chain
-// adds to the type it ends on, and that type.
+// the type ref names.
 func (call *admissionCall) judgeRef(ref TypeRef, value *Value, depth int) admissionAnswer {
 	judged, end, endLeftToJudge := call.throughChain(ref, value, depth)
 	if !endLeftToJudge {
@@ -216,10 +214,8 @@ func (call *admissionCall) judgeRef(ref TypeRef, value *Value, depth int) admiss
 }
 
 // throughChain judges what ref and its alias chain decide of value, and
-// returns the type the chain ends on and true where that type is left to
-// judge: not where depth passes maxAdmitsDepth, ref admits null, or the chain
-// is cyclic or ends on a type the registry does not hold. The top type, at the
-// end, admits null whatever ref says.
+// returns the type the chain ends on and whether that type is left to judge.
+// The top type, at the end, admits null whatever ref says.
 func (call *admissionCall) throughChain(ref TypeRef, value *Value, depth int) (admissionAnswer, TypeID, bool) {
 	if depth > maxAdmitsDepth {
 		return undecided(), "", false

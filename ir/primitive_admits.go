@@ -36,15 +36,11 @@ const (
 )
 
 // PrimitiveAdmits judges whether value is a value of the primitive kind
-// primitiveKind, exactly, the one primitive admission check: a bounded read of
-// a number rather than a conversion, so an exponent no machine type holds is
-// refused, not overflowed. An IEEE 754 kind, a binary float or decimal128,
-// admits the infinities and NaN too. It answers unknown for a kind it holds no
-// judge of: bytes, whose values an encoding writes, and a kind ir does not
-// declare.
-//
-// A null is not judged here: whether null is a value depends on the
-// reference's nullability, not on a kind.
+// primitiveKind, exactly: a bounded read of a number rather than a conversion,
+// so an exponent no machine type holds is refused, not overflowed. An IEEE 754
+// kind admits the infinities and NaN too. It answers unknown for bytes, whose
+// values an encoding writes, and a kind ir does not declare. A null is not
+// judged here: the reference's nullability decides it.
 func PrimitiveAdmits(primitiveKind PrimitiveKind, value Value) Admission {
 	switch primitiveKind {
 	case PrimitiveAny:
@@ -125,8 +121,8 @@ func inRange(value Value, lo, hi BigVal) bool {
 	return ok && lowErr == nil && highErr == nil && decimal.IsInt() && decimal.Cmp(low) >= 0 && decimal.Cmp(high) <= 0
 }
 
-// isNonFinite reports whether a value of kind is an infinity or NaN, which the
-// IEEE 754 kinds alone hold (docs/ir/primitives.md#containment).
+// isNonFinite reports whether a value of kind is an infinity or NaN
+// (docs/ir/primitives.md#containment).
 func isNonFinite(kind ValueKind) bool {
 	return kind == ValueInfinity || kind == ValueNegativeInfinity || kind == ValueNaN
 }
@@ -151,10 +147,9 @@ func admitsDecimal128(value Value) bool {
 }
 
 // admitsFloat reports whether value is an infinity or NaN, or a number that
-// rounds to a finite value of a binary float of the given width, which strconv
-// settles exactly: rounding is allowed, as OpenAPI floats round, and a
-// magnitude at or past the point where round-to-nearest overflows is a range
-// error. The float it returns is not kept, so no value passes through one.
+// rounds to a finite value of a binary float of the given width: rounding is
+// allowed, as OpenAPI floats round. The float strconv returns is not kept, so
+// no value passes through one.
 func admitsFloat(value Value, bits int) bool {
 	if isNonFinite(value.Kind) {
 		return true
