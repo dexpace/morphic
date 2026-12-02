@@ -504,10 +504,10 @@ func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Refere
 // the schema or an inline allOf entry. A name declared more than once is one
 // part, at its first declaration's place, with every declaration kept
 // (dedupeParts). The allOf entries are the lowering's own
-// (statement.Statement.Entries); a $ref branch and a union branch are followed here,
-// up to maxPartRefHops. partVisits records the fewest hops each target was entered at,
-// so one met again by no shorter path yields no parts, and the bounds that cut
-// the walk.
+// (statement.Statement.Entries); a $ref branch and a union branch are followed
+// here, up to maxPartRefHops. partVisits records the fewest hops each target
+// was entered at, so one met again by no shorter path yields no parts, and the
+// bounds that cut the walk.
 func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisits partVisits) partWalk {
 	oasSchema := schemaOf(partVisits.c.Bindings(), js)
 	if oasSchema == nil || hops > maxPartRefHops {
