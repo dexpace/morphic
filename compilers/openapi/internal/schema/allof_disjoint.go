@@ -342,7 +342,7 @@ func toldWhereWritten(loweringContext lowering.Ctx, schemaStatement *statement.S
 	for step := range refChain(loweringContext, schemaStatement) {
 		written := step.statement
 		if step.from != nil && (written == nil || !admitsNoValue(loweringContext, conjunctAtom{admits: admissionOf(loweringContext, written).admits, schemaStatement: written})) {
-			return false
+			break
 		}
 		switch {
 		case written.Truth.ReadsFalse():

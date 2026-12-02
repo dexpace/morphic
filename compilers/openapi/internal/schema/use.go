@@ -368,7 +368,7 @@ func (u *Use) appendFallbackChainRun(loweringContext lowering.Ctx, schemaStateme
 	for step := range refChain(loweringContext, schemaStatement) {
 		written := step.statement
 		if written == nil || written.Truth != statement.Stated {
-			return nil, false
+			break
 		}
 		at := placeOf(loweringContext, written)
 		if written.Ref == nil || writesMoreThanRef(written.Schema) {

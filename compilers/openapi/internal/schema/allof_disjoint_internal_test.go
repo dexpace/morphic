@@ -36,13 +36,14 @@ func aliasChain(name string, n int, last string) string {
 // null satisfies and another type beside a union none of whose branches it
 // admits, each also through a chain of $refs, one the bindings resolve read to
 // its end however long; and which do not: a type beside a $ref to another
-// kind, and `true`, which admits everything.
+// kind, a $ref to a schema admitting a value, and `true`, which admits
+// everything.
 func TestToldWhereWritten_ReadsWhatSaysASchemaAdmitsNothing(t *testing.T) {
 	t.Parallel()
 	rows := map[string]bool{
 		"F": true, "S": true, "K": true, "E": true, "D": true, "AliasS": true, "AliasF": true,
 		"Short0": true, "U": true, "AliasU": true, "W": true, "AliasW": true, "Str": false, "Beside": false, "Long0": true,
-		"T": false,
+		"AliasStr": false, "T": false,
 	}
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    F: false
     T: true
@@ -58,6 +59,7 @@ func TestToldWhereWritten_ReadsWhatSaysASchemaAdmitsNothing(t *testing.T) {
     W: {type: string, anyOf: [{type: integer}, {type: boolean}]}
     AliasW: {$ref: '#/components/schemas/W'}
     Beside: {$ref: '#/components/schemas/Str', type: object}
+    AliasStr: {$ref: '#/components/schemas/Str'}
 `+aliasChain("Short", maxAdmissionReads-1, "F")+aliasChain("Long", maxAdmissionReads, "F")))
 	for name, want := range rows {
 		schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
