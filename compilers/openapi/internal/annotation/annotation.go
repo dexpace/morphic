@@ -419,7 +419,7 @@ func subObjectKeys(schema *statement.Schema, hints *ir.XMLHints, pointer jsontex
 		kept, extDiags := SchemaExtensions(ext, doc, owner, keyword)
 		out = MergeUnmodeled(out, kept)
 		reports = append(reports, ReportsOf("", extDiags...)...)
-		reports = append(reports, unknownKeysNamed(&out, unknown, node, doc, owner, keyword, taken...)...)
+		reports = append(reports, UnknownKeysNamed(&out, unknown, node, doc, owner, keyword, taken...)...)
 	}
 	if xml := schema.XML(); xml != nil {
 		taken, xmlReports := applyNodeType(&out, hints, xml, doc, pointer+ids.Ptr("xml"))
@@ -449,7 +449,7 @@ func DiscriminatorKeys(schema *statement.Schema, pointer jsontext.Pointer, doc p
 	}
 	owner := pointer + ids.Ptr("discriminator")
 	out, diags := SchemaExtensions(discriminator.Extensions, doc, owner, "discriminator")
-	return out, append(ReportsOf("", diags...), unknownKeysNamed(&out, discriminator.Unknown, discriminator.Node, doc, owner, "discriminator")...)
+	return out, append(ReportsOf("", diags...), UnknownKeysNamed(&out, discriminator.Unknown, discriminator.Node, doc, owner, "discriminator")...)
 }
 
 // applyNodeType places the nodeType the XML object xml writes on hints, which

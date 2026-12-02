@@ -17,7 +17,7 @@ import (
 // kinds themselves, so the position is the top type keeping its allOf whole;
 // or there are more than maxRefinedConjuncts, so what the conjuncts say
 // decides (cutRead). An entry reading false leaves the composition, which
-// keeps it (applyFalseEntries).
+// keeps it (claimFalseEntries).
 func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, one bool) decision {
 	switch {
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):

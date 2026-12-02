@@ -29,7 +29,7 @@ type boundHomes struct {
 	// verbatim, its value text of another kind (boundRoot.ownKept), as its
 	// build and the keepers of its voices keep them; heldText those the node
 	// or carrier holding the position's bounds over such a value keeps itself
-	// (keepHeldText), which it reads; root what that text is of.
+	// (heldTextKept), which it reads; root what that text is of.
 	otherText, heldText keySet
 	root                boundRoot
 	// textKeeps is the value bounds a type list's variant carrying text of

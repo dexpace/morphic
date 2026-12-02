@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
@@ -73,35 +72,62 @@ func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOf
 	}
 }
 
-// holdBuiltAround takes off built.node what the build of the inline principal
-// schema, written at pointer, kept on it, each entry claimed by its writer, the
-// principal where written under pointer, with the reports the build drew of it,
-// taken out of diags, so the node settles them with every other writer's.
-func holdBuiltAround(loweringContext lowering.Ctx, st stand, built *builtPosition, pointer jsontext.Pointer, diags []ir.Diagnostic) []ir.Diagnostic {
-	unmodeled := &built.node.Common().Unmodeled
-	if len(*unmodeled) == 0 {
-		return diags
+// claimBuilt claims on claims, the ledger of the node standing where st says,
+// each entry of kept, what the build of the schema written at pointer keeps on
+// that node, with the reports its keeping paired with its key, and returns the
+// reports of none. Each entry's writer claims it: on an inline principal's
+// node, the allOf entry written at or above it, else the position (writerOf);
+// on the schema's own node, the position. The build reports what it kept
+// wherever it is kept, so the report of an entry kept whole names it not again
+// (docs/compilers/openapi.md#allof-inline-residue).
+func claimBuilt(loweringContext lowering.Ctx, st stand, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer, kept ir.Unmodeled,
+	keptReports annotation.KeptReports,
+) []ir.Diagnostic {
+	reports, rest := keyedReports(kept, keptReports)
+	diags := keptReports.Diagnostics()
+	var comp allOfComposition
+	if st.of != nil {
+		comp = allOfEntries(loweringContext, st.of, st.at)
 	}
-	comp := allOfEntries(loweringContext, st.of, st.at)
-	reports, rest := reportsByKey(*unmodeled, diags)
-	for _, key := range reportOrder(*unmodeled, reports, len(diags)) {
-		entry := (*unmodeled)[key]
-		site := writerOf(comp, entry.Provenance.Pointer, pointer)
-		if i, listed := site.Order.Entry(); listed {
-			built.claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
+	for _, key := range reportOrder(kept, reports, len(diags)) {
+		entry := kept[key]
+		site := positionSite(st.pointer(pointer))
+		if st.of != nil {
+			site = writerOf(comp, entry.Provenance.Pointer, pointer)
 		}
-		// The build reports what it kept wherever it is kept, so the report of
-		// an entry kept whole names it not again
-		// (docs/compilers/openapi.md#allof-inline-residue).
+		if i, listed := site.Order.Entry(); listed {
+			claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
+		}
 		claim := claimOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
 		claim.Provenance, claim.Source = entry.Provenance, annotation.KeptByBuild{}
 		for _, i := range reports[key] {
 			claim.Report = append(claim.Report, diags[i])
 		}
-		built.claims.Add(claim)
+		claims.Add(claim)
 	}
-	*unmodeled = nil
 	return rest
+}
+
+// builtKeeps is where the build of the schema written at pointer keeps what
+// no field of the node standing where st says holds: on the node itself where
+// it stands for its own schema, which keeps immediately as keepAround does,
+// else claimed on claims, the ledger the frame owning the node settles.
+type builtKeeps struct {
+	claims  *annotation.KeptKeywordClaims
+	pointer jsontext.Pointer
+	st      stand
+}
+
+// keep runs write, one keeping of the build, on unmodeled, the node's own
+// Unmodeled, or on a scratch it claims (claimBuilt), and returns the reports
+// it claimed with no entry.
+func (k builtKeeps) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, write func(*ir.Unmodeled) annotation.KeptReports) []ir.Diagnostic {
+	if k.st.of == nil {
+		return write(unmodeled).Diagnostics()
+	}
+	var kept ir.Unmodeled
+	reports := write(&kept)
+	return claimBuilt(loweringContext, k.st, k.claims, k.pointer, kept, reports)
 }
 
 // writerOf returns the writing site of what is written at at, among the
@@ -122,37 +148,6 @@ func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.
 	default:
 		return entrySiteAt(comp, comp.entries[best].pointer, annotation.WritesBeside)
 	}
-}
-
-// reportsKept reports whether diagnostic reports what is kept at at under
-// keyword: it is drawn there, or at the schema writing it naming keyword.
-func reportsKept(diagnostic ir.Diagnostic, at jsontext.Pointer, keyword string) bool {
-	where := diagnostic.Provenance.Pointer
-	return where == at || where == at.Parent() && namesWord(diagnostic.Message, keyword)
-}
-
-// namesWord reports whether message names word whole, bounded by no letter,
-// digit or keyword character.
-func namesWord(message, word string) bool {
-	if word == "" {
-		return false
-	}
-	for from := 0; ; {
-		i := strings.Index(message[from:], word)
-		if i < 0 {
-			return false
-		}
-		start, end := from+i, from+i+len(word)
-		if (start == 0 || !wordByte(message[start-1])) && (end == len(message) || !wordByte(message[end])) {
-			return true
-		}
-		from = start + 1
-	}
-}
-
-// wordByte reports whether b may be part of a keyword.
-func wordByte(b byte) bool {
-	return b == '$' || b == '-' || b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
 // keyWrittenAlike reports whether a and b write key with one value, as the

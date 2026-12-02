@@ -224,7 +224,7 @@ func UnknownKeysIn(unmodeled *ir.Unmodeled, model any, doc provenance.Doc, owner
 // lowering ran last. taken lists keys a reader placed in a field (TakeString).
 func UnknownKeysUnder(unmodeled *ir.Unmodeled, model any, doc provenance.Doc, owner jsontext.Pointer, scope string, taken ...string) []ir.Diagnostic {
 	keys, root := undeclaredKeys(model)
-	return UnknownKeysNamed(unmodeled, keys, root, doc, owner, scope, taken...)
+	return UnknownKeysNamed(unmodeled, keys, root, doc, owner, scope, taken...).Diagnostics()
 }
 
 // UnknownKeysNamed is UnknownKeysUnder for an object whose model keeps no
@@ -236,16 +236,8 @@ func UnknownKeysUnder(unmodeled *ir.Unmodeled, model any, doc provenance.Doc, ow
 // rather than recording it as undeclared, so the object's census is empty
 // however much the document wrote (docs/parser-library.md#embedded-map-keys).
 // Its leftovers are graded as any undeclared key is, because UnknownKeysUnder
-// delegates here.
+// delegates here. Each report is paired with the key of the entry it reports.
 func UnknownKeysNamed(unmodeled *ir.Unmodeled, keys []string, root *yaml.Node,
-	doc provenance.Doc, owner jsontext.Pointer, scope string, taken ...string,
-) []ir.Diagnostic {
-	return unknownKeysNamed(unmodeled, keys, root, doc, owner, scope, taken...).Diagnostics()
-}
-
-// unknownKeysNamed is UnknownKeysNamed, each report paired with the key of
-// the entry it reports.
-func unknownKeysNamed(unmodeled *ir.Unmodeled, keys []string, root *yaml.Node,
 	doc provenance.Doc, owner jsontext.Pointer, scope string, taken ...string,
 ) KeptReports {
 	_, reports := census(unmodeled, keys, root, doc, owner, scope, keyClass{skip: taken})
