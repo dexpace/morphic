@@ -4383,8 +4383,10 @@ over a string and an object. Such a schema lowers as any composition does
 warning at the composing schema, saying no value satisfies its conjuncts together, naming each one
 that narrows the instance types by its path from the schema, with what it states, saying what the
 schema lowered as, with the unions it keeps verbatim where no branch of the union its conjunction
-elects lives ([`union-beside-structure`](#union-beside-structure) shape 4), and asking for one of them to be
-removed or corrected. It lists the keywords
+elects lives ([`union-beside-structure`](#union-beside-structure) shape 4), or, where it lowers to the
+closed model of the bottom, the `oneOf` and `anyOf` it writes itself, each kept under its keyword as
+the union reading keeps it, and asking for one of them to be removed or corrected. A union so named
+draws no report of its own there, as validation logic or a degraded lowering. It lists the keywords
 beside the `allOf` first, the `type`, the value set, the `$ref`, the `oneOf` and the `anyOf`, then
 each entry in pointer order, an entry before its own keywords; a value set is named by its members,
 read through each `$ref` it is written behind, an `enum` by its first five and a count of the rest, a
@@ -4484,6 +4486,7 @@ as above.
 - Cases: `allof-disjoint-conjuncts`
 - Codes: `openapi/unsatisfiable-schema`
 - Tests: `e2e.TestUnsatisfiableSchema_EachFindingOfNoInstanceTakesItsOwnCode`,
+  `schema.TestUnion_ABottomKeepingAUnionDrawsOneFindingSayingSo`,
   `e2e.TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten`,
   `e2e.TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth`,
   `schema.TestUnion_TwoUnionsAloneSharingNoValueWarnOnceWhereverWritten`,

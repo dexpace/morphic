@@ -268,10 +268,15 @@ const (
 func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	st stand,
 ) (builtPosition, []ir.Diagnostic) {
+	position, at := st.position(schema), st.pointer(pointer)
 	beside := func(reason ir.UnmodeledReason, why string) (builtPosition, []ir.Diagnostic) {
+		if unionsFolded(loweringContext, position) {
+			// The warning that no value satisfies the position says it keeps
+			// the union, its one report.
+			why = ""
+		}
 		return lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, reason, keptUnionsWhy(schema, why), st)
 	}
-	position, at := st.position(schema), st.pointer(pointer)
 	unionAtValue, _ := electedUnionAt(loweringContext, position, at)
 	switch how := classifyUnionSiblings(loweringContext, position, at); how {
 	case unionDistributed, unionSplitByKind:
@@ -364,21 +369,41 @@ func reportsNoValue(loweringContext lowering.Ctx, schema *statement.Schema) bool
 }
 
 // keptDeadUnions is what a report that no value satisfies schema adds where
-// schema keeps the unions its conjunction writes verbatim, no branch of the
-// one it elects living: each, by its path from schema, kept on schema's node
-// where schema writes it (lowerNoLiveUnion, keepOwnUnions) and as an entry's
-// own where an inline entry of its allOf does (foldedUnionWhy); and nothing
-// otherwise.
+// schema keeps the unions its conjunction writes verbatim: where no branch of
+// the one it elects lives, each, by its path from schema, kept on schema's
+// node where schema writes it (lowerNoLiveUnion, keepOwnUnions) and as an
+// entry's own where an inline entry of its allOf does (foldedUnionWhy); at
+// the bottom, which keeps each entry whole (composeBottom), each schema
+// writes itself; and nothing otherwise.
 func keptDeadUnions(loweringContext lowering.Ctx, schema *statement.Schema) string {
 	c := readConjunction(loweringContext, schema)
-	if c.elected < 0 || readElectedUnion(loweringContext, schema).standing != unionLeavesNoBranch {
+	var paths []string
+	switch {
+	case c.elected >= 0 && readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
+		for _, union := range c.unions {
+			paths = append(paths, strings.TrimPrefix(string(union.rel)+"/"+union.keyword, "/"))
+		}
+	case bottomAt(loweringContext, schema):
+		paths = slices.DeleteFunc([]string{"oneOf", "anyOf"}, func(keyword string) bool { return !hasKey(schema, keyword) })
+	}
+	if len(paths) == 0 {
 		return ""
 	}
-	paths := make([]string, 0, len(c.unions))
-	for _, union := range c.unions {
-		paths = append(paths, strings.TrimPrefix(string(union.rel)+"/"+union.keyword, "/"))
-	}
 	return ", its " + strings.Join(paths, " and ") + " kept verbatim under Unmodeled"
+}
+
+// keepValidationOnlyUnion keeps the union schema, written at pointer, writes
+// under keyword as validation logic: reported as a validation-only keyword,
+// but where the warning that no value satisfies schema says it keeps it
+// (unionsFolded), which is its one report.
+func keepValidationOnlyUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
+	pointer jsontext.Pointer,
+) []ir.Diagnostic {
+	if !unionsFolded(loweringContext, schema) {
+		return preserveValidationOnlyKeyword(loweringContext, unmodeled, schema, keyword, pointer)
+	}
+	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonValidationOnly, pointer)
+	return diags
 }
 
 // foldedUnionWhy is the why of the unions holder, an inline entry of schema's
@@ -456,7 +481,7 @@ func keepOwnUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 			continue
 		}
 		if keptUnionReason(loweringContext, schema, conjunctionUnion{holder: schema, keyword: key}) == ir.ReasonValidationOnly {
-			diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, schema, key, pointer)...)
+			diags = append(diags, keepValidationOnlyUnion(loweringContext, unmodeled, schema, key, pointer)...)
 			continue
 		}
 		ok, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, key, ir.ReasonDegradedLowering, pointer)

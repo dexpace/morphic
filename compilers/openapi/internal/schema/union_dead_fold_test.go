@@ -57,3 +57,53 @@ func TestUnion_NoLiveBranchDrawsOneFindingSayingWhatItKeeps(t *testing.T) {
 		}
 	}
 }
+
+// TestUnion_ABottomKeepingAUnionDrawsOneFindingSayingSo pins that a position
+// whose conjuncts share no value and lowers to the bottom, keeping a union it
+// writes itself, draws one finding: the warning that no value satisfies it,
+// saying it keeps the union, whether the union is kept as validation logic
+// or as a degraded lowering, and no info of the union's own at the position,
+// at a component and at a property alike
+// (docs/compilers/openapi.md#allof-disjoint-conjuncts).
+func TestUnion_ABottomKeepingAUnionDrawsOneFindingSayingSo(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Bad: {allOf: [{type: string}, {type: integer}]}
+    BesideRef: {$ref: '#/components/schemas/Bad', anyOf: [{type: boolean}]}
+    BesideAllOf: {allOf: [{$ref: '#/components/schemas/Bad'}], oneOf: [{type: boolean}]}
+    Typed: {type: string, allOf: [{type: integer}], oneOf: [{type: object}, {type: array}]}
+    Formats: {type: string, allOf: [{type: integer}], oneOf: [{format: uuid}, {format: date}]}
+    Holder: {type: object, properties: {p: {$ref: '#/components/schemas/Bad', anyOf: [{type: boolean}]}}}
+`))
+	for at, tc := range map[string]struct {
+		keyword string
+		reason  ir.UnmodeledReason
+	}{
+		"/components/schemas/BesideRef":           {"anyOf", ir.ReasonValidationOnly},
+		"/components/schemas/BesideAllOf":         {"oneOf", ir.ReasonValidationOnly},
+		"/components/schemas/Typed":               {"oneOf", ir.ReasonValidationOnly},
+		"/components/schemas/Formats":             {"oneOf", ir.ReasonDegradedLowering},
+		"/components/schemas/Holder/properties/p": {"anyOf", ir.ReasonValidationOnly},
+	} {
+		want := "; lowered as the closed model with no member a false schema lowers to, its " + tc.keyword + " kept verbatim under Unmodeled — "
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, at), want, at)
+		for _, diagnostic := range diags {
+			if diagnostic.Severity == ir.SeverityInfo {
+				assert.NotEqual(t, at, string(diagnostic.Provenance.Pointer), "%s: no info beside the warning: %s", at, diagnostic.Message)
+			}
+		}
+		kept, ok := unmodeledAt(doc, at)["openapi:"+tc.keyword]
+		if assert.True(t, ok, "%s keeps its %s", at, tc.keyword) {
+			assert.Equal(t, tc.reason, kept.Reason, at)
+		}
+	}
+}
+
+// unmodeledAt returns the Unmodeled of the node doc holds at pointer.
+func unmodeledAt(doc *ir.Document, pointer string) ir.Unmodeled {
+	for _, td := range doc.Types {
+		if string(td.Common().Provenance.Pointer) == pointer {
+			return td.Common().Unmodeled
+		}
+	}
+	return nil
+}
