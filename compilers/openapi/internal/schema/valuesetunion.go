@@ -17,10 +17,14 @@ const maxValueSetSchemas = 256
 // readValueSetUnion reads loweredUnion, where every branch is a value set
 // (pureValueSets), as one value-set conjunct: its branches' members, a oneOf's
 // those one branch alone holds (docs/compilers/openapi.md#allof-refinement).
-// It returns false for any other union, which the branches' kinds decide.
+// Beside a union passed over, it reads a rest stating a value set, which that
+// union narrows (restOfConjunction), and keeps the union chosen, saying nothing
+// or not, as the one passed over is kept beside it. It returns false for any
+// other union, which the branches' kinds decide.
 func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion, rest conjunctionRest,
 ) (unionReading, bool) {
-	if len(conjunctionRead.passed()) > 0 || !pureValueSets(loweringContext, loweredUnion.branches()) {
+	passed := len(conjunctionRead.passed()) > 0
+	if passed && !rest.set.fixed || !pureValueSets(loweringContext, loweredUnion.branches()) {
 		return unionReading{}, false
 	}
 	if !rest.set.fixed {
@@ -36,8 +40,10 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 		return unionReading{}, false
 	}
 	out := unionReading{dead: make([]bool, len(loweredUnion.branches()))}
-	within := admissionReaderValue.setWithin(rest.set, union)
-	if within && branchesSayNothingBeside(loweringContext, loweredUnion.branches()) {
+	// A set the union passed over leaves no member lies within every union
+	// and holds no value: the node holds none.
+	within := admissionReaderValue.setWithin(rest.set, union) && (!passed || rest.set.size() > 0)
+	if within && !passed && branchesSayNothingBeside(loweringContext, loweredUnion.branches()) {
 		out.besideRest = unionSaysNothing
 		return out, true
 	}

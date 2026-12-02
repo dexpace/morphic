@@ -39,15 +39,15 @@ type setMember struct {
 // branches the conjunction conjunctionRead of schema chooses, decided by the
 // members of the value set rest states, each judged against it (judgeMembers):
 // where every member satisfies it, it says nothing, unless a branch says what
-// the set does not (branchesSayNothingBeside); where it refuses some, or all,
-// the position's node holds the others, the union kept and each refusal
-// reported (docs/compilers/openapi.md#union-beside-structure). Where none is
-// refused, or the judgments pass their bound, out, what the branches' kinds
-// read, stands.
+// the set does not (branchesSayNothingBeside) or a union passed over is kept
+// beside it; where it refuses some, or all, the position's node holds the
+// others, the union kept and each refusal reported
+// (docs/compilers/openapi.md#union-beside-structure). Where none is refused,
+// or the judgments pass their bound, out, what the branches' kinds read, stands.
 func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
-	if !rest.set.fixed || len(conjunctionRead.passed()) > 0 || (out.besideRest != unionKeptByRest && out.besideRest != unionConjoined) ||
+	if !rest.set.fixed || (out.besideRest != unionKeptByRest && out.besideRest != unionConjoined) ||
 		!writesTypedBranch(loweringContext, loweredUnion.branches()) {
 		return out
 	}
@@ -59,9 +59,10 @@ func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, con
 	switch {
 	case !judged, len(judgments.refused) == 0 && judgments.unknown:
 		return out
-	case len(judgments.refused) == 0 && !branchesSayNothingBeside(loweringContext, loweredUnion.branches()):
+	case len(judgments.refused) == 0 && (len(conjunctionRead.passed()) > 0 || !branchesSayNothingBeside(loweringContext, loweredUnion.branches())):
 		// Every member satisfies the union, but a branch says what the set
-		// does not, a note or an extension: the union is kept.
+		// does not, a note or an extension, or a union passed over is kept
+		// beside it: the union is kept.
 		out.besideRest, out.kind = unionKeptByRest, ""
 		return out
 	case len(judgments.refused) == 0:
@@ -552,14 +553,14 @@ func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []
 	return out
 }
 
-// judgeReferencedUnions is out, the reading of the union the conjunction
-// conjunctionRead of schema chooses, with the members of the value set its rest
-// states judged against each union a $ref it conjoins lands on
-// (referencedUnions), as judgeSetMembers judges them against one written beside
-// it: a member one refuses is left out of the node and reported. It judges only
-// where the node is the value set's, and the members out already keeps.
-func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, out unionReading) unionReading {
-	if !positionIsTheSet(out.besideRest) || len(conjunctionRead.passed()) > 0 || len(valueSetConjuncts(loweringContext, schema)) == 0 {
+// judgeReferencedUnions is out, the reading of the union schema's conjunction
+// chooses, with the members of the value set its rest states judged against
+// each union a $ref it conjoins lands on (referencedUnions), as judgeSetMembers
+// judges them against one written beside it: a member one refuses is left out
+// of the node and reported. It judges only where the node is the value set's,
+// and the members out already keeps.
+func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schema, out unionReading) unionReading {
+	if !positionIsTheSet(out.besideRest) || len(valueSetConjuncts(loweringContext, schema)) == 0 {
 		return out
 	}
 	unions := referencedUnions(loweringContext, schema)

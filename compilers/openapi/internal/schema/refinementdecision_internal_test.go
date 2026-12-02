@@ -117,3 +117,40 @@ components:
 	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
 	assert.False(t, carriedAt(lowerer.Ctx, StandaloneSchema(jsonSchema.GetSchema())), "a schema no binding places is held by none")
 }
+
+// fixedSet is the value set of string members.
+func fixedSet(members ...string) admitted {
+	values := make(map[string]kindSet, len(members))
+	for _, member := range members {
+		values[member] = kindString
+	}
+	return admitted{kinds: kindString, fixed: true, values: values}
+}
+
+// inlineEntryConjunct is a conjunct of an inline allOf entry admitting read.
+func inlineEntryConjunct(read admitted) conjunct {
+	return conjunct{entry: &allOfEntry{schema: &statement.Statement{Schema: &statement.Schema{}}}, read: read}
+}
+
+// TestValueSetsIntersect_ASetAReferenceStatesIntersectsNothing pins that a
+// value set a $ref conjunct's target states keeps inline sets sharing members
+// from lowering to the Enum of them, the principal an inline set: that Enum is
+// the inline sets' alone.
+func TestValueSetsIntersect_ASetAReferenceStatesIntersectsNothing(t *testing.T) {
+	t.Parallel()
+	ref := conjunct{entry: &allOfEntry{schema: &statement.Statement{Schema: &statement.Schema{
+		Ref: &statement.Reference{Keyword: "$ref", Text: "#/components/schemas/T"},
+	}}}, read: fixedSet("b", "c", "d")}
+	conjuncts := []conjunct{inlineEntryConjunct(fixedSet("a", "b")), inlineEntryConjunct(fixedSet("b", "c")), ref}
+	require.True(t, valueSetsIntersect(&admissionReader{}, conjuncts[:2], fixedSet("b"), &conjuncts[0]), "the inline sets alone intersect")
+	assert.False(t, valueSetsIntersect(&admissionReader{}, conjuncts, fixedSet("b"), &conjuncts[0]))
+}
+
+// TestValueSetsIntersect_NoInlineSetIntersectsNothing pins that an intersection
+// stating members, no inline conjunct stating a set, is no Enum of shared
+// members: fewer than two sets share none.
+func TestValueSetsIntersect_NoInlineSetIntersectsNothing(t *testing.T) {
+	t.Parallel()
+	conjuncts := []conjunct{{read: admitted{kinds: kindAny}}, inlineEntryConjunct(admitted{kinds: kindString})}
+	assert.False(t, valueSetsIntersect(&admissionReader{}, conjuncts, fixedSet("a"), &conjuncts[1]))
+}

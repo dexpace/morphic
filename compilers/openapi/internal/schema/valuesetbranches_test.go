@@ -172,10 +172,10 @@ func referencedUnionComponents(t *testing.T) string {
 
 // TestReferencedUnions_JudgeASetAsOneWrittenBesideIt holds that the members of
 // a value set are judged against the union a $ref it is conjoined with lands
-// on, beside it or as an allOf entry: one it refuses is left out and reported.
-// None is where every member satisfies it, the $ref lands on no union, on the
-// top type or nowhere, a member is no scalar, a second union is passed over,
-// or the judgments pass their bound.
+// on, beside it or as an allOf entry, a second union passed over among them:
+// one it refuses is left out and reported. None is where every member
+// satisfies it, the $ref lands on no union, on the top type or nowhere, a
+// member is no scalar, or the judgments pass their bound.
 func TestReferencedUnions_JudgeASetAsOneWrittenBesideIt(t *testing.T) {
 	t.Parallel()
 	refU := "allOf: [{$ref: '#/components/schemas/U'}]"
@@ -192,7 +192,7 @@ func TestReferencedUnions_JudgeASetAsOneWrittenBesideIt(t *testing.T) {
 		"Unresolved": {"{enum: [a, bb], allOf: [{$ref: '#/components/schemas/Missing'}]}", []string{"a", "bb"}, false, ""},
 		"NotScalar":  {"{enum: [a, [1]], " + refU + "}", nil, false, ""},
 		"Passed": {"{enum: [a, bb], oneOf: [{type: string}, {type: integer}], anyOf: [{type: string}], " + refU + "}",
-			[]string{"a", "bb"}, true, ""},
+			[]string{"bb"}, true, `"a"`},
 		"PastBound": {"{enum: [" + strings.Join(seventeen, ", ") + "], allOf: [{$ref: '#/components/schemas/Wide'}]}",
 			seventeen, false, ""},
 	}

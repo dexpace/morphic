@@ -885,7 +885,10 @@ func markOutranked(admissionReaderValue *admissionReader, refChoiceReasons []ref
 // principal: the position is then the Enum of what they share, as a flat enum
 // lowers (docs/compilers/openapi.md#allof-refinement).
 func valueSetsIntersect(admissionReaderValue *admissionReader, conjuncts []conjunct, admittedTogether admitted, principal *conjunct) bool {
-	if !admittedTogether.fixed || admittedTogether.size() == 0 || principal.writesRef() {
+	if admittedTogether.size() == 0 || principal.writesRef() {
+		// Sets sharing no member contradict, which decideRefinement reads
+		// before asking; none is left here but no set or an `enum: []`, which
+		// lies within every other.
 		return false
 	}
 	var sets []admitted

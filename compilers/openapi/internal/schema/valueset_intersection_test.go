@@ -78,7 +78,7 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 				assert.Equal(t, testCase.want, enumStrings(t, typeDef, spelling), spelling)
 				_, kept := typeDef.Common().Unmodeled["openapi:"+keyword]
 				if strings.HasPrefix(spelling, "Entry") || openapitest.PartsOnEntry(spelling) {
-					_, kept = keptUnder(typeDef.Common().Unmodeled, keyword)
+					kept = keptUnder(typeDef.Common().Unmodeled, keyword)
 				}
 				assert.Equal(t, testCase.kept, kept, "%s: the union is kept where it says something", spelling)
 				warned := warningsUnder(diags, spelling)
@@ -118,13 +118,13 @@ func TestValueSetUnion_AnIntersectionOfSeveralKindsKeepsTheSet(t *testing.T) {
 
 // keptUnder reports whether unmodeled keeps keyword under its own key or
 // within an entry kept whole.
-func keptUnder(unmodeled ir.Unmodeled, keyword string) (string, bool) {
+func keptUnder(unmodeled ir.Unmodeled, keyword string) bool {
 	for key, entry := range unmodeled {
 		if key == "openapi:"+keyword || strings.Contains(string(entry.Value), `"`+keyword+`"`) {
-			return key, true
+			return true
 		}
 	}
-	return "", false
+	return false
 }
 
 // TestValueSetUnion_PastItsBoundsIsWeighedByKind holds a union of value sets
@@ -153,4 +153,62 @@ func TestValueSetUnion_PastItsBoundsIsWeighedByKind(t *testing.T) {
 	}
 	assert.Empty(t, enumStrings(t, typeByName(doc, "Const"), "Const"), "no member of the union is the const's")
 	assert.Contains(t, typeByName(doc, "Const").Common().Unmodeled, "openapi:const")
+}
+
+// TestValueSetUnion_BesideAUnionPassedOverIsReadAgainstTheSet holds a union
+// of value sets, or one some branch of which is no value set, chosen over a
+// second union, to the reading it takes alone beside the value set the rest
+// states, which that second union narrows: in every spelling and in either
+// order, the Enum of the members they share, none where no instance satisfies
+// them, warned once, as its twin written without the union passed over
+// lowers. A union every member satisfies is kept, as the one passed over is
+// beside it (docs/compilers/openapi.md#union-beside-structure).
+func TestValueSetUnion_BesideAUnionPassedOverIsReadAgainstTheSet(t *testing.T) {
+	t.Parallel()
+	const anyOfB, oneOfAC = "anyOf: [{enum: [b]}, {enum: [c, a]}]", "oneOf: [{const: a}, {const: c}]"
+	for name, testCase := range map[string]struct {
+		parts  []string
+		want   []string
+		warned int
+	}{
+		"TwoEntryTwin":      {[]string{"const: b", oneOfAC}, []string{}, 1},
+		"ConstTyped":        {[]string{"const: b", "type: string", anyOfB, oneOfAC}, []string{}, 1},
+		"EnumTyped":         {[]string{"enum: [b]", "type: string", anyOfB, oneOfAC}, []string{}, 1},
+		"ConstUntyped":      {[]string{"const: b", anyOfB, oneOfAC}, []string{}, 1},
+		"TypedBranch":       {[]string{"const: b", "type: string", anyOfB, "oneOf: [{const: a, minLength: 1}, {const: c}]"}, []string{}, 1},
+		"NarrowedToOne":     {[]string{"enum: [a, b, c]", "anyOf: [{enum: [a]}, {enum: [c]}]", "oneOf: [{const: a}, {const: b}]"}, []string{"a"}, 1},
+		"PassedOverApart":   {[]string{"const: b", "anyOf: [{enum: [c]}, {enum: [d]}]", "oneOf: [{const: c}, {const: d}]"}, []string{}, 1},
+		"PassedOverEmpties": {[]string{"const: b", "anyOf: [{enum: [c]}, {enum: [d]}]", "oneOf: [{const: c}, {const: b}]"}, []string{}, 1},
+		"EveryMember":       {[]string{"enum: [a, b]", "anyOf: [{enum: [a]}, {enum: [b, c]}]", "oneOf: [{const: a}, {const: b}]"}, []string{"a", "b"}, 0},
+		"EveryMemberTyped":  {[]string{"enum: [a, b]", "anyOf: [{minLength: 1}, {maxLength: 3}]", "oneOf: [{type: string}, {maxLength: 0}]"}, []string{"a", "b"}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			spellings := openapitest.Spellings("", testCase.parts...)
+			for spelling, schema := range openapitest.Reversed("", testCase.parts...) {
+				spellings[spelling+"Reversed"] = schema
+			}
+			var written strings.Builder
+			for spelling, schema := range spellings {
+				written.WriteString("    " + spelling + ": " + schema + "\n")
+			}
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+			openapitest.RequireNoErrorDiags(t, diags)
+			for spelling := range spellings {
+				typeDef := typeByName(doc, spelling)
+				assert.Equal(t, testCase.want, enumStrings(t, typeDef, spelling), spelling)
+				for _, part := range testCase.parts {
+					if keyword, _, _ := strings.Cut(part, ":"); keyword == "anyOf" || keyword == "oneOf" {
+						kept := keptUnder(typeDef.Common().Unmodeled, keyword)
+						assert.True(t, kept, "%s: the %s is kept", spelling, keyword)
+					}
+				}
+				warned := warningsUnder(diags, spelling)
+				require.Len(t, warned, testCase.warned, spelling)
+				for _, warning := range warned {
+					assert.Equal(t, diag.UnsatisfiableSchema, warning.Code, spelling)
+				}
+			}
+		})
+	}
 }

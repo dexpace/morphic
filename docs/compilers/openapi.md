@@ -2738,14 +2738,21 @@ keeping the rest's `enum`, the union kept once and each branch holding none of t
 the union keyword, as beside a rest that is no object
 ([`union-beside-structure`](#union-beside-structure)), so
 `{allOf: [{anyOf: [{enum: [a, b]}, {enum: [b, c]}]}, {enum: [b, x]}]}` is the `Enum` of `b`; where
-none does, the closed empty `Enum`. Beside a rest stating no value set but saying anything else, a
-`type` or a bound, it is one so too: JSON equality judges its members alike, so `2` is `2.0`, and
-the rest's keywords judge each through the value reader, its kinds and each of its conjuncts read as
-a branch beside a value set is ([`union-beside-structure`](#union-beside-structure)), a member one
-refuses dropped and reported, a pattern outside the subset the reader reads
-([patterns](../ir/values.md#patterns)) leaving it in. The position is what a flat `enum` of the
-members left lowers to beside the rest ([`enum-const`](#enum-const)), the union kept once, as
-`validation_only`, or `degraded_lowering` where a branch holds none of them:
+none does, the closed empty `Enum`. Beside a second union the conjunction passes over
+([`competing-keywords`](#competing-keywords)), it is read so against a rest stating a value set
+alone, that set narrowed to the members the union passed over admits where its every branch states
+values, though none be left, and it is kept even where every member lies within it, as the one
+passed over is: `{allOf: [{const: b}, {type: string}, {anyOf: [{enum: [b]}, {enum: [c, a]}]},
+{oneOf: [{const: a}, {const: c}]}]}` is the closed empty `Enum`, both branches of its `oneOf` named
+dead, in every spelling, as it is written without its `anyOf`. Beside a rest stating no value set
+but saying anything else, a `type` or a bound, it is one so too: JSON equality judges its members
+alike, so `2` is `2.0`, and the rest's keywords judge each through the value reader, its kinds and
+each of its conjuncts read as a branch beside a value set is
+([`union-beside-structure`](#union-beside-structure)), a member one refuses dropped and reported, a
+pattern outside the subset the reader reads ([patterns](../ir/values.md#patterns)) leaving it in.
+The position is what a flat `enum` of the members left lowers to beside the rest
+([`enum-const`](#enum-const)), the union kept once, as `validation_only`, or `degraded_lowering`
+where a branch holds none of them:
 `{type: string, oneOf: [{enum: [a, b]}, {enum: [b]}]}` is the `Enum` of `a`, and
 `{type: string, maxLength: 1, oneOf: [{enum: [a]}, {enum: [bb]}]}` that of `a`, `bb` reported.
 Members of two kinds are the `Union` of literals a mixed `enum` is, each `Literal` minted in the
@@ -5052,11 +5059,11 @@ something the lowered type does not say. The degradation is that the generated S
 survive for a validating emitter to reach.
 
 Beside a value set the position or an inline entry of its `allOf` writes, an `enum` or a `const`,
-where the rest of the conjunction admits no null and no second union is passed over, a union some
-branch of which is no value set ([`allof-refinement`](#allof-refinement)), whether the rest would
-keep it or conjoin its branches with the rest's kind (above), is judged member by member: the value
-reader judges each member against a `Union` of the branches, as the IR judges a value against a
-type, exclusive for a `oneOf`, each branch saying yes, no or unknown of it: a `oneOf` admits a member
+where the rest of the conjunction admits no null, a union some branch of which is no value set
+([`allof-refinement`](#allof-refinement)), whether the rest would keep it or conjoin its branches
+with the rest's kind (above), is judged member by member: the value reader judges each member
+against a `Union` of the branches, as the IR judges a value against a type, exclusive for a `oneOf`,
+each branch saying yes, no or unknown of it: a `oneOf` admits a member
 exactly one branch admits and every other refuses, and refuses one two branches admit or every one
 refuses, and an `anyOf` admits a member one admits and refuses one every one refuses, whatever
 another leaves unknown; any other member is unknown. A branch is read through its `$ref`s to the
@@ -5097,7 +5104,12 @@ satisfying two branches, `{enum: [a, 1, true], anyOf: [{type: string}, {type: in
 `Union` of the literals `a` and `1`, and `{const: a, anyOf: [{type: string, minLength: 2}, {type:
 integer}]}` the closed `Enum` with no member. Where the union refuses no member and leaves one
 unknown, a member is written by no such value set, or the judgments, a member against a branch
-each, pass 4096, the union is as its branches' kinds read it.
+each, pass 4096, the union is as its branches' kinds read it. Beside a second union passed over,
+a conjunct of the rest (above), the members judged are those of the set that union admits, where
+its every branch states values, and a union refusing none is kept as the one passed over is, the
+position the value set as written: `{const: b, type: string, anyOf: [{enum: [b]}, {enum: [c, a]}],
+oneOf: [{const: a, minLength: 1}, {const: c}]}` is the closed `Enum` with no member, as it is
+written without its `anyOf`.
 
 A schema a `discriminator` on an `allOf` ancestor routes to, by a `mapping` key or by its name as a
 component ([`discriminator-value`](#discriminator-value)), is not distributed either: the route names
@@ -5234,6 +5246,7 @@ judged as one whose branches declare shape.
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
 - Tests: `schema.TestUnion_NoLiveBranchDrawsOneFindingSayingWhatItKeeps`, `schema.TestKeptUnionsWhy_SaysWhatTheUnionIntersectsWith`,
   `e2e.TestChoice_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
+  `schema.TestValueSetUnion_BesideAUnionPassedOverIsReadAgainstTheSet`,
   `e2e.TestUnionBesideValueSet_TypedBranchesEveryMemberSatisfiesSayNothing`,
   `e2e.TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing`,
   `e2e.TestUnionBesideValueSet_ABranchSayingMoreThanTheSetIsKept`,

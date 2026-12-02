@@ -305,11 +305,11 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	conjunctionRead := readConjunction(loweringContext, schema)
 	loweredUnion, ok := conjunctionRead.loweredUnion()
 	if !ok {
-		return judgeReferencedUnions(loweringContext, schema, conjunctionRead, unionReading{})
+		return judgeReferencedUnions(loweringContext, schema, unionReading{})
 	}
 	rest := readConjunctionRest(loweringContext, schema)
 	if reading, ok := readValueSetUnion(loweringContext, schema, conjunctionRead, loweredUnion, rest); ok {
-		return judgeReferencedUnions(loweringContext, schema, conjunctionRead, reading)
+		return judgeReferencedUnions(loweringContext, schema, reading)
 	}
 	restAddsToBranches := restAddsToBranches(loweringContext, schema, conjunctionRead, loweredUnion)
 	// A union nothing conjoins with is read against no rest: each branch is a
@@ -332,7 +332,7 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	// branch does, so it refuses none on the reference.
 	out.refusesNull = loweredUnion.keyword.Exclusive() && !out.besideRest.holdsNullOnVariants() && !out.nullTwice &&
 		rest.kinds&kindNull != 0 && rest.kinds&^kindNull != everyKindButNull && len(oneOfLeavesNullTwice(loweringContext, loweredUnion.branches(), out.dead)) > 1
-	return judgeReferencedUnions(loweringContext, schema, conjunctionRead, judgeSetMembers(loweringContext, schema, conjunctionRead, loweredUnion, rest, out))
+	return judgeReferencedUnions(loweringContext, schema, judgeSetMembers(loweringContext, schema, conjunctionRead, loweredUnion, rest, out))
 }
 
 // readBranchOverlaps reads the overlap of each branch of loweredUnion, the
@@ -630,7 +630,7 @@ type conjunctionRest struct {
 	widened  bool
 	inferred bool
 	// set is what the rest admits outside every union, a value set where it
-	// states one (readValueSetUnion).
+	// states one, which each union passed over narrows (readValueSetUnion).
 	set admitted
 	// ownKinds is what the conjunction's own keywords and entries declare,
 	// every union it writes left out, and ownInferred whether the
@@ -658,9 +658,9 @@ func readConjunctionRest(loweringContext lowering.Ctx, schema *statement.Schema)
 // restOfConjunction is what the conjunction conjunctionRead of schema admits
 // outside the union it chooses: schema's own keywords and each inline entry's,
 // by what they write, each $ref entry by what its target admits, and each union
-// conjunctionRead passes over by what its branches admit
-// (docs/compilers/openapi.md#union-beside-structure). A read cut short admits
-// every kind there.
+// conjunctionRead passes over by what its branches admit, the value set the
+// rest states among it (docs/compilers/openapi.md#union-beside-structure). A
+// read cut short admits every kind there.
 func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction) conjunctionRest {
 	admissionReader := newAdmissionReader(loweringContext)
 	read := admissionReader.written(schema, admissionReader.nullable)
@@ -692,6 +692,9 @@ func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c
 		union := admissionReader.union(passed.branches())
 		passedNull = passedNull && union.kinds&kindNull != 0
 		read = read.and(union)
+		if set.fixed {
+			set = set.and(union)
+		}
 	}
 	if admissionReader.incomplete() {
 		return cutRest(loweringContext, schema, bodyAdmitsNull, inferred)
