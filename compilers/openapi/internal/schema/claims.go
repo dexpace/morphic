@@ -106,12 +106,12 @@ func claimBuilt(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClai
 	claims.Add(claim)
 }
 
-// claimKept claims each entry of kept, what site wrote, with the reports of
-// diags each is kept with (reportsKept), and returns the reports of none.
+// claimKept claims each entry of kept, what site wrote, with the reports its
+// keeping paired with its key, and returns the reports of none.
 func claimKept(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, kept ir.Unmodeled,
-	diags []ir.Diagnostic,
+	reports annotation.KeptReports,
 ) []ir.Diagnostic {
-	return claimKeptAs(loweringContext, claims, site, kept, diags, keptByWriter, nil)
+	return claimKeptAs(loweringContext, claims, site, kept, reports, keptByWriter, nil)
 }
 
 // keptAs is how a writer keeps what it claims: as the position's own, as what
@@ -134,9 +134,10 @@ const (
 // is not nil, the schema site writes, whose keyword an entry kept at that
 // keyword's node renders from (annotation.KeptKeywordClaim.Written).
 func claimKeptAs(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, kept ir.Unmodeled,
-	diags []ir.Diagnostic, as keptAs, written *statement.Schema,
+	keptReports annotation.KeptReports, as keptAs, written *statement.Schema,
 ) []ir.Diagnostic {
-	reports, rest := reportsByKey(kept, diags)
+	reports, rest := keyedReports(kept, keptReports)
+	diags := keptReports.Diagnostics()
 	for _, key := range reportOrder(kept, reports, len(diags)) {
 		entry := kept[key]
 		claim := claimOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
@@ -154,10 +155,28 @@ func claimKeptAs(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 	return rest
 }
 
+// keyedReports returns, by index, the reports among reports paired with a key
+// kept holds, by key, and the rest, in order: those paired with none, or with
+// a key kept holds no entry under, which stand where they are drawn.
+func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string][]int, []ir.Diagnostic) {
+	out := make(map[string][]int, len(kept))
+	var rest []ir.Diagnostic
+	for i, report := range reports {
+		if _, held := kept[report.Key]; held {
+			out[report.Key] = append(out[report.Key], i)
+			continue
+		}
+		rest = append(rest, report.Diagnostic)
+	}
+	return out, rest
+}
+
 // reportsByKey attributes each of diags to the keys of kept it reports
 // (reportsKept), by index, the first key claiming one taking it, and returns
-// the reports of none. The diagnostics are indexed by where they are drawn,
-// so each key asks only those at its entry or its writer.
+// the reports of none, for what a build writes onto its node's Unmodeled
+// directly, whose writers pair no report with a key (holdBuiltAround). The
+// diagnostics are indexed by where they are drawn, so each key asks only those
+// at its entry or its writer.
 func reportsByKey(kept ir.Unmodeled, diags []ir.Diagnostic) (map[string][]int, []ir.Diagnostic) {
 	at := make(map[jsontext.Pointer][]int, len(diags))
 	for i, diagnostic := range diags {
@@ -278,12 +297,14 @@ func reportOrder(kept ir.Unmodeled, reports map[string][]int, n int) []string {
 }
 
 // writtenKeyword is the keyword of the schema the entry under key holds: the
-// first of those a validation-only entry combines, else the one key names.
+// first of those a validation-only entry combines, else the one it is kept
+// for (annotation.EntryKeyword), "" for an allOf entry kept whole.
 func writtenKeyword(key string) string {
 	if combined := annotation.ValidationOnlyKeywordsOf(key); len(combined) > 1 {
 		return combined[0]
 	}
-	return keptKeyword(key)
+	keyword, _ := annotation.EntryKeyword(key)
+	return keyword
 }
 
 // boundModifiedBy is boundModified for a flag written as node: a scalar
@@ -335,7 +356,7 @@ func settleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, claims *ann
 	var settled annotation.KeptKeywordClaims
 	position := positionSite(at)
 	for _, key := range slices.Sorted(maps.Keys(*unmodeled)) {
-		claimEntry(loweringContext, &settled, position, key, keptKeyword(key), (*unmodeled)[key], nil)
+		claimEntry(loweringContext, &settled, position, key, writtenKeyword(key), (*unmodeled)[key], nil)
 	}
 	settled.Join(*claims)
 	*claims = annotation.KeptKeywordClaims{}

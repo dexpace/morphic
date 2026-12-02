@@ -547,3 +547,28 @@ func TestAllOf_AnEntryWritingNoRelativeReferenceFoldsUnderAnyBase(t *testing.T) 
 		assert.NotContains(t, diagnostic.Message, "against another base")
 	}
 }
+
+// TestAllOf_AFoldedEntrysReportsTravelWithWhatEachKeeps holds each report a
+// folded entry's reading draws to the entry it reports: the entry's own
+// validation-only `not`, written alike beside the allOf, is one value, kept
+// once and reported once, by the keywords beside the allOf, however its
+// report reads beside the if/then the entry keeps alone at the same pointer.
+func TestAllOf_AFoldedEntrysReportsTravelWithWhatEachKeeps(t *testing.T) {
+	t.Parallel()
+	_, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    S:
+      type: string
+      not: {const: a}
+      allOf:
+        - {if: {minLength: 1}, then: {maxLength: 3}, not: {const: a}}
+`))
+	var notes []string
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.ValidationOnlyKeyword {
+			notes = append(notes, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
+		}
+	}
+	assert.Equal(t, []string{
+		`/components/schemas/S: validation-only keyword "not" kept verbatim under Unmodeled`,
+		`/components/schemas/S/allOf/0: validation-only keyword "if/then/else" kept verbatim under Unmodeled`,
+	}, notes)
+}

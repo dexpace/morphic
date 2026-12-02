@@ -488,12 +488,16 @@ func declaresContentVocabulary(schema *statement.Schema) bool {
 // Schema Validation 2020-12 §8 gives these keywords meaning on whatever instance
 // turns out to be a string, so they are kept rather than dropped. It asks the
 // node the position lowered to (holdsContent), not lower()'s dispatch.
-func recordUnplacedContent(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) []ir.Diagnostic {
+func recordUnplacedContent(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) annotation.KeptReports {
 	// Called directly, never through a keeping: unmodeled is a carrier's field
 	// on most calls, which a call through a function value would move to the
 	// heap.
 	keys, why := unplacedContentKeys(loweringContext, schema, td, pointer)
-	return keepContentKeywords(loweringContext, unmodeled, schema, keys, pointer, why)
+	var reports annotation.KeptReports
+	for _, keyword := range keys {
+		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), keepContentKeyword(loweringContext, unmodeled, schema, keyword, pointer, why)...)...)
+	}
+	return reports
 }
 
 // unplacedContent is the keeping of the content keywords schema, written at

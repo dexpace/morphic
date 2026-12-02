@@ -123,8 +123,8 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 	if home != annotation.HomeOwnNode || !stated(schema) || LoweredToOwnNode(loweringContext, pointer, target) {
 		return nil
 	}
-	_, diags := ReadAnnotations(loweringContext, nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer), pointer)
-	return diags
+	_, reports := ReadAnnotations(loweringContext, nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer), pointer)
+	return reports.Diagnostics()
 }
 
 // hoistUseHome hoists the home of the declaration schema, written at pointer,
@@ -242,7 +242,7 @@ func closureTyped(loweringContext lowering.Ctx, schema *statement.Schema, built 
 // one written at the position, so it keeps the object's keys as the position's
 // own (annotation.DiscriminatorKeys), which no folded entry's read keeps.
 func principalDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
-) (ir.Unmodeled, []ir.Diagnostic) {
+) (ir.Unmodeled, annotation.KeptReports) {
 	refinement, refines := refinementOf(loweringContext, schema, pointer)
 	if !refines || !standsAtPosition(loweringContext, refinement, target, pointer) {
 		return nil, nil
@@ -273,10 +273,10 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	td := built.node
 	site := nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer)
 	site.Typed = unevaluatedTyped(loweringContext, schema, *built)
-	a, diags := ReadAnnotations(loweringContext, site, pointer)
-	held, heldDiags := principalDiscriminatorKeys(loweringContext, schema, pointer, target)
+	a, reports := ReadAnnotations(loweringContext, site, pointer)
+	held, heldReports := principalDiscriminatorKeys(loweringContext, schema, pointer, target)
 	kept := annotation.MergeUnmodeled(a.Unmodeled, held)
-	diags = append(diags, heldDiags...)
+	reports = append(reports, heldReports...)
 
 	common := td.Common()
 	common.Docs = a.Docs
@@ -292,10 +292,10 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	if len(a.Examples) > 0 {
 		common.Examples = a.Examples
 	}
-	diags = append(diags, recordUnplacedContent(loweringContext, &kept, schema, td, pointer)...)
-	diags = append(diags, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
-	diags = append(diags, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, td)...)
-	diags = claimKept(loweringContext, &built.claims, positionSite(pointer), kept, diags)
+	reports = append(reports, recordUnplacedContent(loweringContext, &kept, schema, td, pointer)...)
+	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
+	reports = append(reports, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, td)...)
+	diags := claimKept(loweringContext, &built.claims, positionSite(pointer), kept, reports)
 	return append(diags, claimVoices(loweringContext, &built.claims, schema, pointer, a.Voices)...)
 }
 
@@ -350,7 +350,11 @@ func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 		if len(voice.Unmodeled) > 0 {
 			recordFoldedEntry(loweringContext, claims, comp, site)
 		}
-		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Diags, keptByFold, nil)...)
+		var written *statement.Schema
+		if site.Order >= 0 {
+			written = comp.entries[site.Order].schema.Schema
+		}
+		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Reports, keptByFold, written)...)
 	}
 	return diags
 }
@@ -395,8 +399,7 @@ func claimResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var kept ir.Unmodeled
-	diags := recordResidue(loweringContext, &kept, schema, pointer)
-	return claimKept(loweringContext, claims, site, kept, diags)
+	return claimKept(loweringContext, claims, site, kept, recordResidue(loweringContext, &kept, schema, pointer))
 }
 
 // recordResidue keeps each declared residue keyword verbatim in unmodeled and
@@ -408,12 +411,12 @@ func claimResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 // declaration's readOnly reaches a referencing parameter only here, on the
 // declaration's own node. A default no ir.Value holds reaches no carrier
 // (residueReach).
-func recordResidue(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	diags := make([]ir.Diagnostic, 0, len(residueKeywords))
+func recordResidue(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
+	var reports annotation.KeptReports
 	for _, keyword := range residueKeywords {
-		diags = append(diags, recordResidueKeyword(loweringContext, unmodeled, schema, keyword, pointer)...)
+		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), recordResidueKeyword(loweringContext, unmodeled, schema, keyword, pointer)...)...)
 	}
-	return diags
+	return reports
 }
 
 // recordResidueKeyword keeps keyword, a residue keyword schema writes at

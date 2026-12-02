@@ -93,7 +93,7 @@ func holdBuiltAround(loweringContext lowering.Ctx, st stand, built *builtPositio
 		for _, i := range reports[key] {
 			keyReports = append(keyReports, diags[i])
 		}
-		claimBuilt(loweringContext, &built.claims, site, key, keptKeyword(key), entry, keyReports)
+		claimBuilt(loweringContext, &built.claims, site, key, writtenKeyword(key), entry, keyReports)
 	}
 	*unmodeled = nil
 	return rest
@@ -123,16 +123,6 @@ func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.
 // written at principal, or a wrapper around it (lowersFrom).
 func lowersFromPointer(principal jsontext.Pointer, allOfEntryValue allOfEntry) bool {
 	return principal == allOfEntryValue.pointer || allOfEntryValue.wrapper && allOfEntryValue.pointer.Contains(principal)
-}
-
-// keptKeyword is the keyword an Unmodeled key names: what follows the prefix,
-// up to the first path separator.
-func keptKeyword(key string) string {
-	keyword := strings.TrimPrefix(key, annotation.EntryKey("", ""))
-	if i := strings.IndexByte(keyword, '/'); i > 0 {
-		return keyword[:i]
-	}
-	return keyword
 }
 
 // reportsKept reports whether diagnostic reports what is kept at at under

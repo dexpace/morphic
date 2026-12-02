@@ -923,9 +923,6 @@ func droppedApart(ledger *settlement, site WritingSite, held ir.Provenance) []ir
 	var diags []ir.Diagnostic
 	for _, i := range ledger.claimsAt(site, placedApart) {
 		claim := ledger.claims[i]
-		if ledger.settled[i].placed != placedApart {
-			continue
-		}
 		at := held
 		at.Pointer = claim.WrittenBy.Pointer + ids.Ptr(claim.Keyword)
 		diags = append(diags, DroppedExtensionDiags(at, ledger.settled[i].dropped)...)

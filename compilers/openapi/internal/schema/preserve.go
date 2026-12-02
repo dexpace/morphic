@@ -38,14 +38,14 @@ import (
 // unpreservable construct provenances as discarded sites for pruning, and keeps
 // whole each discriminator a validation-only entry of the site or a voice
 // holds.
-func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositionAnnotationSources, pointer jsontext.Pointer) (annotation.Set, []ir.Diagnostic) {
-	set, diags := annotation.Read(site, pointer, loweringContext.Place())
+func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositionAnnotationSources, pointer jsontext.Pointer) (annotation.Set, annotation.KeptReports) {
+	set, reports := annotation.Read(site, pointer, loweringContext.Place())
 	recordDiscardedSites(loweringContext, set.Unpreserved)
-	diags = append(diags, keepValidationOnlyDiscriminators(loweringContext, set.Unmodeled)...)
+	reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, set.Unmodeled)...)
 	for _, voice := range set.Voices {
-		diags = append(diags, keepValidationOnlyDiscriminators(loweringContext, voice.Unmodeled)...)
+		reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, voice.Unmodeled)...)
 	}
-	return set, diags
+	return set, reports
 }
 
 // preserveNode converts node into unmodeled at at and records at as a
@@ -107,10 +107,10 @@ func preserveValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.U
 // tuple's, its rest. td is the node the position lowered to, nil for none.
 func PreserveUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, td ir.TypeDef,
 	left ...string,
-) []ir.Diagnostic {
-	unpreserved, diags := annotation.UnknownKeywordsIn(unmodeled, schema, pointer, loweringContext.Place(), slices.Concat(unknownTaken(loweringContext, schema, pointer), left)...)
+) annotation.KeptReports {
+	unpreserved, reports := annotation.UnknownKeywordsIn(unmodeled, schema, pointer, loweringContext.Place(), slices.Concat(unknownTaken(loweringContext, schema, pointer), left)...)
 	recordDiscardedSites(loweringContext, unpreserved)
-	return append(diags, annotation.UndefinedKeywordsIn(unmodeled, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
+	return append(reports, annotation.UndefinedKeywordsIn(unmodeled, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
 }
 
 // keepsUnknownKeywords reports whether PreserveUnknownKeywords keeps a keyword

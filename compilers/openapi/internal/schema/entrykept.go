@@ -430,7 +430,8 @@ func otherwiseReport(loweringContext lowering.Ctx, comp allOfComposition, apart 
 func boundUnitOf(schema *statement.Schema, key string) string {
 	if node := keyNode(schema, key); node != nil {
 		if bound := boundModifiedBy(key, node); bound != "" {
-			return keptKeyword(bound)
+			keyword, _ := annotation.EntryKeyword(bound)
+			return keyword
 		}
 	}
 	return key
@@ -447,37 +448,38 @@ func claimOwnKeywords(loweringContext lowering.Ctx, claims *annotation.KeptKeywo
 ) []ir.Diagnostic {
 	bs, at := keptEntryValue.entry.schema.Schema, keptEntryValue.entry.pointer
 	var kept ir.Unmodeled
-	var diags []ir.Diagnostic
+	var reports annotation.KeptReports
 	var unknown, unhomed, text, logic []string
 	dialect := dialectIn(loweringContext.Rules().At(loweringContext.Position(at)), bs)
 	logical := validationOnlyKeys(loweringContext, bs, at, dialect)
 	for _, key := range keptEntryValue.own {
+		ownKey := annotation.EntryKey("", key)
 		switch twin := TwinKeyword(loweringContext, bs, key); {
 		case keptEntryValue.text.has(key):
 			text = append(text, key)
 		case annotation.DialectKeyword(twin):
-			diags = append(diags, annotation.KeepDialectKeyword(&kept, bs, key, at, loweringContext.Place(), dialect)...)
+			reports = append(reports, annotation.ReportsOf(ownKey, annotation.KeepDialectKeyword(&kept, bs, key, at, loweringContext.Place(), dialect)...)...)
 		case strings.HasPrefix(key, "x-"):
 			_, keptDiags := preserveSchemaKeyword(loweringContext, &kept, bs, key, ir.ReasonVendorExtension, at)
-			diags = append(diags, keptDiags...)
+			reports = append(reports, annotation.ReportsOf(ownKey, keptDiags...)...)
 		case logical[key]:
 			logic = append(logic, key)
 		case keptEntryValue.carried[key] != nil:
-			diags = append(diags, keptEntryValue.carried[key](&kept, bs, at)...)
+			reports = append(reports, annotation.ReportsOf(ownKey, keptEntryValue.carried[key](&kept, bs, at)...)...)
 		case slices.Contains(residueKeywords, key):
-			diags = append(diags, recordResidueKeyword(loweringContext, &kept, bs, key, at)...)
+			reports = append(reports, annotation.ReportsOf(ownKey, recordResidueKeyword(loweringContext, &kept, bs, key, at)...)...)
 		case keptEntryValue.setsApart && (key == "enum" || key == "const"):
 			_, keptDiags := preserveSchemaKeyword(loweringContext, &kept, bs, key, ir.ReasonDegradedLowering, at)
-			diags = append(diags, keptDiags...)
+			reports = append(reports, annotation.ReportsOf(ownKey, keptDiags...)...)
 		case writesUnknown(loweringContext, bs, key, at):
 			unknown = append(unknown, key)
 		default:
-			unhomed = append(unhomed, keptEntryValue.claimElsewhere(loweringContext, &kept, &diags, key)...)
+			unhomed = append(unhomed, keptEntryValue.claimElsewhere(loweringContext, &kept, &reports, key)...)
 		}
 	}
-	diags = append(diags, keepUnknownOf(loweringContext, &kept, bs, unknown, at)...)
-	diags = append(diags, keepValidationOnly(loweringContext, &kept, bs, logic, at, dialect)...)
-	diags = claimKeptAs(loweringContext, claims, site, kept, diags, keptAsResidue, bs)
+	reports = append(reports, keepUnknownOf(loweringContext, &kept, bs, unknown, at)...)
+	reports = append(reports, keepValidationOnly(loweringContext, &kept, bs, logic, at, dialect)...)
+	diags := claimKeptAs(loweringContext, claims, site, kept, reports, keptAsResidue, bs)
 	diags = append(diags, claimKeeping(loweringContext, claims, site, bs, keeping{keys: text, reason: ir.ReasonNoIRHome,
 		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			return keepTextBounds(loweringContext, unmodeled, bs, keys, at, keptEntryValue.root)
@@ -495,31 +497,34 @@ func claimOwnKeywords(loweringContext lowering.Ctx, claims *annotation.KeptKeywo
 }
 
 // claimElsewhere keeps on kept what key, a keyword k keeps, is
-// kept as by a keeper of its own, its reports appended to diags: content
-// vocabulary, an enum its own election passes over, a union of validation
-// logic and a dynamic reference. It returns
-// key where no such keeper keeps it, for the report of what has no home.
-func (k keptEntry) claimElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodeled, diags *[]ir.Diagnostic, key string) []string {
-	bs, at := k.entry.schema.Schema, k.entry.pointer
+// kept as by a keeper of its own, its reports, paired with key's, appended to
+// reports: content vocabulary, an enum its own election passes over, a union
+// of validation logic and a dynamic reference. The reports of an enum a const
+// elected elsewhere passes over are the position's, drawn there, and paired
+// with no key. It returns key where no such keeper keeps it, for the report of
+// what has no home.
+func (k keptEntry) claimElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodeled, reports *annotation.KeptReports, key string) []string {
+	bs, at, ownKey := k.entry.schema.Schema, k.entry.pointer, annotation.EntryKey("", key)
 	switch {
 	case key == "enum" && passesOverEnum(bs):
-		*diags = append(*diags, recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)...)
+		*reports = append(*reports, annotation.ReportsOf(ownKey,
+			recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)...)...)
 	case key == "enum" && k.passedOverAt != "":
-		reports := recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)
-		for i := range reports {
-			if reports[i].Provenance.Pointer == at {
-				reports[i].Provenance = loweringContext.Place().At(k.passedOverAt)
+		passedOver := recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at)
+		for i := range passedOver {
+			if passedOver[i].Provenance.Pointer == at {
+				passedOver[i].Provenance = loweringContext.Place().At(k.passedOverAt)
 			}
 		}
-		*diags = append(*diags, reports...)
+		*reports = append(*reports, annotation.ReportsOf("", passedOver...)...)
 	case slices.Contains(contentKeywords, key) && !k.contentKeptBeside:
-		*diags = append(*diags, keepContentKeyword(loweringContext, kept, bs, key, at, noEncodingField)...)
+		*reports = append(*reports, annotation.ReportsOf(ownKey, keepContentKeyword(loweringContext, kept, bs, key, at, noEncodingField)...)...)
 	case slices.Contains(k.validation, key):
-		*diags = append(*diags, preserveValidationOnlyKeyword(loweringContext, kept, bs, key, at)...)
+		*reports = append(*reports, annotation.ReportsOf(ownKey, preserveValidationOnlyKeyword(loweringContext, kept, bs, key, at)...)...)
 	case unionKeyword(key) && k.unionWhy != "":
-		*diags = append(*diags, keepEntryUnion(loweringContext, kept, bs, key, at, k.unionWhy)...)
+		*reports = append(*reports, annotation.ReportsOf(ownKey, keepEntryUnion(loweringContext, kept, bs, key, at, k.unionWhy)...)...)
 	case key == "$dynamicRef" || key == "$recursiveRef":
-		*diags = append(*diags, keepEntryDynamicRef(loweringContext, kept, bs, key, at)...)
+		*reports = append(*reports, annotation.ReportsOf(ownKey, keepEntryDynamicRef(loweringContext, kept, bs, key, at)...)...)
 	default:
 		return []string{key}
 	}
@@ -549,14 +554,14 @@ func validationOnlyKeys(loweringContext lowering.Ctx, bs *statement.Schema, poin
 // each discriminator within what it keeps.
 func keepValidationOnly(loweringContext lowering.Ctx, kept *ir.Unmodeled, bs *statement.Schema, logic []string, pointer jsontext.Pointer,
 	dialect annotation.Dialect,
-) []ir.Diagnostic {
+) annotation.KeptReports {
 	if len(logic) == 0 {
 		return nil
 	}
-	logical, unpreserved, diags := annotation.ValidationOnlyOf(bs, logic, pointer, loweringContext.Place(), dialect)
+	logical, unpreserved, reports := annotation.ValidationOnlyOf(bs, logic, pointer, loweringContext.Place(), dialect)
 	recordDiscardedSites(loweringContext, unpreserved)
 	*kept = annotation.MergeUnmodeled(*kept, logical)
-	return append(diags, keepValidationOnlyDiscriminators(loweringContext, logical)...)
+	return append(reports, keepValidationOnlyDiscriminators(loweringContext, logical)...)
 }
 
 // besideRef reports whether allOfEntryValue is what an allOf entry writing a
@@ -613,7 +618,7 @@ func keepEntryDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 // keepUnknownOf keeps the keywords of keys, each one bs, the schema at pointer,
 // writes that PreserveUnknownKeywords keeps (writesUnknown), as it keeps them,
 // and none of the others bs writes.
-func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, bs *statement.Schema, keys []string, pointer jsontext.Pointer) []ir.Diagnostic {
+func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, bs *statement.Schema, keys []string, pointer jsontext.Pointer) annotation.KeptReports {
 	if len(keys) == 0 {
 		return nil
 	}
@@ -624,9 +629,9 @@ func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, bs *st
 		}
 	}
 	undefined := slices.DeleteFunc(undefinedKeywords(loweringContext, bs), func(key string) bool { return !slices.Contains(keys, key) })
-	unpreserved, diags := annotation.UnknownKeywordsIn(unmodeled, bs, pointer, loweringContext.Place(), others...)
+	unpreserved, reports := annotation.UnknownKeywordsIn(unmodeled, bs, pointer, loweringContext.Place(), others...)
 	recordDiscardedSites(loweringContext, unpreserved)
-	return append(diags, annotation.UndefinedKeywordsIn(unmodeled, bs, undefined, pointer, loweringContext.Place())...)
+	return append(reports, annotation.UndefinedKeywordsIn(unmodeled, bs, undefined, pointer, loweringContext.Place())...)
 }
 
 // recordEntryUnhomed keeps each of unhomed, keywords the entry e writes that

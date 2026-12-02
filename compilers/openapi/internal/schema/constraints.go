@@ -37,12 +37,12 @@ import (
 // once (residueOnce).
 func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, takes kindSet) (*ir.Constraints, []ir.Diagnostic) {
 	residues := make([]writerResidue, 1, 1+len(foldedEntries))
-	cons, diags := constraintsAt(loweringContext, &residues[0].kept, schema, pointer, boundsFor(takes))
-	residues[0].diags, residues[0].at = diags, pointer
+	cons, reports := constraintsAt(loweringContext, &residues[0].kept, schema, pointer, boundsFor(takes))
+	residues[0].reports, residues[0].at = reports, pointer
 	for _, foldedAllOfEntry := range foldedEntries {
 		residue := writerResidue{at: foldedAllOfEntry.At, beside: foldedAllOfEntry.Beside}
-		foldedConstraints, foldedConstraintDiags := constraintsAt(loweringContext, &residue.kept, foldedAllOfEntry.Node, foldedAllOfEntry.At, boundsFor(writerTakes(takes, foldedAllOfEntry.Node)))
-		residue.diags = foldedConstraintDiags
+		foldedConstraints, foldedReports := constraintsAt(loweringContext, &residue.kept, foldedAllOfEntry.Node, foldedAllOfEntry.At, boundsFor(writerTakes(takes, foldedAllOfEntry.Node)))
+		residue.reports = foldedReports
 		residues = append(residues, residue)
 		if foldedAllOfEntry.Beside {
 			cons = merge.Constraints(foldedConstraints, cons)
@@ -50,19 +50,19 @@ func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 		}
 		cons = merge.Constraints(cons, foldedConstraints)
 	}
-	diags = residueOnce(unmodeled, residues)
+	diags := residueOnce(unmodeled, residues)
 	writers := append([]annotation.FoldedAllOfEntry{{Node: schema, At: pointer}}, foldedEntries...)
 	return cons, append(diags, keepCounts(loweringContext, unmodeled, writers, takes)...)
 }
 
 // writerResidue is what one writer of a node's bounds keeps of them, written
 // at at, the position's own schema where beside says so, with the reports of
-// its reading.
+// its reading, each paired with its key.
 type writerResidue struct {
-	kept   ir.Unmodeled
-	diags  []ir.Diagnostic
-	at     jsontext.Pointer
-	beside bool
+	kept    ir.Unmodeled
+	reports annotation.KeptReports
+	at      jsontext.Pointer
+	beside  bool
 }
 
 // residueOnce writes on unmodeled what residues keep, a key several write
@@ -81,7 +81,7 @@ func residueOnce(unmodeled *ir.Unmodeled, residues []writerResidue) []ir.Diagnos
 	for _, i := range order {
 		for _, key := range slices.Sorted(maps.Keys(residues[i].kept)) {
 			if _, held := (*unmodeled)[key]; held {
-				_, residues[i].diags = reportsByKey(ir.Unmodeled{key: residues[i].kept[key]}, residues[i].diags)
+				residues[i].reports = slices.DeleteFunc(residues[i].reports, func(report annotation.KeptReport) bool { return report.Key == key })
 				continue
 			}
 			annotation.PreserveInto(unmodeled, key, residues[i].kept[key].Value, residues[i].kept[key].Reason, residues[i].kept[key].Provenance)
@@ -89,7 +89,7 @@ func residueOnce(unmodeled *ir.Unmodeled, residues []writerResidue) []ir.Diagnos
 	}
 	var diags []ir.Diagnostic
 	for _, residue := range residues {
-		diags = append(diags, residue.diags...)
+		diags = append(diags, residue.reports.Diagnostics()...)
 	}
 	return diags
 }
@@ -167,13 +167,16 @@ func exclusiveIsBoolean(loweringContext lowering.Ctx, schema *statement.Schema) 
 
 // constraintsAt reads what schema, written at pointer, bounds of the groups
 // take names.
-func constraintsAt(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, take annotation.Bounds) (*ir.Constraints, []ir.Diagnostic) {
+func constraintsAt(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, take annotation.Bounds) (*ir.Constraints, annotation.KeptReports) {
 	if !stated(schema) {
 		return nil, nil
 	}
-	cons, kept, diags := annotation.Constraints(schema, take, exclusiveIsBoolean(loweringContext, schema), pointer, loweringContext.Place())
+	cons, kept, reports := annotation.Constraints(schema, take, exclusiveIsBoolean(loweringContext, schema), pointer, loweringContext.Place())
 	*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
-	return cons, stampConstraintDiags(loweringContext, diags, pointer)
+	for i := range reports {
+		reports[i].Diagnostic.Provenance = loweringContext.Place().At(pointer)
+	}
+	return cons, reports
 }
 
 // valueCountKeywords are the counts annotation.Constraints reads, in the order

@@ -194,7 +194,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	if !nodeHolds(scratch) && len(discriminatorKeys) == 0 && !untaken {
 		// A bound beside the position no kind of the node takes is the
 		// alias's, as written flat, though its keeping comes after.
-		return builtPosition{id: id}, append(findings, discriminatorDiags...)
+		return builtPosition{id: id}, append(findings, discriminatorDiags.Diagnostics()...)
 	}
 	// Standing for an inline principal's position, the alias keeps what is
 	// unread once that position has written (keepAround), so the scratch only

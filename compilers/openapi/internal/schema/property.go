@@ -92,7 +92,7 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 	if LoweredToOwnNode(loweringContext, pointer, property.Type) {
 		return nil
 	}
-	a, diags := ReadAnnotations(loweringContext, use.SiteAt(loweringContext, ref, pointer), pointer)
+	a, reports := ReadAnnotations(loweringContext, use.SiteAt(loweringContext, ref, pointer), pointer)
 
 	property.Docs = a.Docs
 	if a.Deprecated {
@@ -108,17 +108,17 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 		property.Examples = a.Examples
 	}
 	kept := a.Unmodeled
-	diags = append(diags, PreserveCarriedKeywords(loweringContext, &kept, ref, pointer)...)
-	return ClaimCarried(loweringContext, claims, ref, pointer, kept, a.Voices, diags)
+	reports = append(reports, PreserveCarriedKeywords(loweringContext, &kept, ref, pointer)...)
+	return ClaimCarried(loweringContext, claims, ref, pointer, kept, a.Voices, reports)
 }
 
 // ClaimCarried claims on claims, a carrier's ledger, what the schema written
 // at pointer keeps there, kept, each folded entry's apart (voices), with the
 // reports of diags each is kept with, and returns the reports of none.
 func ClaimCarried(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
-	kept ir.Unmodeled, voices []annotation.VoiceKept, diags []ir.Diagnostic,
+	kept ir.Unmodeled, voices []annotation.VoiceKept, reports annotation.KeptReports,
 ) []ir.Diagnostic {
-	diags = claimKept(loweringContext, claims, positionSite(pointer), kept, diags)
+	diags := claimKept(loweringContext, claims, positionSite(pointer), kept, reports)
 	return append(diags, claimVoices(loweringContext, claims, schema, pointer, voices)...)
 }
 
@@ -135,12 +135,12 @@ func SettleCarrier(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, claims
 // nothing reads, which attachDeclaredAnnotations keeps on a node. It is one
 // call so that a property, a header and a parameter cannot differ in what they
 // keep, and it runs last, as PreserveUnknownKeywords requires.
-func PreserveCarriedKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+func PreserveCarriedKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
 	// nil node: only a schema with no node of its own comes here, so nothing here
 	// can be carrying an Encoding.
-	diags := recordUnplacedContent(loweringContext, unmodeled, schema, nil, pointer)
-	diags = append(diags, recordUnexpandedDynamicRef(loweringContext, unmodeled, schema, pointer)...)
-	return append(diags, PreserveUnknownKeywords(loweringContext, unmodeled, schema, pointer, nil)...)
+	reports := recordUnplacedContent(loweringContext, unmodeled, schema, nil, pointer)
+	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, unmodeled, schema, pointer)...)
+	return append(reports, PreserveUnknownKeywords(loweringContext, unmodeled, schema, pointer, nil)...)
 }
 
 // PromoteUse reads the vendor extensions into the deprecation and redaction of a

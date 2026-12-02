@@ -757,7 +757,7 @@ func keptBeside(claims *annotation.KeptKeywordClaims, standing ir.TypeDef, point
 	out := claims.KeptUnderOwnKeyAt(pointer)
 	if standing != nil {
 		for key, entry := range standing.Common().Unmodeled {
-			if keyword := strings.TrimPrefix(key, "openapi:"); entry.Provenance.Pointer == pointer+ids.Ptr(keyword) && !slices.Contains(out, keyword) {
+			if keyword, kept := annotation.EntryKeyword(key); kept && entry.Provenance.Pointer == pointer+ids.Ptr(keyword) && !slices.Contains(out, keyword) {
 				out = append(out, keyword)
 			}
 		}
@@ -800,9 +800,15 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 		diags = append(diags, claimKeeping(loweringContext, claims, position, schema, keepingValue)...)
 	}
 	var kept ir.Unmodeled
-	keptDiags := recordNullBranches(loweringContext, &kept, k.nulls)
+	var reports annotation.KeptReports
+	for _, b := range k.nulls {
+		reports = append(reports, annotation.ReportsOf(b.key, recordNullBranches(loweringContext, &kept, []keptNullBranch{b})...)...)
+	}
+	// A $ref kept writes only its text, which every JSON holds: what keeping it
+	// reports is of no entry it keeps.
 	refKept, refDiags := keepRefConjuncts(loweringContext, &kept, k.refEntries, pointer)
-	diags = append(diags, claimKept(loweringContext, claims, position, kept, append(keptDiags, refDiags...))...)
+	reports = append(reports, annotation.ReportsOf("", refDiags...)...)
+	diags = append(diags, claimKept(loweringContext, claims, position, kept, reports)...)
 	alone := usesOneRef(loweringContext, schema, k.comp)
 	for _, b := range k.refEntries {
 		// A $ref naming nothing is reported where the reference is resolved,
