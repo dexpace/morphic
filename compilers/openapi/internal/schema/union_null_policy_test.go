@@ -56,12 +56,7 @@ func warningsUnder(diags []ir.Diagnostic, name string) []ir.Diagnostic {
 func TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion(t *testing.T) {
 	t.Parallel()
 	for version, null := range map[string]string{"3.0.3": "type: object, enum: [null], nullable: true", "3.1.0": "type: 'null'"} {
-		placed := openapitest.Spellings(null, "anyOf: [{type: string}, {type: integer}]")
-		if version == "3.0.3" {
-			placed = openapitest.Except(placed, "defect: at 3.0 a null-only body and a union written on the one entry "+
-				"draw no warning that no instance satisfies the union", "OneEntry")
-		}
-		spellings := withUnionAt(placed)
+		spellings := withUnionAt(openapitest.Spellings(null, "anyOf: [{type: string}, {type: integer}]"))
 		var written strings.Builder
 		for name, spelling := range spellings {
 			written.WriteString("    " + name + ": " + spelling[0] + "\n")

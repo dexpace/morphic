@@ -63,6 +63,9 @@ type refinement struct {
 	// other: the node is the Enum of what they share, as a flat enum of
 	// those members lowers, every set kept (setsMeet).
 	meet bool
+	// unionPrincipal marks a principal writing the union the position is
+	// (unionPrincipal), which no value set it writes beside it decides.
+	unionPrincipal bool
 }
 
 // principalIs reports whether e is the entry the position lowers from: its
@@ -180,6 +183,7 @@ func refinementOf(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	refinementValue := decision.r
 	refinementValue.comp = allOfEntries(loweringContext, schema, pointer)
 	refinementValue.principal, refinementValue.ref = entryAt(refinementValue.comp, decision.principalAt), entryAt(refinementValue.comp, decision.refAt)
+	refinementValue.unionPrincipal = refinementValue.principal != nil && refinementValue.principal.schema.Schema == unionPrincipal(loweringContext, schema)
 	return refinementValue, true
 }
 

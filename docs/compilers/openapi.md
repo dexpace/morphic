@@ -2788,7 +2788,11 @@ at the position's pointer, as the keywords beside the `allOf` would, so one node
 position whichever conjunct decides it: a value set, a `Union`, a `List`, a `Tuple` or a hoisted
 `Scalar`, its children and the reports on what it writes where they are written, so
 `{allOf: [{description: d}, {type: array, items: {type: string}}]}` is the `List` at the position,
-as its flat spelling is, and a node its `items` builds stands at `…/allOf/1/items`. A type list's
+as its flat spelling is, and a node its `items` builds stands at `…/allOf/1/items`. A principal
+writing both a value set and the union that is the position
+([`union-beside-structure`](#union-beside-structure)), as
+`{allOf: [{type: string, enum: [a, b], oneOf: [{format: uuid}, {format: date}]}]}` does, lowers as
+that union, keeping and reporting what its flat spelling does. A type list's
 variants, which no pointer of the source names, and the nodes beneath them stand under the
 position's ([`type-arrays`](#type-arrays)). The node holds the bounds of the conjunction, the
 position's own and each other conjunct's, as the same keywords written beside each other give it
@@ -5205,6 +5209,7 @@ judged as one whose branches declare shape.
   `schema.TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot`,
   `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
+  `e2e.TestUnionBesideBody_AnEntryWritingAValueSetAndThePositionsUnionLowersAsFlat`,
   `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,
   `schema.TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives`,
   `schema.TestCollapsedUnion_APassedBranchSayingNothingOfNullSharesIt`,
