@@ -140,7 +140,7 @@ func (k settleMembers) inRounds(ctx context.Context, reg ir.TypeRegistry, aliase
 		first := rec.byID[pending[0]]
 		diags = append(diags, first.loweringContext.DiagAt(ir.SeverityError, diag.BudgetExceeded, first.pointer,
 			"models composing what a fold composes nest past the %d rounds their members are settled in; %d models "+
-				"are left as their declarations are", maxMemberRounds, len(pending)))
+				"are left as their declarations stand", maxMemberRounds, len(pending)))
 	}
 	return append(diags, rec.budgetCut()...)
 }
