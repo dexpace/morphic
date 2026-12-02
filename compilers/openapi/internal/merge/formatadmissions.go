@@ -16,7 +16,8 @@ import (
 // NewFoldValueAdmissionReader returns the value admission reader a fold asks
 // whether a type admits a value: one over the types node finds and their alias
 // chains, index, reading what ir cannot as OpenAPI, the source format, reads it
-// (sourceFormatAdmissions). A run builds one and sets it on each Merger.
+// (sourceFormatAdmissions). A run builds one and sets it on each Merger, and
+// its folds read each node, model and union through it once for the run.
 func NewFoldValueAdmissionReader(node func(ir.TypeID) (ir.TypeDef, bool), index *ir.AliasChainIndex) *ir.ValueAdmissionReader {
 	return ir.NewValueAdmissionReader(node, index, sourceFormatAdmissions{})
 }

@@ -43,6 +43,11 @@ const (
 	// bounds, members or what else they say (verdict): a value of both is one of
 	// a node holding both, so each folds into the field (builder).
 	relMeet
+	// relUndecided is a pair the judgment cannot show to share a value or to
+	// share none: a source read it does not follow, a value the value admission
+	// reader cannot judge, or two nodes keeping references not shown alike. The
+	// fold lowers it as an overlap and says only that it cannot tell.
+	relUndecided
 )
 
 // flipped is the relation seen from the other side.
@@ -462,18 +467,20 @@ func chainsAsking(registryValue registry, walk FieldDeclarationContext, start ir
 // of kind (sourceAdmission): where the read cannot tell, the structure stays
 // disjoint from the other type.
 func sourceAdmits(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) bool {
-	return sourceAdmission(walk, at, kind) == AdmitsEveryOfKind
+	admission, _ := sourceAdmission(walk, at, kind)
+	return admission == AdmitsEveryOfKind
 }
 
 // sourceAdmission is what the source written at at admits of the instances of
-// kind, by a read of walk's (FieldDeclarationContext.Admits): one that does not
-// follow all the source writes decides nothing, read as admitting some.
-func sourceAdmission(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) KindAdmission {
-	admission, exact := walk.Admits(at, kind)
+// kind, by a read of walk's (FieldDeclarationContext.Admits), and whether that
+// read follows all the source writes: one that does not decides nothing, read
+// as admitting some.
+func sourceAdmission(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) (admission KindAdmission, exact bool) {
+	admission, exact = walk.Admits(at, kind)
 	if !exact {
-		return AdmitsSomeOfKind
+		return AdmitsSomeOfKind, false
 	}
-	return admission
+	return admission, true
 }
 
 // primitiveInstance returns the kind of JSON instance a value of primitiveKind
@@ -606,24 +613,24 @@ func (r registry) unaliased(td ir.TypeDef) ir.TypeDef {
 // againstKind judges td, which ends in no primitive kind and is no structure
 // (classify judges those), against kindRef, a type that ends in valueKindValue
 // and resolves to kindNode, from td's side. Anything but a literal is unrelated
-// to it. A literal overlaps it unless a held format narrows valueKindValue:
-// then it is disjoint where the value admission reader says kindRef refuses
-// its value, overlapping where the reader cannot tell, narrower where kindRef
-// admits it and says nothing more (saysOnlyFormat), and otherwise judged by
-// what else kindNode says (literalBesideDetail).
+// to it. A literal is disjoint where the value admission reader says kindRef
+// refuses its value, undecided where the reader cannot tell, and overlapping
+// where it admits it, unless a held format narrows valueKindValue: then it is
+// narrower where kindRef says nothing more (saysOnlyFormat), and otherwise
+// judged by what else kindNode says (literalBesideDetail).
 func (j typeJudge) againstKind(td ir.TypeDef, kindRef ir.TypeRef, kindNode ir.TypeDef, valueKindValue valueKind) relation {
 	lit, ok := td.(*ir.Literal)
-	switch {
-	case !ok:
+	if !ok {
 		return relUnrelated
-	case valueKindValue.format == "":
-		return relOverlap
 	}
-	admission := valueAdmission(j.registry).Admits(kindRef, lit.Value)
-	if admission == ir.AdmitsNo {
+	switch valueAdmission(j.registry).Admits(kindRef, lit.Value) {
+	case ir.AdmitsNo:
 		return relDisjoint
+	case ir.AdmitsUnknown:
+		return relUndecided
+	case ir.AdmitsYes:
 	}
-	if admission != ir.AdmitsYes {
+	if valueKindValue.format == "" {
 		return relOverlap
 	}
 	if saysOnlyFormat(kindNode) {
@@ -715,11 +722,11 @@ func hoistedUnder(typeCommon *ir.TypeCommon, at ir.Provenance) bool {
 // a copy or two declared apart, are one type, or one gives way to the other,
 // only where the two admit alike, each read where it is written
 // (FieldDeclarationContext.Alike): elsewhere a $ref spelled alike may name
-// another schema, so they overlap.
+// another schema, so nothing shows whether they share a value.
 func (d declarationSites) copies(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
 	keeps := keepsReference(at) || keepsReference(bt)
 	if keeps && !d.walk.Alike(at.Common().Provenance, bt.Common().Provenance) {
-		return relOverlap
+		return relUndecided
 	}
 	return sameNodes(a, b, hoistedAt(at, d.written[0]), hoistedAt(bt, d.written[1]))
 }
@@ -731,7 +738,7 @@ func (d declarationSites) copies(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt i
 // (position.meeting).
 func (d declarationSites) alikeInValues(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
 	rel := d.copies(a, at, b, bt)
-	if rel == relOverlap || sameKeptEntries(at, bt) {
+	if rel == relUndecided || sameKeptEntries(at, bt) {
 		return rel
 	}
 	return byNull(a, b)
@@ -962,7 +969,7 @@ func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, td ir.TypeDef, sites []ir.Pro
 
 // literalAgainst compares a literal's value with a kind: the literal is
 // narrower where the kind admits it, the pair disjoint where the kind refuses
-// it, and an overlap where the kind has no judge (valueKind.admits), as bytes
+// it, and undecided where the kind has no judge (valueKind.admits), as bytes
 // has none. A null is judged against the kind's side's nullability, not its
 // kind: narrower where the side admits null, disjoint where it does not.
 func literalAgainst(value ir.Value, kind valueKind, nullable bool) relation {
@@ -979,7 +986,7 @@ func literalAgainst(value ir.Value, kind valueKind, nullable bool) relation {
 		return relDisjoint
 	case ir.AdmitsUnknown:
 	}
-	return relOverlap
+	return relUndecided
 }
 
 // noMemberMeets reports whether kind refuses every member of en, each judged

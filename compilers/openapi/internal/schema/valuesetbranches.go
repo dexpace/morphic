@@ -4,17 +4,19 @@
 package schema
 
 import (
-	"encoding/json/jsontext"
+	"cmp"
 	"slices"
 	"strconv"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -31,23 +33,21 @@ const maxMemberJudgments = 4096
 const maxBranchHops = 64
 
 // setMember is one member of the value set the rest of a conjunction states:
-// its value, its key (memberOf), and where it is first written below the
-// position.
+// its value and its key (memberOf).
 type setMember struct {
 	value ir.Value
 	key   string
-	rel   jsontext.Pointer
 }
 
 // judgeSetMembers is out, the reading of elected, a union of typed branches
-// the conjunction c of schema elects, decided instead by the members of the
-// value set rest states, each judged against the union through the value
-// reader (judgeMembers): where every member satisfies it, it says nothing;
-// where only some do, or none, the Enum the position's value set lowers to
-// holds those, the union kept and each other member refused
-// (docs/compilers/openapi.md#union-beside-structure). A member it cannot
-// judge, or none satisfying it of a set no one Enum types, leaves out as the
-// branches' kinds read it.
+// the conjunction c of schema elects, decided by the members of the value set
+// rest states, each judged against it (judgeMembers): where every member
+// satisfies it, it says nothing, unless a branch says what the set does not
+// (branchesSayNothingBeside); where it refuses some, or all, the position's
+// node holds the others, the union kept and each refusal reported
+// (docs/compilers/openapi.md#union-beside-structure). An unknown member is no
+// refusal: where none is refused, or the judgments pass their bound, out
+// stands as the branches' kinds read it.
 func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, elected conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
@@ -59,25 +59,70 @@ func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c c
 	if !read {
 		return out
 	}
-	satisfied, refused, judged := judgeMembers(loweringContext, elected, members)
+	judgments, judged := judgeMembers(loweringContext, elected, members, false)
 	switch {
-	case !judged:
+	case !judged, len(judgments.refused) == 0 && judgments.unknown:
 		return out
-	case len(refused) == 0:
+	case len(judgments.refused) == 0 && !branchesSayNothingBeside(loweringContext, elected.branches()):
+		// Every member satisfies the union, but a branch says what the set
+		// does not, a note or an extension: the union is kept.
+		out.standing, out.kind = unionKeptByBody, ""
+		return out
+	case len(judgments.refused) == 0:
 		return unionReading{dead: make([]bool, len(out.dead)), lifted: -1, standing: unionSaysNothing}
-	case !oneValueKind(satisfied), len(satisfied) == 0 && !oneValueKind(members):
-		// No Enum holds what the value set and the union share, or, where they
-		// share nothing, types the set.
-		return out
 	}
-	out.standing, out.kind, out.meets, out.refusedSetMembers = unionKeptByBody, "", true, refused
+	out.standing, out.kind, out.meets, out.refusedSetMembers = unionKeptByBody, "", true, judgments.refused
 	out.setMeet = admitted{fixed: true, values: map[string]kindSet{}}
-	for _, member := range satisfied {
+	for _, member := range judgments.kept {
 		kind := kindOfValue(member.value)
 		out.setMeet.kinds |= kind
 		out.setMeet.values[member.key] = kind
 	}
 	return out
+}
+
+// branchesSayNothingBeside reports whether a union of branches every member
+// of the value set beside it satisfies says nothing that set does not: every
+// key each branch, or a union it nests, writes is a kind, a value set, a
+// bound, a $ref or a union, which the judgment read, or says nothing
+// (keySaysNothing) and is no note and no extension, which the union alone
+// holds. A read past maxValueSetSchemas says something.
+func branchesSayNothingBeside(loweringContext lowering.Ctx, branches []statement.Subschema) bool {
+	pending := slices.Clone(branches)
+	for read := 0; len(pending) > 0; read++ {
+		if read == maxValueSetSchemas {
+			return false
+		}
+		st := loweringContext.Statements().Subschema(pending[len(pending)-1])
+		pending = pending[:len(pending)-1]
+		if !stated(st.Schema) {
+			continue
+		}
+		if slices.ContainsFunc(st.Keys, func(key statement.Key) bool {
+			return hasKey(st.Schema, key.Name) && !saysNothingBesideTheSet(st.Schema, key)
+		}) {
+			return false
+		}
+		choice := st.ChoiceKeywords()
+		pending = append(pending, choice.OneOf...)
+		pending = append(pending, choice.AnyOf...)
+	}
+	return true
+}
+
+// saysNothingBesideTheSet reports whether key, written on a branch of a union
+// every member of the value set beside it satisfies, says nothing that set
+// does not (branchesSayNothingBeside).
+func saysNothingBesideTheSet(schema *statement.Schema, key statement.Key) bool {
+	switch {
+	case key.Slot == specrules.SlotNotes || strings.HasPrefix(key.Name, "x-"):
+		return false
+	case key.Slot == specrules.SlotKinds, key.Slot == specrules.SlotValues, key.Slot == specrules.SlotNumber,
+		key.Slot == specrules.SlotText, key.Slot == specrules.SlotReference, key.Slot == specrules.SlotChoice:
+		return true
+	default:
+		return keySaysNothing(schema, key)
+	}
 }
 
 // writesTypedBranch reports whether some one of branches is no value set
@@ -92,7 +137,7 @@ func writesTypedBranch(loweringContext lowering.Ctx, branches []statement.Subsch
 
 // restSetMembers returns the members of the value set rest states, the
 // conjunction of schema, in the order schema and its inline allOf entries
-// write them (valueSetWriters), each once and where first written, and false
+// write them (valueSetWriters), each once, and false
 // where one is not written inline, is no scalar, converts to no value, or
 // where the rest admits null, which no member is but the reference holds.
 func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) ([]setMember, bool) {
@@ -102,7 +147,7 @@ func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest
 	var out []setMember
 	seen := map[string]bool{}
 	for _, written := range valueSetWriters(loweringContext, schema) {
-		member, kind, ok := setMemberOf(written.node, written.rel)
+		member, kind, ok := setMemberOf(written)
 		if !ok || kind&(kindArray|kindObject|kindNull) != 0 {
 			return nil, false
 		}
@@ -114,81 +159,102 @@ func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest
 	return out, len(out) > 0 && len(out) == rest.set.size()
 }
 
-// writtenValue is one value an enum or a const writes, and where below the
-// position.
-type writtenValue struct {
-	node *yaml.Node
-	rel  jsontext.Pointer
-}
-
 // valueSetWriters returns each value the enums and consts of schema and its
 // inline allOf entries write, in that order.
-func valueSetWriters(loweringContext lowering.Ctx, schema *statement.Schema) []writtenValue {
-	var out []writtenValue
-	add := func(writer *statement.Schema, rel jsontext.Pointer) {
-		for i, node := range writer.Enum() {
-			out = append(out, writtenValue{node: node, rel: rel + ids.Ptr("enum", strconv.Itoa(i))})
-		}
+func valueSetWriters(loweringContext lowering.Ctx, schema *statement.Schema) []*yaml.Node {
+	var out []*yaml.Node
+	add := func(writer *statement.Schema) {
+		out = append(out, writer.Enum()...)
 		if constant := writer.Const(); constant != nil {
-			out = append(out, writtenValue{node: constant, rel: rel + ids.Ptr("const")})
+			out = append(out, constant)
 		}
 	}
-	add(schema, "")
+	add(schema)
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		if entry.Ref == nil && stated(entry.Schema) {
-			add(entry.Schema, entry.Rel)
+			add(entry.Schema)
 		}
 	}
 	return out
 }
 
-// setMemberOf returns the member node writes at rel with its kind, and false
-// where it converts to no value or keys none.
-func setMemberOf(node *yaml.Node, rel jsontext.Pointer) (setMember, kindSet, bool) {
+// setMemberOf returns the member node writes with its kind, and false where
+// it converts to no value or keys none.
+func setMemberOf(node *yaml.Node) (setMember, kindSet, bool) {
 	val, err := value.FromNode(node)
 	key, kind, keyed := memberOf(node)
 	if err != nil || !keyed {
 		return setMember{}, 0, false
 	}
-	return setMember{value: val, key: key, rel: rel}, kind, true
+	return setMember{value: val, key: key}, kind, true
 }
 
-// oneValueKind reports whether members are values of one kind, which one
-// Enum holds.
-func oneValueKind(members []setMember) bool {
-	return !slices.ContainsFunc(members, func(member setMember) bool { return member.value.Kind != members[0].value.Kind })
-}
-
-// refusedMember is a member of a value set the union beside it refuses, and
-// how many of the union's branches admit it.
+// refusedMember is a member of a value set a union it is conjoined with
+// refuses, how many of the union's branches admit it, and that union.
 type refusedMember struct {
 	setMember
 	admittedBy int
+	by         refusingUnion
 }
 
-// judgeMembers returns, of members, those elected, the union beside them,
-// admits and those it refuses, as the value reader judges each against a
-// Union of its branches (memberJudge), and false where it answers unknown for
-// one or the judgments pass maxMemberJudgments.
-func judgeMembers(loweringContext lowering.Ctx, elected conjunctionUnion, members []setMember) ([]setMember, []refusedMember, bool) {
-	judgments := budget.New(budget.AtMost(maxMemberJudgments))
-	if !judgments.Spend(len(members) * len(elected.branches())) {
-		return nil, nil, false
+// refusingUnion is a union refusing a member of a value set: its keyword, and
+// whether a $ref the position conjoins names it rather than the position
+// writing it.
+type refusingUnion struct {
+	keyword    string
+	referenced bool
+}
+
+// named is how a report names u.
+func (u refusingUnion) named() string {
+	if u.referenced {
+		return "the " + u.keyword + " a $ref it is conjoined with names"
+	}
+	return "the " + u.keyword + " beside it"
+}
+
+// keptAs is how a report says u stays in the IR: the union is kept where it
+// is written, and a $ref naming it where the value set narrows it.
+func (u refusingUnion) keptAs() string {
+	if u.referenced {
+		return "the $ref is kept verbatim under Unmodeled"
+	}
+	return "the " + u.keyword + " is kept verbatim under Unmodeled"
+}
+
+// memberJudgments is how the union beside a value set judges its members:
+// those it keeps, which it admits or the reader cannot judge, whether one is
+// such, and those it refuses.
+type memberJudgments struct {
+	kept    []setMember
+	refused []refusedMember
+	unknown bool
+}
+
+// judgeMembers returns how elected, a union members are conjoined with, which
+// a $ref names where referenced, judges each, as the value reader judges it
+// against a Union of the union's branches (memberJudge), whatever kinds of
+// value they are, and false where the judgments pass maxMemberJudgments.
+func judgeMembers(loweringContext lowering.Ctx, elected conjunctionUnion, members []setMember, referenced bool) (memberJudgments, bool) {
+	spent := budget.New(budget.AtMost(maxMemberJudgments))
+	if !spent.Spend(len(members) * len(elected.branches())) {
+		return memberJudgments{}, false
 	}
 	judge := newMemberJudge(loweringContext, elected)
-	var satisfied []setMember
-	var refused []refusedMember
+	var out memberJudgments
 	for _, member := range members {
 		switch judge.reader.Admits(judge.union, member.value) {
 		case ir.AdmitsYes:
-			satisfied = append(satisfied, member)
-		case ir.AdmitsNo:
-			refused = append(refused, refusedMember{setMember: member, admittedBy: judge.admittedBy(member.value)})
+			out.kept = append(out.kept, member)
 		case ir.AdmitsUnknown:
-			return nil, nil, false
+			// Unknown is no refusal: the member stays.
+			out.kept, out.unknown = append(out.kept, member), true
+		case ir.AdmitsNo:
+			out.refused = append(out.refused, refusedMember{setMember: member, admittedBy: judge.admittedBy(member.value),
+				by: refusingUnion{keyword: elected.keyword, referenced: referenced}})
 		}
 	}
-	return satisfied, refused, true
+	return out, true
 }
 
 // memberJudge is a union of branches as the value reader judges a scalar
@@ -412,32 +478,142 @@ var scalarPrimitives = map[statement.JSONSchemaTypeName]ir.PrimitiveKind{
 	statement.KindNumber: ir.PrimitiveNumber, statement.KindBoolean: ir.PrimitiveBool,
 }
 
-// refusedByUnion returns the members of the value set vs lowers that the union
-// of typed branches beside it refuses (judgeSetMembers), and that union.
-func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMember, conjunctionUnion) {
+// refusedByUnion returns the members of the value set vs lowers that a union
+// it is conjoined with refuses (judgeSetMembers, judgeReferencedUnions), and
+// whether the unions admit none of them.
+func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMember, bool) {
 	position := vs.set
 	if vs.at.of != nil {
 		position = vs.at.of
 	}
-	elected, _ := readConjunction(loweringContext, position).electedUnion()
-	return readElectedUnion(loweringContext, position).refusedSetMembers, elected
+	reading := readElectedUnion(loweringContext, position)
+	return reading.refusedSetMembers, reading.setMeet.size() == 0
 }
 
-// refusedSetMemberReports reports each member of the value set site lowers that
-// the union beside it refuses (judgeSetMembers), where it is first written
-// below the position, as a value no instance is.
+// refusedSetMemberReports reports, once at the position site's value set
+// lowers at, wherever the set and the unions are written, the members of the
+// set a union it is conjoined with refuses (judgeSetMembers,
+// judgeReferencedUnions): each named, ordered by its key, with how many of
+// the refusing union's branches it satisfies, as values no instance is, or,
+// where the unions refuse every member, as a schema no instance satisfies
+// (docs/compilers/openapi.md#union-beside-structure).
 func refusedSetMemberReports(loweringContext lowering.Ctx, site valueSetSite) []ir.Diagnostic {
-	refused, elected := site.refusedByUnion(loweringContext)
-	out := make([]ir.Diagnostic, 0, len(refused))
+	refused, none := site.refusedByUnion(loweringContext)
+	if len(refused) == 0 {
+		return nil
+	}
+	refused = slices.SortedFunc(slices.Values(refused), func(a, b refusedMember) int { return strings.Compare(a.key, b.key) })
+	by := refused[0].by
+	several := slices.ContainsFunc(refused, func(member refusedMember) bool { return member.by != by })
+	judged := make([]string, 0, len(refused))
 	for _, member := range refused {
-		why := "satisfies no branch of the " + elected.keyword + " beside it, which JSON Schema conjoins with it"
-		if member.admittedBy > 1 {
-			why = "satisfies " + strconv.Itoa(member.admittedBy) + " branches of the oneOf beside it, which admits a value " +
-				"satisfying exactly one"
+		count := "none"
+		if member.admittedBy > 0 {
+			count = strconv.Itoa(member.admittedBy)
 		}
-		out = append(out, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer()+member.rel,
-			"member %s of this value set %s, so no instance is that value: it is no member of the enum this position "+
-				"lowers to, and the %s is kept verbatim under Unmodeled", describeValue(member.value), why, elected.keyword))
+		if several {
+			count += " of the branches of " + member.by.named()
+		}
+		judged = append(judged, describeValue(member.value)+" satisfies "+count)
+	}
+	refusing, kept := "every union JSON Schema conjoins with it", ""
+	if !several {
+		admits := "one of its branches"
+		if by.keyword == "oneOf" {
+			admits = "exactly one of its branches"
+		}
+		refusing = by.named() + ", which JSON Schema conjoins with it and which admits a value satisfying " + admits
+		kept = ", and " + by.keptAs()
+	}
+	if none {
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),
+			"no member of this value set satisfies %s (%s), so no instance satisfies this schema: it lowers to the enum "+
+				"with no member%s", refusing, strings.Join(judged, ", "), kept)}
+	}
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),
+		"this value set lists values that do not satisfy %s (%s), so no instance is one of them: what this position "+
+			"lowers to leaves them out%s", refusing, strings.Join(judged, ", "), kept)}
+}
+
+// landedUnion is a union a $ref lands on, with the context of the document
+// holding it and where the schema writing it stands.
+type landedUnion struct {
+	at    lowering.Ctx
+	union conjunctionUnion
+	site  reftable.DocumentPointer
+}
+
+// referencedUnions returns the union each $ref schema conjoins, beside it or
+// as an allOf entry, lands on elects, read through $refs as a branch is
+// (branchLanding), ordered by where each stands, pointer first, so the union
+// a report names refusing a member does not turn on the order of the $refs.
+func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []landedUnion {
+	var out []landedUnion
+	for _, entry := range loweringContext.Statements().Read(schema).Entries {
+		if entry.Ref == nil || entry.Capped {
+			continue
+		}
+		at, landed, ok := branchLanding(loweringContext, loweringContext.Statements().Read(entry.Schema))
+		if !ok || landed.Truth != statement.Stated {
+			continue
+		}
+		if union, elects := readConjunction(at, landed.Schema).electedUnion(); elects {
+			site, _ := siteOf(landed.Schema)
+			out = append(out, landedUnion{at: at, union: union, site: site})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b landedUnion) int {
+		return cmp.Or(provenance.ComparePointers(a.site.Pointer, b.site.Pointer), cmp.Compare(a.site.Doc, b.site.Doc))
+	})
+	return out
+}
+
+// judgeReferencedUnions is out, the reading of the union the conjunction c of
+// schema elects, with the members of the value set its rest states judged
+// against each union a $ref it conjoins lands on (referencedUnions), as
+// judgeSetMembers judges them against one written beside it: a member one
+// refuses is left out of the node and reported. It judges only where the
+// node is the value set's, and the members out already keeps.
+func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, out unionReading) unionReading {
+	if !standsAsTheSet(out.standing) || len(c.passed()) > 0 || len(valueSetWriters(loweringContext, schema)) == 0 {
+		return out
+	}
+	unions := referencedUnions(loweringContext, schema)
+	if len(unions) == 0 {
+		return out
+	}
+	rest := restOfConjunction(loweringContext, schema, c)
+	members, read := restSetMembers(loweringContext, schema, rest)
+	if !rest.set.fixed || !read || rest.kinds&^kindNull == 0 {
+		// Conjuncts sharing no kind are reported as such, once.
+		return out
+	}
+	if out.meets {
+		members = slices.DeleteFunc(members, func(member setMember) bool { return !out.setMeet.hasMember(member.key) })
+	}
+	var refused []refusedMember
+	for _, landed := range unions {
+		judgments, judged := judgeMembers(landed.at, landed.union, members, true)
+		if judged {
+			members, refused = judgments.kept, append(refused, judgments.refused...)
+		}
+	}
+	if len(refused) == 0 {
+		return out
+	}
+	out.meets, out.refusedSetMembers = true, append(out.refusedSetMembers, refused...)
+	out.setMeet = admitted{fixed: true, values: map[string]kindSet{}}
+	for _, member := range members {
+		kind := kindOfValue(member.value)
+		out.setMeet.kinds |= kind
+		out.setMeet.values[member.key] = kind
 	}
 	return out
+}
+
+// standsAsTheSet reports whether a union standing so leaves the position the
+// node its value set lowers to: no union, one saying nothing, or one the
+// body keeps.
+func standsAsTheSet(standing unionStanding) bool {
+	return standing == unionNoneElected || standing == unionSaysNothing || standing == unionKeptByBody
 }

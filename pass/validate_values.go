@@ -4,6 +4,7 @@
 package pass
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -55,8 +56,18 @@ func checkValues(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
 		diags = appendScenarioValues(diags, chains, &operation, &params)
 	})
+	if chains.unjudged != nil {
+		diags = append(diags, *chains.unjudged)
+	}
 	return diags
 }
+
+// maxValueJudgments bounds the judgments the run's value admission reader
+// takes for every value a Validate run judges, one a type judged against one
+// node of a value (ir.ValueAdmissionReader.AdmitsAtPositionWithin), as a
+// union of many models judged for many values costs their product
+// (styleguide bounded-everything rule).
+const maxValueJudgments = 1 << 22
 
 // finding is the warning a value of the site draws.
 func (s *valueSite) finding(code, message string) ir.Diagnostic {
@@ -204,8 +215,8 @@ func (s *valueSite) fitsNull(value *ir.Value, sh shape, nullOK bool) string {
 func holdsParts(sh shape) bool { return sh == shapeList || sh == shapeObject }
 
 // admitted returns why the run's value admission reader refuses value at the
-// site, or "" where it admits value or cannot tell: a finding rests on a no
-// alone. The reader judges the type, its alias chain's bounds among them, and
+// site, or "" where it admits value, cannot tell or has no judgment left for
+// it (maxValueJudgments): a finding rests on a no alone. The reader judges the type, its alias chain's bounds among them, and
 // the bounds the position declares beside it: a primitive by its grammar, a
 // union by its variants, null included, which a variant may admit, a Model by
 // its composition, a container by its parts. bounds, the position's and its
@@ -220,10 +231,30 @@ func (s *valueSite) admitted(value *ir.Value, sh shape, bounds boundSets) string
 	}
 	ref := s.ref
 	ref.Nullable = ref.Nullable || s.typeLevel
-	if s.chains.admission.AdmitsAtPosition(ref, s.own, judged) != ir.AdmitsNo {
+	if s.chains.unjudged != nil {
+		return "" // past the run's judgments, no value is judged
+	}
+	admission, spent, ok := s.chains.admission.AdmitsAtPositionWithin(ref, s.own, judged, s.chains.judgments)
+	s.chains.judgments -= spent
+	if !ok {
+		s.chains.unjudged = new(s.unjudgedFinding())
+		return ""
+	}
+	if admission != ir.AdmitsNo {
 		return ""
 	}
 	return refusal(&judged, sh, s.ref.Target, bounds)
+}
+
+// unjudgedFinding is the error the site's value draws where the run's value
+// admission reader has no judgment left for it (maxValueJudgments): it and
+// every value after it go unjudged.
+func (s *valueSite) unjudgedFinding() ir.Diagnostic {
+	from := s.from
+	from.Node = s.node
+	return ir.NewDiagnostic(ir.SeverityError, "pass/budget-exceeded", fmt.Sprintf(
+		"the defaults and examples judged against their types took more than %d judgments of a type against "+
+			"a value; this value and every one after it go unjudged", maxValueJudgments), from)
 }
 
 // readApart returns pass's own answer for value at a position of shape sh

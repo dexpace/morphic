@@ -42,7 +42,7 @@ type Merger struct {
 	AliasChainReadings *AliasChainReadings
 	// ValueAdmissionReader judges whether a type admits a value
 	// (NewFoldValueAdmissionReader), over the registry the run's readings
-	// read: a fold adopts a value where it says yes.
+	// read: a fold judges each value a declaration gives with it (adopts).
 	ValueAdmissionReader *ir.ValueAdmissionReader
 	// PrunedDiagnostics, when non-nil, records alternate messages for drop
 	// diagnostics naming an anonymous losing TypeID so post-settlement pruning
@@ -543,6 +543,8 @@ func (f *folding) drop(i int) {
 		}
 	case relOverlap, secondTypeIsNarrower, relMeet:
 		reportLoss(f, i, f.winner, kept, loser, "whose values overlap but that the merge does not narrow to one")
+	case relUndecided:
+		reportLoss(f, i, f.winner, kept, loser, "that the merge cannot show to share a value or to share none")
 	default:
 		reportLoss(f, i, f.winner, kept, loser, "that the merge does not compare")
 	}
@@ -921,14 +923,14 @@ func sameExamples(a, b []ir.Example) bool {
 	})
 }
 
-// adopts reports whether the field adopts value, which decls[i] wrote: a null
-// where the run's value admission reader says the field's type admits it, as
-// the field's reference, a union's variant or the top type does; and any other
-// value every bound another declaration brought admits, and every entry
-// another kept verbatim, where the reader says the field's type admits it, or,
-// where decls[i]'s own type is the field's but for those bounds (ownType), does
-// not refuse it, which a fact it cannot read never does. A composed field has
-// no declaration whose type it is.
+// adopts reports whether the field adopts value, which decls[i] wrote. A null,
+// which no bound binds, needs the run's value admission reader to say the
+// field's type admits it. Any other value needs every bound another declaration
+// brought and every entry another kept verbatim to admit it, no bound decls[i]'s
+// property states to refuse it, and the reader to say the field's type admits
+// it, or, where that is decls[i]'s own type but for bounds (ownType), judging it
+// at decls[i]'s position, not to say no. A composed field is no declaration's
+// own type.
 func (f *folding) adopts(i int, value ir.Value) bool {
 	reader := valueAdmission(f.g.registry())
 	if value.Kind == ir.ValueNull {
@@ -940,11 +942,10 @@ func (f *folding) adopts(i int, value ir.Value) bool {
 	if ir.ConstraintsAdmit(beyond, value) != ir.AdmitsYes || !othersEntriesAdmit(f, i, value) {
 		return false
 	}
-	admission := reader.Admits(f.merged.Type, value)
 	if len(f.conjuncts) == 0 && f.ownType(judge, i) {
-		return admission != ir.AdmitsNo
+		return reader.AdmitsAtPosition(f.merged.Type, own.Constraints, value) != ir.AdmitsNo
 	}
-	return admission == ir.AdmitsYes
+	return reader.Admits(f.merged.Type, value) == ir.AdmitsYes && ir.ConstraintsAdmit(own.Constraints, value) != ir.AdmitsNo
 }
 
 // othersEntriesAdmit reports whether each keyword a declaration of the cone

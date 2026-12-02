@@ -11,8 +11,9 @@ import (
 // whose values are instances of kind, from td's side, where td, read as tdKind,
 // is an alias of the top type saying something of its values, by what td's
 // source and each alias below it admit (FieldDeclarationContext.Admits):
-// disjoint where one admits no instance of kind; the other narrower where each
-// admits every one and a type replacing td loses nothing it says
+// disjoint where one admits no instance of kind; undecided where td's read
+// does not follow all its source says; the other narrower where each admits
+// every one and a type replacing td loses nothing it says
 // (replacedLosesNothing); an overlap otherwise. It reads nothing for another
 // td.
 func topAliasAgainstKind(j typeJudge, td ir.TypeDef, tdKind valueKind, sites []ir.Provenance, depth int,
@@ -26,10 +27,12 @@ func topAliasAgainstKind(j typeJudge, td ir.TypeDef, tdKind valueKind, sites []i
 	if !read {
 		return relUnrelated, false
 	}
-	own := sourceAdmission(j.sites.walk, scalar.Provenance, kind)
+	own, exact := sourceAdmission(j.sites.walk, scalar.Provenance, kind)
 	switch {
 	case own == AdmitsNoneOfKind || below.none:
 		return relDisjoint, true
+	case !exact:
+		return relUndecided, true
 	case own == AdmitsEveryOfKind && below.admits && below.saysNothing &&
 		replacedLosesNothing(scalar, depth == 0 && !hoistedAt(td, sites)):
 		return secondTypeIsNarrower, true

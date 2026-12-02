@@ -305,7 +305,7 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a literal the kind admits", "type/lit-1", primitive(ir.PrimitiveInteger), firstTypeIsNarrower},
 		{"a literal string against integer", "type/lit-a", primitive(ir.PrimitiveInteger), relDisjoint},
 		{"a literal 1.5 against integer", "type/lit-1.5", primitive(ir.PrimitiveInteger), relDisjoint},
-		{"a literal against a kind with no judge", "type/lit-x", primitive(ir.PrimitiveBytes), relOverlap},
+		{"a literal against a kind with no judge", "type/lit-x", primitive(ir.PrimitiveBytes), relUndecided},
 		{"a literal the local date-time kind admits", "type/lit-local", primitive(ir.PrimitiveDatetime), firstTypeIsNarrower},
 		{"a literal the local date-time kind refuses", "type/lit-x", primitive(ir.PrimitiveDatetime), relDisjoint},
 		{"a time scalar within string", "type/scalar-time", primitive(ir.PrimitiveString), firstTypeIsNarrower},
@@ -320,10 +320,10 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a string a time scalar refuses", "type/lit-x", "type/scalar-time", relDisjoint},
 		{"a time a time scalar's bound refuses", "type/lit-time", "type/scalar-time-max", relDisjoint},
 		{"a time a time scalar's bound admits", "type/lit-time", "type/scalar-time-roomy", firstTypeIsNarrower},
-		{"a literal against an alias of a kind it is not", "type/lit-a", "type/scalar-int", relOverlap},
+		{"a literal against an alias of a kind it is not", "type/lit-a", "type/scalar-int", relDisjoint},
 		{"a time against a time scalar holding detail", "type/lit-time", "type/scalar-time-doc", relMeet},
 		{"a time against an alias of a time scalar", "type/lit-time", "type/alias-time", firstTypeIsNarrower},
-		{"a time against a format with no grammar here", "type/lit-time", "type/scalar-email", relOverlap},
+		{"a time against a format with no grammar here", "type/lit-time", "type/scalar-email", relUndecided},
 		{"an enum no member of which is a time", "type/enum-str", "type/scalar-time", relDisjoint},
 		{"an enum with a time member", "type/enum-time", "type/scalar-time", relOverlap},
 		{"two time scalars declared apart, one type", "type/scalar-time", "type/scalar-time-doc", relSame},
@@ -656,15 +656,15 @@ func TestTypeJudge_AnEncodedScalarRelatesAsItsValues(t *testing.T) {
 
 // TestValueKind_AnUnjudgedKindAnswersUnknown pins admits and literalAgainst
 // on a kind an encoding leaves unjudged: no value is shown to be one of it or
-// not, an RFC 3339 text no more than any, so a literal overlaps it rather than
-// being narrower or disjoint, as against bytes.
+// not, an RFC 3339 text no more than any, so a literal is undecided against it
+// rather than narrower, overlapping or disjoint, as against bytes.
 func TestValueKind_AnUnjudgedKindAnswersUnknown(t *testing.T) {
 	t.Parallel()
 	offset := valueKind{primitive: ir.PrimitiveDatetimeOffset}
 	unjudged := valueKind{primitive: ir.PrimitiveDatetimeOffset, unjudged: true}
 	for _, value := range []ir.Value{stringValue("2020-01-01T00:00:00Z"), stringValue("Sun, 06 Nov 1994 08:49:37 GMT"), number("1")} {
 		assert.Equal(t, ir.AdmitsUnknown, unjudged.admits(value), "%v", value)
-		assert.Equal(t, relOverlap, literalAgainst(value, unjudged, false), "%v", value)
+		assert.Equal(t, relUndecided, literalAgainst(value, unjudged, false), "%v", value)
 	}
 	assert.Equal(t, ir.AdmitsYes, offset.admits(stringValue("2020-01-01T00:00:00Z")), "the judged kind reads its own text")
 	assert.Equal(t, relDisjoint, literalAgainst(stringValue("Sun, 06 Nov 1994 08:49:37 GMT"), offset, false))
@@ -1119,8 +1119,9 @@ func TestTypeJudge_ComparesReferentsNotReferences(t *testing.T) {
 // TestTypeJudge_CopiesUnderAnotherBaseOverlap pins that a hoisted copy keeping
 // a reference is one type with a node held alike only where the two read it
 // against one base (FieldDeclarationContext.Alike): elsewhere they are two
-// types declared apart, which overlap, whether the other is a copy or a node
-// declared elsewhere. Copies keeping none say the same under any base.
+// types declared apart, which nothing shows share a value or share none,
+// whether the other is a copy or a node declared elsewhere. Copies keeping
+// none say the same under any base.
 func TestTypeJudge_CopiesUnderAnotherBaseOverlap(t *testing.T) {
 	t.Parallel()
 	reg := judgeRegistry()
@@ -1134,8 +1135,8 @@ func TestTypeJudge_CopiesUnderAnotherBaseOverlap(t *testing.T) {
 		reg[id] = &ir.Literal{ID: id, Anonymous: true, Value: stringValue("a"), Unmodeled: absolute}
 	}
 	typeJudgeValue := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{apart: true})}
-	assert.Equal(t, relOverlap, typeJudgeValue.relate(ref("type/lit-a-ref1"), ref("type/lit-a-ref2")))
-	assert.Equal(t, relOverlap, typeJudgeValue.relate(ref("type/lit-a-ref"), ref("type/lit-a-ref1")), "a node declared apart")
+	assert.Equal(t, relUndecided, typeJudgeValue.relate(ref("type/lit-a-ref1"), ref("type/lit-a-ref2")))
+	assert.Equal(t, relUndecided, typeJudgeValue.relate(ref("type/lit-a-ref"), ref("type/lit-a-ref1")), "a node declared apart")
 	assert.Equal(t, relSame, typeJudgeValue.relate(ref("type/lit-a-h1"), ref("type/lit-a-h2")), "copies keeping no reference")
 	assert.Equal(t, relSame, typeJudgeValue.relate(ref("type/lit-a-abs1"), ref("type/lit-a-abs2")), "copies keeping an absolute one")
 	assert.Equal(t, firstTypeIsNarrower, typeJudgeValue.relate(ref("type/enum-str"), ref("type/enum-str-h")),

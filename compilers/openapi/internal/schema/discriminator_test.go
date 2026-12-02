@@ -124,7 +124,8 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 	}{
 		// OpenAPI routes the value Cat to Cat beside the entry, but a mapping is
 		// what a writer takes Cat's tag from, and the key Cat would give it a
-		// second tag to write, so it is a decode-only route (#1863).
+		// second tag to write, so it is a route of DecodeOnlyRoutes, which a
+		// decoder reads and an encoder never writes (#1863).
 		{"an entry beside an unnamed variant", "3.1.0", cat + ", " + dog, "{cat: Cat}",
 			map[string]string{"cat": "Cat", "Dog": "Dog"}, map[string]string{"Cat": "Cat"}, 0},
 		{"past a null branch", "3.1.0", "{type: 'null'}, " + cat + ", " + dog, "{cat: Cat}",

@@ -40,14 +40,14 @@ func stringOrNull(version string) string {
 // conjoined with the string, not a Union of one variant, in every spelling, at
 // 3.0 and 3.1, under either policy where the body admits null: a format is its
 // primitive, a branch writing a bound its own node beneath the body's bound,
-// and a $ref the node it names. The union is kept once, as degraded_lowering,
+// its format one whose value is the text, and a $ref the node it names. The union is kept once, as degraded_lowering,
 // with the one warning naming its dead branch.
 func TestUnionBesideBody_OneLiveBranchIsThePosition(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		rows := openapitest.Rows(map[string][2]string{
 			"Format":  {"type: string", "oneOf: [{type: integer}, {format: uuid}]"},
-			"Bounded": {"type: string, maxLength: 9", "oneOf: [{type: integer}, {format: uuid, minLength: 2}]"},
+			"Bounded": {"type: string, maxLength: 9", "oneOf: [{type: integer}, {format: email, minLength: 2}]"},
 			"Ref":     {"type: string", "anyOf: [{type: boolean}, {$ref: '#/components/schemas/S'}]"},
 			"Null":    {stringOrNull(version), "oneOf: [{type: integer}, {format: uuid}]"},
 		})
@@ -224,7 +224,7 @@ func sameNode(t *testing.T, want, got bodyView, label string) {
 // kept, an unrecognized one restricting the target, a $ref branch, one
 // writing beside its $ref too, the one of the two $refs the election keeps,
 // and a type beside the body's $ref in each variant. The target's bounds stay
-// its own, and the body's own are the Union's, as beside an inline type.
+// its own; the Union keeps the body's length, which binds no uuid's text.
 func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
 	const body = "$ref: '#/components/schemas/B'"
@@ -249,12 +249,12 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 				union := readings[false][row]["Flat"]["component"].View
 				require.Equal(t, ir.KindUnion, union.Kind, row)
 				require.Len(t, union.Variants, len(names), row)
-				wantBounds := ""
+				assert.Empty(t, union.Constraints, "%s: the target's bounds stay its own, the body's bind no variant's value", row)
 				if row == "Bounded" {
-					wantBounds = `{"maxLength":5,"uniqueItems":false}`
+					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:maxLength": ir.ReasonNoIRHome}, union.Kept, "%s: the Union keeps the body's length", row)
+				} else {
+					assert.Empty(t, union.Kept, "%s: each variant conjoins the body", row)
 				}
-				assert.Equal(t, wantBounds, union.Constraints, "%s: the target's bounds stay its own, the body's are the Union's", row)
-				assert.Empty(t, union.Kept, "%s: each variant conjoins the body", row)
 				for i, name := range names {
 					sameNode(t, viewOfComponent(doc, name, ""), union.Variants[i], row+" "+name)
 				}

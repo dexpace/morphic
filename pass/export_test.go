@@ -174,3 +174,15 @@ func NarrowedHolds(types ir.TypeRegistry, target ir.TypeID, key ir.PropertyID, l
 
 // WithoutEmptyKeys is withoutEmptyKeys, for the external tests.
 var WithoutEmptyKeys = withoutEmptyKeys
+
+// MaxValueJudgments is maxValueJudgments, the judgments a Validate run's value
+// admission reader may take.
+const MaxValueJudgments = maxValueJudgments
+
+// ValueFindingsWithin is checkValues over doc with the run's value admission
+// reader held to judgments, for the external tests that spend them.
+func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
+	chains := newAliasChains(doc)
+	chains.judgments = judgments
+	return checkValues(doc, chains, liveTypeIDs(doc))
+}

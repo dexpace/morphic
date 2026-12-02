@@ -101,8 +101,9 @@ func TestEnumBounds_ABoundOfAnotherKindIsKeptAsAtTheBase(t *testing.T) {
 
 // TestEnumBounds_TheGoldenModeTwinHoldsItsLength pins the golden spec's one
 // enum whose bound of its kind moves: a string enum written with no type and a
-// maxLength holds the length in its Constraints, while its two string enums
-// writing a count keep it, as at the base.
+// maxLength holds the length in its Constraints, so pass names the member the
+// length refuses, while its two string enums writing a count keep it, as at
+// the base.
 func TestEnumBounds_TheGoldenModeTwinHoldsItsLength(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "",
@@ -117,6 +118,10 @@ func TestEnumBounds_TheGoldenModeTwinHoldsItsLength(t *testing.T) {
 	assert.Equal(t, ir.PrimitiveString, mode.ValueType)
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(12))}, mode.Constraints)
 	assert.NotContains(t, mode.Unmodeled, "openapi:maxLength")
+	found, err := pass.Validate(t.Context(), doc)
+	require.NoError(t, err)
+	requireErrorsAndWarnings(t, found, []wantFinding{{code: "pass/enum-member-outside-bounds",
+		pointer: "/components/schemas/firewall_components-schemas-mode", contains: []string{`"managed_challenge" by its maxLength`}}})
 	for name, key := range map[string]string{
 		"traffic_exclusions/items": "openapi:maxItems", "waitingroom_enabled_origin_commands/items": "openapi:uniqueItems",
 	} {
@@ -166,7 +171,8 @@ func TestEnumBounds_ValidateReadsAnEnumsBounds(t *testing.T) {
 // twin's enum holds them: a default past the length draws
 // pass/default-outside-type at a property naming either, written beside the
 // $ref, on the component or inline, while a default within it, and a number,
-// which no length judges, draw nothing.
+// which no length judges, draw nothing. Each text twin's enum lists a member
+// its length refuses, which draws pass/enum-member-outside-bounds.
 func TestEnumBounds_ValidateReadsAUnionOfLiteralsBounds(t *testing.T) {
 	t.Parallel()
 	doc, _ := compileUnrefused(t, admissionSpec("3.1.0", "",
@@ -190,6 +196,8 @@ func TestEnumBounds_ValidateReadsAUnionOfLiteralsBounds(t *testing.T) {
 	require.NoError(t, err)
 	const at = "/components/schemas/Holder/properties/"
 	requireErrorsAndWarnings(t, found, []wantFinding{
+		{code: "pass/enum-member-outside-bounds", pointer: "/components/schemas/Text", contains: []string{`"abc" by its maxLength`}},
+		{code: "pass/enum-member-outside-bounds", pointer: "/components/schemas/TextDefaulted", contains: []string{`"abc" by its maxLength`}},
 		{code: "pass/default-outside-type", pointer: at + "mixedPast"},
 		{code: "pass/default-outside-type", pointer: at + "textPast", contains: []string{"outside the bounds"}},
 		{code: "pass/default-outside-type", pointer: at + "inlinePast"},

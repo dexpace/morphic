@@ -3,6 +3,8 @@
 
 package ir
 
+import "math"
+
 // SourceFormatAdmissions answers what ir cannot read, in the terms of the
 // source format the IR was compiled from: an encoding names a format ir holds
 // no grammar of, and a kept no_ir_home entry a keyword ir has no field for
@@ -22,16 +24,26 @@ const maxAdmitsDepth = 64
 
 // ValueAdmissionReader judges values against the types one lookup finds, each
 // answer an [Admission] (docs/ir/values.md#admission-verdicts). It reads each
-// alias chain's facts once for the life of the reader, and each node and
-// model's composition once an Admits call, since what a model holds may change
-// between calls while a compiler settles its members. It is not safe for
-// concurrent use.
+// node, alias chain, model composition, union's variants and enum's members
+// once for its life, so a change to one it has read goes unread: a caller
+// whose types change between calls judges each span of them through its own
+// (Fresh). It is not safe for concurrent use, nor are two readers Fresh
+// relates, as an [AliasChainIndex] is not.
 type ValueAdmissionReader struct {
 	node          func(TypeID) (TypeDef, bool)
 	aliasChains   *AliasChainIndex
 	sourceFormats SourceFormatAdmissions
 	// chains holds what each alias chain adds to the type it ends on.
 	chains *AliasChainAnswers[*aliasChainFacts]
+	// nodes holds each node the reader has read, nil where the lookup found
+	// none, models what each model judged reads of its composition, and
+	// unions the edges to each union's variants (unionEdges).
+	nodes  map[TypeID]TypeDef
+	models map[TypeID]*modelFacts
+	unions map[TypeID][]admissionEdge
+	// enums holds each enum's members as a value is looked up among them, by
+	// node: a caller changes no enum's members once it is built.
+	enums map[*Enum]*enumMembers
 }
 
 // NewValueAdmissionReader returns a reader over the types node finds, reading
@@ -40,10 +52,23 @@ type ValueAdmissionReader struct {
 // it would be asked answers unknown.
 func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *AliasChainIndex,
 	sourceFormats SourceFormatAdmissions) *ValueAdmissionReader {
-	reader := &ValueAdmissionReader{node: node, aliasChains: aliasChains, sourceFormats: sourceFormats}
+	reader := &ValueAdmissionReader{node: node, aliasChains: aliasChains, sourceFormats: sourceFormats,
+		nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{}, unions: map[TypeID][]admissionEdge{},
+		enums: map[*Enum]*enumMembers{}}
 	reader.chains = NewAliasChainAnswers(aliasChains,
 		func(TypeID, TypeDef) *aliasChainFacts { return &aliasChainFacts{} }, addAliasFacts)
 	return reader
+}
+
+// Fresh returns a reader over the same types that has read no node and no
+// model, for the next span of calls of a caller whose models change between
+// spans, as a compiler's do while it settles their members. It shares what
+// reader holds of alias chains and enums' members, which settling no model
+// changes.
+func (reader *ValueAdmissionReader) Fresh() *ValueAdmissionReader {
+	return &ValueAdmissionReader{node: reader.node, aliasChains: reader.aliasChains, sourceFormats: reader.sourceFormats,
+		chains: reader.chains, nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{},
+		unions: map[TypeID][]admissionEdge{}, enums: reader.enums}
 }
 
 // Admits judges value against the type ref names. Null is read from ref and
@@ -58,67 +83,80 @@ func (reader *ValueAdmissionReader) Admits(ref TypeRef, value Value) Admission {
 // as Admits does, and against own, each bound binding a value of its kind
 // (ConstraintsAdmit).
 func (reader *ValueAdmissionReader) AdmitsAtPosition(ref TypeRef, own *Constraints, value Value) Admission {
-	judged, leaf := reader.judgeLeaf(ref, &value)
+	admission, _, _ := reader.AdmitsAtPositionWithin(ref, own, value, math.MaxInt)
+	return admission
+}
+
+// AdmitsAtPositionWithin answers AdmitsAtPosition in at most limit
+// judgments, one for each type judged against one node of value. spent is
+// the judgments it took, and ok is false where it needed more than limit and
+// stopped, answering unknown.
+func (reader *ValueAdmissionReader) AdmitsAtPositionWithin(ref TypeRef, own *Constraints, value Value,
+	limit int) (admission Admission, spent int, ok bool) {
+	limit = max(limit, 0)
+	judged, took, leaf := reader.judgeLeaf(ref, &value)
+	left := limit - took
 	if !leaf {
-		judged = reader.judgeWhole(ref, value)
+		judged, left = reader.judgeWhole(ref, value, limit)
 	}
-	return judged.and(constraintsVerdict(own, &value, 0)).admission
+	if left < 0 {
+		return AdmitsUnknown, limit, false
+	}
+	return judged.and(constraintsVerdict(own, &value, 0)).admission, limit - left, true
 }
 
 // judgeLeaf judges value against the type ref names where its alias chain
-// ends on a leaf (leafVerdict), which no walk of the value's nodes needs, and
-// reports false for any other type. It keeps no state, so it allocates
-// nothing of its own.
-func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (verdict, bool) {
+// ends on a leaf (leafVerdict), which no walk of the value's nodes needs,
+// taking one judgment where it judges that type, and reports false for any
+// other type. It keeps no state of its own, so it allocates nothing but an
+// enum's members, read once a reader.
+func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (judged verdict, took int, leaf bool) {
 	if value.Kind == ValueNull && ref.Nullable {
-		return admitted(), true
+		return admitted(), 0, true
 	}
 	facts, held := reader.chains.AnswerFor(ref.Target)
 	if !held {
-		return undecided(), true
+		return undecided(), 0, true
 	}
 	end, _ := reader.aliasChains.End(ref.Target)
-	node := reader.nodeAt(end)
+	node := reader.nodeOf(end)
 	if node == nil {
-		return verdict{}, false
+		return verdict{}, 0, false
 	}
-	local, leaf := leafVerdict(node, reader.sourceFormats, value, 0)
+	local, leaf := reader.leafVerdict(node, value, 0)
 	if !leaf {
-		return verdict{}, false
+		return verdict{}, 0, false
 	}
-	return facts.judge(reader.sourceFormats, value, 0).and(local), true
+	return facts.judge(reader.sourceFormats, value, 0).and(local), 1, true
 }
 
 // judgeWhole judges value against the type ref names by a walk of the
-// value's nodes, holding what the walk reads for this call alone.
-func (reader *ValueAdmissionReader) judgeWhole(ref TypeRef, value Value) verdict {
-	call := admissionCall{reader: reader, memo: map[admissionKey]verdict{}, nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{}}
-	return call.judgeRef(ref, &value, 0)
+// value's nodes in at most limit judgments, holding what the walk settles for
+// this call alone, and returns the judgments left, negative where it needed
+// more.
+func (reader *ValueAdmissionReader) judgeWhole(ref TypeRef, value Value, limit int) (verdict, int) {
+	call := admissionCall{reader: reader, memo: map[admissionKey]verdict{}, left: limit}
+	judged := call.judgeRef(ref, &value, 0)
+	return judged, call.left
 }
 
-// nodeAt returns the node the lookup finds at id, nil where there is none.
-func (reader *ValueAdmissionReader) nodeAt(id TypeID) TypeDef {
-	typeDef, held := reader.node(id)
-	if !held || IsNilTypeDef(typeDef) {
-		return nil
-	}
-	return typeDef
-}
-
-// nodeOf returns the node at id, reading it once for the call, nil where
-// there is none.
-func (call *admissionCall) nodeOf(id TypeID) TypeDef {
-	if typeDef, read := call.nodes[id]; read {
+// nodeOf returns the node the lookup finds at id, reading it once for the
+// reader's life, nil where there is none.
+func (reader *ValueAdmissionReader) nodeOf(id TypeID) TypeDef {
+	if typeDef, read := reader.nodes[id]; read {
 		return typeDef
 	}
-	typeDef := call.reader.nodeAt(id)
-	call.nodes[id] = typeDef
+	typeDef, held := reader.node(id)
+	if !held || IsNilTypeDef(typeDef) {
+		typeDef = nil
+	}
+	reader.nodes[id] = typeDef
 	return typeDef
 }
 
 // lookup is nodeOf in the form a flattening reads.
-func (call *admissionCall) lookup(id TypeID) (TypeDef, bool) {
-	typeDef := call.nodeOf(id)
+func (reader *ValueAdmissionReader) lookup(id TypeID) (TypeDef, bool) {
+	typeDef := reader.nodeOf(id)
 	return typeDef, typeDef != nil
 }
 
@@ -131,14 +169,19 @@ type admissionKey struct {
 
 // admissionCall is one Admits call's state: the answers its walks have
 // settled, by type and value node, so a type reached by two paths is judged
-// once against each node, and the nodes and models' compositions it has read.
+// once against each node, and the judgments it may still take.
 type admissionCall struct {
 	reader *ValueAdmissionReader
 	memo   map[admissionKey]verdict
-	// nodes holds each node the call has read, nil where the lookup found none.
-	nodes map[TypeID]TypeDef
-	// models holds what each model judged reads of its composition.
-	models map[TypeID]*modelFacts
+	// left is the judgments the call may still take, negative once it needed
+	// one past them.
+	left int
+}
+
+// take spends one judgment, and reports false where none was left.
+func (call *admissionCall) take() bool {
+	call.left--
+	return call.left >= 0
 }
 
 // judgeRef judges the value node value, depth levels into the value, against

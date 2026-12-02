@@ -36,8 +36,8 @@ const KeptMappingKey = "openapi:discriminator/mapping"
 type modelDiscriminators struct {
 	held     map[ir.TypeID]*heldDiscriminator
 	deferred bool
-	// admission is the settlement's value admission reader (valueAdmission),
-	// built at its first question.
+	// admission is the settlement's value admission reader, built at its
+	// first question, which each route table's is Fresh of (valueAdmission).
 	admission *ir.ValueAdmissionReader
 }
 
@@ -190,6 +190,8 @@ type routeTable struct {
 	byName    map[ir.TypeID]string // each type routed by its component name
 	branchOut []namedBranch        // the branches naming a type no route can reach
 	inferred  bool                 // a string a type pins is mapped, by the inference policy
+	// admission is the table's value admission reader (valueAdmission).
+	admission *ir.ValueAdmissionReader
 }
 
 // newRouteTable starts the table of h's discriminator.
@@ -406,15 +408,20 @@ func (t *routeTable) declarationRefuses(id ir.TypeID, name string) bool {
 	return false
 }
 
-// valueAdmission returns the settlement's value admission reader over its
-// registry, of the kind the folds ask (merge.NewFoldValueAdmissionReader) over
-// the run's alias index, built at its first question.
+// valueAdmission returns the table's value admission reader, built at its
+// first question: a Fresh one of the settlement's, of the kind the folds ask
+// (merge.NewFoldValueAdmissionReader) over its registry and the run's alias
+// index, as the settlement swaps a model it leaves a map between two tables.
 func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
+	if t.admission != nil {
+		return t.admission
+	}
 	store := modelDiscriminatorsOf(t.held.c)
 	if store.admission == nil {
 		store.admission = merge.NewFoldValueAdmissionReader(registryLookup(t.reg), RunAliasChainIndex(t.held.c, t.reg))
 	}
-	return store.admission
+	t.admission = store.admission.Fresh()
+	return t.admission
 }
 
 // tagOf returns what an instance of id holds at the tag.

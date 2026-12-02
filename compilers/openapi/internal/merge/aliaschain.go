@@ -96,7 +96,7 @@ func (readings *AliasChainReadings) admissionOf(kind JSONInstanceKind) *ir.Alias
 			return instanceAdmission{admits: true, saysNothing: true}
 		},
 		func(scalar *ir.Scalar, next instanceAdmission) instanceAdmission {
-			admission := sourceAdmission(readings.walk, scalar.Provenance, kind)
+			admission, _ := sourceAdmission(readings.walk, scalar.Provenance, kind)
 			out := instanceAdmission{none: next.none || admission == AdmitsNoneOfKind}
 			if next.admits && admission == AdmitsEveryOfKind {
 				out.admits, out.saysNothing = true, next.saysNothing && aliasAddsNothingBeyondBase(scalar, false)
