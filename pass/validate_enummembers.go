@@ -44,16 +44,13 @@ func checkDuplicateMemberIDs(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic
 	return diags
 }
 
-// checkMembersOutsideBounds reports each Enum some members of which its own
-// Constraints refuse, as the run's value admission reader judges each, in one
-// warning naming each such member and the bounds refusing it
-// (pass/enum-member-outside-bounds, docs/ir/enums.md#bounds). A member the
-// reader answers unknown for, as beside a Pattern outside the subset it reads,
-// is not named. An enum every member of which they refuse holds no value of
-// its set, which the source's compiler reports at the position
+// checkMembersOutsideBounds warns at each Enum whose own Constraints refuse
+// some of its members, as the run's value admission reader judges them, naming
+// each with the bounds refusing it (pass/enum-member-outside-bounds,
+// docs/ir/enums.md#bounds); a member the reader cannot judge is not named. An
+// enum they refuse every member of is the compiler's to report
 // (openapi/unsatisfiable-schema), and one whose bounds admit no value of its
-// kind is pass/bounds-admit-no-value's, the bounds being the cause, so neither
-// draws anything here.
+// kind is pass/bounds-admit-no-value's.
 func checkMembersOutsideBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {

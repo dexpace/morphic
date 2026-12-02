@@ -99,12 +99,12 @@ func (s *edgeSink) emit(ix typeIndex, ref *ir.TypeRef, kind edgeKind, index int)
 	}
 }
 
-// eachEdge adds to sink the edges of td that set picks, in the order a finding
-// names the first of: a model's base, its mixins, then its required properties.
-// A scalar needs its base, a list its element once it must hold one, a map its
-// value likewise, a tuple each position it must fill, and a union each
-// variant, none where one is nullable or names no live type, since that is a
-// value needing no other. docs/ir/models.md lists what is not read.
+// eachEdge adds to sink the edges of typeDef that set picks, in the order a
+// finding names the first of: a model's base, its mixins, then its required
+// properties. A scalar needs its base, a list its element once it must hold
+// one, a map its value likewise, a tuple each position it must fill, and a
+// union each variant, none where one is nullable or names no live type, since
+// that is a value needing no other. docs/ir/models.md lists what is not read.
 func eachEdge(typeDef ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
 	switch t := typeDef.(type) {
 	case *ir.Model:

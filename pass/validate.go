@@ -126,8 +126,6 @@ func withoutEmptyKeys(doc *ir.Document) (*ir.Document, []ir.Diagnostic) {
 func families(doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []func() []ir.Diagnostic {
 	// Sorted once for the run, and written by no family.
 	live := liveTypeIDs(doc)
-	// Each alias chain is read once for the run, however many values and
-	// positions reach it.
 	chains := newAliasChains(doc)
 	// A family that ranges a map sorts its keys first. A new family takes a row of
 	// twoFindings in validate_determinism_test.go, which holds it to one order.

@@ -38,10 +38,9 @@ type hierarchyWalk struct {
 // checkUnroutedVariants reports, as an info, each variant of union no route
 // of its discriminator reaches: no Mapping entry, decode-only route or Default
 // names its type, nor does the name an empty Mapping routes it by
-// (ir.VariantNameRoute), which a type with no name lacks
-// (docs/ir/models.md#discriminator). A decoder reaches such a variant only by
-// recognizing it. A variant admitting null alone carries no tag, and is left
-// alone.
+// (ir.VariantNameRoute, docs/ir/models.md#discriminator). A decoder reaches
+// such a variant only by recognizing it. A variant admitting null alone
+// carries no tag, and is left alone.
 func checkUnroutedVariants(chains *aliasChains, union *ir.Union, read *routeReads) []ir.Diagnostic {
 	if union.Discriminator == nil {
 		return nil
@@ -63,13 +62,10 @@ func checkUnroutedVariants(chains *aliasChains, union *ir.Union, read *routeRead
 
 // checkUnroutedSubtypes reports, as an info, each subtype, a model below one
 // holding a discriminator along ir.Supertypes, that no route of the
-// discriminator on its nearest such ancestor reaches: no Mapping entry,
-// decode-only route or Default of it names the subtype. Each is judged once,
-// by the holder a breadth-first walk down from every holder, in ID order,
-// reaches it from first, so a chain of discriminators costs one walk. One
-// whose holder routes a model reached through it is worded as routing only
-// through its subtypes. live is the run's sorted live types, and facts indexes
-// the same document.
+// discriminator on its nearest such ancestor names. Each is judged once, by
+// the holder a breadth-first walk down from every holder, in ID order,
+// reaches it from first, so a chain of discriminators costs one walk. live is
+// the run's sorted live types, and facts indexes the same document.
 func checkUnroutedSubtypes(chains *aliasChains, live []ir.TypeID, facts *irfacts.DocumentFacts, read *routeReads) []ir.Diagnostic {
 	walk := &read.walk
 	walk.start(len(live))
@@ -95,8 +91,8 @@ func checkUnroutedSubtypes(chains *aliasChains, live []ir.TypeID, facts *irfacts
 	return diags
 }
 
-// discriminatorOfModel returns the discriminator td holds where it is a
-// model, nil where it holds none or is no model.
+// discriminatorOfModel returns the discriminator typeDef holds where it is a
+// model, and nil otherwise.
 func discriminatorOfModel(typeDef ir.TypeDef) *ir.Discriminator {
 	if model, isModel := typeDef.(*ir.Model); isModel && model != nil {
 		return model.Discriminator
@@ -104,7 +100,7 @@ func discriminatorOfModel(typeDef ir.TypeDef) *ir.Discriminator {
 	return nil
 }
 
-// start readies the walk for a run of n vertices, none reached.
+// start readies the walk for count vertices, none reached.
 func (walk *hierarchyWalk) start(count int) {
 	walk.holds = filled(walk.holds, count, false)
 	walk.routed = filled(walk.routed, count, false)
@@ -114,7 +110,7 @@ func (walk *hierarchyWalk) start(count int) {
 	walk.order = walk.order[:0]
 }
 
-// filled returns values holding n copies of value, reusing its array.
+// filled returns values holding length copies of value, reusing its array.
 func filled[T any](values []T, length int, value T) []T {
 	values = slices.Grow(values[:0], length)[:length]
 	for i := range values {

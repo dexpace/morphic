@@ -120,7 +120,7 @@ type propertyIDSites struct {
 	paths ir.PathLog
 }
 
-// Visit keeps v if it is a PropertyID reference that may not resolve.
+// Visit keeps value if it is a PropertyID reference that may not resolve.
 func (p *propertyIDSites) Visit(value reflect.Value, at ir.WalkPath) bool {
 	if value.Kind() != reflect.String || value.Type() != propertyIDType || value.String() == "" || at.IsMapKey() {
 		return true

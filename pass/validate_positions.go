@@ -55,7 +55,7 @@ func eachPosition(doc *ir.Document, live []ir.TypeID, keys *[]ir.PropertyID, vis
 	ir.ForEachOperation(doc, func(operation ir.Operation) { operationPositions(&position, &operation, keys, visit) })
 }
 
-// propertyPosition fills positionValue from pr, a property of owner, which
+// propertyPosition fills parent from pr, a property of owner, which
 // takes the place of the property's own ID where that is empty.
 func propertyPosition(parent *position, pr *ir.Property, owner string) *position {
 	node := string(pr.ID)
