@@ -409,7 +409,7 @@ func CarrierConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled,
 // referenceConstraintsOf is ConstraintsOf for a position that lowered to
 // target, a reference, a $ref site, a collapsed union, an expanded $dynamicRef
 // or a refinement: no node of its own holds the collection bounds it wrote, so
-// they join its value bounds on the alias or carrier it owns
+// they join its value bounds on its alias or carrier
 // (docs/compilers/openapi.md#constraints), with those its flattened entries
 // write where the position holds them (homesAt). Every bound is read by the
 // types the position admits, those of the schemas it names among them

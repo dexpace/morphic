@@ -699,8 +699,8 @@ func TestLoweringCallGraph_RecordsAMethodEdge(t *testing.T) {
 
 	edges := [][2]string{
 		{"admissionWalk.settle", "admissionWalk.readOne"},
-		{"admissionWalk.settle", "admissionWalk.settleCycle"},
-		{"admissionWalk.settleCycle", "admissionWalk.readOne"},
+		{"admissionWalk.settle", "admissionWalk.narrowCycleKinds"},
+		{"admissionWalk.narrowCycleKinds", "admissionWalk.readOne"},
 		{"admissionWalk.settle", "admissionWalk.conditionRead"},
 	}
 	for _, e := range edges {

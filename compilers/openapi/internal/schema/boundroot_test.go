@@ -137,8 +137,8 @@ func TestBoundRoot_ANumericBoundBesideAnInstantsSecondsIsKept(t *testing.T) {
 // TestBoundRoot_AnEnumsRootIsItsValueType pins that what an enum's members are
 // is its ValueType, not the format beside them: an Enum of strings, its members
 // no instant, holds a length and draws no report for it; one an allOf entry's
-// format alone types as instants keeps one, its own or a flattened entry's,
-// once; one of integers holds a minimum written beside unixtime, and one of
+// format alone types as instants keeps one, its own or a flattened entry's
+// once; one of integers holds a minimum beside unixtime, and one of
 // strings beside a number's text format keeps a minimum as of another kind. A
 // union of literals holds what each Literal's ValueType takes, and a reference
 // to an Enum of strings holds a length too, in both orders.
