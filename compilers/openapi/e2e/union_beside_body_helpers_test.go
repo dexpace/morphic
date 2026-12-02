@@ -7,16 +7,17 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -49,18 +50,22 @@ type bodyView struct {
 	PropertyKept  map[string]ir.UnmodeledReason
 }
 
+// maxReportedDifferences is how many differing spellings of one comparison
+// print their difference, each cut after maxDifferenceLines lines: the rest are
+// counted, as a bounded report is read.
+const (
+	maxReportedDifferences = 1
+	maxDifferenceLines     = 40
+)
+
 // bodyViewDepth bounds how deep a view reads nested nodes: a variant's base's
 // property is as deep as any row below asks.
 const bodyViewDepth = 4
 
-// keptEntryIndex names no allOf entry in a kept key: the index an entry is
-// kept under, written plain or after the minted marker.
-var keptEntryIndex = regexp.MustCompile(`/?allOf/(-/)?\d+`)
-
 // relocatedKey is key, an Unmodeled key, with each allOf entry it names left
 // out, as the spelling oracle relocates it.
 func relocatedKey(key string) string {
-	return strings.Replace(keptEntryIndex.ReplaceAllString(key, ""), "openapi:/", "openapi:", 1)
+	return strings.Replace(entryNodes.ReplaceAllString(key, ""), "openapi:/", "openapi:", 1)
 }
 
 // viewOfRef describes what ref names in doc, components and primitives by name.
@@ -220,11 +225,7 @@ func encodingName(encoding *ir.Encoding) string {
 func findingsBeneath(diags []ir.Diagnostic, pointer string) []string {
 	infos := map[string]bool{}
 	var others []string
-	for _, diagnostic := range diags {
-		at := string(diagnostic.Provenance.Pointer)
-		if at != pointer && !strings.HasPrefix(at, pointer+"/") {
-			continue
-		}
+	for _, diagnostic := range diagsBeneath(diags, pointer) {
 		finding := string(diagnostic.Severity) + " " + diagnostic.Code
 		if diagnostic.Severity == ir.SeverityInfo {
 			infos[finding] = true
@@ -239,9 +240,8 @@ func findingsBeneath(diags []ir.Diagnostic, pointer string) []string {
 // countBeneath is how many findings of code and severity lie at pointer or beneath it.
 func countBeneath(diags []ir.Diagnostic, code string, severity ir.Severity, pointer string) int {
 	count := 0
-	for _, diagnostic := range diags {
-		at := string(diagnostic.Provenance.Pointer)
-		if diagnostic.Code == code && diagnostic.Severity == severity && (at == pointer || strings.HasPrefix(at, pointer+"/")) {
+	for _, diagnostic := range byCode(diagsBeneath(diags, pointer), code) {
+		if diagnostic.Severity == severity {
 			count++
 		}
 	}
@@ -250,12 +250,10 @@ func countBeneath(diags []ir.Diagnostic, code string, severity ir.Severity, poin
 
 // messagesBeneath lists the messages of the findings of code at pointer or beneath it.
 func messagesBeneath(diags []ir.Diagnostic, code, pointer string) []string {
-	var out []string
-	for _, diagnostic := range diags {
-		at := string(diagnostic.Provenance.Pointer)
-		if diagnostic.Code == code && (at == pointer || strings.HasPrefix(at, pointer+"/")) {
-			out = append(out, diagnostic.Message)
-		}
+	found := byCode(diagsBeneath(diags, pointer), code)
+	out := make([]string, 0, len(found))
+	for _, diagnostic := range found {
+		out = append(out, diagnostic.Message)
 	}
 	return out
 }
@@ -271,17 +269,11 @@ type spelledPosition struct {
 // component a spelling row declares, so the reference's null is read.
 const bodyHolder = "Holder"
 
-// spellingRow is a schema written in several spellings, each a component.
-type spellingRow struct {
-	name      string
-	spellings map[string]string
-}
-
 // compileSpellingRows is compileSpellingRowsWith at 3.1 and the default
 // options.
 func compileSpellingRows(
-	t *testing.T, shared []string, rows []spellingRow,
-) map[bool]map[string]map[string]map[string]spelledPosition {
+	t *testing.T, shared []string, rows []openapitest.Row,
+) openapitest.Readings[spelledPosition] {
 	t.Helper()
 	return compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", shared, rows)
 }
@@ -291,23 +283,23 @@ func compileSpellingRows(
 // of its own, and returns each spelling's component and property readings, by
 // row, spelling and position, in both orders of the components.
 func compileSpellingRowsWith(
-	t *testing.T, options openapi.Options, version string, shared []string, rows []spellingRow,
-) map[bool]map[string]map[string]map[string]spelledPosition {
+	t *testing.T, options openapi.Options, version string, shared []string, rows []openapitest.Row,
+) openapitest.Readings[spelledPosition] {
 	t.Helper()
 	var schemas, references, properties []string
 	for _, row := range rows {
-		for _, spelling := range slices.Sorted(maps.Keys(row.spellings)) {
-			name := row.name + "_" + spelling
-			schemas = append(schemas, name+": "+row.spellings[spelling])
+		for _, spelling := range slices.Sorted(maps.Keys(row.Spellings)) {
+			name := row.Name + "_" + spelling
+			schemas = append(schemas, name+": "+row.Spellings[spelling])
 			references = append(references, name+": {$ref: '#/components/schemas/"+name+"'}")
-			properties = append(properties, name+": "+row.spellings[spelling])
+			properties = append(properties, name+": "+row.Spellings[spelling])
 		}
 	}
 	schemas = append(schemas, shared...)
 	schemas = append(schemas,
 		bodyHolder+": {type: object, properties: {"+strings.Join(references, ", ")+"}}",
 		"Props: {type: object, properties: {"+strings.Join(properties, ", ")+"}}")
-	out := map[bool]map[string]map[string]map[string]spelledPosition{}
+	out := openapitest.Readings[spelledPosition]{}
 	for _, reversed := range []bool{false, true} {
 		ordered := slices.Clone(schemas)
 		if reversed {
@@ -326,14 +318,14 @@ func compileSpellingRowsWith(
 // readSpellingRows reads each spelling of rows in doc at its component and
 // at its property of Props.
 func readSpellingRows(
-	doc *ir.Document, diags []ir.Diagnostic, rows []spellingRow,
+	doc *ir.Document, diags []ir.Diagnostic, rows []openapitest.Row,
 ) map[string]map[string]map[string]spelledPosition {
 	out := map[string]map[string]map[string]spelledPosition{}
 	for _, row := range rows {
-		out[row.name] = map[string]map[string]spelledPosition{}
-		for spelling := range row.spellings {
-			name := row.name + "_" + spelling
-			out[row.name][spelling] = map[string]spelledPosition{
+		out[row.Name] = map[string]map[string]spelledPosition{}
+		for spelling := range row.Spellings {
+			name := row.Name + "_" + spelling
+			out[row.Name][spelling] = map[string]spelledPosition{
 				"component": {
 					View:     viewOfComponent(doc, name, bodyHolder),
 					Findings: findingsBeneath(diags, "/components/schemas/"+name),
@@ -348,69 +340,99 @@ func readSpellingRows(
 	return out
 }
 
-// requireSpellingsAlike holds every spelling of each row to the one named
-// first, at each position and in both component orders, and to the first
-// order: the same view and the same findings.
-func requireSpellingsAlike(
-	t *testing.T, readings map[bool]map[string]map[string]map[string]spelledPosition, rows []spellingRow, first string,
-) {
+// only is the spellings named of spellings.
+func only(spellings map[string]string, names ...string) map[string]string {
+	out := map[string]string{}
+	for _, name := range names {
+		out[name] = spellings[name]
+	}
+	return out
+}
+
+// alsoSpelt is spellings and, under prefix, each of more: one row written
+// with a body that is itself what the row is held to, as a $ref to a schema
+// stating nothing is.
+func alsoSpelt(spellings map[string]string, prefix string, more map[string]string) map[string]string {
+	out := maps.Clone(spellings)
+	for name, text := range more {
+		out[prefix+name] = text
+	}
+	return out
+}
+
+// forgiveness is what one kind of spelling alone draws, taken out of its
+// reading so the spelling can be held to its row's first. The reading is
+// required to hold it: a rule that finds nothing to take has stopped reaching.
+type forgiveness struct {
+	// applies reports whether the spelling written as text is one the rule reads.
+	applies func(text string) bool
+	// take returns reading without what applies' spellings alone draw, and
+	// whether it held it; first is the row's first spelling's reading there.
+	take func(reading, first spelledPosition) (spelledPosition, bool)
+}
+
+// forgive applies rule to every spelling of rows it reads, in every position
+// and order of the components, and fails t where one holds nothing to take.
+// first names the spelling a row is held to, whose reading take is given.
+func forgive(t *testing.T, readings openapitest.Readings[spelledPosition], rows []openapitest.Row, first string, rule forgiveness) {
 	t.Helper()
 	for _, row := range rows {
-		require.Contains(t, row.spellings, first, row.name)
-		for _, reversed := range []bool{false, true} {
-			for _, position := range []string{"component", "property"} {
-				want := readings[false][row.name][first][position]
-				for _, spelling := range slices.Sorted(maps.Keys(row.spellings)) {
-					got := readings[reversed][row.name][spelling][position]
-					if diff := cmp.Diff(want, got); diff != "" {
-						t.Errorf("%s %s at the %s, components reversed %t, differs from %s (-%s +%s):\n%s",
-							row.name, spelling, position, reversed, first, first, spelling, diff)
+		for spelling, text := range row.Spellings {
+			if !rule.applies(text) {
+				continue
+			}
+			for reversed := range readings {
+				for position, reading := range readings[reversed][row.Name][spelling] {
+					firstReading := readings[reversed][row.Name][first][position]
+					taken, held := rule.take(reading, firstReading)
+					if !assert.True(t, held, "%s %s at the %s holds what its rule forgives", row.Name, spelling, position) {
+						continue
 					}
+					readings[reversed][row.Name][spelling][position] = taken
 				}
 			}
 		}
 	}
 }
 
-// besideSpellings writes the union keywords union beside body in the
-// spellings a union beside a body has: flat, beside an allOf of the body, on
-// an entry after and before the body, one allOf deeper, and, for two
-// keywords, split across entries and each beside an allOf holding the other.
-// With no body there is no allOf of it to stand beside.
-func besideSpellings(body, union string) map[string]string {
-	entry := func(keywords string) string { return "{" + keywords + "}" }
-	entries := func(written ...string) string {
-		if body != "" {
-			written = append([]string{entry(body)}, written...)
-		}
-		return "{allOf: [" + strings.Join(written, ", ") + "]}"
+// forgiveLaterVersion forgives, in a 3.0 document, the warning that a $ref's
+// siblings are a later version's construct, which every spelling writing a
+// keyword beside a $ref draws and the others do not.
+func forgiveLaterVersion(t *testing.T, version string, readings openapitest.Readings[spelledPosition], rows []openapitest.Row) {
+	t.Helper()
+	if !strings.HasPrefix(version, "3.0") {
+		return
 	}
-	spellings := map[string]string{
-		"Flat":  entry(union),
-		"Entry": entries(entry(union)),
-		"Deep":  entries("{allOf: [" + entry(union) + "]}"),
-	}
-	if body != "" {
-		spellings["Flat"] = "{" + body + ", " + union + "}"
-		spellings["Beside"] = "{allOf: [" + entry(body) + "], " + union + "}"
-		spellings["EntryRev"] = "{allOf: [" + entry(union) + ", " + entry(body) + "]}"
-	}
-	first, second, two := splitUnionKeywords(union)
-	if !two {
-		return spellings
-	}
-	spellings["Split"] = entries(entry(first), entry(second))
-	spellings["Mixed"] = strings.TrimSuffix(entries(entry(second)), "}") + ", " + first + "}"
-	spellings["MixedRev"] = strings.TrimSuffix(entries(entry(first)), "}") + ", " + second + "}"
-	return spellings
+	const later = "warning openapi/later-version-construct"
+	forgive(t, readings, rows, "Flat", forgiveness{
+		applies: openapitest.WritesBesideRef,
+		take: func(reading, _ spelledPosition) (spelledPosition, bool) {
+			held := slices.Contains(reading.Findings, later)
+			reading.Findings = slices.DeleteFunc(slices.Clone(reading.Findings), func(finding string) bool { return finding == later })
+			return reading, held
+		},
+	})
 }
 
-// splitUnionKeywords splits union, the text of one or two union keywords
-// written "oneOf: [...], anyOf: [...]", at the second keyword.
-func splitUnionKeywords(union string) (string, string, bool) {
-	at := strings.Index(union, "], anyOf: ")
-	if !strings.HasPrefix(union, "oneOf: ") || at < 0 {
-		return union, "", false
-	}
-	return union[:at+1], union[at+3:], true
+// forgiveKeptRef forgives, for the spellings writing ref, a $ref to a schema
+// stating nothing, which is no body, kept verbatim, and the one info it
+// draws, which stays where the row's first spelling draws one of its own.
+func forgiveKeptRef(t *testing.T, readings openapitest.Readings[spelledPosition], rows []openapitest.Row, ref string) {
+	t.Helper()
+	const info = "info " + diag.DegradedConstruct
+	forgive(t, readings, rows, "Flat", forgiveness{
+		applies: func(text string) bool { return strings.Contains(text, ref) },
+		take: func(reading, first spelledPosition) (spelledPosition, bool) {
+			at := slices.Index(reading.Findings, info)
+			if reading.View.Kept["openapi:$ref"] != ir.ReasonDegradedLowering || at < 0 {
+				return reading, false
+			}
+			reading.View.Kept = maps.Clone(reading.View.Kept)
+			delete(reading.View.Kept, "openapi:$ref")
+			if !slices.Contains(first.Findings, info) {
+				reading.Findings = slices.Delete(slices.Clone(reading.Findings), at, at+1)
+			}
+			return reading, true
+		},
+	})
 }

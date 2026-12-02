@@ -16,17 +16,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// valueSetUnionSpellings writes union, a union of value sets, beside set
-// flat, beside an allOf of the set, on an entry before and after it, and with
-// it on one entry beside a string.
+// valueSetUnionSpellings writes union, a union of value sets, beside set in
+// every placement openapitest.Spellings gives, and with it on one entry beside
+// a string.
 func valueSetUnionSpellings(union, set string) map[string]string {
-	return map[string]string{
-		"Flat":      "{" + union + ", " + set + "}",
-		"Beside":    "{allOf: [{" + set + "}], " + union + "}",
-		"Entry":     "{allOf: [{" + union + "}, {" + set + "}]}",
-		"EntryRev":  "{allOf: [{" + set + "}, {" + union + "}]}",
-		"EntryBoth": "{allOf: [{type: string}, {" + set + ", " + union + "}]}",
-	}
+	spellings := openapitest.Spellings(set, union)
+	spellings["EntryBoth"] = "{allOf: [{type: string}, {" + set + ", " + union + "}]}"
+	return spellings
 }
 
 // enumStrings returns the string members of the Enum td is, failing where td
@@ -81,7 +77,7 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 				td := typeByName(doc, spelling)
 				assert.Equal(t, tc.want, enumStrings(t, td, spelling), spelling)
 				_, kept := td.Common().Unmodeled["openapi:"+keyword]
-				if strings.HasPrefix(spelling, "Entry") {
+				if strings.HasPrefix(spelling, "Entry") || openapitest.PartsOnEntry(spelling) {
 					_, kept = keptUnder(td.Common().Unmodeled, keyword)
 				}
 				assert.Equal(t, tc.kept, kept, "%s: the union is kept where it says something", spelling)

@@ -217,15 +217,10 @@ func TestModelOnlyObject_ARefNamingNothingLowersAsItsSchemaWithoutIt(t *testing.
 					}
 				}
 				assert.Empty(t, others, "no other report")
-				assert.Len(t, withCodeOf(diags, diag.UnresolvedRef), 1)
+				assert.Len(t, byCode(diags, diag.UnresolvedRef), 1)
 			})
 		}
 	}
-}
-
-// withCodeOf returns the findings of diags under code.
-func withCodeOf(diags []ir.Diagnostic, code string) []ir.Diagnostic {
-	return slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool { return d.Code != code })
 }
 
 // TestModelOnlyObject_AValueSetIsElectedBeforeACutRead holds a value set
@@ -418,7 +413,7 @@ func requireLowersWithoutRefs(t *testing.T, version string, schemas, refs []stri
 	}
 	stripped, diags := parseFull(t, admissionSpec(version, "", schemas...))
 	twin, twinDiags := parseFull(t, admissionSpec(version, "", twinSchemas...))
-	assert.NotEmpty(t, withCodeOf(diags, diag.UnresolvedRef), "each $ref naming nothing draws its error")
+	assert.NotEmpty(t, byCode(diags, diag.UnresolvedRef), "each $ref naming nothing draws its error")
 	got, kept := withoutRefs(t, stripped, diags)
 	want, _ := withoutRefs(t, twin, twinDiags)
 	assert.Equal(t, want, got, "lowers as %v", twinSchemas)

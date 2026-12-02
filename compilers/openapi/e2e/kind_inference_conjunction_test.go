@@ -91,7 +91,7 @@ func keptUnder(doc *ir.Document, at jsontext.Pointer) map[jsontext.Pointer]ir.Un
 // openapi/degraded-construct is drawn at, once per info.
 func degradedUnder(diags []ir.Diagnostic, at jsontext.Pointer) []jsontext.Pointer {
 	return slices.DeleteFunc(degradedInfoPointers(diags), func(pointer jsontext.Pointer) bool {
-		return pointer != at && !strings.HasPrefix(string(pointer), string(at)+"/")
+		return !underPointer(string(pointer), string(at))
 	})
 }
 
