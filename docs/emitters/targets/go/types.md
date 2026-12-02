@@ -25,8 +25,8 @@ predeclared type, a slice, a map — so the new type codes as the root does and 
 of its own. Over any other root it declares an alias, `type Created = time.Time` or
 `type Owner = User`. A defined type has none of its root's methods: json/v2 refuses
 `type Created time.Time` outright, writes `type Key uuid.UUID` and `type Blob jsontext.Value` as
-base64, and never runs a closed model's strict decoder or an open enum's keeper of unknown values
-for one.
+base64, and never runs a closed model's strict decoder or an open enum's reader that keeps unknown
+values for one.
 
 A defined type over a sensitive chain, and a sensitive enum's named type ([enums](#enums)), declare
 `String`, `GoString`, `Format` and `LogValue`, each showing `[REDACTED]`
@@ -53,7 +53,7 @@ an integer, a scalar's or an enum's, declares the pair itself, since a function 
 or a list or map of them, under the same readers.
 
 A name reaches a reader as a string token, where a value's reader refuses a string. So each reader,
-and each defined type's pair, asks the decoder where it stands (`jsontext.Decoder.StackIndex`: in an
+and each defined type's pair, asks the decoder where it is (`jsontext.Decoder.StackIndex`: in an
 object, an even count of tokens read) and reads a name as [a map's
 key](../../contract/type-table.md#a-maps-key-is-text) is read; a `bool` key and a defined integer
 type's, which json/v2 refuses to write, go out through a writer that asks the encoder the same. With

@@ -30,7 +30,7 @@ type Example struct {
     Example  ir.Example                 // the example, as the IR spells one
     Inferred ir.Inferred                // the steps that made it under Policy.Examples:
                                         // synthesized, assembled or filled by Shown; "" =
-                                        // declared as it stands
+                                        // declared as it is
 }
 
 // MaxExampleValues bounds the values one synthesized example holds; a larger one is reported
