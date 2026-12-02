@@ -42,7 +42,8 @@ func keepAround(loweringContext lowering.Ctx, st stand, built *builtPosition, sc
 	if len(keepingValue.keys) == 0 {
 		return nil
 	}
-	return claimKeeping(loweringContext, &built.claims, principalSite(loweringContext, st, &built.claims, pointer), schema, keepingValue)
+	claimKeeping(loweringContext, &built.claims, principalSite(loweringContext, st, &built.claims, pointer), schema, keepingValue)
+	return nil
 }
 
 // principalSite is the writing site of the inline principal written at
@@ -51,8 +52,8 @@ func keepAround(loweringContext lowering.Ctx, st stand, built *builtPosition, sc
 func principalSite(loweringContext lowering.Ctx, st stand, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.WritingSite {
 	comp := allOfEntries(loweringContext, st.of, st.at)
 	site := entrySiteAt(comp, pointer, annotation.WritesLoweredFrom)
-	if site.Order >= 0 {
-		claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[site.Order], site))
+	if i, listed := site.Order.Entry(); listed {
+		claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
 	}
 	return site
 }
@@ -86,14 +87,18 @@ func holdBuiltAround(loweringContext lowering.Ctx, st stand, built *builtPositio
 	for _, key := range reportOrder(*unmodeled, reports, len(diags)) {
 		entry := (*unmodeled)[key]
 		site := writerOf(comp, entry.Provenance.Pointer, pointer)
-		if site.Order >= 0 {
-			built.claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[site.Order], site))
+		if i, listed := site.Order.Entry(); listed {
+			built.claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
 		}
-		var keyReports []ir.Diagnostic
+		// The build reports what it kept wherever it is kept, so the report of
+		// an entry kept whole names it not again
+		// (docs/compilers/openapi.md#allof-inline-residue).
+		claim := claimOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
+		claim.Provenance, claim.Source = entry.Provenance, annotation.KeptByBuild{}
 		for _, i := range reports[key] {
-			keyReports = append(keyReports, diags[i])
+			claim.Report = append(claim.Report, diags[i])
 		}
-		claimBuilt(loweringContext, &built.claims, site, key, writtenKeyword(key), entry, keyReports)
+		built.claims.Add(claim)
 	}
 	*unmodeled = nil
 	return rest
@@ -112,17 +117,11 @@ func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.
 	switch {
 	case best < 0:
 		return positionSite(comp.pointer)
-	case lowersFromPointer(principal, comp.entries[best]):
+	case lowersFrom(principal, comp.entries[best]):
 		return entrySiteAt(comp, comp.entries[best].pointer, annotation.WritesLoweredFrom)
 	default:
 		return entrySiteAt(comp, comp.entries[best].pointer, annotation.WritesBeside)
 	}
-}
-
-// lowersFromPointer reports whether allOfEntryValue is the inline principal
-// written at principal, or a wrapper around it (lowersFrom).
-func lowersFromPointer(principal jsontext.Pointer, allOfEntryValue allOfEntry) bool {
-	return principal == allOfEntryValue.pointer || allOfEntryValue.wrapper && allOfEntryValue.pointer.Contains(principal)
 }
 
 // reportsKept reports whether diagnostic reports what is kept at at under

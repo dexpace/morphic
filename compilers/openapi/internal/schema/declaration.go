@@ -295,7 +295,7 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	reports = append(reports, recordUnplacedContent(loweringContext, &kept, schema, td, pointer)...)
 	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
 	reports = append(reports, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, td)...)
-	diags := claimKept(loweringContext, &built.claims, positionSite(pointer), kept, reports)
+	diags := claimKeptAs(loweringContext, &built.claims, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
 	return append(diags, claimVoices(loweringContext, &built.claims, schema, pointer, a.Voices)...)
 }
 
@@ -351,10 +351,10 @@ func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 			recordFoldedEntry(loweringContext, claims, comp, site)
 		}
 		var written *statement.Schema
-		if site.Order >= 0 {
-			written = comp.entries[site.Order].schema.Schema
+		if i, listed := site.Order.Entry(); listed {
+			written = comp.entries[i].schema.Schema
 		}
-		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Reports, keptByFold, written)...)
+		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Reports, annotation.KeptByFold{}, written, false)...)
 	}
 	return diags
 }
@@ -365,7 +365,8 @@ func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 func voiceSite(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, at jsontext.Pointer) annotation.WritingSite {
 	role := annotation.WritesBeside
 	if refinement, refined := refinementOf(loweringContext, schema, comp.pointer); refined {
-		if i := slices.IndexFunc(comp.entries, func(entry allOfEntry) bool { return entry.pointer == at }); i >= 0 && lowersFrom(refinement.principal, comp.entries[i]) {
+		principal, inline := inlinePrincipal(refinement.principal)
+		if i := slices.IndexFunc(comp.entries, func(entry allOfEntry) bool { return entry.pointer == at }); inline && i >= 0 && lowersFrom(principal, comp.entries[i]) {
 			role = annotation.WritesLoweredFrom
 		}
 	}
@@ -399,7 +400,7 @@ func claimResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var kept ir.Unmodeled
-	return claimKept(loweringContext, claims, site, kept, recordResidue(loweringContext, &kept, schema, pointer))
+	return claimKeptAs(loweringContext, claims, site, kept, recordResidue(loweringContext, &kept, schema, pointer), annotation.KeptByReader{}, nil, false)
 }
 
 // recordResidue keeps each declared residue keyword verbatim in unmodeled and

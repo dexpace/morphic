@@ -327,7 +327,7 @@ func claimKeptEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeyword
 	var own annotation.KeptKeywordClaims
 	diags := claimOwnKeywords(loweringContext, &own, site, keptEntryValue, shape, warn)
 	own.AsOneReading()
-	claims.Join(own)
+	claims.AddAll(own)
 	return diags
 }
 
@@ -479,11 +479,11 @@ func claimOwnKeywords(loweringContext lowering.Ctx, claims *annotation.KeptKeywo
 	}
 	reports = append(reports, keepUnknownOf(loweringContext, &kept, bs, unknown, at)...)
 	reports = append(reports, keepValidationOnly(loweringContext, &kept, bs, logic, at, dialect)...)
-	diags := claimKeptAs(loweringContext, claims, site, kept, reports, keptAsResidue, bs)
-	diags = append(diags, claimKeeping(loweringContext, claims, site, bs, keeping{keys: text, reason: ir.ReasonNoIRHome,
+	diags := claimKeptAs(loweringContext, claims, site, kept, reports, annotation.KeptByReader{}, bs, true)
+	claimKeeping(loweringContext, claims, site, bs, keeping{keys: text, reason: ir.ReasonNoIRHome,
 		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			return keepTextBounds(loweringContext, unmodeled, bs, keys, at, keptEntryValue.root)
-		}})...)
+		}})
 	where := namesOf(keptEntryValue.entry).where
 	unhomedKeeping := keeping{keys: unhomed, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordEntryUnhomed(loweringContext, unmodeled, keptEntryValue.entry, keys, shape, where, warn)
@@ -493,7 +493,8 @@ func claimOwnKeywords(loweringContext lowering.Ctx, claims *annotation.KeptKeywo
 			return recordEntryUnhomed(loweringContext, unmodeled, keptEntryValue.entry, keys, shape, "", false)
 		}
 	}
-	return append(diags, claimKeeping(loweringContext, claims, site, bs, unhomedKeeping)...)
+	claimKeeping(loweringContext, claims, site, bs, unhomedKeeping)
+	return diags
 }
 
 // claimElsewhere keeps on kept what key, a keyword k keeps, is

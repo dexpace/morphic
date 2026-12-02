@@ -393,20 +393,24 @@ func passesOverEnum(schema *statement.Schema) bool {
 }
 
 // lowersFrom reports whether allOfEntryValue is an entry the position lowers
-// from, principal being its inline principal, nil or a $ref for none: that
+// from, principal being the pointer its inline principal is written at: that
 // principal, or a wrapper it is an entry of at any depth, out of whose allOf it
 // is flattened. Each is lowered, the principal as the node and a wrapper as the
 // keywords beside the principal's allOf, so what it keeps that another conjunct
 // writes otherwise is kept under its entry's key and never keeps it whole
 // (annotation.WritesLoweredFrom).
-func lowersFrom(principal *allOfEntry, allOfEntryValue allOfEntry) bool {
+func lowersFrom(principal jsontext.Pointer, allOfEntryValue allOfEntry) bool {
+	return allOfEntryValue.pointer == principal || allOfEntryValue.wrapper && allOfEntryValue.pointer.Contains(principal)
+}
+
+// inlinePrincipal returns the pointer principal, the principal a refinement
+// elects, is written at, and whether it is an inline entry, the one kind the
+// position lowers from (lowersFrom): nil and a $ref are none.
+func inlinePrincipal(principal *allOfEntry) (jsontext.Pointer, bool) {
 	if principal == nil || principal.schema.Ref != nil {
-		return false
+		return "", false
 	}
-	if principal.pointer == allOfEntryValue.pointer {
-		return true
-	}
-	return allOfEntryValue.wrapper && strings.HasPrefix(string(principal.pointer), string(allOfEntryValue.pointer)+"/")
+	return principal.pointer, true
 }
 
 // patternBeside reports whether schema writes a pattern beside its allOf
@@ -741,10 +745,11 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, claims *annotation.Ke
 			keptEntryWhy(k.comp, keptEntryValue, shape == undecidedShape, shape))
 	}
 	var entries annotation.KeptKeywordClaims
+	principal, inline := inlinePrincipal(k.principal)
 	for _, keptEntryValue := range k.entries {
 		keptEntryValue.carried, keptEntryValue.setsApart = carried, k.setsApart || k.setsBesideEmpty
 		role := annotation.WritesBeside
-		if lowersFrom(k.principal, keptEntryValue.entry) {
+		if inline && lowersFrom(principal, keptEntryValue.entry) {
 			role = annotation.WritesLoweredFrom
 		}
 		diags = append(diags, claimKeptEntry(loweringContext, &entries, k.comp, keptEntryValue, role, shape, false, report)...)
@@ -754,7 +759,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, claims *annotation.Ke
 	}
 	k.keepPastWholePrincipal(loweringContext, &entries, schema, pointer, report)
 	claimWritings(loweringContext, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(claims.Keywords(), entries.Keywords())...)
-	claims.Join(entries)
+	claims.AddAll(entries)
 	return k.reportCut(loweringContext, diags, pointer, keptBeside(claims, standing, pointer))
 }
 
@@ -773,6 +778,7 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, claim
 	if !whole {
 		return
 	}
+	principal, inline := inlinePrincipal(k.principal)
 	for _, keyword := range slices.Sorted(maps.Keys(k.textMet.values)) {
 		for _, writer := range k.textMet.consumed[keyword] {
 			if writer == schema {
@@ -780,7 +786,7 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, claim
 				continue
 			}
 			at := slices.IndexFunc(k.comp.entries, func(allOfEntryValue allOfEntry) bool {
-				return allOfEntryValue.schema.Schema == writer && !lowersFrom(k.principal, allOfEntryValue)
+				return allOfEntryValue.schema.Schema == writer && (!inline || !lowersFrom(principal, allOfEntryValue))
 			})
 			if at < 0 {
 				continue
@@ -840,9 +846,8 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 			return diags
 		}},
 	}
-	var diags []ir.Diagnostic
 	for _, keepingValue := range keepings {
-		diags = append(diags, claimKeeping(loweringContext, claims, position, schema, keepingValue)...)
+		claimKeeping(loweringContext, claims, position, schema, keepingValue)
 	}
 	var kept ir.Unmodeled
 	reports := make(annotation.KeptReports, 0, len(k.nulls))
@@ -853,7 +858,7 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 	// reports is of no entry it keeps.
 	refKept, refDiags := keepRefConjuncts(loweringContext, &kept, k.refEntries, pointer)
 	reports = append(reports, annotation.ReportsOf("", refDiags...)...)
-	diags = append(diags, claimKept(loweringContext, claims, position, kept, reports)...)
+	diags := claimKeptAs(loweringContext, claims, position, kept, reports, annotation.KeptByReader{}, nil, false)
 	alone := usesOneRef(loweringContext, schema, k.comp)
 	for _, b := range k.refEntries {
 		// A $ref naming nothing is reported where the reference is resolved,

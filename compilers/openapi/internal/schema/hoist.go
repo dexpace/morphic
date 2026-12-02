@@ -108,7 +108,7 @@ func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statemen
 		diags = buildDiags
 		return td, read
 	})
-	built.claims.Join(claims)
+	built.claims.AddAll(claims)
 	return built, diags
 }
 

@@ -118,7 +118,7 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 func ClaimCarried(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
 	kept ir.Unmodeled, voices []annotation.VoiceKept, reports annotation.KeptReports,
 ) []ir.Diagnostic {
-	diags := claimKept(loweringContext, claims, positionSite(pointer), kept, reports)
+	diags := claimKeptAs(loweringContext, claims, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
 	return append(diags, claimVoices(loweringContext, claims, schema, pointer, voices)...)
 }
 
