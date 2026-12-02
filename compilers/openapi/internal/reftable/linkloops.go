@@ -14,6 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/stronglyconnected"
 )
 
 // linkGraph is the graph a loop of links is read over: each position writing
@@ -294,109 +295,48 @@ func sequenceItems(val *yaml.Node) []*yaml.Node {
 	return val.Content
 }
 
-// componentWalk is Tarjan's walk of a linkGraph's strongly connected
-// components, kept iterative so no document's depth bounds the stack: each
-// node's index and low link, the nodes on the walk's stack, and the closed
-// components found, those none of whose members leads out of them or nowhere.
-type componentWalk struct {
-	graph   linkGraph
-	index   map[DocumentPointer]int
-	low     map[DocumentPointer]int
-	onStack map[DocumentPointer]bool
-	stack   []DocumentPointer
-	closed  [][]DocumentPointer
-}
-
-// walkFrame is a node the walk has entered and the place in its successors it
-// reads next.
-type walkFrame struct {
-	node DocumentPointer
-	next int
-}
-
 // closedComponents returns each strongly connected component of graph every
-// member of which leads only to members of it, in the order the walk closes
-// them from graph's ordered nodes.
+// member of which leads only to members of it, in the order they close,
+// searched from graph's ordered nodes. A position that is no node of the
+// graph, a schema saying more than a link, is no edge the search follows.
 func closedComponents(graph linkGraph) [][]DocumentPointer {
-	walk := &componentWalk{graph: graph, index: map[DocumentPointer]int{}, low: map[DocumentPointer]int{}, onStack: map[DocumentPointer]bool{}}
-	for _, root := range graph.order {
-		if _, seen := walk.index[root]; !seen {
-			walk.from(root)
-		}
+	vertex := make(map[DocumentPointer]int, len(graph.order))
+	for v, node := range graph.order {
+		vertex[node] = v
 	}
-	return walk.closed
-}
-
-// from walks every node root reaches that the walk has not entered, each edge
-// once, closing each component whose root it leaves.
-func (w *componentWalk) from(root DocumentPointer) {
-	frames := []walkFrame{w.enter(root)}
-	for len(frames) > 0 {
-		top := &frames[len(frames)-1]
-		successors := w.graph.successors[top.node]
-		if top.next < len(successors) {
-			next := successors[top.next]
-			top.next++
-			if frame, entered := w.step(top.node, next); entered {
-				frames = append(frames, frame)
+	adjacency := make([][]int, len(graph.order))
+	for v, node := range graph.order {
+		for _, next := range graph.successors[node] {
+			if w, isNode := vertex[next]; isNode {
+				adjacency[v] = append(adjacency[v], w)
 			}
-			continue
-		}
-		node := top.node
-		frames = frames[:len(frames)-1]
-		if len(frames) > 0 {
-			parent := frames[len(frames)-1].node
-			w.low[parent] = min(w.low[parent], w.low[node])
-		}
-		if w.low[node] == w.index[node] {
-			w.pop(node)
 		}
 	}
+	var closed [][]DocumentPointer
+	for _, component := range stronglyconnected.Components(adjacency) {
+		members := make([]DocumentPointer, len(component))
+		for k, v := range component {
+			members[k] = graph.order[v]
+		}
+		if leadsOnlyWithin(graph, members) {
+			closed = append(closed, members)
+		}
+	}
+	return closed
 }
 
-// step reads the edge from node to next: a node not entered is entered, and
-// one on the stack lowers node's low link. A position that is no node of the
-// graph, a schema saying more than a link, is no edge the walk follows.
-func (w *componentWalk) step(node, next DocumentPointer) (walkFrame, bool) {
-	if _, isNode := w.graph.successors[next]; !isNode {
-		return walkFrame{}, false
-	}
-	if _, seen := w.index[next]; !seen {
-		return w.enter(next), true
-	}
-	if w.onStack[next] {
-		w.low[node] = min(w.low[node], w.index[next])
-	}
-	return walkFrame{}, false
-}
-
-// enter gives node its index and pushes it on the walk's stack.
-func (w *componentWalk) enter(node DocumentPointer) walkFrame {
-	w.index[node], w.low[node] = len(w.index), len(w.index)
-	w.onStack[node] = true
-	w.stack = append(w.stack, node)
-	return walkFrame{node: node}
-}
-
-// pop takes the component rooted at root off the stack, and keeps it where
-// every member leads somewhere and only to members.
-func (w *componentWalk) pop(root DocumentPointer) {
-	i := len(w.stack) - 1
-	for w.stack[i] != root {
-		i--
-	}
-	members := slices.Clone(w.stack[i:])
-	w.stack = w.stack[:i]
+// leadsOnlyWithin reports whether every one of members leads somewhere, and
+// only to members.
+func leadsOnlyWithin(graph linkGraph, members []DocumentPointer) bool {
 	in := make(map[DocumentPointer]bool, len(members))
 	for _, member := range members {
-		w.onStack[member] = false
 		in[member] = true
 	}
 	for _, member := range members {
-		successors := w.graph.successors[member]
+		successors := graph.successors[member]
 		if len(successors) == 0 || slices.ContainsFunc(successors, func(next DocumentPointer) bool { return !in[next] }) {
-			return
+			return false
 		}
 	}
-	w.closed = append(w.closed, members)
+	return true
 }

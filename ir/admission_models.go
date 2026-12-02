@@ -39,7 +39,7 @@ func (call *admissionCall) modelFactsOf(id TypeID) *modelFacts {
 		model, _ := call.nodeOf(queue[0]).(*Model)
 		for _, part := range ComposedOf(model) {
 			chain, held := reader.chains.AnswerFor(part)
-			end, _, _ := reader.aliasChains.ChainEnd(part)
+			end, _ := reader.aliasChains.End(part)
 			if held && end != part {
 				facts.aliases = append(facts.aliases, chain)
 			}

@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"go/constant"
 	"go/types"
+	"maps"
 	"math/big"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -18,11 +20,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// declaredConstraintKeywords returns every ConstraintKeyword the ir package
-// declares, in value order, which is the order an intersection tries them.
-func declaredConstraintKeywords(t *testing.T) []ir.ConstraintKeyword {
+// declaredConstraintKeywordsByName returns every ConstraintKeyword constant
+// the ir package declares, keyed by its name.
+func declaredConstraintKeywordsByName(t *testing.T) map[string]ir.ConstraintKeyword {
 	t.Helper()
-	var keywords []ir.ConstraintKeyword
+	keywords := map[string]ir.ConstraintKeyword{}
 	for c := range irDecls(t).Objects[*types.Const]() {
 		named, isNamed := c.Type().(*types.Named)
 		if !c.Exported() || !isNamed || named.Obj().Name() != "ConstraintKeyword" {
@@ -30,11 +32,17 @@ func declaredConstraintKeywords(t *testing.T) []ir.ConstraintKeyword {
 		}
 		value, exact := constant.Uint64Val(c.Val())
 		require.True(t, exact, "%s is an unsigned constant", c.Name())
-		keywords = append(keywords, ir.ConstraintKeyword(value))
+		keywords[c.Name()] = ir.ConstraintKeyword(value)
 	}
 	require.NotEmpty(t, keywords, "the ir sources declare the keywords Constraints holds")
-	slices.Sort(keywords)
 	return keywords
+}
+
+// declaredConstraintKeywords returns every ConstraintKeyword the ir package
+// declares, in value order, which is the order an intersection tries them.
+func declaredConstraintKeywords(t *testing.T) []ir.ConstraintKeyword {
+	t.Helper()
+	return slices.Sorted(maps.Values(declaredConstraintKeywordsByName(t)))
 }
 
 // bigValOf is text as a BigVal the test owns.
@@ -81,6 +89,37 @@ func TestConstraintKeyword_EveryKeywordIsOneAPopulatedSetSets(t *testing.T) {
 	without := populated.WithoutKeywords(keywords...)
 	assert.Equal(t, &ir.Constraints{UniqueItems: true}, without, "every keyword gone, uniqueItems kept")
 	assert.Equal(t, populatedConstraints(), populated, "WithoutKeywords returns a new value")
+}
+
+// TestConstraintKeywords_YieldsEveryDeclaredKeywordInOrder holds the
+// iterator to every ConstraintKeyword the ir sources declare, in value order,
+// and the zero value to none of them, so a keyword ir adds is skipped by no
+// walk of the keywords, and an unset one is never taken for a keyword.
+func TestConstraintKeywords_YieldsEveryDeclaredKeywordInOrder(t *testing.T) {
+	t.Parallel()
+	declared := declaredConstraintKeywords(t)
+
+	assert.Equal(t, declared, slices.Collect(ir.ConstraintKeywords()))
+	assert.NotContains(t, declared, ir.ConstraintKeyword(0), "the zero value names no keyword")
+}
+
+// TestConstraintKeyword_StringIsItsFieldsJSONMember holds each declared
+// keyword's String to the IR JSON member of the Constraints field its
+// constant names, ConstraintKeywordMin naming Min, and a value no constant
+// names to its number.
+func TestConstraintKeyword_StringIsItsFieldsJSONMember(t *testing.T) {
+	t.Parallel()
+	fields := reflect.TypeFor[ir.Constraints]()
+	for name, keyword := range declaredConstraintKeywordsByName(t) {
+		field, declared := fields.FieldByName(strings.TrimPrefix(name, "ConstraintKeyword"))
+		require.True(t, declared, "%s names no field of Constraints", name)
+		member, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		assert.Equal(t, member, keyword.String(), name)
+	}
+
+	pastTheLast := slices.Max(declaredConstraintKeywords(t)) + 1
+	assert.Equal(t, "ConstraintKeyword(0)", ir.ConstraintKeyword(0).String())
+	assert.Equal(t, fmt.Sprintf("ConstraintKeyword(%d)", uint8(pastTheLast)), pastTheLast.String())
 }
 
 // TestConstraintKeyword_WithoutKeywordsLeavesTheOthers pins that a keyword
