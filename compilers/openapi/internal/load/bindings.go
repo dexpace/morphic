@@ -230,10 +230,7 @@ func bindingDiags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagn
 }
 
 // loopAdvice says what is wrong with a loop of $refs whose members are named
-// by members, and what to do: its members refer only to each other, so none
-// holds a definition. A loop of schemas may close through an allOf of one $ref
-// too, and a schema that defines nothing constrains no value; a loop of any
-// other object is a loop of bare $refs.
+// by members, and what to do.
 func loopAdvice(loop reftable.Loop, members string) string {
 	alone := len(loop.Members) == 1
 	if loop.Kind == 0 {

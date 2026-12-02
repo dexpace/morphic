@@ -121,10 +121,9 @@ type chain struct {
 	spoken    bool
 }
 
-// chainAnswerMemo remembers what each alias chain of a document leads to
-// (chain), once for the run however many uses ask, through the document's index
-// of its chains (compileddoc.CompiledDocumentView.AliasChains). Like that
-// index, it is not safe for concurrent use.
+// chainAnswerMemo remembers what each alias chain of a document leads to, once
+// for the run, through the document's AliasChains index. Like that index, it
+// is not safe for concurrent use.
 type chainAnswerMemo struct {
 	answers *ir.AliasChainAnswers[chainAnswer]
 }
