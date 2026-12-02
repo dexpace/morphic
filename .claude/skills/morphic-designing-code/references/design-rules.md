@@ -51,7 +51,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `split-a-package-by-phase`
 
 - **Rule.** A package past 300 free functions splits by phase: read, build, keep and report
-  (`schema`'s is #2408). Run the probe on each package a change grows, with a parameter marking
+  (#2408 splits `schema`). Run the probe on each package a change grows, with a parameter marking
   each phase (`schema`'s builds take `*compile.Types`, its reads `*statement.Schema` without it); a
   listed file mixes phases where something besides its build calls a read. A baselined count or
   call-graph check waits for a proxy omitting a build's reads of its own source.
