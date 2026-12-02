@@ -23,7 +23,7 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):
 		return decision{}
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.capped }):
-		return decision{refines: true, principalAt: -1, refAt: -1, keepsAllOfWhole: true,
+		return decision{refines: true, keepsAllOfWhole: true,
 			r: refinement{votes: make([]refCandidacy, len(comp.entries)), joint: admitted{kinds: kindAny}, held: admitted{kinds: kindAny}}}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
@@ -57,27 +57,31 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		return decision{bottom: kinds == 0}
 	}
 	refinementValue := refinement{votes: make([]refCandidacy, entries), joint: whole, held: whole}
-	principalAt := -1
+	out := decision{refines: true}
 	switch {
 	case len(left) == 1:
-		principalAt = left[0].at
+		out.principalAt, out.elects = left[0].at, true
 	case len(left) > 1:
 		refinementValue.cutBy, refinementValue.kindsNamed = bound, true
 	default:
 		refinementValue.kindsNamed = true
 	}
-	refAt := -1
+	principal, elects := out.principal()
+	_, electsEntry := namedEntry(principal, elects)
 	for _, cj := range conjuncts {
 		if cj.entry == nil || cj.entry.schema.Ref == nil {
 			continue
 		}
-		if cj.at == principalAt {
-			refAt = cj.at
-		} else if principalAt < 0 {
+		if elects && cj.at == principal {
+			out.refAt, out.readsThrough = cj.at, true
+		} else if !electsEntry {
+			// A principal the keywords beside the allOf are elects no entry,
+			// as no principal does: each $ref is kept as the cut read leaves it.
 			refinementValue.votes[cj.at] = refCut
 		}
 	}
-	return decision{r: refinementValue, principalAt: principalAt, refAt: refAt, refines: true}
+	out.r = refinementValue
+	return out
 }
 
 // saying returns the conjuncts that write something past their kinds, which

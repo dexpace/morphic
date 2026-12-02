@@ -111,7 +111,9 @@ const primitiveKinds = kindString | kindNumber | kindBoolean
 // which names its kinds (cutRead). The decision turns on no pointer.
 func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []statement.JSONSchemaTypeName {
 	decision := decisionOf(loweringContext, schema)
-	if !decision.refines || decision.principalAt >= 0 || decision.keepsAllOfWhole {
+	// A principal the keywords beside the allOf are elects no entry, so the
+	// types are read here as where none is elected.
+	if _, electsEntry := namedEntry(decision.principal()); !decision.refines || electsEntry || decision.keepsAllOfWhole {
 		return nil
 	}
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))

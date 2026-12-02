@@ -43,22 +43,22 @@ const (
 
 // keywordBesideRef is the reading of a format, or the content vocabulary,
 // written beside a conjunction's one $ref to a scalar: the conjunct writing
-// the format or contentEncoding, else contentMediaType, and its index among
-// the flattened entries, -1 for the position's own keywords; the conjunct
-// writing contentMediaType or contentSchema where another, and its index; the
-// $ref's index, the target's JSON type and the schema of its chain writing
-// those two (scalarRoot.media), what the flat twin lowers to, the outcome, and
-// whether the $ref's chain lands on more than maxScalarChainLinks schemas,
-// which leaves the keyword unread against the scalar it ends on.
+// the format or contentEncoding, else contentMediaType, and where it is among
+// the conjuncts; the conjunct writing contentMediaType or contentSchema where
+// another, and where it is; where the $ref is, the target's JSON type and the
+// schema of its chain writing those two (scalarRoot.media), what the flat twin
+// lowers to, the outcome, and whether the $ref's chain lands on more than
+// maxScalarChainLinks schemas, which leaves the keyword unread against the
+// scalar it ends on.
 type keywordBesideRef struct {
 	writer     *statement.Schema
 	media      *statement.Schema
 	chainMedia *statement.Schema
 	jsonType   statement.JSONSchemaTypeName
 	twin       scalarShape
-	writerAt   int
-	mediaAt    int
-	refAt      int
+	writerAt   annotation.ConjunctIndex
+	mediaAt    annotation.ConjunctIndex
+	refAt      annotation.ConjunctIndex
 	outcome    besideRefOutcome
 	cut        bool
 }
@@ -78,9 +78,9 @@ func (r keywordBesideRef) consumes(schema *statement.Schema, key string) bool {
 	return key == "format" || slices.Contains(contentKeywords, key)
 }
 
-// principalAt returns the index of the conjunct the position lowers from: the
-// writer where it is elected, else the $ref.
-func (r keywordBesideRef) principalAt() int {
+// principalAt returns where the conjunct the position lowers from is among the
+// conjuncts: the writer where it is elected, else the $ref.
+func (r keywordBesideRef) principalAt() annotation.ConjunctIndex {
 	if r.outcome == besideRefElects {
 		return r.writerAt
 	}
@@ -104,25 +104,26 @@ type scalarRoot struct {
 // linkConjuncts is a conjunction holding one $ref beside conjuncts that write
 // nothing of a shape but a type naming one kind: where that $ref is, each type
 // a conjunct names, and the conjuncts writing a format, a contentEncoding and
-// contentMediaType or contentSchema, each by one conjunct at most, with their
-// indexes. A link writes a format beside none of the content vocabulary
-// (linkConjunctsOf); a target holding no $ref may (conjoinedRoot).
+// contentMediaType or contentSchema, each by one conjunct at most, with where
+// each is among the conjuncts, read only where it is written. A link writes a
+// format beside none of the content vocabulary (linkConjunctsOf); a target
+// holding no $ref may (conjoinedRoot).
 type linkConjuncts struct {
 	ref        *statement.Statement
 	format     *statement.Schema
 	encoding   *statement.Schema
 	media      *statement.Schema
 	types      []statement.JSONSchemaTypeName
-	refAt      int
-	formatAt   int
-	encodingAt int
-	mediaAt    int
+	refAt      annotation.ConjunctIndex
+	formatAt   annotation.ConjunctIndex
+	encodingAt annotation.ConjunctIndex
+	mediaAt    annotation.ConjunctIndex
 }
 
 // writer returns the conjunct whose keyword decides the reading, the format's,
-// else contentEncoding's, else the content vocabulary's, and its index, nil
-// where none writes one.
-func (l linkConjuncts) writer() (*statement.Schema, int) {
+// else contentEncoding's, else the content vocabulary's, and where it is among
+// the conjuncts, nil where none writes one.
+func (l linkConjuncts) writer() (*statement.Schema, annotation.ConjunctIndex) {
 	switch {
 	case l.format != nil:
 		return l.format, l.formatAt
@@ -228,8 +229,8 @@ func (l linkConjuncts) formatBesideContent() bool {
 // where it holds more than one $ref, a boolean `false`, an allOf nested past
 // the flattening depth, or a conjunct writing more.
 func scalarConjunctsOf(loweringContext lowering.Ctx, schema *statement.Schema) (linkConjuncts, bool) {
-	link := linkConjuncts{refAt: -1, formatAt: -1, encodingAt: -1, mediaAt: -1}
-	if !link.take(schema, -1) {
+	var link linkConjuncts
+	if !link.take(schema, annotation.BesideAllOf) {
 		return linkConjuncts{}, false
 	}
 	for i, entry := range allOfEntries(loweringContext, schema, "").entries {
@@ -240,8 +241,8 @@ func scalarConjunctsOf(loweringContext lowering.Ctx, schema *statement.Schema) (
 		case entry.schema.Ref != nil && link.ref != nil:
 			return linkConjuncts{}, false
 		case entry.schema.Ref != nil:
-			link.ref, link.refAt = entry.schema, i
-		case !link.take(entry.schema.Schema, i):
+			link.ref, link.refAt = entry.schema, annotation.ConjunctIndex(i)
+		case !link.take(entry.schema.Schema, annotation.ConjunctIndex(i)):
 			return linkConjuncts{}, false
 		}
 	}
@@ -266,11 +267,12 @@ func (l linkConjuncts) conjoinedRoot(schema *statement.Schema) (scalarRoot, bool
 	return rootOfWriters(content, format, l.media, l.types[0]), true
 }
 
-// take reads schema, a conjunct but the $ref, at index at: it writes no union,
-// dynamic reference, value set or shape keyword, a type naming one kind alone
-// where it writes one, and a format, a contentEncoding or contentMediaType
-// with contentSchema no other conjunct writes where it writes one.
-func (l *linkConjuncts) take(schema *statement.Schema, at int) bool {
+// take reads schema, a conjunct but the $ref, at at among the conjuncts: it
+// writes no union, dynamic reference, value set or shape keyword, a type
+// naming one kind alone where it writes one, and a format, a contentEncoding
+// or contentMediaType with contentSchema no other conjunct writes where it
+// writes one.
+func (l *linkConjuncts) take(schema *statement.Schema, at annotation.ConjunctIndex) bool {
 	if declaresUnion(schema) || declaresDynamicRef(schema) || slices.ContainsFunc(siblingKeywords(schema), func(key string) bool {
 		return key != "type" && key != "allOf"
 	}) {
@@ -307,7 +309,7 @@ func (l linkConjuncts) typesWithin(jsonType statement.JSONSchemaTypeName) bool {
 // read returns how the writer's keyword reads beside a $ref to target.
 func (l linkConjuncts) read(target scalarRoot) keywordBesideRef {
 	writer, writerAt := l.writer()
-	out := keywordBesideRef{writer: writer, writerAt: writerAt, refAt: l.refAt, jsonType: target.jsonType, chainMedia: target.media, mediaAt: -1}
+	out := keywordBesideRef{writer: writer, writerAt: writerAt, refAt: l.refAt, jsonType: target.jsonType, chainMedia: target.media}
 	if l.media != writer {
 		out.media, out.mediaAt = l.media, l.mediaAt
 	}
@@ -631,7 +633,8 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 	}
 	principal := &conjuncts[at]
 	refinementValue := refinement{votes: votes, joint: joint, held: heldBy(loweringContext, schema, principal), besideRef: read}
-	return decision{r: refinementValue, principalAt: principal.at, refAt: readThrough(conjuncts, principal), refines: true}, true
+	refAt, readsThrough := readThrough(conjuncts, principal)
+	return decision{r: refinementValue, principalAt: principal.at, refAt: refAt, refines: true, elects: true, readsThrough: readsThrough}, true
 }
 
 // electedOver returns how the $ref an elected writer beat stood: beside a
@@ -711,13 +714,14 @@ func restrictionEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth 
 }
 
 // conjunctPointer returns where the conjunct of schema, written at pointer, at
-// index at among its flattened entries is written: pointer for -1, the
-// position's own keywords.
-func conjunctPointer(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, at int) jsontext.Pointer {
-	if at < 0 {
+// at among its conjuncts is written: pointer for annotation.BesideAllOf, the
+// position's own keywords, else where its flattened entry is.
+func conjunctPointer(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, at annotation.ConjunctIndex) jsontext.Pointer {
+	i, isEntry := at.Entry()
+	if !isEntry {
 		return pointer
 	}
-	return allOfEntries(loweringContext, schema, pointer).entries[at].pointer
+	return allOfEntries(loweringContext, schema, pointer).entries[i].pointer
 }
 
 // electedMedia returns the schema of the target's chain writing

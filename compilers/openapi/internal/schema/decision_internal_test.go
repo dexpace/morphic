@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -33,18 +34,46 @@ func TestRefinementOf_AnUnrefinedSchemaHoldsNothing(t *testing.T) {
 }
 
 // TestEntryStatement_ReadsTheEntryAtAnIndex pins the statement a reader of the
-// decision with no pointer takes for an index, and none for -1.
+// decision with no pointer takes for an index.
 func TestEntryStatement_ReadsTheEntryAtAnIndex(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(`    Port: {type: integer}
     T: {allOf: [{description: d}, {$ref: '#/components/schemas/Port'}]}
 `))
 	schema := StatedIn(lowerer, componentSchema(t, lowerer, "T"))
-	assert.Nil(t, entryStatement(lowerer.Ctx, schema, -1))
 	got := entryStatement(lowerer.Ctx, schema, 1)
 	require.NotNil(t, got)
 	assert.Same(t, allOfEntries(lowerer.Ctx, schema, "").entries[1].schema, got)
 	assert.NotNil(t, got.Ref, "the entry at 1 is the $ref")
+}
+
+// TestNamedEntry_NamesNoEntryForNoneOrTheKeywordsBesideTheAllOf pins the
+// entry a decision's principal or ref names: none where the decision names no
+// conjunct, whatever its place says, or the keywords beside the allOf, which
+// every reader of a decision's entries reads as electing no entry.
+func TestNamedEntry_NamesNoEntryForNoneOrTheKeywordsBesideTheAllOf(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		at        annotation.ConjunctIndex
+		named     bool
+		wantIndex int
+		wantEntry bool
+	}{
+		{name: "none named", at: 2},
+		{name: "the keywords beside the allOf", at: annotation.BesideAllOf, named: true},
+		{name: "an entry", at: 2, named: true, wantIndex: 2, wantEntry: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			index, isEntry := namedEntry(tc.at, tc.named)
+			require.Equal(t, tc.wantEntry, isEntry)
+			if isEntry {
+				assert.Equal(t, tc.wantIndex, index)
+			}
+		})
+	}
 }
 
 // TestCarriedAt_ReadsWhereASchemaIsWritten pins which positions a carrier

@@ -1110,14 +1110,15 @@ func formatNarrowsWhy(loweringContext lowering.Ctx, schema *statement.Schema, co
 		lowered + " with the " + keyword + " kept under Unmodeled"
 }
 
-// writtenOn names where the conjunct at index at among comp's entries is
-// written, from the schema writing them: on that entry, by its path, or, for
-// -1, the schema's own keywords, beside its allOf or the reference it writes
-// with keyword.
-func writtenOn(comp allOfComposition, at int, keyword string) string {
+// writtenOn names where the conjunct at at among comp's conjuncts is written,
+// from the schema writing them: on its entry, by its path, or, for
+// annotation.BesideAllOf, the schema's own keywords, beside its allOf or the
+// reference it writes with keyword.
+func writtenOn(comp allOfComposition, at annotation.ConjunctIndex, keyword string) string {
+	i, isEntry := at.Entry()
 	switch {
-	case at >= 0:
-		return "on " + comp.entryPath(comp.entries[at].pointer)
+	case isEntry:
+		return "on " + comp.entryPath(comp.entries[i].pointer)
 	case comp.subject() == "this schema":
 		return "beside its " + keyword
 	default:
