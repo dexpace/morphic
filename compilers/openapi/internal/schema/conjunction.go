@@ -225,7 +225,8 @@ type unionReadingOf struct {
 // rest of the conjunction (branchFate), whether the rest holds an object,
 // which keeps each dead branch apart rather than the whole union, whether a
 // closure refused every dead branch, and the one kind a conjoined branch is
-// read as.
+// read as. What a value-set standing holds stands apart, held by pointer, nil
+// for any other standing.
 type unionReading struct {
 	dead     []bool
 	kind     statement.JSONSchemaTypeName

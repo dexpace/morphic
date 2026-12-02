@@ -391,7 +391,7 @@ func electedAtom(loweringContext lowering.Ctx, schema *statement.Schema, allOfEn
 // writes, in that order, each named by its path from the position below path
 // (unionAtoms).
 func writtenUnionAtoms(loweringContext lowering.Ctx, path string, schema *statement.Schema) []conjunctAtom {
-	var out []conjunctAtom
+	out := make([]conjunctAtom, 0, len(unionKeywords))
 	for _, union := range unionKeywords {
 		out = append(out, unionAtoms(loweringContext, joinedPath(path, string(union)), union.branchesOf(schema))...)
 	}

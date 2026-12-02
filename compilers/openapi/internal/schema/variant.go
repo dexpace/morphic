@@ -252,12 +252,12 @@ func composeMixin(loweringContext lowering.Ctx, ts *compile.Types, depth int, td
 	return diags
 }
 
-// mixinPassedUnions returns the unions the conjunction of schema, written at
-// pointer, passes over where it lowers as a routed subtype
+// mixinPassedUnions returns the unions the conjunction of schema passes over
+// where it lowers as a routed subtype
 // (unionRoutedSubtype), which the Union it composes as a mixin keeps
 // (keepMixinPassedUnions), so the Model keeps none of them; nil for any
 // other position.
-func mixinPassedUnions(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []conjunctionUnion {
+func mixinPassedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []conjunctionUnion {
 	passed := readConjunction(loweringContext, schema).passed()
 	if len(passed) == 0 || readElectedUnion(loweringContext, schema).standing != unionRoutedSubtype {
 		return nil

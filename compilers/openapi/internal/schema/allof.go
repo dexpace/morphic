@@ -333,7 +333,7 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	if unionAt, _, ok := entryUnion(loweringContext, schema, pointer); ok {
 		comp.conjoins = unionAt.at
 	}
-	comp.mixinKeeps = mixinPassedUnions(loweringContext, schema, pointer)
+	comp.mixinKeeps = mixinPassedUnions(loweringContext, schema)
 	if written := modelDiscriminator(loweringContext, schema); written.writer != schema {
 		comp.discriminatorWriter = written.writer
 	}

@@ -54,7 +54,7 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		// The kinds are read whole whatever the bound cut: an object or a
 		// shared null composes, and kinds sharing none are the bottom, as
 		// within the bounds.
-		composed := decision{}
+		composed := decision{outcome: decisionComposes}
 		if kinds == 0 {
 			composed.outcome = decisionComposesBottom
 		}

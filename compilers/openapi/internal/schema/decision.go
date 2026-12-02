@@ -590,7 +590,7 @@ func (read electionRead) composing(loweringContext lowering.Ctx, admissionReader
 	if principal != nil || read.apart {
 		return principal, decision{}, false
 	}
-	out := decision{apart: read.names, inferred: read.inferred}
+	out := decision{apart: read.names, inferred: read.inferred, outcome: decisionComposes}
 	if read.contradicts && bodyKinds(admissionReaderValue, read.conjuncts) == 0 && !emptySet {
 		out.outcome = decisionComposesBottom
 	}
