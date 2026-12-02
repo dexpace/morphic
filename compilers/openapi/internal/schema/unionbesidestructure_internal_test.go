@@ -58,11 +58,12 @@ func TestConjunction_ACutRestReadsWhatItsEntriesDeclare(t *testing.T) {
 	assert.Equal(t, statement.KindString, kind)
 }
 
-// TestConjunction_AUnionAloneLowersAsWrittenAlone holds the lowering of a union
-// beside a body to the union written alone where the conjunction reading says
-// it is alone, which lowerConjunctionUnion routes there first, a collapsed one
-// being its reference, and deadBranches to marking no branch of a union no
-// conjunction chooses.
+// TestConjunction_AUnionAloneLowersAsWrittenAlone holds lowerCoDeclaredUnion,
+// asked of a union its conjunction reads as written alone, to the lowering of
+// that union alone, with no finding: a Union for two typed branches, and for a
+// $ref beside null the reference itself, which builds no node. It also holds
+// deadBranches to marking no branch of a union the body's conjunction does not
+// choose.
 func TestConjunction_AUnionAloneLowersAsWrittenAlone(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    Plain: {type: string}
