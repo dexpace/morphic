@@ -34,7 +34,7 @@ var (
 	// alone, anchored or not.
 	runAlternative = regexp.MustCompile(`^\^?(Test[A-Za-z0-9_]*)\$?$`)
 	// tableRow is a row of a Markdown table, which every table here opens
-	// with a pipe.
+	// with a pipe, indented by at most three spaces.
 	tableRow = regexp.MustCompile(`^ {0,3}\|`)
 )
 
@@ -273,7 +273,7 @@ func TestImpostor(t *testing.T) {}
 		"`go test ./a -run 'TestReal|TestRea|Test.*Wide' -update`, `go test -run \"TestAliased|^TestGone$/^row$\"`,\n"+
 		"`go test ./x -run '^TestName$'`, `go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
 		"`go test ./a | grep -run TestGone`.\n"+
-		"| A row | `go test ./a -run 'TestGone\\|TestReal'` |\n"+
+		"   | A row | `go test ./a -run 'TestGone\\|TestReal'` |\n"+
 		"Outside a table `go test ./a -run 'TestGone\\|TestReal'` escapes a pipe.\n")
 	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
 		"`TestReal`, `TestGone` and `go test ./a -run 'TestOther|TestGone'`, `TestGone/sub`.\n")
