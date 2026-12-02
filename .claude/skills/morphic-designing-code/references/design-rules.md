@@ -50,8 +50,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Probe a grown package's phases, and split one past 300 free functions
 `split-a-package-by-phase`
 
-- **Rule.** A package past 300 free functions splits by phase: read, build, keep and report. On
-  each package a change grows, run the probe, a parameter marking each phase (`schema`'s builds
+- **Rule.** A package past 300 free functions splits by phase: read, build, keep and report. Run
+  the probe on each package a change grows, with a parameter marking each phase (`schema`'s builds
   take `*compile.Types`, its reads `*statement.Schema` without it); a listed file mixes phases where
   something besides its build calls a read. A baselined count or call-graph check waits for a
   proxy leaving out a build's reads of its own source.
