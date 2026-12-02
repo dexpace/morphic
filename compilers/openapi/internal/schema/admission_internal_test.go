@@ -32,12 +32,12 @@ import (
 )
 
 // formerWhole is the read admissionOf replaced, kept to hold it to: recursive,
-// it reads js afresh at each ask, spending w's budget per schema, and is cut
-// short where the budget runs out, at a $dynamicRef the bindings read as no
+// it reads js afresh at each ask, spending reader's budget per schema, and is
+// cut short where the budget runs out, at a $dynamicRef the bindings read as no
 // $ref and at a $ref landing on no schema. What it reads of a stated schema
 // settles its root (admitted.settledRoot).
-func (w *admissionReader) formerWhole(js *statement.Statement) admitted {
-	out := w.formerRead(js)
+func (reader *admissionReader) formerWhole(js *statement.Statement) admitted {
+	out := reader.formerRead(js)
 	if js.Truth == statement.Stated {
 		out.root = out.settledRoot(js.Schema)
 	}
@@ -45,8 +45,8 @@ func (w *admissionReader) formerWhole(js *statement.Statement) admitted {
 }
 
 // formerRead is formerWhole's reading of js before its root settles.
-func (w *admissionReader) formerRead(js *statement.Statement) admitted {
-	if !w.reads.Spend(1) || js.Truth == statement.Unwritten {
+func (reader *admissionReader) formerRead(js *statement.Statement) admitted {
+	if !reader.reads.Spend(1) || js.Truth == statement.Unwritten {
 		return admitted{kinds: kindAny}
 	}
 	if js.Truth != statement.Stated {
@@ -56,32 +56,32 @@ func (w *admissionReader) formerRead(js *statement.Statement) admitted {
 		return admitted{kinds: kindAny}
 	}
 	if declaresDynamicRef(js.Schema) && js.Ref == nil {
-		w.reads.Exhaust()
+		reader.reads.Exhaust()
 	}
-	out := w.written(js.Schema, definesNullableFor(w.loweringContext, js.Schema))
-	for _, b := range conjunctsIn(w.loweringContext, js.Schema) {
-		out = out.and(w.formerWhole(b))
+	out := reader.written(js.Schema, definesNullableFor(reader.loweringContext, js.Schema))
+	for _, b := range conjunctsIn(reader.loweringContext, js.Schema) {
+		out = out.and(reader.formerWhole(b))
 	}
 	choice := js.ChoiceKeywords()
 	for _, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
 		if len(branches) == 0 {
 			continue
 		}
-		union := w.formerWhole(w.loweringContext.Statements().Subschema(branches[0]))
+		union := reader.formerWhole(reader.loweringContext.Statements().Subschema(branches[0]))
 		for _, b := range branches[1:] {
-			union = union.or(w.formerWhole(w.loweringContext.Statements().Subschema(b)))
+			union = union.or(reader.formerWhole(reader.loweringContext.Statements().Subschema(b)))
 		}
 		out = out.and(union.branchesRead())
 	}
 	if js.Ref == nil {
 		return out
 	}
-	next, _ := declaredOf(w.loweringContext, js)
+	next, _ := declaredOf(reader.loweringContext, js)
 	if next == nil {
-		w.reads.Exhaust()
+		reader.reads.Exhaust()
 		return out
 	}
-	return out.and(w.formerWhole(next))
+	return out.and(reader.formerWhole(next))
 }
 
 // specsUnder returns the OpenAPI 3 documents under the repository's testdata,

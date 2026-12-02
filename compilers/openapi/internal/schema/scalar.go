@@ -370,15 +370,15 @@ type contentWriting struct {
 	chained                 bool
 }
 
-// contentSchema lowers the contentSchema w's media writer writes at depth
+// contentSchema lowers the contentSchema writing's media writer writes at depth
 // (contentSchemaRef), one a chain of $refs lands on where it is written, as
 // its own lowering does, so the two name one node.
-func (w contentWriting) contentSchema(loweringContext lowering.Ctx, ts *compile.Types, depth int) (*ir.TypeRef, []ir.Diagnostic) {
-	if !w.chained {
-		return contentSchemaRef(loweringContext, ts, depth, w.media.Node, w.media.At)
+func (writing contentWriting) contentSchema(loweringContext lowering.Ctx, ts *compile.Types, depth int) (*ir.TypeRef, []ir.Diagnostic) {
+	if !writing.chained {
+		return contentSchemaRef(loweringContext, ts, depth, writing.media.Node, writing.media.At)
 	}
-	cs := loweringContext.Statements().Subschema(w.media.Node.TextKeywords().ContentSchema)
-	at, placed := siteOf(w.media.Node)
+	cs := loweringContext.Statements().Subschema(writing.media.Node.TextKeywords().ContentSchema)
+	at, placed := siteOf(writing.media.Node)
 	inDocument, ok := lowering.InDocument(loweringContext, at.Doc)
 	if cs.Truth == statement.Unwritten || !placed || !ok {
 		return nil, nil

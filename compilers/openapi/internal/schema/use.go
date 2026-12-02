@@ -259,13 +259,13 @@ func decoratesOnly(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 	})
 }
 
-// referenceReferentsNearestFirst returns what p's $ref says of a use, nearest
-// first, as a Use's referents: what is written beside it, then what it lands on
-// lends.
-func (p readThroughAllOfReference) referenceReferentsNearestFirst(loweringContext lowering.Ctx) Use {
+// referenceReferentsNearestFirst returns what read's $ref says of a use,
+// nearest first, as a Use's referents: what is written beside it, then what it
+// lands on lends.
+func (read readThroughAllOfReference) referenceReferentsNearestFirst(loweringContext lowering.Ctx) Use {
 	var use Use
-	use.appendFallbackReferent(p.ref.Schema, placeOf(loweringContext, p.ref))
-	use.appendFallbackReferents(fallbackAnnotationsOf(loweringContext, declared(loweringContext, p.ref)))
+	use.appendFallbackReferent(read.ref.Schema, placeOf(loweringContext, read.ref))
+	use.appendFallbackReferents(fallbackAnnotationsOf(loweringContext, declared(loweringContext, read.ref)))
 	return use
 }
 
@@ -443,11 +443,11 @@ func placeOf(loweringContext lowering.Ctx, js *statement.Statement) referentPlac
 	return referentPlace{doc: in.Place(), pointer: documentPointer.Pointer, known: known && read}
 }
 
-// beneath returns the place of what is written at below, relative to p, and
-// unknown where p is.
-func (p referentPlace) beneath(below jsontext.Pointer) referentPlace {
-	p.pointer += below
-	return p
+// beneath returns the place of what is written at below, relative to referent,
+// and unknown where referent is.
+func (referent referentPlace) beneath(below jsontext.Pointer) referentPlace {
+	referent.pointer += below
+	return referent
 }
 
 // DecidingSchema returns the schema deciding what s lowers to, s itself or, past

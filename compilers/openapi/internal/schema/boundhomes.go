@@ -49,32 +49,33 @@ type boundHomes struct {
 	content          bool
 }
 
-// reads returns the bounds schema writes that a node holding what h says reads,
-// schema being the position's own schema or a folded entry of it: the value
-// bounds (valueReads), and where h.collection holds, the collection bounds a
-// field states, uniqueItems only where it holds it, true (referenceHolds).
-func (h boundHomes) reads(schema *statement.Schema) keySet {
-	out := h.valueReads(schema)
-	if h.collection {
+// reads returns the bounds schema writes that a node holding what homes says
+// reads, schema being the position's own schema or a folded entry of it: the
+// value bounds (valueReads), and where homes.collection holds, the collection
+// bounds a field states, uniqueItems only where it holds it, true
+// (referenceHolds).
+func (homes boundHomes) reads(schema *statement.Schema) keySet {
+	out := homes.valueReads(schema)
+	if homes.collection {
 		out |= heldCollectionReads(schema)
 	}
 	return out
 }
 
-// valueReads returns the value bounds schema writes that a node holding what h
-// says reads: those of the kinds h.value names (boundsRead), and those it keeps
-// itself, its value text of another kind (h.heldText).
-func (h boundHomes) valueReads(schema *statement.Schema) keySet {
-	return boundsRead(schema, h.value, nil) | keySetOf(writtenKept(schema, h.heldText)...)
+// valueReads returns the value bounds schema writes that a node holding what
+// homes says reads: those of the kinds homes.value names (boundsRead), and
+// those it keeps itself, its value text of another kind (homes.heldText).
+func (homes boundHomes) valueReads(schema *statement.Schema) keySet {
+	return boundsRead(schema, homes.value, nil) | keySetOf(writtenKept(schema, homes.heldText)...)
 }
 
-// heldOver returns h holding, of the bounds of the kinds it holds, none of a
-// kind root, what the value is, marks as written as another value, and keeping
-// those itself (heldText), admits the kinds the position admits.
-func (h boundHomes) heldOver(root boundRoot, admits kindSet) boundHomes {
-	h.root, h.heldText = root, root.heldKept(admits)
-	h.value = root.heldTakes(h.value)
-	return h
+// heldOver returns homes holding, of the bounds of the kinds it holds, none of
+// a kind root, what the value is, marks as written as another value, and
+// keeping those itself (heldText), admits the kinds the position admits.
+func (homes boundHomes) heldOver(root boundRoot, admits kindSet) boundHomes {
+	homes.root, homes.heldText = root, root.heldKept(admits)
+	homes.value = root.heldTakes(homes.value)
+	return homes
 }
 
 // heldCollectionReads returns the collection bounds of schema a field states,
@@ -272,10 +273,10 @@ const (
 )
 
 // flattenedEntryIndex returns the index among the flattened entries of the
-// flattened entry w is, and false
-// where w is listWriter or noWriter.
-func (w boundWriter) flattenedEntryIndex() (int, bool) {
-	return int(w), w >= 0
+// flattened entry writer is, and false
+// where writer is listWriter or noWriter.
+func (writer boundWriter) flattenedEntryIndex() (int, bool) {
+	return int(writer), writer >= 0
 }
 
 // intersectionWriting is the writing of a bound its writers meet in: the

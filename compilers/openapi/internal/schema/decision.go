@@ -1170,25 +1170,25 @@ func keptByTheBody(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 // schema writing it. A wrapper's own keywords are read alone, its entries
 // apart. alone marks a use of one $ref saying nothing more (usesOneRef),
 // whose read is the target's.
-func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposition, alone bool) ([]conjunct, *conjunct) {
+func (reader *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposition, alone bool) ([]conjunct, *conjunct) {
 	out := make([]conjunct, 0, 1+len(comp.entries))
-	inferredKinds := inferredConjunctKinds(w.loweringContext, schema)
+	inferredKinds := inferredConjunctKinds(reader.loweringContext, schema)
 	// A union the position writes itself says what it is, as its union
 	// reading lowers it there; one the body's node keeps says nothing of the
 	// kind, which a conjunct writing it may.
-	own := conjunct{read: w.written(schema, w.nullable), schema: schema, entryIndex: annotation.BesideAllOf,
-		declaresKind: declaresReadKind(w.loweringContext, schema) || writesEveryInferredKind(w.loweringContext, schema, inferredKinds) || declaresUnion(schema) && !keptByTheBody(w.loweringContext, schema)}
-	if nullIdiomConsumes(w.loweringContext, schema, schema) {
+	own := conjunct{read: reader.written(schema, reader.nullable), schema: schema, entryIndex: annotation.BesideAllOf,
+		declaresKind: declaresReadKind(reader.loweringContext, schema) || writesEveryInferredKind(reader.loweringContext, schema, inferredKinds) || declaresUnion(schema) && !keptByTheBody(reader.loweringContext, schema)}
+	if nullIdiomConsumes(reader.loweringContext, schema, schema) {
 		// The null is the reference's, which the policy widens (nullIdiomConsumes).
 		own.read, own.declaresKind = admitted{kinds: kindAny}, false
 	}
-	_, lowersUnion := readConjunction(w.loweringContext, schema).loweredUnion()
+	_, lowersUnion := readConjunction(reader.loweringContext, schema).loweredUnion()
 	if !lowersUnion && declaresUnion(schema) {
 		// No union elected, none is read apart: each is a conjunct.
-		own.read = own.read.and(unionsIn(w, schema))
+		own.read = own.read.and(unionsIn(reader, schema))
 	}
 	out = append(out, own)
-	holder := unionPrincipal(w.loweringContext, schema)
+	holder := unionPrincipal(reader.loweringContext, schema)
 	principal := -1
 	for i := range comp.entries {
 		entry, at := &comp.entries[i], annotation.ConjunctIndex(i)
@@ -1196,24 +1196,24 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 		switch {
 		case !stated(bs):
 		case entry.schema.Ref != nil:
-			read, neutral := w.refConjunct(schema, entry.schema, alone)
+			read, neutral := reader.refConjunct(schema, entry.schema, alone)
 			out = append(out, conjunct{entry: entry, entryIndex: at, read: read, schema: bs, everyKindReason: neutral})
-		case nullIdiomConsumes(w.loweringContext, schema, bs):
+		case nullIdiomConsumes(reader.loweringContext, schema, bs):
 			out = append(out, conjunct{entry: entry, entryIndex: at, read: admitted{kinds: kindAny}, schema: bs})
 		case bs == holder:
 			// A union conjoined with the body's kind admits that kind alone.
 			principal = len(out)
-			read := inlineConjunct(w, bs)
-			if kind := readLoweredUnion(w.loweringContext, schema).kind; kind != "" {
+			read := inlineConjunct(reader, bs)
+			if kind := readLoweredUnion(reader.loweringContext, schema).kind; kind != "" {
 				read = read.and(admitted{kinds: kindsOfTypeName(kind)})
 			}
 			out = append(out, conjunct{entry: entry, entryIndex: at, read: read, schema: bs, declaresKind: true})
 		case !lowersUnion:
-			out = append(out, conjunct{entry: entry, entryIndex: at, read: inlineConjunct(w, bs), schema: bs,
-				declaresKind: declaresReadKind(w.loweringContext, bs) || writesEveryInferredKind(w.loweringContext, bs, inferredKinds)})
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: inlineConjunct(reader, bs), schema: bs,
+				declaresKind: declaresReadKind(reader.loweringContext, bs) || writesEveryInferredKind(reader.loweringContext, bs, inferredKinds)})
 		default:
-			out = append(out, conjunct{entry: entry, entryIndex: at, read: w.written(bs, w.nullable), schema: bs,
-				declaresKind: declaresReadKind(w.loweringContext, bs) || writesEveryInferredKind(w.loweringContext, bs, inferredKinds)})
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: reader.written(bs, reader.nullable), schema: bs,
+				declaresKind: declaresReadKind(reader.loweringContext, bs) || writesEveryInferredKind(reader.loweringContext, bs, inferredKinds)})
 		}
 	}
 	if principal < 0 {
@@ -1274,16 +1274,16 @@ func inlineConjunct(admissionReaderValue *admissionReader, bs *statement.Schema)
 // conjuncts, alone being false, names nothing: such a $ref cuts nothing, so
 // the rest decides (docs/compilers/openapi.md#allof-refinement). The second
 // result is how such a $ref stands, and zero for any other.
-func (w *admissionReader) refConjunct(position *statement.Schema, st *statement.Statement, alone bool) (admitted, refKeptReason) {
+func (reader *admissionReader) refConjunct(position *statement.Schema, st *statement.Statement, alone bool) (admitted, refKeptReason) {
 	switch {
-	case !namesReferent(w.loweringContext, st):
+	case !namesReferent(reader.loweringContext, st):
 		if !alone {
 			return admitted{kinds: kindAny}, refNamesNothing
 		}
-	case leadsBackTo(w.loweringContext, st, position):
+	case leadsBackTo(reader.loweringContext, st, position):
 		return admitted{kinds: kindAny}, refAround
 	}
-	return w.of(st), 0
+	return reader.of(st), 0
 }
 
 // leadsBackTo reports whether st's $ref, followed through each target that is

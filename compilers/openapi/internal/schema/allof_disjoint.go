@@ -613,19 +613,19 @@ type unionPairTally struct {
 
 // read adds the oneOf and the anyOf schema writes, at the path at from the
 // position, as admissionReaderValue reads each.
-func (p *unionPairTally) read(admissionReaderValue *admissionReader, at string, schema *statement.Schema) {
+func (tally *unionPairTally) read(admissionReaderValue *admissionReader, at string, schema *statement.Schema) {
 	for _, union := range unionKeywords {
 		branches := union.branchesOf(schema)
 		if len(branches) == 0 {
 			continue
 		}
 		read := admissionReaderValue.union(branches)
-		p.admittedTogether = p.admittedTogether.and(read)
-		p.nullUnion = p.nullUnion || read.reachable() && read.kinds == kindNull
+		tally.admittedTogether = tally.admittedTogether.and(read)
+		tally.nullUnion = tally.nullUnion || read.reachable() && read.kinds == kindNull
 		// A union admitting no value leaves every branch of the other dead,
 		// so no union read here is one (readLoweredUnion).
 		if word := unionWords(admissionReaderValue.loweringContext, branches, read); word != "" {
-			p.names = append(p.names, strings.TrimPrefix(at+"/"+string(union), "/")+": "+word)
+			tally.names = append(tally.names, strings.TrimPrefix(at+"/"+string(union), "/")+": "+word)
 		}
 	}
 }

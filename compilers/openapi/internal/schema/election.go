@@ -21,20 +21,20 @@ import (
 // qualifies one, so it never decides, and where nothing names a kind no entry
 // does. No tie goes by the order written: untie breaks one, and words neither
 // within the other elect none.
-func (w *admissionReader) chooseConjunctToLowerFrom(conjuncts []conjunct, refs []*conjunct) *conjunct {
+func (reader *admissionReader) chooseConjunctToLowerFrom(conjuncts []conjunct, refs []*conjunct) *conjunct {
 	for i := range conjuncts {
-		if w.narrowsAll(conjuncts, i, refs) {
-			return untie(w, conjuncts, narrowingSets(conjuncts, i, refs))
+		if reader.narrowsAll(conjuncts, i, refs) {
+			return untie(reader, conjuncts, narrowingSets(conjuncts, i, refs))
 		}
 	}
 	if len(refs) > 0 {
-		return narrowestRef(w, conjuncts, refs)
+		return narrowestRef(reader, conjuncts, refs)
 	}
-	tied := mostWithin(w, conjuncts)
-	if len(tied) > 1 && !admitAlike(w, tied) {
+	tied := mostWithin(reader, conjuncts)
+	if len(tied) > 1 && !admitAlike(reader, tied) {
 		return &conjuncts[0]
 	}
-	return untie(w, conjuncts, tied)
+	return untie(reader, conjuncts, tied)
 }
 
 // narrowingSets returns the value sets within every other conjunct, the first
@@ -213,14 +213,14 @@ func refText(conjunct *conjunct) string {
 // $ref's own is not. The keywords beside the allOf are one where they write an
 // enum or a const (allOfDecides). No set is compared with itself, which answers
 // nothing and walks the whole set.
-func (w *admissionReader) narrowsAll(conjuncts []conjunct, i int, refs []*conjunct) bool {
+func (reader *admissionReader) narrowsAll(conjuncts []conjunct, i int, refs []*conjunct) bool {
 	candidate := &conjuncts[i]
 	if !candidate.read.fixed || slices.Contains(refs, candidate) ||
-		slices.ContainsFunc(refs, func(ref *conjunct) bool { return w.setWithin(ref.read, candidate.read) }) {
+		slices.ContainsFunc(refs, func(ref *conjunct) bool { return reader.setWithin(ref.read, candidate.read) }) {
 		return false
 	}
 	for j := range conjuncts {
-		if conjunct := &conjuncts[j]; j != i && (!candidate.read.kindsWithin(conjunct.read) || !w.setWithin(candidate.read, conjunct.read)) {
+		if conjunct := &conjuncts[j]; j != i && (!candidate.read.kindsWithin(conjunct.read) || !reader.setWithin(candidate.read, conjunct.read)) {
 			return false
 		}
 	}
@@ -228,19 +228,19 @@ func (w *admissionReader) narrowsAll(conjuncts []conjunct, i int, refs []*conjun
 }
 
 // setWithin is a.valuesWithin(b), telling walked how many members it looked up.
-func (w *admissionReader) setWithin(a, b admitted) bool {
+func (reader *admissionReader) setWithin(a, b admitted) bool {
 	within, walked := a.walkWithin(b)
-	if w.walked != nil {
-		w.walked(walked)
+	if reader.walked != nil {
+		reader.walked(walked)
 	}
 	return within
 }
 
 // countConjunctsContaining counts the conjuncts what read admits lies within.
-func (w *admissionReader) countConjunctsContaining(conjuncts []conjunct, read admitted) int {
+func (reader *admissionReader) countConjunctsContaining(conjuncts []conjunct, read admitted) int {
 	n := 0
 	for j := range conjuncts {
-		if w.within(read, conjuncts[j].read) {
+		if reader.within(read, conjuncts[j].read) {
 			n++
 		}
 	}

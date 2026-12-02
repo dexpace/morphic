@@ -259,12 +259,12 @@ type stolenPosition struct {
 // spec writes the position's owner and an outside $ref naming it, the reference
 // declared first or last. Components lower in source order, so the two are the
 // two orders in which the pointer's node can be reached.
-func (p stolenPosition) spec(refFirst bool) string {
-	outsider := "    Outsider: {$ref: '#" + strings.TrimPrefix(string(p.id), "type/anonymous") + "'}\n"
+func (stolen stolenPosition) spec(refFirst bool) string {
+	outsider := "    Outsider: {$ref: '#" + strings.TrimPrefix(string(stolen.id), "type/anonymous") + "'}\n"
 	if refFirst {
-		return openapitest.ComponentSpec(outsider + p.owner)
+		return openapitest.ComponentSpec(outsider + stolen.owner)
 	}
-	return openapitest.ComponentSpec(p.owner + outsider)
+	return openapitest.ComponentSpec(stolen.owner + outsider)
 }
 
 // orderInvariantIR compares two whole IR documents, minus what differs by

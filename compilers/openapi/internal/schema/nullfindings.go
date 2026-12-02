@@ -84,14 +84,16 @@ type nullWhy struct {
 }
 
 // own reports whether the conjunct is the keywords st's own object writes.
-func (w nullWhy) own() bool { return w.conjunct.Rel == "" && w.conjunct.Schema == w.st.Schema }
+func (reason nullWhy) own() bool {
+	return reason.conjunct.Rel == "" && reason.conjunct.Schema == reason.st.Schema
+}
 
 // keywordsFinding reports whether the policy widens the reference st holds by
 // the value keywords the conjunct writes, which admit null where what the
 // reference lands on does not.
-func (w nullWhy) keywordsFinding() bool {
-	return w.read.references > 0 && w.read.widens() && typedNull(w.loweringContext, w.conjunct.Schema).underInference.admits() &&
-		w.read.total.underInference != nullAdmittedByReference
+func (reason nullWhy) keywordsFinding() bool {
+	return reason.read.references > 0 && reason.read.widens() && typedNull(reason.loweringContext, reason.conjunct.Schema).underInference.admits() &&
+		reason.read.total.underInference != nullAdmittedByReference
 }
 
 // nullableFinding returns the code and message of a finding at the `nullable:
@@ -99,19 +101,19 @@ func (w nullWhy) keywordsFinding() bool {
 // null its version leaves out, beside a reference it widens or in a
 // conjunction holding none, and where, beside a reference it widens nothing
 // by, it admits no null at all.
-func (w nullWhy) nullableFinding() (string, string, bool) {
-	schema := w.conjunct.Schema
+func (reason nullWhy) nullableFinding() (string, string, bool) {
+	schema := reason.conjunct.Schema
 	switch {
 	case !nullableTrue(schema):
 		return "", "", false
-	case w.read.references > 0 && !w.read.widens():
-		return diag.UnwidenedNullable, w.unwidenedFinding(), w.read.total.underInference != nullAdmittedByReference
-	case w.read.total.asDeclared == nullAdmittedByReference && (w.own() || w.read.references > 0):
+	case reason.read.references > 0 && !reason.read.widens():
+		return diag.UnwidenedNullable, reason.unwidenedFinding(), reason.read.total.underInference != nullAdmittedByReference
+	case reason.read.total.asDeclared == nullAdmittedByReference && (reason.own() || reason.read.references > 0):
 		return "", "", false
-	case w.own(), ownNull(w.loweringContext, schema, nullSkip{}, w.verdictOf).asDeclared != nullAdmittedByReference:
-		return diag.InferredNullable, nullableFinding(w.why()), true
+	case reason.own(), ownNull(reason.loweringContext, schema, nullSkip{}, reason.verdictOf).asDeclared != nullAdmittedByReference:
+		return diag.InferredNullable, nullableFinding(reason.why()), true
 	default:
-		return diag.InferredNullable, anotherConjunctFinding, w.read.total.asDeclared != nullAdmittedByReference
+		return diag.InferredNullable, anotherConjunctFinding, reason.read.total.asDeclared != nullAdmittedByReference
 	}
 }
 
@@ -128,14 +130,14 @@ func nullableSeverity(code string) ir.Severity {
 // unwidenedFinding is the message of a `nullable: true` beside a reference the
 // nullable-inference policy widens nothing by: it names each conjunct keeping
 // null out (nullExcluders) and the reference left without a null.
-func (w nullWhy) unwidenedFinding() string {
-	excluders := nullExcluders(w.loweringContext, w.st, w.verdictOf)
+func (reason nullWhy) unwidenedFinding() string {
+	excluders := nullExcluders(reason.loweringContext, reason.st, reason.verdictOf)
 	verb := "excludes"
 	if len(excluders) > 1 {
 		verb = "exclude"
 	}
 	holder := "this schema"
-	if !w.own() {
+	if !reason.own() {
 		holder = "the schema writing this allOf"
 	}
 	return "nullable: true makes nothing nullable here: " + strings.Join(excluders, " and ") + " " + verb +
@@ -217,8 +219,8 @@ func nullableFinding(why string) string {
 
 // besideReferenceFinding is the message of value keywords admitting null that
 // the policy widens a reference by, at the object writing them.
-func (w nullWhy) besideReferenceFinding() string {
-	if w.own() && w.st.BesideRef != nil {
+func (reason nullWhy) besideReferenceFinding() string {
+	if reason.own() && reason.st.BesideRef != nil {
 		return "the keywords beside this $ref admit null and what it lands on does not, which JSON Schema " +
 			"conjoins to no null, but the nullable-inference policy reads them as admitting null for the whole " +
 			"reference; a reference whose null rests on them is marked inferred"
@@ -233,10 +235,10 @@ func (w nullWhy) besideReferenceFinding() string {
 // beside: once the conjunct writes a type the keyword adds null to, an enum, a
 // const or a union beside it that excludes null, by its keyword, or an allOf
 // entry or the $ref it conjoins with, never an allOf it does not write.
-func (w nullWhy) why() string {
-	schema := w.conjunct.Schema
+func (reason nullWhy) why() string {
+	schema := reason.conjunct.Schema
 	switch {
-	case !definesNullableFor(w.loweringContext, schema):
+	case !definesNullableFor(reason.loweringContext, schema):
 		return "the dialect this schema is read in defines no nullable keyword"
 	case !writesType(schema):
 		return "OpenAPI 3.0 applies nullable only to a type written in the same Schema Object, and this schema writes none"
@@ -245,23 +247,23 @@ func (w nullWhy) why() string {
 	case constNullVerdict(schema) == nullForbidden:
 		return "this schema's const is not null, and OpenAPI 3.0's nullable does not override it"
 	}
-	if readLoweredUnion(w.loweringContext, w.st.Schema).refusesNull {
+	if readLoweredUnion(reason.loweringContext, reason.st.Schema).refusesNull {
 		return "null matches more than one branch of the oneOf beside it, which a oneOf refuses, and OpenAPI 3.0's " +
 			"nullable does not override it"
 	}
-	if keyword, ok := w.unionExcludingNull(); ok {
+	if keyword, ok := reason.unionExcludingNull(); ok {
 		return "this schema's " + string(keyword) + " admits null in none of its branches, and OpenAPI 3.0's nullable does not override it"
 	}
-	return w.conjoinedWhy()
+	return reason.conjoinedWhy()
 }
 
 // unionExcludingNull returns the keyword of a union the conjunct writes none of
 // whose branches admits null under the declared reading, and false where it
 // writes none.
-func (w nullWhy) unionExcludingNull() (unionKeyword, bool) {
+func (reason nullWhy) unionExcludingNull() (unionKeyword, bool) {
 	for _, union := range unionKeywords {
-		branches := union.branchesOf(w.conjunct.Schema)
-		if len(branches) > 0 && branchesNull(w.loweringContext, branches, w.verdictOf).asDeclared == nullForbidden {
+		branches := union.branchesOf(reason.conjunct.Schema)
+		if len(branches) > 0 && branchesNull(reason.loweringContext, branches, reason.verdictOf).asDeclared == nullForbidden {
 			return union, true
 		}
 	}
@@ -272,8 +274,8 @@ func (w nullWhy) unionExcludingNull() (unionKeyword, bool) {
 // conjunction's own object that excludes null: the $ref it writes beside its
 // keywords, or otherwise an entry of the allOf it writes. An entry's own
 // keywords say why its `nullable` admits no null where they do not (why).
-func (w nullWhy) conjoinedWhy() string {
-	if w.st.BesideRef != nil {
+func (reason nullWhy) conjoinedWhy() string {
+	if reason.st.BesideRef != nil {
 		return "what its $ref lands on excludes null, which the keywords beside it conjoin with"
 	}
 	return "an allOf entry of this schema excludes null, and OpenAPI 3.0's nullable does not override it"

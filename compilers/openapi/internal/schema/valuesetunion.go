@@ -100,10 +100,10 @@ func writesValueSetOnly(schema *statement.Schema) bool {
 
 // matchedOnce is union, what branches admit together, less each member more
 // than one of them holds, which a oneOf refuses.
-func (w *admissionReader) matchedOnce(branches []statement.Subschema, union admitted) admitted {
+func (reader *admissionReader) matchedOnce(branches []statement.Subschema, union admitted) admitted {
 	held := map[string]int{}
 	for _, b := range branches {
-		for key := range w.of(w.loweringContext.Statements().Subschema(b)).members {
+		for key := range reader.of(reader.loweringContext.Statements().Subschema(b)).members {
 			held[key]++
 		}
 	}

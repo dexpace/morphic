@@ -138,30 +138,30 @@ const kindBits = 7
 // narrows a member's declared or admitted kinds or widens its claims, so it
 // ends within the passes kindBits allows each. A member's values are not
 // compared: what it admits is its kinds alone.
-func (w *admissionWalk) narrowCycleKinds(members []*statement.Statement) {
+func (walk *admissionWalk) narrowCycleKinds(members []*statement.Statement) {
 	edges := make([][]*statement.Statement, len(members))
 	conditions := make([]conditionKinds, len(members))
 	for i, member := range members {
 		var condition *statement.Statement
-		edges[i], condition = splitCondition(member, readEdgesOf(w.loweringContext, member))
-		conditions[i] = w.conditionRead(condition)
+		edges[i], condition = splitCondition(member, readEdgesOf(walk.loweringContext, member))
+		conditions[i] = walk.conditionRead(condition)
 	}
 	for _, member := range members {
-		w.store.read[member] = cycleSeed()
+		walk.store.read[member] = cycleSeed()
 	}
 	for range 3*kindBits*len(members) + 1 {
 		changed := false
 		for i, member := range members {
-			next, previous := w.readOne(member, edges[i], conditions[i]), w.store.read[member]
+			next, previous := walk.readOne(member, edges[i], conditions[i]), walk.store.read[member]
 			changed = changed || next.firm != previous.firm || next.admits != previous.admits || next.inferredKinds != previous.inferredKinds
-			w.store.read[member] = next
+			walk.store.read[member] = next
 		}
 		if !changed {
 			break
 		}
 	}
 	for _, member := range members {
-		settled := w.store.read[member]
+		settled := walk.store.read[member]
 		root := settled.admitted.root
 		settled.admitted = admitted{kinds: settled.admitted.kinds, items: settled.admitted.items, marks: root, root: root}
 		settled.reads, settled.members = 1, 0
@@ -302,26 +302,26 @@ type admissionWalk struct {
 
 // edgesOf returns the conjunct edges of st (readEdgesOf), and counts the visit
 // and the edges.
-func (w *admissionWalk) edgesOf(st *statement.Statement) []*statement.Statement {
-	edges := readEdgesOf(w.loweringContext, st)
-	w.store.visits++
-	w.store.edges += len(edges)
+func (walk *admissionWalk) edgesOf(st *statement.Statement) []*statement.Statement {
+	edges := readEdgesOf(walk.loweringContext, st)
+	walk.store.visits++
+	walk.store.edges += len(edges)
 	return edges
 }
 
 // settle records what each statement of component admits: a component holding
 // more than one statement, or one naming itself, is a cycle; any other reads
 // over its edges, each settled.
-func (w *admissionWalk) settle(component closedComponent[*statement.Statement]) {
+func (walk *admissionWalk) settle(component closedComponent[*statement.Statement]) {
 	if component.cyclic {
-		w.narrowCycleKinds(component.members)
+		walk.narrowCycleKinds(component.members)
 		return
 	}
 	root := component.members[0]
 	conjuncts, condition := splitCondition(root, component.rootEdges)
-	admission := w.readOne(root, conjuncts, w.conditionRead(condition))
-	w.store.read[root] = admission
-	w.store.merged += len(admission.admitted.forms) + admission.admitted.size()
+	admission := walk.readOne(root, conjuncts, walk.conditionRead(condition))
+	walk.store.read[root] = admission
+	walk.store.merged += len(admission.admitted.forms) + admission.admitted.size()
 }
 
 // readOne reads st, whose conjunct edges each lead to a settled statement:
@@ -331,7 +331,7 @@ func (w *admissionWalk) settle(component closedComponent[*statement.Statement]) 
 // in conjunctsOf's order, its kinds settled last (settleKinds). A statement
 // stating no schema object admits nothing where it reads as `false`, and
 // anything else.
-func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Statement, condition conditionKinds) *admission {
+func (walk *admissionWalk) readOne(st *statement.Statement, edges []*statement.Statement, condition conditionKinds) *admission {
 	if st.Truth != statement.Stated {
 		if st.Truth.ReadsFalse() {
 			return &admission{reads: 1}
@@ -339,14 +339,14 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 		return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, besideRefKinds: everyKindButNull, kinds: everyKindButNull,
 			firm: everyKindButNull, reads: 1}
 	}
-	admissionValue := readOwnAdmission(w.loweringContext, st, condition)
+	admissionValue := readOwnAdmission(walk.loweringContext, st, condition)
 	choice := st.ChoiceKeywords()
 	conjuncts := len(st.AllOf)
 	if st.BesideRef != nil {
 		conjuncts++
 	}
 	for _, schemaStatement := range edges[:conjuncts] {
-		entry := w.entryAdmission(st, schemaStatement)
+		entry := walk.entryAdmission(st, schemaStatement)
 		admissionValue.conjoin(entry)
 		// An entry standing in place expands as written at st, so st expands
 		// what it does, and beside another conjunct is read unexpanded too.
@@ -355,7 +355,7 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 	edges = edges[conjuncts:]
 	for i, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
 		if len(branches) > 0 {
-			admissionValue.conjoin(w.unionOfBranches(edges[:len(branches)], i == 0))
+			admissionValue.conjoin(walk.unionOfBranches(edges[:len(branches)], i == 0))
 			edges = edges[len(branches):]
 		}
 	}
@@ -365,10 +365,10 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 		// A $ref landing on no schema admits every kind and cuts nothing
 		// (docs/compilers/openapi.md#allof-refinement).
 	case st.Ref != nil:
-		admissionValue.conjoin(w.store.read[edges[0]])
+		admissionValue.conjoin(walk.store.read[edges[0]])
 	case len(edges) > 0:
 		admissionValue.expands = true
-		admissionValue.conjoin(w.store.read[edges[0]])
+		admissionValue.conjoin(walk.store.read[edges[0]])
 	}
 	admissionValue.settleKinds()
 	admissionValue.admitted.root = admissionValue.admitted.settledRoot(st.Schema)
@@ -377,8 +377,8 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 
 // entryAdmission returns what entry, a conjunct st lists, admits as st reads
 // it (entryAdmissionIn): in place where it is st's one entry (entryInPlace).
-func (w *admissionWalk) entryAdmission(st, entry *statement.Statement) *admission {
-	return entryAdmissionIn(w.loweringContext, w.store, entryInPlace(st.Schema), entry, w.store.read[entry])
+func (walk *admissionWalk) entryAdmission(st, entry *statement.Statement) *admission {
+	return entryAdmissionIn(walk.loweringContext, walk.store, entryInPlace(st.Schema), entry, walk.store.read[entry])
 }
 
 // composedEntryAdmission returns what entry, an entry of the flattened allOf
@@ -480,14 +480,14 @@ func ownKinds(loweringContext lowering.Ctx, schema *statement.Schema) (firm, inf
 // admitted whole where some branch admits it whole and, for an exclusive union,
 // which refuses an instance two branches admit, no other branch admits it at
 // all.
-func (w *admissionWalk) unionOfBranches(branches []*statement.Statement, exclusive bool) *admission {
-	first := w.store.read[branches[0]]
+func (walk *admissionWalk) unionOfBranches(branches []*statement.Statement, exclusive bool) *admission {
+	first := walk.store.read[branches[0]]
 	out := &admission{admitted: first.admitted, admits: first.admits, kinds: first.kinds, firm: first.firm,
 		inferred: first.inferred}
 	out.addChildReadCostAndCheckCaps(first)
 	whole, shared := first.admits&^first.partial, kindSet(0)
 	for _, b := range branches[1:] {
-		branch := w.store.read[b]
+		branch := walk.store.read[b]
 		shared |= out.admits & branch.admits
 		whole |= branch.admits &^ branch.partial
 		out.admits |= branch.admits
@@ -628,8 +628,8 @@ func unreadCondition() conditionKinds {
 // as none is and one on the cycle of the statement writing it is not
 // (narrowCycleKinds). A loose read admits no kind whole, as it may claim more
 // than the schema admits; a kind it leaves out it still admits none of.
-func (w *admissionWalk) conditionRead(condition *statement.Statement) conditionKinds {
-	read, settled := w.store.read[condition]
+func (walk *admissionWalk) conditionRead(condition *statement.Statement) conditionKinds {
+	read, settled := walk.store.read[condition]
 	if !settled {
 		return unreadCondition()
 	}
