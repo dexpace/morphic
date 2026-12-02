@@ -89,7 +89,7 @@ both builds' results.
   at each position, and sweep them:
   `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py -b "$main" <directory>`.
   Findings are output in the order reported (`docs/cli.md`), so a moved order, which the sweep
-  lists as `diagnostics` alone, is a behaviour change the PR body states or the change fixes; no
+  lists as `ir diagnostics`, is a behaviour change the PR body states or the change fixes; no
   sorted-multiset comparison shows it, nor a corpus whose specs never raise both.
 - **Why.** Across a refactor, 1,044 of 6,370 generated shapes reported their findings in another
   order while every committed spec stayed byte-equal (#2356).
