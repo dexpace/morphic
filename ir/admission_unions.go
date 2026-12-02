@@ -27,7 +27,7 @@ func (reader *ValueAdmissionReader) requiredBy(target TypeID) []string {
 	if _, held := reader.chains.AnswerFor(target); !held {
 		return nil
 	}
-	end, _, _ := reader.aliasChains.ChainEnd(target)
+	end, _ := reader.aliasChains.End(target)
 	if _, isModel := reader.nodeOf(end).(*Model); !isModel {
 		return nil
 	}
