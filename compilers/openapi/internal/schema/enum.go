@@ -654,7 +654,7 @@ func nullConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 // of a value set of any other value, so the member draws none of its own
 // (docs/compilers/openapi.md#enum-const).
 func nullExcludedOnlyBeside(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema))
+	nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(schema))
 	return !ownNull(loweringContext, schema, nullSkip{}, nullVerdictStore(loweringContext).settled).forbids(loweringContext)
 }
 

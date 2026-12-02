@@ -418,7 +418,7 @@ func unionAtoms(loweringContext lowering.Ctx, keyword string, branches []stateme
 // keeping it out, a union none of whose branches admits it among them, leaves
 // none to share.
 func nullShared(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext)
+	return nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext)
 }
 
 // empty reports whether a admits no value by itself, the null included as
@@ -430,10 +430,10 @@ func empty(loweringContext lowering.Ctx, a conjunctAtom) bool {
 	}
 	switch {
 	case a.st != nil:
-		return !nullVerdictOf(loweringContext, a.st).mayAdmit(loweringContext)
+		return !nullVerdictReadingsOf(loweringContext, a.st).mayAdmit(loweringContext)
 	case a.union != nil:
 		return !slices.ContainsFunc(a.union, func(b statement.Subschema) bool {
-			return nullVerdictOf(loweringContext, loweringContext.Statements().Subschema(b)).mayAdmit(loweringContext)
+			return nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Subschema(b)).mayAdmit(loweringContext)
 		})
 	default:
 		return typeNullVerdict(a.words) != nullAdmittedByReference

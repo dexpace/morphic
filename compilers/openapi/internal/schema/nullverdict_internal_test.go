@@ -64,8 +64,8 @@ func TestSchemaAdmitsNull_ReadsANullAtAnyDepth(t *testing.T) {
 func TestNulls_AnEntryWithNoSchemaSaysNothing(t *testing.T) {
 	t.Parallel()
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
-	assert.Equal(t, nullReadingAlike(nullSilent), nullVerdictOf(loweringContext, nil))
-	assert.Equal(t, nullReadingAlike(nullSilent), nullVerdictOf(loweringContext, Standalone(openapitest.EmptyEitherSchema())),
+	assert.Equal(t, nullVerdictReadingsAlike(nullSilent), nullVerdictReadingsOf(loweringContext, nil))
+	assert.Equal(t, nullVerdictReadingsAlike(nullSilent), nullVerdictReadingsOf(loweringContext, Standalone(openapitest.EmptyEitherSchema())),
 		"an entry whose either-value holds neither schema nor bool says nothing either")
 }
 
@@ -96,7 +96,7 @@ func TestNullAlone_IsTheWholeSchemasReading(t *testing.T) {
 				}
 				s := StatedIn(lowerer, componentSchema(t, lowerer, "S"+string(rune('a'+i))))
 				require.True(t, leavesOnlyNull(lowerer.Ctx, s), "%s %s leaves no value but null", version, src)
-				verdict := nullVerdictOf(lowerer.Ctx, lowerer.Ctx.Statements().Read(s))
+				verdict := nullVerdictReadingsOf(lowerer.Ctx, lowerer.Ctx.Statements().Read(s))
 				assert.Equal(t, verdict.selected(lowerer.Ctx) == nullAdmittedByReference, NullAlone(lowerer.Ctx, s), "%s %s", version, src)
 			}
 		}
@@ -116,10 +116,10 @@ func TestNullVerdictOf_ReadsASchemaOnce(t *testing.T) {
 	for _, name := range []string{"S", "U"} {
 		s := StatedIn(lowerer, componentSchema(t, lowerer, name))
 		st := lowerer.Ctx.Statements().Read(s)
-		first := nullVerdictOf(lowerer.Ctx, st)
-		require.Equal(t, nullReadingAlike(nullAdmittedByReference), first, name)
+		first := nullVerdictReadingsOf(lowerer.Ctx, st)
+		require.Equal(t, nullVerdictReadingsAlike(nullAdmittedByReference), first, name)
 		s.Values, s.Choice = nil, nil
-		assert.Equal(t, first, nullVerdictOf(lowerer.Ctx, st), "%s: the second ask reads what the first read", name)
+		assert.Equal(t, first, nullVerdictReadingsOf(lowerer.Ctx, st), "%s: the second ask reads what the first read", name)
 	}
 }
 
@@ -138,8 +138,8 @@ func TestNullVerdictOf_AUnionBesideABodyReadsItsBranches(t *testing.T) {
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
 	st := Standalone(js)
 	require.True(t, hasUnionSiblings(loweringContext, st.Schema), "the union stands beside a body")
-	verdict := nullVerdictOf(loweringContext, st)
+	verdict := nullVerdictReadingsOf(loweringContext, st)
 	branches := ownUnionsNull(loweringContext, st.Schema, nullSkip{}, nullVerdictStore(loweringContext).settled)
-	assert.Equal(t, nullReadingAlike(nullAdmittedByReference), branches, "the null branch is the union's null")
-	assert.Equal(t, nullReadingAlike(nullForbidden), verdict, "the object type takes it away")
+	assert.Equal(t, nullVerdictReadingsAlike(nullAdmittedByReference), branches, "the null branch is the union's null")
+	assert.Equal(t, nullVerdictReadingsAlike(nullForbidden), verdict, "the object type takes it away")
 }

@@ -31,7 +31,7 @@ func nullBranch(loweringContext lowering.Ctx, js *statement.Statement) bool {
 // allOf: read at the holder from its conjuncts' verdicts, so the union holder
 // passes over among it is a conjunct of that rest wherever it is written
 // (docs/compilers/openapi.md#union-beside-structure).
-func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) nullReading {
+func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) nullVerdictReadings {
 	keyword := loweredKeyword(loweringContext, body, holder)
 	return settledNullRead(loweringContext, loweringContext.Statements().Read(body), nullSkip{schema: holder, keyword: keyword}).verdict()
 }
@@ -40,10 +40,10 @@ func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) null
 // holds: its other conjuncts conjoined, each reference what it lands on, and
 // widened where the policy widens the whole conjunction (policyWidens). No
 // depth cuts it.
-func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullReading {
+func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullVerdictReadings {
 	out := settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{every: true}).total
 	if policyWidens(loweringContext, schema) {
-		out.lenient = nullAdmittedByReference
+		out.underInference = nullAdmittedByReference
 	}
 	return out
 }
@@ -57,12 +57,12 @@ func policyWidens(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 		settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{}).widens()
 }
 
-// settledNullRead is readNull of st over the run's settled verdicts, a view
-// it only reads: st's own verdict is settled first (nullVerdictOf), which
+// settledNullRead is readNull of st over the run's settled verdicts, a view it
+// only reads: st's own verdict is settled first (nullVerdictReadingsOf), which
 // settles every verdict its reading asks (nullReadsOf), so the reading settles
 // nothing itself.
 func settledNullRead(loweringContext lowering.Ctx, st *statement.Statement, skip nullSkip) nullConjunctionRead {
-	nullVerdictOf(loweringContext, st)
+	nullVerdictReadingsOf(loweringContext, st)
 	return readNull(loweringContext, st, skip, nullVerdictStore(loweringContext).settled)
 }
 

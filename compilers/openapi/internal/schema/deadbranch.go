@@ -171,7 +171,7 @@ func (r deadReport) some() string {
 // oneOf refuses, so no instance satisfies the schema (readLoweredUnion).
 func (r deadReport) none(loweringContext lowering.Ctx, body *statement.Schema) string {
 	but := ""
-	if len(r.branches) > r.dead && nullVerdictOf(loweringContext, loweringContext.Statements().Read(body)).mayAdmit(loweringContext) {
+	if len(r.branches) > r.dead && nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(body)).mayAdmit(loweringContext) {
 		but = " but its null ones"
 	}
 	return fmt.Sprintf("none of the %d branches of the %s on %s%s admits a value the rest of the allOf admits "+

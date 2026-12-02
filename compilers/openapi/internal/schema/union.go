@@ -41,7 +41,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		if placement.position != nil {
 			// The position the principal stands for takes its null, and the
 			// findings on it, from its own verdict.
-			return builtPosition{}, nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema)).ref(loweringContext, ref.Target), diags
+			return builtPosition{}, nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).ref(loweringContext, ref.Target), diags
 		}
 		// The reference holds what the position's verdict does, the one
 		// branch's null among it (branchesNull), with the findings on it.

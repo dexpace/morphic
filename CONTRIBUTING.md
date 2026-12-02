@@ -259,7 +259,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
      *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
      grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
      shapes.
-   - **Whether a schema admits null.** Ask `nullVerdictOf` in `schema`'s `nullverdict.go`, which
+   - **Whether a schema admits null.** Ask `nullVerdictReadingsOf` in `schema`'s `nullverdictstore.go`, which
      reads each schema once a run, across its references and its `allOf`, under the
      nullable-inference policy. Never read `nullable`, or a `null` in a `type` list, yourself.
      *Fails if missed:* `TestCore_SpellingsHoldTheRecord` and

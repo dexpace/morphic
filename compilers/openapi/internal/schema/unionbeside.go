@@ -420,7 +420,7 @@ func passedDead(loweringContext lowering.Ctx, branches []statement.Subschema) []
 	dead := make([]bool, len(branches))
 	for i, b := range branches {
 		st := loweringContext.Statements().Subschema(b)
-		dead[i] = admissionOf(loweringContext, st).within() && nullVerdictOf(loweringContext, st).forbids(loweringContext)
+		dead[i] = admissionOf(loweringContext, st).within() && nullVerdictReadingsOf(loweringContext, st).forbids(loweringContext)
 	}
 	return dead
 }

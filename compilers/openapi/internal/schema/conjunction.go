@@ -412,7 +412,7 @@ func routedAtItsSite(loweringContext lowering.Ctx, schema *statement.Schema) boo
 func oneOfLeavesNullTwice(loweringContext lowering.Ctx, branches []statement.Subschema, dead []bool) []int {
 	var out []int
 	for i, b := range branches {
-		if !dead[i] && !nullVerdictOf(loweringContext, loweringContext.Statements().Subschema(b)).forbids(loweringContext) {
+		if !dead[i] && !nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Subschema(b)).forbids(loweringContext) {
 			out = append(out, i)
 		}
 	}
@@ -796,7 +796,7 @@ func branchFate(loweringContext lowering.Ctx, b *statement.Statement, rest conju
 	if rest.kinds&kindNull == 0 {
 		return branchIsDead
 	}
-	if !admissionOf(loweringContext, b).within() || nullVerdictOf(loweringContext, b).mayAdmit(loweringContext) {
+	if !admissionOf(loweringContext, b).within() || nullVerdictReadingsOf(loweringContext, b).mayAdmit(loweringContext) {
 		return branchSharesNull
 	}
 	return branchIsDead

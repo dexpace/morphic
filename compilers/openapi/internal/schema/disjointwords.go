@@ -147,7 +147,7 @@ func deadBranchWords(loweringContext lowering.Ctx, st *statement.Statement) stri
 	switch kinds, _ := lowersTo(loweringContext, st); {
 	case kinds != 0:
 		return instanceWords(kinds)
-	case nullVerdictOf(loweringContext, st).mayAdmit(loweringContext):
+	case nullVerdictReadingsOf(loweringContext, st).mayAdmit(loweringContext):
 		return "null"
 	default:
 		return noValue

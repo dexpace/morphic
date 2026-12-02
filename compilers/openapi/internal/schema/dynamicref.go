@@ -66,7 +66,7 @@ func dynamicTarget(loweringContext lowering.Ctx, schema *statement.Schema, point
 // (dynamicTargetOf), read against the anchors of the document it is written
 // in, so one another document holds names its own (GitHub #762), and it is what
 // a $ref to that position resolves to (resolvesAt). One closing a cycle of
-// expansions is irreducible (dynamicChainVerdict). One naming no
+// expansions is irreducible (dynamicChainAnswer). One naming no
 // $dynamicAnchor is a reference site (typed.Bindings.RefKeyword).
 func dynamicExpansion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (at reftable.DocumentPointer, why string, ok bool) {
 	schema, pointer = dynamicWriter(loweringContext, schema, pointer)
@@ -78,7 +78,7 @@ func dynamicExpansion(loweringContext lowering.Ctx, schema *statement.Schema, po
 	if at, why, ok = dynamicTargetOf(loweringContext, ref, from); !ok {
 		return reftable.DocumentPointer{}, why, false
 	}
-	if why, ok = dynamicChainVerdict(loweringContext, at, from); !ok {
+	if why, ok = dynamicChainAnswer(loweringContext, at, from); !ok {
 		return reftable.DocumentPointer{}, why, false
 	}
 	if narrowsExpansionToNull(loweringContext, schema, at) {
@@ -99,7 +99,7 @@ func narrowsExpansionToNull(loweringContext lowering.Ctx, schema *statement.Sche
 	}
 	target := loweringContext.Statements().At(at)
 	consumed := idiomWidens(loweringContext, loweringContext.Statements().Read(schema), true) && target != nil &&
-		nullVerdictOf(loweringContext, target).forbids(loweringContext)
+		nullVerdictReadingsOf(loweringContext, target).forbids(loweringContext)
 	return !consumed
 }
 
@@ -286,7 +286,7 @@ func soleAnchorSite(loweringContext lowering.Ctx, name string) (reftable.Documen
 	}
 }
 
-// dynamicChainVerdict reports whether from may take the expansion to the anchor
+// dynamicChainAnswer reports whether from may take the expansion to the anchor
 // declared at at, following the target's own expansions in turn, and the
 // chain of each reference site it meets (dynamicHop). A chain returning to
 // from would make the position's own type its base, a loop no emitter can
@@ -294,7 +294,7 @@ func soleAnchorSite(loweringContext lowering.Ctx, name string) (reftable.Documen
 // so the whole cycle is preserved.
 //
 // The loop is bounded: each turn returns or adds a position to seen.
-func dynamicChainVerdict(loweringContext lowering.Ctx, at, from reftable.DocumentPointer) (string, bool) {
+func dynamicChainAnswer(loweringContext lowering.Ctx, at, from reftable.DocumentPointer) (string, bool) {
 	seen := map[reftable.DocumentPointer]bool{}
 	for cur := at; !seen[cur]; {
 		if cur == from {

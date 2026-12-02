@@ -20,12 +20,12 @@ import (
 // beyond its branches: its verdict and the union reading's facts the second
 // stage reads (settleUnionNull).
 type unionNullSettled struct {
-	verdict     nullReading
-	besideRest  unionBesideRest
-	lifted      int
-	lifts       bool
-	refusesNull bool
-	unlifted    bool
+	verdict                 nullVerdictReadings
+	besideRest              unionBesideRest
+	lifted                  int
+	lifts                   bool
+	refusesNull             bool
+	askedDuringUnionReading bool
 }
 
 // TestNullVerdict_SettlesAlikeFromEveryEntryPoint holds the two stages of a
@@ -47,18 +47,18 @@ func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 		st := heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name))
 		reading := readLoweredUnion(loweringContext, st.Schema)
 		lifted, lifts := reading.liftedBranch()
-		return unionNullSettled{verdict: nullVerdictOf(loweringContext, st), besideRest: reading.besideRest, lifted: lifted, lifts: lifts,
-			refusesNull: reading.refusesNull, unlifted: nullVerdictStore(loweringContext).unlifted[st]}
+		return unionNullSettled{verdict: nullVerdictReadingsOf(loweringContext, st), besideRest: reading.besideRest, lifted: lifted, lifts: lifts,
+			refusesNull: reading.refusesNull, askedDuringUnionReading: nullVerdictStore(loweringContext).askedDuringUnionReading[st]}
 	}
 	entries := map[string]func(loweringContext lowering.Ctx, name string){
 		"verdict first": func(loweringContext lowering.Ctx, name string) {
-			nullVerdictOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)))
+			nullVerdictReadingsOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)))
 		},
 		"union reading first": func(loweringContext lowering.Ctx, name string) {
 			readLoweredUnion(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)).Schema)
 		},
 		"referrer first": func(loweringContext lowering.Ctx, name string) {
-			nullVerdictOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/To"+name)))
+			nullVerdictReadingsOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/To"+name)))
 		},
 	}
 	for _, name := range []string{"Lift", "Refuse", "Meet"} {
@@ -67,7 +67,7 @@ func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 			run := servicetest.Context(t, spec, service.Policy{})
 			ask(run.Ctx, name)
 			got := read(run.Ctx, name)
-			assert.False(t, got.unlifted, "%s, %s", name, entry)
+			assert.False(t, got.askedDuringUnionReading, "%s, %s", name, entry)
 			if want == (unionNullSettled{}) {
 				want = got
 				continue

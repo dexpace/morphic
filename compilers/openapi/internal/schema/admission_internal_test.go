@@ -311,8 +311,8 @@ func TestInstanceKinds_ReadsEachKindOfInstance(t *testing.T) {
 // as a disjoint report reads it (empty), to the null verdict on every schema
 // the documents under testdata write and on each spelling of a `nullable`
 // beside a `type`, at every version, read where the IR holds it, a union's
-// variants among it (nullVerdictOf): the admission reads its kinds with null
-// aside and derives null no second way.
+// variants among it (nullVerdictReadingsOf): the admission reads its kinds with
+// null aside and derives null no second way.
 func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 	t.Parallel()
 	specs := specsUnder(t)
@@ -329,7 +329,7 @@ func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 			continue
 		}
 		statementsOfDocument(lowerer, func(at jsontext.Pointer, st *statement.Statement) {
-			want := nullVerdictOf(lowerer.Ctx, st).mayAdmit(lowerer.Ctx)
+			want := nullVerdictReadingsOf(lowerer.Ctx, st).mayAdmit(lowerer.Ctx)
 			compared++
 			assert.Equal(t, want, !empty(lowerer.Ctx, conjunctAtom{st: st}), "%s#%s", path, at)
 		})

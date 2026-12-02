@@ -4,375 +4,333 @@
 package schema
 
 import (
+	"encoding/json/jsontext"
 	"slices"
 
+	yaml "go.yaml.in/yaml/v3"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
 )
 
-// nullVerdicts is the run's null verdicts, by statement, each settled once a
-// run (nullVerdictOf), with the count of readings settling them made and of
-// those reading a reference that lands on another, which only the tests read.
-type nullVerdicts struct {
-	of         map[*statement.Statement]nullReading
-	reads      int
-	aliasReads int
-	// overran holds the members of a cycle whose fixpoint passed its bound
-	// (fixpointReadLimit), which no component can, so their verdicts are not
-	// to be trusted (nullBoundFindings).
-	overran map[*statement.Statement]bool
-	// lifting marks a union reading under way for a verdict
-	// (settleUnionNull), which reads only verdicts already settled; unlifted
-	// holds each statement whose reading was asked inside one, which none is,
-	// so its verdict is not to be trusted either.
-	lifting  bool
-	unlifted map[*statement.Statement]bool
+// nullVerdict is what a schema says of null under one reading
+// (docs/compilers/openapi.md#nullable): nothing, that null is no value of it,
+// or that it admits null, held by the reference naming the schema or only by
+// the variants of a union the schema writes. The admitting verdicts are
+// ordered, so the one holding more of the null is the greater.
+type nullVerdict uint8
+
+const (
+	// nullSilent is a schema saying nothing of null, which forbids nothing.
+	nullSilent nullVerdict = iota
+	// nullForbidden is a schema null is no value of.
+	nullForbidden
+	// nullAdmittedByVariants is a schema admitting null that only a variant
+	// of its union holds, as a branch naming a nullable schema does.
+	nullAdmittedByVariants
+	// nullAdmittedByReference is a schema admitting null the reference naming
+	// it holds.
+	nullAdmittedByReference
+)
+
+// admits reports whether v admits null, wherever the IR holds it.
+func (v nullVerdict) admits() bool {
+	return v == nullAdmittedByReference || v == nullAdmittedByVariants
 }
 
-// nullVerdictsKey keys the run's nullVerdicts.
-type nullVerdictsKey struct{}
-
-// nullVerdictStore returns the run's nullVerdicts, made on the first ask.
-func nullVerdictStore(loweringContext lowering.Ctx) *nullVerdicts {
-	return lowering.ReadOncePerRun(loweringContext, nullVerdictsKey{}, func() *nullVerdicts {
-		return &nullVerdicts{of: map[*statement.Statement]nullReading{}, overran: map[*statement.Statement]bool{},
-			unlifted: map[*statement.Statement]bool{}}
-	})
-}
-
-// nullVerdictOf returns what st says of null, settled once a run in dependency
-// order (walkComponents): a function of st's own keywords, read in the dialect
-// of the document holding it, and of the verdicts of the schemas it reads for
-// null (nullReadsOf), so it is the same whichever site asks first. No depth
-// cuts it, and the walk recurses only through a union reading, once
-// (settleUnionNull). A nil st says nothing.
-func nullVerdictOf(loweringContext lowering.Ctx, st *statement.Statement) nullReading {
-	if st == nil {
-		return nullReadingAlike(nullSilent)
+// conjoinNullVerdicts is what two conjuncts say of null together: one
+// forbidding it decides, otherwise the one holding more of it does, and two
+// saying nothing say nothing.
+func conjoinNullVerdicts(a, b nullVerdict) nullVerdict {
+	if a == nullForbidden || b == nullForbidden {
+		return nullForbidden
 	}
-	store := nullVerdictStore(loweringContext)
-	if verdict, ok := store.of[st]; ok {
-		return verdict
-	}
-	walkComponents(st,
-		func(next *statement.Statement) []*statement.Statement { return nullReadsOf(loweringContext, next) },
-		func(next *statement.Statement) bool { _, settled := store.of[next]; return settled },
-		func(component closedComponent[*statement.Statement]) {
-			settleNullComponent(loweringContext, store, component)
-		})
-	return store.of[st]
+	return max(a, b)
 }
 
-// nullConjuncts returns the conjuncts of st's conjunction: st itself where it
-// writes a reference alone, and otherwise its own keywords, then the entries
-// of its inline allOf as the statement flattens them, the reference it writes
-// beside its keywords first among them (statement.Statement).
-func nullConjuncts(st *statement.Statement) []statement.AllOfConjunct {
-	own := statement.AllOfConjunct{Schema: st.Schema}
-	if st.Ref != nil {
-		return []statement.AllOfConjunct{own}
-	}
-	return slices.Concat([]statement.AllOfConjunct{own}, st.Entries)
+// nullVerdictReadings is a schema's verdict under each reading: asDeclared, as
+// the version of the document holding it defines its keywords, and
+// underInference, as the nullable-inference policy reads them, a null
+// `nullable: true` or a keyword beside a $ref states widening what it is
+// written on. The reading under inference admits wherever the declared one
+// does. asLowered is the declared reading where the policy's lowering holds it:
+// a union the policy collapses to the reference to its one non-null branch
+// holds that branch's null on the reference (branchesNull).
+type nullVerdictReadings struct {
+	asDeclared, underInference, asLowered nullVerdict
 }
 
-// nullTargetOf returns the statement the reference schema writes lands on at
-// its first hop (declaredOf), nil where the chain it starts resolves to no
-// schema, which says nothing of null.
-func nullTargetOf(loweringContext lowering.Ctx, schema *statement.Schema) *statement.Statement {
-	st := loweringContext.Statements().Read(schema)
-	if st.Ref == nil || !st.Ref.Bound || st.Ref.Entry.Chain.Status != reftable.Resolved {
-		return nil
-	}
-	target, _ := declaredOf(loweringContext, st)
-	return target
+// nullVerdictReadingsAlike is the reading of what reads the same under both
+// policies.
+func nullVerdictReadingsAlike(verdict nullVerdict) nullVerdictReadings {
+	return nullVerdictReadings{asDeclared: verdict, underInference: verdict, asLowered: verdict}
 }
 
-// nullExpansionOf returns the statement the $dynamicRef or $recursiveRef st
-// writes expands to (dynamicExpansionOf), read for null as a $ref to it is
-// (GitHub #1967), and nil where st expands none.
-func nullExpansionOf(loweringContext lowering.Ctx, st *statement.Statement) *statement.Statement {
-	at, ok := dynamicExpansionOf(loweringContext, st)
-	if !ok {
-		return nil
-	}
-	return loweringContext.Statements().At(at)
+// conjoin is r and other read as conjuncts, each reading on its own.
+func (r nullVerdictReadings) conjoin(other nullVerdictReadings) nullVerdictReadings {
+	return nullVerdictReadings{asDeclared: conjoinNullVerdicts(r.asDeclared, other.asDeclared), underInference: conjoinNullVerdicts(r.underInference, other.underInference),
+		asLowered: conjoinNullVerdicts(r.asLowered, other.asLowered)}
 }
 
-// nullReadsOf returns the statements st's verdict reads, as readNull asks
-// them, in that order: each reference's target, each union branch and each
-// allOf entry a conjunct writes past the flattening depth, by conjunct, and
-// the target of a dynamic reference st expands. The walk's edges are the
-// reading's own, so the union reading that lifts a verdict
-// (settleUnionNull), which reads st's conjunction and the branches of its
-// union, finds each settled.
-func nullReadsOf(loweringContext lowering.Ctx, st *statement.Statement) []*statement.Statement {
-	var out []*statement.Statement
-	readNull(loweringContext, st, nullSkip{}, func(read *statement.Statement) nullReading {
-		out = append(out, read)
-		return nullReadingAlike(nullSilent)
-	})
+// selected is the verdict of the reading loweringContext's policy selects:
+// underInference while it is on, asDeclared once it is off.
+func (r nullVerdictReadings) selected(loweringContext lowering.Ctx) nullVerdict {
+	if loweringContext.NullableInference.Honours() {
+		return r.underInference
+	}
+	return r.asDeclared
+}
+
+// admits reports whether the reference naming the schema holds a null as
+// loweringContext's policy reads it.
+func (r nullVerdictReadings) admits(loweringContext lowering.Ctx) bool {
+	return r.selected(loweringContext) == nullAdmittedByReference
+}
+
+// mayAdmit reports whether the schema admits null as loweringContext's policy
+// reads it, wherever the IR holds it, a variant of its union included.
+func (r nullVerdictReadings) mayAdmit(loweringContext lowering.Ctx) bool {
+	return r.selected(loweringContext).admits()
+}
+
+// forbids reports whether the reading loweringContext's policy selects keeps
+// null out.
+func (r nullVerdictReadings) forbids(loweringContext lowering.Ctx) bool {
+	return r.selected(loweringContext) == nullForbidden
+}
+
+// ref returns a reference to target that holds a null as loweringContext's
+// policy reads it (nullRef).
+func (r nullVerdictReadings) ref(loweringContext lowering.Ctx, target ir.TypeID) ir.TypeRef {
+	return nullRef(loweringContext, target, r.declaredOnReference(loweringContext), r.underInference == nullAdmittedByReference)
+}
+
+// declaredOnReference reports whether the reference naming the schema holds a
+// null the declared reading admits: with the policy off, as that reading places
+// it; with it on, as the policy's lowering does (asLowered), so a null only the
+// policy reads in, and no other, marks the reference inferred.
+func (r nullVerdictReadings) declaredOnReference(loweringContext lowering.Ctx) bool {
+	if loweringContext.NullableInference.Honours() {
+		return r.asLowered == nullAdmittedByReference
+	}
+	return r.asDeclared == nullAdmittedByReference
+}
+
+// nullRef returns a reference to target that admits null where the reading
+// loweringContext's policy selects does: lenient while it is on, declared once
+// it is off. Where only lenient admits null, the reference names the policy's
+// heuristic in Inferred, so the declared bit is still Nullable with Inferred
+// empty.
+func nullRef(loweringContext lowering.Ctx, target ir.TypeID, declared, lenient bool) ir.TypeRef {
+	if !loweringContext.NullableInference.Honours() {
+		return ir.TypeRef{Target: target, Nullable: declared}
+	}
+	out := ir.TypeRef{Target: target, Nullable: lenient}
+	if lenient && !declared {
+		out.Inferred = lowering.NullableInferenceHeuristic
+	}
 	return out
 }
 
-// settleNullComponent records the verdict of each member of component, a
-// component nullVerdictOf's walk closed: one holding more than one statement,
-// or one reading itself, is a cycle (settleNullCycle); any other is read once
-// over its edges, each settled. Each member's union is read last.
-func settleNullComponent(loweringContext lowering.Ctx, store *nullVerdicts, component closedComponent[*statement.Statement]) {
-	if component.cyclic {
-		settleNullCycle(loweringContext, store, component.members)
-	} else {
-		root := component.members[0]
-		store.of[root] = readNullCounted(loweringContext, store, root, store.settled)
-	}
-	for _, st := range component.members {
-		settleUnionNull(loweringContext, store, st)
-	}
+// schemaAdmitsNull reports whether the reference naming schema holds a null as
+// loweringContext's policy reads it, from schema's verdict
+// (nullVerdictReadingsOf), the one reading every site computing a Nullable bit
+// goes through: a definition site, a union, an allOf conjunct and a $ref use
+// site never disagree about one schema. It reports nothing; schemaNullRef is
+// the reading a position takes its own bit from.
+func schemaAdmitsNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	return nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).admits(loweringContext)
 }
 
-// settleUnionNull reads into the verdict of st, settled in store, what the
-// union st's conjunction elects says of null beyond its branches': one
-// value-set conjunct with the body says what the flat enum of its members does
-// (filteredMembersNull); a null branch the nullable-inference policy lifts
-// beside a rest keeping null out, no branch living, makes st null alone
-// (docs/compilers/openapi.md#union-beside-structure); a oneOf refusing the null
-// two live branches leave in leaves st none the policy does not widen it by
-// (docs/compilers/openapi.md#union-null-only). The union reading reads only
-// settled verdicts, so one asked inside another is recorded unlifted.
-func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdicts, st *statement.Statement) {
-	verdict := store.of[st]
-	lifts := loweringContext.NullableInference.Honours() && verdict.lenient != nullAdmittedByReference && holdsNullBranch(loweringContext, st)
-	refuses := verdict != nullReadingAlike(nullForbidden) && holdsOneOf(st)
-	if !lifts && !refuses && !holdsValueSetUnion(loweringContext, st) {
-		return
-	}
-	if store.lifting {
-		store.unlifted[st] = true
-		return
-	}
-	store.lifting = true
-	union := readLoweredUnion(loweringContext, st.Schema)
-	store.lifting = false
-	_, liftsBranch := union.liftedBranch()
+// schemaNullRef returns a reference to target from schema, written at
+// pointer, carrying what schema says about null, and reports each null the
+// policy reads in where schema writes it (nullFindings).
+func schemaNullRef(loweringContext lowering.Ctx, target ir.TypeID, schema *statement.Schema, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	return refNullRef(loweringContext, target, loweringContext.Statements().Read(schema), pointer)
+}
+
+// refNullRef is schemaNullRef for the statement js, a $ref usage among them,
+// written at pointer.
+func refNullRef(loweringContext lowering.Ctx, target ir.TypeID, js *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	ref := nullVerdictReadingsOf(loweringContext, js).ref(loweringContext, target)
+	return ref, append(nullFindings(loweringContext, js, pointer), nullBoundFindings(loweringContext, js, pointer)...)
+}
+
+// nullBoundFindings is the error js, written at pointer, draws where the
+// fixpoint settling the cycle holding it passed its bound (fixpointReadLimit),
+// which no cycle can, or its union reading was asked inside another's
+// (settleUnionNull), which reads none unsettled: its null is the compiler's
+// fault, not the source's.
+func nullBoundFindings(loweringContext lowering.Ctx, js *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+	store := nullVerdictStore(loweringContext)
 	switch {
-	case union.besideRest == unionMembersFilteredByRest:
-		verdict = filteredMembersNull(loweringContext, st, union.admittedMembers.members, store.settled)
-	case lifts && liftsBranch:
-		verdict.lenient = nullAdmittedByReference
-	case refuses && union.refusesNull:
-		verdict = nullReadingAlike(nullForbidden)
-		if readNull(loweringContext, st, nullSkip{}, store.settled).widens() {
-			verdict.lenient = nullAdmittedByReference
-		}
-	}
-	store.of[st] = verdict
-}
-
-// filteredMembersNull is what st, whose conjunction's union of value sets is
-// one value-set conjunct with the body (unionMembersFilteredByRest), says of
-// null over verdictOf: what a flat enum listing members, those the body admits,
-// says beside the body, the union left out, the policy widening the two as it
-// widens that enum's schema (nullConjunctionRead.verdict).
-func filteredMembersNull(loweringContext lowering.Ctx, st *statement.Statement, members []unionMember, verdictOf func(*statement.Statement) nullReading) nullReading {
-	loweredUnion, _ := readConjunction(loweringContext, st.Schema).loweredUnion()
-	read := readNull(loweringContext, st, nullSkip{schema: loweredUnion.holder, keyword: loweredUnion.keyword}, verdictOf)
-	listed := nullReadingAlike(membersNull(members))
-	read.total, read.own = read.total.conjoin(listed), read.own.conjoin(listed)
-	return read.verdict()
-}
-
-// membersNull is what an enum listing members says of null, as enumNullVerdict
-// reads one: silent where it lists none, admitted by the reference where it
-// lists null, and forbidden otherwise.
-func membersNull(members []unionMember) nullVerdict {
-	switch {
-	case len(members) == 0:
-		return nullSilent
-	case slices.ContainsFunc(members, func(member unionMember) bool { return member.value.Kind == ir.ValueNull }):
-		return nullAdmittedByReference
+	case store.overran[js]:
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
+			"the null this schema admits was read past the bound its cycle's fixpoint is held to, which no cycle reaches")}
+	case store.askedDuringUnionReading[js]:
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
+			"the null this schema admits was read inside another schema's union reading, which reads no schema unsettled")}
 	default:
-		return nullForbidden
+		return nil
 	}
 }
 
-// holdsValueSetUnion reports whether a conjunct of st's conjunction but a
-// reference writes a union every branch of which is a value set
-// (pureValueSets), the one kind of union a body meets as a value set.
-func holdsValueSetUnion(loweringContext lowering.Ctx, st *statement.Statement) bool {
-	if st.Truth != statement.Stated {
+// definesNullableIn reports whether the dialect the schemas of document doc
+// are read in defines the nullable keyword.
+func definesNullableIn(loweringContext lowering.Ctx, doc reftable.DocID) bool {
+	return loweringContext.Rules().In(doc).Defines("nullable")
+}
+
+// definesNullableFor reports whether the dialect of the document holding
+// schema defines nullable: where loweringContext's bindings place schema, that
+// document's, and loweringContext's own for a schema they do not place.
+func definesNullableFor(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	at, ok := siteOf(schema)
+	if !ok {
+		return loweringContext.SchemaRules().Defines("nullable")
+	}
+	return definesNullableIn(loweringContext, at.Doc)
+}
+
+// typedNull is what schema's type, const and enum say of null under each
+// reading, its `nullable: true` adding null to its type where its own dialect
+// defines the keyword (declaredTypeVerdict); the lenient reading reads the type
+// as written, as the policy's widening is read apart (ownNull).
+func typedNull(loweringContext lowering.Ctx, schema *statement.Schema) nullVerdictReadings {
+	constant, enum := constNullVerdict(schema), enumNullVerdict(schema)
+	declared := foldNullVerdicts(declaredTypeVerdict(schema, definesNullableFor(loweringContext, schema)), constant, enum)
+	return nullVerdictReadings{asDeclared: declared, underInference: foldNullVerdicts(typeNullVerdict(schema), constant, enum), asLowered: declared}
+}
+
+// declaredTypeVerdict is typeNullVerdict as a dialect defining nullable where
+// nullable says reads a `nullable: true` beside the type. Where it defines the
+// keyword, as 3.0 does, it adds null to a type written in the same Schema
+// Object, beside a $ref as anywhere, as `type: [T, "null"]` spells it from 3.1,
+// so the result then conjoins like any type. Where it does not, nullable says
+// nothing.
+func declaredTypeVerdict(schema *statement.Schema, nullable bool) nullVerdict {
+	nullVerdictValue := typeNullVerdict(schema)
+	if nullVerdictValue == nullForbidden && nullable && nullableTrue(schema) {
+		return nullAdmittedByReference
+	}
+	return nullVerdictValue
+}
+
+// foldNullVerdicts conjoins keyword verdicts (conjoinNullVerdicts): a schema
+// no keyword speaks for stays silent, which is not the same answer as
+// forbidding, since a silent conjunct must not veto a sibling that admits.
+func foldNullVerdicts(verdicts ...nullVerdict) nullVerdict {
+	out := nullSilent
+	for _, verdict := range verdicts {
+		out = conjoinNullVerdicts(out, verdict)
+	}
+	return out
+}
+
+// typeNullVerdict reads the `type` keyword. A schema writing none constrains no
+// instance kind at all, so it is silent rather than forbidding.
+func typeNullVerdict(schema *statement.Schema) nullVerdict {
+	if !writesType(schema) {
+		return nullSilent
+	}
+	if slices.Contains(schema.Types(), statement.KindNull) {
+		return nullAdmittedByReference
+	}
+	return nullForbidden
+}
+
+// constNullVerdict reads `const`, which fixes the value space to one member.
+func constNullVerdict(schema *statement.Schema) nullVerdict {
+	node := schema.Const()
+	if node == nil {
+		return nullSilent
+	}
+	if isNullValue(node) {
+		return nullAdmittedByReference
+	}
+	return nullForbidden
+}
+
+// enumNullVerdict reads `enum`, which fixes the value space to its members: the
+// position admits null exactly when a member is null.
+//
+// An empty enum is silent rather than forbidding. It lists no member at all, so
+// reading it as "no null member" would let a degenerate keyword strip a
+// co-declared type array's null; what an empty enum lowers to is GitHub #278's
+// question, and this rule leaves it open.
+func enumNullVerdict(schema *statement.Schema) nullVerdict {
+	nodes := schema.Enum()
+	if len(nodes) == 0 {
+		return nullSilent
+	}
+	if slices.ContainsFunc(nodes, isNullValue) {
+		return nullAdmittedByReference
+	}
+	return nullForbidden
+}
+
+// isNullValue reports whether an enum member or const node is the null literal,
+// read through the same converter enumEntries drops a member by. Both must
+// recognize one spelling: the null this predicate lifts onto a reference is
+// exactly the member that lowering strips.
+func isNullValue(node *yaml.Node) bool {
+	val, err := value.FromNode(node)
+	return err == nil && val.Kind == ir.ValueNull
+}
+
+// NullAlone reports whether schema admits null and no other value by its own
+// keywords, as loweringContext's policy reads null
+// (docs/compilers/openapi.md#null-alone). Such a schema lowers to an Enum with
+// no member behind a nullable reference, and a union branch written so is the
+// union's null.
+func NullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	return leavesOnlyNull(loweringContext, schema) && schemaAdmitsNull(loweringContext, schema)
+}
+
+// leavesOnlyNull reports whether the keywords schema itself writes leave it no
+// value but null, whether or not they admit that one: it writes no $ref,
+// allOf, oneOf, anyOf or $dynamicRef, which admit what other schemas do, and
+// its value keywords leave null alone (writesNullAlone).
+func leavesOnlyNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	return stated(schema) && !refWritten(schema) && !writesConjuncts(schema) && !declaresUnion(schema) && !declaresDynamicRef(schema) &&
+		writesNullAlone(loweringContext, schema)
+}
+
+// writesNullAlone reports whether schema's type, enum and const leave it no
+// value but null: a type naming null alone (typeOfNullAlone), which decides
+// over an enum beside it, an enum listing null and nothing else, within the
+// member budget an enum past which lowers to the top type (lowerEnum), or a
+// const of null; no empty enum, which lowers as one does (GitHub #278).
+func writesNullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	members := schema.Enum()
+	switch {
+	case enumWritten(schema) && len(members) == 0:
 		return false
-	}
-	return slices.ContainsFunc(nullConjuncts(st), func(conjunctValue statement.AllOfConjunct) bool {
-		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
-			return false
-		}
-		choice := conjunctValue.ChoiceKeywords()
-		return len(choice.OneOf) > 0 && pureValueSets(loweringContext, choice.OneOf) || len(choice.AnyOf) > 0 && pureValueSets(loweringContext, choice.AnyOf)
-	})
-}
-
-// holdsOneOf reports whether a conjunct of st's conjunction but a reference
-// writes a oneOf of more than one branch, the one kind of union that refuses
-// a null two of its branches leave in.
-func holdsOneOf(st *statement.Statement) bool {
-	return st.Truth == statement.Stated && slices.ContainsFunc(nullConjuncts(st), func(conjunctValue statement.AllOfConjunct) bool {
-		return conjunctValue.Ref == nil && stated(conjunctValue.Schema) && len(conjunctValue.ChoiceKeywords().OneOf) > 1
-	})
-}
-
-// holdsNullBranch reports whether a conjunct of st's conjunction but a
-// reference writes a union a branch of which is written in place and leaves
-// no value but null (leavesOnlyNull), the one kind of branch the policy lifts.
-func holdsNullBranch(loweringContext lowering.Ctx, st *statement.Statement) bool {
-	if st.Truth != statement.Stated {
-		return false
-	}
-	return slices.ContainsFunc(nullConjuncts(st), func(conjunctValue statement.AllOfConjunct) bool {
-		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
-			return false
-		}
-		choice := conjunctValue.ChoiceKeywords()
-		return slices.ContainsFunc(slices.Concat(choice.OneOf, choice.AnyOf), func(branch statement.Subschema) bool {
-			branchStatement := loweringContext.Statements().Subschema(branch)
-			return inlineBranch(branchStatement) && leavesOnlyNull(loweringContext, branchStatement.Schema)
-		})
-	})
-}
-
-// settled is the verdict of st, which the walk settled before reading what
-// reads it.
-func (n *nullVerdicts) settled(st *statement.Statement) nullReading {
-	return n.of[st]
-}
-
-// readNullCounted is readNull's verdict on st over verdictOf, counted in store.
-func readNullCounted(loweringContext lowering.Ctx, store *nullVerdicts, st *statement.Statement, verdictOf func(*statement.Statement) nullReading) nullReading {
-	store.reads++
-	read := readNull(loweringContext, st, nullSkip{}, verdictOf)
-	if read.landsOnReference {
-		store.aliasReads++
-	}
-	return read.verdict()
-}
-
-// settleNullCycle records the verdict of each of members, a strongly
-// connected component, as two least fixpoints taken in turn over answers that
-// only grow: first whether each member forbids null, every member starting
-// not to, then how far each admits it, every member starting silent but one
-// forbidding it, which stays so. A worklist re-reads the readers of a member
-// whose answer changed, so each changes a few times at most and the component
-// settles in time linear in its edges, the same wherever the walk entered it.
-func settleNullCycle(loweringContext lowering.Ctx, store *nullVerdicts, members []*statement.Statement) {
-	cycle := newNullCycle(loweringContext, members)
-	limit := cycle.fixpointReadLimit()
-	forbidden := cycle.fixpoint(loweringContext, store, limit, func(int) nullReading { return nullReadingAlike(nullSilent) }, keepingForbidden)
-	admitted := cycle.fixpoint(loweringContext, store, limit, func(i int) nullReading { return keepingForbidden(forbidden[i]) },
-		func(read nullReading) nullReading { return read })
-	for i, st := range members {
-		store.of[st] = admitted[i]
+	case typeOfNullAlone(schema):
+		return true
+	case enumWritten(schema):
+		return loweringContext.Limits.MaxEnumMembers.Admits(len(members)) &&
+			!slices.ContainsFunc(members, func(node *yaml.Node) bool { return !isNullValue(node) })
+	default:
+		return schema.Const() != nil && isNullValue(schema.Const())
 	}
 }
 
-// nullCycle is a component being settled: its members, their places, and the
-// members reading each.
-type nullCycle struct {
-	members []*statement.Statement
-	place   map[*statement.Statement]int
-	readers [][]int
+// typeOfNullAlone reports whether schema writes a type naming null alone, which
+// admits no value but null whatever an enum beside it lists
+// (docs/compilers/openapi.md#null-alone) and lowers to the value set of null
+// (lowerNullAlone).
+func typeOfNullAlone(schema *statement.Schema) bool {
+	return writesType(schema) && len(effectiveTypes(schema)) == 0
 }
 
-// newNullCycle indexes members and, for each, the members that read it.
-func newNullCycle(loweringContext lowering.Ctx, members []*statement.Statement) nullCycle {
-	cycle := nullCycle{members: members, place: make(map[*statement.Statement]int, len(members)), readers: make([][]int, len(members))}
-	for i, st := range members {
-		cycle.place[st] = i
-	}
-	for i, st := range members {
-		for _, edge := range nullReadsOf(loweringContext, st) {
-			if at, in := cycle.place[edge]; in && !slices.Contains(cycle.readers[at], i) {
-				cycle.readers[at] = append(cycle.readers[at], i)
-			}
-		}
-	}
-	return cycle
-}
-
-// nullReadingHeight is how often one member's answer changes in a fixpoint
-// at most: each of a reading's three verdicts only grows, through the four
-// values a verdict takes, three steps each.
-const nullReadingHeight = 9
-
-// fixpointReadLimit is the most reads one fixpoint over c makes: each member
-// once, and each member once more for each change a member it reads makes,
-// which nullReadingHeight bounds per member, so once per edge per change.
-func (c nullCycle) fixpointReadLimit() int {
-	edges := 0
-	for _, readers := range c.readers {
-		edges += len(readers)
-	}
-	return len(c.members) + nullReadingHeight*edges
-}
-
-// keepingForbidden is read where it forbids null, under each reading, and
-// silent otherwise: the first fixpoint's answer, which only a forbidding
-// verdict passes on.
-func keepingForbidden(read nullReading) nullReading {
-	return nullReading{declared: keepForbidden(read.declared), lenient: keepForbidden(read.lenient), held: keepForbidden(read.held)}
-}
-
-// keepForbidden is verdict where it forbids null, and silent otherwise.
-func keepForbidden(verdict nullVerdict) nullVerdict {
-	if verdict == nullForbidden {
-		return nullForbidden
-	}
-	return nullSilent
-}
-
-// fixpoint returns the members' least fixpoint of answer over readNull,
-// starting each at start: each member is read over the component's answers so
-// far and the settled verdicts outside it, and re-read where one it reads
-// changed, until none changes. The second fixpoint starts each member the
-// first found forbidding null forbidding it, so its readNull answers forbid
-// exactly there, and every answer only grows. It reads limit times at most
-// (fixpointReadLimit), which no component reaches; one that would is recorded
-// as overrun.
-func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullVerdicts, limit int, start func(int) nullReading,
-	answer func(nullReading) nullReading,
-) []nullReading {
-	answers := make([]nullReading, len(c.members))
-	pending := make([]bool, len(c.members))
-	work := make([]int, 0, len(c.members))
-	for i := range c.members {
-		answers[i], pending[i] = start(i), true
-		work = append(work, i)
-	}
-	verdictOf := func(st *statement.Statement) nullReading {
-		if at, in := c.place[st]; in {
-			return answers[at]
-		}
-		return store.of[st]
-	}
-	for reads := 0; len(work) > 0; reads++ {
-		if reads == limit {
-			for _, st := range c.members {
-				store.overran[st] = true
-			}
-			break
-		}
-		i := work[len(work)-1]
-		work, pending[i] = work[:len(work)-1], false
-		next := answer(readNullCounted(loweringContext, store, c.members[i], verdictOf))
-		if next == answers[i] {
-			continue
-		}
-		answers[i] = next
-		for _, reader := range c.readers[i] {
-			if !pending[reader] {
-				pending[reader], work = true, append(work, reader)
-			}
-		}
-	}
-	return answers
+// nullableAt is the pointer of the `nullable` keyword of the schema written at
+// pointer.
+func nullableAt(pointer jsontext.Pointer) jsontext.Pointer {
+	return pointer + ids.Ptr("nullable")
 }

@@ -40,21 +40,22 @@ var loweringRecursions = [][]string{
 	// records this as the reason schema, compose and resolve cannot be separated
 	// into packages.
 	schemaRecursion,
-	// The null verdict and the union reading. A schema's verdict is settled by
-	// a walk of its own stack (walkComponents), but where the nullable-inference
-	// policy may lift a null branch of its union, or its oneOf may refuse a
-	// null two branches leave in, the schema reads that union
-	// (settleUnionNull), which reads the verdicts of what its conjunction
-	// holds, settled before it, through nullVerdictOf and the settled reading
-	// of its conjunction (settledNullRead), and so does the reading of a value
-	// set against a union a $ref names (judgeReferencedUnions). A union reading
-	// asked while another is under way is not read and is reported
-	// (nullVerdicts.lifting), so the walk nests once.
+	// The null verdict and the union reading. A schema's verdict is settled by a
+	// walk of its own stack (walkComponents), but where the nullable-inference
+	// policy may lift a null branch of its union, or its oneOf may refuse a null
+	// two branches leave in, the schema reads that union (settleUnionNull), which
+	// reads the verdicts of what its conjunction holds, settled before it, through
+	// nullVerdictReadingsOf and the settled reading of its conjunction
+	// (settledNullRead), and so does the reading of a value set against a union a
+	// $ref names (judgeReferencedUnions). A union reading asked while another is
+	// under way is not read and is reported (nullVerdictCache.readingUnionNull), so
+	// the walk nests once.
 	{
 		"NullAlone", "admitsBodyNull", "bodyNull", "branchFate", "cutRest", "electedBranchFate",
-		"judgeReferencedUnions", "nullBranch", "nullVerdictOf", "oneOfLeavesNullTwice", "policyWidens",
-		"readConjunctionRest", "readFates", "readLoweredUnion", "readUnionBesideRest", "restOfConjunction",
-		"schemaAdmitsNull", "settleNullComponent", "settleUnionNull", "settledNullRead",
+		"judgeReferencedUnions", "nullBranch", "nullVerdictReadingsOf", "oneOfLeavesNullTwice",
+		"policyWidens", "readConjunctionRest", "readFates", "readLoweredUnion", "readUnionBesideRest",
+		"restOfConjunction", "schemaAdmitsNull", "settleNullComponent", "settleUnionNull",
+		"settledNullRead",
 	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item
 	// holding operations of its own (docs/ir/http-binding.md), so the operation

@@ -331,8 +331,8 @@ func composedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		// what it says of null is read off it, reported where the policy reads one.
 		def, diags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, "", common)
 		ts.Register(id, def)
-		verdict := nullVerdictOf(loweringContext, b)
-		ref := composedVariantRef(loweringContext, id, body.schema, verdict.declaredOnReference(loweringContext), verdict.lenient == nullAdmittedByReference)
+		verdict := nullVerdictReadingsOf(loweringContext, b)
+		ref := composedVariantRef(loweringContext, id, body.schema, verdict.declaredOnReference(loweringContext), verdict.underInference == nullAdmittedByReference)
 		return ref, closedAfterComposition(def), append(diags, nullFindings(loweringContext, b, vptr)...)
 	}
 	// The branch lowers through the ordinary schema path, at its own pointer, so
@@ -491,8 +491,8 @@ func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, annotation.HomeOwnNode, &built)...)
 	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: common.ID}, vptr, &built)...)
 	ts.Register(common.ID, built.node)
-	verdict := nullVerdictOf(loweringContext, b)
-	ref := composedVariantRef(loweringContext, common.ID, body.schema, verdict.declaredOnReference(loweringContext), verdict.lenient == nullAdmittedByReference)
+	verdict := nullVerdictReadingsOf(loweringContext, b)
+	ref := composedVariantRef(loweringContext, common.ID, body.schema, verdict.declaredOnReference(loweringContext), verdict.underInference == nullAdmittedByReference)
 	return ref, closes, append(diags, nullFindings(loweringContext, b, vptr)...)
 }
 
@@ -541,8 +541,8 @@ func composedVariantRef(loweringContext lowering.Ctx, id ir.TypeID, body *statem
 	if !declared && !lenient {
 		return ir.TypeRef{Target: id}
 	}
-	verdict := nullVerdictOf(loweringContext, loweringContext.Statements().Read(body))
-	return nullRef(loweringContext, id, declared && verdict.declared != nullForbidden, lenient && verdict.lenient != nullForbidden)
+	verdict := nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(body))
+	return nullRef(loweringContext, id, declared && verdict.asDeclared != nullForbidden, lenient && verdict.underInference != nullForbidden)
 }
 
 // buildComposedVariant assembles the variant Model itself, composing branch,

@@ -1405,7 +1405,7 @@ func idiomWidens(loweringContext lowering.Ctx, st *statement.Statement, expands 
 	if !loweringContext.NullableInference.Honours() {
 		return false
 	}
-	read := nullConjunctionRead{own: nullReadingAlike(nullSilent)}
+	read := nullConjunctionRead{own: nullVerdictReadingsAlike(nullSilent)}
 	if expands {
 		read.references++
 	}
@@ -1444,7 +1444,7 @@ func idiomTargetForbidsNull(loweringContext lowering.Ctx, st *statement.Statemen
 			target = nullTargetOf(loweringContext, conjunctValue.Schema)
 		}
 	}
-	return target != nil && nullVerdictOf(loweringContext, target).forbids(loweringContext)
+	return target != nil && nullVerdictReadingsOf(loweringContext, target).forbids(loweringContext)
 }
 
 // saysNullAlone reports whether schema's own value keywords admit null and no
@@ -1452,7 +1452,7 @@ func idiomTargetForbidsNull(loweringContext lowering.Ctx, st *statement.Statemen
 // the policy reads as one reference or null (nullIdiomConjunction), such a
 // schema says nothing but that null.
 func saysNullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return stated(schema) && (typedNull(loweringContext, schema).lenient == nullAdmittedByReference || nullableTrue(schema)) &&
+	return stated(schema) && (typedNull(loweringContext, schema).underInference == nullAdmittedByReference || nullableTrue(schema)) &&
 		writesNullAlone(loweringContext, schema)
 }
 

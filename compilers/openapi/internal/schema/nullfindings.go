@@ -30,7 +30,7 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, pointer
 	store := nullVerdictStore(loweringContext)
 	// A oneOf refusing the null its branches share takes it out of the
 	// declared reading too (settleUnionNull).
-	read.total.declared = store.of[st].declared
+	read.total.asDeclared = store.of[st].asDeclared
 	var out []ir.Diagnostic
 	for _, conjunctValue := range nullConjuncts(st) {
 		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
@@ -54,7 +54,7 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, pointer
 // not; none where it lifts none, as a union of value sets the body meets lifts
 // none (filteredMembersNull).
 func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read nullConjunctionRead, pointer jsontext.Pointer) []ir.Diagnostic {
-	if nullVerdictStore(loweringContext).of[st].lenient != nullAdmittedByReference || read.verdict().lenient == nullAdmittedByReference {
+	if nullVerdictStore(loweringContext).of[st].underInference != nullAdmittedByReference || read.verdict().underInference == nullAdmittedByReference {
 		return nil
 	}
 	reading := readLoweredUnion(loweringContext, st.Schema)
@@ -80,7 +80,7 @@ type nullWhy struct {
 	st        *statement.Statement
 	conjunct  statement.AllOfConjunct
 	read      nullConjunctionRead
-	verdictOf func(*statement.Statement) nullReading
+	verdictOf func(*statement.Statement) nullVerdictReadings
 }
 
 // own reports whether the conjunct is the keywords st's own object writes.
@@ -90,8 +90,8 @@ func (w nullWhy) own() bool { return w.conjunct.Rel == "" && w.conjunct.Schema =
 // the value keywords the conjunct writes, which admit null where what the
 // reference lands on does not.
 func (w nullWhy) keywordsFinding() bool {
-	return w.read.references > 0 && w.read.widens() && typedNull(w.c, w.conjunct.Schema).lenient.admits() &&
-		w.read.total.lenient != nullAdmittedByReference
+	return w.read.references > 0 && w.read.widens() && typedNull(w.c, w.conjunct.Schema).underInference.admits() &&
+		w.read.total.underInference != nullAdmittedByReference
 }
 
 // nullableFinding returns the code and message of a finding at the `nullable:
@@ -105,13 +105,13 @@ func (w nullWhy) nullableFinding() (string, string, bool) {
 	case !nullableTrue(schema):
 		return "", "", false
 	case w.read.references > 0 && !w.read.widens():
-		return diag.UnwidenedNullable, w.unwidenedFinding(), w.read.total.lenient != nullAdmittedByReference
-	case w.read.total.declared == nullAdmittedByReference && (w.own() || w.read.references > 0):
+		return diag.UnwidenedNullable, w.unwidenedFinding(), w.read.total.underInference != nullAdmittedByReference
+	case w.read.total.asDeclared == nullAdmittedByReference && (w.own() || w.read.references > 0):
 		return "", "", false
-	case w.own(), ownNull(w.c, schema, nullSkip{}, w.verdictOf).declared != nullAdmittedByReference:
+	case w.own(), ownNull(w.c, schema, nullSkip{}, w.verdictOf).asDeclared != nullAdmittedByReference:
 		return diag.InferredNullable, nullableFinding(w.why()), true
 	default:
-		return diag.InferredNullable, anotherConjunctFinding, w.read.total.declared != nullAdmittedByReference
+		return diag.InferredNullable, anotherConjunctFinding, w.read.total.asDeclared != nullAdmittedByReference
 	}
 }
 
@@ -147,13 +147,13 @@ func (w nullWhy) unwidenedFinding() string {
 // conjoins them: a reference with the target it names, and each keyword of
 // another conjunct that keeps null out. A $dynamicRef st expands stands beside
 // keywords saying null alone, which the policy widens it by, so it is none.
-func nullExcluders(loweringContext lowering.Ctx, st *statement.Statement, verdictOf func(*statement.Statement) nullReading) []string {
+func nullExcluders(loweringContext lowering.Ctx, st *statement.Statement, verdictOf func(*statement.Statement) nullVerdictReadings) []string {
 	var out []string
 	for _, conjunctValue := range nullConjuncts(st) {
 		path := strings.TrimPrefix(string(conjunctValue.Rel), "/")
 		switch {
 		case conjunctValue.Ref != nil:
-			if target := nullTargetOf(loweringContext, conjunctValue.Schema); target != nil && verdictOf(target).lenient == nullForbidden {
+			if target := nullTargetOf(loweringContext, conjunctValue.Schema); target != nil && verdictOf(target).underInference == nullForbidden {
 				out = append(out, joinedPath(path, "$ref")+" ("+conjunctValue.Ref.Text+")")
 			}
 		case stated(conjunctValue.Schema):
@@ -168,7 +168,7 @@ func nullExcluders(loweringContext lowering.Ctx, st *statement.Statement, verdic
 // true` beside it does not widen, a const, an enum, a union none of whose
 // branches admits null, and the allOf it writes past the flattening depth.
 func keywordsExcludingNull(loweringContext lowering.Ctx, conjunctValue statement.AllOfConjunct, path string,
-	verdictOf func(*statement.Statement) nullReading,
+	verdictOf func(*statement.Statement) nullVerdictReadings,
 ) []string {
 	schema := conjunctValue.Schema
 	excludes := map[string]bool{
@@ -176,12 +176,12 @@ func keywordsExcludingNull(loweringContext lowering.Ctx, conjunctValue statement
 		"const": constNullVerdict(schema) == nullForbidden,
 		"enum":  enumNullVerdict(schema) == nullForbidden,
 		"allOf": conjunctValue.Capped && slices.ContainsFunc(conjunctValue.AllOf, func(entry statement.Subschema) bool {
-			return verdictOf(loweringContext.Statements().Subschema(entry)).lenient == nullForbidden
+			return verdictOf(loweringContext.Statements().Subschema(entry)).underInference == nullForbidden
 		}),
 	}
 	for _, union := range unionKeywords {
 		branches := union.branchesOf(schema)
-		excludes[string(union)] = len(branches) > 0 && branchesNull(loweringContext, branches, verdictOf).lenient == nullForbidden
+		excludes[string(union)] = len(branches) > 0 && branchesNull(loweringContext, branches, verdictOf).underInference == nullForbidden
 	}
 	var out []string
 	for _, keyword := range []string{"type", "const", "enum", string(oneOfKeyword), string(anyOfKeyword), "allOf"} {
@@ -261,7 +261,7 @@ func (w nullWhy) why() string {
 func (w nullWhy) unionExcludingNull() (unionKeyword, bool) {
 	for _, union := range unionKeywords {
 		branches := union.branchesOf(w.conjunct.Schema)
-		if len(branches) > 0 && branchesNull(w.c, branches, w.verdictOf).declared == nullForbidden {
+		if len(branches) > 0 && branchesNull(w.c, branches, w.verdictOf).asDeclared == nullForbidden {
 			return union, true
 		}
 	}

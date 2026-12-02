@@ -286,7 +286,7 @@ func aliasBounds(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 // or a restriction its format names, says of null what an alias keeping
 // nothing does.
 func scalarBase(loweringContext lowering.Ctx, schema *statement.Schema, placement nodePlacement, target ir.TypeID) ir.TypeRef {
-	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(placement.positionOrSchema(schema))).ref(loweringContext, target)
+	return nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(placement.positionOrSchema(schema))).ref(loweringContext, target)
 }
 
 // aliasHomes returns the homes of the alias over target hoisted for schema,
