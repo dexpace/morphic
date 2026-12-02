@@ -41,7 +41,8 @@ type IDDeclarations struct {
 	paths PathLog
 }
 
-// Visit records the identity v declares, if any, and asks for v's children.
+// Visit records the identity value declares, if any, and asks for value's
+// children.
 func (d *IDDeclarations) Visit(value reflect.Value, at WalkPath) bool {
 	if class, id, declares := d.ids.DeclaredIDOf(value); declares && id != "" {
 		d.list = appendGrowing(d.list, IDDeclaration{Class: class, ID: id})
@@ -75,10 +76,10 @@ type IDReader struct {
 	fieldOf func(reflect.Type) idField
 }
 
-// DeclaredIDOf returns the class of ID v declares for itself, that ID, and
-// whether v declares one at all: a field named ID that v's own struct type
-// declares, of a named string type. A field an embedded struct promotes is that
-// struct's declaration, not v's.
+// DeclaredIDOf returns the class of ID value declares for itself, that ID, and
+// whether value declares one at all: a field named ID that value's own struct
+// type declares, of a named string type. A field an embedded struct promotes is
+// that struct's declaration, not value's.
 //
 // An empty ID is reported with declares true, so a checker can flag it where
 // [IDDeclarations] drops it. A value that is no such struct, a pointer, a
@@ -125,7 +126,7 @@ func (f idField) declares() bool {
 	return f.class != nil
 }
 
-// of returns the identity v, a value of the type f was read off, declares.
+// of returns the identity value, a value of the type f was read off, declares.
 func (f idField) of(value reflect.Value) string {
 	return value.Field(f.index).String()
 }

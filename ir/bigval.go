@@ -19,14 +19,14 @@ import (
 // untouched — so a stored value round-trips through JSON unchanged.
 type BigVal string
 
-// NewBigVal validates s as a decimal or scientific-notation numeric literal and
-// returns it in canonical JSON form. It rejects the empty string, hex, a
+// NewBigVal validates text as a decimal or scientific-notation numeric literal
+// and returns it in canonical JSON form. It rejects the empty string, hex, a
 // binary (p/P) exponent, NaN and infinities with [ErrNotDecimal], and a nonzero
 // value whose leading digit carries a power of ten past [MaxDecimalExp] with
 // [ErrExponentRange]. It never rounds or reformats the significant digits: a
-// high-precision decimal and an exponential literal are preserved verbatim,
-// and only JSON-invalid affixes are normalized. A literal in JSON form already
-// is returned as it is, allocating nothing.
+// high-precision decimal and an exponential literal are preserved verbatim, and
+// only JSON-invalid affixes are normalized. A literal in JSON form already is
+// returned as it is, allocating nothing.
 func NewBigVal(text string) (BigVal, error) {
 	decimalLiteral, _, err := readDecimal(text)
 	if err != nil {
@@ -38,7 +38,7 @@ func NewBigVal(text string) (BigVal, error) {
 	return BigVal(jsonSpelling(decimalLiteral)), nil
 }
 
-// spelledForJSON reports whether s, the text l was scanned from, is what
+// spelledForJSON reports whether text, the text l was scanned from, is what
 // jsonSpelling makes of l already: no leading "+", an integer part that is "0"
 // or opens with another digit, and a point only where digits follow it. Those
 // are the only affixes jsonSpelling rewrites, and it keeps every other part as

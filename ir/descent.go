@@ -22,9 +22,10 @@ type descentRef struct {
 	n   int
 }
 
-// enter records that the traversal is inside ptr, with the slice length n, and
-// reports true. It reports false without recording when the traversal already
-// is: the reference contains itself, and entering it again would never end.
+// enter records that the traversal is inside ptr, whose slice length is length,
+// and reports true. It reports false without recording when the traversal
+// already is: the reference contains itself, and entering it again would never
+// end.
 func (d *descent) enter(ptr any, length int) bool {
 	for _, descentRef := range d.inside {
 		if descentRef.ptr == ptr && descentRef.n == length {

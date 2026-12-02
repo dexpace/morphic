@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// isAbsoluteURI reports whether s is an RFC 3986 URI with a scheme. The bytes
-// are scanned first, since url.Parse accepts what the grammar does not (a
+// isAbsoluteURI reports whether text is an RFC 3986 URI with a scheme. The
+// bytes are scanned first, since url.Parse accepts what the grammar does not (a
 // space, a brace, a non-ASCII byte). The scan and ipLiteralPlaced own the
 // characters and where brackets sit; url.Parse owns the structure and the
 // IP-literal's content. An IPvFuture host ([v1.x]) is refused, since url.Parse
@@ -24,7 +24,7 @@ func isAbsoluteURI(text string) bool {
 	return err == nil && parsed.Scheme != ""
 }
 
-// uriBytesValid reports whether s is a scheme, a colon and then a tail
+// uriBytesValid reports whether text is a scheme, a colon and then a tail
 // uriTailValid admits.
 func uriBytesValid(text string) bool {
 	if text == "" || !isLetter(text[0]) {
@@ -94,16 +94,16 @@ func ipLiteralPlaced(authority string) bool {
 		(end == len(host)-1 || host[end+1] == ':')
 }
 
-// isLetter reports whether c is an ASCII letter.
+// isLetter reports whether character is an ASCII letter.
 func isLetter(character byte) bool {
 	return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
 }
 
-// isDigit reports whether c is an ASCII decimal digit.
+// isDigit reports whether character is an ASCII decimal digit.
 func isDigit(character byte) bool { return character >= '0' && character <= '9' }
 
-// parses reports whether s is a time in layout. Calendar fields are checked, so
-// 2024-02-30 is refused.
+// parses reports whether text is a time in layout. Calendar fields are
+// checked, so 2024-02-30 is refused.
 func parses(layout, text string) bool {
 	_, err := time.Parse(layout, text)
 	return err == nil
@@ -113,7 +113,7 @@ func parses(layout, text string) bool {
 // hexadecimal digits and four hyphens.
 const uuidLength = 36
 
-// isUUID reports whether s is the 8-4-4-4-12 hexadecimal form.
+// isUUID reports whether text is the 8-4-4-4-12 hexadecimal form.
 func isUUID(text string) bool {
 	if len(text) != uuidLength {
 		return false
@@ -133,13 +133,13 @@ func isUUID(text string) bool {
 	return true
 }
 
-// isHex reports whether c is a hexadecimal digit.
+// isHex reports whether character is a hexadecimal digit.
 func isHex(character byte) bool {
 	return isDigit(character) || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'
 }
 
-// isDuration reports whether s is an ISO 8601 duration as RFC 3339 Appendix A
-// writes it: P, then a week count alone, or a date part and a time part, each
+// isDuration reports whether text is an ISO 8601 duration as RFC 3339 Appendix
+// A writes it: P, then a week count alone, or a date part and a time part, each
 // a run of consecutive designators from years to days and from hours to
 // seconds, at least one present.
 func isDuration(text string) bool {
@@ -157,7 +157,7 @@ func isDuration(text string) bool {
 	return consecutiveDesignators(datePart, "YMD") && consecutiveDesignators(timePart, "HMS")
 }
 
-// consecutiveDesignators reports whether s is empty or a run of digit-led
+// consecutiveDesignators reports whether text is empty or a run of digit-led
 // designators each following the previous in order, starting anywhere.
 func consecutiveDesignators(text, order string) bool {
 	next := 0
@@ -176,7 +176,7 @@ func consecutiveDesignators(text, order string) bool {
 	return true
 }
 
-// isDigitRun reports whether s is a non-empty run of decimal digits.
+// isDigitRun reports whether text is a non-empty run of decimal digits.
 func isDigitRun(text string) bool {
 	return text != "" && strings.IndexFunc(text, func(character rune) bool { return character < '0' || character > '9' }) < 0
 }

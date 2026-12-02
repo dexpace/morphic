@@ -67,9 +67,10 @@ func (c *idCounts) scan(list []declaredID, root any) []declaredID {
 	return list
 }
 
-// enter appends to list the ID v declares, if any, and queues what v holds that
-// can declare one. No IR type holds an array, or an interface below a node an
-// edit copies, which TestEditor_CopiesEveryIRTypeWhole holds the IR to.
+// enter appends to list the ID value declares, if any, and queues what value
+// holds that can declare one. No IR type holds an array, or an interface below
+// a node an edit copies, which TestEditor_CopiesEveryIRTypeWhole holds the IR
+// to.
 func (c *idCounts) enter(list []declaredID, value reflect.Value) []declaredID {
 	c.entered++
 	switch value.Kind() {
@@ -165,7 +166,7 @@ func compareDeclared(a, b declaredID) int {
 	return cmp.Compare(a.id, b.id)
 }
 
-// clause says how often the node an update ends with declares declaredIDValue,
+// clause says how often the node an update ends with declares declaredID,
 // against how often from, the node it is held to, does.
 func (n idCount) clause(declaredID declaredID, from string) string {
 	if n.node == 0 {

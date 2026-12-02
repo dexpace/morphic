@@ -64,10 +64,10 @@ type Provenance struct {
 	Inferred Inferred `json:"inferred,omitempty"`
 }
 
-// InTable reports whether p.Source addresses one of a source table's n entries,
-// or is NoSource, the one value outside every table the IR declares. It is the
-// test each holder of a table applies to what indexes it, so none reads the
-// sentinel apart from the others.
+// InTable reports whether p.Source addresses one of a source table's count
+// entries, or is NoSource, the one value outside every table the IR declares.
+// It is the test each holder of a table applies to what indexes it, so none
+// reads the sentinel apart from the others.
 func (p Provenance) InTable(count int) bool {
 	return p.Source == NoSource || 0 <= p.Source && p.Source < count
 }
@@ -237,9 +237,9 @@ func HasError(diags []Diagnostic) bool {
 }
 
 // FirstOutsideTable returns the first diagnostic in diags whose provenance
-// indexes none of a source table's n entries (Provenance.InTable) and true, or
-// the zero Diagnostic and false if each indexes one. A holder of a table asks
-// it of the findings that will be read against the table.
+// indexes none of a source table's count entries (Provenance.InTable) and true,
+// or the zero Diagnostic and false if each indexes one. A holder of a table
+// asks it of the findings that will be read against the table.
 func FirstOutsideTable(diags []Diagnostic, count int) (Diagnostic, bool) {
 	i := slices.IndexFunc(diags, func(diagnostic Diagnostic) bool { return !diagnostic.Provenance.InTable(count) })
 	if i < 0 {

@@ -9,11 +9,11 @@ import (
 	"slices"
 )
 
-// TypeEdges returns the type IDs td refers to, in the order [WalkValues]
-// reaches them, apart from td's own ID. A self-reference counts and an empty
-// target does not. It yields bare IDs, inventing no Nullable bit, and covers
-// discriminator targets and a value's ref and constructor types, but no
-// [DocRef] or [EntityRef]. A nil or typed-nil td yields nothing.
+// TypeEdges returns the type IDs typeDef refers to, in the order [WalkValues]
+// reaches them, apart from typeDef's own ID. A self-reference counts and an
+// empty target does not. It yields bare IDs, inventing no Nullable bit, and
+// covers discriminator targets and a value's ref and constructor types, but no
+// [DocRef] or [EntityRef]. A nil or typed-nil typeDef yields nothing.
 //
 // A pointer two fields share is followed from each, as in WalkValues, and a
 // cycle is cut. It enters values no deeper than [MaxWalkDepth] and no more than
@@ -70,8 +70,8 @@ func (w *edgeWalk) refs(rs []TypeRef) {
 	}
 }
 
-// def yields td's edges: the part common to every kind, then the kind's own
-// fields.
+// def yields typeDef's edges: the part common to every kind, then the kind's
+// own fields.
 func (w *edgeWalk) def(typeDef TypeDef) {
 	w.common(typeDef.Common())
 	switch t := typeDef.(type) {

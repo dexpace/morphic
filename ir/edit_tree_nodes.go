@@ -115,7 +115,7 @@ func (t *serviceTree) indexGroups(parent *treeNode, groups []OperationGroup, dep
 	treeRead.path.leave()
 }
 
-// indexOperations reads the operations of the group treeNodeValue, a step each.
+// indexOperations reads the operations of the group treeNode, a step each.
 func (t *serviceTree) indexOperations(treeNode *treeNode, operations []Operation, treeRead *treeRead) {
 	for j := range operations {
 		if !treeRead.steps.take() {
@@ -161,7 +161,7 @@ func (n *treeNode) held() bool {
 	return true
 }
 
-// touch records that the edit wrote treeNodeValue: the list holding it, and
+// touch records that the edit wrote treeNode: the list holding it, and
 // each list on the path to it, no longer shows what the edit holds.
 func (t *serviceTree) touch(treeNode *treeNode) {
 	for treeNode := treeNode; treeNode != nil; treeNode = treeNode.parent { // no deeper than index reads, which MaxGroupDepth bounds
@@ -170,7 +170,7 @@ func (t *serviceTree) touch(treeNode *treeNode) {
 	}
 }
 
-// remove records that the edit removed treeNodeValue, which the next build of
+// remove records that the edit removed treeNode, which the next build of
 // the list holding it drops.
 func (t *serviceTree) remove(treeNode *treeNode) {
 	treeNode.removed = true
@@ -184,7 +184,7 @@ func (t *serviceTree) settle(out *Document) {
 	}
 }
 
-// serviceOf returns treeNodeValue's service as the edit holds it, building what
+// serviceOf returns treeNode's service as the edit holds it, building what
 // is stale in it first.
 func (t *serviceTree) serviceOf(treeNode *treeNode) Service {
 	if treeNode.groups.stale {
@@ -195,7 +195,7 @@ func (t *serviceTree) serviceOf(treeNode *treeNode) Service {
 	return *treeNode.service
 }
 
-// groupOf returns treeNodeValue's group as the edit holds it, building what is
+// groupOf returns node's group as the edit holds it, building what is
 // stale in it first. It recurses no deeper than index read, which MaxGroupDepth
 // bounds.
 func (t *serviceTree) groupOf(node *treeNode) OperationGroup {
