@@ -13,10 +13,9 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 )
 
-// Discriminator is a discriminator object a schema the walks read writes: where
-// it is written, and its node. The walks meet one wherever the grammar reads a
-// schema, a field whose content no model holds included, as they bind its
-// mapping values there (mappingsOf).
+// Discriminator is a discriminator object a schema the walks read writes. The
+// walks meet one wherever the grammar reads a schema, a field whose content no
+// model holds included.
 type Discriminator struct {
 	At   DocumentPointer
 	Node *yaml.Node
@@ -45,8 +44,8 @@ func (d Discriminators) Within(pointer jsontext.Pointer) Discriminators {
 	return out
 }
 
-// noteDiscriminator notes the discriminator object the schema node, read at
-// at, writes, a mapping alone, and the first node a walk met it at.
+// noteDiscriminator notes the discriminator mapping the schema node at at
+// writes, keeping the first node a walk met it at.
 func (w *finder) noteDiscriminator(view *nodeview.View, node *yaml.Node, at DocumentPointer) {
 	discriminatorNode := nodeview.Deref(view.ChildByToken(node, "discriminator"))
 	if discriminatorNode == nil || discriminatorNode.Kind != yaml.MappingNode {
