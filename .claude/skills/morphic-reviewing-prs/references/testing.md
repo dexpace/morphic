@@ -152,13 +152,14 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   #1140. A nil check before a nil-safe library getter had nothing to pin, while the same check
   beside it kept a test from panicking (#742, #1189).
 
-## Judge a guard's mutant by its whole suite, and keep one that only cost tests notice
+## Count cost tests in a mutant's run, and keep a guard that only they notice
 `guard-only-a-cost-test-notices`
 
-- **Rule.** A revert or mutant survives only by passing the owning package's whole suite, cost tests
-  included: `go test -count=1 -timeout=30m ./<package>`, never a `-run` subset. Cost is an
-  outcome: a guard whose removal only a cost test notices is an optimization. It stays, a comment
-  at its line says so, and it is held as
+- **Rule.** A revert or mutant survives only by passing the run
+  `.claude/skills/morphic-verifying-changes/references/mutation.md#mutation-survivor-scope` names,
+  with `-count=1 -timeout=30m` and never a `-run` subset: cost is an outcome, so cost tests count.
+  A guard whose removal only a cost test notices is an optimization. It stays, a comment at its
+  line says so, and it is held as
   `.claude/skills/morphic-measuring-performance/references/cost-tests.md#counting-seam-for-optimizations`
   says. Without a cost test, grow its input by
   `.claude/skills/morphic-measuring-performance/references/finding-cost.md#grow-each-dimension-alone`
