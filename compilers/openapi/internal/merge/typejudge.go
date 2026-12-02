@@ -6,7 +6,6 @@ package merge
 import (
 	"reflect"
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
@@ -104,13 +103,6 @@ func valueAdmission(r registry) *ir.ValueAdmissionReader {
 		return r.admission
 	}
 	return NewFoldValueAdmissionReader(r.resolve, ir.NewAliasChainIndex(r.resolve))
-}
-
-// chainReadings returns the readings r reads alias chains through: the
-// run's, or, for a registry naming none, readings of its own over resolve,
-// which read each chain afresh.
-func (r registry) chainReadings() *AliasChainReadings {
-	return chainsAsking(r, nil)
 }
 
 // declarationSites is where the two declarations a judgment compares were
@@ -420,7 +412,7 @@ func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, de
 		own, exact := sourceAdmission(j.sites.walk, td.Common().Provenance, other)
 		return instanceRelation(own, exact, instanceAdmission{admits: true}, structureAddsNothingBeyondBase(td, carried), otherWhole)
 	}
-	below, read := chainsAsking(j.registry, j.sites.walk).admissionThrough(scalar.Base.Target, other)
+	below, read := j.registry.chainReadings(j.sites.walk).admissionThrough(scalar.Base.Target, other)
 	if !read {
 		return relUndecided
 	}
@@ -474,14 +466,15 @@ func narrowerUnlessSaid(saysNothing bool) relation {
 	return secondTypeIsNarrower
 }
 
-// chainsAsking returns the readings registryValue reads alias chains
-// through: the run's, or, for a registry naming none, readings of its own over
-// resolve, asking walk whether a site admits an instance of a kind.
-func chainsAsking(registryValue registry, walk FieldDeclarationContext) *AliasChainReadings {
-	if registryValue.readings != nil {
-		return registryValue.readings
+// chainReadings returns the readings r reads alias chains through: the
+// run's, or, for a registry naming none, readings of its own over resolve,
+// which read each chain afresh, asking walk whether a site admits an instance
+// of a kind, nil where no question asks it.
+func (r registry) chainReadings(walk FieldDeclarationContext) *AliasChainReadings {
+	if r.readings != nil {
+		return r.readings
 	}
-	return NewAliasChainReadings(registryValue.resolve, ir.NewAliasChainIndex(registryValue.resolve), walk)
+	return NewAliasChainReadings(r.resolve, ir.NewAliasChainIndex(r.resolve), walk)
 }
 
 // sourceAdmission is what the source written at at admits of the instances of
@@ -529,10 +522,11 @@ func nodeInstance(td ir.TypeDef) JSONInstanceKind {
 		return InstanceBoolean
 	case lit.Value.Kind == ir.ValueNull:
 		return InstanceNull
-	case lit.Value.Kind == ir.ValueNumber && strings.ContainsAny(string(lit.Value.Number), ".eE"):
-		return InstanceNumber
 	case lit.Value.Kind == ir.ValueNumber:
-		return InstanceInteger
+		if kinds, _ := typeformat.KindsOfValue(lit.Value); kinds == typeformat.InstanceInteger {
+			return InstanceInteger
+		}
+		return InstanceNumber
 	default:
 		return InstanceString
 	}
@@ -623,7 +617,7 @@ func (r registry) unaliased(td ir.TypeDef) ir.TypeDef {
 	if !alias || scalar.Base == nil {
 		return td
 	}
-	return r.chainReadings().endOf(scalar)
+	return r.chainReadings(nil).endOf(scalar)
 }
 
 // againstKind judges td, which ends in no primitive kind and is no structure
@@ -914,7 +908,7 @@ func (r registry) topAt(td ir.TypeDef, depth int) bool {
 	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar, depth == 0) {
 		return false
 	}
-	top, read := r.chainReadings().top.AnswerFor(scalar.Base.Target)
+	top, read := r.chainReadings(nil).top.AnswerFor(scalar.Base.Target)
 	return read && top
 }
 
@@ -1289,7 +1283,7 @@ func formatAgainst(f string, valueKindValue valueKind) relation {
 // (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber literal
 // spans integer, number, float and decimal.
 func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
-	link := r.kindLinkFrom(ref.Target)
+	link := r.chainReadings(nil).kindAt(ref.Target)
 	primitive, enum, ok := kindLinkAtEnd(r.resolve, link.end)
 	switch {
 	case !ok:
@@ -1299,12 +1293,6 @@ func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
 	default:
 		return kindUnder(link.encoding, primitive), true
 	}
-}
-
-// kindLinkFrom is where the kind walk from id ends, as the run's readings
-// answer it (AliasChainReadings.kindAt).
-func (r registry) kindLinkFrom(id ir.TypeID) kindLink {
-	return r.chainReadings().kindAt(id)
 }
 
 // spelledIn reports whether JSON writes a value of primitiveKind as an instance

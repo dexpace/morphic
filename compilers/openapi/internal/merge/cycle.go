@@ -124,9 +124,7 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 	written := inWrittenOrder(&merger, decls)
 	wire := written[0].property.WireName
 	field := composedMember(merger.IDs, members[0].m, wire)
-	valueSites := map[string]ir.Provenance{}
-	merger.valueSites = valueSites
-	merged, diags := merger.foldAt(written, field, assembledFrom(written))
+	merged, valueSites, diags := merger.foldAt(written, field, assembledFrom(written))
 	merger.discardDropped(written, merged)
 	assembled, typeSites := assembledFrom(written), merger.typeSites(merged, written)
 	for _, member := range members {

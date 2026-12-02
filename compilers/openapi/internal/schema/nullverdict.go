@@ -43,10 +43,11 @@ func nullVerdictStore(loweringContext lowering.Ctx) *nullVerdicts {
 }
 
 // nullVerdictOf returns what st says of null, settled once a run in dependency
-// order (nullWalk): a function of st's own keywords, read in the dialect of the
-// document holding it, and of the verdicts of the schemas it reads for null
-// (nullReadsOf), so it is the same whichever site asks first. No depth cuts
-// it. A nil st says nothing.
+// order (walkComponents): a function of st's own keywords, read in the dialect
+// of the document holding it, and of the verdicts of the schemas it reads for
+// null (nullReadsOf), so it is the same whichever site asks first. No depth
+// cuts it, and the walk recurses only through a union reading, once
+// (settleUnionNull). A nil st says nothing.
 func nullVerdictOf(loweringContext lowering.Ctx, st *statement.Statement) nullReading {
 	if st == nil {
 		return nullReadingAlike(nullSilent)
@@ -55,8 +56,12 @@ func nullVerdictOf(loweringContext lowering.Ctx, st *statement.Statement) nullRe
 	if verdict, ok := store.of[st]; ok {
 		return verdict
 	}
-	walk := nullWalk{c: loweringContext, store: store, index: map[*statement.Statement]int{}}
-	walk.run(st)
+	walkComponents(st,
+		func(next *statement.Statement) []*statement.Statement { return nullReadsOf(loweringContext, next) },
+		func(next *statement.Statement) bool { _, settled := store.of[next]; return settled },
+		func(component closedComponent[*statement.Statement]) {
+			settleNullComponent(loweringContext, store, component)
+		})
 	return store.of[st]
 }
 
@@ -128,98 +133,20 @@ func nullReadsOf(loweringContext lowering.Ctx, st *statement.Statement) []*state
 	return out
 }
 
-// nullWalk is one walk settling the verdicts a first ask needs, by Tarjan's
-// strongly connected components over the edges nullReadsOf gives, on stacks of
-// its own: it recurses only through a union reading, once (settleUnionNull),
-// and visits each statement it has not settled and each of its edges once, so
-// the schemas the run reads bound it. A component is settled when its root
-// closes, every component it reads settled before it.
-type nullWalk struct {
-	c      lowering.Ctx
-	store  *nullVerdicts
-	index  map[*statement.Statement]int
-	low    []int
-	open   []*statement.Statement
-	frames []nullFrame
-}
-
-// nullFrame is one statement the walk is inside: its place in the order
-// visited, its edges, and the next one to follow.
-type nullFrame struct {
-	st    *statement.Statement
-	at    int
-	edges []*statement.Statement
-	next  int
-}
-
-// run walks from root. Each pass of the loop follows one edge or leaves one
-// statement, so it ends after the statements and edges reached, twice over.
-func (w *nullWalk) run(root *statement.Statement) {
-	w.enter(root)
-	for len(w.frames) > 0 {
-		top := len(w.frames) - 1
-		if frame := &w.frames[top]; frame.next < len(frame.edges) {
-			next := frame.edges[frame.next]
-			frame.next++
-			w.follow(frame.at, next)
-			continue
-		}
-		frame := w.frames[top]
-		w.frames = w.frames[:top]
-		if top > 0 {
-			parent := w.frames[top-1].at
-			w.low[parent] = min(w.low[parent], w.low[frame.at])
-		}
-		if w.low[frame.at] == frame.at {
-			w.settle(&frame)
-		}
-	}
-}
-
-// enter visits st: it is given the next place in the order, pushed open, and
-// its edges read.
-func (w *nullWalk) enter(st *statement.Statement) {
-	at := len(w.low)
-	w.index[st] = at
-	w.low = append(w.low, at)
-	w.open = append(w.open, st)
-	w.frames = append(w.frames, nullFrame{st: st, at: at, edges: nullReadsOf(w.c, st)})
-}
-
-// follow takes the edge from the statement at place from to next: settled
-// already, there is nothing to walk; unvisited, it is entered; still open, it
-// is on from's component.
-func (w *nullWalk) follow(from int, next *statement.Statement) {
-	if _, settled := w.store.of[next]; settled {
-		return
-	}
-	at, seen := w.index[next]
-	if !seen {
-		w.enter(next)
-		return
-	}
-	w.low[from] = min(w.low[from], at)
-}
-
-// settle pops the component whose root is frame's statement and records each
-// member's verdict: one holding more than one statement, or one reading
-// itself, is a cycle (settleNullCycle); any other is read once over its edges,
-// each settled.
-func (w *nullWalk) settle(frame *nullFrame) {
-	from := len(w.open) - 1
-	for w.open[from] != frame.st {
-		from--
-	}
-	members := w.open[from:]
-	if len(members) > 1 || slices.Contains(frame.edges, frame.st) {
-		settleNullCycle(w.c, w.store, members)
+// settleNullComponent records the verdict of each member of component, a
+// component nullVerdictOf's walk closed: one holding more than one statement,
+// or one reading itself, is a cycle (settleNullCycle); any other is read once
+// over its edges, each settled. Each member's union is read last.
+func settleNullComponent(loweringContext lowering.Ctx, store *nullVerdicts, component closedComponent[*statement.Statement]) {
+	if component.cyclic {
+		settleNullCycle(loweringContext, store, component.members)
 	} else {
-		w.store.of[frame.st] = readNullCounted(w.c, w.store, frame.st, w.store.settled)
+		root := component.members[0]
+		store.of[root] = readNullCounted(loweringContext, store, root, store.settled)
 	}
-	for _, st := range members {
-		settleUnionNull(w.c, w.store, st)
+	for _, st := range component.members {
+		settleUnionNull(loweringContext, store, st)
 	}
-	w.open = w.open[:from]
 }
 
 // settleUnionNull reads into the verdict of st, settled in store, what the

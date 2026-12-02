@@ -262,7 +262,10 @@ func TestKindOfValue_NamesEachValuesKind(t *testing.T) {
 		{ir.Value{Kind: ir.ValueObject}, kindObject},
 		{ir.Value{Kind: ir.ValueNumber, Number: "1.0"}, kindInteger},
 		{ir.Value{Kind: ir.ValueNumber, Number: "1.5"}, kindFraction},
-		{ir.Value{Kind: ir.ValueNumber, Number: "1e2"}, kindNumber},
+		// 1e2 is an integer and 1e-2 is not, to a JSON Schema validator's
+		// `type: integer` (Python jsonschema, Draft 2020-12).
+		{ir.Value{Kind: ir.ValueNumber, Number: "1e2"}, kindInteger},
+		{ir.Value{Kind: ir.ValueNumber, Number: "1e-2"}, kindFraction},
 		{ir.Value{Kind: ir.ValueRefKind}, 0},
 		{ir.Value{Kind: ir.ValueConstructor}, 0},
 		{ir.Value{Kind: ir.ValueInfinity}, 0},

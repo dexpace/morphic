@@ -76,27 +76,20 @@ func beyondItems(constraints *ir.Constraints) bool {
 }
 
 // beyondMemberValues reports whether constraints holds a bound that applies to
-// no kind of value memberKinds lets an enum of valueType hold: the length and
-// pattern bounds apply to text and bytes, the numeric ones to numbers, and none
-// to a bool or a null. An undeclared valueType is not asked, as
+// no kind of value memberKinds lets an enum of valueType hold
+// (ir.ConstraintKeyword.Binds): the length and pattern bounds apply to text and
+// bytes, the numeric ones to numbers, and none to a bool or a null, and an
+// enum holds no list or object. An undeclared valueType is not asked, as
 // checkPrimitiveKinds reports it.
 func beyondMemberValues(valueType ir.PrimitiveKind, constraints *ir.Constraints) bool {
 	if constraints == nil || !valueType.Valid() {
 		return false
 	}
-	admitted, rest := memberKinds[valueType], *constraints
-	if slices.ContainsFunc(admitted, isTextKind) {
-		rest.MinLength, rest.MaxLength, rest.Pattern, rest.PatternMessage = nil, nil, "", ""
+	admitted := memberKinds[valueType]
+	for keyword := range ir.ConstraintKeywords() {
+		if constraints.SetsKeyword(keyword) && !slices.ContainsFunc(admitted, keyword.Binds) {
+			return true
+		}
 	}
-	if slices.Contains(admitted, ir.ValueNumber) {
-		rest.Min, rest.Max, rest.ExclusiveMin, rest.ExclusiveMax = nil, nil, nil, nil
-		rest.MultipleOf, rest.Precision, rest.Scale = nil, nil, nil
-	}
-	return rest != ir.Constraints{}
-}
-
-// isTextKind reports whether kind is a value the length and pattern bounds
-// apply to: a string, a symbol or bytes.
-func isTextKind(kind ir.ValueKind) bool {
-	return kind == ir.ValueString || kind == ir.ValueSymbol || kind == ir.ValueBytes
+	return constraints.UniqueItems
 }

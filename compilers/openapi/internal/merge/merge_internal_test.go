@@ -80,7 +80,7 @@ type stubbed struct {
 
 // fold is Merger.fold, recording what it reports.
 func (s *stubbed) fold(decls []declaration) ir.Property {
-	merged, diags := s.Merger.fold(decls)
+	merged, _, diags := s.Merger.fold(decls)
 	*s.recorded = append(*s.recorded, diags...)
 	return merged
 }

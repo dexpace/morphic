@@ -137,8 +137,10 @@ var callShapeBaseline = map[string]map[string]int{
 	"stronglyconnected": {
 		// What a Search asks of the graph its Visitor reads and tells of each
 		// vertex it leaves and each component it closes, ir's composition walk
-		// the visitor: traversal callbacks.
-		"ir": 3,
+		// and value admission walk, and the schema package's one component
+		// walk, the visitors: traversal callbacks.
+		"compilers/openapi/internal/schema": 3,
+		"ir":                                6,
 	},
 	"engine/internal/atomicfile": {
 		// Replace calls the fill it is handed before it returns: an immediate
@@ -160,14 +162,14 @@ var callShapeBaseline = map[string]map[string]int{
 	"ir": {
 		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
 		// ir.AliasChainIndex and an ir.ValueAdmissionReader read their types
-		// through, and the steps and joins an ir.AliasChainAnswers and an
-		// ir.AliasChainSegmentJoins are built of, operation's and pass's run
-		// readings among them: designed seams (GitHub #1478). And the fold's
+		// through, and the steps an ir.AliasChainAnswers is built of,
+		// operation's and pass's run readings among them: designed seams
+		// (GitHub #1478). And the fold's
 		// ir.SourceFormatAdmissions, which the reader asks what ir
 		// cannot read: an immediate callback (GitHub #2208).
 		"compilers/openapi":                     2,
 		"compilers/openapi/internal/convention": 2,
-		"compilers/openapi/internal/merge":      16,
+		"compilers/openapi/internal/merge":      12,
 		"compilers/openapi/internal/operation":  2,
 		"compilers/openapi/internal/promotion":  1,
 		"compilers/openapi/internal/schema":     3,

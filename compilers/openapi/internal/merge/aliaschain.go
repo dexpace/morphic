@@ -4,8 +4,6 @@
 package merge
 
 import (
-	"slices"
-
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
@@ -30,29 +28,32 @@ type AliasChainReadings struct {
 	// beyond their Bases (standsFor).
 	top     *ir.AliasChainAnswers[bool]
 	bounded *ir.AliasChainAnswers[typeformat.JSONInstanceKinds]
-	adds    *ir.AliasChainSegmentJoins[aliasAdds]
+	adds    *segmentJoins[aliasAdds]
 	// admits holds, by kind of instance, what a chain's aliases say of an
 	// instance of that kind (admissionThrough), each built on first use.
 	admits [InstanceNull + 1]*ir.AliasChainAnswers[instanceAdmission]
-	// kinds is where the kind walk from each type ends, by the type it starts
-	// at (registry.kindOf), and views the joins view reads.
-	kinds map[ir.TypeID]kindLink
-	views *ir.AliasChainSegmentJoins[aliasView]
+	// kinds answers where the kind walk from each type ends (registry.kindOf),
+	// and views joins what view reads.
+	kinds *ir.AliasChainAnswers[kindLink]
+	views *segmentJoins[aliasView]
 }
 
 // NewAliasChainReadings returns the readings of the chains index reads,
 // reading every type through node, the lookup index is built over, and asking
 // walk whether a site admits an instance of a kind.
 func NewAliasChainReadings(node func(ir.TypeID) (ir.TypeDef, bool), index *ir.AliasChainIndex, walk FieldDeclarationContext) *AliasChainReadings {
-	readings := &AliasChainReadings{node: node, index: index, walk: walk, kinds: map[ir.TypeID]kindLink{}}
+	readings := &AliasChainReadings{node: node, index: index, walk: walk}
 	readings.top = ir.NewAliasChainAnswers(index, func(_ ir.TypeID, typeDef ir.TypeDef) bool { return isTop(typeDef) },
 		func(scalar *ir.Scalar, next bool) bool { return next && aliasAddsNothingBeyondBase(scalar, false) })
 	readings.bounded = ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) typeformat.JSONInstanceKinds { return 0 },
 		func(scalar *ir.Scalar, next typeformat.JSONInstanceKinds) typeformat.JSONInstanceKinds {
 			return next | boundKinds(scalar.Constraints)
 		})
-	readings.adds = ir.NewAliasChainSegmentJoins(index, linkAdds, joinAdds)
-	readings.views = ir.NewAliasChainSegmentJoins(index, linkView, joinViews)
+	readings.adds = newSegmentJoins(index, node, linkAdds, joinAdds)
+	readings.views = newSegmentJoins(index, node, linkView, joinViews)
+	readings.kinds = ir.NewAliasChainAnswers(index, kindLinkAtChainEnd, func(scalar *ir.Scalar, next kindLink) kindLink {
+		return kindLinkFrom(node, scalar, next)
+	})
 	return readings
 }
 
@@ -161,51 +162,37 @@ type kindLink struct {
 	encoding *ir.Encoding
 }
 
-// kindAt returns where the kind walk from id ends, each type it passes kept
-// as the start of a walk of its own, so a chain is walked once for the run. A
-// walk meeting a type it passed already, a Scalar with no Base, or one the
-// registry lacks, ends on none.
+// kindAt returns where the kind walk from id ends (kindLinkFrom), each alias
+// it passes answered once for the run. A walk meeting a type it passed
+// already, a Scalar with no Base, or a type the registry lacks, ends on none.
 func (readings *AliasChainReadings) kindAt(id ir.TypeID) kindLink {
-	if link, read := readings.kinds[id]; read {
-		return link
+	link, _ := readings.kinds.AnswerFor(id)
+	return link
+}
+
+// kindLinkAtChainEnd is where the kind walk from typeDef, the type id names
+// at a chain's end, ends: on it, but for a Scalar with no Base, which ends in
+// no kind.
+func kindLinkAtChainEnd(id ir.TypeID, typeDef ir.TypeDef) kindLink {
+	if _, opaque := typeDef.(*ir.Scalar); opaque {
+		return kindLink{}
 	}
-	var path []*ir.Scalar
-	var ids []ir.TypeID
-	onPath := map[ir.TypeID]bool{}
-	end := kindLink{}
-	for {
-		if link, read := readings.kinds[id]; read {
-			end = link
-			break
-		}
-		td, held := readings.node(id)
-		if !held || onPath[id] {
-			break
-		}
-		scalar, isScalar := td.(*ir.Scalar)
-		if !isScalar {
-			end = kindLink{end: id}
-			readings.kinds[id] = end
-			break
-		}
-		if scalar.Base == nil {
-			readings.kinds[id] = kindLink{}
-			break
-		}
-		onPath[id] = true
-		path, ids = append(path, scalar), append(ids, id)
-		id = travelsAs(readings.node, scalar)
+	return kindLink{end: id}
+}
+
+// kindLinkFrom is where the kind walk from the alias scalar ends, next where
+// it ends from scalar's Base: next, or, where scalar's values travel as the
+// type its Encoding's WireType names (travelsAs), that type; scalar's
+// Encoding, where it encodes, is the first met on the way to a type the walk
+// ends on.
+func kindLinkFrom(node func(ir.TypeID) (ir.TypeDef, bool), scalar *ir.Scalar, next kindLink) kindLink {
+	if travels := travelsAs(node, scalar); travels != scalar.Base.Target {
+		next = kindLink{end: travels}
 	}
-	for i, scalar := range slices.Backward(path) {
-		if end.end != "" && scalar.Encoding != nil {
-			end.encoding = scalar.Encoding
-		}
-		readings.kinds[ids[i]] = end
+	if next.end != "" && scalar.Encoding.Encodes() {
+		next.encoding = scalar.Encoding
 	}
-	if len(ids) > 0 {
-		return readings.kinds[ids[0]]
-	}
-	return end
+	return next
 }
 
 // kindLinkAtEnd is what a kind walk reads of the type id it ended on, found

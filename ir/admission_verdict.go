@@ -113,33 +113,11 @@ func intersectionVerdict(bounds ConstraintIntersection, value *Value, depth int,
 	}
 	judged := constraintsVerdict(bounds.AgreedConstraints(), value, depth, patterns)
 	for _, keyword := range bounds.ConflictingKeywords() {
-		if keywordBinds(keyword, value.Kind) {
+		if keyword.Binds(value.Kind) {
 			judged = judged.capped()
 		}
 	}
 	return judged
-}
-
-// keywordBinds reports whether keyword bounds a value of kind: a number's
-// bounds and digits a number, an infinity or NaN, a length or a pattern a
-// text, a length bytes too, an item count a list and a member count an
-// object. Every other kind JSON Schema leaves the keyword to ignore.
-func keywordBinds(keyword ConstraintKeyword, kind ValueKind) bool {
-	switch keyword {
-	case ConstraintKeywordMin, ConstraintKeywordExclusiveMin, ConstraintKeywordMax, ConstraintKeywordExclusiveMax,
-		ConstraintKeywordMultipleOf, ConstraintKeywordPrecision, ConstraintKeywordScale:
-		return kind == ValueNumber || isNonFinite(kind)
-	case ConstraintKeywordMinLength, ConstraintKeywordMaxLength:
-		return kind == ValueString || kind == ValueBytes
-	case ConstraintKeywordPattern, ConstraintKeywordPatternMessage:
-		return kind == ValueString
-	case ConstraintKeywordMinItems, ConstraintKeywordMaxItems:
-		return kind == ValueList
-	case ConstraintKeywordMinProperties, ConstraintKeywordMaxProperties:
-		return kind == ValueObject
-	default:
-		return false
-	}
 }
 
 // ConstraintsAdmit judges value against the keywords of constraints alone, as
@@ -165,7 +143,7 @@ func constraintsVerdict(constraints *Constraints, value *Value, depth int, patte
 	switch value.Kind {
 	case ValueNumber, ValueInfinity, ValueNegativeInfinity, ValueNaN:
 		return numberVerdict(constraints, value)
-	case ValueString:
+	case ValueString, ValueSymbol:
 		judged := verdictOf(within(int64(utf8.RuneCountInString(value.String)), constraints.MinLength, constraints.MaxLength))
 		if constraints.Pattern != "" {
 			judged = judged.and(patternVerdict(constraints.Pattern, value.String, patterns))
@@ -185,7 +163,7 @@ func constraintsVerdict(constraints *Constraints, value *Value, depth int, patte
 		return judged
 	case ValueObject:
 		return verdictOf(within(int64(len(value.Object)), constraints.MinProperties, constraints.MaxProperties))
-	case ValueNull, ValueBool, ValueSymbol, ValueRefKind, ValueConstructor:
+	case ValueNull, ValueBool, ValueRefKind, ValueConstructor:
 		return admitted()
 	default:
 		return admitted()

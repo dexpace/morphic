@@ -13,10 +13,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestFold_RecordsWhereAFieldsOneSourceWritesIt pins what a fold records of a
-// member written nowhere: for each field it takes from one declaration, the
-// place of the first written of those giving the value kept, and nothing for
-// a field none gives. A fold recording no sites records none.
+// TestFold_RecordsWhereAFieldsOneSourceWritesIt pins the value sites a fold
+// returns for a member written nowhere: for each field it takes from one
+// declaration, the place of the first written of those giving the value kept,
+// and nothing for a field none gives. A fold taking no field from one
+// declaration returns none.
 func TestFold_RecordsWhereAFieldsOneSourceWritesIt(t *testing.T) {
 	t.Parallel()
 	described := func(pointer, description string) declaration {
@@ -27,16 +28,15 @@ func TestFold_RecordsWhereAFieldsOneSourceWritesIt(t *testing.T) {
 	decls := []declaration{described("/D/p", "other"), described("/A/p", "kept"), described("/B/p", "kept")}
 
 	stubbed, _ := stubMerger(membersRegistry())
-	stubbed.valueSites = map[string]ir.Provenance{}
-	_, _ = stubbed.foldAt(decls, "/M/allOf/properties/p", nil)
+	_, valueSites, _ := stubbed.foldAt(decls, "/M/allOf/properties/p", nil)
 
-	require.Contains(t, stubbed.valueSites, "description")
-	assert.Equal(t, "/A/p", string(stubbed.valueSites["description"].Pointer), "the first written of the two giving it, not the last, which the field keeps")
-	assert.NotContains(t, stubbed.valueSites, "title", "a field no declaration gives")
+	require.Contains(t, valueSites, "description")
+	assert.Equal(t, "/A/p", string(valueSites["description"].Pointer), "the first written of the two giving it, not the last, which the field keeps")
+	assert.NotContains(t, valueSites, "title", "a field no declaration gives")
 
-	quiet, _ := stubMerger(membersRegistry())
-	_, _ = quiet.foldAt(decls, "/M/allOf/properties/p", nil)
-	assert.Nil(t, quiet.valueSites, "a fold recording no sites")
+	plain := []declaration{described("/A/p", ""), described("/B/p", "")}
+	_, none, _ := stubbed.foldAt(plain, "/M/allOf/properties/p", nil)
+	assert.Nil(t, none, "a fold taking no field from one declaration")
 }
 
 // TestFold_PlacesAFieldWhereItsOneSourceWritesIt pins where a report about a

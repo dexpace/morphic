@@ -45,6 +45,27 @@ func TestKindOf_CyclicBaseChainTerminates(t *testing.T) {
 	assert.False(t, ok, "a cyclic base chain terminates without resolving")
 }
 
+// TestKindOf_ReadsTheFirstEncodingThatEncodes pins the encoding a kind walk
+// reads a primitive under: the nearest alias's whose Encoding names a scheme
+// (ir.Encoding.Encodes), so one stating only a media type, which says what the
+// value holds and not how it is written, leaves a farther alias's format in
+// force, and the chain reads as the held format alone.
+func TestKindOf_ReadsTheFirstEncodingThatEncodes(t *testing.T) {
+	t.Parallel()
+	str := ir.TypeRef{Target: "type/primitive/string"}
+	formatted := ir.TypeRef{Target: "type/formatted"}
+	stubbed, _ := stubMerger(map[ir.TypeID]ir.TypeDef{
+		"type/primitive/string": &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString},
+		"type/formatted":        &ir.Scalar{ID: "type/formatted", Base: &str, Encoding: &ir.Encoding{Name: "time"}},
+		"type/media":            &ir.Scalar{ID: "type/media", Base: &formatted, Encoding: &ir.Encoding{MediaType: "text/plain"}},
+	})
+	for _, id := range []ir.TypeID{"type/formatted", "type/media"} {
+		kind, ok := judge(stubbed).kindOf(ir.TypeRef{Target: id})
+		require.True(t, ok, "%s", id)
+		assert.Equal(t, valueKind{primitive: ir.PrimitiveString, format: "time"}, kind, "%s", id)
+	}
+}
+
 func TestClassify_AnUnresolvableTargetIsUnrelated(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(map[ir.TypeID]ir.TypeDef{

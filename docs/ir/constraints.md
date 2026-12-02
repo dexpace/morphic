@@ -56,8 +56,9 @@ count beside such an entry bounds nothing less than the entry does.
 
 Each bound applies to values of one kind and admits every value of another, as JSON Schema's do:
 `Min`, `Max`, `ExclusiveMin`, `ExclusiveMax`, `MultipleOf`, `Precision` and `Scale` to numbers,
-`MinLength`, `MaxLength` and `Pattern` to strings and bytes, `MinItems`, `MaxItems` and
-`UniqueItems` to lists and tuples, and `MinProperties` and `MaxProperties` to objects. A compiler
+`MinLength`, `MaxLength` and `Pattern` to strings, to symbols, which are judged as the text they
+hold, and to bytes, `MinItems`, `MaxItems` and `UniqueItems` to lists and tuples, and `MinProperties`
+and `MaxProperties` to objects. A compiler
 writes one only where a type the source admits at that use applies to it: the type the use declares,
 narrowed by what every schema it names admits, a reference's target, each part of a composition, a
 union, which admits what any of its branches does, and a set of values, which admits its members'
