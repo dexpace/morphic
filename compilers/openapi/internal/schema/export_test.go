@@ -146,6 +146,17 @@ func LowerSpecCountingAncestorSteps(t *testing.T, src string) (*ir.Document, []i
 	return doc, append(diags, lowerer.Diags.List()...), *ancestorStepCount(lowerer.Ctx)
 }
 
+// LowerSpecCountingReferentReads lowers src as LowerSpec does, and returns too
+// how many referenced schemas the run read where each is written, and how
+// many it read all a reference reaches from.
+func LowerSpecCountingReferentReads(t *testing.T, src string) (doc *ir.Document, diags []ir.Diagnostic, sites, reached int) {
+	t.Helper()
+	lowerer, loadDiags := LoweredFor(t, src)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	reads := referentReadCount(lowerer.Ctx)
+	return lowerer.Document(t), append(loadDiags, lowerer.Diags.List()...), reads.sites, reads.reached
+}
+
 // NewRawLowerer builds a fixture over a hand-constructed document, bypassing the
 // parser so nil slice/map entries (which the parser panics on) can be exercised.
 func NewRawLowerer(doc *soa.OpenAPI) *Lowerer {
