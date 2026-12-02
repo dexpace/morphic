@@ -31,9 +31,9 @@ const (
 // respelling is what respell put in place of each trigger it respelled, for
 // restore to read back.
 type respelling struct {
-	breaks [3]rune // what stands for U+0085, U+2028 and U+2029, or 0
-	slash  rune    // what, written twice, stands for an escaped slash, or 0
-	pair   rune    // what stands for each backslash and u of a pair of escapes, or 0
+	breaks [3]rune // what names U+0085, U+2028 and U+2029, or 0
+	slash  rune    // what, written twice, names an escaped slash, or 0
+	pair   rune    // what names each backslash and u of a pair of escapes, or 0
 }
 
 // respell returns text as the parser reads it as YAML 1.2, one character for
@@ -74,8 +74,8 @@ func respell(text []byte) ([]byte, respelling, []Directive) {
 		out = replaceSlashes(out, respellingValue.slash)
 	}
 	if paired {
-		// Found again in out: a placeholder is wider in bytes than a break or an
-		// escaped slash it stands for, so the offsets text gave have moved.
+		// Found again in out: a placeholder is wider in bytes than a break or
+		// an escaped slash it names, so the offsets text gave have moved.
 		respellingValue.pair = take(&free)
 		out = replacePairs(out, pairsIn(out), respellingValue.pair)
 	}
@@ -258,8 +258,8 @@ func pairAt(text []byte, i int) bool {
 
 // replacePairs returns text with each pair of escapes starting at starts
 // written as p, the high half's hex digits, p twice, the low half's, and p:
-// twelve characters for twelve, so every position after it stands. It returns
-// text itself when p is 0.
+// twelve characters for twelve, so every position after it is unmoved. It
+// returns text itself when p is 0.
 func replacePairs(text []byte, starts []int, p rune) []byte {
 	if p == 0 {
 		return text
@@ -431,9 +431,9 @@ func (r respelling) breakIn(s string) rune {
 // written as 1.1, padded with spaces to its width, which the parser reads as it
 // reads any document (docs/parser-library.md#yaml11-lexing), and every %YAML
 // 1.x directive the stream writes, in order. A line counts as a directive in
-// the stream's prologue, where only blank lines, comments and directives stand
-// above it, and after a document end marker. A major other than 1 is left for
-// the parser to refuse, as YAML 1.2 asks.
+// the stream's prologue, where only blank lines, comments and directives may
+// appear above it, and after a document end marker. A major other than 1 is
+// left for the parser to refuse, as YAML 1.2 asks.
 func directives(text []byte) ([]Directive, []byte) {
 	if !bytes.Contains(text, []byte("%YAML")) {
 		return nil, text

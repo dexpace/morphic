@@ -427,7 +427,7 @@ func slicesOf(respellingValue respelling) []rune {
 	return out
 }
 
-// replacePlaceholder returns respellingValue with the placeholder from standing
+// replacePlaceholder returns respellingValue with the placeholder from taking
 // as to.
 func replacePlaceholder(respellingValue respelling, from, to rune) respelling {
 	for i, p := range respellingValue.breaks {

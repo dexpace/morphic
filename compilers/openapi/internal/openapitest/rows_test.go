@@ -33,7 +33,7 @@ func (r *subRecorder) Run(name string, body func(*subRecorder)) bool {
 	return !child.failed()
 }
 
-// reading is a stand-in for what a position reads as.
+// reading is a placeholder for what a position reads as.
 type reading struct {
 	Kind  string
 	Notes map[string]int

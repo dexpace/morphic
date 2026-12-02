@@ -17,7 +17,7 @@ import (
 // run's promoter, whose keys a reading defers to, and compiledDocumentView the
 // document its lowerings built, whose service tree and registry are whole.
 func Apply(policy Policy, promoter promotion.Promoter, compiledDocumentView *compileddoc.CompiledDocumentView) (diags []ir.Diagnostic) {
-	chains := newChainReadings(promoter, compiledDocumentView)
+	chains := newChainAnswerMemo(promoter, compiledDocumentView)
 	for _, irOperation := range compiledDocumentView.Operations {
 		diags = append(diags, operation(policy, promoter, chains, compiledDocumentView, irOperation)...)
 	}
@@ -38,7 +38,7 @@ func Apply(policy Policy, promoter promotion.Promoter, compiledDocumentView *com
 // operation fills what irOperation's names imply: its idempotency token, the
 // redaction of its parameters and of every header it declares, and the text of
 // each of its header parameters and its responses' headers.
-func operation(policy Policy, promoter promotion.Promoter, chains *chainReadings, compiledDocumentView *compileddoc.CompiledDocumentView,
+func operation(policy Policy, promoter promotion.Promoter, chains *chainAnswerMemo, compiledDocumentView *compileddoc.CompiledDocumentView,
 	irOperation *ir.Operation,
 ) []ir.Diagnostic {
 	diags := idempotency(policy.Idempotency, compiledDocumentView, irOperation)
@@ -111,7 +111,7 @@ func partHeaders(operation *ir.Operation) [][]ir.Header {
 	return lists
 }
 
-// chain is what the scalars from a type stand over: the primitive at the end of
+// chain is what the scalars from a type lead to: the primitive at the end of
 // the chain, and whether a node along it names an encoding, asks for
 // redaction, or writes a key the policy reads redaction from.
 type chain struct {
@@ -121,33 +121,33 @@ type chain struct {
 	spoken    bool
 }
 
-// chainReadings reads what each alias chain of a document stands over
-// (chain), once for the run however many uses read it, through the
-// document's index of its chains (compileddoc.CompiledDocumentView.AliasChains).
-// Like that index, it is not safe for concurrent use.
-type chainReadings struct {
-	answers *ir.AliasChainAnswers[chainRead]
+// chainAnswerMemo remembers what each alias chain of a document leads to
+// (chain), once for the run however many uses ask, through the document's index
+// of its chains (compileddoc.CompiledDocumentView.AliasChains). Like that
+// index, it is not safe for concurrent use.
+type chainAnswerMemo struct {
+	answers *ir.AliasChainAnswers[chainAnswer]
 }
 
-// chainRead is what one chain stands over, and whether it ends at a primitive.
-type chainRead struct {
+// chainAnswer is what one chain leads to, and whether it ends at a primitive.
+type chainAnswer struct {
 	chain
 	ok bool
 }
 
-// newChainReadings returns the readings of compiledDocumentView's chains, a
-// redaction key read as promoter reads it.
-func newChainReadings(promoter promotion.Promoter, compiledDocumentView *compileddoc.CompiledDocumentView) *chainReadings {
-	atEnd := func(_ ir.TypeID, td ir.TypeDef) chainRead {
+// newChainAnswerMemo returns the memo of the answers for compiledDocumentView's
+// chains, a redaction key read as promoter reads it.
+func newChainAnswerMemo(promoter promotion.Promoter, compiledDocumentView *compileddoc.CompiledDocumentView) *chainAnswerMemo {
+	atEnd := func(_ ir.TypeID, td ir.TypeDef) chainAnswer {
 		primitive, ok := td.(*ir.Primitive)
 		if !ok {
-			return chainRead{}
+			return chainAnswer{}
 		}
 		common := primitive.Common()
-		return chainRead{primitive: primitive.PrimitiveKind, sensitive: common.Sensitive,
+		return chainAnswer{primitive: primitive.PrimitiveKind, sensitive: common.Sensitive,
 			spoken: promoter.Writes(common.Unmodeled, promotion.TargetRedaction), ok: true}
 	}
-	fromNext := func(scalar *ir.Scalar, next chainRead) chainRead {
+	fromNext := func(scalar *ir.Scalar, next chainAnswer) chainAnswer {
 		if !next.ok {
 			return next
 		}
@@ -156,13 +156,13 @@ func newChainReadings(promoter promotion.Promoter, compiledDocumentView *compile
 		next.spoken = next.spoken || promoter.Writes(scalar.Unmodeled, promotion.TargetRedaction)
 		return next
 	}
-	return &chainReadings{answers: ir.NewAliasChainAnswers(compiledDocumentView.AliasChains(), atEnd, fromNext)}
+	return &chainAnswerMemo{answers: ir.NewAliasChainAnswers(compiledDocumentView.AliasChains(), atEnd, fromNext)}
 }
 
-// read returns what the chain from id stands over, through each scalar's Base
+// read returns what the chain from id leads to, through each scalar's Base
 // however many there are, and false where it ends at a type that is no
 // primitive, at a type the registry does not hold, or meets a scalar twice.
-func (readings *chainReadings) read(id ir.TypeID) (chain, bool) {
-	answer, read := readings.answers.AnswerFor(id)
+func (memo *chainAnswerMemo) read(id ir.TypeID) (chain, bool) {
+	answer, read := memo.answers.AnswerFor(id)
 	return answer.chain, read && answer.ok
 }
