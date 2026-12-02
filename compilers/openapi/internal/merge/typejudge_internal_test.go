@@ -1228,7 +1228,10 @@ func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 		{&ir.Literal{Value: ir.Value{Kind: ir.ValueNull}}, InstanceNull},
 		{&ir.Literal{Value: ir.Value{Kind: ir.ValueNumber, Number: "2"}}, InstanceInteger},
 		{&ir.Literal{Value: ir.Value{Kind: ir.ValueNumber, Number: "2.5"}}, InstanceNumber},
-		{&ir.Literal{Value: ir.Value{Kind: ir.ValueNumber, Number: "1e3"}}, InstanceNumber},
+		// 1.0 and 1e3 are integers to a JSON Schema validator (`type: integer`).
+		{&ir.Literal{Value: ir.Value{Kind: ir.ValueNumber, Number: "1.0"}}, InstanceInteger},
+		{&ir.Literal{Value: ir.Value{Kind: ir.ValueNumber, Number: "1e3"}}, InstanceInteger},
+		{&ir.Literal{Value: ir.Value{Kind: ir.ValueNumber, Number: "1e-3"}}, InstanceNumber},
 		{&ir.Literal{Value: ir.Value{Kind: ir.ValueString, String: "a"}}, InstanceString},
 		{&ir.Enum{}, 0},
 	} {

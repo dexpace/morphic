@@ -20,29 +20,7 @@ import (
 // another kind satisfies such a keyword (JSON Schema Core 2020-12 §7.6.1), so
 // it says nothing of a value only other kinds can be.
 func keywordAppliesTo(keyword string, value jsontext.Value) kindSet {
-	return kindsOfInstances(typeformat.InstanceKindsKeywordAppliesTo(keyword, value))
-}
-
-// instanceKindSets maps each JSON instance kind to its kindSet.
-var instanceKindSets = []struct {
-	instance typeformat.JSONInstanceKinds
-	kinds    kindSet
-}{
-	{typeformat.InstanceInteger, kindInteger}, {typeformat.InstanceNumber, kindFraction}, {typeformat.InstanceText, kindString},
-	{typeformat.InstanceArray, kindArray}, {typeformat.InstanceObject, kindObject}, {typeformat.InstanceBool, kindBoolean},
-	{typeformat.InstanceNull, kindNull},
-}
-
-// kindsOfInstances is the kindSet of instances, the one conversion between
-// the two.
-func kindsOfInstances(instances typeformat.JSONInstanceKinds) kindSet {
-	var out kindSet
-	for _, pair := range instanceKindSets {
-		if instances&pair.instance != 0 {
-			out |= pair.kinds
-		}
-	}
-	return out
+	return typeformat.InstanceKindsKeywordAppliesTo(keyword, value)
 }
 
 // boundKinds returns the kinds a reader of the bounds schema writes takes:

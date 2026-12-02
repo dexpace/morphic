@@ -7,24 +7,27 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
 
-// kindSet is a set of JSON instance kinds. An integer and a number with a
-// fraction are two kinds, since `integer` admits one of them and `number` both.
-type kindSet uint8
+// kindSet is a set of JSON instance kinds, the one type the applies-to table
+// (typeformat.InstanceKindsKeywordAppliesTo) and the lowering name them by. An
+// integer and a number with a fraction are two kinds, since `integer` admits
+// one of them and `number` both.
+type kindSet = typeformat.JSONInstanceKinds
 
 const (
-	kindString kindSet = 1 << iota
-	kindInteger
-	kindFraction
-	kindBoolean
-	kindArray
-	kindObject
-	kindNull
+	kindString   = typeformat.InstanceText
+	kindInteger  = typeformat.InstanceInteger
+	kindFraction = typeformat.InstanceNumber
+	kindBoolean  = typeformat.InstanceBool
+	kindArray    = typeformat.InstanceArray
+	kindObject   = typeformat.InstanceObject
+	kindNull     = typeformat.InstanceNull
 
 	kindNumber = kindInteger | kindFraction
-	kindAny    = kindString | kindNumber | kindBoolean | kindArray | kindObject | kindNull
+	kindAny    = typeformat.EveryInstanceKind
 )
 
 // kindOfType returns the kinds a `type` member admits, and none for a spelling
@@ -61,41 +64,21 @@ func loweredTypeKinds(st statement.JSONSchemaTypeName) kindSet {
 	return kindString
 }
 
-// kindOfValue returns the JSON kind of value.
+// kindOfValue returns the JSON kind of value (typeformat.KindsOfValue): a
+// symbol and bytes are the text they spell, and a reference, a constructor and
+// a non-finite number are no JSON instance's value.
 func kindOfValue(value ir.Value) kindSet {
 	switch value.Kind {
-	case ir.ValueString, ir.ValueSymbol, ir.ValueBytes:
+	case ir.ValueSymbol, ir.ValueBytes:
 		return kindString
-	case ir.ValueBool:
-		return kindBoolean
-	case ir.ValueNull:
-		return kindNull
-	case ir.ValueList:
-		return kindArray
-	case ir.ValueObject:
-		return kindObject
-	case ir.ValueNumber:
-		return kindOfNumber(string(value.Number))
-	case ir.ValueRefKind, ir.ValueConstructor, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
-		// A reference, a constructor and a non-finite number are no JSON
-		// instance's value.
+	case ir.ValueNull, ir.ValueBool, ir.ValueString, ir.ValueNumber, ir.ValueList, ir.ValueObject:
+		kinds, _ := typeformat.KindsOfValue(value)
+		return kinds
+	case ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN, ir.ValueRefKind, ir.ValueConstructor:
 		return 0
 	default:
 		return 0
 	}
-}
-
-// kindOfNumber returns the kind of a decimal literal. One with an exponent may
-// be integral or not, and telling them apart costs what the exponent says, so it
-// answers for both.
-func kindOfNumber(number string) kindSet {
-	if strings.ContainsAny(number, "eE") {
-		return kindNumber
-	}
-	if _, fraction, _ := strings.Cut(number, "."); strings.Trim(fraction, "0") != "" {
-		return kindFraction
-	}
-	return kindInteger
 }
 
 // anyInstance is what a schema writing no `type` admits, null aside: nulls is
