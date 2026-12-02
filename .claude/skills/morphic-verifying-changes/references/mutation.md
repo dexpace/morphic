@@ -255,7 +255,7 @@ yourself. These rules are the ways that reading still lies.
   `neutralHint` with `ir`'s `canonicalWordsExactly` meant pasting one into the other's test
   (#2382).
 - **Probe.** Overlay an absent `ir` shim and `compilers/compile` internal test:
-  `go test -count=1 -overlay=<file> -run '^TestProbe' -v ./compilers/compile` prints `--- PASS`,
+  `go test -count=1 -overlay=<file> -run '^<Test>$' -v ./compilers/compile` prints `--- PASS`,
   and `git status --porcelain --untracked-files=all` prints nothing.
 
 ## Require a clean baseline and a control that must survive
