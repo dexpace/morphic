@@ -251,6 +251,10 @@ type allOfComposition struct {
 	// distributing it across its variants (entryUnion), whose merge consumes it,
 	// and empty where no entry's is.
 	conjoins jsontext.Pointer
+	// mixinKeeps are the unions a routed subtype passes over, which the Union
+	// it composes as a mixin keeps, so no entry writing one keeps it as
+	// residue (mixinPassedUnions).
+	mixinKeeps []conjunctionUnion
 	// homes are the bounds the Model composing the entries holds of its
 	// voices, decided here once: the value bounds of the types the position
 	// admits (boundKinds) that it takes (modelTakes), read alike by the Model,
@@ -327,6 +331,7 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	if unionAt, _, ok := entryUnion(loweringContext, schema, pointer); ok {
 		comp.conjoins = unionAt.at
 	}
+	comp.mixinKeeps = mixinPassedUnions(loweringContext, schema, pointer)
 	if written := modelDiscriminator(loweringContext, schema); written.writer != schema {
 		comp.discriminatorWriter = written.writer
 	}
@@ -667,9 +672,16 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 		consumed := mergeConsumes(entry.schema.Schema, keyword, entry.wrapper) && (!objectKeys.has(keyword) || !noObject)
 		return consumed || folded || typeRead && keyword == "type" ||
 			keyword == "discriminator" && (taken || routesUnion(loweringContext, position, entry.schema.Schema)) ||
-			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword)) ||
+			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword)) || comp.keptOnMixin(entry.schema.Schema, keyword) ||
 			keyword == lifted && entry.pointer+ids.Ptr(keyword) == liftedAt
 	})
+}
+
+// keptOnMixin reports whether the union holder, an entry of a, writes under
+// keyword is one the Union a routed subtype composes as a mixin keeps
+// (allOfComposition.mixinKeeps).
+func (a allOfComposition) keptOnMixin(holder *statement.Schema, keyword string) bool {
+	return slices.ContainsFunc(a.mixinKeeps, func(u conjunctionUnion) bool { return u.holder == holder && u.keyword == keyword })
 }
 
 // liftedEntryUnion returns where the union position's conjunction elects is
