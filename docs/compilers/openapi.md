@@ -4803,7 +4803,8 @@ the body's one kind, a branch writing more than that kind's scalar reads kept on
 the body's bounds on `Union.Constraints`: `{type: string, anyOf: [{format: ipv4}, {format: ipv6}]}`
 is a `Union` of the two encodings. Where one branch alone lives, it is the choice the union leaves,
 so the position is that branch's node so conjoined, a `Scalar` over it holding the body's bounds,
-and no `Union` of one variant: `{type: string, oneOf: [{type: integer}, {format: uuid}]}` is
+its `Base` admitting the null the position admits, as every `Scalar`'s does
+([scalars](../ir/scalars.md#aliases)), and no `Union` of one variant: `{type: string, oneOf: [{type: integer}, {format: uuid}]}` is
 `uuid`, keeping the union as below. A body holding one `$ref` to a scalar, beside it of a shape
 only a `type` naming the scalar's kind and bounds, the union on the position or on an entry writing
 nothing else, is conjoined so too, each variant what the `allOf` of the body's `$ref`, the `type`
@@ -5367,7 +5368,8 @@ and an `anyOf` written on one entry of an `allOf` or one each on two, whether it
 ([`union-beside-structure`](#union-beside-structure)), whichever is written first and whatever
 kinds the other entries admit, the one passed over kept with its entry; with nothing else
 conjoining with them, the two lower as one schema writing both does, wherever their entries are.
-Written one each on two entries of an `allOf` that refines, the
+Written one each on two entries of an `allOf` that refines, or one beside the `allOf` and the
+other on an entry, the
 elected union collapses no more than it does beside the `allOf`, a body beside them or none: the
 elected `anyOf: [{type: 'null'}, {$ref: S}]` stays a `Union` of `S` behind a nullable reference,
 not a nullable reference to `S`. Where the two share no value, a null only where both admit it,
