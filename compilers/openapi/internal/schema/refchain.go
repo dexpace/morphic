@@ -11,12 +11,10 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
 
-// refBranchTarget returns the schema the chain of references from branch, an
-// allOf entry's or a union branch's statement, ends on, as the bindings
-// resolved it (Reference.Entry), and nil where branch is no reference site
-// (typed.Bindings.RefSite).
-// Where the chain ends on no schema, or on a bare boolean schema, it returns
-// one that is no schema object (stated).
+// refBranchTarget returns the schema the run of $refs from branch, an allOf
+// entry or a union branch, ends on (runEnd), and nil where branch writes no
+// $ref. Where the run ends on no schema object it returns one that is none
+// (stated).
 func refBranchTarget(loweringContext lowering.Ctx, branch *statement.Statement) *statement.Schema {
 	if branch.Ref == nil {
 		return nil
@@ -87,9 +85,8 @@ func declaredOf(loweringContext lowering.Ctx, schemaStatement *statement.Stateme
 	return loweringContext.Statements().At(schemaStatement.Ref.Entry.Hop.Target), schemaStatement.Ref.Entry.Hop.Target
 }
 
-// declared returns the statement of the schema written where schemaStatement's
-// $ref lands, as declaredOf reads it, and an Unwritten one where it lands on
-// none, for a reader taking the statement of none (fallbackAnnotationsOf).
+// declared returns the statement declaredOf does, and an Unwritten one where
+// the $ref lands on none.
 func declared(loweringContext lowering.Ctx, schemaStatement *statement.Statement) *statement.Statement {
 	if schemaStatement, _ := declaredOf(loweringContext, schemaStatement); schemaStatement != nil {
 		return schemaStatement
@@ -139,10 +136,9 @@ func conjunctsIn(loweringContext lowering.Ctx, schema *statement.Schema) []*stat
 	return out
 }
 
-// referenceOf returns the statement of the $ref schemaStatement writes:
-// schemaStatement where it writes one alone, the reference written beside its
-// keywords where it writes both (statement.Schema.BesideRef), and nil where it
-// writes none.
+// referenceOf returns the statement of the $ref schemaStatement writes, alone
+// or beside its keywords (statement.Schema.BesideRef), and nil where it writes
+// none.
 func referenceOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) *statement.Statement {
 	switch {
 	case schemaStatement.Ref != nil:

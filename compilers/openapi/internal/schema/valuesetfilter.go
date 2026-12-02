@@ -32,14 +32,12 @@ type unionMember struct {
 }
 
 // readMembersFilteredByRest is the reading of loweredUnion, a union of value
-// sets c chooses beside a body stating no value set, rest (readValueSetUnion):
-// one value-set conjunct, its members an anyOf's every branch's, a oneOf's
-// those one branch alone holds, which the body filters (restMemberFilter). The
-// position is what a flat enum of the members admitted lowers to, a branch
-// holding none dead, a refused member dropped and reported; members past the
-// enum budget none read (lowerFilteredMembersPastBudget). It returns false
-// where nothing but notes sits beside the union, a member converts to no
-// value, or the members admitted are null alone
+// sets schema's conjunction chooses beside rest, a body stating no value set
+// (readValueSetUnion): one value-set conjunct whose members the body filters
+// (restMemberFilter), a branch holding none dead, and members past the enum
+// budget none read (lowerFilteredMembersPastBudget). It returns false where
+// nothing but notes sits beside the union, a member converts to no value, or
+// the members admitted are null alone
 // (docs/compilers/openapi.md#union-null-only).
 func readMembersFilteredByRest(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest) (unionReading, bool) {
 	if !writesBody(loweringContext, schema, rest) {
@@ -308,11 +306,10 @@ func filteredMembersBoundKinds(loweringContext lowering.Ctx, schema *statement.S
 	return boundKinds(loweringContext, schema) & listed &^ kindNull
 }
 
-// filteredMembersRead is what the build of typeDef, the node schema's union of
-// value sets lowered to holding the bounds homes places, read of schema and of
-// its inline entries, beside read: what a value set's node reads of the schema
-// writing it (valueSetReads), and the bounds it holds, the entries' folded into
-// its own.
+// filteredMembersRead adds to read what building typeDef, the node schema's
+// union of value sets lowered to holding the bounds homes places, read of
+// schema and its inline entries: what a value set's node reads of the schema
+// writing it (valueSetReads), and the bounds it holds.
 func filteredMembersRead(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, homes boundHomes, read keySet) keySet {
 	read |= valueSetReads(loweringContext, schema, typeDef)
 	for _, conjunctSchema := range inlineConjuncts(loweringContext, schema) {

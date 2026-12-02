@@ -58,9 +58,8 @@ func disjointNames(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 
 // conjunctsApart names what each conjunct of the allOf schema writes states
 // where the choice reads them sharing no value though their kinds share one,
-// as two enums sharing no member do: a value set by its member count
-// (decision.apart). A null they share (nullAnswerReadings.mayAdmit) is a value, so it names none
-// there.
+// as two enums sharing no member do (decision.apart). A null they may share is
+// a value, so it names none there.
 func conjunctsApart(loweringContext lowering.Ctx, schema *statement.Schema) []string {
 	names := decisionOf(loweringContext, schema).apart
 	if len(names) == 0 {
@@ -74,12 +73,10 @@ func conjunctsApart(loweringContext lowering.Ctx, schema *statement.Schema) []st
 
 // apartNames names what each conjunct of schema, as the choice reads it,
 // states where their reads share no value, the null included, admittedTogether
-// being what they admit together: a value set by its members, any other by the
-// kinds and formats it admits (conjunctWords), one admitting every kind left
-// out, in the order of conjuncts. It names none where a conjunct admits no
-// value by itself, which its own schema reports, or fewer than two are named;
-// at the bottom, which reports itself, one is enough, such a conjunct named as
-// admitting none.
+// being what they admit together (conjunctWords), one admitting every kind
+// left out. It names none where a conjunct admits no value by itself, which
+// its own schema reports, or fewer than two are named; at the bottom, which
+// reports itself, one is enough, such a conjunct named as admitting none.
 func apartNames(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct, admittedTogether admitted, bottom bool) []string {
 	if admittedTogether.reachable() {
 		return nil
@@ -202,11 +199,11 @@ func builtShape(positionNode ir.TypeDef, target ir.TypeID) string {
 // disjointAtoms names what each of atoms, the conjuncts of the allOf schema
 // writes, admits where they share no value, and returns nil where they share
 // one (docs/compilers/openapi.md#allof-disjoint-conjuncts), a null every
-// conjunct may admit among them (nullAnswerReadings.mayAdmit). A read cut short decides nothing.
-// A conjunct admitting nothing whose schema reports it where it is written
-// leaves the report to it, but at the bottom, schema's own lowering. One
-// conjunct contradicts nothing, so a lone `type: "null"` beside what takes its
-// null away draws nil too, but one admitting nothing by itself is named.
+// conjunct may admit among them. A read cut short decides nothing. A conjunct
+// admitting nothing whose schema reports it where it is written leaves the
+// report to it, but at the bottom, schema's own lowering. One conjunct
+// contradicts nothing, so a lone `type: "null"` beside what takes its null
+// away draws nil too, but one admitting nothing by itself is named.
 func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms []conjunctAtom) []string {
 	kindsTogether := everyKindButNull
 	for _, atom := range atoms {
@@ -339,10 +336,8 @@ func valueSetAtom(loweringContext lowering.Ctx, schema *statement.Schema) (conju
 // allOf need not: it reads as `false`
 // (docs/compilers/openapi.md#allof-false-branch), its value set holds no value
 // its own type admits (docs/compilers/openapi.md#enum-const), its allOf's
-// conjuncts share no kind, which this report reads at it, or no branch of a
-// union beside its body lives, of whatever kind the body is (keepsDeadUnion). A
-// $ref to a schema admitting no value is read through (refChain); nothing else
-// is reported elsewhere.
+// conjuncts share no kind, or no branch of a union beside its body lives
+// (keepsDeadUnion), read through $refs each admitting no value (refChain).
 func toldWhereWritten(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
 	for step := range refChain(loweringContext, schemaStatement) {
 		written := step.statement
@@ -501,8 +496,8 @@ func unionShape(loweringContext lowering.Ctx, schema *statement.Schema) string {
 }
 
 // diagUnionsShareNothing is the warning schema, written at pointer and writing
-// a oneOf and an anyOf, draws where the two share no value (pairReadingOf), a null
-// only where both may admit it, as the same two on its allOf's entries draw
+// a oneOf and an anyOf, draws where the two share no value (pairReadingOf), a
+// null only where both may admit it, as the same two on its allOf's entries draw
 // (docs/compilers/openapi.md#allof-disjoint-conjuncts): each named by its
 // keyword, and the position lowered as shape.
 func diagUnionsShareNothing(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {

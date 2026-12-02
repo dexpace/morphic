@@ -82,12 +82,10 @@ func valuePosition(loweringContext lowering.Ctx, discriminator *statement.Discri
 	return at, loweringContext.Statements().At(at), ok
 }
 
-// follow returns the chain from start: each $ref read in turn (refChain), to
-// the first position writing none, or past maxRefHops, where the bindings
-// resolve no end, to the one the bound reached. A component is read through as
-// any other position: one writing a $ref lowers to a use of what it names,
-// which is no subtype or variant, so a route naming it means what its $ref
-// names, written beside other keys too (referenceOf).
+// follow returns the chain from start, each $ref read in turn (refChain). A
+// component is read through as any other position: one writing a $ref lowers
+// to a use of what it names, which is no subtype or variant, so a route
+// naming it means what its $ref names, written beside other keys too.
 func follow(loweringContext lowering.Ctx, start chainNode) valueChain {
 	chain := valueChain{chainNodes: []chainNode{start}}
 	for step := range refChain(loweringContext, start.decl) {

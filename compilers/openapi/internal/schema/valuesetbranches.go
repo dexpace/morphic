@@ -41,9 +41,9 @@ type setMember struct {
 // where every member satisfies it, it says nothing, unless a branch says what
 // the set does not (branchesSayNothingBeside); where it refuses some, or all,
 // the position's node holds the others, the union kept and each refusal
-// reported (docs/compilers/openapi.md#union-beside-structure). An unknown
-// member is no refusal: where none is refused, or the judgments pass their
-// bound, out is the branches' kinds read it.
+// reported (docs/compilers/openapi.md#union-beside-structure). Where none is
+// refused, or the judgments pass their bound, out, what the branches' kinds
+// read, stands.
 func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
@@ -480,11 +480,10 @@ func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMe
 
 // refusedSetMemberReports reports, once at the position site's value set
 // lowers at, wherever the set and the unions are written, the members of the
-// set a union it is conjoined with refuses (judgeSetMembers,
-// judgeReferencedUnions): each named, ordered by its key, with how many of
-// the refusing union's branches it satisfies, as values no instance is, or,
-// where the unions refuse every member, as a schema no instance satisfies
-// (docs/compilers/openapi.md#union-beside-structure).
+// set a union conjoined with it refuses: each named, ordered by its key, with
+// how many of the refusing union's branches it satisfies, as values no
+// instance is, or, where the unions refuse every member, as a schema no
+// instance satisfies (docs/compilers/openapi.md#union-beside-structure).
 func refusedSetMemberReports(loweringContext lowering.Ctx, site valueSetSite) []ir.Diagnostic {
 	refused, none := site.refusedByUnion(loweringContext)
 	if len(refused) == 0 {
