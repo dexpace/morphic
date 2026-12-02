@@ -124,10 +124,10 @@ func decodeManifest(data []byte) (skillsManifest, bool) {
 // skillProblems reports each skill file under keydoc.SkillsTree the manifest's
 // entry does not load as a skill of its own, and a tree holding none. The
 // loader takes each directory keydoc.SkillsTree holds as a skill, one whose
-// name opens with a dot included, and keydoc.SkillsTree itself as the one
-// skill where it holds a skill file. The file's name is held to its spelling,
-// which a file system that folds case does not ask for. A link to a directory
-// is not followed.
+// name opens with a dot included, and the tree itself as the one skill where
+// it holds a skill file. The file's name is held to its spelling, which a file
+// system that folds case does not ask for. A link to a directory is not
+// followed.
 func skillProblems(root string) ([]string, error) {
 	var problems []string
 	skills := 0
