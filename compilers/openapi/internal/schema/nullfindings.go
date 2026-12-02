@@ -36,7 +36,7 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, pointer
 		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
 			continue
 		}
-		reader := nullWhy{c: loweringContext, st: st, conjunct: conjunctValue, read: read, verdictOf: store.settled}
+		reader := nullWhy{loweringContext: loweringContext, st: st, conjunct: conjunctValue, read: read, verdictOf: store.settled}
 		at := pointer + conjunctValue.Rel
 		if reader.keywordsFinding() {
 			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", reader.besideReferenceFinding()))
@@ -76,11 +76,11 @@ const liftedBranchFinding = "this branch admits null alone and the rest of the s
 // nullWhy reads one conjunct of st's conjunction for a null the policy reads
 // in: read is what the conjunction says, and verdictOf the settled verdicts.
 type nullWhy struct {
-	c         lowering.Ctx
-	st        *statement.Statement
-	conjunct  statement.AllOfConjunct
-	read      nullConjunctionRead
-	verdictOf func(*statement.Statement) nullVerdictReadings
+	loweringContext lowering.Ctx
+	st              *statement.Statement
+	conjunct        statement.AllOfConjunct
+	read            nullConjunctionRead
+	verdictOf       func(*statement.Statement) nullVerdictReadings
 }
 
 // own reports whether the conjunct is the keywords st's own object writes.
@@ -90,7 +90,7 @@ func (w nullWhy) own() bool { return w.conjunct.Rel == "" && w.conjunct.Schema =
 // the value keywords the conjunct writes, which admit null where what the
 // reference lands on does not.
 func (w nullWhy) keywordsFinding() bool {
-	return w.read.references > 0 && w.read.widens() && typedNull(w.c, w.conjunct.Schema).underInference.admits() &&
+	return w.read.references > 0 && w.read.widens() && typedNull(w.loweringContext, w.conjunct.Schema).underInference.admits() &&
 		w.read.total.underInference != nullAdmittedByReference
 }
 
@@ -108,7 +108,7 @@ func (w nullWhy) nullableFinding() (string, string, bool) {
 		return diag.UnwidenedNullable, w.unwidenedFinding(), w.read.total.underInference != nullAdmittedByReference
 	case w.read.total.asDeclared == nullAdmittedByReference && (w.own() || w.read.references > 0):
 		return "", "", false
-	case w.own(), ownNull(w.c, schema, nullSkip{}, w.verdictOf).asDeclared != nullAdmittedByReference:
+	case w.own(), ownNull(w.loweringContext, schema, nullSkip{}, w.verdictOf).asDeclared != nullAdmittedByReference:
 		return diag.InferredNullable, nullableFinding(w.why()), true
 	default:
 		return diag.InferredNullable, anotherConjunctFinding, w.read.total.asDeclared != nullAdmittedByReference
@@ -129,7 +129,7 @@ func nullableSeverity(code string) ir.Severity {
 // nullable-inference policy widens nothing by: it names each conjunct keeping
 // null out (nullExcluders) and the reference left without a null.
 func (w nullWhy) unwidenedFinding() string {
-	excluders := nullExcluders(w.c, w.st, w.verdictOf)
+	excluders := nullExcluders(w.loweringContext, w.st, w.verdictOf)
 	verb := "excludes"
 	if len(excluders) > 1 {
 		verb = "exclude"
@@ -236,7 +236,7 @@ func (w nullWhy) besideReferenceFinding() string {
 func (w nullWhy) why() string {
 	schema := w.conjunct.Schema
 	switch {
-	case !definesNullableFor(w.c, schema):
+	case !definesNullableFor(w.loweringContext, schema):
 		return "the dialect this schema is read in defines no nullable keyword"
 	case !writesType(schema):
 		return "OpenAPI 3.0 applies nullable only to a type written in the same Schema Object, and this schema writes none"
@@ -245,7 +245,7 @@ func (w nullWhy) why() string {
 	case constNullVerdict(schema) == nullForbidden:
 		return "this schema's const is not null, and OpenAPI 3.0's nullable does not override it"
 	}
-	if readLoweredUnion(w.c, w.st.Schema).refusesNull {
+	if readLoweredUnion(w.loweringContext, w.st.Schema).refusesNull {
 		return "null matches more than one branch of the oneOf beside it, which a oneOf refuses, and OpenAPI 3.0's " +
 			"nullable does not override it"
 	}
@@ -261,7 +261,7 @@ func (w nullWhy) why() string {
 func (w nullWhy) unionExcludingNull() (unionKeyword, bool) {
 	for _, union := range unionKeywords {
 		branches := union.branchesOf(w.conjunct.Schema)
-		if len(branches) > 0 && branchesNull(w.c, branches, w.verdictOf).asDeclared == nullForbidden {
+		if len(branches) > 0 && branchesNull(w.loweringContext, branches, w.verdictOf).asDeclared == nullForbidden {
 			return union, true
 		}
 	}

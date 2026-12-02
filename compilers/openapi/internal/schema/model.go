@@ -120,17 +120,17 @@ func objectNode(model *ir.Model) ir.TypeDef {
 // order the declarations lower in (GitHub #898). It is the walk the fold asks
 // (merge.FieldDeclarationContext). pointer is where the model is written.
 type modelFields struct {
-	c       lowering.Ctx
-	ts      *compile.Types
-	m       *ir.Model
-	idx     *merge.ModelPropertyDeclarations
-	pointer jsontext.Pointer
+	loweringContext lowering.Ctx
+	ts              *compile.Types
+	model           *ir.Model
+	idx             *merge.ModelPropertyDeclarations
+	pointer         jsontext.Pointer
 }
 
 // newModelFields returns the fields of model, which holds no property yet,
 // lowered in loweringContext and registered with ts.
 func newModelFields(loweringContext lowering.Ctx, ts *compile.Types, model *ir.Model) modelFields {
-	return modelFields{c: loweringContext, ts: ts, m: model, idx: merge.NewModelPropertyDeclarations(model), pointer: model.Provenance.Pointer}
+	return modelFields{loweringContext: loweringContext, ts: ts, model: model, idx: merge.NewModelPropertyDeclarations(model), pointer: model.Provenance.Pointer}
 }
 
 // merge lands property on the model, or records it as one more declaration of
@@ -139,7 +139,7 @@ func newModelFields(loweringContext lowering.Ctx, ts *compile.Types, model *ir.M
 // first redeclaration.
 func (f modelFields) merge(property ir.Property, source merge.DeclarationConstructRenderer, secretBy ir.Inferred) {
 	if f.idx.MergeProperty(property, source, secretBy) {
-		membersOf(f.c).note(f)
+		membersOf(f.loweringContext).note(f)
 	}
 }
 
@@ -147,13 +147,13 @@ func (f modelFields) merge(property ir.Property, source merge.DeclarationConstru
 // walk meets it (merge.ModelPropertyDeclarations.Compose), and notes the model.
 func (f modelFields) compose(target ir.TypeID, at jsontext.Pointer) {
 	f.idx.Compose(target, at)
-	membersOf(f.c).note(f)
+	membersOf(f.loweringContext).note(f)
 }
 
 // Interned reports whether a node stands at the pointer at names, in at's own
 // document (merge.FieldDeclarationContext.Interned).
 func (f modelFields) Interned(at ir.Provenance) bool {
-	in, placed := lowering.InDocumentOf(f.c, at)
+	in, placed := lowering.InDocumentOf(f.loweringContext, at)
 	if !placed {
 		return false
 	}
@@ -192,7 +192,7 @@ func (f modelFields) Primitive(kind ir.PrimitiveKind) ir.TypeID {
 // index answers (merge.FieldDeclarationContext.IsComposedOf;
 // members.isComposedOf).
 func (f modelFields) IsComposedOf(id, target ir.TypeID) bool {
-	return membersOf(f.c).isComposedOf(id, target)
+	return membersOf(f.loweringContext).isComposedOf(id, target)
 }
 
 // place returns the context reading provenance's own document, and where
@@ -200,7 +200,7 @@ func (f modelFields) IsComposedOf(id, target ir.TypeID) bool {
 // the compile read records (lowering.InDocumentOf), so a site is read alike
 // whichever model's walk asks.
 func (f modelFields) place(provenance ir.Provenance) (lowering.Ctx, reftable.DocumentPointer, bool) {
-	in, placed := lowering.InDocumentOf(f.c, provenance)
+	in, placed := lowering.InDocumentOf(f.loweringContext, provenance)
 	return in, in.Position(provenance.Pointer), placed
 }
 
@@ -208,25 +208,25 @@ func (f modelFields) place(provenance ir.Provenance) (lowering.Ctx, reftable.Doc
 // b admit exactly the same values, each read in its own document and dialect
 // (sameMeaning), judged on the nodes the settlement's registry holds.
 func (f modelFields) Alike(a, b ir.Provenance) bool {
-	return newSameMeaning(f.c, f.lowered()).declarations(a, b)
+	return newSameMeaning(f.loweringContext, f.lowered()).declarations(a, b)
 }
 
 // AdmitsAlike is merge.FieldDeclarationContext.AdmitsAlike, judged on the
 // nodes the settlement's registry holds (sameMeaning).
 func (f modelFields) AdmitsAlike(a, b ir.TypeID) bool {
-	return newSameMeaning(f.c, f.lowered()).admitAlike([][2]ir.TypeID{{a, b}})
+	return newSameMeaning(f.loweringContext, f.lowered()).admitAlike([][2]ir.TypeID{{a, b}})
 }
 
 // AnnotationsCarried is merge.FieldDeclarationContext.AnnotationsCarried,
 // judged on the nodes the settlement's registry holds (sameMeaning).
 func (f modelFields) AnnotationsCarried(kept, other ir.TypeID) merge.AnnotationCarriage {
-	return newSameMeaning(f.c, f.lowered()).annotationsCarried(kept, other)
+	return newSameMeaning(f.loweringContext, f.lowered()).annotationsCarried(kept, other)
 }
 
 // lowered finds the nodes lowered at a coordinate and those the settlement's
 // registry holds, which a judgment of meaning reads.
 func (f modelFields) lowered() loweredNodes {
-	return loweredNodes{at: f.loweredAt, node: membersOf(f.c).reg.Lookup}
+	return loweredNodes{at: f.loweredAt, node: membersOf(f.loweringContext).reg.Lookup}
 }
 
 // Admits is merge.FieldDeclarationContext.Admits: what the schema written at
@@ -350,20 +350,20 @@ func instanceKinds(kind merge.JSONInstanceKind) kindSet {
 // schema is written is placed by the positions it is assembled from
 // (assembled).
 func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
-	id := f.c.IDs().ComposedType(pointer)
-	site, common := commonFor(f.c, id, pointer), node.Common()
-	site.Provenance = f.c.Place().At(pointer, assembled...)
+	id := f.loweringContext.IDs().ComposedType(pointer)
+	site, common := commonFor(f.loweringContext, id, pointer), node.Common()
+	site.Provenance = f.loweringContext.Place().At(pointer, assembled...)
 	from := common.ID
 	common.ID, common.Name, common.Anonymous, common.Provenance = site.ID, site.Name, site.Anonymous, site.Provenance
 	if enum, ok := node.(*ir.Enum); ok {
 		enum.Members = membersBeneath(enum.Members, from, func(tail string) ir.EnumMemberID {
-			return f.c.IDs().ComposedMember(pointer, tail)
+			return f.loweringContext.IDs().ComposedMember(pointer, tail)
 		})
 	}
 	f.ts.Register(id, node)
-	membersOf(f.c).mint(id)
+	membersOf(f.loweringContext).mint(id)
 	if model, ok := node.(*ir.Model); ok {
-		minted := newModelFields(f.c, f.ts, model)
+		minted := newModelFields(f.loweringContext, f.ts, model)
 		for i, part := range ir.ComposedOf(model) {
 			minted.compose(part, brought[i])
 		}

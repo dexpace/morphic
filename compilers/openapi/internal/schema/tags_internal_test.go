@@ -32,7 +32,7 @@ func TestUnionTags_ReportsWhatItCannotSettle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u", pointer: "/components/schemas/U"}
+			tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u", pointer: "/components/schemas/U"}
 			diags := tags.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.InternalInvariant, diags[0].Code)
@@ -80,7 +80,7 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 				"type/lit/a": &ir.Literal{ID: "type/lit/a", Value: ir.Value{Kind: ir.ValueString, String: "a"}},
 				"type/lit/b": &ir.Literal{ID: "type/lit/b", Value: ir.Value{Kind: ir.ValueString, String: "b"}},
 			}
-			tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
+			tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
 				pointer: "/components/schemas/U", at: tc.at, implicit: tc.implicit}
 			if strings.HasPrefix(name, "a declared mapping") {
 				tags.entries = []string{"a"}
@@ -166,7 +166,7 @@ func settleAllocs(t *testing.T, width, pinned int) float64 {
 	}
 	reg["type/u"] = &ir.Union{ID: "type/u", Variants: variants, Closed: true}
 
-	tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
+	tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
 		pointer: "/components/schemas/U"}
 	aliases := ir.NewAliasChainIndex(reg.Lookup)
 	fewest := math.Inf(1)

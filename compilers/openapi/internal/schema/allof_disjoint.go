@@ -554,7 +554,7 @@ func splitConjunctName(name string) (string, string) {
 }
 
 // pairApartOf keys what pairApart read of a position.
-type pairApartOf struct{ s *statement.Schema }
+type pairApartOf struct{ schema *statement.Schema }
 
 // pairApart names the oneOf and the anyOf written for the position schema,
 // beside its allOf or on its inline entries at any depth, where they share no
@@ -624,7 +624,7 @@ func (p *pairReads) read(admissionReaderValue *admissionReader, at string, schem
 		p.nullUnion = p.nullUnion || read.reachable() && read.kinds == kindNull
 		// A union admitting no value leaves every branch of the other dead,
 		// so no union read here is one (readLoweredUnion).
-		if word := unionWords(admissionReaderValue.c, branches, read); word != "" {
+		if word := unionWords(admissionReaderValue.loweringContext, branches, read); word != "" {
 			p.names = append(p.names, strings.TrimPrefix(at+"/"+string(union), "/")+": "+word)
 		}
 	}

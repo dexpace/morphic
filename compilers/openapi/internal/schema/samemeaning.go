@@ -31,7 +31,7 @@ const maxMeaningPairs = 1024
 // lands on targets admitting alike. Where that cannot be shown, as for a node
 // lookup does not find, they are not alike.
 type sameMeaning struct {
-	c lowering.Ctx
+	loweringContext lowering.Ctx
 	// nodes finds the ID of the node lowered at a coordinate, and the node
 	// an ID names: before the nodes are lowered it finds none, so a judgment
 	// then reads two targets alike only where they are one.
@@ -54,7 +54,7 @@ type loweredNodes struct {
 
 // newSameMeaning returns a judgment of meaning reading the nodes found.
 func newSameMeaning(loweringContext lowering.Ctx, found loweredNodes) *sameMeaning {
-	return &sameMeaning{c: loweringContext, nodes: found, judged: map[[2]ir.TypeID]bool{}, left: maxMeaningPairs}
+	return &sameMeaning{loweringContext: loweringContext, nodes: found, judged: map[[2]ir.TypeID]bool{}, left: maxMeaningPairs}
 }
 
 // noneLowered finds no node: a judgment before the nodes are lowered.
@@ -66,8 +66,8 @@ func noneLowered() loweredNodes {
 // their lowered nodes where a node stands at each, else the text each
 // writes. A site no document the compile read places is no match.
 func (m *sameMeaning) declarations(a, b ir.Provenance) bool {
-	ina, placedA := lowering.InDocumentOf(m.c, a)
-	inb, placedB := lowering.InDocumentOf(m.c, b)
+	ina, placedA := lowering.InDocumentOf(m.loweringContext, a)
+	inb, placedB := lowering.InDocumentOf(m.loweringContext, b)
 	if !placedA || !placedB {
 		return false
 	}
@@ -97,14 +97,14 @@ func (m *sameMeaning) text(a, b reftable.DocumentPointer, text ir.RawValue) bool
 // resolved it, on two nodes, a pair returned. Text whose references cannot
 // all be read, or one landing on no node, is not alike.
 func (m *sameMeaning) textPairs(a, b reftable.DocumentPointer, text ir.RawValue) ([][2]ir.TypeID, bool) {
-	if !m.c.Rules().At(a).ReadsAlike(m.c.Rules().At(b)) && !annotation.ReferenceAlone(text) {
+	if !m.loweringContext.Rules().At(a).ReadsAlike(m.loweringContext.Rules().At(b)) && !annotation.ReferenceAlone(text) {
 		return nil, false
 	}
 	if !annotation.WritesReference(text) {
 		return nil, true
 	}
 	// The same text read against one base names what it names alike.
-	table := m.c.Bindings().Table()
+	table := m.loweringContext.Bindings().Table()
 	baseA, knownA := table.Base(a)
 	baseB, knownB := table.Base(b)
 	if knownA && knownB && baseA == baseB {
@@ -128,8 +128,8 @@ func (m *sameMeaning) textPairs(a, b reftable.DocumentPointer, text ir.RawValue)
 // targets returns the nodes the schemas two references land on lowered to,
 // one node twice for one target, and false where either lowered to none.
 func (m *sameMeaning) targets(a, b reftable.DocumentPointer) ([2]ir.TypeID, bool) {
-	ina, placedA := lowering.InDocument(m.c, a.Doc)
-	inb, placedB := lowering.InDocument(m.c, b.Doc)
+	ina, placedA := lowering.InDocument(m.loweringContext, a.Doc)
+	inb, placedB := lowering.InDocument(m.loweringContext, b.Doc)
 	nodeA, heldA := m.nodes.at(ina.IDs().Coordinate(a.Pointer))
 	nodeB, heldB := m.nodes.at(inb.IDs().Coordinate(b.Pointer))
 	if a == b {
@@ -220,8 +220,8 @@ func (m *sameMeaning) nodePairs(a, b ir.TypeID) ([][2]ir.TypeID, bool) {
 	}
 	keptA, keptB := keptTexts(nodeA), keptTexts(nodeB)
 	for i := range keptA {
-		inA, placedA := lowering.InDocumentOf(m.c, keptA[i].Provenance)
-		inB, placedB := lowering.InDocumentOf(m.c, keptB[i].Provenance)
+		inA, placedA := lowering.InDocumentOf(m.loweringContext, keptA[i].Provenance)
+		inB, placedB := lowering.InDocumentOf(m.loweringContext, keptB[i].Provenance)
 		more, alike := m.textPairs(inA.Position(keptA[i].Provenance.Pointer), inB.Position(keptB[i].Provenance.Pointer), keptA[i].Value)
 		if !placedA || !placedB || !alike {
 			return nil, false

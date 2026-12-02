@@ -58,8 +58,8 @@ func (w *admissionReader) formerRead(js *statement.Statement) admitted {
 	if declaresDynamicRef(js.Schema) && js.Ref == nil {
 		w.reads.Exhaust()
 	}
-	out := w.written(js.Schema, definesNullableFor(w.c, js.Schema))
-	for _, b := range conjunctsIn(w.c, js.Schema) {
+	out := w.written(js.Schema, definesNullableFor(w.loweringContext, js.Schema))
+	for _, b := range conjunctsIn(w.loweringContext, js.Schema) {
 		out = out.and(w.formerWhole(b))
 	}
 	choice := js.ChoiceKeywords()
@@ -67,16 +67,16 @@ func (w *admissionReader) formerRead(js *statement.Statement) admitted {
 		if len(branches) == 0 {
 			continue
 		}
-		union := w.formerWhole(w.c.Statements().Subschema(branches[0]))
+		union := w.formerWhole(w.loweringContext.Statements().Subschema(branches[0]))
 		for _, b := range branches[1:] {
-			union = union.or(w.formerWhole(w.c.Statements().Subschema(b)))
+			union = union.or(w.formerWhole(w.loweringContext.Statements().Subschema(b)))
 		}
 		out = out.and(union.branchesRead())
 	}
 	if js.Ref == nil {
 		return out
 	}
-	next, _ := declaredOf(w.c, js)
+	next, _ := declaredOf(w.loweringContext, js)
 	if next == nil {
 		w.reads.Exhaust()
 		return out

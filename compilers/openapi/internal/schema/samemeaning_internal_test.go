@@ -27,7 +27,7 @@ func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry,
 	at := func(name string) ir.Provenance {
 		return lowerer.Ctx.Place().At(jsontext.Pointer("/components/schemas/" + name))
 	}
-	return modelFields{c: lowerer.Ctx, ts: lowerer.Types}, doc.Types, at
+	return modelFields{loweringContext: lowerer.Ctx, ts: lowerer.Types}, doc.Types, at
 }
 
 // TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike pins Alike read on what
@@ -112,23 +112,23 @@ func TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode(t *testi
 	found := loweredNodes{at: fields.ts.Lookup, node: reg.Lookup}
 	p3, q3 := ir.TypeID("type/openapi/components/schemas/P3"), ir.TypeID("type/openapi/components/schemas/Q3")
 
-	spent := newSameMeaning(fields.c, found)
+	spent := newSameMeaning(fields.loweringContext, found)
 	spent.left = 0
 	assert.False(t, spent.admitAlike([][2]ir.TypeID{{p3, q3}}), "past the bound")
-	assert.True(t, newSameMeaning(fields.c, found).admitAlike([][2]ir.TypeID{{p3, q3}}), "within it")
-	assert.False(t, newSameMeaning(fields.c, found).admitAlike([][2]ir.TypeID{{p3, "type/ghost"}}), "a node the registry lacks")
+	assert.True(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{p3, q3}}), "within it")
+	assert.False(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{p3, "type/ghost"}}), "a node the registry lacks")
 
 	odd := *reg[q3].(*ir.Scalar)
 	odd.Unmodeled = ir.Unmodeled{"openapi:x": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{`)}}
 	reg["type/odd"] = &odd
-	assert.False(t, newSameMeaning(fields.c, found).admitAlike([][2]ir.TypeID{{p3, "type/odd"}}), "a node that does not encode")
+	assert.False(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{p3, "type/odd"}}), "a node that does not encode")
 
 	stray := *reg[q3].(*ir.Scalar)
 	stray.Unmodeled = ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"$ref":"#/x"}`),
 		Provenance: ir.Provenance{Source: 99, Pointer: "/x"}}}
 	twin := stray
 	reg["type/stray"], reg["type/twin"] = &stray, &twin
-	assert.False(t, newSameMeaning(fields.c, found).admitAlike([][2]ir.TypeID{{"type/stray", "type/twin"}}), "an entry kept where no document places it")
+	assert.False(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{"type/stray", "type/twin"}}), "an entry kept where no document places it")
 }
 
 // TestBareAliasChain_EndsAtItsEndOrAtTheBound pins the chain of bare aliases a

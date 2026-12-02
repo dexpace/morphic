@@ -464,7 +464,7 @@ func isAdditionalProperties(keyword string) bool { return keyword == "additional
 // written as the principal is (sameText): one schema written twice,
 // whose first copy the election takes for both.
 func principalTwin(admissionReaderValue *admissionReader, refinementValue refinement, allOfEntryValue allOfEntry) bool {
-	return refinementValue.principal != nil && !refinementValue.principalIs(allOfEntryValue) && sameText(admissionReaderValue.c, refinementValue.principal.schema, allOfEntryValue.schema)
+	return refinementValue.principal != nil && !refinementValue.principalIs(allOfEntryValue) && sameText(admissionReaderValue.loweringContext, refinementValue.principal.schema, allOfEntryValue.schema)
 }
 
 // textBoundsOf splits unhomed, the keywords a position keeps, into the value
@@ -592,12 +592,12 @@ func principalRestates(admissionReaderValue *admissionReader, refinementValue re
 	}
 	if key == "nullable" {
 		loweredAdmits := refinementValue.loweredAdmits
-		return !loweredAdmits.fixed && loweredAdmits.kinds == kindNull && nullableRead(admissionReaderValue.c, schema)
+		return !loweredAdmits.fixed && loweredAdmits.kinds == kindNull && nullableRead(admissionReaderValue.loweringContext, schema)
 	}
-	if admissionReaderValue.holds(refinementValue.loweredAdmits, schema, key) || declaresTheIdiomsNull(admissionReaderValue.c, position, schema, key) {
+	if admissionReaderValue.holds(refinementValue.loweredAdmits, schema, key) || declaresTheIdiomsNull(admissionReaderValue.loweringContext, position, schema, key) {
 		return true
 	}
-	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
+	if restatedByReferent(admissionReaderValue.loweringContext, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.loweringContext, refinementValue, schema, key) {
 		return true
 	}
 	primitive, typesSet := typed.valueType()

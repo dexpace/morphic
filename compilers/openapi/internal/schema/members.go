@@ -62,11 +62,11 @@ func membersOf(loweringContext lowering.Ctx) *members {
 // fields to note a model place what is minted and reported for it.
 func (rec *members) note(modelFieldsValue modelFields) {
 	if !rec.queued {
-		modelFieldsValue.ts.QueueSettlementBeforeDeferredOnes(settleMembers{c: modelFieldsValue.c})
+		modelFieldsValue.ts.QueueSettlementBeforeDeferredOnes(settleMembers{loweringContext: modelFieldsValue.loweringContext})
 		rec.queued = true
 	}
-	if _, ok := rec.byID[modelFieldsValue.m.ID]; !ok {
-		rec.byID[modelFieldsValue.m.ID] = modelFieldsValue
+	if _, ok := rec.byID[modelFieldsValue.model.ID]; !ok {
+		rec.byID[modelFieldsValue.model.ID] = modelFieldsValue
 	}
 }
 
@@ -74,7 +74,7 @@ func (rec *members) note(modelFieldsValue modelFields) {
 // nowhere (hoistHolding), so the fields of a node built at its ID later are
 // the ones noted. A record of another model at that ID stays.
 func (rec *members) forget(model *ir.Model) {
-	if noted, ok := rec.byID[model.ID]; ok && noted.m == model {
+	if noted, ok := rec.byID[model.ID]; ok && noted.model == model {
 		delete(rec.byID, model.ID)
 	}
 }
@@ -86,7 +86,7 @@ func (rec *members) forget(model *ir.Model) {
 // (compile.Types.QueueSettlementBeforeDeferredOnes), so it reads every node the
 // walks built and every other settlement reads what it writes.
 type settleMembers struct {
-	c lowering.Ctx
+	loweringContext lowering.Ctx
 }
 
 // maxMemberRounds bounds the rounds Settle reads the record in. A round
@@ -119,9 +119,9 @@ func (k settleMembers) Settle(ctx context.Context, reg ir.TypeRegistry, aliases 
 // fold may judge 64 declarations pair by pair, and returns once it is done:
 // the run then assembles no document.
 func (k settleMembers) inRounds(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	rec := membersOf(k.c)
+	rec := membersOf(k.loweringContext)
 	rec.shared, rec.reg, rec.aliases = sharedNames(reg), reg, aliases
-	sources := k.c.Sources()
+	sources := k.loweringContext.Sources()
 	var diags []ir.Diagnostic
 	for range maxMemberRounds {
 		pending := rec.pending()
@@ -137,7 +137,7 @@ func (k settleMembers) inRounds(ctx context.Context, reg ir.TypeRegistry, aliase
 	}
 	if pending := rec.pending(); len(pending) > 0 {
 		first := rec.byID[pending[0]]
-		diags = append(diags, first.c.DiagAt(ir.SeverityError, diag.BudgetExceeded, first.pointer,
+		diags = append(diags, first.loweringContext.DiagAt(ir.SeverityError, diag.BudgetExceeded, first.pointer,
 			"models composing what a fold composes nest past the %d rounds their members are settled in; %d models "+
 				"are left as their declarations stand", maxMemberRounds, len(pending)))
 	}
@@ -151,7 +151,7 @@ func (rec *members) budgetCut() []ir.Diagnostic {
 		return nil
 	}
 	modelFields := rec.byID[rec.cut]
-	return []ir.Diagnostic{modelFields.c.DiagAt(ir.SeverityError, diag.BudgetExceeded, modelFields.pointer,
+	return []ir.Diagnostic{modelFields.loweringContext.DiagAt(ir.SeverityError, diag.BudgetExceeded, modelFields.pointer,
 		"the settlement read past %d declarations and composition entries at this model; it and each model "+
 			"settled after it fold only their own declarations, not those their entries bring", maxMemberReads)}
 }
@@ -239,7 +239,7 @@ func (rec *members) settleRound(ctx context.Context, reg ir.TypeRegistry, pendin
 func (rec *members) settle(reg ir.TypeRegistry, id ir.TypeID, sources []ir.SourceInfo) []ir.Diagnostic {
 	rec.settled[id] = true
 	modelFields := rec.byID[id]
-	diags, table := modelFields.idx.Settle(rec.mergerFor(reg, modelFields, sources), rec.partTables(reg, modelFields.m, nil), rec.shared)
+	diags, table := modelFields.idx.Settle(rec.mergerFor(reg, modelFields, sources), rec.partTables(reg, modelFields.model, nil), rec.shared)
 	rec.tables[id] = table
 	rec.cutAt(id)
 	return append(diags, rec.readBefore(modelFields)...)
@@ -259,12 +259,12 @@ func (rec *members) settleCycle(reg ir.TypeRegistry, component []ir.TypeID, sour
 	}
 	tables := map[ir.TypeID]merge.RedeclaredWireNameTable{}
 	for _, id := range ids {
-		maps.Copy(tables, rec.partTables(reg, rec.byID[id].m, inComponent))
+		maps.Copy(tables, rec.partTables(reg, rec.byID[id].model, inComponent))
 	}
 	least := rec.byID[ids[0]]
 	diags, settled := merge.SettleCompositionCycle(declarations, rec.mergerFor(reg, least, sources), tables, rec.shared)
 	maps.Copy(rec.tables, settled)
-	rec.cutAt(least.m.ID)
+	rec.cutAt(least.model.ID)
 	return append(diags, rec.readBefore(least)...)
 }
 
@@ -275,11 +275,11 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 	if rec.readings == nil {
 		rec.readings = merge.NewAliasChainReadings(reg.Lookup, rec.aliases, modelFieldsValue)
 	}
-	trackers := runTrackersOf(modelFieldsValue.c)
+	trackers := runTrackersOf(modelFieldsValue.loweringContext)
 	return merge.Merger{
 		Reg:                  reg,
-		IDs:                  modelFieldsValue.c.IDs(),
-		Doc:                  modelFieldsValue.c.Place(),
+		IDs:                  modelFieldsValue.loweringContext.IDs(),
+		Doc:                  modelFieldsValue.loweringContext.Place(),
 		Sources:              sources,
 		AliasChainReadings:   rec.readings,
 		ValueAdmissionReader: runValueAdmissionReader(rec, reg),
@@ -304,10 +304,10 @@ func runValueAdmissionReader(rec *members, reg ir.TypeRegistry) *ir.ValueAdmissi
 // stored before its members settled: a tag reading reads the members it
 // settles (tagReadings), so one stored before it is a compiler bug.
 func (rec *members) readBefore(modelFieldsValue modelFields) []ir.Diagnostic {
-	if !readingsOf(modelFieldsValue.c).stored() {
+	if !readingsOf(modelFieldsValue.loweringContext).stored() {
 		return nil
 	}
-	return []ir.Diagnostic{modelFieldsValue.c.DiagAt(ir.SeverityError, diag.InternalInvariant, modelFieldsValue.pointer,
+	return []ir.Diagnostic{modelFieldsValue.loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, modelFieldsValue.pointer,
 		"internal: the model's members settle after a discriminator-inference reading is stored, which may "+
 			"have read them unsettled")}
 }
@@ -351,7 +351,7 @@ func (rec *members) mint(id ir.TypeID) {
 // scalars, by ID.
 func (rec *members) composed(id ir.TypeID) []ir.TypeID {
 	var out []ir.TypeID
-	for _, part := range ir.ComposedOf(rec.byID[id].m) {
+	for _, part := range ir.ComposedOf(rec.byID[id].model) {
 		if _, noted := rec.byID[part]; !noted {
 			part, _ = rec.aliases.End(part)
 		}

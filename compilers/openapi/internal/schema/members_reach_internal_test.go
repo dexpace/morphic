@@ -131,7 +131,7 @@ func TestMembers_ASelfComposingModelIsCutWhereItsReadRunsOut(t *testing.T) {
 func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    A: {type: string}\n"))
-	fields := modelFields{c: lowerer.Ctx, ts: lowerer.Types}
+	fields := modelFields{loweringContext: lowerer.Ctx, ts: lowerer.Types}
 	at := ir.Provenance{Source: 7, Pointer: "/components/schemas/A"}
 
 	assert.False(t, fields.Interned(at))
@@ -159,7 +159,7 @@ func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 		"    IfLoose: {if: {not: {minLength: 1}}, then: {type: string}, else: {type: integer}}\n"+
 		"    IfFalse: {if: {minimum: 0}, then: false, else: {type: string}}\n"+
 		"    IfTrue: {if: {minimum: 0}, then: true, else: {type: string}}\n"))
-	fields := modelFields{c: lowerer.Ctx, ts: lowerer.Types}
+	fields := modelFields{loweringContext: lowerer.Ctx, ts: lowerer.Types}
 	for _, tc := range []struct {
 		name  string
 		kind  merge.JSONInstanceKind

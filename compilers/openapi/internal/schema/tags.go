@@ -36,7 +36,7 @@ func deferUnionTags(loweringContext lowering.Ctx, ts *compile.Types, unionSite l
 	if unionSite.discriminator != nil && union.Discriminator == nil {
 		return
 	}
-	tags := unionTags{c: loweringContext, id: union.ID, pointer: pointer}
+	tags := unionTags{loweringContext: loweringContext, id: union.ID, pointer: pointer}
 	if unionSite.discriminator != nil {
 		tags.at = unionSite.discriminatorPointer + ids.Ptr("discriminator")
 		tags.implicit = implicitRoutes(loweringContext, unionSite)
@@ -54,12 +54,12 @@ func deferUnionTags(loweringContext lowering.Ctx, ts *compile.Types, unionSite l
 // settlement after it changes (tagReadings), so the settling order changes no
 // answer.
 type unionTags struct {
-	c        lowering.Ctx
-	id       ir.TypeID
-	pointer  jsontext.Pointer // where the union is written
-	at       jsontext.Pointer // the discriminator's, "" for none
-	implicit []implicitRoute  // per variant; nil for no discriminator
-	entries  []string         // the keys the declared mapping writes
+	loweringContext lowering.Ctx
+	id              ir.TypeID
+	pointer         jsontext.Pointer // where the union is written
+	at              jsontext.Pointer // the discriminator's, "" for none
+	implicit        []implicitRoute  // per variant; nil for no discriminator
+	entries         []string         // the keys the declared mapping writes
 }
 
 // Settle reads the union's tags, and writes them where the policy reads one.
@@ -82,7 +82,7 @@ func (t unionTags) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.Al
 // invariant reports a union the settlement finds otherwise than its lowering
 // left it, a compiler bug: the reading is not taken.
 func (t unionTags) invariant(why string) []ir.Diagnostic {
-	return []ir.Diagnostic{t.c.DiagAt(ir.SeverityError, diag.InternalInvariant, t.pointer,
+	return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, t.pointer,
 		"internal: union %q %s, so the discriminator inference deferred for it is not taken", t.id, why)}
 }
 
@@ -101,7 +101,7 @@ func (t unionTags) mapDeclared(types aliasedTypes, union *ir.Union) []ir.Diagnos
 	if len(t.implicit) != len(union.Variants) {
 		return t.invariant("has a variant no branch stands for")
 	}
-	tagReadings := readingsOf(t.c)
+	tagReadings := readingsOf(t.loweringContext)
 	tags, ok := pinnedTags(types, tagReadings, flattenVariants(types.registry, union.Variants), discriminator.PropertyName, false /* required */)
 	if !ok || routedByName(tags, t.implicit) {
 		return nil
@@ -110,7 +110,7 @@ func (t unionTags) mapDeclared(types aliasedTypes, union *ir.Union) []ir.Diagnos
 	discriminator.DecodeOnlyRoutes = nil
 	t.replacedNames(discriminator, union.Variants, allVariants(len(union.Variants)))
 	union.Provenance.Inferred = ir.JoinInferred(union.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
-	return []ir.Diagnostic{t.c.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.at,
+	return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.at,
 		"the discriminator declares no mapping, and OpenAPI's implicit mapping routes each variant only by the "+
 			"name of the component it names, not by what it admits for %q (%s); "+
 			"mapped by the values each admits, marked inferred",
@@ -153,7 +153,7 @@ func (t unionTags) mapLeftOut(types aliasedTypes, union *ir.Union) []ir.Diagnost
 	for i, variant := range leftOut {
 		implicit[i] = t.implicit[variant]
 	}
-	return []ir.Diagnostic{t.c.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.at,
+	return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.at,
 		"the discriminator's mapping leaves variants out, which OpenAPI's implicit mapping routes only by the "+
 			"name of the component each names, not by what it admits for %q (%s); "+
 			"mapped by the values each admits, marked inferred",
@@ -183,7 +183,7 @@ func (t unionTags) leftOut(discriminator *ir.Discriminator, variants []ir.Varian
 // admits and no entry spells, and the implicit mapping routes some left-out
 // variant by other than all it admits.
 func (t unionTags) leftOutTags(types aliasedTypes, union *ir.Union, leftOut []int) ([][]string, bool) {
-	tagReadings := readingsOf(t.c)
+	tagReadings := readingsOf(t.loweringContext)
 	flats := flattenVariants(types.registry, union.Variants)
 	property := union.Discriminator.PropertyName
 	read := make([]tagSet, len(flats))
@@ -277,7 +277,7 @@ func (t unionTags) inferUndeclared(types aliasedTypes, union *ir.Union) []ir.Dia
 		slices.ContainsFunc(union.Variants, func(variant ir.Variant) bool { return variant.Type.Nullable }) {
 		return nil
 	}
-	tagReadings := readingsOf(t.c)
+	tagReadings := readingsOf(t.loweringContext)
 	first := ir.FlattenedProperties(types.registry, union.Variants[0].Type.Target)
 	var flats []variantFlat
 	for _, flatProperty := range first.Properties {

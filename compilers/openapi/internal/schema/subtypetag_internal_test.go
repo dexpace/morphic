@@ -41,7 +41,7 @@ func TestSubtypeTagReading_ReportsWhatItCannotSettle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			reading := subtypeTagReading{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx,
+			reading := subtypeTagReading{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx,
 				id: "type/s", pointer: "/components/schemas/S", property: "kind", name: "S"}
 			diags := reading.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
 			require.Len(t, diags, 1)

@@ -37,7 +37,7 @@ var shapelessKeywords = slices.Concat(
 // more of the body. What each branch writes is still read within it, an enum's
 // members included.
 type bodyReading struct {
-	w          admissionReader
+	reader     admissionReader
 	body       *statement.Schema
 	bodyAdmits admitted
 	decls      *declarationSet
@@ -52,8 +52,8 @@ type bodyReading struct {
 // judged by the rest whichever conjunct writes it, and two unions judge each
 // other by neither.
 func readBody(loweringContext lowering.Ctx, schema *statement.Schema) *bodyReading {
-	bodyReadingValue := &bodyReading{w: newAdmissionReader(loweringContext), body: schema}
-	bodyReadingValue.bodyAdmits = bodyWithoutUnions(&bodyReadingValue.w, schema)
+	bodyReadingValue := &bodyReading{reader: newAdmissionReader(loweringContext), body: schema}
+	bodyReadingValue.bodyAdmits = bodyWithoutUnions(&bodyReadingValue.reader, schema)
 	return bodyReadingValue
 }
 
@@ -64,12 +64,12 @@ func readBody(loweringContext lowering.Ctx, schema *statement.Schema) *bodyReadi
 // target's unions are its own.
 func bodyWithoutUnions(admissionReaderValue *admissionReader, schema *statement.Schema) admitted {
 	read := writtenLowered(admissionReaderValue, schema, admissionReaderValue.nullable)
-	for _, entry := range admissionReaderValue.c.Statements().Read(schema).Entries {
+	for _, entry := range admissionReaderValue.loweringContext.Statements().Read(schema).Entries {
 		switch {
 		case !stated(entry.Schema):
 		case entry.Ref != nil:
-			st := admissionReaderValue.c.Statements().Read(entry.Schema)
-			read = read.and(admissionReaderValue.loweredFrom(composedEntryAdmission(admissionReaderValue.c, schema, st)))
+			st := admissionReaderValue.loweringContext.Statements().Read(entry.Schema)
+			read = read.and(admissionReaderValue.loweredFrom(composedEntryAdmission(admissionReaderValue.loweringContext, schema, st)))
 		default:
 			read = read.and(writtenLowered(admissionReaderValue, entry.Schema, admissionReaderValue.nullable))
 		}
@@ -82,8 +82,8 @@ func bodyWithoutUnions(admissionReaderValue *admissionReader, schema *statement.
 // read whole as readBody reads it. It spends a budget of its own, so what it
 // reads the whole reading does not pay for.
 func readOwnBody(loweringContext lowering.Ctx, schema *statement.Schema) *bodyReading {
-	bodyReadingValue := &bodyReading{w: newAdmissionReader(loweringContext), body: schema, own: true}
-	bodyReadingValue.bodyAdmits = writtenLowered(&bodyReadingValue.w, schema, bodyReadingValue.w.nullable)
+	bodyReadingValue := &bodyReading{reader: newAdmissionReader(loweringContext), body: schema, own: true}
+	bodyReadingValue.bodyAdmits = writtenLowered(&bodyReadingValue.reader, schema, bodyReadingValue.reader.nullable)
 	return bodyReadingValue
 }
 
@@ -94,9 +94,9 @@ func (r *bodyReading) declared() declarationSet {
 	if r.decls == nil {
 		declarationSet := newDeclarationSet()
 		if r.own {
-			declarationSet.add(r.w.c.Statements(), r.body)
+			declarationSet.add(r.reader.loweringContext.Statements(), r.body)
 		} else {
-			declarationSet = declarationsOf(&r.w, r.body)
+			declarationSet = declarationsOf(&r.reader, r.body)
 		}
 		r.decls = &declarationSet
 	}
@@ -141,7 +141,7 @@ func setsDeclareShape(loweringContext lowering.Ctx, schema *statement.Schema, se
 			break
 		}
 	}
-	return found || bodyReadingValue != nil && bodyReadingValue.w.incomplete()
+	return found || bodyReadingValue != nil && bodyReadingValue.reader.incomplete()
 }
 
 // ownRestatements marks, by index, the inline branches of branches that restate
@@ -162,7 +162,7 @@ func ownRestatements(loweringContext lowering.Ctx, schema *statement.Schema, bra
 			settled[i] = true
 		}
 	}
-	if bodyReadingValue != nil && bodyReadingValue.w.incomplete() {
+	if bodyReadingValue != nil && bodyReadingValue.reader.incomplete() {
 		return nil
 	}
 	return settled
@@ -229,7 +229,7 @@ func (r *bodyReading) restates(top restatedSchema) bool {
 			return false
 		}
 		for _, subschema := range conjuncts {
-			restatedSchemas = append(restatedSchemas, restatedSchema{written: r.w.c.Statements().Subschema(subschema), bodyAdmits: restated.bodyAdmits, bodyPlace: restated.bodyPlace})
+			restatedSchemas = append(restatedSchemas, restatedSchema{written: r.reader.loweringContext.Statements().Subschema(subschema), bodyAdmits: restated.bodyAdmits, bodyPlace: restated.bodyPlace})
 		}
 		for _, nested := range inner {
 			restatedInner, restatement := r.checkNested(nested)
@@ -257,12 +257,12 @@ func (r *bodyReading) keysRestate(restated restatedSchema) ([]statement.Subschem
 	if !stated(restated.written.Schema) {
 		return nil, nil, true
 	}
-	memoizingSchemaReader := r.w.c.Statements()
+	memoizingSchemaReader := r.reader.loweringContext.Statements()
 	var inner []nestedSchema
 	var conjuncts []statement.Subschema
 	for _, key := range restated.written.Keys {
 		switch {
-		case !judged(r.w.c, restated.written.Schema, key.Name):
+		case !judged(r.reader.loweringContext, restated.written.Schema, key.Name):
 		case key.Name == "allOf":
 			conjuncts = restated.written.AllOf
 		case key.Name == "properties":
@@ -280,7 +280,7 @@ func (r *bodyReading) keysRestate(restated restatedSchema) ([]statement.Subschem
 			if !r.lands(restated) {
 				return nil, nil, false
 			}
-		case !r.w.holds(restated.bodyAdmits, restated.written.Schema, key.Name):
+		case !r.reader.holds(restated.bodyAdmits, restated.written.Schema, key.Name):
 			return nil, nil, false
 		}
 	}
@@ -294,7 +294,7 @@ func (r *bodyReading) declarationsAt(restated restatedSchema) declarationSet {
 	if restated.bodyPlace == nil {
 		return r.declared()
 	}
-	return restated.bodyPlace.declares(&r.w)
+	return restated.bodyPlace.declares(&r.reader)
 }
 
 // nestedRestatement is what a property or an element a restated schema writes
@@ -324,12 +324,12 @@ func (r *bodyReading) checkNested(nested nestedSchema) (restatedSchema, nestedRe
 		return restatedSchema{}, nestedNewShape
 	}
 	alike := func(schemaStatement *statement.Statement) bool {
-		return sameText(r.w.c, schemaStatement, nested.written)
+		return sameText(r.reader.loweringContext, schemaStatement, nested.written)
 	}
 	if nested.written.Truth != statement.Stated || slices.ContainsFunc(nested.bodyPlace.decls, alike) {
 		return restatedSchema{}, nestedSaysNothing
 	}
-	bodyAdmits := nested.bodyPlace.admits(&r.w)
+	bodyAdmits := nested.bodyPlace.admits(&r.reader)
 	if !bodyAdmits.reachable() {
 		return restatedSchema{}, nestedSaysNothing
 	}
@@ -345,8 +345,8 @@ func (r *bodyReading) lands(restated restatedSchema) bool {
 	if restated.bodyPlace == nil {
 		return false
 	}
-	at, _ := declaredOf(r.w.c, restated.written)
-	return at != nil && slices.Contains(restated.bodyPlace.declares(&r.w).composed, at)
+	at, _ := declaredOf(r.reader.loweringContext, restated.written)
+	return at != nil && slices.Contains(restated.bodyPlace.declares(&r.reader).composed, at)
 }
 
 // shapeless reports whether schema's keyword key declares no shape whatever it

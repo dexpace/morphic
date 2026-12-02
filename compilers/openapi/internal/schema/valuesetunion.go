@@ -103,7 +103,7 @@ func writesValueSetOnly(schema *statement.Schema) bool {
 func (w *admissionReader) matchedOnce(branches []statement.Subschema, union admitted) admitted {
 	held := map[string]int{}
 	for _, b := range branches {
-		for key := range w.of(w.c.Statements().Subschema(b)).members {
+		for key := range w.of(w.loweringContext.Statements().Subschema(b)).members {
 			held[key]++
 		}
 	}

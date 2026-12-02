@@ -345,7 +345,7 @@ func mappingWhy(loweringContext lowering.Ctx, discriminator *statement.Discrimin
 // tagsOf keys the keys each type a discriminator's mapping routes to on a model
 // (mappingTagsFor).
 type tagsOf struct {
-	d *statement.Discriminator
+	discriminator *statement.Discriminator
 }
 
 // mappingTagsFor returns every key discriminator's mapping spells for the type

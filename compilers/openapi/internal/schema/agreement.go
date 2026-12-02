@@ -20,10 +20,10 @@ import (
 // writers render apart, and what the writers of each bound say of it together.
 // It is a set over the conjuncts, so no order decides what agrees.
 type agreement struct {
-	c      lowering.Ctx
-	first  map[string]foldRendering
-	split  map[string]bool
-	bounds map[string]*boundReading
+	loweringContext lowering.Ctx
+	first           map[string]foldRendering
+	split           map[string]bool
+	bounds          map[string]*boundReading
 	// formats is each writer's format, which agree where they nest
 	// (formatsNest).
 	formats []*statement.Schema
@@ -36,7 +36,7 @@ type agreement struct {
 // newAgreement returns an agreement no conjunct has written to, reading each
 // conjunct's value bounds in its dialect (exclusiveIsBoolean).
 func newAgreement(loweringContext lowering.Ctx) *agreement {
-	return &agreement{c: loweringContext, first: map[string]foldRendering{}, split: map[string]bool{},
+	return &agreement{loweringContext: loweringContext, first: map[string]foldRendering{}, split: map[string]bool{},
 		bounds: map[string]*boundReading{}, unrendered: map[*statement.Schema]map[string]bool{}}
 }
 
@@ -52,7 +52,7 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 	read := false
 	for _, key := range conjunct.Keys {
 		keyword := key.Name
-		entry, fold := foldEntry(a.c, conjunct, keyword)
+		entry, fold := foldEntry(a.loweringContext, conjunct, keyword)
 		if !fold || annotation.WritesKeywordLeftOut(conjunct, keyword) {
 			continue
 		}
@@ -73,7 +73,7 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 			continue
 		}
 		if !read {
-			cons, read = writtenBounds(a.c, conjunct), true
+			cons, read = writtenBounds(a.loweringContext, conjunct), true
 		}
 		a.bound(entry).add(boundOf(entry, cons))
 	}
@@ -88,7 +88,7 @@ func (a *agreement) render(conjunct *statement.Schema, keyword, entry string) (f
 	noJSON := annotation.ExtensionNoJSONHolds(conjunct, keyword)
 	var rendered foldRendering
 	if !noJSON {
-		rendered = foldValue(a.c, conjunct, entry)
+		rendered = foldValue(a.loweringContext, conjunct, entry)
 	}
 	if noJSON || rendered.err != nil {
 		if a.unrendered[conjunct] == nil {

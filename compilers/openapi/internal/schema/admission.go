@@ -142,7 +142,7 @@ func (w *admissionWalk) settleCycle(members []*statement.Statement) {
 	conditions := make([]conditionKinds, len(members))
 	for i, member := range members {
 		var condition *statement.Statement
-		edges[i], condition = splitCondition(member, readEdgesOf(w.c, member))
+		edges[i], condition = splitCondition(member, readEdgesOf(w.loweringContext, member))
 		conditions[i] = w.conditionRead(condition)
 	}
 	for _, member := range members {
@@ -195,7 +195,7 @@ func admissionOf(loweringContext lowering.Ctx, st *statement.Statement) *admissi
 	if admission, ok := store.read[st]; ok {
 		return admission
 	}
-	walk := admissionWalk{c: loweringContext, store: store}
+	walk := admissionWalk{loweringContext: loweringContext, store: store}
 	walkComponents(st, walk.edgesOf,
 		func(next *statement.Statement) bool { _, settled := store.read[next]; return settled }, walk.settle)
 	return store.read[st]
@@ -295,14 +295,14 @@ func entryInPlace(schema *statement.Schema) bool {
 // has not settled and each of that statement's edges once. A component is
 // settled when its root returns, every component it reaches settled before it.
 type admissionWalk struct {
-	c     lowering.Ctx
-	store *admissions
+	loweringContext lowering.Ctx
+	store           *admissions
 }
 
 // edgesOf returns the conjunct edges of st (readEdgesOf), and counts the visit
 // and the edges.
 func (w *admissionWalk) edgesOf(st *statement.Statement) []*statement.Statement {
-	edges := readEdgesOf(w.c, st)
+	edges := readEdgesOf(w.loweringContext, st)
 	w.store.visits++
 	w.store.edges += len(edges)
 	return edges
@@ -338,7 +338,7 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 		return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, words: everyKindButNull, kinds: everyKindButNull,
 			firm: everyKindButNull, reads: 1}
 	}
-	admissionValue := readOwnAdmission(w.c, st, condition)
+	admissionValue := readOwnAdmission(w.loweringContext, st, condition)
 	choice := st.ChoiceKeywords()
 	conjuncts := len(st.AllOf)
 	if st.BesideRef != nil {
@@ -377,7 +377,7 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 // entryAdmission returns what entry, a conjunct st lists, admits as st reads
 // it (entryAdmissionIn): in place where it is st's one entry (entryInPlace).
 func (w *admissionWalk) entryAdmission(st, entry *statement.Statement) *admission {
-	return entryAdmissionIn(w.c, w.store, entryInPlace(st.Schema), entry, w.store.read[entry])
+	return entryAdmissionIn(w.loweringContext, w.store, entryInPlace(st.Schema), entry, w.store.read[entry])
 }
 
 // composedEntryAdmission returns what entry, an entry of the flattened allOf
@@ -446,7 +446,7 @@ func readUnexpanded(loweringContext lowering.Ctx, entry *statement.Statement) *a
 // kinds their type and value sets leave, and the members those sets hold. The
 // `if` st writes is read as condition tells (logicKinds).
 func readOwnAdmission(loweringContext lowering.Ctx, st *statement.Statement, condition conditionKinds) *admission {
-	own := admissionReader{c: loweringContext, reads: budget.New(budget.Unbounded()), members: budget.New(budget.Unbounded())}
+	own := admissionReader{loweringContext: loweringContext, reads: budget.New(budget.Unbounded()), members: budget.New(budget.Unbounded())}
 	admissionValue := &admission{reads: 1, admitted: own.written(st.Schema, definesNullableFor(loweringContext, st.Schema))}
 	admissionValue.firm, admissionValue.claims = ownKinds(loweringContext, st.Schema)
 	logic, logicPartial, exact := logicKinds(loweringContext, st.Schema, condition)

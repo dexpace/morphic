@@ -121,7 +121,7 @@ func TestModelRouteSettlement_ReportsWhatItCannotSettle(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-			stored := &storedDiscriminator{c: serviceContext.Ctx, model: ghostModel, pointer: "/components/schemas/Ghost",
+			stored := &storedDiscriminator{loweringContext: serviceContext.Ctx, model: ghostModel, pointer: "/components/schemas/Ghost",
 				discriminator: &statement.Discriminator{PropertyName: "k"}}
 
 			diags, asMap := stored.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
@@ -146,13 +146,13 @@ func TestModelRouteSettlement_AsksTheContextBetweenModels(t *testing.T) {
 	for _, id := range []ir.TypeID{"type/a", "type/b"} {
 		model := &ir.Model{ID: id, Discriminator: &ir.Discriminator{PropertyName: "k", Mapping: map[string]ir.TypeID{"o": "type/other"}}}
 		reg[id] = model
-		store.stored[id] = &storedDiscriminator{c: serviceContext.Ctx, model: model, pointer: "/components/schemas/" + jsontext.Pointer(id),
+		store.stored[id] = &storedDiscriminator{loweringContext: serviceContext.Ctx, model: model, pointer: "/components/schemas/" + jsontext.Pointer(id),
 			discriminator: &statement.Discriminator{PropertyName: "k", Mapping: []statement.MappingEntry{{Value: "o", Target: "Other"}}}}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	assert.Empty(t, modelRouteSettlement{c: serviceContext.Ctx, store: store}.Settle(ctx, reg, ir.NewAliasChainIndex(reg.Lookup)))
+	assert.Empty(t, modelRouteSettlement{loweringContext: serviceContext.Ctx, store: store}.Settle(ctx, reg, ir.NewAliasChainIndex(reg.Lookup)))
 	for _, id := range []ir.TypeID{"type/a", "type/b"} {
 		assert.Equal(t, map[string]ir.TypeID{"o": "type/other"}, reg[id].(*ir.Model).Discriminator.Mapping, "%s is not settled", id)
 	}
@@ -179,7 +179,7 @@ func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 	mt := &ir.MapT{ID: "type/pet", Value: ir.TypeRef{Target: "type/primitive/string"}}
 	reg := ir.TypeRegistry{"type/pet": mt}
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	stored := &storedDiscriminator{c: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
+	stored := &storedDiscriminator{loweringContext: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
 		discriminator: &statement.Discriminator{PropertyName: "k"}}
 
 	diags, asMap := stored.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))

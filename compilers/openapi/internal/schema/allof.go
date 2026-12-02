@@ -588,9 +588,9 @@ func fillRefEntry(loweringContext lowering.Ctx, ts *compile.Types, fields modelF
 	_, ref, homeDiags := homeDeclaration(loweringContext, ts, b.Schema, ir.TypeRef{Target: id}, allOfEntryValue.pointer, annotation.HomeOwnNode, false)
 	diags = append(diags, homeDiags...)
 	if isBase {
-		fields.m.Base = &ref
+		fields.model.Base = &ref
 	} else {
-		fields.m.Mixins = append(fields.m.Mixins, ref)
+		fields.model.Mixins = append(fields.model.Mixins, ref)
 	}
 	fields.compose(ref.Target, allOfEntryValue.pointer)
 	return diags, true

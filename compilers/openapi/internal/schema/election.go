@@ -155,7 +155,7 @@ func writesWithin(a, b *statement.Schema) bool {
 func leastText(admissionReaderValue *admissionReader, tied []*conjunct) *conjunct {
 	best := tied[0]
 	for _, conjunct := range tied[1:] {
-		if bytes.Compare(writtenText(admissionReaderValue.c, conjunct.entry.schema), writtenText(admissionReaderValue.c, best.entry.schema)) < 0 {
+		if bytes.Compare(writtenText(admissionReaderValue.loweringContext, conjunct.entry.schema), writtenText(admissionReaderValue.loweringContext, best.entry.schema)) < 0 {
 			best = conjunct
 		}
 	}
@@ -185,7 +185,7 @@ func refBefore(admissionReaderValue *admissionReader, a, b *conjunct) bool {
 	if order := strings.Compare(refText(a), refText(b)); order != 0 {
 		return order < 0
 	}
-	return bytes.Compare(entryText(admissionReaderValue.c, a.entry.schema), entryText(admissionReaderValue.c, b.entry.schema)) < 0
+	return bytes.Compare(entryText(admissionReaderValue.loweringContext, a.entry.schema), entryText(admissionReaderValue.loweringContext, b.entry.schema)) < 0
 }
 
 // entryText is the text of the allOf entry the $ref conjunct js stands for, as

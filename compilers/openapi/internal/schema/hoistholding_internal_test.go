@@ -27,7 +27,7 @@ func TestHoistHolding_AModelRegisteredNowhereLeavesTheMembers(t *testing.T) {
 	record := membersOf(lowerer.Ctx)
 	scratch := func(description string) *ir.Model {
 		model := &ir.Model{ID: id, Docs: ir.Docs{Description: description}}
-		record.note(modelFields{c: lowerer.Ctx, ts: lowerer.Types, m: model, pointer: pointer})
+		record.note(modelFields{loweringContext: lowerer.Ctx, ts: lowerer.Types, model: model, pointer: pointer})
 		return model
 	}
 
@@ -44,5 +44,5 @@ func TestHoistHolding_AModelRegisteredNowhereLeavesTheMembers(t *testing.T) {
 	assert.Nil(t, built.node)
 	assert.Equal(t, id, ref.Target)
 	assert.Empty(t, findings, "a revisit reports nothing")
-	assert.Same(t, held, record.byID[id].m, "the node registered keeps its record")
+	assert.Same(t, held, record.byID[id].model, "the node registered keeps its record")
 }
