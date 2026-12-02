@@ -283,7 +283,7 @@ func (o *objects) reference(objectKeyValue objectKey) (Reference, bool) {
 // settleAll answers each of keys, the reference objects binder.settle took,
 // in order of position and then kind, as settle answers sites.
 func (o *objects) settleAll(referenceTargetTable *ReferenceTargetTable, keys []objectKey) {
-	positions := positionKeysOf(o.b.docs)
+	positions := positionSortKeyWriterOf(o.b.docs)
 	sortByKeys(keys, func(key []byte, objectKeyValue objectKey) []byte {
 		return positions.appendObject(key, objectKeyValue.at, objectKeyValue.kind)
 	})
@@ -329,7 +329,7 @@ func (o *objects) attribute(referenceTargetTable *ReferenceTargetTable) map[obje
 			starts = append(starts, reference)
 		}
 	}
-	sortByKeys(starts, positionKeysOf(o.b.docs).appendReference)
+	sortByKeys(starts, positionSortKeyWriterOf(o.b.docs).appendReference)
 	reach := map[objectKey]DocumentPointer{}
 	for _, reference := range starts {
 		for documentPointer := reference.Hop.Target; ; {

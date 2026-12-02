@@ -395,7 +395,7 @@ func (w *finder) landedObject(at DocumentPointer, kind RefKind, raw bool) {
 func (w *finder) walkPending() bool {
 	roots := w.pending
 	w.pending = nil
-	keys := positionKeysOf(w.docs)
+	keys := positionSortKeyWriterOf(w.docs)
 	sortByKeys(roots, func(key []byte, rootValue root) []byte {
 		return append(keys.append(key, rootValue.at), byte(rootValue.state))
 	})

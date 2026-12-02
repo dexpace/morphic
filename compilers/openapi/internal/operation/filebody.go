@@ -71,7 +71,7 @@ func readSchema(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceab
 	}
 	// The union holds beside what statementSchema says itself, so a string
 	// statementSchema keeps its branches to strings.
-	read := lowering.ReadOncePerRun(serviceContext.Ctx, unionFileOf{s: statementSchema, part: branch.part}, func() fileReading {
+	read := lowering.ReadOncePerRun(serviceContext.Ctx, unionFileKey{s: statementSchema, part: branch.part}, func() fileReading {
 		return readUnion(serviceContext, union, branch.read)
 	})
 	if own != readsString || read != readsUntyped {
@@ -91,12 +91,12 @@ type branchReading struct {
 	part bool
 }
 
-// unionFileOf is what a union's reading as a file is remembered under
+// unionFileKey is what a union's reading as a file is remembered under
 // (lowering.ReadOncePerRun): s, the schema writing the union, which a $ref
 // chain ends on, and whether its branches are read as a part's, which reads a
 // list of bytes through its elements where a body's does not. The reading turns
 // on nothing else: the documents, and the bindings of their $refs.
-type unionFileOf struct {
+type unionFileKey struct {
 	s    *statement.Schema
 	part bool
 }
