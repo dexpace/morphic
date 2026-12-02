@@ -87,8 +87,7 @@ func appendRelatedViolations(vs []Violation, related reflect.Value, at ir.WalkPa
 // registry, or a property one of its models declares
 // (docs/ir/provenance.md#related-places). A node pruning removed or no stage
 // minted leaves a consumer listing what a finding decided with nothing to
-// read. An entry naming no node is ir/related-names-no-node's. The nodes are
-// listed only once a document's findings decide one.
+// read. An entry naming no node is ir/related-names-no-node's.
 func checkDecidedNodes(doc *ir.Document) []Violation {
 	var vs []Violation
 	var held map[string]bool

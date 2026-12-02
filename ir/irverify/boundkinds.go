@@ -75,12 +75,11 @@ func beyondItems(constraints *ir.Constraints) bool {
 	return rest != ir.Constraints{}
 }
 
-// hasBoundBeyondMemberValues reports whether constraints holds a bound that applies to
-// no kind of value memberKinds lets an enum of valueType hold
-// (ir.ConstraintKeyword.Binds): the length and pattern bounds apply to text and
-// bytes, the numeric ones to numbers, and none to a bool or a null, and an
-// enum holds no list or object. An undeclared valueType is not asked, as
-// checkPrimitiveKinds reports it.
+// hasBoundBeyondMemberValues reports whether constraints holds a bound that
+// applies to no kind of value memberKinds lets an enum of valueType hold
+// (ir.ConstraintKeyword.Binds), uniqueness among them, as an enum holds no
+// list. An undeclared valueType is not asked, as checkPrimitiveKinds reports
+// it.
 func hasBoundBeyondMemberValues(valueType ir.PrimitiveKind, constraints *ir.Constraints) bool {
 	if constraints == nil || !valueType.Valid() {
 		return false
