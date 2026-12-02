@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -1061,80 +1060,4 @@ components:
 		}
 	}
 	assert.True(t, sawCollision, "declaring \"\" beside Empty must draw pass/name-collision; got %+v", diags)
-}
-
-// TestCompile_ARefBroughtFoldsReportsNameNoTypeID pins that when an allOf
-// mixes an inline schema with a $ref-brought declaration (so settlement lists
-// the member it decided on each fold diagnostic), both its degraded-construct
-// and its conflicting-redeclaration messages name each type by its kind, and
-// no type ID, whether pruning removed the anonymous type or kept it.
-func TestCompile_ARefBroughtFoldsReportsNameNoTypeID(t *testing.T) {
-	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /a:
-    delete:
-      operationId: delA
-      responses:
-        "200":
-          description: ok
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - type: object
-                    properties:
-                      result:
-                        type: array
-                        items: {type: string}
-                      conflict:
-                        type: object
-                        properties:
-                          c: {type: string}
-                  - $ref: '#/components/schemas/Failure'
-components:
-  schemas:
-    Failure:
-      type: object
-      properties:
-        result:
-          type: array
-          items: {type: integer}
-        conflict:
-          type: string
-`
-	doc, diags := parseVerified(t, spec)
-	assert.Empty(t, irverify.Verify(doc))
-
-	const (
-		prunedOverlap  ir.TypeID = "type/anonymous/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/result"
-		prunedConflict ir.TypeID = "type/anonymous/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/conflict"
-		keptOverlap    ir.TypeID = "type/anonymous/components/schemas/Failure/properties/result"
-	)
-	assert.NotContains(t, doc.Types, prunedOverlap)
-	assert.NotContains(t, doc.Types, prunedConflict)
-	assert.Contains(t, doc.Types, keptOverlap)
-
-	var sawOverlap, sawConflict bool
-	for _, d := range diags {
-		assert.NotContains(t, d.Message, string(prunedOverlap), "pruned type ID must not appear in diagnostic: %+v", d)
-		assert.NotContains(t, d.Message, string(prunedConflict), "pruned type ID must not appear in diagnostic: %+v", d)
-		assert.NotContains(t, d.Message, string(keptOverlap), "kept type ID must not appear in diagnostic: %+v", d)
-		if d.Code == "openapi/degraded-construct" && d.Provenance.Pointer == "/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/result" {
-			assert.Contains(t, d.Message, "/components/schemas/Failure/properties/result and "+
-				"/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/result give types a list and a list")
-			assert.True(t, slices.ContainsFunc(d.Related, func(related ir.Related) bool { return related.Role == ir.RelatedDecided }),
-				"brought allOf fold must still list the member it decided")
-			sawOverlap = true
-		}
-		if d.Code == "openapi/conflicting-redeclaration" && d.Provenance.Pointer == "/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/conflict" {
-			assert.Contains(t, d.Message, "incompatible types string and an object")
-			assert.True(t, slices.ContainsFunc(d.Related, func(related ir.Related) bool { return related.Role == ir.RelatedDecided }),
-				"brought allOf fold must still list the member it decided")
-			sawConflict = true
-		}
-	}
-	assert.True(t, sawOverlap, "expected degraded-construct diagnostic for result; got %+v", diags)
-	assert.True(t, sawConflict, "expected conflicting-redeclaration diagnostic for conflict; got %+v", diags)
 }

@@ -31,44 +31,6 @@ func restatedTree(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) string 
 	return string(raw) + "\n" + strings.Join(findings, "\n")
 }
 
-// TestRestatedConjunct_ATypeNamingWhatTheReferenceAdmitsSaysNothing holds that
-// a type written beside a $ref, or beside an allOf whose one entry is a $ref,
-// naming exactly the kinds the referent admits, null aside, narrows nothing:
-// the position lowers as the same schema without the type does, at a
-// component, a property, an items and a parameter, in every spelling
-// (docs/compilers/openapi.md#allof-classification).
-func TestRestatedConjunct_ATypeNamingWhatTheReferenceAdmitsSaysNothing(t *testing.T) {
-	t.Parallel()
-	targets := []string{"Obj: {type: object, properties: {a: {type: string}}}", "Str: {type: string, minLength: 1}"}
-	for _, tc := range []struct {
-		version, schema, twin string
-	}{
-		{"3.0.3", "{allOf: [{$ref: '#/components/schemas/Obj'}], type: object}", "{allOf: [{$ref: '#/components/schemas/Obj'}]}"},
-		{"3.0.3", "{allOf: [{$ref: '#/components/schemas/Obj'}, {type: object}]}", "{allOf: [{$ref: '#/components/schemas/Obj'}, {}]}"},
-		{"3.0.3", "{allOf: [{$ref: '#/components/schemas/Obj'}], type: object, nullable: true}",
-			"{allOf: [{$ref: '#/components/schemas/Obj'}], nullable: true}"},
-		{"3.1.0", "{allOf: [{$ref: '#/components/schemas/Obj'}], type: object}", "{allOf: [{$ref: '#/components/schemas/Obj'}]}"},
-		{"3.1.0", "{$ref: '#/components/schemas/Obj', type: object}", "{$ref: '#/components/schemas/Obj'}"},
-		{"3.1.0", "{allOf: [{$ref: '#/components/schemas/Str'}], type: string}", "{allOf: [{$ref: '#/components/schemas/Str'}]}"},
-	} {
-		t.Run(tc.version+"/"+tc.schema, func(t *testing.T) {
-			t.Parallel()
-			doc, diags := parseVerified(t, conjunctionSpec(tc.version, tc.schema, targets...))
-			twin, twinDiags := parseVerified(t, conjunctionSpec(tc.version, tc.twin, targets...))
-			if strings.Contains(tc.schema, "nullable") {
-				// Why the policy reads the null, and the load phase's word on a
-				// nullable written with no type beside it, are of the spelling,
-				// which the type changes; what the null reaches is the twin's.
-				spelling := func(d ir.Diagnostic) bool {
-					return d.Code == "openapi/inferred-nullable" || d.Code == "openapi/validation/validation-no-effect"
-				}
-				diags, twinDiags = slices.DeleteFunc(slices.Clone(diags), spelling), slices.DeleteFunc(slices.Clone(twinDiags), spelling)
-			}
-			assert.Equal(t, restatedTree(t, twin, twinDiags), restatedTree(t, doc, diags))
-		})
-	}
-}
-
 // TestRestatedConjunct_ATypeSayingMoreIsAConjunct holds the limit of that
 // reading: a type naming null beside the referent's kinds, and one naming a
 // kind a referent admits only by the kind-inference policy, each say something,

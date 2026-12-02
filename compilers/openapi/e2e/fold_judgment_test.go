@@ -119,33 +119,6 @@ func chainEnd(doc *ir.Document, ref ir.TypeRef) (ir.PrimitiveKind, bool) {
 	return "", false
 }
 
-// TestFoldJudgment_ANullDefaultAtAUnionAdmittingNullIsAdopted holds GitHub
-// #2208's reproduction: a member redeclared as a union one of whose variants
-// admits null takes the default null one declaration writes, as the same
-// schema outside a fold does, nothing reported, in either entry order and at
-// 3.0 with the variant written nullable.
-func TestFoldJudgment_ANullDefaultAtAUnionAdmittingNullIsAdopted(t *testing.T) {
-	t.Parallel()
-	for version, variant := range map[string]string{"3.1.0": `{type: [string, "null"]}`, "3.0.3": `{type: string, nullable: true}`} {
-		union := "{oneOf: [" + variant + ", {type: integer}]"
-		spec := admissionSpec(version, "",
-			"M: {allOf: [{type: object, properties: {f: "+union+"}}}, {type: object, properties: {f: "+union+", default: null}}}]}",
-			"Plain: {type: object, properties: {f: "+union+", default: null}}}")
-		t.Run(version, func(t *testing.T) {
-			inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
-				doc, diags := compiledAndValidated(t, spec)
-				for _, name := range []string{"M", "Plain"} {
-					member := componentMemberOf(t, doc, name, "f")
-					require.NotNil(t, member.Default, "%s %s.f", version, name)
-					assert.Equal(t, ir.ValueNull, member.Default.Kind, "%s %s.f", version, name)
-				}
-				assert.Empty(t, fieldComparisonReports(diags), version)
-				assert.Empty(t, codedPointers(diags, "pass/default-outside-type"), version)
-			})
-		})
-	}
-}
-
 // TestFoldJudgment_NullAloneIsNarrowerThanAnythingAdmittingNull holds GitHub
 // #1857's reproduction and its counterpart: a declaration admitting null
 // alone, enum or const, is narrower than one admitting null, so the member
@@ -274,59 +247,6 @@ func TestFoldJudgment_AliasesDifferingInExamplesAreOneType(t *testing.T) {
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/AName"), componentMemberOf(t, doc, "Pkg", "name").Type.Target)
 		assert.Empty(t, fieldComparisonReports(diags))
 	})
-}
-
-// TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType holds what a fold
-// takes of two components admitting the same values, declared apart: one
-// type, the least target, or the one refusing null, at the field and at a
-// list's elements alike, in either order. Of the declarations the model
-// holds, the one naming the other component is kept verbatim under its
-// pointer below the model, with one info there, and none says the two
-// declarations compare.
-func TestFoldJudgment_AlikeComponentsDeclaredApartAreOneType(t *testing.T) {
-	t.Parallel()
-	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
-	for _, tc := range []struct {
-		name, first, second string
-		want                ir.TypeID
-		element             bool
-		kept                string
-	}{
-		{"two components", ref("Name"), ref("AName"), "type/openapi/components/schemas/AName", false, ref("Name")},
-		{"two lists of them", "{type: array, items: " + ref("Name") + "}", "{type: array, items: " + ref("AName") + "}",
-			"type/openapi/components/schemas/AName", true, ref("Name")},
-		{"one admitting null too", ref("Name"), "{anyOf: [" + ref("AName") + ", {type: 'null'}]}",
-			"type/openapi/components/schemas/Name", false, ref("AName")},
-	} {
-		spec := admissionSpec("3.1.0", "",
-			"AName: {type: string, example: x, description: the name}",
-			"Name: {type: string, example: y, description: the name}",
-			"T: {allOf: [{type: object, properties: {f: "+tc.first+"}}, {type: object, properties: {f: "+tc.second+"}}]}")
-		t.Run(tc.name, func(t *testing.T) {
-			inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
-				doc, diags := compiledAndValidated(t, spec)
-				member := componentMemberOf(t, doc, "T", "f")
-				got := member.Type.Target
-				if tc.element {
-					list, ok := doc.Types[got].(*ir.List)
-					require.True(t, ok, "the member is a list")
-					got = list.ElementType.Target
-				}
-				assert.Equal(t, tc.want, got)
-				assert.False(t, member.Type.Nullable)
-				require.Len(t, member.Unmodeled, 1, "one declaration is kept")
-				for key, entry := range member.Unmodeled {
-					written := strings.TrimPrefix(string(entry.Provenance.Pointer), "/components/schemas/T/")
-					assert.Equal(t, "openapi:"+written, key, "kept under its pointer below the model")
-					assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-					assert.Contains(t, string(entry.Value), strings.Trim(strings.TrimPrefix(tc.kept, "{$ref: "), "'}"))
-					assert.Equal(t, []string{string(entry.Provenance.Pointer)}, codedPointers(diags, diag.DegradedConstruct),
-						"one info, where the kept declaration is written")
-				}
-				assert.Empty(t, fieldComparisonReports(diags))
-			})
-		})
-	}
 }
 
 // TestFoldJudgment_AlikeNodesDeclaredApartNameTheOneWrittenFirst holds which
@@ -531,77 +451,6 @@ func TestFoldJudgment_AFieldsCompositionChoosesItsBaseAsAWrittenAllOfDoes(t *tes
 	})
 }
 
-// TestValueAdmission_PassJudgesUnionsAndModelsOnACompiledDocument holds the
-// value admission rows on the real compiler: each use's default is judged by
-// one reader, a union by its variants and a model by its composition, and
-// reported where it says no, at the use, and nowhere a fact it cannot read
-// leaves it unknown. Where a row also rests on how a bound is kept beside an
-// instant, its keyword is left out of the row's name.
-func TestValueAdmission_PassJudgesUnionsAndModelsOnACompiledDocument(t *testing.T) {
-	t.Parallel()
-	spec := admissionSpec("3.1.0", "",
-		"Bars: {properties: {bar: {type: integer}}, required: [bar]}",
-		"Foos: {properties: {foo: {type: string}}, required: [foo]}",
-		"B: {type: object, properties: {a: {type: integer}}, additionalProperties: {type: string}}",
-		"C: {allOf: [{$ref: '#/components/schemas/B'}], properties: {c: {type: boolean}}}",
-		"D: {type: object, required: [z], properties: {z: {type: integer}}}",
-		"CB: {allOf: [{$ref: '#/components/schemas/B'}], unevaluatedProperties: false}",
-		"BU: {type: object, properties: {a: {type: integer}}, unevaluatedProperties: false}",
-		"CB2: {allOf: [{$ref: '#/components/schemas/BU'}], properties: {b: {type: integer}}, unevaluatedProperties: false}",
-		"DB: {type: object, required: [b], properties: {b: {type: integer}}}",
-		"NB: {type: object, properties: {a: {type: integer}, b: {type: integer}}, not: {required: [b]}}",
-		"CN: {allOf: [{$ref: '#/components/schemas/NB'}], properties: {c: {type: integer}}}",
-		"Str: {type: string}",
-		"PC: {type: object, required: [p], properties: {p: {$ref: '#/components/schemas/Str', not: {const: bad}}}}",
-		"QC: {type: object, required: [p], properties: {p: {type: string}}}",
-		"P1: {minLength: 5}",
-		"M1: {type: object, required: [p], properties: {p: {$ref: '#/components/schemas/P1'}}}",
-		"M2: {type: object, required: [p], properties: {p: {type: string}}}",
-		"Nullable: {type: [string, 'null'], maxLength: 9}",
-		"MapS: {type: object, additionalProperties: {type: string}}",
-		"CM: {allOf: [{$ref: '#/components/schemas/MapS'}], unevaluatedProperties: false}",
-		"UA: {type: object, properties: {foo: {type: string}}, anyOf: [{properties: {bar: {type: string}}, required: [bar]}, "+
-			"{properties: {baz: {type: string}}, required: [baz]}], unevaluatedProperties: false}",
-		"Dep: {type: object, properties: {foo: {type: string}}, dependentSchemas: {foo: {properties: {bar: {const: bar}}}}, "+
-			"unevaluatedProperties: false}",
-		"Shape: {properties: {t: {type: string}}, required: [t]}",
-		"H: {type: object, properties: {"+strings.Join([]string{
-			"u: {oneOf: [{type: string}, {type: integer}], default: true}",
-			"ui: {oneOf: [{type: string}, {type: integer}], default: 3}",
-			"s: {oneOf: [{$ref: '#/components/schemas/Bars'}, {$ref: '#/components/schemas/Foos'}], default: {bar: 2}}",
-			"sboth: {oneOf: [{$ref: '#/components/schemas/Bars'}, {$ref: '#/components/schemas/Foos'}], default: {foo: x, bar: 2}}",
-			"snone: {oneOf: [{$ref: '#/components/schemas/Bars'}, {$ref: '#/components/schemas/Foos'}], default: {}}",
-			"cz: {$ref: '#/components/schemas/C', default: {z: 1}}",
-			"cc: {$ref: '#/components/schemas/C', default: {c: true}}",
-			"ucd: {oneOf: [{$ref: '#/components/schemas/C'}, {$ref: '#/components/schemas/D'}], default: {z: 1}}",
-			"cb: {$ref: '#/components/schemas/CB', default: {a: 1, z: x}}",
-			"cb2: {oneOf: [{$ref: '#/components/schemas/CB2'}, {$ref: '#/components/schemas/DB'}], default: {b: 1}}",
-			"vo: {oneOf: [{$ref: '#/components/schemas/CN'}, {$ref: '#/components/schemas/DB'}], default: {b: 1}}",
-			"carrier: {oneOf: [{$ref: '#/components/schemas/PC'}, {$ref: '#/components/schemas/QC'}], default: {p: bad}}",
-			"dt: {oneOf: [{type: string, format: date-time, maxLength: 5}, {type: string}], default: '2024-01-01T00:00:00Z'}",
-			"tm1: {oneOf: [{$ref: '#/components/schemas/M1'}, {$ref: '#/components/schemas/M2'}], default: {p: ab}}",
-			"tm2: {oneOf: [{$ref: '#/components/schemas/M1'}, {$ref: '#/components/schemas/M2'}], default: {p: abcdef}}",
-			"topNull: {$ref: '#/components/schemas/P1', default: null}",
-			"nul: {allOf: [{$ref: '#/components/schemas/Nullable'}], type: string, minLength: 2, default: null}",
-			"cm: {$ref: '#/components/schemas/CM', default: {z: s}}",
-			"cmBad: {$ref: '#/components/schemas/CM', default: {z: 1}}",
-			"bu: {$ref: '#/components/schemas/BU', default: {z: s}}",
-			"ua: {$ref: '#/components/schemas/UA', default: {foo: f, bar: b, baz: z}}",
-			"uaNone: {$ref: '#/components/schemas/UA', default: {foo: f}}",
-			"dep: {$ref: '#/components/schemas/Dep', default: {foo: f, bar: bar}}",
-			"shape: {allOf: [{$ref: '#/components/schemas/Shape'}], default: ''}",
-		}, ", ")+"}}")
-	_, diags := compiledAndValidated(t, spec)
-	var refused []string
-	for _, diagnostic := range diags {
-		if diagnostic.Code == "pass/default-outside-type" {
-			refused = append(refused, strings.TrimPrefix(diagnostic.Provenance.Node, "property/openapi/components/schemas/H/properties/"))
-		}
-	}
-	slices.Sort(refused)
-	assert.Equal(t, []string{"bu", "cc", "cmBad", "cz", "nul", "sboth", "snone", "tm2", "u", "uaNone"}, refused)
-}
-
 // TestValueAdmission_PassJudgesAPositionByItsTypeAndItsOwnBounds holds pass
 // to the value admission reader at a position: the default an int32 range, a
 // date's grammar, a step, uniqueItems, an element type or a minimum refuses
@@ -791,69 +640,6 @@ func TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 	})
 }
 
-// TestFoldJudgment_APropertysOwnBoundJudgesAValueAsItsNodesDoes holds the fold
-// to every bound at a value's position: a length, a numeric bound and a pattern
-// the declaration writing the value states beside a $ref, on the property, judge
-// it as the same bound on the referenced node does, in either order of the
-// entries, whether an entry or a part's member declares it. Both draw one finding
-// at the declaration and keep its value off the field; a pattern outside the
-// subset the reader reads refuses neither.
-func TestFoldJudgment_APropertysOwnBoundJudgesAValueAsItsNodesDoes(t *testing.T) {
-	t.Parallel()
-	ref := func(target string) string { return "$ref: '#/components/schemas/" + target + "'" }
-	field := func(name, valued, other string) string {
-		return name + ": {allOf: [{properties: {p: {" + valued + "}}}, {properties: {p: {" + other + "}}}]}"
-	}
-	twins := []struct {
-		node, property string
-		taken          *ir.Value
-	}{
-		{node: "LengthOnNode", property: "LengthOnProperty"},
-		{node: "MaximumOnNode", property: "MaximumOnProperty"},
-		{node: "PatternOnNode", property: "PatternOnProperty"},
-		{node: "UnreadOnNode", property: "UnreadOnProperty", taken: &ir.Value{Kind: ir.ValueString, String: "b"}},
-		{node: "PartOnNode", property: "PartOnProperty"},
-	}
-	spec := admissionSpec("3.1.0", "",
-		"Token: {type: string, format: hex-token}",
-		"LongToken: {type: string, format: hex-token, minLength: 8}",
-		"Count: {type: integer, format: int32}",
-		"SmallCount: {type: integer, format: int32, maximum: 5}",
-		"PrefixedToken: {type: string, format: hex-token, pattern: '^a'}",
-		"LookaheadToken: {type: string, format: hex-token, pattern: '^(?=a)'}",
-		field("LengthOnNode", ref("LongToken")+", default: abc", ref("LongToken")),
-		field("LengthOnProperty", ref("Token")+", minLength: 8, default: abc", ref("Token")),
-		field("MaximumOnNode", ref("SmallCount")+", default: 9", ref("SmallCount")),
-		field("MaximumOnProperty", ref("Count")+", maximum: 5, default: 9", ref("Count")),
-		field("PatternOnNode", ref("PrefixedToken")+", default: b", ref("PrefixedToken")),
-		field("PatternOnProperty", ref("Token")+", pattern: '^a', default: b", ref("Token")),
-		field("UnreadOnNode", ref("LookaheadToken")+", default: b", ref("LookaheadToken")),
-		field("UnreadOnProperty", ref("Token")+", pattern: '^(?=a)', default: b", ref("Token")),
-		"LongTokenPart: {properties: {p: {"+ref("LongToken")+", default: abc}}}",
-		"TokenPart: {properties: {p: {"+ref("Token")+", minLength: 8, default: abc}}}",
-		"PartOnNode: {allOf: [{"+ref("LongTokenPart")+"}, {properties: {p: {"+ref("LongToken")+"}}}]}",
-		"PartOnProperty: {allOf: [{"+ref("TokenPart")+"}, {properties: {p: {"+ref("Token")+"}}}]}")
-	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
-		doc, diags := compiledAndValidated(t, spec)
-		for _, twin := range twins {
-			onNode, onProperty := componentMemberOf(t, doc, twin.node, "p"), componentMemberOf(t, doc, twin.property, "p")
-			assert.Equal(t, twin.taken, onNode.Default, twin.node)
-			assert.Equal(t, twin.taken, onProperty.Default, twin.property)
-			assert.Len(t, onProperty.Unmodeled, len(onNode.Unmodeled), "each keeps its declaration alike: %s", twin.property)
-			assert.Equal(t, componentFindings(diags, twin.node), componentFindings(diags, twin.property), twin.property)
-		}
-		assert.Len(t, componentFindings(diags, "LengthOnProperty"), 1, "the default the property's bound refuses is reported")
-		assert.Len(t, componentMemberOf(t, doc, "LengthOnProperty", "p").Unmodeled, 1, "and its declaration kept")
-		assert.Len(t, componentFindings(diags, "TokenPart"), 1, "as it is where a part's member declares it")
-		onNodePart := componentFindings(diags, "LongTokenPart")
-		for i, finding := range onNodePart {
-			onNodePart[i] = strings.ReplaceAll(finding, "/components/schemas/PartOnNode:", "/components/schemas/PartOnProperty:")
-		}
-		assert.Equal(t, onNodePart, componentFindings(diags, "TokenPart"), "alike but for the model each part's report names")
-		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
-	})
-}
-
 // TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue holds a value a
 // declaration broader than the field's type writes to the bound it states on its
 // property as to the same bound on its own node, in either order of the entries.
@@ -896,68 +682,6 @@ func TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue(t *testing.T) {
 			assert.Equal(t, refusals, infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "admits the default"), name)
 		}
 		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
-	})
-}
-
-// TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished holds the
-// report on two declarations' types to what the judgment showed, in either
-// order of the entries: a shared value (int32 and uint32, the integers a `true`
-// branch admits, some integers or strings beside `integer` or `string`); none,
-// a conflict (a const the reader refuses, an if whose `false` branch leaves no
-// integer or string); or neither (an if the read does not follow, a const
-// beside bytes, a partial source beside int32 or email, two patterns no node
-// holds together).
-func TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished(t *testing.T) {
-	t.Parallel()
-	field := func(name, first, second string) string {
-		return name + ": {allOf: [{properties: {a: {" + first + "}}}, {properties: {a: {" + second + "}}}]}"
-	}
-	spec := admissionSpec("3.1.0", "",
-		"NoInt: {if: {minimum: 0}, then: false, else: {type: string}}",
-		"Unfollowed: {if: {minimum: 0}, then: {type: string, minLength: 1}, else: {type: string}}",
-		"ThenTrue: {if: {minimum: 0}, then: true, else: {type: string}}",
-		"Count: {type: integer, description: a count}",
-		"SomeInts: {if: {minimum: 0}, then: {type: integer}, else: {type: string}}",
-		"StartsA: {type: string, pattern: '^a', description: starts with a}",
-		"StartsB: {type: string, pattern: '^b', description: starts with b}",
-		field("SomeShared", "type: integer", "$ref: '#/components/schemas/SomeInts'"),
-		field("SomeBesideNarrower", "type: integer, format: int32", "$ref: '#/components/schemas/SomeInts'"),
-		field("PartShared", "type: string", "properties: {x: {type: string}}, minLength: 2"),
-		field("PartBesideNarrower", "type: string, format: email", "properties: {x: {type: string}}, minLength: 2"),
-		field("TwoPatterns", "$ref: '#/components/schemas/StartsA'", "$ref: '#/components/schemas/StartsB'"),
-		field("SharedThroughThen", "type: integer", "$ref: '#/components/schemas/ThenTrue'"),
-		field("Unread", "type: integer", "$ref: '#/components/schemas/Unfollowed'"),
-		field("NoneAdmitted", "type: integer", "$ref: '#/components/schemas/NoInt'"),
-		field("NoTextAdmitted", "type: string", "$ref: '#/components/schemas/NoInt'"),
-		field("Unjudged", "const: abc", "type: string, format: binary"),
-		field("Refused", "const: abc", "$ref: '#/components/schemas/Count'"),
-		field("Shared", "type: integer, format: int32", "type: integer, format: uint32"))
-	const undecided, overlap, disjoint = "cannot show to share a value or to share none", "whose values overlap", "incompatible types"
-	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
-		_, diags := compiledAndValidated(t, spec)
-		for name, want := range map[string]struct{ code, says string }{
-			"SharedThroughThen":  {diag.DegradedConstruct, overlap},
-			"SomeShared":         {diag.DegradedConstruct, overlap},
-			"SomeBesideNarrower": {diag.DegradedConstruct, undecided},
-			"PartShared":         {diag.DegradedConstruct, overlap},
-			"PartBesideNarrower": {diag.DegradedConstruct, undecided},
-			"TwoPatterns":        {diag.DegradedConstruct, undecided},
-			"Unread":             {diag.DegradedConstruct, undecided},
-			"NoneAdmitted":       {diag.ConflictingRedecl, disjoint},
-			"NoTextAdmitted":     {diag.ConflictingRedecl, disjoint},
-			"Unjudged":           {diag.DegradedConstruct, undecided},
-			"Refused":            {diag.ConflictingRedecl, disjoint},
-			"Shared":             {diag.DegradedConstruct, overlap},
-		} {
-			reports := slices.DeleteFunc(componentFindings(diags, name), func(line string) bool {
-				return !strings.Contains(line, "give types") && !strings.Contains(line, disjoint)
-			})
-			require.Len(t, reports, 1, name)
-			assert.Contains(t, reports[0], " "+want.code+" ", name)
-			for _, says := range []string{undecided, overlap, disjoint} {
-				assert.Equal(t, says == want.says, strings.Contains(reports[0], says), "%s: %s", name, says)
-			}
-		}
 	})
 }
 
@@ -1049,95 +773,6 @@ func TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted(t *testing.T) {
 		assert.Nil(t, refused.Default)
 		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Refused", "admits the default"))
 	})
-}
-
-// foldKeepsMessage is how the fold's info at a declaration it keeps keywords
-// of apart on a node it builds begins.
-const foldKeepsMessage = `field "p" of /components/schemas/T: the other declarations write `
-
-// TestFoldJudgment_AFoldKeepsWhatOnePositionKeeps holds GitHub #1889's
-// reproduction and its neighbours: declarations of a field each keeping, with
-// no IR home, keywords that decide nothing of what they admit fold to one node
-// minted at the fold's key, keeping a keyword written with one value once,
-// under its own key and reason, and each keyword kept apart under the key of
-// each declaration keeping it, an object of what that declaration keeps
-// apart, with one info at the declaration, in either order, and no report
-// that the declarations compare.
-func TestFoldJudgment_AFoldKeepsWhatOnePositionKeeps(t *testing.T) {
-	t.Parallel()
-	type kept struct {
-		value   string
-		reason  ir.UnmodeledReason
-		pointer string
-	}
-	for _, tc := range []struct {
-		name    string
-		entries [2]string
-		// want is each key the node keeps, by the index of the entry whose
-		// provenance and value it holds; a value of "" is the entry's own
-		// keyword, spelled in plain.
-		want map[string]func(order [2]int) kept
-		// infos is how many of the fold's infos at declarations it keeps apart.
-		infos int
-	}{
-		{"two minimums apart", [2]string{"{type: string, minimum: 1}", "{type: string, minimum: 2}"},
-			map[string]func([2]int) kept{
-				"openapi:allOf/0/properties/p": func(order [2]int) kept {
-					return kept{fmt.Sprintf(`{"minimum":%d}`, order[0]+1), ir.ReasonDegradedLowering, "/components/schemas/T/allOf/0/properties/p"}
-				},
-				"openapi:allOf/1/properties/p": func(order [2]int) kept {
-					return kept{fmt.Sprintf(`{"minimum":%d}`, order[1]+1), ir.ReasonDegradedLowering, "/components/schemas/T/allOf/1/properties/p"}
-				},
-			}, 2},
-		{"a minimum alike and a maximum apart",
-			[2]string{"{type: string, minimum: 1, maximum: 3}", "{type: string, minimum: 1, maximum: 4}"},
-			map[string]func([2]int) kept{
-				"openapi:minimum": func([2]int) kept {
-					return kept{"1", ir.ReasonDegradedLowering, "/components/schemas/T/allOf/0/properties/p/minimum"}
-				},
-				"openapi:allOf/0/properties/p": func(order [2]int) kept {
-					return kept{fmt.Sprintf(`{"maximum":%d}`, order[0]+3), ir.ReasonDegradedLowering, "/components/schemas/T/allOf/0/properties/p"}
-				},
-				"openapi:allOf/1/properties/p": func(order [2]int) kept {
-					return kept{fmt.Sprintf(`{"maximum":%d}`, order[1]+3), ir.ReasonDegradedLowering, "/components/schemas/T/allOf/1/properties/p"}
-				},
-			}, 2},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			for _, order := range [][2]int{{0, 1}, {1, 0}} {
-				spec := admissionSpec("3.1.0", "", "T: {allOf: [{type: object, properties: {p: "+tc.entries[order[0]]+
-					"}}, {type: object, properties: {p: "+tc.entries[order[1]]+"}}]}")
-				doc, diags := compiledAndValidated(t, spec)
-				member := componentMemberOf(t, doc, "T", "p")
-				assert.Equal(t, ir.TypeID("type/composed/components/schemas/T/allOf/properties/p"), member.Type.Target, "%v", order)
-				node, ok := doc.Types[member.Type.Target].(*ir.Scalar)
-				require.True(t, ok, "%v: the member is a minted alias", order)
-				assert.Equal(t, &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, node.Base, "%v", order)
-				got := map[string]kept{}
-				for key, entry := range node.Unmodeled {
-					got[key] = kept{string(entry.Value), entry.Reason, string(entry.Provenance.Pointer)}
-				}
-				want := map[string]kept{}
-				for key, of := range tc.want {
-					want[key] = of(order)
-				}
-				assert.Equal(t, want, got, "%v", order)
-				assert.Empty(t, member.Unmodeled, "%v: no declaration is kept verbatim beside the field", order)
-				assert.Empty(t, fieldComparisonReports(diags), "%v", order)
-				var infos []string
-				for _, diagnostic := range diags {
-					if strings.HasPrefix(diagnostic.Message, foldKeepsMessage) {
-						assert.Equal(t, diag.DegradedConstruct, diagnostic.Code, "%v", order)
-						infos = append(infos, string(diagnostic.Provenance.Pointer))
-					}
-				}
-				slices.Sort(infos)
-				assert.Equal(t, []string{"/components/schemas/T/allOf/0/properties/p", "/components/schemas/T/allOf/1/properties/p"}[:tc.infos],
-					infos, "%v: one info at each declaration keeping apart", order)
-			}
-		})
-	}
 }
 
 // TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce holds the

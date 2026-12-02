@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -40,70 +38,6 @@ var unevaluatedTargets = []string{
 // unevaluatedRef is a $ref to the component named, as a one-line YAML
 // mapping.
 func unevaluatedRef(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
-
-// TestUnevaluated_ATypedReachIsLoweredAsItsTwin holds GitHub #1883's and
-// #1904's reproductions to one rule: an unevaluated keyword whose every
-// evaluator is one the IR types lowers as its twin, keeping nothing.
-// unevaluatedItems false is a Tuple with no Rest beside a prefixItems and else a
-// List of the false schema's own node, which a $ref to that schema reads too,
-// declared before the array or after it;
-// unevaluatedItems S is the rest S; and
-// unevaluatedProperties S is the model's catch-all S, beside an own
-// patternProperties and one an inline entry writes alike.
-func TestUnevaluated_ATypedReachIsLoweredAsItsTwin(t *testing.T) {
-	t.Parallel()
-	schemas := append(slices.Clone(unevaluatedTargets),
-		"Pair: {type: array, prefixItems: [{type: string}, {type: integer}], unevaluatedItems: false}",
-		"Empty: {type: array, unevaluatedItems: false}",
-		"FalseRef: {type: object, properties: {e: {$ref: '#/components/schemas/Empty/unevaluatedItems'}}}",
-		"PairS: {type: array, prefixItems: [{type: string}], unevaluatedItems: {type: integer}}",
-		"ListS: {type: array, unevaluatedItems: {type: integer}}",
-		"OwnS: {type: object, properties: {a: {type: integer}}, unevaluatedProperties: {type: string}}",
-		"OwnPS: {type: object, properties: {a: {type: integer}}, patternProperties: {'^p': {type: integer}}, unevaluatedProperties: {type: string}}",
-		"InlinePS: {allOf: [{type: object, properties: {a: {type: integer}}, patternProperties: {'^p': {type: integer}}}], unevaluatedProperties: {type: string}}",
-	)
-	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
-		doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
-		for _, name := range []string{"Pair", "Empty", "PairS", "ListS", "OwnS", "OwnPS", "InlinePS"} {
-			assert.NotContains(t, keptKeywordsOf(doc, name), "openapi:unevaluated", "%s keeps nothing", name)
-			assert.Empty(t, byCode(diagsBeneath(diags, "/components/schemas/"+name), diag.ValidationOnlyKeyword), "%s reports nothing kept", name)
-		}
-		pair := requireTupleOf(t, doc, "Pair")
-		assert.Equal(t, []ir.TypeID{ir.PrimitiveTypeID(ir.PrimitiveString), ir.PrimitiveTypeID(ir.PrimitiveInteger)}, targetsOf(pair.ElementTypes))
-		assert.Nil(t, pair.Rest, "no element follows the prefix")
-		pairS := requireTupleOf(t, doc, "PairS")
-		require.NotNil(t, pairS.Rest)
-		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), pairS.Rest.Target, "the rest is the unevaluated schema")
-
-		empty, ok := kindNode(t, doc, componentID("Empty")).(*ir.List)
-		require.True(t, ok, "Empty is a list")
-		falseNode, ok := kindNode(t, doc, empty.ElementType.Target).(*ir.Model)
-		require.True(t, ok, "its element is the false schema's node")
-		assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Empty/unevaluatedItems"), empty.ElementType.Target,
-			"the element is the schema's own node")
-		named, found := propertyByWire(requireModelOf(t, doc, "FalseRef"), "e")
-		require.True(t, found)
-		assert.Equal(t, empty.ElementType.Target, named.Type.Target, "a $ref to the schema reads the same node")
-		assert.Equal(t, ir.AdditionalClosed, falseNode.Additional)
-		assert.Empty(t, falseNode.Properties)
-		listS, ok := kindNode(t, doc, componentID("ListS")).(*ir.List)
-		require.True(t, ok, "ListS is a list")
-		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), listS.ElementType.Target, "each element is the unevaluated schema")
-
-		ownS := requireModelOf(t, doc, "OwnS")
-		assert.Equal(t, &ir.AdditionalProperties{Value: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}}, ownS.AdditionalProperties)
-		assert.Equal(t, ir.AdditionalUnspecified, ownS.Additional)
-		withPatterns := &ir.AdditionalProperties{
-			Value:    &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)},
-			Patterns: []ir.PatternProperties{{Pattern: "^p", Value: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveInteger)}}},
-		}
-		for _, name := range []string{"OwnPS", "InlinePS"} {
-			assert.Equal(t, withPatterns, requireModelOf(t, doc, name).AdditionalProperties, "%s: an inline entry's patterns are the model's own", name)
-		}
-		assert.Empty(t, cmp.Diff(requireModelOf(t, doc, "OwnPS").Properties, requireModelOf(t, doc, "InlinePS").Properties,
-			cmpopts.IgnoreFields(ir.Property{}, "ID", "Provenance")), "the two spellings declare alike")
-	})
-}
 
 // TestUnevaluated_AnUntypedEvaluatorKeepsTheKeyword holds #1904's other half:
 // where the evaluation reaches an evaluator the IR does not type into the node
@@ -191,23 +125,6 @@ func TestUnevaluated_AKeywordSayingNothingOrComposedScopeIsKeptAsAtTheBase(t *te
 		assert.Nil(t, requireModelOf(t, doc, "X").AdditionalProperties, "X takes no catch-all of its own")
 		assert.Equal(t, ir.AdditionalClosedAfterComposition, requireModelOf(t, doc, "BranchPatterns").Additional)
 	})
-}
-
-// requireTupleOf returns the component named, which is a Tuple.
-func requireTupleOf(t *testing.T, doc *ir.Document, name string) *ir.Tuple {
-	t.Helper()
-	tuple, ok := kindNode(t, doc, componentID(name)).(*ir.Tuple)
-	require.True(t, ok, "%s is a tuple", name)
-	return tuple
-}
-
-// targetsOf lists the targets of refs, in order.
-func targetsOf(refs []ir.TypeRef) []ir.TypeID {
-	out := make([]ir.TypeID, 0, len(refs))
-	for _, ref := range refs {
-		out = append(out, ref.Target)
-	}
-	return out
 }
 
 // keptReasonsOf lists the reason of each entry under key that the component

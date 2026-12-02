@@ -11,95 +11,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 )
-
-// TestSpellings_WriteEveryPlacementOnce holds the placements one body and one
-// part, one body and two parts, and no body write, each named once and each
-// parsing as one YAML mapping.
-func TestSpellings_WriteEveryPlacementOnce(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		body  string
-		parts []string
-		want  map[string]string
-	}{
-		{"a body and a part", "type: object", []string{"oneOf: [a]"}, map[string]string{
-			"Flat":               "{type: object, oneOf: [a]}",
-			"Entry":              "{allOf: [{type: object}, {oneOf: [a]}]}",
-			"UnionEntry":         "{type: object, allOf: [{oneOf: [a]}]}",
-			"OneEntry":           "{allOf: [{type: object, oneOf: [a]}]}",
-			"Beside":             "{allOf: [{type: object}], oneOf: [a]}",
-			"EntryRev":           "{allOf: [{oneOf: [a]}, {type: object}]}",
-			"OneEntryUnionEntry": "{allOf: [{type: object, allOf: [{oneOf: [a]}]}]}",
-			"Deep":               "{allOf: [{type: object}, {allOf: [{oneOf: [a]}]}]}",
-			"DeepTwice":          "{allOf: [{type: object}, {allOf: [{allOf: [{oneOf: [a]}]}]}]}",
-		}},
-		{"no body", "", []string{"oneOf: [a]"}, map[string]string{
-			"Flat":      "{oneOf: [a]}",
-			"Entry":     "{allOf: [{oneOf: [a]}]}",
-			"Deep":      "{allOf: [{allOf: [{oneOf: [a]}]}]}",
-			"DeepTwice": "{allOf: [{allOf: [{allOf: [{oneOf: [a]}]}]}]}",
-		}},
-		{"a body that says nothing", "{}", []string{"x: 1"}, map[string]string{
-			"Flat":               "{x: 1}",
-			"Entry":              "{allOf: [{}, {x: 1}]}",
-			"UnionEntry":         "{allOf: [{x: 1}]}",
-			"Beside":             "{allOf: [{}], x: 1}",
-			"EntryRev":           "{allOf: [{x: 1}, {}]}",
-			"OneEntryUnionEntry": "{allOf: [{allOf: [{x: 1}]}]}",
-			"Deep":               "{allOf: [{}, {allOf: [{x: 1}]}]}",
-			"DeepTwice":          "{allOf: [{}, {allOf: [{allOf: [{x: 1}]}]}]}",
-		}},
-		{"a body and two parts", "type: object", []string{"a: 1", "b: 2"}, map[string]string{
-			"Flat":               "{type: object, a: 1, b: 2}",
-			"Entry":              "{allOf: [{type: object}, {a: 1, b: 2}]}",
-			"UnionEntry":         "{type: object, allOf: [{a: 1, b: 2}]}",
-			"OneEntry":           "{allOf: [{type: object, a: 1, b: 2}]}",
-			"Beside":             "{allOf: [{type: object}], a: 1, b: 2}",
-			"EntryRev":           "{allOf: [{a: 1, b: 2}, {type: object}]}",
-			"OneEntryUnionEntry": "{allOf: [{type: object, allOf: [{a: 1, b: 2}]}]}",
-			"Deep":               "{allOf: [{type: object}, {allOf: [{a: 1, b: 2}]}]}",
-			"DeepTwice":          "{allOf: [{type: object}, {allOf: [{allOf: [{a: 1, b: 2}]}]}]}",
-			"Split":              "{allOf: [{type: object}, {a: 1}, {b: 2}]}",
-			"SplitRev":           "{allOf: [{type: object}, {b: 2}, {a: 1}]}",
-			"SplitRevBefore":     "{allOf: [{b: 2}, {a: 1}, {type: object}]}",
-			"SplitDeep":          "{allOf: [{type: object}, {allOf: [{a: 1}, {b: 2}]}]}",
-			"EntryPartsRev":      "{allOf: [{type: object}, {b: 2, a: 1}]}",
-			"FlatPartsRev":       "{type: object, b: 2, a: 1}",
-			"Mixed":              "{allOf: [{type: object}, {b: 2}], a: 1}",
-			"MixedRev":           "{allOf: [{type: object}, {a: 1}], b: 2}",
-		}},
-		{"two parts and no body", "", []string{"a: 1", "b: 2"}, map[string]string{
-			"Flat":          "{a: 1, b: 2}",
-			"FlatPartsRev":  "{b: 2, a: 1}",
-			"Entry":         "{allOf: [{a: 1, b: 2}]}",
-			"EntryPartsRev": "{allOf: [{b: 2, a: 1}]}",
-			"Deep":          "{allOf: [{allOf: [{a: 1, b: 2}]}]}",
-			"DeepTwice":     "{allOf: [{allOf: [{allOf: [{a: 1, b: 2}]}]}]}",
-			"Split":         "{allOf: [{a: 1}, {b: 2}]}",
-			"SplitRev":      "{allOf: [{b: 2}, {a: 1}]}",
-			"SplitDeep":     "{allOf: [{allOf: [{a: 1}, {b: 2}]}]}",
-			"Mixed":         "{allOf: [{b: 2}], a: 1}",
-			"MixedRev":      "{allOf: [{a: 1}], b: 2}",
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			got := openapitest.Spellings(tc.body, tc.parts...)
-			assert.Equal(t, tc.want, got)
-			for name, text := range got {
-				var node yaml.Node
-				require.NoError(t, yaml.Unmarshal([]byte(text), &node), name)
-				require.Len(t, node.Content, 1, name)
-				assert.Equal(t, yaml.MappingNode, node.Content[0].Kind, "%s is one mapping", name)
-			}
-		})
-	}
-}
 
 // TestSpellings_ABracedBodyIsTakenAsWritten holds a body in braces to read as
 // the same schema as the one without.

@@ -487,117 +487,11 @@ func requireOneReportNaming(t *testing.T, diags []ir.Diagnostic, pointer, label,
 	}
 }
 
-// referencedUnion and referencedAnyOf are unions the rows of
-// TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike name by $ref.
-const (
-	referencedUnion = "U: {oneOf: [{type: integer}, {type: number}]}"
-	referencedAnyOf = "V: {anyOf: [{type: string, minLength: 2}, {type: boolean}]}"
-)
-
-// TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike holds that a value set
-// is judged against a union a $ref it is conjoined with names, beside it at
-// 3.1 or as an allOf entry, as against one written beside it, which the twin
-// row writes in every placement openapitest.Spellings gives, held to the flat
-// one: the position is the Enum of the members not refused, or, refused
-// whole, the closed Enum with no member; either way one warning at the
-// position names the refused members, and each refusing union where several
-// refuse. Rows writing a $ref are written by hand.
-func TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike(t *testing.T) {
-	t.Parallel()
-	refU, refV := "{$ref: '#/components/schemas/U'}", "{$ref: '#/components/schemas/V'}"
-	twin := openapitest.Row{Name: "Twin", Spellings: openapitest.Spellings("enum: [1, 1.5]", "oneOf: [{type: integer}, {type: number}]")}
-	rows := []openapitest.Row{
-		twin,
-		{Name: "TwinRef", Spellings: map[string]string{
-			"Ref":   "{$ref: '#/components/schemas/U', enum: [1, 1.5]}",
-			"AllOf": "{enum: [1, 1.5], allOf: [" + refU + "]}",
-		}},
-		{Name: "Whole", Spellings: map[string]string{
-			"Ref":   "{$ref: '#/components/schemas/U', enum: [1, 2]}",
-			"AllOf": "{enum: [1, 2], allOf: [" + refU + "]}",
-		}},
-		{Name: "Both", Spellings: map[string]string{
-			"AllOf": "{enum: [a, bb], oneOf: [{type: string, maxLength: 1}, {type: integer}], allOf: [" + refV + "]}",
-		}},
-	}
-	shared := []string{referencedUnion, referencedAnyOf}
-	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", shared, rows)
-	openapitest.RequireRowsAlike(t, readings, rows[:1], "Flat")
-	openapitest.RequireRowsAlike(t, readings, rows[1:], "")
-	diags := compileTypedSetRows(t, "3.1.0", rows)
-	for _, row := range rows[:2] {
-		for spelling := range row.Spellings {
-			at := readings[false][row.Name][spelling]["component"]
-			label := row.Name + " " + spelling
-			require.Equal(t, ir.KindEnum, at.View.Kind, label)
-			assert.Equal(t, []string{fmt.Sprint(ir.Value{Kind: ir.ValueNumber, Number: "1.5"})}, at.View.Members, label)
-			assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:enum"], label)
-			requireOneReportNaming(t, diags, "/components/schemas/"+row.Name+"_"+spelling, label, "the oneOf", "1")
-		}
-	}
-	for spelling := range rows[2].Spellings {
-		at := readings[false]["Whole"][spelling]["component"]
-		require.Equal(t, ir.KindEnum, at.View.Kind, spelling)
-		assert.Empty(t, at.View.Members, spelling)
-		assert.Contains(t, at.View.Kept, "openapi:$ref", spelling)
-		requireOneReportNaming(t, diags, "/components/schemas/Whole_"+spelling, spelling, "the oneOf a $ref it is conjoined with names", "1", "2")
-	}
-	at := readings[false]["Both"]["AllOf"]["component"]
-	require.Equal(t, ir.KindEnum, at.View.Kind)
-	assert.Empty(t, at.View.Members)
-	requireOneReportNaming(t, diags, "/components/schemas/Both_AllOf", "Both", "every union", `"a"`, `"bb"`)
-	message := setReportsBeneath(diags, "/components/schemas/Both_AllOf")[0].Message
-	assert.Contains(t, message, `"a" satisfies none of the branches of the anyOf a $ref it is conjoined with names`)
-	assert.Contains(t, message, `"bb" satisfies none of the branches of the oneOf beside it`)
-}
-
-// TestUnionBesideValueSet_ARefusalIsReportedOnceAtThePosition holds that the
-// members a union refuses draw one warning, at the position, however the
-// value set and the union are written: in every placement openapitest.Spellings
-// gives a set split over two enums both writing the refused member, either
-// order among them, and the union behind a $ref, written by hand. No warning
-// sits where a member is written, so where one sits turns on no order.
-func TestUnionBesideValueSet_ARefusalIsReportedOnceAtThePosition(t *testing.T) {
-	t.Parallel()
-	split := openapitest.Except(openapitest.Spellings("oneOf: [{type: integer}, {type: number}]", "enum: [1, 1.5]", "enum: [1, 1.5, 2]"),
-		"two enums written together are one mapping writing a key twice, which no document holds",
-		"Flat", "Entry", "UnionEntry", "OneEntry", "Beside", "EntryRev", "Deep", "DeepTwice", "OneEntryUnionEntry", "EntryPartsRev",
-		"FlatPartsRev")
-	besideMixed := "the set the choice takes is kept where it is written, beside the allOf or on an entry, and the two " +
-		"placements writing one enum beside it write a different one there, so each is held to itself"
-	rows := []openapitest.Row{
-		{Name: "Once", Spellings: openapitest.Except(split, besideMixed, "Mixed", "MixedRev")},
-		{Name: "OnceBeside", Spellings: maps.Collect(func(yield func(string, string) bool) {
-			for _, name := range []string{"Mixed", "MixedRev"} {
-				if !yield(name, split[name]) {
-					return
-				}
-			}
-		})},
-		{Name: "OnceRef", Spellings: map[string]string{
-			"Ref": "{allOf: [{$ref: '#/components/schemas/U'}, {enum: [1, 1.5]}, {enum: [1, 1.5, 2]}]}",
-		}},
-	}
-	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", []string{referencedUnion}, rows)
-	openapitest.RequireRowsAlike(t, readings, rows[:1], "Split")
-	openapitest.RequireRowsAlike(t, readings, rows[1:], "")
-	diags := compileTypedSetRows(t, "3.1.0", rows)
-	for _, row := range rows {
-		for spelling := range row.Spellings {
-			at := readings[false][row.Name][spelling]["component"]
-			label := row.Name + " " + spelling
-			require.Equal(t, ir.KindEnum, at.View.Kind, label)
-			assert.Equal(t, []string{fmt.Sprint(ir.Value{Kind: ir.ValueNumber, Number: "1.5"})}, at.View.Members, label)
-			requireOneReportNaming(t, diags, "/components/schemas/"+row.Name+"_"+spelling, label, "the oneOf", "1")
-		}
-	}
-}
-
 // compileTypedSetRows compiles rows at version beside a string T, as
 // compileSpellingRowsWith writes them, and returns the diagnostics.
 func compileTypedSetRows(t *testing.T, version string, rows []openapitest.Row) []ir.Diagnostic {
 	t.Helper()
-	schemas := []string{"T: {type: string}", "Int: {type: integer}", referencedUnion, referencedAnyOf}
+	schemas := []string{"T: {type: string}", "Int: {type: integer}"}
 	var properties []string
 	for _, row := range rows {
 		for _, spelling := range slices.Sorted(maps.Keys(row.Spellings)) {

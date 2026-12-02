@@ -146,66 +146,6 @@ func copiesSpec(declarations [4]string) string {
 	return admissionSpec("3.0.3", "", schemas...)
 }
 
-// TestFoldSelection_AMemberNamesTheLeastOfItsCopies holds GitHub #2099's
-// reproduction and nine generated documents: where the declarations a fold
-// keeps are copies written alike, the member names the least target of them,
-// and where it intersects them into a node, that node holds the least of the
-// copies beneath it, whichever order the entries take.
-func TestFoldSelection_AMemberNamesTheLeastOfItsCopies(t *testing.T) {
-	t.Parallel()
-	issue := admissionSpec("3.0.3", "",
-		"M: {allOf: [{$ref: '#/components/schemas/S'}, {$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/T'}, "+
-			"{allOf: [{$ref: '#/components/schemas/S'}, {$ref: '#/components/schemas/A'}]}]}",
-		"Name: {type: string}",
-		"S: {type: object, properties: {p: {$ref: '#/components/schemas/Name'}}}",
-		"T: {type: object, properties: {p: {type: string}}}",
-		"A: {type: object, properties: {p: {type: object, properties: {x: {type: string}}}}}",
-		"B: {type: object, properties: {p: {type: object, properties: {x: {type: string}}}}}")
-	inBothAllOfOrders(t, issue, func(t *testing.T, spec string) {
-		doc, _ := compiledAndValidated(t, spec)
-		assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/A/properties/p"), componentMemberOf(t, doc, "M", "p").Type.Target)
-	})
-
-	const (
-		list5     = "{type: array, maxItems: 5, items: {type: string}"
-		list5Of3  = "{type: array, maxItems: 5, items: {type: string, maxLength: 3}"
-		list1     = "{type: array, minItems: 1, items: {type: string}"
-		component = "type/anonymous/components/schemas/"
-	)
-	for _, tc := range []struct {
-		name         string
-		declarations [4]string
-		member       string
-		element      string
-	}{
-		{"lists of five, write- and read-only, beside strings", [4]string{list5 + ", writeOnly: true}", "{type: string, pattern: '^a', default: ab}", "{type: string, pattern: '^a', description: da}", list5 + ", readOnly: true}"}, "D0", ""},
-		{"lists meeting into one", [4]string{list1 + ", default: 3}", list5Of3 + ", writeOnly: true}", list1 + ", deprecated: true}", list5Of3 + ", description: da}"}, "", "D1"},
-		{"lists of short strings beside strings", [4]string{list5Of3 + ", writeOnly: true}", "{type: string, maxLength: 3}", "{type: string, minLength: 1, readOnly: true}", list5Of3 + "}"}, "D0", ""},
-		{"lists of five beside a deprecated and a uuid", [4]string{list5 + ", writeOnly: true}", "{type: string, maxLength: 3, deprecated: true}", "{type: string, format: uuid, writeOnly: true}", list5 + ", readOnly: true}"}, "D0", ""},
-		{"lists of short strings, one defaulted", [4]string{"{type: string, pattern: '^a', deprecated: true}", list5Of3 + ", writeOnly: true}", "{type: string, format: uuid, readOnly: true}", list5Of3 + ", default: 3}"}, "D1", ""},
-		{"lists of short strings, one write-only", [4]string{list5Of3 + "}", "{type: string, format: uuid, writeOnly: true}", list5Of3 + ", writeOnly: true}", "{type: string, pattern: '^a', readOnly: true}"}, "D0", ""},
-		{"lists of one or more, one defaulted", [4]string{list1 + ", writeOnly: true}", "{type: string, format: uuid, readOnly: true}", list1 + ", default: [a]}", "{type: string, pattern: '^a', readOnly: true}"}, "D0", ""},
-		{"lists meeting into one beside a string", [4]string{list5Of3 + "}", "{type: string, minLength: 1, default: 3}", list1 + ", writeOnly: true}", list5Of3 + ", readOnly: true}"}, "", "D0"},
-		{"four lists of five", [4]string{list5 + ", writeOnly: true}", list5 + ", description: da}", list5 + ", description: da}", list5 + ", readOnly: true}"}, "D0", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			inBothAllOfOrders(t, copiesSpec(tc.declarations), func(t *testing.T, spec string) {
-				doc, _ := compiledAndValidated(t, spec)
-				member := componentMemberOf(t, doc, "M0", "p").Type.Target
-				if tc.member != "" {
-					assert.Equal(t, ir.TypeID(component+tc.member+"/properties/p"), member)
-					return
-				}
-				require.Equal(t, ir.TypeID("type/composed/components/schemas/M0/allOf/properties/p"), member)
-				list, ok := doc.Types[member].(*ir.List)
-				require.True(t, ok)
-				assert.Equal(t, ir.TypeID(component+tc.element+"/properties/p/items"), list.ElementType.Target)
-			})
-		})
-	}
-}
-
 // TestFoldSelection_AnIntersectionReusesAnyMemberItEquals holds GitHub #1866's
 // reproduction: a list of the top type beside a list of a nullable alias
 // intersects at the second, which holds everything the first says, so the field

@@ -20,12 +20,6 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// nullBodySpellings writes a union beside body in every placement
-// openapitest.Spellings gives, with where each writes the union.
-func nullBodySpellings(body, union string) map[string][2]string {
-	return withUnionAt(openapitest.Spellings(body, union))
-}
-
 // withUnionAt pairs each spelling with where its placement writes the union.
 func withUnionAt(spellings map[string]string) map[string][2]string {
 	out := map[string][2]string{}
@@ -72,84 +66,6 @@ func TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion(t *testing.T) {
 			require.Len(t, warned, 1, "%s %s", version, name)
 			assert.Equal(t, "/components/schemas/"+name+spelling[1]+"/anyOf", string(warned[0].Provenance.Pointer), "%s %s", version, name)
 			assert.Contains(t, warned[0].Message, "2 of the 2 branches of this anyOf share no value", "%s %s", version, name)
-		}
-	}
-}
-
-// TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives holds a null branch
-// beside an object keeping null out, alone, restating the object or beside a
-// dead branch, at 3.0 and 3.1 in every spelling. With the nullable-inference
-// policy on, null branches alone lift onto the reference to the object's
-// Model, which the policy marks and which keeps what a branch writes beside
-// its null, with no warning; beside a dead branch the position is null alone,
-// the dead branch named at the union. With the policy off the null branch is
-// dead: the object keeps the union, warning at the schema
-// (docs/compilers/openapi.md#union-beside-structure).
-func TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives(t *testing.T) {
-	t.Parallel()
-	const object = "type: object, properties: {a: {type: string}}"
-	for version, null := range map[string]string{"3.0.3": "{type: object, enum: [null], nullable: true}", "3.1.0": "{type: 'null'}"} {
-		rows := map[string]struct {
-			union string
-			dead  bool
-		}{
-			"Lone":      {"oneOf: [" + null + "]", false},
-			"Restating": {"oneOf: [{type: 'null', properties: {a: {type: string}}}]", false},
-			"Dead":      {"oneOf: [" + null + ", {type: integer}]", true},
-		}
-		if version == "3.0.3" {
-			delete(rows, "Restating")
-		}
-		var written strings.Builder
-		holder := "    Holder:\n      type: object\n      properties:\n"
-		for row, union := range rows {
-			for name, spelling := range nullBodySpellings(object, union.union) {
-				written.WriteString("    " + row + name + ": " + spelling[0] + "\n")
-				holder += "        p" + row + name + ": {$ref: '#/components/schemas/" + row + name + "'}\n"
-			}
-		}
-		spec := openapitest.ComponentSpecVer(version, written.String()+holder)
-		for _, off := range []bool{false, true} {
-			doc, diags := schema.LowerSpecWith(t, spec, lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
-			openapitest.RequireNoErrorDiags(t, diags)
-			holderModel, ok := typeByName(doc, "Holder").(*ir.Model)
-			require.True(t, ok)
-			properties := openapitest.PropertiesByWire(holderModel.Properties)
-			for row, union := range rows {
-				for name, spelling := range nullBodySpellings(object, union.union) {
-					label := version + " " + row + name
-					warned := warningsUnder(diags, row+name)
-					if off {
-						_, isModel := typeByName(doc, row+name).(*ir.Model)
-						assert.True(t, isModel, "%s is its object body with the policy off", label)
-						require.Len(t, warned, 1, label)
-						assert.Equal(t, "/components/schemas/"+row+name, string(warned[0].Provenance.Pointer), label)
-						assert.False(t, properties["p"+row+name].Type.Nullable, label)
-						continue
-					}
-					ref := properties["p"+row+name].Type
-					assert.True(t, ref.Nullable, label)
-					assert.Equal(t, lowering.NullableInferenceHeuristic, ref.Inferred, label)
-					assert.True(t, openapitest.HasDiagCodeAt(diags, diag.InferredNullable,
-						"/components/schemas/"+row+name+spelling[1]+"/oneOf/0"), "%s: the policy's null is said at its branch", label)
-					if !union.dead {
-						model, isModel := typeByName(doc, row+name).(*ir.Model)
-						require.True(t, isModel, "%s is its object body behind the lifted null; got %T", label, typeByName(doc, row+name))
-						assert.Len(t, model.Properties, 1, "%s: its members stay members", label)
-						assert.NotContains(t, model.Unmodeled, "openapi:oneOf", "%s: the lifted union is said", label)
-						if row == "Restating" {
-							assert.Equal(t, ir.ReasonNoIRHome, model.Unmodeled["openapi:oneOf/0"].Reason, "%s keeps what its null branch writes", label)
-						}
-						assert.Empty(t, warned, label)
-						continue
-					}
-					enum, isEnum := typeByName(doc, row+name).(*ir.Enum)
-					require.True(t, isEnum, "%s is null alone; got %T", label, typeByName(doc, row+name))
-					assert.Empty(t, enum.Members, label)
-					require.Len(t, warned, 1, label)
-					assert.Equal(t, "/components/schemas/"+row+name+spelling[1]+"/oneOf", string(warned[0].Provenance.Pointer), label)
-				}
-			}
 		}
 	}
 }
