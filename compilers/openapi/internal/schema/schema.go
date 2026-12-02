@@ -532,9 +532,9 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 	var disjointDiags []ir.Diagnostic
 	switch {
 	case built.node != nil:
-		disjointDiags = refinedDisjoint(loweringContext, schema, refinement, built.node, built.shape)
+		disjointDiags = refinedDisjoint(loweringContext, schema, refinement, built.node, built.shape, built.id)
 	case !LoweredToOwnNode(loweringContext, pointer, ir.TypeRef{Target: built.id}):
-		disjointDiags = refinedDisjoint(loweringContext, schema, refinement, nil, "")
+		disjointDiags = refinedDisjoint(loweringContext, schema, refinement, nil, "", built.id)
 	}
 	return built, diags, slices.Concat(ownDiags, disjointDiags)
 }
@@ -546,7 +546,9 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 // a composition reports conjuncts sharing no value, standing being the node the
 // position owns, nil where it owns none, and held how its builder names it
 // (refinedShape).
-func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, standing ir.TypeDef, named string) []ir.Diagnostic {
+func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, standing ir.TypeDef, named string,
+	target ir.TypeID,
+) []ir.Diagnostic {
 	comp := refinementValue.comp
 	comp.disjoint = refinedDisjointNames(loweringContext, schema, refinementValue)
 	shape := refinedShape(loweringContext, schema, refinementValue.comp, refinementValue.principal, standing, named)
@@ -556,6 +558,10 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 		shape = contradictionShape(refinementValue, schema)
 	default:
 		shape = unionShape(loweringContext, schema)
+	}
+	if shape == undecidedShape {
+		// The report says what was built, not the rule that built it.
+		shape = builtShape(standing, target)
 	}
 	return diagDisjointConjuncts(loweringContext, schema, comp, shape)
 }

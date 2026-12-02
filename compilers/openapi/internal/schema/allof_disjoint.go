@@ -181,6 +181,22 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 	return "the top type"
 }
 
+// builtShape names what a position electing no allOf entry lowered as, for
+// diagDisjointConjuncts: target, the reference it lowered to, where that is a
+// primitive, the top type for any, and else standing, the node it built and
+// target names, by its kind (nodeShape).
+func builtShape(standing ir.TypeDef, target ir.TypeID) string {
+	primitive, isPrimitive := strings.CutPrefix(string(target), string(ir.PrimitiveTypeID("")))
+	switch {
+	case !isPrimitive:
+		return nodeShape(standing.Kind())
+	case ir.PrimitiveKind(primitive) == ir.PrimitiveAny:
+		return "the top type"
+	default:
+		return primitiveNoun(ir.PrimitiveKind(primitive))
+	}
+}
+
 // disjointAtoms names what each of atoms, the conjuncts of the allOf schema
 // writes, admits where they share no value, and returns nil where they share
 // one (docs/compilers/openapi.md#allof-disjoint-conjuncts), a null every
