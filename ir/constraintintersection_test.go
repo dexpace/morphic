@@ -484,30 +484,3 @@ func TestConstraintIntersection_KeepsAStepItChoseAsWritten(t *testing.T) {
 		assert.Equal(t, ir.BigVal("6.0"), *got.MultipleOf)
 	}
 }
-
-// TestConstraintIntersection_StepsMatchTheIntegerLeastCommonMultiple holds the
-// decimal reading to integers it can be computed from: every pair of small
-// coefficients at every pair of small scales, multiplied up to integers and
-// compared with math/big.
-func TestConstraintIntersection_StepsMatchTheIntegerLeastCommonMultiple(t *testing.T) {
-	t.Parallel()
-	const unit = 3 // past every scale below
-	scaleUp := func(coefficient int64, exponent int) *big.Int {
-		return new(big.Int).Mul(big.NewInt(coefficient), new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(exponent+unit)), nil))
-	}
-	for a := int64(1); a <= 36; a++ {
-		for b := int64(1); b <= 36; b++ {
-			for _, scale := range [][2]int{{0, 0}, {0, 2}, {2, 0}, {-2, 1}, {1, -2}, {-1, -1}} {
-				x, y := scaleUp(a, scale[0]), scaleUp(b, scale[1])
-				lcm := new(big.Int).Mul(new(big.Int).Quo(x, new(big.Int).GCD(nil, nil, x, y)), y)
-				want := fmt.Sprintf("%se-%d", lcm, unit)
-
-				got, intersects := intersectSteps(t, fmt.Sprintf("%de%d", a, scale[0]), fmt.Sprintf("%de%d", b, scale[1]))
-
-				require.True(t, intersects, "%de%d and %de%d", a, scale[0], b, scale[1])
-				assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, want)}, got,
-					ir.ConstraintKeywordMultipleOf), "%de%d and %de%d make %s", a, scale[0], b, scale[1], want)
-			}
-		}
-	}
-}

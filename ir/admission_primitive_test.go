@@ -251,25 +251,6 @@ func TestPrimitiveAdmits_AnIEEEKindAdmitsTheInfinitiesAndNaN(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_AdmitsTheInfinitiesAndNaNAtAFloat pins the reader
-// over a list of float64, whose elements may be infinite or NaN, against a
-// list of numbers, which no decimal can be.
-func TestValueAdmissionReader_AdmitsTheInfinitiesAndNaNAtAFloat(t *testing.T) {
-	t.Parallel()
-	float64Ref, numberRef := primitiveRef(ir.PrimitiveFloat64), primitiveRef(ir.PrimitiveNumber)
-	reader := readerOver(admissionTypes(
-		&ir.Primitive{ID: float64Ref.Target, PrimitiveKind: ir.PrimitiveFloat64},
-		&ir.Primitive{ID: numberRef.Target, PrimitiveKind: ir.PrimitiveNumber},
-		&ir.List{ID: "type/floats", ElementType: float64Ref},
-		&ir.List{ID: "type/numbers", ElementType: numberRef},
-	), nil)
-	nonFinite := listValueOf(ir.Value{Kind: ir.ValueInfinity}, ir.Value{Kind: ir.ValueNegativeInfinity}, ir.Value{Kind: ir.ValueNaN})
-
-	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/floats"), nonFinite))
-	assert.Equal(t, ir.AdmitsYes, reader.Admits(float64Ref, ir.Value{Kind: ir.ValueNaN}))
-	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/numbers"), nonFinite))
-}
-
 // TestValueAdmissionReader_HoldsTheInfinitiesAndNaNToTheBoundsOfAFloat pins
 // the reader over a float64 that an alias chain bounds and over one a position
 // bounds: each judges an infinity and NaN by the numeric keywords

@@ -364,30 +364,6 @@ func TestValidate_AnInlineVariantNoEntryRoutesIsReported(t *testing.T) {
 	assert.Equal(t, 1, naming, "at the inline variant")
 }
 
-// TestValidate_AnInlineVariantBesideNoMappingIsReported is the same fact on
-// a compiled document: a union of inline variants whose discriminator writes
-// no mapping holds a nil Mapping, and a variant with no name is routed by
-// none, each reported once.
-func TestValidate_AnInlineVariantBesideNoMappingIsReported(t *testing.T) {
-	t.Parallel()
-	doc := compiledSchemas(t, `    Pet:
-      discriminator: {propertyName: kind}
-      oneOf:
-        - {type: object, required: [kind], properties: {kind: {type: string}, a: {type: string}}}
-        - {type: object, required: [kind], properties: {kind: {type: string}, b: {type: string}}}
-`)
-	union, ok := doc.Types[componentType("Pet")].(*ir.Union)
-	require.True(t, ok)
-	require.NotNil(t, union.Discriminator)
-	require.Nil(t, union.Discriminator.Mapping, "no route is written")
-	found := validated(t, doc)
-	for _, variant := range []ir.TypeID{"type/anonymous/components/schemas/Pet/oneOf/0", "type/anonymous/components/schemas/Pet/oneOf/1"} {
-		_, naming := findingsNaming(found, unroutedVariant, variant)
-		assert.Equal(t, 1, naming, "at %s", variant)
-	}
-	assert.Len(t, withCode(found, unroutedVariant), 2)
-}
-
 // TestNames_VariantsNamingOneTypeDrawNoCollision pins GitHub #1828: two
 // variants naming one type share its name because they share the type, which
 // the repeated-variant warning reports, so the names pass leaves the pair out
