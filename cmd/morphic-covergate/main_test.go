@@ -80,11 +80,11 @@ func TestRun_JudgesAProfile(t *testing.T) {
 				t.Parallel()
 				code, out := judge(t, tc.profile, flags...)
 				assert.Equal(t, tc.want, code, out)
-				for _, s := range tc.holds {
-					assert.Contains(t, out, s)
+				for _, text := range tc.holds {
+					assert.Contains(t, out, text)
 				}
-				for _, s := range tc.lacks {
-					assert.NotContains(t, out, s)
+				for _, text := range tc.lacks {
+					assert.NotContains(t, out, text)
 				}
 			})
 		}
