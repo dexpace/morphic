@@ -4,8 +4,9 @@ The angle that reads the change as the next contributor meets it: whether its na
 comments and messages let a reader find, follow and extend it without asking. It loads
 `morphic-checking-style`, which holds the Go the change adds to the styleguide.
 
-1. **Names.** Each new identifier says what it holds or does, at a length in proportion to its
-   scope; whether it matches its neighbours is Consistency's.
+1. **Names.** Each new identifier says what it holds or does, long and literal at any scope
+   (`.claude/skills/morphic-checking-style/references/departures.md#names-long-at-any-scope`);
+   whether it matches its neighbours is Consistency's.
 2. **Placement.** Each declaration sits in the package and file its responsibility names, never a
    `utils`, `helpers` or `common` package (`CLAUDE.md`'s Packages rule), and each test where
    `CONTRIBUTING.md`'s "Where a test goes" puts it.

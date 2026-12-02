@@ -457,12 +457,12 @@ func (r registryReader) chainAnswerMemos(walk FieldDeclarationContext) *AliasCha
 	return NewAliasChainAnswerMemos(r.resolve, ir.NewAliasChainIndex(r.resolve), walk)
 }
 
-// sourceAdmission is what the source written at at admits of the instances of
-// kind, by a read of walk's (FieldDeclarationContext.Admits), and whether that
-// read follows all the source writes: one that does not decides nothing, read
-// as admitting some.
-func sourceAdmission(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) (admission KindAdmission, exact bool) {
-	admission, exact = walk.Admits(at, kind)
+// sourceAdmission is what the source written at place admits of the instances
+// of kind, by a read of walk's (FieldDeclarationContext.Admits), and whether
+// that read follows all the source writes: one that does not decides nothing,
+// read as admitting some.
+func sourceAdmission(walk FieldDeclarationContext, place ir.Provenance, kind JSONInstanceKind) (admission KindAdmission, exact bool) {
+	admission, exact = walk.Admits(place, kind)
 	if !exact {
 		return AdmitsSomeOfKind, false
 	}
@@ -487,7 +487,8 @@ func primitiveInstance(primitiveKind ir.PrimitiveKind) JSONInstanceKind {
 
 // nodeInstance returns the kind of JSON instance typeDef's values are, typeDef
 // being a literal or a structure (saysItsValues): an object for a model or a
-// map, an array for a list or a tuple, and a literal's value's own.
+// map, an array for a list or a tuple, and a literal's value's own
+// (valueInstance).
 func nodeInstance(typeDef ir.TypeDef) JSONInstanceKind {
 	kind := instanceKind(typeDef)
 	lit, isLit := typeDef.(*ir.Literal)
@@ -498,18 +499,26 @@ func nodeInstance(typeDef ir.TypeDef) JSONInstanceKind {
 		return InstanceArray
 	case !isLit:
 		return 0
-	case lit.Value.Kind == ir.ValueBool:
-		return InstanceBoolean
-	case lit.Value.Kind == ir.ValueNull:
-		return InstanceNull
-	case lit.Value.Kind == ir.ValueNumber:
-		if kinds, _ := typeformat.KindsOfValue(lit.Value); kinds == typeformat.InstanceInteger {
-			return InstanceInteger
-		}
-		return InstanceNumber
 	default:
+		return valueInstance(lit.Value)
+	}
+}
+
+// valueInstance returns the kind of JSON instance value is, as
+// typeformat.KindsOfValue reads it: the first of merge's kinds whose instances
+// it may be (instanceKindsOf), so an integer is an integer and any other
+// number a number. A value no JSON instance spells is asked as a string, the
+// text a symbol or bytes is written as.
+func valueInstance(value ir.Value) JSONInstanceKind {
+	kinds, isInstance := typeformat.KindsOfValue(value)
+	if !isInstance {
 		return InstanceString
 	}
+	kind := InstanceString
+	for kind < InstanceNull && instanceKindsOf(kind)&kinds == 0 {
+		kind++
+	}
+	return kind
 }
 
 // structureAddsNothingBeyondBase reports whether typeDef holds nothing in its

@@ -30,40 +30,59 @@ func ConstraintsAdmitNoValue(constraints *Constraints, kind ValueKind) bool {
 // numberRangeEmpty reports whether the numeric ends constraints set leave no
 // number between them (ConstraintsAdmitNoValue).
 func numberRangeEmpty(constraints *Constraints) bool {
-	low, lowSet, lowExclusive := tighterEnd(constraints.Min, constraints.ExclusiveMin, 1)
-	high, highSet, highExclusive := tighterEnd(constraints.Max, constraints.ExclusiveMax, -1)
+	low, lowSet := tighterEnd(constraints.Min, constraints.ExclusiveMin, lowerSide)
+	high, highSet := tighterEnd(constraints.Max, constraints.ExclusiveMax, upperSide)
 	if !lowSet || !highSet {
 		return false
 	}
-	order := low.Cmp(high)
-	return order > 0 || order == 0 && (lowExclusive || highExclusive)
+	order := low.value.Cmp(high.value)
+	return order > 0 || order == 0 && (low.exclusive || high.exclusive)
 }
 
-// tighterEnd returns, of inclusive and exclusive, two ends of one side, the
-// one admitting fewer numbers, whether either is set, and whether that one is
-// exclusive. toward is 1 for a lower side and -1 for an upper one; of two
-// equal ends the exclusive one is tighter. An end no Decimal holds is passed
-// over.
-func tighterEnd(inclusive, exclusive *BigVal, toward int) (Decimal, bool, bool) {
-	var end Decimal
-	set, endExclusive := false, false
-	for _, side := range [...]struct {
+// rangeSide is the side of a numeric range an end bounds.
+type rangeSide uint8
+
+// The sides of a numeric range.
+const (
+	// lowerSide is the side Min and ExclusiveMin bound.
+	lowerSide rangeSide = iota
+	// upperSide is the side Max and ExclusiveMax bound.
+	upperSide
+)
+
+// rangeEnd is one end of a numeric range: its value, and whether the range
+// leaves that value out.
+type rangeEnd struct {
+	value     Decimal
+	exclusive bool
+}
+
+// tighterEnd returns, of inclusive and exclusive, two ends of side, the one
+// admitting fewer numbers, and false where neither is set. Of two equal ends
+// the exclusive one is tighter. An end no Decimal holds is passed over.
+func tighterEnd(inclusive, exclusive *BigVal, side rangeSide) (rangeEnd, bool) {
+	var end rangeEnd
+	set := false
+	for _, candidate := range [...]struct {
 		bound     *BigVal
 		exclusive bool
 	}{{inclusive, false}, {exclusive, true}} {
-		if side.bound == nil {
+		if candidate.bound == nil {
 			continue
 		}
-		decimal, err := side.bound.Decimal()
+		decimal, err := candidate.bound.Decimal()
 		if err != nil {
 			continue
 		}
-		order := decimal.Cmp(end) * toward
-		if !set || order > 0 || order == 0 && side.exclusive {
-			end, set, endExclusive = decimal, true, side.exclusive
+		order := decimal.Cmp(end.value)
+		if side == upperSide {
+			order = -order
+		}
+		if !set || order > 0 || order == 0 && candidate.exclusive {
+			end, set = rangeEnd{value: decimal, exclusive: candidate.exclusive}, true
 		}
 	}
-	return end, set, endExclusive
+	return end, set
 }
 
 // countsCross reports whether a minimum and a maximum count are both set and

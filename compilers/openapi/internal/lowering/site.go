@@ -52,13 +52,14 @@ func (s DocumentPlacement) DiagAt(sev ir.Severity, code string, pointer jsontext
 // IDs returns how the IDs of what the site's document declares name it.
 func (s DocumentPlacement) IDs() ids.DocumentIDNamespace { return s.ids }
 
-// Minting returns loweringContext lowering the schema at at, of its document,
-// to a node minted in the composed namespace at key in place of its own
-// (ids.DocumentIDNamespace.Minting), placed and named by from, where the
+// Minting returns loweringContext lowering the schema at pointer, of its
+// document, to a node minted in the composed namespace at key in place of its
+// own (ids.DocumentIDNamespace.Minting), placed and named by from, where the
 // source writes what that node names. Every other position lowers as in
-// loweringContext, and so does at once another document is entered.
-func Minting(loweringContext Ctx, at, key, from jsontext.Pointer) Ctx {
-	loweringContext.ids = loweringContext.ids.Minting(at, key)
+// loweringContext, and so does the schema at pointer once another document is
+// entered.
+func Minting(loweringContext Ctx, pointer, key, from jsontext.Pointer) Ctx {
+	loweringContext.ids = loweringContext.ids.Minting(pointer, key)
 	loweringContext.mintedFrom = from
 	return loweringContext
 }

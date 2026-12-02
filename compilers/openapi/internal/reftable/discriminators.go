@@ -44,14 +44,14 @@ func (d Discriminators) Within(pointer jsontext.Pointer) Discriminators {
 	return out
 }
 
-// noteDiscriminator notes the discriminator mapping the schema node at at
-// writes, keeping the first node a walk met it at.
-func (w *finder) noteDiscriminator(view *nodeview.View, node *yaml.Node, at DocumentPointer) {
+// noteDiscriminator notes the discriminator mapping the schema node at
+// schemaPointer writes, keeping the first node a walk met it at.
+func (w *finder) noteDiscriminator(view *nodeview.View, node *yaml.Node, schemaPointer DocumentPointer) {
 	discriminatorNode := nodeview.Deref(view.ChildByToken(node, "discriminator"))
 	if discriminatorNode == nil || discriminatorNode.Kind != yaml.MappingNode {
 		return
 	}
-	disc := at.below("discriminator")
+	disc := schemaPointer.below("discriminator")
 	if _, met := w.discriminators[disc]; !met {
 		w.discriminators[disc] = discriminatorNode
 	}

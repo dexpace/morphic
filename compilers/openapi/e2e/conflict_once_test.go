@@ -84,7 +84,7 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 	}
 	const (
 		commonFailure = ": " + failure + " and " + common
-		stays         = "; kept what the first says, and the second stays declared on its model"
+		stays         = "; chose what the first says; the second stays declared on its model"
 	)
 	for name, tc := range map[string]struct {
 		models []string

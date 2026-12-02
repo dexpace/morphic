@@ -122,9 +122,9 @@ func (r *IDReferences) declare(value reflect.Value) {
 	ids[id] = true
 }
 
-// refer keeps string value, reached at at, if it is a reference that may not
+// refer keeps string value, reached at path, if it is a reference that may not
 // resolve.
-func (r *IDReferences) refer(value reflect.Value, at WalkPath) {
+func (r *IDReferences) refer(value reflect.Value, path WalkPath) {
 	id := value.String()
 	if id == "" {
 		return
@@ -140,11 +140,11 @@ func (r *IDReferences) refer(value reflect.Value, at WalkPath) {
 	if ids[id] {
 		return
 	}
-	if _, name, ok := at.Field(); keyed && ok && name == ownIDField {
+	if _, name, ok := path.Field(); keyed && ok && name == ownIDField {
 		return
 	}
 	r.sites = append(r.sites, IDReference{Class: t, ID: id})
-	r.paths.Record(at)
+	r.paths.Record(path)
 }
 
 // Unresolved returns, in walk order, the references the walk reached that

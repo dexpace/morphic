@@ -332,9 +332,7 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 	}
 	typeCommon := built.Common()
 	*typeCommon = adopt(*typeCommon, others, func(passedOver, chosen int, field string, agrees func(k int) bool) {
-		b.differ(all[passedOver+1].decl, all[chosen+1].decl, field, agreeingDeclarations(all, func(k int) bool {
-			return k == chosen+1 || k > 0 && agrees(k-1)
-		}))
+		b.differ(all[passedOver].decl, all[chosen].decl, field, agreeingDeclarations(all, agrees))
 	})
 	enum, isEnum := built.(*ir.Enum)
 	typeCommon.Unmodeled = b.intersectionEntries(typeCommon.Unmodeled, all, nodes, isEnum && len(enum.Members) == 0,

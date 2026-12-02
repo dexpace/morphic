@@ -14,7 +14,7 @@ import (
 
 // instanceKindsOf is the set of JSON instance kinds a value of kind may be,
 // the one conversion between the two readings: a number is an integer or one
-// with a fraction, and the null none, as no keyword applies to it.
+// with a fraction, and every other kind, the null among them, is its own.
 func instanceKindsOf(kind JSONInstanceKind) typeformat.JSONInstanceKinds {
 	switch kind {
 	case InstanceString:
@@ -153,18 +153,40 @@ func (b *builder) formatIntersection(alias *ir.Scalar, bare *ir.Primitive) (ir.T
 }
 
 // boundKinds is the set of JSON instance kinds the bounds constraints holds
-// apply to, none for nil.
+// apply to, none for nil: those each keyword it sets binds
+// (keywordBoundKinds), and an array's for UniqueItems, which is no keyword.
 func boundKinds(constraints *ir.Constraints) typeformat.JSONInstanceKinds {
 	if constraints == nil {
 		return 0
 	}
 	var kinds typeformat.JSONInstanceKinds
 	if constraints.UniqueItems {
-		kinds |= typeformat.InstanceKindsKeywordAppliesTo("uniqueItems", nil)
+		kinds |= typeformat.InstanceArray
 	}
 	for keyword := range ir.ConstraintKeywords() {
 		if constraints.SetsKeyword(keyword) {
-			kinds |= typeformat.InstanceKindsKeywordAppliesTo(keywordName(keyword), nil)
+			kinds |= keywordBoundKinds(keyword)
+		}
+	}
+	return kinds
+}
+
+// instanceValues holds a value of each JSON instance kind, one integer and one
+// number with a fraction among them.
+var instanceValues = [...]ir.Value{
+	{Kind: ir.ValueString}, {Kind: ir.ValueNumber, Number: "0"}, {Kind: ir.ValueNumber, Number: "0.5"},
+	{Kind: ir.ValueBool}, {Kind: ir.ValueList}, {Kind: ir.ValueObject}, {Kind: ir.ValueNull},
+}
+
+// keywordBoundKinds is the set of JSON instance kinds keyword binds, as
+// ir.ConstraintKeyword.Binds reads it: the kind (typeformat.KindsOfValue) of
+// each of instanceValues it binds.
+func keywordBoundKinds(keyword ir.ConstraintKeyword) typeformat.JSONInstanceKinds {
+	var kinds typeformat.JSONInstanceKinds
+	for _, value := range instanceValues {
+		if keyword.Binds(value.Kind) {
+			valueKinds, _ := typeformat.KindsOfValue(value)
+			kinds |= valueKinds
 		}
 	}
 	return kinds

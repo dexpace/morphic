@@ -1,7 +1,7 @@
 # Where cost hides
 
-Reading the code shows neither a quadratic loop nor an escape. These rules say where to look, and
-how to measure so the number means what the claim says.
+Reading the code shows neither a quadratic loop nor an escape. These rules say where to look;
+`references/reading-a-run.md` says how to take a reading the claim can rest on.
 
 ## Measure before quantifying a cost or an effect
 `measure-before-quantifying`
@@ -16,96 +16,6 @@ how to measure so the number means what the claim says.
 - **Probe.** `go test ./<pkg> -run '^$' -bench '<Benchmark>'` and a heap profile after
   `runtime.GC` on the workload, before and after.
 
-## Quote instructions retired, never alone and never under your own load
-`instructions-not-wall-clock`
-
-- **Rule.** For a cost claim on a loaded machine, compare instructions retired in the process doing
-  the work (`references/finding-cost.md#count-stops-at-the-timed-process`), base and head run
-  alternately, and report each side's median and spread, quoting a gap only as
-  `references/finding-cost.md#count-holds-across-rounds` allows. Quote allocations beside them,
-  never in their place, since an allocation-free path can cost more. Run nothing else of your own
-  while measuring.
-- **Why.** Replacing `FieldByName` with an allocation-free field scan made `Verify` slower (#1133);
-  runs alternating with the author's test runs showed a gap quiet runs did not (#1140).
-- **Probe.** Build `./cmd/morphic` with `go build -o <bin>` at the merge base and the head, and run
-  the two alternately (`references/finding-cost.md#count-on-one-thread`) under `/usr/bin/time -l`
-  on macOS or `perf stat -e instructions:u` on Linux. A run that exits non-zero measured a failure.
-  With neither tool, take `references/finding-cost.md#cpu-time-without-a-counter`.
-
-## Quote an absolute duration as instructions retired and quiet rate
-`quote-a-duration-as-instructions-and-rate`
-
-- **Rule.** Quote an absolute duration or timeout budget as instructions retired and the machine's
-  measured rate on a quiet run (instructions per user second), with the load average at both ends.
-  State a figure below a timeout as an estimate from those two, never a raw wall-clock reading. Time
-  a test binary alone with `go test -c`.
-- **Why.** On #1996 (`6630476ad`), three back-to-back runs of `openapicases.test` under load 6.4 to
-  7.7 differed by 10% in wall time (6.22 to 6.88 s) while instructions agreed to 0.05%, and
-  `go test` spanned 10.7 to 16.1 s (#2078).
-- **Probe.** Build with `go test -c ./<pkg>`, run the binary three times under `/usr/bin/time -l`
-  with `uptime` at both ends, and report instructions, quiet rate and load.
-
-## A `/usr/bin/time` instruction count stops at the timed process
-`count-stops-at-the-timed-process`
-
-- **Rule.** `/usr/bin/time -l` counts the timed process alone, so a command doing its work in
-  children, such as `go vet`, `go test`, golangci-lint or a script, reads as nearly free, exactly
-  and repeatably. Time the binary doing the work, as `go test -c` builds one, read each action's
-  `CmdUser` and `CmdSys` from `-debug-actiongraph=<file>`, or read `user + sys` of one command,
-  never of a shell wrapping several.
-- **Why.** A lint change cut CPU by 43% while the instruction count saw nothing, and a script
-  spending 225 CPU-seconds in its children counted its shell's 72 million instructions (#1294).
-- **Probe.** `/usr/bin/time -l <script>`: a count far below what its `user + sys` implies is the
-  shell's own.
-
-## Count instructions on one thread with the collector off
-`count-on-one-thread`
-
-- **Rule.** Set `GOMAXPROCS=1 GOGC=off` for an instruction count over a compile: scheduling and
-  collection can move a total past the gap on either build, and alternating does not average that
-  out. A spec too large to hold uncollected keeps `GOMAXPROCS=1` alone and says so: its spread is
-  then about a fifth of the median on the golden spec, so a gap of a percent or two needs a smaller
-  spec. Count each side's readings before quoting a median.
-- **Why.** Two builds on one spec read +2.73%, then -2.08%; pinned, the same pair read +2.06% with
-  each side's range under 1% (#1205, #1210).
-- **Probe.** `GOMAXPROCS=1 GOGC=off /usr/bin/time -l <bin> compile -- <spec>`, three alternating
-  runs a side: a range wider than the gap means the count is still noise. Its resident set is total
-  allocation (`references/finding-cost.md#resident-set-without-collector`).
-
-## A count holds across rounds and beside a control
-`count-holds-across-rounds`
-
-- **Rule.** Alternate a control beside the two builds, a second build of the base or the head with
-  an unreached change, which must read equal to its twin, and run a second round. Quote a gap only
-  where both rounds agree on its sign and size and it exceeds the control's own difference; else
-  attribute it with a CPU profile of repeated in-process compiles, reading the changed functions'
-  own lines, and say the whole-run count was not resolvable at that load.
-- **Why.** A variant compiling the input identically moved 1.4% between two rounds, more than the
-  0.4% to 1.6% gaps being read (#1333), and the golden spec's range was about 20% of its median
-  with the collector on (#1304).
-- **Probe.** The control's twins differ by less than the gap, in both rounds.
-
-## A resident set read with the collector off is total allocation
-`resident-set-without-collector`
-
-- **Rule.** With `GOGC=off` nothing is freed, so the maximum resident set `/usr/bin/time -l` prints
-  beside an instruction count is every byte the run allocated. Quote it as total allocation or not
-  at all, and read a peak in a separate run with the collector on, or as `go test -benchmem` bytes
-  where allocation is meant.
-- **Why.** A 2,000-hop parameter chain read 7.9 GB with the collector off and 51 MB with the
-  defaults, and a review took a collector-off figure for a memory regression (#1470).
-- **Probe.** The same run with and without `GOGC=off`.
-
-## Without an instruction counter, compare CPU time and say so
-`cpu-time-without-a-counter`
-
-- **Rule.** On a host with neither `/usr/bin/time -l` nor `perf`, run base and head alternately and
-  compare the user plus sys seconds of `bash -c 'time -p <bin> compile <spec>'`, saying that is what
-  was measured. A benchmark is no substitute for a claim about a spec: `go test -bench` reports wall
-  clock, which load skews, and each one reads the fixtures it names.
-- **Why.** A Linux host with no `perf` left a review of a cost claim no instrument (#1162).
-- **Probe.** `command -v perf`, then each side's range from the alternated runs against the gap.
-
 ## Profile a fuzz worker alone, over a window past its warm-up
 `profile-a-fuzz-worker-alone`
 
@@ -114,7 +24,7 @@ how to measure so the number means what the claim says.
   target's package that, when `os.Args` holds `-test.fuzzworker`, sleeps past warm-up and runs
   `pprof.StartCPUProfile` over a fixed window, and quote the window with the figure. Run it with
   `-test.fuzzminimizetime=0x`, as a worker the minimization bound restarts starts its window again.
-  The whole search's CPU time is `references/finding-cost.md#cpu-time-without-a-counter`'s, over
+  The whole search's CPU time is `references/reading-a-run.md#cpu-time-without-a-counter`'s, over
   the test binary.
 - **Why.** Coverage bookkeeping read 41% of `FuzzCompile`'s worker over 20 s past 15 s of warm-up,
   and 1.8% over its first 10 s; five runs given both flags each wrote a profile pprof refused
@@ -185,30 +95,6 @@ how to measure so the number means what the claim says.
 - **Probe.** Run the program with no stage at least three times: a range wider than the gap claimed,
   or a negative cost, means the run measured noise.
 
-## Measure against a base the branch holds
-`check-the-base-build`
-
-- **Rule.** A build of `origin/main` holds whatever was fetched last, which can include a change
-  merged minutes ago that the branch lacks. Measure against the branch's merge base, or merge
-  `main` in first; `sweep.py` warns when HEAD does not hold the base. Before calling a difference a
-  regression, read both builds' revisions, the head built as
-  `references/finding-cost.md#build-head-where-measured` says.
-- **Why.** A branch read 33% more CPU than a `main` build that had just gained another PR's
-  speedup, which the branch lacked (#1131, #1125).
-- **Probe.** `git merge-base --is-ancestor <base> HEAD`; on a false answer, rerun with
-  `-b $(git merge-base HEAD origin/main)`.
-
-## Build the head binary in the command that measures it
-`build-head-where-measured`
-
-- **Rule.** A binary is the tree it was built from, not the one on disk now, and two builds of one
-  uncommitted tree carry the same `vcs.revision`, so no revision tells a stale head binary from a
-  fresh one. Build the head in the command that measures it, each time the tree changes, and
-  rebuild before profiling a cost an in-process profile does not show.
-- **Why.** A head binary built before the last edit to the code under measurement read a cost on a
-  union spec that a profile of the fresh tree lacked, and a rebuild matched `main` (#1700, #1701).
-- **Probe.** `go build -o <bin> ./cmd/morphic && GOMAXPROCS=1 GOGC=off /usr/bin/time -l <bin> compile -- <spec>`.
-
 ## Check a cost argument for every caller of the function it is about
 `cost-claims-per-caller`
 
@@ -229,7 +115,7 @@ how to measure so the number means what the claim says.
   was taken for every format. Measured per format, `uuid` added 0.15% and `double` 35.45%, by
   rebuilding a constant on each call (#1191, #1205).
 - **Probe.** List each arm with the input that reached it, and take each arm's instructions on both
-  builds (`references/finding-cost.md#instructions-not-wall-clock`).
+  builds (`references/reading-a-run.md#instructions-not-wall-clock`).
 
 ## Find where a small cost difference comes from by counting statements
 `attribute-by-statement-counts`
@@ -258,7 +144,7 @@ how to measure so the number means what the claim says.
   closed cost issues regressed with their tests deleted (#1016, #775, #777, #778). Those shapes
   read linear while references times size grew the output, which doubling one hides (#1191, #1240).
 - **Probe.** Instructions retired and output bytes on each shape at n and 2n, on both builds
-  (`references/finding-cost.md#instructions-not-wall-clock`).
+  (`references/reading-a-run.md#instructions-not-wall-clock`).
 
 ## Generate long scalars the change itself scans or splits
 `long-scalar-shapes`
@@ -270,8 +156,8 @@ how to measure so the number means what the claim says.
   before one `~2}` took 44.2G instructions against 0.16G on `main`, and 250,000 `/a` tokens over a
   recursive model took over three minutes against 0.6 s (#1724).
 - **Probe.** `GOMAXPROCS=1 GOGC=off /usr/bin/time -l <bin> compile -- <spec>` at n and 2n on base
-  and head (`references/finding-cost.md#instructions-not-wall-clock`, dropping `GOGC=off` only where
-  a generated scalar exceeds memory per `references/finding-cost.md#count-on-one-thread`).
+  and head (`references/reading-a-run.md#instructions-not-wall-clock`, dropping `GOGC=off` only
+  where a generated scalar exceeds memory per `references/reading-a-run.md#count-on-one-thread`).
 
 ## Grow each dimension a nested loop iterates on its own
 `grow-each-dimension-alone`
@@ -283,7 +169,7 @@ how to measure so the number means what the claim says.
 - **Why.** On #1700, tag inference read linear as its union widened, while two variants each
   pinning the same P properties cost P², which no union width showed (#1703).
 - **Probe.** Instructions retired at each step on both builds
-  (`references/finding-cost.md#instructions-not-wall-clock`), read as marginal growth
+  (`references/reading-a-run.md#instructions-not-wall-clock`), read as marginal growth
   (`references/cost-tests.md#marginal-growth-on-one-path`): near 4 is quadratic.
 
 ## Drive a loop that reruns a phase through many turns

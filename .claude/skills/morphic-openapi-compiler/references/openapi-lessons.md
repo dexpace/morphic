@@ -342,16 +342,30 @@ canary. A behaviour found that the page lacks is added there.
 ## Read a reference chain to its end, and test every hop
 `resolve-to-true-target`
 
-- **Rule.** A reader through a reference or alias follows the bounded chain to its end, stops at a
-  keyword opening a new scope (`$id`), adopts a walked pointer only if its final node is in this
-  document, and takes a key and its value from one target. What each hop lends a use site is
-  #1029.
+- **Rule.** A reader through a reference or alias follows the bounded chain to its end
+  (`references/openapi-lessons.md#conjunct-walk-follows-a-bare-ref`), stops at a keyword opening a
+  new scope (`$id`), adopts a walked pointer only if its final node is in this document, and takes a
+  key and its value from one target. What each hop lends a use site is #1029.
 - **Why.** One-hop resolution hoisted a schema at a pointer addressing nothing (#108); an encoding
   key and its body came from different hops, and an expansion looked past an `$id` (#149); a site
   took its annotations' referent one hop away (#112).
 - **Probe.** Compile a two-hop chain giving each hop a distinct value of every annotation read
   through it, a chain leaving the document midway, and an `$id` before an anchor; read the IR's
   pointers and annotations.
+
+## Follow a schema that is only a `$ref` when walking conjuncts
+`conjunct-walk-follows-a-bare-ref`
+
+- **Rule.** A walk over a schema's conjuncts is a reader through a reference
+  (`references/openapi-lessons.md#resolve-to-true-target`): a schema that writes only a `$ref` keeps
+  it in its statement's `Schema.Ref`, outside its `Entries`, so a walk reading `Entries` alone stops
+  at `R: {$ref: T}` and never reaches `T`. Until the schema cases write the chain (#2404), test it
+  beside its one-hop twin (`references/lossless-and-diagnostics.md#reference-chain-beside-its-twin`).
+- **Why.** The walk finding the keyword scope of an unevaluated keyword read `Entries` alone, so
+  `allOf: [$ref: R]`, with `R` only a `$ref` to a schema writing `if`, lowered closed while its
+  one-hop twin was kept (#2372).
+- **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additional` and
+  `unmodeled` members.
 
 ## Run a heuristic default over what the golden spec writes
 `heuristic-default-on-golden`

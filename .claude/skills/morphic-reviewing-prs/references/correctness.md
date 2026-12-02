@@ -20,7 +20,8 @@ changed files' domain skill, such as `morphic-openapi-compiler`, `morphic-changi
    (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-every-site-of-the-mechanism`).
 5. Take each rule below that names this kind of change: moved code
    (`references/correctness.md#moved-code-vs-rule`), a rewritten reader
-   (`references/correctness.md#refactor-differential-fuzz`), a query
+   (`references/correctness.md#refactor-differential-fuzz`), a moved report
+   (`references/correctness.md#moved-report-order`), a query
    (`references/correctness.md#query-differential`), a generated sweep
    (`references/correctness.md#reroot-generated-sweep`), a merge of `main`
    (`references/correctness.md#ported-check-grammar`,
@@ -78,6 +79,21 @@ both builds' results.
 - **Why.** A rewritten reader parts from the old one on inputs no table holds, since a table
   written beside the rewrite shares its blind spots; on #510 the fuzzed pairs covered tens of
   millions of inputs per reader in a minute and made every intended divergence explicit.
+
+## Diff the finding order where a moved report meets another
+`moved-report-order`
+
+- **Rule.** Where a change moves where a report is raised, collected or deduplicated (a return up a
+  frame, another phase, a new dedupe), name each code whose order beside it the move can change,
+  generate the shapes raising both into a directory, each kind crossed with the keywords beside it
+  at each position, and sweep them:
+  `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py -b "$main" <directory>`.
+  Findings are output in the order reported (`docs/cli.md`), so a moved order, which the sweep
+  lists as `ir diagnostics`, is a behaviour change the PR body states or the change fixes; no
+  sorted-multiset comparison shows it, nor a corpus whose specs never raise both.
+- **Why.** Across a refactor, 1,044 of 6,370 generated shapes reported their findings in another
+  order while every committed spec stayed byte-equal (#2356).
+- **Probe.** The sweep's count of specs that differ.
 
 ## Run a query command as a differential
 `query-differential`

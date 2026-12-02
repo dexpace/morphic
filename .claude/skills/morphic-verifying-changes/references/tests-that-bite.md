@@ -10,7 +10,9 @@ is not behaviour held.
   keeps, break it (`cond || true` for a guard with no else, a looser condition, an early return) and
   require a test in the owning package to redden. Coverage proves reachability, not holding, and
   cannot see an untaken guard. A guard pinned in one check does not pin its siblings. If no fixture
-  can reach a guard, say so beside it.
+  can reach a guard, as
+  `.claude/skills/morphic-reviewing-prs/references/testing.md#guard-only-unit-tests-reach` finds,
+  say so beside it.
 - **Why.** The ir package read 100% while `omitempty` on `Required` passed and a decoder guard
   loosened to `len(data) == 4` passed; no test took a `CutLast` guard's false side; a pure filter
   survived "always true" (#92, #264, #524, #566).
@@ -211,3 +213,17 @@ is not behaviour held.
   when the next update ran, and three planted defects passed it; one to three edits between checks
   killed all three (#1145).
 - **Probe.** The plant, run against the random test alone.
+
+## Test an API not built yet against a stub that builds
+`test-first-against-a-stand-in`
+
+- **Rule.** Declare the planned signature first, as a stub that builds and returns zero values
+  or an error saying it is not built, so the tests' red is `--- FAIL` naming each, not a build
+  failure (`references/mutation.md#read-the-kill-in-the-output`). Until its caller lands, it takes
+  an `apiRoots` entry (`CONTRIBUTING.md`'s "Code only tests call is test code"). The stub and
+  its tests may be one commit that builds and vets with only those tests failing, pushed only with
+  the commit filling it, never merged unfilled.
+- **Why.** A builder given a plan naming an unbuilt API settled alone where its tests live, what
+  they build against and what counts as red (#2364).
+- **Probe.** At the stub's commit, `go vet` passes and `go test -run '<tests>'` prints
+  `--- FAIL` for each, no `[build failed]`; at the fill's, they pass.

@@ -50,13 +50,39 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 
 - **Rule.** Before merging a side branch into a PR branch, run
   `python3.14 .claude/skills/morphic-shipping-prs/scripts/subjects.py --base <PR branch> N "<title>"`
-  from the side branch, and reword over-length subjects there before they reach the pushed branch. A
+  from the side branch, and reword over-length subjects there
+  (`references/merging-main.md#reword-an-unpushed-commit`) before they reach the pushed branch. A
   one-commit side branch is measured with ` (#N)` appended, which a merged side commit never lands
   under, so judge its subject's length without it.
 - **Why.** On #1938 (`7e3020458`), `a7fb9cebc` (74 characters) reached the branch through a
   side-branch merge that `--first-parent` reads past (#1963).
 - **Probe.** In a scratch clone, put an 82-character subject on a side branch: `subjects.py` exits 1
   from the side branch before the merge and exits 0 from the PR branch after.
+
+## Reword an unpushed commit below the tip through `git filter-branch`
+`reword-an-unpushed-commit`
+
+- **Rule.** Note the head, write the message to a file and, with a clean tree, run
+  `T=$(git rev-parse <commit>) M=<its absolute path> FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --original refs/worktree/reword --msg-filter 'if [ "$GIT_COMMIT" = "$T" ]; then cat "$M"; else cat; fi' -- <its parent>..HEAD --not origin/main && git for-each-ref --format='delete %(refname)' refs/worktree/reword | git update-ref --stdin`
+  (`references/merging-main.md#filter-branch-backup-per-worktree`), and rerun `subjects.py`.
+- **Why.** `--amend` reaches only the tip; `rebase -i` needs an editor (#2357). `git rebase -r`,
+  `--autosquash` or not, drops a fix inside a clean merge, exiting 0; without `--not origin/main`,
+  `main`'s signed commits become the branch's own (#2379).
+- **Probe.** With `t() { git log --topo-order --format=%T "<parent>..$1"; }`,
+  `diff <(t <noted head>) <(t HEAD)` prints nothing and `git rev-list --count HEAD --not origin/main`
+  holds; that rebase makes the diff print; dropping `--not origin/main` raises the count.
+
+## Keep a `filter-branch` backup in the worktree's own refs until the rewrite succeeds
+`filter-branch-backup-per-worktree`
+
+- **Rule.** Give `git filter-branch` `--original refs/worktree/<name>`, which no other worktree
+  sees, and delete only that namespace, after `&&`, so a failed rewrite keeps its backup.
+- **Why.** Worktrees share `refs/original`: another's backup there made a reword refuse, and a
+  cleanup run after it with `;` deleted that backup (#2379).
+- **Probe.** In a scratch repository with two worktrees,
+  `git for-each-ref refs/original refs/worktree` in the second lists the same refs before and after
+  a reword in the first; in the first, a run refused for an earlier backup exits 1 and keeps it,
+  and a successful one leaves `refs/worktree/<name>` empty.
 
 ## When a stacked base has landed, merge its final head first
 `merge-a-landed-bases-final-head`
@@ -101,7 +127,7 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   excludes the former base (`references/commits-and-prs.md#own-commits-against-the-base`).
 - **Why.** #1351 left the emitter stack it needed nothing from, and stopped closing #678,
   whose second ask only #1336 met (#1351).
-- **Probe.** `git diff --stat origin/main HEAD` then lists only the PR's own files.
+- **Probe.** `git diff --stat origin/main HEAD` then lists every file the PR changes, no other.
 
 ## Find out what a grown parameter carries before filling it in
 `grown-parameter-carries-something`
@@ -255,24 +281,88 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 
 - **Rule.** A PR drifted from `main` conflicts with any head, so only the files a head adds to the
   PR's conflicts with `main` are the change's. Where a conflict leaves no merged tree, search the
-  PR's added lines for each removed name,
-  `git diff "$(git merge-base origin/main <pr head>)" <pr head> | grep '^+'`, and report that no
-  test ran on that merge.
+  PR's added lines for each removed name, `git diff "origin/main...<pr head>" | grep '^+'`, and
+  report that no test ran on that merge; a claim needing a tree takes
+  `references/merging-main.md#claim-on-the-other-heads-tree`.
 - **Why.** Twelve of 26 open PRs conflicted with a head, each conflict their own with `main`, and
   none left a tree to test (#1583).
 - **Probe.** With
   `c() { git merge-tree --write-tree --name-only "$1" "$2" | sed '1d;/^$/,$d' | sort; }`,
   `comm -23 <(c <head> <pr head>) <(c origin/main <pr head>)` prints what the head adds.
 
-## Run the skills lint on each trial merge of a skill edit
+## Run a joint claim on the other PR's head where its own conflicts leave no tree
+`claim-on-the-other-heads-tree`
+
+- **Rule.** Where another PR's own conflicts with `main` leave no merged tree and a joint claim
+  needs one, apply the head's diff to the files the claim reads onto that PR's head, as
+  `references/merging-main.md#replay-own-diff-onto-main` replays one:
+  `git diff --binary "origin/main...<head>" -- <files> | git apply --3way`. Run the claim there and
+  report the tree as that PR's head, not `main`. Unmerged paths take
+  `references/merging-main.md#resolve-a-claims-apply-conflict`; where nothing applied, take
+  `references/merging-main.md#failed-apply-without-markers`.
+- **Why.** #2171's body stated a count with #2187 merged in, whose own conflicts with `main` left no
+  tree, while #2171's files applied cleanly to #2187's head (#2366).
+- **Probe.** At #2187's head `12624a768`, with #2171's head `5ef173cc6`,
+  `git diff --binary 4a7a384c9...5ef173cc6 -- pass/ ':!pass/*_test.go' | git apply --3way` exits
+  0, staging only `pass/`.
+
+## Resolve a joint claim's conflicted apply by hand only where it is mechanical
+`resolve-a-claims-apply-conflict`
+
+- **Rule.** Where a joint claim's apply (`references/merging-main.md#claim-on-the-other-heads-tree`)
+  exits 1 leaving unmerged paths, which `git diff --name-only --diff-filter=U` lists, resolve by
+  hand each whose resolution is mechanical, as
+  `.claude/skills/morphic-reviewing-prs/references/rounds.md` resolves and reports a merge's,
+  `git add` it and run the claim there. Where one is a design choice, `git reset -q --hard` and
+  report that no test ran.
+- **Why.** The joint-claim rule gave a step for a diff that applies and one that applies nothing,
+  none for one stopping on a conflict, whose file then holds both sides between markers (#2379).
+- **Probe.** After the conflicting apply `references/merging-main.md#failed-apply-without-markers`
+  probes, `git diff --name-only --diff-filter=U` lists a file holding `<<<<<<<`, and nothing once
+  it is resolved and added.
+
+## Read a failed `git apply --3way` with nothing unmerged as nothing applied
+`failed-apply-without-markers`
+
+- **Rule.** On a conflict, `git apply --3way` exits 1, leaving conflicted files unmerged and
+  applying the rest. Where the tree lacks a file the diff touches, it exits 1
+  (`error: <file>: does not exist in index`) and applies nothing, so a check reads the other head
+  alone. Where it exits nonzero and `git diff --name-only --diff-filter=U` prints nothing, nothing
+  applied: `git reset -q --hard` and take
+  `references/merging-main.md#apply-the-other-diff-onto-the-head`.
+- **Why.** At #2187's head `12624a768`, lacking three of a skills diff's files, the apply exited 1
+  with an empty `git status`, and the skills lint passed (#2379).
+- **Probe.** In a scratch repository, a two-file diff applied onto a commit deleting one exits 1,
+  and `git status --porcelain` and `git diff --name-only --diff-filter=U` print nothing; onto a
+  conflicting one, both list the conflict.
+
+## Apply the other PR's diff onto the head where the head's applies nothing there
+`apply-the-other-diff-onto-the-head`
+
+- **Rule.** Where the head's diff applies nothing onto another PR's head
+  (`references/merging-main.md#failed-apply-without-markers`), apply onto the head the other PR's
+  files the claim reads, test files included where it reads test names, bar those its own
+  conflicts with `main` touch, and run the claim, reporting the tree as the head holding them,
+  or, where nothing applies, that no test ran.
+- **Why.** #2379's diff applied nothing onto #2187's `12624a768`, which lacked three of its files;
+  without #2194's test files, its documents named missing tests (#2379).
+- **Probe.** At #2379's `963b839e4` on `main`'s `4a7a384c9`,
+  `git diff --binary "origin/main...<other head>" -- .claude CLAUDE.md docs compilers/openapi/e2e internal/archtest '*_test.go' $(git merge-tree --write-tree --name-only origin/main <other head> | sed '1d;/^$/,$d;s/^/:!/') | git apply --3way`
+  exits 0 for #2194's `b309c9c06` and #2187's `12624a768`, Upkeep's checks passing, and
+  failing without `'*_test.go'`.
+
+## Run the skills' Upkeep checks on each trial merge of a skill edit
 `trial-merge-lints-the-skills`
 
-- **Rule.** A change editing a skill runs `skills_lint.py` on each trial merge, as a word cap is
-  shared across open PRs and neither a conflict check nor a test reads it.
+- **Rule.** A change editing a skill runs on each trial merge every check the Upkeep section of
+  `.claude/skills/morphic-curating-skills/SKILL.md` runs after an edit: a word cap is shared across
+  open PRs and neither a conflict check nor a test reads it, and a skill can name a test or heading
+  another open PR renames.
 - **Why.** Two PRs each under a skill's body cap merged with no conflict at 512 words against 500,
-  which would have failed the second to land on nothing in its own change (#1219).
-- **Probe.** The lint on each tree `references/merging-main.md#trial-merge-happened` builds and
-  confirms.
+  which would have failed the second to land on nothing in its own change (#1219). The skills'
+  links and test names moved from the lint to an archtest run Upkeep names beside it (#2381).
+- **Probe.** Each of those checks on each tree `references/merging-main.md#trial-merge-happened`
+  builds and confirms.
 
 ## Count a cap two open PRs share at each one's head
 `cap-two-prs-share`

@@ -57,6 +57,6 @@ func TestAliasBaseRewritten_AModelAnAliasNamesSettlesItsMembersUnreported(t *tes
 		assert.Equal(t, []string{`field "children" of /components/schemas/` +
 			composer + ": /components/schemas/" + composer + "/allOf/1/properties/children and " +
 			"/components/schemas/Zed/allOf/properties/children give types string and a list that the merge cannot show to share a value " +
-			"or to share none; kept the type the first gives, and the second stays declared on its model"}, messages, composer)
+			"or to share none; chose the type the first gives; the second stays declared on its model"}, messages, composer)
 	}
 }

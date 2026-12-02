@@ -147,4 +147,4 @@ it.
 - **Why.** #1646 made a lowering context's zero value invalid; a grep for its guards missed a
   `doc == nil` check on a helper's parameter, found only when that package's own coverage fell
   below full (#1646).
-- **Probe.** `go run ./cmd/morphic-covergate <f>` lists the statements left uncovered.
+- **Probe.** `go run ./cmd/morphic-covergate -all <f>` lists the statements left uncovered.

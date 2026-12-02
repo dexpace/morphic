@@ -19,7 +19,11 @@ a `baseRefName` read before the retarget still names the deleted branch, take
 `.claude/skills/morphic-shipping-prs/references/merging-main.md#merge-a-landed-bases-final-head`.
 Before the PR exists, as before a branch's first push, the base is the branch it will target, `$h`
 the branch, the worktree is added at the branch's head, and `<N>` is the number the push checklist
-in `morphic-shipping-prs` derives.
+in `morphic-shipping-prs` derives. Where the PR is open and
+`git show-ref -q --verify "refs/heads/$h" && git log --oneline "refs/rv<session>/<N>..$h"` lists
+commits after the fetch, the worktree is added at `$h`, the first `--is-ancestor` check still
+holding the fetched ref, and the gate cell stays unreached until a push gives that head a run
+(`references/rounds.md#ci-is-the-gate`).
 
 Each round reviews the tree as it will land, in a throwaway worktree
 (`references/rounds.md#review-head-in-own-ref`):
@@ -28,11 +32,11 @@ Each round reviews the tree as it will land, in a throwaway worktree
 base=$(gh pr view <N> --json baseRefName --jq .baseRefName)
 h=$(gh pr view <N> --json headRefName --jq .headRefName)
 git fetch origin main "$base" "+pull/<N>/head:refs/rv<session>/<N>" &&
-  main=$(git rev-parse origin/main) && b=$(git rev-parse "origin/$base")
-git worktree add --detach <dir> refs/rv<session>/<N> && cd <dir>
-git merge --no-edit -m "Merge branch '$base' into $h" "$b" &&
-  git merge --no-edit -m "Merge branch 'main' into $h" "$main"
-git merge-base --is-ancestor refs/rv<session>/<N> HEAD && git merge-base --is-ancestor "$main" HEAD
+  main=$(git rev-parse origin/main) && b=$(git rev-parse "origin/$base") &&
+  git worktree add --detach <dir> refs/rv<session>/<N> && cd <dir> &&
+  git merge --no-edit -m "Merge branch '$base' into $h" "$b" &&
+  git merge --no-edit -m "Merge branch 'main' into $h" "$main" &&
+  git merge-base --is-ancestor refs/rv<session>/<N> HEAD && git merge-base --is-ancestor "$main" HEAD
 ```
 
 Each merge is titled for the PR's branch, as the round's fixes push it there: untitled, a detached
@@ -60,19 +64,19 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 <rank> <angle> <file>:<line> <rule broken> <command> <output> <smallest fix>
 ```
 
-## Build the review from a ref only your session writes
+## Build the review from a ref no other fetch replaces
 `review-head-in-own-ref`
 
-- **Rule.** Fetch the PR's head into a ref only your session names and add the worktree from it,
-  never from `FETCH_HEAD`, which every session in a checkout shares and another's fetch replaces.
-  The worktree's `HEAD` is the PR's `headRefOid` before any merge, and after the merges both of the
-  setup's `--is-ancestor` checks exit 0. "Already up to date" from both merges marks a wrong fetch
-  only when the first check fails, as a head already holding `main` prints it too.
+- **Rule.** Add the worktree from the PR's head fetched into a ref only your session names, or `$h`
+  where the setup lists unpushed commits, never from `FETCH_HEAD`, which another fetch replaces.
+  Before any merge its `HEAD` is the commit it was added from, and after the merges both
+  `--is-ancestor` checks exit 0. "Already up to date" from both merges marks a wrong fetch only when
+  the first check fails, as a head holding `main` prints it too.
 - **Why.** A worktree added at `FETCH_HEAD` after the PR's fetch held `main`'s head, and the merge
   of `main` printed "Already up to date" (#1464); a correct no-op printed the same and failed a
   check by both parents (#1605).
 - **Probe.** `git rev-parse HEAD` in the worktree, beside
-  `gh pr view <N> --json headRefOid --jq .headRefOid`.
+  `gh pr view <N> --json headRefOid --jq .headRefOid`, or `git rev-parse "$h"`.
 
 ## Pin main's and the base's commits, as every worktree shares their refs
 `pin-main-for-the-round`
@@ -93,10 +97,11 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 `review-without-origin`
 
 - **Rule.** With no `origin`, fetch `main` by URL as the remote-tracking branch `origin/main`, the
-  name the setup, checklist and scripts read, and `pull/<N>/head` into a ref of your own, and
-  set `GH_REPO=<owner>/<repo>`, which `gh` and its placeholders read without a remote. Where the
-  repository must stay unwritten, review in a local clone, which holds the history and writes only
-  its directory: `git clone -n <repo> <dir>`,
+  name the setup, checklist and scripts read, and `pull/<N>/head` into your own ref, and set
+  `GH_REPO=<owner>/<repo>`, which `gh` and its placeholders read without a remote. Where the
+  repository must stay unwritten, probe through
+  `.claude/skills/morphic-verifying-changes/references/mutation.md#overlay-before-a-copy`; review
+  in a local clone holding the history and writing only its directory: `git clone -n <repo> <dir>`,
   `git -C <dir> update-ref refs/remotes/origin/main <base>`, then
   `git -C <dir> switch --detach <head>`.
 - **Why.** #1233's, #1235's and #1238's reviews improvised these, one writing metadata its round
@@ -137,8 +142,11 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   what it enforces. For a head behind `main`, list `main`'s commits touching its files
   (`references/rounds.md#recheck-reads-mains-added-lines`), run `go build ./...` on the merged tree,
   and name merging `main` next. Locally, run only what CI cannot: probes, mutants, differentials,
-  measurements, and the skills lint and scripts' tests. Report a running gate, never wait on it; a
-  conflicting PR or unpushed branch has none
+  measurements, `make cases` and `-race`
+  (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cases-before-done`,
+  `.claude/skills/morphic-verifying-changes/references/toolchain.md#race-before-done`), skills lint
+  and scripts' tests. Report a running gate, never wait on it; a conflicting PR or an
+  unpushed commit has none, its cell unreached
   (`references/claims-and-process.md#gate-claim-without-a-run`). Read job logs by
   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#read-a-ci-jobs-log`.
 - **Why.** A local `make gate` on #1278's merged tree failed on a stale linter, then stalled in
@@ -242,13 +250,16 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 `read-standing-reviews`
 
 - **Rule.** After the angles, not before, as a list read first sets the agenda as a PR body does,
-  read the PR's reviews and comments with the commit each was written on. Check each against the
-  head: one fixed is not reported again, one open is carried into the report, and one its author
-  declined is answered, not repeated (`references/rounds.md#disprove-a-decline`).
+  read the PR's reviews and comments with the commit each was written on, or a conversation
+  comment's time. Check each against the head: one fixed is not reported again, one open is
+  carried into the report, and one its author declined is answered, not repeated
+  (`references/rounds.md#disprove-a-decline`).
 - **Why.** A review requested changes while later work went on as though the PR only awaited an
-  approval, seen only when a status check happened to print it (#1169).
-- **Probe.** `gh api repos/dexpace/morphic/pulls/<N>/reviews --jq '.[] | [.user.login, .state, .commit_id] | @tsv'`,
-  and the same path ending `comments`.
+  approval, seen only when a status check happened to print it (#1169). #2179's conversation held
+  three `nit:` findings the review comments' path did not list (#2379).
+- **Probe.** `gh api --paginate repos/dexpace/morphic/pulls/<N>/reviews --jq '.[] | [.user.login, .state, .commit_id] | @tsv'`,
+  the same path ending `comments`, and `issues/<N>/comments`, printing `.created_at` for the
+  commit it lacks.
 
 ## Disprove the fact a decline rests on, as a finding
 `disprove-a-decline`
@@ -267,7 +278,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   behind the finding and every site of it, and at least two candidates: the smallest change and the
   one at the owner of the broken invariant. Check each against every requirement the mechanism must
   meet
-  (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#prototype-against-every-requirement`),
+  (`.claude/skills/morphic-changing-the-ir/references/designing-emitters.md#prototype-against-every-requirement`),
   and choose by `CLAUDE.md`'s order, correctness first, writing down why the choice wins. Then see
   the test showing the defect fail, the fix make it pass, and the fix reverted make it fail again.
 - **Why.** Three decode mechanisms #1329's rounds proposed in turn each passed a prototype of the
@@ -283,7 +294,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   adds as unreviewed
   (`.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#reread-prose-after-a-redesign`).
   A fix to a mechanism a design document specifies first takes
-  `.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#prototype-against-every-requirement`
+  `.claude/skills/morphic-changing-the-ir/references/designing-emitters.md#prototype-against-every-requirement`
   and its row of `references/design.md#design-review-matrix`. Push a round's fixes once, after
   `references/rounds.md#author-pass-before-hand-off`, by the push checklist from the detached setup,
   then rerun the setup.

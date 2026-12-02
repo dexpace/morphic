@@ -13,17 +13,17 @@ The bar is `CLAUDE.md`'s: done means nothing left to find, shown by `morphic-rev
 first round. A defect `main` shares inside the change's mechanism is fixed or filed, never a reason
 to stop
 (`.claude/skills/morphic-reviewing-prs/references/correctness.md#better-than-main`), and a fix
-goes to the type that owns the broken state
+goes to the type owning the broken state
 (`references/sweep-every-site.md#fix-at-the-invariants-owner`).
 
 ## Claim → probe
 
 | Claim | Probe |
 |---|---|
-| test T catches defect D | plant D in a throwaway worktree (`references/mutation.md#plant-in-a-throwaway-worktree`); the output names T failing, the mutant compiled, and the clean tree passes |
-| this guard or branch matters | force each side (`cond \|\| true`, `cond && false`); a test reddens for each. Coverage cannot see a side that holds no statement |
+| test T catches defect D | plant D by `references/mutation.md#plant-in-a-throwaway-worktree` or `references/mutation.md#overlay-before-a-copy`; the output names T failing, the mutant compiled, and the clean tree passes |
+| this guard or branch matters | force each side (`cond \|\| true`, `cond && false`); a test reddens for each. Coverage cannot see a side holding no statement |
 | order-independent | swap the declaration order; diff the documents, and the diagnostics as a sorted multiset |
-| no regression against main | `scripts/sweep.py`, or `references/differentials.md#argv-differential` for a change under `cmd/`; each new probe fails on `main`, and a build with the fix broken differs |
+| no regression against main | `scripts/sweep.py`, against an unmerged base's head too (`references/differentials.md#sweep-against-the-unmerged-base`), or `references/differentials.md#argv-differential` for a change under `cmd/`; each new probe fails on `main`, and a build with the fix broken differs |
 | the fixture reaches the check | confirm where it lands: `morphic-harness` names what each oracle declined |
 | a bound of N holds | lower it by one at each site; a test at N and N+1 notices |
 | this test reaches no network | `references/claims.md#no-network-through-a-logging-proxy` |
@@ -36,27 +36,27 @@ goes to the type that owns the broken state
   (`references/differentials.md#validate-the-instrument-first`).
 - Read every result line: an uncompiled mutant, an unrun test and another test's panic look like
   verdicts.
-- Iterate with `go test` on the packages you touched, and before calling it done take `make gate`
-  or CI's run on the final head: `go test` passing is not the coverage gate
-  (`references/toolchain.md#coverage-per-package`), and the gate races nothing
-  (`references/toolchain.md#race-before-done`).
+- Iterate with `go test` on touched packages; before calling it done take `make gate` or CI's run
+  on the final head: `go test` passing is not the coverage gate
+  (`references/toolchain.md#coverage-per-package`), and the gate neither races
+  (`references/toolchain.md#race-before-done`) nor runs the full schema cases
+  (`references/toolchain.md#cases-before-done`).
 
 ## Script
 
 `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py` compiles a corpus at a base
-and at the working tree, printing each side's exit codes and each spec that differs past its IR
-version. It judges nothing: `references/differentials.md` says what the codes mean, and `--help`
-the options.
+and the working tree, printing each side's exit codes and each spec differing past its IR version.
+It judges nothing: `references/differentials.md` reads the codes, `--help` the options.
 
 ## References
 
 - `references/claims.md`: what comments, docs, commits and PR bodies say.
 - `references/derive-never-maintain.md`: counts, lists and copies that drift.
-- `references/sweep-every-site.md`: every site and every sentence a change touches.
+- `references/sweep-every-site.md`: every site and sentence a change touches.
 - `references/tests-that-bite.md`: tests that fail when the code is wrong.
-- `references/assertions-and-reach.md`: what an assertion and a fixture actually reach.
+- `references/assertions-and-reach.md`: what an assertion and a fixture reach.
 - `references/checkers.md`: scanners, lint and archtest rules that reach what they claim.
 - `references/mutation.md`: planting defects without fooling yourself.
 - `references/differentials.md`: controls, corpus sweeps and generated inputs.
-- `references/toolchain.md`: Go versions, caching, coverage, test output, ports and shell tools that
-  mislead probes.
+- `references/toolchain.md`: Go versions, caches, coverage, test output, ports, runs and shell
+  tools that mislead probes.

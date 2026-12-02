@@ -2,8 +2,10 @@
 
 The angle that attacks each function the change adds or alters with inputs meant to break it, and
 each test with defects it should catch. It loads `morphic-verifying-changes`. A scratch test or a
-compiled spec in the worktree is a probe; a package's suite is CI's
-(`references/rounds.md#ci-is-the-gate`).
+compiled spec in the worktree is a probe, as is a scratch test an overlay adds where the tree must
+stay unwritten
+(`.claude/skills/morphic-verifying-changes/references/mutation.md#overlay-before-a-copy`); a
+package's suite is CI's (`references/rounds.md#ci-is-the-gate`).
 
 1. Cross each changed function with the input classes it can meet
    (`references/testing.md#function-by-input-class`), a path with each spelling of the working
@@ -34,7 +36,9 @@ compiled spec in the worktree is a probe; a package's suite is CI's
    an absence read on its field
    (`.claude/skills/morphic-verifying-changes/references/assertions-and-reach.md#absence-on-the-field`),
    a time limit's outcome raised through a seam
-   (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#limit-outcome-through-a-seam`)
+   (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#limit-outcome-through-a-seam`),
+   a fixture no platform or runner's privilege can bypass
+   (`.claude/skills/morphic-verifying-changes/references/assertions-and-reach.md#environment-independent-tests`)
    and each table row setting up the state it can change
    (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#row-owns-its-state`).
 4. For a check, lint or archtest rule or a gate target the change adds, plant what it must catch and
@@ -45,9 +49,11 @@ compiled spec in the worktree is a probe; a package's suite is CI's
    for one replacing another, take `references/testing.md#replacement-gate`.
 5. For a reader, parser or grammar the change rewrites, fuzz it against the one it replaces
    (`references/correctness.md#refactor-differential-fuzz`).
-6. Where the change adds one predicate at many sites, revert each site alone
-   (`references/testing.md#redundant-guard`), and where a test stays green with either of two
-   mechanisms removed, remove both (`references/testing.md#two-mechanisms-one-test`).
+6. Find each guard the change adds or alters that only unit tests reach
+   (`references/testing.md#guard-only-unit-tests-reach`). Where the change adds one predicate at
+   many sites, revert each site alone (`references/testing.md#redundant-guard`), and where a test
+   stays green with either of two mechanisms removed, remove both
+   (`references/testing.md#two-mechanisms-one-test`).
 7. Tell a failure that is the machine's, a full disk, a removed cache or load, from the change's
    (`.claude/skills/morphic-verifying-changes/references/toolchain.md#full-disk-reads-as-a-failure`,
    `.claude/skills/morphic-verifying-changes/references/toolchain.md#gate-failure-under-load`,
@@ -132,19 +138,58 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 - **Probe.** Each such function's probe from `cd <dir>` and from `cd <link to dir>`, both spellings
   of the path.
 
-## Revert each rewritten site to find redundant guards
+## Revert each rewritten site, and delete a guard no outcome needs
 `redundant-guard`
 
 - **Rule.** When a PR adds one predicate at many sites, revert each site to `main`'s spelling alone.
-  For any guard whose revert or mutant survives, ask whether removing it changes an outcome, the
-  reader it falls through to included. Where one changes, even if only in the function's own
-  result before a later stage masks it, keep the guard and pin it directly. Where none can, a second
+  For any guard whose revert or mutant survives
+  (`references/testing.md#guard-only-a-cost-test-notices`), or that
+  `references/testing.md#guard-only-unit-tests-reach` finds, ask whether removing it changes an
+  outcome, the reader it falls through to included. Where one changes, even in the function's
+  result before a later stage masks it, keep the guard, pinned directly. Where none can, a second
   reader already makes the check: delete the guard, bar one
-  `references/testing.md#guard-no-input-observes` keeps, and let a test reach the branch,
-  which fails if that reader changes.
-- **Why.** Five survivors in #1066 were covered by a choke point; one in #1140 was the function's
-  own grammar. A nil check before a nil-safe library getter had nothing to pin, while the same check
+  `references/testing.md#guard-no-input-observes` keeps, and let a test reaching the branch fail if
+  that reader changes.
+- **Why.** A choke point covered five survivors in #1066, and the function's own grammar one in
+  #1140. A nil check before a nil-safe library getter had nothing to pin, while the same check
   beside it kept a test from panicking (#742, #1189).
+
+## Count cost tests in a mutant's run, and keep a guard that only they notice
+`guard-only-a-cost-test-notices`
+
+- **Rule.** A revert or mutant survives only by passing the run
+  `.claude/skills/morphic-verifying-changes/references/mutation.md#mutation-survivor-scope` names,
+  with `-count=1 -timeout=30m` and never a `-run` subset: cost is an outcome, so cost tests count.
+  A guard whose removal only a cost test notices is an optimization. It stays, a comment at its
+  line says so, and it is held as
+  `.claude/skills/morphic-measuring-performance/references/cost-tests.md#counting-seam-for-optimizations`
+  says. Without a cost test, grow its input by
+  `.claude/skills/morphic-measuring-performance/references/finding-cost.md#grow-each-dimension-alone`
+  before deleting the guard.
+- **Why.** At #2354's `775043ada`, removing a guard that skips flattening where no model writes a
+  member count failed only two `pass` tests, scaling tests whose allocations nearly quadrupled per
+  doubling: validation turned quadratic (#2384).
+- **Probe.** At #2354's `775043ada`, plant `false &&` before `!chains.counted` at
+  `pass/validate_bounds.go:238` through an overlay: `go test -count=1 -timeout=30m ./pass` names
+  only `TestValidate_DiscriminatorRoutesCostLinearWork` and
+  `TestValidate_ExposedPropertiesCostLinearBytes` failing.
+
+## Find the guards only unit tests reach from the end-to-end suite's profile
+`guard-only-unit-tests-reach`
+
+- **Rule.** Each package's own coverage hides code only unit tests reach. Profile the end-to-end
+  suite alone over the packages it drives,
+  `go test -count=1 -timeout=30m -coverpkg=<those> -coverprofile=<f> <end-to-end package>`, as
+  without `-coverpkg` the profile holds the suite's package alone. List the changed files'
+  unreached blocks with `go run ./cmd/morphic-covergate -all <f>`, which merges each test
+  package's copy of a block. Plant each guard or branch: one whose plant leaves that suite green is
+  reached by unit tests alone, so ask of it what `references/testing.md#redundant-guard` asks, cost
+  tests included.
+- **Why.** At 4a7a384c9 the OpenAPI end-to-end suite passed a `panic` planted in `allOfIn`'s nil
+  guard, which only a unit test calling `allOfIn(nil)` failed on (#2385).
+- **Probe.** At 4a7a384c9, that run's profile over `./compilers/openapi/...` has
+  `branch.go:132.3,133.1` unreached, whose `panic` plant leaves `./compilers/openapi/e2e` green
+  and fails `TestConjunctsIn_ANilSchemaWritesNone`.
 
 ## A guard no input observes stays where it keeps a reading whole
 `guard-no-input-observes`

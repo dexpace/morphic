@@ -316,7 +316,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `TestDocuments_LinksResolve` holds a document's links, a path from the root on any of its lines,
   the citations in a Go or YAML comment, and a Go string naming a design document or a compiler's
   specification to a file and a heading, so a section moved or renamed fails until what cites it
-  follows; `skills_lint` holds the skills to the design documents' headings.
+  follows, a skill included.
 - **Oracles**: `internal/harness` runs a spec through the engine as `morphic compile --verify` does,
   its passes included and every stage's document verified, and drives it through no-panic →
   `irverify` invariants → no error diagnostic → JSON round-trip → determinism → pass idempotence →
@@ -416,8 +416,8 @@ assertion shapes:
   places the other way round and the two reports alike but for them (`tiedBy` in `ties.go`), each
   member settled from one, a model's own member overriding a tied declaration among them, as one
   composing a tied member's model does (the tie's cascade through composition, `settledFrom` in
-  `sequenceorder.go`), each node a tied member's fold mints by its composed key, where the
-  member stands or at the fold's key, or at a position beneath either the fold builds a member at
+  `sequenceorder.go`), each node a tied member's fold mints by its composed key, at the
+  member's pointer or at the fold's key, or at a position beneath either the fold builds a member at
   (`minted` in `canon.go`), each anonymous node present in
   only one order that is reachable through anonymous types from a tied member (`prunedByTie` in
   `sequenceorder.go`), and a report carrying no pair, the reversal moving it or not, only where
@@ -499,11 +499,11 @@ departs from it, with what holds each difference.
 - **Concurrency:** prefer synchronous APIs — the caller adds concurrency; `ctx context.Context`
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
-- **Naming:** MixedCaps; scope-proportional length; no `Get` prefix on getters; initialisms in
-  one consistent case; package names short lowercase nouns; never shadow builtins or imports.
-  Names are long, literal and plain, in the specification's words: no figurative or abbreviated
-  name, and one letter only for a loop counter, a receiver, a comparison pair or a standard-library
-  convention such as `t *testing.T`
+- **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
+  names short lowercase nouns; never shadow builtins or imports. Names are long, literal and plain,
+  in the specification's words, a normative document's term even if figurative: no other
+  figurative or abbreviated name, and one letter only for a loop counter, a receiver, a comparison
+  pair or a standard-library convention such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
   defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
   `docs/compilers/openapi.md`, keeps that one sense in code, comments and documents.

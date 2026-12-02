@@ -55,16 +55,16 @@ func checkRawPayloads(*ir.Document) walkCheck {
 }
 
 // appendEntries appends check's answer on every entry of the payload map value,
-// at at, to vs, reading the entries through entryReader and their payloads
+// at mapPath, to vs, reading the entries through entryReader and their payloads
 // through payloadReader. Both callers key on a plain string, so the key spells
 // the entry's path.
-func appendEntries(vs []Violation, entryReader *entryReader, payloadReader *payloadReader, value reflect.Value, at ir.WalkPath,
-	check func(reader *entryReader, otherPayloadReader *payloadReader, key string, entry reflect.Value, at ir.WalkPath) []Violation,
+func appendEntries(vs []Violation, entryReader *entryReader, payloadReader *payloadReader, value reflect.Value, mapPath ir.WalkPath,
+	check func(reader *entryReader, otherPayloadReader *payloadReader, key string, entry reflect.Value, mapPath ir.WalkPath) []Violation,
 ) []Violation {
 	held := entryReader.heldFor(value)
 	for iter := value.MapRange(); iter.Next(); {
 		key, entry := held.read(iter)
-		vs = append(vs, check(entryReader, payloadReader, key.String(), entry, at)...)
+		vs = append(vs, check(entryReader, payloadReader, key.String(), entry, mapPath)...)
 	}
 	return vs
 }
