@@ -79,8 +79,8 @@ func TestStringConstUnion_NormalizesToItsEnumSpelling(t *testing.T) {
 // beside a union of string consts: the union is one value-set conjunct with
 // the bound, so the compiled node is the Enum of the consts the bound admits,
 // holding the bound in its Constraints, as the enum spelling's Enum holds it,
-// keeping the union once as validation logic, which pass.ConstUnions leaves
-// as it is. Neither carrier holds the bound, each leaving it to the node it
+// and the union whole, keeping nothing, which pass.ConstUnions leaves as it
+// is. Neither carrier holds the bound, each leaving it to the node it
 // names (docs/compilers/openapi.md#string-const-union, GitHub #1924, #1988).
 func TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum(t *testing.T) {
 	t.Parallel()
@@ -104,7 +104,7 @@ func TestStringConstUnion_ABoundBesideTheSetFoldsIntoTheEnum(t *testing.T) {
 		require.Len(t, enum.Members, 2, id)
 		assert.Equal(t, []string{"a", "b"}, []string{enum.Members[0].Value.String, enum.Members[1].Value.String}, id)
 		assert.Equal(t, want, enum.Constraints, id)
-		assert.Equal(t, ir.ReasonValidationOnly, enum.Unmodeled["openapi:oneOf"].Reason, "%s keeps the union once", id)
+		assert.Empty(t, enum.Unmodeled, "%s holds the union whole", id)
 	}
 	for _, id := range []ir.TypeID{componentID("Enum"), "type/anonymous/components/schemas/H/properties/e"} {
 		enum, ok := got.Types[id].(*ir.Enum)

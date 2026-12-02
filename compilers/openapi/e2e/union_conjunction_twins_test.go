@@ -6,7 +6,6 @@ package e2e_test
 import (
 	"maps"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -288,29 +287,13 @@ func asFlatTwin(view bodyView) bodyView {
 	return view
 }
 
-// withInfo is findings, as findingsBeneath lists them, with info among them
-// once.
-func withInfo(findings []string, info string) []string {
-	infos := []string{info}
-	var others []string
-	for _, finding := range findings {
-		if strings.HasPrefix(finding, "info ") {
-			infos = append(infos, finding)
-			continue
-		}
-		others = append(others, finding)
-	}
-	slices.Sort(infos)
-	return slices.Concat(slices.Compact(infos), others)
-}
-
 // TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum holds that a union
 // whose branches are all value sets, beside a body, lowers as the flat enum of
 // the members the body admits lowers, in every spelling, at 3.0 and 3.1 under
 // either policy, members spanning a string and a number or holding null:
 // two kinds make the Union of literals a mixed enum does, and a null is the
-// reference's as beside an enum listing it. The union is kept once, as
-// validation logic, the findings alike.
+// reference's as beside an enum listing it. The node holds the union whole,
+// which is kept nowhere, the findings alike.
 func TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -327,14 +310,8 @@ func TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum(t *testing.T) {
 						if diff := cmp.Diff(asFlatTwin(want.View), asFlatTwin(got.View)); diff != "" {
 							t.Errorf("%s at the %s lowers as its flat enum (-twin +union):\n%s", row.Name, position, diff)
 						}
-						kept := "anyOf"
-						if strings.HasSuffix(row.Name, "OneOf") {
-							kept = "oneOf"
-						}
-						assert.Equal(t, withInfo(want.Findings, "info "+diag.ValidationOnlyKeyword), got.Findings,
-							"%s at the %s draws its flat enum's findings and the kept union's", row.Name, position)
-						assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + kept: ir.ReasonValidationOnly}, got.View.Kept,
-							"%s keeps its union once", row.Name)
+						assert.Equal(t, want.Findings, got.Findings, "%s at the %s draws its flat enum's findings", row.Name, position)
+						assert.Empty(t, got.View.Kept, "%s keeps no union the node holds whole", row.Name)
 					}
 				}
 			})
